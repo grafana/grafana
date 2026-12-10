@@ -6,7 +6,7 @@ require (
 	github.com/bwmarrin/snowflake v0.3.0
 	github.com/fullstorydev/grpchan v1.1.2
 	github.com/go-jose/go-jose/v4 v4.1.9
-	github.com/grafana/authlib v0.0.0-20261207032310-3013ee7e3f94
+	github.com/grafana/authlib v0.0.0-20261210155606-48d8a41c5768
 	github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94
 	github.com/grafana/grafana-app-sdk/logging v0.65.0
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260930143952-2d0116f02123

@@ -25,7 +25,7 @@ func NewServiceAuthorizer() authorizer.Authorizer {
 				return authorizer.DecisionDeny, "", errors.New("no identity found for request")
 			}
 
-			res := authzlib.CheckServicePermissions(ident, attr.GetAPIGroup(), attr.GetResource(), attr.GetVerb())
+			res := authzlib.CheckServicePermissions(ident, attr.GetAPIGroup(), attr.GetResource(), "", attr.GetVerb())
 			if !res.Allowed {
 				log := logging.FromContext(ctx)
 				log.Info("calling service lacks required permissions",

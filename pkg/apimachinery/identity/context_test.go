@@ -35,7 +35,7 @@ func TestServiceIdentityPluginGroups(t *testing.T) {
 		"-app":                    false,
 		"example.grafana-app":     false,
 	} {
-		res := authz.CheckServicePermissions(requester, group, "things", "get")
+		res := authz.CheckServicePermissions(requester, group, "things", "", "get")
 		require.True(t, res.ServiceCall, group)
 		require.Equal(t, want, res.Allowed, group)
 	}
@@ -53,13 +53,13 @@ func TestServiceIdentityReportingPermissions(t *testing.T) {
 			for _, resource := range []string{"reports", "reportsettings"} {
 				for _, verb := range []string{"get", "list", "watch", "create", "update", "patch", "delete"} {
 					t.Run(resource+"/"+verb, func(t *testing.T) {
-						result := authz.CheckServicePermissions(requester, "reporting.grafana.app", resource, verb)
+						result := authz.CheckServicePermissions(requester, "reporting.grafana.app", resource, "", verb)
 						require.Equal(t, name == "service", result.ServiceCall)
 						require.True(t, result.Allowed)
 					})
 				}
 			}
-			require.False(t, authz.CheckServicePermissions(requester, "reporting.grafana.app", "unknown", "get").Allowed)
+			require.False(t, authz.CheckServicePermissions(requester, "reporting.grafana.app", "unknown", "", "get").Allowed)
 		})
 	}
 }
@@ -67,12 +67,12 @@ func TestServiceIdentityReportingPermissions(t *testing.T) {
 func TestServiceIdentityAlertReviewStoragePermissions(t *testing.T) {
 	_, requester := identity.WithServiceIdentity(t.Context(), 42)
 	for _, verb := range []string{"get", "create", "update"} {
-		result := authz.CheckServicePermissions(requester, "alertingassistant.grafana.app", "alert-rule-reviews", verb)
+		result := authz.CheckServicePermissions(requester, "alertingassistant.grafana.app", "alert-rule-reviews", "", verb)
 		require.True(t, result.ServiceCall, verb)
 		require.True(t, result.Allowed, verb)
 	}
 	for _, verb := range []string{"list", "delete"} {
-		result := authz.CheckServicePermissions(requester, "alertingassistant.grafana.app", "alert-rule-reviews", verb)
+		result := authz.CheckServicePermissions(requester, "alertingassistant.grafana.app", "alert-rule-reviews", "", verb)
 		require.True(t, result.ServiceCall, verb)
 		require.Equal(t, verb == "list", result.Allowed, verb)
 	}
@@ -85,7 +85,7 @@ func TestServiceIdentityRuleCleanupPermissions(t *testing.T) {
 		require.Equal(t, []string{"*"}, requester.GetPermissions()[action])
 	}
 	for _, resource := range []string{"rulesequences", "alertrules", "recordingrules", "configs"} {
-		result := authz.CheckServicePermissions(requester, "rules.alerting.grafana.app", resource, "deletecollection")
+		result := authz.CheckServicePermissions(requester, "rules.alerting.grafana.app", resource, "", "deletecollection")
 		require.True(t, result.ServiceCall)
 		require.True(t, result.Allowed, resource)
 	}
@@ -116,7 +116,7 @@ func TestWithProvisioningIdentity(t *testing.T) {
 		}
 		for _, k := range kinds {
 			for _, verb := range []string{"list", "get", "create", "update", "delete"} {
-				res := authz.CheckServicePermissions(requester, k.group, k.resource, verb)
+				res := authz.CheckServicePermissions(requester, k.group, k.resource, "", verb)
 				require.True(t, res.ServiceCall, "%s.%s should be a service call", k.resource, k.group)
 				require.True(t, res.Allowed, "%s.%s %s should be allowed for the provisioning identity", k.resource, k.group, verb)
 			}

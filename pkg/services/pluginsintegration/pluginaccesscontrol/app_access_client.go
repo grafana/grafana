@@ -38,7 +38,7 @@ func NewAppAccessCheckerWithClient(client types.AccessClient) AppAccessChecker {
 			if info, ok := request.RequestInfoFrom(ctx); ok {
 				verb = info.Verb
 			}
-			if !authzlib.CheckServicePermissions(user, id, appv0.APP_RESOURCE_NAME, verb).Allowed {
+			if !authzlib.CheckServicePermissions(user, id, appv0.APP_RESOURCE_NAME, "", verb).Allowed {
 				return authorizer.DecisionDeny, "token does not allow this app operation", nil
 			}
 			return authorizer.DecisionAllow, "", nil

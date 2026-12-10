@@ -183,8 +183,7 @@ func TestGetAuthorizerRequiresIdentity(t *testing.T) {
 }
 
 // Status is written by the services that reconcile it, never by users. An
-// access policy writes it with update on the parent, since a grant cannot name
-// a subresource.
+// access policy writes it with update on the parent under this authorizer's policy.
 func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 	b := &manifestBuilder{
 		pluginID:      "test-app",

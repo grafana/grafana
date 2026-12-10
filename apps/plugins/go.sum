@@ -443,8 +443,8 @@ github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 h1:JeSE6pjso5T
 github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674/go.mod h1:r4w70xmWCQKmi1ONH4KIaBptdivuRPyosB9RmPlGEwA=
 github.com/grafana/alerting v0.0.0-20261209201650-7cb12b0f06f9 h1:J7pQ7EAMr4ML3DRfoUJ86qr84Ac4hfYafToqNvqWDI0=
 github.com/grafana/alerting v0.0.0-20261209201650-7cb12b0f06f9/go.mod h1:EvgJ9JpqWRp1exBkQLMkn1SSxGueBxUDDFEzSP6dvLA=
-github.com/grafana/authlib v0.0.0-20261207032310-3013ee7e3f94 h1:KHkych4PaiKUI6cJ+uI4zFTd5i0PkSWMzICz/dU5vHk=
-github.com/grafana/authlib v0.0.0-20261207032310-3013ee7e3f94/go.mod h1:mJl7drvoBsTCEusGH+ZvId4h7DMD3TLK/bceKbOZC1Q=
+github.com/grafana/authlib v0.0.0-20261210155606-48d8a41c5768 h1:/YhFi8yN9E6IhIZRZVI3z+VVC5UOOKpZQ+BOwUIc+6s=
+github.com/grafana/authlib v0.0.0-20261210155606-48d8a41c5768/go.mod h1:mJl7drvoBsTCEusGH+ZvId4h7DMD3TLK/bceKbOZC1Q=
 github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94 h1:IfWBnRU/OJHLkdaiBPgVbmvFjIlVcYS+S5rUWaA3Nec=
 github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94/go.mod h1:SbL0IDzpCoLNCEPRzj+YxQnWfelyKagbjcjVS5gkyuw=
 github.com/grafana/dataplane/sdata v0.0.10 h1:mQaAfxW8O0H6Y/RHB0OABhG0CGSoCQuitFe5F5Q0KSQ=

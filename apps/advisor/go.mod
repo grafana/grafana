@@ -188,7 +188,7 @@ require (
 	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grafana/alerting v0.0.0-20261209201650-7cb12b0f06f9 // indirect
-	github.com/grafana/authlib v0.0.0-20261207032310-3013ee7e3f94 // indirect
+	github.com/grafana/authlib v0.0.0-20261210155606-48d8a41c5768 // indirect
 	github.com/grafana/dataplane/sdata v0.0.10 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
 	github.com/grafana/grafana-aws-sdk v1.5.5 // indirect

@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/go-jose/go-jose/v4 v4.1.9
-	github.com/grafana/authlib v0.0.0-20261207032310-3013ee7e3f94 // @grafana/identity-access-team
+	github.com/grafana/authlib v0.0.0-20261210155606-48d8a41c5768 // @grafana/identity-access-team
 	github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94 // @grafana/identity-access-team
 	github.com/grafana/grafana-app-sdk v0.65.0
 	github.com/stretchr/testify v1.12.1

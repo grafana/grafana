@@ -4,7 +4,7 @@ go 1.27.4
 
 require (
 	github.com/bwmarrin/snowflake v0.3.0
-	github.com/grafana/authlib v0.0.0-20261207032310-3013ee7e3f94
+	github.com/grafana/authlib v0.0.0-20261210155606-48d8a41c5768
 	github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600
 	github.com/grafana/grafana-app-sdk v0.65.0

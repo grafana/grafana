@@ -468,7 +468,7 @@ func authorizeCustomAPI(req *http.Request, writeRole authlibtypes.RoleType, owne
 	// Session-authenticated middleware calls have no access token to check.
 	if requester.GetAccessToken() != "" {
 		verb, ok := rbac.ActionVerb(info.Verb)
-		if !ok || !authz.CheckServicePermissions(requester, info.APIGroup, info.Resource, verb).Allowed {
+		if !ok || !authz.CheckServicePermissions(requester, info.APIGroup, info.Resource, "", verb).Allowed {
 			return false, "the calling service lacks delegated permission for this action"
 		}
 	}

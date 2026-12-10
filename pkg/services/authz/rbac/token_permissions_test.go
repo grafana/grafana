@@ -93,17 +93,61 @@ func TestTokenPermissionExpanderTranslateK8sPermissions(t *testing.T) {
 		grant   string
 		actions []string
 	}{
-		{"loki.datasource.grafana.app:get", []string{"datasources:read", "datasources.caching:read"}},
-		{"loki.datasource.grafana.app/datasources:get", []string{"datasources:read"}},
-		{"query.grafana.app:*", []string{"datasources:query"}},
-		{"query.grafana.app/query:*", []string{"datasources:query"}},
-		{"query.grafana.app:get", nil},
-		{"query.grafana.app/query:get", nil},
-		{"unknown.grafana.app:get", nil},
-		{"query.grafana.app/unknown:create", nil},
-		{"query.grafana.app", nil},
-		{"query.grafana.app/query/extra:create", nil},
-		{"query.grafana.app/query:create:extra", nil},
+		{
+			grant:   "loki.datasource.grafana.app:get",
+			actions: []string{"datasources:read", "datasources.caching:read"},
+		},
+		{
+			grant:   "loki.datasource.grafana.app/datasources:get",
+			actions: []string{"datasources:read"},
+		},
+		{
+			grant:   "query.grafana.app:*",
+			actions: []string{"datasources:query"},
+		},
+		{
+			grant:   "query.grafana.app/query:*",
+			actions: []string{"datasources:query"},
+		},
+		{
+			grant: "query.grafana.app:get",
+		},
+		{
+			grant: "query.grafana.app/query:get",
+		},
+		{
+			grant: "unknown.grafana.app:get",
+		},
+		{
+			grant: "query.grafana.app/unknown:create",
+		},
+		{
+			grant: "query.grafana.app",
+		},
+		{
+			grant: "query.grafana.app/query/extra:create",
+		},
+		{
+			grant: "query.grafana.app/query:create:extra",
+		},
+		{
+			grant: "datasource.grafana.app/datasources/query:get",
+		},
+		{
+			grant: "datasource.grafana.app/datasources/unknown:create",
+		},
+		{
+			grant: "datasource.grafana.app/datasources//query:create",
+		},
+		{
+			grant: "datasource.grafana.app/datasources/:create",
+		},
+		{
+			grant: "datasource.grafana.app/*:create",
+		},
+		{
+			grant: "*.datasource.grafana.app/datasources/query:create",
+		},
 	} {
 		t.Run(tc.grant, func(t *testing.T) {
 			expander := newTestTokenPermissionExpander(t, nil)
@@ -117,17 +161,74 @@ func TestTokenPermissionExpanderTranslateK8sPermissions(t *testing.T) {
 	}
 }
 
+func TestTokenPermissionExpanderSubresourceGrants(t *testing.T) {
+	for _, tc := range []struct {
+		grant    string
+		expected accesscontrol.Permission
+	}{
+		{
+			grant:    "datasource.grafana.app/datasources/query:create",
+			expected: accesscontrol.Permission{Action: "datasources:query", Scope: "datasources:uid:*"},
+		},
+		{
+			grant:    "loki.datasource.grafana.app/datasources/query:create",
+			expected: accesscontrol.Permission{Action: "datasources:query", Scope: "datasources:uid:*"},
+		},
+		{
+			grant:    "datasource.grafana.app/datasources/query:*",
+			expected: accesscontrol.Permission{Action: "datasources:query", Scope: "datasources:uid:*"},
+		},
+		{
+			grant:    "datasource.grafana.app/datasources/caching:get",
+			expected: accesscontrol.Permission{Action: "datasources.caching:read", Scope: "datasources:uid:*"},
+		},
+		{
+			grant:    "dashboard.grafana.app/dashboards/annotations:get",
+			expected: accesscontrol.Permission{Action: "annotations:read", Scope: "dashboards:uid:*"},
+		},
+		{
+			grant:    "notifications.alerting.grafana.app/configs/status:update",
+			expected: accesscontrol.Permission{Action: accesscontrol.ActionAlertingConfigStatusUpdate, Scope: "configs:uid:*"},
+		},
+		{
+			grant:    "rules.alerting.grafana.app/configs/status:update",
+			expected: accesscontrol.Permission{Action: accesscontrol.ActionAlertingRulesConfigStatusUpdate, Scope: "rules-configs:uid:*"},
+		},
+	} {
+		t.Run(tc.grant, func(t *testing.T) {
+			expander := newTestTokenPermissionExpander(t, nil)
+			actual := expander.TranslateK8sPermissions(t.Context(), []string{tc.grant})
+			require.Equal(t, []accesscontrol.Permission{tc.expected}, actual)
+		})
+	}
+}
+
+func TestTokenPermissionExpanderCombinedGrants(t *testing.T) {
+	expander := newTestTokenPermissionExpander(t, nil)
+	actual := expander.TranslateK8sPermissions(t.Context(), []string{
+		"datasource.grafana.app/datasources:get",
+		"datasource.grafana.app/datasources/query:create",
+	})
+	require.ElementsMatch(t, []accesscontrol.Permission{
+		{Action: "datasources:read", Scope: "datasources:uid:*"},
+		{Action: "datasources:query", Scope: "datasources:uid:*"},
+	}, actual)
+}
+
 func newTestTokenPermissionExpander(t *testing.T, roles tokenRoleReader) *TokenPermissionExpander {
 	t.Helper()
 
 	registry := permreg.ProvidePermissionRegistry()
 	for action, prefixes := range map[string][]string{
-		"dashboards:read":          {"dashboards:uid:", "folders:uid:"},
-		"test-app:read":            {""},
-		"datasources:read":         {"datasources:uid:"},
-		"datasources:write":        {"datasources:uid:"},
-		"datasources:query":        {"datasources:uid:"},
-		"datasources.caching:read": {"datasources:uid:"},
+		"dashboards:read":                                   {"dashboards:uid:", "folders:uid:"},
+		"test-app:read":                                     {""},
+		"datasources:read":                                  {"datasources:uid:"},
+		"datasources:write":                                 {"datasources:uid:"},
+		"datasources:query":                                 {"datasources:uid:"},
+		"datasources.caching:read":                          {"datasources:uid:"},
+		"annotations:read":                                  {"dashboards:uid:"},
+		accesscontrol.ActionAlertingConfigStatusUpdate:      {"configs:uid:"},
+		accesscontrol.ActionAlertingRulesConfigStatusUpdate: {"rules-configs:uid:"},
 	} {
 		for _, prefix := range prefixes {
 			require.NoError(t, registry.RegisterPermission(action, prefix))

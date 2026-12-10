@@ -187,14 +187,13 @@ func (b *manifestBuilder) authorizeKind(ctx context.Context, requester identity.
 
 // authorizeTokenPermissions checks the verb storage would check, so list and
 // watch need get, patch needs update and deletecollection needs delete. A
-// subresource needs the permission on its parent, since service permissions
-// cannot name a subresource.
+// subresource uses the permission on its parent under this authorizer's policy.
 func authorizeTokenPermissions(requester authlib.AuthInfo, attr authorizer.Attributes) (authorizer.Decision, string, error) {
 	verb, ok := rbac.ActionVerb(attr.GetVerb())
 	if !ok {
 		return authorizer.DecisionDeny, fmt.Sprintf("verb %q cannot be granted to an access policy", attr.GetVerb()), nil
 	}
-	if authzlib.CheckServicePermissions(requester, attr.GetAPIGroup(), attr.GetResource(), verb).Allowed {
+	if authzlib.CheckServicePermissions(requester, attr.GetAPIGroup(), attr.GetResource(), "", verb).Allowed {
 		return authorizer.DecisionAllow, "", nil
 	}
 	return authorizer.DecisionDeny, fmt.Sprintf("access policy does not grant %s/%s:%s", attr.GetAPIGroup(), attr.GetResource(), verb), nil
