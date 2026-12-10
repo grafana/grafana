@@ -21,15 +21,12 @@ import (
 
 var registerSchedulingSQLMockXormDriverOnce sync.Once
 
-// schedulingSQLMockXormDriver lets xorm open a database/sql connection owned by sqlmock.
 type schedulingSQLMockXormDriver struct{}
 
 func (schedulingSQLMockXormDriver) Parse(string, string) (*core.Uri, error) {
 	return &core.Uri{DbType: core.SQLITE}, nil
 }
 
-// schedulingSQLMockDB is a db.DB whose sessions run on a sqlmock-backed xorm engine, so tests can
-// fail a query mid-stream, which a real database cannot reproduce deterministically.
 type schedulingSQLMockDB struct {
 	dbtest.FakeDB
 	engine *xorm.Engine
@@ -67,8 +64,6 @@ func TestRuleStore_GetAlertRulesForScheduling_ReturnsIterationErrorWithoutPartia
 
 	streamErr := errors.New("unexpected EOF")
 	rowColumns := []string{"id", "guid", "org_id", "title", "condition", "data", "updated", "interval_seconds", "version", "uid", "namespace_uid", "rule_group"}
-	// The first row is delivered intact; the driver reports the failure on the next row of the same
-	// result set, which is how a dropped connection surfaces mid-stream.
 	rows := sqlmock.NewRows(rowColumns).
 		AddRow(int64(1), "guid-1", int64(2), "rule one", "A", "[]", nil, int64(60), int64(1), "rule-1", "folder-1", "group-1").
 		AddRow(int64(2), "guid-2", int64(2), "rule two", "A", "[]", nil, int64(60), int64(1), "rule-2", "folder-1", "group-1").

@@ -1891,8 +1891,6 @@ func (st RuleStore) GetAlertRulesForScheduling(ctx context.Context, query *ngmod
 			}
 			rules = append(rules, &converted)
 		}
-		// A mid-stream failure ends the loop exactly like an exhausted result set, so without this
-		// check the caller receives a truncated rule list that looks like rules were deleted.
 		if err := rows.IterationErr(); err != nil {
 			return fmt.Errorf("failed to fetch alert rules: iteration stopped after %d rules: %w", len(rules), err)
 		}
