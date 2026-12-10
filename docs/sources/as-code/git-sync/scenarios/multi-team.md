@@ -110,7 +110,7 @@ Dashboards
 - Grafana titles each folder with its Repository resource's display name.
 - Each team has complete control over its own repository.
 - Teams can independently manage permissions, branches, and workflows in their repositories.
-- By default, every user with the `Editor` role can edit dashboards in every team's folder, because Git Sync copies organization roles into each provisioned folder. To limit each team to its own folder, set folder-level permissions. Permissions in your Git repositories don't apply to edits made in Grafana. Refer to [Configure folder and dashboard permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana/#configure-folder-and-dashboard-permissions).
+- By default, every user with the `Editor` role can edit dashboards in every team's folder, because Git Sync copies organization roles into each provisioned folder. To limit each team to its own folder, set folder-level permissions. Permissions in your Git repositories don't apply to edits made in Grafana. Refer to [Git Sync folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/folder-permissions/).
 
 ## Configuration parameters
 
@@ -205,7 +205,7 @@ This allows teams to use Git branch workflows for collaboration while sharing th
 
 Refer to the following documents to learn more:
 
-- [Git Sync permissions and access control](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana/)
+- [Git Sync access control and security](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/)
 - [Git Sync key concepts](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/key-concepts/)
 - [Usage and performance limitations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/usage-limits/)
 - [Set up Git Sync](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/)

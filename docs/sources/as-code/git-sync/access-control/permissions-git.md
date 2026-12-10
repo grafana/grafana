@@ -15,17 +15,15 @@ labels:
 title: Configure Git repository protection
 menuTitle: Git repository protection
 weight: 710
-canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/permissions-git/
+canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/access-control/permissions-git/
 aliases:
-  - ../observability-as-code/git-sync/permissions-git/
+  - ../../observability-as-code/git-sync/permissions-git/
+  - ../permissions-git/
 ---
 
 # Configure Git repository protection
 
-For Git Sync to work correctly you need to configure permissions at two layers:
-
-- At your Git provider level, to protect your repository, as described in this document.
-- At the Grafana level for repository management and resource access. Refer to [Git Sync permissions and access control](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana) for more information.
+This document describes how to configure permissions at your Git provider level to protect your repository. For the Grafana level, and for how the two layers work together, refer to [Git Sync access control and security](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/).
 
 When you use Git Sync, your dashboard configurations are stored as code in a Git repository. You can configure Git repository protection to control who can access this source code and who can modify it. Repository protection works as an additional security layer after Grafana internal permissions.
 
@@ -79,7 +77,7 @@ You can modify dashboard source code through the files endpoint if you have **Ed
 
 When you save changes through this endpoint, Git Sync commits those changes to the configured branch or saves them to a new branch, depending on the repository's workflow settings, subject to Git repository permissions.
 
-For detailed information about configuring folder and dashboard permissions in Grafana, refer to [Git Sync permissions and access control](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana).
+For detailed information about configuring folder and dashboard permissions in Grafana, refer to [Git Sync folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/folder-permissions/).
 
 ## Control access to your Git repository
 
@@ -151,4 +149,4 @@ Refer to your Git provider's documentation for instructions on configuring `CODE
 
 ## Troubleshooting
 
-For permissions troubleshooting refer to [Troubleshoot permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana#troubleshoot-permissions) in the Git Sync permissions documentation.
+For permissions troubleshooting refer to [Troubleshoot Git Sync permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/permissions-grafana/).

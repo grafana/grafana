@@ -1,0 +1,69 @@
+---
+description: Troubleshoot common Git Sync permission issues, such as permission denied errors, Git provider authentication failures, and branch protection problems.
+keywords:
+  - git sync
+  - permissions
+  - access control
+  - troubleshooting
+  - branch protection
+labels:
+  products:
+    - enterprise
+    - oss
+    - cloud
+title: Troubleshoot Git Sync permissions
+menuTitle: Troubleshoot permissions
+weight: 500
+canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/access-control/permissions-grafana/
+aliases:
+  - ../../observability-as-code/git-sync/permissions-grafana/
+  - ../../../observability-as-code/git-sync/gitsync-permissions/
+  - ../permissions-grafana/
+---
+
+# Troubleshoot Git Sync permissions
+
+Use the following sections to diagnose and fix common permission issues in Git Sync, both at the Grafana level and at your Git provider level.
+
+## "Permission denied" when saving a dashboard
+
+**Cause**: User lacks **Editor** or **Admin** permission on the provisioned folder.
+
+**Solution**:
+
+1. Verify the user's folder-level permissions in Grafana
+1. Navigate to **Folder actions > Manage permissions**
+1. Grant the user or their team **Editor** or **Admin** role
+
+Refer to [Git Sync folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/folder-permissions/) for more information.
+
+## Git Sync fails with "403 Forbidden" or "Unauthorized"
+
+**Cause**: The Git provider authentication credentials lack the required repository permissions.
+
+**Solution**:
+
+1. Verify the authentication credentials (GitHub App, Personal Access Token) have **read and write** permissions on the repository
+1. If using a GitHub App or OAuth app, verify it is installed and authorized for the target repository
+1. If you use the pull request option, check that the credentials can push to new branches
+1. Verify authentication credentials haven't expired
+1. For expired or revoked tokens, generate new credentials and update the Git Sync connection configuration
+
+Refer to [Required permissions at the Git provider level](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/permissions-git/#required-permissions-at-the-git-provider-level) for more information.
+
+## Dashboard changes commit directly instead of creating pull requests
+
+**Cause**: The repository allows direct writes to the configured branch. Git Sync doesn't detect branch protection to decide how to save changes, and it never opens pull requests. The repository's workflow settings in Grafana control whether changes are committed directly or saved to a new branch, from which you open the pull request in your Git provider.
+
+**Solution**:
+
+1. In the repository settings in Grafana, clear **Enable push to synchronized branch** and select **Enable pull request option when saving** (**Enable merge request option when saving** for GitLab)
+1. To require review before merging, enable branch protection on the configured branch at your Git provider
+
+Refer to [Control how changes are written in Git Sync](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/permissions-git/#control-how-changes-are-written-in-git-sync) for more information.
+
+## Repository health check fails after enabling branch protection
+
+**Cause**: On GitHub, if the configured branch requires pull request reviews, is locked, or has a ruleset that requires a pull request, the check fails with `the "write" workflow is not compatible with this branch` while **Enable push to synchronized branch** is selected. The repository becomes unhealthy, and Git Sync doesn't fall back to pull requests. Other Git providers don't run this check, so direct writes to a protected branch fail when Git Sync pushes the change.
+
+**Solution**: In the repository settings in Grafana, clear **Enable push to synchronized branch** and keep **Enable pull request option when saving** selected.
