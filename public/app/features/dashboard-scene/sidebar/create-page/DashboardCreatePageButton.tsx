@@ -1,6 +1,8 @@
 import { css } from '@emotion/css';
+import { useId } from 'react';
 
 import { useAssistant } from '@grafana/assistant';
+import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { useFlagDashboardCreatePage } from '@grafana/runtime/internal';
 import { Dropdown, Menu, Sidebar, useStyles2, useTheme2 } from '@grafana/ui';
@@ -26,7 +28,9 @@ function CreatePageButton({ dashboard }: Props) {
   const { isAvailable, openAssistant } = useAssistant();
   const { uid, meta, body } = dashboard.useState();
   const notifyApp = useAppNotification();
-  const styles = useStyles2(getStyles);
+  // The gradient is an SVG id the icon refers to, so it has to be unique on the page and safe inside url().
+  const gradientId = `dashboard-create-page-gradient-${useId().replace(/[^\w-]/g, '')}`;
+  const styles = useStyles2(getStyles, gradientId);
 
   const canCreate =
     isAvailable &&
@@ -69,7 +73,7 @@ function CreatePageButton({ dashboard }: Props) {
     // Sidebar.Button lets a className replace its own, so the gradient is applied from a wrapper that takes no space.
     // The Dropdown sits inside it, because it places its menu from its child's box, which this wrapper doesn't have.
     <div className={styles.gradientIcon}>
-      <PageIconGradient />
+      <PageIconGradient id={gradientId} />
       <Dropdown overlay={menu} placement="left-start">
         <Sidebar.Button
           icon="pages"
@@ -81,16 +85,14 @@ function CreatePageButton({ dashboard }: Props) {
   );
 }
 
-const ICON_GRADIENT_ID = 'dashboard-create-page-icon-gradient';
-
 /** The orange to purple gradient of the Assistant's Chat button, so the button reads as an Assistant action. */
-function PageIconGradient() {
+function PageIconGradient({ id }: { id: string }) {
   const theme = useTheme2();
 
   return (
     <svg width="0" height="0" className={hiddenSvg} aria-hidden focusable="false">
       <defs>
-        <linearGradient id={ICON_GRADIENT_ID} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="24" y2="24">
+        <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="24" y2="24">
           <stop offset="0%" stopColor={theme.visualization.getColorByName('orange')} />
           <stop offset="80%" stopColor={theme.visualization.getColorByName('dark-purple')} />
         </linearGradient>
@@ -101,13 +103,13 @@ function PageIconGradient() {
 
 const hiddenSvg = css({ position: 'absolute' });
 
-function getStyles() {
+function getStyles(_theme: GrafanaTheme2, gradientId: string) {
   return {
     gradientIcon: css({
       display: 'contents',
       // The icon draws some shapes as outlines and some as fills, both in the text colour.
-      '& svg [stroke="currentColor"]': { stroke: `url(#${ICON_GRADIENT_ID})` },
-      '& svg [fill="currentColor"]': { fill: `url(#${ICON_GRADIENT_ID})` },
+      '& svg [stroke="currentColor"]': { stroke: `url(#${gradientId})` },
+      '& svg [fill="currentColor"]': { fill: `url(#${gradientId})` },
     }),
   };
 }

@@ -12,6 +12,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { DashboardGridItem } from '../../scene/layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../../scene/layout-default/DefaultGridLayoutManager';
+import { type DashboardSceneState } from '../../scene/types/dashboard';
 import { activateFullSceneTree } from '../../utils/test-utils';
 import { DashboardSidebarSplitter } from '../DashboardSidebarSplitter';
 
@@ -54,25 +55,31 @@ jest.mock('app/core/components/AppChrome/ExtensionSidebar/ExtensionSidebarProvid
 const mockUseAssistant = jest.mocked(useAssistant);
 const openAssistant = jest.fn();
 
-function buildScene() {
+function buildPanels() {
+  return [
+    new DashboardGridItem({ body: new VizPanel({ key: 'panel-1', title: 'Latency', pluginId: 'timeseries' }) }),
+    new DashboardGridItem({ body: new VizPanel({ key: 'panel-2', title: 'Errors', pluginId: 'stat' }) }),
+  ];
+}
+
+function buildScene({
+  panels = buildPanels(),
+  ...state
+}: Partial<DashboardSceneState> & { panels?: DashboardGridItem[] } = {}) {
   return new DashboardScene({
     uid: 'dash-uid',
     title: 'Checkout',
     $variables: new SceneVariableSet({ variables: [] }),
     $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
     body: new DefaultGridLayoutManager({
-      grid: new SceneGridLayout({
-        children: [
-          new DashboardGridItem({ body: new VizPanel({ key: 'panel-1', title: 'Latency', pluginId: 'timeseries' }) }),
-          new DashboardGridItem({ body: new VizPanel({ key: 'panel-2', title: 'Errors', pluginId: 'stat' }) }),
-        ],
-      }),
+      grid: new SceneGridLayout({ children: panels }),
     }),
+    ...state,
   });
 }
 
-function renderSidebar() {
-  const scene = buildScene();
+function renderSidebar(state?: Parameters<typeof buildScene>[0]) {
+  const scene = buildScene(state);
   act(() => activateFullSceneTree(scene));
   return { scene, ...render(<DashboardSidebarSplitter dashboard={scene} />) };
 }
@@ -156,6 +163,18 @@ describe('DashboardCreatePageButton', () => {
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(false);
 
     renderSidebar();
+
+    expect(await screen.findByTestId(selectors.pages.Dashboard.Sidebar.outlineButton)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Page' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { name: 'a dashboard that is not saved yet', state: { uid: undefined } },
+    { name: 'a snapshot', state: { meta: { isSnapshot: true } } },
+    { name: 'an embedded dashboard', state: { meta: { isEmbedded: true } } },
+    { name: 'a dashboard without panels', state: { panels: [] } },
+  ])('hides the button on $name', async ({ state }) => {
+    renderSidebar(state);
 
     expect(await screen.findByTestId(selectors.pages.Dashboard.Sidebar.outlineButton)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Page' })).not.toBeInTheDocument();

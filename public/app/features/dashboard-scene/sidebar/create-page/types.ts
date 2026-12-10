@@ -7,7 +7,7 @@ export const PAGES_CREATE_ACTION = 'assistant.ext.grafana.app/pages:create';
 export type DashboardPageKind = 'presentation' | 'exec-summary';
 
 export interface DashboardPagePanel {
-  /** The panel id the Assistant can use in /d/<uid>?viewPanel=<id>. */
+  /** The panel id. A panel added in edits that are not saved yet has no match in the saved dashboard. */
   id: number;
   /** The scene key, such as panel-3. */
   key: string;
