@@ -8,7 +8,8 @@ import (
 
 func TestEvalUnitKeyString(t *testing.T) {
 	assert.Equal(t, "1/sequence/seq-uid", EvalUnitKey{OrgID: 1, Kind: UnitSequence, ID: "seq-uid"}.String())
-	assert.Equal(t, "12/rule/rule-uid", EvalUnitKey{OrgID: 12, Kind: UnitRule, ID: "rule-uid"}.String())
+	assert.Equal(t, "12/alertrule/rule-uid", EvalUnitKey{OrgID: 12, Kind: UnitAlertRule, ID: "rule-uid"}.String())
+	assert.Equal(t, "12/recordingrule/rule-uid", EvalUnitKey{OrgID: 12, Kind: UnitRecordingRule, ID: "rule-uid"}.String())
 }
 
 func TestImportedGroupSequenceUID(t *testing.T) {

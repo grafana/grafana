@@ -251,7 +251,7 @@ func (r *Rule) EvalUnit() EvalUnitKey {
 	if r.sequence != nil {
 		return EvalUnitKey{OrgID: r.key.OrgID, Kind: UnitSequence, ID: r.sequence.ID}
 	}
-	return EvalUnitKey{OrgID: r.key.OrgID, Kind: UnitRule, ID: r.key.UID}
+	return EvalUnitKey{OrgID: r.key.OrgID, Kind: ruleUnitKind(r.kind), ID: r.key.UID}
 }
 
 // GetEvalCondition returns what the evaluator runs. It matches models.AlertRule.GetEvalCondition.

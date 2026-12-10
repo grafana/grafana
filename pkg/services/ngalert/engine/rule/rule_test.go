@@ -106,7 +106,7 @@ func TestDecodeAlertingRule(t *testing.T) {
 	panelID := int64(7)
 	assert.Equal(t, Display{Group: "test-group", GroupIndex: 1, DashboardUID: &dashboardUID, PanelID: &panelID}, r.Display())
 	assert.Equal(t, EditorFlags{}, r.Editor())
-	assert.Equal(t, EvalUnitKey{OrgID: 1, Kind: UnitRule, ID: "test-uid"}, r.EvalUnit())
+	assert.Equal(t, EvalUnitKey{OrgID: 1, Kind: UnitAlertRule, ID: "test-uid"}, r.EvalUnit())
 }
 
 func TestDecodeRecordingRule(t *testing.T) {
@@ -114,6 +114,17 @@ func TestDecodeRecordingRule(t *testing.T) {
 	assert.Equal(t, KindRecording, r.Kind())
 	assert.Nil(t, r.Alerting())
 	assert.Equal(t, &RecordingSpec{Metric: "test_metric", From: "A", TargetDatasourceUID: "test-target-ds"}, r.Recording())
+	assert.Equal(t, EvalUnitKey{OrgID: 1, Kind: UnitRecordingRule, ID: "test-recording-uid"}, r.EvalUnit())
+}
+
+func TestEvalUnitSeparatesKindsSharingAUID(t *testing.T) {
+	alerting := testAlertRule()
+	recording := testRecordingRule()
+	recording.UID = alerting.UID
+	a := decodeSingle(t, alerting)
+	r := decodeSingle(t, recording)
+	assert.Equal(t, "1/alertrule/test-uid", a.EvalUnit().String())
+	assert.Equal(t, "1/recordingrule/test-uid", r.EvalUnit().String())
 }
 
 func TestDecodeEditorFlagsAndImported(t *testing.T) {

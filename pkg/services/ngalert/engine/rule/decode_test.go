@@ -80,7 +80,7 @@ func TestDecodeSequenceMembership(t *testing.T) {
 				"a2 1/sequence/store-seq #3 @2m0s store",
 				"a1 1/sequence/store-seq #2 @2m0s store",
 				"r1 1/sequence/store-seq #1 @2m0s store",
-				"other 1/rule/other @1m0s",
+				"other 1/alertrule/other @1m0s",
 			},
 		},
 		{
@@ -134,9 +134,9 @@ func TestDecodeSequenceMembership(t *testing.T) {
 				}
 			},
 			want: []string{
-				"g1 1/rule/g1 @1m0s",
-				"g2 1/rule/g2 @1m0s",
-				"lone 1/rule/lone @1m0s",
+				"g1 1/alertrule/g1 @1m0s",
+				"g2 1/alertrule/g2 @1m0s",
+				"lone 1/alertrule/lone @1m0s",
 			},
 		},
 		{
@@ -153,8 +153,8 @@ func TestDecodeSequenceMembership(t *testing.T) {
 			want: []string{
 				"h1 1/sequence/" + promSeq + " #2 @2m0s store",
 				"h2 1/sequence/" + promSeq + " #1 @2m0s store",
-				"h3 1/rule/h3 @1m0s",
-				"h4 1/rule/h4 @1m0s",
+				"h3 1/alertrule/h3 @1m0s",
+				"h4 1/alertrule/h4 @1m0s",
 			},
 		},
 		{
@@ -193,8 +193,8 @@ func TestDecodeSequenceMembership(t *testing.T) {
 			opts: DecodeOptions{MinInterval: 30 * time.Second},
 			want: []string{
 				"s1 1/sequence/store-seq #1 @30s store",
-				"fast 1/rule/fast @30s",
-				"slow 1/rule/slow @5m0s",
+				"fast 1/alertrule/fast @30s",
+				"slow 1/alertrule/slow @5m0s",
 			},
 		},
 	}

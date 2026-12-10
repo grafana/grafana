@@ -7,18 +7,22 @@ import (
 	"uuid"
 )
 
-// UnitKind is the kind of an evaluation unit.
+// UnitKind is the kind of an evaluation unit. A rule unit carries the rule's kind because an alert rule and a
+// recording rule may share a UID.
 type UnitKind int
 
 const (
-	UnitRule UnitKind = iota + 1
+	UnitAlertRule UnitKind = iota + 1
+	UnitRecordingRule
 	UnitSequence
 )
 
 func (k UnitKind) String() string {
 	switch k {
-	case UnitRule:
-		return "rule"
+	case UnitAlertRule:
+		return "alertrule"
+	case UnitRecordingRule:
+		return "recordingrule"
 	case UnitSequence:
 		return "sequence"
 	default:
@@ -26,16 +30,24 @@ func (k UnitKind) String() string {
 	}
 }
 
+// ruleUnitKind is the unit kind of a rule that is not in a sequence.
+func ruleUnitKind(k Kind) UnitKind {
+	if k == KindRecording {
+		return UnitRecordingRule
+	}
+	return UnitAlertRule
+}
+
 // EvalUnitKey identifies an evaluation unit: a sequence, or a rule that is not in one, within an org.
 type EvalUnitKey struct {
 	OrgID int64
 	Kind  UnitKind
-	// ID is the sequence UID for UnitSequence and the rule UID for UnitRule.
+	// ID is the sequence UID for UnitSequence and the rule UID for a rule unit.
 	ID string
 }
 
-// String returns "<org>/sequence/<uid>" or "<org>/rule/<uid>". The format is stable: jitter hashes it, and
-// grafana-ruler builds its shard key from it.
+// String returns "<org>/sequence/<uid>", "<org>/alertrule/<uid>" or "<org>/recordingrule/<uid>". The format is
+// stable: jitter hashes it, and grafana-ruler builds its shard key from it.
 func (k EvalUnitKey) String() string {
 	return strconv.FormatInt(k.OrgID, 10) + "/" + k.Kind.String() + "/" + k.ID
 }
