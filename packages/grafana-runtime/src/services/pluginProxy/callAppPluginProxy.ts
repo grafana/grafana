@@ -1,15 +1,10 @@
 import { getFeatureFlagClient } from '../../internal/openFeature';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
+import { resolveAppPluginAPIVersion } from '../appPluginAPIVersion';
 import { getBackendSrv } from '../backendSrv';
 import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { logPluginSettingsDebug, logPluginSettingsError } from '../pluginSettings/logging';
-import {
-  getNamespace,
-  isAuthError,
-  assertPluginIdFormat,
-  assertApiVersion,
-  resolveAppPluginAPIVersion,
-} from '../pluginUtils';
+import { getNamespace, isAuthError, assertPluginIdFormat, assertApiVersion } from '../pluginUtils';
 
 interface LegacyArgs {
   pluginId: string;

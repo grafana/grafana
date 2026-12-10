@@ -1,16 +1,11 @@
 import { getFeatureFlagClient } from '../../internal/openFeature';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
 import { type HealthCheckResult, HealthStatus } from '../../utils/DataSourceWithBackend';
+import { resolveAppPluginAPIVersion } from '../appPluginAPIVersion';
 import { getBackendSrv, isFetchError } from '../backendSrv';
 import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { logPluginSettingsDebug, logPluginSettingsError } from '../pluginSettings/logging';
-import {
-  assertApiVersion,
-  assertPluginIdFormat,
-  getNamespace,
-  isAuthError,
-  resolveAppPluginAPIVersion,
-} from '../pluginUtils';
+import { assertApiVersion, assertPluginIdFormat, getNamespace, isAuthError } from '../pluginUtils';
 
 interface K8sHealthCheckResult extends Omit<HealthCheckResult, 'message'> {
   message?: string;

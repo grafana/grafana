@@ -6,9 +6,10 @@ import { getFeatureFlagClient } from '../../internal/openFeature';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
 import { replaceCachedPromise } from '../../utils/getCachedPromise';
 import { invalidateAPIDiscovery } from '../apiDiscovery/discovery';
+import { resolveAppPluginAPIVersion } from '../appPluginAPIVersion';
 import { getBackendSrv } from '../backendSrv';
 import { refetchPluginMeta } from '../pluginMeta/plugins';
-import { assertPluginIdFormat, getCacheKey, getNamespace, resolveAppPluginAPIVersion } from '../pluginUtils';
+import { assertPluginIdFormat, getCacheKey, getNamespace } from '../pluginUtils';
 
 import { logPluginSettingsDebug, logPluginSettingsError } from './logging';
 import { getSettingsMapper } from './mappers/mappers';

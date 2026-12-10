@@ -3,8 +3,9 @@ import { type PluginMeta } from '@grafana/data';
 import { getFeatureFlagClient } from '../../internal/openFeature';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
 import { getCachedPromiseWithArgs } from '../../utils/getCachedPromise';
+import { resolveAppPluginAPIVersion } from '../appPluginAPIVersion';
 import { refetchPluginMeta } from '../pluginMeta/plugins';
-import { assertPluginIdFormat, getLegacyCacheKey, resolveAppPluginAPIVersion } from '../pluginUtils';
+import { assertPluginIdFormat, getLegacyCacheKey } from '../pluginUtils';
 
 import { getAppPluginSettings, getAppSettingsCacheKey, getLegacySettings } from './getPluginSettings';
 import { logPluginSettingsDebug } from './logging';
