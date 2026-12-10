@@ -69,7 +69,7 @@ describe('DashboardSceneRenderer browser title', () => {
     act(() => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
     await waitFor(() =>
       expect(document.title).toBe('View panel CPU & <Memory> - System metrics - Dashboards - Grafana')
-      );
+  );
   });
 
   it('uses the repeated panel name and falls back when the repeat disappears', async () => {
