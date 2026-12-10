@@ -9,6 +9,9 @@
     {
       "uid": "default.uid",
       "type": "default.type"
+    },
+    {
+      "type": "grafana-testdata-datasource"
     }
   ],
   "panels": [
@@ -40,8 +43,7 @@
       "type": "barchart",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -62,8 +64,7 @@
       "type": "gauge",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -73,8 +74,7 @@
       "type": "timeseries",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -84,8 +84,7 @@
       "type": "bargauge",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -95,8 +94,7 @@
       "type": "table",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -106,8 +104,7 @@
       "type": "piechart",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -117,8 +114,7 @@
       "type": "heatmap",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -128,8 +124,7 @@
       "type": "logs",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -172,8 +167,7 @@
       "type": "state-timeline",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },
@@ -194,8 +188,7 @@
       "type": "geomap",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     },

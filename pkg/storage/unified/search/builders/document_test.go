@@ -177,7 +177,7 @@ func TestDashboardDocumentBuilder(t *testing.T) {
 	})
 }
 
-func TestDashboardDocumentBuilderResolvesDatasourceName(t *testing.T) {
+func TestDashboardDocumentBuilderDatasourceReferences(t *testing.T) {
 	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
 	store := db.NewTestStore(t)
 	now := time.Now()
@@ -203,7 +203,8 @@ func TestDashboardDocumentBuilderResolvesDatasourceName(t *testing.T) {
 	value := []byte(`{
 		"metadata":{"name":"example","namespace":"org-2"},
 		"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"spec":{"queries":[
-			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","datasource":{"name":"Metrics"}}}}
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","datasource":{"name":"Metrics"}}}},
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"loki"}}}
 		]}}}}}}
 	}`)
 	doc, err := builder.BuildDocument(t.Context(), key, 1, value)
@@ -211,6 +212,7 @@ func TestDashboardDocumentBuilderResolvesDatasourceName(t *testing.T) {
 	require.Equal(t, resource.ResourceReferences{
 		{Group: "prometheus", Kind: "DataSource", Name: "org-2-metrics", Relation: "depends-on"},
 	}, doc.References)
+	assert.Equal(t, []string{"loki", "prometheus"}, doc.Fields[DASHBOARD_DS_TYPES])
 }
 
 func TestDashboardDocumentBuilderStoredSurrogateEscapes(t *testing.T) {

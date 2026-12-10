@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
+	"slices"
 	"strings"
 	"testing"
 
@@ -191,6 +191,11 @@ func TestReadV2PanelDatasources(t *testing.T) {
 			want: []DataSourceRef{{UID: "prom-default", Type: "prometheus"}},
 		},
 		{
+			name:    "type-only without a match keeps the type, not the unrelated default",
+			queries: typeOnly,
+			want:    []DataSourceRef{{Type: "prometheus"}},
+		},
+		{
 			name:    "named and default queries with duplicates",
 			queries: named + "," + defaultQuery + "," + named,
 			want:    []DataSourceRef{{UID: "custom-uid", Type: "prometheus"}, {UID: "default.uid", Type: "default.type"}},
@@ -354,15 +359,15 @@ func TestReadDashboardRecursionLimits(t *testing.T) {
 	})
 }
 
-// assure consistent ordering of datasources to prevent random failures of `assert.JSONEq`
 func sortDatasources(dash *DashboardSummaryInfo) {
-	sort.Slice(dash.Datasource, func(i, j int) bool {
-		return strings.Compare(dash.Datasource[i].UID, dash.Datasource[j].UID) > 0
-	})
-
-	for panelId := range dash.Panels {
-		sort.Slice(dash.Panels[panelId].Datasource, func(i, j int) bool {
-			return strings.Compare(dash.Panels[panelId].Datasource[i].UID, dash.Panels[panelId].Datasource[j].UID) > 0
-		})
+	compare := func(a, b DataSourceRef) int {
+		if byUID := strings.Compare(b.UID, a.UID); byUID != 0 {
+			return byUID
+		}
+		return strings.Compare(a.Type, b.Type)
+	}
+	slices.SortFunc(dash.Datasource, compare)
+	for _, panel := range dash.Panels {
+		slices.SortFunc(panel.Datasource, compare)
 	}
 }

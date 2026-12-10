@@ -107,12 +107,13 @@ func (d *DsLookup) ByRef(ref *DataSourceRef) *DataSourceRef {
 		return d.defaultDS
 	}
 	if ref.UID == "" {
-		if ref.Type != "" && d.defaultDS.Type != ref.Type {
-			if matches := d.ByType(ref.Type); len(matches) > 0 {
-				return &matches[0]
-			}
+		if ref.Type == "" || d.defaultDS.Type == ref.Type {
+			return d.defaultDS
 		}
-		return d.defaultDS
+		if matches := d.ByType(ref.Type); len(matches) > 0 {
+			return &matches[0]
+		}
+		return ref
 	}
 	if ds, ok := d.byUID[ref.UID]; ok {
 		return ds

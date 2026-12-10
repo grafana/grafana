@@ -92,7 +92,7 @@ func (s *targetInfo) addTarget(iter *dashboardJSONReader, lc map[string]any) {
 
 func (s *targetInfo) addPanel(panel PanelSummaryInfo) {
 	for _, ref := range panel.Datasource {
-		if ref.UID != "" {
+		if ref.UID != "" || ref.Type != "" {
 			s.storeRef(ref)
 		}
 	}
