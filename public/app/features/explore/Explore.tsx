@@ -1,6 +1,6 @@
 import { css, cx } from '@emotion/css';
 import { get, groupBy } from 'lodash';
-import { PureComponent } from 'react';
+import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { connect, type ConnectedProps } from 'react-redux';
 import AutoSizer, { type HorizontalSize } from 'react-virtualized-auto-sizer';
 
@@ -113,10 +113,6 @@ interface ExploreProps extends Themeable2 {
   showQueryInspector: boolean;
 }
 
-interface ExploreState {
-  contentOutlineVisible: boolean;
-}
-
 export type Props = ExploreProps & ConnectedProps<typeof connector>;
 
 /**
@@ -144,72 +140,106 @@ export type Props = ExploreProps & ConnectedProps<typeof connector>;
  * `format`, to indicate eventual transformations by the datasources' result transformers.
  */
 
-export class Explore extends PureComponent<Props, ExploreState> {
-  scrollElement: HTMLDivElement | undefined;
-  graphEventBus: EventBus;
-  logsEventBus: EventBus;
-  queryEditorInsertion = createQueryEditorInsertionRegistry();
+export const Explore = memo(function Explore(props: Props) {
+  const {
+    datasourceInstance,
+    exploreId,
+    graphResult,
+    queryResponse,
+    isLive,
+    theme,
+    showMetrics,
+    showTable,
+    showRawPrometheus,
+    showLogs,
+    showTrace,
+    showCustom,
+    showNodeGraph,
+    showFlameGraph,
+    showLogsSample,
+    correlationEditorDetails,
+    correlationEditorHelperData,
+    showQueryInspector,
+    setShowQueryInspector,
+    compact,
+    editSavedQueryRef,
+    addingSavedQuery,
+    queries,
+    queryKeys,
+    range,
+    timeZone,
+    eventBus,
+    syncedTimes,
+    logsSample,
+    queriesChangedIndexAtRun,
+    updateTimeRange,
+    setQueries,
+    changeCompactMode,
+    changeDatasource,
+    modifyQueries,
+    addQueryRow,
+    changeSize,
+    scanStart,
+    scanStopAction,
+    setSupplementaryQueryEnabled,
+  } = props;
 
-  constructor(props: Props) {
-    super(props);
-    this.state = {
-      contentOutlineVisible: store.getBool(CONTENT_OUTLINE_LOCAL_STORAGE_KEYS.visible, true),
-    };
-    this.graphEventBus = props.eventBus.newScopedBus('graph', { onlyLocal: false });
-    this.logsEventBus = props.eventBus.newScopedBus('logs', { onlyLocal: false });
-  }
+  const [contentOutlineVisible, setContentOutlineVisible] = useState(() =>
+    store.getBool(CONTENT_OUTLINE_LOCAL_STORAGE_KEYS.visible, true)
+  );
+  const [scrollElement, setScrollElement] = useState<HTMLDivElement | undefined>(undefined);
+  // Created once per pane, like the class instance fields they replace.
+  const [graphEventBus] = useState(() => eventBus.newScopedBus('graph', { onlyLocal: false }));
+  const [logsEventBus] = useState(() => eventBus.newScopedBus('logs', { onlyLocal: false }));
+  const [queryEditorInsertion] = useState(() => createQueryEditorInsertionRegistry());
 
-  onChangeTime = (rawRange: RawTimeRange) => {
-    const { updateTimeRange, exploreId } = this.props;
-    updateTimeRange({ exploreId, rawRange });
-  };
+  // Callbacks handed to memoized children (logs, content outline) must keep a stable identity
+  // while still reading the latest queries and datasource, or every query edit re-renders them.
+  const latestPropsRef = useRef(props);
+  useLayoutEffect(() => {
+    latestPropsRef.current = props;
+  });
 
-  // Use this in help pages to set page to a single query
-  onClickExample = (query: DataQuery) => {
-    this.props.setQueries(this.props.exploreId, [query]);
-  };
+  const scrollContainerRef = useCallback((element: HTMLDivElement | null) => {
+    setScrollElement(element ?? undefined);
+  }, []);
 
-  onAddToQuery = (refId: string, text: string, kind: ExprTextKind) => {
-    if (this.queryEditorInsertion.insert(refId, text, kind)) {
-      return;
-    }
-    const { changeQueries, exploreId, queries } = this.props;
-    changeQueries({ exploreId, queries: appendToQueryExpr(queries, refId, text, kind) });
-  };
+  const onChangeTime = useCallback(
+    (rawRange: RawTimeRange) => {
+      updateTimeRange({ exploreId, rawRange });
+    },
+    [updateTimeRange, exploreId]
+  );
 
-  onCellFilterAdded = (filter: AdHocFilterItem) => {
-    const { value, key, operator } = filter;
-    if (operator === FILTER_FOR_OPERATOR) {
-      this.onClickFilterLabel(key, value);
-    }
+  const onAddToQuery = useCallback(
+    (refId: string, text: string, kind: ExprTextKind) => {
+      if (queryEditorInsertion.insert(refId, text, kind)) {
+        return;
+      }
+      const { changeQueries, exploreId, queries } = latestPropsRef.current;
+      changeQueries({ exploreId, queries: appendToQueryExpr(queries, refId, text, kind) });
+    },
+    [queryEditorInsertion]
+  );
 
-    if (operator === FILTER_OUT_OPERATOR) {
-      this.onClickFilterOutLabel(key, value);
-    }
-  };
-
-  onContentOutlineToogle = () => {
-    store.set(CONTENT_OUTLINE_LOCAL_STORAGE_KEYS.visible, !this.state.contentOutlineVisible);
-    this.setState((state) => {
-      const newContentOutlineVisible = this.props.compact ? true : !state.contentOutlineVisible;
-      reportInteraction('explore_toolbar_contentoutline_clicked', {
-        item: 'outline',
-        type: newContentOutlineVisible ? 'open' : 'close',
-      });
-      return {
-        contentOutlineVisible: newContentOutlineVisible,
-      };
+  const onContentOutlineToogle = useCallback(() => {
+    store.set(CONTENT_OUTLINE_LOCAL_STORAGE_KEYS.visible, !contentOutlineVisible);
+    const newContentOutlineVisible = compact ? true : !contentOutlineVisible;
+    reportInteraction('explore_toolbar_contentoutline_clicked', {
+      item: 'outline',
+      type: newContentOutlineVisible ? 'open' : 'close',
     });
-    this.props.changeCompactMode(this.props.exploreId, false);
-  };
+    setContentOutlineVisible(newContentOutlineVisible);
+    changeCompactMode(exploreId, false);
+  }, [contentOutlineVisible, compact, changeCompactMode, exploreId]);
 
   /**
    * Used by Logs details.
    * Returns true if the query identified by `refId` has a filter with the provided key and value.
    * @alpha
    */
-  isFilterLabelActive = async (key: string, value: string | number, refId?: string) => {
-    const query = this.props.queries.find((q) => q.refId === refId);
+  const isFilterLabelActive = useCallback(async (key: string, value: string | number, refId?: string) => {
+    const query = latestPropsRef.current.queries.find((q) => q.refId === refId);
     if (!query) {
       return false;
     }
@@ -218,109 +248,142 @@ export class Explore extends PureComponent<Props, ExploreState> {
       return true;
     }
     return false;
-  };
+  }, []);
 
   /**
    * Used by Logs details.
    */
-  onClickFilterLabel = (key: string, value: string | number, frame?: DataFrame) => {
-    this.onModifyQueries(
-      {
-        type: 'ADD_FILTER',
-        options: { key, value: value.toString() },
-        frame,
-      },
-      frame?.refId
-    );
-  };
+  const onModifyQueries = useCallback(
+    (action: QueryFixAction, refId?: string) => {
+      const modifier = async (query: DataQuery, modification: QueryFixAction) => {
+        // This gives Logs Details support to modify the query that produced the log line.
+        // If not present, all queries are modified.
+        if (refId && refId !== query.refId) {
+          return query;
+        }
+        const { datasource } = query;
+        if (datasource == null) {
+          return query;
+        }
+        const ds = await getDataSourceInstance(datasource);
+        const toggleableFilters = ['ADD_FILTER', 'ADD_FILTER_OUT'];
+        if (hasToggleableQueryFiltersSupport(ds) && toggleableFilters.includes(modification.type)) {
+          return ds.toggleQueryFilter(query, {
+            type: modification.type === 'ADD_FILTER' ? 'FILTER_FOR' : 'FILTER_OUT',
+            options: modification.options ?? {},
+            frame: modification.frame,
+          });
+        }
+        if (ds.modifyQuery) {
+          return ds.modifyQuery(query, modification);
+        } else {
+          return query;
+        }
+      };
+      modifyQueries(exploreId, action, modifier);
+    },
+    [modifyQueries, exploreId]
+  );
 
   /**
    * Used by Logs details.
    */
-  onClickFilterOutLabel = (key: string, value: string | number, frame?: DataFrame) => {
-    this.onModifyQueries(
-      {
-        type: 'ADD_FILTER_OUT',
-        options: { key, value: value.toString() },
-        frame,
-      },
-      frame?.refId
-    );
-  };
+  const onClickFilterLabel = useCallback(
+    (key: string, value: string | number, frame?: DataFrame) => {
+      onModifyQueries(
+        {
+          type: 'ADD_FILTER',
+          options: { key, value: value.toString() },
+          frame,
+        },
+        frame?.refId
+      );
+    },
+    [onModifyQueries]
+  );
+
+  /**
+   * Used by Logs details.
+   */
+  const onClickFilterOutLabel = useCallback(
+    (key: string, value: string | number, frame?: DataFrame) => {
+      onModifyQueries(
+        {
+          type: 'ADD_FILTER_OUT',
+          options: { key, value: value.toString() },
+          frame,
+        },
+        frame?.refId
+      );
+    },
+    [onModifyQueries]
+  );
 
   /**
    * Used by Logs Popover Menu.
    */
-  onClickFilterString = (value: string | number, refId?: string) => {
-    this.onModifyQueries({ type: 'ADD_STRING_FILTER', options: { value: value.toString() } }, refId);
-  };
+  const onClickFilterString = useCallback(
+    (value: string | number, refId?: string) => {
+      onModifyQueries({ type: 'ADD_STRING_FILTER', options: { value: value.toString() } }, refId);
+    },
+    [onModifyQueries]
+  );
 
   /**
    * Used by Logs Popover Menu.
    */
-  onClickFilterOutString = (value: string | number, refId?: string) => {
-    this.onModifyQueries({ type: 'ADD_STRING_FILTER_OUT', options: { value: value.toString() } }, refId);
-  };
+  const onClickFilterOutString = useCallback(
+    (value: string | number, refId?: string) => {
+      onModifyQueries({ type: 'ADD_STRING_FILTER_OUT', options: { value: value.toString() } }, refId);
+    },
+    [onModifyQueries]
+  );
 
-  onClickAddQueryRowButton = () => {
-    const { exploreId, queryKeys } = this.props;
-    this.props.addQueryRow(exploreId, queryKeys.length);
-  };
+  const onCellFilterAdded = useCallback(
+    (filter: AdHocFilterItem) => {
+      const { value, key, operator } = filter;
+      if (operator === FILTER_FOR_OPERATOR) {
+        onClickFilterLabel(key, value);
+      }
 
-  /**
-   * Used by Logs details.
-   */
-  onModifyQueries = (action: QueryFixAction, refId?: string) => {
-    const modifier = async (query: DataQuery, modification: QueryFixAction) => {
-      // This gives Logs Details support to modify the query that produced the log line.
-      // If not present, all queries are modified.
-      if (refId && refId !== query.refId) {
-        return query;
+      if (operator === FILTER_OUT_OPERATOR) {
+        onClickFilterOutLabel(key, value);
       }
-      const { datasource } = query;
-      if (datasource == null) {
-        return query;
-      }
-      const ds = await getDataSourceInstance(datasource);
-      const toggleableFilters = ['ADD_FILTER', 'ADD_FILTER_OUT'];
-      if (hasToggleableQueryFiltersSupport(ds) && toggleableFilters.includes(modification.type)) {
-        return ds.toggleQueryFilter(query, {
-          type: modification.type === 'ADD_FILTER' ? 'FILTER_FOR' : 'FILTER_OUT',
-          options: modification.options ?? {},
-          frame: modification.frame,
-        });
-      }
-      if (ds.modifyQuery) {
-        return ds.modifyQuery(query, modification);
-      } else {
-        return query;
-      }
-    };
-    this.props.modifyQueries(this.props.exploreId, action, modifier);
-  };
+    },
+    [onClickFilterLabel, onClickFilterOutLabel]
+  );
 
-  onResize = (size: HorizontalSize) => {
-    this.props.changeSize(this.props.exploreId, size);
-  };
+  const onClickAddQueryRowButton = useCallback(() => {
+    addQueryRow(exploreId, queryKeys.length);
+  }, [addQueryRow, exploreId, queryKeys.length]);
 
-  onStartScanning = () => {
+  const onResize = useCallback(
+    (size: HorizontalSize) => {
+      changeSize(exploreId, size);
+    },
+    [changeSize, exploreId]
+  );
+
+  const onStartScanning = useCallback(() => {
     // Scanner will trigger a query
-    this.props.scanStart(this.props.exploreId);
-  };
+    scanStart(exploreId);
+  }, [scanStart, exploreId]);
 
-  onStopScanning = () => {
-    this.props.scanStopAction({ exploreId: this.props.exploreId });
-  };
+  const onStopScanning = useCallback(() => {
+    scanStopAction({ exploreId });
+  }, [scanStopAction, exploreId]);
 
-  onUpdateTimeRange = (absoluteRange: AbsoluteTimeRange) => {
-    const { exploreId, updateTimeRange } = this.props;
-    updateTimeRange({ exploreId, absoluteRange });
-  };
+  const onUpdateTimeRange = useCallback(
+    (absoluteRange: AbsoluteTimeRange) => {
+      updateTimeRange({ exploreId, absoluteRange });
+    },
+    [updateTimeRange, exploreId]
+  );
 
   /**
    * Used for interaction from the visualizations. Will open split view in compact mode.
    */
-  onSplitOpen = (panelType: string) => {
+  const onSplitOpen = useCallback((panelType: string) => {
     return async (options?: SplitOpenOptions) => {
       let compact = false;
 
@@ -338,44 +401,45 @@ export class Explore extends PureComponent<Props, ExploreState> {
         compact = true;
       }
 
-      this.props.splitOpen(options ? { ...options, compact } : options);
-      if (options && this.props.datasourceInstance) {
+      const { splitOpen, datasourceInstance, queries, exploreId } = latestPropsRef.current;
+      splitOpen(options ? { ...options, compact } : options);
+      if (options && datasourceInstance) {
         const target = (await getDataSourceInstanceSettings(options.datasourceUid))?.type;
         const source =
-          this.props.datasourceInstance.uid === MIXED_DATASOURCE_NAME
-            ? get(this.props.queries, '0.datasource.type')
-            : this.props.datasourceInstance.type;
+          datasourceInstance.uid === MIXED_DATASOURCE_NAME
+            ? get(queries, '0.datasource.type')
+            : datasourceInstance.type;
         const tracking = {
           origin: 'panel',
           panelType,
           source,
           target,
-          exploreId: this.props.exploreId,
+          exploreId,
         };
         reportInteraction('grafana_explore_split_view_opened', tracking);
       }
     };
-  };
+  }, []);
 
-  onPinLineCallback = () => {
-    this.setState({ contentOutlineVisible: true });
-  };
+  const splitOpenFnLogs = useMemo(() => onSplitOpen('logs'), [onSplitOpen]);
 
-  renderEmptyState(exploreContainerStyles: string) {
+  const onPinLineCallback = useCallback(() => {
+    setContentOutlineVisible(true);
+  }, []);
+
+  const renderEmptyState = (exploreContainerStyles: string) => {
     return (
       <div className={cx(exploreContainerStyles)}>
         <NoDataSourceCallToAction />
       </div>
     );
-  }
+  };
 
-  renderNoData() {
+  const renderNoData = () => {
     return <NoData />;
-  }
+  };
 
-  renderCustom(width: number) {
-    const { timeZone, queryResponse, eventBus } = this.props;
-
+  const renderCustom = (width: number) => {
     const groupedByPlugin = groupBy(queryResponse?.customFrames, 'meta.preferredVisualisationPluginId');
 
     return Object.entries(groupedByPlugin).map(([pluginId, frames], index) => {
@@ -390,17 +454,15 @@ export class Explore extends PureComponent<Props, ExploreState> {
             timeRange={queryResponse.timeRange}
             height={400}
             width={width}
-            splitOpenFn={this.onSplitOpen(pluginId)}
+            splitOpenFn={onSplitOpen(pluginId)}
             eventBus={eventBus}
           />
         </ContentOutlineItem>
       );
     });
-  }
+  };
 
-  renderGraphPanel(width: number) {
-    const { graphResult, timeZone, queryResponse, showFlameGraph, queriesChangedIndexAtRun } = this.props;
-
+  const renderGraphPanel = (width: number) => {
     return (
       <ContentOutlineItem panelId="Graph" title={t('explore.explore.title-graph', 'Graph')} icon="graph-bar">
         <GraphContainer
@@ -409,36 +471,34 @@ export class Explore extends PureComponent<Props, ExploreState> {
           width={width}
           timeRange={queryResponse.timeRange}
           timeZone={timeZone}
-          onChangeTime={this.onUpdateTimeRange}
+          onChangeTime={onUpdateTimeRange}
           annotations={queryResponse.annotations}
-          splitOpenFn={this.onSplitOpen('graph')}
+          splitOpenFn={onSplitOpen('graph')}
           loadingState={queryResponse.state}
-          eventBus={this.graphEventBus}
+          eventBus={graphEventBus}
           queriesChangedIndexAtRun={queriesChangedIndexAtRun}
         />
       </ContentOutlineItem>
     );
-  }
+  };
 
-  renderTablePanel(width: number) {
-    const { exploreId, timeZone, eventBus } = this.props;
+  const renderTablePanel = (width: number) => {
     return (
       <ContentOutlineItem panelId="Table" title={t('explore.explore.title-table', 'Table')} icon="table">
         <TableContainer
           ariaLabel={selectors.pages.Explore.General.table}
           width={width}
           exploreId={exploreId}
-          onCellFilterAdded={this.onCellFilterAdded}
+          onCellFilterAdded={onCellFilterAdded}
           timeZone={timeZone}
-          splitOpenFn={this.onSplitOpen('table')}
+          splitOpenFn={onSplitOpen('table')}
           eventBus={eventBus}
         />
       </ContentOutlineItem>
     );
-  }
+  };
 
-  renderRawPrometheus(width: number) {
-    const { exploreId, datasourceInstance, timeZone } = this.props;
+  const renderRawPrometheus = (width: number) => {
     return (
       <ContentOutlineItem
         panelId="Raw Prometheus"
@@ -450,18 +510,15 @@ export class Explore extends PureComponent<Props, ExploreState> {
           ariaLabel={selectors.pages.Explore.General.table}
           width={width}
           exploreId={exploreId}
-          onCellFilterAdded={datasourceInstance?.modifyQuery ? this.onCellFilterAdded : undefined}
+          onCellFilterAdded={datasourceInstance?.modifyQuery ? onCellFilterAdded : undefined}
           timeZone={timeZone}
-          splitOpenFn={this.onSplitOpen('table')}
+          splitOpenFn={onSplitOpen('table')}
         />
       </ContentOutlineItem>
     );
-  }
+  };
 
-  splitOpenFnLogs = this.onSplitOpen('logs');
-
-  renderLogsPanel(width: number) {
-    const { exploreId, syncedTimes, theme, queryResponse } = this.props;
+  const renderLogsPanel = (width: number) => {
     const spacing = parseInt(theme.spacing(2).slice(0, -2), 10);
     // Need to make ContentOutlineItem a flex container so the gap works
     const logsContentOutlineWrapper = css({
@@ -481,32 +538,22 @@ export class Explore extends PureComponent<Props, ExploreState> {
           loadingState={queryResponse.state}
           syncedTimes={syncedTimes}
           width={width - spacing}
-          onClickFilterLabel={this.onClickFilterLabel}
-          onClickFilterOutLabel={this.onClickFilterOutLabel}
-          onStartScanning={this.onStartScanning}
-          onStopScanning={this.onStopScanning}
-          eventBus={this.logsEventBus}
-          splitOpenFn={this.splitOpenFnLogs}
-          isFilterLabelActive={this.isFilterLabelActive}
-          onClickFilterString={this.onClickFilterString}
-          onClickFilterOutString={this.onClickFilterOutString}
-          onPinLineCallback={this.onPinLineCallback}
+          onClickFilterLabel={onClickFilterLabel}
+          onClickFilterOutLabel={onClickFilterOutLabel}
+          onStartScanning={onStartScanning}
+          onStopScanning={onStopScanning}
+          eventBus={logsEventBus}
+          splitOpenFn={splitOpenFnLogs}
+          isFilterLabelActive={isFilterLabelActive}
+          onClickFilterString={onClickFilterString}
+          onClickFilterOutString={onClickFilterOutString}
+          onPinLineCallback={onPinLineCallback}
         />
       </ContentOutlineItem>
     );
-  }
+  };
 
-  renderLogsSamplePanel() {
-    const {
-      logsSample,
-      timeZone,
-      setSupplementaryQueryEnabled,
-      exploreId,
-      datasourceInstance,
-      queries,
-      queryResponse,
-    } = this.props;
-
+  const renderLogsSamplePanel = () => {
     return (
       <ContentOutlineItem
         panelId="Logs Sample"
@@ -519,7 +566,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
           enabled={logsSample.enabled}
           queries={queries}
           datasourceInstance={datasourceInstance}
-          splitOpen={this.onSplitOpen('logsSample')}
+          splitOpen={onSplitOpen('logsSample')}
           setLogsSampleEnabled={(enabled: boolean) =>
             setSupplementaryQueryEnabled(exploreId, enabled, SupplementaryQueryType.LogsSample)
           }
@@ -527,10 +574,9 @@ export class Explore extends PureComponent<Props, ExploreState> {
         />
       </ContentOutlineItem>
     );
-  }
+  };
 
-  renderNodeGraphPanel() {
-    const { exploreId, showTrace, queryResponse, datasourceInstance } = this.props;
+  const renderNodeGraphPanel = () => {
     const datasourceType = datasourceInstance ? datasourceInstance?.type : 'unknown';
 
     return (
@@ -544,14 +590,13 @@ export class Explore extends PureComponent<Props, ExploreState> {
           exploreId={exploreId}
           withTraceView={showTrace}
           datasourceType={datasourceType}
-          splitOpenFn={this.onSplitOpen('nodeGraph')}
+          splitOpenFn={onSplitOpen('nodeGraph')}
         />
       </ContentOutlineItem>
     );
-  }
+  };
 
-  renderFlameGraphPanel() {
-    const { queryResponse } = this.props;
+  const renderFlameGraphPanel = () => {
     return (
       <ContentOutlineItem
         panelId="Flame Graph"
@@ -561,10 +606,9 @@ export class Explore extends PureComponent<Props, ExploreState> {
         <FlameGraphExploreContainer dataFrames={queryResponse.flameGraphFrames} />
       </ContentOutlineItem>
     );
-  }
+  };
 
-  renderTraceViewPanel() {
-    const { queryResponse, exploreId } = this.props;
+  const renderTraceViewPanel = () => {
     const dataFrames = queryResponse.series.filter((series) => series.meta?.preferredVisualisationType === 'trace');
 
     return (
@@ -574,274 +618,237 @@ export class Explore extends PureComponent<Props, ExploreState> {
           <TraceViewContainer
             exploreId={exploreId}
             dataFrames={dataFrames}
-            splitOpenFn={this.onSplitOpen('traceView')}
-            scrollElement={this.scrollElement}
+            splitOpenFn={onSplitOpen('traceView')}
+            scrollElement={scrollElement}
             timeRange={queryResponse.timeRange}
           />
         </ContentOutlineItem>
       )
     );
+  };
+
+  const styles = getStyles(theme);
+  // Prometheus is the only datasource with an explorer to offer, so the whole sidebar
+  // waits for one instead of showing cards that cannot be opened. Mixed panes count if
+  // any query uses it.
+  const isPrometheusSelected = isPrometheusPane(datasourceInstance, queries);
+  const showPanels = queryResponse && queryResponse.state !== LoadingState.NotStarted;
+  const showNoData =
+    queryResponse.state === LoadingState.Done &&
+    [
+      queryResponse.logsFrames,
+      queryResponse.graphFrames,
+      queryResponse.nodeGraphFrames,
+      queryResponse.flameGraphFrames,
+      queryResponse.tableFrames,
+      queryResponse.rawPrometheusFrames,
+      queryResponse.traceFrames,
+      queryResponse.customFrames,
+    ].every((e) => e.length === 0);
+
+  let correlationsBox = undefined;
+  const isCorrelationsEditorMode = correlationEditorDetails?.editorMode;
+  const showCorrelationHelper = Boolean(isCorrelationsEditorMode || correlationEditorDetails?.correlationDirty);
+  if (showCorrelationHelper && correlationEditorHelperData !== undefined) {
+    correlationsBox = <CorrelationHelper exploreId={exploreId} correlations={correlationEditorHelperData} />;
   }
 
-  render() {
-    const {
-      datasourceInstance,
-      exploreId,
-      graphResult,
-      queryResponse,
-      isLive,
-      theme,
-      showMetrics,
-      showTable,
-      showRawPrometheus,
-      showLogs,
-      showTrace,
-      showCustom,
-      showNodeGraph,
-      showFlameGraph,
-      showLogsSample,
-      correlationEditorDetails,
-      correlationEditorHelperData,
-      showQueryInspector,
-      setShowQueryInspector,
-      compact,
-      editSavedQueryRef,
-      addingSavedQuery,
-    } = this.props;
-
-    const { contentOutlineVisible } = this.state;
-    const styles = getStyles(theme);
-    // Prometheus is the only datasource with an explorer to offer, so the whole sidebar
-    // waits for one instead of showing cards that cannot be opened. Mixed panes count if
-    // any query uses it.
-    const isPrometheusSelected = isPrometheusPane(datasourceInstance, this.props.queries);
-    const showPanels = queryResponse && queryResponse.state !== LoadingState.NotStarted;
-    const showNoData =
-      queryResponse.state === LoadingState.Done &&
-      [
-        queryResponse.logsFrames,
-        queryResponse.graphFrames,
-        queryResponse.nodeGraphFrames,
-        queryResponse.flameGraphFrames,
-        queryResponse.tableFrames,
-        queryResponse.rawPrometheusFrames,
-        queryResponse.traceFrames,
-        queryResponse.customFrames,
-      ].every((e) => e.length === 0);
-
-    let correlationsBox = undefined;
-    const isCorrelationsEditorMode = correlationEditorDetails?.editorMode;
-    const showCorrelationHelper = Boolean(isCorrelationsEditorMode || correlationEditorDetails?.correlationDirty);
-    if (showCorrelationHelper && correlationEditorHelperData !== undefined) {
-      correlationsBox = <CorrelationHelper exploreId={exploreId} correlations={correlationEditorHelperData} />;
+  const selectQueriesFromLibrary = async (selectedQueries: DataQuery[]) => {
+    if (selectedQueries.length === 0) {
+      return;
     }
+    // Append each selected query with a fresh refId, computed against the
+    // growing array so queries added in the same batch don't collide.
+    const newQueries = [...queries];
+    for (const selectedQuery of selectedQueries) {
+      newQueries.push({
+        ...selectedQuery,
+        refId: getNextRefId(newQueries),
+      });
+    }
+    setQueries(exploreId, newQueries);
+    const selectedDatasourceUid = selectedQueries.find((q) => q.datasource?.uid)?.datasource?.uid;
+    if (selectedDatasourceUid) {
+      const uniqueDatasources = new Set(newQueries.map((q) => q.datasource?.uid));
+      const isMixed = uniqueDatasources.size > 1;
+      const newDatasourceRef = {
+        uid: isMixed ? MIXED_DATASOURCE_NAME : selectedDatasourceUid,
+      };
+      const shouldChangeDatasource = datasourceInstance?.uid !== newDatasourceRef.uid;
+      if (shouldChangeDatasource) {
+        await changeDatasource({ exploreId, datasource: newDatasourceRef });
+      }
+    }
+  };
 
-    const selectQueriesFromLibrary = async (selectedQueries: DataQuery[]) => {
-      const { changeDatasource, queries, setQueries } = this.props;
-      if (selectedQueries.length === 0) {
-        return;
-      }
-      // Append each selected query with a fresh refId, computed against the
-      // growing array so queries added in the same batch don't collide.
-      const newQueries = [...queries];
-      for (const selectedQuery of selectedQueries) {
-        newQueries.push({
-          ...selectedQuery,
-          refId: getNextRefId(newQueries),
-        });
-      }
-      setQueries(exploreId, newQueries);
-      const selectedDatasourceUid = selectedQueries.find((q) => q.datasource?.uid)?.datasource?.uid;
-      if (selectedDatasourceUid) {
-        const uniqueDatasources = new Set(newQueries.map((q) => q.datasource?.uid));
-        const isMixed = uniqueDatasources.size > 1;
-        const newDatasourceRef = {
-          uid: isMixed ? MIXED_DATASOURCE_NAME : selectedDatasourceUid,
-        };
-        const shouldChangeDatasource = datasourceInstance?.uid !== newDatasourceRef.uid;
-        if (shouldChangeDatasource) {
-          await changeDatasource({ exploreId, datasource: newDatasourceRef });
-        }
-      }
-    };
-
-    // Replace the current queries with the selected ones, matching Query history's behavior:
-    // switch to the entry's datasource (Mixed when the queries span several) and run that set.
-    const replaceQueriesFromLibrary = async (selectedQueries: DataQuery[]) => {
-      const { changeDatasource, setQueries } = this.props;
-      if (selectedQueries.length === 0) {
-        return;
-      }
-      const uniqueDatasources = new Set(
-        selectedQueries.map((q) => q.datasource?.uid).filter((uid): uid is string => !!uid)
-      );
-      const targetDatasourceUid =
-        uniqueDatasources.size > 1
-          ? MIXED_DATASOURCE_NAME
-          : selectedQueries.find((q) => q.datasource?.uid)?.datasource?.uid;
-      if (targetDatasourceUid && datasourceInstance?.uid !== targetDatasourceUid) {
-        await changeDatasource({ exploreId, datasource: { uid: targetDatasourceUid } });
-      }
-      setQueries(exploreId, selectedQueries);
-    };
-
-    return (
-      <ContentOutlineContextProvider refreshDependencies={this.props.queries}>
-        <ExploreToolbar
-          exploreId={exploreId}
-          onChangeTime={this.onChangeTime}
-          onContentOutlineToogle={this.onContentOutlineToogle}
-          isContentOutlineOpen={contentOutlineVisible}
-        />
-        <div
-          style={{
-            position: 'relative',
-            height: '100%',
-          }}
-        >
-          <div className={styles.wrapper}>
-            {contentOutlineVisible && !compact && (
-              <ContentOutline
-                scroller={this.scrollElement}
-                exploreId={exploreId}
-                panelId={`content-outline-container-${exploreId}`}
-                showSignalExplorer={isPrometheusSelected}
-                queries={this.props.queries}
-                paneDatasource={datasourceInstance}
-                timeRange={this.props.range}
-                onAddToQuery={this.onAddToQuery}
-              />
-            )}
-            <ScrollContainer
-              data-testid={selectors.pages.Explore.General.scrollView}
-              ref={(scrollElement) => {
-                this.scrollElement = scrollElement || undefined;
-              }}
-            >
-              <div className={styles.exploreContainer}>
-                {datasourceInstance ? (
-                  <>
-                    <ContentOutlineItem
-                      panelId="Queries"
-                      title={t('explore.explore.title-queries', 'Queries')}
-                      icon="arrow"
-                      mergeSingleChild={true}
-                    >
-                      <PanelContainer className={styles.queryContainer}>
-                        {correlationsBox}
-                        <QueryRows
-                          exploreId={exploreId}
-                          // Don't simply pass isOpen here to avoid opening the row when content outline is openend and
-                          // triggers exiting from compact mode. If it's confusing we can change the behavior to exit
-                          // compact mode explicitly with a button in the UI instead of exiting when row is opened or
-                          // content outline is opened.
-                          isOpen={compact ? false : undefined}
-                          changeCompactMode={(compact: boolean) =>
-                            this.props.changeCompactMode(this.props.exploreId, false)
-                          }
-                          getQueryEditorInsertion={this.queryEditorInsertion.registrarFor}
-                        />
-                        <SecondaryActions
-                          // do not allow people to add queries with potentially different datasources in correlations editor mode
-                          addQueryRowButtonDisabled={
-                            isLive ||
-                            (isCorrelationsEditorMode && datasourceInstance.meta.mixed) ||
-                            !!editSavedQueryRef ||
-                            !!addingSavedQuery
-                          }
-                          // We cannot show multiple traces at the same time right now so we do not show add query button.
-                          //TODO:unification
-                          addQueryRowButtonHidden={false}
-                          queryInspectorButtonActive={showQueryInspector}
-                          onClickAddQueryRowButton={this.onClickAddQueryRowButton}
-                          onClickQueryInspectorButton={() => setShowQueryInspector(!showQueryInspector)}
-                          onSelectQueryFromLibrary={(query) => selectQueriesFromLibrary([query])}
-                          onSelectQueriesFromLibrary={selectQueriesFromLibrary}
-                          onReplaceQueriesFromLibrary={replaceQueriesFromLibrary}
-                        />
-                        <ResponseErrorContainer exploreId={exploreId} />
-                      </PanelContainer>
-                    </ContentOutlineItem>
-                    <AutoSizer onResize={this.onResize} disableHeight>
-                      {({ width }) => {
-                        if (width === 0) {
-                          return null;
-                        }
-
-                        return (
-                          <main className={cx(styles.exploreMain)} style={{ width }}>
-                            <ErrorBoundaryAlert boundaryName="explore-main">
-                              {showPanels && (
-                                <>
-                                  {showMetrics && graphResult && (
-                                    <ErrorBoundaryAlert boundaryName="explore-graph-panel">
-                                      {this.renderGraphPanel(width)}
-                                    </ErrorBoundaryAlert>
-                                  )}
-                                  {showRawPrometheus && (
-                                    <ErrorBoundaryAlert boundaryName="explore-raw-prometheus">
-                                      {this.renderRawPrometheus(width)}
-                                    </ErrorBoundaryAlert>
-                                  )}
-                                  {showTable && (
-                                    <ErrorBoundaryAlert boundaryName="explore-table-panel">
-                                      {this.renderTablePanel(width)}
-                                    </ErrorBoundaryAlert>
-                                  )}
-                                  {showLogs && (
-                                    <ErrorBoundaryAlert boundaryName="explore-logs-panel">
-                                      {this.renderLogsPanel(width)}
-                                    </ErrorBoundaryAlert>
-                                  )}
-                                  {showNodeGraph && (
-                                    <ErrorBoundaryAlert boundaryName="explore-node-graph-panel">
-                                      {this.renderNodeGraphPanel()}
-                                    </ErrorBoundaryAlert>
-                                  )}
-                                  {showFlameGraph && (
-                                    <ErrorBoundaryAlert boundaryName="explore-flame-graph-panel">
-                                      {this.renderFlameGraphPanel()}
-                                    </ErrorBoundaryAlert>
-                                  )}
-                                  {showTrace && (
-                                    <ErrorBoundaryAlert boundaryName="explore-trace-view-panel">
-                                      {this.renderTraceViewPanel()}
-                                    </ErrorBoundaryAlert>
-                                  )}
-                                  {showLogsSample && (
-                                    <ErrorBoundaryAlert boundaryName="explore-logs-sample-panel">
-                                      {this.renderLogsSamplePanel()}
-                                    </ErrorBoundaryAlert>
-                                  )}
-                                  {showCustom && (
-                                    <ErrorBoundaryAlert boundaryName="explore-custom-panel">
-                                      {this.renderCustom(width)}
-                                    </ErrorBoundaryAlert>
-                                  )}
-                                  {showNoData && (
-                                    <ErrorBoundaryAlert boundaryName="explore-no-data">
-                                      {this.renderNoData()}
-                                    </ErrorBoundaryAlert>
-                                  )}
-                                </>
-                              )}
-                            </ErrorBoundaryAlert>
-                          </main>
-                        );
-                      }}
-                    </AutoSizer>
-                  </>
-                ) : (
-                  this.renderEmptyState(styles.exploreContainer)
-                )}
-              </div>
-            </ScrollContainer>
-          </div>
-        </div>
-      </ContentOutlineContextProvider>
+  // Replace the current queries with the selected ones, matching Query history's behavior:
+  // switch to the entry's datasource (Mixed when the queries span several) and run that set.
+  const replaceQueriesFromLibrary = async (selectedQueries: DataQuery[]) => {
+    if (selectedQueries.length === 0) {
+      return;
+    }
+    const uniqueDatasources = new Set(
+      selectedQueries.map((q) => q.datasource?.uid).filter((uid): uid is string => !!uid)
     );
-  }
-}
+    const targetDatasourceUid =
+      uniqueDatasources.size > 1
+        ? MIXED_DATASOURCE_NAME
+        : selectedQueries.find((q) => q.datasource?.uid)?.datasource?.uid;
+    if (targetDatasourceUid && datasourceInstance?.uid !== targetDatasourceUid) {
+      await changeDatasource({ exploreId, datasource: { uid: targetDatasourceUid } });
+    }
+    setQueries(exploreId, selectedQueries);
+  };
+
+  return (
+    <ContentOutlineContextProvider refreshDependencies={queries}>
+      <ExploreToolbar
+        exploreId={exploreId}
+        onChangeTime={onChangeTime}
+        onContentOutlineToogle={onContentOutlineToogle}
+        isContentOutlineOpen={contentOutlineVisible}
+      />
+      <div
+        style={{
+          position: 'relative',
+          height: '100%',
+        }}
+      >
+        <div className={styles.wrapper}>
+          {contentOutlineVisible && !compact && (
+            <ContentOutline
+              scroller={scrollElement}
+              exploreId={exploreId}
+              panelId={`content-outline-container-${exploreId}`}
+              showSignalExplorer={isPrometheusSelected}
+              queries={queries}
+              paneDatasource={datasourceInstance}
+              timeRange={range}
+              onAddToQuery={onAddToQuery}
+            />
+          )}
+          <ScrollContainer data-testid={selectors.pages.Explore.General.scrollView} ref={scrollContainerRef}>
+            <div className={styles.exploreContainer}>
+              {datasourceInstance ? (
+                <>
+                  <ContentOutlineItem
+                    panelId="Queries"
+                    title={t('explore.explore.title-queries', 'Queries')}
+                    icon="arrow"
+                    mergeSingleChild={true}
+                  >
+                    <PanelContainer className={styles.queryContainer}>
+                      {correlationsBox}
+                      <QueryRows
+                        exploreId={exploreId}
+                        // Don't simply pass isOpen here to avoid opening the row when content outline is openend and
+                        // triggers exiting from compact mode. If it's confusing we can change the behavior to exit
+                        // compact mode explicitly with a button in the UI instead of exiting when row is opened or
+                        // content outline is opened.
+                        isOpen={compact ? false : undefined}
+                        changeCompactMode={(compact: boolean) => changeCompactMode(exploreId, false)}
+                        getQueryEditorInsertion={queryEditorInsertion.registrarFor}
+                      />
+                      <SecondaryActions
+                        // do not allow people to add queries with potentially different datasources in correlations editor mode
+                        addQueryRowButtonDisabled={
+                          isLive ||
+                          (isCorrelationsEditorMode && datasourceInstance.meta.mixed) ||
+                          !!editSavedQueryRef ||
+                          !!addingSavedQuery
+                        }
+                        // We cannot show multiple traces at the same time right now so we do not show add query button.
+                        //TODO:unification
+                        addQueryRowButtonHidden={false}
+                        queryInspectorButtonActive={showQueryInspector}
+                        onClickAddQueryRowButton={onClickAddQueryRowButton}
+                        onClickQueryInspectorButton={() => setShowQueryInspector(!showQueryInspector)}
+                        onSelectQueryFromLibrary={(query) => selectQueriesFromLibrary([query])}
+                        onSelectQueriesFromLibrary={selectQueriesFromLibrary}
+                        onReplaceQueriesFromLibrary={replaceQueriesFromLibrary}
+                      />
+                      <ResponseErrorContainer exploreId={exploreId} />
+                    </PanelContainer>
+                  </ContentOutlineItem>
+                  <AutoSizer onResize={onResize} disableHeight>
+                    {({ width }) => {
+                      if (width === 0) {
+                        return null;
+                      }
+
+                      return (
+                        <main className={cx(styles.exploreMain)} style={{ width }}>
+                          <ErrorBoundaryAlert boundaryName="explore-main">
+                            {showPanels && (
+                              <>
+                                {showMetrics && graphResult && (
+                                  <ErrorBoundaryAlert boundaryName="explore-graph-panel">
+                                    {renderGraphPanel(width)}
+                                  </ErrorBoundaryAlert>
+                                )}
+                                {showRawPrometheus && (
+                                  <ErrorBoundaryAlert boundaryName="explore-raw-prometheus">
+                                    {renderRawPrometheus(width)}
+                                  </ErrorBoundaryAlert>
+                                )}
+                                {showTable && (
+                                  <ErrorBoundaryAlert boundaryName="explore-table-panel">
+                                    {renderTablePanel(width)}
+                                  </ErrorBoundaryAlert>
+                                )}
+                                {showLogs && (
+                                  <ErrorBoundaryAlert boundaryName="explore-logs-panel">
+                                    {renderLogsPanel(width)}
+                                  </ErrorBoundaryAlert>
+                                )}
+                                {showNodeGraph && (
+                                  <ErrorBoundaryAlert boundaryName="explore-node-graph-panel">
+                                    {renderNodeGraphPanel()}
+                                  </ErrorBoundaryAlert>
+                                )}
+                                {showFlameGraph && (
+                                  <ErrorBoundaryAlert boundaryName="explore-flame-graph-panel">
+                                    {renderFlameGraphPanel()}
+                                  </ErrorBoundaryAlert>
+                                )}
+                                {showTrace && (
+                                  <ErrorBoundaryAlert boundaryName="explore-trace-view-panel">
+                                    {renderTraceViewPanel()}
+                                  </ErrorBoundaryAlert>
+                                )}
+                                {showLogsSample && (
+                                  <ErrorBoundaryAlert boundaryName="explore-logs-sample-panel">
+                                    {renderLogsSamplePanel()}
+                                  </ErrorBoundaryAlert>
+                                )}
+                                {showCustom && (
+                                  <ErrorBoundaryAlert boundaryName="explore-custom-panel">
+                                    {renderCustom(width)}
+                                  </ErrorBoundaryAlert>
+                                )}
+                                {showNoData && (
+                                  <ErrorBoundaryAlert boundaryName="explore-no-data">
+                                    {renderNoData()}
+                                  </ErrorBoundaryAlert>
+                                )}
+                              </>
+                            )}
+                          </ErrorBoundaryAlert>
+                        </main>
+                      );
+                    }}
+                  </AutoSizer>
+                </>
+              ) : (
+                renderEmptyState(styles.exploreContainer)
+              )}
+            </div>
+          </ScrollContainer>
+        </div>
+      </div>
+    </ContentOutlineContextProvider>
+  );
+});
 
 function mapStateToProps(state: StoreState, { exploreId }: ExploreProps) {
   const explore = state.explore;
