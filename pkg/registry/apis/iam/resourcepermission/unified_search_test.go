@@ -23,10 +23,13 @@ import (
 )
 
 func TestUnifiedSearchBackend_ListDirectPermissionsForSubject(t *testing.T) {
+	userSubject := Subject{Kind: iamv0.ResourcePermissionSpecPermissionKindUser, Name: "user-1"}
 	objects := map[string]*iamv0.ResourcePermission{
 		"folder.grafana.app-folders-f1": newTestRP("folder.grafana.app", "folders", "f1",
 			iamv0.ResourcePermissionspecPermission{Kind: "User", Name: "user-1", Verb: "edit"},
 			iamv0.ResourcePermissionspecPermission{Kind: "Team", Name: "team-1", Verb: "admin"},
+			// A team with the same name as the user: not the subject searched for.
+			iamv0.ResourcePermissionspecPermission{Kind: "Team", Name: "user-1", Verb: "admin"},
 		),
 		"dashboard.grafana.app-dashboards-d1": newTestRP("dashboard.grafana.app", "dashboards", "d1",
 			iamv0.ResourcePermissionspecPermission{Kind: "User", Name: "user-1", Verb: "view"},
@@ -45,7 +48,7 @@ func TestUnifiedSearchBackend_ListDirectPermissionsForSubject(t *testing.T) {
 	getter := &fakeGetter{objects: objects}
 	backend := NewUnifiedSearchBackend(index, getter, NewMappersRegistry())
 
-	got, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", "user-1")
+	got, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", userSubject)
 	require.NoError(t, err)
 	require.Equal(t, []iamv0.PermissionSpec{
 		{Action: "dashboards:view", Scope: "dashboards:uid:d1"},
@@ -63,7 +66,7 @@ func TestUnifiedSearchBackend_ListDirectPermissionsForSubject(t *testing.T) {
 
 	t.Run("a subject with no permissions gets an empty list", func(t *testing.T) {
 		backend := NewUnifiedSearchBackend(&fakeIndex{}, &fakeGetter{}, NewMappersRegistry())
-		got, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", "nobody")
+		got, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", Subject{Kind: iamv0.ResourcePermissionSpecPermissionKindUser, Name: "nobody"})
 		require.NoError(t, err)
 		require.Equal(t, []iamv0.PermissionSpec{}, got)
 	})
@@ -81,7 +84,7 @@ func TestUnifiedSearchBackend_ListDirectPermissionsForSubject(t *testing.T) {
 		index := &fakeIndex{pages: [][]string{first, {"folder.grafana.app-folders-last"}}}
 		backend := NewUnifiedSearchBackend(index, &fakeGetter{objects: objects}, NewMappersRegistry())
 
-		got, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", "Viewer")
+		got, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", Subject{Kind: iamv0.ResourcePermissionSpecPermissionKindBasicRole, Name: "Viewer"})
 		require.NoError(t, err)
 		require.Len(t, got, unifiedSearchPageSize+1)
 		require.Len(t, index.requests, 2)
@@ -91,7 +94,7 @@ func TestUnifiedSearchBackend_ListDirectPermissionsForSubject(t *testing.T) {
 	t.Run("returns read errors", func(t *testing.T) {
 		boom := errors.New("boom")
 		backend := NewUnifiedSearchBackend(&fakeIndex{pages: [][]string{{"x"}}}, &fakeGetter{err: boom}, NewMappersRegistry())
-		_, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", "user-1")
+		_, err := backend.ListDirectPermissionsForSubject(t.Context(), "default", userSubject)
 		require.ErrorIs(t, err, boom)
 	})
 }

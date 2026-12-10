@@ -777,6 +777,33 @@ func testResourcePermissionSearchInMode(t *testing.T, mode rest.DualWriterMode) 
 		require.True(t, found, "search result should contain permission for folder %q (editor with admin), got %+v", folderUID, result.Permissions)
 	})
 
+	t.Run("GET resourcepermissions/search only matches subjects of the requested kind", func(t *testing.T) {
+		folder := createTestFolder(t, helper, helper.Org1.Admin, "search-test-folder-kind", parentUID)
+		folderUID := folder.GetName()
+		editorUID := helper.Org1.Editor.Identity.GetIdentifier()
+		toCreate := createResourcePermissionObject(folderUID, gvrFolders.Group, gvrFolders.Resource, newPermission("User", editorUID, "admin"))
+		_, err := clients.rpAdmin.Resource.Create(ctx, toCreate, metav1.CreateOptions{})
+		require.NoError(t, err)
+		defer func() {
+			_ = clients.rpAdmin.Resource.Delete(ctx, toCreate.GetName(), metav1.DeleteOptions{})
+		}()
+
+		scope := "folders:uid:" + folderUID
+		for _, param := range []string{rp.SearchParamTeamUID, rp.SearchParamServiceAccountUID, rp.SearchParamBasicRole} {
+			raw, err := restClientAdmin.Get().
+				AbsPath("apis", iamv0.GROUP, iamv0.VERSION, "namespaces", ns, "resourcepermissions", "search").
+				Param(param, editorUID).
+				Do(ctx).
+				Raw()
+			require.NoError(t, err)
+			var result iamv0.PermissionsSearchResult
+			require.NoError(t, json.Unmarshal(raw, &result))
+			for _, p := range result.Permissions {
+				require.NotEqual(t, scope, p.Scope, "%s=%s must not return the user's permission on folder %q", param, editorUID, folderUID)
+			}
+		}
+	})
+
 	t.Run("GET resourcepermissions/search returns direct permission after creating ResourcePermission for team", func(t *testing.T) {
 		folder := createTestFolder(t, helper, helper.Org1.Admin, "search-test-folder-team", parentUID)
 		folderUID := folder.GetName()

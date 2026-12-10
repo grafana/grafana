@@ -31,9 +31,9 @@ const (
 
 // SearchBackend lists the direct resource permissions of one subject.
 type SearchBackend interface {
-	// ListDirectPermissionsForSubject returns the permissions granted to the subject (user or
-	// service account UID, team UID, or basic role name), without filtering them by the caller's access.
-	ListDirectPermissionsForSubject(ctx context.Context, namespace, subjectUID string) ([]iamv0.PermissionSpec, error)
+	// ListDirectPermissionsForSubject returns the permissions granted to the subject,
+	// without filtering them by the caller's access.
+	ListDirectPermissionsForSubject(ctx context.Context, namespace string, subject Subject) ([]iamv0.PermissionSpec, error)
 }
 
 var _ SearchBackend = (*ResourcePermSqlBackend)(nil)
@@ -54,15 +54,15 @@ func NewUnifiedSearchBackend(index resourcepb.ResourceIndexClient, getter rest.G
 	return &unifiedSearchBackend{index: index, getter: getter, mappers: mappers}
 }
 
-func (b *unifiedSearchBackend) ListDirectPermissionsForSubject(ctx context.Context, namespace, subjectUID string) ([]iamv0.PermissionSpec, error) {
-	if subjectUID == "" {
+func (b *unifiedSearchBackend) ListDirectPermissionsForSubject(ctx context.Context, namespace string, subject Subject) ([]iamv0.PermissionSpec, error) {
+	if subject.Name == "" {
 		return nil, nil
 	}
 	// Like the SQL backend, read everything and let the handler filter by the caller's access.
 	// Resource permissions have no RBAC mapping for the index and storage checks, so read as the service.
 	ctx = identity.WithServiceIdentityForSingleNamespaceContext(request.WithNamespace(ctx, namespace), namespace)
 
-	names, err := b.searchNames(ctx, namespace, subjectUID)
+	names, err := b.searchNames(ctx, namespace, subject.Name)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +84,7 @@ func (b *unifiedSearchBackend) ListDirectPermissionsForSubject(ctx context.Conte
 			if !ok {
 				return fmt.Errorf("expected ResourcePermission, got %T", obj)
 			}
-			perResource[i] = b.toPermissionSpecs(rp, subjectUID)
+			perResource[i] = b.toPermissionSpecs(rp, subject)
 			return nil
 		})
 	}
@@ -139,8 +139,8 @@ func (b *unifiedSearchBackend) searchNames(ctx context.Context, namespace, subje
 }
 
 // toPermissionSpecs returns the subject's permissions in rp, in the action set and scope form
-// the SQL backend returns. Subjects are matched by name only, as the SQL backend does.
-func (b *unifiedSearchBackend) toPermissionSpecs(rp *iamv0.ResourcePermission, subjectUID string) []iamv0.PermissionSpec {
+// the SQL backend returns. Only entries with the subject's kind and name match.
+func (b *unifiedSearchBackend) toPermissionSpecs(rp *iamv0.ResourcePermission, subject Subject) []iamv0.PermissionSpec {
 	gr := schema.GroupResource{Group: rp.Spec.Resource.ApiGroup, Resource: rp.Spec.Resource.Resource}
 	if !b.mappers.IsEnabled(gr) {
 		return nil
@@ -151,7 +151,7 @@ func (b *unifiedSearchBackend) toPermissionSpecs(rp *iamv0.ResourcePermission, s
 	}
 	var out []iamv0.PermissionSpec
 	for _, p := range rp.Spec.Permissions {
-		if p.Name != subjectUID {
+		if p.Kind != subject.Kind || p.Name != subject.Name {
 			continue
 		}
 		action, err := m.ActionSet(p.Verb)

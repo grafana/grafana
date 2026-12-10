@@ -23,10 +23,22 @@ import (
 
 // Query parameter names for GET .../resourcepermissions/search.
 const (
-	SearchParamUserUID   = "userUID"
-	SearchParamTeamUID   = "teamUID"
-	SearchParamBasicRole = "basicRole"
+	SearchParamUserUID           = "userUID"
+	SearchParamServiceAccountUID = "serviceAccountUID"
+	SearchParamTeamUID           = "teamUID"
+	SearchParamBasicRole         = "basicRole"
 )
+
+// searchParamKinds maps each subject query parameter to the kind of subject it matches.
+var searchParamKinds = []struct {
+	param string
+	kind  iamv0.ResourcePermissionSpecPermissionKind
+}{
+	{SearchParamUserUID, iamv0.ResourcePermissionSpecPermissionKindUser},
+	{SearchParamServiceAccountUID, iamv0.ResourcePermissionSpecPermissionKindServiceAccount},
+	{SearchParamTeamUID, iamv0.ResourcePermissionSpecPermissionKindTeam},
+	{SearchParamBasicRole, iamv0.ResourcePermissionSpecPermissionKindBasicRole},
+}
 
 // SearchBackendResolver returns the backend to search for a request. A dualwrite.Selector
 // implements it, picking legacy SQL or unified storage from the storage mode.
@@ -107,6 +119,15 @@ func (h *ResourcePermissionsSearchHandler) GetAPIRoutes(defs map[string]common.O
 								},
 								{
 									ParameterProps: spec3.ParameterProps{
+										Name:        SearchParamServiceAccountUID,
+										In:          "query",
+										Required:    false,
+										Description: "Service account UID to list direct resource permissions for",
+										Schema:      spec.StringProperty(),
+									},
+								},
+								{
+									ParameterProps: spec3.ParameterProps{
 										Name:        SearchParamTeamUID,
 										In:          "query",
 										Required:    false,
@@ -151,8 +172,9 @@ func (h *ResourcePermissionsSearchHandler) GetAPIRoutes(defs map[string]common.O
 }
 
 // DoSearch handles GET .../namespaces/{namespace}/resourcepermissions/search
-// Accepted query params (exactly one required):
+// Accepted query params (exactly one required); each matches only subjects of its kind:
 //   - userUID: user UID to search direct permissions for
+//   - serviceAccountUID: service account UID
 //   - teamUID: team UID
 //   - basicRole: basic org role name (e.g. Viewer, Editor, Admin)
 //
@@ -177,25 +199,22 @@ func (h *ResourcePermissionsSearchHandler) DoSearch(w http.ResponseWriter, r *ht
 	ctx = request.WithNamespace(ctx, namespace)
 
 	q := r.URL.Query()
-	userUID := q.Get(SearchParamUserUID)
-	teamUID := q.Get(SearchParamTeamUID)
-	basicRole := q.Get(SearchParamBasicRole)
-
-	var subjectUID string
+	var subject Subject
 	providedSubjects := 0
-	for _, s := range []string{userUID, teamUID, basicRole} {
-		if s == "" {
+	for _, p := range searchParamKinds {
+		name := q.Get(p.param)
+		if name == "" {
 			continue
 		}
 		providedSubjects++
-		subjectUID = s
+		subject = Subject{Kind: p.kind, Name: name}
 	}
 	if providedSubjects == 0 {
-		errhttp.Write(ctx, errutil.BadRequest("resourcepermission.search.subjectRequired").Errorf("exactly one of userUID, teamUID, or basicRole query parameters is required"), w)
+		errhttp.Write(ctx, errutil.BadRequest("resourcepermission.search.subjectRequired").Errorf("exactly one of userUID, serviceAccountUID, teamUID, or basicRole query parameters is required"), w)
 		return
 	}
 	if providedSubjects > 1 {
-		errhttp.Write(ctx, errutil.BadRequest("resourcepermission.search.multipleSubjects").Errorf("only one of userUID, teamUID, or basicRole query parameters may be provided"), w)
+		errhttp.Write(ctx, errutil.BadRequest("resourcepermission.search.multipleSubjects").Errorf("only one of userUID, serviceAccountUID, teamUID, or basicRole query parameters may be provided"), w)
 		return
 	}
 
@@ -209,7 +228,7 @@ func (h *ResourcePermissionsSearchHandler) DoSearch(w http.ResponseWriter, r *ht
 		errhttp.Write(ctx, errors.New("search is not available for the current resourcepermissions storage"), w)
 		return
 	}
-	permissions, err := backend.ListDirectPermissionsForSubject(ctx, namespace, subjectUID)
+	permissions, err := backend.ListDirectPermissionsForSubject(ctx, namespace, subject)
 	if err != nil {
 		errhttp.Write(ctx, err, w)
 		return
