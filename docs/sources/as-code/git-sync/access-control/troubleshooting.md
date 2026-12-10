@@ -14,11 +14,7 @@ labels:
 title: Troubleshoot Git Sync permissions
 menuTitle: Troubleshoot permissions
 weight: 500
-canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/access-control/permissions-grafana/
-aliases:
-  - ../../observability-as-code/git-sync/permissions-grafana/
-  - ../../../observability-as-code/git-sync/gitsync-permissions/
-  - ../permissions-grafana/
+canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/access-control/troubleshooting/
 ---
 
 # Troubleshoot Git Sync permissions

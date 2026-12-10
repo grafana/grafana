@@ -149,4 +149,4 @@ Refer to your Git provider's documentation for instructions on configuring `CODE
 
 ## Troubleshooting
 
-For permissions troubleshooting refer to [Troubleshoot Git Sync permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/permissions-grafana/).
+For permissions troubleshooting refer to [Troubleshoot Git Sync permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/troubleshooting/).

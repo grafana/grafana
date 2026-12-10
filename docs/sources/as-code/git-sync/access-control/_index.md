@@ -16,6 +16,10 @@ title: Git Sync access control and security
 menuTitle: Access control and security
 weight: 700
 canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/access-control/
+aliases:
+  - ../observability-as-code/git-sync/permissions-grafana/
+  - ../../observability-as-code/git-sync/gitsync-permissions/
+  - ./permissions-grafana/
 refs:
   roles-and-permissions:
     - pattern: /docs/grafana/
