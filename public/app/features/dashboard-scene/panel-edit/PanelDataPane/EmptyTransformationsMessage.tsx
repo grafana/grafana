@@ -131,6 +131,8 @@ export function EmptyTransformationsMessage(props: EmptyTransformationsProps) {
                   showTags={false}
                   fullWidth
                   data={props.data}
+                  // The picker drawer opens over this empty state, so its cards need their own test id.
+                  testId={`empty-state-transform-${transform.id}`}
                 />
               ))}
           </div>
