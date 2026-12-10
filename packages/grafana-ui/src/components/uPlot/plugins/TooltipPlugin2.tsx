@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useLayoutEffect, useRef, useReducer, type CSSProperties } from 'react';
+import { useLayoutEffect, useRef, useReducer, useState, type CSSProperties } from 'react';
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import type uPlot from 'uplot';
@@ -126,12 +126,9 @@ export const TooltipPlugin2 = ({
   getAdHocFilters = getAdHocFiltersFallback,
 }: TooltipPlugin2Props) => {
   const domRef = useRef<HTMLDivElement>(null);
-  const portalRoot = useRef<HTMLElement | null>(null);
+  const [portalRoot, setPortalRoot] = useState(() => getPortalContainer());
+  const [plotReady, setPlotReady] = useState(false);
   const plotRef = useRef<uPlot | null>(null);
-
-  if (portalRoot.current == null) {
-    portalRoot.current = getPortalContainer();
-  }
 
   const [{ isHovering, isPinned, contents, style, dismiss }, setState] = useReducer(mergeState, null, initState);
 
@@ -139,13 +136,19 @@ export const TooltipPlugin2 = ({
   const styles = useStyles2(getStyles);
 
   const renderRef = useRef(render);
-  renderRef.current = render;
+  useLayoutEffect(() => {
+    renderRef.current = render;
+  }, [render]);
 
   const getLinksRef = useRef(getDataLinks);
-  getLinksRef.current = getDataLinks;
+  useLayoutEffect(() => {
+    getLinksRef.current = getDataLinks;
+  }, [getDataLinks]);
 
   const getAdHocFiltersRef = useRef(getAdHocFilters);
-  getAdHocFiltersRef.current = getAdHocFilters;
+  useLayoutEffect(() => {
+    getAdHocFiltersRef.current = getAdHocFilters;
+  }, [getAdHocFilters]);
 
   useLayoutEffect(() => {
     sizeRef.current?.observer.disconnect();
@@ -323,6 +326,7 @@ export const TooltipPlugin2 = ({
 
     config.addHook('init', (u) => {
       plotRef.current = _plot = u;
+      setPlotReady(true);
 
       if (u.root.ownerDocument !== plotDocument) {
         removeWindowListeners();
@@ -331,7 +335,7 @@ export const TooltipPlugin2 = ({
         addWindowListeners();
         updateWinSize();
         // this window's portal container is not visible from another window
-        portalRoot.current = plotDocument.body;
+        setPortalRoot(plotDocument.body);
       }
 
       // uPlot caches the plot's page position and only refreshes it on scroll, resize and mouseenter. A layout
@@ -641,10 +645,7 @@ export const TooltipPlugin2 = ({
     updateWinSize();
     config.addHook('ready', updatePlotVisible);
 
-    // fires on mousemoves
-    config.addHook('setCursor', (u) => {
-      viaSync = u.cursor.event == null;
-
+    const updateTooltipPosition = (u: uPlot) => {
       if (!_isHovering) {
         return;
       }
@@ -704,7 +705,20 @@ export const TooltipPlugin2 = ({
           scheduleRender();
         }
       }
+    };
+
+    // fires on mousemoves
+    config.addHook('setCursor', (u) => {
+      viaSync = u.cursor.event == null;
+      updateTooltipPosition(u);
     });
+
+    config.addHook('setSize', updateTooltipPosition);
+
+    const onWinResize = () => {
+      updateWinSize();
+      _plot != null && updateTooltipPosition(_plot);
+    };
 
     const onscroll = (e: Event) => {
       // uPlot refreshes its cached plot position on scrolls in the window it was loaded in, not in this one
@@ -714,12 +728,12 @@ export const TooltipPlugin2 = ({
     };
 
     const addWindowListeners = () => {
-      plotWindow.addEventListener('resize', updateWinSize);
+      plotWindow.addEventListener('resize', onWinResize);
       plotWindow.addEventListener('scroll', onscroll, true);
     };
 
     const removeWindowListeners = () => {
-      plotWindow.removeEventListener('resize', updateWinSize);
+      plotWindow.removeEventListener('resize', onWinResize);
       plotWindow.removeEventListener('scroll', onscroll, true);
     };
 
@@ -793,7 +807,7 @@ export const TooltipPlugin2 = ({
     }
   }, [isHovering]);
 
-  if (plotRef.current && isHovering) {
+  if (plotReady && isHovering) {
     return createPortal(
       <div className={styles.tooltipWrapper} style={style} aria-live="polite" aria-atomic="true" ref={domRef}>
         {isPinned && <CloseButton onClick={dismiss} />}
@@ -801,7 +815,7 @@ export const TooltipPlugin2 = ({
           {contents}
         </VizTooltipWrapper>
       </div>,
-      portalRoot.current
+      portalRoot
     );
   }
 

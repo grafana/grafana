@@ -13,7 +13,12 @@ import {
   type TimeRange,
   type TimeZone,
 } from '@grafana/data';
-import { type DashboardCursorSync, type VizLegendOptions } from '@grafana/schema';
+import {
+  type DashboardCursorSync,
+  type VizLegendOptions,
+  type VizTooltipOptions,
+  type VizOrientation,
+} from '@grafana/schema';
 import { useTheme2, VizLayout, type VizLayoutLegendProps } from '@grafana/ui';
 import {
   type AxisProps,
@@ -75,7 +80,7 @@ export type GraphNGProps = {
    * should cause invalidation. we can drop this in favor of something like panelOptionsRev that gets passed in
    * similar to structureRev. then we can drop propsToDiff entirely.
    */
-  options?: Record<string, any>;
+  options?: { tooltip?: Partial<VizTooltipOptions> & { hoverProximity?: number }; orientation?: VizOrientation };
 
   // Annotation lanes count
   annotationLanes?: number;

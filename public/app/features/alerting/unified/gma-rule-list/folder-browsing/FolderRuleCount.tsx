@@ -3,7 +3,7 @@ import Skeleton from 'react-loading-skeleton';
 import { useGetFolderCountsQuery } from '@grafana/api-clients/rtkq/folder/v1beta1';
 import { Trans, t } from '@grafana/i18n';
 import { Text, Tooltip } from '@grafana/ui';
-import { getParsedCounts } from 'app/api/clients/folder/v1beta1/utils';
+import { getParsedCounts } from 'app/api/clients/folder/v1beta1/counts';
 
 import { type RuleKind, ruleCountLabel } from '../shared/ruleKind';
 
