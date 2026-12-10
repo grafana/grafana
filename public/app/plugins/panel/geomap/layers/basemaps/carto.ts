@@ -6,6 +6,7 @@ import VectorSource from 'ol/source/Vector';
 import { apply } from 'ol-mapbox-style';
 
 import { type MapLayerRegistryItem } from '@grafana/data';
+import { config } from '@grafana/runtime';
 
 // https://docs.carto.com/faqs/carto-basemaps
 
@@ -42,6 +43,17 @@ function clampStyleToWidestTile(layer: VectorTileLayer) {
   layer.setStyle((feature, resolution) => styleFunction(feature, Math.min(resolution, widest)));
 }
 
+/** CARTO carries the key from the style URL onto every tile, glyph and sprite URL in the style it returns */
+function withApiKey(styleUrl: string): string {
+  const key = config.geomapCartoApiKey;
+  if (!key) {
+    return styleUrl;
+  }
+  const url = new URL(styleUrl);
+  url.searchParams.set('key', key);
+  return url.href;
+}
+
 export const carto: MapLayerRegistryItem<CartoConfig> = {
   id: 'carto',
   name: 'CARTO basemap',
@@ -67,14 +79,15 @@ export const carto: MapLayerRegistryItem<CartoConfig> = {
 
       // CARTO serves every style with the same id and ol-mapbox-style caches paint functions per id,
       // so without a unique one the first basemap on the page repaints all the others.
-      fetch(styleUrl)
+      const requestUrl = withApiKey(styleUrl);
+      fetch(requestUrl)
         .then((response) => {
           if (!response.ok) {
             throw new Error(`${response.status} ${response.statusText}`);
           }
           return response.json();
         })
-        .then((glStyle) => apply(layer, { ...glStyle, id: styleUrl }, { styleUrl }))
+        .then((glStyle) => apply(layer, { ...glStyle, id: styleUrl }, { styleUrl: requestUrl }))
         .then(() =>
           layer.getLayers().forEach((child) => {
             // The TileJSON credits the same two projects in its own words, so drop it and keep one
