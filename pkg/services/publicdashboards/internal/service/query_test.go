@@ -1390,6 +1390,127 @@ func buildJsonDataWithTimeRange(from, to, timezone string) *simplejson.Json {
 	})
 }
 
+func TestSanitizeData(t *testing.T) {
+	t.Run("removes query text from every supported datasource target", func(t *testing.T) {
+		data := simplejson.NewFromAny(map[string]interface{}{
+			"panels": []interface{}{
+				map[string]interface{}{
+					"type": "timeseries",
+					"targets": []interface{}{
+						map[string]interface{}{
+							"refId":      "A",
+							"expr":       "rate(http_requests_total[5m])",
+							"datasource": map[string]interface{}{"type": "prometheus", "uid": "prom"},
+						},
+						map[string]interface{}{
+							"refId":      "B",
+							"rawSql":     "SELECT value FROM metrics",
+							"format":     "time_series",
+							"datasource": map[string]interface{}{"type": "mysql", "uid": "mysql"},
+						},
+						map[string]interface{}{
+							"refId":      "C",
+							"query":      `from(bucket: "telegraf")`,
+							"datasource": map[string]interface{}{"type": "influxdb", "uid": "influx"},
+						},
+					},
+				},
+				map[string]interface{}{
+					"type": "graphite",
+					"targets": []interface{}{
+						map[string]interface{}{
+							"refId":      "A",
+							"target":     "alias(scale(servers.web01.sys.cpu.*, 100), 'cpu')",
+							"targetFull": "alias(scale(servers.web01.sys.cpu.*, 100), 'cpu')",
+							"textEditor": false,
+							"datasource": map[string]interface{}{"type": "graphite", "uid": "graphite"},
+						},
+					},
+				},
+				map[string]interface{}{
+					"type": "timeseries",
+					"targets": []interface{}{
+						map[string]interface{}{
+							"refId": "A",
+							"azureMonitor": map[string]interface{}{
+								"queryType": "Azure Log Analytics",
+								"azureLogAnalytics": map[string]interface{}{
+									"query":        "AzureActivity | take 10",
+									"resultFormat": "time_series",
+								},
+							},
+						},
+					},
+				},
+			},
+		})
+
+		sanitizeData(data)
+
+		panels := data.Get("panels").MustArray()
+		require.Len(t, panels, 3)
+
+		promTargets := simplejson.NewFromAny(panels[0]).Get("targets").MustArray()
+		require.Len(t, promTargets, 3)
+
+		promTarget := simplejson.NewFromAny(promTargets[0])
+		assert.Empty(t, promTarget.Get("expr").MustString())
+		assert.Equal(t, "A", promTarget.Get("refId").MustString())
+		assert.Equal(t, "prometheus", promTarget.Get("datasource").Get("type").MustString())
+
+		sqlTarget := simplejson.NewFromAny(promTargets[1])
+		assert.Empty(t, sqlTarget.Get("rawSql").MustString())
+		assert.Equal(t, "time_series", sqlTarget.Get("format").MustString())
+
+		fluxTarget := simplejson.NewFromAny(promTargets[2])
+		assert.Empty(t, fluxTarget.Get("query").MustString())
+		assert.Equal(t, "C", fluxTarget.Get("refId").MustString())
+
+		graphiteTargets := simplejson.NewFromAny(panels[1]).Get("targets").MustArray()
+		require.Len(t, graphiteTargets, 1)
+		graphiteTarget := simplejson.NewFromAny(graphiteTargets[0])
+		assert.Empty(t, graphiteTarget.Get("target").MustString())
+		assert.Empty(t, graphiteTarget.Get("targetFull").MustString())
+		assert.Equal(t, "A", graphiteTarget.Get("refId").MustString())
+		assert.False(t, graphiteTarget.Get("textEditor").MustBool(true))
+
+		azureTargets := simplejson.NewFromAny(panels[2]).Get("targets").MustArray()
+		require.Len(t, azureTargets, 1)
+		azureLogAnalytics := simplejson.NewFromAny(azureTargets[0]).Get("azureMonitor").Get("azureLogAnalytics")
+		assert.Empty(t, azureLogAnalytics.Get("query").MustString())
+		assert.Equal(t, "time_series", azureLogAnalytics.Get("resultFormat").MustString())
+	})
+
+	t.Run("sanitizes panels inside a collapsed row", func(t *testing.T) {
+		data := simplejson.NewFromAny(map[string]interface{}{
+			"panels": []interface{}{
+				map[string]interface{}{
+					"type":      "row",
+					"collapsed": true,
+					"panels": []interface{}{
+						map[string]interface{}{
+							"type": "graphite",
+							"targets": []interface{}{
+								map[string]interface{}{
+									"refId":  "A",
+									"target": "alias(servers.web01.sys.cpu.*, 'cpu')",
+								},
+							},
+						},
+					},
+				},
+			},
+		})
+
+		sanitizeData(data)
+
+		row := simplejson.NewFromAny(data.Get("panels").MustArray()[0])
+		nestedTargets := simplejson.NewFromAny(row.Get("panels").MustArray()[0]).Get("targets").MustArray()
+		require.Len(t, nestedTargets, 1)
+		assert.Empty(t, simplejson.NewFromAny(nestedTargets[0]).Get("target").MustString())
+	})
+}
+
 func TestSanitizeDataV2(t *testing.T) {
 	t.Run("removes expr, query, rawSql from query specs", func(t *testing.T) {
 		data := simplejson.NewFromAny(map[string]interface{}{
@@ -1509,6 +1630,62 @@ func TestSanitizeDataV2(t *testing.T) {
 			},
 		})
 		require.NotPanics(t, func() { sanitizeDataV2(data) })
+	})
+	t.Run("removes graphite and nested datasource query text", func(t *testing.T) {
+		data := simplejson.NewFromAny(map[string]interface{}{
+			"elements": map[string]interface{}{
+				"panel-1": map[string]interface{}{
+					"spec": map[string]interface{}{
+						"data": map[string]interface{}{
+							"spec": map[string]interface{}{
+								"queries": []interface{}{
+									map[string]interface{}{
+										"spec": map[string]interface{}{
+											"query": map[string]interface{}{
+												"spec": map[string]interface{}{
+													"target":     "alias(servers.web01.sys.cpu.*, 'cpu')",
+													"targetFull": "alias(servers.web01.sys.cpu.*, 'cpu')",
+													"refId":      "A",
+												},
+											},
+										},
+									},
+									map[string]interface{}{
+										"spec": map[string]interface{}{
+											"query": map[string]interface{}{
+												"spec": map[string]interface{}{
+													"azureMonitor": map[string]interface{}{
+														"azureLogAnalytics": map[string]interface{}{
+															"query": "AzureActivity | take 10",
+														},
+													},
+													"refId": "B",
+												},
+											},
+										},
+									},
+								},
+							},
+						},
+					},
+				},
+			},
+		})
+
+		sanitizeDataV2(data)
+
+		queries := simplejson.NewFromAny(data.Get("elements").MustMap()["panel-1"]).
+			Get("spec").Get("data").Get("spec").Get("queries").MustArray()
+		require.Len(t, queries, 2)
+
+		graphiteSpec := simplejson.NewFromAny(queries[0]).Get("spec").Get("query").Get("spec")
+		assert.Empty(t, graphiteSpec.Get("target").MustString())
+		assert.Empty(t, graphiteSpec.Get("targetFull").MustString())
+		assert.Equal(t, "A", graphiteSpec.Get("refId").MustString())
+
+		azureSpec := simplejson.NewFromAny(queries[1]).Get("spec").Get("query").Get("spec")
+		assert.Empty(t, azureSpec.Get("azureMonitor").Get("azureLogAnalytics").Get("query").MustString())
+		assert.Equal(t, "B", azureSpec.Get("refId").MustString())
 	})
 }
 
