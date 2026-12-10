@@ -13,6 +13,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	grpccodes "google.golang.org/grpc/codes"
+	grpcstatus "google.golang.org/grpc/status"
 	errorsK8s "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -106,17 +108,35 @@ func TestStreamSink(t *testing.T) {
 		assert.Empty(t, rec.Body.String())
 	})
 
-	t.Run("reports the highest status of the records with an error", func(t *testing.T) {
-		rec := httptest.NewRecorder()
-		sink := newStreamSink(rec)
+	t.Run("reports the status that GetResponseCode gives for the errors of the records", func(t *testing.T) {
+		record := func(refID string, status int32, source string) *pluginv2.QueryChunkedDataResponse {
+			return &pluginv2.QueryChunkedDataResponse{RefId: refID, Error: "failed", Status: status, ErrorSource: source}
+		}
+		tests := []struct {
+			name    string
+			records []*pluginv2.QueryChunkedDataResponse
+			want    int
+		}{
+			{"an error without a status is a 400", []*pluginv2.QueryChunkedDataResponse{record("A", 0, "")}, http.StatusBadRequest},
+			{"a plugin error keeps its status", []*pluginv2.QueryChunkedDataResponse{record("A", 502, "plugin")}, http.StatusBadGateway},
+			{"a downstream 5xx is a 400", []*pluginv2.QueryChunkedDataResponse{record("A", 500, "downstream")}, http.StatusBadRequest},
+			{"a downstream 4xx keeps its status", []*pluginv2.QueryChunkedDataResponse{record("A", 404, "downstream")}, http.StatusNotFound},
+			{"a plugin error outranks a downstream one", []*pluginv2.QueryChunkedDataResponse{record("A", 500, "downstream"), record("B", 503, "plugin")}, http.StatusServiceUnavailable},
+			{"the last error of a query counts", []*pluginv2.QueryChunkedDataResponse{record("A", 503, "plugin"), record("A", 404, "downstream")}, http.StatusNotFound},
+			{"records without an error are a 200", []*pluginv2.QueryChunkedDataResponse{frameChunk("A", "0")}, http.StatusOK},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				rec := httptest.NewRecorder()
+				sink := newStreamSink(rec)
+				for _, r := range tt.records {
+					require.NoError(t, sink.OnChunk(r))
+				}
 
-		require.NoError(t, sink.OnChunk(&pluginv2.QueryChunkedDataResponse{RefId: "A", Error: "bad", Status: 400}))
-		require.NoError(t, sink.OnChunk(&pluginv2.QueryChunkedDataResponse{RefId: "B", Error: "no status given"}))
-		require.NoError(t, sink.OnChunk(&pluginv2.QueryChunkedDataResponse{RefId: "C", Error: "worse", Status: 502}))
-		require.NoError(t, sink.OnChunk(frameChunk("D", "0")))
-
-		assert.Equal(t, 502, sink.finish())
-		assert.Equal(t, http.StatusOK, rec.Code, "the HTTP status is committed with the first record")
+				assert.Equal(t, tt.want, sink.finish())
+				assert.Equal(t, http.StatusOK, rec.Code, "the HTTP status is committed with the first record")
+			})
+		}
 	})
 
 	t.Run("a record without an error does not fail the stream", func(t *testing.T) {
@@ -135,16 +155,17 @@ func TestStreamSinkFail(t *testing.T) {
 		err        error
 		ctx        context.Context
 		wantCode   int
-		wantReason string
-		wantMsg    string // the whole message, when it is not the one of err
+		wantReason string // empty when the Status has no reason
+		wantMsg    string
 	}{
-		{"unknown error", fmt.Errorf("stream broke"), nil, 500, "InternalError", ""},
-		{"deadline", fmt.Errorf("wrapped: %w", context.DeadlineExceeded), nil, 504, "Timeout", ""},
-		{"client went away", fmt.Errorf("wrapped: %w", context.Canceled), nil, 499, "", ""},
-		{"a transport error after the client went away", fmt.Errorf("read tcp: connection reset"), canceledContext(), 499, "", "read tcp: connection reset"},
-		{"a transport error after the deadline passed", fmt.Errorf("read tcp: i/o timeout"), expiredContext(), 504, "Timeout", "read tcp: i/o timeout"},
-		{"a Grafana error shows its public message and status", errutil.Forbidden("test.denied", errutil.WithPublicMessage("you cannot do that")).Errorf("internal detail"), nil, 403, "InternalError", "you cannot do that"},
-		{"kubernetes status error keeps its status", errorsK8s.NewForbidden(schema.GroupResource{Resource: "x"}, "y", fmt.Errorf("denied")), nil, 403, "Forbidden", ""},
+		{"unknown error", fmt.Errorf("stream broke"), nil, 500, "", "stream broke"},
+		{"deadline", fmt.Errorf("wrapped: %w", context.DeadlineExceeded), nil, 504, "Timeout", "request timed out"},
+		{"a gRPC deadline from a plugin", grpcstatus.Error(grpccodes.DeadlineExceeded, "plugin deadline"), nil, 504, "Timeout", "request timed out"},
+		{"client went away", fmt.Errorf("wrapped: %w", context.Canceled), nil, 499, "", "request canceled"},
+		{"a transport error after the client went away", fmt.Errorf("read tcp: connection reset"), canceledContext(), 499, "", "request canceled"},
+		{"a transport error after the deadline passed", fmt.Errorf("read tcp: i/o timeout"), expiredContext(), 504, "Timeout", "request timed out"},
+		{"a Grafana error keeps its public message, status and reason", errutil.Forbidden("test.denied", errutil.WithPublicMessage("you cannot do that")).Errorf("internal detail"), nil, 403, "Forbidden", "you cannot do that"},
+		{"kubernetes status error keeps its status", errorsK8s.NewForbidden(schema.GroupResource{Resource: "x"}, "y", fmt.Errorf("denied")), nil, 403, "Forbidden", `x "y" is forbidden: denied`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -167,13 +188,10 @@ func TestStreamSinkFail(t *testing.T) {
 			assert.Equal(t, "Status", status["kind"])
 			assert.Equal(t, "Failure", status["status"])
 			assert.EqualValues(t, tt.wantCode, status["code"])
-			if tt.wantMsg != "" {
-				assert.Equal(t, tt.wantMsg, status["message"])
-				assert.NotContains(t, status["message"], "internal detail")
+			assert.Equal(t, tt.wantMsg, status["message"])
+			if tt.wantReason == "" {
+				assert.Empty(t, status["reason"])
 			} else {
-				assert.Contains(t, status["message"], tt.err.Error()[:min(8, len(tt.err.Error()))])
-			}
-			if tt.wantReason != "" {
 				assert.Equal(t, tt.wantReason, status["reason"])
 			}
 			assert.True(t, rec.Flushed)

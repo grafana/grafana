@@ -5,17 +5,18 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
-	errorsK8s "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"k8s.io/apiserver/pkg/registry/rest"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
-	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	query "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
+	"github.com/grafana/grafana/pkg/registry/apis/datasource/chunkedstatus"
 	service "github.com/grafana/grafana/pkg/services/query"
 )
 
@@ -29,15 +30,17 @@ type streamSink struct {
 	writer  chunked.RawChunkReceiver // created with the first record
 	flusher http.Flusher
 
-	// status is the highest status of the records that carried an error. 0 means no record failed.
-	status int
+	// failures has, for each query whose records carried an error, the last of those errors, as the response of a
+	// regular query would have it. finish reports the status that query.GetResponseCode gives for them, so a streamed
+	// response counts like the same buffered one.
+	failures backend.Responses
 }
 
 var _ chunked.RawChunkReceiver = (*streamSink)(nil)
 
 func newStreamSink(w http.ResponseWriter) *streamSink {
 	flusher, _ := w.(http.Flusher)
-	return &streamSink{w: &writeTracker{ResponseWriter: w}, flusher: flusher}
+	return &streamSink{w: &writeTracker{ResponseWriter: w}, flusher: flusher, failures: backend.Responses{}}
 }
 
 // writeTracker remembers whether anything was written to the response, which is what commits its status.
@@ -93,30 +96,30 @@ func (s *streamSink) commit() {
 func (s *streamSink) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error {
 	s.commit()
 	if chunk.Error != "" {
-		status := int(chunk.Status)
-		if status == 0 {
-			status = http.StatusInternalServerError
+		s.failures[chunk.RefId] = backend.DataResponse{
+			Error:       errors.New(chunk.Error),
+			Status:      backend.Status(chunk.Status),
+			ErrorSource: backend.ErrorSource(chunk.ErrorSource),
 		}
-		s.status = max(s.status, status)
 	}
 	return s.writer.OnChunk(chunk)
 }
 
-// finish completes a successful stream. A stream without any record is still a valid, empty JSONL response.
+// finish completes a successful stream, and returns the status of the response for the metrics: the one that
+// query.GetResponseCode gives for the errors of the records. A stream without any record is still a valid, empty
+// JSONL response.
 func (s *streamSink) finish() int {
 	s.commit()
-	if s.status == 0 {
-		return http.StatusOK
-	}
-	return s.status
+	return query.GetResponseCode(&backend.QueryDataResponse{Responses: s.failures})
 }
 
 // fail reports err in the stream, after part of the response was already written, and returns the status that was reported.
+// It writes the same Status line as the datasource API server does for its own text/jsonl responses.
 //
 // ctx is the context of the request: when it is done, the failure is the client going away or the deadline passing,
 // whatever error the transport returned for it.
 func (s *streamSink) fail(ctx context.Context, err error) int {
-	status := statusForStreamError(ctx, err)
+	status := chunkedstatus.ErrorStatus(ctx, err)
 	if line, mErr := json.Marshal(status); mErr == nil {
 		_, _ = s.w.Write(append(line, '\n'))
 		if s.flusher != nil {
@@ -126,42 +129,21 @@ func (s *streamSink) fail(ctx context.Context, err error) int {
 	return int(status.Code)
 }
 
-func statusForStreamError(ctx context.Context, err error) *metav1.Status {
-	var k8sErr *errorsK8s.StatusError
-	if errors.As(err, &k8sErr) {
-		status := k8sErr.Status()
-		status.Kind, status.APIVersion = "Status", "v1"
-		return &status
+// setStreamSpanStatus marks the span of a streamed request as failed when its status is an error, as the responder
+// of a buffered response does.
+func setStreamSpanStatus(ctx context.Context, code int, err error) {
+	span := trace.SpanFromContext(ctx)
+	if err != nil {
+		span.RecordError(err)
 	}
-
-	status := &metav1.Status{
-		TypeMeta: metav1.TypeMeta{Kind: "Status", APIVersion: "v1"},
-		Status:   metav1.StatusFailure,
-		Message:  err.Error(),
-		Reason:   metav1.StatusReasonInternalError,
-		Code:     http.StatusInternalServerError,
+	if code >= http.StatusBadRequest {
+		span.SetStatus(codes.Error, strconv.Itoa(code))
 	}
-
-	// A Grafana error carries a message and a status that are meant for the caller. Its Error() text is for the logs.
-	var grafanaErr errutil.Error
-	if errors.As(err, &grafanaErr) {
-		public := grafanaErr.Public()
-		status.Message, status.Code = public.Message, int32(public.StatusCode) //nolint:gosec // HTTP status codes fit in int32
-	}
-
-	switch {
-	case errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded):
-		status.Reason, status.Code = metav1.StatusReasonTimeout, http.StatusGatewayTimeout
-	case errors.Is(err, context.Canceled) || errors.Is(ctx.Err(), context.Canceled):
-		// 499 follows the widely used "client closed request" convention, as in the unary path.
-		status.Reason, status.Code = metav1.StatusReasonUnknown, 499
-	}
-	return status
 }
 
 // handleQueryOrStream runs the request. When the caller asked for a JSONL response and the request can be streamed
 // (see [service.QueryDataStream]), the response is written to w as it arrives and streamed is true. Otherwise it
-// behaves like [handleQuery]: the full response is returned for the caller to write.
+// behaves like [handlePreparedQuery]: the full response is returned for the caller to write.
 func handleQueryOrStream(
 	ctx context.Context,
 	raw query.QueryDataRequest,
@@ -181,6 +163,12 @@ func handleQueryOrStream(
 		sink := newStreamSink(w)
 		rsp, handled, err := service.QueryDataStream(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, b.concurrentQueryLimit, sink)
 		switch {
+		case rsp != nil && !sink.committed():
+			// The client did not stream and already ran the query: answer with its response, the regular way,
+			// together with its error if it has one, as the buffered path does.
+			sink.abort()
+			pq.reportMetrics()
+			return rsp, false, err
 		case err != nil && !sink.committed():
 			// Nothing was written yet, so this is a regular query error.
 			sink.abort()
@@ -188,18 +176,17 @@ func handleQueryOrStream(
 			return nil, false, err
 		case err != nil:
 			connectLogger.Error("streamed query failed after part of the response was sent", "err", err, "client", getClient(ctx))
-			b.reportStatus(ctx, sink.fail(ctx, err))
+			code := sink.fail(ctx, err)
+			setStreamSpanStatus(ctx, code, err)
+			b.reportStatus(ctx, code)
 			pq.reportMetrics()
 			return nil, true, nil
 		case handled:
-			b.reportStatus(ctx, sink.finish())
+			code := sink.finish()
+			setStreamSpanStatus(ctx, code, nil)
+			b.reportStatus(ctx, code)
 			pq.reportMetrics()
 			return nil, true, nil
-		}
-		if rsp != nil {
-			// The client did not stream and already ran the query: answer with its response, the regular way.
-			pq.reportMetrics()
-			return rsp, false, nil
 		}
 		// Not streamable: nothing was written and nothing ran, so run the query the regular way.
 	}

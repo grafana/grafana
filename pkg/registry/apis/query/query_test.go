@@ -265,11 +265,13 @@ func TestQueryAPI(t *testing.T) {
 
 type mockInstanceProvider struct {
 	stubbedFrame *data.Frame
+	client       clientapi.QueryDataClient // when set, the client of every datasource
 }
 
 type mockInstance struct {
 	stubbedFrame *data.Frame
 	logger       log.Logger
+	client       clientapi.QueryDataClient
 }
 
 type mockClient struct {
@@ -280,6 +282,7 @@ func (m mockInstanceProvider) GetInstance(ctx context.Context, logger log.Logger
 	instance := mockInstance{
 		stubbedFrame: m.stubbedFrame,
 		logger:       logger,
+		client:       m.client,
 	}
 	return instance, nil
 }
@@ -296,6 +299,9 @@ func (m mockInstance) GetLogger() log.Logger {
 }
 
 func (m mockInstance) GetDataSourceClient(ctx context.Context, ref dataapi.DataSourceRef) (clientapi.QueryDataClient, error) {
+	if m.client != nil {
+		return m.client, nil
+	}
 	mclient := mockClient{
 		stubbedFrame: m.stubbedFrame,
 	}

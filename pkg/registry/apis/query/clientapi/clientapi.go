@@ -27,6 +27,9 @@ type QueryDataClient interface {
 	// without having called sink.OnChunk, so the caller answers it the regular way.
 	//
 	// When it returns an error after sink.OnChunk was called, the receiver has already been given part of the result.
+	//
+	// When it returns both a response and an error, nothing was sent to sink: the caller answers with the response, which
+	// carries the error, as it does for the response of a regular query.
 	QueryChunkedData(ctx context.Context, req data.QueryDataRequest, sink chunked.RawChunkReceiver) (*backend.QueryDataResponse, error)
 }
 
