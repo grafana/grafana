@@ -133,7 +133,7 @@ A saved value applies only to the variable it was saved for.
 Grafana ignores the saved value if the dashboard now uses a different variable with the same name.
 For example, this happens when a folder variable with the same name now overrides the global variable, or when you move the dashboard to another folder.
 
-You can save dashboard-specific values for all variables, but not for filters or group by keys.
+You can save dashboard-specific values for all variable types, but not for filters or group by keys.
 
 When you save a copy of the dashboard with **Save as**, the copy keeps the values currently selected on the dashboard.
 
