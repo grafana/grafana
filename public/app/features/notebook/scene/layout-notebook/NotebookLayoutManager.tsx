@@ -1529,6 +1529,8 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
           <NotebookFooterAddCell
             // No room for a chart to be built in the narrow sidebar; add panels from a dashboard instead.
             hideVisualization={sidebar?.foldable}
+            // Same names as the sidebar's empty state.
+            sidebarLabels={Boolean(sidebar)}
             onAdd={(type) => onAdd(type, cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER)}
             onAddSavedQuery={() => onAddSavedQuery(cells.length, NOTEBOOK_BLOCK_INSERT_VIA.FOOTER)}
           />

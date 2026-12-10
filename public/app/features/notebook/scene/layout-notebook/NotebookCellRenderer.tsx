@@ -1,13 +1,13 @@
 import { css } from '@emotion/css';
 import { offset, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
-import { type CSSProperties, type ReactNode, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { type CSSProperties, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useMeasure } from 'react-use';
 
 import { CoreApp, type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { SceneDataTransformer, useSceneObjectState, type VizPanel } from '@grafana/scenes';
-import { Box, floatingUtils, IconButton, Portal, Stack, useStyles2 } from '@grafana/ui';
+import { Box, floatingUtils, Portal, Stack, useStyles2 } from '@grafana/ui';
 import { getQueryRunnerFor } from 'app/features/dashboard-scene/utils/getQueryRunnerFor';
 import { isLibraryPanel } from 'app/features/dashboard-scene/utils/utils';
 import { useQueryLibraryContext } from 'app/features/explore/QueryLibrary/QueryLibraryContext';
@@ -80,22 +80,18 @@ export function NotebookCellRenderer({
   }
 
   if (panel) {
-    const panelCell = (
+    return (
       <PanelCell
         cell={cell}
         panel={panel}
         isEditing={isEditing}
         autoFocus={autoFocus}
-        // In the narrow sidebar the frame shows ⋮ beside + and the fold chevron instead.
+        // In the narrow sidebar the frame shows ⋮ beside + and the fold chevron instead, and View
+        // panel joins the panel's own toolbar.
         onDuplicate={sidebar?.foldable ? undefined : onDuplicate}
         onDelete={sidebar?.foldable ? undefined : onDelete}
+        onViewPanel={sidebar?.foldable && sidebar.onViewPanel ? () => sidebar.onViewPanel?.(cell) : undefined}
       />
-    );
-
-    return sidebar?.foldable && sidebar.onViewPanel ? (
-      <SidebarViewPanelColumn onViewPanel={() => sidebar.onViewPanel?.(cell)}>{panelCell}</SidebarViewPanelColumn>
-    ) : (
-      panelCell
     );
   }
 
@@ -122,29 +118,6 @@ export function NotebookCellRenderer({
   return null;
 }
 
-/**
- * An open item in the narrow sidebar: the item, with a small column beside it holding the control
- * that folds it back to one line (and, for a panel, View panel).
- */
-/** An open panel in the narrow sidebar: View panel beside it, to see it full size. */
-function SidebarViewPanelColumn({ onViewPanel, children }: { onViewPanel: () => void; children: ReactNode }) {
-  const styles = useStyles2(getStyles);
-
-  return (
-    <div className={styles.foldColumnRow}>
-      <div className={styles.foldColumnContent}>{children}</div>
-      <div className={styles.foldColumn}>
-        <IconButton
-          name="expand-arrows"
-          size="sm"
-          tooltip={t('notebook.sidebar.view-panel', 'View panel')}
-          onClick={onViewPanel}
-        />
-      </div>
-    </div>
-  );
-}
-
 function PanelCell({
   cell,
   panel,
@@ -152,6 +125,7 @@ function PanelCell({
   autoFocus,
   onDuplicate,
   onDelete,
+  onViewPanel,
 }: {
   cell: NotebookCellItem;
   panel: VizPanel;
@@ -159,6 +133,7 @@ function PanelCell({
   autoFocus?: boolean;
   onDuplicate?: () => void;
   onDelete?: () => void;
+  onViewPanel?: () => void;
 }) {
   const styles = useStyles2(getStyles);
   // NotebookCellItem has no static Component and is never otherwise activated, so a $timeRange
@@ -236,6 +211,7 @@ function PanelCell({
           }
           onDuplicate={onDuplicate}
           onDelete={onDelete}
+          onViewPanel={onViewPanel}
         />
         <panel.Component model={panel} />
       </div>
@@ -505,22 +481,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   content: css({
     padding: theme.spacing(1, 0),
-  }),
-  foldColumnRow: css({
-    display: 'flex',
-    alignItems: 'flex-start',
-    gap: theme.spacing(0.5),
-  }),
-  foldColumnContent: css({
-    flex: 1,
-    minWidth: 0,
-  }),
-  foldColumn: css({
-    display: 'flex',
-    flexDirection: 'column',
-    alignItems: 'center',
-    gap: theme.spacing(0.5),
-    paddingTop: theme.spacing(1),
   }),
   collapsed: css({
     padding: theme.spacing(1),

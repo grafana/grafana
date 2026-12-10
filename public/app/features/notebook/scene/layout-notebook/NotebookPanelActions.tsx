@@ -26,6 +26,8 @@ interface Props {
   timeRangeOpen?: boolean;
   onDuplicate?: () => void;
   onDelete?: () => void;
+  /** The narrow sidebar's View panel, which opens the panel full size. */
+  onViewPanel?: () => void;
   toolbarRef?: Ref<HTMLDivElement>;
 }
 
@@ -40,6 +42,7 @@ export function NotebookPanelActions({
   timeRangeOpen = false,
   onDuplicate,
   onDelete,
+  onViewPanel,
   toolbarRef,
 }: Props) {
   const styles = useStyles2(getStyles);
@@ -88,6 +91,14 @@ export function NotebookPanelActions({
         )}
         {canEditPanel && <VizSuggestionsButton cell={cell} panel={panel} onOpenChange={setSuggestionsOpen} />}
         <PanelExploreLink panel={panel} />
+        {onViewPanel && (
+          <IconButton
+            name="expand-arrows"
+            size="sm"
+            tooltip={t('notebook.sidebar.view-panel', 'View panel')}
+            onClick={onViewPanel}
+          />
+        )}
         {isEditing && onDuplicate && onDelete && (
           <NotebookCellActions inline onDuplicate={onDuplicate} onDelete={onDelete} onOpenChange={setActionsOpen} />
         )}
