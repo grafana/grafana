@@ -16498,7 +16498,7 @@
             "$ref": "#/components/responses/internalServerError"
           }
         },
-        "summary": "Lists all devices within the last 30 days",
+        "summary": "Search devices with a query, sort and pagination",
         "tags": [
           "devices"
         ]
@@ -21658,7 +21658,7 @@
             "$ref": "#/components/responses/internalServerError"
           }
         },
-        "summary": "Fetch Organization quota.",
+        "summary": "Fetch quota of the organization given by org_id.",
         "tags": [
           "quota",
           "orgs"
@@ -21721,7 +21721,7 @@
             "basic": []
           }
         ],
-        "summary": "Update user quota.",
+        "summary": "Update organization quota.",
         "tags": [
           "quota",
           "orgs"
@@ -21768,7 +21768,7 @@
         ]
       },
       "post": {
-        "description": "Adds a global user to the current organization.\n\nIf you are running Grafana Enterprise and have Fine-grained access control enabled\nyou need to have a permission with action: `org.users:add` with scope `users:*`.",
+        "description": "Adds a global user to the organization given by `org_id`.\n\nIf you are running Grafana Enterprise and have Fine-grained access control enabled\nyou need to have a permission with action: `org.users:add` with scope `users:*`.",
         "operationId": "addOrgUser",
         "parameters": [
           {
@@ -21806,7 +21806,7 @@
             "$ref": "#/components/responses/internalServerError"
           }
         },
-        "summary": "Add a new user to the current organization.",
+        "summary": "Add a new user to the organization given by org_id.",
         "tags": [
           "orgs"
         ]
@@ -21892,7 +21892,7 @@
             "$ref": "#/components/responses/internalServerError"
           }
         },
-        "summary": "Delete user in current organization.",
+        "summary": "Delete user in the organization given by org_id.",
         "tags": [
           "orgs"
         ]
