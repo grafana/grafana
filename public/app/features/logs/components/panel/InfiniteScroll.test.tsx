@@ -1118,6 +1118,28 @@ describe('InfiniteScroll includeAdditionalLogs scroll handling', () => {
     await waitFor(() => expect(setInitialScrollPosition).toHaveBeenCalledWith(undefined));
   });
 
+  test('resets scroll position when the logs are reprocessed (e.g. a sort change) after an include', async () => {
+    const setInitialScrollPosition = jest.fn();
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    const { rerender } = render(ui(logs, element, 'query', setInitialScrollPosition));
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+
+    const merged = [...logs, createLogLine({ entry: 'included log', uid: 'included-1' })];
+    act(() => {
+      rerender(ui(merged, element, 'includeAdditionalLogs', setInitialScrollPosition));
+    });
+    expect(await screen.findByText('included log')).toBeInTheDocument();
+    setInitialScrollPosition.mockClear();
+
+    act(() => {
+      rerender(ui([...merged].reverse(), element, 'processed', setInitialScrollPosition));
+    });
+
+    await waitFor(() => expect(setInitialScrollPosition).toHaveBeenCalledWith(undefined));
+  });
+
   test('does not touch scroll position while a load-more request is already in flight', async () => {
     const setInitialScrollPosition = jest.fn();
     const loadMoreMock = jest.fn();
