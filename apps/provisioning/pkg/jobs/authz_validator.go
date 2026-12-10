@@ -18,8 +18,10 @@ type CreateAuthorizer interface {
 	AuthorizeJobCreate(ctx context.Context, job *provisioning.Job) error
 }
 
-// AuthzValidator applies the per-action authorization of the jobs connector to Jobs
-// created through the generic CRUD store, which would otherwise only need the Editor role.
+// AuthzValidator applies the per-action authorization to every Job created by a user
+// There are 2 entry points to create a job:
+// 1. /jobs - directly on the resource storage
+// 2. /repositories/<repo>/job - through the jobsConnector
 type AuthzValidator struct {
 	authorizer CreateAuthorizer
 }
