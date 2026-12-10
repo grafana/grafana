@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -302,6 +303,10 @@ func TestService_VersionCheck(t *testing.T) {
 	installed := map[string]string{"outdated": "1.0.0", "current": "2.0.0", "next-major": "1.0.0", "unlisted": "1.0.0", "pinned": "1.0.0", "from-url": "1.0.0"}
 	latestVersions := map[string]string{"outdated": "1.2.0", "current": "2.0.0", "next-major": "2.0.0", "missing": "3.1.0"}
 	allUnpinned := []string{"current", "missing", "missing-unlisted", "next-major", "outdated", "unlisted"}
+	unsupported := map[string]error{
+		"outdated@1.2.0": repo.ErrVersionUnsupported("outdated", "1.2.0", "linux-arm"),
+		"missing@3.1.0":  repo.ErrVersionUnsupported("missing", "3.1.0", "linux-arm"),
+	}
 
 	tests := []struct {
 		name        string
@@ -310,7 +315,9 @@ func TestService_VersionCheck(t *testing.T) {
 		failOnErr   bool
 		checkErr    error
 		addErrs     map[string]error
+		newest      map[string]string
 		wantChecked [][]string
+		wantLookups []string
 		wantAdded   []string
 	}{
 		{
@@ -374,14 +381,50 @@ func TestService_VersionCheck(t *testing.T) {
 			wantAdded:   []string{"pinned@1.1.0", "from-url@", "missing@", "missing-unlisted@"},
 		},
 		{
-			name:       "installs a missing plugin without a version when the version found has no build for this system",
-			autoUpdate: true,
-			addErrs: map[string]error{
-				"outdated@1.2.0": repo.ErrVersionUnsupported("outdated", "1.2.0", "linux-arm"),
-				"missing@3.1.0":  repo.ErrVersionUnsupported("missing", "3.1.0", "linux-arm"),
-			},
+			name:        "falls back to the newest build for this system when the version found has none",
+			autoUpdate:  true,
+			addErrs:     unsupported,
+			newest:      map[string]string{"outdated": "1.1.0"},
 			wantChecked: [][]string{allUnpinned},
+			wantLookups: []string{"outdated@"},
+			wantAdded:   []string{"outdated@1.2.0", "outdated@1.1.0", "pinned@1.1.0", "from-url@", "missing@3.1.0", "missing@", "missing-unlisted@"},
+		},
+		{
+			name:        "keeps an installed plugin when the newest build for this system is the version that failed",
+			autoUpdate:  true,
+			failOnErr:   true,
+			addErrs:     unsupported,
+			newest:      map[string]string{"outdated": "1.2.0"},
+			wantChecked: [][]string{allUnpinned},
+			wantLookups: []string{"outdated@"},
 			wantAdded:   []string{"outdated@1.2.0", "pinned@1.1.0", "from-url@", "missing@3.1.0", "missing@", "missing-unlisted@"},
+		},
+		{
+			name:        "keeps an installed plugin when the newest build for this system is a new major",
+			autoUpdate:  true,
+			failOnErr:   true,
+			addErrs:     unsupported,
+			newest:      map[string]string{"outdated": "2.0.0"},
+			wantChecked: [][]string{allUnpinned},
+			wantLookups: []string{"outdated@"},
+			wantAdded:   []string{"outdated@1.2.0", "pinned@1.1.0", "from-url@", "missing@3.1.0", "missing@", "missing-unlisted@"},
+		},
+		{
+			name:        "keeps an installed plugin when looking up the newest build for this system fails",
+			autoUpdate:  true,
+			failOnErr:   true,
+			addErrs:     unsupported,
+			wantChecked: [][]string{allUnpinned},
+			wantLookups: []string{"outdated@"},
+			wantAdded:   []string{"outdated@1.2.0", "pinned@1.1.0", "from-url@", "missing@3.1.0", "missing@", "missing-unlisted@"},
+		},
+		{
+			name:        "does not fall back from a pinned version",
+			autoUpdate:  true,
+			addErrs:     map[string]error{"pinned@1.1.0": repo.ErrVersionUnsupported("pinned", "1.1.0", "linux-arm")},
+			newest:      map[string]string{"pinned": "1.2.0"},
+			wantChecked: [][]string{allUnpinned},
+			wantAdded:   []string{"outdated@1.2.0", "pinned@1.1.0", "from-url@", "missing@3.1.0", "missing-unlisted@"},
 		},
 	}
 
@@ -395,6 +438,7 @@ func TestService_VersionCheck(t *testing.T) {
 			require.NoError(t, err)
 
 			var checked [][]string
+			var lookups []string
 			var added []string
 			s, err := ProvideService(
 				&setting.Cfg{BuildVersion: "13.0.0", PreinstallAutoUpdate: tt.autoUpdate},
@@ -413,9 +457,13 @@ func TestService_VersionCheck(t *testing.T) {
 						checked = append(checked, slices.Sorted(slices.Values(pluginIDs)))
 						return latestVersions, tt.checkErr
 					},
-					GetPluginArchiveInfoFunc: func(_ context.Context, pluginID, _ string, _ repo.CompatOpts) (*repo.PluginArchiveInfo, error) {
-						t.Errorf("unexpected per plugin lookup for %s", pluginID)
-						return nil, errors.New("unexpected lookup")
+					GetPluginArchiveInfoFunc: func(_ context.Context, pluginID, version string, opts repo.CompatOpts) (*repo.PluginArchiveInfo, error) {
+						require.Equal(t, repo.NewCompatOpts("13.0.0", runtime.GOOS, runtime.GOARCH), opts)
+						lookups = append(lookups, pluginID+"@"+version)
+						if newest, ok := tt.newest[pluginID]; ok {
+							return &repo.PluginArchiveInfo{Version: newest}, nil
+						}
+						return nil, errors.New("connection refused")
 					},
 					PluginVersionFunc: func(_ context.Context, pluginID, _ string, _ repo.CompatOpts) (repo.VersionData, error) {
 						t.Errorf("unexpected per plugin lookup for %s", pluginID)
@@ -432,6 +480,7 @@ func TestService_VersionCheck(t *testing.T) {
 			}
 			require.NoError(t, s.installPlugins(t.Context(), toInstall, tt.failOnErr))
 			require.Equal(t, tt.wantChecked, checked)
+			require.Equal(t, tt.wantLookups, lookups)
 			require.Equal(t, tt.wantAdded, added)
 		})
 	}

@@ -173,8 +173,20 @@ func (s *Service) installPlugins(ctx context.Context, pluginsToInstall []setting
 		start := time.Now()
 		compatOpts := plugins.NewAddOpts(s.cfg.BuildVersion, runtime.GOOS, runtime.GOARCH, installPlugin.URL)
 		err := s.pluginInstaller.Add(ctx, installPlugin.ID, version, compatOpts)
-		if err != nil && !exists && version != installPlugin.Version && isUnavailableVersion(err) {
-			version = installPlugin.Version
+		if err != nil && version != installPlugin.Version && isUnavailableVersion(err) {
+			if !exists {
+				version = installPlugin.Version
+			} else {
+				info, infoErr := s.pluginRepo.GetPluginArchiveInfo(ctx, installPlugin.ID, "", repo.NewCompatOpts(s.cfg.BuildVersion, runtime.GOOS, runtime.GOARCH))
+				if infoErr != nil {
+					s.log.Error("Failed to get plugin info", "pluginId", installPlugin.ID, "error", infoErr)
+					continue
+				}
+				if info.Version == version || !s.updateChecker.CanUpdate(installPlugin.ID, p.Info.Version, info.Version, true) {
+					continue
+				}
+				version = info.Version
+			}
 			err = s.pluginInstaller.Add(ctx, installPlugin.ID, version, compatOpts)
 		}
 		if err != nil {
