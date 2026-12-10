@@ -965,6 +965,47 @@ describe('applyPluginNav', () => {
       const relocated = findById(merged, 'standalone-plugin-page-/a/grafana-auth-app');
       expect((relocated?.children ?? []).map((child) => child.text)).toEqual(['Other']);
     });
+
+    // Neither page is in the tree, so the deeper one has to find its parent among
+    // the pages that are not either
+    it('nests a hidden app\'s pages under each other, below the relocated page', () => {
+      nesting(true);
+      jest
+        .spyOn(appNavConfig, 'appNavConfigFor')
+        .mockReturnValue({ sectionId: NavID.apps, sortWeight: 0, hidden: true });
+
+      const merged = merge(
+        app('grafana-auth-app', 'Cloud access policies', [
+          page('Access policies', '/a/grafana-auth-app'),
+          page('Deep', '/a/grafana-auth-app/other/deep'),
+          page('Other', '/a/grafana-auth-app/other'),
+        ])
+      );
+
+      const relocated = findById(merged, 'standalone-plugin-page-/a/grafana-auth-app');
+      const other = relocated?.children?.[0];
+      expect(other?.text).toBe('Other');
+      expect((other?.children ?? []).map((child) => child.text)).toEqual(['Deep']);
+    });
+
+    it('nests the pages of an app whose pages are hoisted into a section', () => {
+      nesting(true);
+
+      const merged = merge(
+        app('grafana-asserts-app', 'Asserts', [
+          page('Service overview', '/a/grafana-asserts-app/services'),
+          page('Detail', '/a/grafana-asserts-app/services/detail'),
+          page('Entities', '/a/grafana-asserts-app/entities'),
+        ])
+      );
+
+      expect(ids(findById(merged, NavID.observability)?.children ?? [])).toEqual([
+        'standalone-plugin-page-a-grafana-asserts-app-entities',
+        'standalone-plugin-page-a-grafana-asserts-app-services',
+      ]);
+      const services = findById(merged, 'standalone-plugin-page-a-grafana-asserts-app-services');
+      expect((services?.children ?? []).map((child) => child.text)).toEqual(['Detail']);
+    });
   });
 
   // The one case that goes through the metas endpoint and the mapper, rather

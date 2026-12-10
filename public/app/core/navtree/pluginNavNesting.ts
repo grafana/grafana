@@ -37,10 +37,14 @@ function nestAppPages(tree: NavModelItem[], { appId, urls, unplaced }: AppPages)
   const nested = new Map<NavModelItem, NavModelItem[]>();
   const removed = new Set<NavModelItem>();
 
+  // The app's own pages, wherever they ended up, hoisted ones included. A page
+  // lifted out of the app is not one of them, so it parents but never moves.
+  const pages = [...owned, ...unplaced].filter((node) => urls.has(node.url ?? ''));
   // A page at the app root is the app link itself, so nesting under it is nesting under the app
-  const parents = owned.filter((node) => isStandalonePluginPage(node) || cleanNavUrl(node.url) !== `/a/${appId}`);
-  const movable = [...owned.filter((node) => !isStandalonePluginPage(node)), ...unplaced];
-  for (const page of movable) {
+  const parents = [...owned, ...unplaced].filter(
+    (node) => !urls.has(node.url ?? '') || cleanNavUrl(node.url) !== `/a/${appId}`
+  );
+  for (const page of pages) {
     const parent = nearestAncestorByPath(page, parents);
     if (parent) {
       nested.set(parent, [...(nested.get(parent) ?? []), page]);
