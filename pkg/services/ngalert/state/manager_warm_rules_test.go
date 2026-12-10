@@ -70,6 +70,14 @@ func ruleUIDsOf(states []*State) []string {
 	return uids
 }
 
+func alertingKey(orgID int64, uid string) models.RuleKey {
+	return models.RuleKey{OrgID: orgID, Type: models.RuleTypeAlerting, UID: uid}
+}
+
+func recordingKey(orgID int64, uid string) models.RuleKey {
+	return models.RuleKey{OrgID: orgID, Type: models.RuleTypeRecording, UID: uid}
+}
+
 func TestManager_WarmRules(t *testing.T) {
 	t.Run("loads the state of the given rules only, one query per org", func(t *testing.T) {
 		store := &warmTestStore{instances: []*models.AlertInstance{
@@ -82,10 +90,10 @@ func TestManager_WarmRules(t *testing.T) {
 		}}
 		st := newWarmTestManager(t, store, false)
 
-		st.WarmRules(t.Context(), []models.AlertRuleKey{
-			{OrgID: 1, UID: "a"},
-			{OrgID: 1, UID: "b"},
-			{OrgID: 2, UID: "c"},
+		st.WarmRules(t.Context(), []models.RuleKey{
+			alertingKey(1, "a"),
+			alertingKey(1, "b"),
+			alertingKey(2, "c"),
 		})
 
 		assert.Equal(t, []string{"a", "a", "b"}, ruleUIDsOf(st.cache.getAll(1)))
@@ -101,6 +109,31 @@ func TestManager_WarmRules(t *testing.T) {
 		}
 	})
 
+	t.Run("does not load alert instances for recording rules", func(t *testing.T) {
+		store := &warmTestStore{instances: []*models.AlertInstance{
+			warmTestInstance(1, "shared", "1"),
+			warmTestInstance(1, "recording-only", "1"),
+		}}
+		st := newWarmTestManager(t, store, true)
+
+		st.WarmRules(t.Context(), []models.RuleKey{recordingKey(1, "shared"), recordingKey(1, "recording-only")})
+
+		assert.Empty(t, store.queries)
+		assert.Empty(t, st.cache.getAll(1))
+		assert.Equal(t, Ready, st.Ready())
+	})
+
+	t.Run("loads an alert rule's state when a recording rule shares its UID", func(t *testing.T) {
+		store := &warmTestStore{instances: []*models.AlertInstance{warmTestInstance(1, "shared", "1")}}
+		st := newWarmTestManager(t, store, false)
+
+		st.WarmRules(t.Context(), []models.RuleKey{recordingKey(1, "shared"), alertingKey(1, "shared")})
+
+		require.Len(t, store.queries, 1)
+		assert.Equal(t, []string{"shared"}, store.queries[0].RuleUIDs)
+		assert.Equal(t, []string{"shared"}, ruleUIDsOf(st.cache.getAll(1)))
+	})
+
 	t.Run("skips rules that already have state in the cache", func(t *testing.T) {
 		store := &warmTestStore{instances: []*models.AlertInstance{
 			warmTestInstance(1, "a", "persisted"),
@@ -110,7 +143,7 @@ func TestManager_WarmRules(t *testing.T) {
 		live := AlertInstanceToState(warmTestInstance(1, "a", "live"), log.NewNopLogger())
 		st.cache.set(live)
 
-		st.WarmRules(t.Context(), []models.AlertRuleKey{{OrgID: 1, UID: "a"}, {OrgID: 1, UID: "b"}})
+		st.WarmRules(t.Context(), []models.RuleKey{alertingKey(1, "a"), alertingKey(1, "b")})
 
 		require.Len(t, store.queries, 1)
 		assert.Equal(t, []string{"b"}, store.queries[0].RuleUIDs)
@@ -124,17 +157,17 @@ func TestManager_WarmRules(t *testing.T) {
 		st := newWarmTestManager(t, store, false)
 		st.cache.set(AlertInstanceToState(warmTestInstance(1, "a", "live"), log.NewNopLogger()))
 
-		st.WarmRules(t.Context(), []models.AlertRuleKey{{OrgID: 1, UID: "a"}})
+		st.WarmRules(t.Context(), []models.RuleKey{alertingKey(1, "a")})
 
 		assert.Empty(t, store.queries)
 	})
 
 	t.Run("splits large orgs into batches", func(t *testing.T) {
 		store := &warmTestStore{}
-		keys := make([]models.AlertRuleKey, 0, 2*warmRulesBatchSize+1)
+		keys := make([]models.RuleKey, 0, 2*warmRulesBatchSize+1)
 		for i := range 2*warmRulesBatchSize + 1 {
 			uid := fmt.Sprintf("rule-%d", i)
-			keys = append(keys, models.AlertRuleKey{OrgID: 1, UID: uid})
+			keys = append(keys, alertingKey(1, uid))
 			store.instances = append(store.instances, warmTestInstance(1, uid, "1"))
 		}
 		st := newWarmTestManager(t, store, false)
@@ -161,7 +194,7 @@ func TestManager_WarmRules(t *testing.T) {
 		}
 		st := newWarmTestManager(t, store, true)
 
-		st.WarmRules(t.Context(), []models.AlertRuleKey{{OrgID: 1, UID: "a"}, {OrgID: 2, UID: "b"}})
+		st.WarmRules(t.Context(), []models.RuleKey{alertingKey(1, "a"), alertingKey(2, "b")})
 
 		assert.Empty(t, st.cache.getAll(1))
 		assert.Len(t, st.cache.getAll(2), 1)
@@ -175,5 +208,49 @@ func TestManager_WarmRules(t *testing.T) {
 		st.WarmRules(t.Context(), nil)
 
 		assert.Equal(t, Ready, st.Ready())
+	})
+}
+
+// deleteRecordingStore records the rules whose instances were deleted.
+type deleteRecordingStore struct {
+	FakeInstanceStore
+	deleted []models.RuleKey
+}
+
+func (s *deleteRecordingStore) DeleteAlertInstancesByRule(_ context.Context, key models.RuleKey) error {
+	s.deleted = append(s.deleted, key)
+	return nil
+}
+
+func TestManager_StateOfOtherKindWithSameUID(t *testing.T) {
+	newManagerWithState := func(t *testing.T) (*Manager, *deleteRecordingStore) {
+		t.Helper()
+		store := &deleteRecordingStore{}
+		st := newWarmTestManager(t, store, false)
+		st.cache.set(AlertInstanceToState(warmTestInstance(1, "shared", "1"), log.NewNopLogger()))
+		return st, store
+	}
+
+	t.Run("forgetting a recording rule keeps the alert rule's state", func(t *testing.T) {
+		st, _ := newManagerWithState(t)
+
+		assert.Empty(t, st.ForgetStateByRuleUID(t.Context(), recordingKey(1, "shared")))
+		assert.Len(t, st.cache.getStatesForRuleUID(1, "shared"), 1)
+	})
+
+	t.Run("deleting a recording rule keeps the alert rule's state", func(t *testing.T) {
+		st, store := newManagerWithState(t)
+
+		assert.Empty(t, st.DeleteStateByRuleUID(t.Context(), recordingKey(1, "shared"), models.StateReasonRuleDeleted))
+		assert.Len(t, st.cache.getStatesForRuleUID(1, "shared"), 1)
+		assert.Empty(t, store.deleted)
+	})
+
+	t.Run("deleting the alert rule removes its state", func(t *testing.T) {
+		st, store := newManagerWithState(t)
+
+		assert.Len(t, st.DeleteStateByRuleUID(t.Context(), alertingKey(1, "shared"), models.StateReasonRuleDeleted), 1)
+		assert.Empty(t, st.cache.getStatesForRuleUID(1, "shared"))
+		assert.Equal(t, []models.RuleKey{alertingKey(1, "shared")}, store.deleted)
 	})
 }

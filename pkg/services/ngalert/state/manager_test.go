@@ -264,7 +264,7 @@ func TestIntegrationWarmStateCache(t *testing.T) {
 		EvaluationDuration: 6 * time.Second,
 	})
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKey(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetRuleKey(), instances)
 	require.NoError(t, err)
 
 	cfg := state.ManagerCfg{
@@ -278,7 +278,7 @@ func TestIntegrationWarmStateCache(t *testing.T) {
 		Log:           log.New("ngalert.state.manager"),
 	}
 	st := state.NewManager(cfg, state.NewNoopPersister())
-	st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
+	st.WarmRules(ctx, []models.RuleKey{rule.GetRuleKey()})
 
 	t.Run("instance cache has expected entries", func(t *testing.T) {
 		for _, entry := range expectedEntries {
@@ -336,7 +336,7 @@ func TestIntegrationDashboardAnnotations(t *testing.T) {
 		"test2": "{{ $labels.instance_label }}",
 	})
 
-	st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
+	st.WarmRules(ctx, []models.RuleKey{rule.GetRuleKey()})
 	bValue := float64(42)
 	cValue := float64(1)
 	_, _ = st.ProcessEvalResults(ctx, evaluationTime, rule, eval.Results{{
@@ -402,7 +402,7 @@ func TestIntegrationProcessEvalResultsTemplatedLabelKeysAreNotExpanded(t *testin
 		templatedKeyTwo: "error-key-value",
 	})
 
-	st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
+	st.WarmRules(ctx, []models.RuleKey{rule.GetRuleKey()})
 	_, _ = st.ProcessEvalResults(ctx, evaluationTime, rule, eval.Results{{
 		Instance:    data.Labels{"instance_label": "test-value"},
 		State:       eval.Alerting,
@@ -2027,7 +2027,7 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 		},
 	}
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKey(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetRuleKey(), instances)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -2089,7 +2089,7 @@ func TestIntegrationStaleResultsHandler(t *testing.T) {
 			Log:           log.New("ngalert.state.manager"),
 		}
 		st := state.NewManager(cfg, state.NewNoopPersister())
-		st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
+		st.WarmRules(ctx, []models.RuleKey{rule.GetRuleKey()})
 		existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
 
 		// We have loaded the expected number of entries from the db
@@ -2286,7 +2286,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 		},
 	}
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKey(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetRuleKey(), instances)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -2350,7 +2350,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 				Log:           log.New("ngalert.state.manager"),
 			}
 			st := state.NewManager(cfg, state.NewNoopPersister())
-			st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
+			st.WarmRules(ctx, []models.RuleKey{rule.GetRuleKey()})
 			q := &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
 			alerts, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
 			existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)
@@ -2360,7 +2360,7 @@ func TestIntegrationDeleteStateByRuleUID(t *testing.T) {
 			assert.Equal(t, tc.startingInstanceDBCount, len(alerts))
 
 			expectedReason := util.GenerateShortUID()
-			transitions := st.DeleteStateByRuleUID(ctx, rule.GetKey(), expectedReason)
+			transitions := st.DeleteStateByRuleUID(ctx, rule.GetRuleKey(), expectedReason)
 
 			// Check that the deleted states are the same as the ones that were in cache
 			assert.Equal(t, tc.startingStateCacheCount, len(transitions))
@@ -2433,7 +2433,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 		},
 	}
 
-	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKey(), instances)
+	err = ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetRuleKey(), instances)
 	require.NoError(t, err)
 
 	testCases := []struct {
@@ -2496,7 +2496,7 @@ func TestIntegrationResetStateByRuleUID(t *testing.T) {
 				Log:           log.New("ngalert.state.manager"),
 			}
 			st := state.NewManager(cfg, state.NewNoopPersister())
-			st.WarmRules(ctx, []models.AlertRuleKey{rule.GetKey()})
+			st.WarmRules(ctx, []models.RuleKey{rule.GetRuleKey()})
 			q := &models.ListAlertInstancesQuery{RuleOrgID: rule.OrgID, RuleUID: rule.UID}
 			alerts, _ := ng.InstanceStore.ListAlertInstances(ctx, q)
 			existingStatesForRule := st.GetStatesForRuleUID(t.Context(), rule.OrgID, rule.UID)

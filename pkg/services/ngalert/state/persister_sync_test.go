@@ -40,7 +40,7 @@ func TestSyncPersister_saveAlertStates(t *testing.T) {
 		create(eval.NoData, ""),
 		create(eval.Error, ""),
 	}
-	ruleKey := ngmodels.AlertRuleKey{}
+	ruleKey := ngmodels.RuleKey{}
 
 	transitionToKey := map[ngmodels.AlertInstanceKey]StateTransition{}
 	transitions := make([]StateTransition, 0, len(allStates)*len(allStates))

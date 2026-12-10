@@ -35,7 +35,7 @@ type AlertInstanceManager interface {
 
 type StatePersister interface {
 	Async(ctx context.Context, instancesProvider AlertInstancesProvider)
-	Sync(ctx context.Context, span trace.Span, ruleKey ngModels.AlertRuleKey, states StateTransitions)
+	Sync(ctx context.Context, span trace.Span, ruleKey ngModels.RuleKey, states StateTransitions)
 }
 
 // Sender is an optional callback intended for sending the states to an alertmanager.
@@ -178,10 +178,10 @@ func (st *Manager) Run(ctx context.Context) error {
 // databases' limits on bound parameters.
 const warmRulesBatchSize = 500
 
-// WarmRules loads the persisted state of the given rules into the cache. Rules that already
-// have states in the cache are skipped, so a rule never loses newer state to an older copy.
-// A rule whose state fails to load starts with empty state.
-func (st *Manager) WarmRules(ctx context.Context, keys []ngModels.AlertRuleKey) {
+// WarmRules loads the persisted state of the given rules into the cache, each kind from its own
+// store. Rules that already have states in the cache are skipped, so a rule never loses newer
+// state to an older copy. A rule whose state fails to load starts with empty state.
+func (st *Manager) WarmRules(ctx context.Context, keys []ngModels.RuleKey) {
 	logger := st.log.FromContext(ctx)
 
 	// Mark ready regardless of the outcome: the rules start with empty state if loading fails.
@@ -194,7 +194,9 @@ func (st *Manager) WarmRules(ctx context.Context, keys []ngModels.AlertRuleKey) 
 	startTime := time.Now()
 	uidsByOrg := make(map[int64][]string)
 	for _, key := range keys {
-		if st.cache.hasRuleStates(key) {
+		// Only alert rules keep state in this cache, and alert instances belong to them only.
+		// Reading them for a recording rule would load the state of an alert rule with the same UID.
+		if key.Type != ngModels.RuleTypeAlerting || st.cache.hasRuleStates(key.AlertRuleKey()) {
 			continue
 		}
 		uidsByOrg[key.OrgID] = append(uidsByOrg[key.OrgID], key.UID)
@@ -238,7 +240,7 @@ func (st *Manager) Get(orgID int64, alertRuleUID string, stateId data.Fingerprin
 }
 
 // DeleteStateByRuleUID removes the rule instances from cache and instanceStore.
-func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.AlertRuleKey, reason string) []StateTransition {
+func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.RuleKey, reason string) []StateTransition {
 	logger := st.log.FromContext(ctx)
 	logger.Debug("Resetting state of the rule")
 
@@ -285,7 +287,11 @@ func (st *Manager) DeleteStateByRuleUID(ctx context.Context, ruleKey ngModels.Al
 	return transitions
 }
 
-func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.AlertRuleKey) []*State {
+func (st *Manager) ForgetStateByRuleUID(ctx context.Context, ruleKey ngModels.RuleKey) []*State {
+	// The cache holds alert rule state only, by UID, so another kind must not remove it.
+	if ruleKey.Type != ngModels.RuleTypeAlerting {
+		return nil
+	}
 	logger := st.log.FromContext(ctx)
 	logger.Debug("Removing rule state from cache")
 
@@ -299,7 +305,7 @@ func (st *Manager) ResetStateByRuleUID(ctx context.Context, rule *ngModels.Alert
 		return nil
 	}
 
-	ruleKey := rule.GetKey()
+	ruleKey := rule.GetRuleKey()
 	transitions := st.DeleteStateByRuleUID(ctx, ruleKey, reason)
 
 	if st.historian == nil || len(transitions) == 0 {
@@ -400,7 +406,7 @@ func (st *Manager) ProcessEvalResults(
 		statesToSend = st.updateLastSentAt(allChanges, evaluatedAt)
 	}
 
-	st.persister.Sync(ctx, span, alertRule.GetKey(), allChanges)
+	st.persister.Sync(ctx, span, alertRule.GetRuleKey(), allChanges)
 	if st.historian != nil {
 		st.historian.Record(ctx, history_model.NewRuleMeta(alertRule, logger), allChanges)
 	}

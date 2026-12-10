@@ -280,7 +280,7 @@ func TestAlertRuleIdentifier(t *testing.T) {
 	t.Run("should return correct identifier", func(t *testing.T) {
 		key := models.GenerateRuleKey(1)
 		r := blankRuleForTests(t.Context(), key)
-		require.Equal(t, key, r.Identifier())
+		require.Equal(t, models.RuleKey{OrgID: key.OrgID, Type: models.RuleTypeAlerting, UID: key.UID}, r.Identifier())
 	})
 }
 

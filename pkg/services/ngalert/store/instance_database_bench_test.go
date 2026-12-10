@@ -43,14 +43,14 @@ func BenchmarkSaveAlertInstances(b *testing.B) {
 		b.ResetTimer()
 
 		for range b.N {
-			err := ng.InstanceStore.SaveAlertInstancesForRule(ctx, alertRule.GetKey(), instances)
+			err := ng.InstanceStore.SaveAlertInstancesForRule(ctx, alertRule.GetRuleKey(), instances)
 			if err != nil {
 				b.Fatalf("error: %s", err)
 			}
 
 			// Clean up instances.
 			b.StopTimer()
-			err = ng.InstanceStore.DeleteAlertInstancesByRule(ctx, alertRule.GetKey())
+			err = ng.InstanceStore.DeleteAlertInstancesByRule(ctx, alertRule.GetRuleKey())
 			if err != nil {
 				b.Fatalf("error: %s", err)
 			}

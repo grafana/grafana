@@ -29,7 +29,7 @@ func (a *SyncRuleStatePersister) Async(_ context.Context, _ AlertInstancesProvid
 	a.log.Debug("Async: No-Op")
 }
 
-func (a *SyncRuleStatePersister) Sync(ctx context.Context, span trace.Span, ruleKey models.AlertRuleKey, states StateTransitions) {
+func (a *SyncRuleStatePersister) Sync(ctx context.Context, span trace.Span, ruleKey models.RuleKey, states StateTransitions) {
 	if a.store == nil || len(states) == 0 {
 		return
 	}

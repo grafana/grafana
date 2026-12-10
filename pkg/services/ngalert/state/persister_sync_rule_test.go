@@ -19,7 +19,7 @@ func TestSyncRuleStatePersister_Sync(t *testing.T) {
 	testCases := []struct {
 		name                 string
 		states               StateTransitions
-		ruleKey              models.AlertRuleKey
+		ruleKey              models.RuleKey
 		doNotSaveNormalState bool
 		expectedError        error
 	}{
@@ -38,10 +38,7 @@ func TestSyncRuleStatePersister_Sync(t *testing.T) {
 					},
 				},
 			},
-			ruleKey: models.AlertRuleKey{
-				OrgID: orgID,
-				UID:   ruleUID,
-			},
+			ruleKey: alertingKey(orgID, ruleUID),
 		},
 	}
 
@@ -100,10 +97,7 @@ func TestSyncRuleStatePersister_Sync(t *testing.T) {
 		tracer := otel.Tracer("test")
 		ctx := t.Context()
 		ctx, span := tracer.Start(ctx, "test-span")
-		ruleKey := models.AlertRuleKey{
-			OrgID: orgID,
-			UID:   ruleUID,
-		}
+		ruleKey := alertingKey(orgID, ruleUID)
 		states := StateTransitions{
 			{
 				State: &State{

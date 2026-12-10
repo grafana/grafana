@@ -97,17 +97,17 @@ func (s *ruleInstanceStore) ListAlertInstances(_ context.Context, q *models.List
 	return result, nil
 }
 
-func (s *ruleInstanceStore) SaveAlertInstancesForRule(_ context.Context, key models.AlertRuleKey, instances []models.AlertInstance) error {
+func (s *ruleInstanceStore) SaveAlertInstancesForRule(_ context.Context, key models.RuleKey, instances []models.AlertInstance) error {
 	s.mtx.Lock()
 	defer s.mtx.Unlock()
-	s.instances[key] = slices.Clone(instances)
+	s.instances[key.AlertRuleKey()] = slices.Clone(instances)
 	return nil
 }
 
-func (s *ruleInstanceStore) DeleteAlertInstancesByRule(_ context.Context, key models.AlertRuleKey) error {
+func (s *ruleInstanceStore) DeleteAlertInstancesByRule(_ context.Context, key models.RuleKey) error {
 	s.mtx.Lock()
 	defer s.mtx.Unlock()
-	delete(s.instances, key)
+	delete(s.instances, key.AlertRuleKey())
 	return nil
 }
 

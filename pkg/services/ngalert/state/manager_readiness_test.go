@@ -29,7 +29,7 @@ func newReadinessManager(t *testing.T, clk clock.Clock, requireWarm bool, timeou
 
 func warm(t *testing.T, mgr *state.Manager) {
 	t.Helper()
-	mgr.WarmRules(t.Context(), []models.AlertRuleKey{models.GenerateRuleKey(1)})
+	mgr.WarmRules(t.Context(), []models.RuleKey{{OrgID: 1, Type: models.RuleTypeAlerting, UID: models.GenerateRuleKey(1).UID}})
 }
 
 func TestManager_Readiness_WarmNotRequired(t *testing.T) {
