@@ -682,10 +682,13 @@ export type DashboardConditionalRenderingVariableKind = {
   kind: string;
   spec: DashboardConditionalRenderingVariableSpec;
 };
-export type DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind = {
-  ConditionalRenderingTimeRangeSizeKind?: DashboardConditionalRenderingTimeRangeSizeKind;
-  ConditionalRenderingVariableKind?: DashboardConditionalRenderingVariableKind;
-};
+export type DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind =
+  | (DashboardConditionalRenderingTimeRangeSizeKind & {
+      kind: 'ConditionalRenderingTimeRangeSize';
+    })
+  | (DashboardConditionalRenderingVariableKind & {
+      kind: 'ConditionalRenderingVariable';
+    });
 export type DashboardQueryConditionalRenderingGroupSpec = {
   condition: string;
   items: DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind[];
@@ -967,10 +970,13 @@ export type DashboardPanelKind = {
   kind: string;
   spec: DashboardPanelSpec;
 };
-export type DashboardPanelKindOrLibraryPanelKind = {
-  LibraryPanelKind?: DashboardLibraryPanelKind;
-  PanelKind?: DashboardPanelKind;
-};
+export type DashboardPanelKindOrLibraryPanelKind =
+  | (DashboardLibraryPanelKind & {
+      kind: 'LibraryPanel';
+    })
+  | (DashboardPanelKind & {
+      kind: 'Panel';
+    });
 export type DashboardConditionalRenderingDataSpec = {
   value: boolean;
 };
@@ -979,11 +985,15 @@ export type DashboardConditionalRenderingDataKind = {
   spec: DashboardConditionalRenderingDataSpec;
 };
 export type DashboardConditionalRenderingVariableKindOrConditionalRenderingDataKindOrConditionalRenderingTimeRangeSizeKind =
-  {
-    ConditionalRenderingDataKind?: DashboardConditionalRenderingDataKind;
-    ConditionalRenderingTimeRangeSizeKind?: DashboardConditionalRenderingTimeRangeSizeKind;
-    ConditionalRenderingVariableKind?: DashboardConditionalRenderingVariableKind;
-  };
+  | (DashboardConditionalRenderingDataKind & {
+      kind: 'ConditionalRenderingData';
+    })
+  | (DashboardConditionalRenderingTimeRangeSizeKind & {
+      kind: 'ConditionalRenderingTimeRangeSize';
+    })
+  | (DashboardConditionalRenderingVariableKind & {
+      kind: 'ConditionalRenderingVariable';
+    });
 export type DashboardConditionalRenderingGroupSpec = {
   condition: string;
   items: DashboardConditionalRenderingVariableKindOrConditionalRenderingDataKindOrConditionalRenderingTimeRangeSizeKind[];
@@ -1125,10 +1135,7 @@ export type DashboardAdhocVariableKind = {
   };
   spec: DashboardAdhocVariableSpec;
 };
-export type DashboardStringOrArrayOfString = {
-  ArrayOfString?: string[];
-  String?: string;
-};
+export type DashboardStringOrArrayOfString = string | string[];
 export type DashboardVariableOption = {
   /** Additional properties for multi-props variables */
   properties?: {
@@ -1296,17 +1303,33 @@ export type DashboardTextVariableKind = {
   spec: DashboardTextVariableSpec;
 };
 export type DashboardQueryVariableKindOrTextVariableKindOrConstantVariableKindOrDatasourceVariableKindOrIntervalVariableKindOrCustomVariableKindOrGroupByVariableKindOrAdhocVariableKindOrSwitchVariableKind =
-  {
-    AdhocVariableKind?: DashboardAdhocVariableKind;
-    ConstantVariableKind?: DashboardConstantVariableKind;
-    CustomVariableKind?: DashboardCustomVariableKind;
-    DatasourceVariableKind?: DashboardDatasourceVariableKind;
-    GroupByVariableKind?: DashboardGroupByVariableKind;
-    IntervalVariableKind?: DashboardIntervalVariableKind;
-    QueryVariableKind?: DashboardQueryVariableKind;
-    SwitchVariableKind?: DashboardSwitchVariableKind;
-    TextVariableKind?: DashboardTextVariableKind;
-  };
+  | (DashboardAdhocVariableKind & {
+      kind: 'AdhocVariable';
+    })
+  | (DashboardConstantVariableKind & {
+      kind: 'ConstantVariable';
+    })
+  | (DashboardCustomVariableKind & {
+      kind: 'CustomVariable';
+    })
+  | (DashboardDatasourceVariableKind & {
+      kind: 'DatasourceVariable';
+    })
+  | (DashboardGroupByVariableKind & {
+      kind: 'GroupByVariable';
+    })
+  | (DashboardIntervalVariableKind & {
+      kind: 'IntervalVariable';
+    })
+  | (DashboardQueryVariableKind & {
+      kind: 'QueryVariable';
+    })
+  | (DashboardSwitchVariableKind & {
+      kind: 'SwitchVariable';
+    })
+  | (DashboardTextVariableKind & {
+      kind: 'TextVariable';
+    });
 export type DashboardTabsLayoutTabSpec = {
   annotations?: DashboardAnnotationQueryKind[];
   conditionalRendering?: DashboardConditionalRenderingGroupKind;
@@ -1328,12 +1351,19 @@ export type DashboardTabsLayoutKind = {
   kind: string;
   spec: DashboardTabsLayoutSpec;
 };
-export type DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind = {
-  AutoGridLayoutKind?: DashboardAutoGridLayoutKind;
-  GridLayoutKind?: DashboardGridLayoutKind;
-  RowsLayoutKind?: DashboardRowsLayoutKind;
-  TabsLayoutKind?: DashboardTabsLayoutKind;
-};
+export type DashboardGridLayoutKindOrAutoGridLayoutKindOrTabsLayoutKindOrRowsLayoutKind =
+  | (DashboardAutoGridLayoutKind & {
+      kind: 'AutoGridLayout';
+    })
+  | (DashboardGridLayoutKind & {
+      kind: 'GridLayout';
+    })
+  | (DashboardRowsLayoutKind & {
+      kind: 'RowsLayout';
+    })
+  | (DashboardTabsLayoutKind & {
+      kind: 'TabsLayout';
+    });
 export type DashboardRowRepeatOptions = {
   mode: string;
   value: string;
@@ -1362,12 +1392,19 @@ export type DashboardRowsLayoutKind = {
   kind: string;
   spec: DashboardRowsLayoutSpec;
 };
-export type DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind = {
-  AutoGridLayoutKind?: DashboardAutoGridLayoutKind;
-  GridLayoutKind?: DashboardGridLayoutKind;
-  RowsLayoutKind?: DashboardRowsLayoutKind;
-  TabsLayoutKind?: DashboardTabsLayoutKind;
-};
+export type DashboardGridLayoutKindOrRowsLayoutKindOrAutoGridLayoutKindOrTabsLayoutKind =
+  | (DashboardAutoGridLayoutKind & {
+      kind: 'AutoGridLayout';
+    })
+  | (DashboardGridLayoutKind & {
+      kind: 'GridLayout';
+    })
+  | (DashboardRowsLayoutKind & {
+      kind: 'RowsLayout';
+    })
+  | (DashboardTabsLayoutKind & {
+      kind: 'TabsLayout';
+    });
 export type DashboardDashboardLink = {
   /** If true, all dashboards links will be displayed in a dropdown. If false, all dashboards links will be displayed side by side. Only valid if the type is dashboards */
   asDropdown: boolean;
@@ -1394,10 +1431,13 @@ export type DashboardDashboardLink = {
   /** Link URL. Only required/valid if the type is link */
   url?: string;
 };
-export type DashboardAutoGridLayoutKindOrGridLayoutKind = {
-  AutoGridLayoutKind?: DashboardAutoGridLayoutKind;
-  GridLayoutKind?: DashboardGridLayoutKind;
-};
+export type DashboardAutoGridLayoutKindOrGridLayoutKind =
+  | (DashboardAutoGridLayoutKind & {
+      kind: 'AutoGridLayout';
+    })
+  | (DashboardGridLayoutKind & {
+      kind: 'GridLayout';
+    });
 export type DashboardPreferences = {
   /** default layout template to be used when new containers are created */
   layout?: DashboardAutoGridLayoutKindOrGridLayoutKind;
@@ -1670,17 +1710,34 @@ export type DashboardWithAccessInfo = {
   spec: DashboardSpec;
   status: DashboardStatus;
 };
-export type VariableSpec = {
-  AdhocVariableKind?: DashboardAdhocVariableKind;
-  ConstantVariableKind?: DashboardConstantVariableKind;
-  CustomVariableKind?: DashboardCustomVariableKind;
-  DatasourceVariableKind?: DashboardDatasourceVariableKind;
-  GroupByVariableKind?: DashboardGroupByVariableKind;
-  IntervalVariableKind?: DashboardIntervalVariableKind;
-  QueryVariableKind?: DashboardQueryVariableKind;
-  SwitchVariableKind?: DashboardSwitchVariableKind;
-  TextVariableKind?: DashboardTextVariableKind;
-};
+export type VariableSpec =
+  | (DashboardAdhocVariableKind & {
+      kind: 'AdhocVariable';
+    })
+  | (DashboardConstantVariableKind & {
+      kind: 'ConstantVariable';
+    })
+  | (DashboardCustomVariableKind & {
+      kind: 'CustomVariable';
+    })
+  | (DashboardDatasourceVariableKind & {
+      kind: 'DatasourceVariable';
+    })
+  | (DashboardGroupByVariableKind & {
+      kind: 'GroupByVariable';
+    })
+  | (DashboardIntervalVariableKind & {
+      kind: 'IntervalVariable';
+    })
+  | (DashboardQueryVariableKind & {
+      kind: 'QueryVariable';
+    })
+  | (DashboardSwitchVariableKind & {
+      kind: 'SwitchVariable';
+    })
+  | (DashboardTextVariableKind & {
+      kind: 'TextVariable';
+    });
 export type Variable = {
   /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
   apiVersion?: string;
