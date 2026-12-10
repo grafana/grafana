@@ -118,7 +118,7 @@ func TestUsageStatsProviders(t *testing.T) {
 	s := createService(t, setting.NewCfg(), store, statsService)
 	s.RegisterProviders([]registry.ProvidesUsageStats{provider})
 
-	report, err := s.usageStats.GetUsageReport(context.Background())
+	report, err := s.usageStats.GetUsageReport(t.Context())
 	require.NoError(t, err, "Expected no error")
 
 	assert.Equal(t, "valx", report.Metrics["my_stat_x"])
@@ -131,7 +131,7 @@ func TestFeatureUsageStats(t *testing.T) {
 	mockSystemStats(statsService)
 	s := createService(t, setting.NewCfg(), store, statsService)
 
-	m, err := s.collectSystemStats(context.Background())
+	m, err := s.collectSystemStats(t.Context())
 	require.NoError(t, err, "Expected no error")
 
 	assert.Equal(t, 1, m["stats.features.feature_1.count"])
@@ -176,7 +176,7 @@ func TestCollectingUsageStats(t *testing.T) {
 
 	createConcurrentTokens(t, sqlStore)
 
-	metrics, err := s.collectSystemStats(context.Background())
+	metrics, err := s.collectSystemStats(t.Context())
 	require.NoError(t, err)
 
 	require.NotNil(t, recorder.query)
@@ -273,7 +273,7 @@ func TestDatasourceStats(t *testing.T) {
 	}
 
 	{
-		db, err := s.collectDatasourceStats(context.Background())
+		db, err := s.collectDatasourceStats(t.Context())
 		require.NoError(t, err)
 
 		assert.EqualValues(t, 9, db["stats.ds."+datasources.DS_ES+".count"])
@@ -282,7 +282,7 @@ func TestDatasourceStats(t *testing.T) {
 	}
 
 	{
-		dba, err := s.collectDatasourceAccess(context.Background())
+		dba, err := s.collectDatasourceAccess(t.Context())
 		require.NoError(t, err)
 
 		assert.EqualValues(t, 1, dba["stats.ds_access."+datasources.DS_ES+".direct.count"])
@@ -309,7 +309,7 @@ func TestAlertNotifiersStats(t *testing.T) {
 		},
 	}
 
-	metrics, err := s.collectAlertNotifierStats(context.Background())
+	metrics, err := s.collectAlertNotifierStats(t.Context())
 	require.NoError(t, err)
 
 	assert.EqualValues(t, 1, metrics["stats.alert_notifiers.slack.count"])

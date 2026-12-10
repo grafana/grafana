@@ -1,4 +1,5 @@
-import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { type ResourceCount, type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS, findKindByResource } from 'app/core/kinds/coreKinds';
 import { ancestorsOf } from 'app/features/browse-dashboards/state/utils';
 import { type BrowseDashboardsState } from 'app/features/browse-dashboards/types';
 import { type DashboardViewItem } from 'app/features/search/types';
@@ -6,6 +7,29 @@ import { type DashboardViewItem } from 'app/features/search/types';
 import { type RepoWorkflows } from '../types';
 
 import { isItemManagedByRepository } from './managedResource';
+import { getResourceFilterKey } from './treeUtils';
+
+export function getRepositoryResourcesUrl(name: string, { group, resource }: ResourceCount): string {
+  const key = getResourceFilterKey(findKindByResource(group, resource), group, resource);
+  return `${CORE_KINDS.repository.getRoute(name)}?tab=resources&resource=${key}`;
+}
+
+export function getRepositoryOverviewUrl(name: string): string {
+  return `${CORE_KINDS.repository.getRoute(name)}/?tab=overview`;
+}
+
+export function getRepositoryEditUrl(name: string): string {
+  return `${CORE_KINDS.repository.getRoute(name)}/edit`;
+}
+
+export function getFileStatusUrl(repositoryName: string, path: string, ref?: string): string {
+  const url = `${CORE_KINDS.repository.getRoute(repositoryName)}/file/${path}`;
+  return ref === undefined ? url : `${url}?${new URLSearchParams({ ref }).toString()}`;
+}
+
+export function getFileHistoryUrl(repositoryName: string, path: string): string {
+  return `${CORE_KINDS.repository.getRoute(repositoryName)}/history/${path}`;
+}
 
 export function getIsReadOnlyWorkflows(workflows?: RepoWorkflows): boolean {
   // Repository is considered read-only if it has no workflows defined (workflows are required for write operations)

@@ -53,7 +53,7 @@ func TestStorageLister_List(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		repos, err := lister.List(context.Background())
+		repos, err := lister.List(t.Context())
 
 		require.NoError(t, err)
 		assert.Empty(t, repos)
@@ -70,7 +70,7 @@ func TestStorageLister_List(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		repos, err := lister.List(context.Background())
+		repos, err := lister.List(t.Context())
 
 		require.NoError(t, err)
 		assert.Len(t, repos, 2)
@@ -92,7 +92,7 @@ func TestStorageLister_List(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		repos, err := lister.List(context.Background())
+		repos, err := lister.List(t.Context())
 
 		require.NoError(t, err)
 		assert.Len(t, repos, 3)
@@ -109,7 +109,7 @@ func TestStorageLister_List(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		repos, err := lister.List(context.Background())
+		repos, err := lister.List(t.Context())
 
 		require.Error(t, err)
 		assert.Equal(t, expectedErr, err)
@@ -128,7 +128,7 @@ func TestStorageLister_ListByConnection(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		_, err := lister.ListByConnection(context.Background(), "my-connection")
+		_, err := lister.ListByConnection(t.Context(), "my-connection")
 
 		require.NoError(t, err)
 		assert.Equal(t, "spec.connection.name=my-connection", store.lastFieldSel)
@@ -155,7 +155,7 @@ func TestStorageLister_ListByConnection(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		repos, err := lister.ListByConnection(context.Background(), "my-connection")
+		repos, err := lister.ListByConnection(t.Context(), "my-connection")
 
 		require.NoError(t, err)
 		assert.Len(t, repos, 2)
@@ -169,7 +169,7 @@ func TestStorageLister_ListByConnection(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		repos, err := lister.ListByConnection(context.Background(), "no-match")
+		repos, err := lister.ListByConnection(t.Context(), "no-match")
 
 		require.NoError(t, err)
 		assert.Empty(t, repos)
@@ -182,7 +182,7 @@ func TestStorageLister_ListByConnection(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		repos, err := lister.ListByConnection(context.Background(), "my-connection")
+		repos, err := lister.ListByConnection(t.Context(), "my-connection")
 
 		require.Error(t, err)
 		assert.Equal(t, expectedErr, err)
@@ -202,7 +202,7 @@ func TestStorageLister_ListByConnection(t *testing.T) {
 		}
 		lister := NewStorageLister(store)
 
-		repos, err := lister.ListByConnection(context.Background(), "my-connection")
+		repos, err := lister.ListByConnection(t.Context(), "my-connection")
 
 		require.NoError(t, err)
 		assert.Len(t, repos, 2)

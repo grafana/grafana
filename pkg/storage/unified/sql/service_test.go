@@ -330,7 +330,7 @@ func TestRegisterSearchServerWithAuth(t *testing.T) {
 	require.NoError(t, err)
 
 	conn := startAndConnect(t, provider.GetServer())
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("ResourceIndex/Search", func(t *testing.T) {
 		authCalled.Store(0)
@@ -383,7 +383,7 @@ func TestRegisterUnifiedResourceServerWithAuth(t *testing.T) {
 	s.registerUnifiedResourceServer(provider, &mockResourceServer{}, vs)
 
 	conn := startAndConnect(t, provider.GetServer())
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("ResourceStore/Read", func(t *testing.T) {
 		authCalled.Store(0)
@@ -445,7 +445,7 @@ func TestNewGrpcAuthenticator(t *testing.T) {
 	// Mint a token using the same in-proc exchanger that clients use for local
 	// multi-process dev. This is what NewAuthnGrpcClientInterceptor sends when
 	// TokenExchangeURL is empty.
-	tokenResp, err := resource.ProvideInProcExchanger().Exchange(context.Background(), authnlib.TokenExchangeRequest{
+	tokenResp, err := resource.ProvideInProcExchanger().Exchange(t.Context(), authnlib.TokenExchangeRequest{
 		Namespace: "*",
 		Audiences: []string{"resourceStore"},
 	})
@@ -453,7 +453,7 @@ func TestNewGrpcAuthenticator(t *testing.T) {
 
 	// authlib reads the access token from this metadata key on inbound calls.
 	ctxWithToken := metadata.NewIncomingContext(
-		context.Background(),
+		t.Context(),
 		metadata.Pairs("X-Access-Token", tokenResp.Token),
 	)
 

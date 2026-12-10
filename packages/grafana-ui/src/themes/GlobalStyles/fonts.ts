@@ -111,5 +111,23 @@ export function getFontStyles(theme: GrafanaTheme2) {
         src: `url('${fontRoot}inter/Inter-SemiBoldItalic.woff2') format('woff2')`,
       },
     },
+    {
+      '@font-face': {
+        fontFamily: 'Inter Tight',
+        fontStyle: 'normal',
+        fontWeight: 200,
+        fontDisplay: 'swap',
+        src: `url('${fontRoot}inter-tight/InterTight-ExtraLight.woff2') format('woff2')`,
+      },
+    },
+    {
+      '@font-face': {
+        fontFamily: 'Inter Tight',
+        fontStyle: 'normal',
+        fontWeight: 400,
+        fontDisplay: 'swap',
+        src: `url('${fontRoot}inter-tight/InterTight-Regular.woff2') format('woff2')`,
+      },
+    },
   ]);
 }

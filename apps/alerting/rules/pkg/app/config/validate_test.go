@@ -28,7 +28,7 @@ func configWithPollInterval(pollInterval string) *v0alpha1.Config {
 }
 
 func TestValidateConfigWrite(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("rejects a non-singleton name", func(t *testing.T) {
 		fn := ValidateConfigWrite(RuntimeConfig{})

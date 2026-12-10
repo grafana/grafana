@@ -1,10 +1,10 @@
 import { clsx } from 'clsx';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { type Field } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { type DataGridHandle, type DataGridProps } from '@grafana/react-data-grid';
+import { Cell, type DataGridHandle, type DataGridProps } from '@grafana/react-data-grid';
 
 import { useStyles2, useTheme2 } from '../../../themes/ThemeContext';
 import { clamp } from '../../../utils/clamp';
@@ -14,12 +14,14 @@ import { useSplitter } from '../../Splitter/useSplitter';
 import { type DataLinksActionsTooltipState } from '../cellUtils';
 
 import { TableDataGrid } from './TableDataGrid';
+import { createRowNumberColumn, getRowNumberGutterWidth, ROW_NUMBER_COLUMN_KEY } from './components/RowNumberColumn';
 import { TableSidebar, type SidebarColumn } from './components/TableSidebar';
 import { COLUMN_SETTLE_MS, FIRST_COLUMN_EXTRA_PADDING, getPaginationChromeHeight, TABLE } from './constants';
 import {
   useColumnResize,
   useColumnViewState,
   useColWidths,
+  useColumnWidthReset,
   useContentAwareWidths,
   useFlatRowHeight,
   useFilteredRows,
@@ -86,7 +88,7 @@ export function TableFlat(props: TableNGProps) {
     disableKeyboardEvents,
     hoverOverflow,
     disableSanitizeHtml,
-    jsonSyntaxHighlightingEnabled,
+    onTimeRangeSelected,
     enablePagination = false,
     enableSharedCrosshair = false,
     enableVirtualization,
@@ -113,10 +115,12 @@ export function TableFlat(props: TableNGProps) {
     initialRowIndex,
     sortBy,
     sortByBehavior = 'initial',
-    contentAwareWidthsEnabled = false,
     tableRefreshEnabled = false,
+    contentAwareWidthsEnabled = tableRefreshEnabled,
+    jsonSyntaxHighlightingEnabled = tableRefreshEnabled,
     preventHorizontalOverflow = false,
     zebraStriping = false,
+    showRowNumbers = false,
     showColumnsSidebar = false,
     reorderable = false,
     columnOrder: columnOrderProp,
@@ -166,9 +170,11 @@ export function TableFlat(props: TableNGProps) {
   const [settlingColumnKeys, setSettlingColumnKeys] = useState<ReadonlySet<string>>(() => new Set());
   const settleTimeoutRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  useEffect(() => {
+  const [previousStructureRev, setPreviousStructureRev] = useState(structureRev);
+  if (previousStructureRev !== structureRev) {
+    setPreviousStructureRev(structureRev);
     setSettlingColumnKeys(new Set());
-  }, [structureRev]);
+  }
 
   useEffect(() => {
     return () => clearTimeout(settleTimeoutRef.current);
@@ -303,6 +309,8 @@ export function TableFlat(props: TableNGProps) {
       ...(capabilities.get(name) ?? { hideable: true }),
     }));
   }, [columnCatalog, orderedVisibleFields]);
+  const displayRowNumbers = showRowNumbers;
+
   // The catalog includes restored columns before they return in the transformed data.
   const hasColumnSidebar = reorderable || sidebarColumns.some((column) => column.hideable);
 
@@ -322,9 +330,9 @@ export function TableFlat(props: TableNGProps) {
     setIsColumnVisibilityPanelOpen(false);
   }, []);
   // Follow option changes without overriding local open/close actions on every render.
-  const prevShowColumnsSidebar = useRef(showColumnsSidebar);
-  if (prevShowColumnsSidebar.current !== showColumnsSidebar) {
-    prevShowColumnsSidebar.current = showColumnsSidebar;
+  const [prevShowColumnsSidebar, setPrevShowColumnsSidebar] = useState(showColumnsSidebar);
+  if (prevShowColumnsSidebar !== showColumnsSidebar) {
+    setPrevShowColumnsSidebar(showColumnsSidebar);
     setIsColumnVisibilityPanelOpen(showColumnsSidebar);
     setSidebarFocusRequest(0);
   }
@@ -360,13 +368,20 @@ export function TableFlat(props: TableNGProps) {
   const [tooltipState, setTooltipState] = useState<DataLinksActionsTooltipState>();
   const onCellClick: OnCellClick = useCallback(
     ({ column, row }, ev) => {
+      if (column.key === ROW_NUMBER_COLUMN_KEY) {
+        return;
+      }
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       const field = (column as unknown as TableColumn).field;
 
       if (ev.target instanceof HTMLElement && ev.target.closest('a[aria-haspopup], .rdg-cell')?.matches('a')) {
         const rowIdx = row.__index;
         setTooltipState({
-          coords: { clientX: ev.clientX, clientY: ev.clientY },
+          coords: {
+            clientX: ev.clientX,
+            clientY: ev.clientY,
+            contextElement: ev.target.closest('.rdg-cell') ?? ev.target,
+          },
           links: getCellLinks(field, rowIdx),
           actions: getCellActions(field, rowIdx),
         });
@@ -413,6 +428,22 @@ export function TableFlat(props: TableNGProps) {
   const typographyCtx = useTypographyCtx(theme);
   const headerTypographyCtx = useHeaderTypographyCtx(theme);
 
+  // Reserve space from the existing viewport instead of expanding the RDG width.
+  // Count all sorted/filtered positions, including those not currently virtualized.
+  const rowNumberWidth = displayRowNumbers
+    ? getRowNumberGutterWidth(
+        sortedRows.length,
+        typographyCtx.monoCharWidth,
+        parseFloat(theme.spacing(4)),
+        parseFloat(theme.spacing(0.5)),
+        noPanelPadding
+      )
+    : 0;
+  // The gutter is now the first grid column; field columns no longer carry the
+  // panel-edge inset when row numbers are shown.
+  const fieldHasFirstColumnInset = noPanelPadding && !displayRowNumbers;
+  const fullFieldWidth = Math.max(0, fullWidth - rowNumberWidth);
+
   const frozenColumns = _frozenColumns;
 
   // When a width override is removed from field config, the configured-width count drops. That
@@ -423,11 +454,11 @@ export function TableFlat(props: TableNGProps) {
     (count, field) => count + (field.config.custom?.width != null ? 1 : 0),
     0
   );
-  const prevConfiguredWidthCount = useRef(configuredWidthCount);
-  const widthConfigResetKey = configuredWidthCount < prevConfiguredWidthCount.current ? Symbol() : undefined;
-  const resetColumnWidths = widthConfigResetKey != null ? new Map() : undefined;
-
-  prevConfiguredWidthCount.current = configuredWidthCount;
+  const {
+    resetKey: widthConfigResetKey,
+    columnWidths: resetColumnWidths,
+    setColumnWidths,
+  } = useColumnWidthReset(configuredWidthCount);
 
   const contentAwareWidths = useContentAwareWidths({
     hasAssistantAction: onFieldAddToAssistant != null,
@@ -439,11 +470,17 @@ export function TableFlat(props: TableNGProps) {
     tableRefreshEnabled,
     hasColumnSidebar,
     reorderable,
-    noPanelPadding,
+    noPanelPadding: fieldHasFirstColumnInset,
     preventHorizontalOverflow,
   });
 
-  const [fullWidths] = useColWidths(displayedFields, fullWidth, frozenColumns, widthConfigResetKey, contentAwareWidths);
+  const [fullWidths] = useColWidths(
+    displayedFields,
+    fullFieldWidth,
+    frozenColumns,
+    widthConfigResetKey,
+    contentAwareWidths
+  );
 
   const fullHeaderHeight = useHeaderHeight({
     hasAssistantAction: onFieldAddToAssistant != null,
@@ -452,7 +489,7 @@ export function TableFlat(props: TableNGProps) {
     enabled: hasHeader,
     showTypeIcons: showTypeIcons ?? false,
     typographyCtx: headerTypographyCtx,
-    noPanelPadding,
+    noPanelPadding: fieldHasFirstColumnInset,
     tableRefreshEnabled,
     hasColumnSidebar,
     reorderable,
@@ -471,7 +508,7 @@ export function TableFlat(props: TableNGProps) {
     defaultHeight: defaultRowHeight,
     typographyCtx,
     maxHeight: maxRowHeight,
-    noPanelPadding,
+    noPanelPadding: fieldHasFirstColumnInset,
   });
 
   const {
@@ -503,7 +540,7 @@ export function TableFlat(props: TableNGProps) {
       shouldReserveScrollbarGutter(
         paginatedRows,
         fullRowHeight,
-        fullWidths,
+        displayRowNumbers ? [rowNumberWidth, ...fullWidths] : fullWidths,
         fullWidth,
         height -
           frameSize -
@@ -517,6 +554,8 @@ export function TableFlat(props: TableNGProps) {
       fullRowHeight,
       fullWidths,
       fullWidth,
+      rowNumberWidth,
+      displayRowNumbers,
       height,
       frameSize,
       hasHeader,
@@ -527,9 +566,10 @@ export function TableFlat(props: TableNGProps) {
     ]
   );
   const availableWidth = fullWidth - (needsScrollbarSpace ? scrollbarWidth : 0);
+  const availableFieldWidth = Math.max(0, availableWidth - rowNumberWidth);
   const [widths, numFrozenColsFullyInView] = useColWidths(
     displayedFields,
-    availableWidth,
+    availableFieldWidth,
     frozenColumns,
     widthConfigResetKey,
     contentAwareWidths
@@ -541,7 +581,7 @@ export function TableFlat(props: TableNGProps) {
     enabled: hasHeader,
     showTypeIcons: showTypeIcons ?? false,
     typographyCtx: headerTypographyCtx,
-    noPanelPadding,
+    noPanelPadding: fieldHasFirstColumnInset,
     tableRefreshEnabled,
     hasColumnSidebar,
     reorderable,
@@ -553,20 +593,23 @@ export function TableFlat(props: TableNGProps) {
     defaultHeight: defaultRowHeight,
     typographyCtx,
     maxHeight: maxRowHeight,
-    noPanelPadding,
+    noPanelPadding: fieldHasFirstColumnInset,
   });
   const styles = useStyles2(getGridStyles, showPagination, transparent, tableRefreshEnabled, noPanelPadding);
 
-  const rowHeightFn = useMemo((): ((row: TableRow) => number) => {
-    if (typeof rowHeight === 'function') {
-      // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-      return rowHeight as unknown as (row: TableRow) => number;
-    }
-    if (typeof rowHeight === 'string') {
-      return () => TABLE.MAX_CELL_HEIGHT;
-    }
-    return () => rowHeight;
-  }, [rowHeight]);
+  const rowHeightFn = useCallback(
+    (row: TableRow): number => {
+      if (typeof rowHeight === 'function') {
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        return (rowHeight as unknown as (row: TableRow) => number)(row);
+      }
+      if (typeof rowHeight === 'string') {
+        return TABLE.MAX_CELL_HEIGHT;
+      }
+      return rowHeight;
+    },
+    [rowHeight]
+  );
 
   const renderRow = useDataGridRows(
     data.fields,
@@ -596,6 +639,7 @@ export function TableFlat(props: TableNGProps) {
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       showTypeIcons,
       timeRange,
@@ -608,8 +652,8 @@ export function TableFlat(props: TableNGProps) {
       onHideColumn: handleHideColumn,
       canHideColumn: canHideAnotherColumn,
       onOpenColumnPanel: hasColumnSidebar ? openColumnSidebar : undefined,
-      // the first column here is a field column, so it's the one carrying the panel-edge inset
-      firstColumnExtraPadding: noPanelPadding ? FIRST_COLUMN_EXTRA_PADDING : 0,
+      // The gutter carries the panel-edge inset when visible, not the first data field.
+      firstColumnExtraPadding: fieldHasFirstColumnInset ? FIRST_COLUMN_EXTRA_PADDING : 0,
     }),
     [
       wrapFallback,
@@ -628,6 +672,7 @@ export function TableFlat(props: TableNGProps) {
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       showTypeIcons,
       timeRange,
@@ -640,7 +685,7 @@ export function TableFlat(props: TableNGProps) {
       handleHideColumn,
       openColumnSidebar,
       canHideAnotherColumn,
-      noPanelPadding,
+      fieldHasFirstColumnInset,
     ]
   );
 
@@ -649,8 +694,25 @@ export function TableFlat(props: TableNGProps) {
   const { columns, cellRootRenderers } = useMemo(() => {
     // The column builder prepares display processors itself; wrapping JSON processors twice repeats units.
     const result = fromFields(displayedRawFields, widths, data, rows, sortedRows);
+    if (displayRowNumbers) {
+      // A presentation-only column: no new DataFrame field or changes to row/source indices.
+      result.columns.unshift(createRowNumberColumn(pageRangeStart, rowNumberWidth));
+      result.cellRootRenderers[ROW_NUMBER_COLUMN_KEY] = function renderRowNumberCell(key, cellProps) {
+        return <Cell key={key} {...cellProps} />;
+      };
+    }
     return { ...result, columns: markEdgeColumns(result.columns) };
-  }, [fromFields, displayedRawFields, widths, data, rows, sortedRows]);
+  }, [
+    fromFields,
+    displayedRawFields,
+    widths,
+    data,
+    rows,
+    sortedRows,
+    displayRowNumbers,
+    pageRangeStart,
+    rowNumberWidth,
+  ]);
 
   useEffect(() => {
     if (isColumnVisibilityPanelOpen) {
@@ -700,7 +762,7 @@ export function TableFlat(props: TableNGProps) {
       noValue={noValue}
       renderers={{ renderRow, renderCell: renderCellRoot }}
       columnWidths={resetColumnWidths}
-      onColumnWidthsChange={resetColumnWidths != null ? () => {} : undefined}
+      onColumnWidthsChange={resetColumnWidths != null ? setColumnWidths : undefined}
       onColumnResize={resizeHandler}
       onColumnsReorder={reorderable ? handleColumnsReorder : undefined}
       onCellClick={onCellClick}

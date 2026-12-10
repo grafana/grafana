@@ -24,7 +24,6 @@ package server
 // tells you when that is possible.
 
 import (
-	"context"
 	"fmt"
 	"sort"
 	"strings"
@@ -1531,7 +1530,7 @@ func writeParityTuples(t *testing.T, srv *Server, ns string, permissions []acces
 		return
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	storeInf, err := srv.getStoreInfo(ctx, ns)
 	require.NoError(t, err)
 

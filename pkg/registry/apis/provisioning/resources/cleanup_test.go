@@ -6,8 +6,11 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	jsonpatch "gopkg.in/evanphx/json-patch.v4"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
 func TestEscapePatchString(t *testing.T) {
@@ -103,6 +106,42 @@ func TestGetReleasePatch(t *testing.T) {
 	}
 }
 
+// The storage layer only allows an orphan release when the write clears both annotations: managerKind and managerId
+// This test confirms both are cleared during cleanup.
+func TestGetReleasePatchClearsManagerAnnotations(t *testing.T) {
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": "dashboard.grafana.app/v1beta1",
+		"kind":       "Dashboard",
+		"metadata":   map[string]any{"name": "dash-1", "namespace": "default"},
+	}}
+	meta, err := utils.MetaAccessor(obj)
+	require.NoError(t, err)
+	meta.SetManagerProperties(utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"})
+	meta.SetSourceProperties(utils.SourceProperties{Path: "dashboards/d.json", Checksum: "abc"})
+	_, managed := meta.GetManagerProperties()
+	require.True(t, managed)
+
+	item := &provisioning.ResourceListItem{Name: "dash-1", Path: "dashboards/d.json", Hash: "abc"}
+	data, err := GetReleasePatch(item)
+	require.NoError(t, err)
+	patch, err := jsonpatch.DecodePatch(data)
+	require.NoError(t, err)
+	original, err := json.Marshal(obj.Object)
+	require.NoError(t, err)
+	patched, err := patch.Apply(original)
+	require.NoError(t, err)
+
+	released := &unstructured.Unstructured{}
+	require.NoError(t, json.Unmarshal(patched, &released.Object))
+	annotations := released.GetAnnotations()
+	assert.NotContains(t, annotations, utils.AnnoKeyManagerKind)
+	assert.NotContains(t, annotations, utils.AnnoKeyManagerIdentity)
+	releasedMeta, err := utils.MetaAccessor(released)
+	require.NoError(t, err)
+	_, managed = releasedMeta.GetManagerProperties()
+	assert.False(t, managed)
+}
+
 func TestSortResourceListForRelease(t *testing.T) {
 	testCases := []struct {
 		name     string
@@ -148,6 +187,27 @@ func TestSortResourceListForRelease(t *testing.T) {
 					{Group: "folder.grafana.app", Path: "folder2", Folder: "folder1"},
 					{Group: "folder.grafana.app", Path: "folder3", Folder: "folder1"},
 					{Group: "folder.grafana.app", Path: "folder2/subfolder1", Folder: "folder2"},
+				},
+			},
+		},
+		{
+			name: "Repository root folder comes before top-level folders that sort before it by name",
+			input: provisioning.ResourceList{
+				Items: []provisioning.ResourceListItem{
+					{Group: "dashboard.grafana.app", Name: "a-dash", Path: "dashboard.json", Folder: "repository-1"},
+					{Group: "folder.grafana.app", Name: "b41c1881", Path: "folder1", Folder: "repository-1"},
+					{Group: "folder.grafana.app", Name: "c-nested", Path: "folder1/sub/", Folder: "b41c1881"},
+					{Group: "folder.grafana.app", Name: "d-slash", Path: "folder2/", Folder: "repository-1"},
+					{Group: "folder.grafana.app", Name: "repository-1", Path: ""},
+				},
+			},
+			expected: provisioning.ResourceList{
+				Items: []provisioning.ResourceListItem{
+					{Group: "folder.grafana.app", Name: "repository-1", Path: ""},
+					{Group: "folder.grafana.app", Name: "b41c1881", Path: "folder1", Folder: "repository-1"},
+					{Group: "folder.grafana.app", Name: "d-slash", Path: "folder2/", Folder: "repository-1"},
+					{Group: "dashboard.grafana.app", Name: "a-dash", Path: "dashboard.json", Folder: "repository-1"},
+					{Group: "folder.grafana.app", Name: "c-nested", Path: "folder1/sub/", Folder: "b41c1881"},
 				},
 			},
 		},

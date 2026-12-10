@@ -93,6 +93,7 @@ func TestHybridSearch_ReportsRequestedManifestKindsWithNoResults(t *testing.T) {
 		version := hybridConfigVersion("v1", ptr.To(true))
 		version.Kinds[0].Kind = kind
 		version.Kinds[0].Plural = plural
+		version.Kinds[0].Resource = plural
 		m := hybridConfigManifest(version)
 		m.Group = group
 		return m
@@ -332,7 +333,7 @@ func TestHybridSearch_RejectsUnauthenticatedAndCrossNamespaceRequests(t *testing
 		namespace string
 		code      codes.Code
 	}{
-		{name: "unauthenticated", ctx: context.Background(), namespace: "ns", code: codes.Unauthenticated},
+		{name: "unauthenticated", ctx: t.Context(), namespace: "ns", code: codes.Unauthenticated},
 		{name: "different namespace", ctx: authedCtx(), namespace: "other-tenant", code: codes.PermissionDenied},
 	} {
 		for _, selector := range []string{"key", "resources"} {
@@ -363,7 +364,7 @@ func TestHybridSearch_SharedCollectionRejectsUnauthenticatedAndMismatchedNamespa
 		namespace string
 		code      codes.Code
 	}{
-		{name: "missing identity", ctx: context.Background(), namespace: "tenant-a", code: codes.Unauthenticated},
+		{name: "missing identity", ctx: t.Context(), namespace: "tenant-a", code: codes.Unauthenticated},
 		{name: "other tenant", ctx: authedCtx(), namespace: "tenant-a", code: codes.PermissionDenied},
 		{name: "shared storage marker", ctx: authedCtx(), namespace: vector.SharedNamespace, code: codes.PermissionDenied},
 	} {

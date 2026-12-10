@@ -1,7 +1,6 @@
 package setting
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,7 +34,7 @@ func anyContains(ss []string, sub string) bool {
 }
 
 func TestRemoteSettingService_writes(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "stacks-11")
+	ctx := request.WithNamespace(t.Context(), "stacks-11")
 	setting := &Setting{Section: "auth.generic_oauth", Key: "client_id", Value: "abc"}
 	upsert := func(w Writer) error { return w.Upsert(ctx, setting) }
 	del := func(w Writer) error { return w.Delete(ctx, "auth.generic_oauth", "client_id") }
@@ -189,7 +188,7 @@ func TestRemoteSettingService_writes(t *testing.T) {
 		},
 		{
 			name: "upsert errors when the context carries no namespace",
-			op:   func(w Writer) error { return w.Upsert(context.Background(), setting) },
+			op:   func(w Writer) error { return w.Upsert(t.Context(), setting) },
 			wantErr: func(t assert.TestingT, err error, _ ...any) bool {
 				return assert.ErrorContains(t, err, "missing namespace in context")
 			},

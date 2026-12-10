@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -101,7 +100,7 @@ func TestIntegrationLegacyWatchNotifications(t *testing.T) {
 	}
 
 	t.Run("k8s API team", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvrTeams})
 
 		created, err := client.Resource.Create(ctx, helper.LoadYAMLOrJSON(`{
@@ -124,7 +123,7 @@ func TestIntegrationLegacyWatchNotifications(t *testing.T) {
 	})
 
 	t.Run("k8s API user", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvrUsers})
 
 		created, err := client.Resource.Create(ctx, helper.LoadYAMLOrJSON(`{
@@ -256,7 +255,7 @@ func TestIntegrationLegacyWatchNotifications(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("k8s API team membership", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teams := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvrTeams})
 
 		team, err := teams.Resource.Create(ctx, helper.LoadYAMLOrJSON(`{
@@ -425,7 +424,7 @@ func TestIntegrationLegacyWatchNotificationsDisabled(t *testing.T) {
 	t.Cleanup(func() { _ = sub.Unsubscribe() })
 	require.NoError(t, nc.Flush())
 
-	ctx := context.Background()
+	ctx := t.Context()
 	users := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvrUsers})
 	_, err = users.Resource.Create(ctx, helper.LoadYAMLOrJSON(`{
 		"apiVersion": "iam.grafana.app/v0alpha1",

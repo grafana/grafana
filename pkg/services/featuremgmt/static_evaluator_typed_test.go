@@ -1,7 +1,6 @@
 package featuremgmt
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -30,7 +29,7 @@ floatFlag = 3.14159
 	staticEvaluator, err := CreateStaticEvaluator(cfg)
 	require.NoError(t, err)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("object flag - testflag42", func(t *testing.T) {
 		result, err := staticEvaluator.EvalFlag(ctx, "testflag42")

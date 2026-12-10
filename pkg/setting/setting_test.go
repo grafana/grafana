@@ -26,6 +26,30 @@ const (
 	windows = "windows"
 )
 
+func TestLoadDoesNotSetZONEINFO(t *testing.T) {
+	skipStaticRootValidation = true
+
+	t.Run("unset stays unset", func(t *testing.T) {
+		t.Setenv("ZONEINFO", "")
+		require.NoError(t, os.Unsetenv("ZONEINFO"))
+
+		cfg := NewCfg()
+		require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../"}))
+
+		_, ok := os.LookupEnv("ZONEINFO")
+		require.False(t, ok)
+	})
+
+	t.Run("user value is kept", func(t *testing.T) {
+		t.Setenv("ZONEINFO", "/custom/zoneinfo.zip")
+
+		cfg := NewCfg()
+		require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../"}))
+
+		require.Equal(t, "/custom/zoneinfo.zip", os.Getenv("ZONEINFO"))
+	})
+}
+
 func TestLoadingSettings(t *testing.T) {
 	skipStaticRootValidation = true
 
@@ -926,7 +950,7 @@ func TestReadFrontendDevSettings(t *testing.T) {
 	// Only a `cfg:` argument gets through. Pinned because the obvious reading is the wrong one.
 	t.Run("a config file cannot blank the shipped default, but a cfg: argument can", func(t *testing.T) {
 		blanked := filepath.Join(t.TempDir(), "custom.ini")
-		require.NoError(t, os.WriteFile(blanked, devServerINI(""), 0600))
+		require.NoError(t, os.WriteFile(blanked, devServerINI(""), 0o600))
 
 		load := func(args ...string) *Cfg {
 			cfg := NewCfg()

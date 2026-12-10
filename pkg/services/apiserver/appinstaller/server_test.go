@@ -1,7 +1,6 @@
 package appinstaller
 
 import (
-	"context"
 	"sort"
 	"testing"
 
@@ -79,7 +78,7 @@ func TestPruneDisabledResources(t *testing.T) {
 
 	t.Run("nil config leaves the storage map untouched", func(t *testing.T) {
 		storage := newStorage()
-		s := &serverWrapper{ctx: context.Background()}
+		s := &serverWrapper{ctx: t.Context()}
 		s.pruneDisabledResources(&genericapiserver.APIGroupInfo{VersionedResourcesStorageMap: storage}, group)
 
 		require.Equal(t, newStorage(), storage)
@@ -93,7 +92,7 @@ func TestPruneDisabledResources(t *testing.T) {
 
 		storage := newStorage()
 		apiGroupInfo := &genericapiserver.APIGroupInfo{VersionedResourcesStorageMap: storage}
-		s := &serverWrapper{ctx: context.Background(), apiResourceConfig: config}
+		s := &serverWrapper{ctx: t.Context(), apiResourceConfig: config}
 		s.pruneDisabledResources(apiGroupInfo, group)
 
 		require.Empty(t, storage["v1"], "disabled version's storage paths should be removed")

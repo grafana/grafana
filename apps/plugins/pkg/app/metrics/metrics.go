@@ -72,9 +72,9 @@ var (
 		prometheus.CounterOpts{
 			Namespace: namespace,
 			Name:      "meta_fetch_errors_total",
-			Help:      "Total number of metadata fetch errors by provider and error type.",
+			Help:      "Total number of metadata fetch errors by provider, error type and originating service identity.",
 		},
-		[]string{"provider", "error_type"},
+		[]string{"provider", "error_type", "origin_caller"}, // origin_caller: innermost service identity of the request, or "unknown"
 	)
 
 	// Meta request metrics
@@ -98,6 +98,28 @@ var (
 		[]string{"resource", "verb", "caller"}, // caller: immediate service identity from the access token, or "unknown"
 	)
 
+	MetaResolutionsTotal = prometheus.NewCounterVec(
+		prometheus.CounterOpts{
+			Namespace: namespace,
+			Name:      "meta_resolutions_total",
+			Help:      "Total number of successful plugin metadata resolutions by provider and plugin ID, including cache hits",
+		},
+		[]string{"provider", "plugin_id"},
+	)
+
+	// StorageHookStepDurationSeconds times each storage call the plugin storage
+	// hooks make while reconciling child and dependency plugins. Child and
+	// dependency writes go back through the plugin store, so their duration
+	// includes any hooks those writes trigger.
+	StorageHookStepDurationSeconds = prometheus.NewHistogramVec(
+		prometheus.HistogramOpts{
+			Name:    "plugins_app_storage_hook_step_duration_seconds",
+			Help:    "Duration of storage calls made by plugin storage hooks, by reconcile step",
+			Buckets: prometheus.DefBuckets,
+		},
+		[]string{"step"},
+	)
+
 	MetaResolutionFailuresTotal = prometheus.NewCounterVec(
 		prometheus.CounterOpts{
 			Namespace: namespace,
@@ -118,8 +140,10 @@ func MustRegister(registerer prometheus.Registerer) {
 		MetaFetchDurationSeconds,
 		MetaFetchErrorsTotal,
 		MetaRequestsTotal,
+		MetaResolutionsTotal,
 		MetaResolutionFailuresTotal,
 		APIRequestsTotal,
+		StorageHookStepDurationSeconds,
 	}
 
 	for _, metric := range metricsToRegister {

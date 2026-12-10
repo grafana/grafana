@@ -23,69 +23,63 @@ const defaultHooksOptions = {
   mutations: true,
 };
 
-// Generic search routes are generated only when a frontend consumer opts in.
+// Generic search routes are generated only for the clients that opt in to them.
 // The older group-root dashboard search routes remain included.
 const perResourceSearch = /^\/[^/]+\/(search(?:\/hybrid)?|trash)$/;
 
-// The GMA-only rule list pages page through folders and look up rule sequence membership with a
-// per-resource /search. These are the only ones with a frontend caller today, so they are allowlisted
-// past the exclusion above rather than lifting it entirely.
-const allowedPerResourceSearchPaths = ['/folders/search', '/rulesequences/search'];
+type PathMatcher = string[] | RegExp;
 
-export const withoutPerResourceSearch = (filterEndpoints?: EndpointMatcher): EndpointMatcher => {
+const matchesPath = (paths: PathMatcher, operationPath: string) =>
+  Array.isArray(paths) ? paths.includes(operationPath) : paths.test(operationPath);
+
+export const withoutPerResourceSearch = (
+  filterEndpoints?: EndpointMatcher,
+  searches: PathMatcher = []
+): EndpointMatcher => {
   if (Array.isArray(filterEndpoints)) {
     return filterEndpoints;
   }
   return (name, operation) =>
-    (!perResourceSearch.test(operation.path) || allowedPerResourceSearchPaths.includes(operation.path)) &&
+    (!perResourceSearch.test(operation.path) || matchesPath(searches, operation.path)) &&
     (filterEndpoints ? filterEndpoints(name, operation) : true);
 };
 
 /**
- * Helper to return consistent base API generation config
+ * Helper to return consistent base API generation config.
+ * A route in `searches` is generated, and as a query: it reads through a POST, which RTK would otherwise
+ * treat as a mutation.
  */
-const createAPIConfig = (app: string, version: string, filterEndpoints?: EndpointMatcher, additional = {}) => {
+const createAPIConfig = (
+  app: string,
+  version: string,
+  filterEndpoints?: EndpointMatcher,
+  searches: PathMatcher = []
+) => {
   const filePath = `../clients/rtkq/${app}/${version}/endpoints.gen.ts`;
   return {
     [filePath]: {
       schemaFile: path.join(basePath, `packages/grafana-openapi/src/apis/${app}.grafana.app-${version}.json`),
       apiFile: `../clients/rtkq/${app}/${version}/baseAPI.ts`,
-      filterEndpoints: withoutPerResourceSearch(filterEndpoints),
+      filterEndpoints: withoutPerResourceSearch(filterEndpoints, searches),
+      endpointOverrides: [
+        {
+          pattern: (_name: string, operation: OperationDefinition) =>
+            operation.verb === 'post' && matchesPath(searches, operation.path),
+          type: 'query' as const,
+        },
+      ],
       tag: true,
       hooks: defaultHooksOptions,
-      ...additional,
     },
   };
 };
 
 /**
- * Includes the hybrid search endpoint in the generated APIs, in contrast to createAPIConfig which filters them out.
+ * Includes search routes in the generated APIs, in contrast to createAPIConfig which filters them out:
+ * the ones in `searches`, or every per-resource search route when none are named.
  */
-const createAPIConfigWithSearch = (app: string, version: string) =>
-  createAPIConfig(app, version, undefined, {
-    // Disable the default search-route filter.
-    filterEndpoints: undefined,
-    // Generic search and trash use POSTs to read resources, which by default would be considered a mutation by RTK,
-    // so we have to make this override.
-    endpointOverrides: [
-      {
-        pattern: (_name: string, operation: OperationDefinition) =>
-          operation.verb === 'post' && perResourceSearch.test(operation.path),
-        type: 'query',
-      },
-    ],
-  });
-
-// An allowlisted search reads resources through a POST, which RTK would otherwise treat as a mutation.
-const allowedSearchAsQuery = {
-  endpointOverrides: [
-    {
-      pattern: (_name: string, operation: OperationDefinition) =>
-        operation.verb === 'post' && allowedPerResourceSearchPaths.includes(operation.path),
-      type: 'query' as const,
-    },
-  ],
-};
+const createAPIConfigWithSearch = (app: string, version: string, searches: PathMatcher = perResourceSearch) =>
+  createAPIConfig(app, version, undefined, searches);
 
 const config: ConfigFile = {
   schemaFile: '', // leave this empty, and instead populate the outputFiles object below
@@ -154,10 +148,10 @@ const config: ConfigFile = {
     ...createAPIConfig('advisor', 'v0alpha1'),
     ...createAPIConfig('correlations', 'v0alpha1'),
     ...createAPIConfigWithSearch('dashboard', 'v0alpha1'),
-    ...createAPIConfig('dashboard', 'v1beta1'),
+    ...createAPIConfigWithSearch('dashboard', 'v1beta1', ['/dashboards/trash']),
     ...createAPIConfig('dashboard', 'v2beta1'),
-    ...createAPIConfig('dashboard', 'v2'),
-    ...createAPIConfig('folder', 'v1beta1', undefined, allowedSearchAsQuery),
+    ...createAPIConfigWithSearch('dashboard', 'v2', ['/dashboards/trash']),
+    ...createAPIConfigWithSearch('folder', 'v1beta1', ['/folders/search']),
     ...createAPIConfig('iam', 'v0alpha1'),
     ...createAPIConfig('playlist', 'v1'),
     ...createAPIConfig('collections', 'v1alpha1'),
@@ -166,14 +160,19 @@ const config: ConfigFile = {
     ...createAPIConfig('shorturl', 'v1beta1'),
     ...createAPIConfig('notifications.alerting', 'v0alpha1'),
     ...createAPIConfig('notifications.alerting', 'v1beta1'),
-    ...createAPIConfig('rules.alerting', 'v0alpha1', undefined, allowedSearchAsQuery),
+    ...createAPIConfigWithSearch('rules.alerting', 'v0alpha1', [
+      '/rulesequences/search',
+      '/searchAlertRules',
+      '/searchRecordingRules',
+    ]),
     ...createAPIConfig('historian.alerting', 'v0alpha1'),
     ...createAPIConfig('logsdrilldown', 'v1beta1'),
     ...createAPIConfig('logsdrilldown', 'v1alpha1'),
     ...createAPIConfig('quotas', 'v0alpha1'),
     ...createAPIConfig('plugins', 'v0alpha1'),
     ...createAPIConfig('preferences', 'v1'),
-    ...createAPIConfig('rules.alerting', 'v1beta1', undefined, allowedSearchAsQuery),
+    ...createAPIConfigWithSearch('rules.alerting', 'v1beta1', ['/rulesequences/search']),
+    ...createAPIConfigWithSearch('search', 'v0alpha1'),
     // GENERATED:API_CLIENT — used by the API client generator
   },
 };

@@ -83,7 +83,7 @@ type JiraIntegration struct {
 	DedupKeyFieldName *string   `yaml:"dedup_key_field,omitempty" json:"dedup_key_field,omitempty" hcl:"dedup_key_field"`
 
 	// This should be a map[string]any but gohcl does not support encoding that type. Instead, we force it to a string
-	// using a jsoniter extension `mapToJSONStringCodec` which will be handled in the TF provider.
+	// in the contact-point settings conversion, which will be handled in the TF provider.
 	Fields *string `yaml:"fields,omitempty" json:"fields,omitempty" hcl:"fields"`
 
 	User     *Secret `yaml:"user,omitempty" json:"user,omitempty" hcl:"user"`
@@ -263,15 +263,17 @@ type SlackIntegration struct {
 type TelegramIntegration struct {
 	DisableResolveMessage *bool `json:"-" yaml:"-" hcl:"disable_resolve_message"`
 
-	BotToken        Secret `json:"bottoken" yaml:"bottoken" hcl:"token"`
-	ChatID          string `json:"chatid,omitempty" yaml:"chatid,omitempty" hcl:"chat_id"`
-	MessageThreadID string `json:"message_thread_id,omitempty" yaml:"message_thread_id,omitempty" hcl:"message_thread_id"`
+	APIURL          *string `json:"api_url,omitempty" yaml:"api_url,omitempty" hcl:"api_url"`
+	BotToken        Secret  `json:"bottoken" yaml:"bottoken" hcl:"token"`
+	ChatID          string  `json:"chatid,omitempty" yaml:"chatid,omitempty" hcl:"chat_id"`
+	MessageThreadID string  `json:"message_thread_id,omitempty" yaml:"message_thread_id,omitempty" hcl:"message_thread_id"`
 
 	Message               *string `json:"message,omitempty" yaml:"message,omitempty" hcl:"message"`
 	ParseMode             *string `json:"parse_mode,omitempty" yaml:"parse_mode,omitempty" hcl:"parse_mode"`
 	DisableWebPagePreview *bool   `json:"disable_web_page_preview,omitempty" yaml:"disable_web_page_preview,omitempty" hcl:"disable_web_page_preview"`
 	ProtectContent        *bool   `json:"protect_content,omitempty" yaml:"protect_content,omitempty" hcl:"protect_content"`
 	DisableNotifications  *bool   `json:"disable_notifications,omitempty" yaml:"disable_notifications,omitempty" hcl:"disable_notifications"`
+	SendMessageAsCaption  *bool   `json:"send_message_as_caption,omitempty" yaml:"send_message_as_caption,omitempty" hcl:"send_message_as_caption"`
 }
 
 type TeamsIntegration struct {

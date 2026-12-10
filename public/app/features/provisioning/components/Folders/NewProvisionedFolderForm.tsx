@@ -7,6 +7,7 @@ import { reportInteraction } from '@grafana/runtime';
 import { Alert, Button, Field, Input, Stack, Text } from '@grafana/ui';
 import { type Folder } from 'app/api/clients/folder/v1beta1';
 import { type RepositoryView, useCreateRepositoryFilesWithPathMutation } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { useUrlParams } from 'app/core/navigation/hooks';
 import { type Resource } from 'app/features/apiserver/types';
 import { usePullRequestParam } from 'app/features/provisioning/hooks/usePullRequestParam';
@@ -62,7 +63,7 @@ function FormContent({ initialValues, repository, canPushToConfiguredBranch, fol
   const title = watch('title');
   const templateVars: CommitTemplateVars = {
     action: 'create',
-    resourceKind: 'folder',
+    resourceKind: CORE_KINDS.folder.kind.toLowerCase(),
     resourceID: '',
     title: title ?? '',
     ...getCurrentCommitUser(),
@@ -121,7 +122,7 @@ function FormContent({ initialValues, repository, canPushToConfiguredBranch, fol
   const onWriteSuccess = (resource: Resource<FolderDTO>) => {
     // Navigation for new folders (resource-specific concern)
     if (resource?.metadata?.name) {
-      navigate(`/dashboards/f/${resource.metadata.name}/`);
+      navigate(CORE_KINDS.folder.getRoute(resource.metadata.name));
       return;
     }
 
@@ -151,7 +152,6 @@ function FormContent({ initialValues, repository, canPushToConfiguredBranch, fol
     folderUID: folder?.metadata.name ?? GENERAL_FOLDER_UID,
     isNewBranch,
     repository,
-    resourceType: 'folder',
     handlers: {
       onDismiss,
       onBranchSuccess,
@@ -245,7 +245,7 @@ function FormContent({ initialValues, repository, canPushToConfiguredBranch, fol
           )}
 
           <ResourceEditFormSharedFields
-            resourceType="folder"
+            kind={CORE_KINDS.folder}
             isNew
             canPushToConfiguredBranch={canPushToConfiguredBranch}
             repository={repository}

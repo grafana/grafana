@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import tinycolor from 'tinycolor2';
 import uPlot from 'uplot';
@@ -83,16 +83,11 @@ export const AnnotationsPlugin = ({
   canvasRegionRendering = true,
   options,
 }: AnnotationsPluginProps) => {
-  const plotRef = useRef<uPlot | null>(null);
-  const plotRangeRef = useRef<TimeRange2>({
-    from: plotRef.current?.scales?.x?.min ?? -1,
-    to: plotRef.current?.scales?.x?.max ?? -1,
-  });
+  const [plot, setPlot] = useState<uPlot | null>(null);
+  const [plotRange, setPlotRange] = useState<TimeRange2>({ from: -1, to: -1 });
   const [portalRoot] = useState(() => getPortalContainer());
   const [pinnedAnnotationId, setPinnedAnnotationId] = useState<string | undefined>();
   const getColorByName = useTheme2().visualization.getColorByName;
-
-  const [_, forceUpdate] = useReducer((x) => x + 1, 0);
 
   const clusteringMode: ClusteringMode | null =
     options?.clustering && options.clustering > 0 ? ClusteringMode.Render : null;
@@ -104,9 +99,9 @@ export const AnnotationsPlugin = ({
   const { annotations: clusteredAnnos } = useAnnotationClustering({
     annotations: xAnnos,
     clusteringMode,
-    plotWidth: plotRef.current?.bbox.width,
+    plotWidth: plot?.bbox.width,
     // if the plot hasn't defined the time range yet, we don't want to cluster until it does
-    timeRange: plotRangeRef.current,
+    timeRange: plotRange,
   });
 
   const exitWipEdit = useCallback(() => {
@@ -114,40 +109,27 @@ export const AnnotationsPlugin = ({
   }, [setNewRange]);
 
   const xAnnoRef = useRef(clusteredAnnos);
-  xAnnoRef.current = clusteredAnnos;
+  useLayoutEffect(() => {
+    xAnnoRef.current = clusteredAnnos;
+  }, [clusteredAnnos]);
 
   const xyAnnoRef = useRef(xyAnnos);
-  xyAnnoRef.current = xyAnnos;
+  useLayoutEffect(() => {
+    xyAnnoRef.current = xyAnnos;
+  }, [xyAnnos]);
 
-  const newRangeRef = useRef(newRange);
-  newRangeRef.current = newRange;
-
-  const annotationsRef = useRef(annotations);
-  annotationsRef.current = annotations;
-
-  const xAxisRef = useRef<HTMLDivElement | undefined>(undefined);
+  const [xAxis, setXAxis] = useState<HTMLDivElement | null>(null);
 
   useLayoutEffect(() => {
     config.addHook('ready', (u) => {
-      xAxisRef.current = u.root.querySelector<HTMLDivElement>('.u-axis')!;
-      plotRef.current = u;
-      // If annos were defined before uPlot ready is called, we need to force the component to re-render annos now that uplot is available
-      if (annotationsRef.current?.length) {
-        forceUpdate();
-      }
+      setXAxis(u.root.querySelector<HTMLDivElement>('.u-axis'));
+      setPlot(u);
     });
 
     config.addHook('drawAxes', (u) => {
-      const newFrom = u.scales?.x?.min ?? -1;
-      const newTo = u?.scales?.x?.max ?? -1;
-
-      // If time range changed after the annotations were already rendered (since the panel query updates plot time range unlike annotation queries), we need to force react update to render updated marker locations
-      if (plotRangeRef.current?.from !== newFrom || plotRangeRef.current?.to !== newTo) {
-        plotRangeRef.current = { from: newFrom, to: newTo };
-        if (annotationsRef.current?.length) {
-          forceUpdate();
-        }
-      }
+      const from = u.scales.x.min ?? -1;
+      const to = u.scales.x.max ?? -1;
+      setPlotRange((range) => (range.from === from && range.to === to ? range : { from, to }));
     });
 
     config.addHook('draw', (u) => {
@@ -261,19 +243,20 @@ export const AnnotationsPlugin = ({
   ]);
 
   // ensure clusteredAnnos are re-drawn whenever they change
+  const hadAnnotations = useRef(false);
   useEffect(() => {
-    if (plotRef.current) {
-      plotRef.current.redraw(false, true);
+    if (clusteredAnnos.length > 0 || hadAnnotations.current) {
+      plot?.redraw(false, true);
     }
-  }, [clusteredAnnos]);
+    hadAnnotations.current = clusteredAnnos.length > 0;
+  }, [clusteredAnnos, plot]);
 
-  if (plotRef.current && xAxisRef.current) {
-    const plot = plotRef.current;
+  if (plot && xAxis) {
     const wipFrame = xAnnos.filter((fr) => fr.meta?.custom?.isWip)?.[0];
     const wipVals = wipFrame ? getVals<AnnotationVals>(wipFrame) : null;
     const isWipVisible = wipFrame?.meta?.custom?.isWip && wipVals?.time?.[0] && wipVals?.time?.[0] > 0;
 
-    const markers = xAnnoRef.current.flatMap((frame, frameIdx) => {
+    const markers = clusteredAnnos.flatMap((frame, frameIdx) => {
       const isWipFrame = frame?.meta?.custom?.isWip;
       const vals = getVals<AnnotationVals>(frame);
       const markers: React.ReactNode[] = [];
@@ -350,7 +333,7 @@ export const AnnotationsPlugin = ({
       return markers;
     });
 
-    return createPortal(markers, xAxisRef.current);
+    return createPortal(markers, xAxis);
   }
 
   return null;

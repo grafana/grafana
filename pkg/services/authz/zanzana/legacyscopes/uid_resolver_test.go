@@ -79,7 +79,7 @@ func TestUIDToIDResolver_Caching(t *testing.T) {
 		r, getCount := newCountingResolver(t, 0, iamObject(teamGVR.GroupVersion().WithKind("Team"), ns.Value, "team-uid", 42))
 
 		for range 5 {
-			id, err := r.GetTeamIDByUID(context.Background(), ns, "team-uid")
+			id, err := r.GetTeamIDByUID(t.Context(), ns, "team-uid")
 			require.NoError(t, err)
 			require.Equal(t, int64(42), id)
 		}
@@ -96,7 +96,7 @@ func TestUIDToIDResolver_Caching(t *testing.T) {
 		for range goroutines {
 			go func() {
 				defer wg.Done()
-				id, err := r.GetUserIDByUID(context.Background(), ns, "user-uid")
+				id, err := r.GetUserIDByUID(t.Context(), ns, "user-uid")
 				require.NoError(t, err)
 				require.Equal(t, int64(7), id)
 			}()
@@ -117,24 +117,24 @@ func TestUIDToIDResolver_Caching(t *testing.T) {
 			iamObject(teamGVR.GroupVersion().WithKind("Team"), ns2.Value, "shared-uid", 3),
 		)
 
-		teamID, err := r.GetTeamIDByUID(context.Background(), ns, "shared-uid")
+		teamID, err := r.GetTeamIDByUID(t.Context(), ns, "shared-uid")
 		require.NoError(t, err)
 		require.Equal(t, int64(1), teamID)
 
-		userID, err := r.GetUserIDByUID(context.Background(), ns, "shared-uid")
+		userID, err := r.GetUserIDByUID(t.Context(), ns, "shared-uid")
 		require.NoError(t, err)
 		require.Equal(t, int64(2), userID)
 
-		teamIDOtherNS, err := r.GetTeamIDByUID(context.Background(), ns2, "shared-uid")
+		teamIDOtherNS, err := r.GetTeamIDByUID(t.Context(), ns2, "shared-uid")
 		require.NoError(t, err)
 		require.Equal(t, int64(3), teamIDOtherNS)
 
 		// Re-resolving each should be served from cache.
-		_, err = r.GetTeamIDByUID(context.Background(), ns, "shared-uid")
+		_, err = r.GetTeamIDByUID(t.Context(), ns, "shared-uid")
 		require.NoError(t, err)
-		_, err = r.GetUserIDByUID(context.Background(), ns, "shared-uid")
+		_, err = r.GetUserIDByUID(t.Context(), ns, "shared-uid")
 		require.NoError(t, err)
-		_, err = r.GetTeamIDByUID(context.Background(), ns2, "shared-uid")
+		_, err = r.GetTeamIDByUID(t.Context(), ns2, "shared-uid")
 		require.NoError(t, err)
 
 		require.Equal(t, int64(3), atomic.LoadInt64(getCount), "each distinct key resolves exactly once")
@@ -147,7 +147,7 @@ func TestUIDToIDResolver_Caching(t *testing.T) {
 		var wg sync.WaitGroup
 
 		// One caller cancels mid-flight; it must observe its own cancellation.
-		cancelCtx, cancel := context.WithCancel(context.Background())
+		cancelCtx, cancel := context.WithCancel(t.Context())
 		wg.Go(func() {
 			_, err := r.GetUserIDByUID(cancelCtx, ns, "user-uid")
 			require.ErrorIs(t, err, context.Canceled)
@@ -158,7 +158,7 @@ func TestUIDToIDResolver_Caching(t *testing.T) {
 		for range survivors {
 			go func() {
 				defer wg.Done()
-				id, err := r.GetUserIDByUID(context.Background(), ns, "user-uid")
+				id, err := r.GetUserIDByUID(t.Context(), ns, "user-uid")
 				require.NoError(t, err)
 				require.Equal(t, int64(7), id)
 			}()
@@ -176,9 +176,9 @@ func TestUIDToIDResolver_Caching(t *testing.T) {
 		// No objects: every Get is a not-found error, so nothing should be cached.
 		r, getCount := newCountingResolver(t, 0)
 
-		_, err := r.GetTeamIDByUID(context.Background(), ns, "missing-uid")
+		_, err := r.GetTeamIDByUID(t.Context(), ns, "missing-uid")
 		require.Error(t, err)
-		_, err = r.GetTeamIDByUID(context.Background(), ns, "missing-uid")
+		_, err = r.GetTeamIDByUID(t.Context(), ns, "missing-uid")
 		require.Error(t, err)
 
 		require.Equal(t, int64(2), atomic.LoadInt64(getCount), "errors must not be cached")
@@ -190,7 +190,7 @@ func TestUIDToIDResolver_Caching(t *testing.T) {
 		r, getCount := newCountingResolver(t, 0, iamObject(teamGVR.GroupVersion().WithKind("Team"), ns.Value, "team-uid", 0))
 
 		for range 3 {
-			id, err := r.GetTeamIDByUID(context.Background(), ns, "team-uid")
+			id, err := r.GetTeamIDByUID(t.Context(), ns, "team-uid")
 			require.NoError(t, err)
 			require.Equal(t, int64(0), id)
 		}

@@ -2,135 +2,97 @@ package provisioning
 
 import (
 	"context"
-	"fmt"
-	"log/slog"
-	"os"
-	"sync"
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana/apps/provisioning/pkg/controller"
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
-	"github.com/grafana/grafana/pkg/server"
-	"github.com/grafana/grafana/pkg/setting"
-	"github.com/prometheus/client_golang/prometheus"
+	"github.com/grafana/grafana/pkg/operators/runner"
+	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
 
-func RunJobController(ctx context.Context, deps server.OperatorDependencies) error {
-	logger := logging.NewSLogLogger(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-		Level: slog.LevelDebug,
-	})).With("logger", "provisioning-job-controller")
-	logger.Info("Starting provisioning job controller")
+// JobsOperator runs the expired-job and historic-job cleanup.
+var JobsOperator = NewJobsOperator(withRegisteredRunnerOptions())
 
-	controllerCfg, err := setupJobsControllerFromConfig(deps.Config, deps.Registerer)
+// NewJobsOperator declares the jobs operator with services its host supplies.
+// Historic-job cleanup is off when [JobsSettings.HistoryExpiration] is not
+// positive.
+func NewJobsOperator(opts ...Option) runner.Operator {
+	return runner.Operator{
+		Name:        "provisioning-jobs",
+		Description: "Manage provisioning job and history cleanup",
+		Logger:      "provisioning-job-controller",
+		Defaults:    operatorDefaults,
+		NoNATS:      true,
+		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
+			r, err := newProvisioningRunner(rt, opts...)
+			if err != nil {
+				return nil, err
+			}
+			return &runner.Parts{
+				Run: func(ctx context.Context, ready func()) error {
+					return runJobController(ctx, rt.Logger, r, ready)
+				},
+				ShutdownTimeout: 30 * time.Second,
+			}, nil
+		},
+	}
+}
+
+func runJobController(ctx context.Context, logger logging.Logger, r *ProvisioningRunner, ready func()) error {
+	common, err := r.ControllerDeps()
 	if err != nil {
-		return fmt.Errorf("failed to setup operator: %w", err)
+		return err
 	}
-
-	provisioningClient, err := controllerCfg.ProvisioningClient()
+	runHistory, err := historyCleanup(ctx, logger, r)
 	if err != nil {
-		return fmt.Errorf("failed to create provisioning client: %w", err)
+		return err
 	}
-
-	// Historic-job cleanup is age-based and needs no live events: when NATS is off
-	// the source is an apiserver informer (watch-fed cache replayed on resync),
-	// when NATS is on it is a cron-style periodic re-list. Either way each pass
-	// delivers every job to the handler, which deletes the expired ones. It only
-	// runs when a history expiration is configured; the expired-job reaper below
-	// runs regardless. The source choice reads the NATS config flag directly, not a
-	// subscriber: this operator has no NATS consumer role and holds no subscriber.
-	var historySource informer.DeltaSource
-	if controllerCfg.historyExpiration > 0 {
-		historyJobController := controller.NewHistoryJobController(
-			provisioningClient.ProvisioningV0alpha1(),
-			controllerCfg.historyExpiration,
-		)
-		historySource = informer.NewHistoricJobDeltaSource(controllerCfg.Settings.NATS.Enabled, provisioningClient, controllerCfg.historyExpiration)
-		if _, err := historySource.AddEventHandler(historyJobController.EventHandler()); err != nil {
-			return fmt.Errorf("add history job event handler: %w", err)
-		}
-		logger.Info("history cleanup enabled", "expiration", controllerCfg.historyExpiration.String())
-	} else {
-		logger.Info("history cleanup disabled", "history_expiration", controllerCfg.historyExpiration.String())
-	}
-	// HistoryWriter can be either Loki or the API server
-	// TODO: Loki configuration and setup in the same way we do for the API server
-	// https://github.com/grafana/git-ui-sync-project/issues/508
-	// var jobHistoryWriter jobs.HistoryWriter
-	// if b.jobHistoryLoki != nil {
-	// 	jobHistoryWriter = b.jobHistoryLoki
-	// } else {
-	// 	jobHistoryWriter = jobs.NewAPIClientHistoryWriter(provisioningClient.ProvisioningV0alpha1())
-	// }
-
-	jobHistoryWriter := jobs.NewAPIClientHistoryWriter(provisioningClient.ProvisioningV0alpha1())
-	jobStore, err := jobs.NewJobStore(provisioningClient.ProvisioningV0alpha1(), jobClaimExpiry, deps.Registerer)
+	cleanup, err := controller.ProvideJobCleanup(common, r.historyWriter, r.JobsSettings().ClaimExpiry)
 	if err != nil {
-		return fmt.Errorf("create API client job store: %w", err)
+		return err
 	}
 
-	var wg sync.WaitGroup
-
-	wg.Go(func() {
-		jobCleanupController := jobs.NewJobCleanupController(
-			jobStore,
-			jobHistoryWriter,
-			controllerCfg.cleanupInterval,
-		)
-		if err := jobCleanupController.Run(ctx); err != nil {
-			logger.Error("job cleanup controller failed", "error", err)
-		}
-		logger.Info("job cleanup controller stopped")
-	})
-
-	// Start the historic-job source when history cleanup is enabled; cleanup runs
-	// off its re-lists.
-	if historySource != nil {
-		go historySource.Run(ctx.Done())
-	}
-
-	logger.Info("jobs operator is ready")
-	deps.HealthNotifier.SetReady()
-
-	<-ctx.Done()
-	deps.HealthNotifier.SetNotReady()
-	logger.Info("shutdown signal received, waiting for goroutines to finish")
-
-	shutdownTimeout := 30 * time.Second
-	done := make(chan struct{})
+	// Historic-job cleanup runs off its own re-lists alongside the expired-job reaper.
+	historyDone := make(chan struct{})
 	go func() {
-		wg.Wait()
-		close(done)
+		defer close(historyDone)
+		runHistory()
 	}()
-
-	select {
-	case <-done:
-		logger.Info("jobs operator shutdown complete")
-	case <-time.After(shutdownTimeout):
-		logger.Warn("shutdown timeout exceeded, forcing exit", "timeout", shutdownTimeout)
+	ready()
+	if err := cleanup.Run(ctx); err != nil && ctx.Err() == nil {
+		logger.Error("job cleanup controller failed", "error", err)
 	}
-
+	logger.Info("job cleanup controller stopped")
+	// A failed cleanup pass must not take down history cleanup, so keep serving until shutdown.
+	<-ctx.Done()
+	// The API server may stop once this returns, so history cleanup must be done with it first.
+	<-historyDone
 	return nil
 }
 
-type jobsControllerConfig struct {
-	ControllerConfig
-	historyExpiration time.Duration
-	cleanupInterval   time.Duration
-}
-
-func setupJobsControllerFromConfig(cfg *setting.Cfg, registry prometheus.Registerer) (*jobsControllerConfig, error) {
-	controllerCfg, err := setupFromConfig(cfg, registry)
+// historyCleanup builds the historic-job cleanup and returns what runs it
+// until ctx is done, which does nothing when no expiration is configured.
+//
+// With the SDK flag enabled, cleanup uses a periodic LIST. Otherwise it
+// uses an API server watch when NATS is off and a periodic LIST when NATS is on.
+// Cleanup needs no live NATS subscription in any mode.
+func historyCleanup(ctx context.Context, logger logging.Logger, r *ProvisioningRunner) (func(), error) {
+	expiration := r.JobsSettings().HistoryExpiration
+	if expiration <= 0 {
+		logger.Info("history cleanup disabled", "history_expiration", expiration.String())
+		return func() {}, nil
+	}
+	common, err := r.ControllerDeps()
 	if err != nil {
 		return nil, err
 	}
-
-	operatorSec := cfg.SectionWithEnvOverrides("operator")
-
-	return &jobsControllerConfig{
-		ControllerConfig:  *controllerCfg,
-		historyExpiration: operatorSec.Key("history_expiration").MustDuration(0),
-		cleanupInterval:   operatorSec.Key("cleanup_interval").MustDuration(time.Minute),
+	cleanup, err := controller.ProvideHistoryJobCleanup(ctx, r.Cfg.NATS.Enabled, common.Client, expiration, r.sdkAppConfig())
+	if err != nil {
+		return nil, err
+	}
+	logger.Info("history cleanup enabled", "expiration", expiration.String())
+	return func() {
+		if err := cleanup.Run(ctx); err != nil && ctx.Err() == nil {
+			logger.Error("history cleanup failed", "error", err)
+		}
 	}, nil
 }

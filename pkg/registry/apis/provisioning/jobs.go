@@ -21,7 +21,6 @@ import (
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	appjobs "github.com/grafana/grafana/apps/provisioning/pkg/jobs"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
@@ -40,7 +39,6 @@ type jobsConnector struct {
 	historic              jobs.HistoryReader
 	access                auth.AccessChecker
 	clients               resources.ClientFactory
-	folderMetadataEnabled bool
 	perfTestingEnabled    func(ctx context.Context) bool
 	// maxBodySize caps the size in bytes of a job request body.
 	maxBodySize int64
@@ -53,7 +51,6 @@ func NewJobsConnector(
 	historic jobs.HistoryReader,
 	access auth.AccessChecker,
 	clients resources.ClientFactory,
-	folderMetadataEnabled bool,
 	perfTestingEnabled func(ctx context.Context) bool,
 ) *jobsConnector {
 	return &jobsConnector{
@@ -63,7 +60,6 @@ func NewJobsConnector(
 		historic:              historic,
 		access:                access,
 		clients:               clients,
-		folderMetadataEnabled: folderMetadataEnabled,
 		perfTestingEnabled:    perfTestingEnabled,
 		maxBodySize:           setting.ProvisioningMaxJobBodySizeDefault,
 	}
@@ -264,7 +260,8 @@ func (c *jobsConnector) AuthorizeJobCreate(ctx context.Context, job *provisionin
 
 // authorizeJobCreate runs every authorization check required to queue a job for a repository.
 func (c *jobsConnector) authorizeJobCreate(ctx context.Context, repo repository.Repository, cfg *provisioning.Repository, spec provisioning.JobSpec) error {
-	if spec.Action == provisioning.JobActionPull || spec.Action == provisioning.JobActionTest {
+	if spec.Action == provisioning.JobActionPull || spec.Action == provisioning.JobActionTest ||
+		spec.Action == provisioning.JobActionPush || spec.Action == provisioning.JobActionMigrate {
 		if err := c.authorizeAdminJob(ctx, cfg); err != nil {
 			return err
 		}
@@ -366,9 +363,6 @@ func (c *jobsConnector) authorizeJob(ctx context.Context, repo repository.Reposi
 	if spec.Action == provisioning.JobActionPullRequest {
 		return apierrors.NewBadRequest("pull request jobs cannot be created via the API; they are triggered by webhooks")
 	}
-	if spec.Action == provisioning.JobActionFixFolderMetadata && !c.folderMetadataEnabled {
-		return apierrors.NewBadRequest("fixFolderMetadata jobs require the provisioningFolderMetadata feature flag")
-	}
 	if spec.Action == provisioning.JobActionTest && (c.perfTestingEnabled == nil || !c.perfTestingEnabled(ctx)) {
 		return apierrors.NewBadRequest("test jobs require the provisioning.performance feature flag")
 	}
@@ -399,7 +393,7 @@ func (c *jobsConnector) authorizeJob(ctx context.Context, repo repository.Reposi
 		}
 	case provisioning.JobActionPull, provisioning.JobActionPullRequest, provisioning.JobActionFixFolderMetadata, provisioning.JobActionTest:
 		// Read-only / no-op operations don't require pre-flight resource authorization.
-		// Pull and test are authorized inline in handleCreateJob (admin-only).
+		// Pull and test are admin-only. authorizeJobCreate checks this.
 	case provisioning.JobActionReleaseResources, provisioning.JobActionDeleteResources:
 		// Orphan cleanup actions are handled separately via handleOrphanCleanupJob
 		// and never reach authorizeJob.
@@ -422,8 +416,8 @@ func (c *jobsConnector) newJobAuthorizer(ctx context.Context, repo repository.Re
 	if err != nil {
 		return nil, fmt.Errorf("get folder client for authorization: %w", err)
 	}
-	folders := resources.NewFolderManager(rw, folderClient, resources.NewEmptyFolderTree(), folderGVK, resources.WithFolderMetadataEnabled(c.folderMetadataEnabled))
-	return resources.NewAuthorizer(cfg, rw, c.access, clients, folders, c.folderMetadataEnabled), nil
+	folders := resources.NewFolderManager(rw, folderClient, resources.NewEmptyFolderTree(), folderGVK)
+	return resources.NewAuthorizer(cfg, rw, c.access, clients, folders), nil
 }
 
 // authorizeResourceRefs fetches each referenced resource and checks that the user
@@ -476,10 +470,11 @@ func (c *jobsConnector) authorizeResourceRefs(ctx context.Context, authorizer re
 //
 // We check repositories:write (an admin-only RBAC action) rather than
 // jobs:create, because jobs:create is granted to Editor and would let editors
-// trigger admin-restricted jobs (pull, releaseResources, deleteResources).
+// trigger admin-restricted jobs (pull, test, push, migrate, releaseResources,
+// deleteResources).
 // The fallback role still allows admins whose RBAC isn't explicitly set up.
 func (c *jobsConnector) authorizeAdminJob(ctx context.Context, cfg *provisioning.Repository) error {
-	return c.access.WithFallbackRole(identity.RoleAdmin).Check(ctx, authlib.CheckRequest{
+	return c.access.WithFallbackRole(authlib.RoleAdmin).Check(ctx, authlib.CheckRequest{
 		Verb:      utils.VerbUpdate,
 		Group:     provisioning.GROUP,
 		Resource:  provisioning.RepositoryResourceInfo.GetName(),
@@ -488,14 +483,8 @@ func (c *jobsConnector) authorizeAdminJob(ctx context.Context, cfg *provisioning
 }
 
 // authorizePushJob checks that the requesting user may read every supported
-// resource type. A push job only exports resources to the repository (it reads
-// them and writes files to git); it never creates or deletes Grafana resources,
-// so read permission is sufficient.
-//
-// This runs at job creation time while the user's identity is still in the
-// request context, since the job executes later as the provisioning service
-// identity (which can read everything) — without this check a user could export
-// resources they are not allowed to read.
+// resource type. It runs at job creation time, while the user's identity is
+// still in the request context.
 func (c *jobsConnector) authorizePushJob(ctx context.Context, repo repository.Repository, cfg *provisioning.Repository) error {
 	authorizer, err := c.newJobAuthorizer(ctx, repo, cfg)
 	if err != nil {
@@ -539,7 +528,7 @@ func (c *jobsConnector) authorizeMigrateJob(ctx context.Context, repo repository
 	}
 
 	// Require delete permission only for what the migration will actually remove,
-	// mirroring UnifiedStorageMigrator:
+	// mirroring the migrate job's MigrationWorker:
 	//   - instance/unset targets always clean the whole namespace → delete-all.
 	//   - folder/folderless coexist with unmanaged resources and only delete on a
 	//     branch migration (the exported resources); a configured-branch migration

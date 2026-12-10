@@ -40,10 +40,16 @@ const browseDashboardsSlice = createSlice({
   },
 });
 
-export const browseDashboardsReducer = browseDashboardsSlice.reducer;
+const browseDashboardsReducer = browseDashboardsSlice.reducer;
 
-export const { setFolderOpenState, setItemSelectionState, setAllSelection, clearFolders, setRepositorySyncedAt } =
-  browseDashboardsSlice.actions;
+export const {
+  setFolderOpenState,
+  setItemSelectionState,
+  setItemsSelectionState,
+  setAllSelection,
+  clearFolders,
+  setRepositorySyncedAt,
+} = browseDashboardsSlice.actions;
 
 export default {
   browseDashboards: browseDashboardsReducer,

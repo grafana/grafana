@@ -1,7 +1,6 @@
 package orgs
 
 import (
-	"context"
 	"fmt"
 	"path/filepath"
 	"testing"
@@ -78,7 +77,7 @@ func TestIntegration_CrossNamespaceIsolation_FolderSync(t *testing.T) {
 		t.Logf("✓ orgA repository synced successfully")
 
 		// Verify orgA has folders
-		orgAFolders, err := orgAHelper.Folders.Resource.List(context.Background(), metav1.ListOptions{})
+		orgAFolders, err := orgAHelper.Folders.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 		require.NotEmpty(t, orgAFolders.Items, "orgA should have folders after sync")
 		t.Logf("✓ orgA has %d folder(s) after sync", len(orgAFolders.Items))
@@ -88,7 +87,7 @@ func TestIntegration_CrossNamespaceIsolation_FolderSync(t *testing.T) {
 		t.Logf("✓ orgB repository synced successfully")
 
 		// Verify orgB has folders
-		orgBFolders, err := orgBHelper.Folders.Resource.List(context.Background(), metav1.ListOptions{})
+		orgBFolders, err := orgBHelper.Folders.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 		require.NotEmpty(t, orgBFolders.Items, "orgB should have folders after sync")
 		t.Logf("✓ orgB has %d folder(s) after sync", len(orgBFolders.Items))
@@ -97,7 +96,7 @@ func TestIntegration_CrossNamespaceIsolation_FolderSync(t *testing.T) {
 	// Step 3: Verify namespace isolation - each org can only see its own resources
 	t.Run("verify cross-namespace isolation", func(t *testing.T) {
 		// Verify orgA resources
-		orgAFolders, err := orgAHelper.Folders.Resource.List(context.Background(), metav1.ListOptions{})
+		orgAFolders, err := orgAHelper.Folders.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 		// Repository folder + team-alpha folder
 		require.Len(t, orgAFolders.Items, 2, "orgA should have exactly 2 folders")
@@ -115,7 +114,7 @@ func TestIntegration_CrossNamespaceIsolation_FolderSync(t *testing.T) {
 		t.Logf("✓ orgA has 1 folder in namespace '%s' managed by '%s'", orgAFolder.GetNamespace(), manager.Identity)
 
 		// Verify orgB resources
-		orgBFolders, err := orgBHelper.Folders.Resource.List(context.Background(), metav1.ListOptions{})
+		orgBFolders, err := orgBHelper.Folders.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 		// Repository folder + team-beta folder
 		require.Len(t, orgBFolders.Items, 2, "orgB should have exactly 2 folders")
@@ -165,9 +164,9 @@ func TestIntegration_CrossNamespaceIsolation_FolderSync(t *testing.T) {
 
 	// Step 5: Verify dashboards are also isolated
 	t.Run("verify dashboard isolation", func(t *testing.T) {
-		orgADashboards, err := orgAHelper.DashboardsV1.Resource.List(context.Background(), metav1.ListOptions{})
+		orgADashboards, err := orgAHelper.DashboardsV1.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
-		orgBDashboards, err := orgBHelper.DashboardsV1.Resource.List(context.Background(), metav1.ListOptions{})
+		orgBDashboards, err := orgBHelper.DashboardsV1.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 
 		// Both orgs should have dashboards from their syncs
@@ -201,9 +200,9 @@ func TestIntegration_CrossNamespaceIsolation_FolderSync(t *testing.T) {
 		orgBHelper.SyncAndWait(t, orgBRepoName, nil)
 
 		// Verify folder counts remain correct
-		orgAFolders, err := orgAHelper.Folders.Resource.List(context.Background(), metav1.ListOptions{})
+		orgAFolders, err := orgAHelper.Folders.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
-		orgBFolders, err := orgBHelper.Folders.Resource.List(context.Background(), metav1.ListOptions{})
+		orgBFolders, err := orgBHelper.Folders.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 
 		assert.Len(t, orgAFolders.Items, 2, "orgA should still have 2 folders after re-sync")

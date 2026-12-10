@@ -20,7 +20,7 @@ func TestMain(m *testing.M) {
 }
 
 func TestMetricsConcurrentInstancesDoNotLoseIncrements(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	sqlStore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	clearDiagnosticsMetrics(t, sqlStore)
 	firstUsage := &usagestats.UsageStatsMock{T: t}
@@ -47,7 +47,7 @@ func TestMetricsConcurrentInstancesDoNotLoseIncrements(t *testing.T) {
 }
 
 func TestMetricsPublishesPersistedUsageStats(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	store := newMemoryCounterStore()
 	usage := &usagestats.UsageStatsMock{T: t}
 	metrics := newMetrics(store, usage, prometheus.NewPedanticRegistry())
@@ -67,7 +67,7 @@ func TestMetricsPublishesPersistedUsageStats(t *testing.T) {
 }
 
 func TestMetricsPersistsUsageStatsAfterRequestCancellation(t *testing.T) {
-	requestCtx, cancel := context.WithCancel(context.Background())
+	requestCtx, cancel := context.WithCancel(t.Context())
 	cancel()
 	store := newMemoryCounterStore()
 	usage := &usagestats.UsageStatsMock{T: t}
@@ -76,14 +76,14 @@ func TestMetricsPersistsUsageStatsAfterRequestCancellation(t *testing.T) {
 	metrics.RecordStarted(requestCtx, ScopePanel)
 	metrics.RecordCompleted(requestCtx, ScopePanel, ResultError)
 
-	report, err := usage.GetUsageReport(context.Background())
+	report, err := usage.GetUsageReport(t.Context())
 	require.NoError(t, err)
 	require.Equal(t, int64(1), report.Metrics["stats.ds_diagnostics.panel_runs.count"])
 	require.Equal(t, int64(1), report.Metrics["stats.ds_diagnostics.panel_errors.count"])
 }
 
 func TestMetricsCountersSurviveRecreation(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	sqlStore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	clearDiagnosticsMetrics(t, sqlStore)
 	firstUsage := &usagestats.UsageStatsMock{T: t}
@@ -99,14 +99,14 @@ func TestMetricsCountersSurviveRecreation(t *testing.T) {
 
 func clearDiagnosticsMetrics(t *testing.T, sqlStore db.DB) {
 	t.Helper()
-	require.NoError(t, sqlStore.WithDbSession(context.Background(), func(session *db.Session) error {
+	require.NoError(t, sqlStore.WithDbSession(t.Context(), func(session *db.Session) error {
 		_, err := session.Where("namespace = ?", metricsNamespace).Delete(&kvstore.Item{})
 		return err
 	}))
 }
 
 func TestMetricsConcurrentIncrementsAreNotLost(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	store := newMemoryCounterStore()
 	usage := &usagestats.UsageStatsMock{T: t}
 	metrics := newMetrics(store, usage, prometheus.NewPedanticRegistry())
@@ -126,7 +126,7 @@ func TestMetricsConcurrentIncrementsAreNotLost(t *testing.T) {
 }
 
 func TestMetricsExposesTerminalResultsToPrometheus(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	registry := prometheus.NewPedanticRegistry()
 	metrics := newMetrics(newMemoryCounterStore(), &usagestats.UsageStatsMock{T: t}, registry)
 

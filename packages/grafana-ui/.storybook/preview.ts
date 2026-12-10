@@ -33,7 +33,14 @@ const handleThemeChange = (theme: GrafanaTheme2) => {
   }
 };
 
-const allowedExtraThemes: string[] = ['deut_prot_dark', 'deut_prot_light', 'tritanopia_dark', 'tritanopia_light'];
+const allowedExtraThemes: string[] = [
+  'deut_prot_dark',
+  'deut_prot_light',
+  'tritanopia_dark',
+  'tritanopia_light',
+  'visual_refresh_dark',
+  'visual_refresh_light',
+];
 
 if (process.env.NODE_ENV === 'development') {
   allowedExtraThemes.push('debug');
@@ -42,8 +49,6 @@ if (process.env.NODE_ENV === 'development') {
   allowedExtraThemes.push('gloom');
   allowedExtraThemes.push('sapphiredusk');
   allowedExtraThemes.push('tron');
-  allowedExtraThemes.push('visual_refresh_dark');
-  allowedExtraThemes.push('visual_refresh_light');
 }
 
 /*
@@ -181,6 +186,20 @@ const preview: Preview = {
         showName: true,
       },
     },
+    visualRefresh: {
+      name: 'Visual refresh',
+      description:
+        'Sets theme.flags.visualDesignRefresh, as the grafana.visualDesignRefresh feature flag does. Auto turns it on only for the Visual Refresh themes.',
+      defaultValue: 'auto',
+      toolbar: {
+        icon: 'lightning',
+        items: [
+          { value: 'auto', title: 'Visual refresh: auto' },
+          { value: 'on', title: 'Visual refresh: on' },
+          { value: 'off', title: 'Visual refresh: off' },
+        ],
+      },
+    },
     timeZone: {
       description: 'Set the timezone for the storybook preview',
       defaultValue: getTimeZone(),
@@ -199,6 +218,7 @@ const preview: Preview = {
   loaders: [mswLoader],
   initialGlobals: {
     theme: process.env.STORYBOOK_THEME || 'system',
+    visualRefresh: 'auto',
   },
 };
 

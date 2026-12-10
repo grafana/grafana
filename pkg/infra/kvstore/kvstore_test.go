@@ -1,7 +1,6 @@
 package kvstore
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -47,7 +46,7 @@ func TestIntegrationKVStore(t *testing.T) {
 
 	kv := createTestableKVStore(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	testCases := []*TestCase{
 		{
@@ -177,7 +176,7 @@ func TestIntegrationKVStore(t *testing.T) {
 	t.Run("listing existing keys", func(t *testing.T) {
 		kv := createTestableKVStore(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		namespace, key := "listtest", "listtest"
 
@@ -253,7 +252,7 @@ func TestIntegrationGetItems(t *testing.T) {
 
 	kv := createTestableKVStore(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	testCases := []*TestCase{
 		{

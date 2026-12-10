@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom-v5-compat';
 
 import { t } from '@grafana/i18n';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { AnnoKeyFolder, type ResourceForCreate } from 'app/features/apiserver/types';
 import {
   DASHBOARD_API_GROUP,
@@ -54,7 +55,6 @@ export function useImportProvisionedSave({ repository }: { repository?: Reposito
   const [createFile, request] = useCreateOrUpdateRepositoryFile();
 
   const { handleSuccess } = useProvisionedRequestHandler({
-    resourceType: 'dashboard',
     repository,
   });
 
@@ -79,7 +79,7 @@ export function useImportProvisionedSave({ repository }: { repository?: Reposito
 
       const body: ResourceForCreate<unknown> = {
         apiVersion: `${DASHBOARD_API_GROUP}/${resolvedVersion}`,
-        kind: 'Dashboard',
+        kind: CORE_KINDS.dashboard.kind,
         metadata: {
           annotations: { [AnnoKeyFolder]: targetFolderUid },
           ...(uid ? { name: uid } : { generateName: 'd' }),
@@ -96,7 +96,7 @@ export function useImportProvisionedSave({ repository }: { repository?: Reposito
             comment: form.comment,
             repository,
             action: 'create',
-            resourceKind: 'dashboard',
+            resourceKind: CORE_KINDS.dashboard.kind.toLowerCase(),
             resourceID: uid ?? '',
             title,
           }),
@@ -113,7 +113,7 @@ export function useImportProvisionedSave({ repository }: { repository?: Reposito
               // have a dashboard uid to navigate to.
               const dashboardUid = upsert?.metadata?.name;
               if (!dashboardUid) {
-                navigate(targetFolderUid ? `/dashboards/f/${targetFolderUid}/` : '/dashboards');
+                navigate(targetFolderUid ? CORE_KINDS.folder.getRoute(targetFolderUid) : '/dashboards');
                 return;
               }
               navigate(getSavedDashboardPath(dashboardUid, title));

@@ -5,9 +5,10 @@ import { type PluginMeta } from '@grafana/data';
 import { getFeatureFlagClient } from '../../internal/openFeature';
 import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
 import { replaceCachedPromise } from '../../utils/getCachedPromise';
+import { invalidateAPIDiscovery } from '../apiDiscovery/discovery';
 import { getBackendSrv } from '../backendSrv';
 import { refetchPluginMeta } from '../pluginMeta/plugins';
-import { getApiVersion, getCacheKey, getNamespace } from '../pluginUtils';
+import { assertPluginIdFormat, getApiVersion, getCacheKey, getNamespace } from '../pluginUtils';
 
 import { logPluginSettingsDebug, logPluginSettingsError } from './logging';
 import { getSettingsMapper } from './mappers/mappers';
@@ -15,33 +16,44 @@ import { inlineSecureValuesMapper, settingsSpecMapper } from './mappers/v0alpha1
 import { refetchCachedAppSettings, refetchCachedLegacySettings } from './refetchPluginSettings';
 import { type Settings as v0alpha1Settings } from './types';
 
-function updateLegacySettings(pluginId: string, data: Partial<PluginMeta>): Promise<void> {
+// Enabling or disabling an app plugin changes which API groups the server serves.
+function invalidateAPIDiscoveryIfEnabledChanges(stored: boolean, next: boolean): void {
+  if (stored !== next) {
+    invalidateAPIDiscovery();
+  }
+}
+
+async function updateLegacySettings(pluginId: string, data: Partial<PluginMeta>): Promise<void> {
   logPluginSettingsDebug('PluginSettings: updating legacy plugin settings', { pluginId });
-  return getBackendSrv()
+  await getBackendSrv()
     .post<void>(`/api/plugins/${pluginId}/settings`, data, { validatePath: true })
     .catch((err) => {
       logPluginSettingsError('PluginSettings: updating legacy plugin settings failed', err, { pluginId });
       return Promise.reject(err);
     });
+  // The legacy endpoint stores an omitted `enabled` as false, so any update can enable or disable the app.
+  invalidateAPIDiscovery();
 }
 
 async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<PluginMeta>): Promise<v0alpha1Settings> {
-  const spec = settingsSpecMapper(data);
-  const secure = inlineSecureValuesMapper(data);
+  const apiVersion = await getApiVersion();
+  const { metadata, ...stored } = await refetchCachedAppSettings(pluginId, false, apiVersion);
+
+  // compare() emits a remove op for every stored field missing from the update, so the update
+  // must be the full next state, not only the fields the caller passed.
+  const secure = inlineSecureValuesMapper(stored.secure, data);
   const update = {
-    apiVersion: `${pluginId}/${getApiVersion()}`,
-    kind: 'Settings',
-    spec,
-    secure,
+    ...stored,
+    spec: settingsSpecMapper(stored.spec, data),
+    ...(stored.secure || Object.keys(secure).length > 0 ? { secure } : {}),
   };
 
-  const { metadata, ...stored } = await refetchCachedAppSettings(pluginId, false);
   const test: Operation = { op: 'test', path: '/metadata/resourceVersion', value: metadata.resourceVersion };
   const patch = [test, ...compare(stored, update)];
   logPluginSettingsDebug('PluginSettings: updating plugin settings', { pluginId });
 
   const updated = await getBackendSrv()
-    .patch<v0alpha1Settings>(`/apis/${pluginId}/${getApiVersion()}/namespaces/${getNamespace()}/app/instance`, patch, {
+    .patch<v0alpha1Settings>(`/apis/${pluginId}/${apiVersion}/namespaces/${getNamespace()}/app/instance`, patch, {
       validatePath: true,
       headers: {
         'Content-Type': 'application/json-patch+json',
@@ -51,17 +63,33 @@ async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<P
       logPluginSettingsError('PluginSettings: updating plugin settings failed', err, { pluginId });
       return Promise.reject(err);
     });
+  invalidateAPIDiscoveryIfEnabledChanges(stored.spec.enabled, update.spec.enabled);
 
   return updated;
 }
 
 /**
  * Update the settings for an app plugin.
+ *
+ * Follows the legacy `POST /api/plugins/:id/settings` semantics:
+ * - `jsonData` replaces the stored value; an omitted or empty `jsonData` keeps it.
+ * - `secureJsonData` is merged per key; an omitted key keeps its value and an empty string removes it.
+ * - `pinned` is not stored.
+ *
+ * With `plugins.useMTPluginSettings` enabled, two rules differ from the legacy endpoint:
+ * - An omitted `enabled` keeps the stored value.
+ * - `secureJsonFields[key] === false` removes the key when `secureJsonData` has no new value for it.
+ *
+ * When the flag is disabled, or the plugin metadata is not found, the update goes to the legacy
+ * endpoint. Then an omitted `enabled` disables the app and `secureJsonFields` is ignored, so pass
+ * `enabled` explicitly.
  * @param pluginId - The id of the plugin.
  * @param data - The partial `PluginMeta` to apply to the stored settings.
  * @returns The updated plugin's `PluginMeta`.
  */
 export async function updateAppPluginSettings(pluginId: string, data: Partial<PluginMeta>): Promise<PluginMeta> {
+  assertPluginIdFormat(pluginId);
+
   if (!getFeatureFlagClient().getBooleanValue(FlagKeys.PluginsUseMTPluginSettings, false)) {
     await updateLegacySettings(pluginId, data);
     return refetchCachedLegacySettings(pluginId, false);

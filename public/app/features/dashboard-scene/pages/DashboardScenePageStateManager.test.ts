@@ -24,13 +24,17 @@ import {
 } from 'app/features/dashboard/services/DashboardLoaderSrv';
 import { initializeReportRenderReadinessObserver } from 'app/features/dashboard/services/ReportRenderReadinessObserver';
 import { getDashboardSnapshotSrv } from 'app/features/dashboard/services/SnapshotSrv';
+import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 import { DASHBOARD_FROM_LS_KEY, type DashboardDataDTO, type DashboardDTO, DashboardRoutes } from 'app/types/dashboard';
 
 import {
   getPendingChangePreview,
+  getScenePendingChangePreview,
   isPreviewingPendingChanges,
   loadPendingChangePreview,
+  type PendingChangePreview,
+  type PendingChangesHistory,
 } from '../lifecycle/pendingChangePreview';
 import { reloadPendingChangesPage } from '../lifecycle/pendingChangesPageReload';
 import { DashboardScene } from '../scene/DashboardScene';
@@ -45,6 +49,23 @@ import {
   DASHBOARD_CACHE_TTL,
   getDashboardScenePageStateManager,
 } from './DashboardScenePageStateManager';
+
+jest.mock('../settings/enterprise-components/DashboardTemplateExtension', () => ({
+  ...jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension'),
+  getDashboardTemplateExtension: jest.fn(() =>
+    jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension').getDashboardTemplateExtension()
+  ),
+}));
+
+afterEach(() => {
+  jest
+    .mocked(DashboardTemplateExtensionModule.getDashboardTemplateExtension)
+    .mockReset()
+    .mockImplementation(
+      jest.requireActual('../settings/enterprise-components/DashboardTemplateExtension').getDashboardTemplateExtension
+    );
+});
+
 const fetchMock = jest.fn();
 
 jest.mock('@grafana/runtime', () => {
@@ -155,6 +176,7 @@ jest.mock('../lifecycle/pendingChangePreview', () => {
     isPreviewingPendingChanges: jest.fn(actual.isPreviewingPendingChanges),
     loadPendingChangePreview: jest.fn(actual.loadPendingChangePreview),
     getPendingChangePreview: jest.fn(actual.getPendingChangePreview),
+    getScenePendingChangePreview: jest.fn(actual.getScenePendingChangePreview),
   };
 });
 
@@ -960,6 +982,27 @@ describe('DashboardScenePageStateManager v2', () => {
         expect(mockFetchPredefinedVariables).toHaveBeenCalledWith(undefined);
         const names = loader.state.dashboard?.state.$variables?.state.variables.map((v) => v.state.name);
         expect(names).toContain('injectedGlobalVar');
+      });
+
+      it('should load the value this dashboard saved for a predefined variable', async () => {
+        mockFetchPredefinedVariables.mockResolvedValueOnce([predefinedVariable]);
+        setupDashboardAPI(
+          v2Response({
+            'grafana.app/useCrossDashboardVariables': JSON.stringify({
+              global: 'all',
+              folder: 'all',
+              values: { injectedGlobalVar: { origin: 'global', text: 'c', value: 'c' } },
+            }),
+          }),
+          jest.fn()
+        );
+
+        const loader = new DashboardScenePageStateManagerV2({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+
+        const variable = loader.state.dashboard?.state.$variables?.getByName('injectedGlobalVar');
+        expect(variable?.getValue()).toBe('c');
+        expect(variable?.state.origin).toMatchObject({ type: 'global', defaultCurrent: { text: 'a', value: 'a' } });
       });
 
       it('should not fetch predefined variables when the denylist annotation is absent', async () => {
@@ -2124,7 +2167,7 @@ describe('DashboardScenePageStateManager v2', () => {
 
     beforeEach(() => {
       loadTemplateSpy = jest.fn().mockResolvedValue(fakeTemplateResource);
-      jest.spyOn(DashboardTemplateExtensionModule, 'getDashboardTemplateExtension').mockReturnValue({
+      jest.mocked(DashboardTemplateExtensionModule.getDashboardTemplateExtension).mockReturnValue({
         loadTemplate: loadTemplateSpy,
         listHistory: jest.fn(),
         restore: jest.fn(),
@@ -2134,7 +2177,6 @@ describe('DashboardScenePageStateManager v2', () => {
     afterEach(async () => {
       jest.restoreAllMocks();
       setTestFlags({});
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
     });
 
     it('edit-template flow: sets isDashboardTemplate + dashboardTemplateUid, scene is clean', async () => {
@@ -2194,7 +2236,7 @@ describe('DashboardScenePageStateManager v2', () => {
 
     it('redirects to /dashboards instead of auto-entering edit mode when the viewport is mobile-sized', async () => {
       setTestFlags({ 'grafana.customDashboardTemplates': true, 'grafana.mobileEditDeprecation': true });
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+      setMobileViewport();
       const replaceSpy = jest.spyOn(locationService, 'replace');
 
       const loader = new DashboardScenePageStateManagerV2({});
@@ -2323,6 +2365,127 @@ describe('UnifiedDashboardScenePageStateManager', () => {
       expect(manager.state.isLoading).toBe(false);
       expect(manager.state.loadError?.status).toBe(404);
       expect(manager.state.loadError?.message).toBe('Dashboard not found');
+    });
+
+    describe('pending changes to a saved dashboard', () => {
+      const saved = {
+        access: { canEdit: true, canSave: true },
+        apiVersion: 'v2beta1',
+        kind: 'DashboardWithAccessInfo',
+        metadata: { name: 'fake-dash', creationTimestamp: '', resourceVersion: '4', generation: 4 },
+        spec: { ...defaultDashboardV2Spec(), title: 'Saved' },
+      } satisfies DashboardWithAccessInfo<DashboardV2Spec>;
+      const proposal = (history?: PendingChangesHistory): PendingChangePreview => ({
+        id: 'chat-1',
+        previewing: true,
+        pending: {
+          baseGeneration: 4,
+          proposed: { ...defaultDashboardV2Spec(), title: 'Proposed' },
+          apply: jest.fn(),
+          discard: jest.fn(),
+          history,
+        },
+      });
+      const history: PendingChangesHistory = {
+        record: jest.fn(),
+        undo: jest.fn(),
+        redo: jest.fn(),
+        getState: () => ({}),
+        subscribe: () => () => {},
+      };
+
+      async function loadWithPendingChanges(preview: PendingChangePreview, route = DashboardRoutes.Normal) {
+        setTestFlags({ dashboardNewLayouts: false });
+        setupV1FailureV2Success(saved);
+        const manager = new UnifiedDashboardScenePageStateManager({});
+        jest.mocked(loadPendingChangePreview).mockResolvedValueOnce(preview);
+        // The page's registry holds what the load asked for, as loadPendingChangePreview records it.
+        jest.mocked(getScenePendingChangePreview).mockReturnValue(preview);
+        await manager.loadDashboard({ uid: 'fake-dash', route, pendingChanges: 'chat-1' });
+        return manager.state.dashboard!;
+      }
+
+      afterEach(() => {
+        jest
+          .mocked(getScenePendingChangePreview)
+          .mockImplementation(jest.requireActual('../lifecycle/pendingChangePreview').getScenePendingChangePreview);
+      });
+
+      it('opens them in edit mode on the page, as unsaved changes to the saved version', async () => {
+        const preview = proposal(history);
+        const scene = await loadWithPendingChanges(preview);
+
+        expect(scene.state.title).toBe('Proposed');
+        expect(scene.state.isEditing).toBe(true);
+        expect(preview.saved).toEqual({ spec: saved.spec, generation: 4 });
+        // Save would save the pending changes over the saved version.
+        expect(Object.keys(scene.getDashboardChanges().diffs)).toEqual(['title']);
+      });
+
+      it('keeps them read-only where their plugin keeps no history to record edits in', async () => {
+        const scene = await loadWithPendingChanges(proposal());
+
+        expect(scene.state.title).toBe('Proposed');
+        expect(Boolean(scene.state.isEditing)).toBe(false);
+      });
+
+      it('shows no earlier dashboard while they load', async () => {
+        // With new layouts, the v2 manager loads every dashboard and keeps the one it loaded last.
+        setTestFlags({ dashboardNewLayouts: true });
+        setupV1FailureV2Success({ ...saved, spec: { ...saved.spec, title: 'Earlier' } });
+        const manager = new UnifiedDashboardScenePageStateManager({});
+        await manager.loadDashboard({ uid: 'other-dash', route: DashboardRoutes.Normal });
+        expect(manager.state.dashboard?.state.title).toBe('Earlier');
+
+        setupV1FailureV2Success(saved);
+        let showPreview: (preview: PendingChangePreview) => void = () => {};
+        jest.mocked(loadPendingChangePreview).mockReturnValueOnce(new Promise((resolve) => (showPreview = resolve)));
+        const shown: Array<string | undefined> = [];
+        const subscription = manager.subscribeToState({
+          next: (state) => {
+            shown.push(state.dashboard?.state.title);
+          },
+        });
+        const loading = manager.loadDashboard({
+          uid: 'fake-dash',
+          route: DashboardRoutes.Normal,
+          pendingChanges: 'chat-1',
+        });
+        // The saved dashboard has loaded by now, and the page waits for the pending changes.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(manager.state).toMatchObject({ dashboard: undefined, isLoading: true });
+
+        showPreview(proposal());
+        await loading;
+        subscription.unsubscribe();
+        expect(manager.state.dashboard?.state.title).toBe('Proposed');
+        expect(shown).not.toContain('Earlier');
+      });
+
+      it('keeps the earlier dashboard when their load is cancelled', async () => {
+        setTestFlags({ dashboardNewLayouts: true });
+        setupV1FailureV2Success({ ...saved, spec: { ...saved.spec, title: 'Earlier' } });
+        const manager = new UnifiedDashboardScenePageStateManager({});
+        await manager.loadDashboard({ uid: 'other-dash', route: DashboardRoutes.Normal });
+
+        (getDashboardAPI as jest.Mock).mockImplementation(() =>
+          Promise.resolve({
+            getDashboardDTO: async () => {
+              throw { status: -1, data: {}, cancelled: true };
+            },
+          })
+        );
+        // The loader reports the cancelled request.
+        const consoleError = jest.spyOn(console, 'error').mockImplementation();
+        try {
+          await manager.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal, pendingChanges: 'chat-1' });
+        } finally {
+          consoleError.mockRestore();
+        }
+
+        expect(manager.state.dashboard?.state.title).toBe('Earlier');
+        expect(manager.state.isLoading).toBe(false);
+      });
     });
 
     describe('a new dashboard proposed as pending changes', () => {
@@ -3103,7 +3266,7 @@ describe('UnifiedDashboardScenePageStateManager', () => {
     it('redirects to /dashboards instead of auto-entering edit mode when the viewport is mobile-sized', async () => {
       setTestFlags({ 'grafana.mobileEditDeprecation': true });
       config.featureToggles.suggestedDashboards = true;
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+      setMobileViewport();
 
       locationService.getLocation = jest.fn().mockReturnValue({
         pathname: '/dashboard/template',
@@ -3136,7 +3299,6 @@ describe('UnifiedDashboardScenePageStateManager', () => {
       expect(manager.state.dashboard?.state.isDirty).toBeFalsy();
 
       setTestFlags({});
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
     });
 
     it('should reset to V2 manager when loading a new dashboard after template', async () => {
@@ -3193,7 +3355,7 @@ describe('UnifiedDashboardScenePageStateManager', () => {
           dashboard: { ...defaultDashboardV2Spec(), title: 'Embedded' },
         },
       };
-      jest.spyOn(DashboardTemplateExtensionModule, 'getDashboardTemplateExtension').mockReturnValue({
+      jest.mocked(DashboardTemplateExtensionModule.getDashboardTemplateExtension).mockReturnValue({
         loadTemplate: jest.fn().mockResolvedValue(fakeTemplateResource),
         listHistory: jest.fn(),
         restore: jest.fn(),

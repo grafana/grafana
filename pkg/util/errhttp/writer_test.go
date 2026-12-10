@@ -19,13 +19,13 @@ import (
 
 func TestWrite(t *testing.T) {
 	// Error without k8s context
-	recorder, returnedStatusCode := doError(t, context.Background())
+	recorder, returnedStatusCode := doError(t, t.Context())
 	assert.Equal(t, http.StatusGatewayTimeout, recorder.Code)
 	assert.Equal(t, http.StatusGatewayTimeout, returnedStatusCode)
 	assert.JSONEq(t, `{"message": "Timeout", "messageId": "test.thisIsExpected", "statusCode": 504}`, recorder.Body.String())
 
 	// Another request, but within the k8s framework
-	recorder, returnedStatusCode = doError(t, request.WithRequestInfo(context.Background(), &request.RequestInfo{
+	recorder, returnedStatusCode = doError(t, request.WithRequestInfo(t.Context(), &request.RequestInfo{
 		APIGroup: "TestGroup",
 	}))
 	assert.Equal(t, http.StatusGatewayTimeout, recorder.Code)
@@ -76,7 +76,7 @@ func TestWriteAPIStatus(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			recorder := httptest.NewRecorder()
 
-			code := Write(context.Background(), tc.err, recorder)
+			code := Write(t.Context(), tc.err, recorder)
 
 			require.Equal(t, http.StatusTooManyRequests, code)
 			require.Equal(t, code, recorder.Code)

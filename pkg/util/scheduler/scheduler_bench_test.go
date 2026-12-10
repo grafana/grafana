@@ -1,7 +1,6 @@
 package scheduler
 
 import (
-	"context"
 	"fmt"
 	"sync"
 	"sync/atomic"
@@ -29,15 +28,15 @@ func benchScheduler(b *testing.B, numWorkers, numTenants, itemsPerTenant int) {
 		q := NewQueue(QueueOptionsWithDefaults(&QueueOptions{
 			MaxSizePerTenant: defaultMaxSizePerTenant,
 		}))
-		require.NoError(b, services.StartAndAwaitRunning(context.Background(), q))
+		require.NoError(b, services.StartAndAwaitRunning(b.Context(), q))
 		scheduler, err := NewScheduler(q, &Config{
 			NumWorkers: numWorkers,
 			MaxBackoff: defaultMaxBackoff,
 		})
 		require.NoError(b, err)
 
-		require.NoError(b, scheduler.StartAsync(context.Background()))
-		require.NoError(b, scheduler.AwaitRunning(context.Background()))
+		require.NoError(b, scheduler.StartAsync(b.Context()))
+		require.NoError(b, scheduler.AwaitRunning(b.Context()))
 
 		var wg sync.WaitGroup
 		totalItems := numTenants * itemsPerTenant
@@ -46,7 +45,7 @@ func benchScheduler(b *testing.B, numWorkers, numTenants, itemsPerTenant int) {
 		for i := range numTenants {
 			tenantID := tenantIDs[i]
 			for range itemsPerTenant {
-				require.NoError(b, q.Enqueue(context.Background(), tenantID, func() {
+				require.NoError(b, q.Enqueue(b.Context(), tenantID, func() {
 					processed.Add(1)
 					wg.Done()
 				}))
@@ -66,7 +65,7 @@ func benchScheduler(b *testing.B, numWorkers, numTenants, itemsPerTenant int) {
 		}
 
 		scheduler.StopAsync()
-		require.NoError(b, scheduler.AwaitTerminated(context.Background()))
+		require.NoError(b, scheduler.AwaitTerminated(b.Context()))
 		require.Equal(b, services.Terminated, scheduler.State())
 	}
 
@@ -128,7 +127,7 @@ func BenchmarkScheduler_4Workers_10000Tenant_100ItemsPerTenant(b *testing.B) {
 // Benchmark comparing round-robin fairness among tenants
 func BenchmarkSchedulerFairness(b *testing.B) {
 	q := NewQueue(QueueOptionsWithDefaults(&QueueOptions{MaxSizePerTenant: 10000}))
-	require.NoError(b, services.StartAndAwaitRunning(context.Background(), q))
+	require.NoError(b, services.StartAndAwaitRunning(b.Context(), q))
 	scheduler, err := NewScheduler(q, &Config{
 		NumWorkers: 4,
 		MaxBackoff: 100 * time.Millisecond,
@@ -136,11 +135,11 @@ func BenchmarkSchedulerFairness(b *testing.B) {
 	})
 	require.NoError(b, err)
 
-	require.NoError(b, scheduler.StartAsync(context.Background()))
-	require.NoError(b, scheduler.AwaitRunning(context.Background()))
+	require.NoError(b, scheduler.StartAsync(b.Context()))
+	require.NoError(b, scheduler.AwaitRunning(b.Context()))
 	defer func() {
 		scheduler.StopAsync()
-		require.NoError(b, scheduler.AwaitTerminated(context.Background()))
+		require.NoError(b, scheduler.AwaitTerminated(b.Context()))
 	}()
 
 	const numTenants = 10
@@ -166,7 +165,7 @@ func BenchmarkSchedulerFairness(b *testing.B) {
 			tenantID := tenantIDs[i]
 			tenantIdx := i
 			for range itemsPerTenant {
-				require.NoError(b, q.Enqueue(context.Background(), tenantID, func() {
+				require.NoError(b, q.Enqueue(b.Context(), tenantID, func() {
 					processedPerTenant[tenantIdx].Add(1)
 					wg.Done()
 				}))
@@ -203,13 +202,13 @@ func BenchmarkSchedulerFairness(b *testing.B) {
 
 	// Stop the scheduler and verify it's terminated
 	scheduler.StopAsync()
-	require.NoError(b, scheduler.AwaitTerminated(context.Background()))
+	require.NoError(b, scheduler.AwaitTerminated(b.Context()))
 }
 
 // Add a new benchmark with alternating tenant enqueuing pattern
 func BenchmarkSchedulerFairnessAlternating(b *testing.B) {
 	q := NewQueue(QueueOptionsWithDefaults(nil))
-	require.NoError(b, services.StartAndAwaitRunning(context.Background(), q))
+	require.NoError(b, services.StartAndAwaitRunning(b.Context(), q))
 	scheduler, err := NewScheduler(q, &Config{
 		NumWorkers: 4,
 		MaxBackoff: 100 * time.Millisecond,
@@ -217,11 +216,11 @@ func BenchmarkSchedulerFairnessAlternating(b *testing.B) {
 	})
 	require.NoError(b, err)
 
-	require.NoError(b, scheduler.StartAsync(context.Background()))
-	require.NoError(b, scheduler.AwaitRunning(context.Background()))
+	require.NoError(b, scheduler.StartAsync(b.Context()))
+	require.NoError(b, scheduler.AwaitRunning(b.Context()))
 	defer func() {
 		scheduler.StopAsync()
-		require.NoError(b, scheduler.AwaitTerminated(context.Background()))
+		require.NoError(b, scheduler.AwaitTerminated(b.Context()))
 	}()
 
 	const numTenants = 1000
@@ -248,7 +247,7 @@ func BenchmarkSchedulerFairnessAlternating(b *testing.B) {
 			for i := range numTenants {
 				tenantID := tenantIDs[i]
 				tenantIdx := i
-				require.NoError(b, q.Enqueue(context.Background(), tenantID, func() {
+				require.NoError(b, q.Enqueue(b.Context(), tenantID, func() {
 					processedPerTenant[tenantIdx].Add(1)
 					wg.Done()
 				}))
@@ -285,5 +284,5 @@ func BenchmarkSchedulerFairnessAlternating(b *testing.B) {
 
 	// Stop the scheduler and verify it's terminated
 	scheduler.StopAsync()
-	require.NoError(b, scheduler.AwaitTerminated(context.Background()))
+	require.NoError(b, scheduler.AwaitTerminated(b.Context()))
 }

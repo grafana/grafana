@@ -22,6 +22,10 @@ aliases:
 
 You can configure Git Sync via the Grafana provisioning app platform using Terraform.
 
+{{< admonition type="note" >}}
+The Grafana Terraform provider is updated frequently. For the latest provider version and the complete reference for every resource and data source, refer to the [Grafana provider in the Terraform Registry](https://registry.terraform.io/providers/grafana/grafana/latest/docs).
+{{< /admonition >}}
+
 To do so, follow these steps:
 
 1. Read [Before you begin](#before-you-begin).
@@ -48,7 +52,7 @@ You need the three files described in this document to set up Git Sync with Terr
 
 Configure the [Grafana Terraform provider](https://registry.terraform.io/providers/grafana/grafana/latest/docs) with the authentication required to set up Git Sync.
 
-1. Create a service account and token in Grafana. For more information refer to [Service account tokens](https://grafana.com/docs/grafana/latest/administration/service-accounts/#service-account-tokens) or [Create and manage a Grafana Cloud stack using Terraform](https://grafana.com/docs/grafana-cloud/as-code/terraform/terraform-cloud-stack/).
+1. Create a service account and token in Grafana. For more information refer to [Service account tokens](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/service-accounts/#service-account-tokens) or [Create and manage a Grafana Cloud stack using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/terraform-cloud-stack/).
 
 1. Make sure that the token has the Admin or the `Provisioning:Repositories` writer permission.
 
@@ -143,7 +147,7 @@ resource "grafana_apps_provisioning_repository_v0alpha1" "example" {
     description = "Folder-scoped GitHub repository authenticated directly with a token"
     type        = "github"
 
-    workflows = "<YOUR-WORKFLOWS>" # For example, ["write", "branch"]
+    workflows = "<YOUR_WORKFLOWS>" # For example, ["write", "branch"]
 
     sync {
       enabled          = "<SYNC_ENABLED>"

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -194,7 +195,7 @@ func TestGlobalSearchAccessThroughAuthz(t *testing.T) {
 			}},
 		})
 		require.Equal(t, map[string]map[string]bool{"editable": nil, "locked": nil},
-			search(t, globalSearchCaller{ctx: claims.WithAuthInfo(context.Background(), info), info: info}),
+			search(t, globalSearchCaller{ctx: claims.WithAuthInfo(t.Context(), info), info: info}),
 			"there is no user to report to, and the service may not do these")
 	})
 
@@ -228,7 +229,7 @@ func globalSearchUser(t *testing.T, delegated ...string) globalSearchCaller {
 			Rest:   authn.IDTokenClaims{Type: claims.TypeUser, Identifier: "1", Namespace: globalSearchNamespace},
 		},
 	)
-	return globalSearchCaller{ctx: claims.WithAuthInfo(context.Background(), info), info: info}
+	return globalSearchCaller{ctx: claims.WithAuthInfo(t.Context(), info), info: info}
 }
 
 // newWriteOnlyServer serves writes without checking anyone's permissions, to
@@ -237,7 +238,7 @@ func newWriteOnlyServer(t *testing.T, storage resource.StorageBackend) resource.
 	t.Helper()
 	server, err := resource.NewResourceServer(resource.ResourceServerOptions{Backend: storage, AccessClient: claims.FixedAccessClient(true)})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = server.Stop(context.Background()) })
+	t.Cleanup(func() { _ = server.Stop(context.WithoutCancel(t.Context())) })
 	return server
 }
 
@@ -327,7 +328,7 @@ func startGlobalSearchServerWith(t *testing.T, storage resource.StorageBackend, 
 		server: server,
 		index:  index,
 		// Not the test's context: a server started in one subtest is used by the next.
-		ctx: identity.WithRequester(context.Background(), &identity.StaticRequester{
+		ctx: identity.WithRequester(context.WithoutCancel(t.Context()), &identity.StaticRequester{
 			Type: claims.TypeUser, UserID: 1, UserUID: "user-1", Namespace: globalSearchNamespace,
 		}),
 	}
@@ -336,7 +337,7 @@ func startGlobalSearchServerWith(t *testing.T, storage resource.StorageBackend, 
 
 func (e *globalSearchEnv) stop(t *testing.T) {
 	e.once.Do(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 		defer cancel()
 		require.NoError(t, e.server.Stop(ctx))
 	})
@@ -465,7 +466,7 @@ func globalSearchManifests(withFolders bool) []*app.ManifestData {
 	yes := true
 	manifest := func(gr schema.GroupResource) *app.ManifestData {
 		return &app.ManifestData{Group: gr.Group, Versions: []app.ManifestVersion{{Name: "v1", Kinds: []app.ManifestVersionKind{{
-			Kind: kindOf(gr), Plural: kindOf(gr) + "s", Scope: "Namespaced",
+			Kind: kindOf(gr), Plural: kindOf(gr) + "s", Resource: strings.ToLower(kindOf(gr)) + "s", Scope: "Namespaced",
 			Search: &app.ManifestVersionKindSearch{Global: &yes},
 		}}}}}
 	}
