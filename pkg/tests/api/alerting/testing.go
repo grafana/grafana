@@ -207,6 +207,12 @@ func generateAlertRuleGroup(rulesCount int, gen func() apimodels.PostableExtende
 	}
 }
 
+// ConvertGettableRuleGroupToPostable turns a rule group read from the ruler API into one that can be
+// posted back to it.
+func ConvertGettableRuleGroupToPostable(gettable apimodels.GettableRuleGroupConfig) apimodels.PostableRuleGroupConfig {
+	return convertGettableRuleGroupToPostable(gettable)
+}
+
 func convertGettableRuleGroupToPostable(gettable apimodels.GettableRuleGroupConfig) apimodels.PostableRuleGroupConfig {
 	rules := make([]apimodels.PostableExtendedRuleNode, 0, len(gettable.Rules))
 	for _, rule := range gettable.Rules {
