@@ -1045,6 +1045,7 @@ func RedactedValue(key, value string) string {
 		"PROXY_TOKEN$",
 		"EXCHANGE_TOKEN$",
 		"CLIENT_TOKEN$",
+		"CARTO_API_KEY$",
 	} {
 		if match, err := regexp.MatchString(pattern, uppercased); match && err == nil {
 			return RedactedPassword
