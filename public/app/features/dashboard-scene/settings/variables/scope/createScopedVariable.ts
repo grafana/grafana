@@ -1,0 +1,146 @@
+import { t } from '@grafana/i18n';
+import { sceneGraph, type SceneVariable, SceneVariableSet } from '@grafana/scenes';
+import { dashboardAPIv2beta1 } from 'app/api/clients/dashboard/v2beta1';
+import { createErrorNotification } from 'app/core/copy/appNotification';
+import { notifyApp } from 'app/core/reducers/appNotification';
+import { invalidateAfterVariableMutation } from 'app/features/variables-management/cache';
+import { buildVariableResource } from 'app/features/variables-management/utils';
+import { dispatch } from 'app/store/store';
+
+import { edit } from '../../../actions/utils/edit';
+import { sceneVariablesSetToSchemaV2Variables } from '../../../serialization/sceneVariablesSetToSchemaV2Variables';
+import { toggleSelectionName, withDependenciesSelected } from '../../../utils/crossDashboardVariablesSelection';
+import { DashboardInteractions } from '../../../utils/interactions';
+import {
+  parseUseCrossDashboardVariablesFromHost,
+  persistUseCrossDashboardVariables,
+} from '../../../utils/persistUseCrossDashboardVariables';
+import { fetchPredefinedVariables, getPredefinedOrigin, isPredefinedOrigin } from '../../../utils/predefinedVariables';
+import { getDashboardSceneFor } from '../../../utils/utils';
+import { dropPredefinedVariableNamed, restoreUnshadowedPredefinedVariables } from '../utils';
+
+import { clearVariableCreateScope } from './variableCreateScope';
+
+type SharedScope = 'folder' | 'global';
+
+/**
+ * Turns a dashboard variable that is still being created into a global or folder variable:
+ * creates the Variable resource from the variable's current settings, removes the dashboard
+ * copy (it would shadow the shared one), and opts this dashboard in to the new variable.
+ *
+ * The resource is written now. The opt-in is part of the dashboard and is kept on save, so
+ * discarding the dashboard brings back the dashboard copy and leaves the shared variable in place.
+ */
+export async function createScopedVariable(variable: SceneVariable, scope: SharedScope): Promise<boolean> {
+  const set = variable.parent;
+  if (!(set instanceof SceneVariableSet)) {
+    return false;
+  }
+
+  const dashboard = getDashboardSceneFor(variable);
+  const folderUid = dashboard.state.meta.folderUid;
+  if (scope === 'folder' && !folderUid) {
+    return false;
+  }
+
+  // Serialize a clone so the live variable keeps its parent while the request is in flight.
+  const [kind] = sceneVariablesSetToSchemaV2Variables(new SceneVariableSet({ variables: [variable.clone()] }), true);
+  if (!kind?.spec.name) {
+    return false;
+  }
+  const name = kind.spec.name;
+
+  try {
+    // The endpoint reports success and failure itself.
+    await dispatch(
+      dashboardAPIv2beta1.endpoints.createVariable.initiate({
+        variable: buildVariableResource(kind, scope === 'folder' ? folderUid : undefined),
+      })
+    ).unwrap();
+  } catch {
+    return false;
+  }
+
+  invalidateAfterVariableMutation();
+  // The name is taken in this scope now, so creating again would fail.
+  clearVariableCreateScope(variable.state.key);
+
+  // Keep the dashboard copy unless the new variable will replace it. The list can fail to load,
+  // and a folder variable of the same name hides a new global one.
+  const candidates = await fetchPredefinedVariables(folderUid);
+  const willBeInjected = candidates?.some(
+    (candidate) => candidate.spec.name === name && getPredefinedOrigin(candidate.spec.origin)?.type === scope
+  );
+  if (!candidates || !willBeInjected) {
+    dispatch(
+      notifyApp(
+        createErrorNotification(
+          t(
+            'dashboard.sidebar.variable.scope.not-added',
+            'Created {{name}}, but it could not be added to this dashboard. The dashboard keeps its own copy.',
+            { name }
+          )
+        )
+      )
+    );
+    return false;
+  }
+
+  removeDashboardCopy(set, variable, scope);
+
+  const localVariableNames = sceneGraph
+    .getVariables(dashboard)
+    .state.variables.filter((v) => !isPredefinedOrigin(v.state.origin))
+    .map((v) => v.state.name);
+  const current = parseUseCrossDashboardVariablesFromHost(dashboard) ?? { global: 'none', folder: 'none' };
+  // allNamesInScope is only read when unchecking. Pinning keeps a shared data source variable
+  // that the new one points at selected.
+  const next = withDependenciesSelected(
+    toggleSelectionName(current, scope, name, true, []),
+    candidates,
+    localVariableNames
+  );
+  await persistUseCrossDashboardVariables(dashboard, next);
+
+  DashboardInteractions.scopedVariableCreated({ scope, type: variable.state.type });
+
+  const injected = sceneGraph
+    .getVariables(dashboard)
+    .state.variables.find((v) => v.state.name === name && getPredefinedOrigin(v.state.origin)?.type === scope);
+  if (injected) {
+    dashboard.state.sidebar.selectObject(injected);
+  }
+
+  return true;
+}
+
+/**
+ * Undo brings back the dashboard copy, which wins over the shared variable by name; the
+ * shared variable and the opt-in stay. Both directions work from the current variable list,
+ * since the shared variable is injected after this action is recorded.
+ */
+function removeDashboardCopy(set: SceneVariableSet, variable: SceneVariable, scope: SharedScope) {
+  const index = set.state.variables.indexOf(variable);
+  const name = variable.state.name;
+
+  edit({
+    meta: { actionId: 'variable.createScoped', scope },
+    description:
+      scope === 'folder'
+        ? t('dashboard.edit-actions.variable-create-folder', 'Create folder variable')
+        : t('dashboard.edit-actions.variable-create-global', 'Create global variable'),
+    source: set,
+    removedObject: variable,
+    perform() {
+      set.setState({ variables: set.state.variables.filter((v) => v !== variable) });
+      // Re-injects a shared variable of this name that the dashboard copy was hiding.
+      restoreUnshadowedPredefinedVariables(set);
+    },
+    undo() {
+      dropPredefinedVariableNamed(set, name);
+      const variables = [...set.state.variables];
+      variables.splice(Math.min(index, variables.length), 0, variable);
+      set.setState({ variables });
+    },
+  });
+}

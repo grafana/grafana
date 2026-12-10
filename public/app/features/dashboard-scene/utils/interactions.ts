@@ -179,6 +179,12 @@ export const DashboardInteractions = {
     reportDashboardInteraction('variable_type_changed', properties);
   },
 
+  // dashboards_scoped_variable_created
+  // when a user creates a global or folder variable from the new-variable editor
+  scopedVariableCreated: (properties: { scope: PredefinedVariableScope; type: string }) => {
+    reportDashboardInteraction('scoped_variable_created', properties);
+  },
+
   // dashboards_new_section_variable_type_selected
   // when a user selects a variable type when creating a new section (row/tab) variable
   sectionVariableTypeSelected: (properties: { type: string; sectionOwner: 'row' | 'tab' | undefined }) => {

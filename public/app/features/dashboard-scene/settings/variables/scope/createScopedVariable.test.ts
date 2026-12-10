@@ -1,0 +1,162 @@
+import { CustomVariable, sceneGraph, SceneVariableSet } from '@grafana/scenes';
+import { defaultCustomVariableSpec, type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import { dashboardAPIv2beta1 } from 'app/api/clients/dashboard/v2beta1';
+import { AnnoKeyFolder, AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
+import { dispatch } from 'app/store/store';
+
+import { DashboardScene } from '../../../scene/DashboardScene';
+import { fetchPredefinedVariables, getPredefinedOrigin, toControlSourceRef } from '../../../utils/predefinedVariables';
+import { activateFullSceneTree } from '../../../utils/test-utils';
+
+import { createScopedVariable } from './createScopedVariable';
+import { getVariableCreateScope, setVariableCreateScope } from './variableCreateScope';
+
+jest.mock('app/store/store', () => ({
+  ...jest.requireActual('app/store/store'),
+  dispatch: jest.fn(),
+}));
+
+jest.mock('../../../utils/predefinedVariables', () => ({
+  ...jest.requireActual('../../../utils/predefinedVariables'),
+  fetchPredefinedVariables: jest.fn(),
+}));
+
+const dispatchMock = jest.mocked(dispatch);
+const fetchPredefinedVariablesMock = jest.mocked(fetchPredefinedVariables);
+const initiateSpy = jest.spyOn(dashboardAPIv2beta1.endpoints.createVariable, 'initiate');
+
+function sharedEnv(origin: Parameters<typeof toControlSourceRef>[0]): VariableKind {
+  return {
+    kind: 'CustomVariable',
+    spec: { ...defaultCustomVariableSpec(), name: 'env', query: 'dev,prod', origin: toControlSourceRef(origin) },
+  };
+}
+
+function setup({ annotations = {} }: { annotations?: Record<string, string> } = {}) {
+  const env = new CustomVariable({ name: 'env', query: 'dev,prod' });
+  const other = new CustomVariable({ name: 'other', query: 'a,b' });
+  const set = new SceneVariableSet({ variables: [other, env] });
+  const dashboard = new DashboardScene(
+    {
+      $variables: set,
+      isEditing: true,
+      meta: { canSave: true, folderUid: 'folder-a', k8s: { annotations } },
+    },
+    'v2'
+  );
+  activateFullSceneTree(dashboard);
+  return { env, other, set, dashboard };
+}
+
+function useCrossDashboardVariablesAnnotation(dashboard: DashboardScene) {
+  return dashboard.state.meta.k8s?.annotations?.[AnnoKeyUseCrossDashboardVariables];
+}
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  initiateSpy.mockReturnValue(jest.fn());
+  dispatchMock.mockReturnValue({ unwrap: () => Promise.resolve({}) });
+});
+
+describe('createScopedVariable', () => {
+  it('creates a folder variable from the dashboard copy and opts the dashboard in to it', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([sharedEnv({ type: 'folder', folderUid: 'folder-a' })]);
+    const { env, dashboard } = setup();
+
+    expect(await createScopedVariable(env, 'folder')).toBe(true);
+
+    const { variable } = initiateSpy.mock.calls[0][0];
+    expect(variable.metadata).toEqual({ annotations: { [AnnoKeyFolder]: 'folder-a' } });
+    expect(variable.spec).toMatchObject({ kind: 'CustomVariable', spec: { name: 'env', query: 'dev,prod' } });
+    expect(useCrossDashboardVariablesAnnotation(dashboard)).toBe('{"global":"none","folder":["env"]}');
+
+    const variables = sceneGraph.getVariables(dashboard).state.variables;
+    // Injected variables come before the dashboard's own.
+    expect(variables.map((v) => [v.state.name, getPredefinedOrigin(v.state.origin)?.type])).toEqual([
+      ['env', 'folder'],
+      ['other', undefined],
+    ]);
+    expect(variables.includes(env)).toBe(false);
+    expect(dashboard.state.sidebar.getSelectedObject()?.state.key).toBe(variables[0].state.key);
+  });
+
+  it('creates a global variable without a folder and keeps an existing all-global opt-in', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([sharedEnv({ type: 'global' })]);
+    const { env, dashboard } = setup({
+      annotations: { [AnnoKeyUseCrossDashboardVariables]: '{"global":"all","folder":"none"}' },
+    });
+
+    expect(await createScopedVariable(env, 'global')).toBe(true);
+
+    expect(initiateSpy.mock.calls[0][0].variable.metadata).toEqual({});
+    expect(useCrossDashboardVariablesAnnotation(dashboard)).toBe('{"global":"all","folder":"none"}');
+  });
+
+  it('clears the chosen scope once the variable is created', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([sharedEnv({ type: 'global' })]);
+    const { env } = setup();
+    setVariableCreateScope(env.state.key, 'global');
+
+    await createScopedVariable(env, 'global');
+
+    expect(getVariableCreateScope(env.state.key)).toBe('dashboard');
+  });
+
+  it('keeps the dashboard copy and the opt-in unchanged when the create request fails', async () => {
+    dispatchMock.mockReturnValue({ unwrap: () => Promise.reject(new Error('conflict')) });
+    const { env, set, dashboard } = setup();
+
+    expect(await createScopedVariable(env, 'folder')).toBe(false);
+
+    expect(set.state.variables.includes(env)).toBe(true);
+    expect(useCrossDashboardVariablesAnnotation(dashboard)).toBeUndefined();
+  });
+
+  it.each`
+    desc                                                     | candidates
+    ${'the variable list cannot be loaded'}                  | ${null}
+    ${'a folder variable of the same name hides the global'} | ${[sharedEnv({ type: 'folder', folderUid: 'folder-a' })]}
+  `('keeps the dashboard copy when $desc', async ({ candidates }) => {
+    fetchPredefinedVariablesMock.mockResolvedValue(candidates);
+    const { env, set, dashboard } = setup();
+
+    expect(await createScopedVariable(env, 'global')).toBe(false);
+
+    expect(initiateSpy).toHaveBeenCalledTimes(1);
+    expect(set.state.variables.includes(env)).toBe(true);
+    expect(useCrossDashboardVariablesAnnotation(dashboard)).toBeUndefined();
+  });
+
+  it('brings back the dashboard copy on undo and the shared variable on redo', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([sharedEnv({ type: 'folder', folderUid: 'folder-a' })]);
+    const { env, dashboard } = setup();
+    const { sidebar } = dashboard.state;
+    await createScopedVariable(env, 'folder');
+    const variableNames = () =>
+      sceneGraph
+        .getVariables(dashboard)
+        .state.variables.map((v) => [v.state.name, getPredefinedOrigin(v.state.origin)?.type]);
+
+    sidebar.undoAction();
+    expect(variableNames()).toEqual([
+      ['other', undefined],
+      ['env', undefined],
+    ]);
+
+    sidebar.redoAction();
+    expect(variableNames()).toEqual([
+      ['env', 'folder'],
+      ['other', undefined],
+    ]);
+  });
+
+  it('does not send a request for the folder scope when the dashboard has no folder', async () => {
+    const { env, set, dashboard } = setup();
+    dashboard.setState({ meta: { ...dashboard.state.meta, folderUid: undefined } });
+
+    expect(await createScopedVariable(env, 'folder')).toBe(false);
+
+    expect(initiateSpy).not.toHaveBeenCalled();
+    expect(set.state.variables.includes(env)).toBe(true);
+  });
+});
