@@ -99,8 +99,8 @@ func (s *PostgreSQLStore) trimNamespace(ctx context.Context, namespace string, l
 	for {
 		tag, err := s.pool.Exec(ctx, `
 			DELETE FROM annotations
-			WHERE namespace = $1 AND (name, time) IN (
-				SELECT name, time FROM annotations
+			WHERE namespace = $1 AND (name, time_end) IN (
+				SELECT name, time_end FROM annotations
 				WHERE namespace = $1 AND time_end < $2
 				LIMIT $3)`,
 			namespace, cutoff, s.config.CountLimitBatchSize)
