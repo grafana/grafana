@@ -72,8 +72,9 @@ func TestUserAnnotationsUnderGrafanaDomain(t *testing.T) {
 			require.False(t, omitAnnotationFromFile(key))
 
 			obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{key: "value"}}}
-			require.Zero(t, filterAnnotationsForGrafana(obj))
-			require.Equal(t, map[string]any{key: "value"}, obj["metadata"].(map[string]any)["annotations"])
+			annotations, dropped := annotationsForGrafana(obj)
+			require.Zero(t, dropped)
+			require.Equal(t, map[string]string{key: "value"}, annotations)
 		})
 	}
 }
@@ -85,7 +86,7 @@ func TestInvalidAnnotationsError(t *testing.T) {
 		"Git Sync ignores 2 annotations whose values are not strings. Quote their values in the file to keep them.")
 }
 
-func TestFilterAnnotationsForGrafana(t *testing.T) {
+func TestAnnotationsForGrafana(t *testing.T) {
 	obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
 		"example.com/owner":                   "team-a",
 		"example.com/empty":                   nil,
@@ -101,15 +102,20 @@ func TestFilterAnnotationsForGrafana(t *testing.T) {
 		utils.AnnoKeyKubectlLastAppliedConfig: "{}",
 	}}}
 
-	dropped := filterAnnotationsForGrafana(obj)
+	before := len(rawAnnotations(obj))
 
+	annotations, dropped := annotationsForGrafana(obj)
 	require.Equal(t, 5, dropped, "count, flag, list, map and ratio")
-	require.Equal(t, map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+	require.Equal(t, map[string]string{
 		"example.com/owner":               "team-a",
-		"example.com/empty":               nil,
+		"example.com/empty":               "",
 		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
-	}}}, obj)
-	require.Zero(t, filterAnnotationsForGrafana(map[string]any{"metadata": map[string]any{"name": "dash"}}))
+	}, annotations)
+	require.Len(t, rawAnnotations(obj), before, "the object is left unchanged")
+
+	annotations, dropped = annotationsForGrafana(map[string]any{"metadata": map[string]any{"name": "dash"}})
+	require.Empty(t, annotations)
+	require.Zero(t, dropped)
 
 	t.Run("keeps the write inputs for the Grafana write", func(t *testing.T) {
 		obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
@@ -117,10 +123,9 @@ func TestFilterAnnotationsForGrafana(t *testing.T) {
 			utils.AnnoKeyGrantPermissions: true, // not a string, so not kept, and ignored like its key
 			utils.AnnoKeyCreatedBy:        "user:1",
 		}}}
-		require.Zero(t, filterAnnotationsForGrafana(obj))
-		require.Equal(t, map[string]any{"metadata": map[string]any{"annotations": map[string]any{
-			utils.AnnoKeyMessage: "Save from API",
-		}}}, obj)
+		annotations, dropped := annotationsForGrafana(obj)
+		require.Zero(t, dropped)
+		require.Equal(t, map[string]string{utils.AnnoKeyMessage: "Save from API"}, annotations)
 	})
 }
 

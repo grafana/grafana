@@ -257,7 +257,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 		fileInfo := &repository.FileInfo{Data: []byte(`{}`), Path: "alerts/rule.json"}
 		repo.On("Read", mock.Anything, "alerts/rule.json", "").Return(fileInfo, nil)
 		parsed, client := newWritableParsedResource("same-uid")
-		parsed.InvalidAnnotations = 1
+		parsed.invalidAnnotations = 1
 		mockParser.On("Parse", mock.Anything, fileInfo).Return(parsed, nil)
 
 		mgr := NewResourcesManager(repo, nil, mockParser, emptyClients(t))
@@ -291,7 +291,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 			repo.On("Read", mock.Anything, "alerts/rule.json", "").Return(fileInfo, nil)
 			repo.On("Config").Return(replaceRepoConfig())
 			parsed, _ := newWritableParsedResource("new-uid")
-			parsed.InvalidAnnotations = 1
+			parsed.invalidAnnotations = 1
 			mockParser.On("Parse", mock.Anything, fileInfo).Return(parsed, nil)
 			mockClients.On("ForResource", mock.Anything, replaceTestGVR).Return(deleteClient, replaceTestGVK, nil)
 			deleteClient.On("Get", mock.Anything, "old-uid", metav1.GetOptions{}, mock.Anything).Return(managedGrafanaObj("old-uid", "default", tt.existing), nil)
@@ -317,7 +317,7 @@ func TestReplaceResourceFromFile(t *testing.T) {
 		repo.On("Read", mock.Anything, "alerts/rule.json", "").Return(fileInfo, nil)
 		repo.On("Config").Return(replaceRepoConfig())
 		parsed, _ := newWritableParsedResource("new-uid")
-		parsed.InvalidAnnotations = 1
+		parsed.invalidAnnotations = 1
 		mockParser.On("Parse", mock.Anything, fileInfo).Return(parsed, nil)
 		mockClients.On("ForResource", mock.Anything, replaceTestGVR).Return(deleteClient, replaceTestGVK, nil)
 

@@ -34,10 +34,10 @@ func (e *InvalidAnnotationsError) Unwrap() error {
 
 // InvalidAnnotationsWarning returns the warning for the annotations Parse dropped, if any.
 func (f *ParsedResource) InvalidAnnotationsWarning() error {
-	if f.InvalidAnnotations == 0 {
+	if f.invalidAnnotations == 0 {
 		return nil
 	}
-	return &InvalidAnnotationsError{count: f.InvalidAnnotations}
+	return &InvalidAnnotationsError{count: f.invalidAnnotations}
 }
 
 // AnnoKeyUseCrossDashboardVariables holds the dashboard's selection of global and folder variables.
@@ -84,25 +84,27 @@ func HasRemovedAnnotations(path string, original, parsed *unstructured.Unstructu
 	return false
 }
 
-// filterAnnotationsForGrafana prepares the annotations of a repository file or request body for
-// the Grafana write (Git to storage). It returns how many it dropped for non-string values.
-func filterAnnotationsForGrafana(obj map[string]any) int {
-	annotations := rawAnnotations(obj)
+// annotationsForGrafana returns the annotations of a repository file or request body to keep for
+// the Grafana write (Git to storage), and how many it dropped for non-string values. Nulls are
+// kept as empty strings.
+func annotationsForGrafana(obj map[string]any) (map[string]string, int) {
+	annotations := map[string]string{}
 	dropped := 0
-	for key, v := range annotations {
-		_, isString := v.(string)
+	for key, v := range rawAnnotations(obj) {
+		value, isString := v.(string)
 		switch {
 		case isString && (key == utils.AnnoKeyMessage || key == utils.AnnoKeyGrantPermissions):
 			// Inputs for this write, kept as before Git Sync filtered annotations;
 			// annotationsForFile leaves them out of files.
+			annotations[key] = value
 		case omitAnnotationFromFile(key):
-			delete(annotations, key)
-		case !isString && v != nil: // nulls are read as empty strings
-			delete(annotations, key)
+		case !isString && v != nil:
 			dropped++
+		default:
+			annotations[key] = value
 		}
 	}
-	return dropped
+	return annotations, dropped
 }
 
 // annotationsForFile returns the user annotations of obj to write to a repository file (storage

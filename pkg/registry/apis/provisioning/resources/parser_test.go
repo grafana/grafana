@@ -108,7 +108,7 @@ metadata:
 `),
 		})
 		require.NoError(t, err)
-		require.Equal(t, 1, parsed.InvalidAnnotations)
+		require.Equal(t, 1, parsed.invalidAnnotations)
 		annotations := parsed.Obj.GetAnnotations()
 		require.Equal(t, `{"global":"all"}`, annotations[AnnoKeyUseCrossDashboardVariables])
 		require.Equal(t, "team-a", annotations["example.com/owner"])
@@ -153,7 +153,7 @@ spec:
 		}
 		parsed, err := parser.Parse(t.Context(), info)
 		require.NoError(t, err)
-		require.Zero(t, parsed.InvalidAnnotations)
+		require.Zero(t, parsed.invalidAnnotations)
 		annotations := parsed.Obj.GetAnnotations()
 		require.Equal(t, `{"global":"all"}`, annotations[AnnoKeyUseCrossDashboardVariables])
 		require.Contains(t, annotations, "example.com/empty")
@@ -310,7 +310,7 @@ spec:
 		info := &repository.FileInfo{Path: "team-a/dash.json", Data: body}
 		first, err := parser.Parse(t.Context(), info)
 		require.NoError(t, err)
-		require.Zero(t, first.InvalidAnnotations)
+		require.Zero(t, first.invalidAnnotations)
 		written, err := first.ToSaveBytes()
 		require.NoError(t, err)
 

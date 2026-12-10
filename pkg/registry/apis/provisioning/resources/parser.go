@@ -128,9 +128,9 @@ type ParsedResource struct {
 
 	// Parsed contents
 	Obj *unstructured.Unstructured
-	// InvalidAnnotations counts the annotations dropped from the source file because
+	// invalidAnnotations counts the annotations dropped from the source file because
 	// their values are not strings, so previews and syncs can report them.
-	InvalidAnnotations int
+	invalidAnnotations int
 	// Metadata accessor for the file object
 	Meta utils.GrafanaMetaAccessor
 
@@ -235,7 +235,9 @@ func (r *parser) Parse(ctx context.Context, info *repository.FileInfo) (parsed *
 	}
 	obj.SetNamespace(r.repo.Namespace)
 
-	parsed.InvalidAnnotations = filterAnnotationsForGrafana(obj.Object)
+	annotations, dropped := annotationsForGrafana(obj.Object)
+	obj.SetAnnotations(annotations)
+	parsed.invalidAnnotations = dropped
 	parsed.Meta.SetManagerProperties(utils.ManagerProperties{
 		Kind:     utils.ManagerKindRepo,
 		Identity: r.repo.Name,

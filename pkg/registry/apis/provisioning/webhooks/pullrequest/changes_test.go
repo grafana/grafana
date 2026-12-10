@@ -2108,16 +2108,15 @@ func TestEvaluateFile_UserAnnotations(t *testing.T) {
 		annotations   string
 		baseExtra     string
 		wantRemoved   bool
-		nonString     bool
 		renderFailure bool
 		wantError     string
 	}{
-		{name: "screenshot error replaces the annotation error", action: repository.FileActionCreated, annotations: mixedAnnotations, nonString: true, renderFailure: true, wantError: "error rendering screenshot: renderer unavailable"},
-		{name: "ignored key still present in Git", action: repository.FileActionUpdated, annotations: mixedAnnotations + reserved, baseExtra: reserved, nonString: true, wantError: invalidAnnotationsError},
+		{name: "screenshot error replaces the annotation error", action: repository.FileActionCreated, annotations: mixedAnnotations, renderFailure: true, wantError: "error rendering screenshot: renderer unavailable"},
+		{name: "ignored key still present in Git", action: repository.FileActionUpdated, annotations: mixedAnnotations + reserved, baseExtra: reserved, wantError: invalidAnnotationsError},
 		{name: "ignored key removed from Git", action: repository.FileActionUpdated, annotations: selection, baseExtra: reserved, wantRemoved: true},
 		{name: "intentional deletion", action: repository.FileActionUpdated},
 		{name: "valid selection", action: repository.FileActionCreated, annotations: selection},
-		{name: "new file with an unquoted boolean", action: repository.FileActionCreated, annotations: mixedAnnotations, nonString: true, wantError: invalidAnnotationsError},
+		{name: "new file with an unquoted boolean", action: repository.FileActionCreated, annotations: mixedAnnotations, wantError: invalidAnnotationsError},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			change := repository.VersionedFileChange{Action: tt.action, Path: "dashboard.yaml", Ref: "pr"}
@@ -2128,24 +2127,16 @@ func TestEvaluateFile_UserAnnotations(t *testing.T) {
 				reader.EXPECT().Read(mock.Anything, change.Path, "").Return(base, nil)
 			}
 			reader.EXPECT().Read(mock.Anything, change.Path, change.Ref).Return(head, nil)
+			reader.EXPECT().Config().Return(&provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "repo", Namespace: "default"}})
 
-			// Drop the non-string annotation and stamp the rest, as Parse does when
-			// it loads the PR file.
-			obj, gvk, _, err := resources.ParseFileResource(t.Context(), head)
+			client := dynamicfake.NewSimpleDynamicClient(runtime.NewScheme()).Resource(resources.DashboardResource).Namespace("default")
+			clients := resources.NewMockResourceClients(t)
+			clients.EXPECT().ForKind(mock.Anything, mock.Anything).Return(client, resources.DashboardResource, nil)
+			clients.EXPECT().SupportedResources().Return(resources.SupportedProvisioningResources)
+			factory := resources.NewMockClientFactory(t)
+			factory.EXPECT().Clients(mock.Anything, "default").Return(clients, nil)
+			parser, err := resources.NewParserFactory(factory).GetParser(t.Context(), reader)
 			require.NoError(t, err)
-			unstructured.RemoveNestedField(obj.Object, "metadata", "annotations", "grafana.app/alsoThisOne")
-			var invalid int
-			if tt.nonString {
-				unstructured.RemoveNestedField(obj.Object, "metadata", "annotations", "example.com/enabled")
-				invalid = 1
-			}
-			meta, err := utils.MetaAccessor(obj)
-			require.NoError(t, err)
-			meta.SetManagerProperties(utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "repo"})
-			parser := resources.NewMockParser(t)
-			parser.EXPECT().Parse(mock.Anything, head).Return(&resources.ParsedResource{
-				Info: head, GVK: *gvk, Obj: obj, Meta: meta, DryRunResponse: obj, InvalidAnnotations: invalid,
-			}, nil)
 
 			eval := &evaluator{}
 			if tt.renderFailure {
@@ -2205,7 +2196,6 @@ func TestEvaluateFile_FolderManifestAnnotations(t *testing.T) {
 				"folder manifests follow the same annotation rule as other files")
 			require.Equal(t, "Renamed team", info.Title)
 			require.NotNil(t, info.Parsed.DryRunResponse)
-			require.Equal(t, 1, info.Parsed.InvalidAnnotations)
 			require.NotContains(t, info.Parsed.Obj.GetAnnotations(), "example.com/enabled")
 			require.NotContains(t, info.Parsed.Obj.GetAnnotations(), "grafana.app/createdBy")
 			require.Equal(t, tt.wantRemoved, info.HasRemovedMetadata)
