@@ -63,7 +63,7 @@ export const DataSourceSection = ({
           {isLoading && <LoadingIndicator datasourceUid={String(uid)} />}
           <div className={styles.dataSourceSectionTitle}>
             {loader ?? (
-              <Stack alignItems="center">
+              <Stack alignItems="center" wrap="wrap">
                 {collapsible && (
                   <IconButton
                     name={isCollapsed ? 'angle-right' : 'angle-down'}

@@ -38,13 +38,13 @@ function RuleList() {
       <AlertQualityBanner />
       <Stack direction="column" gap={2}>
         <RulesFilter viewMode={viewMode} onViewModeChange={handleViewChange} />
-        <Stack direction="row" grow={1} minHeight={0}>
+        <Stack direction={{ xs: 'column', sm: 'row' }} grow={1} minHeight={0}>
           <RulesFilterSidebar
             viewMode={viewMode}
             hideEmptyDataSources={hideEmptyDataSources}
             onHideEmptyDataSourcesChange={setHideEmptyDataSources}
           />
-          <Box flex={1} minWidth={0} paddingLeft={2}>
+          <Box flex={1} minWidth={0} paddingLeft={{ xs: 0, sm: 2 }}>
             {viewMode === 'list' ? (
               <FilterView filterState={filterState} />
             ) : (

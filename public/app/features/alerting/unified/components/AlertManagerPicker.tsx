@@ -96,6 +96,9 @@ export const AlertManagerPicker = ({ disabled = false }: Props) => {
 const getStyles = (theme: GrafanaTheme2) => ({
   field: css({
     margin: 0,
+    // On a phone the label and the select don't fit side by side: the select goes under the label.
+    flexWrap: 'wrap',
+    maxWidth: '100%',
   }),
   optionContent: css({
     display: 'flex',

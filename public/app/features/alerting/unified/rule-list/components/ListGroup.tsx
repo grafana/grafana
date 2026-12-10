@@ -60,8 +60,9 @@ const GroupHeader = (props: GroupHeaderProps) => {
 
   return (
     <div className={styles.headerWrapper}>
-      <Stack direction="row" alignItems="center" gap={1}>
-        <Stack alignItems="center" gap={0.5}>
+      {/* Wraps on a phone, so the actions move under the name instead of past the screen's edge. */}
+      <Stack direction="row" alignItems="center" gap={1} wrap="wrap">
+        <Stack alignItems="center" gap={0.5} minWidth={0}>
           <IconButton
             name={isOpen ? 'angle-down' : 'angle-right'}
             onClick={onToggle}

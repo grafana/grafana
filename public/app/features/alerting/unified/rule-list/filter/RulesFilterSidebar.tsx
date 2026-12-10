@@ -692,6 +692,13 @@ function getStyles(theme: GrafanaTheme2) {
       flexShrink: 0,
       paddingRight: theme.spacing(2),
       paddingBottom: theme.spacing(2),
+      // On a phone it sits above the list instead of beside it.
+      [theme.breakpoints.down('sm')]: {
+        width: '100%',
+        borderRight: 'none',
+        borderBottom: `1px solid ${theme.colors.border.weak}`,
+        paddingRight: 0,
+      },
     }),
     section: css({
       display: 'flex',

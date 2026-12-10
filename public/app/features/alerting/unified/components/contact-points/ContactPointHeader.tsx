@@ -212,7 +212,8 @@ export const ContactPointHeader = ({ contactPoint, onDelete }: ContactPointHeade
 
   return (
     <div className={styles.headerWrapper}>
-      <Stack direction="row" alignItems="center" gap={1}>
+      {/* Wraps on a phone, so History, Edit and More move under the name instead of past the screen's edge. */}
+      <Stack direction="row" alignItems="center" gap={1} wrap="wrap">
         <Stack alignItems="center" gap={1} minWidth={0}>
           <Text element="h2" variant="body" weight="medium" truncate>
             {name}

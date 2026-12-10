@@ -237,7 +237,14 @@ function EventRow({ record, addFilter, timeRange, hideAlertRuleColumn }: EventRo
           isCollapsed={isCollapsed}
           onToggle={setIsCollapsed}
         />
-        <Stack gap={0.5} direction={'row'} alignItems={'center'}>
+        <Stack
+          gap={0.5}
+          direction={'row'}
+          alignItems={'center'}
+          wrap={{ xs: 'wrap', sm: 'nowrap' }}
+          minWidth={0}
+          grow={1}
+        >
           <div className={styles.timeCol}>
             <Timestamp time={record.timestamp} />
           </div>
@@ -487,6 +494,11 @@ const getStyles = (theme: GrafanaTheme2) => {
     }),
     alertNameCol: css({
       width: '300px',
+      [theme.breakpoints.down('sm')]: {
+        width: 'auto',
+        flex: '1 1 100%',
+        minWidth: 0,
+      },
     }),
     labelsCol: css({
       display: 'flex',
@@ -494,6 +506,9 @@ const getStyles = (theme: GrafanaTheme2) => {
       alignItems: 'center',
       paddingRight: theme.spacing(2),
       flex: 1,
+      [theme.breakpoints.down('sm')]: {
+        flexBasis: '100%',
+      },
     }),
     alertName: css({
       whiteSpace: 'nowrap',
@@ -528,6 +543,10 @@ const getStyles = (theme: GrafanaTheme2) => {
       marginLeft: '30px',
       padding: `${theme.spacing(1)} ${theme.spacing(1)} ${theme.spacing(1)} 0`,
       gap: theme.spacing(0.5),
+      // The column headings only line up with rows that fit on one line.
+      [theme.breakpoints.down('sm')]: {
+        display: 'none',
+      },
     }),
     headerContainer: css({
       display: 'flex',

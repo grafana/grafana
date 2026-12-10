@@ -129,7 +129,8 @@ export function RuleListPageTitle({ title }: { title: string }) {
 
   return (
     <>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2}>
+      {/* Wraps on a phone, so the experience toggle moves under the title instead of past the screen's edge. */}
+      <Stack direction="row" alignItems="center" justifyContent="space-between" gap={2} wrap="wrap">
         <h1>{title}</h1>
         {shouldShowV2Toggle && (
           <div>
