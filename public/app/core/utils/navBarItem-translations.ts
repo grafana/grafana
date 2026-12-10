@@ -364,10 +364,7 @@ export function getNavSubTitle(navId: string | undefined) {
     case 'alerts-and-incidents':
       return t('nav.alerts-and-incidents.subtitle', 'Alerting and incident management apps');
     case 'testing-and-synthetics':
-      return t(
-        'nav.testing-and-synthetics.subtitle',
-        'Test and monitor the performance and reliability of your applications'
-      );
+      return t('nav.testing-and-synthetics.subtitle', 'Optimize performance with k6 and Synthetic Monitoring insights');
     case 'connections-add-new-connection':
       return t('nav.connections.subtitle', 'Browse and create new connections');
     case 'connections-datasources':
