@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event';
 import { act, fireEvent, render, screen } from 'test/test-utils';
 
 import { getPanelPlugin } from '@grafana/data/test';
@@ -260,6 +261,42 @@ describe('notebook Composer overlay', () => {
 });
 
 describe('notebook rendering in Composer', () => {
+  it.each(['{Enter}', ' '])('picks the focused cell with %s', async (key) => {
+    const user = userEvent.setup();
+    const scene = buildNotebook();
+    const session = enterNotebookComposer(scene);
+    render(<scene.Component model={scene} />);
+
+    let pick: ReturnType<typeof session.pickElement> | undefined;
+    act(() => {
+      pick = session.pickElement(live());
+    });
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Comment on Checkout is slow' })).toHaveFocus();
+
+    await user.keyboard(key);
+    await expect(pick).resolves.toMatchObject({
+      ref: { kind: 'cell', name: 'summary' },
+      label: 'Checkout is slow',
+      point: { x: 0.5, y: 0.5 },
+    });
+  });
+
+  it('keeps the cell action out of the tab order while the pointer is in use or selection is paused', () => {
+    const scene = buildNotebook();
+    const session = enterNotebookComposer(scene);
+    render(<scene.Component model={scene} />);
+    const commentButton = () => screen.queryByRole('button', { name: 'Comment on Checkout is slow' });
+
+    expect(commentButton()).not.toBeInTheDocument();
+    act(() => {
+      session.pickElement(live());
+    });
+    expect(commentButton()).toBeInTheDocument();
+    act(() => session.setPaused(true));
+    expect(commentButton()).not.toBeInTheDocument();
+  });
+
   it('marks each cell for hit-testing and mounts the overlay where its route draws it', async () => {
     const scene = buildNotebook();
     enterNotebookComposer(scene);
@@ -272,16 +309,20 @@ describe('notebook rendering in Composer', () => {
 
   it('never mounts the overlay where a host such as the Assistant canvas draws the same scene', () => {
     const scene = buildNotebook();
-    enterNotebookComposer(scene);
+    const session = enterNotebookComposer(scene);
 
     render(
       <NotebookEmbeddedHost>
         <scene.Component model={scene} />
       </NotebookEmbeddedHost>
     );
+    act(() => {
+      session.pickElement(live());
+    });
 
     expect(document.querySelector('[data-notebook-cell-key="cell-summary"]')).toBeInTheDocument();
     expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Comment on Checkout is slow' })).not.toBeInTheDocument();
   });
 
   it('removes the overlay when Composer ends', () => {

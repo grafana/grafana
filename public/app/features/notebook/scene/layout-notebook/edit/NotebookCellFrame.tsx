@@ -9,6 +9,7 @@ import { Icon, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
 
 import { useCommentsAnchor } from '../../../../comments/CommentsExtension';
+import { NotebookComposerCellButton } from '../../../composer/NotebookComposerCellButton';
 import { type NotebookCellItem } from '../NotebookCellItem';
 import { NotebookCellRenderer } from '../NotebookCellRenderer';
 import { resolveScrollAlign } from '../cells/focusExtension';
@@ -298,6 +299,7 @@ export function NotebookCellFrame({
           )}
 
           <NotebookCellComments cell={cell} />
+          <NotebookComposerCellButton cell={cell} />
 
           <div
             ref={contentRef}

@@ -25,11 +25,11 @@ import { type NotebookCellItem } from '../scene/layout-notebook/NotebookCellItem
 import { NOTEBOOK_CELL_KEY_ATTRIBUTE } from '../scene/layout-notebook/edit/cellClassNames';
 import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
 
+import { getNotebookComposerCellLabel } from './NotebookComposerCellButton';
 import { canEnterNotebookComposer, getRouteNotebook, notebookComposerEnabled } from './notebookComposerAccess';
 
 const CELL_SELECTOR = `[${NOTEBOOK_CELL_KEY_ATTRIBUTE}]`;
 const MAX_INTERSECTS = 20;
-const MAX_LABEL_LENGTH = 60;
 
 type NotebookSession = ComposerSession<ComposerNotebookSpec>;
 
@@ -185,7 +185,7 @@ class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec,
     }
     return {
       ref: { kind: 'cell', name: cell.state.elementName },
-      label: getCellLabel(cell),
+      label: getNotebookComposerCellLabel(cell),
       tabPath: [],
       point: { x: clamp01(point.x), y: clamp01(point.y) },
     };
@@ -246,30 +246,4 @@ class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec,
   private findCell(elementName: string): NotebookCellItem | undefined {
     return this.scene.state.body.state.cells.find((cell) => cell.state.elementName === elementName);
   }
-}
-
-/** What a person would call the cell: its panel title, else its first line of text, else its kind. */
-function getCellLabel(cell: NotebookCellItem): string {
-  const { body, content } = cell.state;
-  if (body) {
-    return body.state.title || t('notebook.composer.cell-visualization', 'Visualization');
-  }
-  if (content?.kind === 'Markdown') {
-    return firstLine(content.spec.text.replace(/^[\s#>*+-]+|[*_`]/gm, '')) ?? t('notebook.composer.cell-text', 'Text');
-  }
-  if (content?.kind === 'Code') {
-    return firstLine(content.spec.code) ?? t('notebook.composer.cell-code', 'Code');
-  }
-  return cell.state.elementName;
-}
-
-function firstLine(text: string): string | undefined {
-  const line = text
-    .split('\n')
-    .map((candidate) => candidate.trim())
-    .find(Boolean);
-  if (!line) {
-    return undefined;
-  }
-  return line.length > MAX_LABEL_LENGTH ? `${line.slice(0, MAX_LABEL_LENGTH - 1)}…` : line;
 }

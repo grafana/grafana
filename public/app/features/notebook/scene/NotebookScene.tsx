@@ -45,6 +45,7 @@ import {
   type NotebookEditSessionEndReason,
   type NotebookEditSessionSource,
 } from '../analytics/types';
+import { NotebookComposerSelectionContext } from '../composer/NotebookComposerCellButton';
 import { NOTEBOOK_KIND } from '../constants';
 import { canEditNotebooks } from '../permissions';
 import { NOTEBOOK_EDIT_PARAM } from '../urls';
@@ -611,7 +612,9 @@ function NotebookSceneRenderer({ model }: SceneComponentProps<NotebookScene>) {
     <CommentsProvider target={{ kind: NOTEBOOK_KIND, name: uid ?? '' }}>
       <div className={cx(styles.container, composerSession && styles.composing)}>
         <NotebookHiddenVariables model={model} />
-        <body.Component model={body} />
+        <NotebookComposerSelectionContext.Provider value={composerSession}>
+          <body.Component model={body} />
+        </NotebookComposerSelectionContext.Provider>
         {overlay && <overlay.Component model={overlay} />}
         {/* The controls row is the page's, outside this container and sticky above it. */}
         {composerSession && <ComposerOverlay session={composerSession} belowStickyControls />}

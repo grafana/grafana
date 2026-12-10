@@ -9,7 +9,12 @@ import { getFocusStyles } from '@grafana/ui/internal';
 import { FLOATING_DRAG_HANDLE_ATTRIBUTE } from 'app/core/components/AppChrome/ExtensionSidebar/useFloatingDrag';
 
 import { type ComposerSession } from './ComposerSession';
-import { type Box, DATA_LAYER_CONTROL_SELECTOR, VARIABLE_CONTROL_SELECTOR } from './composerGeometry';
+import {
+  type Box,
+  COMPOSER_SELECTION_CONTROL_ATTRIBUTE,
+  DATA_LAYER_CONTROL_SELECTOR,
+  VARIABLE_CONTROL_SELECTOR,
+} from './composerGeometry';
 import {
   type ComposerAnnotation,
   type ComposerTool,
@@ -639,6 +644,7 @@ export function ComposerOverlay({
     if (
       anchorHostRef.current?.contains(target) ||
       target.closest('[data-composer-annotation-pin]') ||
+      target.closest(`[${COMPOSER_SELECTION_CONTROL_ATTRIBUTE}]`) ||
       target.closest(TOOLS_HOST_SELECTOR)
     ) {
       return false;
