@@ -120,10 +120,13 @@ Plugin ID: `grafana-adaptivetraces-app`
 
 Plugin ID: `grafana-agento11y-app`
 
-| Plugin role                                           | Description                                                                                          |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `plugins:grafana-agento11y-app:agento11y-data-reader` | Read access to dashboards, traces, model cards, and evaluation pages without access to conversations |
-| `plugins:grafana-agento11y-app:agento11y-reader`      | Read access to dashboards, conversations, traces, model cards, and evaluation pages                  |
+| Plugin role                                               | Description                                                                                          |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `plugins:grafana-agento11y-app:agento11y-viewer`          | Access to the Agent Observability landing page and tutorial                                          |
+| `plugins:grafana-agento11y-app:agento11y-data-reader`     | Read access to dashboards, traces, model cards, and evaluation pages without access to conversations |
+| `plugins:grafana-agento11y-app:agento11y-reader`          | Read access to dashboards, conversations, traces, model cards, and evaluation pages                  |
+| `plugins:grafana-agento11y-app:agento11y-feedback-writer` | Reader access, plus write access to conversation feedback                                            |
+| `plugins:grafana-agento11y-app:agento11y-admin`           | Read/write access to everything in Agent Observability                                               |
 
 ## Application Observability plugin
 
