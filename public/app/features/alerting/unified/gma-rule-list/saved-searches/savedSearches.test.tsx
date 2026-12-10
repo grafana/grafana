@@ -256,6 +256,8 @@ describe('GMA rule list saved searches copied from the old rule list', () => {
         : updateItem.call(this, key, update);
     });
     const { unmount: leaveFirstVisit } = renderPage('alert', '/?view=list');
+    // The failed copy still lets the page apply its default.
+    expect(await ui.searchInput.find()).toHaveValue('cpu folder:"Team Alerts" state:normal');
     expect(await savedSearchNames()).toEqual(['Old CPUs']);
     leaveFirstVisit();
     failingWrite.mockRestore();
