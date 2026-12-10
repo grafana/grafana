@@ -331,6 +331,10 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
    * which is where overwriting is decided: resending the same revision would only conflict again.
    */
   public retrySave(): Promise<NotebookSaveOutcome> {
+    // A retry from a previous session must leave the current session's changes pending until exit.
+    if (this.suspended) {
+      return Promise.resolve({ status: 'unchanged' });
+    }
     if (this.state.status === 'error' && this.state.isConflict) {
       return Promise.resolve(this.failureOutcome());
     }

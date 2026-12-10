@@ -436,6 +436,23 @@ describe('saving', () => {
     expect(updateNotebook).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the current session unsaved when a previous session retries', async () => {
+    const scene = onRoute();
+    const firstSession = enterNotebookComposer(scene);
+    await retitle(firstSession, 'First edit');
+    jest.mocked(updateNotebook).mockRejectedValueOnce(new Error('The server is down'));
+    await expect(firstSession.exit()).resolves.toMatchObject({ save: { status: 'save_failed' } });
+
+    const currentSession = enterNotebookComposer(scene);
+    await retitle(currentSession, 'Second edit');
+    await expect(firstSession.retrySave?.()).resolves.toEqual({ save: { status: 'unchanged' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+
+    await expect(currentSession.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(updateNotebook).mock.calls[1][1].title).toBe('Second edit');
+  });
+
   it('reports a conflict and raises the notebook conflict prompt, which retrySave leaves to it', async () => {
     const scene = onRoute();
     const prompts: ShowConfirmModalEvent[] = [];
