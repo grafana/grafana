@@ -1082,14 +1082,18 @@ func permissionError(span trace.Span, err error) error {
 // remoteSearchSelector is used only for the primary index in a search. Startup,
 // maintenance and managed-object operations always use the default backend.
 type remoteSearchSelector interface {
-	RemoteBackendForSearch(NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error)
+	RemoteBackendForSearch(context.Context, KV, NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error)
 }
 
 // searchIndex searches the index for nsr, with the indexes req federates.
 func (s *searchServer) searchIndex(ctx context.Context, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex)) (*resourcepb.ResourceSearchResponse, error) {
 	backend, buildKey := s.search, nsr.String()
 	if selector, ok := s.search.(remoteSearchSelector); ok {
-		remote, err := selector.RemoteBackendForSearch(nsr, req)
+		var sharedKV KV
+		if storage, ok := s.storage.(KVBackend); ok {
+			sharedKV = storage.KV()
+		}
+		remote, err := selector.RemoteBackendForSearch(ctx, sharedKV, nsr, req)
 		if err != nil {
 			return nil, rpcErrorFrom(err)
 		}

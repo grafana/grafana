@@ -497,6 +497,11 @@
         "title": "Veraltete Warnungsinstanzen"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3988,8 +3993,6 @@
       "refresh": "Aktualisieren"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "Vorlagen",
       "tooltip-copy-template-group": "Vorlagengruppe kopieren",
       "tooltip-delete-template-group": "Vorlagengruppe löschen",
       "tooltip-edit-template-group": "Vorlagengruppe bearbeiten",
@@ -4020,10 +4023,7 @@
         "intro": "Für Benachrichtigungsvorlagen wird die Vorlagensprache Go zum Erstellen von Benachrichtigungen verwendet.\n\nIn Grafana kann eine Vorlagengruppe mehrere Benachrichtigungsvorlagen mit {{ define \"<NAME>\" }} definieren.\nDiese Vorlagen können dann in Kontaktpunkten und in anderen Benachrichtigungsvorlagen verwendet werden, indem {{ template \"<NAME>\" }} aufgerufen wird.\nAusführliche Informationen zu Benachrichtigungsvorlagen finden Sie in unserer Dokumentation."
       },
       "legacy-badge-text": "Legacy",
-      "legacy-badge-tooltip": "Diese Vorlage wurde von einem Mimir Alertmanager importiert und nutzt ein Legacy-Format.",
-      "misconfigured-badge-text": "Falsch konfiguriert",
-      "misconfigured-warning": "Diese Vorlage ist falsch konfiguriert.",
-      "misconfigured-warning-details": "Vorlagen müssen sowohl in den Abschnitten <2></2> als auch <5></5> Ihrer Alertmanager-Konfiguration definiert werden."
+      "legacy-badge-tooltip": "Diese Vorlage wurde von einem Mimir Alertmanager importiert und nutzt ein Legacy-Format."
     },
     "templates-page": {
       "add-template": "Neue Benachrichtigungsvorlage",
@@ -4299,11 +4299,6 @@
     },
     "viz-wrapper": {
       "table": "Tabelle"
-    },
-    "watchers-banner": {
-      "description": "Erstellen Sie einen kalibrierten proaktiven Agenten, der die Telemetrie nach einem Zeitplan überprüft und Ihnen potenzielle Probleme anzeigt.",
-      "open-button": "Einen Watcher erstellen",
-      "title": "Assistant-Watcher sind jetzt allgemein verfügbar"
     },
     "welcome-header": {
       "description-alert-activity": "Sehen Sie, was zurzeit warnt, und prüfen Sie historische Daten, um aktuelle oder vergangene Probleme zu untersuchen.",
@@ -9536,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Link zur Logzeile kopieren",
-        "copy-to-clipboard": "In die Zwischenablage kopieren",
-        "inspect-value": "Wert prüfen",
-        "show-details": "Details anzeigen",
-        "view-log-line": "Logzeile anzeigen"
+        "show-details": "Details anzeigen"
       },
       "error-attribute": {
         "error-fields-label": "Hat Fehlerfelder",
@@ -9557,11 +9549,6 @@
       "reset": "Zurücksetzen",
       "selected-fields": "Ausgewählte Felder",
       "suggested-fields": "Vorgeschlagen"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Abfrage nach Name auswählen",
-      "label-select-query": "Abfrage auswählen",
-      "tooltip-select-query-visualize-table": "Wählen Sie eine Abfrage für die Visualisierung in der Tabelle"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -14109,6 +14096,11 @@
         "tooltip-default": "Panel-Zeitbereich sperren"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Notizbuch",
       "failed-to-load": "Notizbuch konnte nicht geladen werden",
@@ -14978,6 +14970,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Deaktiviert"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

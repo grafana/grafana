@@ -8,6 +8,7 @@ import (
 
 const (
 	ExtJWTAccessTokenExpectAudience = "grafana"
+	RouterDiscoveryAudience         = "discovery"
 )
 
 type AuthJWTSettings struct {
