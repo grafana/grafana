@@ -547,24 +547,20 @@ describe('TableCellTooltip', () => {
       expect(caret).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it('scrolling the grid element while pinned unpins the tooltip', async () => {
+    it.each(['table', 'dashboard'])('dismisses pinned previews on %s scrolling', async (source) => {
       const user = userEvent.setup();
-      const gridElement = document.createElement('div');
-      document.body.appendChild(gridElement);
-
-      render(
-        <TableCellTooltip {...makeProps({ gridRef: makeGridRef(gridElement) })}>
-          <span>c</span>
-        </TableCellTooltip>
-      );
+      const { container } = renderInRdgCell();
+      container.style.overflow = 'auto';
       const caret = screen.getByRole('button', { name: CARET_LABEL });
       await user.click(caret);
-      expect(caret).toHaveAttribute('aria-pressed', 'true');
-
-      fireEvent.scroll(gridElement);
+      expect(screen.getByRole('dialog')).toHaveTextContent('hello');
+      fireEvent.scroll(screen.getByRole('dialog'));
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      const scroller = source === 'table' ? container : window;
+      fireEvent.scroll(scroller);
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(caret).toHaveFocus();
       expect(caret).toHaveAttribute('aria-pressed', 'false');
-
-      gridElement.remove();
     });
   });
 

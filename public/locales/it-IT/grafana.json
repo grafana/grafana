@@ -497,6 +497,11 @@
         "title": "Istanze di avviso obsolete"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3988,8 +3993,6 @@
       "refresh": "Aggiorna"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "modelli",
       "tooltip-copy-template-group": "Copia gruppo di modelli",
       "tooltip-delete-template-group": "Elimina gruppo di modelli",
       "tooltip-edit-template-group": "Modifica gruppo di modelli",
@@ -4020,10 +4023,7 @@
         "intro": "I modelli di notifica utilizzano il linguaggio di modellazione Go per creare messaggi di notifica.\n\nIn Grafana, un gruppo di modelli può definire più modelli di notifica utilizzando {{ define \"<NAME>\" }}.\nQuesti modelli possono quindi essere utilizzati nei punti di contatto e all'interno di altri modelli di notifica richiamando {{ template \"<NAME>\" }}.\nPer informazioni dettagliate sui modelli di notifica, consulta la nostra documentazione."
       },
       "legacy-badge-text": "Obsoleto",
-      "legacy-badge-tooltip": "Questo modello è stato importato da un Alertmanager Mimir e utilizza un formato obsoleto.",
-      "misconfigured-badge-text": "Configurazione errata",
-      "misconfigured-warning": "Questo modello non è configurato correttamente.",
-      "misconfigured-warning-details": "I modelli devono essere definiti in entrambe le sezioni <2></2> e <5></5> della configurazione di Alertmanager."
+      "legacy-badge-tooltip": "Questo modello è stato importato da un Alertmanager Mimir e utilizza un formato obsoleto."
     },
     "templates-page": {
       "add-template": "Nuovo modello di notifica",
@@ -4299,11 +4299,6 @@
     },
     "viz-wrapper": {
       "table": "Tabella"
-    },
-    "watchers-banner": {
-      "description": "",
-      "open-button": "",
-      "title": ""
     },
     "welcome-header": {
       "description-alert-activity": "Visualizza gli avvisi correnti ed esplora i dati storici per indagare sui problemi correnti o passati.",
@@ -9536,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Copia il link alla riga del registro",
-        "copy-to-clipboard": "Copia negli appunti",
-        "inspect-value": "Ispeziona valore",
-        "show-details": "Mostra dettagli",
-        "view-log-line": "Visualizza riga di registro"
+        "show-details": "Mostra dettagli"
       },
       "error-attribute": {
         "error-fields-label": "",
@@ -9557,11 +9549,6 @@
       "reset": "Ripristino",
       "selected-fields": "Campi selezionati",
       "suggested-fields": "Suggeriti"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Seleziona query per nome",
-      "label-select-query": "Seleziona query",
-      "tooltip-select-query-visualize-table": "Seleziona una query da visualizzare nella tabella"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -14109,6 +14096,11 @@
         "tooltip-default": "Blocca intervallo di tempo del pannello"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Blocco appunti",
       "failed-to-load": "Impossibile caricare il blocco appunti",
@@ -14978,6 +14970,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Disabilitato"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

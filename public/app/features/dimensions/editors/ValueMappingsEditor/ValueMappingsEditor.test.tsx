@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { MappingType, type StandardEditorsRegistryItem } from '@grafana/data';
 
@@ -59,4 +60,19 @@ describe('Render', () => {
 
     expect(iconPicker).toBeInTheDocument();
   });
+});
+
+it('changes a mapping color without mutating the supplied mapping', async () => {
+  const user = userEvent.setup();
+  const result = { text: 'Ok', color: 'green' };
+  const onChange = jest.fn();
+  setup({ value: [{ type: MappingType.ValueToText, options: { '20': result } }], onChange });
+
+  await user.click(screen.getByRole('button', { name: 'green color' }));
+  await user.click(screen.getByRole('button', { name: 'red color' }));
+
+  expect(onChange).toHaveBeenCalledWith([
+    { type: MappingType.ValueToText, options: { '20': { text: 'Ok', color: 'red', index: 0 } } },
+  ]);
+  expect(result).toEqual({ text: 'Ok', color: 'green' });
 });

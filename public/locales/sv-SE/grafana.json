@@ -497,6 +497,11 @@
         "title": "Inaktuella larminstanser"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3988,8 +3993,6 @@
       "refresh": "Uppdatera"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "mallar",
       "tooltip-copy-template-group": "Kopiera mallgrupp",
       "tooltip-delete-template-group": "Radera mallgrupp",
       "tooltip-edit-template-group": "Redigera mallgrupp",
@@ -4020,10 +4023,7 @@
         "intro": "Aviseringsmallar använder Go-mallspråk för att skapa aviseringsmeddelanden.\n\nI Grafana kan en mallgrupp definiera flera aviseringsmallar med {{ define \"<NAME>\" }}.\nDessa mallar kan sedan användas i kontaktpunkter och i andra aviseringsmallar genom att anropa {{ template \"<NAME>\" }}.\nFör detaljerad information om aviseringsmallar, se vår dokumentation."
       },
       "legacy-badge-text": "Föråldrat",
-      "legacy-badge-tooltip": "Den här mallen importerades från en Mimir Alertmanager och använder ett föråldrat format.",
-      "misconfigured-badge-text": "Felkonfigurerad",
-      "misconfigured-warning": "Den här mallen är felkonfigurerad.",
-      "misconfigured-warning-details": "Mallar måste definieras i både avsnitten <2></2> och <5></5> i Alertmanager-konfigurationen."
+      "legacy-badge-tooltip": "Den här mallen importerades från en Mimir Alertmanager och använder ett föråldrat format."
     },
     "templates-page": {
       "add-template": "Ny aviseringsmall",
@@ -4299,11 +4299,6 @@
     },
     "viz-wrapper": {
       "table": "Tabell"
-    },
-    "watchers-banner": {
-      "description": "Skapa en kalibrerad proaktiv agent som inspekterar telemetri enligt ett schema och visar potentiella problem för dig.",
-      "open-button": "Skapa en Watcher",
-      "title": "Assistant Watchers är nu allmänt tillgängliga"
     },
     "welcome-header": {
       "description-alert-activity": "Se vilka larm som är aktiva just nu och utforska historiska data för att undersöka nuvarande eller tidigare problem.",
@@ -9536,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Kopiera länk till loggrad",
-        "copy-to-clipboard": "Kopiera till klippbordet",
-        "inspect-value": "Inspektera värde",
-        "show-details": "Visa information",
-        "view-log-line": "Visa loggrad"
+        "show-details": "Visa information"
       },
       "error-attribute": {
         "error-fields-label": "Innehåller felfält",
@@ -9557,11 +9549,6 @@
       "reset": "Återställ",
       "selected-fields": "Markerade fält",
       "suggested-fields": "Föreslaget"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Välj fråga efter namn",
-      "label-select-query": "Välj fråga",
-      "tooltip-select-query-visualize-table": "Välj en fråga att visualisera i tabellen"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -14109,6 +14096,11 @@
         "tooltip-default": "Låspanelens tidsintervall"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Anteckningsbok",
       "failed-to-load": "Det gick inte att ladda anteckningsboken",
@@ -14978,6 +14970,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Inaktiverad"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

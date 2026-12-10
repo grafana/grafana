@@ -63,7 +63,6 @@ export const TableCellTooltip = memo(
     field,
     getActions,
     getTextColorForBackground,
-    gridRef,
     height,
     placement,
     renderer: CellRenderer,
@@ -147,28 +146,7 @@ export const TableCellTooltip = memo(
       return () => document.removeEventListener('click', onOutsideClick, true);
     }, [show, pinned, dismiss]);
 
-    useEffect(() => {
-      if (pinned) {
-        const gridRoot = gridRef.current?.element;
-
-        // right now, we kill the pinned tooltip on any form of scrolling to avoid awkward rendering
-        // where the tooltip bumps up against the edge of the scrollable container. we could try to
-        // kill the tooltip when it hits these boundaries rather than when scrolling starts.
-        const scrollListener = () => {
-          if (tooltipContentRef.current?.contains(document.activeElement)) {
-            tooltipCaretRef.current?.focus();
-          }
-          dismiss();
-        };
-        gridRoot?.addEventListener('scroll', scrollListener, { once: true });
-
-        return () => {
-          gridRoot?.removeEventListener('scroll', scrollListener);
-        };
-      }
-
-      return;
-    }, [pinned, gridRef, dismiss]);
+    const cellElement = tooltipCaretRef.current?.closest<HTMLElement>('.rdg-cell');
 
     const rendererProps = useMemo(
       () =>
@@ -206,8 +184,6 @@ export const TableCellTooltip = memo(
       ]
     );
 
-    const cellElement = tooltipCaretRef.current?.closest<HTMLElement>('.rdg-cell');
-
     if (!hasFieldContent && !hasWarnings) {
       return children;
     }
@@ -234,6 +210,13 @@ export const TableCellTooltip = memo(
       <>
         {cellElement && (
           <Popover
+            dismissOnScroll={pinned}
+            onDismiss={() => {
+              if (tooltipContentRef.current?.contains(document.activeElement)) {
+                tooltipCaretRef.current?.focus({ preventScroll: true });
+              }
+              dismiss();
+            }}
             content={
               <div>
                 {hasWarnings && (

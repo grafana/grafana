@@ -1,6 +1,6 @@
 import { css } from '@emotion/css';
 import { negate } from 'lodash';
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useState } from 'react';
 
 import { type Status } from '@grafana/api-clients/rtkq/correlations/v0alpha1';
 import { type DataSourceInstanceSettings, type GrafanaTheme2 } from '@grafana/data';
@@ -78,7 +78,7 @@ export default function CorrelationsPage(props: CorrelationsPageProps) {
   const { fetchCorrelations, correlations, isLoading, error, removeFn, changePageFn } = props;
   const navModel = useNavModel('correlations');
   const [isAdding, setIsAddingValue] = useState(false);
-  const page = useRef(1);
+  const [page, setPage] = useState(1);
 
   /*
     We need to support pagination for cursor based (app platform), and offset based (legacy) apis
@@ -101,18 +101,18 @@ export default function CorrelationsPage(props: CorrelationsPageProps) {
   const handleAdded = useCallback(
     (details: CorrelationInteractionDetails) => {
       reportInteraction('grafana_correlations_added', details);
-      fetchCorrelations({ page: page.current });
+      fetchCorrelations({ page: page });
       setIsAdding(false);
     },
-    [fetchCorrelations]
+    [fetchCorrelations, page]
   );
 
   const handleUpdated = useCallback(
     (details: CorrelationInteractionDetails) => {
       reportInteraction('grafana_correlations_edited', details);
-      fetchCorrelations({ page: page.current });
+      fetchCorrelations({ page: page });
     },
-    [fetchCorrelations]
+    [fetchCorrelations, page]
   );
 
   const handleDelete = useCallback(
@@ -122,17 +122,18 @@ export default function CorrelationsPage(props: CorrelationsPageProps) {
         reportInteraction('grafana_correlations_deleted');
 
         if (isLastRow) {
-          page.current--;
+          setPage(page - 1);
+        } else {
+          fetchCorrelations({ page });
         }
-        fetchCorrelations({ page: page.current });
       }
     },
-    [removeFn, fetchCorrelations]
+    [removeFn, fetchCorrelations, page]
   );
 
   useEffect(() => {
-    fetchCorrelations({ page: page.current });
-  }, [fetchCorrelations]);
+    fetchCorrelations({ page: page });
+  }, [fetchCorrelations, page]);
 
   const RowActions = useCallback(
     ({
@@ -149,14 +150,13 @@ export default function CorrelationsPage(props: CorrelationsPageProps) {
         !provisioned && (
           <DeleteButton
             aria-label={t('correlations.list.delete', 'delete correlation')}
-            onConfirm={() => handleDelete({ sourceUID, uid }, page.current > 1 && index === 0 && corrData.length === 1)}
+            onConfirm={() => handleDelete({ sourceUID, uid }, page > 1 && index === 0 && corrData.length === 1)}
             closeOnConfirm
           />
         )
       );
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [handleDelete]
+    [handleDelete, page, corrData.length]
   );
 
   const columns = useMemo<Array<Column<CorrelationData>>>(
@@ -255,7 +255,7 @@ export default function CorrelationsPage(props: CorrelationsPageProps) {
                 getRowId={(correlation) => `${correlation.source.uid}-${correlation.uid}`}
               />
               <Pagination
-                currentPage={page.current}
+                currentPage={page}
                 numberOfPages={
                   correlations.doesContinue === undefined || correlations.doesContinue === null
                     ? Math.ceil(correlations?.totalCount / correlations?.limit)
@@ -265,10 +265,10 @@ export default function CorrelationsPage(props: CorrelationsPageProps) {
                   if (changePageFn) {
                     changePageFn(toPage);
                   }
-                  fetchCorrelations({ page: (page.current = toPage) });
+                  setPage(toPage);
                 }}
                 hasNextPage={
-                  correlations.doesContinue ?? page.current < Math.ceil(correlations?.totalCount / correlations?.limit)
+                  correlations.doesContinue ?? page < Math.ceil(correlations?.totalCount / correlations?.limit)
                 }
               />
             </>

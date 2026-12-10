@@ -13,7 +13,8 @@ import (
 const (
 	routeBackend   = "backend"   // proxied to, or served by, the group's backend
 	routeFallback  = "fallback"  // sent to the loader's Fallback
-	routeDiscovery = "discovery" // root discovery (/apis, /openapi/v3) and /apis/discovery, built by the router
+	routeDiscovery = "discovery" // root discovery (/apis) and /apis/discovery, built by the router
+	routeOpenAPI   = "openapi"   // the /openapi/v3 index and the discovery group's document, built by the router
 	routeNotFound  = "not_found" // nothing in the router serves the path
 	routeHidden    = "hidden"    // a group the caller may not see (visibility.go), with not_found's 404
 	routeInvalid   = "invalid"   // rejected before routing, such as a non-canonical path
