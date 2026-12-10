@@ -82,8 +82,8 @@ type fileChangeInfo struct {
 	PreviewURL           string
 	PreviewScreenshotURL string
 
-	// HasRemovedMetadata is true when the original file contains metadata
-	// fields (namespace, labels, annotations) that will be removed when parsing the resource.
+	// HasRemovedMetadata is true when the PR file lost metadata that Git Sync
+	// does not keep in files (see hasRemovedMetadata).
 	HasRemovedMetadata bool
 }
 
@@ -289,14 +289,15 @@ func (e *evaluator) evaluateFile(ctx context.Context, repo repository.Reader, ba
 	}
 
 	if change.Action == repository.FileActionUpdated {
-		// Detect metadata stripped by resource parser.
 		// Read the file from the default branch (empty ref) and compare its
-		// metadata against the PR-branch parsed version.
+		// metadata against the PR-branch file. Both are compared unparsed, since
+		// Parse drops the annotations Git Sync ignores and stamps its own.
 		baseFileInfo, baseErr := repo.Read(ctx, change.Path, "")
 		if baseErr == nil && baseFileInfo != nil {
 			baseObj, _, _, parseErr := resources.ParseFileResource(ctx, baseFileInfo)
-			if parseErr == nil && baseObj != nil {
-				info.HasRemovedMetadata = hasRemovedMetadata(baseObj, info.Parsed.Obj)
+			headObj, _, _, headErr := resources.ParseFileResource(ctx, fileInfo)
+			if parseErr == nil && baseObj != nil && headErr == nil && headObj != nil {
+				info.HasRemovedMetadata = hasRemovedMetadata(change.Path, baseObj, headObj)
 			}
 		}
 	}
@@ -310,6 +311,8 @@ func (e *evaluator) evaluateFile(ctx context.Context, repo repository.Reader, ba
 	err = info.Parsed.DryRun(ctx)
 	if err != nil {
 		info.Error = err.Error()
+	} else if warning := info.Parsed.InvalidAnnotationsWarning(); warning != nil {
+		info.Error = warning.Error()
 	}
 
 	// Link back to the resource in Grafana when it already exists there.
@@ -476,20 +479,17 @@ func renderPath(grafanaBaseURL, urlPath string) string {
 	return path
 }
 
-// hasRemovedMetadata returns true if the original object (from the file)
-// contains metadata fields (namespace, labels, annotations) that are absent
-// or different in the parsed object (post-Parse).
-func hasRemovedMetadata(original, parsed *unstructured.Unstructured) bool {
+// hasRemovedMetadata reports whether parsed lost or changed the namespace of original, lost one
+// of its labels (Git Sync writes none to files), or lost an annotation Git Sync does not keep
+// (see resources.HasRemovedAnnotations).
+func hasRemovedMetadata(path string, original, parsed *unstructured.Unstructured) bool {
 	if original.GetNamespace() != "" && parsed.GetNamespace() != original.GetNamespace() {
 		return true
 	}
 	if len(original.GetLabels()) > 0 && hasMissingKeys(original.GetLabels(), parsed.GetLabels()) {
 		return true
 	}
-	if len(original.GetAnnotations()) > 0 && hasMissingKeys(original.GetAnnotations(), parsed.GetAnnotations()) {
-		return true
-	}
-	return false
+	return resources.HasRemovedAnnotations(path, original, parsed)
 }
 
 // hasMissingKeys returns true if any key in original is absent from parsed.
