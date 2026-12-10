@@ -55,6 +55,20 @@ export function isDataSourceMatch(
   return ds.uid === current.uid;
 }
 
+/**
+ * The list entry a ref names. Callers pass a uid or a name. A uid match wins, like in the runtime resolver.
+ */
+export function findDataSource(
+  dataSources: DataSourceInstanceListItem[],
+  ref: string | DataSourceInstanceListItem | DataSourceRef | null | undefined
+): DataSourceInstanceListItem | undefined {
+  const nameOrUid = typeof ref === 'string' ? ref : ref?.uid;
+  if (!nameOrUid) {
+    return undefined;
+  }
+  return dataSources.find((ds) => ds.uid === nameOrUid) ?? dataSources.find((ds) => ds.name === nameOrUid);
+}
+
 export function dataSourceLabel(dataSource: DataSourceInstanceListItem | string | DataSourceRef | null | undefined) {
   if (!dataSource) {
     return undefined;

@@ -1,4 +1,9 @@
-import { MappingType } from '@grafana/data';
+import {
+  MappingType,
+  type PanelPlugin,
+  standardEditorsRegistry,
+  standardFieldConfigEditorRegistry,
+} from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { locationService, reportInteraction, setPluginImportUtils } from '@grafana/runtime';
 import { type VizPanel } from '@grafana/scenes';
@@ -10,10 +15,19 @@ import {
   type GridLayoutItemKind,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags, testWithFlags } from '@grafana/test-utils/unstable';
+import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
 
 import { CustomDashboardTemplateInteractions } from '../analytics/dashboard-templates/main';
+import { type SceneQuestion } from '../questions/types';
+import { DashboardScene } from '../scene/DashboardScene';
+import { DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
+import { RowItem } from '../scene/layout-rows/RowItem';
+import { RowsLayoutManager } from '../scene/layout-rows/RowsLayoutManager';
+import { TabItem } from '../scene/layout-tabs/TabItem';
+import { TabsLayoutManager } from '../scene/layout-tabs/TabsLayoutManager';
 import nestedDashboard from '../serialization/testfiles/nested_dashboard.json';
 
+import { getCloneKey } from './clone';
 import { DashboardInteractions } from './interactions';
 import { getTestDashboardSceneFromSaveModel } from './test-utils';
 import { trackDashboardSceneCopied, trackDashboardSceneCreatedOrSaved, trackDashboardSceneLoaded } from './tracking';
@@ -39,10 +53,17 @@ jest.mock('../analytics/dashboard-templates/main', () => ({
   },
 }));
 
+// Unset, panels never load a plugin; a test sets it to load one synchronously on activation
+let cachedPanelPlugin: PanelPlugin | undefined;
+
 setPluginImportUtils({
-  importPanelPlugin: (id: string) => Promise.resolve(getPanelPlugin({})),
-  getPanelPluginFromCache: (id: string) => undefined,
+  importPanelPlugin: (id: string) => Promise.resolve(cachedPanelPlugin ?? getPanelPlugin({})),
+  getPanelPluginFromCache: (id: string) => cachedPanelPlugin,
 });
+
+// The real option editors, so a panel with a loaded plugin tells number inputs from sliders
+standardEditorsRegistry.setInit(getAllOptionEditors);
+standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
 
 export function buildTestScene() {
   const dashboard = getTestDashboardSceneFromSaveModel(nestedDashboard as Partial<DashboardV2Spec>);
@@ -529,6 +550,39 @@ describe('dashboard tracking', () => {
       });
     });
 
+    it('does not count an expression the panel ignores once its plugin has loaded', () => {
+      const plugin = getPanelPlugin({ id: 'text' }).useFieldConfig({
+        useCustomConfig: (builder) =>
+          builder.addSliderInput({ path: 'lineWidth', name: 'Line width', settings: { min: 0, max: 10, step: 1 } }),
+      });
+      cachedPanelPlugin = plugin;
+      const scene = buildSceneWithTextPanels(
+        [{}, {}],
+        [
+          { defaults: { varMappings: { 'custom.lineWidth': '$w' } }, overrides: [] },
+          { defaults: { varMappings: { min: '$min' } }, overrides: [] },
+        ]
+      );
+      const panels = scene.state.body.getVizPanels();
+      // Only the plugin load matters here, so the panels don't run queries
+      panels.forEach((panel) => panel.setState({ $data: undefined }));
+      const deactivate = panels.map((panel) => panel.activate());
+
+      try {
+        expect(panels.map((panel) => panel.getPlugin())).toEqual([plugin, plugin]);
+
+        trackDashboardSceneLoaded(scene, 42);
+
+        expect(reportInteraction).toHaveBeenCalledWith(
+          'dashboards_panel_option_variable_usage',
+          expect.objectContaining({ panel_count: 1, field_config_count: 1, trigger: 'load' })
+        );
+      } finally {
+        deactivate.forEach((fn) => fn());
+        cachedPanelPlugin = undefined;
+      }
+    });
+
     it.each([
       ['overrides', { defaults: { varMappings: { min: '$min' } }, overrides: null }],
       [
@@ -668,4 +722,129 @@ describe('dashboard tracking', () => {
       expect(reportInteraction).not.toHaveBeenCalledWith('dashboards_table_panel_usage', expect.anything());
     });
   });
+
+  describe('questions usage tracking', () => {
+    const questionsFlags = { 'grafana.dashboardQuestions': true, ...defaultFlags };
+
+    it('counts the questions on the dashboard, its rows, and its tabs on load, leaving out repeated rows', () => {
+      setTestFlags(questionsFlags);
+
+      trackDashboardSceneLoaded(
+        buildSceneWithQuestions({
+          dashboard: [{ text: 'What stands out?', title: 'Overview' }],
+          row: [{ text: 'Why did errors rise?', sources: [{ panelId: 1 }] }, { text: 'Which services failed?' }],
+          tab: [{ text: 'Is latency up?', title: '  ' }],
+        }),
+        42
+      );
+
+      expect(reportInteraction).toHaveBeenCalledWith('dashboards_questions_usage', {
+        isDynamicDashboard: true,
+        trigger: 'load',
+        dashboard_uid: 'questions-dashboard',
+        dashboard_question_count: 1,
+        row_question_count: 2,
+        tab_question_count: 1,
+        with_title_count: 1,
+        with_sources_count: 1,
+      });
+    });
+
+    it('counts the questions when the dashboard is saved', async () => {
+      setTestFlags(questionsFlags);
+
+      await trackDashboardSceneCreatedOrSaved(false, buildSceneWithQuestions({ tab: [{ text: 'Is latency up?' }] }), {
+        name: 'n',
+        url: 'u',
+        diff_count: 1,
+      });
+
+      expect(reportInteraction).toHaveBeenCalledWith('dashboards_questions_usage', {
+        isDynamicDashboard: true,
+        trigger: 'save',
+        dashboard_uid: 'questions-dashboard',
+        dashboard_question_count: 0,
+        row_question_count: 0,
+        tab_question_count: 1,
+        with_title_count: 0,
+        with_sources_count: 0,
+      });
+    });
+
+    // The copy is saved from the same scene, which then holds the copy's uid.
+    it('counts the questions when the dashboard is saved as a copy', () => {
+      setTestFlags(questionsFlags);
+
+      trackDashboardSceneCopied(buildSceneWithQuestions({ dashboard: [{ text: 'What stands out?' }] }), {
+        name: 'n',
+        url: 'u',
+        diff_count: 0,
+      });
+
+      expect(reportInteraction).toHaveBeenCalledWith('dashboards_questions_usage', {
+        isDynamicDashboard: true,
+        trigger: 'save',
+        dashboard_uid: 'questions-dashboard',
+        dashboard_question_count: 1,
+        row_question_count: 0,
+        tab_question_count: 0,
+        with_title_count: 0,
+        with_sources_count: 0,
+      });
+    });
+
+    it.each<{
+      reason: string;
+      flags: Record<string, boolean>;
+      questions: Parameters<typeof buildSceneWithQuestions>[0];
+      version: 'v1' | 'v2';
+    }>([
+      { reason: 'the dashboard holds no questions', flags: questionsFlags, questions: {}, version: 'v2' },
+      {
+        reason: 'grafana.dashboardQuestions is off',
+        flags: defaultFlags,
+        questions: { dashboard: [{ text: 'What stands out?' }] },
+        version: 'v2',
+      },
+      // A v1 save drops the questions.
+      {
+        reason: 'the dashboard saves as v1',
+        flags: questionsFlags,
+        questions: { dashboard: [{ text: 'What stands out?' }] },
+        version: 'v1',
+      },
+    ])('does not report when $reason', ({ flags, questions, version }) => {
+      setTestFlags(flags);
+
+      trackDashboardSceneLoaded(buildSceneWithQuestions(questions, version), 42);
+
+      expect(reportInteraction).toHaveBeenCalledWith('dashboards_init_dashboard_completed', expect.anything());
+      expect(reportInteraction).not.toHaveBeenCalledWith('dashboards_questions_usage', expect.anything());
+    });
+  });
 });
+
+/** A row with `row` questions, repeated once, and a row holding a tab with `tab` questions. */
+function buildSceneWithQuestions(
+  questions: { dashboard?: SceneQuestion[]; row?: SceneQuestion[]; tab?: SceneQuestion[] },
+  serializerVersion: 'v1' | 'v2' = 'v2'
+) {
+  const row = new RowItem({ key: 'row-1', layout: DefaultGridLayoutManager.createEmpty(), questions: questions.row });
+  const cloneKey = getCloneKey('row-1', 1);
+  row.setState({
+    repeatedRows: [
+      row.clone({ key: cloneKey, repeatSourceKey: 'row-1', layout: row.getLayout().cloneLayout(cloneKey, false) }),
+    ],
+  });
+  const tab = new TabItem({ layout: DefaultGridLayoutManager.createEmpty(), questions: questions.tab });
+  const tabsRow = new RowItem({ layout: new TabsLayoutManager({ tabs: [tab] }) });
+
+  return new DashboardScene(
+    {
+      uid: 'questions-dashboard',
+      questions: questions.dashboard,
+      body: new RowsLayoutManager({ rows: [row, tabsRow] }),
+    },
+    serializerVersion
+  );
+}

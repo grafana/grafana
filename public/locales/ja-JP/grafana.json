@@ -492,6 +492,11 @@
         "title": "古い状態のアラートインスタンス"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3946,8 +3951,6 @@
       "refresh": "更新"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "テンプレート",
       "tooltip-copy-template-group": "テンプレートグループをコピー",
       "tooltip-delete-template-group": "テンプレートグループを削除",
       "tooltip-edit-template-group": "テンプレートグループを編集",
@@ -3978,10 +3981,7 @@
         "intro": "通知テンプレートは、Goテンプレート言語を使用して通知メッセージを作成します。\n\nGrafanaでは、テンプレートグループは{{ define \"<NAME>\" }}を使用して複数の通知テンプレートを定義できます。\nこれらのテンプレートは、コンタクトポイントや他の通知テンプレート内で{{ template \"<NAME>\" }}を呼び出すことで使用できます。\n通知テンプレートの詳細については、ドキュメントを参照してください。"
       },
       "legacy-badge-text": "レガシー",
-      "legacy-badge-tooltip": "このテンプレートはMimir Alertmanagerからインポートされたものであり、レガシーフォーマットを使用しています。",
-      "misconfigured-badge-text": "誤って構成されています",
-      "misconfigured-warning": "このテンプレートは誤って構成されています。",
-      "misconfigured-warning-details": "テンプレートは、Alertmanager設定の<2></2>と<5></5>セクションの両方で定義する必要があります。"
+      "legacy-badge-tooltip": "このテンプレートはMimir Alertmanagerからインポートされたものであり、レガシーフォーマットを使用しています。"
     },
     "templates-page": {
       "add-template": "新しい通知テンプレート",
@@ -4254,11 +4254,6 @@
     },
     "viz-wrapper": {
       "table": "テーブル"
-    },
-    "watchers-banner": {
-      "description": "スケジュールに従ってテレメトリを監視し、潜在的な問題を検出して通知する、調整済みのプロアクティブエージェントを作成します。",
-      "open-button": "Watcherを作成",
-      "title": "Assistant Watchersが正式に利用可能になりました"
     },
     "welcome-header": {
       "description-alert-activity": "現在アラートが発生しているものを確認し、履歴データを調べて現在または過去の問題を調査します。",
@@ -7950,8 +7945,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "下書き",
-      "breadcrumb-pending-changes": "未適用の変更",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "追加済み",
       "change-badge-parts": "変更箇所：{{parts}}",
       "change-edited": "編集済み",
@@ -7969,25 +7964,23 @@
       "compare-json": "JSONの差分",
       "compare-latest": "最新バージョン",
       "compare-loading": "変更内容を読み込んでいます…",
-      "compare-title": "「{{title}}」に対する未適用の変更",
+      "compare-title": "",
       "discard": "破棄",
       "discard-draft-body": "まだ保存されていないため、ほかに影響はありません。",
-      "discard-draft-failed": "下書きを破棄できませんでした。もう一度お試しください。",
-      "discard-draft-title": "この下書きを破棄しますか？",
       "discard-pending-body": "「{{title}}」には影響しません。",
       "discard-pending-failed": "変更を破棄できませんでした。もう一度お試しください。",
-      "discard-pending-title": "未適用の変更を破棄しますか？",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "新しいダッシュボードをプレビューしています。保存するまでは、自分だけが確認できます。",
-      "draft-discarded": "",
-      "draft-title": "下書き",
       "edited-dashboard": "",
-      "pending-body": "未適用の変更をプレビューしています。これらの変更は自分だけに表示されます。",
-      "pending-body-source": "未適用の変更{{source}}をプレビューしています。これらの変更は自分だけに表示されます。",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "現在、保存済みのダッシュボードを表示しています。自分だけに表示される未適用の変更があります。",
+      "pending-hint": "",
       "pending-stale": "変更後にダッシュボードが更新されています",
-      "pending-title": "未適用の変更",
+      "pending-title": "",
       "preview-changes": "変更をプレビュー",
       "record-pending-change-failed": "",
       "save": "保存",
@@ -7997,6 +7990,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "元のダッシュボードを表示",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_other": ""
     },
     "link-edit-actions": {
@@ -8284,6 +8279,7 @@
     "save-button": {
       "save": "保存",
       "save-and-overwrite": "保存して上書き",
+      "save-as-draft": "",
       "saving": "保存中…"
     },
     "save-dashboard-as-form": {
@@ -8775,6 +8771,9 @@
       "description-mixed": "複数のデータソースを使用する"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "データソースが見つかりません",
       "results-found_other": "{{count}}件のデータソースが見つかりました"
     },
@@ -9456,10 +9455,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "ログ行へのリンクをコピー",
-        "copy-to-clipboard": "クリップボードにコピー",
-        "inspect-value": "値を検査",
-        "show-details": "詳細を表示",
-        "view-log-line": "ログ行を表示"
+        "show-details": "詳細を表示"
       },
       "error-attribute": {
         "error-fields-label": "エラー関連フィールドあり",
@@ -9477,11 +9473,6 @@
       "reset": "リセット",
       "selected-fields": "選択済みのフィールド",
       "suggested-fields": "推奨"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "名前でクエリを選択",
-      "label-select-query": "クエリの選択",
-      "tooltip-select-query-visualize-table": "テーブルで表示するクエリを選択"
     },
     "logs-volume-panel": {
       "content-streaming": "ストリーミング",
@@ -9544,6 +9535,9 @@
       "services": "サービス：{{services}}",
       "services-span-filter-matches": "サービス：{{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "データソースを追加"
@@ -9551,7 +9545,8 @@
       "footer": {
         "learn-more": "詳細を見る",
         "pro-tip-define-sources-through-configuration-files": "豆知識：設定ファイルでもデータソースを定義できます。"
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "読み込み中..."
@@ -10911,6 +10906,8 @@
             "name-clock-ms": "クロック時間 (ミリ秒)",
             "name-clock-s": "クロック時間",
             "name-days": "日 (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "期間 (d hh:mm:ss)",
             "name-duration-hms": "期間 (hh:mm:ss)",
             "name-duration-ms": "期間 (ms)",
@@ -13627,6 +13624,9 @@
       "subtitle": "メールで配布するPDFレポートを作成・管理します",
       "title": "レポート作成"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Grafana全体で再利用可能なクエリ",
       "title": "保存されたクエリ"
@@ -13795,6 +13795,9 @@
       "open": "メインメニュー",
       "pin-error": "ピン留めしたメニュー項目の更新に失敗しました",
       "pinned-list-label": "ピン留めした項目",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "メニューの固定を解除"
     },
@@ -13970,6 +13973,11 @@
         "remove-lock": "時間範囲のロックを解除",
         "tooltip-default": "パネルの時間範囲をロック"
       }
+    },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
     },
     "errors": {
       "entity": "ノートブック",
@@ -14839,6 +14847,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "無効"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "エンタープライズ",

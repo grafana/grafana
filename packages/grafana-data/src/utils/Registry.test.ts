@@ -60,4 +60,22 @@ describe('Registry', () => {
       });
     });
   });
+
+  describe('isReady', () => {
+    it('is not ready before setInit and stays readable, so setInit still works', () => {
+      const registry = new Registry<RegistryItem>();
+      expect(registry.isReady()).toBe(false);
+
+      registry.setInit(() => [{ id: 'foo', name: 'Foo' }]);
+      expect(registry.isReady()).toBe(true);
+      expect(registry.getIfExists('foo')?.name).toBe('Foo');
+    });
+
+    it('is ready once read, even with nothing registered', () => {
+      const registry = new Registry<RegistryItem>();
+      registry.getIfExists('foo');
+      expect(registry.isReady()).toBe(true);
+      expect(() => registry.setInit(() => [])).toThrow('Registry already initialized');
+    });
+  });
 });

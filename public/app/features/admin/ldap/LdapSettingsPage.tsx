@@ -294,92 +294,101 @@ const LdapSettingsPage = () => {
                 <h3>
                   <Trans i18nKey="ldap-settings-page.title">Basic Settings</Trans>
                 </h3>
-                <Field
-                  label={t('ldap-settings-page.host.label', 'Server host')}
-                  required={true}
-                  error={t('ldap-settings-page.host.error', 'Server host is a required field')}
-                  invalid={isInvalidField('host')}
-                  description={t(
-                    'ldap-settings-page.host.description',
-                    'Hostname or IP address of the LDAP server you wish to connect to.'
-                  )}
-                >
-                  <Input
-                    id="host"
-                    placeholder={t('ldap-settings-page.host.placeholder', 'example: 127.0.0.1')}
-                    type="text"
-                    {...register(`${serverConfig}.host`, { required: true })}
-                  />
-                </Field>
-                <Field
-                  label={t('ldap-settings-page.bind-dn.label', 'Bind DN')}
-                  description={t(
-                    'ldap-settings-page.bind-dn.description',
-                    'Distinguished name of the account used to bind and authenticate to the LDAP server.'
-                  )}
-                >
-                  <Input
-                    id="bind-dn"
-                    placeholder={t('ldap-settings-page.bind-dn.placeholder', 'example: cn=admin,dc=grafana,dc=org')}
-                    type="text"
-                    {...register(`${serverConfig}.bind_dn`)}
-                  />
-                </Field>
-                <Field label={t('ldap-settings-page.bind-password.label', 'Bind password')}>
-                  <SecretInput
-                    id="bind-password"
-                    isConfigured={isBindPasswordConfigured}
-                    onReset={() => {
-                      setValue(`${serverConfig}.bind_password`, '');
-                      setBindPasswordConfigured(false);
-                    }}
-                    value={watch(`${serverConfig}.bind_password`)}
-                    onChange={({ currentTarget: { value } }) => setValue(`${serverConfig}.bind_password`, value)}
-                  />
-                </Field>
-                <Field
-                  label={t('ldap-settings-page.search_filter.label', 'Search filter')}
-                  required={true}
-                  invalid={isInvalidField('search_filter')}
-                  error={t('ldap-settings-page.search_filter.error', 'Search filter is a required field')}
-                  description={t(
-                    'ldap-settings-page.search_filter.description',
-                    'LDAP search filter used to locate specific entries within the directory.'
-                  )}
-                >
-                  <Input
-                    id="search_filter"
-                    placeholder={t('ldap-settings-page.search_filter.placeholder', 'example: cn=%s')}
-                    type="text"
-                    {...register(`${serverConfig}.search_filter`, { required: true })}
-                  />
-                </Field>
-                <Field
-                  label={t('ldap-settings-page.search-base-dns.label', 'Search base DNS')}
-                  required={true}
-                  invalid={isInvalidField('search_base_dns')}
-                  error={t('ldap-settings-page.search-base-dns.error', 'Search base DNS is a required field')}
-                  description={t(
-                    'ldap-settings-page.search-base-dns.description',
-                    'An array of base dns to search through.'
-                  )}
-                >
-                  <Controller
-                    rules={{ required: true, validate: (value) => !!value?.length }}
-                    name={`${serverConfig}.search_base_dns`}
-                    control={control}
-                    render={({ field: { onChange, ref, ...field } }) => (
-                      <MultiSelect
-                        {...field}
-                        allowCustomValue
-                        className={styles.multiSelect}
-                        noOptionsMessage=""
-                        placeholder={t('ldap-settings-page.search-base-dns.placeholder', 'example: dc=grafana,dc=org')}
-                        onChange={(v) => onChange(v.map(({ value }) => String(value)))}
-                      />
+                <Box display="flex" direction="column" gap={2} marginBottom={2}>
+                  <Field
+                    noMargin
+                    label={t('ldap-settings-page.host.label', 'Server host')}
+                    required={true}
+                    error={t('ldap-settings-page.host.error', 'Server host is a required field')}
+                    invalid={isInvalidField('host')}
+                    description={t(
+                      'ldap-settings-page.host.description',
+                      'Hostname or IP address of the LDAP server you wish to connect to.'
                     )}
-                  />
-                </Field>
+                  >
+                    <Input
+                      id="host"
+                      placeholder={t('ldap-settings-page.host.placeholder', 'example: 127.0.0.1')}
+                      type="text"
+                      {...register(`${serverConfig}.host`, { required: true })}
+                    />
+                  </Field>
+                  <Field
+                    noMargin
+                    label={t('ldap-settings-page.bind-dn.label', 'Bind DN')}
+                    description={t(
+                      'ldap-settings-page.bind-dn.description',
+                      'Distinguished name of the account used to bind and authenticate to the LDAP server.'
+                    )}
+                  >
+                    <Input
+                      id="bind-dn"
+                      placeholder={t('ldap-settings-page.bind-dn.placeholder', 'example: cn=admin,dc=grafana,dc=org')}
+                      type="text"
+                      {...register(`${serverConfig}.bind_dn`)}
+                    />
+                  </Field>
+                  <Field noMargin label={t('ldap-settings-page.bind-password.label', 'Bind password')}>
+                    <SecretInput
+                      id="bind-password"
+                      isConfigured={isBindPasswordConfigured}
+                      onReset={() => {
+                        setValue(`${serverConfig}.bind_password`, '');
+                        setBindPasswordConfigured(false);
+                      }}
+                      value={watch(`${serverConfig}.bind_password`)}
+                      onChange={({ currentTarget: { value } }) => setValue(`${serverConfig}.bind_password`, value)}
+                    />
+                  </Field>
+                  <Field
+                    noMargin
+                    label={t('ldap-settings-page.search_filter.label', 'Search filter')}
+                    required={true}
+                    invalid={isInvalidField('search_filter')}
+                    error={t('ldap-settings-page.search_filter.error', 'Search filter is a required field')}
+                    description={t(
+                      'ldap-settings-page.search_filter.description',
+                      'LDAP search filter used to locate specific entries within the directory.'
+                    )}
+                  >
+                    <Input
+                      id="search_filter"
+                      placeholder={t('ldap-settings-page.search_filter.placeholder', 'example: cn=%s')}
+                      type="text"
+                      {...register(`${serverConfig}.search_filter`, { required: true })}
+                    />
+                  </Field>
+                  <Field
+                    noMargin
+                    label={t('ldap-settings-page.search-base-dns.label', 'Search base DNS')}
+                    required={true}
+                    invalid={isInvalidField('search_base_dns')}
+                    error={t('ldap-settings-page.search-base-dns.error', 'Search base DNS is a required field')}
+                    description={t(
+                      'ldap-settings-page.search-base-dns.description',
+                      'An array of base dns to search through.'
+                    )}
+                  >
+                    <Controller
+                      rules={{ required: true, validate: (value) => !!value?.length }}
+                      name={`${serverConfig}.search_base_dns`}
+                      control={control}
+                      render={({ field: { onChange, ref, ...field } }) => (
+                        <MultiSelect
+                          {...field}
+                          allowCustomValue
+                          className={styles.multiSelect}
+                          noOptionsMessage=""
+                          placeholder={t(
+                            'ldap-settings-page.search-base-dns.placeholder',
+                            'example: dc=grafana,dc=org'
+                          )}
+                          onChange={(v) => onChange(v.map(({ value }) => String(value)))}
+                        />
+                      )}
+                    />
+                  </Field>
+                </Box>
                 <Box borderColor="strong" borderStyle="solid" padding={2} width={68}>
                   <Stack alignItems={'center'} direction={'row'} gap={2} justifyContent={'space-between'}>
                     <Stack alignItems={'start'} direction={'column'}>

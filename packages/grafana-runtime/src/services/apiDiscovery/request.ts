@@ -22,6 +22,14 @@ class DiscoveryRequestError extends Error {
   }
 }
 
+interface RequestOptions {
+  headers?: Record<string, string>;
+}
+
+interface NotFoundOptions<N> extends RequestOptions {
+  notFound: N;
+}
+
 /**
  * GETs a discovery document and returns it once `isValid` accepts its shape. Rejects without a user
  * session, and after it logs the failure when the request fails, times out or returns another shape.
@@ -30,31 +38,31 @@ class DiscoveryRequestError extends Error {
 export async function getDiscoveryDocument<T, N = never>(
   url: string,
   isValid: (value: unknown) => value is T,
-  options?: { notFound: N }
+  options: RequestOptions | NotFoundOptions<N> = {}
 ): Promise<T | N> {
   if (!isSignedInOrAnonymous()) {
     throw new NoUserSessionError();
   }
 
   try {
-    const response = await getWithTimeout(url);
+    const response = await getWithTimeout(url, options.headers);
     if (!isValid(response)) {
       throw new Error(`API discovery: unexpected response from ${url}`);
     }
     return response;
   } catch (error) {
-    if (options && isFetchError(error) && error.status === 404) {
+    if ('notFound' in options && isFetchError(error) && error.status === 404) {
       return options.notFound;
     }
     throw logRequestFailure(url, error);
   }
 }
 
-async function getWithTimeout(url: string): Promise<unknown> {
+async function getWithTimeout(url: string, headers?: Record<string, string>): Promise<unknown> {
   // On the deadline, `timeout` errors and unsubscribes, which cancels the request.
   const { data } = await lastValueFrom(
     getBackendSrv()
-      .fetch<unknown>({ url, method: 'GET', showErrorAlert: false, validatePath: true })
+      .fetch<unknown>({ url, method: 'GET', headers, showErrorAlert: false, validatePath: true })
       .pipe(timeout(API_DISCOVERY_TIMEOUT_MS))
   );
   return data;

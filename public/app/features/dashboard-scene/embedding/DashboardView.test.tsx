@@ -198,9 +198,9 @@ it('discards a new draft in place and reports completion instead of loading a mi
   render(<DashboardView uid="draft-1" pendingChanges="chat-1" onLifecycleChange={changed} />);
   await user.click(await screen.findByRole('button', { name: 'Discard' }));
   const dialog = await screen.findByRole('dialog');
-  expect(dialog).toHaveTextContent('Discard this draft?');
+  expect(dialog).toHaveTextContent('Discard this dashboard?');
   await user.click(within(dialog).getByRole('button', { name: 'Discard' }));
-  expect(await screen.findByText('Draft discarded')).toBeVisible();
+  expect(await screen.findByText('Dashboard discarded')).toBeVisible();
   expect(changed).toHaveBeenCalledWith('discarded');
   expect(pending.discard).toHaveBeenCalledTimes(1);
   expect(reload).not.toHaveBeenCalled();
@@ -213,12 +213,12 @@ it('shows a different dashboard when the host reuses a view after discarding its
   const { rerender } = render(<DashboardView uid="draft-1" pendingChanges="chat-1" onTitleChange={titleChanged} />);
   await user.click(await screen.findByRole('button', { name: 'Discard' }));
   await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }));
-  expect(await screen.findByText('Draft discarded')).toBeVisible();
+  expect(await screen.findByText('Dashboard discarded')).toBeVisible();
 
   mockDashboard = new DashboardScene({ uid: 'saved-2', title: 'Another dashboard', meta: { isEmbedded: true } });
   rerender(<DashboardView uid="saved-2" onTitleChange={titleChanged} />);
   await waitFor(() => expect(titleChanged).toHaveBeenLastCalledWith('Another dashboard'));
-  expect(screen.queryByText('Draft discarded')).not.toBeInTheDocument();
+  expect(screen.queryByText('Dashboard discarded')).not.toBeInTheDocument();
 });
 
 it.each(['Save', 'Discard'] as const)(
@@ -279,10 +279,10 @@ describe('a host that offers Save and Discard itself', () => {
 
     act(() => actions.mock.lastCall[0].discard());
     const dialog = await screen.findByRole('dialog');
-    expect(dialog).toHaveTextContent('Discard this draft?');
+    expect(dialog).toHaveTextContent('Discard this dashboard?');
     await user.click(within(dialog).getByRole('button', { name: 'Discard' }));
 
-    expect(await screen.findByText('Draft discarded')).toBeVisible();
+    expect(await screen.findByText('Dashboard discarded')).toBeVisible();
     expect(changed).toHaveBeenCalledWith('discarded');
     expect(pending.discard).toHaveBeenCalledTimes(1);
     expect(actions).toHaveBeenLastCalledWith(undefined);
