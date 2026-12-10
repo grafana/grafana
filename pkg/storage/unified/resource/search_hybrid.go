@@ -111,7 +111,7 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	if !types.NamespaceMatches(user.GetNamespace(), namespace) {
 		return nil, status.Error(codes.PermissionDenied, "namespace mismatch")
 	}
-	tenantQuotaBucket, err := s.authorizeHybridSearchTargets(ctx, user, keys, req)
+	tenantQuotaBucket, err := s.authorizeHybridSearchTargets(ctx, user, keys, "", req)
 	if err != nil {
 		return nil, err
 	}
@@ -213,16 +213,16 @@ func (s *searchServer) validateVectorSearchNamespace(key *resourcepb.ResourceKey
 }
 
 // authorizeClusterSearch checks the collection-wide read grant before fetching
-// any candidates. ResourceKey identifies a stored collection, not an API subresource.
+// any candidates.
 // CRDs may be exempt from the tenant result-level RBAC path.
-func (s *searchServer) authorizeClusterSearch(ctx context.Context, user types.AuthInfo, key *resourcepb.ResourceKey, filters []*resourcepb.Requirement) error {
+func (s *searchServer) authorizeClusterSearch(ctx context.Context, user types.AuthInfo, key *resourcepb.ResourceKey, subresource string, filters []*resourcepb.Requirement) error {
 	if key.Namespace != "" {
 		return nil
 	}
-	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "", "get")
+	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, subresource, "get")
 	if permission.ServiceCall && !permission.Allowed && !isTokenlessCaller(user) {
-		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, "", "get")
-		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, "", "get", err, false)
+		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, subresource, "get")
+		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, subresource, "get", err, false)
 	}
 	if user.GetNamespace() != "*" || !permission.ServiceCall || !permission.Allowed {
 		return status.Error(codes.PermissionDenied, "cluster resource read grant required")
@@ -242,9 +242,9 @@ func (s *searchServer) authorizeClusterSearch(ctx context.Context, user types.Au
 	return nil
 }
 
-func (s *searchServer) authorizeHybridSearchTargets(ctx context.Context, user types.AuthInfo, keys []*resourcepb.ResourceKey, req *resourcepb.HybridSearchRequest) (string, error) {
+func (s *searchServer) authorizeHybridSearchTargets(ctx context.Context, user types.AuthInfo, keys []*resourcepb.ResourceKey, subresource string, req *resourcepb.HybridSearchRequest) (string, error) {
 	for _, key := range keys {
-		if err := s.authorizeClusterSearch(ctx, user, key, req.GetFilters()); err != nil {
+		if err := s.authorizeClusterSearch(ctx, user, key, subresource, req.GetFilters()); err != nil {
 			return "", err
 		}
 		if err := s.checkAllowedReadService(user, key.Group, key.Resource); err != nil {
