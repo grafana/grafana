@@ -37,10 +37,10 @@ function isProblematicAzureAuth(ds: DSSettings): boolean {
 }
 
 export function isDatasourceAuthCompatible(ds: DSSettings): boolean {
-  const oauthAllowed =
-    !isOauthEnabled(ds) ||
-    getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesMtOAuthPassthroughFrontend, false);
-  return oauthAllowed && !isProblematicAzureAuth(ds);
+  if (isOauthEnabled(ds) || isProblematicAzureAuth(ds)) {
+    return getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesMtOAuthPassthroughFrontend, false);
+  }
+  return true;
 }
 
 type AllowedTypes = {
