@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import { VariableSupportType } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -9,15 +10,23 @@ import { LegacyVariableQueryEditor } from 'app/features/variables/editor/LegacyV
 
 import { GroupByVariableForm, type GroupByVariableFormProps } from './GroupByVariableForm';
 
-const defaultDatasource = mockDataSource({
-  name: 'Default Test Data Source',
-  type: 'test',
-});
+const defaultDatasource = mockDataSource(
+  {
+    name: 'Default Test Data Source',
+    type: 'test',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
-const promDatasource = mockDataSource({
-  name: 'Prometheus',
-  type: 'prometheus',
-});
+const promDatasource = mockDataSource(
+  {
+    name: 'Prometheus',
+    type: 'prometheus',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -34,6 +43,11 @@ jest.mock('@grafana/runtime', () => ({
     getInstanceSettings: () => ({ ...defaultDatasource }),
   }),
 }));
+
+beforeEach(() => {
+  // The picker lists data sources from the async cache
+  seedDataSources([defaultDatasource, promDatasource], { legacySrv: 'none' });
+});
 
 describe('GroupByVariableForm', () => {
   beforeAll(() => {
@@ -61,11 +75,11 @@ describe('GroupByVariableForm', () => {
     datasourceSupported: true,
   };
 
-  function setup(props?: Partial<GroupByVariableFormProps>) {
-    return {
-      renderer: render(<GroupByVariableForm {...defaultProps} {...props} />),
-      user: userEvent.setup(),
-    };
+  async function setup(props?: Partial<GroupByVariableFormProps>) {
+    const renderer = render(<GroupByVariableForm {...defaultProps} {...props} />);
+    // Let the picker's async data source list load, so its state update lands inside the test
+    await act(async () => {});
+    return { renderer, user: userEvent.setup() };
   }
 
   beforeEach(() => {
@@ -76,7 +90,7 @@ describe('GroupByVariableForm', () => {
     const mockOnAllowCustomValueChange = jest.fn();
     const {
       renderer: { getByTestId },
-    } = setup({
+    } = await setup({
       allowCustomValue: true,
       onAllowCustomValueChange: mockOnAllowCustomValueChange,
     });
@@ -92,19 +106,21 @@ describe('GroupByVariableForm', () => {
   it('should call onDataSourceChange when changing the datasource', async () => {
     const {
       renderer: { getByTestId },
-    } = setup();
+    } = await setup();
     const dataSourcePicker = getByTestId(selectors.components.DataSourcePicker.inputV2);
     await userEvent.click(dataSourcePicker);
     await userEvent.click(screen.getByText(/prometheus/i));
 
     expect(onDataSourceChangeMock).toHaveBeenCalledTimes(1);
-    expect(onDataSourceChangeMock).toHaveBeenCalledWith(promDatasource, undefined);
+    // The picker hands over the list item, not the instance settings
+    const { uid, type, name, meta } = promDatasource;
+    expect(onDataSourceChangeMock).toHaveBeenCalledWith({ uid, type, name, meta });
   });
 
   it('should not render code editor when no default options provided', async () => {
     const {
       renderer: { queryByRole },
-    } = setup();
+    } = await setup();
     const codeEditor = queryByRole('textbox', { name: 'Static dimensions CSV' });
 
     expect(codeEditor).not.toBeInTheDocument();
@@ -113,7 +129,7 @@ describe('GroupByVariableForm', () => {
   it('should render code editor when default options provided', async () => {
     const {
       renderer: { findByRole },
-    } = setup({ defaultOptions: [{ text: 'test', value: 'test' }] });
+    } = await setup({ defaultOptions: [{ text: 'test', value: 'test' }] });
     const codeEditor = await findByRole('textbox', { name: 'Static dimensions CSV' });
 
     expect(codeEditor).toBeInTheDocument();
@@ -122,7 +138,7 @@ describe('GroupByVariableForm', () => {
   it('should call onDefaultOptionsChange when providing static options', async () => {
     const {
       renderer: { getByTestId },
-    } = setup();
+    } = await setup();
 
     const toggle = getByTestId(selectors.pages.Dashboard.Settings.Variables.Edit.GroupByVariable.modeToggle);
 
@@ -134,7 +150,7 @@ describe('GroupByVariableForm', () => {
   it('should call onDefaultOptionsChange when toggling off static options', async () => {
     const {
       renderer: { getByTestId },
-    } = setup({ defaultOptions: [{ text: 'test', value: 'test' }] });
+    } = await setup({ defaultOptions: [{ text: 'test', value: 'test' }] });
 
     const toggle = getByTestId(selectors.pages.Dashboard.Settings.Variables.Edit.GroupByVariable.modeToggle);
 
@@ -145,7 +161,7 @@ describe('GroupByVariableForm', () => {
 
   it('should call onDefaultValueChange when selecting a default value', async () => {
     const mockOnDefaultValueChange = jest.fn();
-    const { user } = setup({
+    const { user } = await setup({
       defaultValue: [],
       defaultValueOptions: [
         { label: 'job', value: 'job' },
@@ -162,7 +178,7 @@ describe('GroupByVariableForm', () => {
 
   it('should call onDefaultValueChange when removing a default value via pill', async () => {
     const mockOnDefaultValueChange = jest.fn();
-    const { user } = setup({
+    const { user } = await setup({
       defaultValue: [{ value: 'job', label: 'job' }],
       defaultValueOptions: [
         { label: 'job', value: 'job' },
@@ -177,7 +193,7 @@ describe('GroupByVariableForm', () => {
 
   it('should show defaultValueOptions in combobox dropdown', async () => {
     const mockOnDefaultValueChange = jest.fn();
-    const { user } = setup({
+    const { user } = await setup({
       defaultValue: [],
       defaultValueOptions: [
         { label: 'job', value: 'job' },

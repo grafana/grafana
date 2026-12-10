@@ -25,17 +25,19 @@ interface EventsCanvasProps extends EventsCanvasViewProps {
 const hasEventRows = (events: DataFrame[]) => events.some((frame) => frame.length > 0);
 
 export function EventsCanvas({ id, events, renderEventMarker, mapEventToXYCoords, config }: EventsCanvasProps) {
-  const plotInstance = useRef<uPlot | undefined>(undefined);
+  const [plotInstance, setPlotInstance] = useState<uPlot>();
   // render token required to re-render annotation markers. Rendering lines happens in uPlot and the props do not change
   // so we need to force the re-render when the draw hook was performed by uPlot
   const [renderToken, setRenderToken] = useState(0);
   const isMounted = useMountedState();
   const eventsRef = useRef(events);
-  eventsRef.current = events;
+  useLayoutEffect(() => {
+    eventsRef.current = events;
+  }, [events]);
 
   useLayoutEffect(() => {
     config.addHook('init', (u) => {
-      plotInstance.current = u;
+      setPlotInstance(u);
     });
 
     config.addHook('draw', () => {
@@ -47,7 +49,7 @@ export function EventsCanvas({ id, events, renderEventMarker, mapEventToXYCoords
     });
   }, [config, setRenderToken]);
 
-  if (!plotInstance.current || !hasEventRows(events)) {
+  if (!plotInstance || !hasEventRows(events)) {
     return null;
   }
 
@@ -57,7 +59,7 @@ export function EventsCanvas({ id, events, renderEventMarker, mapEventToXYCoords
       events={events}
       renderEventMarker={renderEventMarker}
       mapEventToXYCoords={mapEventToXYCoords}
-      plot={plotInstance.current}
+      plot={plotInstance}
       renderToken={renderToken}
     />
   );

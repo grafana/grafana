@@ -5,13 +5,26 @@
 package v1beta1
 
 import (
+	"errors"
+
 	"github.com/grafana/grafana-app-sdk/resource"
 )
 
 // schema is unexported to prevent accidental overwrites
 var (
 	schemaTemplateGroup = resource.NewSimpleSchema("notifications.alerting.grafana.app", "v1beta1", NewTemplateGroup(), &TemplateGroupList{}, resource.WithKind("TemplateGroup"),
-		resource.WithPlural("templategroups"), resource.WithScope(resource.NamespacedScope))
+		resource.WithPlural("templategroups"), resource.WithScope(resource.NamespacedScope), resource.WithSelectableFields([]resource.SelectableField{{
+			FieldSelector: "spec.title",
+			FieldValueFunc: func(o resource.Object) (string, error) {
+				cast, ok := o.(*TemplateGroup)
+				if !ok {
+					return "", errors.New("provided object must be of type *TemplateGroup")
+				}
+
+				return string(cast.Spec.Title), nil
+			},
+		},
+		}))
 	kindTemplateGroup = resource.Kind{
 		Schema: schemaTemplateGroup,
 		Codecs: map[resource.KindEncoding]resource.Codec{

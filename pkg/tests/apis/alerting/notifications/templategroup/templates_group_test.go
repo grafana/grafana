@@ -796,7 +796,6 @@ func TestIntegrationListSelector(t *testing.T) {
 	require.Len(t, tmpls.Items, 3) // Includes default template.
 
 	t.Run("should filter by template name", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it") // TODO revisit when custom field selectors are supported
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{"spec.title=" + template1.Spec.Title},
 		})
@@ -815,7 +814,6 @@ func TestIntegrationListSelector(t *testing.T) {
 	})
 
 	t.Run("should filter by multiple filters", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it") // TODO revisit when custom field selectors are supported
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{fmt.Sprintf("metadata.name=%s,spec.title=%s", template2.Name, template2.Spec.Title)},
 		})
@@ -832,8 +830,14 @@ func TestIntegrationListSelector(t *testing.T) {
 		require.Empty(t, list.Items)
 	})
 
+	t.Run("should reject unsupported field", func(t *testing.T) {
+		_, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+			FieldSelectors: []string{"spec.unknown=value"},
+		})
+		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %v", err)
+	})
+
 	t.Run("should filter by default template name", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it") // TODO revisit when custom field selectors are supported
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{"spec.title=" + v1beta1.DefaultTemplateTitle},
 		})

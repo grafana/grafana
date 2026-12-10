@@ -92,14 +92,15 @@ export const RadialArcPathEndpointMarks = memo(
         // toRad also rotates by -90° so the gauge's 0° points up. An offset must not use that rotation.
         const offsetAngle = (ENDPOINT_MARKER_MIN_ANGLE * Math.PI) / 180;
         const tipRadians = markerAtStart ? toRad(angle) : endRadians;
-        const outerRadians = markerAtStart ? tipRadians - offsetAngle : tipRadians + offsetAngle;
+        // The outer point sits 10° inside the bar, behind the terminal endpoint marker.
+        const outerRadians = markerAtStart ? tipRadians + offsetAngle : tipRadians - offsetAngle;
         const xOuter = centerX + radius * Math.cos(outerRadians);
         const yOuter = centerY + radius * Math.sin(outerRadians);
         const xTip = markerAtStart ? xStart : xEnd;
         const yTip = markerAtStart ? yStart : yEnd;
-        // The outer point sits 10° beyond the tip, away from the bar. The short arc back
-        // to the value is clockwise for the start tip and counterclockwise for the end tip.
-        const sweepFlag = markerAtStart ? 1 : 0;
+        // The short arc follows the bar to the terminal endpoint marker: counterclockwise for the start tip
+        // and clockwise for the end tip. The glow fades from the endpoint back toward the origin.
+        const sweepFlag = markerAtStart ? 0 : 1;
         return (
           <path
             d={`M ${xOuter} ${yOuter} A ${radius} ${radius} 0 0 ${sweepFlag} ${xTip} ${yTip}`}

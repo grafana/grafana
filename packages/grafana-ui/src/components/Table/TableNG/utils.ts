@@ -21,8 +21,10 @@ import {
   ReducerID,
   type FieldSparkline,
   type DecimalCount,
+  type NumericRange,
+  NullValueMode,
 } from '@grafana/data';
-import { getPillElements } from '@grafana/data/internal';
+import { getPillElements } from '@grafana/data/unstable';
 import type { ColumnWidth, ColumnWidths, SortColumn } from '@grafana/react-data-grid';
 import {
   BarGaugeDisplayMode,
@@ -1902,6 +1904,80 @@ export function prepareSparklineValue(value: unknown, field: Field): FieldSparkl
   }
 
   return;
+}
+
+// The row's range as getMinMaxAndDelta gives it (nested min/max config wins), with non-finite values counted
+// as null. This runs for every row of the column, so the values are read in one pass without copying them,
+// and not at all when both bounds are set.
+function getSparklineRowRange(y: Field): Pick<NumericRange, 'min' | 'max'> {
+  const { min, max, nullValueMode } = y.config;
+  if (typeof min === 'number' && typeof max === 'number') {
+    return { min, max };
+  }
+
+  const nullAsZero = nullValueMode === NullValueMode.AsZero;
+  let rowMin = Infinity;
+  let rowMax = -Infinity;
+  for (let i = 0; i < y.values.length; i++) {
+    let value = y.values[i];
+    if (!Number.isFinite(value)) {
+      if (!nullAsZero) {
+        continue;
+      }
+      value = 0;
+    }
+    if (value < rowMin) {
+      rowMin = value;
+    }
+    if (value > rowMax) {
+      rowMax = value;
+    }
+  }
+
+  return {
+    min: typeof min === 'number' ? min : Number.isFinite(rowMin) ? rowMin : null,
+    max: typeof max === 'number' ? max : Number.isFinite(rowMax) ? rowMax : null,
+  };
+}
+
+const sparklineColumnRanges = new WeakMap<unknown[], NumericRange | null>();
+
+/**
+ * One y range that covers every row's sparkline in the column, so rows can be compared.
+ * It is built from each row's own range, so nested min/max config (from defaults, overrides
+ * or the data source) bounds the shared range the same way it bounds a single row.
+ */
+export function getSparklineColumnRange(field: Field): NumericRange | undefined {
+  let range = sparklineColumnRanges.get(field.values);
+  if (range === undefined) {
+    range = calculateSparklineColumnRange(field);
+    sparklineColumnRanges.set(field.values, range);
+  }
+  return range ?? undefined;
+}
+
+function calculateSparklineColumnRange(field: Field): NumericRange | null {
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (const value of field.values) {
+    const sparkline = prepareSparklineValue(value, field);
+    if (!sparkline) {
+      continue;
+    }
+    const rowRange = getSparklineRowRange(sparkline.y);
+    if (rowRange.min != null && rowRange.min < min) {
+      min = rowRange.min;
+    }
+    if (rowRange.max != null && rowRange.max > max) {
+      max = rowRange.max;
+    }
+  }
+
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return null;
+  }
+  return { min, max, delta: max - min };
 }
 
 function isPlainObject(value: unknown): value is object {

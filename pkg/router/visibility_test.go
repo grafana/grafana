@@ -113,7 +113,7 @@ func newVisibilityFixture(t *testing.T, fallback bool) *visibilityFixture {
 	if fallback {
 		f.router.unregisteredGroupHandler = http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			f.fallback.Add(1)
-			if req.URL.Path != apisPrefix || req.Header.Get("Accept") != "application/json" {
+			if req.URL.Path != APIsPrefix || req.Header.Get("Accept") != "application/json" {
 				http.NotFound(w, req)
 				return
 			}
@@ -221,7 +221,7 @@ func TestVisibilityFiltersTheOpenAPIIndex(t *testing.T) {
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &index))
 			groups := make([]string, 0, len(index.Paths))
 			for path := range index.Paths {
-				group, _, ok := parseOpenAPIGroupVersionPath(openapiV3Prefix + "/" + path)
+				group, _, ok := ParseOpenAPIGroupVersionPath(OpenAPIV3Prefix + "/" + path)
 				require.True(t, ok, path)
 				groups = append(groups, group)
 			}
@@ -361,12 +361,12 @@ func TestVisibilityCountsHiddenRequests(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, serve("/openapi/v3/apis/"+installedGroup+"/v1"))
 	require.Equal(t, uint64(1), requestCount(t, svc, installedGroup, "get", routeHidden, "404"))
 	require.Equal(t, http.StatusNotFound, serve(manifestDiscoveryGroups+internalGroup))
-	require.Equal(t, uint64(1), requestCount(t, svc, "", "get", routeHidden, "404"))
+	require.Equal(t, uint64(1), requestCount(t, svc, noGroupLabel, "get", routeHidden, "404"))
 
 	// For a caller who may see it, a group without a manifest is still a
 	// discovery request. The discovery tree counts under no group.
 	require.Equal(t, http.StatusNotFound, serveAs(manifestDiscoveryGroups+"missing.ext.grafana.app", userWithoutNS))
-	require.Equal(t, uint64(1), requestCount(t, svc, "", "get", routeDiscovery, "404"))
+	require.Equal(t, uint64(1), requestCount(t, svc, noGroupLabel, "get", routeDiscovery, "404"))
 }
 
 func TestVisibilityFiltersByThePathNamespace(t *testing.T) {
@@ -497,14 +497,14 @@ func TestVisibilityUnconfiguredChangesNothing(t *testing.T) {
 func TestProvideGrafanaRouterReadsInternalGroups(t *testing.T) {
 	cfg := setting.NewCfg()
 	cfg.Raw.Section(routerSection).Key("internal_groups").SetValue(internalGroup + ", " + stackOnlyGroup + " other.ext.grafana.app")
-	r, err := ProvideGrafanaRouter(cfg)
+	r, err := ProvideGrafanaRouter(cfg, nil)
 	require.NoError(t, err)
 	require.Equal(t, map[string]struct{}{internalGroup: {}, stackOnlyGroup: {}, "other.ext.grafana.app": {}}, r.internalGroups)
 	require.True(t, r.visibilityScoped)
 	require.False(t, r.filterNamespaces)
 
 	cfg.Raw.Section(routerSection).Key("internal_groups").SetValue(discoveryGroup)
-	_, err = ProvideGrafanaRouter(cfg)
+	_, err = ProvideGrafanaRouter(cfg, nil)
 	require.Error(t, err)
 }
 

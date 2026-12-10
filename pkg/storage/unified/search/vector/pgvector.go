@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"text/template"
 	"time"
 	"unicode/utf8"
@@ -491,30 +490,43 @@ func (b *pgvectorBackend) DeleteNamespace(ctx context.Context, namespace string)
 }
 
 func (b *pgvectorBackend) GetSubresourceContent(ctx context.Context, namespace, model, resource, uid string) (map[string]string, string, error) {
-	if err := b.validateResource(ctx, resource); err != nil {
+	rows, err := b.readSubresourceRows(ctx, namespace, model, resource, uid, false)
+	if err != nil || len(rows) == 0 {
 		return nil, "", err
+	}
+	content := make(map[string]string, len(rows))
+	for _, row := range rows {
+		content[row.Subresource] = row.Content
+	}
+	return content, rows[0].Folder, nil
+}
+
+func (b *pgvectorBackend) GetSubresourceState(ctx context.Context, namespace, model, resource, uid string) (map[string]SubresourceState, string, error) {
+	rows, err := b.readSubresourceRows(ctx, namespace, model, resource, uid, true)
+	if err != nil || len(rows) == 0 {
+		return nil, "", err
+	}
+	state := make(map[string]SubresourceState, len(rows))
+	for _, row := range rows {
+		state[row.Subresource] = SubresourceState{Content: row.Content, Title: row.Title, Metadata: row.Metadata}
+	}
+	return state, rows[0].Folder, nil
+}
+
+func (b *pgvectorBackend) readSubresourceRows(ctx context.Context, namespace, model, resource, uid string, includeMetadata bool) ([]*sqlVectorCollectionGetContentResponse, error) {
+	if err := b.validateResource(ctx, resource); err != nil {
+		return nil, err
 	}
 	req := &sqlVectorCollectionGetContentRequest{
-		SQLTemplate: sqltemplate.New(b.dialect),
-		Resource:    resource,
-		Namespace:   namespace,
-		Model:       model,
-		UID:         uid,
-		Response:    &sqlVectorCollectionGetContentResponse{},
+		SQLTemplate:     sqltemplate.New(b.dialect),
+		Resource:        resource,
+		Namespace:       namespace,
+		Model:           model,
+		UID:             uid,
+		IncludeMetadata: includeMetadata,
+		Response:        &sqlVectorCollectionGetContentResponse{},
 	}
-	rows, err := dbutil.Query(ctx, b.db, sqlVectorCollectionGetContent, req)
-	if err != nil {
-		return nil, "", err
-	}
-	if len(rows) == 0 {
-		return nil, "", nil
-	}
-	out := make(map[string]string, len(rows))
-	for _, r := range rows {
-		out[r.Subresource] = r.Content
-	}
-	// Folder is uniform across a resource's rows, so any row works.
-	return out, rows[0].Folder, nil
+	return dbutil.Query(ctx, b.db, sqlVectorCollectionGetContent, req)
 }
 
 func (b *pgvectorBackend) Exists(ctx context.Context, namespace, model, resource, uid string) (bool, error) {
@@ -633,7 +645,7 @@ func (b *pgvectorBackend) Search(ctx context.Context, namespace, model, resource
 		Response:       &sqlVectorCollectionSearchResponse{},
 	}
 
-	req.UIDValues, req.FolderValues, req.MetadataFilterGroups = searchFilterPredicates(filters)
+	req.vectorSearchFilterArgs, req.DashboardLifecycle = searchFilterPredicates(filters)
 
 	budget := min(1000, max(40, limit))
 	err = b.db.WithTx(ctx, nil, func(ctx context.Context, tx db.Tx) error {
@@ -695,13 +707,6 @@ func (b *pgvectorBackend) ListIncompleteBackfillJobs(ctx context.Context, model 
 		})
 	}
 	return out, nil
-}
-
-// EnsureResourcePartition creates the embeddings_<resource> partition leaf and
-// its metadata index. The per-resource advisory lock serializes the attach
-// (ACCESS EXCLUSIVE on the parent) so concurrent replicas don't race it.
-func (b *pgvectorBackend) EnsureResourcePartition(ctx context.Context, resource string) error {
-	return b.ensureResourcePartition(ctx, resource, isExternalPartitionKey(resource))
 }
 
 func (b *pgvectorBackend) ensureResourcePartition(ctx context.Context, resource string, fullText bool) error {
@@ -768,12 +773,6 @@ func (b *pgvectorBackend) ensureResourcePartition(ctx context.Context, resource 
 		}
 	}
 	return nil
-}
-
-// isExternalPartitionKey relies on EnsureCollection: external keys always
-// get the suffix, internal keys carrying it are rejected.
-func isExternalPartitionKey(resource string) bool {
-	return strings.HasSuffix(resource, "_external")
 }
 
 // resourcePartitionReady reports whether leaf is attached as a partition of
@@ -918,7 +917,14 @@ func (b *pgvectorBackend) CountStoredEmbeddings(ctx context.Context) (counts []E
 	}()
 
 	rows, err := b.db.QueryContext(ctx,
-		`SELECT resource, model, COUNT(*) FROM embeddings GROUP BY resource, model`)
+		`SELECT counts.resource, counts.model, counts.count,
+			COALESCE(c.group_name, ''), COALESCE(c.resource, '')
+		FROM (
+			SELECT resource, model, COUNT(*) AS count
+			FROM embeddings
+			GROUP BY resource, model
+		) AS counts
+		LEFT JOIN embedding_collections AS c ON c.partition_key = counts.resource`)
 	if err != nil {
 		return nil, fmt.Errorf("count stored embeddings: %w", err)
 	}
@@ -928,7 +934,7 @@ func (b *pgvectorBackend) CountStoredEmbeddings(ctx context.Context) (counts []E
 	var total int64
 	for rows.Next() {
 		var c EmbeddingCount
-		if err := rows.Scan(&c.Resource, &c.Model, &c.Count); err != nil {
+		if err := rows.Scan(&c.Resource, &c.Model, &c.Count, &c.APIGroup, &c.APIResource); err != nil {
 			return nil, fmt.Errorf("scan embedding count: %w", err)
 		}
 		total += c.Count

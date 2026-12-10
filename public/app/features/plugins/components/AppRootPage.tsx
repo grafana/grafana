@@ -62,9 +62,9 @@ interface State {
 
 const initialState: State = { loading: true, loadingError: false, pluginNav: null, plugin: null };
 
-function AppRootPage({ pluginId, pluginNavSection }: Props) {
+function AppRootPage({ pluginId: pluginIdProp, pluginNavSection }: Props) {
   const { pluginId: pluginIdParam = '' } = useParams();
-  pluginId = pluginId || pluginIdParam;
+  const pluginId = pluginIdProp || pluginIdParam;
   const addedLinksRegistry = useAddedLinksRegistry();
   const addedComponentsRegistry = useAddedComponentsRegistry();
   const exposedComponentsRegistry = useExposedComponentsRegistry();

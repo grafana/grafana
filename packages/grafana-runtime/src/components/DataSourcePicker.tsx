@@ -1,6 +1,6 @@
 import { type ComponentType } from 'react';
 
-import { type DataSourceInstanceSettings } from '@grafana/data';
+import { type DataSourceInstanceListItem } from '@grafana/data';
 import { type DataSourceRef } from '@grafana/schema';
 
 /**
@@ -9,7 +9,7 @@ import { type DataSourceRef } from '@grafana/schema';
  * @internal
  */
 export interface DataSourcePickerProps {
-  onChange: (ds: DataSourceInstanceSettings) => void;
+  onChange: (ds: DataSourceInstanceListItem) => void;
   current: DataSourceRef | string | undefined | null; // uid
   hideTextValue?: boolean;
   /** @deprecated No longer supported. The picker manages its own focus and open state. */
@@ -34,7 +34,7 @@ export interface DataSourcePickerProps {
   noDefault?: boolean;
   width?: number;
   inputId?: string;
-  filter?: (dataSource: DataSourceInstanceSettings) => boolean;
+  filter?: (dataSource: DataSourceInstanceListItem) => boolean;
   onClear?: () => void;
   invalid?: boolean;
   disabled?: boolean;

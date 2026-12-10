@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -85,11 +86,12 @@ func TestRequestMetricsRouteLabel(t *testing.T) {
 	}{
 		{"/apis/test-app/v1/namespaces/ns/things", "test-app", "list", routeBackend, "204"},
 		{"/apis/other-app/v1/namespaces/ns/things", unknownGroupLabel, "list", routeNotFound, "404"},
-		{"/apis", "", "get", routeDiscovery, "200"},
-		{"/apis//v1/things", "", "get", routeInvalid, "400"}, // rejected, so labeled by its method
+		{"/apis", noGroupLabel, "get", routeDiscovery, "200"},
+		{"/openapi/v3", noGroupLabel, "get", routeOpenAPI, "200"},
+		{"/apis//v1/things", noGroupLabel, "get", routeInvalid, "400"}, // rejected, so labeled by its method
 		{"/openapi/v3/apis/test-app/v1", "test-app", "get", routeBackend, "204"},
 		{"/openapi/v3/apis/other-app/v1", unknownGroupLabel, "get", routeNotFound, "404"},
-		{"/version", "", "get", routeNotFound, "404"},
+		{"/version", noGroupLabel, "get", routeNotFound, "404"},
 	} {
 		instrumented(svc, tc.target)
 		require.Equal(t, uint64(1), requestCount(t, svc, tc.group, tc.verb, tc.route, tc.status), tc.target)
@@ -175,25 +177,6 @@ func TestDiscoveryResultMetrics(t *testing.T) {
 	require.Equal(t, 1.0, testutil.ToFloat64(results.WithLabelValues(cachedGroup, discoveryCached)))
 }
 
-func TestStackLookupCounts(t *testing.T) {
-	st, err := newSingleTenantFallback(singleTenantFallbackOptions{
-		cacheSize: 10, lookupRate: 0.001, lookupBurst: 2,
-		resolveHost: func(_ context.Context, stackID int64) (singleTenantStack, error) {
-			if stackID == 1 {
-				return singleTenantStack{URL: "https://tenant.example.com"}, nil
-			}
-			return singleTenantStack{}, nil
-		},
-	})
-	require.NoError(t, err)
-	for _, namespace := range []string{"stacks-1", "stacks-1", "stacks-2", "stacks-3"} {
-		_, _ = st.hostForNamespace(t.Context(), namespace)
-	}
-	require.Equal(t, map[string]uint64{
-		"cache_hit": 1, "resolved": 1, "not_found": 1, "throttled": 1, "error": 0,
-	}, st.lookupsBy.byResult())
-}
-
 // statusLoader is a loader that reports fixed source status.
 type statusLoader struct {
 	backends []Backend
@@ -208,8 +191,8 @@ func (l *statusLoader) Notify(context.Context) (<-chan struct{}, error) {
 }
 func (l *statusLoader) shadowedGroups() []shadowedGroup { return l.shadowed }
 func (l *statusLoader) sourceStatuses() []sourceStatus  { return l.sources }
-func (l *statusLoader) counters() []loaderCounter {
-	return []loaderCounter{
+func (l *statusLoader) counters() []LoaderCounter {
+	return []LoaderCounter{
 		{
 			Metric: "stack_lookups_total", Status: "stackLookups", ByResult: map[string]uint64{"cache_hit": 3, "resolved": 1},
 			Help: "Single-tenant stack lookups, by result: cache_hit, resolved, not_found, throttled or error.",
@@ -229,9 +212,9 @@ func newStatusService(t *testing.T) (*Service, *statusLoader, *prometheus.Regist
 		backends: []Backend{first, second, &dummyBackend{group: "dummy.ext.grafana.app"}},
 		shadowed: []shadowedGroup{{Group: "first.ext.grafana.app", Source: aggregateSource("second"), By: aggregateSource("test")}},
 		sources: []sourceStatus{
-			{Source: sourceCore, LastSuccess: time.Unix(1700000000, 0).UTC(), Successes: 4},
-			{Source: sourceSingleTenant, Failures: 2},
-			{Source: sourcePlugins, Skipped: 2},
+			{Source: SourceCore, LastSuccess: time.Unix(1700000000, 0).UTC(), Successes: 4},
+			{Source: "single-tenant", Failures: 2},
+			{Source: "plugins", Skipped: 2},
 		},
 	}
 	reg := prometheus.NewRegistry()
@@ -276,7 +259,7 @@ grafana_router_reconcile_errors_total 1
 # HELP grafana_router_reconciles_total Number of completed route reconciles.
 # TYPE grafana_router_reconciles_total counter
 grafana_router_reconciles_total 2
-# HELP grafana_router_shadowed_groups Number of API groups a source other than the single-tenant fallback offered that a higher-priority source serves instead, in the latest load.
+# HELP grafana_router_shadowed_groups Number of API groups a source other than the loader's fallback offered that a higher-priority source serves instead, in the latest load.
 # TYPE grafana_router_shadowed_groups gauge
 grafana_router_shadowed_groups{source="aggregate:second"} 1
 # HELP grafana_router_skipped_backends Number of backends a route source skipped in its latest successful load or poll. Each skip is logged with its error.
@@ -326,7 +309,7 @@ func TestRequestMetricsVerbLabelIsBounded(t *testing.T) {
 	}
 	require.Equal(t, 2, testutil.CollectAndCount(svc.metrics.requests), "arbitrary methods must not create new series")
 	require.Equal(t, 2, testutil.CollectAndCount(svc.metrics.duration))
-	require.Equal(t, uint64(20), requestCount(t, svc, "", "other", routeDiscovery, "200"))
+	require.Equal(t, uint64(20), requestCount(t, svc, noGroupLabel, "other", routeDiscovery, "200"))
 	require.Equal(t, uint64(20), requestCount(t, svc, "test-app", "other", routeBackend, "204"))
 
 	for verb, want := range map[string]string{"list": "list", "watch": "watch", "deletecollection": "deletecollection", "head": "head", "foo": "other", "": "other"} {
@@ -345,7 +328,7 @@ func TestRequestMetricsAuthenticationFailures(t *testing.T) {
 	for _, tc := range []struct{ target, group, verb, token string }{
 		{"/apis/test-app/v1/namespaces/ns/things", "test-app", "list", ""},
 		{"/apis/test-app/v1/namespaces/ns/things", "test-app", "list", "bad-token"},
-		{"/apis", "", "get", ""},
+		{"/apis", noGroupLabel, "get", ""},
 		{"/apis/other-app/v1/things", unknownGroupLabel, "list", ""},
 	} {
 		req := httptest.NewRequest(http.MethodGet, tc.target, nil)
@@ -357,7 +340,7 @@ func TestRequestMetricsAuthenticationFailures(t *testing.T) {
 		require.Equal(t, http.StatusUnauthorized, recorder.Code, tc.target)
 	}
 	require.Equal(t, uint64(2), requestCount(t, svc, "test-app", "list", routeUnauthenticated, "401"))
-	require.Equal(t, uint64(1), requestCount(t, svc, "", "get", routeUnauthenticated, "401"))
+	require.Equal(t, uint64(1), requestCount(t, svc, noGroupLabel, "get", routeUnauthenticated, "401"))
 	require.Equal(t, uint64(1), requestCount(t, svc, unknownGroupLabel, "list", routeUnauthenticated, "401"))
 }
 
@@ -384,26 +367,6 @@ func TestRejectedWatchesAreCounted(t *testing.T) {
 	require.Zero(t, testutil.CollectAndCount(svc.metrics.duration), "rejected watches are still watches")
 }
 
-func TestPluginManifestsSkips(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte(`{"plugins": [
-			{"definition": {"jsonData": {"id": "grafana-core-app", "type": "app"}, "manifests": [
-				{"appName": "core", "group": "dashboard.grafana.app", "versions": [{"name": "v1", "served": true}]}
-			]}},
-			{"definition": {"jsonData": {"id": "grafana-unserved-app", "type": "app"}, "manifests": [
-				{"appName": "unserved", "group": "unserved.ext.grafana.app", "versions": [{"name": "v1", "served": false}]}
-			]}}
-		]}`))
-	}))
-	t.Cleanup(srv.Close)
-	target, err := newPluginManifestsTarget(sourcePlugins, srv.URL, nil, srv.Client(), defaultPluginGRPCConfig(), PluginDependencies{})
-	require.NoError(t, err)
-
-	target.poll(t.Context(), make(chan struct{}, 1))
-	require.Empty(t, target.Backends())
-	require.Equal(t, 2, target.status.status(sourcePlugins).Skipped)
-}
-
 // Building the router twice on one registry, as tests and some module
 // combinations do, shares its metrics instead of panicking.
 func TestServicesShareOneRegistry(t *testing.T) {
@@ -418,10 +381,10 @@ func TestServicesShareOneRegistry(t *testing.T) {
 	require.NotPanics(t, func() { newService(NewGrafanaRouter(&mutableLoader{}, nil), reg) })
 
 	require.NotPanics(t, func() {
-		newPluginGRPCRequestDuration(reg, sourcePlugins)
-		newPluginGRPCRequestDuration(reg, sourcePlugins)
-		newPluginGRPCRequestRetries(reg, sourcePlugins)
-		newPluginGRPCRequestRetries(reg, sourcePlugins)
+		newPluginGRPCRequestDuration(reg, "plugins")
+		newPluginGRPCRequestDuration(reg, "plugins")
+		newPluginGRPCRequestRetries(reg, "plugins")
+		newPluginGRPCRequestRetries(reg, "plugins")
 	})
 }
 
@@ -475,4 +438,70 @@ func TestRequestMetricsCountAPanicBeforeAnyHeaderAsAFailure(t *testing.T) {
 	require.Zero(t, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "200")))
 	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues("test-app", "list", routeNotFound, "500")))
 	require.Zero(t, testutil.ToFloat64(svc.metrics.inFlight))
+}
+
+func TestForgetGroupsDropsTheirRequestSeries(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	t.Cleanup(upstream.Close)
+	svc := metricsService(t, "test-app", upstream.URL)
+	require.Equal(t, http.StatusNoContent, instrumented(svc, "/apis/test-app/v1/namespaces/ns/things"))
+	require.Equal(t, 1, testutil.CollectAndCount(svc.metrics.requests))
+	require.Equal(t, 1, testutil.CollectAndCount(svc.metrics.duration))
+
+	svc.metrics.forgetGroups([]string{"test-app"})
+	require.Zero(t, testutil.CollectAndCount(svc.metrics.requests))
+	require.Zero(t, testutil.CollectAndCount(svc.metrics.duration))
+}
+
+// A request that outlives its group's removal must not create the series that
+// forgetGroups deleted.
+func TestRequestMetricsDoNotRecreateARetiredGroupsSeries(t *testing.T) {
+	svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+	req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things", nil)
+	svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(w http.ResponseWriter, _ *http.Request) {
+		svc.router.snapshot.Store(&map[string]servingEntry{})
+		svc.metrics.forgetGroups([]string{"test-app"})
+		w.WriteHeader(http.StatusOK)
+	}, true)
+	require.Zero(t, svc.metrics.requests.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
+	require.Zero(t, svc.metrics.duration.DeletePartialMatch(prometheus.Labels{"group": "test-app"}))
+	require.Equal(t, 1.0, testutil.ToFloat64(svc.metrics.requests.WithLabelValues(unknownGroupLabel, "list", routeNotFound, "200")))
+}
+
+func TestRequestMetricsRemovalDuringObservation(t *testing.T) {
+	for _, query := range []string{"", "?watch=true"} {
+		t.Run(query, func(t *testing.T) {
+			svc := metricsService(t, "test-app", "http://127.0.0.1:1")
+			snapshot := svc.router.snapshot.Load()
+			req := newAuthenticatedRequest(http.MethodGet, "/apis/test-app/v1/namespaces/ns/things"+query, nil)
+			for range 1000 {
+				svc.router.snapshot.Store(snapshot)
+				start := make(chan struct{})
+				var ready, done sync.WaitGroup
+				for range 8 {
+					ready.Add(1)
+					done.Go(func() {
+						svc.metrics.instrument(svc.router, httptest.NewRecorder(), req, func(w http.ResponseWriter, _ *http.Request) {
+							ready.Done()
+							<-start
+							w.WriteHeader(http.StatusOK)
+						}, true)
+					})
+				}
+				ready.Wait()
+				done.Go(func() {
+					<-start
+					svc.router.snapshot.Store(&map[string]servingEntry{})
+					svc.metrics.forgetGroups([]string{"test-app"})
+				})
+				close(start)
+				done.Wait()
+				// DeletePartialMatch counts only surviving series, without creating any.
+				match := prometheus.Labels{"group": "test-app"}
+				require.Zero(t, svc.metrics.requests.DeletePartialMatch(match))
+				require.Zero(t, svc.metrics.duration.DeletePartialMatch(match))
+				require.Zero(t, svc.metrics.longRunning.DeletePartialMatch(match))
+			}
+		})
+	}
 }

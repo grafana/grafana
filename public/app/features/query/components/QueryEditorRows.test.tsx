@@ -1,5 +1,6 @@
 import { act, queryByLabelText, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import { CoreApp, type DataSourceApi, type FieldType, type LoadingState, type PanelData } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -8,7 +9,10 @@ import {
   type GetDataSourceListFilters,
   getDataSourceInstance,
   getDataSourceInstanceSettings,
+  getTemplateSrv,
   reportInteraction,
+  setTemplateSrv,
+  type TemplateSrv,
 } from '@grafana/runtime';
 import { type DataSourceRef, type DataQuery } from '@grafana/schema';
 import { mockBoundingClientRect } from '@grafana/test-utils';
@@ -532,11 +536,13 @@ describe('QueryEditorRows', () => {
     );
 
     const getDefaultQuery = jest.fn(() => ({ defaultFromDS: 'yes' }));
-    const promDS = mockDataSource({ uid: 'prom', name: 'Prometheus', type: 'prometheus' });
+    // The data source list only holds plugins with at least one capability
+    const promDS = mockDataSource({ uid: 'prom', name: 'Prometheus', type: 'prometheus' }, { metrics: true });
     // Mutate singleton dsSrvMock to return a datasource that has getDefaultQuery
     dsSrvMock.get = jest.fn(() => Promise.resolve({ getDefaultQuery } as unknown as DataSourceApi));
     dsSrvMock.getInstanceSettings = jest.fn(() => ({ ...mockDS, type: 'alertmanager' }));
-    dsSrvMock.getList = jest.fn(() => [mockDS, promDS]);
+    // The row pickers list data sources from the async cache
+    seedDataSources([mockDS, promDS], { legacySrv: 'none' });
 
     // A mixed group shows a datasource picker per row.
     render(<QueryEditorRows {...props} dsSettings={mixedDsSettings} onQueriesChange={onQueriesChangeMock} />);
@@ -691,16 +697,28 @@ describe('QueryEditorRows', () => {
         { mixed: true }
       );
 
-      render(
-        <QueryEditorRows
-          {...baseProps}
-          dsSettings={mixedSettings}
-          queries={[{ refId: 'A', datasource: { uid: '${ds}', type: 'prometheus' } }]}
-        />
-      );
+      // The row picker resolves `${ds}` in the async cache, through the template service the runtime holds, not the
+      // mocked getTemplateSrv export
+      seedDataSources([mockDataSource({ name: 'Prometheus', uid: 'prom-uid', type: 'prometheus' }), mixedSettings], {
+        legacySrv: 'none',
+      });
+      const previousTemplateSrv: TemplateSrv = jest.requireActual('@grafana/runtime').getTemplateSrv();
+      setTemplateSrv(getTemplateSrv());
 
-      expect(await screen.findByTestId(selectors.components.QueryEditorRows.rows)).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('${ds}')).toBeInTheDocument();
+      try {
+        render(
+          <QueryEditorRows
+            {...baseProps}
+            dsSettings={mixedSettings}
+            queries={[{ refId: 'A', datasource: { uid: '${ds}', type: 'prometheus' } }]}
+          />
+        );
+
+        expect(await screen.findByTestId(selectors.components.QueryEditorRows.rows)).toBeInTheDocument();
+        expect(await screen.findByPlaceholderText('${ds}')).toBeInTheDocument();
+      } finally {
+        setTemplateSrv(previousTemplateSrv);
+      }
     });
 
     it('shows Mixed in the row picker when the query datasource is Mixed', async () => {
@@ -713,6 +731,7 @@ describe('QueryEditorRows', () => {
         const key = typeof ref === 'string' ? ref : ref?.uid;
         return key === MIXED_DATASOURCE_NAME ? mixedSettings : mockDS;
       });
+      seedDataSources([mockDS, mixedSettings], { legacySrv: 'none' });
 
       render(
         <QueryEditorRows
@@ -723,7 +742,7 @@ describe('QueryEditorRows', () => {
       );
 
       expect(await screen.findByTestId(selectors.components.QueryEditorRows.rows)).toBeInTheDocument();
-      expect(screen.getByPlaceholderText(MIXED_DATASOURCE_NAME)).toBeInTheDocument();
+      expect(await screen.findByPlaceholderText(MIXED_DATASOURCE_NAME)).toBeInTheDocument();
     });
 
     it('falls back to mixed group settings when query datasource resolution fails', async () => {
@@ -736,6 +755,7 @@ describe('QueryEditorRows', () => {
         const key = typeof ref === 'string' ? ref : ref?.uid;
         return key === MIXED_DATASOURCE_NAME ? mixedSettings : mockDS;
       });
+      seedDataSources([mockDS, mixedSettings], { legacySrv: 'none' });
 
       render(
         <QueryEditorRows
@@ -746,7 +766,7 @@ describe('QueryEditorRows', () => {
       );
 
       expect(await screen.findByTestId(selectors.components.QueryEditorRows.rows)).toBeInTheDocument();
-      expect(screen.getByPlaceholderText(MIXED_DATASOURCE_NAME)).toBeInTheDocument();
+      expect(await screen.findByPlaceholderText(MIXED_DATASOURCE_NAME)).toBeInTheDocument();
     });
 
     it.each([

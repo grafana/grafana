@@ -47,7 +47,7 @@ const CAN_COPY = Boolean(navigator.clipboard && window.isSecureContext);
 
 /** @alpha */
 export const VizTooltipRow = ({
-  label,
+  label: labelProp,
   value,
   color,
   colorIndicator,
@@ -163,9 +163,10 @@ export const VizTooltipRow = ({
   const onMouseLeaveLabel = () => setShowLabelTooltip(false);
 
   // if label is > 50% window width, try to put label/value pairs on new lines
-  if (label.length * HORIZONTAL_PX_PER_CHAR > window.innerWidth / 2) {
-    label = label.replaceAll('{', '{\n  ').replaceAll('}', '\n}').replaceAll(', ', ',\n  ');
-  }
+  const label =
+    labelProp.length * HORIZONTAL_PX_PER_CHAR > window.innerWidth / 2
+      ? labelProp.replaceAll('{', '{\n  ').replaceAll('}', '\n}').replaceAll(', ', ',\n  ')
+      : labelProp;
 
   return (
     <div className={styles.contentWrapper}>
