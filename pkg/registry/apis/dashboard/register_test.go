@@ -278,6 +278,93 @@ func TestDashboardAPIBuilder_Validate(t *testing.T) {
 	}
 }
 
+func TestDashboardAPIBuilder_ValidateRejectsV2SpecOnV0AndV1(t *testing.T) {
+	v2Spec := map[string]any{
+		"title":    "Provisioned dashboard",
+		"elements": map[string]any{},
+		"layout":   map[string]any{"kind": "GridLayout"},
+	}
+	v1Spec := map[string]any{"title": "Provisioned dashboard", "panels": []any{}}
+	objectMeta := metav1.ObjectMeta{Name: "test", Namespace: "default"}
+	v1Dashboard := func(spec map[string]any) *dashv1.Dashboard {
+		return &dashv1.Dashboard{ObjectMeta: objectMeta, Spec: common.Unstructured{Object: spec}}
+	}
+	v0Dashboard := func(spec map[string]any) *dashv0.Dashboard {
+		return &dashv0.Dashboard{ObjectMeta: objectMeta, Spec: common.Unstructured{Object: spec}}
+	}
+
+	tests := []struct {
+		name    string
+		op      admission.Operation
+		obj     runtime.Object
+		oldObj  runtime.Object
+		gvk     schema.GroupVersionKind
+		gvr     schema.GroupVersionResource
+		wantErr bool
+	}{
+		{
+			name:    "rejects a v2 spec created through v1",
+			op:      admission.Create,
+			obj:     v1Dashboard(v2Spec),
+			gvk:     dashv1.DashboardResourceInfo.GroupVersionKind(),
+			gvr:     dashv1.DashboardResourceInfo.GroupVersionResource(),
+			wantErr: true,
+		},
+		{
+			name:    "rejects a v2 spec updated through v1",
+			op:      admission.Update,
+			obj:     v1Dashboard(v2Spec),
+			oldObj:  v1Dashboard(v1Spec),
+			gvk:     dashv1.DashboardResourceInfo.GroupVersionKind(),
+			gvr:     dashv1.DashboardResourceInfo.GroupVersionResource(),
+			wantErr: true,
+		},
+		{
+			name:    "rejects a v2 spec updated through v0alpha1",
+			op:      admission.Update,
+			obj:     v0Dashboard(v2Spec),
+			oldObj:  v0Dashboard(v1Spec),
+			gvk:     dashv0.DashboardResourceInfo.GroupVersionKind(),
+			gvr:     dashv0.DashboardResourceInfo.GroupVersionResource(),
+			wantErr: true,
+		},
+		{
+			name:   "allows a v1 spec updated through v1",
+			op:     admission.Update,
+			obj:    v1Dashboard(v1Spec),
+			oldObj: v1Dashboard(v1Spec),
+			gvk:    dashv1.DashboardResourceInfo.GroupVersionKind(),
+			gvr:    dashv1.DashboardResourceInfo.GroupVersionResource(),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dashboardService := dashboards.NewFakeDashboardService(t)
+			dashboardService.On("ValidateBasicDashboardProperties", mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			b := &DashboardsAPIBuilder{
+				dashboardService: dashboardService,
+				QuotaService:     quotatest.New(false, nil),
+			}
+
+			var opts runtime.Object = &metav1.CreateOptions{}
+			if tt.op == admission.Update {
+				opts = &metav1.UpdateOptions{}
+			}
+			err := b.Validate(t.Context(), admission.NewAttributesRecord(
+				tt.obj, tt.oldObj, tt.gvk, "default", "test", tt.gvr, "", tt.op, opts, false, nil,
+			), nil)
+
+			if tt.wantErr {
+				require.True(t, apierrors.IsBadRequest(err), "expected a 400, got %v", err)
+				require.EqualError(t, err, dashboards.LooksLikeV2SpecMessage)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
 // Storage rejects a root folder create the user may not make with a 403 that carries no reason or
 // message, so v2 creates are checked at admission instead, the way every other folder already is.
 func TestDashboardAPIBuilder_ValidateCreateInRootFolder(t *testing.T) {
