@@ -1009,6 +1009,29 @@ func TestIntegrationMultipleRoutesCRUD(t *testing.T) {
 		t.Run("Default policy last", func(t *testing.T) {
 			assert.Equal(t, models.DefaultRoutingTreeName, list.Items[len(cfg.ManagedRoutes)].Name)
 		})
+		t.Run("Filters by metadata.name", func(t *testing.T) {
+			filtered, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+				FieldSelectors: []string{"metadata.name=" + models.DefaultRoutingTreeName},
+			})
+			require.NoError(t, err)
+			require.Len(t, filtered.Items, 1)
+			assert.Equal(t, models.DefaultRoutingTreeName, filtered.Items[0].Name)
+
+			filtered, err = adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+				FieldSelectors: []string{"metadata.name!=" + models.DefaultRoutingTreeName},
+			})
+			require.NoError(t, err)
+			assert.Len(t, filtered.Items, len(cfg.ManagedRoutes))
+			for _, item := range filtered.Items {
+				assert.NotEqual(t, models.DefaultRoutingTreeName, item.Name)
+			}
+		})
+		t.Run("Rejects unsupported field", func(t *testing.T) {
+			_, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+				FieldSelectors: []string{"spec.unknown=value"},
+			})
+			require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %v", err)
+		})
 	})
 
 	t.Run("Update", func(t *testing.T) {

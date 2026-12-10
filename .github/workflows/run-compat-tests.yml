@@ -32,7 +32,9 @@ jobs:
         shell: bash
     env:
       CGO_ENABLED: 0
-      GOFLAGS: ${{ inputs.edition == 'enterprise' && '-tags=enterprise' || '' }}
+      # The runner pool includes 16 GiB hosts. Limit concurrent Enterprise links
+      # and omit DWARF to reduce peak memory during test builds.
+      GOFLAGS: ${{ inputs.edition == 'enterprise' && '-tags=enterprise -p=2 -ldflags=-w' || '' }}
       # Oldest release the tests run against: the first one with the KV storage
       # layout that Grafana 14 enables by default. Against 13.3, the round trips fail:
       # - 13.3 still runs the KV backend in its compatibility mode by default, which checks

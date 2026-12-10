@@ -291,6 +291,8 @@ export const HeaderCell: React.FC<HeaderCellProps> = ({
           // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
           <div onClick={(ev) => ev.stopPropagation()} onMouseDown={(ev) => ev.stopPropagation()}>
             <Popover
+              dismissOnScroll
+              onDismiss={() => setPopoverVisible(false)}
               content={<FilterPopup {...popupProps} buttonElement={filterAnchor} />}
               placement="bottom-start"
               referenceElement={filterAnchor}
