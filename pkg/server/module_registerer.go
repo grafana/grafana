@@ -1,6 +1,8 @@
 package server
 
 import (
+	"context"
+
 	"github.com/gorilla/mux"
 	"google.golang.org/grpc"
 
@@ -30,6 +32,14 @@ func (s *ModuleServer) GRPCServer() *grpc.Server {
 		return nil
 	}
 	return s.grpcService.GetServer()
+}
+
+// GRPCServerDrain implements modules.Dependencies.
+func (s *ModuleServer) GRPCServerDrain(module string) func(context.Context) {
+	if s.grpcService == nil || s.grpcDrainOwner == "" || module != s.grpcDrainOwner {
+		return nil
+	}
+	return s.grpcService.DrainWithContext
 }
 
 // NATSPublisher implements modules.Dependencies.

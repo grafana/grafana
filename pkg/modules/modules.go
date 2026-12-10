@@ -24,6 +24,9 @@ type Registry interface {
 	RegisterInvisibleModule(name string, fn func() (services.Service, error))
 	// AddDependency declares that module name depends on the given modules.
 	AddDependency(name string, dependsOn ...string)
+	// RegisterGRPCDrainOwner opts a module into coordinated shutdown of its
+	// gRPC listener when no other active module depends on GRPCServer.
+	RegisterGRPCDrainOwner(name string)
 }
 
 type Manager interface {
@@ -39,9 +42,10 @@ var _ Registry = (*service)(nil)
 type service struct {
 	services.NamedService
 
-	log           log.Logger
-	targets       []string
-	dependencyMap map[string][]string
+	log             log.Logger
+	targets         []string
+	dependencyMap   map[string][]string
+	grpcDrainOwners map[string]struct{}
 
 	moduleManager  *tracing.ModuleManagerWrapper
 	serviceManager *services.Manager
@@ -53,11 +57,12 @@ func New(
 	targets []string,
 ) *service {
 	s := &service{
-		log:           logger,
-		targets:       targets,
-		dependencyMap: maps.Clone(dependencyMap),
-		moduleManager: tracing.WrapModuleManager(modules.NewManager(logger)),
-		serviceMap:    map[string]services.Service{},
+		log:             logger,
+		targets:         targets,
+		dependencyMap:   maps.Clone(dependencyMap),
+		grpcDrainOwners: map[string]struct{}{},
+		moduleManager:   tracing.WrapModuleManager(modules.NewManager(logger)),
+		serviceMap:      map[string]services.Service{},
 	}
 	s.NamedService = services.NewBasicService(s.starting, s.running, s.stopping).WithName("modules.service")
 	return s
@@ -214,6 +219,38 @@ func (m *service) AddDependency(name string, dependsOn ...string) {
 	// Concat rather than append, so the slice in the package-level map is never
 	// written through.
 	m.dependencyMap[name] = slices.Concat(m.dependencyMap[name], dependsOn)
+}
+
+func (m *service) RegisterGRPCDrainOwner(name string) {
+	m.grpcDrainOwners[name] = struct{}{}
+}
+
+// GRPCDrainOwner returns the sole active consumer of GRPCServer if it opted in.
+// Call it during module initialization, after dskit has installed dependencies.
+func (m *service) GRPCDrainOwner() string {
+	if len(m.grpcDrainOwners) == 0 {
+		return ""
+	}
+	var owner string
+	for _, target := range m.targets {
+		if target == GRPCServer || !m.moduleManager.IsModuleRegistered(target) {
+			return ""
+		}
+		deps := m.moduleManager.DependenciesForModule(target)
+		if !slices.Contains(deps, GRPCServer) {
+			continue
+		}
+		if _, optedIn := m.grpcDrainOwners[target]; !optedIn || (owner != "" && owner != target) {
+			return ""
+		}
+		for _, dep := range deps {
+			if slices.Contains(m.moduleManager.DependenciesForModule(dep), GRPCServer) {
+				return ""
+			}
+		}
+		owner = target
+	}
+	return owner
 }
 
 func (m *service) IsModuleEnabled(name string) bool {

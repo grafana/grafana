@@ -195,7 +195,8 @@ type ModuleServer struct {
 	searchServerRingClientPool *ringclient.Pool
 
 	// grpcService a shared gRPC service/server used by modules to register their gRPC endpoints.
-	grpcService *grpcserver.DSKitService
+	grpcService    *grpcserver.DSKitService
+	grpcDrainOwner string
 
 	// moduleRegisterer allows registration of modules provided by other builds (e.g. enterprise).
 	moduleRegisterer ModuleRegisterer
@@ -261,8 +262,13 @@ func (s *ModuleServer) Run() error {
 	})
 
 	m.RegisterInvisibleModule(modules.GRPCServer, func() (services.Service, error) {
+		provide := grpcserver.ProvideDSKitService
+		s.grpcDrainOwner = m.GRPCDrainOwner()
+		if s.grpcDrainOwner != "" {
+			provide = grpcserver.ProvideDSKitServiceWithCoordinatedDrain
+		}
 		var err error
-		s.grpcService, err = grpcserver.ProvideDSKitService(s.cfg, otel.Tracer("grpc-server"), s.registerer, modules.GRPCServer)
+		s.grpcService, err = provide(s.cfg, otel.Tracer("grpc-server"), s.registerer, modules.GRPCServer)
 		if err != nil {
 			return nil, err
 		}

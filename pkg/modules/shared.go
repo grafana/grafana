@@ -1,6 +1,8 @@
 package modules
 
 import (
+	"context"
+
 	"github.com/gorilla/mux"
 	"google.golang.org/grpc"
 
@@ -21,6 +23,14 @@ type Dependencies interface {
 	// is created by GRPCServer. Register services on it from the module's init
 	// function, before it serves.
 	GRPCServer() *grpc.Server
+
+	// GRPCServerDrain returns a shutdown callback only for the registered
+	// owner of a dedicated GRPCServer. Capture it at init and call it at the
+	// start of shutdown, before closing any backends. It stops new connections
+	// and drains active RPCs across the entire listener. Cancellation requests
+	// a forced stop, which may still wait for a pending handshake to time out.
+	// The first shutdown call owns the drain; later calls wait for it to return.
+	GRPCServerDrain(module string) func(context.Context)
 
 	// NATSPublisher returns the NATS publisher created by NATS, configured by
 	// [nats]. It is nil unless the NATS module has initialized, and when [nats]

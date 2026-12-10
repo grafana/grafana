@@ -2,10 +2,11 @@ package grpcserver
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"slices"
-	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/grafana/authlib/authn"
@@ -48,6 +49,8 @@ type gPRCServerService struct {
 	enabled          bool
 	startedChan      chan struct{}
 	separateShutdown bool
+	coordinatedDrain bool
+	draining         atomic.Bool
 	// listener, when non-nil, is served instead of dialing cfg.Address at start
 	// time. Used by tests to pass a pre-bound listener through, avoiding a
 	// close/re-bind race on the reserved port.
@@ -190,12 +193,20 @@ func (s *gPRCServerService) Run(ctx context.Context) error {
 		"keepalive_min_time", s.cfg.KeepaliveMinTime)
 
 	listener := s.listener
-	if listener == nil {
+	if listener == nil && !s.isCoordinatedDraining() {
 		var err error
 		listener, err = net.Listen(s.cfg.Network, s.cfg.Address)
 		if err != nil {
 			return fmt.Errorf("GRPC server: failed to listen: %w", err)
 		}
+	}
+	if s.isCoordinatedDraining() {
+		if listener != nil {
+			_ = listener.Close()
+		}
+		close(s.startedChan)
+		<-ctx.Done()
+		return nil
 	}
 
 	s.address = listener.Addr().String()
@@ -204,7 +215,7 @@ func (s *gPRCServerService) Run(ctx context.Context) error {
 	serveErrCh := make(chan error, 1)
 	go func() {
 		s.logger.Info("GRPC server: starting")
-		if err := s.server.Serve(listener); err != nil {
+		if err := s.server.Serve(listener); err != nil && (!errors.Is(err, grpc.ErrServerStopped) || !s.isCoordinatedDraining()) {
 			s.logger.Error("GRPC server: failed to serve", "err", err)
 			serveErrCh <- err
 		}
@@ -222,8 +233,18 @@ func (s *gPRCServerService) Run(ctx context.Context) error {
 	}
 }
 
+func (s *gPRCServerService) isCoordinatedDraining() bool {
+	return s.coordinatedDrain && s.draining.Load()
+}
+
 // shutdown gracefully stops the gRPC server.
 func (s *gPRCServerService) shutdown() {
+	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.GracefulShutdownTimeout)
+	defer cancel()
+	s.shutdownWithContext(ctx)
+}
+
+func (s *gPRCServerService) shutdownWithContext(ctx context.Context) {
 	s.logger.Info("GRPC server: initiating graceful shutdown")
 	gracefulStopDone := make(chan struct{})
 	go func() {
@@ -234,7 +255,7 @@ func (s *gPRCServerService) shutdown() {
 	select {
 	case <-gracefulStopDone:
 		s.logger.Info("GRPC server: graceful shutdown complete")
-	case <-time.After(s.cfg.GracefulShutdownTimeout):
+	case <-ctx.Done():
 		s.logger.Warn("GRPC server: graceful shutdown timed out, forcing stop")
 		s.server.Stop()
 	}
@@ -261,12 +282,20 @@ type DSKitService struct {
 	// Health is the gRPC health server registered on this service.
 	Health *HealthService
 
-	drain func()
+	drain func(ctx context.Context, useConfiguredTimeout bool)
 }
 
 // Drain lets dependent services finish accepted RPCs before closing their backends.
 func (s *DSKitService) Drain() {
-	s.drain()
+	s.drain(context.Background(), true)
+}
+
+// DrainWithContext stops accepting connections and drains the entire server.
+// When ctx is canceled it force-stops the server, subject to the connection
+// handshake timeout. The first caller owns the drain and subsequent calls
+// wait for it to return.
+func (s *DSKitService) DrainWithContext(ctx context.Context) {
+	s.drain(ctx, false)
 }
 
 // ProvideDSKitService wraps a Provider into a dskit BasicService.
@@ -276,7 +305,18 @@ func ProvideDSKitService(
 	registerer prometheus.Registerer,
 	serviceName string,
 ) (*DSKitService, error) {
-	return ProvideDSKitServiceWithListener(cfg, tracer, registerer, serviceName, nil)
+	return provideDSKitService(cfg, tracer, registerer, serviceName, nil, false)
+}
+
+// ProvideDSKitServiceWithCoordinatedDrain enables a short connection handshake
+// timeout so a pending handshake cannot hold up an early shutdown.
+func ProvideDSKitServiceWithCoordinatedDrain(
+	cfg *setting.Cfg,
+	tracer trace.Tracer,
+	registerer prometheus.Registerer,
+	serviceName string,
+) (*DSKitService, error) {
+	return provideDSKitService(cfg, tracer, registerer, serviceName, nil, true)
 }
 
 // ProvideDSKitServiceWithListener is like ProvideDSKitService but serves the
@@ -292,12 +332,29 @@ func ProvideDSKitServiceWithListener(
 	serviceName string,
 	listener net.Listener,
 ) (*DSKitService, error) {
+	return provideDSKitService(cfg, tracer, registerer, serviceName, listener, false)
+}
+
+const drainHandshakeTimeout = time.Second
+
+func provideDSKitService(
+	cfg *setting.Cfg,
+	tracer trace.Tracer,
+	registerer prometheus.Registerer,
+	serviceName string,
+	listener net.Listener,
+	coordinatedDrain bool,
+) (*DSKitService, error) {
 	// Use a passthrough authenticator so the grpc_auth interceptor is
 	// registered. This enables per-service auth via ServiceAuthFuncOverride.
 	passthrough := interceptors.AuthenticatorFunc(func(ctx context.Context) (context.Context, error) {
 		return ctx, nil
 	})
-	grpcService, err := provideService(cfg, passthrough, tracer, registerer, serviceName, true, listener, coreAppsGRPCOptions(cfg)...)
+	opts := coreAppsGRPCOptions(cfg)
+	if coordinatedDrain {
+		opts = append(opts, grpc.ConnectionTimeout(drainHandshakeTimeout))
+	}
+	grpcService, err := provideService(cfg, passthrough, tracer, registerer, serviceName, true, listener, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -306,13 +363,24 @@ func ProvideDSKitServiceWithListener(
 	hs.setServingStatus("", grpc_health_v1.HealthCheckResponse_NOT_SERVING)
 	grpc_health_v1.RegisterHealthServer(grpcService.GetServer(), hs)
 
+	grpcService.coordinatedDrain = coordinatedDrain
+	drained := make(chan struct{})
 	svc := &DSKitService{
 		Provider: grpcService,
 		Health:   hs,
-		drain: sync.OnceFunc(func() {
+		drain: func(ctx context.Context, useConfiguredTimeout bool) {
+			if !grpcService.draining.CompareAndSwap(false, true) {
+				<-drained
+				return
+			}
+			defer close(drained)
 			hs.Shutdown()
-			grpcService.shutdown()
-		}),
+			if useConfiguredTimeout {
+				grpcService.shutdown()
+			} else {
+				grpcService.shutdownWithContext(ctx)
+			}
+		},
 	}
 	svc.BasicService = services.NewBasicService(func(context.Context) error {
 		hs.start()
