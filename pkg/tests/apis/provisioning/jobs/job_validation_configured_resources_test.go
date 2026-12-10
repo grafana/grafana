@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -32,11 +33,11 @@ func TestIntegrationProvisioning_JobValidationConfiguredResources(t *testing.T) 
 		}
 	})
 
-	// The job admission validator only requires a non-empty repository name; it does not check
-	// repository existence (that happens later, in the jobs connector / worker). Creating Job
-	// objects directly through the resource client exercises admission in isolation, so no real
-	// repository is needed.
+	// Creating a Job needs an existing repository, because admission authorizes the job against
+	// it. The repository is never synced. Creating Job objects directly through the resource
+	// client exercises admission without the jobs connector.
 	const repo = "job-validation-configured-resources"
+	helper.CreateLocalRepo(t, common.TestRepo{Name: repo, SyncTarget: "folder", Workflows: []string{"write"}, SkipSync: true})
 
 	tests := []struct {
 		name         string
@@ -141,7 +142,13 @@ func TestIntegrationProvisioning_JobValidationConfiguredResources(t *testing.T) 
 
 			_, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
 			if tt.wantAccepted {
-				require.NoError(t, err, "job referencing a configured kind should pass admission")
+				// Authorization runs after validation. The config-added kind is not served, so the
+				// authorizer may still refuse the job. Forbidden therefore also means the job passed
+				// validation, which is what this test checks. Rejected jobs are Invalid instead.
+				if err != nil {
+					require.True(t, apierrors.IsForbidden(err), "job referencing a configured kind should pass validation, got: %v", err)
+					return
+				}
 				// Best-effort cleanup: the job controller reconciles the new job concurrently, so a
 				// delete can race with a status update. Admission acceptance is the assertion here.
 				_ = helper.Jobs.Resource.Delete(t.Context(), name, metav1.DeleteOptions{})

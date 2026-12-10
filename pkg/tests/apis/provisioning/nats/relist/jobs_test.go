@@ -17,14 +17,15 @@ import (
 // periodic re-list alone feeds the job driver's work queue. No watch
 // notifications are published in this package and the informer's initial list
 // ran before this job existed, so the only way the driver can learn the key is
-// the re-list delivering the unclaimed job. The Job references a repository
-// that does not exist, so the driver fails it fast once it picks it up;
-// reaching a terminal state (or being archived away) proves the re-list is a
-// working recovery path for jobs whose live event was missed.
+// the re-list delivering the unclaimed job. The repository has sync disabled,
+// so the controller queues no job of its own. Reaching a terminal state (or
+// being archived away) proves the re-list is a working recovery path for jobs
+// whose live event was missed.
 func TestIntegrationProvisioningNATSReList_JobProcessedViaReList(t *testing.T) {
 	helper := sharedHelper(t)
 
-	job := helper.CreatePullJob(t, "nats-relist-job", "ghost-repo")
+	helper.CreateLocalRepo(t, common.TestRepo{Name: "nats-relist-repo", SkipSync: true})
+	job := helper.CreatePullJob(t, "nats-relist-job", "nats-relist-repo")
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
 		got, err := helper.Jobs.Resource.Get(t.Context(), job.GetName(), metav1.GetOptions{})
