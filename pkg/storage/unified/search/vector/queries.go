@@ -492,7 +492,6 @@ type vectorSearchFilterArgs struct {
 	UIDValues            []string
 	FolderValues         []string
 	MetadataFilterGroups []MetadataFilterGroup
-	DashboardLifecycle   DashboardLifecycle
 }
 
 func (r *vectorSearchFilterArgs) UIDFilter() bool {
@@ -513,12 +512,13 @@ func (r *vectorSearchFilterArgs) FolderFilterSlice() reflect.Value {
 
 type sqlVectorCollectionSearchRequest struct {
 	sqltemplate.SQLTemplate
-	Resource       string
-	Namespace      string
-	Model          string
-	QueryEmbedding any // pgvector.HalfVector
-	Limit          int64
-	Response       *sqlVectorCollectionSearchResponse
+	Resource           string
+	Namespace          string
+	Model              string
+	QueryEmbedding     any // pgvector.HalfVector
+	DashboardLifecycle DashboardLifecycle
+	Limit              int64
+	Response           *sqlVectorCollectionSearchResponse
 
 	vectorSearchFilterArgs
 }

@@ -49,8 +49,8 @@ func lifecycleDashboardKey(namespace, name string) *resourcepb.ResourceKey {
 	return &resourcepb.ResourceKey{Namespace: namespace, Group: dashboardLifecycleGroup, Resource: "dashboards", Name: name}
 }
 
-func lifecycleAllFilter() []*resourcepb.Requirement {
-	return []*resourcepb.Requirement{{Key: "lifecycle", Operator: "in", Values: []string{"all"}}}
+func lifecycleFilter(mode string) []*resourcepb.Requirement {
+	return []*resourcepb.Requirement{{Key: "lifecycle", Operator: "in", Values: []string{mode}}}
 }
 
 func TestDashboardLifecycleHybridKeywordResults(t *testing.T) {
@@ -94,13 +94,13 @@ func TestDashboardLifecycleHybridKeywordResults(t *testing.T) {
 	require.Eventually(t, func() bool {
 		result, err := server.HybridSearch(ctx, &resourcepb.HybridSearchRequest{
 			Key: lifecycleDashboardKey(namespace, ""), Query: "connection", Limit: 2,
-			Filters: lifecycleAllFilter(), SkipRerank: true,
+			Filters: lifecycleFilter("all"), SkipRerank: true,
 		})
 		return err == nil && len(result.Results) == 2 &&
 			result.Results[0].Key.Name == "draft" && result.Results[1].Key.Name == "published"
 	}, 10*time.Second, 25*time.Millisecond)
 	require.Equal(t, "published", searchKeyword(nil))
-	require.Equal(t, "draft", searchKeyword(lifecycleAllFilter()))
+	require.Equal(t, "draft", searchKeyword(lifecycleFilter("all")))
 }
 
 func TestIntegrationDashboardLifecycleVectorAndHybridSemanticResults(t *testing.T) {
@@ -155,7 +155,7 @@ func TestIntegrationDashboardLifecycleVectorAndHybridSemanticResults(t *testing.
 	require.Eventually(t, func() bool {
 		result, err := server.HybridSearch(ctx, &resourcepb.HybridSearchRequest{
 			Key: lifecycleDashboardKey(namespace, ""), Query: "zzzxqthisnevermatches",
-			SemanticQuery: "connection", Limit: 1, Filters: lifecycleAllFilter(), SkipRerank: true,
+			SemanticQuery: "connection", Limit: 1, Filters: lifecycleFilter("all"), SkipRerank: true,
 		})
 		return err == nil && len(result.Results) == 1 && result.Results[0].Key.Name == "draft" && len(result.Results[0].Chunks) > 0
 	}, 10*time.Second, 25*time.Millisecond)
@@ -163,15 +163,17 @@ func TestIntegrationDashboardLifecycleVectorAndHybridSemanticResults(t *testing.
 	for _, tc := range []struct {
 		name    string
 		filters []*resourcepb.Requirement
+		limit   int64
 		want    string
 	}{
-		{name: "default", want: "published"},
-		{name: "all", filters: lifecycleAllFilter(), want: "draft"},
+		{name: "default", limit: 1, want: "published"},
+		{name: "all", filters: lifecycleFilter("all"), limit: 1, want: "draft"},
+		{name: "draft", filters: lifecycleFilter("draft"), limit: 2, want: "draft"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			key := lifecycleDashboardKey(namespace, "")
 			direct, err := server.VectorSearch(ctx, &resourcepb.VectorSearchRequest{
-				Key: key, Query: "connection", Limit: 1, Filters: tc.filters,
+				Key: key, Query: "connection", Limit: tc.limit, Filters: tc.filters,
 			})
 			require.NoError(t, err)
 			require.Len(t, direct.Results, 1)
@@ -180,7 +182,7 @@ func TestIntegrationDashboardLifecycleVectorAndHybridSemanticResults(t *testing.
 			// Neither dashboard matches the keyword query, so the winner comes from pgvector.
 			hybrid, err := server.HybridSearch(ctx, &resourcepb.HybridSearchRequest{
 				Key: key, Query: "zzzxqthisnevermatches", SemanticQuery: "connection",
-				Limit: 1, Filters: tc.filters, SkipRerank: true,
+				Limit: tc.limit, Filters: tc.filters, SkipRerank: true,
 			})
 			require.NoError(t, err)
 			require.Len(t, hybrid.Results, 1)

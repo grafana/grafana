@@ -645,7 +645,7 @@ func (b *pgvectorBackend) Search(ctx context.Context, namespace, model, resource
 		Response:       &sqlVectorCollectionSearchResponse{},
 	}
 
-	req.UIDValues, req.FolderValues, req.MetadataFilterGroups, req.DashboardLifecycle = searchFilterPredicates(filters)
+	req.vectorSearchFilterArgs, req.DashboardLifecycle = searchFilterPredicates(filters)
 
 	budget := min(1000, max(40, limit))
 	err = b.db.WithTx(ctx, nil, func(ctx context.Context, tx db.Tx) error {

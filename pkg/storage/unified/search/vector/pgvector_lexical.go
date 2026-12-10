@@ -15,7 +15,7 @@ var _ LexicalSearcher = (*pgvectorBackend)(nil)
 
 // searchFilterPredicates maps SearchFilters onto template predicates;
 // shared by both legs so filter semantics can't diverge.
-func searchFilterPredicates(filters []SearchFilter) (uids, folders []string, groups []MetadataFilterGroup, lifecycle DashboardLifecycle) {
+func searchFilterPredicates(filters []SearchFilter) (args vectorSearchFilterArgs, lifecycle DashboardLifecycle) {
 	for _, f := range filters {
 		if f.DashboardLifecycle != "" {
 			lifecycle = f.DashboardLifecycle
@@ -23,9 +23,9 @@ func searchFilterPredicates(filters []SearchFilter) (uids, folders []string, gro
 		}
 		switch f.Field {
 		case "uid":
-			uids = f.Values
+			args.UIDValues = f.Values
 		case "folder":
-			folders = f.Values
+			args.FolderValues = f.Values
 		default:
 			// An empty group would render as "AND ()" — invalid SQL.
 			if len(f.Values) == 0 {
@@ -39,10 +39,10 @@ func searchFilterPredicates(filters []SearchFilter) (uids, folders []string, gro
 				a, _ := json.Marshal(map[string][]string{f.Field: {v}})
 				group.JSONs = append(group.JSONs, string(s), string(a))
 			}
-			groups = append(groups, group)
+			args.MetadataFilterGroups = append(args.MetadataFilterGroups, group)
 		}
 	}
-	return uids, folders, groups, lifecycle
+	return args, lifecycle
 }
 
 // LexicalSearch runs postgres FTS over stored content:
@@ -75,7 +75,7 @@ func (b *pgvectorBackend) LexicalSearch(ctx context.Context, q LexicalQuery) (hi
 		Limit:       int64(q.Limit),
 		Response:    &sqlVectorCollectionLexicalSearchResponse{},
 	}
-	req.UIDValues, req.FolderValues, req.MetadataFilterGroups, req.DashboardLifecycle = searchFilterPredicates(q.Filters)
+	req.vectorSearchFilterArgs, _ = searchFilterPredicates(q.Filters)
 
 	rows, err := dbutil.Query(ctx, b.db, sqlVectorCollectionLexicalSearch, req)
 	if err != nil {
