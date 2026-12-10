@@ -533,6 +533,7 @@ i18next.config.ts @grafana/grafana-frontend-platform
 /e2e-playwright/storybook/ @grafana/grafana-frontend-platform
 /e2e-playwright/test-plugins/ @grafana/grafana-frontend-platform
 /e2e-playwright/unauthenticated/login-perf.spec.ts @grafana/grafana-frontend-platform
+/e2e-playwright/unauthenticated/login-requests.spec.ts @grafana/grafana-frontend-platform
 /e2e-playwright/unauthenticated/login.spec.ts @grafana/grafana-frontend-platform
 /e2e-playwright/utils/ @grafana/grafana-frontend-platform
 /e2e-playwright/various-suite/advisor.spec.ts @grafana/grafana-catalog
@@ -1193,7 +1194,6 @@ playwright.storybook.config.ts @grafana/grafana-frontend-platform
 /public/app/legacyAPIHandling.test.ts @grafana/grafana-frontend-platform
 /public/app/initApp.ts @grafana/grafana-frontend-platform
 /public/app/AppWrapper.tsx @grafana/grafana-frontend-platform
-/public/app/AppWrapper.test.tsx @grafana/grafana-frontend-platform
 
 /scripts/benchmark-access-control.sh @grafana/access-squad
 /scripts/build-deb.sh @grafana/grafana-operator-experience-squad
