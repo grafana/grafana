@@ -15,8 +15,10 @@ import { CardContainer, type CardContainerProps, getCardContainerStyles } from '
 /**
  * @public
  */
-export interface Props
-  extends Omit<CardContainerProps, 'disableEvents' | 'disableHover' | 'hasDescriptionComponent' | 'hasTagsComponent'> {
+export interface Props extends Omit<
+  CardContainerProps,
+  'disableEvents' | 'disableHover' | 'hasDescriptionComponent' | 'hasTagsComponent'
+> {
   /** Indicates if the card and all its actions can be interacted with */
   disabled?: boolean;
   /** Link to redirect to on card click. If provided, the Card inner content will be rendered inside `a` */
@@ -49,6 +51,7 @@ const CardContext = React.createContext<{
   onClick?: (e: React.MouseEvent<HTMLElement>) => void;
   disabled?: boolean;
   isSelected?: boolean;
+  descriptionId?: string;
 } | null>(null);
 
 /**
@@ -80,6 +83,7 @@ export const Card: CardInterface = ({
     () => React.Children.toArray(children).some((c) => React.isValidElement(c) && c.type === Tags),
     [children]
   );
+  const descriptionId = useId();
 
   const disableHover = disabled || (!onClick && !href);
   const onCardClick = onClick && !disabled ? onClick : undefined;
@@ -105,7 +109,15 @@ export const Card: CardInterface = ({
       hasTagsComponent={hasTagsComponent}
       {...htmlProps}
     >
-      <CardContext.Provider value={{ href, onClick: onCardClick, disabled, isSelected }}>
+      <CardContext.Provider
+        value={{
+          href,
+          onClick: onCardClick,
+          disabled,
+          isSelected,
+          descriptionId: hasDescriptionComponent && (href || onCardClick) ? descriptionId : undefined,
+        }}
+      >
         {!hasHeadingComponent && <Heading />}
         {children}
       </CardContext.Provider>
@@ -121,36 +133,60 @@ interface ChildProps {
 }
 
 /** Main heading for the card */
-const Heading = ({ children, className, 'aria-label': ariaLabel }: ChildProps & { 'aria-label'?: string }) => {
+const Heading = ({
+  children,
+  className,
+  'aria-label': ariaLabel,
+  'aria-describedby': ariaDescribedByProp,
+  'data-testid': testId,
+}: ChildProps & { 'aria-label'?: string; 'aria-describedby'?: string; 'data-testid'?: string }) => {
   const context = useContext(CardContext);
   const styles = useStyles2(getHeadingStyles);
 
-  const { href, onClick, isSelected } = context ?? {
-    href: undefined,
-    onClick: undefined,
-    isSelected: undefined,
-  };
+  const { href, onClick, isSelected, disabled, descriptionId } = context ?? {};
+  const ariaDescribedBy = ariaDescribedByProp ?? descriptionId;
   const optionLabel = t('grafana-ui.card.option', 'option');
   const headingId = useId();
   const radioId = useId();
-  const hasHeadingContent = React.Children.count(children) > 0;
+  const headingHref = disabled ? undefined : href;
+  const hasHeadingLabel = React.Children.count(children) > 0 || Boolean(disabled && href && ariaLabel?.trim());
 
   return (
     <div data-testid={selectors.components.Card.heading} className={cx(styles.heading, className)}>
       {href ? (
-        <a id={headingId} href={href} className={styles.linkHack} aria-label={ariaLabel} onClick={onClick}>
+        <a
+          id={headingId}
+          href={headingHref}
+          className={disabled ? styles.disabledLink : styles.linkHack}
+          aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
+          role={disabled ? 'link' : undefined}
+          aria-disabled={disabled || undefined}
+          data-testid={testId}
+          onClick={onClick}
+        >
           {children}
         </a>
       ) : onClick ? (
-        <button id={headingId} onClick={onClick} className={styles.linkHack} aria-label={ariaLabel} type="button">
+        <button
+          id={headingId}
+          onClick={onClick}
+          className={styles.linkHack}
+          aria-label={ariaLabel}
+          aria-describedby={ariaDescribedBy}
+          data-testid={testId}
+          type="button"
+        >
           {children}
         </button>
       ) : (
-        <span id={headingId}>{children}</span>
+        <span id={headingId} data-testid={testId}>
+          {children}
+        </span>
       )}
       {isSelected !== undefined && (
         <RadioButtonDot
-          {...(hasHeadingContent ? { 'aria-labelledby': headingId } : { 'aria-label': optionLabel })}
+          {...(hasHeadingLabel ? { 'aria-labelledby': headingId } : { 'aria-label': optionLabel })}
           id={radioId}
           name={radioId}
           checked={isSelected}
@@ -179,6 +215,7 @@ const getHeadingStyles = (theme: GrafanaTheme2) => ({
       pointerEvents: 'none',
     },
   }),
+  disabledLink: css({ all: 'unset' }),
   linkHack: css({
     all: 'unset',
     '&::after': {
@@ -221,8 +258,13 @@ const getTagStyles = (theme: GrafanaTheme2) => ({
 /** Card description text */
 const Description = ({ children, className }: ChildProps) => {
   const styles = useStyles2(getDescriptionStyles);
+  const descriptionId = useContext(CardContext)?.descriptionId;
   const Element = typeof children === 'string' ? 'p' : 'div';
-  return <Element className={cx(styles.description, className)}>{children}</Element>;
+  return (
+    <Element id={descriptionId} className={cx(styles.description, className)}>
+      {children}
+    </Element>
+  );
 };
 Description.displayName = 'Description';
 

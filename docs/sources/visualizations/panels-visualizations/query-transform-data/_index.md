@@ -142,7 +142,7 @@ For details on a specific data source's unique query editor features, refer to i
 - For data sources installed as plugins, refer to the documentation for the plugin.
   - Data source plugins in the Grafana [plugin catalog](/grafana/plugins/) link to or include their documentation in their catalog listings.
     For details about the plugin catalog, refer to [Plugin management](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/administration/plugin-management/).
-  - For links to Grafana Enterprise data source plugin documentation, refer to the [Enterprise plugins index](/docs/plugins/).
+  - For links to Grafana Enterprise data source plugin documentation, refer to the [Enterprise plugins index](https://grafana.com/docs/plugins/).
 
 ### Query syntax
 
@@ -180,7 +180,8 @@ Saved queries are supported in:
 
 - [Dashboards](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/create-dashboard/#create-a-dashboard)
 - [Explore](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/explore/query-editor/)
-- [Annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/annotate-visualizations/#add-new-annotation-queries)
+- [Annotations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/annotate-visualizations/#add-annotation-queries)
+- [Notebooks](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/notebooks)
 
 Learn more about saved queries:
 
@@ -272,7 +273,7 @@ However, the substitutions only apply to the query when it's reused, and the ori
 ### Manage saved queries as code
 
 You can manage saved queries as code with the Grafana Terraform provider, which lets you version-control your query library and keep it consistent across instances.
-For more information, refer to [Manage saved queries using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/manage-saved-queries/).
+For more information, refer to [Manage saved queries using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/grafana-resources/manage-saved-queries/).
 
 ### Known limitations
 
@@ -376,7 +377,7 @@ You can limit the number of points to improve query performance or smooth the vi
 The default value is the width (or number of pixels) of the graph, because you can only visualize as many data points as the graph panel has room to display.
 
 Because the default depends on the panel’s pixel width, the same dashboard can show a different visual representation of the data depending on the panel’s size on screen.
-When you open a panel by clicking **View** in the panel menu, or by pressing `v`, the panel expands to fill the window.
+When you open a panel by clicking the **Expand** icon in the actions tooltip, or by pressing `v`, the panel expands to fill the window.
 This doesn’t change the dashboard’s grid layout, but it gives the panel more pixels to render with.
 With more pixels, Grafana can request more data points, which increases the resolution and reduces the step size between points.
 As a result, the same query can return a more detailed series in view mode than in the dashboard grid.
@@ -408,7 +409,7 @@ The **Min interval** corresponds to the min step in Prometheus. Changing the Pro
 Sets a time span that you can use when aggregating or grouping data points by time.
 
 Grafana automatically calculates an appropriate interval that you can use as a variable in templated queries.
-The variable is measured in either seconds (`$__interval`) or milliseconds (`$__interval_ms`).
+The `$__interval` variable returns a formatted duration string, such as `2m` or `1d`. The `$__interval_ms` variable returns the interval in milliseconds.
 
 Intervals are typically used in aggregation functions like sum or average.
 For example, this is a Prometheus query that uses the interval variable: `rate(http_requests_total[$__interval])`.

@@ -19,6 +19,7 @@ import (
 	alertingNotify "github.com/grafana/alerting/notify"
 	"github.com/grafana/alerting/templates"
 	"github.com/grafana/alerting/utils/hash"
+	"github.com/open-feature/go-sdk/openfeature"
 	amalert "github.com/prometheus/alertmanager/api/v2/client/alert"
 	amalertgroup "github.com/prometheus/alertmanager/api/v2/client/alertgroup"
 	amgeneral "github.com/prometheus/alertmanager/api/v2/client/general"
@@ -353,6 +354,10 @@ func (am *Alertmanager) buildConfiguration(ctx context.Context, c alertingNotify
 		if err != nil {
 			return remoteClient.UserGrafanaConfig{}, fmt.Errorf("unable to read SMTP settings: %w", err)
 		}
+	}
+	smtp.Disabled = smtp.Disabled && smtpDisabledFlagEnabled(ctx)
+	if smtp.Disabled {
+		am.log.Info("SMTP is disabled")
 	}
 
 	payload := remoteClient.UserGrafanaConfig{
@@ -709,4 +714,8 @@ func calculateUserGrafanaConfigHash(config remoteClient.UserGrafanaConfig) (stri
 	hasher := fnv.New64a()
 	hash.DeepHashObject(hasher, &config)
 	return fmt.Sprintf("%x", hasher.Sum64()), nil
+}
+
+func smtpDisabledFlagEnabled(ctx context.Context) bool {
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAlertingRemoteSmtpDisabled, false, openfeature.TransactionContext(ctx))
 }

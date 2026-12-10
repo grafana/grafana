@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	claims "github.com/grafana/authlib/types"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
@@ -26,17 +27,38 @@ var _ SearchBackend = (*legacySearchClient)(nil)
 
 var wildcardsMatcher = regexp.MustCompile(`[\*\?\\]`)
 
-type legacySearchClient struct {
-	orgService org.Service
-	tracer     trace.Tracer
-	cfg        *setting.Cfg
+// OrgUserSearcher is the part of the org service the legacy search needs.
+type OrgUserSearcher interface {
+	SearchOrgUsers(ctx context.Context, query *org.SearchOrgUsersQuery) (*org.SearchOrgUsersQueryResult, error)
 }
 
-func NewUserLegacySearchClient(orgService org.Service, tracer trace.Tracer, cfg *setting.Cfg) *legacySearchClient {
+type legacySearchClient struct {
+	orgService OrgUserSearcher
+	tracer     trace.Tracer
+	cfg        *setting.Cfg
+	// namespaceScoped lists the namespace's org without the caller's legacy permissions,
+	// so it must only be used through newReadFilteredBackend.
+	namespaceScoped bool
+	hidden          HiddenUsersFunc
+}
+
+// NewNamespaceScopedLegacySearchClient searches the org of the request namespace, for
+// callers whose org and permissions do not come from it, such as access-policy tokens.
+// Hits are limited to users the caller can list.
+func NewNamespaceScopedLegacySearchClient(orgService OrgUserSearcher, tracer trace.Tracer, cfg *setting.Cfg, accessClient claims.AccessClient, hidden HiddenUsersFunc) SearchBackend {
+	c := NewUserLegacySearchClient(orgService, tracer, cfg, hidden)
+	c.namespaceScoped = true
+	return newReadFilteredBackend(c, accessClient, tracer)
+}
+
+// NewUserLegacySearchClient builds the SQL-backed search. hidden resolves the hidden
+// logins per tenant; when nil, the org service's configured hidden users are used.
+func NewUserLegacySearchClient(orgService OrgUserSearcher, tracer trace.Tracer, cfg *setting.Cfg, hidden HiddenUsersFunc) *legacySearchClient {
 	return &legacySearchClient{
 		orgService: orgService,
 		tracer:     tracer,
 		cfg:        cfg,
+		hidden:     hidden,
 	}
 }
 
@@ -55,20 +77,44 @@ func (c *legacySearchClient) Search(ctx context.Context, req SearchQuery) (*iamv
 	if req.Limit < 1 {
 		req.Limit = common.DefaultListLimit
 	}
-	if req.Page > math.MaxInt32 || req.Page < 0 {
-		return nil, fmt.Errorf("invalid page number: %d", req.Page)
+	// The legacy query pages by limit, so an offset rounds down to its page start.
+	pageIndex := max(req.Offset, 0) / req.Limit
+	if pageIndex >= math.MaxInt32 {
+		return nil, fmt.Errorf("offset %d is out of range", req.Offset)
 	}
-	if req.Page < 1 {
-		req.Page = 1
+	page := pageIndex + 1
+
+	orgID := signedInUser.GetOrgID()
+	if c.namespaceScoped {
+		info, err := claims.ParseNamespace(req.Namespace)
+		if err != nil {
+			return nil, fmt.Errorf("invalid namespace %q: %w", req.Namespace, err)
+		}
+		if info.OrgID < 1 {
+			return nil, fmt.Errorf("expected valid orgId in namespace %q", req.Namespace)
+		}
+		orgID = info.OrgID
 	}
 
 	query := &org.SearchOrgUsersQuery{
-		OrgID:              signedInUser.GetOrgID(),
-		Limit:              int(req.Limit),
-		Page:               int(req.Page),
-		SortOpts:           legacyUserSortOptions(req.Sort),
-		User:               signedInUser,
-		ExcludeHiddenUsers: true,
+		OrgID:                    orgID,
+		DontEnforceAccessControl: c.namespaceScoped,
+		Limit:                    int(req.Limit),
+		Page:                     int(page),
+		SortOpts:                 legacyUserSortOptions(req.Sort),
+		User:                     signedInUser,
+		// Like the user resource, service identities bypass hidden user filtering.
+		ExcludeHiddenUsers: !identity.IsServiceIdentity(ctx),
+	}
+	if query.ExcludeHiddenUsers && c.hidden != nil {
+		hiddenUsers, err := c.hidden(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if hiddenUsers == nil {
+			hiddenUsers = map[string]struct{}{}
+		}
+		query.HiddenUsers = hiddenUsers
 	}
 	if req.Email != nil {
 		query.Query = *req.Email
@@ -101,10 +147,12 @@ func (c *legacySearchClient) Search(ctx context.Context, req SearchQuery) (*iamv
 			LastSeenAt:    u.LastSeenAt.Unix(),
 			LastSeenAtAge: util.GetAgeString(u.LastSeenAt),
 			Disabled:      u.IsDisabled,
+			Provisioned:   u.IsProvisioned,
 			InternalId:    u.UserID,
 			Created:       u.Created.UnixMilli(),
 		})
 	}
+	setAvatarURLs(c.cfg, result.Hits)
 	return result, nil
 }
 

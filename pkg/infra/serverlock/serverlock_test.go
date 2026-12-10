@@ -1,7 +1,6 @@
 package serverlock
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -38,7 +37,7 @@ func TestIntegrationServerLock(t *testing.T) {
 	sl, _ := createTestableServerLock(t)
 	operationUID := "test-operation"
 
-	first, err := sl.getOrCreate(context.Background(), operationUID)
+	first, err := sl.getOrCreate(t.Context(), operationUID)
 	require.NoError(t, err)
 	require.NotZero(t, first.Id)
 
@@ -47,7 +46,7 @@ func TestIntegrationServerLock(t *testing.T) {
 		var latest *serverLock
 
 		for range 3 {
-			latest, err = sl.getOrCreate(context.Background(), operationUID)
+			latest, err = sl.getOrCreate(t.Context(), operationUID)
 			require.NoError(t, err)
 			assert.Equal(t, first.OperationUID, operationUID)
 			assert.Equal(t, first.Id, latest.Id)
@@ -60,11 +59,11 @@ func TestIntegrationServerLock(t *testing.T) {
 	})
 
 	t.Run("create lock on first row", func(t *testing.T) {
-		gotLock, err := sl.acquireLock(context.Background(), first)
+		gotLock, err := sl.acquireLock(t.Context(), first)
 		require.NoError(t, err)
 		assert.True(t, gotLock)
 
-		gotLock, err = sl.acquireLock(context.Background(), first)
+		gotLock, err = sl.acquireLock(t.Context(), first)
 		require.NoError(t, err)
 		assert.False(t, gotLock)
 	})
@@ -79,17 +78,17 @@ func TestIntegrationLockAndRelease(t *testing.T) {
 		sl, _ := createTestableServerLock(t)
 		duration := time.Hour * 5
 
-		err := sl.acquireForRelease(context.Background(), operationUID, duration)
+		err := sl.acquireForRelease(t.Context(), operationUID, duration)
 		require.NoError(t, err)
 
-		err = sl.releaseLock(context.Background(), operationUID)
+		err = sl.releaseLock(t.Context(), operationUID)
 		require.NoError(t, err)
 
 		// and now we can acquire it again
-		err2 := sl.acquireForRelease(context.Background(), operationUID, duration)
+		err2 := sl.acquireForRelease(t.Context(), operationUID, duration)
 		require.NoError(t, err2)
 
-		err = sl.releaseLock(context.Background(), operationUID)
+		err = sl.releaseLock(t.Context(), operationUID)
 		require.NoError(t, err)
 	})
 
@@ -97,14 +96,14 @@ func TestIntegrationLockAndRelease(t *testing.T) {
 		sl, _ := createTestableServerLock(t)
 		duration := time.Hour * 5
 
-		err := sl.acquireForRelease(context.Background(), operationUID, duration)
+		err := sl.acquireForRelease(t.Context(), operationUID, duration)
 		require.NoError(t, err)
 
-		err2 := sl.acquireForRelease(context.Background(), operationUID, duration)
+		err2 := sl.acquireForRelease(t.Context(), operationUID, duration)
 		require.Error(t, err2, "We should expect an error when trying to get the second lock")
 		require.Equal(t, "there is already a lock for this actionName: "+operationUID, err2.Error())
 
-		err3 := sl.releaseLock(context.Background(), operationUID)
+		err3 := sl.releaseLock(t.Context(), operationUID)
 		require.NoError(t, err3)
 	})
 
@@ -117,7 +116,7 @@ func TestIntegrationLockAndRelease(t *testing.T) {
 		}
 
 		// inserting a row with lock in the past
-		err := store.WithTransactionalDbSession(context.Background(), func(sess *db.Session) error {
+		err := store.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
 			affectedRows, err := sess.Insert(&lock)
 			require.NoError(t, err)
 			require.Equal(t, int64(1), affectedRows)
@@ -127,11 +126,11 @@ func TestIntegrationLockAndRelease(t *testing.T) {
 		require.NoError(t, err)
 		duration := time.Minute * 5
 
-		err = sl.acquireForRelease(context.Background(), operationUID, duration)
+		err = sl.acquireForRelease(t.Context(), operationUID, duration)
 		require.NoError(t, err)
 
 		//validate that the lock LastExecution was updated (at least different from the original)
-		err = store.WithTransactionalDbSession(context.Background(), func(sess *db.Session) error {
+		err = store.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
 			lockRows := []*serverLock{}
 			err := sess.Where("operation_uid = ?", operationUID).Find(&lockRows)
 			require.NoError(t, err)
@@ -141,7 +140,7 @@ func TestIntegrationLockAndRelease(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		err3 := sl.releaseLock(context.Background(), operationUID)
+		err3 := sl.releaseLock(t.Context(), operationUID)
 		require.NoError(t, err3)
 	})
 }

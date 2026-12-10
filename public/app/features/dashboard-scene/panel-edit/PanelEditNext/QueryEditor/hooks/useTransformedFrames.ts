@@ -1,4 +1,4 @@
-import { isEqual } from 'lodash';
+import { isEqual, isPlainObject } from 'lodash';
 import { useEffect, useRef, useState } from 'react';
 import { type Subscription } from 'rxjs';
 
@@ -39,12 +39,6 @@ function getTransformationContext(): DataTransformContext {
 }
 
 /**
- * Configs already reported as unresolvable, so resolving on every render does not repeat the report.
- * Keyed on the object Scene state holds, so an edit to the transformation reports afresh.
- */
-const reportedUnresolvable = new WeakSet<DataTransformerConfig>();
-
-/**
  * Resolves variables in transformation options the way the panel's pipeline does before it runs
  * them, because `transformDataFrame` will not: it skips interpolation while a scene is active, and
  * `SceneDataTransformer` compensates by interpolating the configs first. Replaying without this
@@ -54,26 +48,35 @@ const reportedUnresolvable = new WeakSet<DataTransformerConfig>();
  * there is nothing here to resolve.
  */
 export function interpolateConfigs<T extends TransformationConfigs[number]>(configs: T[]): T[] {
-  return configs.map((config) => {
-    if (!isInterpolatable(config)) {
-      return config;
-    }
+  const templateSrv = getTemplateSrv();
 
-    try {
-      return JSON.parse(getTemplateSrv().replace(JSON.stringify(config)));
-    } catch (err) {
-      // A variable value can carry characters that do not survive the round trip. The pipeline has
-      // the same exposure; running the config uninterpolated beats dropping the transformation.
-      // Reported, because the symptom is an editor quietly describing a transformation that matches
-      // on the literal `$var`, which is indistinguishable from the editor simply being wrong.
-      if (!reportedUnresolvable.has(config)) {
-        reportedUnresolvable.add(config);
-        console.error(`Failed to resolve variables in the "${config.id}" transformation for the panel editor`, err);
-      }
+  return configs.map((config) =>
+    isInterpolatable(config) ? interpolateStrings(config, (value) => templateSrv.replace(value)) : config
+  );
+}
 
-      return config;
-    }
-  });
+/**
+ * Resolves every string in a config, keys included, as the pipeline does. Each string is resolved
+ * on its own because a formatted value can hold characters that are not valid inside a JSON string,
+ * like the `\.` the regex format gives a dot, so the config cannot go through a JSON round trip.
+ */
+function interpolateStrings<T>(value: T, interpolate: (value: string) => string): T;
+function interpolateStrings(value: unknown, interpolate: (value: string) => string): unknown {
+  if (typeof value === 'string') {
+    return interpolate(value);
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => interpolateStrings(item, interpolate));
+  }
+
+  if (value !== null && typeof value === 'object' && isPlainObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [interpolate(key), interpolateStrings(item, interpolate)])
+    );
+  }
+
+  return value;
 }
 
 /**

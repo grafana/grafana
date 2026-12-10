@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -122,7 +123,8 @@ func NewWithTxFunc(x BeginTxFunc) WithTxFunc {
 			}
 
 			if err := f(ctx, t); err != nil {
-				if rollbackErr := t.Rollback(); rollbackErr != nil {
+				// ErrTxDone means database/sql already rolled back, e.g. because ctx is done.
+				if rollbackErr := t.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
 					return fmt.Errorf(twoErrFmt, txOpStr, err, rollbackStr,
 						rollbackErr)
 				}

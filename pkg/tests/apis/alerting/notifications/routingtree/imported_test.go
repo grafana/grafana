@@ -1,7 +1,6 @@
 package routingtree
 
 import (
-	"context"
 	"embed"
 	"path"
 	"testing"
@@ -27,7 +26,7 @@ var testData embed.FS
 
 func TestIntegrationReadImported_Snapshot(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		EnableFeatureToggles: []string{

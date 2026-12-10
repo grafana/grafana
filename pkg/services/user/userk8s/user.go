@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	authlib "github.com/grafana/authlib/types"
 	sdkk8s "github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -31,6 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/legacysort"
 	iamuser "github.com/grafana/grafana/pkg/registry/apis/iam/user"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/contexthandler"
@@ -754,33 +756,45 @@ func signedInUserCacheKey(namespace, uid string) string {
 }
 
 func (s *UserK8sService) Search(ctx context.Context, cmd *user.SearchUsersQuery) (*user.SearchUserQueryResult, error) {
-	ctx, span := s.tracer.Start(ctx, "user.search", trace.WithAttributes(
-		attribute.String("query", cmd.Query),
-	))
+	isShadow := shadow.IsShadow(ctx)
+	var spanOptions []trace.SpanStartOption
+	if !isShadow {
+		spanOptions = append(spanOptions, trace.WithAttributes(attribute.String("query", cmd.Query)))
+	}
+	ctx, span := s.tracer.Start(ctx, "user.search", spanOptions...)
 	defer span.End()
 
 	ctxLogger := s.logger.FromContext(ctx)
+	recordFailure := func(message string, err error, fields ...any) {
+		if isShadow {
+			// IAM transport errors can include request or response details.
+			ctxLogger.Error(message)
+			err = errors.New(message)
+		} else {
+			ctxLogger.Error(message, append(fields, "err", err)...)
+		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
 
 	orgID := cmd.OrgID
 	if orgID == 0 {
 		var err error
 		orgID, err = s.getOrgID(ctx, ctxLogger)
 		if err != nil {
-			ctxLogger.Error("failed to get orgID from context in Search", "err", err)
-			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
+			recordFailure("failed to get orgID from context in Search", err)
 			return nil, err
 		}
 	}
 
 	namespace := s.namespaceMapper(orgID)
-	span.SetAttributes(attribute.Int64("orgID", orgID))
+	if !isShadow {
+		span.SetAttributes(attribute.Int64("orgID", orgID))
+	}
 
 	restClient, err := s.getRESTClient(ctx)
 	if err != nil {
-		ctxLogger.Error("failed to get k8s rest client", "namespace", namespace, "err", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordFailure("failed to get k8s rest client", err, "namespace", namespace)
 		return nil, err
 	}
 
@@ -809,17 +823,13 @@ func (s *UserK8sService) Search(ctx context.Context, cmd *user.SearchUsersQuery)
 
 	raw, err := req.DoRaw(ctx)
 	if err != nil {
-		ctxLogger.Error("k8s user search request failed", "namespace", namespace, "err", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordFailure("k8s user search request failed", err, "namespace", namespace)
 		return nil, err
 	}
 
 	var searchResp iamv0alpha1.GetSearchUsersResponse
 	if err := json.Unmarshal(raw, &searchResp); err != nil {
-		ctxLogger.Error("failed to decode k8s user search response", "namespace", namespace, "err", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordFailure("failed to decode k8s user search response", err, "namespace", namespace)
 		return nil, err
 	}
 
@@ -1016,7 +1026,7 @@ func toSignedInUser(u *iamv0alpha1.User, orgID int64) *user.SignedInUser {
 		LastSeenAt:     time.Unix(u.Status.LastSeenAt, 0),
 	}
 
-	role := identity.RoleType(u.Spec.Role)
+	role := authlib.RoleType(u.Spec.Role)
 	if role.IsValid() {
 		signedInUser.OrgRole = role
 	} else {

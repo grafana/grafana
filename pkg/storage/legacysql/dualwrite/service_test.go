@@ -124,7 +124,7 @@ func TestService(t *testing.T) {
 			{"Unified", unifiedmigrations.StorageModeUnified, true},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 				statusReader := NewFakeMigrationStatusReader(gr.String(), tt.mode)
 				svc, err := ProvideService(
 					NewFakeConfig(),
@@ -160,7 +160,7 @@ func TestService(t *testing.T) {
 			}},
 		} {
 			t.Run(tt.name, func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 				statusReader := NewFakeMigrationStatusReader(gr.String(), tt.mode)
 				svc, err := ProvideService(
 					NewFakeConfig(),
@@ -189,7 +189,7 @@ func TestService(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		got, err := svc.ReadFromUnified(context.Background(), gr)
+		got, err := svc.ReadFromUnified(t.Context(), gr)
 		require.NoError(t, err)
 		require.True(t, got)
 	})
@@ -264,7 +264,7 @@ type failingMigrator struct{ err error }
 func (f *failingMigrator) Run(_ context.Context) error { return f.err }
 
 func TestNewConfigBasedMigrationStatusReader(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	cfg := &setting.Cfg{
 		UnifiedStorage: map[string]setting.UnifiedStorageConfig{
@@ -297,9 +297,40 @@ func TestNewConfigBasedMigrationStatusReader(t *testing.T) {
 
 	// nil cfg → all Legacy
 	nilReader := NewConfigBasedMigrationStatusReader(nil)
+	mode, err = nilReader.GetStorageMode(ctx, schema.GroupResource{Group: "example-app", Resource: "app"})
+	require.NoError(t, err)
+	require.Equal(t, unifiedmigrations.StorageModeLegacy, mode)
 	mode, err = nilReader.GetStorageMode(ctx, schema.GroupResource{Group: "iam.grafana.app", Resource: "globalroles"})
 	require.NoError(t, err)
 	require.Equal(t, unifiedmigrations.StorageModeLegacy, mode)
+}
+
+func TestNewConfigBasedMigrationStatusReaderAppSettingsWildcard(t *testing.T) {
+	ctx := t.Context()
+	cfg := &setting.Cfg{
+		UnifiedStorage: map[string]setting.UnifiedStorageConfig{
+			setting.AppPluginSettingsWildcard: {DualWriterMode: rest.Mode5},
+			"app.pinned-app":                  {DualWriterMode: rest.Mode1},
+		},
+	}
+	reader := NewConfigBasedMigrationStatusReader(cfg)
+	// Later config changes do not affect the reader.
+	cfg.UnifiedStorage["app.late-app"] = setting.UnifiedStorageConfig{DualWriterMode: rest.Mode0}
+
+	for _, tc := range []struct {
+		gr   schema.GroupResource
+		want unifiedmigrations.StorageMode
+	}{
+		{schema.GroupResource{Group: "example-app", Resource: "app"}, unifiedmigrations.StorageModeUnified},
+		{schema.GroupResource{Group: "late-app", Resource: "app"}, unifiedmigrations.StorageModeUnified},
+		{schema.GroupResource{Group: "pinned-app", Resource: "app"}, unifiedmigrations.StorageModeDualWrite},
+		{schema.GroupResource{Group: "example-app", Resource: "other"}, unifiedmigrations.StorageModeLegacy},
+		{schema.GroupResource{Group: "example-datasource", Resource: "app"}, unifiedmigrations.StorageModeLegacy},
+	} {
+		mode, err := reader.GetStorageMode(ctx, tc.gr)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, mode, tc.gr.String())
+	}
 }
 
 func TestServiceMetrics_NullStatusReader(t *testing.T) {
@@ -314,7 +345,7 @@ func TestServiceMetrics_NullStatusReader(t *testing.T) {
 	t.Run("storageService increments statusReaderNull when reader is nil", func(t *testing.T) {
 		metrics := newTestDualWriterMetrics()
 		svc := &storageService{cfg: cfg, metrics: metrics}
-		mode := svc.getStorageMode(context.Background(), gr)
+		mode := svc.getStorageMode(t.Context(), gr)
 		require.Equal(t, unifiedmigrations.StorageModeDualWrite, mode)
 		require.Equal(t, float64(1), testutil.ToFloat64(metrics.statusReaderNull.WithLabelValues(gr.String())))
 		require.Equal(t, float64(0), testutil.ToFloat64(metrics.statusReaderErrors.WithLabelValues(gr.String())))
@@ -337,7 +368,7 @@ func TestServiceMetrics_StatusReaderError(t *testing.T) {
 			statusReader: &failingStatusReader{mode: unifiedmigrations.StorageModeDualWrite, err: errors.New("db down")},
 			metrics:      metrics,
 		}
-		mode := svc.getStorageMode(context.Background(), gr)
+		mode := svc.getStorageMode(t.Context(), gr)
 		require.Equal(t, unifiedmigrations.StorageModeDualWrite, mode, "should use mode returned by reader alongside error")
 		require.Equal(t, float64(0), testutil.ToFloat64(metrics.statusReaderNull.WithLabelValues(gr.String())))
 		require.Equal(t, float64(1), testutil.ToFloat64(metrics.statusReaderErrors.WithLabelValues(gr.String())))
@@ -353,7 +384,7 @@ func TestServiceMetrics_HappyPath(t *testing.T) {
 		statusReader: NewFakeMigrationStatusReader(gr.String(), unifiedmigrations.StorageModeUnified),
 		metrics:      metrics,
 	}
-	mode := svc.getStorageMode(context.Background(), gr)
+	mode := svc.getStorageMode(t.Context(), gr)
 	require.Equal(t, unifiedmigrations.StorageModeUnified, mode)
 	require.Equal(t, float64(0), testutil.ToFloat64(metrics.statusReaderNull.WithLabelValues(gr.String())))
 	require.Equal(t, float64(0), testutil.ToFloat64(metrics.statusReaderErrors.WithLabelValues(gr.String())))
@@ -418,7 +449,7 @@ func TestCurrentModeMetric(t *testing.T) {
 
 		// Simulate a remote migration completing: status reader now returns Unified.
 		reader.mode = unifiedmigrations.StorageModeUnified
-		dw.getMode(context.Background())
+		dw.getMode(t.Context())
 
 		require.Equal(t, float64(rest.Mode5), testutil.ToFloat64(metrics.currentMode.WithLabelValues(gr.Resource, gr.Group)))
 	})

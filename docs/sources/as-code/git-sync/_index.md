@@ -48,6 +48,8 @@ Git Sync allows you to connect external resources with your Grafana instance. Af
 
 Git Sync is bidirectional, so you can modify provisioned resources both from the Grafana UI or from the synced repository, and changes will be reflected in both places.
 
+Because Git Sync creates resources from your repository and then keeps them in sync, it both _provisions_ and _manages_ them. The Grafana UI labels these resources as provisioned. To learn the difference between the two concepts, refer to [Provisioned and managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#provisioned-and-managed-resources).
+
 ![Git Sync architecture](/static/img/docs/ascode/gitsync-architecture.png)
 
 Git Sync is available for any Git provider through a Pure Git repository type, and has specific enhanced integrations for GitHub, GitHub Enterprise, GitLab and Bitbucket. Refer to [Usage and performance limitations](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/usage-limits) for further details, including usage tiers.

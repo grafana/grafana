@@ -29,8 +29,7 @@ type ConnectionGetter interface {
 // otherwise it reads the informer's cache lister.
 //
 // A non-nil keys makes the NATS re-list keys-only (identity, no bodies); nil
-// keeps the full-object list. Both callers follow [provisioning]
-// keys_only_relist, in process over storage and in the operator over HTTP.
+// keeps the full-object list.
 //
 // freshness instruments how the getter's reads compare to the notifications
 // that triggered them (see freshness.go); nil disables the observation, and it
@@ -78,7 +77,11 @@ type cachedConnectionGetter struct {
 }
 
 func (g cachedConnectionGetter) Get(_ context.Context, namespace, name string) (*provisioningapis.Connection, error) {
-	return g.lister.Connections(namespace).Get(name)
+	conn, err := g.lister.Connections(namespace).Get(name)
+	if err != nil {
+		return nil, err
+	}
+	return conn.DeepCopy(), nil
 }
 
 // NewClientConnectionGetter backs a ConnectionGetter with the API client, for

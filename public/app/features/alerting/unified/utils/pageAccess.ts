@@ -17,8 +17,6 @@ import {
 // a leaf module: the nav tree builder calls these during redux store creation,
 // before the ability system is safe to touch.
 
-const isAlertingV2 = () => getFeatureFlagClient().getBooleanValue(FlagKeys.AlertingNavigationV2, true);
-
 const isGmaOnlyListView = () => getFeatureFlagClient().getBooleanValue(FlagKeys.AlertingGmaOnlyListView, false);
 
 // The history page is only available when state-history queries are served by
@@ -70,18 +68,10 @@ export const alertActivityEnabled = () =>
   getFeatureFlagClient().getBooleanValue(FlagKeys.AlertingTriage, true) &&
   Boolean(config.unifiedAlerting.stateHistory?.prometheusTargetDatasourceUID);
 
-/** V2 navigation groups alert activity and groups under one page (tabs managed on the frontend) */
-export const alertActivityAccess = () =>
-  alertActivityEnabled() && isAlertingV2() && (alertRulesAccess() || alertInstanceAccess());
+/** Alert activity and groups are grouped under one page (tabs managed on the frontend) */
+export const alertActivityAccess = () => alertActivityEnabled() && (alertRulesAccess() || alertInstanceAccess());
 
-export const legacyAlertActivityAccess = () => alertActivityEnabled() && !isAlertingV2() && alertRulesAccess();
-
-export const notificationConfigAccess = () =>
-  isAlertingV2() && (contactPointsPermissions() || notificationPoliciesPermissions());
-
-export const contactPointsAccess = () => !isAlertingV2() && contactPointsPermissions();
-
-export const notificationPoliciesAccess = () => !isAlertingV2() && notificationPoliciesPermissions();
+export const notificationConfigAccess = () => contactPointsPermissions() || notificationPoliciesPermissions();
 
 export const silencesAccess = () =>
   hasAny(
@@ -90,19 +80,13 @@ export const silencesAccess = () =>
     AccessControlAction.AlertingSilenceRead
   );
 
-/** In V2 navigation with alert activity enabled, Alert groups is shown as a tab under Alert activity */
-export const activeNotificationsAccess = () => alertInstanceAccess() && !(isAlertingV2() && alertActivityEnabled());
+/** With alert activity enabled, Alert groups is shown as a tab under Alert activity */
+export const activeNotificationsAccess = () => alertInstanceAccess() && !alertActivityEnabled();
 
 export const historyAccess = () =>
   stateHistoryServedByLoki() && contextSrv.hasPermission(AccessControlAction.AlertingRuleRead);
-
-/** The GMA-only rule list pages have their own Recently deleted tabs */
-export const recentlyDeletedAccess = () => contextSrv.hasRole('Admin') && !isAlertingV2() && !isGmaOnlyListView();
 
 export const alertingAdminAccess = () => contextSrv.hasRole('Admin');
 
 export const newAlertRuleAccess = () =>
   hasAny(AccessControlAction.AlertingRuleCreate, AccessControlAction.AlertingRuleExternalWrite);
-
-/** V2 navigation renders rules with frontend-managed tabs under a different nav id */
-export const alertRulesNavId = () => (isAlertingV2() ? 'alert-rules' : 'alert-list');

@@ -15,6 +15,7 @@ import (
 	annotation "github.com/grafana/grafana/apps/annotation/pkg/apis"
 	collections "github.com/grafana/grafana/apps/collections/pkg/apis/manifestdata"
 	correlations "github.com/grafana/grafana/apps/correlations/pkg/apis"
+	custom "github.com/grafana/grafana/apps/custom/pkg/apis/manifestdata"
 	dashboard "github.com/grafana/grafana/apps/dashboard/pkg/apis"
 	dashvalidator "github.com/grafana/grafana/apps/dashvalidator/pkg/apis/manifestdata"
 	dashvalidator1 "github.com/grafana/grafana/apps/dashvalidator/pkg/generated/manifestdata"
@@ -30,6 +31,7 @@ import (
 	quotas "github.com/grafana/grafana/apps/quotas/pkg/apis"
 	secret "github.com/grafana/grafana/apps/secret/pkg/apis"
 	shorturl "github.com/grafana/grafana/apps/shorturl/pkg/apis"
+	userstorage "github.com/grafana/grafana/apps/userstorage/pkg/apis/manifestdata"
 )
 
 func generatedAppManifests() []*app.ManifestData {
@@ -41,6 +43,7 @@ func generatedAppManifests() []*app.ManifestData {
 		annotation.LocalManifest().ManifestData,
 		collections.LocalManifest().ManifestData,
 		correlations.LocalManifest().ManifestData,
+		custom.LocalManifest().ManifestData,
 		dashboard.LocalManifest().ManifestData,
 		dashvalidator.LocalManifest().ManifestData,
 		dashvalidator1.LocalManifest().ManifestData,
@@ -56,6 +59,7 @@ func generatedAppManifests() []*app.ManifestData {
 		quotas.LocalManifest().ManifestData,
 		secret.LocalManifest().ManifestData,
 		shorturl.LocalManifest().ManifestData,
+		userstorage.LocalManifest().ManifestData,
 		alerting_historian.LocalManifest().ManifestData,
 	}
 }

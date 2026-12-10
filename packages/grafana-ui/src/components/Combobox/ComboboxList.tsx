@@ -17,7 +17,7 @@ import {
   MENU_PADDING,
 } from './getComboboxStyles';
 import { ALL_OPTION_VALUE, type ComboboxOption } from './types';
-import { isNewGroup } from './utils';
+import { getComboboxOptionId, isNewGroup } from './utils';
 
 const VIRTUAL_OVERSCAN_ITEMS = 4;
 // Leave room for a two-line custom option before its measured height is known.
@@ -178,7 +178,7 @@ const VirtualizedComboboxList = <T extends string | number>({
           });
           const groupHeaderItem = groupHeaderIndex && options[groupHeaderIndex.index];
 
-          const itemId = `combobox-option-${item.value}`;
+          const itemId = getComboboxOptionId(item);
           // If we're rendering the group header, this is the ID for it. Otherwise its used on
           // the option for aria-describedby.
           const groupHeaderId = groupHeaderItem ? `combobox-option-group-${groupHeaderItem.value}` : undefined;
@@ -225,7 +225,6 @@ const VirtualizedComboboxList = <T extends string | number>({
                 {...getItemProps({
                   item: item,
                   index: virtualRow.index,
-                  id: itemId,
                   'aria-describedby': groupHeaderId,
                 })}
               >

@@ -9,12 +9,6 @@ import { type Panels, type Rows, type Tabs } from '../page-objects';
 import { buildDashboardTabsWithRowsSpec } from './fixtures/dashboard-tabs-with-rows-spec';
 
 test.use({
-  // the Undo/Redo toolbar buttons are gated by an OpenFeature flag, not a feature toggle
-  openFeature: {
-    flags: {
-      dashboardUndoRedo: true,
-    },
-  },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -156,25 +150,30 @@ test.describe('Dashboard rows cross-tab drag and drop', { tag: ['@dashboards'] }
   });
 
   // Today Escape is ignored once the hovered tab has opened: the release still moves the row there
-  test.fixme(
-    'keeps the row in its tab when the drag is cancelled with Escape after switching tabs',
-    async ({ page, request, selectors, controls, tabs, rows, panels }) => {
-      const layout = { tabs, rows, panels };
-      await openDashboard(page, request, selectors);
-      await controls.enterEditMode();
+  test.fixme('keeps the row in its tab when the drag is cancelled with Escape after switching tabs', async ({
+    page,
+    request,
+    selectors,
+    controls,
+    tabs,
+    rows,
+    panels,
+  }) => {
+    const layout = { tabs, rows, panels };
+    await openDashboard(page, request, selectors);
+    await controls.enterEditMode();
 
-      await test.step('Drag Row A onto the "Rows target" tab, press Escape, then release', async () => {
-        const drag = await startPointerDrag(page, 'row "Row A"', rows.getTitle('Row A'));
-        await drag.moveTo(tabs.getTitle('Rows target'));
-        await expect(tabs.getTitle('Rows target')).toHaveAttribute('aria-selected', 'true');
-        await drag.pressEscape();
-        await drag.drop();
-      });
+    await test.step('Drag Row A onto the "Rows target" tab, press Escape, then release', async () => {
+      const drag = await startPointerDrag(page, 'row "Row A"', rows.getTitle('Row A'));
+      await drag.moveTo(tabs.getTitle('Rows target'));
+      await expect(tabs.getTitle('Rows target')).toHaveAttribute('aria-selected', 'true');
+      await drag.pressEscape();
+      await drag.drop();
+    });
 
-      await expectTabRows(layout, 'Source', SOURCE_ROWS);
-      await expectTabRows(layout, 'Rows target', TARGET_ROWS);
-    }
-  );
+    await expectTabRows(layout, 'Source', SOURCE_ROWS);
+    await expectTabRows(layout, 'Rows target', TARGET_ROWS);
+  });
 
   test('drops a row onto an empty tab and onto a tab with panels', async ({
     page,

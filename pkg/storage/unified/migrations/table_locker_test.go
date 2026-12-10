@@ -60,7 +60,7 @@ func TestIntegrationMigrationRunnerLocksTables(t *testing.T) {
 	require.NoError(t, sess.Begin())
 	_, _ = sess.Exec("INSERT INTO org (id, name, created, updated, version) VALUES (1, 'test', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, 1)")
 
-	require.NoError(t, runner.Run(context.Background(), sess, mg, RunOptions{DriverName: engine.DriverName()}))
+	require.NoError(t, runner.Run(t.Context(), sess, mg, RunOptions{DriverName: engine.DriverName()}))
 	require.True(t, unlockCalled)
 	require.Equal(t, []string{"resource"}, locker.tables)
 }
@@ -81,7 +81,7 @@ func TestIntegrationTableLocker(t *testing.T) {
 	dbstore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	t.Cleanup(db.CleanupTestDB)
 	engine := dbstore.GetEngine()
-	ctx := context.Background()
+	ctx := t.Context()
 	type lockerTestSetup struct {
 		name   string
 		locker MigrationTableLocker
@@ -185,7 +185,7 @@ func TestIntegrationTableLockerDisabled(t *testing.T) {
 	dbstore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	t.Cleanup(db.CleanupTestDB)
 	engine := dbstore.GetEngine()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Locking disabled: expect the no-op locker regardless of the real DB type.
 	locker := newTableLocker(dbstore, legacysql.NewDatabaseProvider(dbstore), false)
@@ -225,9 +225,9 @@ func TestNewTableLocker(t *testing.T) {
 		locker := newTableLocker(store, nil, false)
 		require.IsType(t, &noopTableLocker{}, locker)
 
-		unlock, err := locker.LockMigrationTables(context.Background(), nil, []string{"dashboard"})
+		unlock, err := locker.LockMigrationTables(t.Context(), nil, []string{"dashboard"})
 		require.NoError(t, err)
 		require.NotNil(t, unlock)
-		require.NoError(t, unlock(context.Background()))
+		require.NoError(t, unlock(t.Context()))
 	})
 }

@@ -1420,6 +1420,14 @@ describe('findMidPointYPosition', () => {
 });
 
 describe('getDisplayValuesForCalcs', () => {
+  it('returns numeric and text values when a field has no display processor', () => {
+    const field = new MutableDataFrame({
+      fields: [{ name: 'v', type: FieldType.number, values: [1, 2, 3] }],
+    }).fields[0];
+    const [result] = getDisplayValuesForCalcs([ReducerID.mean], field, createTheme());
+    expect(result).toMatchObject({ numeric: 2, text: '2.0' });
+  });
+
   const theme = createTheme();
 
   it('returns empty array when calcs is empty', () => {

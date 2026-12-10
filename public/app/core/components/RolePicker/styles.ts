@@ -10,16 +10,6 @@ import {
 } from './constants';
 
 export const getStyles = (theme: GrafanaTheme2) => ({
-  hideScrollBar: css({
-    '.scrollbar-view': {
-      /* Hide scrollbar for Chrome, Safari, and Opera */
-      '&::-webkit-scrollbar': {
-        display: 'none',
-      },
-      /* Hide scrollbar for Firefox */
-      scrollbarWidth: 'none',
-    },
-  }),
   menuWrapper: css({
     display: 'flex',
     maxHeight: '650px',

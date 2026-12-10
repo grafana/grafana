@@ -35,7 +35,7 @@ func TestThresholdOutput_Output(t *testing.T) {
 					Channel: "test",
 				},
 			},
-			args:    args{in0: context.Background(), vars: Vars{}, frame: nil},
+			args:    args{in0: t.Context(), vars: Vars{}, frame: nil},
 			wantErr: false,
 		},
 	}
@@ -89,7 +89,7 @@ func TestThresholdOutput_NoPreviousFrame_SingleRow(t *testing.T) {
 
 	frame := data.NewFrame("test", f1, f2)
 
-	channelFrames, err := outputter.OutputFrame(context.Background(), Vars{}, frame)
+	channelFrames, err := outputter.OutputFrame(t.Context(), Vars{}, frame)
 	require.NoError(t, err)
 
 	require.Len(t, channelFrames, 1)
@@ -140,7 +140,7 @@ func TestThresholdOutput_NoPreviousFrame_MultipleRows(t *testing.T) {
 
 	frame := data.NewFrame("test", f1, f2)
 
-	channelFrames, err := outputter.OutputFrame(context.Background(), Vars{}, frame)
+	channelFrames, err := outputter.OutputFrame(t.Context(), Vars{}, frame)
 	require.NoError(t, err)
 	require.Len(t, channelFrames, 1)
 
@@ -199,7 +199,7 @@ func TestThresholdOutput_WithPreviousFrame_SingleRow(t *testing.T) {
 
 	frame := data.NewFrame("test", f1, f2)
 
-	channelFrames, err := outputter.OutputFrame(context.Background(), Vars{}, frame)
+	channelFrames, err := outputter.OutputFrame(t.Context(), Vars{}, frame)
 	require.NoError(t, err)
 	require.Len(t, channelFrames, 0)
 }
@@ -249,7 +249,7 @@ func TestThresholdOutput_WithPreviousFrame_MultipleRows(t *testing.T) {
 
 	frame := data.NewFrame("test", f1, f2)
 
-	channelFrames, err := outputter.OutputFrame(context.Background(), Vars{}, frame)
+	channelFrames, err := outputter.OutputFrame(t.Context(), Vars{}, frame)
 	require.NoError(t, err)
 	require.Len(t, channelFrames, 1)
 }

@@ -1,7 +1,6 @@
 package legacypermissions_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -13,9 +12,9 @@ import (
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/util/testutil"
@@ -31,7 +30,7 @@ func TestIntegrationShadowDoesNotWritePermissionCache(t *testing.T) {
 					cache := localcache.New(0, 0)
 					cfg := loaderConfig(true)
 					migrated := &migratedGrants{permissions: []ac.Permission{{Action: "folders:read", Scope: "folders:uid:migrated"}}}
-					loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), cache, cfg, featuremgmt.WithFeatures(), &enforcementLicense{enabled: enterprise}, migrated)
+					loader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), cache, cfg, &enforcementLicense{enabled: enterprise}, migrated)
 					seedGrant(t, sql, "managed:shadow", 1, 7, ac.Permission{Action: "folders:read", Scope: "folders:uid:shadow"})
 					require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 						var role ac.Role
@@ -64,7 +63,7 @@ func TestIntegrationShadowDoesNotWritePermissionCache(t *testing.T) {
 						},
 					}
 					client := legacypermissions.NewEmbeddedClient(loader, cfg)
-					res, err := client.LegacyGetUserPermissions(legacypermissions.WithPermissionShadow(t.Context()), legacypermissions.LegacyPermissionCaller(req.Namespace), req)
+					res, err := client.LegacyGetUserPermissions(shadow.WithContext(t.Context()), legacypermissions.LegacyPermissionCaller(req.Namespace), req)
 					require.NoError(t, err)
 					require.NotEmpty(t, res.Permissions)
 					for _, key := range keys {
@@ -76,7 +75,7 @@ func TestIntegrationShadowDoesNotWritePermissionCache(t *testing.T) {
 					}
 					// Normal calls refresh caches except the combined basic-role cache in OSS.
 					req.ReloadCache = true
-					_, err = client.LegacyGetUserPermissions(context.Background(), legacypermissions.LegacyPermissionCaller(req.Namespace), req)
+					_, err = client.LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller(req.Namespace), req)
 					require.NoError(t, err)
 					for _, key := range keys {
 						value, found := cache.Get(key)

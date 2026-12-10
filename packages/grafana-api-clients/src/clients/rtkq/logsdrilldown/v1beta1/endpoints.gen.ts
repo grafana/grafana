@@ -391,8 +391,8 @@ export type ListLogsDrilldownDefaultColumnsApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateLogsDrilldownDefaultColumnsApiResponse = /** status 200 OK */
-  | LogsDrilldownDefaultColumns
+export type CreateLogsDrilldownDefaultColumnsApiResponse =
+  | /** status 200 OK */ LogsDrilldownDefaultColumns
   | /** status 201 Created */ LogsDrilldownDefaultColumns
   | /** status 202 Accepted */ LogsDrilldownDefaultColumns;
 export type CreateLogsDrilldownDefaultColumnsApiArg = {
@@ -487,9 +487,8 @@ export type GetLogsDrilldownDefaultColumnsApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceLogsDrilldownDefaultColumnsApiResponse = /** status 200 OK */
-  | LogsDrilldownDefaultColumns
-  | /** status 201 Created */ LogsDrilldownDefaultColumns;
+export type ReplaceLogsDrilldownDefaultColumnsApiResponse =
+  /** status 200 OK */ LogsDrilldownDefaultColumns | /** status 201 Created */ LogsDrilldownDefaultColumns;
 export type ReplaceLogsDrilldownDefaultColumnsApiArg = {
   /** name of the LogsDrilldownDefaultColumns */
   name: string;
@@ -503,9 +502,8 @@ export type ReplaceLogsDrilldownDefaultColumnsApiArg = {
   fieldValidation?: string;
   logsDrilldownDefaultColumns: LogsDrilldownDefaultColumns;
 };
-export type DeleteLogsDrilldownDefaultColumnsApiResponse = /** status 200 OK */
-  | Status
-  | /** status 202 Accepted */ Status;
+export type DeleteLogsDrilldownDefaultColumnsApiResponse =
+  /** status 200 OK */ Status | /** status 202 Accepted */ Status;
 export type DeleteLogsDrilldownDefaultColumnsApiArg = {
   /** name of the LogsDrilldownDefaultColumns */
   name: string;
@@ -522,9 +520,8 @@ export type DeleteLogsDrilldownDefaultColumnsApiArg = {
   /** Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground. */
   propagationPolicy?: string;
 };
-export type UpdateLogsDrilldownDefaultColumnsApiResponse = /** status 200 OK */
-  | LogsDrilldownDefaultColumns
-  | /** status 201 Created */ LogsDrilldownDefaultColumns;
+export type UpdateLogsDrilldownDefaultColumnsApiResponse =
+  /** status 200 OK */ LogsDrilldownDefaultColumns | /** status 201 Created */ LogsDrilldownDefaultColumns;
 export type UpdateLogsDrilldownDefaultColumnsApiArg = {
   /** name of the LogsDrilldownDefaultColumns */
   name: string;
@@ -547,9 +544,8 @@ export type GetLogsDrilldownDefaultColumnsStatusApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceLogsDrilldownDefaultColumnsStatusApiResponse = /** status 200 OK */
-  | LogsDrilldownDefaultColumns
-  | /** status 201 Created */ LogsDrilldownDefaultColumns;
+export type ReplaceLogsDrilldownDefaultColumnsStatusApiResponse =
+  /** status 200 OK */ LogsDrilldownDefaultColumns | /** status 201 Created */ LogsDrilldownDefaultColumns;
 export type ReplaceLogsDrilldownDefaultColumnsStatusApiArg = {
   /** name of the LogsDrilldownDefaultColumns */
   name: string;
@@ -563,9 +559,8 @@ export type ReplaceLogsDrilldownDefaultColumnsStatusApiArg = {
   fieldValidation?: string;
   logsDrilldownDefaultColumns: LogsDrilldownDefaultColumns;
 };
-export type UpdateLogsDrilldownDefaultColumnsStatusApiResponse = /** status 200 OK */
-  | LogsDrilldownDefaultColumns
-  | /** status 201 Created */ LogsDrilldownDefaultColumns;
+export type UpdateLogsDrilldownDefaultColumnsStatusApiResponse =
+  /** status 200 OK */ LogsDrilldownDefaultColumns | /** status 201 Created */ LogsDrilldownDefaultColumns;
 export type UpdateLogsDrilldownDefaultColumnsStatusApiArg = {
   /** name of the LogsDrilldownDefaultColumns */
   name: string;
@@ -606,8 +601,8 @@ export type ListLogsDrilldownDefaultLabelsApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateLogsDrilldownDefaultLabelsApiResponse = /** status 200 OK */
-  | LogsDrilldownDefaultLabels
+export type CreateLogsDrilldownDefaultLabelsApiResponse =
+  | /** status 200 OK */ LogsDrilldownDefaultLabels
   | /** status 201 Created */ LogsDrilldownDefaultLabels
   | /** status 202 Accepted */ LogsDrilldownDefaultLabels;
 export type CreateLogsDrilldownDefaultLabelsApiArg = {
@@ -702,9 +697,8 @@ export type GetLogsDrilldownDefaultLabelsApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceLogsDrilldownDefaultLabelsApiResponse = /** status 200 OK */
-  | LogsDrilldownDefaultLabels
-  | /** status 201 Created */ LogsDrilldownDefaultLabels;
+export type ReplaceLogsDrilldownDefaultLabelsApiResponse =
+  /** status 200 OK */ LogsDrilldownDefaultLabels | /** status 201 Created */ LogsDrilldownDefaultLabels;
 export type ReplaceLogsDrilldownDefaultLabelsApiArg = {
   /** name of the LogsDrilldownDefaultLabels */
   name: string;
@@ -718,9 +712,8 @@ export type ReplaceLogsDrilldownDefaultLabelsApiArg = {
   fieldValidation?: string;
   logsDrilldownDefaultLabels: LogsDrilldownDefaultLabels;
 };
-export type DeleteLogsDrilldownDefaultLabelsApiResponse = /** status 200 OK */
-  | Status
-  | /** status 202 Accepted */ Status;
+export type DeleteLogsDrilldownDefaultLabelsApiResponse =
+  /** status 200 OK */ Status | /** status 202 Accepted */ Status;
 export type DeleteLogsDrilldownDefaultLabelsApiArg = {
   /** name of the LogsDrilldownDefaultLabels */
   name: string;
@@ -737,9 +730,8 @@ export type DeleteLogsDrilldownDefaultLabelsApiArg = {
   /** Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground. */
   propagationPolicy?: string;
 };
-export type UpdateLogsDrilldownDefaultLabelsApiResponse = /** status 200 OK */
-  | LogsDrilldownDefaultLabels
-  | /** status 201 Created */ LogsDrilldownDefaultLabels;
+export type UpdateLogsDrilldownDefaultLabelsApiResponse =
+  /** status 200 OK */ LogsDrilldownDefaultLabels | /** status 201 Created */ LogsDrilldownDefaultLabels;
 export type UpdateLogsDrilldownDefaultLabelsApiArg = {
   /** name of the LogsDrilldownDefaultLabels */
   name: string;
@@ -762,9 +754,8 @@ export type GetLogsDrilldownDefaultLabelsStatusApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceLogsDrilldownDefaultLabelsStatusApiResponse = /** status 200 OK */
-  | LogsDrilldownDefaultLabels
-  | /** status 201 Created */ LogsDrilldownDefaultLabels;
+export type ReplaceLogsDrilldownDefaultLabelsStatusApiResponse =
+  /** status 200 OK */ LogsDrilldownDefaultLabels | /** status 201 Created */ LogsDrilldownDefaultLabels;
 export type ReplaceLogsDrilldownDefaultLabelsStatusApiArg = {
   /** name of the LogsDrilldownDefaultLabels */
   name: string;
@@ -778,9 +769,8 @@ export type ReplaceLogsDrilldownDefaultLabelsStatusApiArg = {
   fieldValidation?: string;
   logsDrilldownDefaultLabels: LogsDrilldownDefaultLabels;
 };
-export type UpdateLogsDrilldownDefaultLabelsStatusApiResponse = /** status 200 OK */
-  | LogsDrilldownDefaultLabels
-  | /** status 201 Created */ LogsDrilldownDefaultLabels;
+export type UpdateLogsDrilldownDefaultLabelsStatusApiResponse =
+  /** status 200 OK */ LogsDrilldownDefaultLabels | /** status 201 Created */ LogsDrilldownDefaultLabels;
 export type UpdateLogsDrilldownDefaultLabelsStatusApiArg = {
   /** name of the LogsDrilldownDefaultLabels */
   name: string;

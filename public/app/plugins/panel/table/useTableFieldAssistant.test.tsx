@@ -28,7 +28,7 @@ const props = {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  setTestFlags({ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: true });
+  setTestFlags({ [FlagKeys.TableRefresh]: true });
   jest.mocked(useAssistant).mockReturnValue({
     isLoading: false,
     isAvailable: true,
@@ -63,12 +63,11 @@ it('appends the entire field without automatically sending a prompt', () => {
 });
 
 it.each([
-  [false, true, true, false],
-  [true, false, true, false],
-  [true, true, false, false],
-  [true, true, true, true],
-])('gates callback: refresh=%s newFeatures=%s available=%s', (refresh, newFeatures, available, expected) => {
-  setTestFlags({ [FlagKeys.TableRefresh]: refresh, [FlagKeys.TableRefreshNewFeatures]: newFeatures });
+  [false, true, false],
+  [true, false, false],
+  [true, true, true],
+])('gates callback: refresh=%s available=%s', (refresh, available, expected) => {
+  setTestFlags({ [FlagKeys.TableRefresh]: refresh });
   jest.mocked(useAssistant).mockReturnValue({
     isLoading: false,
     isAvailable: available,

@@ -13,6 +13,7 @@ use (
 	./apps/annotation
 	./apps/collections
 	./apps/correlations
+	./apps/custom
 	./apps/dashboard
 	./apps/dashvalidator
 	./apps/example
@@ -28,6 +29,7 @@ use (
 	./apps/scope
 	./apps/secret
 	./apps/shorturl
+	./apps/userstorage
 	./pkg/apimachinery
 	./pkg/apiserver
 	./pkg/build/wire // skip:golangci-lint

@@ -219,7 +219,7 @@ func TestMigrate_FullPass(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	res, cursors, err := m.Migrate(context.Background(), req("stacks-1", 2), Cursors{})
+	res, cursors, err := m.Migrate(t.Context(), req("stacks-1", 2), Cursors{})
 	require.NoError(t, err)
 	require.Equal(t, int64(5), res.Scanned)
 	require.Equal(t, int64(5), res.Inserted)
@@ -233,10 +233,10 @@ func TestMigrate_ResumesAbovePersistedID(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	_, cursors, err := m.Migrate(context.Background(), req("stacks-1", 2), Cursors{})
+	_, cursors, err := m.Migrate(t.Context(), req("stacks-1", 2), Cursors{})
 	require.NoError(t, err)
 
-	res, cursors, err := m.Migrate(context.Background(), req("stacks-1", 2), cursors)
+	res, cursors, err := m.Migrate(t.Context(), req("stacks-1", 2), cursors)
 	require.NoError(t, err)
 	require.Zero(t, res.Scanned, "a re-run must not re-read rows it has already copied")
 	require.Zero(t, res.Inserted)
@@ -245,7 +245,7 @@ func TestMigrate_ResumesAbovePersistedID(t *testing.T) {
 
 	// New legacy rows are picked up from where the cursor left off.
 	r.rows = append(r.rows, LegacyAnnotation{ID: 6, Epoch: 6000, Text: "a6"})
-	res, cursors, err = m.Migrate(context.Background(), req("stacks-1", 2), cursors)
+	res, cursors, err = m.Migrate(t.Context(), req("stacks-1", 2), cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), res.Scanned)
 	require.Equal(t, int64(1), res.Inserted)
@@ -261,17 +261,17 @@ func TestMigrate_PersistedIDPreventsDuplicateAfterTimeEdit(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	_, cursors, err := m.Migrate(context.Background(), req("stacks-1", 10), Cursors{})
+	_, cursors, err := m.Migrate(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 
 	// The user drags the annotation to a new time.
 	r.rows[0] = LegacyAnnotation{ID: 1, Epoch: 1500, Updated: 30, Text: "a1-moved"}
 
-	_, cursors, err = m.Migrate(context.Background(), req("stacks-1", 10), cursors)
+	_, cursors, err = m.Migrate(t.Context(), req("stacks-1", 10), cursors)
 	require.NoError(t, err)
 	require.Equal(t, 1, w.countByName("stacks-1", "legacy-1"), "the backfill must not copy a moved row again")
 
-	_, cursors, err = m.SyncUpdates(context.Background(), req("stacks-1", 10), cursors)
+	_, cursors, err = m.SyncUpdates(t.Context(), req("stacks-1", 10), cursors)
 	require.NoError(t, err)
 	require.Equal(t, Cursors{Backfill: 1, Updates: UpdateCursor{Updated: 30, ID: 1}}, cursors,
 		"each pass advances only its own cursor")
@@ -280,14 +280,14 @@ func TestMigrate_PersistedIDPreventsDuplicateAfterTimeEdit(t *testing.T) {
 
 	// A rescan alone is harmless once the resync has caught up: it re-reads the row
 	// at the time the destination already holds, and conflicts away.
-	_, _, err = m.Migrate(context.Background(), req("stacks-1", 10), Cursors{})
+	_, _, err = m.Migrate(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 	require.Equal(t, 1, w.countByName("stacks-1", "legacy-1"))
 
 	// A duplicate needs both: an unapplied edit, and a rescan reading the row at
 	// its new time meanwhile.
 	r.rows[0] = LegacyAnnotation{ID: 1, Epoch: 2000, Updated: 40, Text: "a1-moved-again"}
-	_, _, err = m.Migrate(context.Background(), req("stacks-1", 10), Cursors{})
+	_, _, err = m.Migrate(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 	require.Equal(t, 2, w.countByName("stacks-1", "legacy-1"), "a rescan racing an unapplied edit still duplicates")
 }
@@ -298,7 +298,7 @@ func TestMigrate_PagingExactMultiple(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	res, cursors, err := m.Migrate(context.Background(), req("stacks-1", 2), Cursors{})
+	res, cursors, err := m.Migrate(t.Context(), req("stacks-1", 2), Cursors{})
 	require.NoError(t, err)
 	require.Equal(t, int64(4), res.Inserted)
 	require.Equal(t, int64(4), cursors.Backfill)
@@ -311,10 +311,10 @@ func TestMigrate_RescanFromZeroSkipsRowsAlreadyCopied(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	_, _, err := m.Migrate(context.Background(), req("stacks-1", 2), Cursors{})
+	_, _, err := m.Migrate(t.Context(), req("stacks-1", 2), Cursors{})
 	require.NoError(t, err)
 
-	res, _, err := m.Migrate(context.Background(), req("stacks-1", 2), Cursors{})
+	res, _, err := m.Migrate(t.Context(), req("stacks-1", 2), Cursors{})
 	require.NoError(t, err)
 	require.Equal(t, int64(5), res.Scanned)
 	require.Zero(t, res.Inserted, "re-run must insert nothing")
@@ -327,7 +327,7 @@ func TestMigrate_DryRun(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	res, cursors, err := m.Migrate(context.Background(), Request{OrgID: 1, Namespace: "stacks-1", BatchSize: 2, DryRun: true}, Cursors{})
+	res, cursors, err := m.Migrate(t.Context(), Request{OrgID: 1, Namespace: "stacks-1", BatchSize: 2, DryRun: true}, Cursors{})
 	require.NoError(t, err)
 	require.Equal(t, int64(3), res.Scanned)
 	require.Zero(t, res.Inserted)
@@ -341,7 +341,7 @@ func TestMigrate_CancelledUpFront(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	res, cursors, err := m.Migrate(ctx, req("stacks-1", 2), Cursors{Backfill: 3})
@@ -356,7 +356,7 @@ func TestMigrate_CancelledMidRun(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	// Cancel after the first batch commits, so the loop exits with partial progress.
 	r.onBatch = func() {
 		if r.readCalls == 1 {
@@ -371,7 +371,7 @@ func TestMigrate_CancelledMidRun(t *testing.T) {
 	require.Equal(t, int64(2), cursors.Backfill, "the cursor covers the batches that committed")
 	require.Len(t, w.rows, 2)
 
-	res2, cursors, err := m.Migrate(context.Background(), req("stacks-1", 2), cursors)
+	res2, cursors, err := m.Migrate(t.Context(), req("stacks-1", 2), cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(8), res2.Scanned, "resumes above the last committed id")
 	require.Equal(t, int64(8), res2.Inserted)
@@ -386,7 +386,7 @@ func TestMigrate_WriteErrorReturnsPartial(t *testing.T) {
 	w.errOnCallNum = 2 // first batch succeeds, second fails
 	m := ProvideMigrator(r, w, nil)
 
-	res, cursors, err := m.Migrate(context.Background(), req("stacks-1", 2), Cursors{})
+	res, cursors, err := m.Migrate(t.Context(), req("stacks-1", 2), Cursors{})
 	require.ErrorContains(t, err, "boom")
 	require.Equal(t, int64(2), res.Inserted, "first batch counted before failure")
 	require.Equal(t, int64(2), cursors.Backfill, "the failed batch must not advance the cursor past itself")
@@ -397,7 +397,7 @@ func TestMigrate_EmptyTenant(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	res, cursors, err := m.Migrate(context.Background(), req("stacks-1", 100), Cursors{})
+	res, cursors, err := m.Migrate(t.Context(), req("stacks-1", 100), Cursors{})
 	require.NoError(t, err)
 	require.Zero(t, res.Scanned)
 	require.Zero(t, res.Inserted)
@@ -417,7 +417,7 @@ func TestStatus_HeadSeedsCursorThatReplaysEditsRacingTheBackfill(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	st, err := m.Status(context.Background(), req("stacks-1", 0), Cursors{})
+	st, err := m.Status(t.Context(), req("stacks-1", 0), Cursors{})
 	require.NoError(t, err)
 	seed := Cursors{Updates: st.UpdatesHead}
 	require.Equal(t, UpdateCursor{Updated: 40, ID: 4}, seed.Updates)
@@ -429,16 +429,16 @@ func TestStatus_HeadSeedsCursorThatReplaysEditsRacingTheBackfill(t *testing.T) {
 		}
 	}
 
-	_, backfilled, err := m.Migrate(context.Background(), req("stacks-1", 2), seed)
+	_, backfilled, err := m.Migrate(t.Context(), req("stacks-1", 2), seed)
 	require.NoError(t, err)
 
 	// Resyncing from the seed replays the edit the backfill raced with.
-	res, _, err := m.SyncUpdates(context.Background(), req("stacks-1", 10), backfilled)
+	res, _, err := m.SyncUpdates(t.Context(), req("stacks-1", 10), backfilled)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), res.Scanned)
 	require.Equal(t, "a1-edited", w.rows[rowAt("stacks-1", 1, 1000)].rec.Text)
 
-	after, err := m.Status(context.Background(), req("stacks-1", 0), Cursors{})
+	after, err := m.Status(t.Context(), req("stacks-1", 0), Cursors{})
 	require.NoError(t, err)
 	require.True(t, seed.Updates.Before(after.UpdatesHead), "the racing edit moved the head past the seed")
 }
@@ -446,7 +446,7 @@ func TestStatus_HeadSeedsCursorThatReplaysEditsRacingTheBackfill(t *testing.T) {
 func TestStatus_HeadIsZeroForEmptyTenant(t *testing.T) {
 	m := ProvideMigrator(&fakeReader{}, newFakeWriter(), nil)
 
-	st, err := m.Status(context.Background(), req("stacks-1", 0), Cursors{})
+	st, err := m.Status(t.Context(), req("stacks-1", 0), Cursors{})
 	require.NoError(t, err)
 	require.Equal(t, UpdateCursor{}, st.UpdatesHead)
 	require.False(t, st.BackfillPending, "nothing to copy on an empty tenant")
@@ -458,21 +458,21 @@ func TestStatus_BackfillPendingUntilDrained(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	st, err := m.Status(context.Background(), req("stacks-1", 0), Cursors{})
+	st, err := m.Status(t.Context(), req("stacks-1", 0), Cursors{})
 	require.NoError(t, err)
 	require.Equal(t, int64(5), st.LegacyCount)
 	require.Zero(t, st.MigratedCount)
 	require.True(t, st.BackfillPending)
 
 	// Half-way through, the cursor still trails the highest legacy id.
-	st, err = m.Status(context.Background(), req("stacks-1", 0), Cursors{Backfill: 3})
+	st, err = m.Status(t.Context(), req("stacks-1", 0), Cursors{Backfill: 3})
 	require.NoError(t, err)
 	require.True(t, st.BackfillPending)
 
-	_, cursors, err := m.Migrate(context.Background(), req("stacks-1", 2), Cursors{})
+	_, cursors, err := m.Migrate(t.Context(), req("stacks-1", 2), Cursors{})
 	require.NoError(t, err)
 
-	st, err = m.Status(context.Background(), req("stacks-1", 0), cursors)
+	st, err = m.Status(t.Context(), req("stacks-1", 0), cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(5), st.LegacyCount)
 	require.Equal(t, int64(5), st.MigratedCount)
@@ -480,7 +480,7 @@ func TestStatus_BackfillPendingUntilDrained(t *testing.T) {
 
 	// A new legacy annotation reopens it.
 	r.rows = append(r.rows, LegacyAnnotation{ID: 6, Epoch: 6000})
-	st, err = m.Status(context.Background(), req("stacks-1", 0), cursors)
+	st, err = m.Status(t.Context(), req("stacks-1", 0), cursors)
 	require.NoError(t, err)
 	require.True(t, st.BackfillPending)
 }
@@ -494,7 +494,7 @@ func TestStatus_BackfillPendingIgnoresDestinationCountDrift(t *testing.T) {
 	m := ProvideMigrator(r, w, nil)
 
 	// Copy ids 1-3 only, so there is genuinely work left.
-	_, cursors, err := m.Migrate(context.Background(), req("stacks-1", 3), Cursors{Backfill: 0})
+	_, cursors, err := m.Migrate(t.Context(), req("stacks-1", 3), Cursors{Backfill: 0})
 	require.NoError(t, err)
 	cursors.Backfill = 3
 
@@ -503,7 +503,7 @@ func TestStatus_BackfillPendingIgnoresDestinationCountDrift(t *testing.T) {
 		w.rows[pk(dup)] = storedRow{rec: dup, migrated: true}
 	}
 
-	st, err := m.Status(context.Background(), req("stacks-1", 0), cursors)
+	st, err := m.Status(t.Context(), req("stacks-1", 0), cursors)
 	require.NoError(t, err)
 	require.Greater(t, st.MigratedCount, st.LegacyCount, "duplicates put the destination ahead of legacy")
 	require.True(t, st.BackfillPending, "ids 4 and 5 are still uncopied, whatever the counts say")
@@ -512,7 +512,7 @@ func TestStatus_BackfillPendingIgnoresDestinationCountDrift(t *testing.T) {
 	w.rows = map[string]storedRow{}
 	cursors.Backfill = 5
 
-	st, err = m.Status(context.Background(), req("stacks-1", 0), cursors)
+	st, err = m.Status(t.Context(), req("stacks-1", 0), cursors)
 	require.NoError(t, err)
 	require.Zero(t, st.MigratedCount)
 	require.False(t, st.BackfillPending, "expired rows must not re-trigger a backfill that would resurrect them")
@@ -528,23 +528,23 @@ func TestStatus_HeadMovesAfterEditOnConvergedTenant(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	seeded, err := m.Status(context.Background(), req("stacks-1", 0), Cursors{})
+	seeded, err := m.Status(t.Context(), req("stacks-1", 0), Cursors{})
 	require.NoError(t, err)
 
-	_, cursors, err := m.Migrate(context.Background(), req("stacks-1", 10), Cursors{Updates: seeded.UpdatesHead})
+	_, cursors, err := m.Migrate(t.Context(), req("stacks-1", 10), Cursors{Updates: seeded.UpdatesHead})
 	require.NoError(t, err)
 
-	_, cursors, err = m.SyncUpdates(context.Background(), req("stacks-1", 10), cursors)
+	_, cursors, err = m.SyncUpdates(t.Context(), req("stacks-1", 10), cursors)
 	require.NoError(t, err)
 
-	st, err := m.Status(context.Background(), req("stacks-1", 0), cursors)
+	st, err := m.Status(t.Context(), req("stacks-1", 0), cursors)
 	require.NoError(t, err)
 	require.False(t, st.BackfillPending, "every legacy id has been copied")
 	require.False(t, st.Behind(cursors), "nothing changed since the cursor")
 
 	r.rows[0] = LegacyAnnotation{ID: 1, Epoch: 1500, Updated: 30}
 
-	st, err = m.Status(context.Background(), req("stacks-1", 0), cursors)
+	st, err = m.Status(t.Context(), req("stacks-1", 0), cursors)
 	require.NoError(t, err)
 	require.False(t, st.BackfillPending, "an edit creates no new id")
 	require.True(t, st.Behind(cursors), "the edit must leave the tenant behind")
@@ -556,7 +556,7 @@ func TestStatus_IgnoresNativeSnowflakeRows(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	_, cursors, err := m.Migrate(context.Background(), req("stacks-1", 10), Cursors{})
+	_, cursors, err := m.Migrate(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 
 	// A native write whose masked snowflake legacy ID lands inside the legacy
@@ -564,7 +564,7 @@ func TestStatus_IgnoresNativeSnowflakeRows(t *testing.T) {
 	native := BackfillRecord{Namespace: "stacks-1", Name: "a-native", Time: 9999, LegacyID: 3}
 	w.rows[pk(native)] = storedRow{rec: native, migrated: false}
 
-	st, err := m.Status(context.Background(), req("stacks-1", 0), cursors)
+	st, err := m.Status(t.Context(), req("stacks-1", 0), cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(5), st.LegacyCount)
 	require.Equal(t, int64(5), st.MigratedCount, "a native row must not inflate the migrated count")
@@ -575,7 +575,7 @@ func TestStatus_PropagatesLatestChangeError(t *testing.T) {
 	r := &fakeReader{rows: makeRows(2), latestChangeErr: fmt.Errorf("boom")}
 	m := ProvideMigrator(r, newFakeWriter(), nil)
 
-	_, err := m.Status(context.Background(), req("stacks-1", 0), Cursors{})
+	_, err := m.Status(t.Context(), req("stacks-1", 0), Cursors{})
 	require.ErrorContains(t, err, "boom")
 }
 
@@ -610,12 +610,12 @@ func TestSyncUpdates_AppliesEditAndMovesTimeWithoutDuplicating(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	_, cursors, err := m.Migrate(context.Background(), req("stacks-1", 10), Cursors{})
+	_, cursors, err := m.Migrate(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 	require.Len(t, w.rows, 2)
 
 	// The first pass covers both rows and advances to the last (updated, id).
-	res, cursors, err := m.SyncUpdates(context.Background(), req("stacks-1", 10), cursors)
+	res, cursors, err := m.SyncUpdates(t.Context(), req("stacks-1", 10), cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), res.Scanned)
 	require.Equal(t, int64(2), res.Updated)
@@ -625,7 +625,7 @@ func TestSyncUpdates_AppliesEditAndMovesTimeWithoutDuplicating(t *testing.T) {
 	// Edit id 1: new text, moved time, bumped `updated`.
 	r.rows[0] = LegacyAnnotation{ID: 1, Epoch: 1500, Updated: 30, Text: "a1-edited"}
 
-	res, cursors, err = m.SyncUpdates(context.Background(), req("stacks-1", 10), cursors)
+	res, cursors, err = m.SyncUpdates(t.Context(), req("stacks-1", 10), cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), res.Scanned, "resuming sees only the edited row")
 	require.Equal(t, int64(1), res.Updated)
@@ -644,13 +644,13 @@ func TestSyncUpdates_DryRunWritesNothing(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	_, cursors, err := m.Migrate(context.Background(), req("stacks-1", 10), Cursors{})
+	_, cursors, err := m.Migrate(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 	require.Len(t, w.rows, 1)
 
 	// The backfill has copied this row, so only DryRun holds the write back.
 	r.rows[0] = LegacyAnnotation{ID: 1, Epoch: 1500, Updated: 30}
-	res, cursors, err := m.SyncUpdates(context.Background(),
+	res, cursors, err := m.SyncUpdates(t.Context(),
 		Request{OrgID: 1, Namespace: "stacks-1", BatchSize: 10, DryRun: true}, cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), res.Scanned)
@@ -669,10 +669,10 @@ func TestSyncUpdates_PagesAcrossBatches(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	_, cursors, err := m.Migrate(context.Background(), req("stacks-1", 10), Cursors{})
+	_, cursors, err := m.Migrate(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 
-	res, cursors, err := m.SyncUpdates(context.Background(), req("stacks-1", 2), cursors)
+	res, cursors, err := m.SyncUpdates(t.Context(), req("stacks-1", 2), cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(5), res.Scanned)
 	require.Equal(t, int64(5), res.Updated)
@@ -684,7 +684,7 @@ func TestSyncUpdates_PropagatesLatestChangeError(t *testing.T) {
 	r := &fakeReader{rows: makeRows(2), latestChangeErr: fmt.Errorf("boom")}
 	m := ProvideMigrator(r, newFakeWriter(), nil)
 
-	_, cursors, err := m.SyncUpdates(context.Background(), req("stacks-1", 10), Cursors{Backfill: 4})
+	_, cursors, err := m.SyncUpdates(t.Context(), req("stacks-1", 10), Cursors{Backfill: 4})
 	require.ErrorContains(t, err, "boom")
 	require.Equal(t, Cursors{Backfill: 4}, cursors, "a failed pass hands the cursors back untouched")
 }
@@ -707,7 +707,7 @@ func TestSyncUpdates_CursorNeverOutrunsHeadReadBeforeThePass(t *testing.T) {
 		}
 	}
 
-	res, cursors, err := m.SyncUpdates(context.Background(), req("stacks-1", 1), Cursors{})
+	res, cursors, err := m.SyncUpdates(t.Context(), req("stacks-1", 1), Cursors{})
 	require.NoError(t, err)
 	require.Equal(t, int64(3), res.Scanned, "the pass does read the row that landed under it")
 	require.Equal(t, UpdateCursor{Updated: 20, ID: 2}, cursors.Updates,
@@ -715,7 +715,7 @@ func TestSyncUpdates_CursorNeverOutrunsHeadReadBeforeThePass(t *testing.T) {
 
 	// So the next pass re-reads it, with no lookback needed to cover the pass itself.
 	r.onBatch = nil
-	res, cursors, err = m.SyncUpdates(context.Background(), req("stacks-1", 10), cursors)
+	res, cursors, err = m.SyncUpdates(t.Context(), req("stacks-1", 10), cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), res.Scanned)
 	require.Equal(t, UpdateCursor{Updated: 30, ID: 3}, cursors.Updates)
@@ -731,7 +731,7 @@ func TestSyncUpdates_HoldsRowsTheBackfillHasNotReached(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	res, cursors, err := m.SyncUpdates(context.Background(), req("stacks-1", 10), Cursors{})
+	res, cursors, err := m.SyncUpdates(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 	require.Equal(t, int64(1), res.Scanned)
 	require.Equal(t, int64(1), res.Skipped, "held for the backfill")
@@ -741,14 +741,14 @@ func TestSyncUpdates_HoldsRowsTheBackfillHasNotReached(t *testing.T) {
 
 	// The annotation moves before the backfill gets there.
 	r.rows[0] = LegacyAnnotation{ID: 1, Epoch: 1500, Updated: 30, Text: "a1-moved"}
-	_, cursors, err = m.Migrate(context.Background(), req("stacks-1", 10), cursors)
+	_, cursors, err = m.Migrate(t.Context(), req("stacks-1", 10), cursors)
 	require.NoError(t, err)
 	require.Equal(t, 1, w.countByName("stacks-1", "legacy-1"), "one id, one row")
 	require.Equal(t, "a1-moved", w.rows[rowAt("stacks-1", 1, 1500)].rec.Text)
 
 	// Now the backfill owns the id, the resync applies edits in place.
 	r.rows[0] = LegacyAnnotation{ID: 1, Epoch: 2000, Updated: 40, Text: "a1-edited"}
-	res, _, err = m.SyncUpdates(context.Background(), req("stacks-1", 10), cursors)
+	res, _, err = m.SyncUpdates(t.Context(), req("stacks-1", 10), cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), res.Updated)
 	require.Zero(t, res.Skipped)
@@ -761,7 +761,7 @@ func TestSyncUpdates_PreservesDestinationTombstone(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	_, cursors, err := m.Migrate(context.Background(), req("stacks-1", 10), Cursors{})
+	_, cursors, err := m.Migrate(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 
 	// The user deletes it in the new store, then edits it in legacy.
@@ -772,7 +772,7 @@ func TestSyncUpdates_PreservesDestinationTombstone(t *testing.T) {
 	w.rows[key] = row
 	r.rows[0] = LegacyAnnotation{ID: 1, Epoch: 1000, Updated: 30, Text: "a1-edited"}
 
-	res, cursors, err := m.SyncUpdates(context.Background(), req("stacks-1", 10), cursors)
+	res, cursors, err := m.SyncUpdates(t.Context(), req("stacks-1", 10), cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(1), res.Updated)
 
@@ -781,7 +781,7 @@ func TestSyncUpdates_PreservesDestinationTombstone(t *testing.T) {
 	require.True(t, w.rows[key].deleted, "the resync must not clear the tombstone")
 	require.Equal(t, "a1-edited", w.rows[key].rec.Text)
 
-	st, err := m.Status(context.Background(), req("stacks-1", 0), cursors)
+	st, err := m.Status(t.Context(), req("stacks-1", 0), cursors)
 	require.NoError(t, err)
 	require.Equal(t, st.LegacyCount, st.MigratedCount, "a deleted copy is still a copy")
 	require.False(t, st.BackfillPending, "a user deletion must not re-trigger the backfill")
@@ -799,7 +799,7 @@ func TestSyncUpdates_LeavesARowItDidNotWriteAlone(t *testing.T) {
 
 	// Backfill: 1 puts the record past the id gate, so it is the provenance match
 	// that spares the native row.
-	res, cursors, err := m.SyncUpdates(context.Background(), req("stacks-1", 10), Cursors{Backfill: 1})
+	res, cursors, err := m.SyncUpdates(t.Context(), req("stacks-1", 10), Cursors{Backfill: 1})
 	require.NoError(t, err)
 	require.Zero(t, res.Skipped, "the record was eligible to be applied")
 	require.Zero(t, res.Updated)
@@ -817,21 +817,21 @@ func TestSyncUpdates_LookbackReplaysRowBehindTheCursor(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	_, _, err := m.Migrate(context.Background(), req("stacks-1", 10), Cursors{})
+	_, _, err := m.Migrate(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 	cursors := Cursors{Backfill: 2, Updates: UpdateCursor{Updated: 100_000, ID: 2}}
 
 	// A transaction stamped 3s before the cursor commits now.
 	r.rows[0] = LegacyAnnotation{ID: 1, Epoch: 1000, Updated: 97_000, Text: "a1-edited"}
 
-	res, next, err := m.SyncUpdates(context.Background(), req("stacks-1", 10), cursors)
+	res, next, err := m.SyncUpdates(t.Context(), req("stacks-1", 10), cursors)
 	require.NoError(t, err)
 	require.Zero(t, res.Scanned, "a plain keyset scan cannot see behind its cursor")
 	require.Equal(t, cursors, next)
 
 	syncReq := req("stacks-1", 10)
 	syncReq.Lookback = 5 * time.Second
-	res, next, err = m.SyncUpdates(context.Background(), syncReq, cursors)
+	res, next, err = m.SyncUpdates(t.Context(), syncReq, cursors)
 	require.NoError(t, err)
 	require.Equal(t, int64(2), res.Scanned, "the rewind re-reads the whole window")
 	require.Equal(t, int64(2), res.Updated)
@@ -853,13 +853,13 @@ func TestSyncUpdates_LookbackKeepsCursorWhenNothingChanged(t *testing.T) {
 	at := Cursors{Backfill: 1, Updates: UpdateCursor{Updated: 100_000, ID: 1}}
 
 	// Rewinding past the only row still reports the row's position, not the rewound one.
-	_, next, err := m.SyncUpdates(context.Background(), syncReq, at)
+	_, next, err := m.SyncUpdates(t.Context(), syncReq, at)
 	require.NoError(t, err)
 	require.Equal(t, at, next)
 
 	// And a rewind that finds nothing leaves it alone, even with the head at zero.
 	r.rows = nil
-	_, next, err = m.SyncUpdates(context.Background(), syncReq, at)
+	_, next, err = m.SyncUpdates(t.Context(), syncReq, at)
 	require.NoError(t, err)
 	require.Equal(t, at, next)
 }
@@ -875,7 +875,7 @@ func TestSyncUpdates_LookbackCatchesRowBehindTheCursor(t *testing.T) {
 	w := newFakeWriter()
 	m := ProvideMigrator(r, w, nil)
 
-	_, _, err := m.Migrate(context.Background(), req("stacks-1", 10), Cursors{})
+	_, _, err := m.Migrate(t.Context(), req("stacks-1", 10), Cursors{})
 	require.NoError(t, err)
 	cursors := Cursors{Backfill: 2, Updates: UpdateCursor{Updated: 100_000, ID: 2}}
 
@@ -886,13 +886,13 @@ func TestSyncUpdates_LookbackCatchesRowBehindTheCursor(t *testing.T) {
 	// the keyset scan has already passed.
 	r.rows[0] = LegacyAnnotation{ID: 1, Epoch: 1000, Updated: 97_000, Text: "a1-late"}
 
-	st, err := m.Status(context.Background(), syncReq, cursors)
+	st, err := m.Status(t.Context(), syncReq, cursors)
 	require.NoError(t, err)
 	require.Equal(t, UpdateCursor{Updated: 100_000, ID: 2}, st.UpdatesHead, "the late row does not move the head")
 	require.False(t, st.Behind(cursors), "the tenant looks caught up")
 
 	// The pass runs anyway, and the lookback is what finds the row.
-	_, _, err = m.SyncUpdates(context.Background(), syncReq, cursors)
+	_, _, err = m.SyncUpdates(t.Context(), syncReq, cursors)
 	require.NoError(t, err)
 
 	key, ok := w.findByName("stacks-1", "legacy-1")
@@ -910,9 +910,9 @@ func TestStatus_LookbackDoesNotAffectReportedPosition(t *testing.T) {
 	syncReq := req("stacks-1", 0)
 	syncReq.Lookback = time.Minute
 
-	withLookback, err := m.Status(context.Background(), syncReq, at)
+	withLookback, err := m.Status(t.Context(), syncReq, at)
 	require.NoError(t, err)
-	without, err := m.Status(context.Background(), req("stacks-1", 0), at)
+	without, err := m.Status(t.Context(), req("stacks-1", 0), at)
 	require.NoError(t, err)
 	require.Equal(t, without, withLookback, "the lookback is a scan concern only")
 	require.False(t, withLookback.Behind(at), "the cursor is at the head")

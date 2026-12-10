@@ -19,9 +19,9 @@ import { getLocationMatchers } from 'app/features/geo/utils/location';
 import { MarkersLegend, type MarkersLegendProps } from '../../components/MarkersLegend';
 import { ObservablePropsWrapper } from '../../components/ObservablePropsWrapper';
 import { StyleEditor } from '../../editor/StyleEditor';
-import { getWebGLStyle, textMarker } from '../../style/markers';
+import { getDisplacement, getWebGLStyle, textMarker } from '../../style/markers';
 import { DEFAULT_SIZE, defaultStyleConfig, type StyleConfig, type StyleConfigValues } from '../../style/types';
-import { getDisplacement, getRGBValues, getStyleConfigState, styleUsesText } from '../../style/utils';
+import { getRGBValues, getStyleConfigState, styleUsesText } from '../../style/utils';
 import { getStyleDimension } from '../../utils/utils';
 
 // Configuration options for Circle overlays

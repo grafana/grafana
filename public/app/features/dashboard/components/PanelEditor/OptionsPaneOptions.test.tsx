@@ -123,14 +123,14 @@ class OptionsPaneOptionsTestScenario {
 
 describe('OptionsPaneOptions', () => {
   it('updates field-option visibility when a feature flag changes without panel config changes', async () => {
-    setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: false });
+    setTestFlags({ [FlagKeys.TableRefresh]: false });
     const scenario = new OptionsPaneOptionsTestScenario();
     scenario.plugin = getPanelPlugin({ id: 'TestPanel' }).useFieldConfig({
       useCustomConfig: (builder) => {
         builder.addBooleanSwitch({
           name: 'Flagged option',
           path: 'flaggedOption',
-          showIf: () => !getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefreshNewFeatures, false),
+          showIf: () => !getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false),
         });
       },
     });
@@ -154,9 +154,9 @@ describe('OptionsPaneOptions', () => {
 
     const option = OptionsPaneSelector.fieldLabel('TestPanel Flagged option');
     expect(screen.getByTestId(option)).toBeInTheDocument();
-    await act(async () => setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: true }));
+    await act(async () => setTestFlags({ [FlagKeys.TableRefresh]: true }));
     await waitFor(() => expect(screen.queryByTestId(option)).not.toBeInTheDocument());
-    await act(async () => setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: false }));
+    await act(async () => setTestFlags({ [FlagKeys.TableRefresh]: false }));
     expect(await screen.findByTestId(option)).toBeInTheDocument();
     await act(async () => setTestFlags({}));
   });

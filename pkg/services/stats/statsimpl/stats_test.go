@@ -133,31 +133,31 @@ func TestIntegrationStatsDataAccess(t *testing.T) {
 
 	t.Run("Get system user count stats should not results in error", func(t *testing.T) {
 		query := stats.GetSystemUserCountStatsQuery{}
-		_, err := statsService.GetSystemUserCountStats(context.Background(), &query)
+		_, err := statsService.GetSystemUserCountStats(t.Context(), &query)
 		assert.NoError(t, err)
 	})
 
 	t.Run("Get datasource stats should not results in error", func(t *testing.T) {
 		query := stats.GetDataSourceStatsQuery{}
-		_, err := statsService.GetDataSourceStats(context.Background(), &query)
+		_, err := statsService.GetDataSourceStats(t.Context(), &query)
 		assert.NoError(t, err)
 	})
 
 	t.Run("Get datasource access stats should not results in error", func(t *testing.T) {
 		query := stats.GetDataSourceAccessStatsQuery{}
-		_, err := statsService.GetDataSourceAccessStats(context.Background(), &query)
+		_, err := statsService.GetDataSourceAccessStats(t.Context(), &query)
 		assert.NoError(t, err)
 	})
 
 	t.Run("Get alert notifier stats should not results in error", func(t *testing.T) {
 		query := stats.GetAlertNotifierUsageStatsQuery{}
-		_, err := statsService.GetAlertNotifiersUsageStats(context.Background(), &query)
+		_, err := statsService.GetAlertNotifiersUsageStats(t.Context(), &query)
 		assert.NoError(t, err)
 	})
 
 	t.Run("Get admin stats should not result in error", func(t *testing.T) {
 		query := stats.GetAdminStatsQuery{}
-		stats, err := statsService.GetAdminStats(context.Background(), &query)
+		stats, err := statsService.GetAdminStats(t.Context(), &query)
 		assert.NoError(t, err)
 		assert.Equal(t, int64(1), stats.Tags)
 		assert.Equal(t, int64(15), stats.Dashboards) // 5 per org from mock × 3 orgs
@@ -169,7 +169,7 @@ func TestIntegrationStatsDataAccess(t *testing.T) {
 		orgs := []*org.OrgDTO{
 			{ID: 1}, {ID: 2}, {ID: 3},
 		}
-		counts, err := statsService.getResourceCounts(context.Background(), orgs, []string{
+		counts, err := statsService.getResourceCounts(t.Context(), orgs, []string{
 			"playlist.grafana.app/playlists",
 			"provisioning.grafana.app/repositories",
 		})
@@ -189,7 +189,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 	)
 
 	bus := bus.ProvideBus(tracing.InitializeTracerForTest())
-	correlationsSvc := correlationstest.New(context.Background(), db, cfg, bus)
+	correlationsSvc := correlationstest.New(t.Context(), db, cfg, bus)
 
 	c := make([]correlations.Correlation, 2)
 	for i := range c {
@@ -203,7 +203,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 				Type:   correlations.CorrelationType("query"),
 			},
 		}
-		correlation, err := correlationsSvc.CreateCorrelation(context.Background(), cmd)
+		correlation, err := correlationsSvc.CreateCorrelation(t.Context(), cmd)
 		require.NoError(t, err)
 		c[i] = correlation
 	}
@@ -216,7 +216,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 			Login:   fmt.Sprintf("user_test_%v_login", i),
 			OrgName: fmt.Sprintf("Org #%v", i),
 		}
-		user, err := userSvc.Create(context.Background(), &cmd)
+		user, err := userSvc.Create(t.Context(), &cmd)
 		require.NoError(t, err)
 		users[i] = *user
 	}
@@ -227,7 +227,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 		UserID: users[1].ID,
 		Role:   org.RoleEditor,
 	}
-	err := orgService.AddOrgUser(context.Background(), cmd)
+	err := orgService.AddOrgUser(t.Context(), cmd)
 	require.NoError(t, err)
 
 	// add 3rd user as viewer
@@ -236,7 +236,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 		UserID: users[2].ID,
 		Role:   org.RoleViewer,
 	}
-	err = orgService.AddOrgUser(context.Background(), cmd)
+	err = orgService.AddOrgUser(t.Context(), cmd)
 	require.NoError(t, err)
 
 	// add 1st user as admin
@@ -245,7 +245,7 @@ func populateDB(t *testing.T, db db.DB, cfg *setting.Cfg) org.Service {
 		UserID: users[0].ID,
 		Role:   org.RoleAdmin,
 	}
-	err = orgService.AddOrgUser(context.Background(), cmd)
+	err = orgService.AddOrgUser(t.Context(), cmd)
 	require.NoError(t, err)
 
 	return orgService

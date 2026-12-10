@@ -106,6 +106,9 @@ export const alertingAlertRuleFormSchema = z.object({
   manualRouting: z
     ._default(z.boolean(), true)
     .check(z.describe('Whether to use manual routing. If true, contactPoints are used.')),
+  selectedPolicy: z.optional(
+    z.string().check(z.describe('Named notification policy to route the alert through when manual routing is off'))
+  ),
   contactPoints: z
     ._default(
       z.record(

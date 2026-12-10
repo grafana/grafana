@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -11,7 +10,7 @@ import (
 )
 
 func Test_aesDecipher(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("aes-cfb", func(t *testing.T) {
 		cipher := aesDecipher{algorithm: encryption.AesCfb}

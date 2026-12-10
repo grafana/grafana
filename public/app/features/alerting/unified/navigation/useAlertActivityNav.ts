@@ -3,7 +3,6 @@ import { useLocation } from 'react-router-dom-v5-compat';
 
 import { type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 import { useSelector } from 'app/types/store';
@@ -12,14 +11,6 @@ import { isGranted } from '../hooks/abilities/abilityUtils';
 import { useGlobalAlertGroupAbility } from '../hooks/abilities/alertmanager/useAlertGroupAbility';
 import { AlertGroupAction } from '../hooks/abilities/types';
 import { ALERTING_PATHS, NAV_IDS } from '../utils/navigation';
-
-/**
- * Returns the correct navId for alert activity pages based on the alertingNavigationV2 feature toggle.
- * Use this for pages that need to reference the Alert activity navigation.
- */
-export function getAlertActivityNavId(): string {
-  return config.featureToggles.alertingNavigationV2 ? NAV_IDS.ALERT_ACTIVITY : 'alert-alerts';
-}
 
 /**
  * Check if user has permission to view alerts
@@ -35,26 +26,19 @@ function canViewAlerts(): boolean {
 /**
  * Returns the correct navigation settings for Alert activity pages.
  *
- * When V2 navigation is enabled, alert activity pages appear as tabs under
- * "Alert activity", so we build a tabbed navigation structure.
- *
- * When V2 navigation is disabled, each page is standalone with its own nav item.
+ * Alert activity pages appear as tabs under "Alert activity", so we build a tabbed navigation structure.
  */
 export function useAlertActivityNav() {
   const location = useLocation();
   const navIndex = useSelector((state) => state.navIndex);
 
-  // Check if V2 navigation is enabled
-  const useV2Nav = config.featureToggles.alertingNavigationV2;
-
-  // V2 Navigation: Get the alert activity nav item
   const alertActivityNav = navIndex[NAV_IDS.ALERT_ACTIVITY];
 
   const canViewActiveNotifications = isGranted(useGlobalAlertGroupAbility(AlertGroupAction.View));
 
   // Build tabs based on permissions - memoized to avoid recreating on every render
   const tabs = useMemo(() => {
-    if (!useV2Nav || !alertActivityNav) {
+    if (!alertActivityNav) {
       return [];
     }
 
@@ -81,17 +65,10 @@ export function useAlertActivityNav() {
     }
 
     return tabItems;
-  }, [location.pathname, alertActivityNav, useV2Nav, canViewActiveNotifications]);
-
-  if (!useV2Nav) {
-    // Legacy navigation: return simple navId (each page handles its own navId)
-    return {
-      navId: 'alert-alerts',
-    };
-  }
+  }, [location.pathname, alertActivityNav, canViewActiveNotifications]);
 
   if (!alertActivityNav) {
-    // Fallback to legacy if nav item doesn't exist
+    // Fallback if the nav item doesn't exist (e.g. alertingTriage is off)
     return {
       navId: 'alert-alerts',
     };
@@ -125,20 +102,14 @@ interface NavHookResult {
 function createNavHook(legacyNavId: string) {
   return function useNavHook(): NavHookResult {
     const alertActivityNav = useAlertActivityNav();
-    const useV2Nav = config.featureToggles.alertingNavigationV2;
 
-    if (useV2Nav) {
-      // When V2 nav is enabled but the alert-activity nav item doesn't exist
-      // (e.g. alertingNavigationV2 is on but alertingTriage is off), the hook
-      // falls back to 'alert-alerts'. For pages whose legacy navId is not
-      // 'alert-alerts' (e.g. groups), we should use their own legacy navId.
-      if (alertActivityNav.navId === 'alert-alerts' && legacyNavId !== 'alert-alerts') {
-        return { navId: legacyNavId };
-      }
-      return alertActivityNav;
+    // When the alert-activity nav item doesn't exist (e.g. alertingTriage is off), the hook
+    // falls back to 'alert-alerts'. For pages whose own navId is not
+    // 'alert-alerts' (e.g. groups), we should use their own navId.
+    if (alertActivityNav.navId === 'alert-alerts' && legacyNavId !== 'alert-alerts') {
+      return { navId: legacyNavId };
     }
-
-    return { navId: legacyNavId };
+    return alertActivityNav;
   };
 }
 

@@ -188,7 +188,7 @@ func (u *upgradeNgAlerting) updateAlertmanagerFiles(orgId int64, migrator *migra
 
 	moveFile := func(fileName string) {
 		alertingOrgDir := filepath.Join(alertingDir, strconv.FormatInt(orgId, 10))
-		if err := os.MkdirAll(alertingOrgDir, 0750); err != nil {
+		if err := os.MkdirAll(alertingOrgDir, 0o750); err != nil {
 			migrator.Logger.Error("Failed to create alerting directory for organization. Skip moving the file and delete it instead", "target_dir", alertingOrgDir, "org_id", orgId, "error", err, "file", fileName)
 			deleteFile(fileName)
 			return

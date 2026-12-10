@@ -196,7 +196,7 @@ export function PanelChrome({
   onCancelQuery,
   onOpenMenu,
   collapsible = false,
-  collapsed,
+  collapsed: collapsedProp,
   onToggleCollapse,
   onFocus,
   onMouseMove,
@@ -240,9 +240,7 @@ export function PanelChrome({
   const onHeaderLeave = React.useCallback(() => setSelectableHighlight(false), []);
 
   // if collapsed is not defined, then component is uncontrolled and state is managed internally
-  if (collapsed === undefined) {
-    collapsed = !isOpen;
-  }
+  const collapsed = collapsedProp ?? !isOpen;
 
   const descriptionTitleItem = description && (
     <PanelDescription description={description} className={dragClassCancel} />
@@ -550,7 +548,9 @@ export function PanelChrome({
               )}
             </div>
             {!collapsed && (subHeaderContent || subtitleContent) && (
-              <div className={styles.subHeader} ref={subHeaderRef}>
+              // Outside the header and the content, which select the panel, so without this a click here would fall
+              // through to the layout around the panel, e.g. a row, and select that instead.
+              <div className={styles.subHeader} ref={subHeaderRef} onPointerDown={onContentPointerDown}>
                 {subtitleContent}
                 {subHeaderContent}
               </div>

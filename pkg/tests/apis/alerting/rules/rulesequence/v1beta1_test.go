@@ -25,7 +25,7 @@ import (
 func TestIntegrationRuleSequenceV1beta1(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelperWithRuleSequences(t)
 	common.CreateTestFolder(t, helper, "test-folder")
 
@@ -46,7 +46,7 @@ func TestIntegrationRuleSequenceV1beta1(t *testing.T) {
 			},
 		}, v1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = alpha.Delete(ctx, created.Name, v1.DeleteOptions{}) })
+		t.Cleanup(func() { _ = alpha.Delete(context.WithoutCancel(ctx), created.Name, v1.DeleteOptions{}) })
 
 		got := getJSON(t, beta.Get().AbsPath(betaPath(created.Name)...))
 		require.Equal(t, v1beta1.GroupVersion.String(), got["apiVersion"])
@@ -81,7 +81,7 @@ func TestIntegrationRuleSequenceV1beta1(t *testing.T) {
 		require.NoError(t, err)
 		created := getJSON(t, beta.Post().AbsPath(betaPath()...).Body(body))
 		name := created["metadata"].(map[string]any)["name"].(string)
-		t.Cleanup(func() { _ = alpha.Delete(ctx, name, v1.DeleteOptions{}) })
+		t.Cleanup(func() { _ = alpha.Delete(context.WithoutCancel(ctx), name, v1.DeleteOptions{}) })
 		assert.Equal(t, []any{map[string]any{"name": alert}}, created["spec"].(map[string]any)["alertRules"])
 
 		got, err := alpha.Get(ctx, name, v1.GetOptions{})
@@ -109,7 +109,7 @@ func TestIntegrationRuleSequenceV1beta1(t *testing.T) {
 
 func getJSON(t *testing.T, req *rest.Request) map[string]any {
 	t.Helper()
-	raw, err := req.DoRaw(context.Background())
+	raw, err := req.DoRaw(t.Context())
 	require.NoError(t, err, "%s", raw)
 	var out map[string]any
 	require.NoError(t, json.Unmarshal(raw, &out))
@@ -124,7 +124,7 @@ func createRecordingRule(t *testing.T, helper *apis.K8sTestHelper) string {
 		ngmodels.RuleMuts.WithAllRecordingRules(),
 		ngmodels.RuleMuts.WithIntervalMatching(10*time.Second),
 	).Generate()
-	created, err := common.NewRecordingRuleClient(t, helper.Org1.Admin).Create(context.Background(), &v0alpha1.RecordingRule{
+	created, err := common.NewRecordingRuleClient(t, helper.Org1.Admin).Create(t.Context(), &v0alpha1.RecordingRule{
 		ObjectMeta: v1.ObjectMeta{Name: rule.UID, Namespace: "default", Annotations: map[string]string{v0alpha1.FolderAnnotationKey: "test-folder"}},
 		Spec: v0alpha1.RecordingRuleSpec{
 			Title:               rule.Title,
@@ -151,7 +151,7 @@ func createAlertRule(t *testing.T, helper *apis.K8sTestHelper) string {
 		ngmodels.RuleMuts.WithUniqueTitle(),
 		ngmodels.RuleMuts.WithIntervalMatching(10*time.Second),
 	).Generate()
-	created, err := common.NewAlertRuleClient(t, helper.Org1.Admin).Create(context.Background(), &v0alpha1.AlertRule{
+	created, err := common.NewAlertRuleClient(t, helper.Org1.Admin).Create(t.Context(), &v0alpha1.AlertRule{
 		ObjectMeta: v1.ObjectMeta{Name: rule.UID, Namespace: "default", Annotations: map[string]string{v0alpha1.FolderAnnotationKey: "test-folder"}},
 		Spec: v0alpha1.AlertRuleSpec{
 			Title: rule.Title,

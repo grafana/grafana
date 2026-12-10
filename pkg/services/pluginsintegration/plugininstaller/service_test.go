@@ -176,7 +176,7 @@ func TestService_Run(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			preg := registry.NewInMemory()
 			for _, plugin := range tt.existingPlugins {
-				err := preg.Add(context.Background(), plugin)
+				err := preg.Add(t.Context(), plugin)
 				require.NoError(t, err)
 			}
 			installed := 0
@@ -227,7 +227,7 @@ func TestService_Run(t *testing.T) {
 
 			t.Cleanup(func() {
 				s.StopAsync()
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
 				defer cancel()
 				err := s.AwaitTerminated(ctx)
 				if tt.shouldThrowError {
@@ -237,9 +237,9 @@ func TestService_Run(t *testing.T) {
 				require.NoError(t, err)
 			})
 
-			err = s.StartAsync(context.Background())
+			err = s.StartAsync(t.Context())
 			require.NoError(t, err)
-			err = s.AwaitRunning(context.Background())
+			err = s.AwaitRunning(t.Context())
 			if tt.shouldThrowError {
 				require.ErrorContains(t, err, "Failed to install plugin")
 				return
