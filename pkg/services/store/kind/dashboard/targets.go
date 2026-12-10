@@ -32,29 +32,16 @@ func (s *targetInfo) addDatasource(iter *dashboardJSONReader, lc map[string]any)
 
 	switch iter.kind() {
 	case jsontext.KindString:
-		key := iter.string()
-
-		dsRef := &DataSourceRef{UID: key}
-		if !isVariableRef(dsRef.UID) && !isSpecialDatasource(dsRef.UID) {
-			ds := s.lookup.ByRef(dsRef)
-			s.addRef(ds)
-		} else {
-			s.addRef(dsRef)
-		}
+		s.addRef(&DataSourceRef{UID: iter.string()})
 
 	case jsontext.KindNull:
-		s.addRef(s.lookup.ByRef(nil))
+		s.addRef(nil)
 		iter.skip()
 
 	case jsontext.KindBeginObject:
 		ref := &DataSourceRef{}
 		iter.unmarshal(ref)
-
-		if !isVariableRef(ref.UID) && !isSpecialDatasource(ref.UID) {
-			s.addRef(s.lookup.ByRef(ref))
-		} else {
-			s.addRef(ref)
-		}
+		s.addRef(ref)
 
 	default:
 		iter.skip()
@@ -62,6 +49,9 @@ func (s *targetInfo) addDatasource(iter *dashboardJSONReader, lc map[string]any)
 }
 
 func (s *targetInfo) addRef(ref *DataSourceRef) {
+	if ref == nil || (!isVariableRef(ref.UID) && !isSpecialDatasource(ref.UID)) {
+		ref = s.lookup.ByRef(ref)
+	}
 	if ref != nil && ref.UID != "" {
 		s.uids[ref.UID] = ref
 	}

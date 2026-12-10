@@ -828,7 +828,7 @@ func readV2PanelSpec(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[
 			}
 		case "data":
 			if iter.kind() == jsontext.KindBeginObject {
-				readV2PanelData(iter, &panel)
+				readV2PanelData(iter, lookup, &panel)
 			} else {
 				iter.skip()
 			}
@@ -836,7 +836,6 @@ func readV2PanelSpec(iter *dashboardJSONReader, lookup DatasourceLookup, lc map[
 			iter.skip()
 		}
 	}
-	panel.Datasource = filterSpecialDatasourcesFromRefs(panel.Datasource)
 	return panel
 }
 
@@ -867,7 +866,7 @@ func readV2LibraryPanelSpec(iter *dashboardJSONReader, lc map[string]any) PanelS
 	return panel
 }
 
-func readV2PanelData(iter *dashboardJSONReader, panel *PanelSummaryInfo) {
+func readV2PanelData(iter *dashboardJSONReader, lookup DatasourceLookup, panel *PanelSummaryInfo) {
 	var data PanelSummaryInfo
 	for field := range iter.object() {
 		if field != "spec" {
@@ -876,7 +875,7 @@ func readV2PanelData(iter *dashboardJSONReader, panel *PanelSummaryInfo) {
 		}
 		data = PanelSummaryInfo{}
 		if iter.kind() == jsontext.KindBeginObject {
-			readV2QueryGroupSpec(iter, &data)
+			readV2QueryGroupSpec(iter, lookup, &data)
 		} else {
 			iter.skip()
 		}
@@ -885,54 +884,108 @@ func readV2PanelData(iter *dashboardJSONReader, panel *PanelSummaryInfo) {
 	panel.Datasource = append(panel.Datasource, data.Datasource...)
 }
 
-func readV2QueryGroupSpec(iter *dashboardJSONReader, panel *PanelSummaryInfo) {
+func readV2QueryGroupSpec(iter *dashboardJSONReader, lookup DatasourceLookup, panel *PanelSummaryInfo) {
 	for field := range iter.object() {
 		switch field {
+		case "queries":
+			panel.Datasource = readV2QueryDatasources(iter, lookup)
 		case "transformations":
 			panel.Transformer = nil
-		case "queries":
-			panel.Datasource = nil
-		default:
-			iter.skip()
-			continue
-		}
-		if iter.kind() != jsontext.KindBeginArray {
-			iter.skip()
-			continue
-		}
-		for range iter.array() {
-			if iter.kind() != jsontext.KindBeginObject {
+			if iter.kind() != jsontext.KindBeginArray {
 				iter.skip()
 				continue
 			}
-			if field == "transformations" {
+			for range iter.array() {
+				if iter.kind() != jsontext.KindBeginObject {
+					iter.skip()
+					continue
+				}
 				if id := readObjectStrings(iter, "id")[0]; id.valid {
 					panel.Transformer = append(panel.Transformer, id.value)
 				}
-			} else {
-				ref := readV2QueryDatasource(iter)
-				if ref.UID != "" {
-					panel.Datasource = append(panel.Datasource, ref)
-				}
 			}
+		default:
+			iter.skip()
 		}
 	}
 }
 
-func readV2QueryDatasource(iter *dashboardJSONReader) DataSourceRef {
-	var ref DataSourceRef
-	for name := range iter.object() {
-		if name != "datasource" {
+func readV2QueryDatasources(iter *dashboardJSONReader, lookup DatasourceLookup) []DataSourceRef {
+	if iter.kind() != jsontext.KindBeginArray {
+		iter.skip()
+		return nil
+	}
+
+	targets := newTargetInfo(lookup)
+	for range iter.array() {
+		if iter.kind() != jsontext.KindBeginObject {
 			iter.skip()
 			continue
 		}
-		ref = DataSourceRef{}
-		if iter.kind() == jsontext.KindBeginObject {
-			values := readObjectStrings(iter, "uid", "type")
-			ref = DataSourceRef{UID: values[0].value, Type: values[1].value}
-		} else {
+		targets.addRef(readV2QueryDatasource(iter))
+	}
+	return targets.GetDatasourceInfo()
+}
+
+func readV2QueryDatasource(iter *dashboardJSONReader) *DataSourceRef {
+	var current, legacy DataSourceRef
+	for field := range iter.object() {
+		if field != "spec" {
+			iter.skip()
+			continue
+		}
+		current, legacy = DataSourceRef{}, DataSourceRef{}
+		if iter.kind() != jsontext.KindBeginObject {
+			iter.skip()
+			continue
+		}
+		for field := range iter.object() {
+			switch field {
+			case "query":
+				current = DataSourceRef{}
+				if iter.kind() == jsontext.KindBeginObject {
+					current = readV2DataQueryDatasource(iter)
+					continue
+				}
+			case "datasource":
+				// v2alpha1 stores the reference alongside the query.
+				legacy = DataSourceRef{}
+				if iter.kind() == jsontext.KindBeginObject {
+					values := readObjectStrings(iter, "uid", "type")
+					legacy = DataSourceRef{UID: values[0].value, Type: values[1].value}
+					continue
+				}
+			}
 			iter.skip()
 		}
+	}
+	if current.UID != "" {
+		return &current
+	}
+	if legacy.UID != "" {
+		return &legacy
+	}
+	return nil
+}
+
+func readV2DataQueryDatasource(iter *dashboardJSONReader) DataSourceRef {
+	var ref DataSourceRef
+	for field := range iter.object() {
+		switch field {
+		case "group":
+			ref.Type = ""
+			if iter.kind() == jsontext.KindString {
+				ref.Type = iter.string()
+				continue
+			}
+		case "datasource":
+			ref.UID = ""
+			if iter.kind() == jsontext.KindBeginObject {
+				ref.UID = readObjectStrings(iter, "name")[0].value
+				continue
+			}
+		}
+		iter.skip()
 	}
 	return ref
 }

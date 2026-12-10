@@ -144,6 +144,51 @@ func TestReadV2PanelType(t *testing.T) {
 	assert.False(t, types["VizConfig"], "panel type must never be the literal VizConfig")
 }
 
+func TestReadV2PanelDatasources(t *testing.T) {
+	const named = `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","datasource":{"name":"custom-uid"},"group":"prometheus","spec":{}}}}`
+	const defaultQuery = `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","spec":{}}}}`
+
+	for _, tc := range []struct {
+		name    string
+		queries string
+		want    []DataSourceRef
+	}{
+		{
+			name:    "v2 and v2beta1",
+			queries: named,
+			want:    []DataSourceRef{{UID: "custom-uid", Type: "prometheus"}},
+		},
+		{
+			name:    "v2alpha1",
+			queries: `{"kind":"PanelQuery","spec":{"query":{"kind":"loki","spec":{}},"datasource":{"uid":"legacy-uid","type":"loki"}}}`,
+			want:    []DataSourceRef{{UID: "legacy-uid", Type: "loki"}},
+		},
+		{
+			name:    "named and default queries with duplicates",
+			queries: named + "," + defaultQuery + "," + named,
+			want:    []DataSourceRef{{UID: "custom-uid", Type: "prometheus"}, {UID: "default.uid", Type: "default.type"}},
+		},
+		{
+			name:    "datasource name resolves to UID",
+			queries: `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"cloudwatch","datasource":{"name":"cloudwatch-name"},"spec":{}}}}`,
+			want:    []DataSourceRef{{UID: "P8045C56BDA891CB2", Type: "cloudwatch"}},
+		},
+		{
+			name:    "Grafana datasource does not fall back to default",
+			queries: `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"grafana","datasource":{"name":"-- Grafana --"},"spec":{}}}}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := `{"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"kind":"QueryGroup","spec":{"queries":[` + tc.queries + `]}}}}}}}`
+			dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+			require.NoError(t, err)
+			require.Len(t, dash.Panels, 1)
+			assert.ElementsMatch(t, tc.want, dash.Panels[0].Datasource)
+			assert.ElementsMatch(t, tc.want, dash.Datasource)
+		})
+	}
+}
+
 // An empty tag cannot be searched for or shown, and it would still take a slot in
 // the tag list a user picks from. Deleted dashboards are read by a different,
 // generic reader that already skips one, so both have to agree.
