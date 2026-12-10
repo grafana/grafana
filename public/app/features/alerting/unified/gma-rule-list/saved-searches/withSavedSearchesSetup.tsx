@@ -5,6 +5,7 @@ import { locationService } from '@grafana/runtime';
 import { PageLoader } from '@grafana/ui';
 
 import { logError } from '../../Analytics';
+import { stringifyErrorLike } from '../../utils/misc';
 import { type RuleKind } from '../shared/ruleKind';
 
 import { copyLegacySavedSearches } from './legacySavedSearches';
@@ -29,7 +30,7 @@ async function setUpSavedSearches(kind: RuleKind): Promise<void> {
   try {
     await copyLegacySavedSearches();
   } catch (error) {
-    logError(error instanceof Error ? error : new Error('Failed to copy the old rule list saved searches'));
+    logError(toLoggableError(error), { context: 'copyLegacySavedSearches' });
   }
   if (new URLSearchParams(opened.search).has('search')) {
     return;
@@ -45,6 +46,11 @@ async function setUpSavedSearches(kind: RuleKind): Promise<void> {
       trackDefaultSavedSearchApplied(kind);
     }
   } catch (error) {
-    logError(error instanceof Error ? error : new Error('Failed to apply the default saved search'));
+    logError(toLoggableError(error), { context: 'loadDefaultSavedSearch' });
   }
+}
+
+// UserStorage rejects with the fetch error itself, which isn't an `Error`.
+function toLoggableError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(stringifyErrorLike(error));
 }

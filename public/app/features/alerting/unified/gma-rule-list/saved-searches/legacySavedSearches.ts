@@ -1,12 +1,11 @@
-import { omit, partition } from 'lodash';
+import { partition } from 'lodash';
 
 import { getDataSourceInstanceList } from '@grafana/runtime';
-import { UserStorage } from '@grafana/runtime/internal';
 
 import { PromAlertingRuleState, PromRuleType } from '../../../../../types/unified-alerting-dto';
 import { logInfo } from '../../Analytics';
 import { type SavedSearch } from '../../components/saved-searches/savedSearchesSchema';
-import { readSavedSearches } from '../../components/saved-searches/savedSearchesStorage';
+import { getAlertingStorage, readFreshItem, readSavedSearches } from '../../components/saved-searches/savedSearchesStorage';
 import { RuleSource, type RulesFilter, getSearchFilterFromQuery } from '../../search/rulesSearchParser';
 import { type AlertFilterKey, alertRuleSearchSchema } from '../alert-rules/alertRuleFilters';
 import { recordingRuleSearchSchema } from '../recording-rules/recordingRuleFilters';
@@ -20,15 +19,13 @@ import { type RuleKind } from '../shared/ruleKind';
 import { addRuleListSavedSearches } from './useRuleListSavedSearches';
 
 const LEGACY_CONFIG = { storageKey: 'savedSearches' };
-const COPIED_MARKER_KEY = 'gmaRuleListSavedSearchesCopied';
 
 /**
  * Throws when storage fails, leaving the copy unmarked so the next visit tries again; copies already made are skipped
  * by id, so a retry adds no duplicates. Once marked, searches the user deletes or edits stay that way.
  */
 export async function copyLegacySavedSearches(): Promise<void> {
-  const storage = new UserStorage('alerting');
-  if (await isCopyDone(storage)) {
+  if (await copyMarker.isDone()) {
     return;
   }
 
@@ -37,16 +34,12 @@ export async function copyLegacySavedSearches(): Promise<void> {
 
   await addRuleListSavedSearches('alert', alert);
   await addRuleListSavedSearches('recording', recording);
-  await markCopyDone(storage);
+  await copyMarker.markDone();
   logInfo('Copied the old rule list saved searches', {
     legacy: String(legacySearches.length),
     alert: String(alert.length),
     recording: String(recording.length),
   });
-}
-
-async function isCopyDone(storage: UserStorage): Promise<boolean> {
-  return (await storage.getItem(COPIED_MARKER_KEY)) === 'true';
 }
 
 export async function convertLegacySearches(searches: SavedSearch[]): Promise<Record<RuleKind, SavedSearch[]>> {
@@ -91,16 +84,28 @@ function withConvertedQuery<Filter extends SharedRuleFilter, Key extends string>
 
 /**
  * The old list accepts values the page refuses, such as `policy:default` or `*` in title text, and a refused search
- * sends no request, so a copied default would open on an error. The page's own parser finds them, and the query is
- * written again without them. A refused title word removes all the title text.
+ * sends no request, so a copied default would open on an error. Each value is checked with the page's own parser and
+ * a refused one is left out, keeping the other values of that filter.
  */
 function toPageQuery<Filter extends SharedRuleFilter, Key extends string>(
   schema: RuleSearchSchema<Filter, Key>,
   values: FilterValues<Key>
 ): string {
-  const query = setFilters('', schema, values);
-  const refusedKeys = parse(query, schema).issues.map(({ key }) => key ?? 'rule');
-  return refusedKeys.length === 0 ? query : setFilters('', schema, omit(values, refusedKeys));
+  const accepted: FilterValues<Key> = {};
+  for (const { key } of schema.filters) {
+    accepted[key] = values[key]?.filter((value) => value === undefined || isAccepted(schema, key, value));
+  }
+  return setFilters('', schema, accepted);
+}
+
+function isAccepted<Filter extends SharedRuleFilter, Key extends string>(
+  schema: RuleSearchSchema<Filter, Key>,
+  key: Key,
+  value: string
+): boolean {
+  const single: FilterValues<Key> = {};
+  single[key] = [value];
+  return parse(setFilters('', schema, single), schema).issues.length === 0;
 }
 
 function alertRulesFilterValues(
@@ -129,7 +134,23 @@ function sharedFilterValues(filter: RulesFilter, dataSourceUids: Map<string, str
   };
 }
 
-// `setItem` would answer a failed write from browser storage, which `isCopyDone` doesn't read while the server has a copy.
-function markCopyDone(storage: UserStorage): Promise<void> {
-  return storage.updateItem(COPIED_MARKER_KEY, () => 'true');
-}
+const copyMarker = {
+  key: 'gmaRuleListSavedSearchesCopied',
+
+  async isDone(): Promise<boolean> {
+    const storage = getAlertingStorage();
+    const doneInCache = (await storage.getItem(this.key)) === 'true';
+    if (doneInCache) {
+      return true;
+    }
+    // A cache loaded before another tab finished the copy still says not done; only the server can confirm that.
+    const doneOnServer = (await readFreshItem(storage, this.key)) === 'true';
+    return doneOnServer;
+  },
+
+  // `setItem` would answer a failed write from browser storage, which `isDone` doesn't read while the server has a copy.
+  markDone(): Promise<void> {
+    return getAlertingStorage().updateItem(this.key, () => 'true');
+  },
+};
+

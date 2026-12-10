@@ -42,7 +42,9 @@ describe('convertLegacySearches', () => {
     ['contactPoint:"on*" cpu', 'cpu'],
     ['dashboard:ab* cpu', 'cpu'],
     ['cpu* label:team=api', 'label:team=api'],
-  ])('removes the filters the Alert rules page refuses from %s', async (query, expected) => {
+    ['cpu* high', 'high'],
+    ['label:team=api label:env=prod*', 'label:team=api'],
+  ])('removes only the values the Alert rules page refuses from %s', async (query, expected) => {
     expect(await convert(query)).toEqual({ alert: [expected], recording: [] });
   });
 

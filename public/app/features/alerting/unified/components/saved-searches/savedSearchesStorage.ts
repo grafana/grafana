@@ -1,27 +1,32 @@
 import { UserStorage } from '@grafana/runtime/internal';
 
-import { logWarning } from '../../Analytics';
+import { logError, logWarning } from '../../Analytics';
 import { type SavedSearchesConfig } from '../../hooks/useGenericSavedSearches';
 
 import { type SavedSearch, savedSearchSchema, savedSearchesArraySchema } from './savedSearchesSchema';
 
 /**
- * Unlike `createStorageLoader`, throws when storage fails or holds malformed JSON instead of answering with no
- * searches, so a caller never mistakes a failed read for an empty collection.
+ * Unlike `createStorageLoader`, throws when storage fails instead of answering with no searches, so a caller never
+ * mistakes a failed read for an empty collection.
  */
 export async function readSavedSearches(config: SavedSearchesConfig): Promise<SavedSearch[]> {
-  let raw: string | null = null;
-  // `getItem` answers a failed read from browser storage; `updateItem` reads fresh and writes nothing for undefined.
-  await getUserStorage(config).updateItem(config.storageKey, (current) => {
-    raw = current;
-    return undefined;
-  });
+  const raw = await readFreshItem(getAlertingStorage(), config.storageKey);
   return parseSavedSearches(raw, config.storageKey);
+}
+
+/**
+ * What `getItem` answers after loading the record fresh: the server value, or browser storage while the server has
+ * no record. Throws when the load fails, where `getItem` would answer from a stale cache or browser storage.
+ */
+export async function readFreshItem(storage: UserStorage, key: string): Promise<string | null> {
+  // With `undefined`, `updateItem` only loads the record and refreshes the cache that `getItem` reads.
+  await storage.updateItem(key, () => undefined);
+  return storage.getItem(key);
 }
 
 /** Merges with what is stored right now, skipping ids already stored. Throws when storage fails. */
 export async function addSavedSearches(config: SavedSearchesConfig, searches: SavedSearch[]): Promise<void> {
-  await getUserStorage(config).updateItem(config.storageKey, (raw) => {
+  await getAlertingStorage().updateItem(config.storageKey, (raw) => {
     const stored = parseSavedSearches(raw, config.storageKey);
     const storedIds = new Set(stored.map(({ id }) => id));
     const added = searches.filter(({ id }) => !storedIds.has(id));
@@ -30,12 +35,24 @@ export async function addSavedSearches(config: SavedSearchesConfig, searches: Sa
   });
 }
 
-function getUserStorage(config: SavedSearchesConfig): UserStorage {
-  return new UserStorage(config.serviceNamespace || 'alerting');
+// Not built at module load: `UserStorage` reads the signed-in user when it's constructed. Instances share one cache.
+export function getAlertingStorage(): UserStorage {
+  return new UserStorage('alerting');
 }
 
-function parseSavedSearches(raw: string | null, storageKey: string): SavedSearch[] {
-  return raw === null ? [] : validateSavedSearches(JSON.parse(raw), storageKey);
+/** A value that isn't JSON is logged and read as no searches, as nothing can ever read it. */
+export function parseSavedSearches(raw: string | null, storageKey: string): SavedSearch[] {
+  if (!raw) {
+    return [];
+  }
+  try {
+    return validateSavedSearches(JSON.parse(raw), storageKey);
+  } catch (error) {
+    logError(error instanceof Error ? error : new Error('Failed to parse saved searches JSON'), {
+      context: `parseSavedSearches(${storageKey})`,
+    });
+    return [];
+  }
 }
 
 function keepFirstDefaultOnly(searches: SavedSearch[]): SavedSearch[] {
@@ -47,7 +64,7 @@ function keepFirstDefaultOnly(searches: SavedSearch[]): SavedSearch[] {
  * Validates and parses an array of saved searches using zod schema.
  * Returns valid entries and logs warnings for invalid data.
  */
-export function validateSavedSearches(data: unknown, storageKey: string): SavedSearch[] {
+function validateSavedSearches(data: unknown, storageKey: string): SavedSearch[] {
   const result = savedSearchesArraySchema.safeParse(data);
 
   if (result.success) {

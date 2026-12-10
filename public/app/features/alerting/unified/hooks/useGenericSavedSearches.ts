@@ -3,12 +3,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { generateUUID } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
-import { UserStorage } from '@grafana/runtime/internal';
 
 import { useAppNotification } from '../../../../core/copy/appNotification';
 import { logError } from '../Analytics';
 import { type SavedSearch, validateSearchName } from '../components/saved-searches/savedSearchesSchema';
-import { validateSavedSearches } from '../components/saved-searches/savedSearchesStorage';
+import { getAlertingStorage, parseSavedSearches } from '../components/saved-searches/savedSearchesStorage';
 
 import { isLoading as isLoadingState, isUninitialized, useAsync } from './useAsync';
 
@@ -20,8 +19,6 @@ export interface SavedSearchesConfig {
   storageKey: string;
   /** Optional tracking context to add to all analytics events (e.g., { page: 'triage' }) */
   trackingContext?: Record<string, unknown>;
-  /** Service namespace for UserStorage (default: 'alerting') */
-  serviceNamespace?: string;
 }
 
 /**
@@ -100,24 +97,10 @@ function sortSavedSearches(searches: SavedSearch[]): SavedSearch[] {
  * Factory function to create a storage loader for a specific configuration.
  */
 export function createStorageLoader(config: SavedSearchesConfig) {
-  const userStorage = new UserStorage(config.serviceNamespace || 'alerting');
+  const userStorage = getAlertingStorage();
 
-  return async (): Promise<SavedSearch[]> => {
-    const stored = await userStorage.getItem(config.storageKey);
-    if (!stored) {
-      return [];
-    }
-
-    try {
-      const parsed = JSON.parse(stored);
-      return validateSavedSearches(parsed, config.storageKey);
-    } catch (error) {
-      logError(error instanceof Error ? error : new Error('Failed to parse saved searches JSON'), {
-        context: `createStorageLoader(${config.storageKey})`,
-      });
-      return [];
-    }
-  };
+  return async (): Promise<SavedSearch[]> =>
+    parseSavedSearches(await userStorage.getItem(config.storageKey), config.storageKey);
 }
 
 /**
@@ -139,8 +122,7 @@ export function useGenericSavedSearches(config: SavedSearchesConfig): UseGeneric
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const notifyApp = useAppNotification();
 
-  // Create UserStorage instance for this configuration
-  const userStorage = useMemo(() => new UserStorage(config.serviceNamespace || 'alerting'), [config.serviceNamespace]);
+  const userStorage = useMemo(() => getAlertingStorage(), []);
 
   // Create tracking functions with optional context
   const tracking = useMemo(() => createTrackingFunctions(config.trackingContext), [config.trackingContext]);

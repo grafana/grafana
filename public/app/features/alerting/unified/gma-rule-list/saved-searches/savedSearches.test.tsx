@@ -232,6 +232,17 @@ describe('GMA rule list saved searches copied from the old rule list', () => {
     expect(await screen.findByText(/no saved searches yet/i)).toBeInTheDocument();
   });
 
+  it('finishes the copy when the old searches are not JSON, so it is not retried on every visit', async () => {
+    await new UserStorage('alerting').setItem(STORAGE_KEYS.old, '{not json');
+
+    renderPage('alert', '/?view=list');
+    await ui.searchInput.find();
+
+    await waitFor(async () =>
+      expect(await new UserStorage('alerting').getItem('gmaRuleListSavedSearchesCopied')).toBe('true')
+    );
+  });
+
   it('retries a failed copy on the next visit without duplicating searches', async () => {
     await saveCollection('old', OLD_SEARCHES);
     const updateItem = UserStorage.prototype.updateItem;
