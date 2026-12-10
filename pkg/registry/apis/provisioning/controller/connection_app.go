@@ -60,14 +60,13 @@ func RunConnectionApp(ctx context.Context, deps ConnectionControllerDeps, config
 	if err != nil {
 		return fmt.Errorf("create connection controller app: %w", err)
 	}
-	app.AddRunnable(connectionAppWorkers(func(ctx context.Context) error {
-		if err := selected.WaitForSync(ctx); err != nil {
-			return fmt.Errorf("connection controller informer sync: %w", err)
-		}
-		initialListDone.Store(true)
-		controller.Run(ctx, workers, ready, func() {})
-		return nil
-	}))
+	app.AddRunnable(connectionAppWorkers{
+		waitForSync: selected.WaitForSync,
+		run: func(ctx context.Context) {
+			initialListDone.Store(true)
+			controller.Run(ctx, workers, ready, func() {})
+		},
+	})
 	return app.Runner().Run(ctx)
 }
 
@@ -98,6 +97,18 @@ func connectionBusWatcher(controller *ConnectionController, announcements usinfo
 	}
 }
 
-type connectionAppWorkers func(context.Context) error
+type connectionAppWorkers struct {
+	waitForSync func(context.Context) error
+	run         func(context.Context)
+}
 
-func (run connectionAppWorkers) Run(ctx context.Context) error { return run(ctx) }
+func (w connectionAppWorkers) Run(ctx context.Context) error {
+	if err := w.waitForSync(ctx); err != nil {
+		if cause := context.Cause(ctx); cause != nil {
+			return cause
+		}
+		return fmt.Errorf("connection controller informer sync: %w", err)
+	}
+	w.run(ctx)
+	return nil
+}
