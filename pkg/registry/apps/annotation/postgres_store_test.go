@@ -373,37 +373,45 @@ func TestIntegrationPostgresCleanup(t *testing.T) {
 		const other = "other"
 		otherCtx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), other)
 
-		store.config.Retention = retentionByNamespace{ns: {
+		limit := RetentionSettings{
 			API:       setting.AnnotationCleanupSettings{MaxCount: 1},
 			Dashboard: setting.AnnotationCleanupSettings{MaxCount: 1},
-		}}
+		}
+		store.config.Retention = retentionByNamespace{ns: limit, other: limit}
 		store.config.CountLimitsEnabled = true
 		store.config.CountLimitsDryRun = true
 		now := time.Now().UTC()
-		names := []string{"oldest", "older", "old", "newer", "newest"}
-		for i, name := range names {
-			ts := now.Add(time.Duration(i-len(names)) * time.Hour)
-			seed(t, store, ctx, name, ts)
+		annos := []struct {
+			name     string
+			hoursAgo int
+		}{{"oldest", 6}, {"older", 5}, {"tied-a", 4}, {"tied-b", 4}, {"newer", 2}, {"newest", 1}}
+		for _, a := range annos {
+			ts := now.Add(-time.Duration(a.hoursAgo) * time.Hour)
+			seed(t, store, ctx, a.name, ts)
 			_, err := store.Create(otherCtx, &annotationv1beta1.Annotation{
-				ObjectMeta: metav1.ObjectMeta{Name: name, Namespace: other},
-				Spec:       annotationv1beta1.AnnotationSpec{Text: name, Time: ts.UnixMilli()},
+				ObjectMeta: metav1.ObjectMeta{Name: a.name, Namespace: other},
+				Spec:       annotationv1beta1.AnnotationSpec{Text: a.name, Time: ts.UnixMilli()},
 			})
 			require.NoError(t, err)
 		}
 		require.NoError(t, store.Delete(ctx, ns, "newest"), "a tombstone does not count toward the limit")
+		require.NoError(t, store.Delete(ctx, ns, "oldest"))
+		for _, name := range []string{"oldest", "older", "tied-a", "tied-b"} {
+			require.NoError(t, store.Delete(otherCtx, other, name))
+		}
 
 		deleted, err := store.Cleanup(ctx)
 		require.NoError(t, err)
 		assert.Zero(t, deleted, "a dry run should delete nothing")
-		assert.Len(t, storedNames(ctx, t, store, ns), len(names))
+		assert.Len(t, storedNames(ctx, t, store, ns), len(annos))
 
 		store.config.CountLimitsDryRun = false
 		store.config.CountLimitBatchSize = 1
 		deleted, err = store.Cleanup(ctx)
 		require.NoError(t, err)
-		assert.Equal(t, int64(2), deleted, "the rows past the 2 newest live rows should be deleted across batches")
-		assert.Equal(t, []string{"newer", "newest", "old"}, storedNames(ctx, t, store, ns))
-		assert.Len(t, storedNames(ctx, t, store, other), len(names), "a namespace without a limit should be untouched")
+		assert.Equal(t, int64(2), deleted, "the rows older than the 2nd newest live row should be deleted across batches")
+		assert.Equal(t, []string{"newer", "newest", "tied-a", "tied-b"}, storedNames(ctx, t, store, ns))
+		assert.Len(t, storedNames(ctx, t, store, other), len(annos), "a namespace within its limit should be untouched")
 	})
 }
 

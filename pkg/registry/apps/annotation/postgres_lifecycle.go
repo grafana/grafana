@@ -2,6 +2,7 @@ package annotation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -69,28 +70,40 @@ func (s *PostgreSQLStore) enforceCountLimits(ctx context.Context) (int64, error)
 // trimNamespace deletes rows in the specified namespace that exceed the given limit.
 // If dryRun is true, it only counts the rows that would be deleted without actually deleting them.
 func (s *PostgreSQLStore) trimNamespace(ctx context.Context, namespace string, limit int64, dryRun bool) (int64, error) {
+	// Determine the cutoff time_end for rows that exceed the limit
+	var cutoff int64
+	err := s.pool.QueryRow(ctx, `
+		SELECT time_end FROM annotations
+		WHERE namespace = $1 AND deleted_at IS NULL
+		ORDER BY time_end DESC
+		OFFSET $2 LIMIT 1`,
+		namespace, limit-1).Scan(&cutoff)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+
 	if dryRun {
 		var rows int64
 		err := s.pool.QueryRow(ctx, `
 			SELECT count(*) FROM annotations
-			WHERE namespace = $1 AND time_end < (
-				SELECT time_end FROM annotations WHERE namespace = $1 AND deleted_at IS NULL
-				ORDER BY time_end DESC OFFSET $2::bigint - 1 LIMIT 1)`,
-			namespace, limit).Scan(&rows)
+			WHERE namespace = $1 AND time_end < $2`,
+			namespace, cutoff).Scan(&rows)
 		return rows, err
 	}
 
+	// Delete rows in batches until there are no more rows exceeding the limit
 	var deleted int64
 	for {
 		tag, err := s.pool.Exec(ctx, `
 			DELETE FROM annotations
-			WHERE namespace = $1 AND (name, time_end) IN (
-				SELECT name, time_end FROM annotations
-				WHERE namespace = $1 AND time_end < (
-					SELECT time_end FROM annotations WHERE namespace = $1 AND deleted_at IS NULL
-					ORDER BY time_end DESC OFFSET $2::bigint - 1 LIMIT 1)
+			WHERE namespace = $1 AND (name, time) IN (
+				SELECT name, time FROM annotations
+				WHERE namespace = $1 AND time_end < $2
 				LIMIT $3)`,
-			namespace, limit, s.config.CountLimitBatchSize)
+			namespace, cutoff, s.config.CountLimitBatchSize)
 		if err != nil {
 			return deleted, err
 		}
@@ -102,7 +115,7 @@ func (s *PostgreSQLStore) trimNamespace(ctx context.Context, namespace string, l
 }
 
 func (s *PostgreSQLStore) namespaceCounts(ctx context.Context) (map[string]int64, error) {
-	rows, err := s.pool.Query(ctx, "SELECT namespace, count(*) FROM annotations GROUP BY namespace")
+	rows, err := s.pool.Query(ctx, "SELECT namespace, count(*) FROM annotations WHERE deleted_at IS NULL GROUP BY namespace")
 	if err != nil {
 		return nil, fmt.Errorf("count annotations per namespace: %w", err)
 	}
