@@ -3,6 +3,7 @@ import { css, cx } from '@emotion/css';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Button, useStyles2 } from '@grafana/ui';
+import { COMPOSER_NATIVE_CONTROL_ATTRIBUTE } from 'app/features/dashboard-scene/composer/composerGeometry';
 
 import { useCommentsAnchor } from '../../../../comments/CommentsExtension';
 
@@ -59,6 +60,7 @@ export function NotebookCommentButton({ anchorId }: Props) {
           tooltip={tooltip}
           disabled={targetPending}
           onClick={toggle}
+          {...{ [COMPOSER_NATIVE_CONTROL_ATTRIBUTE]: '' }}
         />
       )}
     </div>

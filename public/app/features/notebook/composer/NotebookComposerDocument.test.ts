@@ -20,7 +20,7 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 import { NOTEBOOK_EDIT_SESSION_SOURCE } from '../analytics/types';
 import { NotebookConflictError, notebookResourceFor, updateNotebook } from '../api/notebookResource';
 import { NotebookMutationClient } from '../mutation-api/NotebookMutationClient';
-import { NOTEBOOKS_FLAG, notebookSpec } from '../mutation-api/test-utils';
+import { cellNamesOf, markdownCell, NOTEBOOKS_FLAG, notebookSpec } from '../mutation-api/test-utils';
 import { needsConfirmBeforeLeaving } from '../scene/NotebookPrompt';
 import { type NotebookScene } from '../scene/NotebookScene';
 import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
@@ -351,6 +351,31 @@ describe('writing', () => {
 });
 
 describe('saving', () => {
+  it('preserves the native comment anchor when Composer edits and reorders a cell', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    const { spec, revision } = await session.readSpec();
+    const editedIntro = markdownCell('## Checkout latency improved');
+
+    await expect(
+      session.applySpec(
+        {
+          ...spec,
+          elements: { ...spec.elements, intro: editedIntro },
+          layout: { ...spec.layout, spec: { ...spec.layout.spec, cells: [...spec.layout.spec.cells].reverse() } },
+        },
+        { signal: live(), baseRevision: revision }
+      )
+    ).resolves.toMatchObject({ status: 'applied' });
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    const saved = jest.mocked(updateNotebook).mock.calls[0][1];
+    expect(saved.elements.intro).toEqual(editedIntro);
+    const reloaded = transformNotebookToScene(notebookResourceFor('nb-1', saved));
+    expect(cellNamesOf(reloaded)).toEqual(['query', 'latency-panel', 'intro']);
+  });
+
   it('holds every save back during the session and saves exactly once on exit', async () => {
     jest.useFakeTimers();
     const scene = onRoute();

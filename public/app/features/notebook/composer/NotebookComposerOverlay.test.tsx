@@ -11,6 +11,7 @@ import {
   setExtensionSidebarPresentation,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 import { contextSrv } from 'app/core/services/context_srv';
+import { useCommentsAnchor } from 'app/features/comments/CommentsExtension';
 import { ComposerOverlay } from 'app/features/dashboard-scene/composer/ComposerOverlay';
 import { cropToBlob, releaseCanvas, renderNode } from 'app/features/dashboard-scene/composer/raster';
 import { composerApi } from 'app/features/plugins/components/restrictedGrafanaApis/composer/composerApi';
@@ -26,6 +27,11 @@ import { setRouteNotebook } from './notebookComposerAccess';
 
 // The Assistant's sidebar: the plugin that may float.
 const sidebarPresentation = () => getEffectiveExtensionSidebarPresentation('grafana-assistant-app');
+
+jest.mock('app/features/comments/CommentsExtension', () => ({
+  ...jest.requireActual('app/features/comments/CommentsExtension'),
+  useCommentsAnchor: jest.fn(),
+}));
 
 jest.mock('app/features/dashboard-scene/composer/raster', () => ({
   renderNode: jest.fn(),
@@ -81,6 +87,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanups.splice(0).forEach((cleanup) => cleanup());
   document.elementsFromPoint = originalElementsFromPoint;
+  jest.mocked(useCommentsAnchor).mockReset();
   jest.restoreAllMocks();
   resetExtensionSidebarPresentationForTests();
   setTestFlags({});
@@ -261,6 +268,44 @@ describe('notebook Composer overlay', () => {
 });
 
 describe('notebook rendering in Composer', () => {
+  it('opens native comments in Select mode and still lets Composer pick the cell content', async () => {
+    const toggle = jest.fn();
+    jest.mocked(useCommentsAnchor).mockReturnValue({
+      count: 0,
+      isActive: false,
+      activate: jest.fn(),
+      toggle,
+      release: jest.fn(),
+      setElement: jest.fn(),
+      canWrite: true,
+      targetPending: false,
+    });
+    const scene = buildNotebook();
+    const session = enterNotebookComposer(scene);
+    render(<scene.Component model={scene} />);
+
+    let pick: ReturnType<typeof session.pickElement> | undefined;
+    act(() => {
+      pick = session.pickElement(live());
+    });
+    const nativeButton = screen.getByRole('button', { name: 'Add comment' });
+    const pointer = { clientX: 400, clientY: 350, button: 0 };
+    document.elementsFromPoint = () => [nativeButton];
+    fireEvent.pointerDown(nativeButton, pointer);
+    fireEvent.pointerUp(nativeButton, pointer);
+    fireEvent.click(nativeButton, pointer);
+
+    expect(toggle).toHaveBeenCalledTimes(1);
+
+    const content = screen.getByText('Since the deploy');
+    document.elementsFromPoint = () => [content];
+    fireEvent.pointerDown(content, pointer);
+    fireEvent.pointerUp(content, pointer);
+    fireEvent.click(content, pointer);
+
+    await expect(pick).resolves.toMatchObject({ ref: { kind: 'cell', name: 'summary' } });
+  });
+
   it.each(['{Enter}', ' '])('picks the focused cell with %s', async (key) => {
     const user = userEvent.setup();
     const scene = buildNotebook();

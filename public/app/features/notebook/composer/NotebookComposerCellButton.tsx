@@ -5,7 +5,7 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { IconButton, useStyles2 } from '@grafana/ui';
 import { type ComposerSession } from 'app/features/dashboard-scene/composer/ComposerSession';
-import { COMPOSER_SELECTION_CONTROL_ATTRIBUTE } from 'app/features/dashboard-scene/composer/composerGeometry';
+import { COMPOSER_NATIVE_CONTROL_ATTRIBUTE } from 'app/features/dashboard-scene/composer/composerGeometry';
 import { type ComposerNotebookSpec } from 'app/features/dashboard-scene/composer/types';
 
 import { type NotebookCellItem } from '../scene/layout-notebook/NotebookCellItem';
@@ -35,7 +35,7 @@ function CellSelectionAction({ cell, session }: { cell: NotebookCellItem; sessio
 
   return (
     <IconButton
-      {...{ [COMPOSER_SELECTION_CONTROL_ATTRIBUTE]: '' }}
+      {...{ [COMPOSER_NATIVE_CONTROL_ATTRIBUTE]: '' }}
       ref={buttonRef}
       name="comment-alt"
       variant="primary"

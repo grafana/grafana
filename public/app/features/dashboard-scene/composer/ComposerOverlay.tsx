@@ -11,7 +11,7 @@ import { FLOATING_DRAG_HANDLE_ATTRIBUTE } from 'app/core/components/AppChrome/Ex
 import { type ComposerSession } from './ComposerSession';
 import {
   type Box,
-  COMPOSER_SELECTION_CONTROL_ATTRIBUTE,
+  COMPOSER_NATIVE_CONTROL_ATTRIBUTE,
   DATA_LAYER_CONTROL_SELECTOR,
   VARIABLE_CONTROL_SELECTOR,
 } from './composerGeometry';
@@ -32,8 +32,14 @@ const CONTROLS_SELECTOR = `[data-testid="${selectors.pages.Dashboard.Controls}"]
 const BODY_SCROLLER_SELECTOR = `[data-testid="${selectors.components.DashboardSidebarSplitter.bodyContainer}"]`;
 /** The extension sidebar, docked or floating: never part of the document Composer annotates. */
 const EXTENSION_SIDEBAR_SELECTOR = '[data-extension-sidebar]';
-/** What keeps its own cursor in Composer: the dashboard controls, and the pins and anchors on the overlay. */
-const OWN_CURSORS = [CONTROLS_SELECTOR, `${CONTROLS_SELECTOR} *`, '[data-composer-capture-exclude] *'].join(', ');
+const NATIVE_CONTROL_SELECTOR = `[${COMPOSER_NATIVE_CONTROL_ATTRIBUTE}]`;
+const OWN_CURSORS = [
+  CONTROLS_SELECTOR,
+  `${CONTROLS_SELECTOR} *`,
+  NATIVE_CONTROL_SELECTOR,
+  `${NATIVE_CONTROL_SELECTOR} *`,
+  '[data-composer-capture-exclude] *',
+].join(', ');
 /** A drawn rectangle smaller than this, in CSS pixels on either side, is ignored. */
 const MIN_REGION_SIZE = 8;
 /** How far from the pointer the pick hint sits. */
@@ -642,7 +648,7 @@ export function ComposerOverlay({
 
   /**
    * Whether an event on `target` is on the document body, which Composer takes presses and clicks from: inside
-   * the container the overlay covers (or on the overlay's own drawn layer), but not on the dashboard controls,
+   * the container the overlay covers (or on the overlay's own drawn layer), but not on interactive controls,
    * a pin or an anchor the plugin draws into. A portalled menu or the extension sidebar is outside it.
    */
   const isOnDocumentBody = useCallback((target: EventTarget | null): target is Element => {
@@ -654,7 +660,7 @@ export function ComposerOverlay({
     if (
       anchorHostRef.current?.contains(target) ||
       target.closest('[data-composer-annotation-pin]') ||
-      target.closest(`[${COMPOSER_SELECTION_CONTROL_ATTRIBUTE}]`) ||
+      target.closest(NATIVE_CONTROL_SELECTOR) ||
       target.closest(TOOLS_HOST_SELECTOR)
     ) {
       return false;

@@ -17,8 +17,8 @@ export const PANEL_ROOT_SELECTOR = '[data-viz-panel-key]';
 /** The DOM root of a variable's control in the dashboard controls. */
 export const VARIABLE_CONTROL_SELECTOR = '[data-dashboard-element-type="variable"]';
 
-/** A document's native control for selecting an element without a pointer. */
-export const COMPOSER_SELECTION_CONTROL_ATTRIBUTE = 'data-composer-selection-control';
+/** An in-document control that must remain interactive while Composer captures document events. */
+export const COMPOSER_NATIVE_CONTROL_ATTRIBUTE = 'data-composer-native-control';
 
 /** The DOM root of an annotation's or another data layer's control in the dashboard controls. */
 export const DATA_LAYER_CONTROL_SELECTOR =
