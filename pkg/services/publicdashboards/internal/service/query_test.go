@@ -1707,3 +1707,38 @@ func TestIsDashboardV2(t *testing.T) {
 		})
 	}
 }
+
+func TestSanitizeDataKeepsClassicConditions(t *testing.T) {
+	data := simplejson.NewFromAny(map[string]interface{}{
+		"panels": []interface{}{
+			map[string]interface{}{
+				"type": "timeseries",
+				"targets": []interface{}{
+					map[string]interface{}{
+						"refId":      "A",
+						"expr":       "vector(1)",
+						"datasource": map[string]interface{}{"type": "prometheus", "uid": "prom"},
+						"conditions": []interface{}{
+							map[string]interface{}{
+								"evaluator": map[string]interface{}{"params": []interface{}{0}, "type": "gt"},
+								"operator":  map[string]interface{}{"type": "and"},
+								"query":     map[string]interface{}{"params": []interface{}{"A"}},
+								"reducer":   map[string]interface{}{"type": "last"},
+								"type":      "query",
+							},
+						},
+					},
+				},
+			},
+		},
+	})
+
+	sanitizeData(data)
+
+	target := data.Get("panels").GetIndex(0).Get("targets").GetIndex(0)
+	assert.Empty(t, target.Get("expr").MustString())
+
+	condition := target.Get("conditions").GetIndex(0)
+	assert.Equal(t, "A", condition.Get("query").Get("params").GetIndex(0).MustString())
+	assert.Equal(t, "last", condition.Get("reducer").Get("type").MustString())
+}
