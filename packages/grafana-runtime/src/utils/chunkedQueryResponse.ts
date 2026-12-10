@@ -23,7 +23,6 @@ interface ChunkedQueryEvent {
   frame?: Partial<DataFrameJSON>;
   status?: number;
   error?: string;
-  errorSource?: string;
   /** A Kubernetes Status record: the stream failed after the response was committed. */
   streamFailure?: { message: string; code?: number };
 }
@@ -97,9 +96,6 @@ function parseEvent(line: string): ChunkedQueryEvent {
   }
   if (typeof value.error === 'string' && value.error !== '') {
     event.error = value.error;
-  }
-  if (typeof value.errorSource === 'string') {
-    event.errorSource = value.errorSource;
   }
   if (value.frame !== undefined && value.frame !== null) {
     event.frame = parseFrame(value.frame);
@@ -227,7 +223,7 @@ function joinContinuation(
   continues: FrameContinuation,
   schemaFields: unknown[]
 ): DataFrame {
-  if (!Array.isArray(continues.fields) || continues.fields.length !== next.fields.length) {
+  if (continues.fields.length !== next.fields.length) {
     throw new Error('continues.fields does not match the field count of the frame');
   }
   // For each field of the earlier frame, the field of `next` that maps to it.
@@ -458,14 +454,8 @@ export function toChunkedDataQueryResponse(
         traceIds = [response.traceId];
       }
 
-      if (event.streamFailure) {
-        errors.push(toQueryError(event, response));
-        // The stream already delivered its error, so a later failure must not be answered by the fallback.
-        started = true;
-        return;
-      }
-
-      if (event.error) {
+      // A Status record has no frame: it ends the stream with its error.
+      if (event.streamFailure || event.error) {
         errors.push(toQueryError(event, response));
       }
       if (event.frame) {

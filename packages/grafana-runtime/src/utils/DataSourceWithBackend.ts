@@ -362,9 +362,9 @@ class DataSourceWithBackend<
             );
 
         if (useChunkedResponse) {
-          // If the chunked request fails before it delivered anything, or answers 401, the regular query
-          // answers instead (fetch() refreshes the session on a 401). Once records were received there
-          // is no fallback: the error is shown with them.
+          // If the chunked request fails before any response arrived, or answers 401, the regular query
+          // answers instead (fetch() refreshes the session on a 401). Once the server answered, the query
+          // is not sent again: the error is shown with the frames received so far.
           const { Accept: _accept, ...headers } = req.headers ?? {};
           return toChunkedDataQueryResponse(getBackendSrv().chunked(req), queries, () =>
             unary({ ...req, headers })
