@@ -83,8 +83,8 @@ func (s *TokenPermissionExpander) TranslateK8sPermissions(_ context.Context, k8s
 		}
 
 		group, resource, subresource, verb := grant.Group, grant.Resource, grant.Subresource, grant.Verb
-		switch {
-		case resource == "":
+		switch resource {
+		case "":
 			// Case group:verb
 			resourceMappings := s.tokenGroupMappings(group)
 			if len(resourceMappings) == 0 {
