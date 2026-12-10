@@ -1,7 +1,7 @@
-// Package chunkedstatus builds the Kubernetes Status that ends a text/jsonl query response that failed after it
+// Package querystatus builds the Kubernetes Status that ends a text/jsonl query response that failed after it
 // started. The datasource API server and the query API both write text/jsonl, and both use this package, so a failed
 // stream ends with the same Status line on either server.
-package chunkedstatus
+package querystatus
 
 import (
 	"context"

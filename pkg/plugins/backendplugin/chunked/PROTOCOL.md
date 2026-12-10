@@ -3,7 +3,7 @@
 This document specifies the wire protocol for chunked datasource query responses across its two wire hops:
 
 1. **Plugin to Grafana (gRPC):** `pluginv2.Data.QueryChunkedData` server-streaming RPC defined in `proto/backend.proto` (`grafana-plugin-sdk-go`).
-2. **Datasource API server to streaming consumer (HTTP `text/jsonl`):** Newline-delimited JSON stream served by the Grafana Datasource API server. The query API (`/apis/query.grafana.app/.../query`) serves the same format when it streams a single-datasource query, and both servers end a failed stream with the same `Status` line (`pkg/registry/apis/datasource/chunkedstatus`).
+2. **Datasource API server to streaming consumer (HTTP `text/jsonl`):** Newline-delimited JSON stream served by the Grafana Datasource API server. The query API (`/apis/query.grafana.app/.../query`) serves the same format when it streams a single-datasource query, and both servers end a failed stream with the same `Status` line (`pkg/registry/apis/datasource/querystatus`).
 
 Built-in (in-process) plugins and single-tenant Grafana use the same logical frame, continuation, and error rules without gRPC or HTTP `text/jsonl`; see [Grafana Implementation Notes](#grafana-implementation-notes).
 

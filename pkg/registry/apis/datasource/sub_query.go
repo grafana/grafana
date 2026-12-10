@@ -19,7 +19,7 @@ import (
 	dsV0 "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
-	"github.com/grafana/grafana/pkg/registry/apis/datasource/chunkedstatus"
+	"github.com/grafana/grafana/pkg/registry/apis/datasource/querystatus"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/web"
 )
@@ -149,14 +149,14 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 				if cw.Started() {
 					// HTTP 200 and text/jsonl headers have already been committed; write a compact
 					// single-line Kubernetes Status record so readers always discard partial frames.
-					_ = cw.WriteJSONLine(chunkedstatus.ErrorStatus(callCtx, err))
+					_ = cw.WriteJSONLine(querystatus.ErrorStatus(callCtx, err))
 					return
 				}
 
 				// Unify chunked request timeouts to 504 Timeout both pre-stream and mid-stream.
-				if chunkedstatus.IsDeadlineExceeded(callCtx, err) {
+				if querystatus.IsDeadlineExceeded(callCtx, err) {
 					w.Header().Del("Content-Type")
-					responder.Error(&k8serrors.StatusError{ErrStatus: *chunkedstatus.ErrorStatus(callCtx, err)})
+					responder.Error(&k8serrors.StatusError{ErrStatus: *querystatus.ErrorStatus(callCtx, err)})
 					return
 				}
 
@@ -168,7 +168,7 @@ func (r *subQueryREST) Connect(ctx context.Context, name string, opts runtime.Ob
 				}
 
 				w.Header().Del("Content-Type")
-				responder.Error(&k8serrors.StatusError{ErrStatus: *chunkedstatus.ErrorStatus(callCtx, err)})
+				responder.Error(&k8serrors.StatusError{ErrStatus: *querystatus.ErrorStatus(callCtx, err)})
 			}
 			return
 		}

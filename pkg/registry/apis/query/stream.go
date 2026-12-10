@@ -16,7 +16,7 @@ import (
 	query "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
-	"github.com/grafana/grafana/pkg/registry/apis/datasource/chunkedstatus"
+	"github.com/grafana/grafana/pkg/registry/apis/datasource/querystatus"
 	service "github.com/grafana/grafana/pkg/services/query"
 )
 
@@ -119,7 +119,7 @@ func (s *streamSink) finish() int {
 // ctx is the context of the request: when it is done, the failure is the client going away or the deadline passing,
 // whatever error the transport returned for it.
 func (s *streamSink) fail(ctx context.Context, err error) int {
-	status := chunkedstatus.ErrorStatus(ctx, err)
+	status := querystatus.ErrorStatus(ctx, err)
 	if line, mErr := json.Marshal(status); mErr == nil {
 		_, _ = s.w.Write(append(line, '\n'))
 		if s.flusher != nil {
