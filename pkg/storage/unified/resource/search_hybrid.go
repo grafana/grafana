@@ -222,7 +222,7 @@ func (s *searchServer) authorizeClusterSearch(ctx context.Context, user types.Au
 	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "", "get")
 	if permission.ServiceCall && !permission.Allowed && !isTokenlessCaller(user) {
 		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, "", "get")
-		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, "get", err, false)
+		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, "", "get", err, false)
 	}
 	if user.GetNamespace() != "*" || !permission.ServiceCall || !permission.Allowed {
 		return status.Error(codes.PermissionDenied, "cluster resource read grant required")

@@ -194,7 +194,7 @@ func (s *searchServer) checkSearchServicePermissions(ctx context.Context, req *r
 		if !req.IsDeleted && req.Permission == int64(dashboardaccess.PERMISSION_CREATE) && group == "folder.grafana.app" && name == "folders" {
 			group, name, resourceVerb = "dashboard.grafana.app", "dashboards", utils.VerbCreate
 		}
-		if err := s.checkSearchServicePermission(ctx, id, group, name, resourceVerb); err != nil {
+		if err := s.checkSearchServicePermission(ctx, id, group, name, "", resourceVerb); err != nil {
 			if !global {
 				return nil, nil, err
 			}
@@ -211,7 +211,7 @@ func (s *searchServer) checkSearchServicePermissions(ctx context.Context, req *r
 		return nil, skipped, errors.New("the global search covers no type whose results this server checks against the user")
 	}
 	for _, resource := range req.Federated {
-		if err := s.checkSearchServicePermission(ctx, id, resource.Group, resource.Resource, utils.VerbGet); err != nil {
+		if err := s.checkSearchServicePermission(ctx, id, resource.Group, resource.Resource, "", utils.VerbGet); err != nil {
 			return nil, skipped, err
 		}
 	}
@@ -236,8 +236,8 @@ func (s *searchServer) logUncheckedGlobalType(ctx context.Context, groupResource
 		"group_resource", groupResource)
 }
 
-func (s *searchServer) checkSearchServicePermission(ctx context.Context, id claims.AuthInfo, group, resource, verb string) error {
-	err := checkServiceTokenPermissions(id, group, resource, "", verb)
+func (s *searchServer) checkSearchServicePermission(ctx context.Context, id claims.AuthInfo, group, resource, subresource, verb string) error {
+	err := checkServiceTokenPermissions(id, group, resource, subresource, verb)
 	if err == nil {
 		return nil
 	}
@@ -245,21 +245,21 @@ func (s *searchServer) checkSearchServicePermission(ctx context.Context, id clai
 	if access, ok := s.access.(interface{ IsCompatibleWithRBAC(string, string) bool }); ok {
 		exempt = !access.IsCompatibleWithRBAC(group, resource)
 	}
-	s.recordSearchServicePermissionFailure(ctx, id, group, resource, verb, err, exempt)
+	s.recordSearchServicePermissionFailure(ctx, id, group, resource, subresource, verb, err, exempt)
 	if exempt {
 		return nil
 	}
 	return err
 }
 
-func (s *searchServer) recordSearchServicePermissionFailure(ctx context.Context, id claims.AuthInfo, group, resource, verb string, err error, exempt bool) {
+func (s *searchServer) recordSearchServicePermissionFailure(ctx context.Context, id claims.AuthInfo, group, resource, subresource, verb string, err error, exempt bool) {
 	recordServicePermissionFailure(s.indexMetrics.SearchServicePermissionFailures, group, resource, verb, !errors.Is(err, ErrServiceCannotDelegate), exempt)
 	if exempt {
 		return
 	}
 	s.log.FromContext(ctx).Warn("Search service permission check failed", "error", err,
-		"group", group, "resource", resource, "verb", verb, "subject", id.GetSubject(),
-		"required_permission", fmt.Sprintf("%s/%s:%s", group, resource, verb))
+		"group", group, "resource", resource, "subresource", subresource, "verb", verb, "subject", id.GetSubject(),
+		"required_permission", fmt.Sprintf("%s/%s:%s", group, strings.TrimSuffix(resource+"/"+subresource, "/"), verb))
 }
 
 // batchSizeBucket keeps the batch size out of the label value, which would
