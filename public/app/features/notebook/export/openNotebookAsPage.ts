@@ -34,18 +34,14 @@ function notebookPageContext(uid: string, spec: NotebookSpec): ChatContextItem[]
 /** The two Pages we advertise; the Assistant picks the notebook-story-page Skill from the prompt; each names its format and audience, so the Skill need not ask for them. */
 export type NotebookPageKind = 'presentation' | 'exec-summary';
 
+// Not translated: the Assistant picks the notebook-story-page Skill from this wording, and a translation
+// could lose the word "Page" that the routing depends on.
 function notebookPagePrompt(kind: NotebookPageKind): string {
   switch (kind) {
     case 'presentation':
-      return t(
-        'notebooks.create-page.prompt-presentation',
-        'Create a presentation Page from this notebook: slides with speaker notes for a meeting.'
-      );
+      return 'Create a presentation Page from this notebook: slides with speaker notes for a meeting.';
     case 'exec-summary':
-      return t(
-        'notebooks.create-page.prompt-exec-summary',
-        'Create an exec summary Page from this notebook for leadership.'
-      );
+      return 'Create an exec summary Page from this notebook for leadership.';
   }
 }
 
