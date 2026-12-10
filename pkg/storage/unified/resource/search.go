@@ -543,7 +543,8 @@ type searchServer struct {
 
 	ownsIndexFn func(key NamespacedResource) (bool, error)
 
-	buildIndex singleflight.Group
+	buildIndex          singleflight.Group
+	externalIndexBuilds sync.Map // NamespacedResource -> struct{}
 
 	// since usage insights is not in unified storage, we need to periodically rebuild the index
 	// to make sure these data points are up to date.
@@ -1079,22 +1080,59 @@ func permissionError(span trace.Span, err error) error {
 	return rpcErrorFrom(err)
 }
 
-// remoteSearchSelector is used only for the primary index in a search. Startup,
-// maintenance and managed-object operations always use the default backend.
-type remoteSearchSelector interface {
+// externalSearchBackend handles routing and publication for the primary index.
+// The search server supplies documents without knowing how generations are stored.
+type externalSearchBackend interface {
+	SearchBackend
 	RemoteBackendForSearch(context.Context, KV, NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error)
+	PublishInitialExternalIndex(context.Context, KV, NamespacedResource, func(context.Context, ResourceIndex) (int64, error)) error
+}
+
+// ErrExternalSearchIndexPending signals that an eligible search needs its first shared generation.
+var ErrExternalSearchIndexPending = status.Error(codes.Unavailable, "no external search generation has been published")
+
+func (s *searchServer) startExternalIndexBuild(ctx context.Context, backend externalSearchBackend, store KV, key NamespacedResource) {
+	if _, building := s.externalIndexBuilds.LoadOrStore(key, struct{}{}); building {
+		return
+	}
+	ctx, done, err := s.detachBuild(ctx)
+	if err != nil {
+		s.externalIndexBuilds.Delete(key)
+		return
+	}
+	go func() {
+		defer done()
+		defer s.externalIndexBuilds.Delete(key)
+		logger := s.log.New("namespace", key.Namespace, "group", key.Group, "resource", key.Resource)
+		err := backend.PublishInitialExternalIndex(ctx, store, key, func(ctx context.Context, index ResourceIndex) (int64, error) {
+			builder, err := s.builders.get(ctx, key)
+			if err != nil {
+				return 0, err
+			}
+			phases := newBuildPhaseRecorder(s.indexMetrics, IndexPathBuild, key)
+			defer phases.flush()
+			rv, _, _, err := s.indexResourceType(ctx, index, key, builder, phases, logger, indexResourceOptions{requireComplete: true})
+			return rv, err
+		})
+		if err != nil && ctx.Err() == nil {
+			logger.Warn("failed to publish initial external search index", "error", err)
+		}
+	}()
 }
 
 // searchIndex searches the index for nsr, with the indexes req federates.
 func (s *searchServer) searchIndex(ctx context.Context, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex)) (*resourcepb.ResourceSearchResponse, error) {
 	backend, buildKey := s.search, nsr.String()
-	if selector, ok := s.search.(remoteSearchSelector); ok {
+	if external, ok := s.search.(externalSearchBackend); ok {
 		var sharedKV KV
 		if storage, ok := s.storage.(KVBackend); ok {
 			sharedKV = storage.KV()
 		}
-		remote, err := selector.RemoteBackendForSearch(ctx, sharedKV, nsr, req)
+		remote, err := external.RemoteBackendForSearch(ctx, sharedKV, nsr, req)
 		if err != nil {
+			if errors.Is(err, ErrExternalSearchIndexPending) {
+				s.startExternalIndexBuild(ctx, external, sharedKV, nsr)
+			}
 			return nil, rpcErrorFrom(err)
 		}
 		if remote != nil {
@@ -1221,6 +1259,17 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 	if !collAllowed {
 		return nil, GRPCStatusError(NewNotFoundError(req.Key))
 	}
+	filters := translateVectorSearchFilters(req.Filters)
+	if isDashboardSearchTarget(req.Key, target.collection.IsExternal) {
+		mode, err := dashboardSearchLifecycle(req.Filters)
+		if err != nil {
+			return nil, err
+		}
+		filters = translateVectorSearchFilters(withoutLifecycleRequirements(req.Filters))
+		if mode != "" {
+			filters = append(filters, vector.SearchFilter{DashboardLifecycle: mode})
+		}
+	}
 
 	dense, err := s.embedVectorSearchQuery(ctx, queryEmbeddingNamespace(req.Key.Namespace), req.Query)
 	if err != nil {
@@ -1229,7 +1278,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 
 	results, err := s.vectorBackend.Search(ctx,
 		target.storageNamespace, s.embedder.Model, target.collection.PartitionKey,
-		dense, limit, translateVectorSearchFilters(req.Filters)...)
+		dense, limit, filters...)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, status.FromContextError(ctx.Err()).Err()
@@ -2742,7 +2791,7 @@ func (s *searchServer) buildWithBackend(ctx context.Context, backend SearchBacke
 					return indexRV, err
 				}
 			}
-			listRV, docs, partial, err := s.indexResourceType(ctx, index, src, builder, phases, logger, deferInterruptedDocs)
+			listRV, docs, partial, err := s.indexResourceType(ctx, index, src, builder, phases, logger, indexResourceOptions{deferInterruptedDocs: deferInterruptedDocs})
 			incomplete = incomplete || partial
 			indexedDocs[src.GroupResource()] += docs
 			if indexRV == 0 || (listRV > 0 && listRV < indexRV) {
@@ -2867,6 +2916,12 @@ func (s *searchServer) buildWithBackend(ctx context.Context, backend SearchBacke
 	return index, nil
 }
 
+type indexResourceOptions struct {
+	deferInterruptedDocs bool
+	// A snapshot-only external index has no updater to repair an incomplete build.
+	requireComplete bool
+}
+
 // indexResourceType indexes live objects of one resource type and returns the
 // listing version even on failure. A global index can defer interrupted
 // documents to reconciliation; a per-resource index must not skip those versions.
@@ -2877,7 +2932,7 @@ func (s *searchServer) indexResourceType(
 	builder DocumentBuilder,
 	phases *buildPhaseRecorder,
 	logger log.Logger,
-	deferInterruptedDocs bool,
+	options indexResourceOptions,
 ) (rv int64, docs int, incomplete bool, err error) {
 	span := trace.SpanFromContext(ctx)
 	// Storage does some of its work before handing over the iterator, so the
@@ -2931,8 +2986,11 @@ func (s *searchServer) indexResourceType(
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
+				if options.requireComplete {
+					return fmt.Errorf("build search document %s: %w", SearchID(key), err)
+				}
 				if isDocumentBuildInterrupted(err) {
-					if !deferInterruptedDocs {
+					if !options.deferInterruptedDocs {
 						return err
 					}
 					incomplete = true
@@ -2941,6 +2999,9 @@ func (s *searchServer) indexResourceType(
 				continue
 			}
 			if doc.RV == 0 && resourceVersion != 0 {
+				if options.requireComplete {
+					return fmt.Errorf("incomplete search document %s", SearchID(key))
+				}
 				incomplete = true
 				logger.Warn("indexed document without blob fields; reconciliation will retry it", "key", SearchID(key))
 			}

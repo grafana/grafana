@@ -1214,6 +1214,15 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
+			Name:         "authz.legacyUserPermissionsSearchShadow",
+			Description:  "Compare local user permission searches with embedded AuthZ when authz.legacyUserPermissionsSearch is enabled.",
+			Stage:        FeatureStageExperimental,
+			Owner:        identityAccessTeam,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
 			Name:         "authz.legacyUserPermissionsShadow",
 			Description:  "Compare local permissions with embedded AuthZ in the background when authz.legacyUserPermissions is enabled.",
 			Stage:        FeatureStageExperimental,
@@ -3705,6 +3714,14 @@ var (
 			Owner:       grafanaCatalogSquad,
 			Generate:    Generate{React: true},
 			Expression:  "false",
+		},
+		{
+			Name:        "datasources.jsonQueryDataFormat",
+			Description: "Requests the JSON data frame wire format from backend plugins for unary QueryData",
+			Stage:       FeatureStagePublicPreview,
+			Owner:       grafanaDataSourcesPlugins,
+			Expression:  "false",
+			Generate:    Generate{Go: true},
 		},
 
 		// tl;dr: name your new flag `component.featureName`, specify Go and/or React generation targets, and use with OpenFeature!

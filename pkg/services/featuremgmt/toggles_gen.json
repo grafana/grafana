@@ -1316,6 +1316,20 @@
     },
     {
       "metadata": {
+        "name": "authz.legacyUserPermissionsSearchShadow",
+        "resourceVersion": "1795696551353",
+        "creationTimestamp": "2026-11-26T12:35:51Z"
+      },
+      "spec": {
+        "description": "Compare local user permission searches with embedded AuthZ when authz.legacyUserPermissionsSearch is enabled.",
+        "stage": "experimental",
+        "codeowner": "@grafana/identity-access-team",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "authz.legacyUserPermissionsShadow",
         "resourceVersion": "1793097096771",
         "creationTimestamp": "2026-10-27T09:31:45Z",
@@ -2211,6 +2225,22 @@
         "stage": "experimental",
         "codeowner": "@grafana/data-sources-plugins",
         "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "datasources.jsonQueryDataFormat",
+        "resourceVersion": "1791494742449",
+        "creationTimestamp": "2026-10-08T21:03:25Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-10-08 21:25:42.449337 +0000 UTC"
+        }
+      },
+      "spec": {
+        "description": "Requests the JSON data frame wire format from backend plugins for unary QueryData",
+        "stage": "preview",
+        "codeowner": "@grafana/data-sources-plugins",
         "expression": "false"
       }
     },

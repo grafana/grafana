@@ -40,7 +40,7 @@ import { openPanelInspector } from '../inspect/panelInspectorOpener';
 import { openShareDrawer } from '../sharing/ShareDrawer/openShareDrawer';
 import { isRepeatCloneOrChildOf } from '../utils/clone';
 import { getQueryRunnerFor } from '../utils/getQueryRunnerFor';
-import { DashboardInteractions } from '../utils/interactions';
+import { DashboardInteractions, type PanelActionClickedItem } from '../utils/interactions';
 import { isEditEntryBlocked, isMobileEditDeprecated } from '../utils/mobileEditDeprecation';
 import { getPanelStyleConfig } from '../utils/panelStyleConfigs';
 import { getEditPanelUrl, tryGetExploreUrlForPanel } from '../utils/urlBuilders';
@@ -51,7 +51,12 @@ import { DashboardScene } from './DashboardScene';
 import { VizPanelLinks, type VizPanelLinksMenu } from './PanelLinks';
 import { UnlinkLibraryPanelModal } from './UnlinkLibraryPanelModal';
 import { VizPanelHeaderActions } from './VizPanelHeaderActions';
-import { canManuallyEditDashboard, dashboardModesEnabled, isViewingDashboard } from './dashboardModes';
+import {
+  canManuallyEditDashboard,
+  dashboardModesEnabled,
+  getDashboardMode,
+  isViewingDashboard,
+} from './dashboardModes';
 import { PanelTimeRangeDrawer } from './panel-timerange/PanelTimeRangeDrawer';
 
 /**
@@ -87,6 +92,16 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       !dashboard.state.panelSearch &&
       !dashboard.state.panelsPerRow;
     const isEditing = isFullDashboardEditing(dashboard.state);
+    // With the popover, this menu opens from its "More actions", in view and edit mode.
+    const reportPanelAction = (item: PanelActionClickedItem) => {
+      const panelId = getPanelIdForVizPanel(panel);
+      if (hasActionsPopover) {
+        const mode = getDashboardMode(dashboard.state);
+        DashboardInteractions.panelActionClicked(item, panelId, 'actions_popover_menu', panel.state.pluginId, mode);
+      } else {
+        DashboardInteractions.panelActionClicked(item, panelId, 'panel', panel.state.pluginId);
+      }
+    };
 
     if (!isEditingPanel && !hasActionsPopover) {
       items.push({
@@ -98,7 +113,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
           editPanel: undefined,
         }),
         onClick: () => {
-          DashboardInteractions.panelActionClicked('view', getPanelIdForVizPanel(panel), 'panel', panel.state.pluginId);
+          reportPanelAction('view');
         },
       });
     }
@@ -123,7 +138,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
           if (dashboardModesEnabled() && isViewingDashboard(dashboard.state)) {
             dashboard.setDashboardMode('edit', 'panel_menu');
           }
-          DashboardInteractions.panelActionClicked('edit', getPanelIdForVizPanel(panel), 'panel', panel.state.pluginId);
+          reportPanelAction('edit');
         },
       });
     }
@@ -200,7 +215,10 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       items.push({
         text: t('panel.header-menu.group-by', 'Group by…'),
         iconClassName: 'layer-group',
-        onClick: () => headerActions.openGroupByPicker(),
+        onClick: () => {
+          reportPanelAction('group_by');
+          headerActions.openGroupByPicker();
+        },
       });
     }
 
@@ -212,12 +230,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
         text: t('panel.header-menu.duplicate', `Duplicate`),
         iconClassName: 'file-copy-alt',
         onClick: () => {
-          DashboardInteractions.panelActionClicked(
-            'duplicate',
-            getPanelIdForVizPanel(panel),
-            'panel',
-            panel.state.pluginId
-          );
+          reportPanelAction('duplicate');
           dashboard.duplicatePanel(panel);
         },
         shortcut: 'p d',
@@ -233,7 +246,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
             : t('panel.header-menu.copy', `Copy`),
         iconClassName: 'copy',
         onClick: () => {
-          DashboardInteractions.panelActionClicked('copy', getPanelIdForVizPanel(panel), 'panel', panel.state.pluginId);
+          reportPanelAction('copy');
           dashboard.copyPanel(panel);
         },
         shortcut: 'p c',
@@ -246,12 +259,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
           text: t('panel.header-menu.unlink-library-panel', `Unlink library panel`),
           iconClassName: 'link-broken',
           onClick: () => {
-            DashboardInteractions.panelActionClicked(
-              'unlink_library_panel',
-              getPanelIdForVizPanel(panel),
-              'panel',
-              panel.state.pluginId
-            );
+            reportPanelAction('unlink_library_panel');
             dashboard.showModal(
               new UnlinkLibraryPanelModal({
                 panelRef: panel.getRef(),
@@ -264,12 +272,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
           text: t('panel.header-menu.replace-library-panel', `Replace library panel`),
           iconClassName: 'library-panel',
           onClick: () => {
-            DashboardInteractions.panelActionClicked(
-              'replace_library_panel',
-              getPanelIdForVizPanel(panel),
-              'panel',
-              panel.state.pluginId
-            );
+            reportPanelAction('replace_library_panel');
             dashboard.onShowAddLibraryPanelDrawer(panel.getRef());
           },
         });
@@ -278,12 +281,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
           text: t('share-panel.menu.new-library-panel-title', 'New library panel'),
           iconClassName: 'plus-square',
           onClick: () => {
-            DashboardInteractions.panelActionClicked(
-              'new_library_panel',
-              getPanelIdForVizPanel(panel),
-              'panel',
-              panel.state.pluginId
-            );
+            reportPanelAction('new_library_panel');
             openShareDrawer(dashboard, {
               shareView: shareDashboardType.libraryPanel,
               panelRef: panel.getRef(),
@@ -473,12 +471,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
         text: t('panel.header-menu.remove', `Remove`),
         iconClassName: 'trash-alt',
         onClick: () => {
-          DashboardInteractions.panelActionClicked(
-            'delete',
-            getPanelIdForVizPanel(panel),
-            'panel',
-            panel.state.pluginId
-          );
+          reportPanelAction('delete');
           onRemovePanel(dashboard, panel);
         },
         shortcut: 'p r',

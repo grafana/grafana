@@ -492,6 +492,11 @@
         "title": "過期的警示執行個體"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3946,8 +3951,6 @@
       "refresh": "更新"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "範本",
       "tooltip-copy-template-group": "複製範本群組",
       "tooltip-delete-template-group": "刪除範本群組",
       "tooltip-edit-template-group": "編輯範本群組",
@@ -3978,10 +3981,7 @@
         "intro": "通知範本使用 Go 範本語言來建立通知訊息。\n\n在 Grafana 中，範本群組可以使用 {{ define \"<NAME>\" }} 定義多個通知範本。\n然後，可以透過呼叫 {{ template \"<NAME>\" }} 在聯絡點和其他通知範本中使用這些範本。\n有關通知範本的詳細資訊，請參閱我們的文件。"
       },
       "legacy-badge-text": "舊版",
-      "legacy-badge-tooltip": "此範本匯入自 Mimir Alertmanager，使用舊版格式。",
-      "misconfigured-badge-text": "設定錯誤",
-      "misconfigured-warning": "此範本設定錯誤。",
-      "misconfigured-warning-details": "必須在警示管理設定的<2></2>和<5></5>兩個區段中定義範本。"
+      "legacy-badge-tooltip": "此範本匯入自 Mimir Alertmanager，使用舊版格式。"
     },
     "templates-page": {
       "add-template": "新通知範本",
@@ -9455,10 +9455,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "將連結複製到日誌行",
-        "copy-to-clipboard": "複製到剪貼簿",
-        "inspect-value": "檢查值",
-        "show-details": "顯示詳細資訊",
-        "view-log-line": "檢視記錄行"
+        "show-details": "顯示詳細資訊"
       },
       "error-attribute": {
         "error-fields-label": "有錯誤欄位",
@@ -9476,11 +9473,6 @@
       "reset": "重設",
       "selected-fields": "選取的欄位",
       "suggested-fields": "建議"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "按名稱選取查詢項目",
-      "label-select-query": "選取查詢項目",
-      "tooltip-select-query-visualize-table": "選擇要在表格中視覺化呈現的查詢項目"
     },
     "logs-volume-panel": {
       "content-streaming": "串流",
@@ -13982,6 +13974,11 @@
         "tooltip-default": "鎖定面板時間範圍"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "筆記本",
       "failed-to-load": "無法載入筆記本",
@@ -14850,6 +14847,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "已停用"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "企業版",

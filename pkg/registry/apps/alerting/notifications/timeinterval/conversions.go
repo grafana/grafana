@@ -9,12 +9,15 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	model "github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
+	"github.com/grafana/grafana/pkg/registry/fieldselectors"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	gapiutil "github.com/grafana/grafana/pkg/services/apiserver/utils"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning"
 )
+
+var getAttrs = fieldselectors.BuildGetAttrsFn(kind)
 
 func ConvertToK8sResources(orgID int64, intervals []v1.TimeInterval, namespacer request.NamespaceMapper, selector fields.Selector) (*model.TimeIntervalList, error) {
 	result := &model.TimeIntervalList{}
@@ -25,8 +28,14 @@ func ConvertToK8sResources(orgID int64, intervals []v1.TimeInterval, namespacer 
 			return nil, err
 		}
 
-		if selector != nil && !selector.Empty() && !selector.Matches(model.TimeIntervalSelectableFields(item)) {
-			continue
+		if selector != nil && !selector.Empty() {
+			_, fieldSet, err := getAttrs(item)
+			if err != nil {
+				return nil, err
+			}
+			if !selector.Matches(fieldSet) {
+				continue
+			}
 		}
 		result.Items = append(result.Items, *item)
 	}
