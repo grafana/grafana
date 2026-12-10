@@ -225,6 +225,11 @@ func GetBaseFrontendSettings(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg, 
 		frontendSettings.GeomapDefaultBaseLayerConfig = &cfg.GeomapDefaultBaseLayerConfig
 	}
 
+	// The key ends up in every page's boot data, so keep it off pages that can't show a map, like the login page
+	if reqCtx.IsSignedIn || reqCtx.AllowAnonymous || reqCtx.IsPublicDashboardView() {
+		frontendSettings.GeomapCartoApiKey = cfg.GeomapCartoAPIKey
+	}
+
 	if !cfg.GeomapEnableCustomBaseLayers {
 		frontendSettings.GeomapDisableCustomBaseLayer = true
 	}
