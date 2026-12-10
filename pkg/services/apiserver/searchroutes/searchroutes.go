@@ -227,6 +227,20 @@ func BuildGlobalHybridSearch(
 	auth authorizer.Authorizer,
 	defaultResourcePairs ...string,
 ) []builder.GroupVersionRoutes {
+	return BuildGlobalHybridSearchWithDelegate(tracer, index, builders, installers, auth, nil, defaultResourcePairs...)
+}
+
+// BuildGlobalHybridSearchWithDelegate lets the caller dispatch explicit targets
+// to a backend that owns their authorization.
+func BuildGlobalHybridSearchWithDelegate(
+	tracer tracing.Tracer,
+	index resourcepb.ResourceIndexClient,
+	builders []builder.APIGroupBuilder,
+	installers []appsdkapiserver.AppInstaller,
+	auth authorizer.Authorizer,
+	delegate searchapi.GlobalHybridSearchDelegate,
+	defaultResourcePairs ...string,
+) []builder.GroupVersionRoutes {
 	if index == nil {
 		return nil
 	}
@@ -241,7 +255,7 @@ func BuildGlobalHybridSearch(
 		group, resourceName, _ := strings.Cut(pair, "/")
 		defaultResources = append(defaultResources, searchv0.HybridSearchResource{Group: group, Resource: resourceName})
 	}
-	handler := searchapi.NewHybridHandler(index, tracer)
+	handler := searchapi.NewHybridHandler(index, tracer).WithGlobalHybridSearchDelegate(delegate)
 	gv := schema.GroupVersion{Group: searchv0.GROUP, Version: searchv0.VERSION}
 	return toGroupVersionRoutes(map[schema.GroupVersion][]searchapi.Route{gv: {handler.GlobalHybridSearchRoute(targets, globalHybridSearchKinds(manifests), auth, defaultResources)}})
 }

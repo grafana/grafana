@@ -31,6 +31,26 @@ func globalHybridTargets() map[schema.GroupResource]schema.GroupVersionKind {
 	}
 }
 
+func TestGlobalHybridSearchDelegatesExplicitTarget(t *testing.T) {
+	client := &fakeHybridIndexClient{}
+	h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).WithGlobalHybridSearchDelegate(
+		func(w http.ResponseWriter, _ *http.Request, q searchv0.HybridSearchQuery, namespace string) bool {
+			require.Equal(t, "stacks-42", namespace)
+			require.Equal(t, []searchv0.HybridSearchResource{{Group: "example.ext.grafana.app", Resource: "widgets"}}, q.Resources)
+			require.Equal(t, "network coverage", q.Query)
+			w.Header().Set("Retry-After", "12")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return true
+		})
+	path := "/apis/search.grafana.app/v0alpha1/namespaces/stacks-42/global/search/hybrid"
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{"query":"network coverage","resources":[{"group":"example.ext.grafana.app","resource":"widgets"}]}`))
+	w := httptest.NewRecorder()
+	h.GlobalHybridSearchFor(nil, nil, nil, nil)(w, req.WithContext(request.WithNamespace(req.Context(), "stacks-42")))
+	require.Equal(t, http.StatusTooManyRequests, w.Code)
+	require.Equal(t, "12", w.Header().Get("Retry-After"))
+	require.Nil(t, client.request)
+}
+
 func TestGlobalHybridSearchDefaultResources(t *testing.T) {
 	dashboards := searchv0.HybridSearchResource{Group: "dashboard.grafana.app", Resource: "dashboards"}
 	folders := searchv0.HybridSearchResource{Group: "folder.grafana.app", Resource: "folders"}

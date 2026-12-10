@@ -15,6 +15,17 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
+// GlobalHybridSearchDelegate handles an explicit target before the local
+// search path. A delegate that returns true owns authorization and the response.
+type GlobalHybridSearchDelegate func(http.ResponseWriter, *http.Request, searchv0.HybridSearchQuery, string) bool
+
+// WithGlobalHybridSearchDelegate configures dispatch for explicitly selected targets.
+func (h *HybridHandler) WithGlobalHybridSearchDelegate(delegate GlobalHybridSearchDelegate) *HybridHandler {
+	handler := *h
+	handler.globalSearchDelegate = delegate
+	return &handler
+}
+
 // GlobalHybridSearchFor retains known API authorization policies while the
 // backend checks manifest opt-in, collection enrollment, and result access.
 // kinds names the results. targets only names types kinds lacks, because it
@@ -27,7 +38,7 @@ func (h *HybridHandler) GlobalHybridSearchFor(targets map[schema.GroupResource]s
 	maps.Copy(names, kinds)
 	gvr := GlobalSearchGVR()
 	kind := kindRef{group: gvr.Group, version: gvr.Version, resource: gvr.Resource, kinds: names}
-	return h.hybridSearchFor(kind, false, func(ctx context.Context, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
+	return h.hybridSearchFor(kind, false, h.globalSearchDelegate, func(ctx context.Context, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
 		if len(q.Resources) == 0 {
 			q.Resources = defaultResources
 		}
