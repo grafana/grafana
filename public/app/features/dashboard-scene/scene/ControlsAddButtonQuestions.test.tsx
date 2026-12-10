@@ -8,6 +8,7 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { createComponentWithMeta } from 'app/features/plugins/extensions/usePluginComponents';
 
 import { QuestionEdit } from '../sidebar/questions/QuestionEdit';
+import { DashboardInteractions } from '../utils/interactions';
 
 import { AddControlsButton } from './ControlsAddButton';
 import { DashboardScene } from './DashboardScene';
@@ -32,6 +33,21 @@ describe('AddControlsButton', () => {
     act(() => {
       setTestFlags({});
     });
+    jest.restoreAllMocks();
+  });
+
+  it('reports adding a question from the controls', async () => {
+    setTestFlags({ 'grafana.dashboardQuestions': true });
+    const report = jest.spyOn(DashboardInteractions, 'addQuestionButtonClicked');
+    renderAddButton('v2');
+
+    await userEvent.click(screen.getByTestId(selectors.components.ControlsAddButton.triggerButton));
+    await userEvent.click(screen.getByRole('menuitem', { name: 'Question' }));
+
+    await waitFor(() => {
+      expect(report).toHaveBeenCalledWith({ source: 'variable_controls', scope: 'dashboard' });
+    });
+    expect(report).toHaveBeenCalledTimes(1);
   });
 
   it.each([false, true])(

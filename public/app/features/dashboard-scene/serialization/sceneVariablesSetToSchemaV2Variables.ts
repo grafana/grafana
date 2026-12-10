@@ -76,7 +76,7 @@ export function sceneVariablesSetToSchemaV2Variables(
     // Query variable
     if (sceneUtils.isQueryVariable(variable)) {
       if (keepQueryOptions) {
-        options = variableValueOptionsToVariableOptions(variable.state);
+        options = variableValueOptionsToVariableOptions(variable.state).map(withStringProperties);
       }
       const query = variable.state.query;
       let dataQuery: DataQueryKind | string;
@@ -129,11 +129,13 @@ export function sceneVariablesSetToSchemaV2Variables(
           multi: variable.state.isMulti || false,
           skipUrlSync: variable.state.skipUrlSync || false,
           allowCustomValue: variable.state.allowCustomValue ?? true,
-          staticOptions: variable.state.staticOptions?.map((option) => ({
-            text: option.label,
-            value: String(option.value),
-            ...(option.properties && { properties: option.properties }),
-          })),
+          staticOptions: variable.state.staticOptions?.map((option) =>
+            withStringProperties({
+              text: option.label,
+              value: String(option.value),
+              ...(option.properties && { properties: option.properties }),
+            })
+          ),
           staticOptionsOrder: variable.state.staticOptionsOrder,
         },
       };
@@ -293,4 +295,22 @@ export function sceneVariablesSetToSchemaV2Variables(
   }
 
   return variables;
+}
+
+// Query results and JSON values keep raw field values (numbers, booleans, objects) in option
+// properties, but the v2 schema types them as strings and the API rejects anything else.
+function withStringProperties(option: VariableOption): VariableOption {
+  if (!option.properties) {
+    return option;
+  }
+
+  const properties: Record<string, string> = {};
+  for (const [key, value] of Object.entries<unknown>(option.properties)) {
+    if (value === null || value === undefined) {
+      continue;
+    }
+    properties[key] = typeof value === 'object' ? JSON.stringify(value) : String(value);
+  }
+
+  return { ...option, properties };
 }
