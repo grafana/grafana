@@ -1588,7 +1588,7 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 					Kind:    kind.Kind,
 				}, ref, pkgPrefix)
 				if err != nil {
-					logging.DefaultLogger.Error("unable to generate openAPI for kind %s: %w", kind.Kind, err)
+					logging.DefaultLogger.Error("unable to generate openAPI for kind", "version", version.Name, "kind", kind.Kind, "err", err)
 					continue
 				}
 				maps.Copy(defs, oapi)
