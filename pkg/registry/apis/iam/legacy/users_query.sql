@@ -11,10 +11,18 @@ SELECT o.org_id, u.id, u.uid, u.login, u.email, u.name,
    AND u.id = {{ .Arg .Query.ID }}
 {{ end }}
 {{ if .Query.Email }}
+{{ if .Query.FoldCase }}
+   AND LOWER(u.email) = LOWER({{ .Arg .Query.Email }})
+{{ else }}
    AND u.email = {{ .Arg .Query.Email }}
 {{ end }}
+{{ end }}
 {{ if .Query.Login }}
+{{ if .Query.FoldCase }}
+   AND LOWER(u.login) = LOWER({{ .Arg .Query.Login }})
+{{ else }}
    AND u.login = {{ .Arg .Query.Login }}
+{{ end }}
 {{ end }}
 {{ if .Query.Pagination.Continue }}
    AND u.id >= {{ .Arg .Query.Pagination.Continue }}

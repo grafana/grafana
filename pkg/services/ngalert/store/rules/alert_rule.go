@@ -1834,8 +1834,8 @@ func (st RuleStore) GetAlertRulesKeysForScheduling(ctx context.Context) ([]ngmod
 
 // GetAlertRulesForScheduling returns a short version of all alert rules except those that belong to an excluded list of organizations
 func (st RuleStore) GetAlertRulesForScheduling(ctx context.Context, query *ngmodels.GetAlertRulesForSchedulingQuery) error {
-	var rules []*ngmodels.AlertRule
 	return st.SQLStore.WithDbSession(ctx, func(sess *db.Session) error {
+		var rules []*ngmodels.AlertRule
 		disabledOrgs := make([]int64, 0, len(st.Cfg.DisabledOrgs))
 		for orgID := range st.Cfg.DisabledOrgs {
 			disabledOrgs = append(disabledOrgs, orgID)
@@ -1890,6 +1890,9 @@ func (st RuleStore) GetAlertRulesForScheduling(ctx context.Context, query *ngmod
 				}
 			}
 			rules = append(rules, &converted)
+		}
+		if err := rows.IterationErr(); err != nil {
+			return fmt.Errorf("failed to fetch alert rules: iteration stopped after %d rules: %w", len(rules), err)
 		}
 
 		query.ResultRules = rules

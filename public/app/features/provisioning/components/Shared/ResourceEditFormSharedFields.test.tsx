@@ -7,8 +7,13 @@ import { type KindInfo } from '@grafana/runtime/unstable';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
-import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import {
+  type RepositoryView,
+  provisioningAPIv0alpha1,
+  useGetRepositoryRefsQuery,
+} from 'app/api/clients/provisioning/v0alpha1';
 import { CORE_KINDS } from 'app/core/kinds/coreKinds';
+import { configureStore } from 'app/store/configureStore';
 
 import { useBranchDropdownOptions } from '../../hooks/useBranchDropdownOptions';
 import { useGetRepositoryFolders } from '../../hooks/useGetRepositoryFolders';
@@ -62,7 +67,10 @@ interface SetupOptions {
   allowPathEdit?: boolean;
   lockComment?: boolean;
   commitMessage?: string;
+  lockBranch?: boolean;
   kind?: KindInfo;
+  /** Rendered next to the component, inside the same form and store. */
+  extra?: ReactNode;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -75,7 +83,9 @@ function setup(options: SetupOptions = {}) {
     allowPathEdit,
     lockComment,
     commitMessage,
+    lockBranch,
     kind = CORE_KINDS.dashboard,
+    extra,
   } = options;
 
   const defaultFormValues: Partial<ProvisionedDashboardFormData> = {
@@ -101,13 +111,20 @@ function setup(options: SetupOptions = {}) {
     allowPathEdit,
     lockComment,
     commitMessage,
+    lockBranch,
   };
 
-  return render(
-    <FormWrapper>
-      <ResourceEditFormSharedFields {...componentProps} kind={kind} />
-    </FormWrapper>
-  );
+  const store = configureStore();
+  return {
+    ...render(
+      <FormWrapper>
+        <ResourceEditFormSharedFields {...componentProps} kind={kind} />
+        {extra}
+      </FormWrapper>,
+      { store }
+    ),
+    store,
+  };
 }
 
 describe('ResourceEditFormSharedFields', () => {
@@ -231,6 +248,24 @@ describe('ResourceEditFormSharedFields', () => {
       );
     });
 
+    it('should keep the selected branch without the new-branch label until the refs load', () => {
+      const { result } = renderHook(() =>
+        useBranchDropdownOptions({
+          repository: { ...mockRepo.github, branch: 'main' },
+          selectedBranch: 'develop',
+          branchData: undefined,
+          canPushToConfiguredBranch: true,
+          canPushToNonConfiguredBranch: true,
+        })
+      );
+
+      expect(result.current.find((option) => option.value === 'develop')).toEqual({
+        label: 'develop',
+        value: 'develop',
+        description: undefined,
+      });
+    });
+
     it('should not mark selected branch as new when it already exists in repository refs', () => {
       const existingBranch = 'feature/existing-branch';
 
@@ -251,6 +286,53 @@ describe('ResourceEditFormSharedFields', () => {
           value: existingBranch,
         })
       );
+    });
+  });
+
+  describe('Branch list fetch failure', () => {
+    const fetchError = 'Failed to fetch branches';
+
+    // Shares the form's refs cache entry, so once it reports the error the form has seen it too.
+    const RefsErrorProbe = () => {
+      const { isError } = useGetRepositoryRefsQuery({ name: 'test-repo' });
+      return isError ? <span>refs failed</span> : null;
+    };
+
+    beforeEach(() => {
+      server.use(
+        http.get(`${BASE}/repositories/:name/refs`, () => HttpResponse.json({ message: 'forbidden' }, { status: 403 }))
+      );
+    });
+
+    it('does not request branches when only the configured branch is allowed', () => {
+      const { store } = setup({
+        formDefaultValues: { ref: 'main' },
+        repository: { ...mockRepo.github, workflows: ['write'] },
+      });
+
+      const refs = provisioningAPIv0alpha1.endpoints.getRepositoryRefs.select({ name: 'test-repo' })(store.getState());
+      expect(refs.isUninitialized).toBe(true);
+      expect(screen.getByLabelText(/branch/i)).toHaveAttribute('readonly');
+      expect(screen.queryByText(fetchError)).not.toBeInTheDocument();
+    });
+
+    it('hides the error when the branch is locked by the template', async () => {
+      setup({
+        formDefaultValues: { ref: 'grafana/edit' },
+        repository: mockRepo.github,
+        lockBranch: true,
+        extra: <RefsErrorProbe />,
+      });
+
+      expect(await screen.findByText('refs failed')).toBeInTheDocument();
+      expect(screen.getByLabelText(/branch/i)).toHaveAttribute('readonly');
+      expect(screen.queryByText(fetchError)).not.toBeInTheDocument();
+    });
+
+    it('shows the error when the branch can be picked', async () => {
+      setup({ repository: mockRepo.github });
+
+      expect(await screen.findByText(fetchError)).toBeInTheDocument();
     });
   });
 
@@ -665,6 +747,36 @@ describe('ResourceEditFormSharedFields', () => {
           expect.objectContaining({ repositoryName: 'test-repo', ref: 'develop' })
         );
       });
+    });
+
+    it('should not reuse the previous repository branches after switching to a write-only repository', async () => {
+      jest.mocked(useGetRepositoryFolders).mockClear();
+      // Save As keeps a dirty ref across folder changes, so the branch picked in the first repository stays.
+      const Form = ({ repository }: { repository: RepositoryView }) => {
+        const methods = useForm<ProvisionedDashboardFormData>({ defaultValues: { path: '', ref: 'develop' } });
+        return (
+          <FormProvider {...methods}>
+            <ResourceEditFormSharedFields
+              kind={CORE_KINDS.dashboard}
+              canPushToConfiguredBranch
+              isNew
+              repository={repository}
+            />
+          </FormProvider>
+        );
+      };
+
+      const { rerender } = render(<Form repository={mockRepo.github} />);
+      await waitFor(() => {
+        expect(jest.mocked(useGetRepositoryFolders)).toHaveBeenLastCalledWith(
+          expect.objectContaining({ repositoryName: 'test-repo', ref: 'develop' })
+        );
+      });
+
+      rerender(<Form repository={{ ...mockRepo.github, name: 'write-only-repo', workflows: ['write'] }} />);
+      expect(jest.mocked(useGetRepositoryFolders)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ repositoryName: 'write-only-repo', ref: undefined })
+      );
     });
   });
 });

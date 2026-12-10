@@ -120,7 +120,7 @@ export const ParamsEditor = ({ value, onChange, suggestions, contentTypeHeader =
         <div className={styles.extraHeader}>
           <InlineField label={t('actions.params-editor.label-content-type', 'Content-Type')} grow>
             <Select
-              onChange={(select) => changeContentTypeParamValue(select.value as string)}
+              onChange={(select) => select.value !== undefined && changeContentTypeParamValue(select.value)}
               options={contentTypeOptions}
               value={contentTypeParamValue}
             />
