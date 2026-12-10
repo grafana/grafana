@@ -3,13 +3,13 @@ import { act, fireEvent, render, screen, waitFor } from 'test/test-utils';
 import { useAssistant } from '@grafana/assistant';
 import { config } from '@grafana/runtime';
 import { useFlagDashboardNotebookCreatePage } from '@grafana/runtime/internal';
-import { Menu } from '@grafana/ui';
+import { Sidebar, useSidebar } from '@grafana/ui';
 import { AppNotificationList } from 'app/core/components/AppNotifications/AppNotificationList';
 
 import { NotebookAnalytics } from '../analytics/main';
 import { defaultSpec as defaultNotebookSpec, type Spec as NotebookSpec } from '../types';
 
-import { NotebookCreatePageMenuItem } from './NotebookCreatePageMenuItem';
+import { NotebookCreatePageButton } from './NotebookCreatePageButton';
 
 jest.mock('../analytics/main', () => ({ NotebookAnalytics: { exported: jest.fn() } }));
 jest.mock('@grafana/assistant', () => ({
@@ -43,36 +43,39 @@ function buildSpec(): NotebookSpec {
   };
 }
 
+// Sidebar.Button throws outside a Sidebar, so the button is mounted in a real one.
+function Harness(props: React.ComponentProps<typeof NotebookCreatePageButton>) {
+  const contextValue = useSidebar({ hasOpenPane: false, position: 'right', persistenceKey: 'test' });
+  return (
+    <Sidebar contextValue={contextValue}>
+      <Sidebar.Toolbar>
+        <NotebookCreatePageButton {...props} />
+      </Sidebar.Toolbar>
+    </Sidebar>
+  );
+}
+
 function setup(flushPendingChanges: () => Promise<void> = async () => {}) {
   return render(
     <>
       <AppNotificationList />
-      <Menu>
-        <NotebookCreatePageMenuItem
-          uid="nb1"
-          getSpec={async () => buildSpec()}
-          flushPendingChanges={flushPendingChanges}
-        />
-      </Menu>
+      <Harness uid="nb1" getSpec={async () => buildSpec()} flushPendingChanges={flushPendingChanges} />
     </>
   );
 }
 
-/** The parent's accessible name includes its children's text, hence the prefix match. */
-const parent = () => screen.getByRole('menuitem', { name: /^Create page with Assistant/ });
+const trigger = () => screen.getByRole('button', { name: 'Create page' });
 
-// The submenu opens on hover. fireEvent rather than user.click for the child: moving the pointer
-// onto it fires mouseLeave on the parent, which closes the submenu before the click lands. Inside an
-// async act so the click's handler, which awaits, settles before the assertions.
+// Inside an async act so the click's handler, which awaits, settles before the assertions.
 async function choose(user: ReturnType<typeof setup>['user'], name: string) {
-  await user.hover(parent());
-  const child = await screen.findByRole('menuitem', { name });
+  await user.click(trigger());
+  const item = await screen.findByRole('menuitem', { name });
   await act(async () => {
-    fireEvent.click(child);
+    fireEvent.click(item);
   });
 }
 
-describe('NotebookCreatePageMenuItem', () => {
+describe('NotebookCreatePageButton', () => {
   const originalAppUrl = config.appUrl;
 
   beforeEach(() => {
@@ -97,7 +100,7 @@ describe('NotebookCreatePageMenuItem', () => {
     mockUseCreatePageFlag.mockReturnValue(false);
     setup();
 
-    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create page' })).not.toBeInTheDocument();
   });
 
   it('stays hidden when the Assistant is unavailable', () => {
@@ -110,14 +113,14 @@ describe('NotebookCreatePageMenuItem', () => {
     });
     setup();
 
-    expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Create page' })).not.toBeInTheDocument();
   });
 
   it('opens the Assistant with the notebook and a presentation prompt, after saving pending edits', async () => {
     const flushPendingChanges = jest.fn().mockResolvedValue(undefined);
     const { user } = setup(flushPendingChanges);
 
-    await choose(user, 'Presentation');
+    await choose(user, 'Create page as a presentation');
 
     await waitFor(() => expect(mockOpenAssistant).toHaveBeenCalledTimes(1));
     const props = mockOpenAssistant.mock.calls[0][0];
@@ -146,7 +149,7 @@ describe('NotebookCreatePageMenuItem', () => {
   it('opens the Assistant with an exec summary prompt', async () => {
     const { user } = setup();
 
-    await choose(user, 'Exec summary');
+    await choose(user, 'Create page as an executive summary');
 
     await waitFor(() => expect(mockOpenAssistant).toHaveBeenCalledTimes(1));
     expect(mockOpenAssistant.mock.calls[0][0]).toEqual(
@@ -159,7 +162,7 @@ describe('NotebookCreatePageMenuItem', () => {
       throw new Error('The notebook was changed by someone else.');
     });
 
-    await choose(user, 'Presentation');
+    await choose(user, 'Create page as a presentation');
 
     expect(await screen.findByText('Failed to export notebook')).toBeInTheDocument();
     expect(mockOpenAssistant).not.toHaveBeenCalled();

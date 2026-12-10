@@ -14234,11 +14234,12 @@
     },
     "create-page": {
       "context-title": "Notebook: {{title}}",
-      "exec-summary": "Exec summary",
+      "exec-summary": "Create page as an executive summary",
       "menu": "Create page with Assistant",
-      "presentation": "Presentation",
+      "presentation": "Create page as a presentation",
       "prompt-exec-summary": "Create an exec summary Page from this notebook for leadership.",
-      "prompt-presentation": "Create a presentation Page from this notebook: slides with speaker notes for a meeting."
+      "prompt-presentation": "Create a presentation Page from this notebook: slides with speaker notes for a meeting.",
+      "title": "Create page"
     },
     "delete": {
       "body": "Are you sure you want to delete \"{{title}}\"?",
