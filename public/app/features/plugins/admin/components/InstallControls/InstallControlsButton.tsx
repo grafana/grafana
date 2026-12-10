@@ -33,6 +33,7 @@ type InstallControlsButtonProps = {
   hasInstallWarning?: boolean;
   setNeedReload?: (needReload: boolean) => void;
   entitlement?: EntitlementState;
+  activeTab?: string;
 };
 
 export function InstallControlsButton({
@@ -42,6 +43,7 @@ export function InstallControlsButton({
   hasInstallWarning,
   setNeedReload,
   entitlement,
+  activeTab,
 }: InstallControlsButtonProps) {
   const dispatch = useDispatch();
   const [queryParams] = useQueryParams();
@@ -60,7 +62,7 @@ export function InstallControlsButton({
     plugin_id: plugin.id,
     plugin_type: plugin.type,
     path: location.pathname,
-    active_tab: new URLSearchParams(location.search).get('page') || PluginTabIds.OVERVIEW,
+    active_tab: activeTab ?? (new URLSearchParams(location.search).get('page') || PluginTabIds.OVERVIEW),
     creator_team: 'grafana_plugins_catalog',
     schema_version: '1.0.0',
   };

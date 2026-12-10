@@ -64,7 +64,7 @@ export function PluginDetailsPage({
     activePageId,
     loading: isLoadingTabs,
   } = usePluginDetailsTabs(plugin, queryParams.get('page'), isNarrowScreen);
-  const { actions, info, subtitle } = usePluginPageExtensions(plugin);
+  const { actions, info, subtitle } = usePluginPageExtensions(plugin, activePageId);
   const isCatalogDocsEnabled = useFlagGrafanaPluginCatalogDocs();
   const docsVersion = useDocsVersion(plugin);
   const docsTabItem = navModel.children?.find((tab) => tab.id === PluginTabIds.DOCUMENTATION);

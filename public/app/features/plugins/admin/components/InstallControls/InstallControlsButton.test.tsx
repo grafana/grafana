@@ -362,6 +362,20 @@ describe('InstallControlsButton', () => {
       });
     });
 
+    it('sends the resolved active tab over the url, such as a default app config page', async () => {
+      const { user } = renderWithRouter(
+        <InstallControlsButton plugin={plugin} pluginStatus={PluginStatus.INSTALL} activeTab="config-page" />,
+        { historyOptions: { initialEntries: ['/plugins/test-plugin'] } }
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Install' }));
+
+      expect(reportInteraction).toHaveBeenCalledWith(
+        'grafana_plugin_install_clicked',
+        expect.objectContaining({ active_tab: 'config-page' })
+      );
+    });
+
     it.each([
       ['documentation', '/plugins/test-plugin?page=documentation'],
       ['overview', '/plugins/test-plugin'],
