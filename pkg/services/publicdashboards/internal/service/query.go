@@ -472,6 +472,13 @@ func sanitizeTargetObject(target map[string]any) {
 			continue
 		}
 
+		// Classic condition targets keep a refId in conditions[].query. That is
+		// not query text, and removing it breaks the condition, so the subtree
+		// is left alone.
+		if key == "conditions" {
+			continue
+		}
+
 		switch v := value.(type) {
 		case map[string]any:
 			sanitizeTargetObject(v)
