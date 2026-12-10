@@ -3,6 +3,7 @@ import { AnnoKeySourcePath } from 'app/features/apiserver/types';
 
 import {
   getBulkActionInitialValues,
+  getRepositoryLookup,
   getTargetFolderPathInRepo,
   getNestedFolderPath,
   getResourceTargetPath,
@@ -151,5 +152,18 @@ describe('getBulkActionInitialValues', () => {
     };
 
     expect(getBulkActionInitialValues(repository, 'bulk-x')).toEqual({ comment: '', ref: 'main' });
+  });
+});
+
+describe('getRepositoryLookup', () => {
+  it.each([
+    { name: 'no folder is in view', folderUid: undefined },
+    { name: 'the folder in view is the root', folderUid: '' },
+  ])('looks the repository up by the name that the selection shares when $name', ({ folderUid }) => {
+    expect(getRepositoryLookup(folderUid, 'repo-a')).toEqual({ name: 'repo-a' });
+  });
+
+  it('looks the repository up through the folder in view, whatever the selection names', () => {
+    expect(getRepositoryLookup('folder-a', 'repo-b')).toEqual({ folderName: 'folder-a' });
   });
 });

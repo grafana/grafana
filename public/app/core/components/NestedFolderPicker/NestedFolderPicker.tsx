@@ -22,12 +22,12 @@ import { resolveStarredFolders } from 'app/features/stars/folders';
 import { useStarredItems } from 'app/features/stars/hooks';
 
 import { FolderRepo } from './FolderRepo';
-import { getDOMId, NestedFolderList } from './NestedFolderList';
+import { getRowDOMId, NestedFolderList } from './NestedFolderList';
 import Trigger from './Trigger';
 import { useFoldersQuery } from './useFoldersQuery';
 import { useGetTeamFolders } from './useTeamOwnedFolder';
 import { useTreeInteractions } from './useTreeInteractions';
-import { getRootFolderItem } from './utils';
+import { getChildSectionPath, getRootFolderItem, getRowKey } from './utils';
 
 export interface NestedFolderPickerProps {
   /* Folder UID to show as selected */
@@ -54,8 +54,8 @@ export interface NestedFolderPickerProps {
   folderFilter?: (folder: DashboardViewItem) => boolean;
 
   /* Show folders matching this permission, mainly used to also show folders user can view. Defaults to showing only folders user has Edit.
-     Use create for dashboard destinations: with grafana.folderPickerFolderEditAccess on, while browsing, the folders on the way to ones the user
-     can create dashboards in are shown as read only. With the flag off, create is the same as edit */
+     Use create for dashboard destinations: it lists folders the user can create dashboards in. With grafana.folderPickerFolderEditAccess on,
+     while browsing, the folders on the way to those are also shown as read only */
   permission?: SearchDashboardsAndFoldersApiArg['permission'];
 
   /* Callback for when the user selects a folder */
@@ -96,7 +96,7 @@ export function NestedFolderPicker({
   rootFolderUID,
   rootFolderItem,
   folderFilter,
-  permission: permissionProp = 'edit',
+  permission = 'edit',
   onChange,
   id,
   triggerRef,
@@ -106,7 +106,6 @@ export function NestedFolderPicker({
   const getSelectedFolderResult = useGetCombinedFolderQuery(value);
 
   const isFolderEditAccessEnabled = useFlagGrafanaFolderPickerFolderEditAccess();
-  const permission = permissionProp === 'create' && !isFolderEditAccessEnabled ? 'edit' : permissionProp;
 
   // user might not have access to the folder, but they have access to the dashboard
   // in this case we disable the folder picker - this is an edge case when user has edit access to a dashboard
@@ -140,6 +139,7 @@ export function NestedFolderPicker({
   const {
     emptyFolders,
     items: browseFlatTree,
+    listChildren,
     isLoading: isBrowseLoading,
     error: browseError,
     requestNextPage: fetchFolderPage,
@@ -147,6 +147,7 @@ export function NestedFolderPicker({
     isBrowsing,
     openFolders: foldersOpenState,
     permission,
+    includePathToCreatable: isFolderEditAccessEnabled,
     rootFolderUID,
     rootFolderItem,
   });
@@ -183,7 +184,12 @@ export function NestedFolderPicker({
     }),
   ];
 
-  const { context, refs, floatingStyles, elements } = useFloating({
+  const {
+    context,
+    refs: { setFloating, setReference },
+    floatingStyles,
+    elements,
+  } = useFloating({
     open: overlayOpen,
     placement: 'bottom',
     onOpenChange: (value) => {
@@ -198,7 +204,7 @@ export function NestedFolderPicker({
     whileElementsMounted: autoUpdate,
   });
 
-  const mergedTriggerRef = useMergeRefs([refs.setReference, triggerRef]);
+  const mergedTriggerRef = useMergeRefs([setReference, triggerRef]);
 
   const click = useClick(context);
   const dismiss = useDismiss(context);
@@ -206,15 +212,17 @@ export function NestedFolderPicker({
   const { getReferenceProps, getFloatingProps } = useInteractions([dismiss, click]);
 
   const handleFolderExpand = useCallback(
-    async (uid: string, newOpenState: boolean) => {
-      setFoldersOpenState((old) => ({ ...old, [uid]: newOpenState }));
+    async (row: DashboardsTreeItem, newOpenState: boolean) => {
+      const { uid } = row.item;
+      const openKey = getRowKey(row);
+      setFoldersOpenState((old) => ({ ...old, [openKey]: newOpenState }));
 
       // Team / starred folders are virtual roots, so don't trigger browse pagination for them
       if (uid === TEAM_FOLDERS_UID || uid === STARRED_FOLDERS_UID) {
         return;
       }
 
-      if (newOpenState && !foldersOpenState[uid]) {
+      if (newOpenState && !foldersOpenState[openKey]) {
         fetchFolderPage(uid);
       }
     },
@@ -267,7 +275,8 @@ export function NestedFolderPicker({
 
       // Only show team folders when browsing the full tree (no rootFolderUID scope)
       if (!rootFolderUID && !rootFolderItem) {
-        flatTree = [...teamFolderTreeItems, ...starredFolderTreeItems, ...flatTree];
+        const sectionItems = withSectionChildren([...teamFolderTreeItems, ...starredFolderTreeItems], listChildren);
+        flatTree = [...sectionItems, ...flatTree];
       }
     } else {
       flatTree = (searchResults?.items ?? []).map((item) => ({ isOpen: false, level: 0, item }));
@@ -283,6 +292,7 @@ export function NestedFolderPicker({
     showRootFolder,
     teamFolderTreeItems,
     starredFolderTreeItems,
+    listChildren,
     rootFolderUID,
     rootFolderItem,
   ]);
@@ -319,6 +329,8 @@ export function NestedFolderPicker({
   const selectedRootItem =
     rootFolderItem?.item.kind === 'folder' && value === rootFolderItem.item.uid ? rootFolderItem.item : undefined;
   const selectedFolder = selectedRootItem ?? getSelectedFolderResult.data;
+  // A fetched folder has no kind, which FolderRepo needs to recognize a plugin's folder
+  const selectedFolderItem = useMemo(() => selectedFolder && { ...selectedFolder, kind: 'folder' }, [selectedFolder]);
   const label =
     selectedFolder?.title || (value === '' ? t('browse-dashboards.folder-picker.root-title', 'Dashboards') : undefined);
 
@@ -326,7 +338,7 @@ export function NestedFolderPicker({
   const labelComponent = label ? (
     <Stack alignItems={'center'}>
       <Text truncate>{label}</Text>
-      <FolderRepo folder={selectedFolder} canEdit={permission !== 'view'} />
+      <FolderRepo folder={selectedFolderItem} canEdit={permission !== 'view'} showPluginLock={false} />
     </Stack>
   ) : (
     ''
@@ -359,7 +371,7 @@ export function NestedFolderPicker({
   return (
     <>
       <Input
-        ref={refs.setReference}
+        ref={setReference}
         autoFocus
         data-testid={selectors.components.FolderPicker.input}
         prefix={label ? <Icon name="folder" /> : <Icon name="search" />}
@@ -373,13 +385,13 @@ export function NestedFolderPicker({
         aria-haspopup
         aria-controls={overlayId}
         aria-owns={overlayId}
-        aria-activedescendant={getDOMId(overlayId, flatTree[focusedItemIndex]?.item.uid)}
+        aria-activedescendant={getRowDOMId(overlayId, flatTree[focusedItemIndex])}
         role="combobox"
         {...getReferenceProps()}
         onKeyDown={handleKeyDown}
       />
       <fieldset
-        ref={refs.setFloating}
+        ref={setFloating}
         id={overlayId}
         className={styles.tableWrapper}
         style={{
@@ -469,19 +481,23 @@ function useTeamFolders(
     };
 
     const children = foldersByTeam.flatMap(({ folders }) => {
-      return folders.map((folder) => ({
-        isOpen: false,
-        level: childLevel,
-        parentUID: TEAM_FOLDERS_UID,
-        item: {
+      return folders.map((folder) => {
+        const item = {
           kind: 'folder' as const,
           title: folder.title,
           uid: folder.name,
           parentUID: TEAM_FOLDERS_UID,
           managedBy: extractManagerKind(folder.managedBy),
           managerId: extractManagerId(folder.managedBy),
-        },
-      }));
+        };
+        return {
+          isOpen: Boolean(foldersOpenState[getRowKey({ item, sectionPath: TEAM_FOLDERS_UID })]),
+          level: childLevel,
+          parentUID: TEAM_FOLDERS_UID,
+          sectionPath: TEAM_FOLDERS_UID,
+          item,
+        };
+      });
     });
 
     return teamFoldersIsOpen ? [parentItem, ...children] : [parentItem];
@@ -554,24 +570,47 @@ function useStarredFolders(foldersOpenState: Record<string, boolean>, permission
       },
     };
 
-    const children = folders.map((folder) => ({
-      isOpen: false,
-      level: 1,
-      parentUID: STARRED_FOLDERS_UID,
-      item: {
+    const children = folders.map((folder) => {
+      const item = {
         kind: 'folder' as const,
         title: folder.title,
         uid: folder.uid,
         parentUID: STARRED_FOLDERS_UID,
         managedBy: folder.managedBy,
         managerId: folder.managerId,
-      },
-    }));
+      };
+      return {
+        isOpen: Boolean(foldersOpenState[getRowKey({ item, sectionPath: STARRED_FOLDERS_UID })]),
+        level: 1,
+        parentUID: STARRED_FOLDERS_UID,
+        sectionPath: STARRED_FOLDERS_UID,
+        item,
+      };
+    });
 
     return starredIsOpen ? [parentItem, ...children] : [parentItem];
   }, [folders, foldersOpenState]);
 
   return { starredFolderTreeItems, error: error ? new Error(getMessageFromError(error)) : undefined };
+}
+
+/** Puts the subfolders of an open section folder right under it. */
+function withSectionChildren(
+  items: DashboardsTreeItem[],
+  listChildren: (
+    parentUid: string,
+    level: number,
+    parentManager?: DashboardViewItem,
+    sectionPath?: string
+  ) => DashboardsTreeItem[]
+) {
+  return items.flatMap((treeItem) => {
+    const { item } = treeItem;
+    if (!treeItem.isOpen || item.kind !== 'folder' || !treeItem.sectionPath) {
+      return [treeItem];
+    }
+    return [treeItem, ...listChildren(item.uid, treeItem.level + 1, item, getChildSectionPath(treeItem))];
+  });
 }
 
 function filterRootItem(items: DashboardsTreeItem[]) {

@@ -1024,7 +1024,7 @@ func testIntegrationExportFileProvision(t *testing.T) {
 
 	provisioningDir := filepath.Join(dir, "conf", "provisioning")
 	alertingDir := filepath.Join(provisioningDir, "alerting")
-	err := os.MkdirAll(alertingDir, 0750)
+	err := os.MkdirAll(alertingDir, 0o750)
 	require.NoError(t, err)
 
 	grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, p)
@@ -1045,7 +1045,7 @@ func testIntegrationExportFileProvision(t *testing.T) {
 		folderUID := "my_first_folder_uid"
 		apiClient.CreateFolder(t, folderUID, "my_first_folder_with_$escaped_symbols")
 
-		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-rules.yaml"), fileProvisionedAlertRules, 0750)
+		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-rules.yaml"), fileProvisionedAlertRules, 0o750)
 		require.NoError(t, err)
 
 		apiClient.ReloadAlertingFileProvisioning(t)
@@ -1090,7 +1090,7 @@ func testIntegrationExportFileProvision(t *testing.T) {
 		expectedYamlRaw, err := yaml.Marshal(expected)
 		require.NoError(t, err)
 
-		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-mute-times.yaml"), fileProvisionedMuteTimings, 0750)
+		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-mute-times.yaml"), fileProvisionedMuteTimings, 0o750)
 		require.NoError(t, err)
 
 		apiClient.ReloadAlertingFileProvisioning(t)
@@ -1123,7 +1123,7 @@ func testIntegrationExportFileProvisionMixed(t *testing.T) {
 
 	provisioningDir := filepath.Join(dir, "conf", "provisioning")
 	alertingDir := filepath.Join(provisioningDir, "alerting")
-	err := os.MkdirAll(alertingDir, 0750)
+	err := os.MkdirAll(alertingDir, 0o750)
 	require.NoError(t, err)
 
 	grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, p)
@@ -1139,7 +1139,7 @@ func testIntegrationExportFileProvisionMixed(t *testing.T) {
 		require.NoError(t, yaml.Unmarshal(fileProvisionedResources, &expected))
 		expected.MuteTimings[0].OrgID = 1 // HACK to deal with weird goyaml behavior
 
-		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-mixed-set.yaml"), fileProvisionedResources, 0750)
+		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-mixed-set.yaml"), fileProvisionedResources, 0o750)
 		require.NoError(t, err)
 
 		apiClient.ReloadAlertingFileProvisioning(t)
@@ -1171,7 +1171,7 @@ func testIntegrationExportFileProvisionContactPoints(t *testing.T) {
 
 	provisioningDir := filepath.Join(dir, "conf", "provisioning")
 	alertingDir := filepath.Join(provisioningDir, "alerting")
-	err := os.MkdirAll(alertingDir, 0750)
+	err := os.MkdirAll(alertingDir, 0o750)
 	require.NoError(t, err)
 
 	grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, p)
@@ -1189,7 +1189,7 @@ func testIntegrationExportFileProvisionContactPoints(t *testing.T) {
 		expectedYaml, err := yaml.Marshal(expected)
 		require.NoError(t, err)
 
-		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-contact-points.yaml"), fileProvisionedContactPoints, 0750)
+		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-contact-points.yaml"), fileProvisionedContactPoints, 0o750)
 		require.NoError(t, err)
 
 		apiClient.ReloadAlertingFileProvisioning(t)

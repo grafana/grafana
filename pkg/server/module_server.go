@@ -333,7 +333,11 @@ func (s *ModuleServer) initRouterModule() (services.Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating routes loader: %w", err)
 	}
-	r, err := grafanarouter.ProvideGrafanaRouter(s.cfg)
+	admission, err := InitializeRouterAdmission(s.cfg)
+	if err != nil {
+		return nil, fmt.Errorf("creating router admission: %w", err)
+	}
+	r, err := grafanarouter.ProvideGrafanaRouter(s.cfg, admission)
 	if err != nil {
 		return nil, err
 	}
@@ -653,7 +657,7 @@ func (s *ModuleServer) writePIDFile() error {
 	}
 
 	// Ensure the required directory structure exists.
-	err := os.MkdirAll(filepath.Dir(s.pidFile), 0700)
+	err := os.MkdirAll(filepath.Dir(s.pidFile), 0o700)
 	if err != nil {
 		s.log.Error("Failed to verify pid directory", "error", err)
 		return fmt.Errorf("failed to verify pid directory: %s", err)
@@ -661,7 +665,7 @@ func (s *ModuleServer) writePIDFile() error {
 
 	// Retrieve the PID and write it to file.
 	pid := strconv.Itoa(os.Getpid())
-	if err := os.WriteFile(s.pidFile, []byte(pid), 0644); err != nil {
+	if err := os.WriteFile(s.pidFile, []byte(pid), 0o644); err != nil {
 		s.log.Error("Failed to write pidfile", "error", err)
 		return fmt.Errorf("failed to write pidfile: %s", err)
 	}

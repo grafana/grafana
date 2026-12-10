@@ -43,6 +43,14 @@ function adHocOf(layout: SceneFlexLayout, index = 0) {
   return panelOf(layout, index).getRuntimeTransformations().get(TABLE_TRANSFORMATIONS_OWNER);
 }
 
+function transformerOf(layout: SceneFlexLayout) {
+  const data = panelOf(layout).state.$data;
+  if (!(data instanceof SceneDataTransformer)) {
+    throw new Error('Expected a data transformer');
+  }
+  return data;
+}
+
 describe('restoreAdHocTransformations', () => {
   it('gives each panel that replaced a collected panel the ad hoc transformations the collected panel showed', () => {
     const current = collectAdHocTransformations(
@@ -123,6 +131,39 @@ describe('restoreAdHocTransformations', () => {
     restoreAdHocTransformations(restored, current);
 
     expect(adHocOf(restored)).toEqual(hideA);
+  });
+
+  it('keeps the ad hoc transformations of a panel restored in place with the same saved transformations', () => {
+    const layout = tree({ adHoc: hideA });
+    const current = collectAdHocTransformations(layout);
+    panelOf(layout).setState({ title: 'Restored' });
+
+    restoreAdHocTransformations(layout, current);
+
+    expect(adHocOf(layout)).toEqual(hideA);
+  });
+
+  it('uses the baseline for a panel restored in place to the saved transformations of the baseline', () => {
+    const layout = tree({ adHoc: hideA });
+    const baseline = collectAdHocTransformations(layout);
+    transformerOf(layout).setState({ transformations: [renameA] });
+    panelOf(layout).getRuntimeTransformations().set(TABLE_TRANSFORMATIONS_OWNER, hideB);
+    const current = collectAdHocTransformations(layout);
+    transformerOf(layout).setState({ transformations: [] });
+
+    restoreAdHocTransformations(layout, current, baseline);
+
+    expect(adHocOf(layout)).toEqual(hideA);
+  });
+
+  it('clears the ad hoc transformations of a panel restored in place to saved transformations they do not apply to', () => {
+    const layout = tree({ saved: [renameA], adHoc: hideB });
+    const current = collectAdHocTransformations(layout);
+    transformerOf(layout).setState({ transformations: [] });
+
+    restoreAdHocTransformations(layout, current);
+
+    expect(adHocOf(layout)).toEqual([]);
   });
 
   it('leaves out the excluded panel', () => {

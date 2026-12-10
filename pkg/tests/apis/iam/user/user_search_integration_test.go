@@ -1,7 +1,6 @@
 package user
 
 import (
-	"context"
 	"fmt"
 	"net/url"
 	"sort"
@@ -14,6 +13,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
+	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -68,6 +68,13 @@ func TestIntegrationUserSearch(t *testing.T) {
 				require.Len(t, res.Hits, 1)
 				require.Equal(t, "charlie@example.com", res.Hits[0].Email)
 				require.True(t, res.Hits[0].Provisioned)
+			})
+
+			t.Run("hits include the avatar url", func(t *testing.T) {
+				res := searchUsers(t, helper, "alice@example.com")
+				require.Len(t, res.Hits, 1)
+				require.NotNil(t, res.Hits[0].AvatarUrl)
+				require.Equal(t, dtos.GetGravatarUrl(&setting.Cfg{}, "alice@example.com"), *res.Hits[0].AvatarUrl)
 			})
 		})
 	}
@@ -396,7 +403,7 @@ func TestIntegrationUserSearch_AccessControl(t *testing.T) {
 }
 
 func setupUsers(t *testing.T, helper *apis.K8sTestHelper) {
-	ctx := context.Background()
+	ctx := t.Context()
 	userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      helper.Org1.Admin,
 		Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -615,7 +622,7 @@ func verifyOrder(t *testing.T, hits []iamv0.GetSearchUsersUserHit, expectedValue
 
 func updateLastSeenAt(t *testing.T, helper *apis.K8sTestHelper, login string, lastSeen time.Time, mode rest.DualWriterMode) {
 	if mode < rest.Mode4 {
-		err := helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 			_, err := sess.Table("user").Where("login = ?", login).Update(map[string]interface{}{
 				"last_seen_at": lastSeen,
 			})
@@ -626,7 +633,7 @@ func updateLastSeenAt(t *testing.T, helper *apis.K8sTestHelper, login string, la
 
 	// Use the new APIs to update the user resource status in Mode4+
 	if mode >= rest.Mode4 {
-		ctx := context.Background()
+		ctx := t.Context()
 		userClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),

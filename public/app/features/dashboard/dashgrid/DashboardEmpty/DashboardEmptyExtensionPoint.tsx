@@ -2,8 +2,8 @@ import type { JSX } from 'react';
 
 import { PluginExtensionPoints } from '@grafana/data';
 import { renderLimitedComponents, usePluginComponents } from '@grafana/runtime';
+import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import PageLoader from 'app/core/components/PageLoader/PageLoader';
-import { SETUPGUIDE_PLUGIN_ID } from 'app/core/constants';
 
 interface DashboardEmptyExtensionPointProps {
   renderDefaultUI: () => JSX.Element;
@@ -28,7 +28,7 @@ export function DashboardEmptyExtensionPoint(props: DashboardEmptyExtensionPoint
       // We only ever want one component to replace the default empty state UI (so that we don't end up with two competing/default UIs being rendered).
       // And, currently, we only want to allow setupguide-app to be able to do this.
       limit: 1,
-      pluginId: SETUPGUIDE_PLUGIN_ID,
+      pluginId: SETUPGUIDE_APP_ID,
     }) ?? props.renderDefaultUI()
   );
 }

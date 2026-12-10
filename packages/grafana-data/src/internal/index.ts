@@ -78,7 +78,10 @@ export {
   defaultWindowOptions,
   checkBinaryValueType,
   type CumulativeOptions,
+  getFieldTemplateReference,
+  parseFieldTemplate,
   type ReduceOptions,
+  type TemplateOptions,
   type UnaryOptions,
   WindowAlignment,
   type WindowOptions,
@@ -140,15 +143,7 @@ export { getPanelDataStatusItems, PanelStatusStore } from '../panel/PanelNotices
 
 export { NewThemeOptionsSchema } from '../themes/createTheme';
 export { createFieldsOrdererAuto } from '../transformations/transformers/order';
-export {
-  createFieldReferenceIndex,
-  createFieldReferenceResolver,
-  getFieldReferences,
-  getRowIdentity,
-  hasSameLabels,
-  isFieldReference,
-  type FieldReference,
-} from '../transformations/frameIdentity';
+export { createFieldReferenceResolver, getRowIdentity } from '../transformations/frameIdentity';
 
 export { filterByValueTransformer, type FilterByValueConfig } from '../transformations/transformers/filterByValue';
 export {
@@ -161,4 +156,5 @@ export { dateTimeFormatTimeAgoShort } from '../datetime/formatter';
 export { getAllowedRestrictedGrafanaApis } from '../context/plugins/RestrictedGrafanaApis';
 
 export { getFieldColorPalette } from '../field/fieldColor';
+export { cacheFieldUniqueIds, getFieldUniqueId } from '../field/fieldState';
 export { getValueMappingResult, isNumeric } from '../utils/valueMappings';

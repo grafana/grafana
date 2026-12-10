@@ -14,6 +14,7 @@ import (
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/registry/generic"
 	genericapiserver "k8s.io/apiserver/pkg/server"
+	"k8s.io/apiserver/pkg/server/healthz"
 	"k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
@@ -22,6 +23,7 @@ import (
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/apiserver/options"
+	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
 )
 
@@ -104,10 +106,16 @@ type APIGroupPostStartHookProvider interface {
 	GetPostStartHooks() (map[string]genericapiserver.PostStartHookFunc, error)
 }
 
+type APIGroupReadyzCheckProvider interface {
+	// GetReadyzChecks returns checks that must pass before the server reports ready on /readyz
+	GetReadyzChecks() []healthz.HealthChecker
+}
+
 type APIGroupOptions struct {
 	Scheme              *runtime.Scheme
 	OptsGetter          generic.RESTOptionsGetter
 	DualWriteBuilder    grafanarest.DualWriteBuilder
+	DualWriteService    dualwrite.Service
 	MetricsRegister     prometheus.Registerer
 	StorageOptsRegister apistore.StorageOptionsRegister
 	StorageOpts         *options.StorageOptions

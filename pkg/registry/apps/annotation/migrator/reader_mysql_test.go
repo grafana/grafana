@@ -1,7 +1,6 @@
 package migrator
 
 import (
-	"context"
 	"errors"
 	"regexp"
 	"testing"
@@ -30,7 +29,7 @@ func TestMySQLReader_Totals(t *testing.T) {
 		WithArgs(int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"count", "max_id"}).AddRow(int64(42), int64(913)))
 
-	totals, err := r.Totals(context.Background(), 7)
+	totals, err := r.Totals(t.Context(), 7)
 	require.NoError(t, err)
 	require.Equal(t, LegacyTotals{Count: 42, MaxID: 913}, totals)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -43,7 +42,7 @@ func TestMySQLReader_TotalsOnEmptyTenant(t *testing.T) {
 		WithArgs(int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"count", "max_id"}).AddRow(int64(0), int64(0)))
 
-	totals, err := r.Totals(context.Background(), 7)
+	totals, err := r.Totals(t.Context(), 7)
 	require.NoError(t, err)
 	require.Equal(t, LegacyTotals{}, totals)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -67,7 +66,7 @@ func TestMySQLReader_ReadBatch_MapsRowsAndResolvesTags(t *testing.T) {
 			AddRow(int64(10), "prod", "").
 			AddRow(int64(11), "env", "dev"))
 
-	batch, err := r.ReadBatch(context.Background(), 1, 0, 2)
+	batch, err := r.ReadBatch(t.Context(), 1, 0, 2)
 	require.NoError(t, err)
 	require.Len(t, batch, 2)
 
@@ -106,7 +105,7 @@ func TestMySQLReader_ReadChangedBatch_KeysetAndOrdering(t *testing.T) {
 		WithArgs(int64(6)).
 		WillReturnRows(sqlmock.NewRows([]string{"annotation_id", "key", "value"}))
 
-	batch, err := r.ReadChangedBatch(context.Background(), 1, 100, 5, 10)
+	batch, err := r.ReadChangedBatch(t.Context(), 1, 100, 5, 10)
 	require.NoError(t, err)
 	require.Len(t, batch, 1)
 	require.Equal(t, int64(6), batch[0].ID)
@@ -121,7 +120,7 @@ func TestMySQLReader_LatestChange(t *testing.T) {
 		WithArgs(int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"updated", "id"}).AddRow(int64(1700), int64(42)))
 
-	cursor, err := r.LatestChange(context.Background(), 7)
+	cursor, err := r.LatestChange(t.Context(), 7)
 	require.NoError(t, err)
 	require.Equal(t, UpdateCursor{Updated: 1700, ID: 42}, cursor)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -134,7 +133,7 @@ func TestMySQLReader_LatestChange_NoRows(t *testing.T) {
 		WithArgs(int64(7)).
 		WillReturnRows(sqlmock.NewRows([]string{"updated", "id"}))
 
-	cursor, err := r.LatestChange(context.Background(), 7)
+	cursor, err := r.LatestChange(t.Context(), 7)
 	require.NoError(t, err)
 	require.Equal(t, UpdateCursor{}, cursor)
 	require.NoError(t, mock.ExpectationsWereMet())
@@ -146,7 +145,7 @@ func TestMySQLReader_LatestChange_PropagatesQueryError(t *testing.T) {
 		WithArgs(int64(7)).
 		WillReturnError(errors.New("boom"))
 
-	_, err := r.LatestChange(context.Background(), 7)
+	_, err := r.LatestChange(t.Context(), 7)
 	require.ErrorContains(t, err, "boom")
 	require.NoError(t, mock.ExpectationsWereMet())
 }
@@ -157,7 +156,7 @@ func TestMySQLReader_ReadBatch_EmptySkipsTagQuery(t *testing.T) {
 		WithArgs(int64(1), int64(999), 2).
 		WillReturnRows(sqlmock.NewRows(annotationCols))
 
-	batch, err := r.ReadBatch(context.Background(), 1, 999, 2)
+	batch, err := r.ReadBatch(t.Context(), 1, 999, 2)
 	require.NoError(t, err)
 	require.Empty(t, batch)
 	// No tag query was expected, so sqlmock fails if ReadBatch issued one.
@@ -170,7 +169,7 @@ func TestMySQLReader_ReadBatch_PropagatesQueryError(t *testing.T) {
 		WithArgs(int64(1), int64(0), 2).
 		WillReturnError(errors.New("boom"))
 
-	_, err := r.ReadBatch(context.Background(), 1, 0, 2)
+	_, err := r.ReadBatch(t.Context(), 1, 0, 2)
 	require.ErrorContains(t, err, "boom")
 	require.NoError(t, mock.ExpectationsWereMet())
 }

@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"net/http"
 	"testing"
 
@@ -25,7 +24,7 @@ import (
 // a Viewer must be able to read but not mutate.
 func TestIntegrationNotebooksAuthorization(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,

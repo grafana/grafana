@@ -1,7 +1,6 @@
 package migrations
 
 import (
-	"context"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus/testutil"
@@ -57,11 +56,11 @@ func TestUnifiedStorageMigrationServiceImpl_Run_SkipsMigrations(t *testing.T) {
 				gcGate:   gate,
 			}
 
-			err := svc.Run(context.Background())
+			err := svc.Run(t.Context())
 			require.NoError(t, err)
 			require.Equal(t, float64(1), testutil.ToFloat64(metrics.MUnifiedStorageMigrationStatus))
 			require.Equal(t, 0, fake.migrateCalled)
-			require.True(t, gate.Wait(context.Background(), make(chan struct{})),
+			require.True(t, gate.Wait(t.Context(), make(chan struct{})),
 				"expected Run to release the GC gate on the skip path")
 		})
 	}

@@ -184,7 +184,7 @@ func TestSecureValues_PrivateKey(t *testing.T) {
 			decrypter := connection.ProvideDecrypter(mockSvc, nil)
 			secureVals := decrypter(tt.connection)
 
-			value, err := secureVals.PrivateKey(context.Background())
+			value, err := secureVals.PrivateKey(t.Context())
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
@@ -280,7 +280,7 @@ func TestSecureValues_ClientSecret(t *testing.T) {
 			decrypter := connection.ProvideDecrypter(mockSvc, nil)
 			secureVals := decrypter(tt.connection)
 
-			value, err := secureVals.ClientSecret(context.Background())
+			value, err := secureVals.ClientSecret(t.Context())
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
@@ -410,7 +410,7 @@ func TestSecureValues_Token(t *testing.T) {
 			decrypter := connection.ProvideDecrypter(mockSvc, nil)
 			secureVals := decrypter(tt.connection)
 
-			value, err := secureVals.Token(context.Background())
+			value, err := secureVals.Token(t.Context())
 
 			if tt.expectedError != "" {
 				require.Error(t, err)
@@ -433,7 +433,7 @@ func TestSecureValues_NotFoundSentinel(t *testing.T) {
 
 	t.Run("missing token wraps both ErrSecretNotFound and ErrTokenNotFound", func(t *testing.T) {
 		decrypter := connection.ProvideDecrypter(&mockDecryptService{results: map[string]decrypt.DecryptResult{}}, nil)
-		_, err := decrypter(conn).Token(context.Background())
+		_, err := decrypter(conn).Token(t.Context())
 		require.ErrorIs(t, err, connection.ErrSecretNotFound)
 		require.ErrorIs(t, err, connection.ErrTokenNotFound)
 	})
@@ -442,7 +442,7 @@ func TestSecureValues_NotFoundSentinel(t *testing.T) {
 		decrypter := connection.ProvideDecrypter(&mockDecryptService{results: map[string]decrypt.DecryptResult{
 			"token-ref": newDecryptResultWithError(errors.New("not found")),
 		}}, nil)
-		_, err := decrypter(conn).Token(context.Background())
+		_, err := decrypter(conn).Token(t.Context())
 		require.ErrorIs(t, err, connection.ErrTokenNotFound)
 	})
 
@@ -450,7 +450,7 @@ func TestSecureValues_NotFoundSentinel(t *testing.T) {
 		decrypter := connection.ProvideDecrypter(&mockDecryptService{results: map[string]decrypt.DecryptResult{
 			"token-ref": newDecryptResultWithError(errors.New("not authorized")),
 		}}, nil)
-		_, err := decrypter(conn).Token(context.Background())
+		_, err := decrypter(conn).Token(t.Context())
 		require.Error(t, err)
 		require.NotErrorIs(t, err, connection.ErrSecretNotFound)
 		require.NotErrorIs(t, err, connection.ErrTokenNotFound)
@@ -458,7 +458,7 @@ func TestSecureValues_NotFoundSentinel(t *testing.T) {
 
 	t.Run("transient service error is not treated as not-found", func(t *testing.T) {
 		decrypter := connection.ProvideDecrypter(&mockDecryptService{err: errors.New("service down")}, nil)
-		_, err := decrypter(conn).Token(context.Background())
+		_, err := decrypter(conn).Token(t.Context())
 		require.Error(t, err)
 		require.NotErrorIs(t, err, connection.ErrSecretNotFound)
 		require.NotErrorIs(t, err, connection.ErrTokenNotFound)
@@ -470,7 +470,7 @@ func TestSecureValues_NotFoundSentinel(t *testing.T) {
 			Secure:     provisioning.ConnectionSecure{PrivateKey: resource.InlineSecureValue{Name: "pk-ref"}},
 		}
 		decrypter := connection.ProvideDecrypter(&mockDecryptService{results: map[string]decrypt.DecryptResult{}}, nil)
-		_, err := decrypter(pkConn).PrivateKey(context.Background())
+		_, err := decrypter(pkConn).PrivateKey(t.Context())
 		require.ErrorIs(t, err, connection.ErrSecretNotFound)
 		require.NotErrorIs(t, err, connection.ErrTokenNotFound)
 	})
@@ -488,8 +488,8 @@ func TestSecureValues_DecryptTimeout(t *testing.T) {
 		}}
 		decrypter := connection.ProvideDecrypter(mockSvc, nil)
 
-		// context.Background() carries no deadline; get must impose one.
-		_, err := decrypter(conn).Token(context.Background())
+		// t.Context() carries no deadline; get must impose one.
+		_, err := decrypter(conn).Token(t.Context())
 		require.NoError(t, err)
 
 		deadline, ok := mockSvc.gotCtx.Deadline()
@@ -502,7 +502,7 @@ func TestSecureValues_DecryptTimeout(t *testing.T) {
 		mockSvc := &mockDecryptService{err: context.DeadlineExceeded}
 		decrypter := connection.ProvideDecrypter(mockSvc, nil)
 
-		_, err := decrypter(conn).Token(context.Background())
+		_, err := decrypter(conn).Token(t.Context())
 		require.Error(t, err)
 		// A timeout must never look like a missing secret, which would let the
 		// controller regenerate and overwrite the token.
@@ -542,15 +542,15 @@ func TestSecureValues_MultipleFields(t *testing.T) {
 		decrypter := connection.ProvideDecrypter(mockSvc, nil)
 		secureVals := decrypter(conn)
 
-		privateKey, err := secureVals.PrivateKey(context.Background())
+		privateKey, err := secureVals.PrivateKey(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, resource.RawSecureValue("decrypted-private-key"), privateKey)
 
-		clientSecret, err := secureVals.ClientSecret(context.Background())
+		clientSecret, err := secureVals.ClientSecret(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, resource.RawSecureValue("decrypted-client-secret"), clientSecret)
 
-		token, err := secureVals.Token(context.Background())
+		token, err := secureVals.Token(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, resource.RawSecureValue("decrypted-token"), token)
 	})
@@ -584,17 +584,17 @@ func TestSecureValues_MultipleFields(t *testing.T) {
 		secureVals := decrypter(conn)
 
 		// PrivateKey should return Create value without calling decrypt
-		privateKey, err := secureVals.PrivateKey(context.Background())
+		privateKey, err := secureVals.PrivateKey(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, resource.RawSecureValue("inline-private-key"), privateKey)
 
 		// ClientSecret should decrypt
-		clientSecret, err := secureVals.ClientSecret(context.Background())
+		clientSecret, err := secureVals.ClientSecret(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, resource.RawSecureValue("decrypted-client-secret"), clientSecret)
 
 		// Token should return Create value without calling decrypt
-		token, err := secureVals.Token(context.Background())
+		token, err := secureVals.Token(t.Context())
 		require.NoError(t, err)
 		assert.Equal(t, resource.RawSecureValue("inline-token"), token)
 	})

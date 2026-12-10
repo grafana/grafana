@@ -165,7 +165,7 @@ func TestGetProviderConfig(t *testing.T) {
 
 	strategy := NewOAuthStrategy(staticConfigProvider(t, cfg))
 
-	result, err := strategy.GetProviderConfig(context.Background(), "generic_oauth")
+	result, err := strategy.GetProviderConfig(t.Context(), "generic_oauth")
 	require.NoError(t, err)
 
 	require.Equal(t, expectedOAuthInfo, result)
@@ -175,12 +175,12 @@ func TestOAuthStrategyUsesCurrentConfig(t *testing.T) {
 	provider := &mutableConfigProvider{cfg: oauthConfigWithClientSecret(t, "initial-secret")}
 	strategy := NewOAuthStrategy(provider)
 
-	initial, err := strategy.GetProviderConfig(context.Background(), social.GenericOAuthProviderName)
+	initial, err := strategy.GetProviderConfig(t.Context(), social.GenericOAuthProviderName)
 	require.NoError(t, err)
 	require.Equal(t, "initial-secret", initial["client_secret"])
 
 	provider.cfg = oauthConfigWithClientSecret(t, "rotated-secret")
-	rotated, err := strategy.GetProviderConfig(context.Background(), social.GenericOAuthProviderName)
+	rotated, err := strategy.GetProviderConfig(t.Context(), social.GenericOAuthProviderName)
 	require.NoError(t, err)
 	require.Equal(t, "rotated-secret", rotated["client_secret"])
 }
@@ -199,7 +199,7 @@ enabled = true
 	cfg.Raw = raw
 	strategy := NewOAuthStrategy(staticConfigProvider(t, cfg))
 
-	result, err := strategy.GetProviderConfig(context.Background(), social.GenericOAuthProviderName)
+	result, err := strategy.GetProviderConfig(t.Context(), social.GenericOAuthProviderName)
 	require.NoError(t, err)
 	require.Equal(t, "https://example.com/logout", result["signout_redirect_url"])
 }
@@ -249,7 +249,7 @@ func TestGetProviderConfig_ExtraFields(t *testing.T) {
 	strategy := NewOAuthStrategy(staticConfigProvider(t, cfg))
 
 	t.Run(social.AzureADProviderName, func(t *testing.T) {
-		result, err := strategy.GetProviderConfig(context.Background(), social.AzureADProviderName)
+		result, err := strategy.GetProviderConfig(t.Context(), social.AzureADProviderName)
 		require.NoError(t, err)
 
 		require.Equal(t, true, result["force_use_graph_api"])
@@ -259,7 +259,7 @@ func TestGetProviderConfig_ExtraFields(t *testing.T) {
 	})
 
 	t.Run(social.GitHubProviderName, func(t *testing.T) {
-		result, err := strategy.GetProviderConfig(context.Background(), social.GitHubProviderName)
+		result, err := strategy.GetProviderConfig(t.Context(), social.GitHubProviderName)
 		require.NoError(t, err)
 
 		require.Equal(t, "first, second", result["team_ids"])
@@ -267,7 +267,7 @@ func TestGetProviderConfig_ExtraFields(t *testing.T) {
 	})
 
 	t.Run(social.GenericOAuthProviderName, func(t *testing.T) {
-		result, err := strategy.GetProviderConfig(context.Background(), social.GenericOAuthProviderName)
+		result, err := strategy.GetProviderConfig(t.Context(), social.GenericOAuthProviderName)
 		require.NoError(t, err)
 
 		require.Equal(t, "first, second", result["team_ids"])
@@ -278,14 +278,14 @@ func TestGetProviderConfig_ExtraFields(t *testing.T) {
 	})
 
 	t.Run(social.GrafanaComProviderName, func(t *testing.T) {
-		result, err := strategy.GetProviderConfig(context.Background(), social.GrafanaComProviderName)
+		result, err := strategy.GetProviderConfig(t.Context(), social.GrafanaComProviderName)
 		require.NoError(t, err)
 
 		require.Equal(t, "org1, org2", result["allowed_organizations"])
 	})
 
 	t.Run(social.GoogleProviderName, func(t *testing.T) {
-		result, err := strategy.GetProviderConfig(context.Background(), social.GoogleProviderName)
+		result, err := strategy.GetProviderConfig(t.Context(), social.GoogleProviderName)
 		require.NoError(t, err)
 
 		require.Equal(t, true, result["validate_hd"])
@@ -330,7 +330,7 @@ func TestGetProviderConfig_TokenExchangeTimeout(t *testing.T) {
 
 			strategy := NewOAuthStrategy(staticConfigProvider(t, cfg))
 
-			result, err := strategy.GetProviderConfig(context.Background(), "generic_oauth")
+			result, err := strategy.GetProviderConfig(t.Context(), "generic_oauth")
 			require.NoError(t, err)
 
 			require.Equal(t, tc.expectedTimeout, result["token_exchange_timeout"])
@@ -419,7 +419,7 @@ func TestGetProviderConfig_GrafanaComGrafanaNet(t *testing.T) {
 
 			strategy := NewOAuthStrategy(staticConfigProvider(t, cfg))
 
-			actualConfig, err := strategy.GetProviderConfig(context.Background(), "grafana_com")
+			actualConfig, err := strategy.GetProviderConfig(t.Context(), "grafana_com")
 			require.NoError(t, err)
 
 			for key, value := range tc.expectedGrafanaComSettings {

@@ -180,7 +180,7 @@ func TestGarbageCollectionGroupResource(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = server.Stop(ctx)
 		})
@@ -238,7 +238,7 @@ func TestGarbageCollectionGroupResource(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = server.Stop(ctx)
 		})
@@ -305,7 +305,7 @@ func TestGarbageCollectionGroupResource(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = server.Stop(ctx)
 		})
@@ -376,7 +376,7 @@ func TestGarbageCollectionGroupResource(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = server.Stop(ctx)
 		})
@@ -442,7 +442,7 @@ func TestGarbageCollectionGroupResource(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = server.Stop(ctx)
 		})
@@ -610,7 +610,7 @@ func TestGarbageCollectionLoop(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = server.Stop(ctx)
 		})
@@ -666,7 +666,7 @@ func TestGarbageCollectionLoop(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = server.Stop(ctx)
 		})
@@ -722,7 +722,7 @@ func TestGarbageCollectionLoop(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 30*time.Second)
 			defer cancel()
 			_ = server.Stop(ctx)
 		})
@@ -933,7 +933,7 @@ func TestGarbageCollectionLoopGroupFailure(t *testing.T) {
 
 		b.runGarbageCollection(ctx, time.Now().Add(time.Hour).UnixMicro())
 
-		require.Equal(t, 2, countKeys(t, context.Background(), b, "bgroup"), "shutdown should stop the cycle")
+		require.Equal(t, 2, countKeys(t, t.Context(), b, "bgroup"), "shutdown should stop the cycle")
 	})
 }
 

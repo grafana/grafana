@@ -1,5 +1,5 @@
 import { cacheFieldDisplayNames, FrameMatcherID, type DataFrame, type MatcherConfig } from '@grafana/data';
-import { getFieldReferences } from '@grafana/data/internal';
+import { getFieldReferences } from '@grafana/data/unstable';
 
 import { getDisplayName, getVisibleFields } from '../utils';
 

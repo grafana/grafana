@@ -52,7 +52,11 @@ export interface ToggletipProps {
 }
 
 /**
- * Toggletips, similar to Tooltips, provide contextual support for users when needed. They are hidden by default, a UI trigger or text link are clicked to set them to their visible state. Toggletips, unlike tooltips, are persistent until a user takes action to dismiss them by clicking on the required “X” (close) trigger. Toggletips are capable of containing varying types of complex content including interactive components, buttons, and dropdowns.
+ * A persistent overlay that shows supplemental content, passed as `content`, when the user activates
+ * the trigger. The trigger is the element passed as `children`, not part of the overlay content.
+ * Users can dismiss the overlay, for example by clicking outside, pressing Escape, or using the optional
+ * close button. When `show` controls visibility, update it in `onClose`. The content can include
+ * interactive elements.
  *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/overlays-toggletip--docs
  */

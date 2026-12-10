@@ -23,7 +23,7 @@ import (
 
 func TestChannelNotifier(t *testing.T) {
 	t.Run("should notify subscribers of events", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
 
 		n := newChannelNotifier(5, &logging.NoOpLogger{})
@@ -55,11 +55,11 @@ func TestChannelNotifier(t *testing.T) {
 		bufferSize := 2
 		n := newChannelNotifier(bufferSize, &logging.NoOpLogger{})
 
-		events, err := n.notify(context.Background())
+		events, err := n.notify(t.Context())
 		require.NoError(t, err)
 
 		for i := 0; i < bufferSize+1; i++ {
-			n.send(context.Background(), &resource.WrittenEvent{
+			n.send(t.Context(), &resource.WrittenEvent{
 				ResourceVersion: int64(i),
 			})
 		}
@@ -68,7 +68,7 @@ func TestChannelNotifier(t *testing.T) {
 	})
 
 	t.Run("should close subscriber channels when context cancelled", func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		n := newChannelNotifier(5, &logging.NoOpLogger{})
 
 		events, err := n.notify(ctx)

@@ -1,7 +1,6 @@
 package alerting
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -57,7 +56,7 @@ func TestIntegrationRemoteAlertmanagerConfigUpload(t *testing.T) {
 	}, 30*time.Second, time.Second, "Grafana failed to start")
 
 	// Check that the initial Mimir config contains the default Grafana configuration
-	initialMimirConfig, err := mimirClient.GetGrafanaAlertmanagerConfig(context.Background())
+	initialMimirConfig, err := mimirClient.GetGrafanaAlertmanagerConfig(t.Context())
 	require.NoError(t, err)
 	require.NotNil(t, initialMimirConfig) // Grafana automatically syncs default config to remote alertmanager
 	require.NotNil(t, initialMimirConfig.GrafanaAlertmanagerConfig)
@@ -101,7 +100,7 @@ receivers:
 	require.Equal(t, http.StatusOK, status)
 
 	// Check that the configuration was successfully sent to Mimir and contains the new receiver
-	finalMimirConfig, err := mimirClient.GetGrafanaAlertmanagerConfig(context.Background())
+	finalMimirConfig, err := mimirClient.GetGrafanaAlertmanagerConfig(t.Context())
 	require.NoError(t, err)
 	require.NotNil(t, finalMimirConfig)
 	require.NotNil(t, finalMimirConfig.GrafanaAlertmanagerConfig)
@@ -210,7 +209,7 @@ receivers:
 	activateHistoricalConfiguration(t, apiClient, mostRecentID)
 
 	// Verify the configuration
-	finalMimirConfig, err := mimirClient.GetGrafanaAlertmanagerConfig(context.Background())
+	finalMimirConfig, err := mimirClient.GetGrafanaAlertmanagerConfig(t.Context())
 	require.NoError(t, err)
 	require.NotNil(t, finalMimirConfig)
 	require.NotNil(t, finalMimirConfig.GrafanaAlertmanagerConfig)

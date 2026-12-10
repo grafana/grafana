@@ -203,23 +203,32 @@ func (s *settingsStorage) get(ctx context.Context) (*apppluginV0.Settings, error
 		return nil, fmt.Errorf("failed to get plugin settings: %w", err)
 	}
 	if ps != nil {
+		// Only the settings subresources need the values, so decrypt when they ask.
 		pluginsettings.WithDecryptedValues(ctx, func(ctx context.Context) (map[string]string, error) {
-			return s.pluginSettings.DecryptedValues(ps), nil
+			values := map[string]string{}
+			for k, v := range s.pluginSettings.DecryptedValues(ps) {
+				// Secrets removed before removals deleted the key are stored as an
+				// encrypted empty string.
+				if v != "" {
+					values[k] = v
+				}
+			}
+			return values, nil
 		})
 
-		obj.SetCreationTimestamp(metav1.NewTime(ps.Updated))
-		obj.SetResourceVersion(getLegacySettingsResourceVersion(ps))
-
-		obj.Spec.Enabled = ps.Enabled
-		obj.Spec.Pinned = ps.Pinned
-		obj.Spec.JsonData = common.Unstructured{Object: ps.JSONData}
-
-		secureValues := make(resource.InlineSecureValues, len(ps.SecureJSONData))
+		secureValues := resource.InlineSecureValues{}
 		for k, v := range ps.SecureJSONData {
 			if len(v) > 0 {
 				secureValues[k] = resource.InlineSecureValue{Name: getLegacySecureValueName(s.pluginID, k)}
 			}
 		}
+
+		obj.SetCreationTimestamp(metav1.NewTime(ps.Updated))
+		obj.SetResourceVersion(getLegacySettingsResourceVersion(ps))
+
+		obj.Spec.Enabled = ps.Enabled
+		obj.Spec.JsonData = common.Unstructured{Object: ps.JSONData}
+
 		obj.Secure = secureValues
 	}
 	return obj, nil
@@ -299,12 +308,14 @@ func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun
 		PluginID:       s.pluginID,
 		OrgID:          nsInfo.OrgID,
 		Enabled:        p.Spec.Enabled,
-		Pinned:         p.Spec.Pinned,
 		JSONData:       p.Spec.JsonData.Object,
 		SecureJSONData: toSecureJSONData(p.Secure),
 	}); err != nil {
 		if errors.Is(err, pluginsettings.ErrPluginSettingDataTooLarge) {
 			return nil, apierrors.NewBadRequest(err.Error())
+		}
+		if errors.Is(err, pluginsettings.ErrPluginSettingConflict) {
+			return nil, apierrors.NewConflict(s.resourceInfo.GroupResource(), apppluginV0.INSTANCE_NAME, err)
 		}
 		return nil, fmt.Errorf("failed to save plugin settings: %w", err)
 	}

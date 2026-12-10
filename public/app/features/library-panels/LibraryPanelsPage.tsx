@@ -8,7 +8,7 @@ import { LibraryPanelsSearch } from './components/LibraryPanelsSearch/LibraryPan
 import { OpenLibraryPanelModal } from './components/OpenLibraryPanelModal/OpenLibraryPanelModal';
 import { type LibraryElementDTO } from './types';
 
-export const LibraryPanelsPage = () => {
+const LibraryPanelsPage = () => {
   const [selected, setSelected] = useState<LibraryElementDTO | undefined>(undefined);
   const pageNav = useDashboardsPageNav(NavID.dashboardsLibraryPanels);
 

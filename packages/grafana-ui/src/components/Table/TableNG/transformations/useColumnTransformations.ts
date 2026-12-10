@@ -2,7 +2,7 @@ import { isEqual } from 'lodash';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { type DataFrame } from '@grafana/data';
-import { createFieldReferenceIndex, type FieldReference } from '@grafana/data/internal';
+import { createFieldReferenceIndex, type FieldReference } from '@grafana/data/unstable';
 
 import { type PanelRuntimeTransformations } from '../../../PanelChrome/PanelContext';
 import { type TableNGProps } from '../types';

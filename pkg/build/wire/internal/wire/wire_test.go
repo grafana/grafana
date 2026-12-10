@@ -16,7 +16,6 @@ package wire
 
 import (
 	"bytes"
-	"context"
 	"flag"
 	"fmt"
 	"go/ast"
@@ -329,7 +328,7 @@ func TestWire(t *testing.T) {
 			t.Fatal("go toolchain not available:", err)
 		}
 	}
-	ctx := context.Background()
+	ctx := t.Context()
 	for _, test := range tests {
 		test := test
 		t.Run(test.name, func(t *testing.T) {

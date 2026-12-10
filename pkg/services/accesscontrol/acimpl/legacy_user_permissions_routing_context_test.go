@@ -30,7 +30,7 @@ func TestIntegrationLegacyPermissionRoutingUsesTransactionContext(t *testing.T) 
 	s.legacyClient = nil
 	requester := &user.SignedInUser{UserID: 7, OrgID: 1}
 	for _, target := range []string{"disabled", "enabled", "disabled"} {
-		ctx := openfeature.WithTransactionContext(context.Background(), openfeature.NewEvaluationContext(target, nil))
+		ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(target, nil))
 		permissions, err := s.GetUserPermissions(ctx, requester, ac.Options{})
 		if target == "enabled" {
 			require.ErrorContains(t, err, "embedded legacy AuthZ client is not configured")

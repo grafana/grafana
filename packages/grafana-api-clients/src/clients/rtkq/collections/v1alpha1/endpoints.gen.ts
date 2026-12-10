@@ -138,10 +138,8 @@ export type ListStarsApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateStarsApiResponse = /** status 200 OK */
-  | Stars
-  | /** status 201 Created */ Stars
-  | /** status 202 Accepted */ Stars;
+export type CreateStarsApiResponse =
+  /** status 200 OK */ Stars | /** status 201 Created */ Stars | /** status 202 Accepted */ Stars;
 export type CreateStarsApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;

@@ -67,9 +67,21 @@ function renderEditActionsPopover({
   };
 }
 
+let hoverSpy: jest.SpyInstance | undefined;
+
+// jsdom has no hover state, so this says that the pointer is over the element, for the :hover the popover reads.
+function pointerIsOver(element: Element) {
+  const matches = Element.prototype.matches;
+  hoverSpy = jest.spyOn(Element.prototype, 'matches').mockImplementation(function (this: Element, selector: string) {
+    return selector === ':hover' ? this.contains(element) : matches.call(this, selector);
+  });
+}
+
 describe('<EditActionsPopover />', () => {
   afterEach(() => {
     jest.useRealTimers();
+    hoverSpy?.mockRestore();
+    hoverSpy = undefined;
   });
 
   describe('when element selection is enabled', () => {
@@ -263,6 +275,18 @@ describe('<EditActionsPopover />', () => {
       expect(screen.getByRole('button', { name: 'action' })).toHaveFocus();
     });
 
+    test('moving focus out of the reference hides the content while the pointer is not on it', async () => {
+      const { user } = renderKeyboardAccessible();
+
+      await user.tab();
+      await user.tab();
+      expect(screen.getByRole('toolbar', { name: 'Panel actions' })).toBeInTheDocument();
+
+      await user.tab({ shift: true });
+
+      await waitFor(() => expect(screen.queryByRole('toolbar', { name: 'Panel actions' })).not.toBeInTheDocument());
+    });
+
     test('pressing Escape hides the content', async () => {
       const { user } = renderKeyboardAccessible();
 
@@ -348,6 +372,70 @@ describe('<EditActionsPopover />', () => {
       await user.click(screen.getByTestId('reference-child'));
 
       expect(screen.getByText('panel')).toBeInTheDocument();
+      expect(screen.queryByText('popover-actions')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when clicking the reference selects it, as clicking a panel does', () => {
+    // The header stops pointerdown, as PanelChrome does to start a drag or a selection. Selecting then blurs what has
+    // focus, which here is the section that the click just focused.
+    function renderPanel({ blursOnClick }: { blursOnClick: boolean }) {
+      render(
+        <EditActionsPopover showOutsideEditMode keyboardAccessible openOnTap content={<span>popover-actions</span>}>
+          <div data-testid="reference-child">
+            <section tabIndex={0} aria-label="panel">
+              <div
+                role="presentation"
+                data-testid="panel-header"
+                onPointerDown={(event) => event.stopPropagation()}
+                onClick={() => {
+                  if (blursOnClick && document.activeElement instanceof HTMLElement) {
+                    document.activeElement.blur();
+                  }
+                }}
+              >
+                header
+              </div>
+            </section>
+          </div>
+        </EditActionsPopover>
+      );
+      return screen.getByTestId('panel-header');
+    }
+
+    async function hoverAndRestOn(header: HTMLElement) {
+      jest.useFakeTimers();
+      const user = userEvent.setup({ advanceTimers: jest.advanceTimersByTime });
+      await user.hover(header);
+      act(() => {
+        jest.advanceTimersByTime(WAIT_FOR_MOUSE_REST_DURATION_MS);
+      });
+      expect(screen.getByText('popover-actions')).toBeInTheDocument();
+      return user;
+    }
+
+    test('floating content stays shown when the click blurs the reference while the pointer is on it', async () => {
+      const header = renderPanel({ blursOnClick: true });
+      const user = await hoverAndRestOn(header);
+      pointerIsOver(header);
+
+      await act(async () => {
+        await user.click(header);
+        jest.advanceTimersByTime(WAIT_FOR_MOUSE_REST_DURATION_MS);
+      });
+
+      expect(screen.getByText('popover-actions')).toBeInTheDocument();
+    });
+
+    test('a mouse click on the reference does not keep floating content shown after the pointer leaves', async () => {
+      const header = renderPanel({ blursOnClick: false });
+      const user = await hoverAndRestOn(header);
+
+      await user.click(header);
+      await act(async () => {
+        await user.unhover(header);
+      });
+
       expect(screen.queryByText('popover-actions')).not.toBeInTheDocument();
     });
   });

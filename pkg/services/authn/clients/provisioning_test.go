@@ -1,7 +1,6 @@
 package clients
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"strings"
@@ -17,7 +16,7 @@ import (
 
 func TestProvisioning_Test(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	for _, tt := range []struct {
 		Name, URL string
@@ -47,7 +46,7 @@ func TestProvisioning_Test(t *testing.T) {
 
 func TestProvisioning_Authenticate(t *testing.T) {
 	t.Parallel()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	url, err := url.Parse("https://grafana.localhost/apis/provisioning.grafana.app/v0alpha1/namespaces/x/repositories/y/webhook")
 	require.NoError(t, err, "couldn't parse URL known to be good?")

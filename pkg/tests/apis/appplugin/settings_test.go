@@ -1,7 +1,6 @@
 package appplugin
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -23,7 +22,6 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
-	grafanafs "github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -63,7 +61,7 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 	for _, mode := range modes {
 		t.Run(fmt.Sprintf("DualWriterMode %d", mode), func(t *testing.T) {
 			helper := setupHelperFull(t, mode, manifestFile, features...)
-			ctx := context.Background()
+			ctx := t.Context()
 
 			client := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin,
@@ -86,7 +84,6 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 						"metadata":   map[string]any{"name": instanceName},
 						"spec": map[string]any{
 							"enabled":  true,
-							"pinned":   true,
 							"jsonData": map[string]any{"url": "https://api.example.com"},
 						},
 						"secure": map[string]any{
@@ -113,11 +110,9 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 				require.NotEmpty(t, current.GetResourceVersion(), "PATCH test op needs a resourceVersion")
 
 				enabledValue := true
-				pinnedValue := true
 				expectedJSONData := any(nil)
 				if mode == rest.Mode5 {
 					enabledValue = false
-					pinnedValue = true
 					expectedJSONData = map[string]any{"url": "https://api.example.com"}
 				}
 
@@ -131,11 +126,6 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 						"op":    "replace",
 						"path":  "/spec/enabled",
 						"value": enabledValue,
-					},
-					{
-						"op":    "replace",
-						"path":  "/spec/pinned",
-						"value": pinnedValue,
 					},
 				})
 				require.NoError(t, err)
@@ -152,7 +142,6 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 				spec, ok := obj.Object["spec"].(map[string]any)
 				require.True(t, ok)
 				require.Equal(t, enabledValue, spec["enabled"])
-				require.Equal(t, pinnedValue, spec["pinned"])
 				require.Equal(t, expectedJSONData, spec["jsonData"])
 			})
 
@@ -171,13 +160,11 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 
 				updateSpec := map[string]any{
 					"enabled":  true,
-					"pinned":   false,
 					"jsonData": nil,
 				}
 				if mode == rest.Mode5 {
 					updateSpec = map[string]any{
 						"enabled":  false,
-						"pinned":   false,
 						"jsonData": map[string]any{"url": "https://updated.example.com"},
 					}
 				}
@@ -200,7 +187,7 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 						return true
 					}
 
-					updateSpec["pinned"] = !(updateSpec["pinned"].(bool))
+					updateSpec["enabled"] = !(updateSpec["enabled"].(bool))
 					_, err = client.Resource.Update(ctx, &unstructured.Unstructured{
 						Object: map[string]any{
 							"apiVersion": testAppID + "/v0alpha1",
@@ -221,7 +208,7 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 					},
 					{
 						"op":    "replace",
-						"path":  "/spec/pinned",
+						"path":  "/spec/enabled",
 						"value": true,
 					},
 				})
@@ -239,7 +226,6 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 				spec, ok := obj.Object["spec"].(map[string]any)
 				require.True(t, ok)
 				require.Equal(t, true, spec["enabled"])
-				require.Equal(t, true, spec["pinned"])
 				require.Equal(t, map[string]any{"url": "https://api.example.com"}, spec["jsonData"])
 
 				// Secure values are top-level and must be returned as opaque name references, never raw values.
@@ -310,7 +296,6 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 						"metadata":   map[string]any{"name": instanceName},
 						"spec": map[string]any{
 							"enabled":  true,
-							"pinned":   true,
 							"jsonData": map[string]any{"url": "https://api.example.com"},
 						},
 						"secure": map[string]any{
@@ -467,25 +452,16 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 	testAppSrc := filepath.Join(repoRoot, "pkg", "plugins", "manager", "testdata", testAppID)
 	testAppDst := filepath.Join(dir, "plugins", testAppID)
 
-	require.NoError(t, grafanafs.CopyRecursive(testAppSrc, testAppDst))
-
-	// CopyFile hard links where it can, so a copied file is replaced rather than
-	// written to, or the write would change the source too.
-	replaceFile := func(path string, data []byte) {
-		t.Helper()
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			require.NoError(t, err)
-		}
-		require.NoError(t, os.WriteFile(path, data, 0o600))
-	}
+	require.NoError(t, os.CopyFS(testAppDst, os.DirFS(testAppSrc)))
 
 	manifestDst := filepath.Join(testAppDst, "app-sdk-manifest.json")
 	switch {
 	case setup.manifest != nil:
-		replaceFile(manifestDst, setup.manifest)
+		require.NoError(t, os.WriteFile(manifestDst, setup.manifest, 0o600))
 	case withManifest:
-		manifestSrc := filepath.Join(filepath.Dir(thisFile), "testdata", manifestFile)
-		require.NoError(t, grafanafs.CopyFile(manifestSrc, manifestDst))
+		manifest, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "testdata", manifestFile)) //nolint:gosec // a fixture of this test
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(manifestDst, manifest, 0o600)) //nolint:gosec // the copy of the plugin this test made
 	}
 
 	if setup.routes != nil {
@@ -497,7 +473,7 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 		plugin["routes"] = setup.routes
 		raw, err = json.Marshal(plugin)
 		require.NoError(t, err)
-		replaceFile(pluginJSON, raw)
+		require.NoError(t, os.WriteFile(pluginJSON, raw, 0o600))
 	}
 
 	helper := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{

@@ -29,7 +29,11 @@ Git Sync functionalities are constantly evolving. [Contact Grafana](https://graf
 
 {{< /admonition >}}
 
-At the moment Git Sync only manages dashboards and folders. Alerts, data sources, and library panels are **not** supported yet. If you want to sync existing, non-provisioned resources, you have two options:
+At the moment Git Sync only manages dashboards and folders. Alerts, data sources, and library panels are **not** supported yet.
+
+Non-provisioned resources are resources that no as code tool provisions or manages, such as dashboards you create in the Grafana UI. If another tool, such as Terraform, manages a resource, Git Sync can't take it over in place. Refer to [Release a resource from its manager](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/manage-resources/#release-a-resource-from-its-manager) first. For more information on both concepts, refer to [Provisioned and managed resources](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/resources/#provisioned-and-managed-resources).
+
+If you want to sync existing, non-provisioned resources, you have two options:
 
 - [Cherry-pick and copy individual dashboards](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/add-resources/dashboards-copy): Add a copy of a selected dashboard to a provisioned folder. Grafana creates a **new** dashboard with a **new UID**; the original is left untouched and existing links keep pointing to it.
   - This is the simplest option and doesn't require deleting anything.

@@ -40,12 +40,12 @@ func (s *checkShadowServer) LegacyCheck(ctx context.Context, req *authzv1.Legacy
 	return &s.response, s.err
 }
 
-func newCheckShadowAccessControl(t *testing.T, server *checkShadowServer) *AccessControl {
+func newCheckShadowAccessControl(t *testing.T, server *checkShadowServer, options ...legacyCheckShadowOption) *AccessControl {
 	t.Helper()
-	ac := ProvideAccessControlTest()
+	ac := ProvideAccessControlTest(options...)
 	channel := &inprocgrpc.Channel{}
 	authzv1.RegisterLegacyAuthzServiceServer(channel, server)
-	require.NoError(t, ac.SetLegacyCheckClient(legacyclient.NewLegacyClient(channel), false, types.OrgNamespaceFormatter, prometheus.NewRegistry()))
+	require.NoError(t, ac.SetLegacyCheckClient(legacyclient.NewLegacyClient(channel), types.OrgNamespaceFormatter, prometheus.NewRegistry()))
 	return ac
 }
 
@@ -56,7 +56,6 @@ func checkShadowUser() *identity.StaticRequester {
 		UserUID:   "checked-user",
 		OrgID:     12,
 		Namespace: "org-12",
-		Groups:    []string{"team-one"},
 		Permissions: map[int64]map[string][]string{
 			12: {"folders:read": {"folders:uid:allowed"}},
 		},
@@ -91,7 +90,7 @@ func TestEvaluateLegacyCheckShadowRouting(t *testing.T) {
 			primaryEnabled: true,
 			shadowEnabled:  true,
 			wantAllowed:    true,
-			wantCalls:      1,
+			wantCalls:      2,
 		},
 		{
 			name:             "without resolvers retains shadowing",
@@ -99,7 +98,7 @@ func TestEvaluateLegacyCheckShadowRouting(t *testing.T) {
 			shadowEnabled:    true,
 			withoutResolvers: true,
 			wantAllowed:      true,
-			wantCalls:        1,
+			wantCalls:        2,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -192,7 +191,11 @@ func TestLegacyCheckShadowComparisons(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, tc.localAllowed, allowed)
 				synctest.Wait()
-				require.Equal(t, 1, server.calls)
+				wantCalls := 1
+				if tc.wantOutcome == shadow.Mismatch {
+					wantCalls = 2
+				}
+				require.Equal(t, wantCalls, server.calls)
 				require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.results.WithLabelValues(string(tc.wantOutcome))))
 			})
 		})
@@ -238,7 +241,7 @@ func TestLegacyCheckShadowSnapshotsAndDetaches(t *testing.T) {
 			captured = req
 			executionContext = inprocgrpc.ClientContext(ctx)
 			executionError = executionContext.Err()
-			return &authzv1.LegacyCheckResponse{Allowed: true}, nil
+			return &authzv1.LegacyCheckResponse{Allowed: req.SkipCache}, nil
 		}
 		requester := checkShadowUser()
 		scopes := []string{"folders:uid:allowed"}
@@ -250,7 +253,6 @@ func TestLegacyCheckShadowSnapshotsAndDetaches(t *testing.T) {
 
 		cancel()
 		requester.UserUID = "changed"
-		requester.Groups[0] = "changed"
 		requester.GetPermissions()["users:delete"] = []string{"*"}
 		scopes[0] = "folders:uid:changed"
 		children[0] = accesscontrol.EvalPermission("users:delete")
@@ -262,10 +264,10 @@ func TestLegacyCheckShadowSnapshotsAndDetaches(t *testing.T) {
 		))
 		require.NoError(t, err)
 		want := &authzv1.LegacyCheckRequest{
+			SkipCache:      true,
 			Namespace:      "org-12",
 			Subject:        "user:checked-user",
 			RequesterOrgId: proto.Int64(12),
-			Teams:          []string{"team-one"},
 			Restriction:    &authzv1.LegacyActionRestriction{Actions: []string{"folders:read"}},
 			Expression:     expression,
 		}
@@ -273,7 +275,7 @@ func TestLegacyCheckShadowSnapshotsAndDetaches(t *testing.T) {
 		require.Nil(t, executionContext.Value(requestKey{}))
 		require.True(t, shadow.IsShadow(executionContext))
 		require.NoError(t, executionError)
-		require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.results.WithLabelValues("match")))
+		require.Equal(t, float64(1), testutil.ToFloat64(ac.legacyCheckShadow.results.WithLabelValues(string(legacyCheckShadowCacheRefreshed))))
 	})
 }
 
@@ -370,7 +372,7 @@ type customCheckShadowEvaluator struct{ accesscontrol.Evaluator }
 
 type panicCheckShadowRequester struct{ identity.Requester }
 
-func (panicCheckShadowRequester) GetGroups() []string { panic("request snapshot failed") }
+func (panicCheckShadowRequester) GetNamespace() string { panic("request snapshot failed") }
 
 func TestLegacyCheckShadowPreparationFailuresPreservePrimary(t *testing.T) {
 	for _, tc := range []struct {

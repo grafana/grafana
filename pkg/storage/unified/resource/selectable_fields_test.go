@@ -6,6 +6,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 )
 
 func TestSelectableFieldsForManifests(t *testing.T) {
@@ -154,4 +155,27 @@ func TestSelectableFields(t *testing.T) {
 	assert.Contains(t, result, NewLowerGroupResource("iam.grafana.app", "teambindings"))
 	assert.Contains(t, result[NewLowerGroupResource("iam.grafana.app", "teambindings")], "spec.subject.name")
 	assert.Contains(t, result[NewLowerGroupResource("iam.grafana.app", "teambindings")], "spec.teamRef.name")
+}
+
+// The app-sdk writes declarations with a leading dot. The field is registered,
+// indexed and read without it, as field selectors name it.
+func TestSelectableFieldsWithALeadingDot(t *testing.T) {
+	m := &app.ManifestData{
+		Group: "dotted.grafana.app",
+		Versions: []app.ManifestVersion{{
+			Name: "v1",
+			Kinds: []app.ManifestVersionKind{{
+				Kind: "Thing", Plural: "Things", Resource: "things",
+				SelectableFields: []string{".spec.title", "spec.count"},
+			}},
+		}},
+	}
+	fields := SelectableFieldsForManifests(m)
+	require.Equal(t, []string{"spec.count", "spec.title"}, fields[NewLowerGroupResource("dotted.grafana.app", "things")])
+
+	obj := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"title": "a", "count": int64(2)}}}
+	require.Equal(t, map[string]string{"spec.title": "a", "spec.count": "2"},
+		SelectableFieldValues(obj, []string{".spec.title", "spec.count"}))
+	require.Equal(t, "spec.title", SelectableFieldPath(".spec.title"))
+	require.Equal(t, "spec.title", SelectableFieldPath("spec.title"))
 }

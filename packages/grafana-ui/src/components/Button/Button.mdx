@@ -13,17 +13,18 @@ Clickable elements that are used to trigger actions. Buttons communicate what ac
 
 ## When to use
 
-Use `Button` to trigger an action, such as saving a form, running a query or opening a dialog.
+Use `Button` to trigger an action, such as saving a form, running a query or opening a dialog. Each press performs one discrete action, such as showing a section. To show that something is on, selected or open, see [Toggle, selected and expanded states](#toggle-selected-and-expanded-states).
 
 ## Never use for
 
 - **Navigation.** To add an anchor that looks like a button, use the `<LinkButton>` component and pass an `href` prop. For a link inside text, use `TextLink`.
 - **An icon-only action.** Use [`IconButton`](https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/IconButton/IconButton.mdx) instead. When an icon-only `Button` is the right fit, such as the menu toggle of a split button inside a `ButtonGroup`, give it an `aria-label` or a `tooltip`. The types require one of them. A `tooltip` is preferred, because it also shows the label to sighted users.
 - **An action inside a sentence or a line of data.** Use [`InlineButton` for inline actions](https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/guidance/patterns/inline-actions.md).
-- **Toolbar actions and toggles.** Use [`ToolbarButton`](https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/ToolbarButton/ToolbarButton.mdx), which is built to form a toolbar with other `ToolbarButton`s and has an `active` variant for a toggled-on state.
+- **Toolbar actions and toggles.** Use [`ToolbarButton`](https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/ToolbarButton/ToolbarButton.mdx), which is built to form a toolbar with other `ToolbarButton`s and has an `active` variant for a toggled-on state. See [Toggle, selected and expanded states](#toggle-selected-and-expanded-states) for `aria-pressed`.
 - **Copying text to the clipboard.** Use [`ClipboardButton`](https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/ClipboardButton/ClipboardButton.mdx), which copies the text returned by `getText`.
 - **Confirming a destructive action.** Use [`ConfirmButton`](https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/ConfirmButton/ConfirmButton.mdx) to replace the action with an inline confirmation, or [`ConfirmModal`](https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/ConfirmModal/ConfirmModal.mdx) to ask for confirmation in a dialog, for example before deleting items.
 - **Picking one value from a set.** Use [`RadioButtonGroup`](https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/Forms/RadioButtonGroup/RadioButtonGroup.mdx) for a single value from mutually exclusive options.
+- **An entry point to Grafana Assistant or another AI feature.** Use [`GradientButton`](https://github.com/grafana/grafana/blob/main/packages/grafana-ui/src/components/GradientButton/GradientButton.mdx), a secondary `Button` with a gradient border or fill.
 
 ## Do's and don'ts
 
@@ -34,7 +35,6 @@ Use `Button` to trigger an action, such as saving a form, running a query or ope
 - Do maintain the same style about using or not an icon with the label text in the button group.
 - Don't use two primary buttons in a button group.
 - Don't use buttons with icons and buttons without icons in a button group.
-- Don't have more than one primary action.
 - Don't pair a solid primary and solid destructive button -- one must take precedence over the other.
 - Don't use buttons with icons only. Follow the icon-only rule under Never use for, as in the split button example below.
 
@@ -54,6 +54,7 @@ Don't strip a `Button`'s padding and border to make it look inline, like a link 
 ```tsx
 // Don't
 <Button
+  variant="secondary"
   fill="text"
   icon="times"
   aria-label="Remove"
@@ -65,7 +66,7 @@ Don't strip a `Button`'s padding and border to make it look inline, like a link 
 <IconButton name="times" tooltip="Remove" onClick={onRemove} />
 ```
 
-`Button fill="text"` without those overrides is fine for a low-emphasis action that should keep standard button sizing.
+Use `variant="secondary"` with `fill="text"` for a low-emphasis action that should keep standard button sizing.
 
 ### Don't force states with CSS
 
@@ -83,6 +84,8 @@ Set `disabled` to disable a button. Don't fake it with `opacity` or `pointer-eve
 </Button>
 ```
 
+Don't add local `active` or `selected` classes, or `!important` borders, to `Button` to show state. Screen readers don't announce a class, and local styles drift from the theme. See [Toggle, selected and expanded states](#toggle-selected-and-expanded-states) for the component or attribute to use instead.
+
 ## Usage
 
 ```tsx
@@ -94,9 +97,8 @@ import { Button } from '@grafana/ui';
 ```
 
 - `variant`: `primary`, `secondary`, `accent`, `destructive` or `success`. Defaults to `primary`, or to `accent` when `fill` is `text`.
-  - See Variants for what `accent` and `success` are used for.
 - `fill`: `solid` (default), `outline` or `text`.
-- `size`: `sm`, `md` (default) or `lg`.
+- `size`: `xs`, `sm`, `md` (default) or `lg`. Use `sm`, `md` or `lg` for new buttons.
 - `icon` adds an icon, and `iconPlacement` puts it on the `left` (default) or `right` of the label.
 - `fullWidth` makes the button grow to fill its container.
 - `type` defaults to `button`, so set `type="submit"` to submit a form.
@@ -111,82 +113,20 @@ import { Button } from '@grafana/ui';
 
 ### Variants
 
-<table>
-  <thead>
-    <tr>
-      <th scope="col">Type</th>
-      <th scope="col">Component</th>
-      <th scope="col">Emphasis</th>
-      <th scope="col">Purpose</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <th scope="row">Primary</th>
-      <td>
-        <p>Filled with Label</p>
-        <p>Filled with Icon + Label</p>
-        <p>Filled with Label + Icon</p>
-        <p>Filled with Icon + Label + Icon</p>
-      </td>
-      <td>High</td>
-      <td>
-        Used for "call to action", i.e. triggering the main action. There should never be more than one on a page. If
-        you need multiple buttons for different actions, decide which action is the most important and make that the
-        primary Button. All other Button components should be secondary. If there is no primary action, all Button
-        components should be secondary.
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">Secondary</th>
-      <td>
-        <p>Filled</p>
-        <p>Outline</p>
-        <p>Text</p>
-      </td>
-      <td>Default</td>
-      <td>
-        The secondary Button is the default button style and can trigger various actions. How it is used depends on its
-        surroundings: 1. When next to the primary Button, the Secondary style can for example be used for "Cancel" or
-        "Abort" actions. 2. When there is no main important action on a given page, all Button components should use the
-        secondary style.
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">Accent</th>
-      <td>
-        <p>Filled</p>
-        <p>Outline</p>
-        <p>Text</p>
-      </td>
-      <td>Not documented</td>
-      <td>
-        The default variant for <code>fill="text"</code>. It uses the theme's accent color, which is the same color as
-        Primary in the default themes. In Grafana it is also set on a few calls to action, such as starting a playlist.
-        No further usage guidance is documented yet.
-      </td>
-    </tr>
-    <tr>
-      <th scope="row">Success</th>
-      <td>
-        <p>Filled</p>
-        <p>Outline</p>
-        <p>Text</p>
-      </td>
-      <td>Not documented</td>
-      <td>
-        Uses the theme's success color. <code>ClipboardButton</code> switches to this variant to confirm a successful
-        copy. No further usage guidance is documented yet.
-      </td>
-    </tr>
-  </tbody>
-</table>
+Use one of these styles for new buttons.
+
+- Use Primary (`variant="primary"`) for the main action.
+- Use Secondary (`variant="secondary"`) for other actions, such as Cancel.
+- Use Destructive (`variant="destructive"`) for deleting or irreversible actions.
+- Use Secondary text (`variant="secondary" fill="text"`) for low-emphasis actions.
+
+The API also supports `accent`, `success` and `fill="outline"`. For example, `ClipboardButton` uses `success` to confirm that it copied text.
 
 ### Primary
 
-Used for "call to action", i.e. triggering the main action. There should never be more than one on a page. If you need multiple buttons for different actions, decide which action is the most important and make that the primary `Button`. All other `Button` components should be secondary.
+Use Primary for the main call to action. Use at most one primary action per view. A page, drawer, or modal each counts as its own view, so each can have one. Sections within a view share that view's limit.
 
-If there is no primary action, all `Button` components should be secondary.
+If you use Primary, reserve it for the most important action in that view. Use Secondary for the other actions in that view, such as Cancel.
 
 <ExampleFrame>
   <Button variant="primary" size="sm" style={{ margin: '5px' }}>
@@ -202,10 +142,10 @@ If there is no primary action, all `Button` components should be secondary.
 
 ### Secondary
 
-The secondary `Button` is the default button style and can trigger various actions. How it is used depends on its surroundings:
+Use the solid secondary `Button` for actions other than the main action. Use Destructive for deleting or irreversible actions, and Secondary text for low-emphasis actions.
 
 1. When next to the primary `Button`, the Secondary style can for example be used for "Cancel" or "Abort" actions.
-2. When there is no main important action on a given page, all `Button` components should use the secondary style.
+2. When a view has no primary action, use Secondary instead of Primary.
 
 <ExampleFrame>
   <Button variant="secondary" size="sm" style={{ margin: '5px' }}>
@@ -221,8 +161,11 @@ The secondary `Button` is the default button style and can trigger various actio
 
 ### Destructive
 
-Used for triggering a removing or deleting action. Because of its dominant coloring, it should be used sparingly. If you need multiple Destructive `Button` components in one view, we recommend using a secondary `Button` or a `fill="text"` `Button` instead and only use the Destructive variant to double confirm.
-If a destructive action has a confirmation step it does not need to be destructive, as long as the confirmation step has a destructive button. In tables containing delete actions we recommend `DeleteButton`. It renders a secondary `Button` with the trash-alt icon, gives it the accessible label "Delete" unless you pass `aria-label`, and asks for confirmation inline.
+- Use Destructive for the button that performs an action that deletes, removes, or discards something the user can't easily get back. Use it sparingly, because it draws the most attention.
+- Require a confirmation when the user cannot recover from the action, or when the action affects other users or items. A confirmation is not required when the product already lets the user recover from the mistake, such as with an Undo or Restore action.
+- When an action needs a confirmation, use a Destructive button in the confirmation. The button that opens the confirmation can be Secondary if the destructive action is not the main purpose of the view. If the destructive action is the main purpose of the view, such as in a dedicated deletion flow, use Destructive. Use at most one Destructive button per view.
+
+In tables containing delete actions we recommend `DeleteButton`. It renders a secondary `Button` with the trash-alt icon, gives it the accessible label "Delete" unless you pass `aria-label`, and asks for confirmation inline.
 
 <ExampleFrame>
   <Button variant="destructive" size="sm" style={{ margin: '5px' }}>
@@ -236,16 +179,18 @@ If a destructive action has a confirmation step it does not need to be destructi
   </Button>
 </ExampleFrame>
 
-### Text
+### Secondary text
+
+Set both `variant="secondary"` and `fill="text"` for a low-emphasis action.
 
 <ExampleFrame>
-  <Button fill="text" size="sm" style={{ margin: '5px' }}>
+  <Button variant="secondary" fill="text" size="sm" style={{ margin: '5px' }}>
     {'Small'}
   </Button>
-  <Button fill="text" size="md" style={{ margin: '5px' }}>
+  <Button variant="secondary" fill="text" size="md" style={{ margin: '5px' }}>
     {'Medium'}
   </Button>
-  <Button fill="text" size="lg" style={{ margin: '5px' }}>
+  <Button variant="secondary" fill="text" size="lg" style={{ margin: '5px' }}>
     {'Large'}
   </Button>
 </ExampleFrame>
@@ -265,41 +210,6 @@ To add an anchor that looks like a button use the `<LinkButton>` component and p
     {'Large'}
   </LinkButton>
 </ExampleFrame>
-
-### Button sizes and label typography
-
-<table>
-  <thead>
-    <tr>
-      <th scope="col">Size</th>
-      <th scope="col">Width-Height (px - rem)</th>
-      <th scope="col">Font-Size</th>
-      <th scope="col">Font-Weight</th>
-    </tr>
-  </thead>
-  <tbody>
-    <tr>
-      <th scope="row">Small</th>
-      <td>Auto - 24px</td>
-      <td>12px</td>
-      <td>500</td>
-    </tr>
-    <tr>
-      <th scope="row">Medium</th>
-      <td>Auto - 32px</td>
-      <td>14px</td>
-      <td>500</td>
-    </tr>
-    <tr>
-      <th scope="row">Large</th>
-      <td>Auto - 48px</td>
-      <td>18px</td>
-      <td>500</td>
-    </tr>
-  </tbody>
-</table>
-
-![button sizes](./images/button.sizes.png 'Visual representation of button sizes')
 
 ### Anatomy
 
@@ -329,20 +239,6 @@ To add an anchor that looks like a button use the `<LinkButton>` component and p
   </div>
 </Stack>
 
-### Hierarchy and button pairings
-
-- **Primary/Destructive Button -- High Emphasis:**
-
-  A single page should only display one button with the highest importance for the main action. Other buttons should have lower emphasis and be visually different within the UI. This primary button has to attract the user's attention.
-
-- **Secondary/Icon Button -- Default Emphasis:**
-
-  A single screen can show more than one button, the other buttons can be in the same page with a primary button, these buttons have to be less important according to the actions, and do not distract users from the main content page. You should only group calls to action that are related to each other. A higher emphasis button can be paired with multiple buttons which are lower emphasis.
-
-- **Outline/Text Button -- Low Emphasis:**
-
-  These buttons have less impact and are less distracting to the user's attention, on the same screen several of them can be used. They are actionable to take users to a new page, the main objective being to provide more information about that section.
-
 ### Placement
 
 - Primary
@@ -354,6 +250,96 @@ To add an anchor that looks like a button use the `<LinkButton>` component and p
 - Text link
   - Inside cards on the top-right
   - Inside cards on the bottom-center
+
+### Toggle, selected and expanded states
+
+`Button` has no `active` or `selected` prop. When a control needs to show that something is on, selected or open, use the component or ARIA attribute made for that need:
+
+<table>
+  <thead>
+    <tr>
+      <th scope="col">Need</th>
+      <th scope="col">Use</th>
+      <th scope="col">Semantics</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <th scope="row">Pick one of a few options</th>
+      <td>[RadioButtonGroup](?path=/docs/inputs-radiobuttongroup--docs)</td>
+      <td>Radio group</td>
+    </tr>
+    <tr>
+      <th scope="row">Turn a filter on or off</th>
+      <td>[FilterPill](?path=/docs/inputs-filterpill--docs)</td>
+      <td>`aria-pressed`, set by the component</td>
+    </tr>
+    <tr>
+      <th scope="row">Toolbar toggle</th>
+      <td>
+        [ToolbarButton](?path=/docs/navigation-toolbarbutton--docs) with `variant="active"` while on, plus
+        `aria-pressed`
+      </td>
+      <td>`aria-pressed`</td>
+    </tr>
+    <tr>
+      <th scope="row">Open and close a side pane</th>
+      <td>[Sidebar.Button](?path=/docs/overlays-sidebar--docs) with `active` while its pane is open</td>
+      <td>`aria-expanded`, set by the component</td>
+    </tr>
+    <tr>
+      <th scope="row">Switch between views</th>
+      <td>[Tab](?path=/docs/navigation-tabs--docs) in `TabsBar`, with `active` on the current tab</td>
+      <td>`aria-selected`, set by the component</td>
+    </tr>
+    <tr>
+      <th scope="row">Show or hide a section below</th>
+      <td>`Button` with `aria-expanded` and `aria-controls`</td>
+      <td>`aria-expanded`</td>
+    </tr>
+    <tr>
+      <th scope="row">Action whose label changes, such as "Add to favorites" and "Remove from favorites"</th>
+      <td>`Button` or [IconButton](?path=/docs/inputs-iconbutton--docs), swapping the label and icon</td>
+      <td>No `aria-pressed`</td>
+    </tr>
+    <tr>
+      <th scope="row">On or off setting</th>
+      <td>[Switch](?path=/docs/inputs-switch--docs)</td>
+      <td>Switch</td>
+    </tr>
+  </tbody>
+</table>
+
+- For a labeled section that expands, use [CollapsableSection](?path=/docs/layout-collapsablesection--docs) or [ControlledCollapse](?path=/docs/layout-collapse--docs). A hand-built `Button` with `aria-expanded` is for triggers that aren't section headers.
+- `aria-pressed` describes the state of the button itself and is only for a toggle, usually a `ToolbarButton`, that keeps the same label in both states, such as turning a legend on and off. If the label changes between states, don't add it. `aria-expanded` describes the state of the content the button controls, such as a section it shows or hides or a menu it opens. Don't add either to a button that only performs an action. See the ARIA APG [button](https://www.w3.org/WAI/ARIA/apg/patterns/button/), [disclosure](https://www.w3.org/WAI/ARIA/apg/patterns/disclosure/) and [menu button](https://www.w3.org/WAI/ARIA/apg/patterns/menu-button/) patterns.
+- For a menu, wrap the button in [Dropdown](?path=/docs/overlays-dropdown--docs), which sets `aria-expanded` on its trigger, rather than adding it by hand. `Dropdown` doesn't set `aria-haspopup`, so add `aria-haspopup="menu"` to the trigger yourself, and to any hand-built menu trigger.
+- To choose between `RadioButtonGroup` and other controls, see [Never use for](?path=/docs/inputs-radiobuttongroup--docs#never-use-for) in the `RadioButtonGroup` docs.
+
+A toolbar toggle:
+
+```tsx
+<ToolbarButton icon="eye" variant={isVisible ? 'active' : 'default'} aria-pressed={isVisible} onClick={toggle}>
+  Show legend
+</ToolbarButton>
+```
+
+A button that shows or hides a section below it:
+
+```tsx
+<Button
+  variant="secondary"
+  fill="text"
+  icon={isOpen ? 'angle-down' : 'angle-right'}
+  aria-expanded={isOpen}
+  aria-controls="advanced-options"
+  onClick={toggle}
+>
+  Advanced options
+</Button>
+<div id="advanced-options" hidden={!isOpen}>
+  ...
+</div>
+```
 
 ### Further reading
 

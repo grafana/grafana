@@ -74,7 +74,7 @@ func TestBuilderAdmissionDispatch(t *testing.T) {
 	b := &manifestBuilder{kinds: map[schema.GroupVersionResource]*kindstore.Store{
 		testAdmissionGVR: store,
 	}}
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// One AdmissionReview answers both halves, so declaring both capabilities must
 	// not double the plugin traffic on every write.

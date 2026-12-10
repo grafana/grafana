@@ -28,8 +28,7 @@ import {
 import { renameFieldsTransformer, type RenameFieldsTransformerOptions } from './rename';
 
 export interface OrganizeFieldsTransformerOptions
-  extends OrderFieldsTransformerOptions,
-    RenameFieldsTransformerOptions {
+  extends OrderFieldsTransformerOptions, RenameFieldsTransformerOptions {
   excludeByName: Record<string, boolean>;
   includeByName?: Record<string, boolean>;
   referenceByName?: Record<string, FieldReference>;

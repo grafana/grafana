@@ -1,7 +1,6 @@
 package testcases
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -162,7 +161,7 @@ func (tc *snapshotsTestCase) Verify(t *testing.T, helper *apis.K8sTestHelper, sh
 // provide a distinct value.
 func insertLegacySnapshot(t *testing.T, store db.DB, snap *dashboardsnapshots.DashboardSnapshot) {
 	t.Helper()
-	err := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Insert(snap)
 		return err
 	})

@@ -38,15 +38,15 @@ func TestIntegrationSecretsService_EnvelopeEncryption(t *testing.T) {
 	testDB := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	store := database.ProvideSecretsStore(legacysql.NewDatabaseProvider(testDB))
 	svc := SetupTestService(t, store)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("encrypting with no entity_id should create DEK", func(t *testing.T) {
 		plaintext := []byte("very secret string")
 
-		encrypted, err := svc.Encrypt(context.Background(), plaintext, secrets.WithoutScope())
+		encrypted, err := svc.Encrypt(t.Context(), plaintext, secrets.WithoutScope())
 		require.NoError(t, err)
 
-		decrypted, err := svc.Decrypt(context.Background(), encrypted)
+		decrypted, err := svc.Decrypt(t.Context(), encrypted)
 		require.NoError(t, err)
 		assert.Equal(t, plaintext, decrypted)
 
@@ -58,10 +58,10 @@ func TestIntegrationSecretsService_EnvelopeEncryption(t *testing.T) {
 	t.Run("encrypting another secret with no entity_id should use the same DEK", func(t *testing.T) {
 		plaintext := []byte("another very secret string")
 
-		encrypted, err := svc.Encrypt(context.Background(), plaintext, secrets.WithoutScope())
+		encrypted, err := svc.Encrypt(t.Context(), plaintext, secrets.WithoutScope())
 		require.NoError(t, err)
 
-		decrypted, err := svc.Decrypt(context.Background(), encrypted)
+		decrypted, err := svc.Decrypt(t.Context(), encrypted)
 		require.NoError(t, err)
 		assert.Equal(t, plaintext, decrypted)
 
@@ -73,10 +73,10 @@ func TestIntegrationSecretsService_EnvelopeEncryption(t *testing.T) {
 	t.Run("encrypting with entity_id provided should create a new DEK", func(t *testing.T) {
 		plaintext := []byte("some test data")
 
-		encrypted, err := svc.Encrypt(context.Background(), plaintext, secrets.WithScope("user:100"))
+		encrypted, err := svc.Encrypt(t.Context(), plaintext, secrets.WithScope("user:100"))
 		require.NoError(t, err)
 
-		decrypted, err := svc.Decrypt(context.Background(), encrypted)
+		decrypted, err := svc.Decrypt(t.Context(), encrypted)
 		require.NoError(t, err)
 		assert.Equal(t, plaintext, decrypted)
 
@@ -86,7 +86,7 @@ func TestIntegrationSecretsService_EnvelopeEncryption(t *testing.T) {
 	})
 
 	t.Run("usage stats should be registered", func(t *testing.T) {
-		reports, err := svc.usageStats.GetUsageReport(context.Background())
+		reports, err := svc.usageStats.GetUsageReport(t.Context())
 		require.NoError(t, err)
 
 		assert.Equal(t, 1, reports.Metrics["stats.encryption.current_provider.secretKey.count"])
@@ -99,7 +99,7 @@ func TestIntegrationSecretsService_DataKeys(t *testing.T) {
 
 	testDB := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	store := database.ProvideSecretsStore(legacysql.NewDatabaseProvider(testDB))
-	ctx := context.Background()
+	ctx := t.Context()
 
 	dataKey := &secrets.DataKey{
 		Id:            util.GenerateShortUID(),
@@ -223,7 +223,7 @@ func TestIntegrationSecretsService_UseCurrentProvider(t *testing.T) {
 		assert.Equal(t, secrets.ProviderID("fakeProvider.v1"), secretsService.currentProviderID)
 		assert.Equal(t, 2, len(secretsService.GetProviders()))
 
-		encrypted, _ := secretsService.Encrypt(context.Background(), []byte{}, secrets.WithoutScope())
+		encrypted, _ := secretsService.Encrypt(t.Context(), []byte{}, secrets.WithoutScope())
 		assert.True(t, kms.fake.encryptCalled)
 
 		// secret service tries to find a DEK in a cache first before calling provider's decrypt
@@ -239,7 +239,7 @@ func TestIntegrationSecretsService_UseCurrentProvider(t *testing.T) {
 		)
 		require.NoError(t, err)
 
-		_, _ = svcDecrypt.Decrypt(context.Background(), encrypted)
+		_, _ = svcDecrypt.Decrypt(t.Context(), encrypted)
 		assert.True(t, kms.fake.decryptCalled, "fake provider's decrypt should be called")
 	})
 }
@@ -284,7 +284,7 @@ func (f *fakeKMS) Provide() (map[secrets.ProviderID]secrets.Provider, error) { /
 func TestIntegrationSecretsService_Run(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	testDB := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	store := database.ProvideSecretsStore(legacysql.NewDatabaseProvider(testDB))
 	svc := SetupTestService(t, store)
@@ -336,7 +336,7 @@ func TestIntegrationSecretsService_Run(t *testing.T) {
 func TestIntegrationSecretsService_ReEncryptDataKeys(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	testDB := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	store := database.ProvideSecretsStore(legacysql.NewDatabaseProvider(testDB))
 	svc := SetupTestService(t, store)
@@ -385,13 +385,13 @@ func TestIntegrationSecretsService_ReEncryptDataKeys(t *testing.T) {
 func TestIntegrationSecretsService_Decrypt(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	testDB := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	store := database.ProvideSecretsStore(legacysql.NewDatabaseProvider(testDB))
 
 	t.Run("empty payload should fail", func(t *testing.T) {
 		svc := SetupTestService(t, store)
-		_, err := svc.Decrypt(context.Background(), []byte(""))
+		_, err := svc.Decrypt(t.Context(), []byte(""))
 		require.Error(t, err)
 
 		assert.Equal(t, "unable to decrypt empty payload", err.Error())
@@ -411,7 +411,7 @@ func TestIntegrationSecretsService_Decrypt(t *testing.T) {
 func TestIntegration_SecretsService(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	someData := []byte(`some-data`)
 
 	tcs := map[string]func(*testing.T, db.DB, *SecretsService){
@@ -544,17 +544,17 @@ func TestIntegrationSecretsService_IsolatesTenants(t *testing.T) {
 	ctxs := make([]context.Context, 0, 2)
 	for _, prefix := range []string{"manager_tenant_a_", "manager_tenant_b_"} {
 		table := prefix + "data_keys"
-		require.NoError(t, testDB.WithDbSession(context.Background(), func(sess *db.Session) error {
+		require.NoError(t, testDB.WithDbSession(t.Context(), func(sess *db.Session) error {
 			_, err := sess.Exec(fmt.Sprintf("CREATE TABLE %s AS SELECT * FROM data_keys WHERE 1 = 0", table))
 			return err
 		}))
 		t.Cleanup(func() {
-			_ = testDB.WithDbSession(context.Background(), func(sess *db.Session) error {
+			_ = testDB.WithDbSession(context.WithoutCancel(t.Context()), func(sess *db.Session) error {
 				_, err := sess.Exec("DROP TABLE " + table)
 				return err
 			})
 		})
-		ctxs = append(ctxs, context.WithValue(context.Background(), tenantCtxKey{}, prefix))
+		ctxs = append(ctxs, context.WithValue(t.Context(), tenantCtxKey{}, prefix))
 	}
 	ctxA, ctxB := ctxs[0], ctxs[1]
 

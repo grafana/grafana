@@ -1,5 +1,5 @@
 import { type DataTransformerConfig, type MatcherConfig } from '@grafana/data';
-import { type FieldReference } from '@grafana/data/internal';
+import { type FieldReference } from '@grafana/data/unstable';
 
 export interface ColumnContext {
   catalog: string[];

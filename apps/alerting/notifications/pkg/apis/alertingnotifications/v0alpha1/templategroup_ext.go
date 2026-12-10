@@ -1,10 +1,5 @@
 package v0alpha1
 
-import (
-	"k8s.io/apimachinery/pkg/fields"
-	"k8s.io/apiserver/pkg/registry/generic"
-)
-
 const DefaultTemplateTitle = "Built-in Templates"
 
 func (o *TemplateGroup) GetProvenanceStatus() string {
@@ -26,20 +21,4 @@ func (o *TemplateGroup) SetProvenanceStatus(status string) {
 		o.Annotations = make(map[string]string, 1)
 	}
 	o.Annotations[ProvenanceStatusAnnotationKey] = status
-}
-
-func TemplateGroupSelectableFields(obj *TemplateGroup) fields.Set {
-	if obj == nil {
-		return nil
-	}
-	selectable := TemplateGroupSchema().SelectableFields()
-	set := make(fields.Set, len(selectable))
-	for _, field := range selectable {
-		f, err := field.FieldValueFunc(obj)
-		if err != nil {
-			continue
-		}
-		set[field.FieldSelector] = f
-	}
-	return generic.MergeFieldsSets(generic.ObjectMetaFieldsSet(&obj.ObjectMeta, false), set)
 }

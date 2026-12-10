@@ -44,9 +44,8 @@ import {
 } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient, useFlagGrafanaDynamicTraceToLogs } from '@grafana/runtime/internal';
 import { usePanelContext, useStyles2, DataLinkButton, Menu } from '@grafana/ui';
+import { LOGS_DRILLDOWN_APP_ID } from 'app/core/appPluginIds';
 import { getNextRequestId } from 'app/features/query/state/PanelQueryRunner';
-
-const LOGS_DRILLDOWN_APP_ID = 'grafana-lokiexplore-app';
 
 /** Persists which Loki query variation found logs for a given trace + logs datasource pair. */
 const LOKI_QUERY_MATCH_STORAGE_KEY_PREFIX = 'grafana.explore.traceToLogs.lokiQueryMatch';

@@ -4504,7 +4504,7 @@
               },
               {
                 "dependsOn": "",
-                "description": "A set of arbitrary key/value pairs that provide further detail about the incident.",
+                "description": "Additional incident details. Use the API or import to set nested values. The editor does not support editing nested values.",
                 "element": "key_value_map",
                 "inputType": "",
                 "label": "Details",
@@ -4706,6 +4706,22 @@
                 "label": "Group",
                 "placeholder": "",
                 "propertyName": "group",
+                "required": false,
+                "secure": false,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
+                "description": "The maximum time to wait for a PagerDuty request. Use 0s for no additional timeout.",
+                "element": "input",
+                "inputType": "text",
+                "label": "Timeout",
+                "placeholder": "Use duration format, for example: 1s200ms, 100ms",
+                "propertyName": "timeout",
                 "required": false,
                 "secure": false,
                 "showWhen": {

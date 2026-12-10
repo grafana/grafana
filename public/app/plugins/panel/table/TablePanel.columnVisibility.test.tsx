@@ -38,7 +38,7 @@ beforeAll(() => {
   });
 });
 
-beforeEach(() => setTestFlags({ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: true }));
+beforeEach(() => setTestFlags({ [FlagKeys.TableRefresh]: true }));
 afterEach(() => setTestFlags({}));
 
 const headers = () => screen.getAllByRole('columnheader').map((header) => header.textContent);

@@ -31,7 +31,7 @@ The import happens in two stages:
 Because Grafana keeps the staged configuration separate, you can revert or re-import it all at once instead of resource by resource. Its resources are read-only, and no Grafana resource can reference them. The imported policy tree is the exception: an alert rule can route to it by name. Until a rule does, your existing notifications are unchanged.
 
 {{< admonition type="note" >}}
-Importing Alertmanager configuration is in [public preview](https://grafana.com/docs/release-life-cycle/#public-preview). The API is behind the `alertingImportAlertmanagerAPI` [feature toggle](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/feature-toggles/) and the user interface is behind `alertingMigrationWizardUI`. Both are disabled by default. In Grafana Cloud, contact Support to enable them.
+The import API is behind the `alertingImportAlertmanagerAPI` [feature toggle](/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/feature-toggles/), which is disabled by default. The user interface is in [public preview](https://grafana.com/docs/release-life-cycle/#public-preview) and behind `alertingMigrationWizardUI`, also disabled by default. In Grafana Cloud, contact Support to enable the user interface.
 {{< /admonition >}}
 
 ## Before you begin
@@ -111,7 +111,7 @@ If a configuration is already staged, the **Import notification configuration** 
 Auto-sync keeps a staged notification configuration up to date with a Mimir or Cortex Alertmanager data source. Grafana periodically reads the source configuration and applies changes to the staged resources without writing back to the source. Auto-sync doesn't import or synchronize alert rules.
 
 {{< admonition type="note" >}}
-Auto-sync is in [private preview](https://grafana.com/docs/release-life-cycle/#private-preview). The `alerting.syncExternalAlertmanager` feature toggle is disabled by default and requires a Grafana restart when enabled. To access **Settings** > **Import**, also enable `alertingMigrationWizardUI` and `alertingImportAlertmanagerAPI`. In Grafana Cloud, contact Support to request access.
+The `alerting.syncExternalAlertmanager` feature toggle is disabled by default and requires a Grafana restart when enabled. To access **Settings** > **Import**, also enable `alertingMigrationWizardUI` and `alertingImportAlertmanagerAPI`.
 {{< /admonition >}}
 
 ### Enable auto-sync

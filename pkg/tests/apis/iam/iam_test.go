@@ -1,7 +1,6 @@
 package identity
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -51,7 +50,7 @@ func TestIntegrationIdentity(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("read only views", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User: helper.Org1.Admin,
 			GVR:  gvrTeams,

@@ -89,7 +89,7 @@ func newTestPublisher(t *testing.T, srv *natsserver.Server) *PublisherService {
 	cfg := setting.NATSSettings{Enabled: true}
 	p := newPublisher(log.NewNopLogger(), newPublisherMetrics(), newTestConfig(srv, cfg))
 	t.Cleanup(p.close)
-	require.NoError(t, p.starting(context.Background()))
+	require.NoError(t, p.starting(t.Context()))
 	return p
 }
 
@@ -98,7 +98,7 @@ func newTestSubscriber(t *testing.T, srv *natsserver.Server) *SubscriberService 
 	cfg := setting.NATSSettings{Enabled: true}
 	s := newSubscriber(log.NewNopLogger(), newSubscriberMetrics(), newTestConfig(srv, cfg))
 	t.Cleanup(s.close)
-	require.NoError(t, s.starting(context.Background()))
+	require.NoError(t, s.starting(t.Context()))
 	return s
 }
 
@@ -121,7 +121,7 @@ func startService(t *testing.T, ctx context.Context, svc services.Service) conte
 	t.Cleanup(func() {
 		cancel()
 		svc.StopAsync()
-		_ = svc.AwaitTerminated(context.Background())
+		_ = svc.AwaitTerminated(context.WithoutCancel(t.Context()))
 	})
 	require.NoError(t, svc.StartAsync(runCtx))
 	require.NoError(t, svc.AwaitRunning(ctx))

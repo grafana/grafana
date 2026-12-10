@@ -131,7 +131,8 @@ type kvBlobTestEnv struct {
 
 func newKVBlobTestEnv(t *testing.T) *kvBlobTestEnv {
 	t.Helper()
-	ctx := context.Background()
+	// The env is used by t.Cleanup callbacks, which run after t.Context() is canceled.
+	ctx := context.WithoutCancel(t.Context())
 	dbstore := db.NewTestStore(t)
 	eDB, err := dbimpl.ProvideResourceDB(dbstore, setting.NewCfg(), nil)
 	require.NoError(t, err)
@@ -147,7 +148,7 @@ func newKVBlobTestEnv(t *testing.T) *kvBlobTestEnv {
 	svc, ok := sqlBackend.(services.Service)
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
-	t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.Background(), svc) })
+	t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc) })
 	sqlBlobs, ok := sqlBackend.(resource.BlobSupport)
 	require.True(t, ok)
 
@@ -168,7 +169,7 @@ func (e *kvBlobTestEnv) newResource(t *testing.T, namespace string) *resourcepb.
 	key := &resourcepb.ResourceKey{Namespace: namespace, Group: "dashboard.grafana.app", Resource: "snapshots", Name: "snap-" + uuid.NewV4().String()}
 	t.Cleanup(func() {
 		for _, k := range e.keys(t, resourcePrefix(key)) {
-			require.NoError(t, e.kv.Delete(e.ctx, kv.BlobDataSection, k))
+			require.NoError(t, e.kv.Delete(context.WithoutCancel(e.ctx), kv.BlobDataSection, k))
 		}
 	})
 	return key

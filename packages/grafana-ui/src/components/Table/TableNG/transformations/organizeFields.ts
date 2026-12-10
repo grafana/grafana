@@ -6,7 +6,7 @@ import {
   type FieldReference,
   type OrganizeFieldsTransformerOptions,
   renameReferencedKeys,
-} from '@grafana/data/internal';
+} from '@grafana/data/unstable';
 
 import { type ColumnContext } from './types';
 

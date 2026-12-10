@@ -15,7 +15,6 @@ import { SandboxFrame } from './SandboxFrame';
 import { getPreparedSandboxFonts, inlineSandboxFonts } from './sandboxFonts';
 import { textSandboxPolicy, type TextSandboxState } from './sandboxPolicy';
 import { getSandboxCss } from './sandboxStyles';
-import { isTextNewFeaturesEnabled } from './utils';
 
 export interface TextSandboxProps {
   html: string;
@@ -37,7 +36,7 @@ export function TextSandbox({ html, hasData = true, testId, className, minHeight
   const [globalCss, setGlobalCss] = useState<string>();
   // Height and consent updates must not repeat HTML sanitization when content is unchanged.
   const sanitizedHtml = useMemo(() => (hasData ? textUtil.sanitizeTextPanelContent(html) : html), [html, hasData]);
-  const mermaid = useMemo(() => (isTextNewFeaturesEnabled() ? getMermaidConfig(theme) : undefined), [theme]);
+  const mermaid = useMemo(() => getMermaidConfig(theme), [theme]);
   const fontRoot = `${window.__grafana_public_path__ || 'public/'}fonts/`;
 
   useLayoutEffect(() => {

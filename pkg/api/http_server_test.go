@@ -116,12 +116,12 @@ func TestHTTPServer_readEncryptedCertificates(t *testing.T) {
 // returns Cfg and cleanup function for the created files
 func getHttpServerCfg(t *testing.T, cert []byte, pk []byte, pass string) (*setting.Cfg, func()) {
 	// create cert files
-	certFile, err := os.CreateTemp("", "certWithPass*.crt")
+	certFile, err := os.CreateTemp(t.TempDir(), "certWithPass*.crt")
 	require.NoError(t, err)
 	_, err = certFile.Write(cert)
 	require.NoError(t, err)
 
-	privateKeyFile, err := os.CreateTemp("", "privateKeyFile*.key")
+	privateKeyFile, err := os.CreateTemp(t.TempDir(), "privateKeyFile*.key")
 	require.NoError(t, err)
 	_, err = privateKeyFile.Write(pk)
 	require.NoError(t, err)
@@ -359,7 +359,7 @@ func TestHTTPServer_getListeners(t *testing.T) {
 		cfg.HTTPPort = "0"
 		cfg.ServeOnSocket = true
 		cfg.SocketGid = -1
-		cfg.SocketPath = os.TempDir() + "/grafana_test.sock"
+		cfg.SocketPath = os.TempDir() + "/grafana_test.sock" //nolint:usetesting // t.TempDir() can exceed the unix socket path limit on macOS
 		t.Cleanup(func() { _ = os.Remove(cfg.SocketPath) })
 
 		hs := &HTTPServer{
@@ -380,7 +380,7 @@ func TestHTTPServer_getListeners(t *testing.T) {
 		cfg := setting.NewCfg()
 		cfg.Protocol = setting.SocketScheme
 		cfg.SocketGid = -1
-		cfg.SocketPath = os.TempDir() + "/grafana_test_only.sock"
+		cfg.SocketPath = os.TempDir() + "/grafana_test_only.sock" //nolint:usetesting // t.TempDir() can exceed the unix socket path limit on macOS
 		t.Cleanup(func() { _ = os.Remove(cfg.SocketPath) })
 
 		hs := &HTTPServer{

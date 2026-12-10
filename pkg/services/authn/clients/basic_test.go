@@ -1,7 +1,6 @@
 package clients
 
 import (
-	"context"
 	"net/http"
 	"testing"
 
@@ -40,7 +39,7 @@ func TestBasic_Authenticate(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			c := ProvideBasic(tt.client)
 
-			identity, err := c.Authenticate(context.Background(), tt.req)
+			identity, err := c.Authenticate(t.Context(), tt.req)
 			if tt.expectedErr != nil {
 				assert.ErrorIs(t, err, tt.expectedErr)
 				assert.Nil(t, identity)
@@ -92,7 +91,7 @@ func TestBasic_Test(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.desc, func(t *testing.T) {
 			c := ProvideBasic(authntest.FakePasswordClient{})
-			assert.Equal(t, tt.expected, c.Test(context.Background(), tt.req))
+			assert.Equal(t, tt.expected, c.Test(t.Context(), tt.req))
 		})
 	}
 }

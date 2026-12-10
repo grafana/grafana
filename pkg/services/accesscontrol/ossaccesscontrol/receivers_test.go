@@ -78,7 +78,7 @@ func TestIntegrationCopyReceiverPermissionsRefreshAfterCommit(t *testing.T) {
 					cache := localcache.New(0, 0)
 					license := &licensing.OSSLicensingService{}
 					catalog := legacypermissions.NewRoleCatalog()
-					client := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, catalog, actions, cache, cfg, features, license, nil), cfg)
+					client := legacypermissions.NewEmbeddedClient(legacypermissions.NewLoader(sql, catalog, actions, cache, cfg, license, nil), cfg)
 					var store accesscontrol.Store = database.ProvideService(sql)
 					if legacy {
 						store = actest.FakeStore{ExpectedErr: errors.New("local permission enumeration must not run")}
@@ -186,7 +186,7 @@ func TestIntegrationCopyReceiverPermissionsRefreshAfterCommit(t *testing.T) {
 func TestReceiverPermissionsCopiedRefreshFailure(t *testing.T) {
 	spans := tracetest.NewSpanRecorder()
 	provider := tracesdk.NewTracerProvider(tracesdk.WithSpanProcessor(spans))
-	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+	t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context()))) })
 	ctx, parent := provider.Tracer("test").Start(t.Context(), "receiver update")
 	errRefresh := errors.New("AuthZ unavailable")
 	recorder := &permissionRefreshRecorder{t: t, err: errRefresh}
@@ -224,7 +224,7 @@ func TestReceiverPermissionsRefresh(t *testing.T) {
 			type requestKey struct{}
 			spans := tracetest.NewSpanRecorder()
 			provider := tracesdk.NewTracerProvider(tracesdk.WithSpanProcessor(spans))
-			t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.Background())) })
+			t.Cleanup(func() { require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context()))) })
 			ctx, parent := provider.Tracer("test").Start(t.Context(), "receiver update")
 			defer parent.End()
 			ctx = context.WithValue(ctx, requestKey{}, "request metadata")

@@ -64,6 +64,38 @@ describe('UPlotChart', () => {
     jest.spyOn(window, 'requestAnimationFrame');
   });
 
+  it('publishes current inputs before applying updated data to uPlot', () => {
+    const { data, config } = mockData();
+    let currentInput = 0;
+    const observed: number[] = [];
+    const { rerender } = render(
+      <UPlotChart
+        data={preparePlotData2(data, getStackingGroups(data))}
+        config={config}
+        width={100}
+        height={100}
+        beforeUpdate={() => {
+          currentInput = 1;
+        }}
+      />
+    );
+    setDataMock.mockImplementationOnce(() => observed.push(currentInput));
+    data.fields[1].values[0] = 42;
+    rerender(
+      <UPlotChart
+        data={preparePlotData2(data, getStackingGroups(data))}
+        config={config}
+        width={100}
+        height={100}
+        beforeUpdate={() => {
+          currentInput = 42;
+        }}
+      />
+    );
+    expect(observed).toEqual([42]);
+    expect(uPlot).toHaveBeenCalledTimes(1);
+  });
+
   it('destroys uPlot instance when component unmounts', () => {
     const { data, config } = mockData();
 

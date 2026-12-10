@@ -47,16 +47,14 @@ function getChartCellConfig(cfg: GraphFieldConfig): SetFieldConfigOptionsArgs<Gr
           'Drag to select a time range. Disabled for fields with data links or actions.'
         ),
         defaultValue: false,
-        // Only TableNG forwards the callback, and it sits behind both toggles.
-        showIf: () =>
-          getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false) &&
-          getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefreshNewFeatures, false),
+        // Only TableNG forwards the callback.
+        showIf: () => getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false),
       });
       builder.addBooleanSwitch({
         path: 'showTooltip',
         name: t('table.name-sparkline-show-tooltip', 'Show hover tooltip'),
         defaultValue: false,
-        showIf: () => getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefreshNewFeatures, false),
+        showIf: () => getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false),
       });
     },
   };
