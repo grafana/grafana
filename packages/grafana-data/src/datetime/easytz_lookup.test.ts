@@ -28,6 +28,25 @@ describe('findTimeZoneAt', () => {
     expect(findTimeZoneAt('Asia/Kolkata', JUL)).toMatchObject({ abbr: 'IST', offsetDisplay: '+05:30' });
   });
 
+  it('labels Colombo as SLST without changing Kolkata', () => {
+    const colombo = findTimeZoneAt('Asia/Colombo', JAN);
+
+    expect(colombo).toMatchObject({
+      name: 'Asia/Colombo',
+      abbr: 'SLST',
+      offset: 330,
+      offsetDisplay: '+05:30',
+    });
+    expect(findTimeZoneAt('Asia/Colombo', JUL)).toMatchObject({ abbr: 'SLST', offset: 330, offsetDisplay: '+05:30' });
+    expect(findTimeZoneAt('Asia/Kolkata', JAN)).toMatchObject({
+      name: 'Asia/Kolkata',
+      abbr: 'IST',
+      offset: 330,
+      offsetDisplay: '+05:30',
+    });
+    expect(getTimeZonesAt(JAN).find((tz) => tz.name === 'Asia/Colombo')).toBe(colombo);
+  });
+
   it('resolves a legacy spelling to the canonical entry', () => {
     // easy-tz includes both spellings of its curated canonical/legacy pairs
     // regardless of which one the runtime's ICU lists; the lookup returns the
