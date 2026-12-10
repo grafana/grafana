@@ -922,19 +922,22 @@ func readV2QueryDatasources(iter *dashboardJSONReader, lookup DatasourceLookup) 
 			iter.skip()
 			continue
 		}
-		targets.addRef(readV2QueryDatasource(iter))
+		if ref := targets.resolveRef(readV2QueryDatasource(iter)); ref != nil {
+			targets.storeRef(*ref)
+		}
 	}
 	return targets.GetDatasourceInfo()
 }
 
 func readV2QueryDatasource(iter *dashboardJSONReader) *DataSourceRef {
 	var current, legacy DataSourceRef
+	var queryKind string
 	for field := range iter.object() {
 		if field != "spec" {
 			iter.skip()
 			continue
 		}
-		current, legacy = DataSourceRef{}, DataSourceRef{}
+		current, legacy, queryKind = DataSourceRef{}, DataSourceRef{}, ""
 		if iter.kind() != jsontext.KindBeginObject {
 			iter.skip()
 			continue
@@ -942,9 +945,9 @@ func readV2QueryDatasource(iter *dashboardJSONReader) *DataSourceRef {
 		for field := range iter.object() {
 			switch field {
 			case "query":
-				current = DataSourceRef{}
+				current, queryKind = DataSourceRef{}, ""
 				if iter.kind() == jsontext.KindBeginObject {
-					current = readV2DataQueryDatasource(iter)
+					current, queryKind = readV2DataQueryDatasource(iter)
 					continue
 				}
 			case "datasource":
@@ -959,19 +962,27 @@ func readV2QueryDatasource(iter *dashboardJSONReader) *DataSourceRef {
 			iter.skip()
 		}
 	}
-	if current.UID != "" {
+	if current.UID != "" || (legacy.UID == "" && current.Type != "") {
 		return &current
 	}
-	if legacy.UID != "" {
+	if legacy.Type == "" && queryKind != "DataQuery" {
+		legacy.Type = queryKind
+	}
+	if legacy != (DataSourceRef{}) {
 		return &legacy
 	}
 	return nil
 }
 
-func readV2DataQueryDatasource(iter *dashboardJSONReader) DataSourceRef {
-	var ref DataSourceRef
+func readV2DataQueryDatasource(iter *dashboardJSONReader) (ref DataSourceRef, kind string) {
 	for field := range iter.object() {
 		switch field {
+		case "kind":
+			kind = ""
+			if iter.kind() == jsontext.KindString {
+				kind = iter.string()
+				continue
+			}
 		case "group":
 			ref.Type = ""
 			if iter.kind() == jsontext.KindString {
@@ -987,7 +998,7 @@ func readV2DataQueryDatasource(iter *dashboardJSONReader) DataSourceRef {
 		}
 		iter.skip()
 	}
-	return ref
+	return ref, kind
 }
 
 type jsonStringValue struct {

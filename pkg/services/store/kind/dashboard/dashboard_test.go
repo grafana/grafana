@@ -146,11 +146,16 @@ func TestReadV2PanelType(t *testing.T) {
 
 func TestReadV2PanelDatasources(t *testing.T) {
 	const named = `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","datasource":{"name":"custom-uid"},"group":"prometheus","spec":{}}}}`
-	const defaultQuery = `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","spec":{}}}}`
+	const defaultQuery = `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"","spec":{}}}}`
+	const typeOnly = `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","spec":{}}}}`
+	const v2Dashboard = `{"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"kind":"QueryGroup","spec":{"queries":[%s]}}}}}}}`
+	promB := &DatasourceQueryResult{UID: "prom-b", Type: "prometheus", Name: "B Prometheus"}
+	promA := &DatasourceQueryResult{UID: "prom-a", Type: "prometheus", Name: "a Prometheus"}
 
 	for _, tc := range []struct {
 		name    string
 		queries string
+		lookup  DatasourceLookup
 		want    []DataSourceRef
 	}{
 		{
@@ -159,9 +164,30 @@ func TestReadV2PanelDatasources(t *testing.T) {
 			want:    []DataSourceRef{{UID: "custom-uid", Type: "prometheus"}},
 		},
 		{
-			name:    "v2alpha1",
-			queries: `{"kind":"PanelQuery","spec":{"query":{"kind":"loki","spec":{}},"datasource":{"uid":"legacy-uid","type":"loki"}}}`,
+			name:    "v2alpha1 prefers explicit type",
+			queries: `{"kind":"PanelQuery","spec":{"query":{"kind":"prometheus","spec":{}},"datasource":{"uid":"legacy-uid","type":"loki"}}}`,
 			want:    []DataSourceRef{{UID: "legacy-uid", Type: "loki"}},
+		},
+		{
+			name:    "v2alpha1 falls back to query kind",
+			queries: `{"kind":"PanelQuery","spec":{"query":{"kind":"loki","spec":{}},"datasource":{"uid":"legacy-uid"}}}`,
+			want:    []DataSourceRef{{UID: "legacy-uid", Type: "loki"}},
+		},
+		{
+			name:    "type-only uses first match by name, not default of another type",
+			queries: typeOnly,
+			lookup: CreateDatasourceLookup([]*DatasourceQueryResult{
+				promB, promA, {UID: "loki", Type: "loki", IsDefault: true},
+			}),
+			want: []DataSourceRef{{UID: "prom-a", Type: "prometheus"}},
+		},
+		{
+			name:    "type-only prefers a matching default over the first match",
+			queries: typeOnly,
+			lookup: CreateDatasourceLookup([]*DatasourceQueryResult{
+				promB, promA, {UID: "prom-default", Type: "prometheus", Name: "Z Prometheus", IsDefault: true},
+			}),
+			want: []DataSourceRef{{UID: "prom-default", Type: "prometheus"}},
 		},
 		{
 			name:    "named and default queries with duplicates",
@@ -179,14 +205,33 @@ func TestReadV2PanelDatasources(t *testing.T) {
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			input := `{"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"kind":"QueryGroup","spec":{"queries":[` + tc.queries + `]}}}}}}}`
-			dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+			lookup := tc.lookup
+			if lookup == nil {
+				lookup = dsLookupForTests()
+			}
+			input := fmt.Sprintf(v2Dashboard, tc.queries)
+			dash, err := ReadDashboard(strings.NewReader(input), lookup)
 			require.NoError(t, err)
 			require.Len(t, dash.Panels, 1)
 			assert.ElementsMatch(t, tc.want, dash.Panels[0].Datasource)
 			assert.ElementsMatch(t, tc.want, dash.Datasource)
 		})
 	}
+
+	t.Run("without lookup data keep named, default, and type-only references", func(t *testing.T) {
+		input := fmt.Sprintf(v2Dashboard, strings.Join([]string{named, defaultQuery, typeOnly, defaultQuery}, ","))
+		dash, err := ReadDashboard(strings.NewReader(input), &directLookup{})
+		require.NoError(t, err)
+		require.Len(t, dash.Panels, 1)
+		assert.ElementsMatch(t, []DataSourceRef{{UID: "custom-uid", Type: "prometheus"}, {}, {Type: "prometheus"}}, dash.Panels[0].Datasource)
+	})
+}
+
+func TestReadV1PanelDatasourceWithoutUID(t *testing.T) {
+	input := `{"panels":[{"targets":[{"datasource":{"type":"cloudwatch"}}]}]}`
+	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+	require.NoError(t, err)
+	assert.Equal(t, []DataSourceRef{{UID: "default.uid", Type: "default.type"}}, dash.Datasource)
 }
 
 // An empty tag cannot be searched for or shown, and it would still take a slot in

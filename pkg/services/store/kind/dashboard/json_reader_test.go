@@ -195,7 +195,12 @@ func TestReadDashboardProjectedFields(t *testing.T) {
 	assert.Equal(t, "library", dash.Panels[0].LibraryPanel)
 	assert.Equal(t, "timeseries", dash.Panels[1].Type)
 	assert.Equal(t, []string{"merge", ""}, dash.Panels[1].Transformer)
-	assert.ElementsMatch(t, []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}, {UID: "sqlite-2"}}, dash.Panels[1].Datasource)
+	assert.ElementsMatch(t, []DataSourceRef{
+		{UID: "sqlite-1", Type: "sqlite-datasource"},
+		{Type: "ignored"},
+		{UID: "sqlite-2"},
+		{},
+	}, dash.Panels[1].Datasource)
 }
 
 func TestReadDashboardProjectedDuplicateFields(t *testing.T) {
