@@ -20,7 +20,6 @@ import { Granted, NotSupported } from '../../hooks/abilities/types';
 import {
   AlertRuleAction,
   useAlertRuleAbility,
-  useEnrichmentAbility,
   useGrafanaPromRuleAbilities,
   useGrafanaPromRuleAbility,
   useRulerRuleAbilities,
@@ -61,7 +60,6 @@ const mocks = {
   useGrafanaPromRuleAbility: jest.mocked(useGrafanaPromRuleAbility),
   useRulerRuleAbilities: jest.mocked(useRulerRuleAbilities),
   useGrafanaPromRuleAbilities: jest.mocked(useGrafanaPromRuleAbilities),
-  useEnrichmentAbility: jest.mocked(useEnrichmentAbility),
   // New focused hooks used by AlertRuleMenu
   useRuleAdministrationAbility: jest.mocked(useRuleAdministrationAbility),
   useRuleSilenceAbility: jest.mocked(useRuleSilenceAbility),
@@ -104,7 +102,6 @@ describe('RulesTable RBAC', () => {
     mocks.useAlertRuleAbility.mockReturnValue([false, false]);
     mocks.useRulerRuleAbility.mockReturnValue([false, false]);
     mocks.useGrafanaPromRuleAbility.mockReturnValue([false, false]);
-    mocks.useEnrichmentAbility.mockReturnValue([false, false]);
 
     // Plural hooks (legacy, used by components not yet migrated)
     mocks.useRulerRuleAbilities.mockImplementation((_rule, _groupIdentifier, actions) => {

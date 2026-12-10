@@ -5,7 +5,9 @@ import { t } from '@grafana/i18n';
 import { FeatureBadge, useStyles2 } from '@grafana/ui';
 
 import { useAlertRule } from '../../components/rule-viewer/RuleContext';
-import { EnrichmentAction, useEnrichmentAbility } from '../../hooks/useAbilities';
+import { isGranted } from '../../hooks/abilities/abilityUtils';
+import { useEnrichmentAbility } from '../../hooks/abilities/otherAbilities';
+import { EnrichmentAction } from '../../hooks/abilities/types';
 import { rulerRuleType } from '../../utils/rules';
 
 type SetActiveTab = (tab: string) => void;
@@ -52,10 +54,10 @@ export function useRuleViewExtensionTabs(args: RuleViewTabBuilderArgs): NavModel
 
 export function addEnrichmentSection() {
   registerRuleViewTab(({ activeTab, setActiveTab }) => {
-    const [, canReadEnrichments] = useEnrichmentAbility(EnrichmentAction.Read);
+    const enrichmentReadAbility = useEnrichmentAbility(EnrichmentAction.Read);
 
     // Return null if user doesn't have permission (will be filtered out)
-    if (!canReadEnrichments) {
+    if (!isGranted(enrichmentReadAbility)) {
       return null;
     }
 
