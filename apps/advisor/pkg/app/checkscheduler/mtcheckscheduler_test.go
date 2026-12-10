@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -352,7 +353,7 @@ func TestRunTickParallelMT_TicksAllStaleNamespaces(t *testing.T) {
 	created := make(map[string]bool, namespaceCount)
 	mockClient := &MockClient{
 		listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
-			return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{}}, nil
+			return checkListWithOne(namespace), nil
 		},
 		createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
 			mu.Lock()
@@ -418,7 +419,7 @@ func TestTickNamespace_SyncsCheckTypesBeforeCreatingChecks(t *testing.T) {
 	var mu sync.Mutex
 	mockClient := &MockClient{
 		listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
-			return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{}}, nil
+			return checkListWithOne(namespace), nil
 		},
 		createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
 			mu.Lock()
@@ -428,8 +429,9 @@ func TestTickNamespace_SyncsCheckTypesBeforeCreatingChecks(t *testing.T) {
 		},
 	}
 	r := &Runner{
-		checkRegistry: &MockCheckService{checks: []checks.Check{&mockCheck{id: "test-check"}}},
-		checksClient:  mockClient,
+		checkRegistry:  &MockCheckService{checks: []checks.Check{&mockCheck{id: "test-check"}}},
+		checksClient:   mockClient,
+		checksMetadata: metadataGetterFromClient(mockClient),
 		checkTypeSyncer: &mockCheckTypeSyncer{
 			syncFunc: func(ctx context.Context, logger logging.Logger, namespace string) error {
 				mu.Lock()
@@ -455,6 +457,9 @@ func TestTickNamespace_SyncsCheckTypesBeforeCreatingChecks(t *testing.T) {
 func TestTickNamespace_SyncFailureAbortsCheckCreation(t *testing.T) {
 	var createCalled atomic.Bool
 	mockClient := &MockClient{
+		listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
+			return checkListWithOne(namespace), nil
+		},
 		createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
 			createCalled.Store(true)
 			return obj, nil
@@ -462,8 +467,9 @@ func TestTickNamespace_SyncFailureAbortsCheckCreation(t *testing.T) {
 	}
 	syncErr := errors.New("sync failed")
 	r := &Runner{
-		checkRegistry: &MockCheckService{checks: []checks.Check{&mockCheck{id: "test-check"}}},
-		checksClient:  mockClient,
+		checkRegistry:  &MockCheckService{checks: []checks.Check{&mockCheck{id: "test-check"}}},
+		checksClient:   mockClient,
+		checksMetadata: metadataGetterFromClient(mockClient),
 		checkTypeSyncer: &mockCheckTypeSyncer{
 			syncFunc: func(ctx context.Context, logger logging.Logger, namespace string) error {
 				return syncErr
@@ -501,7 +507,7 @@ func TestTickNamespace_NamespaceSkipper(t *testing.T) {
 			var lookedUp string
 			mockClient := &MockClient{
 				listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
-					return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{}}, nil
+					return checkListWithOne(namespace), nil
 				},
 				createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
 					createCalled.Store(true)
@@ -517,6 +523,7 @@ func TestTickNamespace_NamespaceSkipper(t *testing.T) {
 					},
 				},
 				checksClient:        mockClient,
+				checksMetadata:      metadataGetterFromClient(mockClient),
 				checkTypeSyncer:     &mockCheckTypeSyncer{},
 				defaultEvalInterval: 1 * time.Hour,
 				maxHistory:          defaultMaxHistory,
@@ -707,7 +714,149 @@ func TestRunTickParallelMT_RateLimitsDueNamespaces(t *testing.T) {
 	})
 }
 
+// TestRunTickParallelMT_NamespaceBecomesDueDuringTick verifies that the
+// evaluation deadline is computed when each namespace is reached, so a
+// namespace that becomes stale while earlier namespaces wait for the rate
+// limiter is ticked in the same pass.
+func TestRunTickParallelMT_NamespaceBecomesDueDuringTick(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const evalInterval = time.Hour
+		stale := time.Now().Add(-2 * evalInterval)
+		// Due half a second after the tick starts. It is reached after the
+		// second namespace waited one second for the limiter.
+		dueSoon := time.Now().Add(-evalInterval + 500*time.Millisecond)
+
+		var mu sync.Mutex
+		created := map[string]bool{}
+		mockClient := &MockClient{
+			createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
+				mu.Lock()
+				created[obj.GetNamespace()] = true
+				mu.Unlock()
+				return obj, nil
+			},
+		}
+		reg := &MockCheckService{checks: []checks.Check{&mockCheck{id: "test-check"}}}
+		runner := createTestMTRunner(mockClient, &MockClient{}, reg)
+		runner.defaultEvalInterval = evalInterval
+		runner.mtNamespaceRate = 1
+
+		states := map[string]*namespaceState{
+			"stacks-1": stateWithChecks(map[string]time.Time{"test-check": stale}),
+			"stacks-2": stateWithChecks(map[string]time.Time{"test-check": stale}),
+			"stacks-3": stateWithChecks(map[string]time.Time{"test-check": dueSoon}),
+		}
+
+		runner.runTickParallelMT(t.Context(), &logging.NoOpLogger{}, []string{"stacks-1", "stacks-2", "stacks-3"}, states)
+
+		mu.Lock()
+		defer mu.Unlock()
+		assert.Equal(t, map[string]bool{"stacks-1": true, "stacks-2": true, "stacks-3": true}, created)
+	})
+}
+
+// TestTickNamespace_SkipsWhenChecksWereDeleted verifies that a namespace that
+// was due at discovery but has no Checks left when its tick runs is skipped:
+// no CheckType sync and no Check creation.
+func TestTickNamespace_SkipsWhenChecksWereDeleted(t *testing.T) {
+	var createCalled, syncCalled atomic.Bool
+	mockClient := &MockClient{
+		listFunc: func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
+			assert.Equal(t, "stacks-1", namespace)
+			assert.Equal(t, 1, options.Limit)
+			return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{}}, nil
+		},
+		createFunc: func(ctx context.Context, id resource.Identifier, obj resource.Object, opts resource.CreateOptions) (resource.Object, error) {
+			createCalled.Store(true)
+			return obj, nil
+		},
+	}
+	r := &Runner{
+		checkRegistry:  &MockCheckService{checks: []checks.Check{&mockCheck{id: "test-check"}}},
+		checksClient:   mockClient,
+		checksMetadata: metadataGetterFromClient(mockClient),
+		checkTypeSyncer: &mockCheckTypeSyncer{
+			syncFunc: func(ctx context.Context, logger logging.Logger, namespace string) error {
+				syncCalled.Store(true)
+				return nil
+			},
+		},
+		defaultEvalInterval: 1 * time.Hour,
+		maxHistory:          defaultMaxHistory,
+		log:                 &logging.NoOpLogger{},
+	}
+	before := testutil.ToFloat64(metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues("skipped_no_checks"))
+
+	ran, err := r.tickNamespace(t.Context(), &logging.NoOpLogger{}, "stacks-1")
+
+	assert.NoError(t, err)
+	assert.False(t, ran)
+	assert.False(t, syncCalled.Load(), "tickNamespace must not sync CheckTypes in a namespace without Checks")
+	assert.False(t, createCalled.Load(), "tickNamespace must not create Checks in a namespace without Checks")
+	assert.Equal(t, before+1, testutil.ToFloat64(metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues("skipped_no_checks")))
+}
+
+// TestPacedGroup_SpacesStartsWhenSlotsAreBusy verifies that consecutive
+// starts stay at least one rate interval apart when every slot is busy for
+// longer than that interval and several slots free up at once.
+func TestPacedGroup_SpacesStartsWhenSlotsAreBusy(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		const concurrency = 2
+		release := time.Now().Add(10 * time.Second)
+		group := newPacedGroup(1, concurrency)
+
+		var mu sync.Mutex
+		var starts []time.Time
+		for range 4 {
+			err := group.Go(t.Context(), func() {
+				mu.Lock()
+				starts = append(starts, time.Now())
+				mu.Unlock()
+				time.Sleep(time.Until(release))
+			})
+			assert.NoError(t, err)
+		}
+		group.Wait()
+
+		mu.Lock()
+		defer mu.Unlock()
+		assert.Len(t, starts, 4)
+		sort.Slice(starts, func(i, j int) bool { return starts[i].Before(starts[j]) })
+		for i := 1; i < len(starts); i++ {
+			assert.GreaterOrEqual(t, starts[i].Sub(starts[i-1]), time.Second, "start %d came too soon after start %d", i, i-1)
+		}
+	})
+}
+
+// TestPacedGroup_StopsWhenContextIsDone verifies that Go returns the context
+// error without running the function once the context is done.
+func TestPacedGroup_StopsWhenContextIsDone(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	group := newPacedGroup(rate.Inf, 1)
+	var ran atomic.Bool
+
+	err := group.Go(ctx, func() { ran.Store(true) })
+	group.Wait()
+
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.False(t, ran.Load())
+}
+
 // MT test helpers
+
+// checkListWithOne returns a list with one processed Check in the namespace.
+func checkListWithOne(namespace string) *advisorv0alpha1.CheckList {
+	return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{{
+		ObjectMeta: metav1.ObjectMeta{
+			Namespace:         namespace,
+			Name:              "existing",
+			CreationTimestamp: metav1.NewTime(time.Now().Add(-30 * 24 * time.Hour)),
+			Labels:            map[string]string{checks.TypeLabel: "test-check"},
+			Annotations:       map[string]string{checks.StatusAnnotation: checks.StatusAnnotationProcessed},
+		},
+	}}}
+}
 
 // stateWithChecks returns a namespaceState with one Check per type, created
 // at the given time.
@@ -741,7 +890,10 @@ func createTestMTRunner(checkClient, typesClient *MockClient, checkRegistry chec
 func createTestMTRunnerWithConcurrency(checkClient, typesClient *MockClient, checkRegistry checkregistry.CheckService) *Runner {
 	if checkClient.listFunc == nil {
 		checkClient.listFunc = func(ctx context.Context, namespace string, options resource.ListOptions) (resource.ListObject, error) {
-			return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{}}, nil
+			if namespace == resource.NamespaceAll {
+				return &advisorv0alpha1.CheckList{Items: []advisorv0alpha1.Check{}}, nil
+			}
+			return checkListWithOne(namespace), nil
 		}
 	}
 	if checkClient.createFunc == nil {

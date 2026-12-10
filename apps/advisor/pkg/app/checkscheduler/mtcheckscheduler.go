@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -12,7 +13,6 @@ import (
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checkregistry"
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
 	"github.com/grafana/grafana/apps/advisor/pkg/app/metrics"
-	"golang.org/x/sync/errgroup"
 	"golang.org/x/time/rate"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -23,6 +23,355 @@ const maxConcurrency = 10
 // scheduler starts work for, in the initial cleanup and in each tick.
 // Namespaces that need no API calls are not counted.
 const defaultMTNamespaceRate rate.Limit = 10
+
+// runMT runs the multi-tenant scheduler loop. Namespaces and their Check
+// state are rediscovered cluster-wide from existing Check metadata on every
+// tick, and per-namespace work is rate limited and fanned out under
+// maxConcurrency.
+func (r *Runner) runMT(ctx context.Context, logger logging.Logger) error {
+	logger = logger.With("mode", "mt")
+	ctxWithoutCancel := context.WithoutCancel(ctx)
+
+	namespaces, states, err := r.discoverNamespaces(ctxWithoutCancel, logger)
+	if err != nil {
+		logger.Debug("checkscheduler step failed", "step", "discoverNamespaces.initial", "error", err)
+		return fmt.Errorf("failed to discover namespaces (cluster-wide checks list): %w", err)
+	}
+	logger.Debug("checkscheduler step", "step", "discoverNamespaces.initial", "length_namespaces", len(namespaces))
+
+	r.runInitialCleanupParallelMT(ctx, logger, namespaces, states)
+	// Eagerly run a tick so any tenants whose last check is already stale at
+	// startup get processed now instead of waiting up to defaultEvalInterval.
+	// The MT ticker fires on a fixed cadence (see mtTickInterval), so without
+	// this we'd be relying on the next tick — which can be a full evaluation
+	// interval away — to catch up stale tenants discovered at boot.
+	r.runTickParallelMT(ctx, logger, namespaces, states)
+
+	nextEvalTime := r.mtTickInterval()
+	logger.Debug("checkscheduler initial ticker interval", "next_eval", nextEvalTime)
+	ticker := time.NewTicker(nextEvalTime)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ticker.C:
+			logger.Debug("checkscheduler step", "step", "discoverNamespaces.tick", "detail", "cluster-wide Check list")
+			namespaces, states, err = r.discoverNamespaces(ctxWithoutCancel, logger)
+			if err != nil {
+				// A discovery failure mid-loop signals a real problem (RBAC, apiserver
+				// reachability, etc.) that the runner shouldn't silently retry through:
+				// tear down so the app-sdk runtime can surface it and restart us.
+				logger.Error("Error discovering namespaces, stopping scheduler", "error", err)
+				return fmt.Errorf("failed to discover namespaces (cluster-wide checks list): %w", err)
+			}
+			r.runTickParallelMT(ctx, logger, namespaces, states)
+
+			nextEvalTime = r.mtTickInterval()
+			logger.Debug("checkscheduler tick complete", "next_eval", nextEvalTime)
+			ticker.Reset(nextEvalTime)
+		case <-ctx.Done():
+			logger.Debug("checkscheduler stopping", "reason", "context_done")
+			return ctx.Err()
+		}
+	}
+}
+
+// mtTickInterval returns the MT scheduler tick interval.
+//
+// We deliberately don't use getNextEvalTime in MT: lastCreated is aggregated
+// across many tenants and the oldest entry is almost always older than
+// defaultEvalInterval, which collapses that calculation to ~0 and turns the
+// ticker into a busy loop bounded only by evalIntervalRandomVariation.
+// Instead we fire on a fixed cadence and let runTickParallelMT skip
+// namespaces that aren't stale yet.
+func (r *Runner) mtTickInterval() time.Duration {
+	jitter := randomJitter(evalIntervalRandomVariation)
+	return r.defaultEvalInterval + jitter
+}
+
+// newNamespaceGroup returns the pacedGroup that runs per-namespace work.
+func (r *Runner) newNamespaceGroup() *pacedGroup {
+	limit := r.mtNamespaceRate
+	if limit == 0 {
+		limit = defaultMTNamespaceRate
+	}
+	return newPacedGroup(limit, maxConcurrency)
+}
+
+// discoverNamespaces lists Check metadata cluster-wide (namespace ""), paginates, and returns
+// every cloud-stack namespace that has at least one check, plus a summary of its Checks.
+func (r *Runner) discoverNamespaces(ctx context.Context, log logging.Logger) ([]string, map[string]*namespaceState, error) {
+	start := time.Now()
+	var discoveryErr error
+	defer func() {
+		metrics.MTSchedulerDiscoveryDurationSeconds.Observe(time.Since(start).Seconds())
+		if discoveryErr != nil {
+			metrics.MTSchedulerDiscoveriesTotal.WithLabelValues("error").Inc()
+		} else {
+			metrics.MTSchedulerDiscoveriesTotal.WithLabelValues("success").Inc()
+		}
+	}()
+
+	// Pages are folded into per-namespace summaries as they arrive, so memory
+	// stays proportional to the number of namespaces and check types, not the
+	// number of Checks.
+	states := make(map[string]*namespaceState)
+	checksTotal, skipped := 0, 0
+	err := r.forEachCheckMetadata(ctx, log, metav1.NamespaceAll, func(item *metav1.PartialObjectMetadata) {
+		checksTotal++
+		ns := item.GetNamespace()
+		info, parseErr := types.ParseNamespace(ns)
+		if parseErr != nil || info.StackID == 0 {
+			skipped++
+			return
+		}
+		state, ok := states[ns]
+		if !ok {
+			state = newNamespaceState()
+			states[ns] = state
+		}
+		state.observe(item)
+	})
+	if err != nil {
+		log.Debug("checkscheduler discoverNamespaces cluster-wide Check list failed", "error", err)
+		discoveryErr = err
+		return nil, nil, err
+	}
+
+	namespaces := make([]string, 0, len(states))
+	for ns := range states {
+		namespaces = append(namespaces, ns)
+	}
+	sort.Strings(namespaces)
+	metrics.MTSchedulerNamespacesDiscovered.Set(float64(len(namespaces)))
+	log.Debug("checkscheduler discoverNamespaces complete", "checks_total", checksTotal,
+		"skipped_non_stack", skipped, "stack_namespace_count", len(namespaces))
+	return namespaces, states, nil
+}
+
+// runInitialCleanupParallelMT deletes Checks over maxHistory and marks
+// unprocessed Checks as errored, only in the namespaces whose discovered
+// state shows that work is needed. Work is rate limited and runs in
+// parallel, bounded by maxConcurrency.
+func (r *Runner) runInitialCleanupParallelMT(ctx context.Context, logger logging.Logger, namespaces []string, states map[string]*namespaceState) {
+	logger.Debug("checkscheduler MT initial cleanup start", "namespaces_total", len(namespaces), "max_concurrency", maxConcurrency)
+
+	group := r.newNamespaceGroup()
+	cleaned := 0
+	for _, namespace := range namespaces {
+		state := states[namespace]
+		if state == nil {
+			continue
+		}
+		overHistory := state.overHistory(r.maxHistory)
+		hasUnprocessed := state.hasUnprocessed
+		if !overHistory && !hasUnprocessed {
+			continue
+		}
+		// Stop scheduling once ctx is done (shutdown or lost leader lease)
+		// instead of failing, and logging, once per remaining namespace.
+		err := group.Go(ctx, func() {
+			nsLogger := logger.With("namespace", namespace)
+			nsLogger.Debug("checkscheduler MT initial cleanup namespace", "step", "begin",
+				"over_history", overHistory, "has_unprocessed", hasUnprocessed)
+			if overHistory {
+				if err := r.cleanupChecks(ctx, nsLogger, namespace); err != nil {
+					nsLogger.Error("Error cleaning up old check reports", "error", err)
+					return
+				}
+			}
+			if hasUnprocessed {
+				if err := r.markUnprocessedChecks(ctx, nsLogger, namespace); err != nil {
+					nsLogger.Error("Error marking unprocessed checks", "error", err)
+					return
+				}
+			}
+			nsLogger.Debug("checkscheduler MT initial cleanup namespace", "step", "done")
+		})
+		if err != nil {
+			break
+		}
+		cleaned++
+	}
+	group.Wait()
+	logger.Debug("checkscheduler MT initial cleanup finished", "cleaned_namespaces", cleaned)
+}
+
+// runTickParallelMT processes a scheduler tick across all discovered
+// namespaces. Namespaces without Checks, and namespaces whose newest Check of
+// every registered type they have is newer than the evaluation interval, are
+// skipped without API calls. The evaluation deadline is computed when each
+// namespace is reached. The rest are rate limited and processed in parallel.
+// Per-namespace errors are swallowed (and logged) so one bad namespace can't
+// stop the whole tick.
+func (r *Runner) runTickParallelMT(ctx context.Context, logger logging.Logger, namespaces []string, states map[string]*namespaceState) {
+	logger.Debug("checkscheduler MT tick start", "namespaces", len(namespaces), "max_concurrency", maxConcurrency)
+	registered := r.checkRegistry.Checks()
+	typeIDs := make([]string, 0, len(registered))
+	for _, c := range registered {
+		typeIDs = append(typeIDs, c.ID())
+	}
+	group := r.newNamespaceGroup()
+
+	var succeeded atomic.Int64
+	due := 0
+	for _, namespace := range namespaces {
+		if ctx.Err() != nil {
+			break
+		}
+		nsLogger := logger.With("namespace", namespace)
+		lastRun, hasChecks := states[namespace].lastRun(typeIDs)
+		if !hasChecks {
+			nsLogger.Debug("checkscheduler tickNamespace skip", "reason", "no_existing_checks")
+			metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues("skipped_no_checks").Inc()
+			continue
+		}
+		deadline := time.Now().Add(-r.defaultEvalInterval)
+		if !lastRun.Before(deadline) {
+			nsLogger.Debug("checkscheduler tickNamespace skip", "reason", "not_stale_yet",
+				"last_run", lastRun, "eval_deadline", deadline, "eval_interval", r.defaultEvalInterval)
+			metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues("skipped_not_stale").Inc()
+			continue
+		}
+		err := group.Go(ctx, func() {
+			ran, err := r.tickNamespace(ctx, nsLogger, namespace)
+			if err != nil {
+				nsLogger.Error("Error during scheduled check tick", "error", err)
+				return
+			}
+			if ran {
+				succeeded.Add(1)
+			}
+		})
+		if err != nil {
+			break
+		}
+		due++
+	}
+	group.Wait()
+	logger.Debug("checkscheduler MT tick finished", "due_namespaces", due, "updated_namespaces", succeeded.Load())
+}
+
+// tickNamespace syncs CheckTypes, creates a new Check of every registered
+// type and cleans up old ones, for a namespace that is due. It reports
+// whether Checks were created. It returns false without error when the check
+// registry skips the namespace or the namespace no longer has any Check.
+func (r *Runner) tickNamespace(ctx context.Context, log logging.Logger, namespace string) (bool, error) {
+	start := time.Now()
+	var tickResult string
+	var observeDuration bool
+	defer func() {
+		metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues(tickResult).Inc()
+		if observeDuration {
+			metrics.MTSchedulerNamespaceTickDurationSeconds.Observe(time.Since(start).Seconds())
+		}
+	}()
+
+	// Skip namespaces the check registry rejects. If the lookup fails, schedule as usual.
+	if skipper, ok := r.checkRegistry.(checkregistry.NamespaceSkipper); ok {
+		reason, err := skipper.SkipReason(ctx, namespace)
+		if err != nil {
+			log.Debug("checkscheduler tickNamespace skip lookup failed, scheduling anyway", "error", err)
+		} else if reason != "" {
+			log.Debug("checkscheduler tickNamespace skip", "reason", reason)
+			tickResult = "skipped_" + reason
+			return false, nil
+		}
+	}
+	// The namespace state comes from the discovery list at the start of the
+	// tick. Skip the namespace if all its Checks have been deleted since then:
+	// a namespace without Checks doesn't use Advisor.
+	hasChecks, err := r.namespaceHasChecks(ctx, namespace)
+	if err != nil {
+		log.Debug("checkscheduler tickNamespace failed", "step", "namespaceHasChecks", "error", err)
+		tickResult = "error"
+		return false, err
+	}
+	if !hasChecks {
+		log.Debug("checkscheduler tickNamespace skip", "reason", "no_existing_checks")
+		tickResult = "skipped_no_checks"
+		return false, nil
+	}
+	observeDuration = true
+	// In MT, CheckType registration is on-demand (the "/register" endpoint),
+	// so this namespace can hold a stale CheckType set if check types were
+	// added to or removed from the binary since the tenant last registered.
+	// Sync them first so every Check created below has a matching CheckType.
+	log.Debug("checkscheduler tickNamespace run", "step", "syncCheckTypes")
+	if err := r.checkTypeSyncer.RegisterCheckTypesInNamespace(ctx, log, namespace); err != nil {
+		log.Debug("checkscheduler tickNamespace failed", "step", "syncCheckTypes", "error", err)
+		tickResult = "error"
+		return false, err
+	}
+	log.Debug("checkscheduler tickNamespace run", "step", "createChecks")
+	if err := r.createChecks(ctx, log, namespace); err != nil {
+		log.Debug("checkscheduler tickNamespace failed", "step", "createChecks", "error", err)
+		tickResult = "error"
+		return false, err
+	}
+	log.Debug("checkscheduler tickNamespace run", "step", "cleanupChecks")
+	if err := r.cleanupChecks(ctx, log, namespace); err != nil {
+		log.Debug("checkscheduler tickNamespace failed", "step", "cleanupChecks", "error", err)
+		tickResult = "error"
+		return false, err
+	}
+	log.Debug("checkscheduler tickNamespace done")
+	tickResult = "success"
+	return true, nil
+}
+
+// namespaceHasChecks reports whether the namespace has at least one Check,
+// listing the metadata of a single Check.
+func (r *Runner) namespaceHasChecks(ctx context.Context, namespace string) (bool, error) {
+	list, err := r.checksMetadata.Namespace(namespace).List(ctx, metav1.ListOptions{Limit: 1})
+	if err != nil {
+		return false, err
+	}
+	return len(list.Items) > 0, nil
+}
+
+// pacedGroup runs functions in goroutines, starting at most limit per
+// second and running at most concurrency at a time.
+type pacedGroup struct {
+	slots   chan struct{}
+	limiter *rate.Limiter
+	wg      sync.WaitGroup
+}
+
+func newPacedGroup(limit rate.Limit, concurrency int) *pacedGroup {
+	return &pacedGroup{
+		slots:   make(chan struct{}, concurrency),
+		limiter: rate.NewLimiter(limit, 1),
+	}
+}
+
+// Go waits for a free slot, then for the limiter, and then runs fn in a new
+// goroutine, so consecutive starts are at least 1/limit apart even when every
+// slot was busy. It returns ctx's error without running fn when ctx is done
+// first.
+func (p *pacedGroup) Go(ctx context.Context, fn func()) error {
+	select {
+	case p.slots <- struct{}{}:
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+	if err := p.limiter.Wait(ctx); err != nil {
+		<-p.slots
+		return err
+	}
+	p.wg.Add(1)
+	go func() {
+		defer p.wg.Done()
+		defer func() { <-p.slots }()
+		fn()
+	}()
+	return nil
+}
+
+// Wait blocks until every function started by Go has returned.
+func (p *pacedGroup) Wait() {
+	p.wg.Wait()
+}
 
 // namespaceState summarizes the Checks of one namespace, built from the
 // cluster-wide Check metadata list.
@@ -95,291 +444,4 @@ func (s *namespaceState) lastRun(typeIDs []string) (last time.Time, hasChecks bo
 		last = s.lastCreated
 	}
 	return last, true
-}
-
-// runMT runs the multi-tenant scheduler loop. Namespaces and their Check
-// state are rediscovered cluster-wide from existing Check metadata on every
-// tick, and per-namespace work is rate limited and fanned out under
-// maxConcurrency.
-func (r *Runner) runMT(ctx context.Context, logger logging.Logger) error {
-	logger = logger.With("mode", "mt")
-	ctxWithoutCancel := context.WithoutCancel(ctx)
-
-	namespaces, states, err := r.discoverNamespaces(ctxWithoutCancel, logger)
-	if err != nil {
-		logger.Debug("checkscheduler step failed", "step", "discoverNamespaces.initial", "error", err)
-		return fmt.Errorf("failed to discover namespaces (cluster-wide checks list): %w", err)
-	}
-	logger.Debug("checkscheduler step", "step", "discoverNamespaces.initial", "length_namespaces", len(namespaces))
-
-	r.runInitialCleanupParallelMT(ctx, logger, namespaces, states)
-	// Eagerly run a tick so any tenants whose last check is already stale at
-	// startup get processed now instead of waiting up to defaultEvalInterval.
-	// The MT ticker fires on a fixed cadence (see mtTickInterval), so without
-	// this we'd be relying on the next tick — which can be a full evaluation
-	// interval away — to catch up stale tenants discovered at boot.
-	r.runTickParallelMT(ctx, logger, namespaces, states)
-
-	nextEvalTime := r.mtTickInterval()
-	logger.Debug("checkscheduler initial ticker interval", "next_eval", nextEvalTime)
-	ticker := time.NewTicker(nextEvalTime)
-	defer ticker.Stop()
-
-	for {
-		select {
-		case <-ticker.C:
-			logger.Debug("checkscheduler step", "step", "discoverNamespaces.tick", "detail", "cluster-wide Check list")
-			namespaces, states, err = r.discoverNamespaces(ctxWithoutCancel, logger)
-			if err != nil {
-				// A discovery failure mid-loop signals a real problem (RBAC, apiserver
-				// reachability, etc.) that the runner shouldn't silently retry through:
-				// tear down so the app-sdk runtime can surface it and restart us.
-				logger.Error("Error discovering namespaces, stopping scheduler", "error", err)
-				return fmt.Errorf("failed to discover namespaces (cluster-wide checks list): %w", err)
-			}
-			r.runTickParallelMT(ctx, logger, namespaces, states)
-
-			nextEvalTime = r.mtTickInterval()
-			logger.Debug("checkscheduler tick complete", "next_eval", nextEvalTime)
-			ticker.Reset(nextEvalTime)
-		case <-ctx.Done():
-			logger.Debug("checkscheduler stopping", "reason", "context_done")
-			return ctx.Err()
-		}
-	}
-}
-
-// mtTickInterval returns the MT scheduler tick interval.
-//
-// We deliberately don't use getNextEvalTime in MT: lastCreated is aggregated
-// across many tenants and the oldest entry is almost always older than
-// defaultEvalInterval, which collapses that calculation to ~0 and turns the
-// ticker into a busy loop bounded only by evalIntervalRandomVariation.
-// Instead we fire on a fixed cadence and let runTickParallelMT skip
-// namespaces that aren't stale yet.
-func (r *Runner) mtTickInterval() time.Duration {
-	jitter := randomJitter(evalIntervalRandomVariation)
-	return r.defaultEvalInterval + jitter
-}
-
-// newNamespaceLimiter returns the limiter that paces per-namespace work.
-func (r *Runner) newNamespaceLimiter() *rate.Limiter {
-	limit := r.mtNamespaceRate
-	if limit == 0 {
-		limit = defaultMTNamespaceRate
-	}
-	return rate.NewLimiter(limit, 1)
-}
-
-// discoverNamespaces lists Check metadata cluster-wide (namespace ""), paginates, and returns
-// every cloud-stack namespace that has at least one check, plus a summary of its Checks.
-func (r *Runner) discoverNamespaces(ctx context.Context, log logging.Logger) ([]string, map[string]*namespaceState, error) {
-	start := time.Now()
-	var discoveryErr error
-	defer func() {
-		metrics.MTSchedulerDiscoveryDurationSeconds.Observe(time.Since(start).Seconds())
-		if discoveryErr != nil {
-			metrics.MTSchedulerDiscoveriesTotal.WithLabelValues("error").Inc()
-		} else {
-			metrics.MTSchedulerDiscoveriesTotal.WithLabelValues("success").Inc()
-		}
-	}()
-
-	// Pages are folded into per-namespace summaries as they arrive, so memory
-	// stays proportional to the number of namespaces and check types, not the
-	// number of Checks.
-	states := make(map[string]*namespaceState)
-	checksTotal, skipped := 0, 0
-	err := r.forEachCheckMetadata(ctx, log, metav1.NamespaceAll, func(item *metav1.PartialObjectMetadata) {
-		checksTotal++
-		ns := item.GetNamespace()
-		info, parseErr := types.ParseNamespace(ns)
-		if parseErr != nil || info.StackID == 0 {
-			skipped++
-			return
-		}
-		state, ok := states[ns]
-		if !ok {
-			state = newNamespaceState()
-			states[ns] = state
-		}
-		state.observe(item)
-	})
-	if err != nil {
-		log.Debug("checkscheduler discoverNamespaces cluster-wide Check list failed", "error", err)
-		discoveryErr = err
-		return nil, nil, err
-	}
-
-	namespaces := make([]string, 0, len(states))
-	for ns := range states {
-		namespaces = append(namespaces, ns)
-	}
-	sort.Strings(namespaces)
-	metrics.MTSchedulerNamespacesDiscovered.Set(float64(len(namespaces)))
-	log.Debug("checkscheduler discoverNamespaces complete", "checks_total", checksTotal,
-		"skipped_non_stack", skipped, "stack_namespace_count", len(namespaces))
-	return namespaces, states, nil
-}
-
-// runInitialCleanupParallelMT deletes Checks over maxHistory and marks
-// unprocessed Checks as errored, only in the namespaces whose discovered
-// state shows that work is needed. Work is rate limited and runs in
-// parallel, bounded by maxConcurrency.
-func (r *Runner) runInitialCleanupParallelMT(ctx context.Context, logger logging.Logger, namespaces []string, states map[string]*namespaceState) {
-	logger.Debug("checkscheduler MT initial cleanup start", "namespaces_total", len(namespaces), "max_concurrency", maxConcurrency)
-
-	limiter := r.newNamespaceLimiter()
-	cleaned := 0
-	var g errgroup.Group
-	g.SetLimit(maxConcurrency)
-	for _, namespace := range namespaces {
-		state := states[namespace]
-		if state == nil {
-			continue
-		}
-		overHistory := state.overHistory(r.maxHistory)
-		if !overHistory && !state.hasUnprocessed {
-			continue
-		}
-		// Stop scheduling once ctx is done (shutdown or lost leader lease)
-		// instead of failing, and logging, once per remaining namespace.
-		if err := limiter.Wait(ctx); err != nil {
-			break
-		}
-		cleaned++
-		hasUnprocessed := state.hasUnprocessed
-		g.Go(func() error {
-			nsLogger := logger.With("namespace", namespace)
-			nsLogger.Debug("checkscheduler MT initial cleanup namespace", "step", "begin",
-				"over_history", overHistory, "has_unprocessed", hasUnprocessed)
-			if overHistory {
-				if err := r.cleanupChecks(ctx, nsLogger, namespace); err != nil {
-					nsLogger.Error("Error cleaning up old check reports", "error", err)
-					return nil
-				}
-			}
-			if hasUnprocessed {
-				if err := r.markUnprocessedChecks(ctx, nsLogger, namespace); err != nil {
-					nsLogger.Error("Error marking unprocessed checks", "error", err)
-					return nil
-				}
-			}
-			nsLogger.Debug("checkscheduler MT initial cleanup namespace", "step", "done")
-			return nil
-		})
-	}
-	_ = g.Wait()
-	logger.Debug("checkscheduler MT initial cleanup finished", "cleaned_namespaces", cleaned)
-}
-
-// runTickParallelMT processes a scheduler tick across all discovered
-// namespaces. Namespaces without Checks, and namespaces whose newest Check of
-// every registered type they have is newer than the evaluation interval, are
-// skipped without API calls.
-// The rest are rate limited and processed in parallel. Per-namespace errors
-// are swallowed (and logged) so one bad namespace can't stop the whole tick.
-func (r *Runner) runTickParallelMT(ctx context.Context, logger logging.Logger, namespaces []string, states map[string]*namespaceState) {
-	logger.Debug("checkscheduler MT tick start", "namespaces", len(namespaces), "max_concurrency", maxConcurrency)
-	registered := r.checkRegistry.Checks()
-	typeIDs := make([]string, 0, len(registered))
-	for _, c := range registered {
-		typeIDs = append(typeIDs, c.ID())
-	}
-	deadline := time.Now().Add(-r.defaultEvalInterval)
-	limiter := r.newNamespaceLimiter()
-
-	var succeeded atomic.Int64
-	due := 0
-	var g errgroup.Group
-	g.SetLimit(maxConcurrency)
-	for _, namespace := range namespaces {
-		if ctx.Err() != nil {
-			break
-		}
-		nsLogger := logger.With("namespace", namespace)
-		lastRun, hasChecks := states[namespace].lastRun(typeIDs)
-		if !hasChecks {
-			nsLogger.Debug("checkscheduler tickNamespace skip", "reason", "no_existing_checks")
-			metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues("skipped_no_checks").Inc()
-			continue
-		}
-		if !lastRun.Before(deadline) {
-			nsLogger.Debug("checkscheduler tickNamespace skip", "reason", "not_stale_yet",
-				"last_run", lastRun, "eval_deadline", deadline, "eval_interval", r.defaultEvalInterval)
-			metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues("skipped_not_stale").Inc()
-			continue
-		}
-		if err := limiter.Wait(ctx); err != nil {
-			break
-		}
-		due++
-		g.Go(func() error {
-			ran, err := r.tickNamespace(ctx, nsLogger, namespace)
-			if err != nil {
-				nsLogger.Error("Error during scheduled check tick", "error", err)
-				return nil
-			}
-			if ran {
-				succeeded.Add(1)
-			}
-			return nil
-		})
-	}
-	_ = g.Wait()
-	logger.Debug("checkscheduler MT tick finished", "due_namespaces", due, "updated_namespaces", succeeded.Load())
-}
-
-// tickNamespace syncs CheckTypes, creates a new Check of every registered
-// type and cleans up old ones, for a namespace that is due. It reports
-// whether Checks were created; it returns false without error when the check
-// registry skips the namespace.
-func (r *Runner) tickNamespace(ctx context.Context, log logging.Logger, namespace string) (bool, error) {
-	start := time.Now()
-	var tickResult string
-	var observeDuration bool
-	defer func() {
-		metrics.MTSchedulerNamespaceTicksTotal.WithLabelValues(tickResult).Inc()
-		if observeDuration {
-			metrics.MTSchedulerNamespaceTickDurationSeconds.Observe(time.Since(start).Seconds())
-		}
-	}()
-
-	// Skip namespaces the check registry rejects. If the lookup fails, schedule as usual.
-	if skipper, ok := r.checkRegistry.(checkregistry.NamespaceSkipper); ok {
-		reason, err := skipper.SkipReason(ctx, namespace)
-		if err != nil {
-			log.Debug("checkscheduler tickNamespace skip lookup failed, scheduling anyway", "error", err)
-		} else if reason != "" {
-			log.Debug("checkscheduler tickNamespace skip", "reason", reason)
-			tickResult = "skipped_" + reason
-			return false, nil
-		}
-	}
-	observeDuration = true
-	// In MT, CheckType registration is on-demand (the "/register" endpoint),
-	// so this namespace can hold a stale CheckType set if check types were
-	// added to or removed from the binary since the tenant last registered.
-	// Sync them first so every Check created below has a matching CheckType.
-	log.Debug("checkscheduler tickNamespace run", "step", "syncCheckTypes")
-	if err := r.checkTypeSyncer.RegisterCheckTypesInNamespace(ctx, log, namespace); err != nil {
-		log.Debug("checkscheduler tickNamespace failed", "step", "syncCheckTypes", "error", err)
-		tickResult = "error"
-		return false, err
-	}
-	log.Debug("checkscheduler tickNamespace run", "step", "createChecks")
-	if err := r.createChecks(ctx, log, namespace); err != nil {
-		log.Debug("checkscheduler tickNamespace failed", "step", "createChecks", "error", err)
-		tickResult = "error"
-		return false, err
-	}
-	log.Debug("checkscheduler tickNamespace run", "step", "cleanupChecks")
-	if err := r.cleanupChecks(ctx, log, namespace); err != nil {
-		log.Debug("checkscheduler tickNamespace failed", "step", "cleanupChecks", "error", err)
-		tickResult = "error"
-		return false, err
-	}
-	log.Debug("checkscheduler tickNamespace done")
-	tickResult = "success"
-	return true, nil
 }
