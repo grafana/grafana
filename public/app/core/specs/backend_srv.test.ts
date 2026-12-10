@@ -2,7 +2,14 @@ import { Observable, Subject, of, lastValueFrom, throwError } from 'rxjs';
 import { fromFetch } from 'rxjs/fetch';
 import { delay } from 'rxjs/operators';
 
-import { AppEvents, DataQueryErrorType, type EventBusExtended, PathValidationError } from '@grafana/data';
+import {
+  AppEvents,
+  DataQueryErrorType,
+  type EventBusExtended,
+  type GrafanaConfig,
+  locationUtil,
+  PathValidationError,
+} from '@grafana/data';
 import { type BackendSrvRequest, type FetchError, type FetchResponse } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
@@ -146,6 +153,57 @@ describe('backendSrv', () => {
         }
       }
     );
+  });
+
+  describe('when Grafana is served from a sub-path', () => {
+    const setAppSubUrl = (appSubUrl: string) =>
+      locationUtil.initialize({
+        config: { appSubUrl } as GrafanaConfig,
+        getVariablesUrlParams: jest.fn(),
+        getTimeRangeForUrl: jest.fn(),
+      });
+
+    beforeEach(() => setAppSubUrl('/grafana'));
+    afterEach(() => setAppSubUrl(''));
+
+    it.each`
+      url                                         | expected
+      ${'/grafana/apis/dashboard.grafana.app/v1'} | ${'apis/dashboard.grafana.app/v1'}
+      ${'/grafana/api/dashboards/'}               | ${'api/dashboards/'}
+      ${'/grafana'}                               | ${''}
+      ${'/apis/dashboard.grafana.app/v1'}         | ${'apis/dashboard.grafana.app/v1'}
+      ${'/grafanadashboards/api'}                 | ${'grafanadashboards/api'}
+      ${'api/dashboards'}                         | ${'api/dashboards'}
+      ${'http://localhost:3000/grafana/api/x'}    | ${'http://localhost:3000/grafana/api/x'}
+    `("parseRequestOptions turns '$url' into '$expected'", ({ url, expected }) => {
+      const srv = new BackendSrv({ contextSrv: { user: {} } } as BackendSrvDependencies);
+
+      expect(srv['parseRequestOptions']({ url }).url).toBe(expected);
+    });
+
+    it.each(['get', 'delete', 'post', 'put', 'patch', 'fetch'] as const)(
+      'requests a URL that already includes the sub-path only once through %s',
+      async (method) => {
+        const { backendSrv, fromFetchMock } = getTestContext();
+        backendSrv['parseRequestOptions'] = BackendSrv.prototype['parseRequestOptions'];
+        const url = '/grafana/api/dashboards';
+
+        if (method === 'fetch') {
+          await lastValueFrom(backendSrv.fetch({ url }));
+        } else {
+          await backendSrv[method](url, {});
+        }
+
+        expect(fromFetchMock).toHaveBeenCalledWith('api/dashboards', expect.anything());
+      }
+    );
+
+    it('leaves the URL alone when Grafana runs without a sub-path', () => {
+      setAppSubUrl('');
+      const srv = new BackendSrv({ contextSrv: { user: {} } } as BackendSrvDependencies);
+
+      expect(srv['parseRequestOptions']({ url: '/grafana/api/dashboards' }).url).toBe('grafana/api/dashboards');
+    });
   });
 
   describe('request', () => {
