@@ -1,7 +1,6 @@
 package search
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"net/http"
@@ -15,7 +14,7 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-// GlobalHybridSearchDelegate handles an explicit target before the local
+// GlobalHybridSearchDelegate handles a validated explicit target before the local
 // search path. A delegate that returns true owns authorization and the response.
 type GlobalHybridSearchDelegate func(http.ResponseWriter, *http.Request, searchv0.HybridSearchQuery, string) bool
 
@@ -38,14 +37,19 @@ func (h *HybridHandler) GlobalHybridSearchFor(targets map[schema.GroupResource]s
 	maps.Copy(names, kinds)
 	gvr := GlobalSearchGVR()
 	kind := kindRef{group: gvr.Group, version: gvr.Version, resource: gvr.Resource, kinds: names}
-	return h.hybridSearchFor(kind, false, h.globalSearchDelegate, func(ctx context.Context, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
-		if len(q.Resources) == 0 {
+	return h.hybridSearchFor(kind, false, func(w http.ResponseWriter, r *http.Request, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
+		explicit := len(q.Resources) > 0
+		if !explicit {
 			q.Resources = defaultResources
 		}
 		req, errs := TranslateGlobalHybridSearchQuery(q, namespace)
 		if len(errs) > 0 {
 			return nil, apierrors.NewInvalid(schema.GroupKind{Group: searchv0.GROUP, Kind: searchv0.KindHybridSearchQuery}, "", errs)
 		}
+		if explicit && h.globalSearchDelegate != nil && h.globalSearchDelegate(w, r, *q, namespace) {
+			return nil, nil
+		}
+		ctx := r.Context()
 		user, _ := request.UserFrom(ctx)
 		for _, target := range q.Resources {
 			gr := schema.GroupResource{Group: target.Group, Resource: target.Resource}

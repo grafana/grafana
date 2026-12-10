@@ -50,7 +50,7 @@ func (h *HybridHandler) HybridSearchFor(kind kindRef) http.HandlerFunc {
 }
 
 func (h *HybridHandler) resourceHybridSearchFor(kind kindRef, clusterScoped bool) http.HandlerFunc {
-	return h.hybridSearchFor(kind, clusterScoped, nil, func(_ context.Context, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
+	return h.hybridSearchFor(kind, clusterScoped, func(_ http.ResponseWriter, _ *http.Request, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
 		req, errs := translateResourceHybridSearchQuery(q, kind.gvr(), namespace, clusterScoped)
 		if len(errs) > 0 {
 			return nil, apierrors.NewInvalid(schema.GroupKind{Group: searchv0.GROUP, Kind: searchv0.KindHybridSearchQuery}, "", errs)
@@ -59,7 +59,7 @@ func (h *HybridHandler) resourceHybridSearchFor(kind kindRef, clusterScoped bool
 	})
 }
 
-func (h *HybridHandler) hybridSearchFor(kind kindRef, clusterScoped bool, delegate GlobalHybridSearchDelegate, prepare func(context.Context, *searchv0.HybridSearchQuery, string) (*resourcepb.HybridSearchRequest, error)) http.HandlerFunc {
+func (h *HybridHandler) hybridSearchFor(kind kindRef, clusterScoped bool, prepare func(http.ResponseWriter, *http.Request, *searchv0.HybridSearchQuery, string) (*resourcepb.HybridSearchRequest, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, span := h.tracer.Start(r.Context(), "search.v1.hybrid", trace.WithAttributes(
 			attribute.String("search.group", kind.group),
@@ -82,12 +82,13 @@ func (h *HybridHandler) hybridSearchFor(kind kindRef, clusterScoped bool, delega
 			errhttp.Write(ctx, err, w)
 			return
 		}
-		if delegate != nil && delegate(w, r.WithContext(ctx), q, namespace) {
-			return
-		}
-		req, err := prepare(ctx, &q, namespace)
+		req, err := prepare(w, r.WithContext(ctx), &q, namespace)
 		if err != nil {
 			errhttp.Write(ctx, err, w)
+			return
+		}
+		if req == nil {
+			// The delegate already wrote the response.
 			return
 		}
 		const callerIDKey = "x-grafana-caller-id"

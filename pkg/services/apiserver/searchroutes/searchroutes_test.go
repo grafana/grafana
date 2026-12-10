@@ -863,6 +863,61 @@ func TestBuildGlobalHybridSearchUsesConfiguredDefaults(t *testing.T) {
 	assert.Equal(t, []string{"example.grafana.app/widgets"}, authorized)
 }
 
+func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
+	const namespace = "stacks-42"
+	const path = "/apis/search.grafana.app/v0alpha1/namespaces/stacks-42/global/search/hybrid"
+	const envelope = `{"apiVersion":"search.grafana.app/v0alpha1","kind":"HybridSearchQuery",`
+	const cluster = `{"group":"example.ext.grafana.app","resource":"widgets"}`
+	const tenant = `{"group":"dashboard.grafana.app","resource":"dashboards"}`
+
+	for _, tc := range []struct {
+		name, body     string
+		status         int
+		wantDelegate   bool
+		wantLocalQuery bool
+	}{
+		{name: "delegated target", body: envelope + `"query":"network","resources":[` + cluster + `]}`, status: http.StatusTooManyRequests, wantDelegate: true},
+		{name: "declined target", body: envelope + `"query":"network","resources":[` + tenant + `]}`, status: http.StatusOK, wantDelegate: true, wantLocalQuery: true},
+		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantLocalQuery: true},
+		{name: "missing query", body: envelope + `"resources":[` + cluster + `]}`, status: http.StatusUnprocessableEntity},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &hybridRequestRecorder{}
+			called := false
+			delegate := func(w http.ResponseWriter, _ *http.Request, q searchv0.HybridSearchQuery, ns string) bool {
+				called = true
+				assert.Equal(t, namespace, ns)
+				if len(q.Resources) != 1 || q.Resources[0].Resource != "widgets" {
+					return false
+				}
+				assert.Equal(t, "network", q.Query)
+				assert.Equal(t, "example.ext.grafana.app", q.Resources[0].Group)
+				w.Header().Set("Retry-After", "12")
+				w.WriteHeader(http.StatusTooManyRequests)
+				return true
+			}
+			routes := BuildGlobalHybridSearchWithDelegate(tracing.NewNoopTracerService(), client, nil, nil, nil, delegate, "dashboard.grafana.app/dashboards")
+			require.Len(t, routes, 1)
+			require.Len(t, routes[0].Routes.Namespace, 1)
+			r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(tc.body))
+			w := httptest.NewRecorder()
+			routes[0].Routes.Namespace[0].Handler(w, r.WithContext(request.WithNamespace(r.Context(), namespace)))
+			assert.Equal(t, tc.status, w.Code, w.Body.String())
+			assert.Equal(t, tc.wantDelegate, called)
+			if tc.wantLocalQuery {
+				require.NotNil(t, client.request)
+				assert.Equal(t, namespace, client.request.GetNamespace())
+				assert.Equal(t, "network", client.request.GetQuery())
+			} else {
+				assert.Nil(t, client.request)
+			}
+			if tc.status == http.StatusTooManyRequests {
+				assert.Equal(t, "12", w.Header().Get("Retry-After"))
+			}
+		})
+	}
+}
+
 // hybridResultsClient answers every hybrid search with the same results.
 type hybridResultsClient struct {
 	resourcepb.ResourceIndexClient
