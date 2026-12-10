@@ -22,6 +22,11 @@ export { setMockStarred, setMockStarredDashboards, setMockStarredFolders } from 
 export { MOCK_APP_KIND } from './fixtures/appKinds';
 export { mockPluginMeta, setMockPluginMetas, type MockPluginMeta } from './fixtures/pluginMetas';
 export { customSetTeamRolesHandler } from './handlers/api/access-control/handlers';
+export {
+  customGetUserPermissionsHandler,
+  resetMockUserPermissions,
+  setMockUserPermissions,
+} from './handlers/apis/iam.grafana.app/v0alpha1/handlers';
 export { customCreateFolderHandler } from './handlers/apis/folder.grafana.app/v1beta1/handlers';
 
 export * as folderHandlers from './handlers/apis/folder.grafana.app/v1beta1/handlers';
