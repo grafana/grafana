@@ -85,7 +85,7 @@ export function isQueryServiceCompatible(datasources: DSSettings[], allowedTypes
 
 // A streaming query is only safe when every datasource in a mixed request has
 // been explicitly enabled. Query-service compatibility is checked separately.
-export function areDatasourceTypesAllowed(datasources: DSSettings[], allowedTypes: unknown): boolean {
+export function areChunkedTypesAllowed(datasources: DSSettings[], allowedTypes: unknown): boolean {
   if (datasources.length === 0) {
     return false;
   }

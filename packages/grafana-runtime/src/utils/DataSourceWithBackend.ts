@@ -37,7 +37,7 @@ import { getDataSourceInstanceSettings } from '../services/dataSource/settings';
 import { toChunkedDataQueryResponse } from './chunkedQueryResponse';
 import { ExpressionDatasourceRef, isExpressionReference } from './expressionRef';
 import { publicDashboardQueryHandler } from './publicDashboardQueryHandler';
-import { areDatasourceTypesAllowed, isDatasourceAuthCompatible, isQueryServiceCompatible } from './qscheck';
+import { areChunkedTypesAllowed, isDatasourceAuthCompatible, isQueryServiceCompatible } from './qscheck';
 import { type BackendDataSourceResponse, toDataQueryResponse } from './queryResponse';
 import { toDataQueryError } from './toDataQueryError';
 import { UserStorage } from './userStorage';
@@ -270,7 +270,7 @@ class DataSourceWithBackend<
         const chunkedTypes = getFeatureFlagClient().getObjectValue('datasources.querier.fe-chunked-types', {
           types: [],
         });
-        if (areDatasourceTypesAllowed(datasources, chunkedTypes)) {
+        if (areChunkedTypesAllowed(datasources, chunkedTypes)) {
           headers.Accept = 'text/jsonl';
           useChunkedResponse = true;
         }

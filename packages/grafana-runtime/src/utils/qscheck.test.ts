@@ -1,6 +1,6 @@
 import { type DataSourceInstanceSettings, type DataSourcePluginMeta, type DataSourceJsonData } from '@grafana/data';
 
-import { areDatasourceTypesAllowed, isQueryServiceCompatible } from './qscheck';
+import { areChunkedTypesAllowed, isQueryServiceCompatible } from './qscheck';
 
 interface TestJsonData extends DataSourceJsonData {
   oauthPassThru?: unknown;
@@ -326,7 +326,7 @@ describe('qscheck', () => {
     });
   });
 
-  describe('areDatasourceTypesAllowed', () => {
+  describe('areChunkedTypesAllowed', () => {
     const settings = (type: string): DataSourceInstanceSettings<TestJsonData> => ({
       jsonData: {},
       uid: 'uid1',
@@ -338,16 +338,14 @@ describe('qscheck', () => {
     });
 
     it('requires every datasource type to be explicitly enabled', () => {
-      expect(areDatasourceTypesAllowed([settings('prometheus'), settings('loki')], { types: ['prometheus'] })).toBe(
-        false
-      );
+      expect(areChunkedTypesAllowed([settings('prometheus'), settings('loki')], { types: ['prometheus'] })).toBe(false);
       expect(
-        areDatasourceTypesAllowed([settings('prometheus'), settings('loki')], { types: ['prometheus', 'loki'] })
+        areChunkedTypesAllowed([settings('prometheus'), settings('loki')], { types: ['prometheus', 'loki'] })
       ).toBe(true);
     });
 
     it('rejects requests without datasource queries', () => {
-      expect(areDatasourceTypesAllowed([], { types: ['prometheus'] })).toBe(false);
+      expect(areChunkedTypesAllowed([], { types: ['prometheus'] })).toBe(false);
     });
   });
 });
