@@ -32,6 +32,9 @@ describe('convertLegacySearches', () => {
       'label:team=~api.* plugins:hide high',
       'high label:team=~api.* plugins:hide',
     ],
+    ['keeps the rule name as a rule filter', 'rule:"Disk usage" high', 'rule:"Disk usage" high'],
+    ['writes a one-word rule name unquoted', 'rule:"latency" namespace:Prod', 'rule:latency folder:Prod'],
+    ['keeps a colon in the rule name', 'rule:"db:primary" cpu', 'rule:db:primary cpu'],
   ])('%s', async (_, query, expected) => {
     expect(await convert(query)).toEqual({ alert: [expected], recording: [] });
   });
@@ -44,6 +47,7 @@ describe('convertLegacySearches', () => {
     ['cpu* label:team=api', 'label:team=api'],
     ['cpu* high', 'high'],
     ['label:team=api label:env=prod*', 'label:team=api'],
+    ['rule:cpu* high', 'high'],
   ])('removes only the values the Alert rules page refuses from %s', async (query, expected) => {
     expect(await convert(query)).toEqual({ alert: [expected], recording: [] });
   });

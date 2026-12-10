@@ -1,11 +1,15 @@
-import { partition } from 'lodash';
+import { isEqual, partition } from 'lodash';
 
 import { getDataSourceInstanceList } from '@grafana/runtime';
 
 import { PromAlertingRuleState, PromRuleType } from '../../../../../types/unified-alerting-dto';
 import { logInfo } from '../../Analytics';
 import { type SavedSearch } from '../../components/saved-searches/savedSearchesSchema';
-import { getAlertingStorage, readFreshItem, readSavedSearches } from '../../components/saved-searches/savedSearchesStorage';
+import {
+  getAlertingStorage,
+  readFreshItem,
+  readSavedSearches,
+} from '../../components/saved-searches/savedSearchesStorage';
 import { RuleSource, type RulesFilter, getSearchFilterFromQuery } from '../../search/rulesSearchParser';
 import { type AlertFilterKey, alertRuleSearchSchema } from '../alert-rules/alertRuleFilters';
 import { recordingRuleSearchSchema } from '../recording-rules/recordingRuleFilters';
@@ -76,10 +80,31 @@ function withConvertedQuery<Filter extends SharedRuleFilter, Key extends string>
 ): SavedSearch[] {
   return (
     searches
-      .map(({ search, filter }) => ({ ...search, query: toPageQuery(schema, toFilterValues(filter)) }))
+      .map(({ search, filter }) => {
+        const ruleToken = toRuleToken(schema, filter.ruleName);
+        const values = toFilterValues(ruleToken ? { ...filter, ruleName: undefined } : filter);
+        const query = [ruleToken, toPageQuery(schema, values)].filter(Boolean).join(' ');
+        return { ...search, query };
+      })
       // With no filter left, a copy would list every rule under a name that says otherwise.
       .filter(({ query }) => query !== '')
   );
+}
+
+/**
+ * Keeps `rule:` as the user wrote it, since the page writes the rule name as plain words. A name that wouldn't read
+ * back as itself, or that the page refuses, such as `cpu*`, stays in the title words, where refused words are dropped.
+ */
+function toRuleToken<Filter extends SharedRuleFilter, Key extends string>(
+  schema: RuleSearchSchema<Filter, Key>,
+  ruleName: string | undefined
+): string | undefined {
+  if (!ruleName) {
+    return undefined;
+  }
+  const token = /\s/.test(ruleName) ? `rule:"${ruleName}"` : `rule:${ruleName}`;
+  const { filter, issues } = parse(token, schema);
+  return issues.length === 0 && isEqual(filter.text, [ruleName]) ? token : undefined;
 }
 
 /**
@@ -153,4 +178,3 @@ const copyMarker = {
     return getAlertingStorage().updateItem(this.key, () => 'true');
   },
 };
-
