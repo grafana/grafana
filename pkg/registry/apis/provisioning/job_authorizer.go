@@ -81,10 +81,11 @@ func (a *jobAuthorizer) AuthorizeJobCreate(ctx context.Context, job *provisionin
 		return err
 	}
 
-	if err := a.authorizeJobCreate(ctx, repo, repo.Config(), spec); err != nil {
+	if err := validateRepositoryState(spec, repo.Config()); err != nil {
 		return err
 	}
-	return validateRepositoryState(spec, repo.Config())
+
+	return a.authorizeJobCreate(ctx, repo, repo.Config(), spec)
 }
 
 // authorizeJobCreate runs every authorization check required to queue a job for a repository.
