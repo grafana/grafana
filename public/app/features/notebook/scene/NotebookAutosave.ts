@@ -296,7 +296,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     }
     this.vizConfigsChangedWhileReading.clear();
     this.vizConfigsBeforeReadingChange.clear();
-    if (!this.hasSomethingToWrite()) {
+    if (!this.hasSomethingToWrite({ ignoreKeyOrder: true })) {
       // A no-op never reaches saveNow to release ownership of later reader changes.
       this.clearPendingEditOwnership();
       return;
@@ -795,7 +795,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
    * reader moving their own time range. Scheduling those would have the notebook report unsaved changes
    * it does not have.
    */
-  private hasSomethingToWrite(): boolean {
+  private hasSomethingToWrite({ ignoreKeyOrder = false }: { ignoreKeyOrder?: boolean } = {}): boolean {
     // Already known to differ, so a keystroke does not pay for a comparison.
     if (this.state.status === 'pending') {
       return true;
@@ -811,7 +811,14 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     // Throwing here would report it in whatever changed the scene, which has nowhere to say so, and the
     // notebook would look fine while nothing saved. Assume there is work and let the save report it.
     try {
-      return JSON.stringify(this.buildSpecToSave()) !== this.baseline;
+      const serialized = JSON.stringify(this.buildSpecToSave());
+      if (serialized === this.baseline) {
+        return false;
+      }
+      // Whole-document applies can serialize the same content with a different object key order.
+      return (
+        !ignoreKeyOrder || this.baseline === undefined || !isEqual(JSON.parse(serialized), JSON.parse(this.baseline))
+      );
     } catch {
       return true;
     }

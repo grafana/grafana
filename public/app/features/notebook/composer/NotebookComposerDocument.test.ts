@@ -380,30 +380,36 @@ describe('saving', () => {
     expect(updateNotebook).not.toHaveBeenCalled();
   });
 
-  it('keeps a view-only time range out of an edit after a no-op Composer apply', async () => {
-    const scene = onRoute();
-    const firstSession = enterNotebookComposer(scene);
-    await retitle(firstSession, 'First saved edit');
-    await expect(firstSession.exit()).resolves.toEqual({ save: { status: 'saved' } });
+  it.each(['freshly loaded', 'previously saved'])(
+    'keeps a view-only time range out of an edit after a no-op Composer apply on a %s notebook',
+    async (state) => {
+      const scene = onRoute();
+      if (state === 'previously saved') {
+        const firstSession = enterNotebookComposer(scene);
+        await retitle(firstSession, 'First saved edit');
+        await expect(firstSession.exit()).resolves.toEqual({ save: { status: 'saved' } });
+        jest.mocked(updateNotebook).mockClear();
+      }
 
-    const session = enterNotebookComposer(scene);
-    const { spec, revision } = await session.readSpec();
-    await expect(session.applySpec(spec, { signal: live(), baseRevision: revision })).resolves.toMatchObject({
-      status: 'applied',
-    });
-    scene.state.$timeRange.setState({ from: 'now-1h' });
+      const session = enterNotebookComposer(scene);
+      const { spec, revision } = await session.readSpec();
+      await expect(session.applySpec(spec, { signal: live(), baseRevision: revision })).resolves.toMatchObject({
+        status: 'applied',
+      });
+      scene.state.$timeRange.setState({ from: 'now-1h' });
 
-    scene.onEnterEditMode();
-    await expect(session.closed).resolves.toEqual({ save: { status: 'unchanged' } });
-    scene.onTitleChange('Edited title');
-    await scene.autosave.awaitPendingSave();
+      scene.onEnterEditMode();
+      await expect(session.closed).resolves.toEqual({ save: { status: 'unchanged' } });
+      scene.onTitleChange('Edited title');
+      await scene.autosave.awaitPendingSave();
 
-    expect(updateNotebook).toHaveBeenCalledTimes(2);
-    expect(jest.mocked(updateNotebook).mock.calls[1][1]).toMatchObject({
-      title: 'Edited title',
-      timeSettings: { from: 'now-6h' },
-    });
-  });
+      expect(updateNotebook).toHaveBeenCalledTimes(1);
+      expect(jest.mocked(updateNotebook).mock.calls[0][1]).toMatchObject({
+        title: 'Edited title',
+        timeSettings: { from: 'now-6h' },
+      });
+    }
+  );
 
   it('holds a queued save back when the earlier edit-mode write finishes during Composer', async () => {
     const scene = onRoute();
