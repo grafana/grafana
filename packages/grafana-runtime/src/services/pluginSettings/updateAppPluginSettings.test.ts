@@ -80,7 +80,7 @@ describe('settings', () => {
     });
 
     describe('updateAppPluginSettings', () => {
-      it('patches flat settings without adding the old wrapper and caches the response', async () => {
+      it('uses wrapped patch paths for flat settings and caches the response', async () => {
         backendSrv.get = jest.fn().mockResolvedValue({
           ...myOrgTestAppSettings,
           spec: { apiUrl: 'https://old.example.com' },
@@ -100,7 +100,7 @@ describe('settings', () => {
           '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
           [
             { op: 'test', path: '/metadata/resourceVersion', value: '' },
-            { op: 'replace', path: '/spec/apiUrl', value: 'https://example.com' },
+            { op: 'replace', path: '/spec/jsonData/apiUrl', value: 'https://example.com' },
           ],
           { validatePath: true, headers: { 'Content-Type': 'application/json-patch+json' } }
         );
@@ -109,11 +109,31 @@ describe('settings', () => {
         expect(await getPluginSettings(myOrgTestAppSettings.metadata.name)).toEqual(response);
       });
 
+      it.each([
+        { name: 'omitted jsonData', data: { enabled: false } },
+        { name: 'empty jsonData', data: { enabled: false, jsonData: {} } },
+      ])('writes enabled and preserves flat app data with $name', async ({ data }) => {
+        const stored = { ...myOrgTestAppSettings, spec: { apiUrl: 'https://example.com' } };
+        backendSrv.get = jest.fn().mockResolvedValue(stored);
+        backendSrv.patch = jest.fn().mockResolvedValue(stored);
+
+        await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, data);
+
+        expect(backendSrv.patch).toHaveBeenCalledWith(
+          '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
+          [
+            { op: 'test', path: '/metadata/resourceVersion', value: '' },
+            { op: 'replace', path: '/spec/enabled', value: false },
+          ],
+          { validatePath: true, headers: { 'Content-Type': 'application/json-patch+json' } }
+        );
+      });
+
       it('should update settings from new apis', async () => {
         // stored value
         backendSrv.get = jest.fn().mockResolvedValue({
           ...myOrgTestAppSettings,
-          spec: { enabled: true, pinned: true, jsonData: { apiUrl: 'https://www.grafana.com/' } },
+          spec: { enabled: true, jsonData: { apiUrl: 'https://www.grafana.com/' } },
           secure: {
             apiKey: { name: 'some-secret-apiKey' },
             password: { name: 'some-secret-password' },
@@ -123,7 +143,7 @@ describe('settings', () => {
         // value after patch
         backendSrv.patch = jest.fn().mockResolvedValue({
           ...myOrgTestAppSettings,
-          spec: { enabled: false, pinned: false, jsonData: { apiUrl: 'https://grafana.com/' } },
+          spec: { enabled: false, jsonData: { apiUrl: 'https://grafana.com/' } },
           secure: {
             apiKey: { name: 'some-secret-apiKey' },
             newKey: { name: 'some-secret-newKey' },
@@ -141,7 +161,6 @@ describe('settings', () => {
         expect(response).toMatchObject({
           ...legacyMyOrgTestAppSettings,
           enabled: false,
-          pinned: false,
           jsonData: { apiUrl: 'https://grafana.com/' },
           secureJsonFields: { apiKey: true, newKey: true },
         });
@@ -193,30 +212,6 @@ describe('settings', () => {
       });
 
       describe('when the caller passes a partial update', () => {
-        it('adds jsonData inside the wrapper when the current server omits it', async () => {
-          backendSrv.get = jest.fn().mockResolvedValue({ ...myOrgTestAppSettings, spec: { enabled: false } });
-          backendSrv.patch = jest.fn().mockResolvedValue({
-            ...myOrgTestAppSettings,
-            spec: { enabled: false, jsonData: { apiUrl: 'https://example.com' } },
-          });
-
-          const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
-            jsonData: { apiUrl: 'https://example.com' },
-          });
-
-          expect(backendSrv.patch).toHaveBeenCalledWith(
-            '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
-            [
-              { op: 'test', path: '/metadata/resourceVersion', value: '' },
-              { op: 'add', path: '/spec/jsonData', value: { apiUrl: 'https://example.com' } },
-            ],
-            { validatePath: true, headers: { 'Content-Type': 'application/json-patch+json' } }
-          );
-          expect(response.enabled).toBe(false);
-          expect(response.jsonData).toStrictEqual({ apiUrl: 'https://example.com' });
-        });
-
-        // Shaped like the server's response: the MT spec has no pinned field.
         const stored = {
           ...myOrgTestAppSettings,
           metadata: { ...myOrgTestAppSettings.metadata, resourceVersion: '42' },
@@ -303,7 +298,7 @@ describe('settings', () => {
         // stored value
         backendSrv.get = jest.fn().mockResolvedValue({
           ...myOrgTestAppSettings,
-          spec: { enabled: true, pinned: true, jsonData: { apiUrl: 'https://www.grafana.com/' } },
+          spec: { enabled: true, jsonData: { apiUrl: 'https://www.grafana.com/' } },
           secure: {
             apiKey: { name: 'some-secret-apiKey' },
             password: { name: 'some-secret-password' },
@@ -313,7 +308,7 @@ describe('settings', () => {
         // value after patch
         backendSrv.patch = jest.fn().mockResolvedValue({
           ...myOrgTestAppSettings,
-          spec: { enabled: false, pinned: false, jsonData: { apiUrl: 'https://grafana.com/' } },
+          spec: { enabled: false, jsonData: { apiUrl: 'https://grafana.com/' } },
           secure: {
             apiKey: { name: 'some-secret-apiKey' },
             newKey: { name: 'some-secret-newKey' },
@@ -334,7 +329,6 @@ describe('settings', () => {
 
         expect(before).not.toBe(cached);
         expect(response?.enabled).toBe(cached.spec.enabled);
-        expect(response?.pinned).toBe(cached.spec.pinned);
         expect(response?.jsonData).toBe(cached.spec.jsonData);
         expect(cached?.secure).toEqual({
           apiKey: { name: 'some-secret-apiKey' },

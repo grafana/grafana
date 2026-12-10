@@ -11,7 +11,6 @@ export const myOrgTestAppSettings: Settings = structuredClone({
   },
   spec: {
     enabled: true,
-    pinned: false,
     jsonData: {
       apiUrl: 'http://api-url.com',
     },
@@ -73,7 +72,6 @@ export const clockPanelOnPremPluginMeta = structuredClone({
   loadingStrategy: 'script',
   module: 'public/plugins/grafana-clock-panel/module.js',
   name: 'Clock',
-  pinned: false,
   secureJsonFields: {},
   signature: 'valid',
   signatureOrg: 'Grafana Labs',
@@ -141,7 +139,6 @@ export const testdataPluginMeta = structuredClone({
   module: 'app/plugins/datasource/grafana-testdata-datasource/dist/module.js',
   moduleHash: undefined,
   name: 'TestData',
-  pinned: false,
   secureJsonFields: {},
   signature: 'internal',
   signatureOrg: '',

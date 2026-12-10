@@ -22,29 +22,24 @@ import {
   isWrappedSettingsSpec,
   type Settings as v0alpha1Settings,
   type SettingsMapper,
-  type SettingsSpec as v0alpha1SettingsSpec,
+  type WrappedSettingsSpec as v0alpha1SettingsSpec,
   type InlineSecureValues as v0alpha1InlineSecureValues,
 } from '../types';
 
 /**
  * Returns the spec to store when `data` is applied to `stored`, with the semantics of the legacy
  * `POST /api/plugins/:id/settings` endpoint: an empty or omitted `jsonData` keeps the stored one,
- * and `pinned` is never stored. For wrapped settings, an omitted `enabled` keeps the stored value
- * (legacy set `false`). Flat settings store only app data; their existence implies enabled.
+ * and `pinned` is never stored. An omitted `enabled` keeps the stored value (legacy set `false`).
  */
 export function settingsSpecMapper(stored: v0alpha1SettingsSpec, data: Partial<PluginMeta>): v0alpha1SettingsSpec {
-  // Compare what the legacy endpoint receives: the JSON body drops undefined values, so
-  // `{ key: undefined }` is sent as `{}` and keeps the stored jsonData.
-  const jsonData: unknown = data.jsonData === undefined ? undefined : JSON.parse(JSON.stringify(data.jsonData));
-  if (!isWrappedSettingsSpec(stored)) {
-    return isNonEmptyObject(jsonData) ? jsonData : { ...stored };
-  }
-
-  const result = { ...stored };
+  const result: v0alpha1SettingsSpec = { ...stored };
   if (data.enabled !== undefined) {
     result.enabled = data.enabled;
   }
 
+  // Compare what the legacy endpoint receives: the JSON body drops undefined values, so
+  // `{ key: undefined }` is sent as `{}` and keeps the stored jsonData.
+  const jsonData: unknown = data.jsonData === undefined ? undefined : JSON.parse(JSON.stringify(data.jsonData));
   if (isNonEmptyObject(jsonData)) {
     result.jsonData = jsonData;
   }
@@ -251,7 +246,6 @@ export const v0alpha1SettingsMapper: SettingsMapper = (spec, settings) => {
       ? {
           enabled: specMappings.autoEnabled ? true : settings.spec.enabled,
           jsonData: settings.spec.jsonData,
-          pinned: specMappings.autoEnabled ? true : settings.spec.pinned,
         }
       : { enabled: true, jsonData: settings.spec };
     const secureJsonFields = secureJsonFieldsMapper(settings);
@@ -266,7 +260,6 @@ export const v0alpha1SettingsMapper: SettingsMapper = (spec, settings) => {
   return {
     ...specMappings,
     enabled: false,
-    pinned: false,
     jsonData: {},
     secureJsonFields: {},
   };

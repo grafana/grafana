@@ -75,6 +75,7 @@ describe('settings', () => {
         { name: 'flat app data', spec: { apiUrl: 'https://example.com', nested: { key: 'value' } } },
         { name: 'empty app data', spec: {} },
         { name: 'a non-boolean app setting named enabled', spec: { enabled: 'custom' } },
+        { name: 'a boolean app setting named enabled', spec: { enabled: false, apiUrl: 'https://example.com' } },
         { name: 'an app setting named jsonData', spec: { jsonData: { key: 'value' } } },
         { name: 'an app setting named pinned', spec: { pinned: true } },
       ])('loads $name as jsonData for an enabled app', async ({ spec }) => {
@@ -90,13 +91,13 @@ describe('settings', () => {
         expect(response).not.toHaveProperty('pinned');
       });
 
-      it.each([true, false])('preserves enabled=%s when the current server omits jsonData', async (enabled) => {
+      it.each([true, false])('treats enabled=%s as app data when spec has no jsonData', async (enabled) => {
         backendSrv.get = jest.fn().mockResolvedValue({ ...myOrgTestAppSettings, spec: { enabled } });
 
         const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
 
-        expect(response.enabled).toBe(enabled);
-        expect(response.jsonData).toBeUndefined();
+        expect(response.enabled).toBe(true);
+        expect(response.jsonData).toStrictEqual({ enabled });
       });
 
       it('should fetch settings from new apis when cache is empty', async () => {

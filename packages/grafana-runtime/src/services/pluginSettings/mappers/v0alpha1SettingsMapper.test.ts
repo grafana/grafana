@@ -255,26 +255,6 @@ describe('v0alpha1SettingsMapper', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).moduleHash).toStrictEqual('fake hash');
   });
 
-  it('should map pinned correctly', () => {
-    expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).pinned).toBe(false);
-  });
-
-  it('should map pinned to true when autoEnabled is set to true', () => {
-    const updatedSpec = {
-      ...myOrgTestAppMeta.spec,
-      pluginJson: { ...myOrgTestAppMeta.spec.pluginJson, autoEnabled: true },
-    };
-    const updatedSettings = {
-      ...myOrgTestAppSettings,
-      spec: {
-        ...myOrgTestAppSettings.spec,
-        pinned: false,
-      },
-    };
-
-    expect(v0alpha1SettingsMapper(updatedSpec, updatedSettings).pinned).toBe(true);
-  });
-
   it('should map secureJsonFields correctly', () => {
     expect(v0alpha1SettingsMapper(myOrgTestAppMeta.spec, myOrgTestAppSettings).secureJsonFields).toStrictEqual({
       apiKey: true,
@@ -467,34 +447,24 @@ describe('secureJsonFieldsMapper', () => {
 });
 
 describe('settingsSpecMapper', () => {
-  it.each([
-    { name: 'omitted jsonData', data: { enabled: true, pinned: true } },
-    { name: 'empty jsonData', data: { jsonData: {} } },
-    { name: 'undefined jsonData values', data: { jsonData: { optional: undefined } } },
-  ])('preserves flat settings for $name', ({ data }) => {
-    expect(settingsSpecMapper({ apiUrl: 'https://example.com' }, data)).toStrictEqual({
-      apiUrl: 'https://example.com',
-    });
-  });
-
-  const stored = { enabled: true, pinned: true, jsonData: { a: 1, b: 2 } };
+  const stored = { enabled: true, jsonData: { a: 1, b: 2 } };
 
   it.each<{ desc: string; data: Partial<PluginMeta>; expected: SettingsSpec }>([
     { desc: 'keeps the stored spec when nothing is passed', data: {}, expected: stored },
     {
       desc: 'keeps the stored enabled when enabled is omitted',
       data: { jsonData: { a: 2 } },
-      expected: { enabled: true, pinned: true, jsonData: { a: 2 } },
+      expected: { enabled: true, jsonData: { a: 2 } },
     },
     {
       desc: 'sets enabled false when passed',
       data: { enabled: false },
-      expected: { enabled: false, pinned: true, jsonData: { a: 1, b: 2 } },
+      expected: { enabled: false, jsonData: { a: 1, b: 2 } },
     },
     {
       desc: 'replaces jsonData as a whole',
       data: { jsonData: { c: 3 } },
-      expected: { enabled: true, pinned: true, jsonData: { c: 3 } },
+      expected: { enabled: true, jsonData: { c: 3 } },
     },
     { desc: 'keeps the stored jsonData when jsonData is empty', data: { jsonData: {} }, expected: stored },
     {
@@ -505,7 +475,7 @@ describe('settingsSpecMapper', () => {
     {
       desc: 'drops undefined values from a replaced jsonData',
       data: { jsonData: { c: 3, optional: undefined } },
-      expected: { enabled: true, pinned: true, jsonData: { c: 3 } },
+      expected: { enabled: true, jsonData: { c: 3 } },
     },
     { desc: 'ignores pinned', data: { pinned: false }, expected: stored },
     { desc: 'ignores unrelated fields', data: { id: 'some-plugin', name: 'Some Plugin' }, expected: stored },

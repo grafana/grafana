@@ -37,7 +37,12 @@ async function updateLegacySettings(pluginId: string, data: Partial<PluginMeta>)
 
 async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<PluginMeta>): Promise<v0alpha1Settings> {
   const apiVersion = await getApiVersion();
-  const { metadata, ...stored } = await refetchCachedAppSettings(pluginId, false, apiVersion);
+  const { metadata, ...response } = await refetchCachedAppSettings(pluginId, false, apiVersion);
+  // Writes still use the wrapper, even when reads return flat app data.
+  const stored = {
+    ...response,
+    spec: isWrappedSettingsSpec(response.spec) ? response.spec : { enabled: true, jsonData: response.spec },
+  };
 
   // compare() emits a remove op for every stored field missing from the update, so the update
   // must be the full next state, not only the fields the caller passed.
@@ -63,9 +68,7 @@ async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<P
       logPluginSettingsError('PluginSettings: updating plugin settings failed', err, { pluginId });
       return Promise.reject(err);
     });
-  if (isWrappedSettingsSpec(stored.spec) && isWrappedSettingsSpec(update.spec)) {
-    invalidateAPIDiscoveryIfEnabledChanges(stored.spec.enabled, update.spec.enabled);
-  }
+  invalidateAPIDiscoveryIfEnabledChanges(stored.spec.enabled, update.spec.enabled);
 
   return updated;
 }
@@ -81,7 +84,7 @@ async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<P
  * With `plugins.useMTPluginSettings` enabled, two rules differ from the legacy endpoint:
  * - An omitted `enabled` keeps the stored value.
  * - `secureJsonFields[key] === false` removes the key when `secureJsonData` has no new value for it.
- * For flat settings responses, `enabled` is implied by the resource's existence and is not written.
+ * Writes use `enabled` and `jsonData` even when the server returns flat settings.
  *
  * When the flag is disabled, or the plugin metadata is not found, the update goes to the legacy
  * endpoint. Then an omitted `enabled` disables the app and `secureJsonFields` is ignored, so pass
