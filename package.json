@@ -117,7 +117,7 @@
     "@rspack/core": "^2.2.4",
     "@rspack/dev-server": "2.2.3",
     "@rspack/plugin-react-refresh": "2.0.4",
-    "@stylistic/eslint-plugin": "5.10.0",
+    "@stylistic/eslint-plugin": "6.1.0",
     "@swc/core": "1.16.30",
     "@swc/helpers": "0.5.24",
     "@swc/jest": "0.2.39",
