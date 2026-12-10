@@ -126,7 +126,6 @@ declare module "@openfeature/core" {
     | "dataviz.reverseColorScheme"
     | "dataviz.colorByValue"
     | "pluginInsights"
-    | "transformationsEmptyPlaceholder"
     | "plugins.useMTPlugins"
     | "plugins.useMTPluginInstall"
     | "globalDashboardVariables"
