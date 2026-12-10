@@ -13,6 +13,7 @@ import { AccessControlAction } from 'app/types/accessControl';
 
 import { type AppNavConfig, appNavConfigFor, appNavPathConfigFor, isOperatorPlacedSection } from './appNavConfig';
 import { NavID, NavWeight, PLUGIN_SECTION_SHELLS } from './constants';
+import { type AppPages, nestPluginPages } from './pluginNavNesting';
 import { PLUGIN_NAV_OVERRIDES } from './pluginNavOverrides';
 import {
   appendIntoSection,
@@ -69,14 +70,13 @@ export function applyPluginNav(tree: NavModelItem[], apps: AppPluginConfig[]): N
   }
 
   const installedPluginIds: ReadonlySet<string> = new Set(apps.map((app) => app.id));
-  const collected = collectAllIncludes(byTitle(apps));
-  const isReachable = sectionReachability(tree, collected);
   const lifted: StandalonePage[] = [];
+  const pages: AppPages[] = [];
   let next = tree;
 
-  for (const { app, includes } of collected) {
+  for (const app of byTitle(apps)) {
     try {
-      const { appLink, navChildren, standalonePages } = buildAppLink(app, includes, isReachable);
+      const { appLink, navChildren, standalonePages, pageUrls } = buildAppLink(app);
       // A throw before this point leaves none of this app behind, not even its
       // standalone pages: they are only queued once the app is placed
       let withApp = next;
@@ -90,6 +90,11 @@ export function applyPluginNav(tree: NavModelItem[], apps: AppPluginConfig[]): N
       }
       next = withApp;
       lifted.push(...standalonePages);
+      pages.push({
+        appId: app.id,
+        urls: pageUrls,
+        unplaced: appNavConfigFor(app.id)?.hidden ? navChildren.filter(({ url }) => pageUrls.has(url ?? '')) : [],
+      });
     } catch (error) {
       // One malformed plugin meta costs its own app and nothing else: this runs
       // while the redux store is being created, so a throw would take the tree
@@ -105,6 +110,12 @@ export function applyPluginNav(tree: NavModelItem[], apps: AppPluginConfig[]): N
     } catch (error) {
       console.warn('[navtree] failed to place plugin page', page.link.url, error);
     }
+  }
+
+  // Once every page is where it will end up, so a page nests only under one that
+  // is really in the tree
+  if (isPluginPathNestingEnabled()) {
+    next = nestPluginPages(next, pages);
   }
 
   // Last, because each override reads nodes other apps placed
@@ -127,103 +138,21 @@ function byTitle(apps: AppPluginConfig[]): AppPluginConfig[] {
     .map(({ app }) => app);
 }
 
-/** An app with the includes it contributes to the nav, read once up front */
-interface CollectedApp {
-  app: AppPluginConfig;
-  includes: CollectedIncludes;
-}
-
-/** Collects every app's includes, dropping an app whose meta cannot be read */
-function collectAllIncludes(apps: AppPluginConfig[]): CollectedApp[] {
-  return apps.flatMap((app) => {
-    try {
-      return [{ app, includes: collectIncludes(app) }];
-    } catch (error) {
-      console.warn('[navtree] failed to build nav for app plugin', app.id, error);
-      return [];
-    }
-  });
-}
-
-/**
- * Whether a section will be in the finished tree: the root, one that already
- * exists, or a shell some app creates. Decided once, before any app is placed,
- * so the result does not depend on the order the apps are processed in.
- */
-function sectionReachability(tree: NavModelItem[], collected: CollectedApp[]): (sectionId: string) => boolean {
-  const created = new Set(collected.map(({ includes }) => includes.createsSection).filter(Boolean));
-  return (sectionId) => sectionId === NavID.root || created.has(sectionId) || Boolean(findNavById(tree, sectionId));
-}
-
-interface CollectedIncludes {
-  /** The app link's url: its default nav page, or the app root */
-  appUrl: string;
-  pending: PendingInclude[];
-  standalonePages: StandalonePage[];
-  /** The section shell placing this app is sure to create */
-  createsSection?: string;
-}
-
 /**
  * Builds the app's nav link from its page and dashboard includes. Returns the
- * app's top-level children too, before the default nav is folded out, so the
- * caller can tell an app with no nav items from one whose only item folded into
- * the app link.
+ * accessible includes as navChildren too, unfiltered, so the caller can tell an
+ * app with no nav items from one whose only item folded into the app link.
+ * pageUrls lists the urls of its nav pages, for nesting them once placed.
  */
-function buildAppLink(
-  app: AppPluginConfig,
-  { appUrl, pending, standalonePages }: CollectedIncludes,
-  isReachable: (sectionId: string) => boolean
-): {
+function buildAppLink(app: AppPluginConfig): {
   appLink: NavModelItem;
   navChildren: NavModelItem[];
   standalonePages: StandalonePage[];
+  pageUrls: ReadonlySet<string>;
 } {
-  const appRoot = cleanNavUrl(`/a/${app.id}`);
-  const defaultNav = cleanNavUrl(appUrl);
-  // Decided after every include is read, so a later defaultNav cannot change
-  // which pages were candidates. A page at the app root or at the default nav is
-  // the app link itself, so nesting under it means nesting under the app.
-  const pageLinks = [
-    ...pending
-      .filter(({ isPage, link }) => isPage && ![appRoot, defaultNav].includes(cleanNavUrl(link.url)))
-      .map(({ link }) => link),
-    // A relocated page parents its descendants only where it can be reached: a
-    // page nested under one that never lands would go with it. It does so even
-    // at the app root, and even when its app is hidden: the page is placed in
-    // its own right, and brings its path descendants along.
-    ...standalonePages.filter(({ sectionId }) => isReachable(sectionId)).map(({ link }) => link),
-  ];
-  const children = attachPendingIncludes(pending, pageLinks, isPluginPathNestingEnabled(), defaultNav);
-
-  return {
-    appLink: {
-      text: app.name ?? app.id,
-      id: pluginPageId(app.id),
-      img: app.info?.logos?.small,
-      subTitle: app.info?.description,
-      // Apps with no nav config all share this weight, so sortNavTree sees a tie
-      // at every comparison and its stable sort keeps the order byTitle set.
-      sortWeight: NavWeight.plugin,
-      isSection: true,
-      pluginId: app.id,
-      url: appUrl,
-      // Children matching the app default nav are folded into the app link itself
-      children: children.filter((child) => child.url !== appUrl),
-    },
-    // What is left under the app once pages have nested: an app whose pages all
-    // nested under a relocated page drops out, as it does server-side
-    navChildren: children,
-    standalonePages,
-  };
-}
-
-/** Reads the app's accessible includes into nav links, without nesting them */
-function collectIncludes(app: AppPluginConfig): CollectedIncludes {
   let appUrl = `/a/${app.id}`;
-  // Attachment waits for a second pass, so nesting does not depend on the order
-  // the includes happen to appear in plugin.json
-  const pending: PendingInclude[] = [];
+  const children: NavModelItem[] = [];
+  const pageUrls = new Set<string>();
   const standalonePages: StandalonePage[] = [];
   const navConfig = appNavConfigFor(app.id);
   const { filterInclude } = navConfig ?? {};
@@ -235,10 +164,10 @@ function collectIncludes(app: AppPluginConfig): CollectedIncludes {
 
     if (include.type === PluginIncludeType.dashboard) {
       if (include.addToNav && include.uid) {
-        // Dashboards never nest
-        pending.push({
-          link: { url: `/d/${include.uid}`, text: include.name, pluginId: app.id },
-          isPage: false,
+        children.push({
+          url: `/d/${include.uid}`,
+          text: include.name,
+          pluginId: app.id,
         });
       }
       continue;
@@ -272,10 +201,11 @@ function collectIncludes(app: AppPluginConfig): CollectedIncludes {
       continue;
     }
     if (pathConfig) {
-      // A page entry always names a section — only a hidden one may leave it out
-      const sectionId = pathConfig.sectionId ?? NavID.apps;
-      const standaloneLink = { ...withNavConfig(link, pathConfig), id: standalonePluginPageId(include.path) };
-      standalonePages.push({ sectionId, link: standaloneLink });
+      standalonePages.push({
+        // A page entry always names a section — only a hidden one may leave it out
+        sectionId: pathConfig.sectionId ?? NavID.apps,
+        link: { ...withNavConfig(link, pathConfig), id: standalonePluginPageId(include.path) },
+      });
       continue;
     }
 
@@ -283,87 +213,29 @@ function collectIncludes(app: AppPluginConfig): CollectedIncludes {
       continue;
     }
 
-    pending.push({ link, isPage: true });
-  }
-
-  // Only an item outside the app's relocated pages is sure to stay with the app.
-  // Guessing low just keeps a page from nesting; guessing high would lose it.
-  const relocatedPaths = standalonePages.map(({ link }) => cleanNavUrl(link.url));
-  const keepsAnItem = pending.some(
-    ({ link }) => !relocatedPaths.some((parent) => isPathAncestor(parent, cleanNavUrl(link.url)))
-  );
-  const sectionId = navConfig?.sectionId ?? NavID.apps;
-  const createsSection = !navConfig?.hidden && keepsAnItem && PLUGIN_SECTION_SHELLS[sectionId] ? sectionId : undefined;
-
-  return { appUrl, pending, standalonePages, createsSection };
-}
-
-/** An include waiting for the second pass. Only pages are candidates for nesting. */
-interface PendingInclude {
-  link: NavModelItem;
-  isPage: boolean;
-}
-
-/**
- * Attaches each pending include, nesting pages under their nearest path ancestor
- * and returning what is left for the app section. The Go equivalent is
- * attachPendingIncludes in pkg/services/navtree/navtreeimpl/applinks.go.
- */
-function attachPendingIncludes(
-  pending: PendingInclude[],
-  pageLinks: NavModelItem[],
-  nestByPath: boolean,
-  defaultNav: string
-): NavModelItem[] {
-  const children: NavModelItem[] = [];
-  for (const { link, isPage } of pending) {
-    // The default nav page stays at the top so it folds into the app link,
-    // rather than showing a second time under an ancestor
-    const nests = nestByPath && isPage && cleanNavUrl(link.url) !== defaultNav;
-    const parent = nests ? nearestAncestorByPath(link, pageLinks) : undefined;
-    if (parent) {
-      // Safe to mutate: every link here was built by this call and is not shared
-      parent.children = [...(parent.children ?? []), link];
-      continue;
-    }
     children.push(link);
+    pageUrls.add(include.path);
   }
-  return children;
-}
 
-/**
- * The candidate whose url is the deepest segment prefix of this link's, or
- * undefined when none is — the caller then leaves the link under the app.
- */
-function nearestAncestorByPath(link: NavModelItem, candidates: NavModelItem[]): NavModelItem | undefined {
-  const child = cleanNavUrl(link.url);
-  let best: NavModelItem | undefined;
-  for (const candidate of candidates) {
-    if (candidate === link) {
-      continue;
-    }
-    const parent = cleanNavUrl(candidate.url);
-    if (!isPathAncestor(parent, child)) {
-      continue;
-    }
-    if (!best || parent.length > cleanNavUrl(best.url).length) {
-      best = candidate;
-    }
-  }
-  return best;
-}
-
-/** Segment boundaries only, so /settings is not an ancestor of /settings-advanced */
-function isPathAncestor(parent: string, child: string): boolean {
-  // An include path that cleans to nothing is no ancestor of anything
-  return Boolean(parent) && child.startsWith(`${parent}/`);
-}
-
-/** Strips query, fragment and trailing slash so urls compare on segment boundaries */
-function cleanNavUrl(url: string | undefined): string {
-  const path = url ?? '';
-  const end = path.search(/[?#]/);
-  return (end >= 0 ? path.slice(0, end) : path).replace(/\/+$/, '');
+  return {
+    appLink: {
+      text: app.name ?? app.id,
+      id: pluginPageId(app.id),
+      img: app.info?.logos?.small,
+      subTitle: app.info?.description,
+      // Apps with no nav config all share this weight, so sortNavTree sees a tie
+      // at every comparison and its stable sort keeps the order byTitle set.
+      sortWeight: NavWeight.plugin,
+      isSection: true,
+      pluginId: app.id,
+      url: appUrl,
+      // Children matching the app default nav are folded into the app link itself
+      children: children.filter((child) => child.url !== appUrl),
+    },
+    navChildren: children,
+    standalonePages,
+    pageUrls,
+  };
 }
 
 /** A page lifted out of its app, with the section it belongs in */
