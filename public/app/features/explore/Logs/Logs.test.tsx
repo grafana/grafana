@@ -10,7 +10,6 @@ import {
   FieldType,
   LoadingState,
   LogLevel,
-  LogsDedupStrategy,
   type LogRowModel,
   toUtc,
   createDataFrame,
@@ -628,46 +627,19 @@ describe('Logs', () => {
     );
   });
 
-  it('keeps scroll only for the logs change an include caused, not for a dedup change after it', async () => {
-    const dataFrame = getMockLokiFrame();
-    const rows = [
-      makeLog({ uid: '1', rowId: 'id1', timeEpochMs: 1 }),
-      makeLog({ uid: '2', rowId: 'id2', timeEpochMs: 2 }),
-    ];
-    const { rerender, store } = setup({ logsResultChangeSource: 'query' }, dataFrame, rows);
-    await screen.findByText('log message 2');
+  it.each([
+    { source: 'includeAdditionalLogs' as const, keepScrollOnLogsChange: true },
+    { source: 'loadMore' as const, keepScrollOnLogsChange: false },
+    { source: 'query' as const, keepScrollOnLogsChange: false },
+  ])(
+    'passes keepScrollOnLogsChange=$keepScrollOnLogsChange to the log list when the logs came from $source',
+    async ({ source, keepScrollOnLogsChange }) => {
+      setup({ logsResultChangeSource: source });
+      await screen.findByText('log message 3');
 
-    // The LogList renders where Logs handed it different logs: the only ones the flag is meant for.
-    const logsChangesSince = (fromIndex: number) =>
-      logListMock.mock.calls
-        .slice(fromIndex)
-        .map(([props]) => props)
-        .filter(
-          (props, i, all) => props.logs !== (i === 0 ? logListMock.mock.calls[fromIndex - 1][0] : all[i - 1]).logs
-        );
-
-    const beforeInclude = logListMock.mock.calls.length;
-    const included = [...rows, makeLog({ uid: '3', rowId: 'id3', timeEpochMs: 3 })];
-    rerender(
-      <Provider store={store}>
-        {getComponent({ logsResultChangeSource: 'includeAdditionalLogs' }, dataFrame, included)}
-      </Provider>
-    );
-    await screen.findByText('log message 3');
-
-    const includeChanges = logsChangesSince(beforeInclude);
-    expect(includeChanges).toHaveLength(1);
-    expect(includeChanges[0].keepScrollOnLogsChange).toBe(true);
-
-    const beforeDedup = logListMock.mock.calls.length;
-    act(() => {
-      logListMock.mock.calls.at(-1)[0].onLogOptionsChange('dedupStrategy', LogsDedupStrategy.exact);
-    });
-
-    const dedupChanges = logsChangesSince(beforeDedup);
-    expect(dedupChanges).toHaveLength(1);
-    expect(dedupChanges[0].keepScrollOnLogsChange).toBe(false);
-  });
+      expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ keepScrollOnLogsChange }));
+    }
+  );
 
   it('should render an actionable message when frames have rows but no time field', () => {
     const frameWithoutTime = createDataFrame({

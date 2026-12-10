@@ -654,9 +654,6 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   );
 
   const { dedupedRows, dedupCount } = useMemo(() => dedupRows(logRows, dedupStrategy), [dedupStrategy, logRows]);
-  // Only for the change that merged rows in: any later logs change resets scroll as usual.
-  const prevLogRows = usePrevious(logRows);
-  const keepScrollOnLogsChange = logsResultChangeSource === 'includeAdditionalLogs' && prevLogRows !== logRows;
 
   const infiniteScrollAvailable = useMemo(
     () => !logsQueries?.some((query) => 'direction' in query && query.direction === LokiQueryDirection.Scan),
@@ -972,7 +969,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   dedupStrategy={dedupStrategy}
                   displayedFields={displayedFields}
                   filterLevels={filterLevels}
-                  keepScrollOnLogsChange={keepScrollOnLogsChange}
+                  keepScrollOnLogsChange={logsResultChangeSource === 'includeAdditionalLogs'}
                   getFieldLinks={getFieldLinks}
                   getRowContextQuery={getRowContextQuery}
                   infiniteScrollTop={infiniteScrollTopEnabled}
