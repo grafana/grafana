@@ -84,10 +84,8 @@ export function AppChrome({ children }: Props) {
   const isSplashScreenEnabled = useBooleanFlagValue('splashScreen', false);
   const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
   // A signed-out user gets no canvas
-  const { canvas: pageCanvas, pane: pageCanvasPane } = usePageCanvas(
-    pageCanvasEnabled && !state.chromeless && isSignedInOrAnonymous(),
-    state
-  );
+  const shouldShowCanvas = pageCanvasEnabled && !state.chromeless && isSignedInOrAnonymous();
+  const { canvas: pageCanvas, pane: pageCanvasPane } = usePageCanvas(shouldShowCanvas, state);
   // With a canvas, its tab strip stays above the page, so the page scrolls inside the page area as it does beside the
   // docked sidebar.
   const pageAreaContained = !state.chromeless && (isExtensionSidebarOpen || pageCanvas !== null);
