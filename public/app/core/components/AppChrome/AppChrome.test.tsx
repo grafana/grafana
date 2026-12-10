@@ -26,8 +26,13 @@ import { MEGA_MENU_BACKDROP_TESTID } from './AppChromeMenu';
 import { DOCKED_LOCAL_STORAGE_KEY, MEGA_MENU_PEEK_CLOSE_DELAY, MEGA_MENU_PEEK_OPEN_DELAY } from './AppChromeService';
 import {
   type ExtensionSidebarContextType,
+  type ExtensionSidebarSlot,
   useExtensionSidebarContext,
 } from './ExtensionSidebar/ExtensionSidebarProvider';
+import {
+  createExtensionSidebarContext,
+  createExtensionSidebarSlot,
+} from './ExtensionSidebar/extensionSidebarTestUtils';
 import { DOCK_MENU_BUTTON_ID } from './MegaMenu/MegaMenuHeader';
 import { type PageCanvasModel, type PageCanvasProps } from './PageCanvas/types';
 import { SectionSidePanel } from './SectionNav/SectionSidePanel';
@@ -113,7 +118,7 @@ const mockSidebarLifecycle = { mounts: 0, unmounts: 0 };
 
 jest.mock('./ExtensionSidebar/ExtensionSidebar', () => ({
   ...jest.requireActual('./ExtensionSidebar/ExtensionSidebar'),
-  ExtensionSidebar: function ExtensionSidebarStub() {
+  ExtensionSidebar: function ExtensionSidebarStub({ slot }: { slot?: { pluginId: string } }) {
     const { useEffect } = jest.requireActual('react');
     useEffect(() => {
       mockSidebarLifecycle.mounts++;
@@ -121,7 +126,7 @@ jest.mock('./ExtensionSidebar/ExtensionSidebar', () => ({
         mockSidebarLifecycle.unmounts++;
       };
     }, []);
-    return <div data-testid="ext-sidebar-stub" />;
+    return <div data-testid="ext-sidebar-stub" data-plugin={slot?.pluginId} />;
   },
 }));
 
@@ -163,34 +168,15 @@ const makeScopesServicesWithContent = (
     },
   }) as unknown as ReturnType<typeof useScopesServices>;
 
-const closedSidebarContext: ExtensionSidebarContextType = {
-  isOpen: false,
-  dockedComponentId: undefined,
-  setDockedComponentId: jest.fn(),
-  slots: [],
-  isComponentOpen: jest.fn(),
-  openComponent: jest.fn(),
-  closeComponent: jest.fn(),
-  availableComponents: new Map(),
-  extensionSidebarWidth: 300,
-  setExtensionSidebarWidth: jest.fn(),
-  extensionSidebarHeight: 320,
-  setExtensionSidebarHeight: jest.fn(),
-  floatingExtensionSidebarWidth: 480,
-  setFloatingExtensionSidebarWidth: jest.fn(),
-  floatingHeightOptions: null,
-  floatingExtensionSidebarHeight: undefined,
-  setFloatingExtensionSidebarHeight: jest.fn(),
-  presentation: 'docked',
-  dockSide: 'right',
-  floatingHidden: false,
-};
+const closedSidebarContext: ExtensionSidebarContextType = createExtensionSidebarContext();
 
-const openSidebarContext: ExtensionSidebarContextType = {
-  ...closedSidebarContext,
-  isOpen: true,
-  dockedComponentId: 'p/c/v',
-};
+/** A context with one sidebar open, laid out as `slot` says (docked on the right by default). */
+const sidebar = (slot: Partial<ExtensionSidebarSlot> = {}): ExtensionSidebarContextType =>
+  createExtensionSidebarContext({
+    slots: [createExtensionSidebarSlot({ componentId: 'p/c/v', pluginId: 'p', ...slot })],
+  });
+
+const openSidebarContext: ExtensionSidebarContextType = sidebar();
 
 /** The declarations of the class rules on `element` (jsdom does not resolve `var()` in computed styles). */
 const stylesFor = (element: Element) => {
@@ -1160,7 +1146,7 @@ describe('AppChrome', () => {
       const mainContent = document.getElementById('pageContent')!;
       const dockedClassName = mainContent.className;
 
-      mockUseExtensionSidebarContext.mockReturnValue({ ...openSidebarContext, presentation: 'floating' });
+      mockUseExtensionSidebarContext.mockReturnValue(sidebar({ presentation: 'floating' }));
       rerender();
       expect(screen.getByTestId('ext-sidebar-stub')).toBe(stub);
       expect(mainContent.className).not.toBe(dockedClassName);
@@ -1173,7 +1159,7 @@ describe('AppChrome', () => {
 
     it.each(['/explore', '/'])('floats over the page on a non-dashboard route (%s)', async (path) => {
       mockUseMediaQueryMinWidth.mockReturnValue(true);
-      mockUseExtensionSidebarContext.mockReturnValue({ ...openSidebarContext, presentation: 'floating' });
+      mockUseExtensionSidebarContext.mockReturnValue(sidebar({ presentation: 'floating' }));
       setup(<Page navId="child1">Children</Page>, { path });
 
       await screen.findByTestId('ext-sidebar-stub');
@@ -1189,7 +1175,7 @@ describe('AppChrome', () => {
       const container = (await screen.findByTestId('ext-sidebar-stub')).parentElement!;
       expect(stylesFor(container)).toContain('z-index: 1001');
 
-      mockUseExtensionSidebarContext.mockReturnValue({ ...openSidebarContext, presentation: 'floating' });
+      mockUseExtensionSidebarContext.mockReturnValue(sidebar({ presentation: 'floating' }));
       rerender();
       // Drawers and their mask sit at modalBackdrop (1050), modal dialogs at modal (1060).
       expect(stylesFor(container)).toContain('z-index: 1051');
@@ -1201,7 +1187,7 @@ describe('AppChrome', () => {
       const container = (await screen.findByTestId('ext-sidebar-stub')).parentElement!;
       expect(container.style.minWidth).toBe('360px');
 
-      mockUseExtensionSidebarContext.mockReturnValue({ ...openSidebarContext, presentation: 'floating' });
+      mockUseExtensionSidebarContext.mockReturnValue(sidebar({ presentation: 'floating' }));
       rerender();
       expect(container.style.minWidth).toBe('');
     });
@@ -1212,13 +1198,13 @@ describe('AppChrome', () => {
       const container = (await screen.findByTestId('ext-sidebar-stub')).parentElement!;
       expect(container).not.toHaveAttribute(DRAWER_INSIDE_ATTRIBUTE);
 
-      mockUseExtensionSidebarContext.mockReturnValue({ ...openSidebarContext, presentation: 'floating' });
+      mockUseExtensionSidebarContext.mockReturnValue(sidebar({ presentation: 'floating' }));
       rerender();
       expect(container).toHaveAttribute(DRAWER_INSIDE_ATTRIBUTE);
     });
 
     describe('docked on the left', () => {
-      const dockedLeftContext: ExtensionSidebarContextType = { ...openSidebarContext, dockSide: 'left' };
+      const dockedLeftContext: ExtensionSidebarContextType = sidebar({ dockSide: 'left' });
 
       it('sits between the docked nav and the page, below the header, resized from its right edge', async () => {
         mockUseMediaQueryMinWidth.mockReturnValue(true); // forces the mega menu docked + open
@@ -1300,7 +1286,7 @@ describe('AppChrome', () => {
           { dockSide: 'bottom' as const },
           {},
         ]) {
-          mockUseExtensionSidebarContext.mockReturnValue({ ...openSidebarContext, ...next });
+          mockUseExtensionSidebarContext.mockReturnValue(sidebar(next));
           rerender();
           expect(screen.getByTestId('ext-sidebar-stub')).toBe(stub);
         }
@@ -1309,7 +1295,7 @@ describe('AppChrome', () => {
     });
 
     describe('docked at the bottom', () => {
-      const dockedBottomContext: ExtensionSidebarContextType = { ...openSidebarContext, dockSide: 'bottom' };
+      const dockedBottomContext: ExtensionSidebarContextType = sidebar({ dockSide: 'bottom' });
 
       it('sits below the page from the docked nav to the right edge, resized from its top edge', async () => {
         mockUseMediaQueryMinWidth.mockReturnValue(true); // forces the mega menu docked + open
@@ -1318,7 +1304,8 @@ describe('AppChrome', () => {
         const container = (await screen.findByTestId('ext-sidebar-stub')).parentElement!;
 
         const sidebarStyles = stylesFor(container);
-        expect(sidebarStyles).toContain(`left: ${MENU}`);
+        // Past the nav and no left dock.
+        expect(sidebarStyles).toContain(`left: calc(${MENU} + 0px)`);
         expect(sidebarStyles).toContain('right: 0');
         expect(sidebarStyles).toContain('top: auto');
         expect(container.style.height).toBe('320px');
@@ -1345,7 +1332,7 @@ describe('AppChrome', () => {
         act(() => context.chrome.setMegaMenuOpen(false));
         rerender();
 
-        expect(stylesFor(container)).toContain('left: 0px');
+        expect(stylesFor(container)).toContain('left: calc(0px + 0px)');
       });
 
       it("scrolls the page inside its card, so the card's bottom edge stays in view above the sidebar", async () => {
@@ -1393,6 +1380,43 @@ describe('AppChrome', () => {
         mockUseExtensionSidebarContext.mockReturnValue(openSidebarContext);
         rerender();
         expect(stylesFor(returnToPrevious())).toContain('bottom: 32px');
+      });
+    });
+
+    describe('while only one sidebar may be open', () => {
+      const slotOf = (pluginId: string) =>
+        createExtensionSidebarContext({
+          slots: [createExtensionSidebarSlot({ componentId: `${pluginId}/c`, pluginId })],
+        });
+
+      const replaceOnePanelWithAnother = async () => {
+        mockUseMediaQueryMinWidth.mockReturnValue(true);
+        mockSidebarLifecycle.mounts = 0;
+        mockSidebarLifecycle.unmounts = 0;
+        mockUseExtensionSidebarContext.mockReturnValue(slotOf('plugin-a'));
+        const { rerender } = setup(<Page navId="child1">Children</Page>);
+        const container = (await screen.findByTestId('ext-sidebar-stub')).parentElement;
+        mockUseExtensionSidebarContext.mockReturnValue(slotOf('plugin-b'));
+        rerender();
+        await waitFor(() => expect(screen.getByTestId('ext-sidebar-stub')).toHaveAttribute('data-plugin', 'plugin-b'));
+        return { container, replacement: screen.getByTestId('ext-sidebar-stub').parentElement };
+      };
+
+      it.each([
+        ['both flags are off', {}],
+        ['placements are off', { 'grafana.extensionSidebarFloating': true }],
+        ['floating is off', { 'grafana.extensionSidebarPlacements': true }],
+        ['multiple is off', { 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true }],
+      ])('keeps the one container mounted as a panel replaces another while %s', async (_name, flags) => {
+        await act(async () => {
+          setTestFlags(flags);
+        });
+
+        const { container, replacement } = await replaceOnePanelWithAnother();
+
+        expect(replacement).toBe(container);
+        expect(mockSidebarLifecycle.mounts).toBe(1);
+        expect(mockSidebarLifecycle.unmounts).toBe(0);
       });
     });
 

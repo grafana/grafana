@@ -712,7 +712,7 @@ describe('the room a remembered height is held to', () => {
     render(<FloatingWithRoom />);
     expect(room()).toHaveTextContent('660');
 
-    act(() => keepFloatingBottomEdge());
+    act(() => keepFloatingBottomEdge(screen.getByTestId('floating')));
     // 344 at the bottom (its top at 100, 244 tall), less the 8px gutter: the room the handles resize within.
     expect(room()).toHaveTextContent('336');
   });

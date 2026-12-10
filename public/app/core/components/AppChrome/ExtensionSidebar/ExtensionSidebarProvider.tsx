@@ -18,6 +18,7 @@ import {
   useFlagGrafanaExtensionSidebarFloating,
   useFlagGrafanaExtensionSidebarPlacements,
 } from '@grafana/runtime/internal';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { type ExtensionPointPluginMeta } from 'app/features/plugins/extensions/appUtils';
 import { getExtensionPointPluginMeta } from 'app/features/plugins/extensions/utils';
 import { CloseExtensionSidebarEvent, OpenExtensionSidebarEvent, ToggleExtensionSidebarEvent } from 'app/types/events';
@@ -43,6 +44,7 @@ import {
   getExtensionSidebarPlacement,
   getFloatingExtensionSidebarHeightOptions,
   getRequestedExtensionSidebarDockSide,
+  getFloatingStorageKey,
   getRequestedExtensionSidebarPresentation,
   isHeldByFloatingHolds,
   holdFloatingExtensionSidebar,
@@ -151,17 +153,32 @@ export type ExtensionSidebarContextType = {
    */
   setFloatingExtensionSidebarWidth: (width: number) => void;
   /**
-   * The heights the floating sidebar's extension lets core resize it between, or `null` while it lets core resize
-   * none: core then shows no top or corner handle.
+   * The width of `pluginId`'s floating sidebar: each plugin floats in a window of its own.
+   */
+  floatingWidthOf: (pluginId: string) => number;
+  /**
+   * Set the width of `pluginId`'s floating sidebar.
+   */
+  setFloatingWidthOf: (pluginId: string, width: number) => void;
+  /**
+   * The heights the Assistant's floating sidebar lets core resize it between, or `null` while it lets core resize
+   * none: core then shows no top or corner handle. `floatingHeightOptionsOf` gives any plugin's.
    */
   floatingHeightOptions: FloatingExtensionSidebarHeightOptions | null;
   /**
-   * The floating sidebar's height once the user resized it, within `floatingHeightOptions` and the window; `undefined`
-   * before, or while the extension lets core resize none, and the extension's own height applies.
+   * The Assistant's floating height once the user resized it, within `floatingHeightOptions` and the window;
+   * `undefined` before, or while it lets core resize none, and its own height applies. `floatingHeightOf` gives any
+   * plugin's.
    */
   floatingExtensionSidebarHeight: number | undefined;
-  /** Set the floating sidebar's height; `undefined` goes back to the extension's own. */
+  /** Set the Assistant's floating height; `undefined` goes back to its own. */
   setFloatingExtensionSidebarHeight: (height: number | undefined) => void;
+  /** The heights `pluginId`'s floating sidebar lets core resize it between; see `floatingHeightOptions`. */
+  floatingHeightOptionsOf: (pluginId: string) => FloatingExtensionSidebarHeightOptions | null;
+  /** `pluginId`'s floating height once the user resized it; see `floatingExtensionSidebarHeight`. */
+  floatingHeightOf: (pluginId: string) => number | undefined;
+  /** Set `pluginId`'s floating height; `undefined` goes back to its own. */
+  setFloatingHeightOf: (pluginId: string, height: number | undefined) => void;
   /**
    * How the open sidebar is laid out. `floating` takes no width from the page; the container and the
    * extension component stay mounted when this changes.
@@ -194,9 +211,14 @@ const ExtensionSidebarContext = createContext<ExtensionSidebarContextType>({
   extensionSidebarHeight: DEFAULT_EXTENSION_SIDEBAR_HEIGHT,
   setExtensionSidebarHeight: () => {},
   floatingExtensionSidebarWidth: DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
+  floatingWidthOf: () => DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
+  setFloatingWidthOf: () => {},
   setFloatingExtensionSidebarWidth: () => {},
   floatingHeightOptions: null,
   floatingExtensionSidebarHeight: undefined,
+  floatingHeightOptionsOf: () => null,
+  floatingHeightOf: () => undefined,
+  setFloatingHeightOf: () => {},
   setFloatingExtensionSidebarHeight: () => {},
   presentation: 'docked',
   dockSide: 'right',
@@ -241,6 +263,31 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY,
     DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH
   );
+  // Every plugin but the Assistant keeps its floating width under its own key.
+  const [otherFloatingWidths, setOtherFloatingWidths] = useState<Record<string, number>>({});
+  const floatingWidthOf = useCallback(
+    (pluginId: string) => {
+      const key = getFloatingStorageKey(FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY, pluginId);
+      if (key === FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY) {
+        return clampFloatingWidth(floatingExtensionSidebarWidth);
+      }
+      const stored: unknown = otherFloatingWidths[pluginId] ?? store.getObject(key);
+      return clampFloatingWidth(typeof stored === 'number' ? stored : undefined);
+    },
+    [floatingExtensionSidebarWidth, otherFloatingWidths]
+  );
+  const setFloatingWidthOf = useCallback(
+    (pluginId: string, width: number) => {
+      const key = getFloatingStorageKey(FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY, pluginId);
+      if (key === FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY) {
+        setFloatingExtensionSidebarWidth(width);
+        return;
+      }
+      store.setObject(key, width);
+      setOtherFloatingWidths((widths) => ({ ...widths, [pluginId]: width }));
+    },
+    [setFloatingExtensionSidebarWidth]
+  );
   const [extensionSidebarHeight, setExtensionSidebarHeight] = useLocalStorage(
     EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY,
     DEFAULT_EXTENSION_SIDEBAR_HEIGHT
@@ -255,6 +302,53 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   );
   // The bottom dock's limit follows the window, so shrinking it never leaves the page less than half.
   const { height: windowHeight } = useWindowSize();
+  // Every plugin but the Assistant keeps its floating height under its own key, and declares its own heights.
+  const [otherFloatingHeights, setOtherFloatingHeights] = useState<Record<string, number | undefined>>({});
+  const floatingHeightOptionsOf = useCallback(
+    (pluginId: string) => getFloatingExtensionSidebarHeightOptions(pluginId),
+    // The layout version changes whenever a plugin declares its heights.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [layoutVersion]
+  );
+  const floatingHeightOf = useCallback(
+    (pluginId: string): number | undefined => {
+      const options = getFloatingExtensionSidebarHeightOptions(pluginId);
+      const key = getFloatingStorageKey(FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY, pluginId);
+      const stored: unknown =
+        key === FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY
+          ? storedFloatingHeight
+          : pluginId in otherFloatingHeights
+            ? otherFloatingHeights[pluginId]
+            : store.getObject(key);
+      return options && typeof stored === 'number'
+        ? Math.min(Math.max(stored, options.minHeight), getMaxFloatingExtensionSidebarHeight(windowHeight))
+        : undefined;
+    },
+    // The layout version changes whenever a plugin declares its heights.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [storedFloatingHeight, otherFloatingHeights, windowHeight, layoutVersion]
+  );
+  const setFloatingHeightOf = useCallback(
+    (pluginId: string, height: number | undefined) => {
+      const key = getFloatingStorageKey(FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY, pluginId);
+      if (key === FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY) {
+        if (height === undefined) {
+          removeStoredFloatingHeight();
+        } else {
+          setStoredFloatingHeight(height);
+        }
+        return;
+      }
+      if (height === undefined) {
+        store.delete(key);
+      } else {
+        store.setObject(key, height);
+      }
+      setOtherFloatingHeights((heights) => ({ ...heights, [pluginId]: height }));
+    },
+    [removeStoredFloatingHeight, setStoredFloatingHeight]
+  );
+
   const [currentPath, setCurrentPath] = useState(locationService.getLocation().pathname);
 
   useEffect(() => {
@@ -369,7 +463,6 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   );
   const slots = useMemo(() => toSlots(openComponents), [toSlots, openComponents]);
   const lastSlot = slots[slots.length - 1];
-  const dockedComponentId = lastSlot?.componentId;
 
   const openComponent = useCallback((componentId: string, props?: Record<string, unknown>) => {
     // Opening the Assistant shows it when a page holds it hidden; another plugin opening leaves the hold alone.
@@ -450,11 +543,9 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
       .filter((componentId) => !current.includes(componentId))
       .forEach((componentId) => notifyExtensionSidebarClosed(getComponentMetaFromComponentId(componentId)?.pluginId));
   }, [openComponents]);
-  // The sizes were the shown extension's. A layout cleanup runs before the next extension's effects, where it declares
-  // its own; the close notice above runs after them, so clearing there would drop that declaration.
-  useLayoutEffect(() => () => setFloatingExtensionSidebarHeightOptions(null), [dockedComponentId]);
 
   // Reports the sidebar that opens or closes, and saves the open one, once the plugin links have loaded.
+  const dockedComponentId = lastSlot?.componentId;
   useEffect(() => {
     if (isLoading) {
       return;
@@ -502,34 +593,54 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
           getMaxExtensionSidebarHeight(windowHeight)
         ),
         setExtensionSidebarHeight,
-        floatingExtensionSidebarWidth: Math.min(
-          Math.max(
-            floatingExtensionSidebarWidth ?? DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH,
-            MIN_FLOATING_EXTENSION_SIDEBAR_WIDTH
-          ),
-          MAX_FLOATING_EXTENSION_SIDEBAR_WIDTH
-        ),
+        floatingExtensionSidebarWidth: clampFloatingWidth(floatingExtensionSidebarWidth),
         setFloatingExtensionSidebarWidth,
+        floatingWidthOf,
+        setFloatingWidthOf,
         floatingHeightOptions,
-        floatingExtensionSidebarHeight:
-          floatingHeightOptions && typeof storedFloatingHeight === 'number'
-            ? Math.min(
-                Math.max(storedFloatingHeight, floatingHeightOptions.minHeight),
-                getMaxFloatingExtensionSidebarHeight(windowHeight)
-              )
-            : undefined,
-        setFloatingExtensionSidebarHeight: (height) =>
-          height === undefined ? removeStoredFloatingHeight() : setStoredFloatingHeight(height),
+        floatingExtensionSidebarHeight: floatingHeightOf(ASSISTANT_APP_ID),
+        setFloatingExtensionSidebarHeight: (height) => setFloatingHeightOf(ASSISTANT_APP_ID, height),
+        floatingHeightOptionsOf,
+        floatingHeightOf,
+        setFloatingHeightOf,
         presentation: lastSlot?.presentation ?? 'docked',
         dockSide: lastSlot?.dockSide ?? 'right',
         floatingHidden: lastSlot?.floatingHidden ?? false,
         props: lastSlot?.props,
       }}
     >
+      {openComponents.map(({ componentId }) => (
+        <FloatingHeightOwner key={componentId} componentId={componentId} />
+      ))}
       {children}
     </ExtensionSidebarContext.Provider>
   );
 };
+
+/**
+ * Owns the floating heights an open component's plugin declared: they were that component's, so they go when it
+ * closes or another component of the plugin replaces it. A layout cleanup runs before the next component's effects,
+ * where it declares its own, so clearing here never drops that declaration; another plugin's are never touched.
+ */
+function FloatingHeightOwner({ componentId }: { componentId: string }) {
+  const pluginId = getComponentMetaFromComponentId(componentId)?.pluginId;
+  useLayoutEffect(
+    () => () => {
+      if (pluginId) {
+        setFloatingExtensionSidebarHeightOptions(null, pluginId);
+      }
+    },
+    [pluginId]
+  );
+  return null;
+}
+
+function clampFloatingWidth(width: number | undefined): number {
+  return Math.min(
+    Math.max(width ?? DEFAULT_FLOATING_EXTENSION_SIDEBAR_WIDTH, MIN_FLOATING_EXTENSION_SIDEBAR_WIDTH),
+    MAX_FLOATING_EXTENSION_SIDEBAR_WIDTH
+  );
+}
 
 function clampDockedWidth(width: number | undefined): number {
   return Math.min(
