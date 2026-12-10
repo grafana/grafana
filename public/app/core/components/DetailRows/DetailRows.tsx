@@ -29,7 +29,7 @@ interface RowEditor {
   submit: () => void;
 }
 
-function useEditor<T>(saved: T, onSave?: Save<T>, busy = false) {
+function useEditor<T>(saved: T, onSave?: Save<T>, busy = false, isValid: (draft: T) => boolean = () => true) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(saved);
   const [pending, setPending] = useState(false);
@@ -39,7 +39,7 @@ function useEditor<T>(saved: T, onSave?: Save<T>, busy = false) {
     canEdit: !!onSave,
     editing,
     pending,
-    canSave: !pending && !unchanged && !busy,
+    canSave: !pending && !unchanged && !busy && isValid(draft),
     start: () => {
       setDraft(saved);
       setEditing(true);
@@ -50,7 +50,7 @@ function useEditor<T>(saved: T, onSave?: Save<T>, busy = false) {
         setEditing(false);
         return;
       }
-      if (busy) {
+      if (busy || !isValid(draft)) {
         return;
       }
       setPending(true);
@@ -116,10 +116,10 @@ function Row({ label, display, locked, editor, children }: RowProps) {
               {children}
               <Stack gap={1}>
                 <Button type="submit" disabled={!editor.canSave}>
-                  {t('admin.user-overview.save', 'Save')}
+                  {t('detail-rows.save', 'Save')}
                 </Button>
                 <Button fill="text" disabled={editor.pending} onClick={editor.cancel}>
-                  {t('admin.user-overview.cancel', 'Cancel')}
+                  {t('detail-rows.cancel', 'Cancel')}
                 </Button>
               </Stack>
             </Stack>
@@ -132,10 +132,10 @@ function Row({ label, display, locked, editor, children }: RowProps) {
             {editor?.canEdit ? (
               <Button
                 fill="text"
-                aria-label={t('admin.user-overview.edit-field', 'Edit {{field}}', { field: label })}
+                aria-label={t('detail-rows.edit-field', 'Edit {{field}}', { field: label })}
                 onClick={editor.start}
               >
-                {t('admin.user-profile.edit-button', 'Edit')}
+                {t('detail-rows.edit', 'Edit')}
               </Button>
             ) : (
               locked && <span className={styles.locked}>{locked}</span>
@@ -158,11 +158,17 @@ export function TextRow({
   locked,
   onSave,
   busy,
-}: EditableRowProps<string> & { type?: 'text' | 'email' | 'password' }) {
+  required,
+}: EditableRowProps<string> & { type?: 'text' | 'email' | 'password'; required?: boolean }) {
   const styles = useStyles2(getStyles);
   const secret = type === 'password';
   // A password is never shown, so its editor starts empty.
-  const { editor, draft, setDraft } = useEditor(secret ? '' : value, onSave, busy);
+  const { editor, draft, setDraft } = useEditor(
+    secret ? '' : value,
+    onSave,
+    busy,
+    (text) => !required || !!text.trim()
+  );
 
   return (
     <Row label={label} display={secret ? '••••••••' : value} locked={locked} editor={editor}>
@@ -172,6 +178,7 @@ export function TextRow({
         type={type}
         value={draft}
         onChange={(event) => setDraft(event.currentTarget.value)}
+        invalid={required && !draft.trim()}
         disabled={editor.pending}
         autoFocus
       />
@@ -181,8 +188,8 @@ export function TextRow({
 
 export function BooleanRow({ label, value, locked, onSave, busy }: EditableRowProps<boolean>) {
   const { editor, draft, setDraft } = useEditor(value, onSave, busy);
-  const yes = t('admin.user-overview.yes', 'Yes');
-  const no = t('admin.user-overview.no', 'No');
+  const yes = t('detail-rows.yes', 'Yes');
+  const no = t('detail-rows.no', 'No');
 
   return (
     <Row label={label} display={value ? yes : no} locked={locked} editor={editor}>
@@ -196,6 +203,35 @@ export function BooleanRow({ label, value, locked, onSave, busy }: EditableRowPr
         disabled={editor.pending}
         autoFocus
       />
+    </Row>
+  );
+}
+
+interface EditorProps<T> {
+  value: T;
+  onChange: (value: T) => void;
+  disabled: boolean;
+}
+
+/** An editable row for values that need their own input, such as a picker. */
+export function CustomRow<T>({
+  label,
+  value,
+  display,
+  locked,
+  onSave,
+  busy,
+  renderEditor,
+}: EditableRowProps<T> & {
+  /** The value as text, shown while the row is not being edited. */
+  display?: string;
+  renderEditor: (props: EditorProps<T>) => ReactNode;
+}) {
+  const { editor, draft, setDraft } = useEditor(value, onSave, busy);
+
+  return (
+    <Row label={label} display={display} locked={locked} editor={editor}>
+      {renderEditor({ value: draft, onChange: setDraft, disabled: editor.pending })}
     </Row>
   );
 }

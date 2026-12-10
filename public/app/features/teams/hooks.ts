@@ -34,8 +34,8 @@ const rolesEnabled =
   contextSrv.licensedAccessControlEnabled() && contextSrv.hasPermission(AccessControlAction.ActionTeamsRolesList);
 
 export const canUpdateRoles = () =>
-  contextSrv.hasPermission(AccessControlAction.ActionUserRolesAdd) &&
-  contextSrv.hasPermission(AccessControlAction.ActionUserRolesRemove);
+  contextSrv.hasPermission(AccessControlAction.ActionTeamsRolesAdd) &&
+  contextSrv.hasPermission(AccessControlAction.ActionTeamsRolesRemove);
 
 /**
  * Get list of teams and their associated roles (if roles are enabled)

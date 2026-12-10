@@ -1,6 +1,6 @@
 import { delay, http, HttpResponse } from 'msw';
 import { selectOptionInTest } from 'test/helpers/selectOptionInTest';
-import { render, screen } from 'test/test-utils';
+import { render, screen, within } from 'test/test-utils';
 
 import { setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
@@ -92,5 +92,41 @@ describe('Permissions', () => {
     // Still showing the role just added would invite saving it again
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     expect(screen.queryByRole('combobox', { name: 'Built-in role picker' })).not.toBeInTheDocument();
+  });
+
+  it('explains the permission column when a tooltip is provided', async () => {
+    server.use(
+      http.get('/api/access-control/teams/description', () =>
+        HttpResponse.json({ permissions: ['Member', 'Admin'], assignments: { ...description.assignments } })
+      ),
+      http.get('/api/access-control/teams/7', () =>
+        HttpResponse.json([
+          {
+            id: 1,
+            isManaged: true,
+            isInherited: false,
+            isServiceAccount: false,
+            userId: 1,
+            userUid: 'user-1',
+            userLogin: 'alice',
+            actions: [],
+            permission: 'Admin',
+          },
+        ])
+      )
+    );
+    const { user } = render(
+      <Permissions
+        resource="teams"
+        resourceId={7}
+        canSetPermissions={false}
+        permissionTooltip="Controls whether this member can manage the team."
+      />
+    );
+
+    const header = await screen.findByRole('columnheader', { name: 'Permission' });
+    await user.hover(within(header).getByTestId('icon-info-circle'));
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Controls whether this member can manage the team.');
   });
 });

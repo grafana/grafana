@@ -1,12 +1,14 @@
 import { useMemo } from 'react';
 
 import { Trans } from '@grafana/i18n';
+import { Icon, Stack, Tooltip } from '@grafana/ui';
 
 import { PermissionListItem } from './PermissionListItem';
 import { type ResourcePermission } from './types';
 
 interface Props {
   title: string;
+  permissionTooltip?: string;
   compareKey: 'builtInRole' | 'userLogin' | 'team';
   items: ResourcePermission[];
   permissionLevels: string[];
@@ -15,7 +17,16 @@ interface Props {
   onChange: (resourcePermission: ResourcePermission, permission: string) => void;
 }
 
-export const PermissionList = ({ title, items, compareKey, permissionLevels, canSet, onRemove, onChange }: Props) => {
+export const PermissionList = ({
+  title,
+  permissionTooltip,
+  items,
+  compareKey,
+  permissionLevels,
+  canSet,
+  onRemove,
+  onChange,
+}: Props) => {
   const computed = useMemo(() => {
     const keep: { [key: string]: ResourcePermission } = {};
     for (let item of items) {
@@ -56,7 +67,14 @@ export const PermissionList = ({ title, items, compareKey, permissionLevels, can
             <th style={{ width: '1%' }} />
 
             <th style={{ width: '40%' }}>
-              <Trans i18nKey="access-control.permission-list.permission">Permission</Trans>
+              <Stack gap={0.5} alignItems="center">
+                <Trans i18nKey="access-control.permission-list.permission">Permission</Trans>
+                {permissionTooltip && (
+                  <Tooltip content={permissionTooltip}>
+                    <Icon name="info-circle" />
+                  </Tooltip>
+                )}
+              </Stack>
             </th>
 
             <th style={{ width: '1%' }} />

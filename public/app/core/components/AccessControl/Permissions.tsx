@@ -37,6 +37,7 @@ export type Props = {
   resource: string;
   resourceId: ResourceId;
   canSetPermissions: boolean;
+  permissionTooltip?: string;
   getWarnings?: (items: ResourcePermission[]) => ResourcePermission[];
   epilogue?: (items: ResourcePermission[]) => React.ReactNode;
   queryParams?: Record<string, string>;
@@ -48,6 +49,7 @@ export const Permissions = ({
   resource,
   resourceId,
   canSetPermissions,
+  permissionTooltip,
   addPermissionTitle,
   getWarnings,
   epilogue,
@@ -183,6 +185,7 @@ export const Permissions = ({
           onChange={onChange}
           onRemove={onRemove}
           canSet={canSetPermissions}
+          permissionTooltip={permissionTooltip}
         />
         <PermissionList
           title={titleUser}
@@ -192,6 +195,7 @@ export const Permissions = ({
           onChange={onChange}
           onRemove={onRemove}
           canSet={canSetPermissions}
+          permissionTooltip={permissionTooltip}
         />
         <PermissionList
           title={titleServiceAccount}
@@ -201,6 +205,7 @@ export const Permissions = ({
           onChange={onChange}
           onRemove={onRemove}
           canSet={canSetPermissions}
+          permissionTooltip={permissionTooltip}
         />
         <PermissionList
           title={titleTeam}
@@ -210,6 +215,7 @@ export const Permissions = ({
           onChange={onChange}
           onRemove={onRemove}
           canSet={canSetPermissions}
+          permissionTooltip={permissionTooltip}
         />
         {canSetPermissions && (
           <>

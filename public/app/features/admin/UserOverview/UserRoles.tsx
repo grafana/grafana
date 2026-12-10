@@ -6,11 +6,11 @@ import { t } from '@grafana/i18n';
 import { Alert, type Column, InteractiveTable, Stack, Text } from '@grafana/ui';
 import { type RoleDto, useListTeamsRolesQuery } from 'app/api/clients/legacy';
 import { useListUserRolesQuery } from 'app/api/clients/roles';
+import { LoadError, LoadState } from 'app/core/components/DetailRows/LoadState';
 import { contextSrv } from 'app/core/services/context_srv';
 import { addDisplayNameForFixedRole, addFilteredDisplayName } from 'app/core/utils/roles';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { LoadError, LoadState } from './LoadState';
 import { TeamLink } from './TeamLink';
 import { UserRolesEditor } from './UserRolesEditor';
 import { type UserTeam, useUserOverview, useUserTeams } from './hooks';

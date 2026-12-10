@@ -9,12 +9,14 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type StoreState, useSelector } from 'app/types/store';
 
+import { TeamDetails } from './TeamDetails';
 import { TeamFolders } from './TeamFolders';
 import TeamGroupSync from './TeamGroupSync';
 import TeamPermissions from './TeamPermissions';
-import TeamSettings from './TeamSettings';
+import { TeamPreferences } from './TeamPreferences';
+import { TeamRoles } from './TeamRoles';
 import { useGetTeam } from './hooks';
-import { getTeamLoadingNav } from './state/navModel';
+import { canListTeamRoles, getTeamLoadingNav } from './state/navModel';
 
 type TeamPageRouteParams = {
   uid: string;
@@ -22,8 +24,11 @@ type TeamPageRouteParams = {
 };
 
 enum PageTypes {
-  Members = 'members',
+  // Shows the team details; the URL segment is kept for existing links.
   Settings = 'settings',
+  Members = 'members',
+  Roles = 'roles',
+  Preferences = 'preferences',
   Folders = 'folders',
   GroupSync = 'groupsync',
 }
@@ -34,6 +39,10 @@ function getPageType(page: string | undefined): PageTypes | undefined {
       return PageTypes.Members;
     case PageTypes.Settings:
       return PageTypes.Settings;
+    case PageTypes.Roles:
+      return PageTypes.Roles;
+    case PageTypes.Preferences:
+      return PageTypes.Preferences;
     case PageTypes.Folders:
       return PageTypes.Folders;
     case PageTypes.GroupSync:
@@ -61,12 +70,10 @@ const TeamPages = memo(() => {
 
   const { data: team, isLoading } = useGetTeam({ uid: teamUid });
 
-  let defaultPage = PageTypes.Members;
-  // With RBAC the settings page will always be available
-  if (!team || !contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsPermissionsRead, team)) {
-    defaultPage = PageTypes.Settings;
-  }
-  const currentPage = getPageType(page) ?? defaultPage;
+  const requestedPage = getPageType(page) ?? PageTypes.Settings;
+  // The roles tab depends on the license and permissions, so fall back to the details when it isn't available.
+  const currentPage =
+    requestedPage === PageTypes.Roles && team && !canListTeamRoles(team) ? PageTypes.Settings : requestedPage;
   const pageNav = useSelector((state) => pageNavSelector(state, currentPage, teamUid));
 
   const renderPage = () => {
@@ -87,7 +94,11 @@ const TeamPages = memo(() => {
         }
         return null;
       case PageTypes.Settings:
-        return canReadTeam && <TeamSettings team={team!} />;
+        return canReadTeam && <TeamDetails team={team!} />;
+      case PageTypes.Roles:
+        return canListTeamRoles(team!) && <TeamRoles team={team!} />;
+      case PageTypes.Preferences:
+        return canReadTeam && <TeamPreferences team={team!} />;
       case PageTypes.Folders:
         return canReadTeam && <TeamFolders teamUid={teamUid} />;
       case PageTypes.GroupSync:

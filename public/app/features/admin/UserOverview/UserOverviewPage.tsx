@@ -5,12 +5,12 @@ import { isTruthy } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { featureEnabled } from '@grafana/runtime';
 import { Alert } from '@grafana/ui';
+import { LoadError } from 'app/core/components/DetailRows/LoadState';
 import { Page } from 'app/core/components/Page/Page';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { AuthenticationTab } from './AuthenticationTab';
-import { LoadError } from './LoadState';
 import { OrganizationsTab } from './OrganizationsTab';
 import { SessionsTab } from './SessionsTab';
 import { UserDetails } from './UserDetails';

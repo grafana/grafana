@@ -21,39 +21,67 @@ const loadingTeam = {
   isProvisioned: false,
 };
 
+export function canListTeamRoles(team: Team): boolean {
+  return (
+    contextSrv.licensedAccessControlEnabled() &&
+    contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsRolesList, team) &&
+    contextSrv.hasPermission(AccessControlAction.ActionRolesList)
+  );
+}
+
 export function buildNavModel(team: Team): NavModelItem {
   // Means team is not loaded yet and we have just a placeholder team object
   const isLoadingTeam = team === loadingTeam;
+  const children: NavModelItem[] = [];
 
-  const navModel: NavModelItem = {
-    img: team.avatarUrl,
-    id: 'team-' + team.uid,
-    subTitle: t('teams.build-nav-model.nav-model.subTitle.manage-members-and-settings', 'Manage members and settings'),
-    url: `org/teams/edit/${team.uid}`,
-    text: team.name,
-    children: [
-      // With RBAC this tab will always be available (but not always editable)
-      // With Legacy it will be hidden by hideTabsFromNonTeamAdmin should the user not be allowed to see it
-      {
-        active: false,
-        icon: 'sliders-v-alt',
-        id: `team-settings-${team.uid}`,
-        text: t('teams.build-nav-model.nav-model.text.settings', 'Settings'),
-        url: `org/teams/edit/${team.uid}/settings`,
-      },
-    ],
-  };
+  // With RBAC this tab will always be available (but not always editable).
+  // It keeps the settings URL so existing links continue to work.
+  children.push({
+    active: false,
+    icon: 'info-circle',
+    id: `team-settings-${team.uid}`,
+    text: t('teams.build-nav-model.nav-model.text.team-details', 'Team details'),
+    url: `org/teams/edit/${team.uid}/settings`,
+  });
 
   // While team is loading we leave the members tab
   // With RBAC the Members tab is available when user has ActionTeamsPermissionsRead for this team
-  // With Legacy it will always be present
   if (isLoadingTeam || contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsPermissionsRead, team)) {
-    navModel.children!.unshift({
+    children.push({
       active: false,
       icon: 'users-alt',
       id: `team-members-${team.uid}`,
       text: t('teams.build-nav-model.text.members', 'Members'),
       url: `org/teams/edit/${team.uid}/members`,
+    });
+  }
+
+  if (!isLoadingTeam && canListTeamRoles(team)) {
+    children.push({
+      active: false,
+      icon: 'key-skeleton-alt',
+      id: `team-roles-${team.uid}`,
+      text: t('teams.build-nav-model.text.roles', 'Roles'),
+      url: `org/teams/edit/${team.uid}/roles`,
+    });
+  }
+
+  children.push({
+    active: false,
+    icon: 'sliders-v-alt',
+    id: `team-preferences-${team.uid}`,
+    text: t('teams.build-nav-model.text.preferences', 'Preferences'),
+    url: `org/teams/edit/${team.uid}/preferences`,
+  });
+
+  // If team is loading we won't show this which is probably fine so we don't end up with bad urls.
+  if (!isLoadingTeam && contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsRead, team)) {
+    children.push({
+      active: false,
+      icon: 'folder-open',
+      id: `team-folders-${team.uid}`,
+      text: t('teams.build-nav-model.team-folders.text.folders', 'Folders'),
+      url: `org/teams/edit/${team.uid}/folders`,
     });
   }
 
@@ -63,7 +91,7 @@ export function buildNavModel(team: Team): NavModelItem {
     featureEnabled('teamsync') &&
     (isLoadingTeam || contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsPermissionsRead, team))
   ) {
-    navModel.children!.push({
+    children.push({
       active: false,
       icon: 'sync',
       id: `team-groupsync-${team.uid}`,
@@ -72,25 +100,14 @@ export function buildNavModel(team: Team): NavModelItem {
     });
   }
 
-  // Section for team folders tab
-  if (
-    // If team is loading we won't show this which is probably fine so we don't end up with bad urls.
-    !isLoadingTeam &&
-    contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsRead, team)
-  ) {
-    // Add it after settings tab
-    // TODO: this array construction could probably be simplified so we don't have to do random splicing and unshifts
-    const settingsTabIndex = navModel.children!.findIndex((child) => child.id === `team-settings-${team.uid}`);
-    navModel.children!.splice(settingsTabIndex + 1, 0, {
-      active: false,
-      icon: 'folder-open',
-      id: `team-folders-${team.uid}`,
-      text: t('teams.build-nav-model.team-folders.text.folders', 'Folders'),
-      url: `org/teams/edit/${team.uid}/folders`,
-    });
-  }
-
-  return navModel;
+  return {
+    img: team.avatarUrl,
+    id: 'team-' + team.uid,
+    subTitle: t('teams.build-nav-model.nav-model.subTitle.manage-members-and-settings', 'Manage members and settings'),
+    url: `org/teams/edit/${team.uid}`,
+    text: team.name,
+    children,
+  };
 }
 
 export function getTeamLoadingNav(pageName: string): NavModel {

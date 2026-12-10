@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 
 import { t } from '@grafana/i18n';
 import { type Column, EmptyState, InteractiveTable } from '@grafana/ui';
+import { LoadState } from 'app/core/components/DetailRows/LoadState';
 
-import { LoadState } from './LoadState';
 import { TeamLink } from './TeamLink';
 import { type UserTeam, useUserOverview, useUserTeams } from './hooks';
 
