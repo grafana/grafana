@@ -104,9 +104,9 @@ To edit the variable, go to **Dashboards > Variables**.
 
 ## Save dashboard-specific values
 
-Different dashboards often need different selections for the same cross-dashboard variable.
-You can save a value for a cross-dashboard variable on an individual dashboard.
-The value is stored with the dashboard, so the variable definition and the other dashboards that use the variable don't change.
+Different dashboards can use different values for the same cross-dashboard variable.
+When you save a value on a dashboard, Grafana stores it with that dashboard.
+The variable definition stays the same, and other dashboards that use the variable keep their own values.
 
 To save dashboard-specific values for cross-dashboard variables, follow these steps:
 
@@ -114,7 +114,7 @@ To save dashboard-specific values for cross-dashboard variables, follow these st
 1. Select **Editing** in the dashboard mode drop-down list.
 1. Select the values you want for the cross-dashboard variables.
 1. Click **Save**.
-1. Select **Update default variable values**.
+1. Select the **Update default variable values** checkbox.
 
    The **Changes** tab lists the saved values, along with the scope of each variable.
 
@@ -133,8 +133,7 @@ A saved value applies only to the variable it was saved for.
 Grafana ignores the saved value if the dashboard now uses a different variable with the same name.
 For example, this happens when a folder variable with the same name now overrides the global variable, or when you move the dashboard to another folder.
 
-You can save dashboard-specific values for query, custom, text box, data source, and interval variables.
-Ad hoc filters and group by variables aren't supported.
+You can save dashboard-specific values for all variables, but not for filters or group by keys.
 
 When you save a copy of the dashboard with **Save as**, the copy keeps the values currently selected on the dashboard.
 
