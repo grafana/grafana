@@ -426,6 +426,7 @@ func TestRepositoryController_handleDelete_FinalizerNotFound(t *testing.T) {
 	repo := &provisioning.Repository{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:              "my-repo",
+			UID:               "uid-1",
 			DeletionTimestamp: &now,
 			Finalizers:        []string{repository.CleanFinalizer},
 		},
@@ -441,11 +442,11 @@ func TestRepositoryController_handleDelete_FinalizerNotFound(t *testing.T) {
 		{name: "repository is gone", err: notFound},
 		{
 			name: "repository has no finalizers left",
-			live: &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", DeletionTimestamp: &now}},
+			live: &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", UID: "uid-1", DeletionTimestamp: &now}},
 		},
 		{
-			name: "repository is not being deleted anymore",
-			live: &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Finalizers: []string{repository.CleanFinalizer}}},
+			name: "a new repository has the same name",
+			live: &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", UID: "uid-2", Finalizers: []string{repository.CleanFinalizer}}},
 		},
 	}
 	for _, tc := range finished {

@@ -540,7 +540,8 @@ func (rc *RepositoryController) deletionFinished(ctx context.Context, obj *provi
 		logging.FromContext(ctx).Warn("cannot read repository to check the deletion", "error", err)
 		return false
 	}
-	return live.DeletionTimestamp == nil || len(live.Finalizers) == 0
+	// If cache uid ! = latest uid, then a new object was created, so the deletion already finished
+	return live.UID != obj.UID || len(live.Finalizers) == 0
 }
 
 func (rc *RepositoryController) updateDeleteStatus(ctx context.Context, obj *provisioning.Repository, err error) error {
