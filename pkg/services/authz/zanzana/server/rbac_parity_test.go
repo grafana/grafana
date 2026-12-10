@@ -1440,6 +1440,48 @@ func TestIntegrationZanzanaDatasourceQueryCreation(t *testing.T) {
 	}
 }
 
+func TestIntegrationRBACParityReportSettings(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	const (
+		group = "reporting.grafana.app"
+		read  = "reports.settings:read"
+		write = "reports.settings:write"
+	)
+	for _, action := range []string{read, write} {
+		t.Run(action, func(t *testing.T) {
+			srv := setupOpenFGAServer(t)
+			tuples, err := zanzana.RoleToTuples("settings-grant", []*authzextv1.RolePermission{{Action: action}})
+			require.NoError(t, err)
+			setupOpenFGADatabase(t, srv, append(tuples, common.NewTuple(paritySubject, common.RelationAssignee, "role:settings-grant")))
+			embedded := rbac.NewTestService(parityUserUID, []accesscontrol.Permission{{Action: action}}, nil)
+
+			for _, tc := range []struct{ verb, name, action string }{
+				{utils.VerbGet, "settings", read},
+				{utils.VerbList, "", read},
+				{utils.VerbWatch, "", read},
+				{utils.VerbCreate, "", write},
+				{utils.VerbUpdate, "settings", write},
+				{utils.VerbPatch, "settings", write},
+				{utils.VerbDelete, "settings", write},
+				{utils.VerbDeleteCollection, "", write},
+			} {
+				t.Run(tc.verb, func(t *testing.T) {
+					req := parityWithNamespace(parityCheckReq(group, "reportsettings", "", tc.verb, tc.name, ""), namespace)
+					allowed := action == tc.action
+
+					rbacRes, err := embedded.Check(newContextWithNamespace(), req)
+					require.NoError(t, err)
+					assert.Equal(t, allowed, rbacRes.GetAllowed(), "embedded RBAC")
+					zanzanaRes, err := srv.Check(newContextWithNamespace(), req)
+					require.NoError(t, err)
+					assert.Equal(t, allowed, zanzanaRes.GetAllowed(), "Zanzana")
+				})
+			}
+		})
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Harness
 // ---------------------------------------------------------------------------
