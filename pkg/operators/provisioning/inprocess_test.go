@@ -519,8 +519,9 @@ func TestConnectionControllerSelectsInformerFromSDKFlag(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			featuremgmt.WithFlagValues(t, map[string]any{featuremgmt.FlagAppPlatformSdkNatsInformers: tc.flag})
+			broker := startConnectionPilotBroker(t, nil)
 			source := &connectionSelectionSubscriber{
-				conn: connectConnectionPilotBroker(t, startConnectionPilotBroker(t, nil)), selected: make(chan string, 2),
+				conn: connectConnectionPilotBroker(t, broker), selected: make(chan string, 2),
 			}
 			api := &fakeConnectionsAPI{listed: make(chan string, 1)}
 			config := &clientrest.Config{Host: "https://loopback", Transport: api}
@@ -542,6 +543,13 @@ func TestConnectionControllerSelectsInformerFromSDKFlag(t *testing.T) {
 			receive(t, ready, done)
 			require.Equal(t, tc.name, receive(t, source.selected, done))
 			require.Empty(t, source.selected)
+			if tc.flag {
+				subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "default")
+				subs, err := broker.Subsz(&natsserver.SubszOptions{Subscriptions: true, Test: subject})
+				require.NoError(t, err)
+				require.Len(t, subs.Subs, 1)
+				require.Equal(t, "provisioning-informer", subs.Subs[0].Queue, "SDK and legacy workers must share one queue during rollout")
+			}
 		})
 	}
 }
