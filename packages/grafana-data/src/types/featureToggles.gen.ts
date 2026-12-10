@@ -933,6 +933,11 @@ export interface FeatureToggles {
   */
   awsDatasourcesHttpProxy?: boolean;
   /**
+  * Show transformation quick-start cards in empty transformations state
+  * @default false
+  */
+  transformationsEmptyPlaceholder?: boolean;
+  /**
   * Enable TTL plugin instance manager
   * @default false
   */
