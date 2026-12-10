@@ -29,9 +29,6 @@ describe('performanceUtils', () => {
     createPerformanceMeasure('observer-measure', 25, 15);
     createPerformanceMeasure('zero-duration-measure', 25, 0);
     createPerformanceMeasure('missing-duration-measure', 25, undefined);
-    createPerformanceMeasure('negative-duration-measure', 25, -1);
-    createPerformanceMeasure('non-finite-duration-measure', 25, Number.POSITIVE_INFINITY);
-    createPerformanceMeasure('non-finite-end-measure', Number.NaN, 1);
 
     expect(performance.getEntriesByName('observer-start', 'mark')).toHaveLength(0);
     expect(performance.getEntriesByName('observer-end', 'mark')).toHaveLength(0);
@@ -46,10 +43,6 @@ describe('performanceUtils', () => {
         { name: 'zero-duration-measure', startTime: 25, duration: 0 },
       ])
     );
-    const entryNames = entries.map(({ name }) => name);
-    expect(entryNames).not.toContain('missing-duration-measure');
-    expect(entryNames).not.toContain('negative-duration-measure');
-    expect(entryNames).not.toContain('non-finite-duration-measure');
-    expect(entryNames).not.toContain('non-finite-end-measure');
+    expect(entries.map(({ name }) => name)).not.toContain('missing-duration-measure');
   });
 });

@@ -150,14 +150,7 @@ function clearPerformanceMark(name: string): void {
  */
 export function createPerformanceMeasure(name: string, endTime: number, duration: number | undefined): void {
   try {
-    if (
-      typeof performance !== 'undefined' &&
-      performance.measure &&
-      Number.isFinite(endTime) &&
-      duration !== undefined &&
-      Number.isFinite(duration) &&
-      duration >= 0
-    ) {
+    if (typeof performance !== 'undefined' && performance.measure && duration !== undefined) {
       performance.measure(name, { end: endTime, duration });
     }
   } catch (error) {
