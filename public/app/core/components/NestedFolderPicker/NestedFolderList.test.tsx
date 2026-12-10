@@ -121,9 +121,10 @@ describe('NestedFolderList', () => {
     expect(screen.queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
   });
 
-  it('points a starred row at the subfolders listed under it, not at their copies in the tree', () => {
+  it('points each open row at the subfolders listed under it, not at what the browse page has loaded', () => {
     const parent: DashboardViewItem = { kind: 'folder', uid: 'parent', title: 'Parent' };
     const child: DashboardViewItem = { kind: 'folder', uid: 'child', title: 'Child', parentUID: parent.uid };
+    const dashboard: DashboardViewItem = { kind: 'dashboard', uid: 'dash', title: 'Dash', parentUID: parent.uid };
     const starredParentRow: DashboardsTreeItem = {
       item: parent,
       level: 1,
@@ -145,7 +146,7 @@ describe('NestedFolderList', () => {
         preloadedState: {
           browseDashboards: {
             rootItems: undefined,
-            childrenByParentUID: { [parent.uid]: fullyLoadedViewItemCollection([child]) },
+            childrenByParentUID: { [parent.uid]: fullyLoadedViewItemCollection([child, dashboard]) },
             openFolders: {},
             selectedItems: { $all: false, dashboard: {}, folder: {}, panel: {} },
           },
