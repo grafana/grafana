@@ -45,8 +45,8 @@ type legacySearchClient struct {
 // NewNamespaceScopedLegacySearchClient searches the org of the request namespace, for
 // callers whose org and permissions do not come from it, such as access-policy tokens.
 // Hits are limited to users the caller can list.
-func NewNamespaceScopedLegacySearchClient(orgService OrgUserSearcher, tracer trace.Tracer, accessClient claims.AccessClient, hidden HiddenUsersFunc) SearchBackend {
-	c := NewUserLegacySearchClient(orgService, tracer, nil, hidden)
+func NewNamespaceScopedLegacySearchClient(orgService OrgUserSearcher, tracer trace.Tracer, cfg *setting.Cfg, accessClient claims.AccessClient, hidden HiddenUsersFunc) SearchBackend {
+	c := NewUserLegacySearchClient(orgService, tracer, cfg, hidden)
 	c.namespaceScoped = true
 	return newReadFilteredBackend(c, accessClient, tracer)
 }

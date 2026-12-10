@@ -16,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
 	legacyuser "github.com/grafana/grafana/pkg/services/user"
+	"github.com/grafana/grafana/pkg/setting"
 )
 
 // fakeUsers serves users u0..u(n-1) in pages and reports the unscoped total.
@@ -167,11 +168,11 @@ func TestNamespaceScopedLegacySearch(t *testing.T) {
 	svc.On("SearchOrgUsers", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
 		got = args.Get(1).(*org.SearchOrgUsersQuery)
 	}).Return(&org.SearchOrgUsersQueryResult{
-		OrgUsers:   []*org.OrgUserDTO{{UID: "a"}, {UID: "b"}},
+		OrgUsers:   []*org.OrgUserDTO{{UID: "a", Email: "a@example.com"}, {UID: "b"}},
 		TotalCount: 2,
 	}, nil)
 
-	b := NewNamespaceScopedLegacySearchClient(svc, tracing.NewNoopTracerService(),
+	b := NewNamespaceScopedLegacySearchClient(svc, tracing.NewNoopTracerService(), &setting.Cfg{AppSubURL: "/grafana"},
 		accessFor(func(name string) bool { return name == "a" }), nil)
 	ctx := identity.WithRequester(context.Background(), &legacyuser.SignedInUser{OrgID: 99})
 
@@ -179,6 +180,7 @@ func TestNamespaceScopedLegacySearch(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []string{"a"}, names(res.Hits), "unreadable users must be dropped")
 	require.Equal(t, int64(1), res.TotalHits)
+	require.Equal(t, "/grafana/avatar/", (*res.Hits[0].AvatarUrl)[:len("/grafana/avatar/")], "avatar URLs use the given config")
 	require.EqualValues(t, 3, got.OrgID, "the org comes from the namespace, not the caller")
 	require.True(t, got.DontEnforceAccessControl)
 
