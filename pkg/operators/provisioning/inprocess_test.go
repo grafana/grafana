@@ -318,13 +318,14 @@ func testConnectionPilotReconnectDenial(t *testing.T, expectWhileDenied bool) {
 		}
 	}))
 	require.NoError(t, err)
+	replacementErrors := make(chan error, 1)
 	api := &fakeConnectionsAPI{listed: make(chan string, 1), read: make(chan string, 1)}
 	// Keep scheduled LISTs outside the catch-up test window.
 	resync := time.Hour
 	if expectWhileDenied {
 		resync = 100 * time.Millisecond
 	}
-	ready, done := runConnectionPilotTest(t, api, bus, resync)
+	ready, done := runConnectionPilotTest(t, api, connectionPilotReadinessRecorder{bus, replacementErrors}, resync)
 	receive(t, ready, done)
 	subject := resourcewatch.Subject(apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "default")
 	require.NoError(t, conn.Publish(subject, []byte("before-reconnect")))
@@ -346,11 +347,43 @@ func testConnectionPilotReconnectDenial(t *testing.T, expectWhileDenied bool) {
 		return
 	}
 
+	// Keep the denied broker in place until it has also rejected a fresh SUB.
+	require.ErrorIs(t, receive(t, replacementErrors, done), natsclient.ErrPermissionViolation)
 	require.NoError(t, conn.SetServerPool([]string{allowed.ClientURL()}))
 	require.NoError(t, conn.ForceReconnect())
 	require.Equal(t, "missed-during-denial", receive(t, api.read, done), "restoring access triggers a catch-up LIST")
 	require.NoError(t, conn.Publish(subject, []byte("after-reconnect")))
 	require.Equal(t, "after-reconnect", receive(t, api.read, done))
+}
+
+type connectionPilotReadinessRecorder struct {
+	resourcebus.Subscriber
+	errors chan<- error
+}
+
+func (s connectionPilotReadinessRecorder) Subscribe(ctx context.Context, gvr schema.GroupVersionResource, namespace string,
+	handler func(context.Context, resourcebus.Event), opts ...resourcebus.SubscribeOption) (resourcebus.Subscription, error) {
+	sub, err := s.Subscriber.Subscribe(ctx, gvr, namespace, handler, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return connectionPilotRecordedSubscription{sub, s.errors}, nil
+}
+
+type connectionPilotRecordedSubscription struct {
+	resourcebus.Subscription
+	errors chan<- error
+}
+
+func (s connectionPilotRecordedSubscription) WaitReady(ctx context.Context) error {
+	err := s.Subscription.WaitReady(ctx)
+	if err != nil {
+		select {
+		case s.errors <- err:
+		default:
+		}
+	}
+	return err
 }
 
 func startConnectionPilotBroker(t *testing.T, permissions *natsserver.Permissions) *natsserver.Server {
