@@ -442,6 +442,49 @@ func sanitizeMetadataFromQueryData(res *backend.QueryDataResponse) {
 	}
 }
 
+// queryTextFields are the field names that datasources use to carry raw query
+// text in a panel target. Public dashboards are served to unauthenticated
+// viewers, so none of these may reach the browser.
+var queryTextFields = map[string]struct{}{
+	"expr":       {}, // Prometheus, Loki, ...
+	"query":      {}, // InfluxDB, Elasticsearch, Tempo, ...
+	"rawSql":     {}, // SQL datasources (MySQL, Postgres, MSSQL, ...)
+	"target":     {}, // Graphite
+	"targetFull": {}, // Graphite, with variables interpolated
+}
+
+// sanitizeTarget removes query text from a panel target, or from the query spec
+// of a v2 dashboard element. Datasources do not all keep their query text at the
+// top level (Azure Monitor, for example, nests it under azureLogAnalytics), so
+// nested objects and arrays are sanitized too.
+func sanitizeTarget(target *simplejson.Json) {
+	if target == nil {
+		return
+	}
+
+	sanitizeTargetObject(target.MustMap())
+}
+
+func sanitizeTargetObject(target map[string]any) {
+	for key, value := range target {
+		if _, ok := queryTextFields[key]; ok {
+			delete(target, key)
+			continue
+		}
+
+		switch v := value.(type) {
+		case map[string]any:
+			sanitizeTargetObject(v)
+		case []any:
+			for _, item := range v {
+				if nested, ok := item.(map[string]any); ok {
+					sanitizeTargetObject(nested)
+				}
+			}
+		}
+	}
+}
+
 // sanitizeData removes the query expressions from the dashboard data
 func sanitizeData(data *simplejson.Json) {
 	for _, panelObj := range data.Get("panels").MustArray() {
@@ -455,10 +498,7 @@ func sanitizeData(data *simplejson.Json) {
 		}
 
 		for _, targetObj := range panel.Get("targets").MustArray() {
-			target := simplejson.NewFromAny(targetObj)
-			target.Del("expr")
-			target.Del("query")
-			target.Del("rawSql")
+			sanitizeTarget(simplejson.NewFromAny(targetObj))
 		}
 	}
 }
@@ -471,10 +511,7 @@ func sanitizeDataV2(data *simplejson.Json) {
 		queries := elem.Get("spec").Get("data").Get("spec").Get("queries").MustArray()
 		for _, queryObj := range queries {
 			query := simplejson.NewFromAny(queryObj)
-			dataQuerySpec := query.Get("spec").Get("query").Get("spec")
-			dataQuerySpec.Del("expr")
-			dataQuerySpec.Del("query")
-			dataQuerySpec.Del("rawSql")
+			sanitizeTarget(query.Get("spec").Get("query").Get("spec"))
 		}
 	}
 }
