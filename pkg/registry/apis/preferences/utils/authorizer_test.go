@@ -615,3 +615,41 @@ func (c *errAccessClient) Compile(_ context.Context, _ authlib.AuthInfo, _ authl
 func (c *errAccessClient) BatchCheck(_ context.Context, _ authlib.AuthInfo, _ authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
 	return authlib.BatchCheckResponse{}, c.err
 }
+
+func TestAuthorizeFromNameSubresourceGrants(t *testing.T) {
+	for _, tc := range []struct {
+		permission string
+		allowed    bool
+	}{
+		{
+			permission: "preferences.grafana.app/preferences:get",
+		},
+		{
+			permission: "preferences.grafana.app/preferences/home:get",
+			allowed:    true,
+		},
+		{
+			permission: "preferences.grafana.app:get",
+			allowed:    true,
+		},
+	} {
+		t.Run(tc.permission, func(t *testing.T) {
+			caller := &identity.StaticRequester{
+				Type: authlib.TypeAccessPolicy,
+				AccessTokenClaims: &authn.Claims[authn.AccessTokenClaims]{
+					Rest: authn.AccessTokenClaims{Permissions: []string{tc.permission}},
+				},
+			}
+			a := &AuthorizeFromName{Resource: map[string][]resource.Owner{"preferences": {resource.UserResourceOwner}}}
+			decision, _, err := a.Authorize(identity.WithRequester(t.Context(), caller), authorizer.AttributesRecord{
+				ResourceRequest: true,
+				APIGroup:        "preferences.grafana.app",
+				Resource:        "preferences",
+				Subresource:     "home",
+				Verb:            "get",
+			})
+			require.NoError(t, err)
+			require.Equal(t, tc.allowed, decision == authorizer.DecisionAllow)
+		})
+	}
+}

@@ -425,7 +425,7 @@ func authorizeStandaloneAuthInfo(ctx context.Context, a authorizer.Attributes) (
 	}
 	// get, list and watch all require the authinfos get permission; list is
 	// mapped to get in the check, and a list-only or watch-only grant is denied.
-	if !authzlib.CheckServicePermissions(user, a.GetAPIGroup(), a.GetResource(), "", utils.VerbGet).Allowed {
+	if !authzlib.CheckServicePermissions(user, a.GetAPIGroup(), a.GetResource(), a.GetSubresource(), utils.VerbGet).Allowed {
 		return authorizer.DecisionDeny, "calling service lacks authinfos read permission", nil
 	}
 	return authorizer.DecisionAllow, "", nil

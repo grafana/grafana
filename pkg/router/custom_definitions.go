@@ -108,7 +108,7 @@ func authorizeDefinitions(req *http.Request, access authlibtypes.AccessClient) (
 		if !ok {
 			return false, fmt.Sprintf("verb %q cannot be granted to an access policy", info.Verb), nil
 		}
-		if authzlib.CheckServicePermissions(requester, info.APIGroup, info.Resource, "", verb).Allowed {
+		if authzlib.CheckServicePermissions(requester, info.APIGroup, info.Resource, info.Subresource, verb).Allowed {
 			return true, "", nil
 		}
 		return false, fmt.Sprintf("access policy does not grant %s/%s:%s", info.APIGroup, info.Resource, verb), nil

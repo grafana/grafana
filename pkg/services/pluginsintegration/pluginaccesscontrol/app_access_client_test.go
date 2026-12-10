@@ -39,6 +39,7 @@ func TestNewAppAccessCheckerWithClient(t *testing.T) {
 		name        string
 		identity    types.IdentityType
 		verb        string
+		subresource string
 		namespace   string
 		permissions []string
 		allowed     bool
@@ -56,6 +57,33 @@ func TestNewAppAccessCheckerWithClient(t *testing.T) {
 		{name: "no namespace", identity: types.TypeUser, verb: "get", allowed: true, want: authorizer.DecisionDeny},
 		{name: "wildcard namespace", identity: types.TypeUser, verb: "get", namespace: "*", allowed: true, want: authorizer.DecisionDeny},
 		{name: "access policy allowed by token", identity: types.TypeAccessPolicy, verb: "get", namespace: "stacks-1", permissions: []string{"example-app/app:get"}, want: authorizer.DecisionAllow},
+		{
+			name:        "parent grant does not allow settings health",
+			identity:    types.TypeAccessPolicy,
+			verb:        "get",
+			subresource: "health",
+			namespace:   "stacks-1",
+			permissions: []string{"example-app/app:get"},
+			want:        authorizer.DecisionDeny,
+		},
+		{
+			name:        "explicit health grant allows settings health",
+			identity:    types.TypeAccessPolicy,
+			verb:        "get",
+			subresource: "health",
+			namespace:   "stacks-1",
+			permissions: []string{"example-app/app/health:get"},
+			want:        authorizer.DecisionAllow,
+		},
+		{
+			name:        "group grant allows settings health",
+			identity:    types.TypeAccessPolicy,
+			verb:        "get",
+			subresource: "health",
+			namespace:   "stacks-1",
+			permissions: []string{"example-app:get"},
+			want:        authorizer.DecisionAllow,
+		},
 		{name: "access policy lacks verb", identity: types.TypeAccessPolicy, verb: "create", namespace: "stacks-1", permissions: []string{"example-app/app:get"}, allowed: true, want: authorizer.DecisionDeny},
 		{name: "access policy lacks app", identity: types.TypeAccessPolicy, verb: "get", namespace: "stacks-1", permissions: []string{"other-app/app:get"}, allowed: true, want: authorizer.DecisionDeny},
 	} {
@@ -72,7 +100,7 @@ func TestNewAppAccessCheckerWithClient(t *testing.T) {
 				user.Namespace = "*"
 			}
 			// The namespace comes from RequestInfo, as it does before the apiserver sets it.
-			ctx := request.WithRequestInfo(t.Context(), &request.RequestInfo{Namespace: tc.namespace, Verb: tc.verb})
+			ctx := request.WithRequestInfo(t.Context(), &request.RequestInfo{Namespace: tc.namespace, Verb: tc.verb, APIGroup: "example-app", Resource: "app", Subresource: tc.subresource})
 
 			decision, _, err := check(ctx, user, "example-app")
 
