@@ -63,6 +63,7 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
         return onRemoveString(idx);
       }
 
+      e.currentTarget.value = v;
       const copy = [...value];
       copy[idx] = v;
       setEditedRow({ index: idx, value: v, key: getRowKey(value[idx], idx) });
