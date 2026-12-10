@@ -51,6 +51,20 @@ describe('getDiscoveryDocument', () => {
     );
   });
 
+  it('sends the given headers', async () => {
+    backendFetch.mockReturnValue(of({ data: { items: [] } }));
+
+    await getDiscoveryDocument(URL, isDocument, { headers: { Accept: 'application/json' } });
+
+    expect(backendFetch).toHaveBeenCalledWith(expect.objectContaining({ headers: { Accept: 'application/json' } }));
+  });
+
+  it('rejects a 404 when not given notFound', async () => {
+    backendFetch.mockReturnValue(throwError(() => fetchError(404)));
+
+    await expect(getDiscoveryDocument(URL, isDocument, { headers: {} })).rejects.toMatchObject({ isHandled: true });
+  });
+
   it.each([
     ['a server error', 500],
     ['a 401', 401],

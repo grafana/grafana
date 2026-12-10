@@ -87,6 +87,7 @@ var (
 	_ builder.APIGroupMutation         = (*DashboardsAPIBuilder)(nil)
 	_ builder.APIGroupValidation       = (*DashboardsAPIBuilder)(nil)
 	_ builder.APIGroupAuditor          = (*DashboardsAPIBuilder)(nil)
+	_ prometheus.Collector             = (*DashboardsAPIBuilder)(nil)
 )
 
 const (
@@ -141,6 +142,7 @@ type DashboardsAPIBuilder struct {
 	dashboardActivityChannel    live.DashboardActivityChannel
 	isStandalone                bool // skips any handling including anything to do with legacy storage
 	lifecycleExtras             DashboardLifecycleExtras
+	conversionMetrics           *conversion.Metrics
 }
 
 func RegisterAPIService(
@@ -211,6 +213,7 @@ func RegisterAPIService(
 		dashboardActivityChannel: dashboardActivityChannel,
 		legacy:                   legacy.NewDashboardSQLAccess(dbp, namespacer, provisioning, accessControl),
 		homeDashboard:            home.NewHomeDashboardSupport(cfg),
+		conversionMetrics:        conversion.NewMetrics(),
 		lifecycleExtras:          lifecycleExtras,
 	}
 
@@ -225,7 +228,9 @@ func RegisterAPIService(
 		}
 	}
 
-	migration.RegisterMetrics(reg)
+	if reg != nil {
+		reg.MustRegister(builder)
+	}
 	migration.Initialize(&datasourceIndexProvider{
 		datasourceService: datasourceService,
 	}, &libraryElementIndexProvider{
@@ -270,10 +275,19 @@ func NewAPIService(ac authlib.AccessClient, folderClientProvider client.K8sHandl
 		// The resource client doubles as the search index client used to enforce
 		// deprecatedInternalID uniqueness (StorageOptions.Index). Without it,
 		// ensureSingleDeprecatedInternalID is skipped and duplicate IDs slip through.
-		unified:      unified,
-		isStandalone: true,
+		unified:           unified,
+		isStandalone:      true,
+		conversionMetrics: conversion.NewMetrics(),
 	}
 	return b
+}
+
+func (b *DashboardsAPIBuilder) Describe(ch chan<- *prometheus.Desc) {
+	b.conversionMetrics.Describe(ch)
+}
+
+func (b *DashboardsAPIBuilder) Collect(ch chan<- prometheus.Metric) {
+	b.conversionMetrics.Collect(ch)
 }
 
 func (b *DashboardsAPIBuilder) GetGroupVersions() []schema.GroupVersion {
@@ -323,7 +337,7 @@ func (b *DashboardsAPIBuilder) InstallSchema(scheme *runtime.Scheme) error {
 	}
 
 	// Register the explicit conversions
-	if err := conversion.RegisterConversions(scheme, migration.GetDataSourceIndexProvider(), migration.GetLibraryElementIndexProvider()); err != nil {
+	if err := conversion.RegisterConversions(scheme, migration.GetDataSourceIndexProvider(), migration.GetLibraryElementIndexProvider(), b.conversionMetrics); err != nil {
 		return err
 	}
 

@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/go-sql-driver/mysql"
@@ -38,6 +39,8 @@ type DatabaseConfig struct {
 	CacheMode                   string
 	WALEnabled                  bool
 	UrlQueryParams              map[string][]string
+	MySQLMaxAllowedPacket       *int
+	MySQLInterpolateParams      bool
 	SkipMigrations              bool
 	EnsureDefaultOrgAndUser     bool
 	MigrationLock               bool
@@ -49,6 +52,8 @@ type DatabaseConfig struct {
 	// SQLite only
 	TransactionRetries int
 }
+
+var errDatabaseURL = errors.New("invalid database url: check its syntax, and percent-encode special characters in the user name and password")
 
 func NewDatabaseConfig(cfg *setting.Cfg, features featuremgmt.FeatureToggles) (*DatabaseConfig, error) {
 	if cfg == nil {
@@ -74,7 +79,9 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 	if len(cfgURL) != 0 {
 		dbURL, err := url.Parse(cfgURL)
 		if err != nil {
-			return err
+			// Parse errors quote the url, or parts of it such as the password,
+			// so return a fixed message.
+			return errDatabaseURL
 		}
 		dbCfg.Type = dbURL.Scheme
 		dbCfg.Host = dbURL.Host
@@ -115,6 +122,28 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 	dbCfg.ServerCertName = sec.Key("server_cert_name").String()
 	dbCfg.Path = sec.Key("path").MustString("data/grafana.db")
 	dbCfg.IsolationLevel = sec.Key("isolation_level").String()
+	// MySQL-only, so a shared config can't break other databases, and unused
+	// when a raw connection_string replaces the generated DSN. A url query
+	// param takes precedence over its setting, so the setting is not read then.
+	_, urlSetsInterpolate := dbCfg.UrlQueryParams["interpolateParams"]
+	_, urlSetsMaxAllowedPacket := dbCfg.UrlQueryParams["maxAllowedPacket"]
+	if dbCfg.Type == migrator.MySQL && dbCfg.ConnectionString == "" {
+		if raw := sec.Key("mysql_interpolate_params").String(); !urlSetsInterpolate && strings.TrimSpace(raw) != "" {
+			b, ok := parseINIBool(strings.TrimSpace(raw))
+			if !ok {
+				return fmt.Errorf("invalid mysql_interpolate_params %q: must be true or false", raw)
+			}
+			dbCfg.MySQLInterpolateParams = b
+		}
+		// 0 reads max_allowed_packet from the server.
+		if v := strings.TrimSpace(sec.Key("mysql_max_allowed_packet").String()); !urlSetsMaxAllowedPacket && v != "" {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				return fmt.Errorf("invalid mysql_max_allowed_packet %q: must be a non-negative number of bytes", v)
+			}
+			dbCfg.MySQLMaxAllowedPacket = &n
+		}
+	}
 
 	dbCfg.CacheMode = sec.Key("cache_mode").MustString("private")
 	dbCfg.WALEnabled = sec.Key("wal").MustBool(false)
@@ -167,6 +196,29 @@ func (dbCfg *DatabaseConfig) buildConnectionString(cfg *setting.Cfg, features fe
 		}
 
 		cnnstr += "&sql_mode=ANSI_QUOTES"
+		// Query params of the url form take precedence, so each option is
+		// emitted once.
+		_, urlSetsInterpolate := dbCfg.UrlQueryParams["interpolateParams"]
+		_, urlMaxAllowedPacket := dbCfg.UrlQueryParams["maxAllowedPacket"]
+		// interpolateParams sends each parameterized statement as one query
+		// instead of prepare, execute and close.
+		enableInterpolate := dbCfg.MySQLInterpolateParams && !urlSetsInterpolate
+		if enableInterpolate {
+			cnnstr += "&interpolateParams=true"
+		}
+		switch {
+		case urlMaxAllowedPacket:
+		case dbCfg.MySQLMaxAllowedPacket != nil:
+			cnnstr += "&maxAllowedPacket=" + strconv.Itoa(*dbCfg.MySQLMaxAllowedPacket)
+		case enableInterpolate:
+			// Only when this setting turns interpolation on, so existing url
+			// configs keep the driver default.
+			// The driver only falls back to prepared statements above its own
+			// packet limit (64 MiB by default), and escaping makes interpolated
+			// values larger, so without the server's limit a write that fits as
+			// a prepared statement could fail with Error 1153.
+			cnnstr += "&maxAllowedPacket=0"
+		}
 		cnnstr += buildExtraConnectionString('&', dbCfg.UrlQueryParams)
 	case migrator.Postgres:
 		addr, err := util.SplitHostPortDefault(dbCfg.Host, "127.0.0.1", "5432")
@@ -235,4 +287,15 @@ func buildExtraConnectionString(sep rune, urlQueryParams map[string][]string) st
 		}
 	}
 	return sb.String()
+}
+
+// parseINIBool accepts the same spellings as gopkg.in/ini.v1's Key.Bool.
+func parseINIBool(v string) (value, ok bool) {
+	switch v {
+	case "1", "t", "T", "true", "TRUE", "True", "YES", "yes", "Yes", "y", "ON", "on", "On":
+		return true, true
+	case "0", "f", "F", "false", "FALSE", "False", "NO", "no", "No", "n", "OFF", "off", "Off":
+		return false, true
+	}
+	return false, false
 }

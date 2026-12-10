@@ -1699,10 +1699,12 @@ export type DashboardAutoGridLayoutKind = {
   kind: string;
   spec: DashboardAutoGridLayoutSpec;
 };
+export type DashboardPromptPlacement = string;
 export type DashboardPromptSource = {
   element: DashboardElementReference;
 };
 export type DashboardPrompt = {
+  placement?: DashboardPromptPlacement;
   /** The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on. */
   sources?: DashboardPromptSource[];
   /** The prompt that is run. Viewers see it on the dashboard unless it has a title. */

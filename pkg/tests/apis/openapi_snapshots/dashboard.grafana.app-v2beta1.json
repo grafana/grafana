@@ -5474,6 +5474,9 @@
           "text"
         ],
         "properties": {
+          "placement": {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPromptPlacement"
+          },
           "sources": {
             "description": "The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.",
             "type": "array",
@@ -5491,6 +5494,10 @@
           }
         },
         "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPromptPlacement": {
+        "description": "Prompt placement. Defines where the prompt should be displayed.\n- \"inControlsMenu\" renders the prompt in the dashboard controls dropdown menu",
+        "type": "string"
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPromptSource": {
         "description": "A panel that a prompt is answered from.",

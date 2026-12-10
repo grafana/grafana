@@ -346,7 +346,8 @@
       "metadata": {
         "name": "alerting.watchersBanner",
         "resourceVersion": "1793832854718",
-        "creationTimestamp": "2026-11-04T22:54:14Z"
+        "creationTimestamp": "2026-11-04T22:54:14Z",
+        "deletionTimestamp": "2026-12-04T15:57:44Z"
       },
       "spec": {
         "description": "Show the Assistant Watchers banner on the alert rule list. Watchers are only available in Grafana Cloud.",
@@ -651,7 +652,8 @@
       "metadata": {
         "name": "alertingNavigationV2",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-01-14T10:58:11Z"
+        "creationTimestamp": "2026-01-14T10:58:11Z",
+        "deletionTimestamp": "2026-12-01T17:18:06Z"
       },
       "spec": {
         "description": "Enables the new Alerting navigation structure with improved menu grouping",
@@ -1306,6 +1308,20 @@
       },
       "spec": {
         "description": "Route user permission searches through embedded AuthZ.",
+        "stage": "experimental",
+        "codeowner": "@grafana/identity-access-team",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "authz.legacyUserPermissionsSearchShadow",
+        "resourceVersion": "1795696551353",
+        "creationTimestamp": "2026-11-26T12:35:51Z"
+      },
+      "spec": {
+        "description": "Compare local user permission searches with embedded AuthZ when authz.legacyUserPermissionsSearch is enabled.",
         "stage": "experimental",
         "codeowner": "@grafana/identity-access-team",
         "hideFromDocs": true,
@@ -2209,6 +2225,22 @@
         "stage": "experimental",
         "codeowner": "@grafana/data-sources-plugins",
         "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "datasources.jsonQueryDataFormat",
+        "resourceVersion": "1791494742449",
+        "creationTimestamp": "2026-10-08T21:03:25Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-10-08 21:25:42.449337 +0000 UTC"
+        }
+      },
+      "spec": {
+        "description": "Requests the JSON data frame wire format from backend plugins for unary QueryData",
+        "stage": "preview",
+        "codeowner": "@grafana/data-sources-plugins",
         "expression": "false"
       }
     },
@@ -3703,6 +3735,20 @@
       },
       "spec": {
         "description": "Opens the mega menu over the page while the pointer rests on its toggle, and docks it when the toggle is clicked on wide screens. The toggle in the docked menu's header closes it, in place of the footer's dock button",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "grafana.megaMenuResizable",
+        "resourceVersion": "1795549933588",
+        "creationTimestamp": "2026-11-24T19:52:13Z"
+      },
+      "spec": {
+        "description": "Lets users resize the mega menu by dragging a handle on its edge",
         "stage": "experimental",
         "codeowner": "@grafana/grafana-frontend-navigation",
         "frontend": true,

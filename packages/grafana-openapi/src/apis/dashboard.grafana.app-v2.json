@@ -3310,6 +3310,9 @@
         "type": "object",
         "required": ["text"],
         "properties": {
+          "placement": {
+            "$ref": "#/components/schemas/DashboardPromptPlacement"
+          },
           "sources": {
             "description": "The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.",
             "type": "array",
@@ -3327,6 +3330,10 @@
           }
         },
         "additionalProperties": false
+      },
+      "DashboardPromptPlacement": {
+        "description": "Prompt placement. Defines where the prompt should be displayed.\n- \"inControlsMenu\" renders the prompt in the dashboard controls dropdown menu",
+        "type": "string"
       },
       "DashboardPromptSource": {
         "description": "A panel that a prompt is answered from.",

@@ -492,6 +492,11 @@
         "title": "Instance peringatan usang"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3946,8 +3951,6 @@
       "refresh": "Muat ulang"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "templat",
       "tooltip-copy-template-group": "Salin grup templat",
       "tooltip-delete-template-group": "Hapus grup templat",
       "tooltip-edit-template-group": "Edit grup templat",
@@ -3978,10 +3981,7 @@
         "intro": "Templat pemberitahuan menggunakan bahasa Templat Go untuk membuat pesan pemberitahuan.\n\nDi Grafana, grup templat dapat menentukan beberapa templat pemberitahuan menggunakan {{ define \"<NAME>\" }}.\nTemplat ini kemudian dapat digunakan di titik kontak dan dalam templat pemberitahuan lainnya dengan memanggil {{ template \"<NAME>\" }}.\nUntuk informasi terperinci tentang templat pemberitahuan, lihat dokumentasi kami."
       },
       "legacy-badge-text": "Format Lama",
-      "legacy-badge-tooltip": "Templat ini diimpor dari Mimir Alertmanager dan menggunakan format lama.",
-      "misconfigured-badge-text": "Salah konfigurasi",
-      "misconfigured-warning": "Templat ini salah dikonfigurasi.",
-      "misconfigured-warning-details": "Templat harus ditentukan di bagian <2></2> dan <5></5> dari konfigurasi alertmanager Anda."
+      "legacy-badge-tooltip": "Templat ini diimpor dari Mimir Alertmanager dan menggunakan format lama."
     },
     "templates-page": {
       "add-template": "Templat notifikasi baru",
@@ -4254,11 +4254,6 @@
     },
     "viz-wrapper": {
       "table": "Tabel"
-    },
-    "watchers-banner": {
-      "description": "Buat agen proaktif yang dikalibrasi yang memeriksa telemetri sesuai jadwal dan menampilkan potensi masalah kepada Anda.",
-      "open-button": "Buat Watcher",
-      "title": "Assistant Watcher kini tersedia secara umum"
     },
     "welcome-header": {
       "description-alert-activity": "Lihat apa yang sedang mengirimkan peringatan dan telusuri data historis untuk menyelidiki masalah saat ini atau sebelumnya.",
@@ -7950,8 +7945,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Draf",
-      "breadcrumb-pending-changes": "Perubahan berstatus menunggu",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Ditambahkan",
       "change-badge-parts": "Diubah: {{parts}}",
       "change-edited": "Diedit",
@@ -7969,25 +7964,23 @@
       "compare-json": "Diff JSON",
       "compare-latest": "Versi terbaru",
       "compare-loading": "Memuat perubahan...",
-      "compare-title": "Perubahan Anda yang berstatus tunggu ke “{{title}}”",
+      "compare-title": "",
       "discard": "Buang",
       "discard-draft-body": "Ini tidak pernah disimpan, jadi tidak ada perubahan lain.",
-      "discard-draft-failed": "Tidak dapat membuang draf. Coba lagi.",
-      "discard-draft-title": "Buang draf ini?",
       "discard-pending-body": "“{{title}}” tidak terpengaruh.",
       "discard-pending-failed": "Tidak dapat membuang perubahan. Coba lagi.",
-      "discard-pending-title": "Buang perubahan Anda yang berstatus menunggu?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Melihat pratinjau dasbor baru, hanya Anda yang dapat melihatnya sampai Anda menyimpannya.",
-      "draft-discarded": "",
-      "draft-title": "Draf",
       "edited-dashboard": "",
-      "pending-body": "Melihat pratinjau perubahan berstatus menunggu, hanya Anda yang dapat melihatnya.",
-      "pending-body-source": "Melihat pratinjau perubahan {{source}} yang berstatus menunggu, hanya Anda yang dapat melihatnya.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Anda sedang melihat dasbor yang disimpan. Dasbor ini memiliki perubahan berstatus menunggu yang hanya dapat dilihat oleh Anda.",
+      "pending-hint": "",
       "pending-stale": "Dasbor telah diperbarui sejak perubahan Anda dibuat",
-      "pending-title": "Perubahan berstatus menunggu",
+      "pending-title": "",
       "preview-changes": "Lihat pratinjau perubahan",
       "record-pending-change-failed": "",
       "save": "Simpan",
@@ -7997,6 +7990,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Tampilkan dasbor asli",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_other": ""
     },
     "link-edit-actions": {
@@ -8284,6 +8279,7 @@
     "save-button": {
       "save": "Simpan",
       "save-and-overwrite": "Simpan dan timpa",
+      "save-as-draft": "",
       "saving": "Menyimpan..."
     },
     "save-dashboard-as-form": {
@@ -8775,6 +8771,9 @@
       "description-mixed": "Gunakan beberapa sumber data"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Tidak ada sumber data yang ditemukan",
       "results-found_other": "{{count}} sumber data ditemukan"
     },
@@ -9456,10 +9455,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Salin tautan ke baris log",
-        "copy-to-clipboard": "Salin ke Papan Klip",
-        "inspect-value": "Periksa nilai",
-        "show-details": "Tampilkan detail",
-        "view-log-line": "Lihat baris log"
+        "show-details": "Tampilkan detail"
       },
       "error-attribute": {
         "error-fields-label": "Memiliki bidang kesalahan",
@@ -9477,11 +9473,6 @@
       "reset": "Atur ulang",
       "selected-fields": "Bidang yang dipilih",
       "suggested-fields": "Disarankan"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Pilih kueri berdasarkan nama",
-      "label-select-query": "Pilih kueri",
-      "tooltip-select-query-visualize-table": "Pilih kueri untuk divisualisasikan pada tabel"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -9544,6 +9535,9 @@
       "services": "Layanan: {{services}}",
       "services-span-filter-matches": "Layanan: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Tambahkan sumber data"
@@ -9551,7 +9545,8 @@
       "footer": {
         "learn-more": "Pelajari lebih lanjut",
         "pro-tip-define-sources-through-configuration-files": " ProTip: Anda juga dapat menentukan sumber data melalui file konfigurasi. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Memuat..."
@@ -10911,6 +10906,8 @@
             "name-clock-ms": "jam (mdtk)",
             "name-clock-s": "jam (dtk)",
             "name-days": "hari (h)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "durasi (d hh:mm:ss)",
             "name-duration-hms": "durasi (hh:mm:ss)",
             "name-duration-ms": "durasi (mdtk)",
@@ -13627,6 +13624,9 @@
       "subtitle": "Buat dan kelola laporan PDF yang didistribusikan melalui email",
       "title": "Pelaporan"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Kueri yang dapat digunakan kembali di Grafana",
       "title": "Kueri tersimpan"
@@ -13795,6 +13795,9 @@
       "open": "Menu utama",
       "pin-error": "Gagal memperbarui item menu yang disematkan",
       "pinned-list-label": "Item yang disematkan",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Lepas gandengan menu"
     },
@@ -13970,6 +13973,11 @@
         "remove-lock": "Hapus penguncian waktu",
         "tooltip-default": "Kunci rentang waktu panel"
       }
+    },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
     },
     "errors": {
       "entity": "Notebook",
@@ -14839,6 +14847,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Dinonaktifkan"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

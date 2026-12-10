@@ -21,6 +21,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -1343,4 +1344,30 @@ func TestOpenAPIDefinitionsMatchV2DashboardJSON(t *testing.T) {
 	for _, specKey := range []string{dashv2beta1.VariableSpec{}.OpenAPIModelName(), dashv2.VariableSpec{}.OpenAPIModelName()} {
 		require.NotEmpty(t, oas[specKey].OneOf, specKey)
 	}
+}
+
+func TestDashboardsAPIBuilderCollectsConversionMetrics(t *testing.T) {
+	migration.ResetForTesting()
+	b := NewAPIService(authlib.FixedAccessClient(true), nil, testutil.NewDataSourceProvider(testutil.StandardTestConfig), testutil.NewLibraryElementProvider(), nil, nil, nil, nil, NoopDashboardLifecycleExtras{})
+
+	reg := prometheus.NewPedanticRegistry()
+	require.NoError(t, reg.Register(b))
+
+	scheme := runtime.NewScheme()
+	require.NoError(t, b.InstallSchema(scheme))
+
+	src := &dashv0.Dashboard{
+		ObjectMeta: metav1.ObjectMeta{Name: "test", Namespace: "default"},
+		Spec:       common.Unstructured{Object: map[string]any{"title": "test", "schemaVersion": 41}},
+	}
+	require.NoError(t, scheme.Convert(src, &dashv1.Dashboard{}, nil))
+
+	families, err := reg.Gather()
+	require.NoError(t, err)
+
+	names := make([]string, 0, len(families))
+	for _, f := range families {
+		names = append(names, f.GetName())
+	}
+	require.Contains(t, names, "grafana_dashboard_migration_conversion_success_total")
 }
