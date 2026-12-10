@@ -261,6 +261,17 @@ receivers:
 	}
 }
 
+func TestSaveAndApplyConfig_RejectsOverMaxConfigSize(t *testing.T) {
+	moa := NewTestMultiOrgAlertmanager(t, WithFeatureToggles(featuremgmt.WithFeatures(featuremgmt.FlagAlertmanagerRemotePrimary)))
+	moa.settings.UnifiedAlerting.AlertmanagerMaxConfigSize = 10
+	am, err := moa.AlertmanagerFor(1)
+	require.NoError(t, err)
+
+	err = moa.saveAndApplyConfig(t.Context(), 1, am, &v1.AMConfigV1{})
+
+	require.ErrorIs(t, err, legacy_storage.ErrAlertmanagerConfigSizeExceeded)
+}
+
 func TestAlertmanager_HashStabilityAndChangeDetection(t *testing.T) {
 	baseConfig := func(receivers ...string) *v1.AMConfigV1 {
 		postableReceivers := make([]*v1.PostableApiReceiver, 0, len(receivers))

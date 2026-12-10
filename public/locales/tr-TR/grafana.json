@@ -497,6 +497,11 @@
         "title": "Eski uyarı örnekleri"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3988,8 +3993,6 @@
       "refresh": "Yenile"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "şablonlar",
       "tooltip-copy-template-group": "Şablon grubunu kopyala",
       "tooltip-delete-template-group": "Şablon grubunu sil",
       "tooltip-edit-template-group": "Şablon grubunu düzenle",
@@ -4020,10 +4023,7 @@
         "intro": "Bildirim şablonları, bildirim mesajları oluşturmak için Go şablon dilini kullanır.\n\nGrafana'da bir şablon grubu, {{ define \"<NAME>\" }} kullanarak birden fazla bildirim şablonu tanımlayabilir.Bu şablonlar daha sonra iletişim noktalarında ve diğer bildirim şablonları içinde {{ template \"<NAME>\" }} çağrılarak kullanılabilir.Bildirim şablonları hakkında ayrıntılı bilgi için belgelerimize bakın."
       },
       "legacy-badge-text": "Eski",
-      "legacy-badge-tooltip": "Bu şablon bir Mimir Alertmanager'dan içe aktarıldı ve eski bir biçim kullanıyor.",
-      "misconfigured-badge-text": "Yanlış yapılandırılmış",
-      "misconfigured-warning": "Bu şablon yanlış yapılandırılmış.",
-      "misconfigured-warning-details": "Şablonlar alertmanager yapılandırmanızın hem <2></2> hem de <5></5> bölümlerinde tanımlanmalıdır."
+      "legacy-badge-tooltip": "Bu şablon bir Mimir Alertmanager'dan içe aktarıldı ve eski bir biçim kullanıyor."
     },
     "templates-page": {
       "add-template": "Yeni bildirim şablonu",
@@ -4299,11 +4299,6 @@
     },
     "viz-wrapper": {
       "table": "Tablo"
-    },
-    "watchers-banner": {
-      "description": "Telemetriyi belirli aralıklarla inceleyen ve olası sorunları size bildiren, ayarlanmış proaktif bir ajan oluşturun.",
-      "open-button": "İzleyici oluştur",
-      "title": "Asistan İzleyiciler artık genel kullanıma sunuldu"
     },
     "welcome-header": {
       "description-alert-activity": "Şu anda hangi uyarıların aktif olduğunu görün ve mevcut ya da geçmiş sorunları incelemek için geçmiş verilere göz atın.",
@@ -9536,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Bağlantıyı günlük kaydı satırına kopyala",
-        "copy-to-clipboard": "Panoya kopyala",
-        "inspect-value": "Değeri incele",
-        "show-details": "Ayrıntıları göster",
-        "view-log-line": "Günlük kaydı satırını göster"
+        "show-details": "Ayrıntıları göster"
       },
       "error-attribute": {
         "error-fields-label": "Hata alanları var",
@@ -9557,11 +9549,6 @@
       "reset": "Sıfırla",
       "selected-fields": "Seçilen alanlar",
       "suggested-fields": "Önerilen"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Sorguyu ada göre seç",
-      "label-select-query": "Sorgu seç",
-      "tooltip-select-query-visualize-table": "Tabloda görselleştirmek için bir sorgu seçin"
     },
     "logs-volume-panel": {
       "content-streaming": "Akış",
@@ -14109,6 +14096,11 @@
         "tooltip-default": "Panel zaman aralığını kilitle"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Not defteri",
       "failed-to-load": "Not defteri yüklenemedi",
@@ -14978,6 +14970,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Devre dışı"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

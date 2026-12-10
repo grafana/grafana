@@ -1132,8 +1132,12 @@ func (s *server) newEvent(ctx context.Context, user claims.AuthInfo, key *resour
 	if errs := validation.IsValidGrafanaName(obj.GetName()); errs != nil {
 		return nil, NewBadRequestError(errs[0])
 	}
-	if errs := validation.IsReservedName(obj.GetName()); errs != nil {
-		return nil, NewBadRequestError(errs[0])
+	// Only new names are reserved: objects saved under them earlier must stay updatable so they
+	// can be relabeled, moved or renamed away.
+	if oldValue == nil {
+		if errs := validation.IsReservedName(obj.GetName()); errs != nil {
+			return nil, NewBadRequestError(errs[0])
+		}
 	}
 
 	// For folder moves, we need to check permissions on both folders

@@ -5,13 +5,17 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apiserver/pkg/endpoints/request"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
@@ -45,6 +49,22 @@ func (s stubWebhookRepo) ProcessRequest(context.Context, *repository.VerifiedWeb
 func (s stubWebhookRepo) WebhookClient() repository.WebhookClient { return nil }
 func (s stubWebhookRepo) WebhookURL() string                      { return "" }
 func (s stubWebhookRepo) SubscribedEvents() []string              { return nil }
+
+func TestWebhookConnector_RejectsRepositoryMarkedForDeletion(t *testing.T) {
+	now := metav1.Now()
+	cfg := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "repo", Namespace: "default", DeletionTimestamp: &now}}
+
+	core := newMockWebhookCore(t)
+	core.EXPECT().GetHealthyRepository(mock.Anything, "repo").Return(stubWebhookRepo{cfg: cfg}, nil).Once()
+
+	connector := NewWebhookConnector(true, core, nil, prometheus.NewRegistry(), nil)
+	responder := &renderErrorResponder{}
+	handler, err := connector.Connect(request.WithNamespace(t.Context(), "default"), "repo", nil, responder)
+	require.NoError(t, err)
+
+	handler.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/repo/webhook", nil))
+	require.True(t, apierrors.IsConflict(responder.err), "got %v", responder.err)
+}
 
 func TestWebhookConnector_webhook(t *testing.T) {
 	tests := []struct {

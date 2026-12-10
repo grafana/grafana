@@ -1,10 +1,9 @@
 import { css } from '@emotion/css';
-import { Controller, type FieldError, useFormContext, useWatch } from 'react-hook-form';
+import { Controller, useFormContext, useWatch } from 'react-hook-form';
 
 import { type DataSourceInstanceListItem, type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { type CorrelationExternal } from '@grafana/runtime';
-import { Field, FieldSet, Input, Select, useStyles2 } from '@grafana/ui';
+import { Box, Field, FieldSet, Input, Select, useStyles2 } from '@grafana/ui';
 import { DataSourcePicker } from 'app/features/datasources/components/picker/DataSourcePicker';
 
 import { type CorrelationType } from '../types';
@@ -66,23 +65,26 @@ export const ConfigureCorrelationTargetForm = () => {
             required: { value: true, message: t('correlations.target-form.control-rules', 'This field is required.') },
           }}
           render={({ field: { onChange, value, ...field } }) => (
-            <Field
-              label={t('correlations.target-form.type-label', 'Type')}
-              description={t('correlations.target-form.target-type-description', 'Specify the type of correlation')}
-              htmlFor="corrType"
-              invalid={!!errors.type}
-            >
-              <Select
-                className={styles.typeSelect}
-                value={correlationType}
-                onChange={(value) => onChange(value.value)}
-                options={Object.values(CORR_TYPES_SELECT)}
-                aria-label={t(
-                  'correlations.configure-correlation-target-form.aria-label-correlation-type',
-                  'Correlation type'
-                )}
-              />
-            </Field>
+            <Box marginBottom={2}>
+              <Field
+                noMargin
+                label={t('correlations.target-form.type-label', 'Type')}
+                description={t('correlations.target-form.target-type-description', 'Specify the type of correlation')}
+                htmlFor="corrType"
+                invalid={!!errors.type}
+              >
+                <Select
+                  className={styles.typeSelect}
+                  value={correlationType}
+                  onChange={(value) => onChange(value.value)}
+                  options={Object.values(CORR_TYPES_SELECT)}
+                  aria-label={t(
+                    'correlations.configure-correlation-target-form.aria-label-correlation-type',
+                    'Correlation type'
+                  )}
+                />
+              </Field>
+            </Box>
           )}
         />
 
@@ -103,25 +105,28 @@ export const ConfigureCorrelationTargetForm = () => {
                     },
                   }}
                   render={({ field: { onChange, value } }) => (
-                    <Field
-                      label={t('correlations.target-form.target-label', 'Target')}
-                      description={t(
-                        'correlations.target-form.target-description-query',
-                        'Specify which data source is queried when the link is clicked'
-                      )}
-                      htmlFor="target"
-                      invalid={!!errors.targetUID}
-                      error={errors.targetUID?.message}
-                    >
-                      <DataSourcePicker
-                        onChange={withDsUID(onChange)}
-                        noDefault
-                        current={value}
-                        inputId="target"
-                        width={32}
-                        disabled={correlation !== undefined}
-                      />
-                    </Field>
+                    <Box marginBottom={2}>
+                      <Field
+                        noMargin
+                        label={t('correlations.target-form.target-label', 'Target')}
+                        description={t(
+                          'correlations.target-form.target-description-query',
+                          'Specify which data source is queried when the link is clicked'
+                        )}
+                        htmlFor="target"
+                        invalid={!!errors.targetUID}
+                        error={errors.targetUID?.message}
+                      >
+                        <DataSourcePicker
+                          onChange={withDsUID(onChange)}
+                          noDefault
+                          current={value}
+                          inputId="target"
+                          width={32}
+                          disabled={correlation !== undefined}
+                        />
+                      </Field>
+                    </Box>
                   )}
                 />
 
@@ -131,7 +136,9 @@ export const ConfigureCorrelationTargetForm = () => {
                   invalid={!!errors?.config?.target}
                   error={
                     errors?.config?.target && 'message' in errors?.config?.target
-                      ? (errors?.config?.target as FieldError).message
+                      ? typeof errors.config.target.message === 'string'
+                        ? errors.config.target.message
+                        : 'Error'
                       : 'Error'
                   }
                 />
@@ -150,23 +157,26 @@ export const ConfigureCorrelationTargetForm = () => {
                 },
               }}
               render={({ field: { onChange, value } }) => {
-                const castVal = value as CorrelationExternal['config']['target']; // the target under "query" type can contain anything a datasource query contains
+                const url = value && 'url' in value && typeof value.url === 'string' ? value.url : '';
                 return (
-                  <Field
-                    label={t('correlations.target-form.target-label', 'Target')}
-                    description={t(
-                      'correlations.target-form.target-description-external',
-                      'Specify the URL that will open when the link is clicked'
-                    )}
-                    htmlFor="target"
-                  >
-                    <Input
-                      value={castVal.url || ''}
-                      onChange={(e) => {
-                        onChange({ url: e.currentTarget.value });
-                      }}
-                    />
-                  </Field>
+                  <Box marginBottom={2}>
+                    <Field
+                      noMargin
+                      label={t('correlations.target-form.target-label', 'Target')}
+                      description={t(
+                        'correlations.target-form.target-description-external',
+                        'Specify the URL that will open when the link is clicked'
+                      )}
+                      htmlFor="target"
+                    >
+                      <Input
+                        value={url}
+                        onChange={(e) => {
+                          onChange({ url: e.currentTarget.value });
+                        }}
+                      />
+                    </Field>
+                  </Box>
                 );
               }}
             />

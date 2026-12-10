@@ -497,6 +497,11 @@
         "title": "Stale alert instances"
       }
     },
+    "alert-quality-banner": {
+      "description": "Find rules with missing labels and annotations. Enforce label and annotation requirements by team or globally to keep future rules compliant.",
+      "open-button": "Explore alert quality",
+      "title": "Alert rule quality is now available in preview"
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3988,8 +3993,6 @@
       "refresh": "Refresh"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "templates",
       "tooltip-copy-template-group": "Copy template group",
       "tooltip-delete-template-group": "Delete template group",
       "tooltip-edit-template-group": "Edit template group",
@@ -4020,10 +4023,7 @@
         "intro": "Notification templates use Go templating language to create notification messages.\n\nIn Grafana, a template group can define multiple notification templates using {{ define \"<NAME>\" }}.\nThese templates can then be used in contact points and within other notification templates by calling {{ template \"<NAME>\" }}.\nFor detailed information about notification templates, refer to our documentation."
       },
       "legacy-badge-text": "Legacy",
-      "legacy-badge-tooltip": "This template was imported from a Mimir Alertmanager and uses a legacy format.",
-      "misconfigured-badge-text": "Misconfigured",
-      "misconfigured-warning": "This template is misconfigured.",
-      "misconfigured-warning-details": "Templates must be defined in both the <2></2> and <5></5> sections of your alertmanager configuration."
+      "legacy-badge-tooltip": "This template was imported from a Mimir Alertmanager and uses a legacy format."
     },
     "templates-page": {
       "add-template": "New notification template",
@@ -4299,11 +4299,6 @@
     },
     "viz-wrapper": {
       "table": "Table"
-    },
-    "watchers-banner": {
-      "description": "Create a calibrated proactive agent that inspects telemetry on a schedule and surfaces potential issues to you.",
-      "open-button": "Create a Watcher",
-      "title": "Assistant Watchers are now generally available"
     },
     "welcome-header": {
       "description-alert-activity": "See what is currently alerting and explore historical data to investigate current or past issues.",
@@ -9536,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Copy link to log line",
-        "copy-to-clipboard": "Copy to Clipboard",
-        "inspect-value": "Inspect value",
-        "show-details": "Show details",
-        "view-log-line": "View log line"
+        "show-details": "Show details"
       },
       "error-attribute": {
         "error-fields-label": "Has error fields",
@@ -9557,11 +9549,6 @@
       "reset": "Reset",
       "selected-fields": "Selected fields",
       "suggested-fields": "Suggested"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Select query by name",
-      "label-select-query": "Select query",
-      "tooltip-select-query-visualize-table": "Select a query to visualize in the table"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -14111,6 +14098,11 @@
         "tooltip-default": "Lock panel time range"
       }
     },
+    "comments": {
+      "add": "Add comment",
+      "hide": "Hide comments",
+      "save-first": "Save the notebook to add comments"
+    },
     "errors": {
       "entity": "Notebook",
       "failed-to-load": "Failed to load notebook",
@@ -14980,6 +14972,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Disabled"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "View the documentation on grafana.com",
+        "title": "Documentation is available for a newer version of this plugin"
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

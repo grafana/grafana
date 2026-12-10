@@ -507,6 +507,11 @@
         "title": "Instance zastaralých výstrah"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -4072,8 +4077,6 @@
       "refresh": "Obnovit"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "šablony",
       "tooltip-copy-template-group": "Kopírovat skupinu šablon",
       "tooltip-delete-template-group": "Odstranit skupinu šablon",
       "tooltip-edit-template-group": "Upravit skupinu šablon",
@@ -4104,10 +4107,7 @@
         "intro": "Šablony oznámení používají k vytváření oznámení jazyk šablon Go.\n\nV Grafaně může skupina šablon definovat více šablon oznámení pomocí {{ define \"<NAME>\" }}.\nTyto šablony lze poté použít v kontaktních bodech a v rámci jiných šablon oznámení použitím výzvy {{ template \"<NAME>\" }}.\nPodrobné informace o šablonách oznámení najdete v naší dokumentaci."
       },
       "legacy-badge-text": "Starší verze",
-      "legacy-badge-tooltip": "Tato šablona byla importována ze správce výstrah Mimir a používá starší formát.",
-      "misconfigured-badge-text": "Nesprávně nakonfigurováno",
-      "misconfigured-warning": "Tato šablona je nesprávně nakonfigurována.",
-      "misconfigured-warning-details": "Šablony musí být definovány v oddílech <2></2> a <5></5> konfigurace správce výstrah."
+      "legacy-badge-tooltip": "Tato šablona byla importována ze správce výstrah Mimir a používá starší formát."
     },
     "templates-page": {
       "add-template": "Nová šablona oznámení",
@@ -4389,11 +4389,6 @@
     },
     "viz-wrapper": {
       "table": "Tabulka"
-    },
-    "watchers-banner": {
-      "description": "Vytvořte kalibrovaného proaktivního agenta, který bude podle plánu kontrolovat telemetrii a upozorní vás na potenciální problémy.",
-      "open-button": "Vytvořit sledovatele",
-      "title": "Sledovací asistenti jsou nyní obecně k dispozici"
     },
     "welcome-header": {
       "description-alert-activity": "Podívejte se na aktuální výstrahy a historická data, abyste prozkoumali aktuální nebo minulé problémy.",
@@ -9688,10 +9683,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Kopírovat odkaz na řádek protokolu",
-        "copy-to-clipboard": "Kopírovat do schránky",
-        "inspect-value": "Zkontrolovat hodnotu",
-        "show-details": "Zobrazit podrobnosti",
-        "view-log-line": "Zobrazit řádek protokolu"
+        "show-details": "Zobrazit podrobnosti"
       },
       "error-attribute": {
         "error-fields-label": "Obsahuje pole s chybami",
@@ -9709,11 +9701,6 @@
       "reset": "Resetovat",
       "selected-fields": "Vybraná pole",
       "suggested-fields": "Navrhované"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Vybrat dotaz podle názvu",
-      "label-select-query": "Vybrat dotaz",
-      "tooltip-select-query-visualize-table": "Vyberte dotaz, který chcete vizualizovat v tabulce"
     },
     "logs-volume-panel": {
       "content-streaming": "Streamování",
@@ -14353,6 +14340,11 @@
         "tooltip-default": "Zamknout časový rozsah panelu"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Zápisník",
       "failed-to-load": "Zápisník se nepodařilo načíst",
@@ -15224,6 +15216,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Zakázáno"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

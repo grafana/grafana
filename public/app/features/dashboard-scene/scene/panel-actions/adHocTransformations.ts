@@ -36,18 +36,23 @@ export function restoreAdHocTransformations(
 ) {
   for (const panel of findVizPanels(root)) {
     const key = panel.state.key;
-    const live = key ? current.get(key) : undefined;
-    if (!key || live?.panel === panel) {
+    if (!key) {
       continue;
     }
 
+    const live = current.get(key);
     const savedTransformations = getSavedTransformations(panel);
-    const source = [live, baseline?.get(key)].find(
-      (candidate) =>
-        candidate?.pluginId === panel.state.pluginId && isEqual(candidate.savedTransformations, savedTransformations)
-    );
+    const appliesToPanel = (candidate?: PanelAdHocTransformations) =>
+      candidate?.pluginId === panel.state.pluginId && isEqual(candidate.savedTransformations, savedTransformations);
+    if (live?.panel === panel && appliesToPanel(live)) {
+      continue;
+    }
+
+    const source = [live, baseline?.get(key)].find(appliesToPanel);
     if (source) {
       panel.getRuntimeTransformations().set(TABLE_TRANSFORMATIONS_OWNER, source.transformations);
+    } else if (live?.panel === panel) {
+      panel.getRuntimeTransformations().set(TABLE_TRANSFORMATIONS_OWNER, []);
     }
   }
 }
