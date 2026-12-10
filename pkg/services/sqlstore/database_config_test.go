@@ -1,8 +1,6 @@
 package sqlstore
 
 import (
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,7 +96,7 @@ var databaseConfigTestCases = []databaseConfigTest{
 	{
 		name:  "Invalid database URL",
 		dbURL: "://invalid.com/",
-		err:   fmt.Errorf("invalid database url: %w", errors.New("missing protocol scheme")),
+		err:   errDatabaseURL,
 	},
 }
 
@@ -292,6 +290,19 @@ func TestMySQLDriverOptions(t *testing.T) {
 		dbCfg, err := NewDatabaseConfig(cfg, nil)
 		require.NoError(t, err)
 		assert.Equal(t, "grafana:secret@tcp(1.2.3.4:5678)/test_db", dbCfg.ConnectionString)
+	})
+
+	t.Run("url values win over invalid lower-priority settings", func(t *testing.T) {
+		cfg := makeDatabaseTestConfig(t, databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=false&maxAllowedPacket=1048576"})
+		sec := cfg.Raw.Section("database")
+		sec.Key("mysql_interpolate_params").SetValue("ture")
+		sec.Key("mysql_max_allowed_packet").SetValue("16MB")
+		dbCfg, err := NewDatabaseConfig(cfg, nil)
+		require.NoError(t, err)
+		parsed, err := mysql.ParseDSN(dbCfg.ConnectionString)
+		require.NoError(t, err)
+		assert.False(t, parsed.InterpolateParams)
+		assert.Equal(t, 1<<20, parsed.MaxAllowedPacket)
 	})
 
 	t.Run("invalid packet size fails", func(t *testing.T) {

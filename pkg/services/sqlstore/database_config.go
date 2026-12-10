@@ -53,6 +53,8 @@ type DatabaseConfig struct {
 	TransactionRetries int
 }
 
+var errDatabaseURL = errors.New("invalid database url: check its syntax, and percent-encode special characters in the user name and password")
+
 func NewDatabaseConfig(cfg *setting.Cfg, features featuremgmt.FeatureToggles) (*DatabaseConfig, error) {
 	if cfg == nil {
 		return nil, errors.New("cfg cannot be nil")
@@ -77,12 +79,9 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 	if len(cfgURL) != 0 {
 		dbURL, err := url.Parse(cfgURL)
 		if err != nil {
-			// url.Error includes the whole URL, password included, so report only why it failed.
-			var urlErr *url.Error
-			if errors.As(err, &urlErr) {
-				return fmt.Errorf("invalid database url: %w", urlErr.Err)
-			}
-			return errors.New("invalid database url")
+			// Parse errors quote the url, or parts of it such as the password,
+			// so return a fixed message.
+			return errDatabaseURL
 		}
 		dbCfg.Type = dbURL.Scheme
 		dbCfg.Host = dbURL.Host
@@ -124,9 +123,12 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 	dbCfg.Path = sec.Key("path").MustString("data/grafana.db")
 	dbCfg.IsolationLevel = sec.Key("isolation_level").String()
 	// MySQL-only, so a shared config can't break other databases, and unused
-	// when a raw connection_string replaces the generated DSN.
+	// when a raw connection_string replaces the generated DSN. A url query
+	// param takes precedence over its setting, so the setting is not read then.
+	_, urlSetsInterpolate := dbCfg.UrlQueryParams["interpolateParams"]
+	_, urlSetsMaxAllowedPacket := dbCfg.UrlQueryParams["maxAllowedPacket"]
 	if dbCfg.Type == migrator.MySQL && dbCfg.ConnectionString == "" {
-		if raw := sec.Key("mysql_interpolate_params").String(); strings.TrimSpace(raw) != "" {
+		if raw := sec.Key("mysql_interpolate_params").String(); !urlSetsInterpolate && strings.TrimSpace(raw) != "" {
 			b, ok := parseINIBool(strings.TrimSpace(raw))
 			if !ok {
 				return fmt.Errorf("invalid mysql_interpolate_params %q: must be true or false", raw)
@@ -134,7 +136,7 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 			dbCfg.MySQLInterpolateParams = b
 		}
 		// 0 reads max_allowed_packet from the server.
-		if v := strings.TrimSpace(sec.Key("mysql_max_allowed_packet").String()); v != "" {
+		if v := strings.TrimSpace(sec.Key("mysql_max_allowed_packet").String()); !urlSetsMaxAllowedPacket && v != "" {
 			n, err := strconv.Atoi(v)
 			if err != nil || n < 0 {
 				return fmt.Errorf("invalid mysql_max_allowed_packet %q: must be a non-negative number of bytes", v)
