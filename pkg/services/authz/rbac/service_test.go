@@ -23,9 +23,12 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/team"
+	"github.com/grafana/grafana/pkg/services/user"
 )
 
 func TestService_checkPermission(t *testing.T) {
@@ -1365,6 +1368,48 @@ func TestService_sharedPermissionLookupDeadline(t *testing.T) {
 		return nil, driverErr
 	})
 	require.ErrorIs(t, err, driverErr)
+}
+
+type delayedUserList struct {
+	*fakeIdentityStore
+}
+
+func (s delayedUserList) ListUsers(ctx context.Context, _ types.NamespaceInfo, _ legacy.ListUserQuery) (*legacy.ListUserResult, error) {
+	<-ctx.Done()
+	return nil, errors.New("driver canceled the user list")
+}
+
+func TestService_CheckScopeResolutionDeadline(t *testing.T) {
+	req := &authzv1.CheckRequest{
+		Namespace: "org-12", Subject: "user:alice",
+		Group: "iam.grafana.app", Resource: "users", Verb: "get", Name: "bob",
+	}
+	s := NewTestService("alice", []accesscontrol.Permission{
+		{Action: "org.users:read", Scope: "users:id:2", Kind: "users", Attribute: "id", Identifier: "2"},
+	}, nil)
+	identities := &fakeIdentityStore{users: []common.UserWithRole{{User: user.User{ID: 2, UID: "bob"}}}}
+	s.identityStore = delayedUserList{identities}
+	sets := actionSetsForVerb(t, req.Group, req.Resource, req.Subresource, req.Verb)
+	key := userPermCacheKey(req.Namespace, "alice", "org.users:read", sets)
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx := types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+			Rest: authn.AccessTokenClaims{Namespace: req.Namespace},
+		}))
+		_, err := s.Check(ctx, req)
+		require.Equal(t, codes.DeadlineExceeded, status.Code(err))
+		require.ErrorContains(t, err, "driver canceled the user list")
+		_, hit := s.permCache.Get(ctx, key)
+		require.False(t, hit, "timed-out resolution cached incomplete permissions")
+
+		s.identityStore = identities
+		resp, err := s.Check(ctx, req)
+		require.NoError(t, err)
+		require.True(t, resp.GetAllowed())
+		perms, hit := s.permCache.Get(ctx, key)
+		require.True(t, hit)
+		require.Equal(t, map[string]bool{"users:uid:bob": true}, perms)
+	})
 }
 
 func TestService_listPermission(t *testing.T) {
