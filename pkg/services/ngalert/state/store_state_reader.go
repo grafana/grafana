@@ -43,6 +43,18 @@ func (m *StoreStateReader) GetStatesForRuleUID(ctx context.Context, orgID int64,
 	return m.convertToStates(instances)
 }
 
+func (m *StoreStateReader) QueryStates(ctx context.Context, query models.AlertInstanceQuery) []*State {
+	instances, err := m.reader.ListAlertInstances(ctx, &models.ListAlertInstancesQuery{
+		RuleOrgID: query.OrgID,
+		RuleUIDs:  query.RuleUIDs,
+	})
+	if err != nil {
+		m.log.Error("Failed to list alert instances from DB", "orgID", query.OrgID, "ruleUIDs", query.RuleUIDs, "error", err)
+		return nil
+	}
+	return m.convertToStates(instances)
+}
+
 func (m *StoreStateReader) Status(ctx context.Context, key models.AlertRuleKey) (models.RuleStatus, bool) {
 	states := m.GetStatesForRuleUID(ctx, key.OrgID, key.UID)
 	return StatesToRuleStatus(states), len(states) > 0

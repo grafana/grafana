@@ -1,4 +1,4 @@
-import { fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { VariableHide } from '@grafana/data';
@@ -17,6 +17,7 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { SnapshotVariable } from '../../serialization/custom-variables/SnapshotVariable';
 import { partitionVariablesByDisplay } from '../../settings/variables/partitionVariables';
+import { DashboardInteractions } from '../../utils/interactions';
 import { toControlSourceRef } from '../../utils/predefinedVariables';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
@@ -34,6 +35,7 @@ jest.mock('../../utils/interactions', () => ({
     editActorFirstChange: jest.fn(),
     addVariableButtonClicked: jest.fn(),
     variableActionButtonClicked: jest.fn(),
+    variablesReordered: jest.fn(),
   },
 }));
 
@@ -247,6 +249,63 @@ describe('<DashboardVariablesList />', () => {
 
         const aboveNames = Array.from(elements.aboveListItems()).map((item) => item.textContent);
         expect(aboveNames).toEqual(['visibleVar2', 'visibleVar1']);
+      });
+
+      describe('reorder tracking', () => {
+        beforeEach(() => {
+          jest.mocked(DashboardInteractions.variablesReordered).mockClear();
+        });
+
+        test('reports one edit pane reorder when a variable is dropped in a new position', async () => {
+          const { visibleVar1, visibleVar2 } = buildTestVariables();
+          const { container, findByText, elements } = renderVariablesList([visibleVar1, visibleVar2]);
+
+          await dragItem(container, findByText, 0, 'down');
+
+          expect(elements.variableSet.state.variables).toEqual([visibleVar2, visibleVar1]);
+          expect(DashboardInteractions.variablesReordered).toHaveBeenCalledTimes(1);
+          expect(DashboardInteractions.variablesReordered).toHaveBeenCalledWith({ source: 'edit_pane' });
+        });
+
+        test('does not report a reorder when the drag is cancelled or dropped where it started', async () => {
+          const { visibleVar1, visibleVar2 } = buildTestVariables();
+          const { container, findByText, elements } = renderVariablesList([visibleVar1, visibleVar2]);
+          await waitFor(() => {
+            expect(container.querySelectorAll('[data-rfd-drag-handle-draggable-id]')).toHaveLength(2);
+          });
+          const handle = container.querySelectorAll<HTMLElement>('[data-rfd-drag-handle-draggable-id]')[0];
+
+          handle.focus();
+          fireEvent.keyDown(handle, { keyCode: 32 });
+          await findByText(/you have lifted an item/i);
+          fireEvent.keyDown(handle, { keyCode: 40 });
+          await findByText(/you have moved the item/i);
+          fireEvent.keyDown(handle, { keyCode: 27 });
+          await findByText(/movement cancelled/i);
+
+          handle.focus();
+          fireEvent.keyDown(handle, { keyCode: 32 });
+          await findByText(/you have lifted an item/i);
+          fireEvent.keyDown(handle, { keyCode: 32 });
+          await findByText(/you have dropped the item/i);
+
+          expect(elements.variableSet.state.variables).toEqual([visibleVar1, visibleVar2]);
+          expect(DashboardInteractions.variablesReordered).not.toHaveBeenCalled();
+        });
+
+        test('does not report the reorder again when it is undone and redone', async () => {
+          const { visibleVar1, visibleVar2 } = buildTestVariables();
+          const { container, findByText, elements } = renderVariablesList([visibleVar1, visibleVar2]);
+          const { sidebar } = elements.dashboardScene.state;
+
+          await dragItem(container, findByText, 0, 'down');
+          act(() => sidebar.undoAction());
+          expect(elements.variableSet.state.variables).toEqual([visibleVar1, visibleVar2]);
+          act(() => sidebar.redoAction());
+          expect(elements.variableSet.state.variables).toEqual([visibleVar2, visibleVar1]);
+
+          expect(DashboardInteractions.variablesReordered).toHaveBeenCalledTimes(1);
+        });
       });
     });
   });

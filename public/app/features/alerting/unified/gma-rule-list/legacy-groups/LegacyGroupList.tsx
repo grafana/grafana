@@ -11,6 +11,7 @@ import { RuleRowList } from '../rule-row/RuleRowList';
 import { InlineRequestError } from '../shared/InlineRequestError';
 import { PagedFailureAlert } from '../shared/PagedFailureAlert';
 
+import { ConvertGroupDrawer } from './ConvertGroupDrawer';
 import { FitToWindowVirtualList } from './FitToWindowVirtualList';
 import { LegacyGroupRow } from './LegacyGroupRow';
 import {
@@ -33,6 +34,9 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
 
   // Kept here, not in the rows: the virtual list unmounts rows that scroll out of view.
   const [expanded, setExpanded] = useState<OpenGroupsByFolder>(new Map());
+
+  // Here rather than in the row: a row scrolled out of the virtual window unmounts.
+  const [converting, setConverting] = useState<{ group: GrafanaPromRuleGroupDTO; folderPath: string[] }>();
 
   // currentData, not data: data still holds the previous search's result while a new one loads.
   const { currentData, isFetching, isError, error, hasNextPage, isFetchingNextPage, fetchNextPage, refetch } =
@@ -64,6 +68,13 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
     });
   };
 
+  const onDrawerClose = (groupChanged: boolean) => {
+    setConverting(undefined);
+    if (groupChanged) {
+      void refetch();
+    }
+  };
+
   if (!currentData) {
     return isError ? (
       <InlineRequestError
@@ -76,31 +87,43 @@ export function LegacyGroupList({ search }: LegacyGroupListProps) {
     );
   }
 
-  if (folders.length === 0 && !hasNextPage) {
-    return <EmptyResult search={search} />;
-  }
-
   return (
-    <div className={styles.listArea}>
-      {reloading && (
-        <div className={styles.loadingBar}>
-          <LoadingBar width={LOADING_BAR_WIDTH} />
+    <>
+      {folders.length === 0 && !hasNextPage ? (
+        <EmptyResult search={search} />
+      ) : (
+        <div className={styles.listArea}>
+          {reloading && (
+            <div className={styles.loadingBar}>
+              <LoadingBar width={LOADING_BAR_WIDTH} />
+            </div>
+          )}
+          <FitToWindowVirtualList
+            items={rows}
+            getKey={(row) => row.key}
+            renderItem={(row) => (
+              <ListRowContent
+                row={row}
+                onToggleFolder={toggleFolder}
+                onToggleGroup={toggleGroup}
+                onConvert={setConverting}
+              />
+            )}
+            onEndReached={loadMore}
+            aria-label={t('alerting.gma-rule-list.legacy-groups.list-label', 'Legacy evaluation groups by folder')}
+            footer={
+              <>
+                {isFetchingNextPage && <RuleListSkeleton />}
+                {isError && <PagedFailureAlert failure={{ kind: 'load-more', error }} onRetry={() => void refetch()} />}
+              </>
+            }
+          />
         </div>
       )}
-      <FitToWindowVirtualList
-        items={rows}
-        getKey={(row) => row.key}
-        renderItem={(row) => <ListRowContent row={row} onToggleFolder={toggleFolder} onToggleGroup={toggleGroup} />}
-        onEndReached={loadMore}
-        aria-label={t('alerting.gma-rule-list.legacy-groups.list-label', 'Legacy evaluation groups by folder')}
-        footer={
-          <>
-            {isFetchingNextPage && <RuleListSkeleton />}
-            {isError && <PagedFailureAlert failure={{ kind: 'load-more', error }} onRetry={() => void refetch()} />}
-          </>
-        }
-      />
-    </div>
+      {converting && (
+        <ConvertGroupDrawer group={converting.group} folderPath={converting.folderPath} onClose={onDrawerClose} />
+      )}
+    </>
   );
 }
 
@@ -124,9 +147,10 @@ interface ListRowContentProps {
   row: ListRow;
   onToggleFolder: (folderUid: string) => void;
   onToggleGroup: (folderUid: string, groupName: string) => void;
+  onConvert: (target: { group: GrafanaPromRuleGroupDTO; folderPath: string[] }) => void;
 }
 
-function ListRowContent({ row, onToggleFolder, onToggleGroup }: ListRowContentProps) {
+function ListRowContent({ row, onToggleFolder, onToggleGroup, onConvert }: ListRowContentProps) {
   if (row.kind === 'group') {
     return (
       <Box paddingLeft={2.5}>
@@ -135,6 +159,7 @@ function ListRowContent({ row, onToggleFolder, onToggleGroup }: ListRowContentPr
             group={row.group}
             showRules={row.open}
             onToggle={() => onToggleGroup(row.folder.uid, row.group.name)}
+            onConvert={() => onConvert({ group: row.group, folderPath: row.folder.path })}
           />
         </RuleRowList>
       </Box>

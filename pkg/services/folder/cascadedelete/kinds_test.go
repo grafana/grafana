@@ -3,6 +3,7 @@ package cascadedelete
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -139,6 +140,29 @@ type tagDeleter struct{ calls *[]string }
 func (d tagDeleter) Delete(_ context.Context, _, _ string, c Child) (DeleteOutcome, error) {
 	*d.calls = append(*d.calls, string(c.Kind))
 	return DeleteOutcomeDeleted, nil
+}
+
+func TestNewDefaultController_BlockedPanelBatchDoesNotStarveRules(t *testing.T) {
+	m := newMemStore()
+	m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer)
+	m.addRules("a", "rule")
+	m.userDelete("a")
+	blocked := errors.New("panel has dashboard references")
+	names := make([]string, DefaultBatchSize)
+	for i := range names {
+		names[i] = fmt.Sprintf("panel-%d", i)
+		m.failDelete[names[i]] = blocked
+	}
+	search := &pagedSearcher{byResource: map[string][]string{libraryPanelGVR.Resource: names}}
+	c := NewDefaultController(nil, search, KindHandler{ChildAlertRule, m, m}, KindHandler{ChildLibraryPanel, NewSearchChildLister(search), m})
+	t.Cleanup(c.ShutDown)
+	r := c.reconciler
+	r.Folders = m
+	res, err := reconcileOnce(t, r, m, "a")
+	require.ErrorIs(t, err, blocked)
+	require.Empty(t, m.rules, "a full batch of blocked panels must not starve rule cleanup")
+	require.False(t, res.Released)
+	require.Contains(t, m.get("a").Finalizers, foldersv1.CascadeDeleteFinalizer)
 }
 
 func TestNewDefaultController_AppendsExtraHandlersAfterTheDefaults(t *testing.T) {

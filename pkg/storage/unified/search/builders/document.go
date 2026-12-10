@@ -137,7 +137,7 @@ func BuildSelectableFields(obj sdkResource.Object, kind sdkResource.Kind) (map[s
 			return nil, err
 		}
 		if val != "" {
-			result[sf.FieldSelector] = val
+			result[resource.SelectableFieldPath(sf.FieldSelector)] = val
 		}
 	}
 	return result, nil

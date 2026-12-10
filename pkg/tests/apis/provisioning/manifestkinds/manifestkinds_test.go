@@ -18,7 +18,6 @@ import (
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
-	grafanafs "github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -28,14 +27,14 @@ import (
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
-// TestIntegrationProvisioning_ManifestKind verifies that a kind is provisionable when its app
-// manifest opts in, with no entry in the [provisioning] resources config.
+// TestIntegrationProvisioning_ManifestKind verifies that a kind is provisionable by default,
+// with no entry in the [provisioning] resources config, and can opt out in its app manifest.
 func TestIntegrationProvisioning_ManifestKind(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	helper := runGrafana(t, featuremgmt.FlagGrafanaUseRouterMiddleware)
 
-	t.Run("settings list the kind that the manifest enables", func(t *testing.T) {
+	t.Run("settings list the default kind and omit the opted-out kind", func(t *testing.T) {
 		// The manifests are read in the background, after the router publishes them.
 		require.EventuallyWithT(t, func(collect *assert.CollectT) {
 			settings := &provisioning.RepositoryViewList{}
@@ -92,8 +91,8 @@ func TestMain(m *testing.M) {
 	testsuite.Run(m)
 }
 
-// runGrafana starts Grafana with the test app plugin installed. The manifest of the plugin opts
-// the Thing kind in to provisioning, and not the Widget kind.
+// runGrafana starts Grafana with the test app plugin installed. Thing uses default provisioning
+// and Widget opts out in the manifest.
 func runGrafana(t *testing.T, features ...string) *common.ProvisioningTestHelper {
 	t.Helper()
 	return common.RunGrafana(t, func(opts *testinfra.GrafanaOpts) {
@@ -106,7 +105,7 @@ func runGrafana(t *testing.T, features ...string) *common.ProvisioningTestHelper
 		require.True(t, ok)
 		repoRoot := filepath.Join(filepath.Dir(thisFile), "..", "..", "..", "..", "..")
 		pluginDir := filepath.Join(dir, "plugins", testAppID)
-		require.NoError(t, grafanafs.CopyRecursive(filepath.Join(repoRoot, "pkg", "plugins", "manager", "testdata", testAppID), pluginDir))
+		require.NoError(t, os.CopyFS(pluginDir, os.DirFS(filepath.Join(repoRoot, "pkg", "plugins", "manager", "testdata", testAppID))))
 		writeManifest(t, filepath.Join(repoRoot, "pkg", "tests", "apis", "appplugin", "testdata", "app-sdk-manifest.json"), filepath.Join(pluginDir, "app-sdk-manifest.json"))
 		opts.Dir, opts.DirPath = dir, cfgPath
 	})
@@ -121,7 +120,7 @@ func thingsClient(t *testing.T, helper *common.ProvisioningTestHelper) dynamic.R
 	}).Resource
 }
 
-// writeManifest copies the app manifest of the test app, with provisioning enabled for the Thing kind.
+// writeManifest copies the test app manifest and disables provisioning for Widget.
 func writeManifest(t *testing.T, src, dst string) {
 	t.Helper()
 	raw, err := os.ReadFile(src) //nolint:gosec
@@ -132,8 +131,8 @@ func writeManifest(t *testing.T, src, dst string) {
 	for _, version := range versions {
 		kinds, _, _ := unstructured.NestedSlice(version.(map[string]any), "kinds")
 		for _, kind := range kinds {
-			if kind.(map[string]any)["kind"] == "Thing" {
-				kind.(map[string]any)["extensions"] = map[string]any{"provisioning": map[string]any{"enabled": true}}
+			if kind.(map[string]any)["kind"] == "Widget" {
+				kind.(map[string]any)["extensions"] = map[string]any{"provisioning": map[string]any{"enabled": false}}
 			}
 		}
 		version.(map[string]any)["kinds"] = kinds

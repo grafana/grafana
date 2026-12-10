@@ -30,7 +30,7 @@ import {
   defaultCodeOptions,
   defaultOptions,
   type Options,
-  RenderMode,
+  type RenderMode,
   TextMode,
 } from '../panelcfg.gen';
 
@@ -48,7 +48,7 @@ import { usePagination } from './pagination';
 import { catchTemplateError, renderContent, type RenderedContent, type RowWindow } from './renderContent';
 import { useTextPanelHeight } from './useTextPanelHeight';
 import { useThemedReplaceVariables } from './useThemedReplaceVariables';
-import { EMPTY_CONTENT, getCurrentFrameIndex, getInterpolateFormat, isTextNewFeaturesEnabled } from './utils';
+import { EMPTY_CONTENT, getCurrentFrameIndex, getInterpolateFormat } from './utils';
 import { getTextVariableSuggestions } from './variableSuggestions';
 
 const TextNGEditor = lazy(() => import('./editor/TextNGEditor').then((m) => ({ default: m.TextNGEditor })));
@@ -89,20 +89,12 @@ export function TextNGPanel(props: Props) {
     [data.request?.panelId, data.request?.dashboardUID, id, title]
   );
   const content = options.content ?? defaultOptions.content ?? '';
-  // Gated here and not only in the options pane: a panel saved while the flag was on
-  // still carries its per-row mode, and the pane cannot withhold what is already set.
-  const newFeatures = isTextNewFeaturesEnabled();
-  const renderMode = newFeatures ? options.renderMode : RenderMode.Once;
+  const renderMode = options.renderMode;
 
   const frames = data.series;
   const hasData = frames.length > 0;
-  // Withheld with the selector: a saved index would otherwise pick a frame the reader
-  // has no UI to change, and the macros read every frame again, as they did before it.
-  const currentFrameIndex = newFeatures ? getCurrentFrameIndex(frames, options) : 0;
-  const series = useMemo(
-    () => (newFeatures && frames.length > 1 ? [frames[currentFrameIndex]] : frames),
-    [newFeatures, frames, currentFrameIndex]
-  );
+  const currentFrameIndex = getCurrentFrameIndex(frames, options);
+  const series = useMemo(() => (frames.length > 1 ? [frames[currentFrameIndex]] : frames), [frames, currentFrameIndex]);
 
   const suggestions = useMemo(
     () => (isEditing ? getTextVariableSuggestions(series, renderMode) : []),
@@ -219,7 +211,7 @@ export function TextNGPanel(props: Props) {
 
   // Auto width so the dropdown hugs the query name instead of spanning the footer.
   const frameSelector =
-    newFeatures && frames.length > 1 ? (
+    frames.length > 1 ? (
       <Combobox
         aria-label={t('textng.frame-picker.label', 'Query')}
         options={frameOptions}

@@ -402,6 +402,26 @@ func AlertRuleFromK8sForWrite(orgID int64, k8sRule *v1beta1.AlertRule) (*ngmodel
 	return domainRule, ngmodels.ProvenanceToManagerProperties(ngmodels.Provenance(sourceProv)), nil
 }
 
+// managerReleaseRequested reports whether a write explicitly asks for the rule to become unmanaged: it carries no
+// manager annotations and an empty provenance annotation. An absent provenance annotation does not count, so a client
+// that drops annotations it does not know cannot remove the lock by accident.
+func managerReleaseRequested(obj metav1.Object) bool {
+	annotations := obj.GetAnnotations()
+	provenance, ok := annotations[v1beta1.ProvenanceStatusAnnotationKey]
+	if !ok || provenance != v1beta1.ProvenanceStatusNone {
+		return false
+	}
+	if annotations[utils.AnnoKeyManagerKind] != "" || annotations[utils.AnnoKeyManagerIdentity] != "" {
+		return false
+	}
+	meta, err := utils.MetaAccessor(obj)
+	if err != nil {
+		return false
+	}
+	_, managed := meta.GetManagerProperties()
+	return !managed
+}
+
 func alertRuleBaseToModel(orgID int64, k8sRule *v1beta1.AlertRule) (*ngmodels.AlertRule, error) {
 	noDataState, err := convertToDomainNoDataState(v1beta1.AlertRuleNoDataState(k8sRule.Spec.NoDataStateOrDefault()))
 	if err != nil {

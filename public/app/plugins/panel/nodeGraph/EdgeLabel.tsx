@@ -4,7 +4,7 @@ import { memo, type JSX } from 'react';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
 
-import { nodeR } from './Node';
+import { nodeR } from './consts';
 import { type EdgeDatumLayout } from './types';
 import { shortenLine } from './utils';
 

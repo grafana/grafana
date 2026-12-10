@@ -137,6 +137,37 @@ describe('Unified Storage Searcher', () => {
     // expect(response.view.get(1).description).toBe('foobar');
   });
 
+  it('fetches later pages with the requested page size, then goes back to the default', async () => {
+    const requests: string[] = [];
+    server.use(
+      http.get(searchRoute, ({ request }) => {
+        const params = new URL(request.url).searchParams;
+        const offset = Number(params.get('offset') ?? '0');
+        const size = Number(params.get('limit'));
+        // The searcher also loads folder location info in the background
+        if (params.get('type') !== 'folder') {
+          requests.push(`${offset}:${size}`);
+        }
+        return HttpResponse.json({
+          totalHits: 6,
+          hits: Array.from({ length: Math.min(size, 6 - offset) }, (_, i) => ({
+            name: `dashboard${offset + i}`,
+            title: `Dashboard ${offset + i}`,
+            resource: 'dashboards',
+          })),
+        });
+      })
+    );
+
+    const response = await new UnifiedSearcher().search({ query: '*', limit: 1 });
+    await response.loadMoreItems(4, 4);
+    expect(response.view.length).toBe(5);
+
+    await response.loadMoreItems(5);
+    expect(response.view.length).toBe(6);
+    expect(requests).toEqual(['0:1', '1:4', '5:1']);
+  });
+
   it('stops fetching and reduces the row count when an upper-bound total outlasts the visible results', async () => {
     const offsets: string[] = [];
     server.use(

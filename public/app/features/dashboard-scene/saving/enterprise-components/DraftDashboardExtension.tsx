@@ -20,7 +20,8 @@ interface SaveAndPublishButtonProps {
 export interface DraftDashboardExtension {
   // Whether draft mode is enabled for this stack. Drives OSS UI such as the "Show drafts" search filter.
   isEnabled(): boolean;
-  // Labels to add to the metadata of a newly created dashboard
+  // Labels to add to the metadata of a newly created dashboard. Called on every create that isn't published,
+  // also while isEnabled() is false, because isEnabled() can be stale; return {} when draft mode is off.
   getCreateLabels(): Promise<Record<string, string>>;
   // Shown for dashboards that are drafts. Holds the Publish action.
   DraftBadge: ComponentType<DraftDashboardComponentProps>;

@@ -22,7 +22,7 @@ import { prepareSparklineValue } from '../../TableCellInspectorFormatters';
 import { MaybeWrapWithLink } from '../components/MaybeWrapWithLink';
 import { isTableCellStylesKeyEqual } from '../styles';
 import { type SparklineCellProps, type TableCellStyles } from '../types';
-import { getAlignmentFactor, getCellOptions } from '../utils';
+import { getAlignmentFactor, getCellOptions, getSparklineColumnRange } from '../utils';
 
 const defaultSparklineCellConfig: TableSparklineCellOptions = {
   type: TableCellDisplayMode.Sparkline,
@@ -63,7 +63,8 @@ export const SparklineCell = (props: SparklineCellProps) => {
     }
   });
 
-  const range = getMinMaxAndDelta(sparkline.y);
+  // With Field min/max the column's range is shared so every row's sparkline is drawn on the same scale.
+  const range = (field.config.fieldMinMax && getSparklineColumnRange(field)) || getMinMaxAndDelta(sparkline.y);
   sparkline.y.config.min = range.min;
   sparkline.y.config.max = range.max;
   sparkline.y.state = { range };

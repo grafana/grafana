@@ -1118,7 +1118,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     }
 
     // fetchPredefinedVariables is a no-op when the feature flag is off.
-    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
       return options;
     }
 
@@ -1514,7 +1514,8 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
   }
 
   private async withVersionHandling<T>(
-    operation: (manager: DashboardScenePageStateManager | DashboardScenePageStateManagerV2) => Promise<T>
+    operation: (manager: DashboardScenePageStateManager | DashboardScenePageStateManagerV2) => Promise<T>,
+    { syncState = true }: { syncState?: boolean } = {}
   ): Promise<T> {
     try {
       return await operation(this.activeManager);
@@ -1529,7 +1530,9 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
     } finally {
       // need to sync the state of the active manager with the unified manager
       // in cases when components are subscribed to unified manager's state
-      this.setState(this.activeManager.state);
+      if (syncState) {
+        this.setState(this.activeManager.state);
+      }
     }
   }
 
@@ -1543,10 +1546,14 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
         : Promise.resolve(undefined);
     let rsp: DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null;
     try {
-      rsp = await this.withVersionHandling<DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null>((manager) =>
-        // The id the page read from its URL too, so a missing dashboard isn't alerted before the
-        // pending changes say whether they propose it.
-        manager.fetchDashboard({ ...options, pendingChanges: id })
+      rsp = await this.withVersionHandling<DashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | null>(
+        (manager) =>
+          // The id the page read from its URL too, so a missing dashboard isn't alerted before the
+          // pending changes say whether they propose it.
+          manager.fetchDashboard({ ...options, pendingChanges: id }),
+        // A fetch leaves the managers' state as it is. The active manager still holds the dashboard
+        // shown before this load, which would show again while the pending changes load.
+        { syncState: false }
       );
     } catch (error) {
       const preview = await loadingPreview;
@@ -1554,6 +1561,11 @@ export class UnifiedDashboardScenePageStateManager extends DashboardScenePageSta
         return this.newDashboardPreview(preview, options.route);
       }
       throw error;
+    }
+    if (!rsp) {
+      // A cancelled fetch ends the load without a dashboard, so the page shows the one the active
+      // manager loaded last, as before.
+      this.setState(this.activeManager.state);
     }
     const preview = await loadingPreview;
     // Only a dashboard that loaded shows it exists: a cancelled load also returns null.

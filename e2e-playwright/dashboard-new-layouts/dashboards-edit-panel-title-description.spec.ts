@@ -5,12 +5,6 @@ import { type Components, type DashboardPage, type E2ESelectorGroups } from '@gr
 import { expect, test } from './fixtures';
 import { Controls, Panels, Sidebar } from './page-objects';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
 const PAGE_UNDER_TEST = '5SdHCadmz/panel-tests-graph';
 
 test.describe(

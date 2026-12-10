@@ -185,6 +185,33 @@ func allowListAuthorizer(base authorizer.Authorizer) authorizer.Authorizer {
 	})
 }
 
+// newSearchUsersAuthorizer gates the searchUsers route on the caller's users
+// read permission.
+func newSearchUsersAuthorizer(accessClient authlib.AccessClient) authorizer.Authorizer {
+	return authorizer.AuthorizerFunc(func(ctx context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
+		if attr.GetVerb() != utils.VerbGet && attr.GetVerb() != utils.VerbList {
+			return authorizer.DecisionDeny, "searchUsers is read-only", nil
+		}
+		ident, ok := authlib.AuthInfoFrom(ctx)
+		if !ok {
+			return authorizer.DecisionDeny, "", fmt.Errorf("no identity found for request")
+		}
+		res, err := accessClient.Check(ctx, ident, authlib.CheckRequest{
+			Verb:      utils.VerbGet,
+			Group:     iamv0.UserResourceInfo.GroupResource().Group,
+			Resource:  iamv0.UserResourceInfo.GroupResource().Resource,
+			Namespace: attr.GetNamespace(),
+		}, "")
+		if err != nil {
+			return authorizer.DecisionDeny, "", err
+		}
+		if !res.Allowed {
+			return authorizer.DecisionDeny, "requires users read", nil
+		}
+		return authorizer.DecisionAllow, "", nil
+	})
+}
+
 // newTeamAuthorizer authorizes the "members", "groups", "addmember" and
 // "removemember" subresources:
 //   - members / groups: read paths, gated on `get_permissions` on the

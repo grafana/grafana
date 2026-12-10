@@ -10,6 +10,8 @@ type OpenFeatureProviderType string
 
 const (
 	// FeaturesServiceProviderType uses Feature Flag Service with token exchange
+	//
+	// Deprecated: MTFF (features.grafana.app) will be removed. Use OFREPProviderType instead.
 	FeaturesServiceProviderType OpenFeatureProviderType = "features-service"
 	// OFREPProviderType uses an OFREP-compatible provider
 	OFREPProviderType OpenFeatureProviderType = "ofrep"

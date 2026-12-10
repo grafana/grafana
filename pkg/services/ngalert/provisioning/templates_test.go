@@ -2133,3 +2133,195 @@ func TestTemplateServiceByUID(t *testing.T) {
 		require.Len(t, store.Calls, 1, "nothing is saved as there is nothing to delete")
 	})
 }
+
+// createCheckedTemplateServiceSut returns a service that rejects templates appending a '/'-prefixed path to ExternalURL.
+func createCheckedTemplateServiceSut() (*TemplateService, *legacy_storage.AlertmanagerConfigStoreFake, *MockProvisioningStore) {
+	sut, store, prov := createTemplateServiceSut()
+	return sut.WithExternalURLCheck(), store, prov
+}
+
+func TestTemplateService_ExternalURLJoin(t *testing.T) {
+	orgID := int64(1)
+	badContent := `{{ define "link" }}{{ .ExternalURL }}/alerting/list{{ end }}`
+	goodContent := `{{ define "link" }}{{ .ExternalURL }}alerting/list{{ end }}`
+	newTmpl := func(content string) v1.TemplateGroup {
+		return v1.TemplateGroup{
+			Title:            "link",
+			Content:          content,
+			Kind:             v1.TemplateKindGrafana,
+			ResourceMetadata: v1.ResourceMetadata{Provenance: models.ProvenanceAPI},
+		}
+	}
+	revisionWithStored := func(content string) *legacy_storage.ConfigRevision {
+		return &legacy_storage.ConfigRevision{
+			Config:           &v1.AMConfigV1{Templates: generateTemplates(map[string]string{"link": content}, v1.TemplateKindGrafana)},
+			ConcurrencyToken: util.GenerateShortUID(),
+		}
+	}
+
+	t.Run("create", func(t *testing.T) {
+		t.Run("rejects a path appended with a leading slash", func(t *testing.T) {
+			for name, content := range map[string]string{
+				"dot context":               badContent,
+				"root context $":            `{{ define "link" }}{{ $.ExternalURL }}/d/abc{{ end }}`,
+				"trim marker, space, slash": `{{ define "link" }}{{ .ExternalURL -}} /d/abc{{ end }}`,
+			} {
+				t.Run(name, func(t *testing.T) {
+					sut, store, _ := createCheckedTemplateServiceSut()
+					store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+						return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+					}
+
+					_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(content))
+
+					require.ErrorIs(t, err, ErrTemplateInvalid)
+					tmpl := newTmpl(content)
+					require.ErrorContains(t, tmpl.ValidateExternalURLJoin(), "double slash")
+					require.Len(t, store.Calls, 1, "nothing is saved")
+				})
+			}
+		})
+
+		t.Run("allows templates that do not append a leading slash", func(t *testing.T) {
+			for name, content := range map[string]string{
+				"path without leading slash":  goodContent,
+				"no path appended":            `{{ define "link" }}{{ .ExternalURL }}{{ end }}`,
+				"space before slash, no trim": `{{ define "link" }}{{ .ExternalURL }} /alerting/list{{ end }}`,
+				"slash unrelated to the URL":  `{{ define "link" }}{{ .Alerts.Firing | len }}/3{{ end }}`,
+				"label named ExternalURL":     `{{ define "link" }}{{ .CommonLabels.ExternalURL }}/path{{ end }}`,
+			} {
+				t.Run(name, func(t *testing.T) {
+					sut, store, prov := createCheckedTemplateServiceSut()
+					store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+						return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+					}
+					prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+
+					_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(content))
+
+					require.NoError(t, err)
+				})
+			}
+		})
+
+		t.Run("allows the bad template when the ExternalURL check is not enabled", func(t *testing.T) {
+			sut, store, prov := createTemplateServiceSut()
+			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+				return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+			}
+			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+
+			_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(badContent))
+
+			require.NoError(t, err)
+		})
+	})
+
+	t.Run("update", func(t *testing.T) {
+		stored := v1.NewTemplateGroup("", "link", badContent, v1.TemplateKindGrafana, models.ProvenanceNone)
+
+		t.Run("rejects a bad template even if its content is unchanged", func(t *testing.T) {
+			sut, store, prov := createCheckedTemplateServiceSut()
+			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+				return revisionWithStored(badContent), nil
+			}
+			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+			tmpl := newTmpl(badContent)
+			tmpl.UID = stored.UID
+
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
+
+			require.ErrorIs(t, err, ErrTemplateInvalid)
+			require.Len(t, store.Calls, 1, "nothing is saved")
+		})
+
+		t.Run("allows the update that fixes the template", func(t *testing.T) {
+			sut, store, prov := createCheckedTemplateServiceSut()
+			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+				return revisionWithStored(badContent), nil
+			}
+			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			tmpl := newTmpl(goodContent)
+			tmpl.UID = stored.UID
+
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
+
+			require.NoError(t, err)
+		})
+
+		t.Run("allows the bad template when the ExternalURL check is not enabled", func(t *testing.T) {
+			sut, store, prov := createTemplateServiceSut()
+			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+				return revisionWithStored(badContent), nil
+			}
+			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			tmpl := newTmpl(badContent)
+			tmpl.UID = stored.UID
+
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
+
+			require.NoError(t, err)
+		})
+	})
+
+	t.Run("upsert rejects a bad template", func(t *testing.T) {
+		sut, store, _ := createCheckedTemplateServiceSut()
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+		}
+
+		_, err := sut.UpsertTemplate(t.Context(), orgID, newTmpl(badContent))
+
+		require.ErrorIs(t, err, ErrTemplateInvalid)
+	})
+
+	t.Run("check on change only", func(t *testing.T) {
+		newSut := func(stored string) (*TemplateService, *MockProvisioningStore) {
+			sut, store, prov := createCheckedTemplateServiceSut()
+			sut = sut.WithExternalURLCheckOnChange()
+			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+				if stored == "" {
+					return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+				}
+				return revisionWithStored(stored), nil
+			}
+			return sut, prov
+		}
+
+		t.Run("upsert rejects a new bad template", func(t *testing.T) {
+			sut, _ := newSut("")
+
+			_, err := sut.UpsertTemplate(t.Context(), orgID, newTmpl(badContent))
+
+			require.ErrorIs(t, err, ErrTemplateInvalid)
+		})
+
+		t.Run("upsert allows an unchanged bad template", func(t *testing.T) {
+			sut, prov := newSut(badContent)
+			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+
+			_, err := sut.UpsertTemplate(t.Context(), orgID, newTmpl(badContent))
+
+			require.NoError(t, err)
+		})
+
+		t.Run("upsert rejects a changed bad template", func(t *testing.T) {
+			sut, prov := newSut(badContent)
+			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+
+			_, err := sut.UpsertTemplate(t.Context(), orgID, newTmpl(`{{ define "link" }}x{{ .ExternalURL }}/d/abc{{ end }}`))
+
+			require.ErrorIs(t, err, ErrTemplateInvalid)
+		})
+	})
+
+	t.Run("does not check Mimir templates", func(t *testing.T) {
+		tmpl := newTmpl(badContent)
+		tmpl.Kind = v1.TemplateKindMimir
+
+		require.NoError(t, tmpl.ValidateExternalURLJoin())
+	})
+}

@@ -10,6 +10,8 @@
     <meta name="viewport" content="width=device-width" />
     <meta name="theme-color" content="#000" />
 
+    [[ if .DefaultView ]]<meta name="swagger-default-view" content="[[.DefaultView]]" />[[ end ]]
+
     <title>Grafana API Reference</title>
 
     [[range $asset := .Assets.CSSFiles]]

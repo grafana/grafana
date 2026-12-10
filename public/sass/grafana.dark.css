@@ -477,7 +477,7 @@ input.invalid {
   color: rgba(204, 204, 220, 0.65);
 }
 .alert-handle-wrapper .alert-handle:hover {
-  background-color: rgb(47.9384615385, 47.9384615385, 50.4615384615);
+  background-color: rgb(18.7993966817%, 18.7993966817%, 19.7888386124%);
 }
 .alert-handle-wrapper .alert-handle .icon-gf {
   font-size: 14px;
@@ -636,7 +636,7 @@ input.invalid {
 
 .baron._scrollbar .baron__bar {
   display: block;
-  background-color: rgb(64.8, 67, 79.8);
+  background-color: rgb(25.4117647059%, 26.2745098039%, 31.2941176471%);
   background-image: linear-gradient(to bottom, #404357, #424345);
   background-repeat: repeat-x;
   border-radius: 6px;
@@ -1817,7 +1817,7 @@ input:checked + .gf-form-switch__checkbox {
   transform-origin: 50% calc(100% + 0%);
 }
 .drop-element.drop-help.drop-element-attached-top.drop-element-attached-center .drop-content {
-  transform-origin: 50% 0%;
+  transform-origin: 50% -0%;
 }
 .drop-element.drop-help.drop-element-attached-right.drop-element-attached-middle .drop-content {
   transform-origin: calc(100% + 0%) 50%;
@@ -1826,10 +1826,10 @@ input:checked + .gf-form-switch__checkbox {
   transform-origin: -0% 50%;
 }
 .drop-element.drop-help.drop-element-attached-top.drop-element-attached-left.drop-target-attached-bottom .drop-content {
-  transform-origin: 0 0%;
+  transform-origin: 0 -0%;
 }
 .drop-element.drop-help.drop-element-attached-top.drop-element-attached-right.drop-target-attached-bottom .drop-content {
-  transform-origin: 100% 0%;
+  transform-origin: 100% -0%;
 }
 .drop-element.drop-help.drop-element-attached-bottom.drop-element-attached-left.drop-target-attached-top .drop-content {
   transform-origin: 0 calc(100% + 0%);
@@ -1841,13 +1841,13 @@ input:checked + .gf-form-switch__checkbox {
   transform-origin: calc(100% + 0%) 0;
 }
 .drop-element.drop-help.drop-element-attached-top.drop-element-attached-left.drop-target-attached-right .drop-content {
-  transform-origin: 0% 0;
+  transform-origin: -0% 0;
 }
 .drop-element.drop-help.drop-element-attached-bottom.drop-element-attached-right.drop-target-attached-left .drop-content {
   transform-origin: calc(100% + 0%) 100%;
 }
 .drop-element.drop-help.drop-element-attached-bottom.drop-element-attached-left.drop-target-attached-right .drop-content {
-  transform-origin: 0% 100%;
+  transform-origin: -0% 100%;
 }
 
 .drop-element.drop-error {
@@ -1876,7 +1876,7 @@ input:checked + .gf-form-switch__checkbox {
   transform-origin: 50% calc(100% + 0%);
 }
 .drop-element.drop-error.drop-element-attached-top.drop-element-attached-center .drop-content {
-  transform-origin: 50% 0%;
+  transform-origin: 50% -0%;
 }
 .drop-element.drop-error.drop-element-attached-right.drop-element-attached-middle .drop-content {
   transform-origin: calc(100% + 0%) 50%;
@@ -1885,10 +1885,10 @@ input:checked + .gf-form-switch__checkbox {
   transform-origin: -0% 50%;
 }
 .drop-element.drop-error.drop-element-attached-top.drop-element-attached-left.drop-target-attached-bottom .drop-content {
-  transform-origin: 0 0%;
+  transform-origin: 0 -0%;
 }
 .drop-element.drop-error.drop-element-attached-top.drop-element-attached-right.drop-target-attached-bottom .drop-content {
-  transform-origin: 100% 0%;
+  transform-origin: 100% -0%;
 }
 .drop-element.drop-error.drop-element-attached-bottom.drop-element-attached-left.drop-target-attached-top .drop-content {
   transform-origin: 0 calc(100% + 0%);
@@ -1900,13 +1900,13 @@ input:checked + .gf-form-switch__checkbox {
   transform-origin: calc(100% + 0%) 0;
 }
 .drop-element.drop-error.drop-element-attached-top.drop-element-attached-left.drop-target-attached-right .drop-content {
-  transform-origin: 0% 0;
+  transform-origin: -0% 0;
 }
 .drop-element.drop-error.drop-element-attached-bottom.drop-element-attached-right.drop-target-attached-left .drop-content {
   transform-origin: calc(100% + 0%) 100%;
 }
 .drop-element.drop-error.drop-element-attached-bottom.drop-element-attached-left.drop-target-attached-right .drop-content {
-  transform-origin: 0% 100%;
+  transform-origin: -0% 100%;
 }
 
 .drop-element.drop-popover {
@@ -1935,7 +1935,7 @@ input:checked + .gf-form-switch__checkbox {
   transform-origin: 50% calc(100% + 0%);
 }
 .drop-element.drop-popover.drop-element-attached-top.drop-element-attached-center .drop-content {
-  transform-origin: 50% 0%;
+  transform-origin: 50% -0%;
 }
 .drop-element.drop-popover.drop-element-attached-right.drop-element-attached-middle .drop-content {
   transform-origin: calc(100% + 0%) 50%;
@@ -1944,10 +1944,10 @@ input:checked + .gf-form-switch__checkbox {
   transform-origin: -0% 50%;
 }
 .drop-element.drop-popover.drop-element-attached-top.drop-element-attached-left.drop-target-attached-bottom .drop-content {
-  transform-origin: 0 0%;
+  transform-origin: 0 -0%;
 }
 .drop-element.drop-popover.drop-element-attached-top.drop-element-attached-right.drop-target-attached-bottom .drop-content {
-  transform-origin: 100% 0%;
+  transform-origin: 100% -0%;
 }
 .drop-element.drop-popover.drop-element-attached-bottom.drop-element-attached-left.drop-target-attached-top .drop-content {
   transform-origin: 0 calc(100% + 0%);
@@ -1959,13 +1959,13 @@ input:checked + .gf-form-switch__checkbox {
   transform-origin: calc(100% + 0%) 0;
 }
 .drop-element.drop-popover.drop-element-attached-top.drop-element-attached-left.drop-target-attached-right .drop-content {
-  transform-origin: 0% 0;
+  transform-origin: -0% 0;
 }
 .drop-element.drop-popover.drop-element-attached-bottom.drop-element-attached-right.drop-target-attached-left .drop-content {
   transform-origin: calc(100% + 0%) 100%;
 }
 .drop-element.drop-popover.drop-element-attached-bottom.drop-element-attached-left.drop-target-attached-right .drop-content {
-  transform-origin: 0% 100%;
+  transform-origin: -0% 100%;
 }
 
 .drop-element {
@@ -2387,7 +2387,7 @@ input:checked + .gf-form-switch__checkbox {
 
 .label-tag {
   background-color: #9933cc;
-  color: rgb(242.25, 242.25, 242.25);
+  color: rgb(95%, 95%, 95%);
   white-space: nowrap;
   border-radius: 3px;
   text-shadow: none;
@@ -2401,7 +2401,7 @@ input:checked + .gf-form-switch__checkbox {
 }
 .label-tag:hover {
   opacity: 0.85;
-  background-color: rgb(122.4, 40.8, 163.2);
+  background-color: rgb(48%, 16%, 64%);
 }
 
 .query-part__link {

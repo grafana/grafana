@@ -343,6 +343,50 @@ describe('panelMenuBehavior', () => {
       expect(headerActions.state.isGroupByPickerOpen).toBe(true);
     });
 
+    it.each([
+      { isEditing: false, mode: 'view' },
+      { isEditing: true, mode: 'edit' },
+    ])(
+      'reports Copy as clicked in the menu of the panel actions popover, in $mode mode',
+      async ({ isEditing, mode }) => {
+        const track = jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+        try {
+          const { scene, menu, panel } = await buildTestScene({});
+          scene.setState({ isEditing });
+          jest.spyOn(scene, 'copyPanel').mockImplementation();
+          panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
+          menu.activate();
+          await waitFor(() => expect(menu.state.items?.length).toBeGreaterThan(0));
+
+          const moreMenu = menu.state.items?.find((i) => i.text === 'More...')?.subMenu ?? [];
+          moreMenu.find((i) => i.text === 'Copy')?.onClick?.({} as React.MouseEvent);
+
+          expect(track).toHaveBeenCalledTimes(1);
+          expect(track).toHaveBeenCalledWith('copy', 12, 'actions_popover_menu', 'table', mode);
+        } finally {
+          track.mockRestore();
+        }
+      }
+    );
+
+    it('reports Group by… as clicked in the menu of the panel actions popover', async () => {
+      const track = jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+      try {
+        const { menu, panel } = await buildTestScene({});
+        panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
+        panel.setState({ headerActions: new VizPanelHeaderActions({ isGroupByActionSupported: true }) });
+        menu.activate();
+        await waitFor(() => expect(menu.state.items?.length).toBeGreaterThan(0));
+
+        menu.state.items?.find((i) => i.text === 'Group by…')?.onClick?.({} as React.MouseEvent);
+
+        expect(track).toHaveBeenCalledTimes(1);
+        expect(track).toHaveBeenCalledWith('group_by', 12, 'actions_popover_menu', 'table', 'view');
+      } finally {
+        track.mockRestore();
+      }
+    });
+
     it('does not offer Group by… when the panel does not support grouping', async () => {
       const { itemTexts } = await getMenuItems((_scene, panel) =>
         panel.setState({ headerActions: new VizPanelHeaderActions({ isGroupByActionSupported: false }) })

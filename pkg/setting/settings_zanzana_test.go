@@ -143,6 +143,45 @@ grpc_client_keepalive_time = 0
 	})
 }
 
+func TestInProcessZanzanaReconcilerMode(t *testing.T) {
+	tests := []struct {
+		name       string
+		clientMode string
+		mode       string
+		want       ZanzanaReconcilerMode
+	}{
+		{name: "defaults", want: ZanzanaReconcilerModeLegacy},
+		{name: "embedded legacy", clientMode: "embedded", mode: "legacy", want: ZanzanaReconcilerModeLegacy},
+		{name: "embedded mt", clientMode: "embedded", mode: "mt", want: ZanzanaReconcilerModeMT},
+		{name: "embedded disabled", clientMode: "embedded", mode: "disabled", want: ZanzanaReconcilerModeDisabled},
+		{name: "client default", clientMode: "client", want: ZanzanaReconcilerModeDisabled},
+		{name: "client legacy", clientMode: "client", mode: "legacy", want: ZanzanaReconcilerModeDisabled},
+		{name: "client mt", clientMode: "client", mode: "mt", want: ZanzanaReconcilerModeDisabled},
+		{name: "invalid client mode falls back to embedded", clientMode: "unknown", mode: "mt", want: ZanzanaReconcilerModeMT},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ini := ""
+			if tt.clientMode != "" {
+				ini += "[zanzana.client]\nmode = " + tt.clientMode + "\n"
+			}
+			if tt.mode != "" {
+				ini += "[zanzana.reconciler]\nmode = " + tt.mode + "\n"
+			}
+			cfg, err := NewCfgFromBytes([]byte(ini))
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, cfg.InProcessZanzanaReconcilerMode())
+		})
+	}
+
+	t.Run("client mode keeps the configured reconciler mode for the standalone server", func(t *testing.T) {
+		cfg, err := NewCfgFromBytes([]byte("[zanzana.client]\nmode = client\n[zanzana.reconciler]\nmode = mt\n"))
+		require.NoError(t, err)
+		assert.Equal(t, ZanzanaReconcilerModeMT, cfg.ZanzanaReconciler.Mode)
+	})
+}
+
 func TestReadZanzanaSettings_ClientCallTimeout(t *testing.T) {
 	t.Run("defaults to 30s", func(t *testing.T) {
 		cfg, err := NewCfgFromBytes(nil)

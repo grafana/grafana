@@ -90,7 +90,7 @@ func (r *AlertRules) Update(ctx context.Context, user identity.Requester, orgID 
 	if err := setUpdatePreconditions(rule, model); err != nil {
 		return nil, err
 	}
-	result, err := r.service.UpdateAlertRule(ctx, user, *model, managerProps, dryRun)
+	result, err := r.service.UpdateAlertRule(ctx, user, *model, managerProps, managerReleaseRequested(rule), dryRun)
 	if err != nil {
 		return nil, err
 	}

@@ -180,6 +180,7 @@ import { DashboardGridItem } from './layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from './layout-default/DefaultGridLayoutManager';
 import { addNewRowTo } from './layouts-shared/addNew';
 import { clearClipboard } from './layouts-shared/paste';
+import { getLayoutSwitchCallbacks } from './layouts-shared/utils';
 import {
   type AdHocTransformationsByPanelKey,
   collectAdHocTransformations,
@@ -543,6 +544,11 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    */
   private _predefinedVariablesRefreshId = 0;
 
+  /** Replaced predefined variables to load once their variable set activates. */
+  private _replacedVariablesToValidate: SceneVariable[] = [];
+  /** The variable set that has the activation handler draining `_replacedVariablesToValidate`. */
+  private _replacedVariablesHandlerSet?: SceneObject;
+
   public serializer: DashboardSceneSerializerLike<
     Dashboard | DashboardV2Spec,
     DashboardMeta | DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
@@ -767,6 +773,31 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       });
 
     variableSet.setState({ variables: [...predefinedVarObjects, ...keptVars] });
+    // The variable set records values by name when it deactivates and then skips validating
+    // variables with a recorded name, assuming their options are already loaded. Replacements of
+    // previously injected variables are new objects with those names, so load them here.
+    this._validateReplacedVariables(
+      variableSet,
+      predefinedVarObjects.filter((v) => previousByName.has(v.state.name))
+    );
+  }
+
+  private _validateReplacedVariables(variableSet: SceneObject, variables: SceneVariable[]) {
+    if (variableSet.isActive) {
+      validateVariablesInSet(variableSet, variables);
+      return;
+    }
+    // Each call replaces every predefined variable, so earlier pending ones are already gone.
+    this._replacedVariablesToValidate = variables;
+    // Scenes never removes activation handlers, so register one per variable set rather than per call.
+    if (this._replacedVariablesHandlerSet !== variableSet) {
+      this._replacedVariablesHandlerSet = variableSet;
+      variableSet.addActivationHandler(() => {
+        const pending = this._replacedVariablesToValidate;
+        this._replacedVariablesToValidate = [];
+        validateVariablesInSet(variableSet, pending);
+      });
+    }
   }
 
   /**
@@ -774,7 +805,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
    * to the live scene (e.g. after save) so a full page reload is not required.
    */
   public async refreshPredefinedVariables(): Promise<void> {
-    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
       return;
     }
 
@@ -1308,7 +1339,8 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       },
     });
 
-    this.state.editPanel?.dashboardSaved();
+    const editPanel = this.state.editPanel;
+    editPanel?.dashboardSaved();
 
     // Re-apply denylist before re-baselining on in-place saves. Skip awaiting on Save As —
     // we're about to navigate away.
@@ -1316,11 +1348,16 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       await this.refreshPredefinedVariables();
     }
 
-    this._initialState = sceneUtils.cloneSceneObjectState(this.state, {
+    // The editor is tied to the live scene and must not be restored with the dashboard snapshot.
+    const savedState = editPanel?.getLibraryPanelBehavior() ? { ...this.state, editPanel: undefined } : this.state;
+    this._initialState = sceneUtils.cloneSceneObjectState(savedState, {
       ...saveAsFields?.savedFields,
       isDirty: false,
       overlay: undefined,
     });
+    if (editPanel) {
+      this.updateSavedLibraryPanel(editPanel);
+    }
     this._initialAdHocTransformations = collectAdHocTransformations(this);
     this._initialUrlState = locationService.getLocation();
     // Detect edits made during the save before its redirect can leave the dashboard.
@@ -1330,6 +1367,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       this._changeTracker.startTrackingChanges();
     }
     this.publishEvent(new DashboardStateChangedEvent({ source: this }), true);
+  }
+
+  public updateSavedLibraryPanel(editor: NonNullable<DashboardSceneState['editPanel']>) {
+    if (this._initialState) {
+      editor.copyPublishedLibraryPanelTo(this._initialState.body);
+    }
   }
 
   public exitEditMode({ skipConfirm, restoreInitialState }: { skipConfirm: boolean; restoreInitialState?: boolean }) {
@@ -2281,18 +2324,15 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   }
 
   public switchLayout(layout: DashboardLayoutManager, skipUndo?: boolean) {
-    const currentLayout = this.state.body;
-    const perform = () => this.setState({ body: layout });
-    const undo = () => this.setState({ body: currentLayout });
+    const setLayout = (body: DashboardLayoutManager) => this.setState({ body });
     if (skipUndo) {
-      perform();
+      setLayout(layout);
     } else {
       edit({
         meta: { actionId: 'layout.switch', scope: 'dashboard' },
         description: t('dashboard.edit-actions.switch-layout', 'Switch layout'),
         source: this,
-        perform,
-        undo,
+        ...getLayoutSwitchCallbacks(this.state.body, layout, setLayout),
       });
     }
   }
@@ -2749,6 +2789,15 @@ class DashboardVariableDependency implements SceneVariableDependencyConfigLike {
         const perRow = Number.parseInt(panelsPerRow, 10);
         this._dashboard.setState({ panelsPerRow: Number.isInteger(perRow) ? perRow : undefined });
       }
+    }
+  }
+}
+
+function validateVariablesInSet(variableSet: SceneObject, variables: SceneVariable[]) {
+  for (const variable of variables) {
+    // Skip variables that a later refresh already replaced.
+    if (variable.parent === variableSet) {
+      variable.validateAndUpdate?.().subscribe();
     }
   }
 }

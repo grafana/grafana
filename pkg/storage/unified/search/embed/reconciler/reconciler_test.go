@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -238,11 +239,13 @@ func TestReconciler_ObservesProcessDuration(t *testing.T) {
 }
 
 func TestReconciler_RecordEmbeddingCounts(t *testing.T) {
-	m := resource.ProvideVectorMetrics(prometheus.NewPedanticRegistry())
+	reg := prometheus.NewPedanticRegistry()
+	m := resource.ProvideVectorMetrics(reg)
 	vec := newFakeVector()
 	vec.counts = []vector.EmbeddingCount{
-		{Resource: "dashboards", Model: testModel, Count: 7},
+		{Resource: "dashboards", Model: testModel, Count: 7, APIGroup: dashGroup, APIResource: dashRes},
 		{Resource: "folders", Model: testModel, Count: 3},
+		{Resource: "opaque-generated-key", Model: testModel, Count: 3},
 	}
 	s, err := New(Options{
 		Storage:       &fakeStorage{},
@@ -254,21 +257,40 @@ func TestReconciler_RecordEmbeddingCounts(t *testing.T) {
 	})
 	require.NoError(t, err)
 
+	const metricName = "grafana_vector_storage_embeddings_stored"
+	const expositionHeader = "# HELP grafana_vector_storage_embeddings_stored Number of stored embedding rows by partition key (resource), model, api_group, and api_resource. The API labels are empty for partitions without a catalog entry. Sampled by the replica holding the reconciler lock.\n# TYPE grafana_vector_storage_embeddings_stored gauge\n"
+	expectStored := func(samples string) {
+		t.Helper()
+		require.NoError(t, testutil.GatherAndCompare(reg, strings.NewReader(expositionHeader+samples), metricName))
+	}
 	s.recordEmbeddingCounts(t.Context())
-	assert.Equal(t, 7.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
-	assert.Equal(t, 3.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("folders", testModel)))
+	expectStored(`grafana_vector_storage_embeddings_stored{api_group="dashboard.grafana.app",api_resource="dashboards",model="test-model",resource="dashboards"} 7
+grafana_vector_storage_embeddings_stored{api_group="",api_resource="",model="test-model",resource="folders"} 3
+grafana_vector_storage_embeddings_stored{api_group="",api_resource="",model="test-model",resource="opaque-generated-key"} 3
+`)
+	vec.counts[2].APIGroup = "widgets.example.com"
+	vec.counts[2].APIResource = "widgets"
+	s.recordEmbeddingCounts(t.Context())
+	expectStored(`grafana_vector_storage_embeddings_stored{api_group="dashboard.grafana.app",api_resource="dashboards",model="test-model",resource="dashboards"} 7
+grafana_vector_storage_embeddings_stored{api_group="",api_resource="",model="test-model",resource="folders"} 3
+grafana_vector_storage_embeddings_stored{api_group="widgets.example.com",api_resource="widgets",model="test-model",resource="opaque-generated-key"} 3
+`)
 
 	// A label pair that disappears must stop being exported, not linger at
 	// its last value.
-	vec.counts = []vector.EmbeddingCount{{Resource: "dashboards", Model: testModel, Count: 9}}
+	vec.counts = []vector.EmbeddingCount{{Resource: "dashboards", Model: testModel, Count: 9, APIGroup: dashGroup, APIResource: dashRes}}
 	s.recordEmbeddingCounts(t.Context())
 	assert.Equal(t, 1, testutil.CollectAndCount(m.EmbeddingsStored, "grafana_vector_storage_embeddings_stored"))
-	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
+	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel, dashGroup, dashRes)))
 
 	// A backend error leaves the last good sample in place.
 	vec.counts, vec.countsErr = nil, errors.New("boom")
 	s.recordEmbeddingCounts(t.Context())
-	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel)))
+	assert.Equal(t, 9.0, testutil.ToFloat64(m.EmbeddingsStored.WithLabelValues("dashboards", testModel, dashGroup, dashRes)))
+	vec.countsErr = nil
+	vec.counts = nil
+	s.recordEmbeddingCounts(t.Context())
+	assert.Zero(t, testutil.CollectAndCount(m.EmbeddingsStored, "grafana_vector_storage_embeddings_stored"))
 }
 
 func TestReconciler_HappyPath_PerDashboardEmbed(t *testing.T) {
@@ -482,6 +504,117 @@ func TestReconciler_PartialReembed_NoChangeSkipsWrite(t *testing.T) {
 	require.Len(t, vec.upserts, 1, "no re-embed when content is unchanged")
 	assert.Equal(t, 1, text.calls, "embedder not called again")
 	assert.Empty(t, vec.delsubs, "nothing deleted")
+}
+
+func TestReconciler_PublishingDraftRefreshesUnchangedPanelsWithoutEmbedding(t *testing.T) {
+	vec := newFakeVector()
+	s, provider := newReconciler(t, &fakeStorage{}, vec)
+	draft := func() []byte {
+		var body map[string]any
+		require.NoError(t, json.Unmarshal(threePanelDashboard("Mem"), &body))
+		body["metadata"] = map[string]any{"labels": map[string]any{"grafana.app/lifecycle": "draft"}}
+		out, err := json.Marshal(body)
+		require.NoError(t, err)
+		return out
+	}
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, draft()))
+	s.sweep(t.Context())
+	require.Len(t, vec.upserts, 1)
+	require.Equal(t, 1, provider.calls)
+
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, threePanelDashboard("Mem")))
+	s.sweep(t.Context())
+	require.Equal(t, 1, provider.calls)
+	require.Len(t, vec.metaWrites, 1)
+	require.Len(t, vec.metaWrites[0], 3)
+	for _, row := range vec.metaWrites[0] {
+		require.NotContains(t, string(row.Metadata), "lifecycle")
+	}
+
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 300, threePanelDashboard("Mem")))
+	s.sweep(t.Context())
+	require.Len(t, vec.metaWrites, 1)
+	require.Equal(t, 1, provider.calls)
+}
+
+func TestReconciler_EquivalentMetadataAndStoredTitleSkipWrite(t *testing.T) {
+	vec := newFakeVector()
+	s, provider := newReconciler(t, &fakeStorage{}, vec)
+	title := strings.Repeat("x", 1100)
+	value := minimalDashboard("dash-1", title)
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, value))
+	s.sweep(t.Context())
+	require.Len(t, vec.upserts, 1)
+	key := subsKey("ns", testModel, dashRes, "dash-1")
+	state := vec.storedState[key]["panel/1"]
+	require.Len(t, []rune(state.Title), 1024)
+	state.Metadata = []byte(`{"panelIds":[1],"dashboardTitle":"` + title + `"}`)
+	vec.storedState[key]["panel/1"] = state
+
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, value))
+	s.sweep(t.Context())
+	require.Len(t, vec.upserts, 1)
+	require.Empty(t, vec.metaWrites)
+	require.Equal(t, 1, provider.calls)
+}
+
+type metadataChangingBuilder struct{ fakeBuilder }
+
+func (b metadataChangingBuilder) Extract(_ context.Context, key *resourcepb.ResourceKey, value []byte, _ string) ([]embed.Item, error) {
+	return []embed.Item{{UID: key.Name, Title: "Item", Content: "unchanged", Metadata: value}}, nil
+}
+
+func TestReconciler_NonDashboardMetadataChangeUsesExistingVector(t *testing.T) {
+	builder := metadataChangingBuilder{fakeBuilder{group: "example.test", resource: "records"}}
+	vec := newFakeVector()
+	vec.latestRV = snowflakeRV(50)
+	s := newReconcilerWithBuilders(t, &fakeStorage{}, vec, builder)
+	add := func(rv int64, metadata string) {
+		addStoredEvent(t, s, &reconcileEvent{action: resourcepb.WatchEvent_MODIFIED, group: builder.group, resource: builder.resource, namespace: "ns", name: "record", rv: rv, value: []byte(metadata)})
+		s.sweep(t.Context())
+	}
+	add(snowflakeRV(100), `{"a":1}`)
+	require.Len(t, vec.upserts, 1)
+	add(snowflakeRV(200), `{"a":2}`)
+	require.Len(t, vec.upserts, 1)
+	require.Len(t, vec.metaWrites, 1)
+	require.JSONEq(t, `{"a":2}`, string(vec.metaWrites[0][0].Metadata))
+}
+
+func TestReconciler_NilMetadataNoOp(t *testing.T) {
+	builder := fakeBuilder{group: "example.test", resource: "records"}
+	vec := newFakeVector()
+	vec.latestRV = snowflakeRV(50)
+	s := newReconcilerWithBuilders(t, &fakeStorage{}, vec, builder)
+	for _, rv := range []int64{100, 200} {
+		addStoredEvent(t, s, &reconcileEvent{action: resourcepb.WatchEvent_MODIFIED, group: builder.group, resource: builder.resource, namespace: "ns", name: "record", rv: snowflakeRV(rv), value: []byte("text")})
+		s.sweep(t.Context())
+	}
+	require.Len(t, vec.upserts, 1)
+	require.Empty(t, vec.metaWrites)
+}
+
+func TestReconciler_PublishingWithOneEditedPanelReusesOtherVectors(t *testing.T) {
+	vec := newFakeVector()
+	s, provider := newReconciler(t, &fakeStorage{}, vec)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(threePanelDashboard("Mem"), &body))
+	body["metadata"] = map[string]any{"labels": map[string]any{"grafana.app/lifecycle": "draft"}}
+	draft, err := json.Marshal(body)
+	require.NoError(t, err)
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_ADDED, "ns", "dash-1", 100, draft))
+	s.sweep(t.Context())
+	addStoredEvent(t, s, dashEvent(resourcepb.WatchEvent_MODIFIED, "ns", "dash-1", 200, threePanelDashboard("Memory")))
+	s.sweep(t.Context())
+	require.Equal(t, 2, provider.calls)
+	require.Equal(t, []int{1}, provider.textSets[1])
+	require.Len(t, vec.upserts, 2)
+	require.Equal(t, "panel/2", vec.upserts[1][0].Subresource)
+	require.Len(t, vec.metaWrites, 1)
+	require.Len(t, vec.metaWrites[0], 2)
+	for _, row := range vec.metaWrites[0] {
+		require.NotContains(t, string(row.Metadata), "lifecycle")
+	}
 }
 
 // dashboardInFolder sets the folder UID via the grafana.app/folder annotation.

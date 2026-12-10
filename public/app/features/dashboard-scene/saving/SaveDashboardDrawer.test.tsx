@@ -5,7 +5,7 @@ import { TestProvider } from 'test/helpers/TestProvider';
 import { byTestId, byText } from 'testing-library-selector';
 
 import { selectors } from '@grafana/e2e-selectors';
-import { config, type FetchError } from '@grafana/runtime';
+import { config, type FetchError, reportInteraction } from '@grafana/runtime';
 import { ConstantVariable, sceneGraph, SceneRefreshPicker, VizPanel } from '@grafana/scenes';
 import { defaultSpec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
@@ -27,6 +27,7 @@ import { type SaveDashboardResponseDTO } from 'app/types/dashboard';
 
 import { savesPendingChanges } from '../lifecycle/pendingChangesSave';
 import { DashboardOverlay } from '../scene/DashboardOverlay';
+import { type DashboardScene } from '../scene/DashboardScene';
 import { AutoGridLayoutManager } from '../scene/layout-auto-grid/AutoGridLayoutManager';
 import { type DashboardSceneState } from '../scene/types/dashboard';
 import { transformSaveModelSchemaV2ToScene } from '../serialization/transformSaveModelSchemaV2ToScene';
@@ -48,6 +49,11 @@ import {
 } from './enterprise-components/SaveDashboardTemplateFormExtension';
 import { type DashboardChangesRequest, type DashboardChangesResponse } from './shared';
 
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  reportInteraction: jest.fn(),
+}));
+
 jest.mock('./createDetectChangesWorker', () => ({
   createWorker: jest.fn(() => jest.requireActual('./__mocks__/createDetectChangesWorker').createWorker()),
 }));
@@ -65,11 +71,9 @@ jest.mock('app/features/manage-dashboards/services/ValidationSrv', () => ({
   },
 }));
 
-// Monaco can't boot web workers in jsdom
-jest.mock('app/core/components/MonacoDiffEditor/MonacoDiffEditor', () => ({
-  MonacoDiffEditor: ({ modified }: { modified: string }) => (
-    <div data-testid="schema-diff-editor" data-modified={modified} />
-  ),
+// Stub the diff so tests can read the modified JSON directly
+jest.mock('app/core/components/DiffViewer/DiffViewer', () => ({
+  DiffViewer: ({ modified }: { modified: string }) => <div data-testid="schema-diff-editor" data-modified={modified} />,
 }));
 
 const saveDashboardMutationMock = jest.fn();
@@ -811,14 +815,14 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.isDraft()).toBe(false);
     });
 
-    it('keeps a draft a draft when it is saved with Save', async () => {
+    it('keeps a draft a draft when it is saved with Save as draft', async () => {
       registerDraftMode(true);
       const { dashboard, openAndRender } = setup({ meta: draftMeta });
       dashboard.setState({ title: 'New title' });
       await openAndRender();
       mockSaveDashboard();
 
-      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+      await userEvent.click(await screen.findByRole('button', { name: 'Save as draft' }));
 
       await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
       expect(saveDashboardMutationMock.mock.calls[0][0].publish).toBe(false);
@@ -843,7 +847,7 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.isDraft()).toBe(false);
     });
 
-    it('keeps a draft a draft when Save is overwritten after a version mismatch', async () => {
+    it('keeps a draft a draft when Save as draft is overwritten after a version mismatch', async () => {
       registerDraftMode(true);
       const { dashboard, openAndRender } = setup({ meta: draftMeta });
       dashboard.setState({ title: 'New title' });
@@ -867,7 +871,9 @@ describe('SaveDashboardDrawer', () => {
       dashboard.setState({ title: 'New title' });
       await openAndRender();
 
-      expect(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toBeInTheDocument();
+      expect(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toHaveTextContent(
+        /^Save$/
+      );
       expect(screen.queryByRole('button', { name: 'Save and publish' })).not.toBeInTheDocument();
     });
 
@@ -877,7 +883,8 @@ describe('SaveDashboardDrawer', () => {
       await openAndRender({ saveAsCopy: true });
       mockSaveDashboard();
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+      expect(await screen.findByRole('button', { name: 'Save as draft' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Save and publish' }));
 
       await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
       expect(saveDashboardMutationMock.mock.calls[0][0].publish).toBe(true);
@@ -889,6 +896,9 @@ describe('SaveDashboardDrawer', () => {
       await openAndRender({ saveAsCopy: true });
 
       expect(await screen.findByText('Save dashboard copy')).toBeInTheDocument();
+      expect(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toHaveTextContent(
+        /^Save$/
+      );
       expect(screen.queryByRole('button', { name: 'Save and publish' })).not.toBeInTheDocument();
     });
   });
@@ -1383,6 +1393,101 @@ describe('SaveDashboardDrawer', () => {
 
       const dataSent = saveDashboardMutationMock.mock.calls[0][0];
       expect(dataSent.dashboard.tags).toEqual(['my-tag']);
+    });
+  });
+
+  describe('Save tracking', () => {
+    let provisioningEnabled = config.provisioningEnabled;
+
+    const events = (name: string) =>
+      jest
+        .mocked(reportInteraction)
+        .mock.calls.filter(([event]) => event === name)
+        .map(([, properties]) => properties);
+
+    const editPeriodsEnded = (dashboard: DashboardScene) => {
+      const { edit_session_id } = dashboard.getEditSessionTracking();
+      return () => events('dashboards_edit_period_ended').filter((p) => p?.edit_session_id === edit_session_id);
+    };
+
+    beforeEach(() => {
+      provisioningEnabled = config.provisioningEnabled;
+      config.provisioningEnabled = false;
+      jest.mocked(reportInteraction).mockClear();
+    });
+
+    afterEach(() => {
+      config.provisioningEnabled = provisioningEnabled;
+    });
+
+    it('reports a saved copy of an existing dashboard as copied, with a saved_as_copy edit period', async () => {
+      const { dashboard, openAndRender } = setup();
+      const periodsEnded = editPeriodsEnded(dashboard);
+      await openAndRender({ saveAsCopy: true });
+      expect(await screen.findByText('Save dashboard copy')).toBeInTheDocument();
+
+      mockSaveDashboard();
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      await waitFor(() =>
+        expect(events('grafana_dashboard_copied')).toEqual([
+          expect.objectContaining({ name: 'hello Copy', url: 'my-url', edit_session_id: expect.any(String) }),
+        ])
+      );
+      expect(periodsEnded()).toEqual([expect.objectContaining({ outcome: 'saved_as_copy' })]);
+      expect(events('grafana_dashboard_saved')).toEqual([]);
+      expect(events('grafana_dashboard_created')).toEqual([]);
+    });
+
+    it('does not report a copy or end the edit period when the copy fails to save', async () => {
+      const { dashboard, openAndRender } = setup();
+      const periodsEnded = editPeriodsEnded(dashboard);
+      await openAndRender({ saveAsCopy: true });
+      expect(await screen.findByText('Save dashboard copy')).toBeInTheDocument();
+
+      mockSaveDashboard({
+        rawError: k8sStatusError(429, { reason: 'TooManyRequests', message: 'dashboard quota reached' }),
+      });
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      expect(await screen.findByText('dashboard quota reached')).toBeInTheDocument();
+      expect(events('grafana_dashboard_copied')).toEqual([]);
+      expect(periodsEnded()).toEqual([]);
+    });
+
+    it('reports the first save of a new dashboard as created, not copied', async () => {
+      const { dashboard, openAndRender } = setup();
+      act(() => {
+        dashboard.setState({ uid: '', version: 0 });
+      });
+      const periodsEnded = editPeriodsEnded(dashboard);
+      await openAndRender();
+      expect(await screen.findByText('Save dashboard')).toBeInTheDocument();
+
+      mockSaveDashboard();
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      await waitFor(() =>
+        expect(events('grafana_dashboard_created')).toEqual([expect.objectContaining({ name: 'hello' })])
+      );
+      expect(periodsEnded()).toEqual([expect.objectContaining({ outcome: 'saved' })]);
+      expect(events('grafana_dashboard_copied')).toEqual([]);
+    });
+
+    it('reports an ordinary save as saved, not copied', async () => {
+      const { dashboard, openAndRender } = setup();
+      dashboard.setState({ title: 'New title' });
+      const periodsEnded = editPeriodsEnded(dashboard);
+      await openAndRender();
+
+      mockSaveDashboard();
+      await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+      await waitFor(() =>
+        expect(events('grafana_dashboard_saved')).toEqual([expect.objectContaining({ name: 'New title' })])
+      );
+      expect(periodsEnded()).toEqual([expect.objectContaining({ outcome: 'saved' })]);
+      expect(events('grafana_dashboard_copied')).toEqual([]);
     });
   });
 

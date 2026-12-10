@@ -3581,6 +3581,10 @@ func (c *countingAlertInstanceManager) GetStatesForRuleUID(ctx context.Context, 
 	return c.inner.GetStatesForRuleUID(ctx, orgID, alertRuleUID)
 }
 
+func (c *countingAlertInstanceManager) QueryStates(ctx context.Context, query ngmodels.AlertInstanceQuery) []*state.State {
+	return c.inner.QueryStates(ctx, query)
+}
+
 func setupAPI(t *testing.T) (*fakes.RuleStore, *fakeAlertInstanceManager, PrometheusSrv) {
 	fakeStore, fakeAIM, api, _ := setupAPIFull(t)
 	return fakeStore, fakeAIM, api
