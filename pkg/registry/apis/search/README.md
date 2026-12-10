@@ -558,7 +558,11 @@ name) and `folder` (containing folder, not recursive). `""` and `"general"` both
 select the root folder. Dashboards additionally support `datasource_uid` and
 `language` (`promql`, `logql`, `traceql`, `sql`). Language filtering preserves the
 dashboard endpoint's behavior: its lexical leg approximates language using
-datasource types. Declaring `embed.fields` supplies
+datasource types. Dashboard searches exclude drafts by default. To search only
+draft dashboards, add `{"field":"lifecycle","values":["draft"]}` to `filters`.
+Use `["all"]` to include both draft and published dashboards.
+
+Declaring `embed.fields` supplies
 embedding text only; it grants no filtering capability. Lexical search field
 declarations do not extend the hybrid filter set either.
 
@@ -636,8 +640,11 @@ servers before relying on it. Existing direct RPC callers and custom handlers
 are unchanged.
 
 Results are reranked together, and `limit` applies to the combined response.
-Without reranking, resource types are interleaved in request order. Filters apply
-to every requested type; multi-resource queries support only `uid` and `folder`.
+Without reranking, resource types are interleaved in request order. In multi-resource
+queries, `uid` and `folder` apply to every requested type. When dashboards are among
+the requested types, `lifecycle` filters only dashboard results. For example, a
+search for folders and dashboards with `lifecycle` set to `draft` returns matching
+folders alongside matching draft dashboards.
 A failure searching any resource fails the request. Each result includes its own
 group and resource; `kind` is empty when no manifest supplies it.
 
