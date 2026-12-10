@@ -36,8 +36,9 @@ type RuntimeConfig struct {
 	NotificationSettingsValidator func(ctx context.Context, notificationSettings v1beta1.AlertRuleNotificationSettings) error
 	ResolveRuleRef                func(ctx context.Context, uid string) (RuleRef, bool, error)
 	// ResolveSequenceMemberships reports which RuleSequence (if any) in namespace
-	// owns each of the given alert or recording rule UIDs.
-	ResolveSequenceMemberships func(ctx context.Context, namespace string, recording bool, uids []string) (map[string]RuleSequenceMembership, error)
+	// owns each of the given recording and alert rule UIDs. Each kind gets its own
+	// map because a recording rule and an alert rule can share a name.
+	ResolveSequenceMemberships func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (recording, alerting map[string]RuleSequenceMembership, err error)
 	// AllowDeletingSequenceMembers permits org cleanup to remove rules even when
 	// membership resolution has not observed sequence deletion yet.
 	AllowDeletingSequenceMembers func(context.Context) (bool, error)

@@ -3,7 +3,6 @@ package rulesequence
 import (
 	"context"
 	"fmt"
-	"maps"
 	"slices"
 
 	model "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
@@ -62,24 +61,39 @@ func validateFolder(ctx context.Context, cfg config.RuntimeConfig, r *model.Rule
 // once, matches the list it appears in, lives in the sequence's folder, and is
 // not already a member of another sequence.
 func validateMembers(ctx context.Context, cfg config.RuntimeConfig, r *model.RuleSequence, folderUID string) error {
-	memberships, err := resolveMemberships(ctx, cfg, r)
-	if err != nil {
-		return err
+	// Without a resolver every rule is treated as unowned; a nil map reads as not found.
+	var recordingMemberships, alertMemberships map[string]config.RuleSequenceMembership
+	if cfg.ResolveSequenceMemberships != nil {
+		var err error
+		recordingMemberships, alertMemberships, err = cfg.ResolveSequenceMemberships(ctx, r.Namespace, refUIDs(r.Spec.RecordingRules), refUIDs(r.Spec.AlertRules))
+		if err != nil {
+			return fmt.Errorf("failed to resolve sequence memberships: %w", err)
+		}
 	}
 
-	seen := make(map[string]struct{}, len(r.Spec.RecordingRules)+len(r.Spec.AlertRules))
+	// A recording rule and an alert rule can share a name, so duplicates are per kind.
+	type memberKey struct {
+		uid       string
+		recording bool
+	}
+	seen := make(map[memberKey]struct{}, len(r.Spec.RecordingRules)+len(r.Spec.AlertRules))
 	validateMember := func(ref model.RuleSequenceRuleRef, wantRecording bool) error {
 		ruleUID := string(ref.Name)
 		if ruleUID == "" {
 			return fmt.Errorf("rule ref name must not be empty")
 		}
-		if _, exists := seen[ruleUID]; exists {
+		key := memberKey{uid: ruleUID, recording: wantRecording}
+		if _, exists := seen[key]; exists {
 			return fmt.Errorf("rule %q appears multiple times in rule sequence", ruleUID)
 		}
-		seen[ruleUID] = struct{}{}
+		seen[key] = struct{}{}
 
 		if err := validateRuleRef(ctx, cfg, ruleUID, folderUID, wantRecording); err != nil {
 			return err
+		}
+		memberships := alertMemberships
+		if wantRecording {
+			memberships = recordingMemberships
 		}
 		if m := memberships[ruleUID]; m.Found && m.SequenceUID != "" && m.SequenceUID != r.Name {
 			return fmt.Errorf("rule %q already belongs to rule sequence %q", ruleUID, m.SequenceUID)
@@ -98,28 +112,6 @@ func validateMembers(ctx context.Context, cfg config.RuntimeConfig, r *model.Rul
 		}
 	}
 	return nil
-}
-
-// resolveMemberships looks up which sequence, if any, already owns each
-// referenced rule. RuleSequence admission validates one object at a time, but
-// that object can reference many rule UIDs, so membership is resolved in bulk,
-// once per kind, to avoid per-UID lookups.
-func resolveMemberships(ctx context.Context, cfg config.RuntimeConfig, r *model.RuleSequence) (map[string]config.RuleSequenceMembership, error) {
-	memberships := map[string]config.RuleSequenceMembership{}
-	if cfg.ResolveSequenceMemberships == nil {
-		return memberships, nil
-	}
-	recording, err := cfg.ResolveSequenceMemberships(ctx, r.Namespace, true, refUIDs(r.Spec.RecordingRules))
-	if err != nil {
-		return nil, fmt.Errorf("failed to resolve sequence memberships: %w", err)
-	}
-	alerting, err := cfg.ResolveSequenceMemberships(ctx, r.Namespace, false, refUIDs(r.Spec.AlertRules))
-	if err != nil {
-		return nil, fmt.Errorf("failed to resolve sequence memberships: %w", err)
-	}
-	maps.Copy(memberships, recording)
-	maps.Copy(memberships, alerting)
-	return memberships, nil
 }
 
 // validateRuleRef checks that the referenced rule exists, is in the sequence's

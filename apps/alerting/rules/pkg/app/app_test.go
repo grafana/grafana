@@ -577,17 +577,7 @@ func TestAlertRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
 	baseCfg.FolderValidator = func(ctx context.Context, folderUID string) (bool, error) {
 		return folderUID == "f1" || folderUID == "f2", nil
 	}
-	baseCfg.ResolveSequenceMemberships = func(ctx context.Context, _ string, _ bool, uids []string) (map[string]config.RuleSequenceMembership, error) {
-		out := map[string]config.RuleSequenceMembership{}
-		for _, uid := range uids {
-			if uid == "uid-1" {
-				out[uid] = config.RuleSequenceMembership{SequenceUID: "seq-1", Found: true}
-			} else {
-				out[uid] = config.RuleSequenceMembership{}
-			}
-		}
-		return out, nil
-	}
+	baseCfg.ResolveSequenceMemberships = sequenceOwners(map[string]string{"uid-1": "seq-1"})
 
 	v := alertRuleValidator(t, baseCfg)
 
@@ -622,17 +612,7 @@ func TestRecordingRuleValidation_DeleteAndMoveGuardrails(t *testing.T) {
 	baseCfg.FolderValidator = func(ctx context.Context, folderUID string) (bool, error) {
 		return folderUID == "f1" || folderUID == "f2", nil
 	}
-	baseCfg.ResolveSequenceMemberships = func(ctx context.Context, _ string, _ bool, uids []string) (map[string]config.RuleSequenceMembership, error) {
-		out := map[string]config.RuleSequenceMembership{}
-		for _, uid := range uids {
-			if uid == "uid-1" {
-				out[uid] = config.RuleSequenceMembership{SequenceUID: "seq-1", Found: true}
-			} else {
-				out[uid] = config.RuleSequenceMembership{}
-			}
-		}
-		return out, nil
-	}
+	baseCfg.ResolveSequenceMemberships = sequenceOwners(map[string]string{"uid-1": "seq-1"})
 
 	v := recordingRuleValidator(t, baseCfg)
 
@@ -714,13 +694,7 @@ func ruleSequenceRuntimeConfig() config.RuntimeConfig {
 			return config.RuleRef{}, false, nil
 		}
 	}
-	cfg.ResolveSequenceMemberships = func(ctx context.Context, _ string, _ bool, uids []string) (map[string]config.RuleSequenceMembership, error) {
-		out := make(map[string]config.RuleSequenceMembership, len(uids))
-		for _, uid := range uids {
-			out[uid] = config.RuleSequenceMembership{}
-		}
-		return out, nil
-	}
+	cfg.ResolveSequenceMemberships = sequenceOwners(nil)
 	return cfg
 }
 
@@ -774,10 +748,9 @@ func TestRuleSequenceValidation_Errors(t *testing.T) {
 
 	t.Run("duplicate name", func(t *testing.T) {
 		err := mk(func(r *v1.RuleSequence) {
-			r.Spec.RecordingRules = []v1.RuleSequenceRuleRef{{Name: "rec-1"}}
-			r.Spec.AlertRules = []v1.RuleSequenceRuleRef{{Name: "rec-1"}}
+			r.Spec.RecordingRules = []v1.RuleSequenceRuleRef{{Name: "rec-1"}, {Name: "rec-1"}}
 		})
-		require.Error(t, err)
+		require.ErrorContains(t, err, `rule "rec-1" appears multiple times`)
 	})
 
 	t.Run("rule does not exist", func(t *testing.T) {
@@ -828,17 +801,7 @@ func TestRuleSequenceValidation_Errors(t *testing.T) {
 func TestRuleSequenceValidation_MembershipGuardrails(t *testing.T) {
 	cfg := ruleSequenceRuntimeConfig()
 	// Override membership resolver: rec-1 already belongs to seq-other
-	cfg.ResolveSequenceMemberships = func(ctx context.Context, _ string, _ bool, uids []string) (map[string]config.RuleSequenceMembership, error) {
-		out := make(map[string]config.RuleSequenceMembership, len(uids))
-		for _, uid := range uids {
-			if uid == "rec-1" {
-				out[uid] = config.RuleSequenceMembership{SequenceUID: "seq-other", Found: true}
-			} else {
-				out[uid] = config.RuleSequenceMembership{}
-			}
-		}
-		return out, nil
-	}
+	cfg.ResolveSequenceMemberships = sequenceOwners(map[string]string{"rec-1": "seq-other"})
 
 	t.Run("create blocked when rule belongs to another sequence", func(t *testing.T) {
 		r := baseRuleSequence()
@@ -852,18 +815,7 @@ func TestRuleSequenceValidation_MembershipGuardrails(t *testing.T) {
 
 	t.Run("update allowed when rule belongs to same sequence", func(t *testing.T) {
 		cfg2 := cfg
-		cfg2.ResolveSequenceMemberships = func(ctx context.Context, _ string, _ bool, uids []string) (map[string]config.RuleSequenceMembership, error) {
-			out := make(map[string]config.RuleSequenceMembership, len(uids))
-			for _, uid := range uids {
-				if uid == "rec-1" {
-					// Same sequence as the object being validated (seq-1)
-					out[uid] = config.RuleSequenceMembership{SequenceUID: "seq-1", Found: true}
-				} else {
-					out[uid] = config.RuleSequenceMembership{}
-				}
-			}
-			return out, nil
-		}
+		cfg2.ResolveSequenceMemberships = sequenceOwners(map[string]string{"rec-1": "seq-1"})
 		r := baseRuleSequence()
 		err := ruleSequenceValidator(t, cfg2).Validate(t.Context(), &appsdk.AdmissionRequest{
 			Action: resource.AdmissionActionUpdate,
@@ -917,4 +869,21 @@ func TestRuleSequenceMutation(t *testing.T) {
 			assert.NotContains(t, updated.Labels, v1.FolderLabelKey)
 		}
 	})
+}
+
+// sequenceOwners fakes ResolveSequenceMemberships: owners maps a rule UID to the
+// sequence that owns it, whichever kind of rule it is.
+func sequenceOwners(owners map[string]string) func(context.Context, string, []string, []string) (map[string]config.RuleSequenceMembership, map[string]config.RuleSequenceMembership, error) {
+	resolve := func(uids []string) map[string]config.RuleSequenceMembership {
+		out := make(map[string]config.RuleSequenceMembership, len(uids))
+		for _, uid := range uids {
+			if seq, ok := owners[uid]; ok {
+				out[uid] = config.RuleSequenceMembership{SequenceUID: seq, Found: true}
+			}
+		}
+		return out
+	}
+	return func(_ context.Context, _ string, recordingUIDs, alertUIDs []string) (map[string]config.RuleSequenceMembership, map[string]config.RuleSequenceMembership, error) {
+		return resolve(recordingUIDs), resolve(alertUIDs), nil
+	}
 }

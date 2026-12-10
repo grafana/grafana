@@ -300,8 +300,9 @@ type fakeSequenceIndex struct {
 	resourcepb.ResourceIndexClient
 	reqs      []*resourcepb.ResourceSearchRequest
 	ctx       context.Context
-	rows      map[string][]string // sequence name -> member UIDs
-	totalHits int64               // defaults to len(rows)
+	rows      map[string][]string            // sequence name -> member UIDs
+	byField   map[string]map[string][]string // rows per searched field, overriding rows
+	totalHits int64                          // defaults to len(rows)
 	err       error
 }
 
@@ -314,7 +315,11 @@ func (f *fakeSequenceIndex) Search(ctx context.Context, req *resourcepb.Resource
 	resp := &resourcepb.ResourceSearchResponse{
 		Fields: []*resourcepb.ResourceSearchField{{Name: req.Fields[0], Type: resourcepb.ResourceSearchField_STRING, IsArray: true}},
 	}
-	for name, members := range f.rows {
+	rows := f.rows
+	if f.byField != nil {
+		rows = f.byField[req.Fields[0]]
+	}
+	for name, members := range rows {
 		resp.Rows = append(resp.Rows, &resourcepb.ResourceSearchRow{
 			Key:    &resourcepb.ResourceKey{Name: name},
 			Values: []*resourcepb.ResourceSearchValue{{FieldIndex: 0, StringValues: members}},
@@ -328,28 +333,36 @@ func (f *fakeSequenceIndex) Search(ctx context.Context, req *resourcepb.Resource
 }
 
 func TestSequenceMembershipResolver(t *testing.T) {
-	t.Run("searches the member field for the rule kind", func(t *testing.T) {
-		for _, tc := range []struct {
-			recording bool
-			field     string
+	t.Run("searches each member field for its own UIDs", func(t *testing.T) {
+		idx := &fakeSequenceIndex{}
+
+		_, _, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", []string{"r"}, []string{"a", "b"})
+		require.NoError(t, err)
+
+		require.Len(t, idx.reqs, 2)
+		for i, want := range []struct {
+			field string
+			uids  []string
 		}{
-			{false, "alertRuleUIDs"},
-			{true, "recordingRuleUIDs"},
+			{"recordingRuleUIDs", []string{"r"}},
+			{"alertRuleUIDs", []string{"a", "b"}},
 		} {
-			t.Run(tc.field, func(t *testing.T) {
-				idx := &fakeSequenceIndex{}
-
-				_, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", tc.recording, []string{"a", "b"})
-				require.NoError(t, err)
-
-				require.Len(t, idx.reqs, 1)
-				req := idx.reqs[0]
-				require.Equal(t, &resourcepb.ResourceKey{Namespace: "stacks-1", Group: "rules.alerting.grafana.app", Resource: "rulesequences"}, req.Options.Key)
-				require.Equal(t, []*resourcepb.Requirement{{Key: tc.field, Operator: "in", Values: []string{"a", "b"}}}, req.Options.Fields)
-				require.Equal(t, []string{tc.field}, req.Fields)
-				require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, req.ResultFormat)
-			})
+			req := idx.reqs[i]
+			require.Equal(t, &resourcepb.ResourceKey{Namespace: "stacks-1", Group: "rules.alerting.grafana.app", Resource: "rulesequences"}, req.Options.Key)
+			require.Equal(t, []*resourcepb.Requirement{{Key: want.field, Operator: "in", Values: want.uids}}, req.Options.Fields)
+			require.Equal(t, []string{want.field}, req.Fields)
+			require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, req.ResultFormat)
 		}
+	})
+
+	t.Run("skips the search for a kind with no UIDs", func(t *testing.T) {
+		idx := &fakeSequenceIndex{}
+
+		_, _, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a"})
+		require.NoError(t, err)
+
+		require.Len(t, idx.reqs, 1)
+		require.Equal(t, "alertRuleUIDs", idx.reqs[0].Options.Fields[0].Key)
 	})
 
 	t.Run("maps each requested UID to the sequence that contains it", func(t *testing.T) {
@@ -358,7 +371,7 @@ func TestSequenceMembershipResolver(t *testing.T) {
 			"seq-2": {"b"},
 		}}
 
-		got, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", false, []string{"a", "b", "c"})
+		_, got, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a", "b", "c"})
 		require.NoError(t, err)
 
 		require.Equal(t, map[string]rulesAppConfig.RuleSequenceMembership{
@@ -367,10 +380,23 @@ func TestSequenceMembershipResolver(t *testing.T) {
 		}, got)
 	})
 
+	t.Run("keeps a recording rule and an alert rule with the same name apart", func(t *testing.T) {
+		idx := &fakeSequenceIndex{byField: map[string]map[string][]string{
+			"recordingRuleUIDs": {"seq-rec": {"x"}},
+			"alertRuleUIDs":     {"seq-alert": {"x"}},
+		}}
+
+		recording, alerting, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", []string{"x"}, []string{"x"})
+		require.NoError(t, err)
+
+		require.Equal(t, map[string]rulesAppConfig.RuleSequenceMembership{"x": {SequenceUID: "seq-rec", Found: true}}, recording)
+		require.Equal(t, map[string]rulesAppConfig.RuleSequenceMembership{"x": {SequenceUID: "seq-alert", Found: true}}, alerting)
+	})
+
 	t.Run("fails when the search returns fewer rows than it matched", func(t *testing.T) {
 		idx := &fakeSequenceIndex{rows: map[string][]string{"seq-1": {"a"}}, totalHits: 2}
 
-		_, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", false, []string{"a"})
+		_, _, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a"})
 		require.ErrorContains(t, err, "more than expected")
 	})
 
@@ -380,7 +406,7 @@ func TestSequenceMembershipResolver(t *testing.T) {
 			"seq-2": {"a"},
 		}}
 
-		_, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", false, []string{"a", "b"})
+		_, _, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a", "b"})
 		require.ErrorContains(t, err, `rule "a" belongs to more than one rule sequence`)
 	})
 
@@ -388,7 +414,7 @@ func TestSequenceMembershipResolver(t *testing.T) {
 		idx := &fakeSequenceIndex{}
 		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: types.TypeUser, UserUID: "viewer", OrgID: 1, Namespace: "stacks-1"})
 
-		_, err := newSequenceMembershipResolver(idx)(ctx, "stacks-1", false, []string{"a"})
+		_, _, err := newSequenceMembershipResolver(idx)(ctx, "stacks-1", nil, []string{"a"})
 		require.NoError(t, err)
 
 		require.True(t, identity.IsServiceIdentity(idx.ctx))
@@ -400,17 +426,18 @@ func TestSequenceMembershipResolver(t *testing.T) {
 	t.Run("does not search when there are no UIDs", func(t *testing.T) {
 		idx := &fakeSequenceIndex{}
 
-		got, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", false, nil)
+		recording, alerting, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, nil)
 		require.NoError(t, err)
 
-		require.Empty(t, got)
+		require.Empty(t, recording)
+		require.Empty(t, alerting)
 		require.Empty(t, idx.reqs)
 	})
 
 	t.Run("returns search errors", func(t *testing.T) {
 		idx := &fakeSequenceIndex{err: status.Error(codes.Unavailable, "index unavailable")}
 
-		_, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", false, []string{"a"})
+		_, _, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a"})
 		require.True(t, apierrors.IsServiceUnavailable(err), "gRPC status should map to an API status error: %v", err)
 	})
 }

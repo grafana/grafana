@@ -294,70 +294,81 @@ func newRuleRefResolver(ng *ngalert.AlertNG) func(ctx context.Context, uid strin
 
 // newSequenceMembershipResolver resolves rule sequence membership through the
 // RuleSequence search index.
-func newSequenceMembershipResolver(client resourcepb.ResourceIndexClient) func(ctx context.Context, namespace string, recording bool, uids []string) (map[string]rulesAppConfig.RuleSequenceMembership, error) {
-	return func(ctx context.Context, namespace string, recording bool, uids []string) (map[string]rulesAppConfig.RuleSequenceMembership, error) {
-		out := make(map[string]rulesAppConfig.RuleSequenceMembership, len(uids))
-		if len(uids) == 0 {
-			return out, nil
-		}
-		field := "alertRuleUIDs"
-		if recording {
-			field = "recordingRuleUIDs"
-		}
-		gr := rulesequence.ResourceInfo.GroupResource()
+func newSequenceMembershipResolver(client resourcepb.ResourceIndexClient) func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (map[string]rulesAppConfig.RuleSequenceMembership, map[string]rulesAppConfig.RuleSequenceMembership, error) {
+	return func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (map[string]rulesAppConfig.RuleSequenceMembership, map[string]rulesAppConfig.RuleSequenceMembership, error) {
 		// Membership guards must see sequences the caller cannot read; only
 		// the admission decision, not the sequences, is returned to the caller.
 		searchCtx := identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
-		res, err := client.Search(searchCtx, &resourcepb.ResourceSearchRequest{
-			Options: &resourcepb.ListOptions{
-				Key: &resourcepb.ResourceKey{
-					Namespace: namespace,
-					Group:     gr.Group,
-					Resource:  gr.Resource,
-				},
-				Fields: []*resourcepb.Requirement{{
-					Key:      field,
-					Operator: string(selection.In),
-					Values:   uids,
-				}},
-			},
-			Fields:       []string{field},
-			Limit:        int64(len(uids)),
-			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
-		})
+		// A search request ANDs its requirements, so each member field needs its own search.
+		recording, err := searchSequenceMembers(searchCtx, client, namespace, "recordingRuleUIDs", recordingRuleUIDs)
 		if err != nil {
-			return nil, fmt.Errorf("searching rule sequences by %s: %w", field, unifiedresource.StatusErrorFromGRPC(err))
+			return nil, nil, err
 		}
-		// More matches than requested UIDs means some rule is already in several
-		// sequences, and the cut-off rows could hide an owner. Fail closed.
-		if res.GetTotalHits() > int64(len(res.GetRows())) {
-			return nil, fmt.Errorf("found %d rule sequences sharing %d rules, more than expected", res.GetTotalHits(), len(uids))
+		alerting, err := searchSequenceMembers(searchCtx, client, namespace, "alertRuleUIDs", alertRuleUIDs)
+		if err != nil {
+			return nil, nil, err
 		}
-		wanted := make(map[string]struct{}, len(uids))
-		for _, uid := range uids {
-			wanted[uid] = struct{}{}
-		}
-		for _, row := range res.GetRows() {
-			values, err := unifiedresource.DecodeSearchValues(res.GetFields(), row)
-			if err != nil {
-				return nil, fmt.Errorf("decoding rule sequence search result: %w", err)
-			}
-			members, _ := values[field].([]string)
-			for _, uid := range members {
-				if _, ok := wanted[uid]; !ok {
-					continue
-				}
-				// Reporting just one owner could pick the sequence being
-				// validated and hide the conflict with the other.
-				name := row.GetKey().GetName()
-				if prev, ok := out[uid]; ok && prev.SequenceUID != name {
-					return nil, fmt.Errorf("rule %q belongs to more than one rule sequence: %q and %q", uid, prev.SequenceUID, name)
-				}
-				out[uid] = rulesAppConfig.RuleSequenceMembership{SequenceUID: name, Found: true}
-			}
-		}
+		return recording, alerting, nil
+	}
+}
+
+// searchSequenceMembers returns, for each of uids that a sequence lists in its
+// field member list, that sequence.
+func searchSequenceMembers(ctx context.Context, client resourcepb.ResourceIndexClient, namespace, field string, uids []string) (map[string]rulesAppConfig.RuleSequenceMembership, error) {
+	out := make(map[string]rulesAppConfig.RuleSequenceMembership, len(uids))
+	if len(uids) == 0 {
 		return out, nil
 	}
+	gr := rulesequence.ResourceInfo.GroupResource()
+	res, err := client.Search(ctx, &resourcepb.ResourceSearchRequest{
+		Options: &resourcepb.ListOptions{
+			Key: &resourcepb.ResourceKey{
+				Namespace: namespace,
+				Group:     gr.Group,
+				Resource:  gr.Resource,
+			},
+			Fields: []*resourcepb.Requirement{{
+				Key:      field,
+				Operator: string(selection.In),
+				Values:   uids,
+			}},
+		},
+		Fields:       []string{field},
+		Limit:        int64(len(uids)),
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("searching rule sequences by %s: %w", field, unifiedresource.StatusErrorFromGRPC(err))
+	}
+	// More matches than requested UIDs means some rule is already in several
+	// sequences, and the cut-off rows could hide an owner. Fail closed.
+	if res.GetTotalHits() > int64(len(res.GetRows())) {
+		return nil, fmt.Errorf("found %d rule sequences sharing %d rules, more than expected", res.GetTotalHits(), len(uids))
+	}
+	wanted := make(map[string]struct{}, len(uids))
+	for _, uid := range uids {
+		wanted[uid] = struct{}{}
+	}
+	for _, row := range res.GetRows() {
+		values, err := unifiedresource.DecodeSearchValues(res.GetFields(), row)
+		if err != nil {
+			return nil, fmt.Errorf("decoding rule sequence search result: %w", err)
+		}
+		members, _ := values[field].([]string)
+		for _, uid := range members {
+			if _, ok := wanted[uid]; !ok {
+				continue
+			}
+			// Reporting just one owner could pick the sequence being
+			// validated and hide the conflict with the other.
+			name := row.GetKey().GetName()
+			if prev, ok := out[uid]; ok && prev.SequenceUID != name {
+				return nil, fmt.Errorf("rule %q belongs to more than one rule sequence: %q and %q", uid, prev.SequenceUID, name)
+			}
+			out[uid] = rulesAppConfig.RuleSequenceMembership{SequenceUID: name, Found: true}
+		}
+	}
+	return out, nil
 }
 
 // newNotificationSettingsValidator returns a callback that validates notification

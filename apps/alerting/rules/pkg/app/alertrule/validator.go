@@ -47,7 +47,7 @@ func validateFolderAndSequenceMembership(ctx context.Context, r *model.AlertRule
 			oldFolderUID = oldRule.Annotations[model.FolderAnnotationKey]
 		}
 		if oldFolderUID != folderUID {
-			memberships, err := cfg.ResolveSequenceMemberships(ctx, r.Namespace, false, []string{r.Name})
+			_, memberships, err := cfg.ResolveSequenceMemberships(ctx, r.Namespace, nil, []string{r.Name})
 			if err != nil {
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", r.Name, err)
 			}
@@ -91,7 +91,7 @@ func ValidateDelete(cfg config.RuntimeConfig) validation.ValidateFunc[*model.Ale
 		}
 		oldRule := req.OldObject
 		if cfg.ResolveSequenceMemberships != nil {
-			memberships, err := cfg.ResolveSequenceMemberships(ctx, oldRule.Namespace, false, []string{oldRule.Name})
+			_, memberships, err := cfg.ResolveSequenceMemberships(ctx, oldRule.Namespace, nil, []string{oldRule.Name})
 			if err != nil {
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", oldRule.Name, err)
 			}
