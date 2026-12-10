@@ -8170,6 +8170,7 @@
       "panels-selected_other": "{{count}} panels selected",
       "show-panel-actions": "Back to panel actions",
       "show-quick-edits": "Quick edits",
+      "show-quick-edits-tooltip": "Quick edits (q)",
       "tooltip-edit-panel-visualization": "Edit visualization",
       "tooltip-panel-settings": "Panel settings"
     },
@@ -11967,6 +11968,7 @@
       "remove-panel": "Remove Panel",
       "save-dashboard": "Save dashboard",
       "show-all-shortcuts": "Show all keyboard shortcuts",
+      "show-quick-edits": "Show quick edits",
       "toggle-active-mode": "Toggle in-active / view mode",
       "toggle-all-panel-legends": "Toggle all panel legends",
       "toggle-auto-fit": "Toggle auto fit panels (experimental feature)",

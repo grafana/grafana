@@ -4,6 +4,7 @@ import { useMemo, type JSX } from 'react';
 import { useAssistant } from '@grafana/assistant';
 import { FeatureState, type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { Grid, Modal, useStyles2, Text, FeatureBadge } from '@grafana/ui';
 import { getModKey } from 'app/core/utils/browser';
 
@@ -205,6 +206,9 @@ export const useShortcuts = () => {
             keys: ['e'],
             description: t('help-modal.shortcuts-description.toggle-panel-edit', 'Toggle panel edit view'),
           },
+          ...(getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelQuickEdits, false)
+            ? [{ keys: ['q'], description: t('help-modal.shortcuts-description.show-quick-edits', 'Show quick edits') }]
+            : []),
           {
             keys: ['v'],
             description: t('help-modal.shortcuts-description.toggle-panel-fullscreen', 'Toggle panel fullscreen view'),

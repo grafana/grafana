@@ -11,6 +11,7 @@ import { type VizPanel, type VizPanelMenu } from '@grafana/scenes';
 import { Dropdown, ElementSelectionContext, Icon, IconButton, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
 import { getFocusStyles, PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
 
+import { usePanelQuickEditsRequested } from '../../quick-edits/panelQuickEditsView';
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { useIsMobileEditDeprecated } from '../../utils/mobileEditDeprecation';
@@ -32,7 +33,7 @@ import {
   usePanelActionsOverlays,
 } from './PanelActionsOverlayContext';
 import { PanelEditActionsBulk, PanelEditActionsWrapper } from './PanelEditActions';
-import { PanelActionsWithQuickEdits, useOffersQuickEdits } from './PanelQuickEditActions';
+import { PanelActionsWithQuickEdits, useAnswerQuickEditsShortcut, useOffersQuickEdits } from './PanelQuickEditActions';
 
 type PanelActionItem = 'view' | 'restore' | 'edit' | 'explore' | 'settings' | 'duplicate' | 'delete' | 'more_actions';
 
@@ -96,6 +97,7 @@ function PanelActionsPopoverWrapper({
   const { hasOpenOverlay, setOverlayOpen } = usePanelActionsOverlays();
   // Read in the same render as the menu closing, so opening the picker from the menu never lets the popover close.
   const isGroupByPickerOpen = useIsGroupByPickerOpen(panel);
+  const isQuickEditsRequested = usePanelQuickEditsRequested(panel);
 
   const isExpanded = Boolean(viewPanel);
   const headerControls = useMemo(
@@ -131,6 +133,7 @@ function PanelActionsPopoverWrapper({
           zIndex={theme.zIndex.dropdown}
           shiftPadding={getSidebarShiftPadding}
           ariaLabel={t('dashboard-scene.panel-actions-popover.aria-label', 'Panel actions')}
+          openRequested={isQuickEditsRequested}
         >
           {children}
         </EditActionsPopover>
@@ -189,6 +192,7 @@ function PanelActions({
     !isEditEntryBlocked;
   // Offered wherever Edit is: in view mode the first quick edit switches the dashboard to edit mode.
   const offersQuickEdits = useOffersQuickEdits(panel) && (isEditing || canEdit);
+  useAnswerQuickEditsShortcut(panel, offersQuickEdits);
   // Repeated panels still show Edit and the layout actions, disabled, so their tooltips explain why.
   const showsLayoutActions = Boolean(isEditing);
   const panelId = getPanelIdForVizPanel(panel);

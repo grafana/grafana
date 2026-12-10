@@ -17,6 +17,7 @@ import { AccessControlAction } from 'app/types/accessControl';
 import { shareDashboardType } from '../../dashboard/components/ShareModal/utils';
 import { duplicatePanel } from '../actions/layout/duplicatePanel';
 import { openPanelInspector } from '../inspect/panelInspectorOpener';
+import { requestPanelQuickEdits } from '../quick-edits/panelQuickEditsView';
 import { buildShareUrl } from '../sharing/ShareButton/utils';
 import { openShareDrawer } from '../sharing/ShareDrawer/openShareDrawer';
 import { isRepeatCloneOrChildOf } from '../utils/clone';
@@ -290,6 +291,12 @@ export function setupKeyboardShortcuts(scene: DashboardScene) {
           }
         }
       }),
+    });
+
+    // Quick edits: the panel's popover opens on them wherever it offers them, as with its bolt.
+    keybindings.addBinding({
+      key: 'q',
+      onTrigger: withFocusedPanel(scene, requestPanelQuickEdits),
     });
 
     // Dashboard settings

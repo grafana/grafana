@@ -21,6 +21,7 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { duplicatePanel } from '../actions/layout/duplicatePanel';
 import { buildPanelEditScene } from '../panel-edit/PanelEditor';
+import { takePanelQuickEditsRequest } from '../quick-edits/panelQuickEditsView';
 import { buildShareUrl } from '../sharing/ShareButton/utils';
 import { DashboardInteractions } from '../utils/interactions';
 import { findVizPanelByPathId } from '../utils/pathId';
@@ -469,6 +470,17 @@ describe('setupKeyboardShortcuts', () => {
       expect(getBinding('e')).toBeDefined();
     });
 
+    it('q asks the focused panel for its quick edits', async () => {
+      const panel = new VizPanel({ pluginId: 'timeseries' });
+      jest.mocked(findVizPanelByPathId).mockReturnValue(panel);
+      const attentionHandler = jest.mocked(appEvents.subscribe).mock.calls[0][1];
+      attentionHandler(new SetPanelAttentionEvent({ panelId: 'panel-1' }));
+
+      await getBinding('q')!.onTrigger();
+
+      expect(takePanelQuickEditsRequest(panel)).toBe(true);
+    });
+
     it('should setup save shortcut (mod+s) when can edit', () => {
       expect(getBinding('mod+s')).toBeDefined();
     });
@@ -501,6 +513,7 @@ describe('setupKeyboardShortcuts', () => {
 
     it('should not setup edit-only shortcuts when cannot edit', () => {
       expect(getBinding('e')).toBeUndefined();
+      expect(getBinding('q')).toBeUndefined();
       expect(getBinding('mod+s')).toBeUndefined();
       expect(getBinding('d s')).toBeUndefined();
     });
