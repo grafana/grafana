@@ -508,7 +508,7 @@ jobs:
             arm: '7'
             arch-tag: armv7
     steps:
-      - uses: grafana/shared-workflows/actions/dockerhub-login@dockerhub-login/v1.0.2
+      - uses: grafana/shared-workflows/actions/dockerhub-login@dockerhub-login/v3.0.0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -607,7 +607,7 @@ jobs:
             arm: '7'
             arch-tag: armv7
     steps:
-      - uses: grafana/shared-workflows/actions/dockerhub-login@dockerhub-login/v1.0.2
+      - uses: grafana/shared-workflows/actions/dockerhub-login@dockerhub-login/v3.0.0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
@@ -716,7 +716,7 @@ jobs:
           - name: windows-arm64
             arch: arm64
     steps:
-      - uses: grafana/shared-workflows/actions/dockerhub-login@dockerhub-login/v1.0.2
+      - uses: grafana/shared-workflows/actions/dockerhub-login@dockerhub-login/v3.0.0
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
