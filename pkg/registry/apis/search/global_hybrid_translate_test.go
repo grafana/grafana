@@ -134,7 +134,7 @@ func TestTranslateGlobalHybridSearchReportsEachInvalidFilterOnce(t *testing.T) {
 	q.Filters = []searchv0.HybridSearchFilter{
 		{Field: "uid", Values: []string{"a"}},
 		{Field: "datasource_uid", Values: []string{"ds"}},
-		{Field: "lifecycle", Values: []string{"draft", "all"}},
+		{Field: "lifecycle", Values: []string{"unknown", "also-unknown"}},
 	}
 	req, errs := TranslateGlobalHybridSearchQuery(q, "default")
 	require.Nil(t, req)

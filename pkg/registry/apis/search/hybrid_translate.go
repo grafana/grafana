@@ -142,7 +142,7 @@ func translateHybridSearchQuery(q *searchv0.HybridSearchQuery) *resourcepb.Hybri
 	return req
 }
 
-func validateHybridFilterForResource(filter searchv0.HybridSearchFilter, resource searchv0.HybridSearchResource, clusterScoped bool, path *field.Path) field.ErrorList {
+func validateHybridFilterForResource(filter searchv0.HybridSearchFilter, resource searchv0.HybridSearchResource, clusterScoped bool, path *field.Path) *field.Error {
 	allowed := []string{"uid"}
 	if !clusterScoped {
 		allowed = append(allowed, "folder")
@@ -153,21 +153,19 @@ func validateHybridFilterForResource(filter searchv0.HybridSearchFilter, resourc
 	if !slices.Contains(allowed, filter.Field) {
 		err := field.NotSupported(path.Child("field"), filter.Field, allowed)
 		err.Detail += " for resource " + resource.Group + "/" + resource.Resource
-		return field.ErrorList{err}
+		return err
 	}
 	if filter.Field != "lifecycle" {
 		return nil
 	}
-	var errs field.ErrorList
-	if len(filter.Values) > 1 {
-		errs = append(errs, field.Invalid(path.Child("values"), filter.Values, "must contain exactly one value"))
+	if len(filter.Values) != 1 {
+		return field.Invalid(path.Child("values"), filter.Values, "must contain exactly one value")
 	}
-	for j, value := range filter.Values {
-		if value != "draft" && value != "all" {
-			errs = append(errs, field.NotSupported(path.Child("values").Index(j), value, []string{"draft", "all"}))
-		}
+	modes := []string{"draft", "all"}
+	if value := filter.Values[0]; !slices.Contains(modes, value) {
+		return field.NotSupported(path.Child("values").Index(0), value, modes)
 	}
-	return errs
+	return nil
 }
 
 func validateHybridFilterList(filters []searchv0.HybridSearchFilter, resources []searchv0.HybridSearchResource, clusterScoped bool) field.ErrorList {
@@ -175,17 +173,18 @@ func validateHybridFilterList(filters []searchv0.HybridSearchFilter, resources [
 	seen := make(map[string]bool, len(filters))
 	totalValues := 0
 	var errs field.ErrorList
+nextFilter:
 	for i, f := range filters {
+		totalValues += len(f.Values)
 		path := field.NewPath("filters").Index(i)
 		targets := resources
 		if f.Field == "lifecycle" && includesDashboards {
 			targets = []searchv0.HybridSearchResource{dashboardHybridResource}
 		}
 		for _, resource := range targets {
-			filterErrs := validateHybridFilterForResource(f, resource, clusterScoped, path)
-			if len(filterErrs) > 0 {
-				errs = append(errs, filterErrs...)
-				break
+			if err := validateHybridFilterForResource(f, resource, clusterScoped, path); err != nil {
+				errs = append(errs, err)
+				continue nextFilter
 			}
 		}
 		if seen[f.Field] {
@@ -195,7 +194,6 @@ func validateHybridFilterList(filters []searchv0.HybridSearchFilter, resources [
 		if len(f.Values) == 0 {
 			errs = append(errs, field.Required(path.Child("values"), "must contain at least one value"))
 		}
-		totalValues += len(f.Values)
 		for j, v := range f.Values {
 			// Filters must stay exact: the lexical backend can interpret '*' as a wildcard.
 			if strings.Contains(v, "*") {
