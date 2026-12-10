@@ -1093,4 +1093,8 @@ const (
 	// FlagGrafanaBootdataAnalytics
 	// Enable tracking of bootdata property access
 	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
+
+	// FlagDatasourcesJsonQueryDataFormat
+	// Requests the JSON data frame wire format from backend plugins for unary QueryData
+	FlagDatasourcesJsonQueryDataFormat = "datasources.jsonQueryDataFormat"
 )
