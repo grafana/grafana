@@ -213,14 +213,15 @@ func (s *searchServer) validateVectorSearchNamespace(key *resourcepb.ResourceKey
 }
 
 // authorizeClusterSearch checks the collection-wide read grant before fetching
-// any candidates. CRDs may be exempt from the tenant result-level RBAC path.
+// any candidates. ResourceKey identifies a stored collection, not an API subresource.
+// CRDs may be exempt from the tenant result-level RBAC path.
 func (s *searchServer) authorizeClusterSearch(ctx context.Context, user types.AuthInfo, key *resourcepb.ResourceKey, filters []*resourcepb.Requirement) error {
 	if key.Namespace != "" {
 		return nil
 	}
 	permission := authz.CheckServicePermissions(user, key.Group, key.Resource, "", "get")
 	if permission.ServiceCall && !permission.Allowed && !isTokenlessCaller(user) {
-		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, "get")
+		err := missingServicePermissionError(permission.ServiceCall, key.Group, key.Resource, "", "get")
 		s.recordSearchServicePermissionFailure(ctx, user, key.Group, key.Resource, "get", err, false)
 	}
 	if user.GetNamespace() != "*" || !permission.ServiceCall || !permission.Allowed {
