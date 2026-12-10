@@ -77,7 +77,12 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 	if len(cfgURL) != 0 {
 		dbURL, err := url.Parse(cfgURL)
 		if err != nil {
-			return err
+			// url.Error includes the whole URL, password included, so report only why it failed.
+			var urlErr *url.Error
+			if errors.As(err, &urlErr) {
+				return fmt.Errorf("invalid database url: %w", urlErr.Err)
+			}
+			return errors.New("invalid database url")
 		}
 		dbCfg.Type = dbURL.Scheme
 		dbCfg.Host = dbURL.Host
@@ -121,10 +126,10 @@ func (dbCfg *DatabaseConfig) readConfig(cfg *setting.Cfg) error {
 	// MySQL-only, so a shared config can't break other databases, and unused
 	// when a raw connection_string replaces the generated DSN.
 	if dbCfg.Type == migrator.MySQL && dbCfg.ConnectionString == "" {
-		if v := strings.TrimSpace(sec.Key("mysql_interpolate_params").String()); v != "" {
-			b, err := sec.Key("mysql_interpolate_params").Bool()
-			if err != nil {
-				return fmt.Errorf("invalid mysql_interpolate_params %q: must be true or false", v)
+		if raw := sec.Key("mysql_interpolate_params").String(); strings.TrimSpace(raw) != "" {
+			b, ok := parseINIBool(strings.TrimSpace(raw))
+			if !ok {
+				return fmt.Errorf("invalid mysql_interpolate_params %q: must be true or false", raw)
 			}
 			dbCfg.MySQLInterpolateParams = b
 		}
@@ -280,4 +285,15 @@ func buildExtraConnectionString(sep rune, urlQueryParams map[string][]string) st
 		}
 	}
 	return sb.String()
+}
+
+// parseINIBool accepts the same spellings as gopkg.in/ini.v1's Key.Bool.
+func parseINIBool(v string) (value, ok bool) {
+	switch v {
+	case "1", "t", "T", "true", "TRUE", "True", "YES", "yes", "Yes", "y", "ON", "on", "On":
+		return true, true
+	case "0", "f", "F", "false", "FALSE", "False", "NO", "no", "No", "n", "OFF", "off", "Off":
+		return false, true
+	}
+	return false, false
 }

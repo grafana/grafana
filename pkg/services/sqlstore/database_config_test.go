@@ -2,7 +2,7 @@ package sqlstore
 
 import (
 	"errors"
-	"net/url"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,7 +98,7 @@ var databaseConfigTestCases = []databaseConfigTest{
 	{
 		name:  "Invalid database URL",
 		dbURL: "://invalid.com/",
-		err:   &url.Error{Op: "parse", URL: "://invalid.com/", Err: errors.New("missing protocol scheme")},
+		err:   fmt.Errorf("invalid database url: %w", errors.New("missing protocol scheme")),
 	},
 }
 
@@ -246,6 +246,7 @@ func TestMySQLDriverOptions(t *testing.T) {
 			db:          databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=true"},
 			interpolate: "true", expInterpolate: true, expMaxAllowedPckt: 64 << 20,
 		},
+		"surrounding whitespace is ignored": {db: mysqlKeys, interpolate: " true ", expInterpolate: true},
 		"url opt-out skips implicit packet default": {
 			db:          databaseConfigTest{dbURL: "mysql://grafana:secret@1.2.3.4:5678/test_db?interpolateParams=false"},
 			interpolate: "true", expMaxAllowedPckt: 64 << 20,

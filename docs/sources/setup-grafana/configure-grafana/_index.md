@@ -473,7 +473,7 @@ The packet size limit, in bytes, that the MySQL driver uses.
 Set to `0` to read `max_allowed_packet` from the server on each new connection.
 If empty, the driver default of 64 MiB is used, except that `0` is used when `mysql_interpolate_params` is what turns on interpolation.
 If the database [`url`](#url) sets `interpolateParams` or `maxAllowedPacket`, the URL values take precedence, and the implicit `0` is not added.
-With `mysql_interpolate_params` enabled, the driver only falls back to prepared statements for queries larger than this limit, so the value must not exceed the server's `max_allowed_packet`.
+With `mysql_interpolate_params` enabled, keep this value at or below the server's `max_allowed_packet`; `0` matches the server limit automatically.
 
 #### `ca_cert_path`
 

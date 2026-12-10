@@ -121,3 +121,15 @@ func TestNewStoreReportsInvalidDatabaseConfig(t *testing.T) {
 	_, err = NewStore(cfg, log.NewNopLogger())
 	require.ErrorContains(t, err, "mysql_interpolate_params")
 }
+
+func TestNewStoreDoesNotLeakDatabasePassword(t *testing.T) {
+	cfg := setting.NewCfg()
+	sec, err := cfg.Raw.NewSection("database")
+	require.NoError(t, err)
+	_, err = sec.NewKey("url", "mysql://grafana:s3cr3t-pw@1.2.3.4:5678/db%zz")
+	require.NoError(t, err)
+
+	_, err = NewStore(cfg, log.NewNopLogger())
+	require.Error(t, err)
+	require.NotContains(t, err.Error(), "s3cr3t-pw")
+}
