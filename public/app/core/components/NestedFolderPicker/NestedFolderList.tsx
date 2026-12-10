@@ -24,7 +24,7 @@ import { getChildSectionPath, getRowKey } from './utils';
 const ROW_HEIGHT = 40;
 const CHEVRON_SIZE = 'md';
 
-export const getDOMId = (idPrefix: string, id: string) => `${idPrefix}-${id || 'root'}`;
+const getDOMId = (idPrefix: string, id: string) => `${idPrefix}-${id || 'root'}`;
 export const getRowDOMId = (idPrefix: string, row: Pick<DashboardsTreeItem, 'item' | 'sectionPath'> | undefined) =>
   getDOMId(idPrefix, row ? getRowKey(row) : '');
 
