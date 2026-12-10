@@ -3,13 +3,10 @@ import { TextDimensionMode } from '@grafana/schema';
 
 import { getMarkerMaker } from './markers';
 import {
-  HorizontalAlign,
-  VerticalAlign,
   defaultStyleConfig,
   type StyleConfig,
   type StyleConfigFields,
   type StyleConfigState,
-  type SymbolAlign,
   type ColorValue,
 } from './types';
 
