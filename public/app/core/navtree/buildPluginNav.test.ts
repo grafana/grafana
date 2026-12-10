@@ -17,7 +17,7 @@ import {
   setupNavTestState,
   type NavTestState,
 } from './test-utils';
-import { findNavById as findById, pruneEmptyNavSections } from './utils';
+import { findNavById as findById, findNavByUrl, pruneEmptyNavSections } from './utils';
 
 jest.mock('./appNavConfig', () => makeSpyable('./appNavConfig'));
 
@@ -745,6 +745,69 @@ describe('applyPluginNav', () => {
 
   // [navigation.app_sections] and [navigation.app_standalone_pages], delivered
   // through frontend settings. Cloud sets five of these on every stack.
+  describe('path nesting', () => {
+    const nested = () => setup({ openFeatureFlags: { 'grafana.pluginPathNesting': true } });
+    const childrenOf = (tree: NavModelItem[], url: string) =>
+      (findNavByUrl(tree, (candidate) => candidate === url)?.children ?? []).map((child) => child.text);
+
+    const nestingApp = () =>
+      app('some-app', 'Some app', [
+        page('Home', '/a/some-app', { defaultNav: true }),
+        // before its parent, so attachment cannot depend on plugin.json order
+        page('Grots', '/a/some-app/lab/grots'),
+        page('Lab', '/a/some-app/lab'),
+        page('Deep', '/a/some-app/lab/grots/deep'),
+        page('Lab advanced', '/a/some-app/lab-advanced'),
+        page('Settings', '/a/some-app/settings'),
+        { type: PluginIncludeType.dashboard, name: 'Board', uid: 'abc', addToNav: true },
+      ]);
+
+    it('keeps every page directly under the app with the flag off', () => {
+      const merged = merge(nestingApp());
+
+      expect(childTexts(merged, 'some-app')).toEqual(['Grots', 'Lab', 'Deep', 'Lab advanced', 'Settings', 'Board']);
+    });
+
+    it('nests each page under its nearest path ancestor with the flag on', () => {
+      nested();
+      const merged = merge(nestingApp());
+
+      expect(childTexts(merged, 'some-app')).toEqual(['Lab', 'Lab advanced', 'Settings', 'Board']);
+      expect(childrenOf(merged, '/a/some-app/lab')).toEqual(['Grots']);
+      expect(childrenOf(merged, '/a/some-app/lab/grots')).toEqual(['Deep']);
+    });
+
+    it('nests under a lifted page whose section exists', () => {
+      nested();
+      const namespace = config.namespace;
+      config.namespace = 'stacks-123';
+      const merged = merge(
+        app('grafana-assistant-app', 'Assistant', [
+          page('Home', '/a/grafana-assistant-app'),
+          page('Pages', '/a/grafana-assistant-app/pages'),
+          page('Templates', '/a/grafana-assistant-app/pages/templates'),
+        ])
+      );
+      config.namespace = namespace;
+
+      expect(childrenOf(merged, '/a/grafana-assistant-app/pages')).toContain('Templates');
+      expect(childTexts(merged, 'grafana-assistant-app')).not.toContain('Templates');
+    });
+
+    it('keeps pages under the app when their lifted parent has no section to go to', () => {
+      setup({
+        openFeatureFlags: { 'grafana.pluginPathNesting': true },
+        config: { navigation: { appStandalonePages: { '/a/some-app/hidden': { sectionId: 'nonexistent' } } } },
+      });
+
+      const merged = merge(
+        app('some-app', 'Some app', [page('Hidden', '/a/some-app/hidden'), page('Child', '/a/some-app/hidden/child')])
+      );
+
+      expect(childTexts(merged, 'some-app')).toEqual(['Child']);
+    });
+  });
+
   describe('operator overrides', () => {
     it('moves an app into the section the operator names, keeping its display config', () => {
       setup({

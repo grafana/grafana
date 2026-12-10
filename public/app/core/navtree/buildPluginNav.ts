@@ -5,6 +5,7 @@ import {
   type PluginInclude,
   PluginIncludeType,
 } from '@grafana/data';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { ASSISTANT_PAGES_PATH } from 'app/core/constants';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -72,7 +73,7 @@ export function applyPluginNav(tree: NavModelItem[], apps: AppPluginConfig[]): N
 
   for (const app of byTitle(apps)) {
     try {
-      const { appLink, navChildren, standalonePages } = buildAppLink(app);
+      const { appLink, navChildren, standalonePages } = buildAppLink(app, next);
       // Built up locally and committed in one go, so a throw part-way through
       // leaves none of this app behind — not even its standalone pages
       let withApp = next;
@@ -123,13 +124,20 @@ function byTitle(apps: AppPluginConfig[]): AppPluginConfig[] {
  * accessible includes as navChildren too, unfiltered, so the caller can tell an
  * app with no nav items from one whose only item folded into the app link.
  */
-function buildAppLink(app: AppPluginConfig): {
+function buildAppLink(
+  app: AppPluginConfig,
+  tree: NavModelItem[]
+): {
   appLink: NavModelItem;
   navChildren: NavModelItem[];
   standalonePages: StandalonePage[];
 } {
   let appUrl = `/a/${app.id}`;
-  const children: NavModelItem[] = [];
+  // Pages and dashboards in plugin.json order, attached once every page is known
+  // so nesting does not depend on that order
+  const pending: PendingInclude[] = [];
+  // Pages other pages may nest under
+  const pageParents: NavModelItem[] = [];
   const standalonePages: StandalonePage[] = [];
   const navConfig = appNavConfigFor(app.id);
   const { filterInclude } = navConfig ?? {};
@@ -141,10 +149,9 @@ function buildAppLink(app: AppPluginConfig): {
 
     if (include.type === PluginIncludeType.dashboard) {
       if (include.addToNav && include.uid) {
-        children.push({
-          url: `/d/${include.uid}`,
-          text: include.name,
-          pluginId: app.id,
+        pending.push({
+          link: { url: `/d/${include.uid}`, text: include.name, pluginId: app.id },
+          isPage: false,
         });
       }
       continue;
@@ -178,11 +185,15 @@ function buildAppLink(app: AppPluginConfig): {
       continue;
     }
     if (pathConfig) {
-      standalonePages.push({
-        // A page entry always names a section — only a hidden one may leave it out
-        sectionId: pathConfig.sectionId ?? NavID.apps,
-        link: { ...withNavConfig(link, pathConfig), id: standalonePluginPageId(include.path) },
-      });
+      // A page entry always names a section — only a hidden one may leave it out
+      const sectionId = pathConfig.sectionId ?? NavID.apps;
+      const standaloneLink = { ...withNavConfig(link, pathConfig), id: standalonePluginPageId(include.path) };
+      standalonePages.push({ sectionId, link: standaloneLink });
+      // The app's pages may nest under it, but only when it has somewhere to go:
+      // a page aimed at a missing section is dropped, and must not take them along
+      if (sectionId === NavID.root || findNavById(tree, sectionId)) {
+        pageParents.push(standaloneLink);
+      }
       continue;
     }
 
@@ -190,8 +201,16 @@ function buildAppLink(app: AppPluginConfig): {
       continue;
     }
 
-    children.push(link);
+    pending.push({ link, isPage: true });
+    pageParents.push(link);
   }
+
+  const children = attachPendingIncludes(
+    pending,
+    // The default nav page is the app link itself: nesting under it is nesting under the app
+    pageParents.filter((parent) => cleanNavUrl(parent.url) !== cleanNavUrl(appUrl)),
+    getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPluginPathNesting, false)
+  );
 
   return {
     appLink: {
@@ -211,6 +230,63 @@ function buildAppLink(app: AppPluginConfig): {
     navChildren: children,
     standalonePages,
   };
+}
+
+interface PendingInclude {
+  link: NavModelItem;
+  isPage: boolean;
+}
+
+/**
+ * Returns the app's top-level nav children. With nesting on, a page goes under the
+ * page whose url is its nearest path ancestor (/a/app/lab/grots under /a/app/lab),
+ * and dashboards stay under the app. The Go equivalent is attachPendingIncludes in
+ * pkg/services/navtree/navtreeimpl/applinks.go.
+ *
+ * The links were all built by buildAppLink for this call, so their children arrays
+ * are extended in place.
+ */
+function attachPendingIncludes(
+  pending: PendingInclude[],
+  pageParents: NavModelItem[],
+  nestByPath: boolean
+): NavModelItem[] {
+  const topLevel: NavModelItem[] = [];
+  for (const { link, isPage } of pending) {
+    const parent = nestByPath && isPage ? nearestAncestorByPath(link, pageParents) : undefined;
+    if (parent) {
+      parent.children = [...(parent.children ?? []), link];
+    } else {
+      topLevel.push(link);
+    }
+  }
+  return topLevel;
+}
+
+/**
+ * The parent whose url is the deepest path-segment prefix of the link's url, so
+ * /settings does not capture /settings-advanced. Query strings, fragments and
+ * trailing slashes are ignored.
+ */
+function nearestAncestorByPath(link: NavModelItem, parents: NavModelItem[]): NavModelItem | undefined {
+  const child = cleanNavUrl(link.url);
+  let best: NavModelItem | undefined;
+  let bestUrl = '';
+  for (const candidate of parents) {
+    const parent = cleanNavUrl(candidate.url);
+    if (candidate === link || parent === child || !child.startsWith(`${parent}/`)) {
+      continue;
+    }
+    if (parent.length > bestUrl.length) {
+      best = candidate;
+      bestUrl = parent;
+    }
+  }
+  return best;
+}
+
+function cleanNavUrl(url = ''): string {
+  return url.replace(/[?#].*$/, '').replace(/\/+$/, '');
 }
 
 /** A page lifted out of its app, with the section it belongs in */
@@ -235,7 +311,13 @@ function placeStandalonePage(tree: NavModelItem[], { sectionId, link }: Standalo
         // Only the fields the server copies (applinks.go): the core page keeps its
         // own text, subtitle, keywords and flags, the plugin takes over the routing
         child === replaced
-          ? { ...child, id: link.id, sortWeight: link.sortWeight, pluginId: link.pluginId, children: [] }
+          ? {
+              ...child,
+              id: link.id,
+              sortWeight: link.sortWeight,
+              pluginId: link.pluginId,
+              children: link.children ?? [],
+            }
           : child
       ),
     }));
