@@ -507,6 +507,11 @@
         "title": "Просроченные экземпляры оповещения"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -4072,8 +4077,6 @@
       "refresh": "Обновить"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "шаблоны",
       "tooltip-copy-template-group": "Копировать группу шаблонов",
       "tooltip-delete-template-group": "Удалить группу шаблонов",
       "tooltip-edit-template-group": "Редактировать группу шаблонов",
@@ -4104,10 +4107,7 @@
         "intro": "Шаблоны уведомления используют язык шаблонов Go для создания сообщений уведомления.\n\nВ Grafana группа шаблонов может задать несколько шаблонов уведомления с помощью {{ define \"<NAME>\" }}.\nЭти шаблоны можно использовать в точках контакта и других шаблонах уведомления путем вызова {{ template \"<NAME>\" }}.\nПодробную информацию о шаблонах уведомлений см. в нашей документации."
       },
       "legacy-badge-text": "Устаревший",
-      "legacy-badge-tooltip": "Этот шаблон был импортирован из Mimir Alertmanager и использует устаревший формат.",
-      "misconfigured-badge-text": "Неправильно настроенный",
-      "misconfigured-warning": "Неправильно настроенный шаблон.",
-      "misconfigured-warning-details": "Шаблоны должны задаваться в разделах <2></2> и <5></5> конфигурации вашего обработчика оповещений."
+      "legacy-badge-tooltip": "Этот шаблон был импортирован из Mimir Alertmanager и использует устаревший формат."
     },
     "templates-page": {
       "add-template": "Новый шаблон уведомления",
@@ -9683,10 +9683,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Копировать ссылку в строку журнала",
-        "copy-to-clipboard": "Копировать в буфер обмена",
-        "inspect-value": "Проверить значение",
-        "show-details": "Показать сведения",
-        "view-log-line": "Просмотр строки журнала"
+        "show-details": "Показать сведения"
       },
       "error-attribute": {
         "error-fields-label": "С полями ошибок",
@@ -9704,11 +9701,6 @@
       "reset": "Сброс",
       "selected-fields": "Выбранные поля",
       "suggested-fields": "Рекомендуемые"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Выбрать запрос по имени",
-      "label-select-query": "Выбрать запрос",
-      "tooltip-select-query-visualize-table": "Выберите запрос для визуализации в таблице"
     },
     "logs-volume-panel": {
       "content-streaming": "Потоковая передача",
@@ -14348,6 +14340,11 @@
         "tooltip-default": "Закрепить временной диапазон панели"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Блокнот",
       "failed-to-load": "Не удалось загрузить блокнот",
@@ -15219,6 +15216,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Отключено"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

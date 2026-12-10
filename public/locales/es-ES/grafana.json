@@ -497,6 +497,11 @@
         "title": "Instancias de alerta obsoletas"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3988,8 +3993,6 @@
       "refresh": "Actualizar"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "templates",
       "tooltip-copy-template-group": "Copiar grupo de plantillas",
       "tooltip-delete-template-group": "Eliminar grupo de plantillas",
       "tooltip-edit-template-group": "Editar grupo de plantillas",
@@ -4020,10 +4023,7 @@
         "intro": "Las plantillas de notificación utilizan el lenguaje de plantillas Go para crear mensajes de notificación.\n\nEn Grafana, un grupo de plantillas puede definir varias plantillas de notificación mediante {{ define \"<NAME>\" }}.\nEstas plantillas se pueden utilizar en los puntos de contacto y dentro de otras plantillas de notificación mediante {{ template \"<NAME>\" }}.\nPara obtener información detallada sobre las plantillas de notificación, consulta nuestra documentación."
       },
       "legacy-badge-text": "Heredada",
-      "legacy-badge-tooltip": "Esta plantilla se importó desde un Mimir Alertmanager y utiliza un formato heredado.",
-      "misconfigured-badge-text": "Configuración incorrecta",
-      "misconfigured-warning": "La configuración de esta plantilla es incorrecta.",
-      "misconfigured-warning-details": "Las plantillas deben definirse en las secciones <2></2> y <5></5> de la configuración de Alertmanager."
+      "legacy-badge-tooltip": "Esta plantilla se importó desde un Mimir Alertmanager y utiliza un formato heredado."
     },
     "templates-page": {
       "add-template": "Nueva plantilla de notificación",
@@ -9531,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Copiar enlace a línea de log",
-        "copy-to-clipboard": "Copiar al portapapeles",
-        "inspect-value": "Inspeccionar valor",
-        "show-details": "Mostrar detalles",
-        "view-log-line": "Ver línea de log"
+        "show-details": "Mostrar detalles"
       },
       "error-attribute": {
         "error-fields-label": "Contiene campos con errores",
@@ -9552,11 +9549,6 @@
       "reset": "Restablecer",
       "selected-fields": "Campos seleccionados",
       "suggested-fields": "Sugerido"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Seleccionar consulta por nombre",
-      "label-select-query": "Seleccionar consulta",
-      "tooltip-select-query-visualize-table": "Selecciona una consulta para visualizar en la tabla"
     },
     "logs-volume-panel": {
       "content-streaming": "Transmisión",
@@ -14104,6 +14096,11 @@
         "tooltip-default": "Bloquear el intervalo de tiempo del panel"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Cuaderno",
       "failed-to-load": "Error al cargar el cuaderno",
@@ -14973,6 +14970,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Desactivado"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

@@ -497,6 +497,11 @@
         "title": "Instances d’alerte obsolètes"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3988,8 +3993,6 @@
       "refresh": "Actualiser"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "modèles",
       "tooltip-copy-template-group": "Copier le groupe de modèles",
       "tooltip-delete-template-group": "Supprimer le groupe de modèles",
       "tooltip-edit-template-group": "Modifier le groupe de modèles",
@@ -4020,10 +4023,7 @@
         "intro": "Les modèles de notification utilisent le langage de modélisation Go pour créer des messages de notification.\n\nDans Grafana, un groupe de modèles peut définir plusieurs modèles de notification en utilisant {{ définir « <NAME> » }}.\nCes modèles peuvent ensuite être utilisés dans les points de contact et dans d'autres modèles de notification en appelant {{ modèle « <NAME> » }}.\nPour en savoir plus sur les modèles de notification, reportez-vous à notre documentation."
       },
       "legacy-badge-text": "Hérité",
-      "legacy-badge-tooltip": "Ce modèle a été importé depuis un Mimir Alertmanager et utilise un format hérité.",
-      "misconfigured-badge-text": "Mal configuré",
-      "misconfigured-warning": "Ce modèle est mal configuré.",
-      "misconfigured-warning-details": "Les modèles doivent être définis dans les sections <2></2> et <5></5> de la configuration de votre Alertmanager."
+      "legacy-badge-tooltip": "Ce modèle a été importé depuis un Mimir Alertmanager et utilise un format hérité."
     },
     "templates-page": {
       "add-template": "Nouveau modèle de notification",
@@ -9531,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Copier le lien vers la ligne de journal",
-        "copy-to-clipboard": "Copier dans le presse-papier",
-        "inspect-value": "Inspecter la valeur",
-        "show-details": "Afficher les détails",
-        "view-log-line": "Afficher la ligne de journal"
+        "show-details": "Afficher les détails"
       },
       "error-attribute": {
         "error-fields-label": "Contient des champs d’erreur",
@@ -9552,11 +9549,6 @@
       "reset": "Réinitialiser",
       "selected-fields": "Champs sélectionnés",
       "suggested-fields": "Suggéré"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Sélectionner la requête par son nom",
-      "label-select-query": "Sélectionner la requête",
-      "tooltip-select-query-visualize-table": "Sélectionner une requête à visualiser dans le tableau"
     },
     "logs-volume-panel": {
       "content-streaming": "Diffusion",
@@ -14104,6 +14096,11 @@
         "tooltip-default": "Verrouiller la plage de temps du panneau"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Notebook",
       "failed-to-load": "Échec du chargement du notebook",
@@ -14973,6 +14970,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Désactivé"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

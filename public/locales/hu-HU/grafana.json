@@ -497,6 +497,11 @@
         "title": "Elavult riasztáspéldányok"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3988,8 +3993,6 @@
       "refresh": "Frissítés"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "sablonok",
       "tooltip-copy-template-group": "Sabloncsoport másolása",
       "tooltip-delete-template-group": "Sabloncsoport törlése",
       "tooltip-edit-template-group": "Sabloncsoport szerkesztése",
@@ -4020,10 +4023,7 @@
         "intro": "Az értesítési sablonok Go sablonnyelvet használnak az értesítési üzenetek létrehozásához.\n\nA Grafanában egy sabloncsoport több értesítési sablont is meghatározhat a {{ define \"<NAME>\" }} használatával.\nEzek a sablonok ezután felhasználhatók a kapcsolattartási pontokban és más értesítési sablonokban a {{ template \"<NAME>\" }} meghívásával.\nAz értesítési sablonokról részletes információt a dokumentációnkban talál."
       },
       "legacy-badge-text": "Örökölt",
-      "legacy-badge-tooltip": "Ez a sablon egy Mimir-riasztáskezelőből lett importálva, és örökölt formátumot használ.",
-      "misconfigured-badge-text": "Hibás konfiguráció",
-      "misconfigured-warning": "Ez a sablon rosszul van konfigurálva.",
-      "misconfigured-warning-details": "A sablonokat a riasztáskezelő konfigurációjának <2></2> és <5></5> szakaszában is meg kell határozni."
+      "legacy-badge-tooltip": "Ez a sablon egy Mimir-riasztáskezelőből lett importálva, és örökölt formátumot használ."
     },
     "templates-page": {
       "add-template": "Új értesítési sablon",
@@ -9531,10 +9531,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Hivatkozás másolása a naplósorba",
-        "copy-to-clipboard": "Másolás a vágólapra",
-        "inspect-value": "Érték ellenőrzése",
-        "show-details": "Részletek megjelenítése",
-        "view-log-line": "Naplósor megtekintése"
+        "show-details": "Részletek megjelenítése"
       },
       "error-attribute": {
         "error-fields-label": "Hibamezőket tartalmaz",
@@ -9552,11 +9549,6 @@
       "reset": "Visszaállítás",
       "selected-fields": "Kijelölt mezők",
       "suggested-fields": "Javasolt"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Lekérdezés kijelölése név alapján",
-      "label-select-query": "Lekérdezés kijelölése",
-      "tooltip-select-query-visualize-table": "Jelölje ki a táblázatban megjelenítendő lekérdezést"
     },
     "logs-volume-panel": {
       "content-streaming": "Adatfolyam",
@@ -14104,6 +14096,11 @@
         "tooltip-default": "Panel időtartományának zárolása"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Jegyzetfüzet",
       "failed-to-load": "A jegyzetfüzet betöltése nem sikerült",
@@ -14973,6 +14970,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Letiltva"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",
