@@ -28,18 +28,40 @@ const (
 	SearchParamBasicRole = "basicRole"
 )
 
+// SearchBackendResolver returns the backend to search for a request. A dualwrite.Selector
+// implements it, picking legacy SQL or unified storage from the storage mode.
+type SearchBackendResolver interface {
+	Resolve(ctx context.Context) (SearchBackend, error)
+}
+
+// legacyOnly always resolves to the legacy SQL backend.
+type legacyOnly struct{ backend SearchBackend }
+
+func (l legacyOnly) Resolve(context.Context) (SearchBackend, error) { return l.backend, nil }
+
 // ResourcePermissionsSearchHandler serves GET /apis/iam.grafana.app/v0alpha1/namespaces/{namespace}/resourcepermissions/search.
-// It returns direct resource permissions for a user, team, or basic role. Errors when backed by unistore only.
+// It returns direct resource permissions for a user, team, or basic role, from the storage the storage mode reads.
 // Permissions are only returned if the user has get_permissions on the target resource OR users.permissions:read.
 type ResourcePermissionsSearchHandler struct {
-	backend    *ResourcePermSqlBackend
+	backends   SearchBackendResolver
+	mappers    *MappersRegistry
 	authorizer *iamauthorizer.ResourcePermissionsAuthorizer
 }
 
-// NewResourcePermissionsSearchHandler creates the handler. backend may be nil (unistore only); then DoSearch returns an error.
-// When backend is non-nil, authorizer should be provided so results are filtered by get_permissions on each target resource.
-func NewResourcePermissionsSearchHandler(backend *ResourcePermSqlBackend, authorizer *iamauthorizer.ResourcePermissionsAuthorizer) *ResourcePermissionsSearchHandler {
-	return &ResourcePermissionsSearchHandler{backend: backend, authorizer: authorizer}
+// NewResourcePermissionsSearchHandler creates a handler that searches the legacy SQL backend, which may be nil.
+// SetBackends makes it follow the storage mode instead.
+// authorizer filters the results by get_permissions on each target resource.
+func NewResourcePermissionsSearchHandler(legacy *ResourcePermSqlBackend, mappers *MappersRegistry, authorizer *iamauthorizer.ResourcePermissionsAuthorizer) *ResourcePermissionsSearchHandler {
+	h := &ResourcePermissionsSearchHandler{backends: legacyOnly{}, mappers: mappers, authorizer: authorizer}
+	if legacy != nil {
+		h.backends = legacyOnly{backend: legacy}
+	}
+	return h
+}
+
+// SetBackends sets how the handler picks its backend for each request.
+func (h *ResourcePermissionsSearchHandler) SetBackends(backends SearchBackendResolver) {
+	h.backends = backends
 }
 
 // GetAPIRoutes returns the route for resourcepermissions/search so the path is
@@ -137,12 +159,8 @@ func (h *ResourcePermissionsSearchHandler) GetAPIRoutes(defs map[string]common.O
 // Authorization: same as Get/List — only returns permissions for resources the caller has get_permissions on, unless the user has users.permissions:read.
 func (h *ResourcePermissionsSearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	if h.backend == nil {
-		errhttp.Write(ctx, errors.New("search is not available: resourcepermissions are backed by unistore only; legacy SQL backend is required"), w)
-		return
-	}
-	if h.authorizer == nil {
-		errhttp.Write(ctx, errors.New("authorizer is required"), w)
+	if h.authorizer == nil || h.mappers == nil {
+		errhttp.Write(ctx, errors.New("authorizer and mappers are required"), w)
 		return
 	}
 	_, ok := types.AuthInfoFrom(ctx)
@@ -181,12 +199,22 @@ func (h *ResourcePermissionsSearchHandler) DoSearch(w http.ResponseWriter, r *ht
 		return
 	}
 
-	permissions, err := h.backend.ListDirectPermissionsForSubject(ctx, namespace, subjectUID)
+	// Resolve per request: a migration can change the storage mode at runtime.
+	backend, err := h.backends.Resolve(ctx)
 	if err != nil {
 		errhttp.Write(ctx, err, w)
 		return
 	}
-	permissions = filterPermissionsByGet(ctx, namespace, permissions, h.backend, h.authorizer)
+	if backend == nil {
+		errhttp.Write(ctx, errors.New("search is not available for the current resourcepermissions storage"), w)
+		return
+	}
+	permissions, err := backend.ListDirectPermissionsForSubject(ctx, namespace, subjectUID)
+	if err != nil {
+		errhttp.Write(ctx, err, w)
+		return
+	}
+	permissions = filterPermissionsByGet(ctx, namespace, permissions, h.mappers, h.authorizer)
 	result := &iamv0.PermissionsSearchResult{
 		Permissions: permissions,
 	}
@@ -199,10 +227,10 @@ func filterPermissionsByGet(
 	ctx context.Context,
 	namespace string,
 	perms []iamv0.PermissionSpec,
-	backend *ResourcePermSqlBackend,
+	mappers *MappersRegistry,
 	authorizer *iamauthorizer.ResourcePermissionsAuthorizer,
 ) []iamv0.PermissionSpec {
-	if backend == nil || authorizer == nil || len(perms) == 0 {
+	if mappers == nil || authorizer == nil || len(perms) == 0 {
 		return []iamv0.PermissionSpec{}
 	}
 	authInfo, ok := types.AuthInfoFrom(ctx)
@@ -210,7 +238,7 @@ func filterPermissionsByGet(
 		return nil
 	}
 	filtered, err := iamauthorizer.CanViewTargets(authorizer, ctx, authInfo, perms, func(i int) (string, string, string, string, bool) {
-		grn, err := backend.ParseScope(perms[i].Scope)
+		grn, err := mappers.ParseScope(perms[i].Scope)
 		if err != nil {
 			return "", "", "", "", false
 		}
