@@ -65,12 +65,19 @@ const mockMatchMedia = (matches: boolean) => {
 
 const assistantComponentId = getComponentIdFromComponentMeta(ASSISTANT_PLUGIN_ID, mockComponent.title);
 
+const otherPluginMeta = {
+  pluginId: 'grafana-pathfinder-app',
+  addedComponents: [{ title: 'Other', description: '', targets: [] }],
+};
+const otherComponentId = getComponentIdFromComponentMeta('grafana-pathfinder-app', 'Other');
+
 function DockedComponent() {
   const { dockedComponentId, setDockedComponentId } = useExtensionSidebarContext();
   return (
     <>
       <output aria-label="docked">{dockedComponentId ?? ''}</output>
       <button onClick={() => setDockedComponentId(undefined)}>Close sidebar</button>
+      <button onClick={() => setDockedComponentId(otherComponentId)}>Open other</button>
     </>
   );
 }
@@ -239,6 +246,33 @@ describe('AssistantToolbarButtons', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Exit Workspace' }));
 
     expect(screen.getByRole('status', { name: 'docked' })).toHaveTextContent(assistantComponentId);
+  });
+
+  it('leaves a sidebar the user opened on the workspace alone when the user leaves it', () => {
+    useAsyncMock.mockReturnValue({
+      loading: false,
+      value: new Map([
+        [mockPluginMeta.pluginId, mockPluginMeta],
+        [otherPluginMeta.pluginId, otherPluginMeta],
+      ]),
+    });
+    (usePluginLinks as jest.Mock).mockReturnValue({
+      links: [
+        { pluginId: mockPluginMeta.pluginId, title: mockComponent.title },
+        { pluginId: otherPluginMeta.pluginId, title: 'Other' },
+      ],
+      isLoading: false,
+    });
+    renderButtons();
+    fireEvent.click(screen.getByTestId('extension-toolbar-button-open'));
+    navigate('/a/grafana-assistant-app/workspace');
+    fireEvent.click(screen.getByRole('button', { name: 'Close sidebar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open other' }));
+    expect(screen.getByRole('status', { name: 'docked' })).toHaveTextContent(otherComponentId);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exit Workspace' }));
+
+    expect(screen.getByRole('status', { name: 'docked' })).toHaveTextContent(otherComponentId);
   });
 
   it('closes the docked mega menu on the workspace and reopens it on the way out, without saving either', () => {

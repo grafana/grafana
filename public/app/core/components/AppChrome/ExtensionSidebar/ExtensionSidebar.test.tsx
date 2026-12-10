@@ -64,6 +64,7 @@ const extensionSidebarContextMock: ExtensionSidebarContextType = {
   props: {},
   isOpen: true,
   setDockedComponentId: jest.fn(),
+  slots: [],
   isComponentOpen: jest.fn(),
   openComponent: jest.fn(),
   closeComponent: jest.fn(),

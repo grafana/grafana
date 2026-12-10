@@ -167,6 +167,7 @@ const closedSidebarContext: ExtensionSidebarContextType = {
   isOpen: false,
   dockedComponentId: undefined,
   setDockedComponentId: jest.fn(),
+  slots: [],
   isComponentOpen: jest.fn(),
   openComponent: jest.fn(),
   closeComponent: jest.fn(),
