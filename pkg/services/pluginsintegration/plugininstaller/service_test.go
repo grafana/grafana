@@ -316,6 +316,7 @@ func TestService_VersionCheck(t *testing.T) {
 		checkErr    error
 		addErrs     map[string]error
 		newest      map[string]string
+		lookupErr   error
 		wantChecked [][]string
 		wantLookups []string
 		wantAdded   []string
@@ -412,8 +413,27 @@ func TestService_VersionCheck(t *testing.T) {
 		{
 			name:        "keeps an installed plugin when looking up the newest build for this system fails",
 			autoUpdate:  true,
+			addErrs:     unsupported,
+			lookupErr:   errors.New("connection refused"),
+			wantChecked: [][]string{allUnpinned},
+			wantLookups: []string{"outdated@"},
+			wantAdded:   []string{"outdated@1.2.0", "pinned@1.1.0", "from-url@", "missing@3.1.0", "missing@", "missing-unlisted@"},
+		},
+		{
+			name:        "backs off when grafana.com rate limits the fallback lookup",
+			autoUpdate:  true,
+			addErrs:     unsupported,
+			lookupErr:   statusErr(http.StatusTooManyRequests),
+			wantChecked: [][]string{allUnpinned},
+			wantLookups: []string{"outdated@"},
+			wantAdded:   []string{"outdated@1.2.0", "from-url@"},
+		},
+		{
+			name:        "keeps installing required plugins in sync mode when grafana.com fails the fallback lookup",
+			autoUpdate:  true,
 			failOnErr:   true,
 			addErrs:     unsupported,
+			lookupErr:   statusErr(http.StatusServiceUnavailable),
 			wantChecked: [][]string{allUnpinned},
 			wantLookups: []string{"outdated@"},
 			wantAdded:   []string{"outdated@1.2.0", "pinned@1.1.0", "from-url@", "missing@3.1.0", "missing@", "missing-unlisted@"},
@@ -460,10 +480,10 @@ func TestService_VersionCheck(t *testing.T) {
 					GetPluginArchiveInfoFunc: func(_ context.Context, pluginID, version string, opts repo.CompatOpts) (*repo.PluginArchiveInfo, error) {
 						require.Equal(t, repo.NewCompatOpts("13.0.0", runtime.GOOS, runtime.GOARCH), opts)
 						lookups = append(lookups, pluginID+"@"+version)
-						if newest, ok := tt.newest[pluginID]; ok {
-							return &repo.PluginArchiveInfo{Version: newest}, nil
+						if tt.lookupErr != nil {
+							return nil, tt.lookupErr
 						}
-						return nil, errors.New("connection refused")
+						return &repo.PluginArchiveInfo{Version: tt.newest[pluginID]}, nil
 					},
 					PluginVersionFunc: func(_ context.Context, pluginID, _ string, _ repo.CompatOpts) (repo.VersionData, error) {
 						t.Errorf("unexpected per plugin lookup for %s", pluginID)

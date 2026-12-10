@@ -179,10 +179,14 @@ func (s *Service) installPlugins(ctx context.Context, pluginsToInstall []setting
 			} else {
 				info, infoErr := s.pluginRepo.GetPluginArchiveInfo(ctx, installPlugin.ID, "", repo.NewCompatOpts(s.cfg.BuildVersion, runtime.GOOS, runtime.GOARCH))
 				if infoErr != nil {
+					if !failOnErr && shouldBackOff(infoErr) {
+						backOff = true
+					}
 					s.log.Error("Failed to get plugin info", "pluginId", installPlugin.ID, "error", infoErr)
 					continue
 				}
 				if info.Version == version || !s.updateChecker.CanUpdate(installPlugin.ID, p.Info.Version, info.Version, true) {
+					s.log.Info("No installable update for this system", "pluginId", installPlugin.ID, "version", version, "error", err)
 					continue
 				}
 				version = info.Version
