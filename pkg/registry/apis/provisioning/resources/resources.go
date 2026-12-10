@@ -297,6 +297,8 @@ func (r *ResourcesManager) WriteResourceFromFile(ctx context.Context, path strin
 
 	name, gvk, err := r.writeResourceFromParsed(ctx, path, ref, parsed)
 	if err == nil {
+		// The resource is written: report the annotations Parse dropped as a warning. This stays out
+		// of writeResourceFromParsed, whose callers treat any error as a failed write and undo or stop.
 		err = invalidAnnotationsWarning(parsed)
 	}
 	return name, gvk, size, err
