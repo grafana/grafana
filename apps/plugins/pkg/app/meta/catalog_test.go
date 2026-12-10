@@ -17,7 +17,7 @@ import (
 )
 
 func TestCatalogProvider_GetMeta(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("successfully fetches plugin metadata", func(t *testing.T) {
 		expectedMeta := pluginsv0alpha1.MetaJSONData{
@@ -273,7 +273,7 @@ func TestCatalogProvider_GetMeta(t *testing.T) {
 		}))
 		defer server.Close()
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
@@ -570,7 +570,7 @@ func TestCatalogProvider_GetMeta_MissingCDNURL(t *testing.T) {
 			provider, err := NewCatalogProvider(&logging.NoOpLogger{}, server.URL+"/api/plugins", "")
 			require.NoError(t, err)
 
-			_, err = provider.GetMeta(context.Background(), tt.ref)
+			_, err = provider.GetMeta(t.Context(), tt.ref)
 			require.ErrorIs(t, err, ErrMissingCDNURL)
 			var fetchErr *FetchError
 			require.ErrorAs(t, err, &fetchErr)

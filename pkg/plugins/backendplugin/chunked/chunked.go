@@ -21,7 +21,23 @@ func ProcessTypedResponse(ctx context.Context, rsp *backend.QueryDataResponse, w
 			}
 		}
 		if res.Error != nil {
-			if err = w.WriteError(ctx, refID, res.Status, res.Error); err != nil {
+			queryErr := res.Error
+			if res.ErrorSource.IsValid() {
+				queryErr = backend.NewErrorWithSource(queryErr, res.ErrorSource)
+			}
+			if err = w.WriteError(ctx, refID, res.Status, queryErr); err != nil {
+				return err
+			}
+		} else if res.Status.IsValid() && res.Status != backend.StatusOK {
+			if err = w.WriteError(ctx, refID, res.Status, nil); err != nil {
+				return err
+			}
+		} else if len(res.Frames) == 0 {
+			status := res.Status
+			if !status.IsValid() {
+				status = backend.StatusOK
+			}
+			if err = w.WriteError(ctx, refID, status, nil); err != nil {
 				return err
 			}
 		}
@@ -31,16 +47,20 @@ func ProcessTypedResponse(ctx context.Context, rsp *backend.QueryDataResponse, w
 
 func ProcessRawResponse(ctx context.Context, format backend.DataFrameFormat, rsp *pluginv2.QueryDataResponse, w RawChunkReceiver) (err error) {
 	for refId, res := range rsp.Responses {
+		emittedFrame := false
 		for idx, frame := range res.Frames {
+			if len(frame) == 0 {
+				continue
+			}
 			// Requesting JSON, but it arrived as arrow
 			if format == backend.DataFrameFormat_JSON && frame[0] != '{' {
 				f, err := data.UnmarshalArrowFrame(frame)
 				if err != nil {
-					return err
+					return ErrFrameConversion.Errorf("failed to unmarshal frame: %w", err)
 				}
 				frame, err = f.MarshalJSON()
 				if err != nil {
-					return err
+					return ErrFrameConversion.Errorf("failed to marshal frame to JSON: %w", err)
 				}
 			}
 
@@ -53,14 +73,21 @@ func ProcessRawResponse(ctx context.Context, format backend.DataFrameFormat, rsp
 			}); err != nil {
 				return err
 			}
+			emittedFrame = true
 		}
 		if res.Error != "" {
 			if err = w.OnChunk(&pluginv2.QueryChunkedDataResponse{
 				RefId:       refId,
 				Error:       res.Error,
 				ErrorSource: res.ErrorSource,
-				Format:      pluginv2.DataFrameFormat(format),
 				Status:      res.Status,
+			}); err != nil {
+				return err
+			}
+		} else if status := backend.Status(res.Status); status.IsValid() && status != backend.StatusOK && !emittedFrame {
+			if err = w.OnChunk(&pluginv2.QueryChunkedDataResponse{
+				RefId:  refId,
+				Status: res.Status,
 			}); err != nil {
 				return err
 			}

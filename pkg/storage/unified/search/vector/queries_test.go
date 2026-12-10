@@ -45,6 +45,7 @@ func TestVectorQueries(t *testing.T) {
 				{
 					Name: "external_with_ts",
 					Data: &sqlVectorCollectionUpsertRequest{
+						ComputeTS:   true,
 						SQLTemplate: mocks.NewTestingSQLTemplate(),
 						Resource:    "alertrules_external",
 						Vector: &Vector{
@@ -239,6 +240,18 @@ func TestVectorQueries(t *testing.T) {
 						Response:    &sqlVectorCollectionGetContentResponse{},
 					},
 				},
+				{
+					Name: "with_metadata",
+					Data: &sqlVectorCollectionGetContentRequest{
+						SQLTemplate:     mocks.NewTestingSQLTemplate(),
+						Resource:        "dashboards",
+						Namespace:       "stacks-123",
+						Model:           "text-embedding-005",
+						UID:             "abc-uid",
+						IncludeMetadata: true,
+						Response:        &sqlVectorCollectionGetContentResponse{},
+					},
+				},
 			},
 			sqlVectorCollectionExists: {
 				{
@@ -420,12 +433,22 @@ func TestVectorQueries(t *testing.T) {
 					},
 				},
 			},
-			sqlVectorCatalogList: {
+			sqlVectorCatalogLookup: {
 				{
 					Name: "simple",
-					Data: &sqlVectorCatalogListRequest{
+					Data: &sqlVectorCatalogLookupRequest{
 						SQLTemplate: mocks.NewTestingSQLTemplate(),
-						Response:    &sqlVectorCatalogListResponse{},
+						GroupName:   "ext.example.com",
+						Resource:    "my-things",
+						Response:    &sqlVectorCatalogLookupResponse{},
+					},
+				},
+				{
+					Name: "key",
+					Data: &sqlVectorCatalogLookupRequest{
+						SQLTemplate:  mocks.NewTestingSQLTemplate(),
+						PartitionKey: "my_things_external",
+						Response:     &sqlVectorCatalogLookupResponse{},
 					},
 				},
 			},
@@ -443,6 +466,14 @@ func TestVectorQueries(t *testing.T) {
 				},
 			},
 			sqlVectorCollectionSearch: {
+				{
+					Name: "dashboard published",
+					Data: &sqlVectorCollectionSearchRequest{SQLTemplate: mocks.NewTestingSQLTemplate(), Resource: "dashboards", Namespace: "stacks-123", Model: "text-embedding-005", QueryEmbedding: []float32{0.1, 0.2, 0.3}, Limit: 10, DashboardLifecycle: DashboardPublished, Response: &sqlVectorCollectionSearchResponse{}},
+				},
+				{
+					Name: "dashboard draft",
+					Data: &sqlVectorCollectionSearchRequest{SQLTemplate: mocks.NewTestingSQLTemplate(), Resource: "dashboards", Namespace: "stacks-123", Model: "text-embedding-005", QueryEmbedding: []float32{0.1, 0.2, 0.3}, Limit: 10, DashboardLifecycle: DashboardDraft, Response: &sqlVectorCollectionSearchResponse{}},
+				},
 				{
 					Name: "no filters",
 					Data: &sqlVectorCollectionSearchRequest{

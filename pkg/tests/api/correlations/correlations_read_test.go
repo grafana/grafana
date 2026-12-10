@@ -1,7 +1,6 @@
 package correlations
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -107,7 +106,7 @@ func TestIntegrationReadCorrelation(t *testing.T) {
 	// this covers the case where bad data exists in the database.
 	nonExistingDsUID := "THIS-DOES-NOT_EXIST"
 	var created int64 = 0
-	err := ctx.env.SQLStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := ctx.env.SQLStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		var innerError error
 		created, innerError = sess.Omit("source_type", "target_type").InsertMulti(&[]correlations.Correlation{
 			{

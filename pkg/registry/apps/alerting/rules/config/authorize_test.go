@@ -48,14 +48,14 @@ func ctxFor(t *testing.T, kind string) context.Context {
 	t.Helper()
 	switch kind {
 	case idHuman:
-		return identity.WithRequester(context.Background(), &identity.StaticRequester{
+		return identity.WithRequester(t.Context(), &identity.StaticRequester{
 			Type: types.TypeUser, UserID: 1, UserUID: "1", OrgID: 1,
 		})
 	case idService:
-		ctx, _ := identity.WithServiceIdentity(context.Background(), 1)
+		ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
 		return ctx
 	case idNone:
-		return context.Background()
+		return t.Context()
 	default:
 		t.Fatalf("unknown identity kind %q", kind)
 		return nil
@@ -154,7 +154,7 @@ func TestAuthorizeDeleteTenantAndPermission(t *testing.T) {
 	for _, verb := range []string{"delete", "deletecollection"} {
 		for _, namespace := range []string{"", "*", "org-2", "invalid", "stacks-2"} {
 			t.Run(verb+" rejects namespace "+namespace, func(t *testing.T) {
-				ctx, _ := identity.WithServiceIdentityForSingleNamespace(context.Background(), "default")
+				ctx, _ := identity.WithServiceIdentityForSingleNamespace(t.Context(), "default")
 				ac := &recordingAC{FakeAccessControl: actest.FakeAccessControl{ExpectedEvaluate: true}}
 				a := attrs(verb, "")
 				a.Namespace = namespace

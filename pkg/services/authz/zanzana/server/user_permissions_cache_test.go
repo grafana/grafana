@@ -215,7 +215,7 @@ func TestUserPermissionsPrincipalCacheIsolatesStores(t *testing.T) {
 	other, err := srv.getStoreInfo(t.Context(), "stacks-42")
 	require.NoError(t, err)
 	require.NoError(t, ds.Write(t.Context(), other.ID, nil, []*openfgav1.TupleKey{common.NewResourceTuple("user:alice", common.RelationGet, dashboardGroup, dashboardResource, "", "second")}))
-	stream := &permissionResponseStream{ctx: context.Background()}
+	stream := &permissionResponseStream{ctx: t.Context()}
 	require.NoError(t, srv.GetUserPermissions(&authzv1.GetUserPermissionsRequest{Namespace: "stacks-42", Subject: "user:alice"}, stream))
 	require.Equal(t, []*authzv1.UserPermission{{Action: "dashboards:read", Scope: "dashboards:uid:second"}}, stream.permissions)
 }

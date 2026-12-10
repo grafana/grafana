@@ -1,0 +1,59 @@
+import { Meta, ArgTypes, Canvas } from '@storybook/addon-docs/blocks';
+import { BannerActionButton } from './BannerActionButton';
+import * as BannerActionButtonStories from './BannerActionButton.story';
+
+<Meta title="MDX|BannerActionButton" component={BannerActionButton} />
+
+# BannerActionButton
+
+BannerActionButton is a solid button for actions inside a banner, like a primary Button. It is filled with a severity's color, or with a custom color that matches the banner behind it.
+
+`BannerActionButton` is available from Grafana 13.4, so a plugin that supports earlier versions of Grafana can't import it.
+
+## When to use
+
+- For a button in a `Banner`'s content. `Banner` gives it the banner's colors, so you don't need to set any.
+- For the action of a banner component that isn't a `Banner`, with a `severity` or a `customColor` that matches it.
+
+## Never use for
+
+- **An action outside a banner.** Use `Button` or `LinkButton`.
+- **The action of a `Banner`.** Pass a `Button` or `LinkButton` as `action`, and `Banner` renders it as a `BannerActionButton` in its colors.
+
+## Do's and don'ts
+
+- Do set `severity` for a banner in a severity's colors, or `customColor` for any other banner. They can't be used together. With neither, the button is filled black in light themes and white in dark themes, for a saturated background.
+- Do use a color for `customColor` that meets a 4.5:1 contrast ratio against the banner's background, so that the button stands out from the banner. The label is black or white, whichever contrasts more with the fill, and on hover the fill moves away from the label, so their contrast rises. Inside a `Banner`, don't set `customColor`: `Banner` replaces the button's colors with its own.
+- Do render a link, with `as="a"` and an `href`, for an action that navigates.
+
+<Canvas of={BannerActionButtonStories.Examples} />
+
+## Usage
+
+```tsx
+import { BannerActionButton } from '@grafana/ui';
+
+<BannerActionButton severity="warning" onClick={onRequest}>
+  Request increase
+</BannerActionButton>;
+
+<BannerActionButton customColor={iconColor} as="a" href={docsUrl}>
+  Read the docs
+</BannerActionButton>;
+```
+
+## Accessibility
+
+`BannerActionButton` handles:
+
+- **Element:** it renders a `<button>`, or an `<a>` with `as="a"`.
+- **Disabled state:** a disabled button can't be clicked, and a disabled link is removed from the tab order.
+
+You provide:
+
+- A label, as its content or with `aria-label`.
+- A color with enough contrast against the banner behind it.
+
+## Props
+
+<ArgTypes of={BannerActionButton} />

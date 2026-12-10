@@ -97,7 +97,7 @@ func TestIntegrationSocialService_ProvideService(t *testing.T) {
 
 	for _, tc := range testCases {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			if tc.setup != nil {
 				tc.setup(t)
@@ -177,7 +177,7 @@ func TestSocialService_GetConnectorUsesCurrentSettings(t *testing.T) {
 	}
 
 	svc := ProvideService(
-		context.Background(),
+		t.Context(),
 		cfgProvider,
 		featuremgmt.WithFeatures(),
 		&usagestats.UsageStatsMock{},
@@ -187,12 +187,12 @@ func TestSocialService_GetConnectorUsesCurrentSettings(t *testing.T) {
 		settingsSvc,
 	)
 
-	initial, err := svc.GetConnector(context.Background(), social.GenericOAuthProviderName)
+	initial, err := svc.GetConnector(t.Context(), social.GenericOAuthProviderName)
 	require.NoError(t, err)
 	require.Equal(t, "initial-secret", initial.(*connectors.SocialGenericOAuth).ClientSecret)
 
 	clientSecret = "rotated-secret"
-	rotated, err := svc.GetConnector(context.Background(), social.GenericOAuthProviderName)
+	rotated, err := svc.GetConnector(t.Context(), social.GenericOAuthProviderName)
 	require.NoError(t, err)
 	require.Equal(t, "rotated-secret", rotated.(*connectors.SocialGenericOAuth).ClientSecret)
 	require.NotSame(t, initial, rotated)
@@ -322,7 +322,7 @@ func TestIntegrationSocialService_ProvideService_GrafanaComGrafanaNet(t *testing
 				&licensing.OSSLicensingService{},
 			)
 
-			ctx := context.Background()
+			ctx := t.Context()
 			socialService := ProvideService(ctx, mustConfigProvider(t, cfg), featuremgmt.WithFeatures(), &usagestats.UsageStatsMock{}, supportbundlestest.NewFakeBundleService(), remotecache.NewFakeStore(t), nil, ssoSettingsSvc)
 
 			// Create a custom comparison that treats nil slices as equal to empty slices for the tests

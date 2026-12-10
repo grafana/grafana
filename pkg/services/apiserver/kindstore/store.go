@@ -9,6 +9,7 @@ import (
 	structuralschema "k8s.io/apiextensions-apiserver/pkg/apiserver/schema"
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/apiextensions-apiserver/pkg/registry/customresource/tableconvertor"
+	"k8s.io/apimachinery/pkg/api/errors"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -16,6 +17,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/managedfields"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/generic"
 	"k8s.io/apiserver/pkg/registry/generic/registry"
 	"k8s.io/apiserver/pkg/registry/rest"
@@ -47,6 +49,14 @@ type Options struct {
 	// cannot be completed without its options: they used to be declared through a
 	// separate by-GroupResource registration that every version of a kind shared.
 	StorageOptsGetter func(apistore.StorageOptions) generic.RESTOptionsGetter
+
+	// NamespaceReadable serves every get and list of a namespaced kind as the
+	// service identity, limited to the request's namespace. Anyone the
+	// authorizer let into the namespace can then read the kind's objects,
+	// without an RBAC grant storage would otherwise require. Writes, watches
+	// and access policies keep the caller's identity, so storage still
+	// authorizes them. Ignored for cluster-scoped kinds.
+	NamespaceReadable bool
 }
 
 func IsFolderScoped(kind app.ManifestVersionKind) bool {
@@ -70,6 +80,10 @@ type Store struct {
 	// namespace, so reads the authorizer allowed are served as the service.
 	userReadable bool
 
+	// namespaceReadable marks a namespaced kind whose reads are served as the
+	// service, limited to the request's namespace (Options.NamespaceReadable).
+	namespaceReadable bool
+
 	// used for admission hooks
 	admission appclientv3.AdmissionClient
 
@@ -80,6 +94,10 @@ type Store struct {
 
 	// hasStatus prevents main-resource writes from changing status.
 	hasStatus bool
+
+	// selectable marks a kind that declares selectable fields. Its list and
+	// watch can be narrowed by them; bulk deletion cannot.
+	selectable bool
 
 	// validator is nil when the kind has no schema.
 	validator validation.SchemaValidator
@@ -136,6 +154,8 @@ func New(
 		clusterScoped: clusterScoped,
 		userReadable:  clusterScoped && kind.UserReadable,
 		admission:     admission,
+
+		namespaceReadable: !clusterScoped && opts.NamespaceReadable,
 	}
 
 	if kind.Admission != nil {
@@ -177,6 +197,7 @@ func New(
 		return nil, fmt.Errorf("kind %s: %w", gvk.Kind, err)
 	}
 	wrap.fieldManager = fieldManager
+	wrap.selectable = len(kind.SelectableFields) > 0
 
 	// Scoped to this group+version+resource, so a kind that changes its folder
 	// scope between versions gets what each version declared.
@@ -192,8 +213,16 @@ func New(
 			client: conversion,
 			gvk:    gvk,
 		}
+		// Stored objects may be in another version than the one served, so a
+		// selectable field is matched only once the serializer has converted it.
+		storageOpts.FieldSelectorsAfterDecode = len(kind.SelectableFields) > 0
 	}
 	optsGetter := opts.StorageOptsGetter(storageOpts)
+
+	// Every kind is selected by its name and namespace, plus any selectable
+	// fields it declares.
+	attrFunc := selectableAttrs(selectableFields(kind))
+	predicateFunc := selectableMatcher(attrFunc)
 
 	store := &registry.Store{
 		NewFunc: func() runtime.Object {
@@ -208,7 +237,7 @@ func New(
 		},
 		KeyRootFunc:              grafanaregistry.KeyRootFunc(gr),
 		KeyFunc:                  keyFunc,
-		PredicateFunc:            grafanaregistry.Matcher,
+		PredicateFunc:            predicateFunc,
 		DefaultQualifiedResource: gr,
 		// Used by discovery and error messages.
 		SingularQualifiedResource: schema.GroupResource{Group: gvk.Group, Resource: strings.ToLower(gvk.Kind)},
@@ -221,7 +250,7 @@ func New(
 	wrap.Store = store
 	if err := store.CompleteWithOptions(&generic.StoreOptions{
 		RESTOptions: optsGetter,
-		AttrFunc:    grafanaregistry.GetAttrs,
+		AttrFunc:    attrFunc,
 	}); err != nil {
 		return nil, err
 	}
@@ -266,20 +295,53 @@ func (s *Store) Get(ctx context.Context, name string, options *metav1.GetOptions
 	return s.Store.Get(s.readContext(ctx), name, options)
 }
 
+// DeleteCollection refuses field selectors beyond the name and namespace. The
+// selected objects come from the search index, which can still hold a revision
+// that matched before the object changed, and the delete would then remove the
+// current object by name. List and watch tolerate that staleness; a delete does
+// not.
+func (s *Store) DeleteCollection(ctx context.Context, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions, listOptions *metainternalversion.ListOptions) (runtime.Object, error) {
+	if s.selectable && listOptions != nil && listOptions.FieldSelector != nil {
+		for _, r := range listOptions.FieldSelector.Requirements() {
+			if r.Field != fieldName && r.Field != fieldNamespace {
+				return nil, errors.NewBadRequest("field selector " + r.Field + " is not supported when deleting a collection")
+			}
+		}
+	}
+	return s.Store.DeleteCollection(ctx, deleteValidation, options, listOptions)
+}
+
 func (s *Store) List(ctx context.Context, options *metainternalversion.ListOptions) (runtime.Object, error) {
 	return s.Store.List(s.readContext(ctx), options)
 }
 
-// readContext serves a user's read of a userReadable cluster-scoped kind as the
-// service identity. The appplugin authorizer only lets users get & list
-// these kinds, so this never widens what a user can do.
+// readContext serves a read as the service identity when the kind allows it:
+//   - a userReadable cluster-scoped kind, for any caller. The appplugin
+//     authorizer only lets users get & list these kinds, so this never widens
+//     what a user can do.
+//   - a namespaceReadable kind, limited to the namespace the request names.
+//     The authorizer has already let the caller into that namespace. A request
+//     that names no single tenant namespace (a list across all of them, or
+//     "*") keeps the caller, so the service identity never reads another
+//     tenant's objects.
+//
+// An access policy keeps its own identity: storage holds it to its token.
 func (s *Store) readContext(ctx context.Context) context.Context {
-	if !s.userReadable {
+	if !s.userReadable && !s.namespaceReadable {
 		return ctx
 	}
 	user, err := identity.GetRequester(ctx)
 	if err != nil || user.IsIdentityType(claims.TypeAccessPolicy) {
 		return ctx
+	}
+	if s.namespaceReadable {
+		ns, err := claims.ParseNamespace(request.NamespaceValue(ctx))
+		if err != nil || ns.OrgID < 1 {
+			return ctx
+		}
+		// WithServiceIdentityForSingleNamespace claims org 1 in every org, so
+		// set the namespace's own org and namespace instead.
+		return identity.WithServiceIdentityContext(ctx, ns.OrgID, func(id *identity.StaticRequester) { id.Namespace = ns.Value })
 	}
 	return identity.WithServiceIdentityContext(ctx, user.GetOrgID())
 }

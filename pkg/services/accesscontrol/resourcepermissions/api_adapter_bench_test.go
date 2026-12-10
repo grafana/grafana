@@ -273,7 +273,7 @@ func newBenchFixture(n int) *benchFixture {
 
 func benchConvert(b *testing.B, n int) {
 	f := newBenchFixture(n)
-	ctx := context.Background()
+	ctx := b.Context()
 
 	// Fail fast if the fixture cannot resolve its own subjects.
 	dto, err := f.api.convertK8sResourcePermissionToDTO(ctx, f.perm, benchNamespace, false)

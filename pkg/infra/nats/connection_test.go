@@ -64,7 +64,7 @@ func TestConnection(t *testing.T) {
 	})
 
 	t.Run("get returns ErrDisabled when disabled", func(t *testing.T) {
-		_, err := newDisabledConnection().get(context.Background())
+		_, err := newDisabledConnection().get(t.Context())
 		require.ErrorIs(t, err, ErrDisabled)
 	})
 
@@ -72,19 +72,19 @@ func TestConnection(t *testing.T) {
 		cfg := setting.NATSSettings{Enabled: true}
 		c := newConnection(rolePublisher, log.NewNopLogger(), newConnectionMetrics(rolePublisher), newConfig(cfg, nil), func() string { return "" })
 
-		err := c.starting(context.Background())
+		err := c.starting(t.Context())
 		require.ErrorContains(t, err, "no nats client urls configured")
 	})
 
 	t.Run("get reuses the established connection", func(t *testing.T) {
 		c := newTestConnection(t, startTestServer(t))
-		require.NoError(t, c.starting(context.Background()))
+		require.NoError(t, c.starting(t.Context()))
 
-		first, err := c.get(context.Background())
+		first, err := c.get(t.Context())
 		require.NoError(t, err)
 		require.NotNil(t, first)
 
-		second, err := c.get(context.Background())
+		second, err := c.get(t.Context())
 		require.NoError(t, err)
 		// The warm path returns the same connection rather than redialing.
 		require.Same(t, first, second)
@@ -96,9 +96,9 @@ func TestConnection(t *testing.T) {
 		m := newConnectionMetrics(rolePublisher)
 		c := newConnection(rolePublisher, log.NewNopLogger(), m, newTestConfig(srv, cfg), func() string { return "" })
 		t.Cleanup(c.close)
-		require.NoError(t, c.starting(context.Background()))
+		require.NoError(t, c.starting(t.Context()))
 
-		_, err := c.get(context.Background())
+		_, err := c.get(t.Context())
 		require.NoError(t, err)
 
 		// The ConnectHandler fires asynchronously; wait for it to mark the role healthy.
@@ -109,12 +109,12 @@ func TestConnection(t *testing.T) {
 
 	t.Run("get honours a cancelled context", func(t *testing.T) {
 		c := newTestConnection(t, startTestServer(t))
-		require.NoError(t, c.starting(context.Background()))
+		require.NoError(t, c.starting(t.Context()))
 
-		_, err := c.get(context.Background())
+		_, err := c.get(t.Context())
 		require.NoError(t, err)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		_, err = c.get(ctx)
 		require.ErrorIs(t, err, context.Canceled)
@@ -122,19 +122,19 @@ func TestConnection(t *testing.T) {
 
 	t.Run("get returns ErrClosed after close", func(t *testing.T) {
 		c := newTestConnection(t, startTestServer(t))
-		require.NoError(t, c.starting(context.Background()))
+		require.NoError(t, c.starting(t.Context()))
 
-		_, err := c.get(context.Background())
+		_, err := c.get(t.Context())
 		require.NoError(t, err)
 
 		c.close()
-		_, err = c.get(context.Background())
+		_, err = c.get(t.Context())
 		require.ErrorIs(t, err, ErrClosed)
 	})
 
 	t.Run("get is safe for concurrent callers", func(t *testing.T) {
 		c := newTestConnection(t, startTestServer(t))
-		require.NoError(t, c.starting(context.Background()))
+		require.NoError(t, c.starting(t.Context()))
 
 		var (
 			wg    sync.WaitGroup
@@ -143,7 +143,7 @@ func TestConnection(t *testing.T) {
 		)
 		for range 50 {
 			wg.Go(func() {
-				nc, err := c.get(context.Background())
+				nc, err := c.get(t.Context())
 				require.NoError(t, err)
 				mu.Lock()
 				conns[nc] = struct{}{}
@@ -168,15 +168,15 @@ func TestConnection(t *testing.T) {
 
 		t.Run("connected", func(t *testing.T) {
 			c := newTestConnection(t, startTestServer(t))
-			require.NoError(t, c.starting(context.Background()))
-			_, err := c.get(context.Background())
+			require.NoError(t, c.starting(t.Context()))
+			_, err := c.get(t.Context())
 			require.NoError(t, err)
 			require.NoError(t, c.healthy())
 		})
 
 		t.Run("closed", func(t *testing.T) {
 			c := newTestConnection(t, startTestServer(t))
-			require.NoError(t, c.starting(context.Background()))
+			require.NoError(t, c.starting(t.Context()))
 			c.close()
 			require.ErrorIs(t, c.healthy(), ErrClosed)
 		})
@@ -185,8 +185,8 @@ func TestConnection(t *testing.T) {
 	t.Run("close", func(t *testing.T) {
 		t.Run("is idempotent", func(t *testing.T) {
 			c := newTestConnection(t, startTestServer(t))
-			require.NoError(t, c.starting(context.Background()))
-			_, err := c.get(context.Background())
+			require.NoError(t, c.starting(t.Context()))
+			_, err := c.get(t.Context())
 			require.NoError(t, err)
 
 			require.NotPanics(t, func() {
@@ -515,7 +515,7 @@ func TestConnectionRunning(t *testing.T) {
 				_, svc, _ := newTestClient(t, role, newConfig(setting.NATSSettings{}, nil))
 				startService(t, t.Context(), svc)
 				require.Equal(t, services.Running, svc.State())
-				require.NoError(t, services.StopAndAwaitTerminated(context.Background(), svc))
+				require.NoError(t, services.StopAndAwaitTerminated(t.Context(), svc))
 				require.Equal(t, services.Terminated, svc.State())
 			})
 
@@ -630,8 +630,8 @@ func TestNATSStartupRecovery(t *testing.T) {
 			startService(t, t.Context(), sub)
 			// Recovery servers register later cleanups, so stop clients before those servers.
 			defer func() {
-				require.NoError(t, services.StopAndAwaitTerminated(context.Background(), sub))
-				require.NoError(t, services.StopAndAwaitTerminated(context.Background(), pub))
+				require.NoError(t, services.StopAndAwaitTerminated(t.Context(), sub))
+				require.NoError(t, services.StopAndAwaitTerminated(t.Context(), pub))
 			}()
 			pubConn, err := pub.get(t.Context())
 			require.NoError(t, err)
@@ -686,7 +686,7 @@ func TestNATSStartupRecovery(t *testing.T) {
 			startLifecycleServer(t, port, "right-token")
 			assertDelivery("subscription restored")
 			require.Eventually(t, func() bool { return reconnects.Load() == 1 }, time.Second, time.Millisecond)
-			require.NoError(t, services.StopAndAwaitTerminated(context.Background(), sub))
+			require.NoError(t, services.StopAndAwaitTerminated(t.Context(), sub))
 			require.EqualValues(t, 1, reconnects.Load(), "normal shutdown must not reconcile")
 		})
 	}

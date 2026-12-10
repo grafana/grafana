@@ -16,6 +16,7 @@ import (
 	"github.com/open-feature/go-sdk/openfeature"
 
 	"github.com/grafana/grafana-app-sdk/resource"
+	"k8s.io/apimachinery/pkg/api/equality"
 	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/util/retry"
@@ -159,8 +160,8 @@ func reasonOf(err error) SyncReason {
 }
 
 // ClassifySaveError tags an error returned by SaveAndApplyExtraConfiguration.
-// Called from MAM's save path. ErrAlertmanagerMultipleExtraConfigsUnsupported
-// is split out so operators can distinguish it via dashboards.
+// Called from MAM's save path. Identifier conflicts are split out so operators
+// can distinguish them via dashboards.
 func ClassifySaveError(err error) *SyncError {
 	if err == nil {
 		return nil
@@ -168,6 +169,9 @@ func ClassifySaveError(err error) *SyncError {
 	// Already classified — return as-is so we don't double-wrap.
 	if existing, ok := errors.AsType[*SyncError](err); ok {
 		return existing
+	}
+	if errors.Is(err, ErrIdentifierAlreadyExists.Base) {
+		return &SyncError{Reason: ReasonIdentifierTaken, Cause: err}
 	}
 	if errors.Is(err, ErrAlertmanagerMultipleExtraConfigsUnsupported.Base) {
 		return &SyncError{Reason: ReasonIdentifierMismatch, Cause: err}
@@ -459,7 +463,8 @@ func (s *ExternalAMSyncer) recordNotConfigured(ctx context.Context, orgID int64)
 // writeStatus upserts the org's Config.status using compute(prev), creating the
 // resource if absent. Optimistic via RetryOnConflict. Failures are logged and
 // returned; most callers treat the write as best-effort and ignore the error.
-// Unchanged status produces no physical write (unified storage dedup).
+// An unchanged status is not sent at all: every call, even a no-op one, costs a
+// storage queue slot. compute must only advance timestamps on a real change.
 func (s *ExternalAMSyncer) writeStatus(ctx context.Context, orgID int64, compute func(prev *alertingnotifv1beta1.ConfigStatus) alertingnotifv1beta1.ConfigStatus) error {
 	c, err := s.resolveCfgClient()
 	if err != nil {
@@ -495,7 +500,11 @@ func (s *ExternalAMSyncer) writeStatus(ctx context.Context, orgID int64, compute
 		if getErr != nil {
 			return getErr
 		}
-		_, updateErr := c.UpdateStatus(nsCtx, id, compute(&existing.Status), resource.UpdateOptions{ResourceVersion: existing.ResourceVersion})
+		next := compute(&existing.Status)
+		if equality.Semantic.DeepEqual(existing.Status, next) {
+			return nil
+		}
+		_, updateErr := c.UpdateStatus(nsCtx, id, next, resource.UpdateOptions{ResourceVersion: existing.ResourceVersion})
 		return updateErr
 	})
 	if err != nil {

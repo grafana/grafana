@@ -1,7 +1,6 @@
 package screenshot
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -12,7 +11,7 @@ import (
 
 func TestInmemCacheService(t *testing.T) {
 	s := NewInmemCacheService(time.Second, prometheus.DefaultRegisterer)
-	ctx := context.Background()
+	ctx := t.Context()
 	opts := ScreenshotOptions{DashboardUID: "foo", PanelID: 1}
 
 	// should be a miss

@@ -18,8 +18,12 @@ import { type ObjectMatcher, type RouteWithID } from 'app/plugins/datasource/ale
 import { useContactPointAbility } from '../../hooks/abilities/alertmanager/useContactPointAbility';
 import { useURLSearchParams } from '../../hooks/useURLSearchParams';
 import { useAlertmanager } from '../../state/AlertmanagerContext';
-import { matcherToObjectMatcher } from '../../utils/alertmanager';
-import { normalizeMatchers, parsePromQLStyleMatcherLoose, unquoteIfRequired } from '../../utils/matchers';
+import {
+  matcherToObjectMatcher,
+  normalizeMatchers,
+  parsePromQLStyleMatcherLoose,
+  unquoteIfRequired,
+} from '../../utils/matchers';
 
 import { ExternalAlertmanagerContactPointSelector } from './ContactPointSelector';
 

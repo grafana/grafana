@@ -263,6 +263,12 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
     text: 'Connections',
     icon: 'adjust-circle',
   },
+  'grafana-unifiedresourceview-app': {
+    sectionId: NavID.root,
+    sortWeight: NavWeight.apps - 1,
+    text: 'Resources',
+    icon: 'layers',
+  },
 
   ////////////////////////
   // Adaptive Telemetry //

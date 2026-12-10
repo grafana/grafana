@@ -4,11 +4,10 @@ import type RenderFeature from 'ol/render/Feature';
 import VectorTileSource, { type Options as VectorTileSourceOptions } from 'ol/source/VectorTile';
 import { PMTiles } from 'pmtiles';
 
-interface PMTilesVectorSourceOptions
-  extends Omit<
-    VectorTileSourceOptions<RenderFeature>,
-    'state' | 'tileLoadFunction' | 'tileUrlFunction' | 'url' | 'urls'
-  > {
+interface PMTilesVectorSourceOptions extends Omit<
+  VectorTileSourceOptions<RenderFeature>,
+  'state' | 'tileLoadFunction' | 'tileUrlFunction' | 'url' | 'urls'
+> {
   /** A PMTiles archive served with HTTP range requests */
   url: string;
 }

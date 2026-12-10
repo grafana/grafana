@@ -1,3 +1,5 @@
+import { type KindInfo } from '@grafana/runtime/unstable';
+
 import {
   type BitbucketRepositoryConfig,
   type BranchOptions,
@@ -10,8 +12,6 @@ import {
   type LocalRepositoryConfig,
   type RepositorySpec,
 } from '../../api/clients/provisioning/v0alpha1';
-
-import { type ResourceItemType } from './utils/resourceKinds';
 
 export type JobType = 'sync' | 'delete' | 'move' | 'fix' | 'releaseResources' | 'deleteResources';
 
@@ -66,16 +66,10 @@ type OAuthConnectionFormData = ConnectionFormDataBase &
   Partial<GitHubConnectionConfig> & { type: OAuthConnectionType; serverUrl?: string };
 
 export type OAuthConnectionType =
-  | 'githubOAuth'
-  | 'githubEnterpriseOAuth'
-  | 'gitlabOAuth'
-  | 'bitbucketOAuth'
-  | 'gitOAuth';
+  'githubOAuth' | 'githubEnterpriseOAuth' | 'gitlabOAuth' | 'bitbucketOAuth' | 'gitOAuth';
 
 export type ConnectionFormData =
-  | GitHubConnectionFormData
-  | GitHubEnterpriseConnectionFormData
-  | OAuthConnectionFormData;
+  GitHubConnectionFormData | GitHubEnterpriseConnectionFormData | OAuthConnectionFormData;
 
 // Added to DashboardDTO to help editor
 export interface ProvisioningPreview {
@@ -123,21 +117,17 @@ export interface StatusInfo {
   message?: string | string[];
 }
 
-// Tree view types for combined Resources/Files view. The resource labels (`Dashboard`, `Playlist`,
-// ...) are derived from the kind registry via `ResourceItemType`, so a new kind needs no edit here.
-// `File` is the fallback for plain files/directories that don't map to a known kind; `getItemType`
-// also infers `Folder` from plain directory paths that have no backing resource.
-export type ItemType = ResourceItemType | 'File';
 export type SyncStatus = 'synced' | 'pending';
 
 export interface TreeItem {
   title: string;
-  type: ItemType;
+  kind?: KindInfo;
   path: string;
   level: number;
   children: TreeItem[];
   resourceName?: string;
-  resource?: string;
+  resourceTitle?: string;
+  resourceKey?: string;
   hash?: string;
   status?: SyncStatus;
   hasFile?: boolean;

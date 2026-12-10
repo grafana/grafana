@@ -3,7 +3,7 @@ import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 
-import { AppChromeService, getPageTitle } from './AppChromeService';
+import { AppChromeService, getPageTitle, MENU_WIDTH_LOCAL_STORAGE_KEY } from './AppChromeService';
 
 describe('AppChromeService', () => {
   it('does not read the location when login tab title preservation is disabled', () => {
@@ -68,6 +68,50 @@ describe('AppChromeService', () => {
       pageNav: { text: 'test', url: 'A', highlightText: 'Draft', children: [{ text: 'child', active: true }] },
     });
     expect(stateChanges).toBe(5);
+  });
+
+  it('keeps the previous page nav when only the side panel is set after a route change', () => {
+    const chromeService = new AppChromeService();
+    chromeService.update({ sectionNav: { node: { text: 'Teams' }, main: { text: 'Administration' } } });
+
+    chromeService.setMatchedRoute({ path: '/other', component: () => null });
+    const sidePanel = { full: 'panel', compact: 'menu' };
+    chromeService.setSidePanel(sidePanel);
+
+    expect(chromeService.state.getValue().sidePanel).toBe(sidePanel);
+    expect(chromeService.state.getValue().sectionNav.node.text).toBe('Teams');
+
+    chromeService.update({ actions: null });
+    expect(chromeService.state.getValue().sectionNav.node.text).toBe('Home');
+  });
+
+  describe('menu width', () => {
+    beforeEach(() => {
+      window.localStorage.removeItem(MENU_WIDTH_LOCAL_STORAGE_KEY);
+    });
+
+    it('starts at the default width', () => {
+      expect(new AppChromeService().state.getValue().megaMenuWidth).toBe(320);
+    });
+
+    it('keeps the width within its limits and remembers it', () => {
+      const chrome = new AppChromeService();
+
+      chrome.setMegaMenuWidth(1000);
+      expect(chrome.state.getValue().megaMenuWidth).toBe(560);
+
+      chrome.setMegaMenuWidth(100);
+      expect(chrome.state.getValue().megaMenuWidth).toBe(240);
+
+      chrome.setMegaMenuWidth(400);
+      expect(new AppChromeService().state.getValue().megaMenuWidth).toBe(400);
+    });
+
+    it('falls back to the default for a stored value that is not a width', () => {
+      window.localStorage.setItem(MENU_WIDTH_LOCAL_STORAGE_KEY, 'wide');
+
+      expect(new AppChromeService().state.getValue().megaMenuWidth).toBe(320);
+    });
   });
 
   describe('getPageTitle', () => {

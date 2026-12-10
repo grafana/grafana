@@ -19,6 +19,8 @@ import {
 } from './test-utils';
 import { findNavById as findById, pruneEmptyNavSections } from './utils';
 
+jest.mock('./appNavConfig', () => makeSpyable('./appNavConfig'));
+
 setupMockServer();
 
 const setup = ({ permissions = [], openFeatureFlags = {}, ...rest }: NavTestState = {}) =>
@@ -413,6 +415,36 @@ describe('applyPluginNav', () => {
       const cfg = findById(merged, NavID.cfg);
       expect(findById(cfg?.children ?? [], 'plugin-page-grafana-advisor-app')?.text).toBe('Advisor');
     });
+
+    it('places the resource view app as a childless top-level link directly above More apps', () => {
+      const merged = merge(
+        app('grafana-unifiedresourceview-app', 'Browse resources', [
+          page('Resources', '/a/grafana-unifiedresourceview-app/resources', { defaultNav: true }),
+        ]),
+        // Has no placement of its own, so it lands in More apps
+        app('some-app', 'Some app', [page('Page', '/a/some-app/page')])
+      );
+
+      expect(findById(merged, 'plugin-page-grafana-unifiedresourceview-app')).toMatchObject({
+        text: 'Resources',
+        icon: 'layers',
+        url: '/a/grafana-unifiedresourceview-app/resources',
+        children: [],
+      });
+      expect(ids(moreApps(merged)?.children ?? [])).toEqual(['plugin-page-some-app']);
+
+      const topLevel = ids(merged);
+      const moreAppsIndex = topLevel.indexOf(NavID.apps);
+      expect(moreAppsIndex).toBeGreaterThan(0);
+      expect(topLevel[moreAppsIndex - 1]).toBe('plugin-page-grafana-unifiedresourceview-app');
+    });
+
+    it('adds no Resources link when the resource view app is not installed', () => {
+      const merged = merge(app('some-app', 'Some app', [page('Page', '/a/some-app/page')]));
+
+      expect(ids(moreApps(merged)?.children ?? [])).toEqual(['plugin-page-some-app']);
+      expect(findById(merged, 'plugin-page-grafana-unifiedresourceview-app')).toBeUndefined();
+    });
   });
 
   describe('assistant deployment-mode filtering', () => {
@@ -587,7 +619,7 @@ describe('applyPluginNav', () => {
     });
 
     it('adds an Assistant stub when only the onboarding app is installed', () => {
-      const merged = merge(app('grafana-assistant-onboarding-app', 'Assistant onboarding', []));
+      const merged = merge(app('grafana-assistantonboarding-app', 'Assistant onboarding', []));
 
       const stub = findById(merged, 'plugin-page-grafana-assistant-app');
       expect(stub?.text).toBe('Assistant');
@@ -596,7 +628,7 @@ describe('applyPluginNav', () => {
 
     it('does not add the Assistant stub when the real app is installed', () => {
       const merged = merge(
-        app('grafana-assistant-onboarding-app', 'Assistant onboarding', []),
+        app('grafana-assistantonboarding-app', 'Assistant onboarding', []),
         app('grafana-assistant-app', 'Assistant', [page('Workspace', '/a/grafana-assistant-app/workspace')])
       );
 

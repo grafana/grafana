@@ -34,7 +34,7 @@ func TestWatchRestriction(t *testing.T) {
 		{name: "delegated user", identity: authn.NewIDTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{}, &authn.Claims[authn.IDTokenClaims]{Rest: authn.IDTokenClaims{Type: types.TypeUser}})},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			if tc.identity != nil {
 				ctx = types.WithAuthInfo(ctx, tc.identity)
 			}
@@ -64,7 +64,7 @@ func TestWatchRestriction(t *testing.T) {
 
 func TestWatchRestrictionPreservesAuthorization(t *testing.T) {
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagGrafanaRestrictWatchToServiceIdentities)
-	ctx := types.WithAuthInfo(context.Background(), &identity.StaticRequester{Type: types.TypeServiceAccount})
+	ctx := types.WithAuthInfo(t.Context(), &identity.StaticRequester{Type: types.TypeServiceAccount})
 	delegate := authorizer.AuthorizerFunc(func(context.Context, authorizer.Attributes) (authorizer.Decision, string, error) {
 		return authorizer.DecisionDeny, "resource permission denied", nil
 	})
@@ -86,7 +86,7 @@ func TestWatchRestrictionFlagChangesWithoutRestart(t *testing.T) {
 			} else {
 				featuremgmt.WithDisabledFlags(t, featuremgmt.FlagGrafanaRestrictWatchToServiceIdentities)
 			}
-			decision, _, err := auth.Authorize(context.Background(), authorizer.AttributesRecord{Verb: "watch", ResourceRequest: true})
+			decision, _, err := auth.Authorize(t.Context(), authorizer.AttributesRecord{Verb: "watch", ResourceRequest: true})
 			require.NoError(t, err)
 			want := authorizer.DecisionAllow
 			if enabled {
@@ -102,7 +102,7 @@ func TestWatchRestrictionDefaultsOff(t *testing.T) {
 	delegate := authorizer.AuthorizerFunc(func(context.Context, authorizer.Attributes) (authorizer.Decision, string, error) {
 		return authorizer.DecisionAllow, "", nil
 	})
-	decision, _, err := WithWatchRestriction(delegate).Authorize(context.Background(), authorizer.AttributesRecord{Verb: "watch", ResourceRequest: true})
+	decision, _, err := WithWatchRestriction(delegate).Authorize(t.Context(), authorizer.AttributesRecord{Verb: "watch", ResourceRequest: true})
 	require.NoError(t, err)
 	require.Equal(t, authorizer.DecisionAllow, decision)
 }

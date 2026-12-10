@@ -347,7 +347,7 @@ func TestRunCleanup_ReplicaVersionAgnostic(t *testing.T) {
 	}
 
 	runForVersion := func(version string) []ulid.ULID {
-		ctx := context.Background()
+		ctx := t.Context()
 		store := newTestKVRemoteIndexStore(t)
 		seed(ctx, store)
 
@@ -408,7 +408,7 @@ func newCleanupTestBackend(t *testing.T, store RemoteIndexStore, ownsFn func(res
 }
 
 func TestRunCleanup_LockContentionSkipsNamespace(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	// Two storeA/storeB instances share the same KV so that a lock acquired
 	// by storeA is observable by storeB. They use distinct lock owners.
 	backing := newTestBadgerKV(t)
@@ -447,7 +447,7 @@ func TestRunCleanup_LockContentionSkipsNamespace(t *testing.T) {
 }
 
 func TestRunCleanup_IncompleteUploadsCounted(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	store := newTestKVRemoteIndexStore(t)
 
 	ns := newTestNsResource()
@@ -465,7 +465,7 @@ func TestRunCleanup_IncompleteUploadsCounted(t *testing.T) {
 }
 
 func TestRunCleanup_DeletesPerRetentionRules(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	store := newTestKVRemoteIndexStore(t)
 	ns := newTestNsResource()
 
@@ -566,7 +566,7 @@ func (s *recordingStore) ReadSnapshotManifest(ctx context.Context, r resource.Na
 }
 
 func TestRunCleanup_OwnershipFilter_NamespaceLevel(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	inner := newTestKVRemoteIndexStore(t)
 	store := newRecordingStore(inner)
 
@@ -691,7 +691,7 @@ func (s *controllableLockStore) ReadSnapshotManifest(ctx context.Context, r reso
 }
 
 func TestRunCleanup_LockLossAbortsNamespace(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	inner := newTestKVRemoteIndexStore(t)
 
 	// Two resources in one namespace. Lose the lock after the first ListIndexSnapshots
@@ -798,7 +798,7 @@ func TestRunCleanup_ListNamespacesErrorRecorded(t *testing.T) {
 
 	store := &listNamespacesErrStore{RemoteIndexStore: inner, err: errors.New("network down")}
 	be, metrics := newCleanupTestBackend(t, store, nil)
-	be.runCleanup(context.Background())
+	be.runCleanup(t.Context())
 
 	assert.Equal(t, 1.0, testutil.ToFloat64(metrics.IndexSnapshotNamespaceCleanups.WithLabelValues(snapshotNamespaceCleanupStatusError)))
 }
@@ -816,7 +816,7 @@ func (s *deleteFailingStore) DeleteIndex(context.Context, resource.NamespacedRes
 }
 
 func TestRunCleanup_DeleteFailureRecordedAndFlipsNamespaceStatus(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	inner := newTestKVRemoteIndexStore(t)
 	ns := newTestNsResource()
 

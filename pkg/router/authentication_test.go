@@ -260,7 +260,7 @@ func TestStandaloneRouterGroupAudience(t *testing.T) {
 	cfg.Target = []string{"router"}
 	cfg.ExtJWTAuth.JWKSUrl = server.URL
 	cfg.ExtJWTAuth.Audiences = []string{"grafana"}
-	router, err := ProvideGrafanaRouter(cfg)
+	router, err := ProvideGrafanaRouter(cfg, nil)
 	require.NoError(t, err)
 	svc, err := ProvideService(cfg, featuremgmt.WithFeatures(), stubLoader{}, prometheus.NewRegistry(), router)
 	require.NoError(t, err)

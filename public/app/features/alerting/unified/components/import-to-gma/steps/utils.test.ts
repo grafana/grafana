@@ -5,7 +5,7 @@ import { type Step1Values } from '../types';
 
 import {
   buildDryRunArgs,
-  canRunDryRun,
+  buildRulesImportSpec,
   getRoutingTreeOptions,
   isStep1Valid,
   pickStep1Values,
@@ -181,78 +181,6 @@ describe('isStep1Valid', () => {
   });
 });
 
-describe('canRunDryRun', () => {
-  const yamlFile = new File(['config'], 'am.yaml', { type: 'text/yaml' });
-
-  it('returns true for a complete, valid YAML form', () => {
-    expect(
-      canRunDryRun({
-        policyTreeName: 'prometheus-prod',
-        notificationsSource: 'yaml',
-        notificationsYamlFile: yamlFile,
-        notificationsDatasourceUID: undefined,
-        notificationsTemplateFiles: [],
-        autoSyncNotificationsEnabled: false,
-      })
-    ).toBe(true);
-  });
-
-  it('returns false when Auto-sync is active, even with an otherwise-complete form', () => {
-    expect(
-      canRunDryRun({
-        policyTreeName: 'prometheus-prod',
-        notificationsSource: 'datasource',
-        notificationsYamlFile: null,
-        notificationsDatasourceUID: 'am-uid',
-        notificationsTemplateFiles: [],
-        autoSyncNotificationsEnabled: true,
-      })
-    ).toBe(false);
-  });
-
-  it('returns false when the policy tree name fails validation', () => {
-    expect(
-      canRunDryRun({
-        policyTreeName: 'Invalid Name!',
-        notificationsSource: 'yaml',
-        notificationsYamlFile: yamlFile,
-        notificationsDatasourceUID: undefined,
-        notificationsTemplateFiles: [],
-        autoSyncNotificationsEnabled: false,
-      })
-    ).toBe(false);
-  });
-
-  it('returns false when template files have a duplicate name', () => {
-    expect(
-      canRunDryRun({
-        policyTreeName: 'prometheus-prod',
-        notificationsSource: 'yaml',
-        notificationsYamlFile: yamlFile,
-        notificationsDatasourceUID: undefined,
-        notificationsTemplateFiles: [
-          new File(['a'], 'dupe.tmpl', { type: 'text/plain' }),
-          new File(['b'], 'dupe.tmpl', { type: 'text/plain' }),
-        ],
-        autoSyncNotificationsEnabled: false,
-      })
-    ).toBe(false);
-  });
-
-  it('returns false when the YAML source is selected but no file is present', () => {
-    expect(
-      canRunDryRun({
-        policyTreeName: 'prometheus-prod',
-        notificationsSource: 'yaml',
-        notificationsYamlFile: null,
-        notificationsDatasourceUID: undefined,
-        notificationsTemplateFiles: [],
-        autoSyncNotificationsEnabled: false,
-      })
-    ).toBe(false);
-  });
-});
-
 describe('buildDryRunArgs', () => {
   const yamlFile = new File(['route: {}'], 'am.yaml');
   const base: Step1Values = {
@@ -361,5 +289,63 @@ describe('getRoutingTreeOptions', () => {
 
   it('adds nothing when step 1 will not create a tree', () => {
     expect(getRoutingTreeOptions(existing, '', true)).toEqual(existing);
+  });
+});
+
+describe('buildRulesImportSpec', () => {
+  const file = new File(['groups: []'], 'rules.yaml');
+  const settings = mockImportFormValues({
+    selectedRoutingTree: 'imported',
+    targetDatasourceUID: 'prometheus-uid',
+    pauseAlertingRules: false,
+    pauseRecordingRules: true,
+    targetFolder: { uid: 'folder-uid', title: 'Folder' },
+  });
+  const dataSourceValues = { ...settings, rulesDatasourceUID: 'prometheus-uid', rulesDatasourceName: 'Prometheus' };
+  const yamlValues = {
+    ...settings,
+    rulesSource: 'yaml' as const,
+    rulesYamlFile: file,
+    yamlImportTargetDatasourceUID: 'yaml-target-uid',
+    yamlImportTargetDatasourceName: 'Target',
+  };
+
+  it('describes a data source import with its filters and settings', () => {
+    expect(buildRulesImportSpec({ ...dataSourceValues, namespace: 'ns', ruleGroup: 'group' })).toEqual({
+      type: 'datasource',
+      datasource: { uid: 'prometheus-uid', name: 'Prometheus' },
+      namespace: 'ns',
+      ruleGroup: 'group',
+      selectedRoutingTree: 'imported',
+      targetDatasourceUID: 'prometheus-uid',
+      targetFolder: { uid: 'folder-uid', title: 'Folder' },
+      pauseAlertingRules: false,
+      pauseRecordingRules: true,
+    });
+  });
+
+  it('uses the data source chosen for a YAML file, not one left over from before the source was switched', () => {
+    const spec = buildRulesImportSpec({
+      ...yamlValues,
+      rulesDatasourceUID: 'left-over-uid',
+      rulesDatasourceName: 'Left over',
+    });
+
+    expect(spec?.type === 'yaml' && spec.file).toBe(file);
+    expect(spec?.datasource).toEqual({ uid: 'yaml-target-uid', name: 'Target' });
+  });
+
+  it('does not ask a data source import for a YAML target', () => {
+    expect(buildRulesImportSpec({ ...dataSourceValues, yamlImportTargetDatasourceUID: undefined })).toBeDefined();
+  });
+
+  it.each([
+    ['no data source is chosen', { ...dataSourceValues, rulesDatasourceUID: undefined }],
+    ['no YAML file is chosen', { ...yamlValues, rulesYamlFile: null }],
+    ['a YAML file has no data source to run against', { ...yamlValues, yamlImportTargetDatasourceUID: undefined }],
+    ['there is no policy tree', { ...dataSourceValues, selectedRoutingTree: '' }],
+    ['there is no recording rules target', { ...dataSourceValues, targetDatasourceUID: undefined }],
+  ])('is undefined while %s', (_, values) => {
+    expect(buildRulesImportSpec(values)).toBeUndefined();
   });
 });

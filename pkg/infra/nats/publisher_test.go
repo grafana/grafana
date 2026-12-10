@@ -20,25 +20,25 @@ func TestPublisher(t *testing.T) {
 
 		require.False(t, p.Enabled())
 		require.True(t, p.IsDisabled())
-		require.ErrorIs(t, p.Publish(context.Background(), "subj", []byte("x")), ErrDisabled)
+		require.ErrorIs(t, p.Publish(t.Context(), "subj", []byte("x")), ErrDisabled)
 	})
 
 	t.Run("publishes a message", func(t *testing.T) {
 		p := newTestPublisher(t, startTestServer(t))
-		require.NoError(t, p.Publish(context.Background(), "grafana.test.a", []byte("hello")))
+		require.NoError(t, p.Publish(t.Context(), "grafana.test.a", []byte("hello")))
 	})
 
 	t.Run("publish after close returns ErrClosed", func(t *testing.T) {
 		p := newTestPublisher(t, startTestServer(t))
-		require.NoError(t, p.Publish(context.Background(), "grafana.test.a", []byte("hello")))
+		require.NoError(t, p.Publish(t.Context(), "grafana.test.a", []byte("hello")))
 
 		p.close()
-		require.ErrorIs(t, p.Publish(context.Background(), "grafana.test.a", []byte("world")), ErrClosed)
+		require.ErrorIs(t, p.Publish(t.Context(), "grafana.test.a", []byte("world")), ErrClosed)
 	})
 
 	t.Run("publish returns ErrClosed while shutdown is draining", func(t *testing.T) {
 		p := newTestPublisher(t, startTestServer(t))
-		nc, err := p.get(context.Background())
+		nc, err := p.get(t.Context())
 		require.NoError(t, err)
 
 		entered := make(chan struct{})
@@ -64,7 +64,7 @@ func TestPublisher(t *testing.T) {
 
 		// Publish must fail fast with ErrClosed rather than block on the drain.
 		published := make(chan error, 1)
-		go func() { published <- p.Publish(context.Background(), "test", nil) }()
+		go func() { published <- p.Publish(t.Context(), "test", nil) }()
 		select {
 		case err := <-published:
 			require.ErrorIs(t, err, ErrClosed)
@@ -95,9 +95,9 @@ func TestPublisher(t *testing.T) {
 		}
 		p := newPublisher(log.NewNopLogger(), newPublisherMetrics(), newConfig(cfg, nil))
 		t.Cleanup(p.close)
-		require.NoError(t, p.starting(context.Background()))
+		require.NoError(t, p.starting(t.Context()))
 
-		err := p.Publish(context.Background(), "grafana.test.a", []byte("hello"))
+		err := p.Publish(t.Context(), "grafana.test.a", []byte("hello"))
 		require.ErrorIs(t, err, natsclient.ErrConnectionReconnecting)
 		require.Zero(t, promtestutil.ToFloat64(p.metrics.messagesAccepted))
 	})
@@ -112,7 +112,7 @@ func TestPublisher(t *testing.T) {
 		p := newPublisher(log.NewNopLogger(), newPublisherMetrics(), newConfig(cfg, nil))
 		t.Cleanup(p.close)
 
-		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 		t.Cleanup(cancel)
 		require.NoError(t, p.starting(ctx))
 	})
@@ -120,9 +120,9 @@ func TestPublisher(t *testing.T) {
 	t.Run("publish honours a cancelled context", func(t *testing.T) {
 		p := newTestPublisher(t, startTestServer(t))
 
-		require.NoError(t, p.Publish(context.Background(), "grafana.test.a", []byte("hello")))
+		require.NoError(t, p.Publish(t.Context(), "grafana.test.a", []byte("hello")))
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		require.ErrorIs(t, p.Publish(ctx, "grafana.test.a", []byte("world")), context.Canceled)
 	})

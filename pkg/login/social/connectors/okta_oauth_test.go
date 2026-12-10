@@ -1,7 +1,6 @@
 package connectors
 
 import (
-	"context"
 	"crypto/rsa"
 	"encoding/json"
 	"fmt"
@@ -216,7 +215,7 @@ func TestSocialOkta_UserInfo(t *testing.T) {
 			}
 
 			token := staticToken.WithExtra(tt.oAuth2Extra)
-			actual, err := provider.UserInfo(context.Background(), server.Client(), token)
+			actual, err := provider.UserInfo(t.Context(), server.Client(), token)
 
 			if tt.expectedErr != nil {
 				require.Error(t, err)
@@ -437,7 +436,7 @@ func TestSocialOkta_Validate(t *testing.T) {
 			if tc.requester == nil {
 				tc.requester = &user.SignedInUser{IsGrafanaAdmin: false}
 			}
-			err := s.Validate(context.Background(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
+			err := s.Validate(t.Context(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
 				return
@@ -514,7 +513,7 @@ func TestSocialOkta_Reload(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := mustNewOktaProvider(t, tc.info, &setting.Cfg{}, nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), nil)
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			if tc.expectError {
 				require.Error(t, err)
 				return
@@ -632,7 +631,7 @@ func TestSocialOkta_UserInfo_WithIDTokenValidation(t *testing.T) {
 			client := &http.Client{}
 
 			// Get user info
-			userInfo, err := s.UserInfo(context.Background(), client, token)
+			userInfo, err := s.UserInfo(t.Context(), client, token)
 
 			if tc.wantError != nil {
 				require.ErrorContains(t, err, tc.wantError.Error())

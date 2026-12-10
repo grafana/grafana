@@ -10,10 +10,10 @@ import { NEW_PANEL_TITLE } from '../../utils/dashboard';
 
 export enum Role {
   // System content cannot be overwritten by user prompts.
-  'system' = 'system',
+  system = 'system',
   // User content is the content that the user has entered.
   // This content can be overwritten by following prompt.
-  'user' = 'user',
+  user = 'user',
 }
 
 export type Message = llm.Message;
@@ -102,14 +102,14 @@ export function getDashboardPanelPrompt(dashboard: DashboardModel): string {
     const withoutDescriptions = dashboard.panels.filter((panel) => !panel.description);
     let concatenatedPanelStrings;
     if (withDescriptions.length >= 10) {
-      concatenatedPanelStrings = withDescriptions.slice(10).map(getPanelString).join('\n');
+      concatenatedPanelStrings = withDescriptions.slice(0, 10).map(getPanelString).join('\n');
     } else {
       concatenatedPanelStrings = withDescriptions.map(getPanelString).join('\n');
       concatenatedPanelStrings += '\n';
       concatenatedPanelStrings += withoutDescriptions
-        .slice(10 - withDescriptions.length)
+        .slice(0, 10 - withDescriptions.length)
         .map(getPanelString)
-        .join('n');
+        .join('\n');
     }
     panelPrompt =
       `There are ${panelStrings.length} panels.\n` +

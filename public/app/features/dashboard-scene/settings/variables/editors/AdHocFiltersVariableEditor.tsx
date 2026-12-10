@@ -3,7 +3,7 @@ import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useAsync } from 'react-use';
 
 import {
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   getDataSourceRef,
   type MetricFindValue,
   type SelectableValue,
@@ -161,7 +161,7 @@ export function AdHocFiltersVariableEditor(props: AdHocFiltersVariableEditorProp
         'This data source does not support filters.'
       );
 
-  const onDataSourceChange = async (ds: DataSourceInstanceSettings) => {
+  const onDataSourceChange = async (ds: DataSourceInstanceListItem) => {
     const dsRef = getDataSourceRef(ds);
     const dsInstance = await getDataSourceInstance(dsRef);
     const { datasource: oldDatasource, supportsMultiValueOperators, enableGroupBy: oldEnableGroupBy } = variable.state;

@@ -3,6 +3,7 @@ package annotation
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/grafana/grafana-app-sdk/app"
@@ -13,7 +14,7 @@ import (
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/infra/log"
 )
 
@@ -55,16 +56,16 @@ func newGraphiteHandler(
 			timeMs = time.Now().UnixMilli()
 		}
 
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			TypeMeta: metav1.TypeMeta{
-				APIVersion: annotationV0.AnnotationKind().GroupVersionKind().GroupVersion().String(),
-				Kind:       annotationV0.AnnotationKind().Kind(),
+				APIVersion: annotationv1beta1.AnnotationKind().GroupVersionKind().GroupVersion().String(),
+				Kind:       annotationv1beta1.AnnotationKind().Kind(),
 			},
 			ObjectMeta: metav1.ObjectMeta{
 				Namespace:    namespace,
 				GenerateName: "a-",
 			},
-			Spec: annotationV0.AnnotationSpec{
+			Spec: annotationv1beta1.AnnotationSpec{
 				Text: FormatGraphiteText(cmd.What, cmd.Data),
 				Time: timeMs,
 				Tags: tags,
@@ -76,8 +77,12 @@ func newGraphiteHandler(
 		if err != nil {
 			return err
 		}
+		createdAnno, ok := created.(*annotationv1beta1.Annotation)
+		if !ok {
+			return apierrors.NewInternalError(fmt.Errorf("expected *Annotation, got %T", created))
+		}
 
 		writer.Header().Set("Content-Type", "application/json")
-		return json.NewEncoder(writer).Encode(created)
+		return json.NewEncoder(writer).Encode(toVersion(createdAnno, req.ResourceIdentifier.Version))
 	}
 }

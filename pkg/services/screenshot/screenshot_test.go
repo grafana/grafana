@@ -1,7 +1,6 @@
 package screenshot
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -29,7 +28,7 @@ func TestHeadlessScreenshotService(t *testing.T) {
 
 	// a non-existent dashboard should return error
 	d.On("GetDashboard", mock.Anything, mock.AnythingOfType("*dashboards.GetDashboardQuery")).Return(nil, dashboards.ErrDashboardNotFound).Once()
-	ctx := context.Background()
+	ctx := t.Context()
 	opts := ScreenshotOptions{}
 	screenshot, err := s.Take(ctx, opts)
 	assert.EqualError(t, err, "Dashboard not found")
@@ -91,14 +90,14 @@ func TestHeadlessScreenshotService(t *testing.T) {
 
 func TestNoOpScreenshotService(t *testing.T) {
 	s := NoOpScreenshotService{}
-	screenshot, err := s.Take(context.Background(), ScreenshotOptions{})
+	screenshot, err := s.Take(t.Context(), ScreenshotOptions{})
 	assert.NoError(t, err)
 	assert.NotNil(t, screenshot)
 }
 
 func TestScreenshotUnavailableService(t *testing.T) {
 	s := ScreenshotUnavailableService{}
-	screenshot, err := s.Take(context.Background(), ScreenshotOptions{})
+	screenshot, err := s.Take(t.Context(), ScreenshotOptions{})
 	assert.Equal(t, err, ErrScreenshotsUnavailable)
 	assert.Nil(t, screenshot)
 }

@@ -1,12 +1,13 @@
 package service
 
 import (
-	"context"
 	"crypto/tls"
 	"sync"
 	"testing"
 
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/services/ldap"
+	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/ssosettings/models"
 	"github.com/stretchr/testify/require"
 )
@@ -311,7 +312,7 @@ func TestReload(t *testing.T) {
 				loadingMutex: &sync.Mutex{},
 			}
 
-			err := ldapImpl.Reload(context.Background(), tt.settings)
+			err := ldapImpl.Reload(t.Context(), tt.settings)
 			require.NoError(t, err)
 			require.Equal(t, *tt.expectedServersConfig, *ldapImpl.ldapCfg)
 			require.Equal(t, *tt.expectedConfig, *ldapImpl.cfg)
@@ -545,13 +546,15 @@ func TestValidate(t *testing.T) {
 				loadingMutex: &sync.Mutex{},
 			}
 
-			err := ldapImpl.Validate(context.Background(), tt.settings, models.SSOSettings{}, nil)
+			err := ldapImpl.Validate(t.Context(), tt.settings, models.SSOSettings{}, nil)
 
 			if tt.isValid {
 				require.NoError(t, err)
 			} else {
-				require.Error(t, err)
-				require.ErrorContains(t, err, tt.containsError)
+				require.ErrorIs(t, err, ssosettings.ErrInvalidSettings)
+				var gErr errutil.Error
+				require.ErrorAs(t, err, &gErr)
+				require.Contains(t, gErr.Public().Message, tt.containsError)
 			}
 		})
 	}

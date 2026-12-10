@@ -1,7 +1,6 @@
 package testcases
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -56,7 +55,7 @@ func (tc *starsTestCase) Setup(t *testing.T, helper *apis.K8sTestHelper) bool {
 
 	env := helper.GetEnv()
 
-	ctx := context.Background()
+	ctx := t.Context()
 	stars := starimpl.ProvideService(env.SQLStore)
 
 	users := []apis.User{
@@ -83,7 +82,7 @@ func (tc *starsTestCase) Setup(t *testing.T, helper *apis.K8sTestHelper) bool {
 		require.NoError(t, err)
 
 		require.EventuallyWithT(t, func(c *assert.CollectT) {
-			res, err := stars.GetByUser(context.Background(), &star.GetUserStarsQuery{
+			res, err := stars.GetByUser(t.Context(), &star.GetUserStarsQuery{
 				UserID: userID,
 			})
 			if !assert.NoError(c, err) {
@@ -118,7 +117,7 @@ func (tc *starsTestCase) Verify(t *testing.T, helper *apis.K8sTestHelper, should
 		namespace := authlib.OrgNamespaceFormatter(user.Identity.GetOrgID())
 		id := user.Identity.GetIdentifier()
 		require.Equal(t, authlib.TypeUser, user.Identity.GetIdentityType())
-		ctx := identity.WithRequester(context.Background(), user.Identity)
+		ctx := identity.WithRequester(t.Context(), user.Identity)
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      user,
 			Namespace: namespace,

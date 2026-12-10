@@ -57,7 +57,7 @@ func TestIntegrationWillRunInstrumentationServerWhenTargetHasNoHttpServer(t *tes
 		return res.StatusCode == http.StatusOK
 	}, 10*time.Second, 1*time.Second)
 
-	err = ms.Shutdown(context.Background(), "test over")
+	err = ms.Shutdown(t.Context(), "test over")
 	require.NoError(t, err)
 
 	select {

@@ -1,14 +1,13 @@
 package log
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 )
 
 func TestCountingDatabaseCalls(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	ctx = IncDBCallCounter(ctx)
 	ctx = IncDBCallCounter(ctx)

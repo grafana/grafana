@@ -36,7 +36,7 @@ var NoReceiverIdentifier = resource.Identifier{
 func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	helper.GetEnv().NotificationService.WebhookHandler = func(ctx context.Context, sync *notifications.SendWebhookSync) error {
@@ -352,7 +352,7 @@ func TestIntegrationReceiverAuthorizationTest(t *testing.T) {
 func TestIntegrationTesting(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	type request struct {
@@ -582,7 +582,7 @@ func TestIntegrationTesting(t *testing.T) {
 func TestIntegrationTestingEmailValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		UnifiedAlertingEmailsToOrgOnly: true,
 	})

@@ -94,7 +94,7 @@ func TestQueueConcurrency(t *testing.T) {
 	for range readConcurrency {
 		readsWG.Go(func() {
 			for {
-				v, err := q.Next(context.Background())
+				v, err := q.Next(t.Context())
 				if errors.Is(err, ErrClosed) {
 					return
 				}
@@ -140,7 +140,7 @@ func TestQueueCloseUnblocksReaders(t *testing.T) {
 }
 
 func next[T any](t *testing.T, q *Queue[T]) T {
-	v, err := q.Next(context.Background())
+	v, err := q.Next(t.Context())
 	require.NoError(t, err)
 	return v
 }

@@ -2,9 +2,10 @@ import { useCallback, useMemo, useRef } from 'react';
 import { useStore } from 'react-redux';
 import { createSelector } from 'reselect';
 
+import { type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
 import { STARRED_FOLDERS_UID } from 'app/features/search/constants';
 import { type DashboardViewItem } from 'app/features/search/types';
-import { useStarredSearch } from 'app/features/stars/hooks';
+import { useStarredDashboardsAndFolders } from 'app/features/stars/hooks';
 import { type StoreState, useDispatch, useSelector } from 'app/types/store';
 
 import { PAGE_SIZE } from '../api/constants';
@@ -36,13 +37,19 @@ const flatTreeSelector = createSelector(
     rootFolderUID: string | undefined,
     starredFolders: DashboardViewItemCollection | undefined
   ) => starredFolders,
-  (rootItems, childrenByParentUID, openFolders, folderUID, starredFolders) => {
+  (
+    wholeState: StoreState,
+    rootFolderUID: string | undefined,
+    starredFolders: DashboardViewItemCollection | undefined,
+    rootFolder: ManagedResourceItem | undefined
+  ) => rootFolder,
+  (rootItems, childrenByParentUID, openFolders, folderUID, starredFolders, rootFolder) => {
     // The slice never holds the Starred folders children; they join the lookup here, so the tree reads them like
     // any other collection
     const childrenByUID = starredFolders
       ? { ...childrenByParentUID, [STARRED_FOLDERS_UID]: starredFolders }
       : childrenByParentUID;
-    return createFlatTree(folderUID, rootItems, childrenByUID, openFolders);
+    return createFlatTree(folderUID, rootItems, childrenByUID, openFolders, 0, rootFolder);
   }
 );
 
@@ -53,7 +60,7 @@ const flatTreeSelector = createSelector(
  * land, which the tree shows like any folder whose first page is in flight.
  */
 function useStarredFoldersCollection(): DashboardViewItemCollection | undefined {
-  const { rows, error } = useStarredSearch();
+  const { rows, error } = useStarredDashboardsAndFolders();
   return useMemo(() => {
     // A star set that can't be read has no rows coming, so the root shows empty rather than loading forever
     if (!rows && !error) {
@@ -132,9 +139,10 @@ export function useBrowseLoadingStatus(folderUID: string | undefined): 'pending'
   });
 }
 
-export function useFlatTreeState(folderUID: string | undefined) {
+/** `folder` is the folder in view, which the top-level rows have as their parent. */
+export function useFlatTreeState(folderUID: string | undefined, folder?: ManagedResourceItem) {
   const starredFolders = useStarredFoldersCollection();
-  return useSelector((state) => flatTreeSelector(state, folderUID, starredFolders));
+  return useSelector((state) => flatTreeSelector(state, folderUID, starredFolders, folder));
 }
 
 export function useHasSelection() {
@@ -207,15 +215,16 @@ function createFlatTree(
   rootCollection: BrowseDashboardsState['rootItems'],
   childrenByUID: BrowseDashboardsState['childrenByParentUID'],
   openFolders: Record<string, boolean>,
-  level = 0
+  level = 0,
+  parentManager?: ManagedResourceItem
 ): DashboardsTreeItem[] {
   function mapItem(item: DashboardViewItem, parentUID: string | undefined, level: number): DashboardsTreeItem[] {
     // Only folders have children
     if (item.kind !== 'folder') {
-      return [{ item, parentUID, level, isOpen: false }];
+      return [{ item, parentUID, parentManager, level, isOpen: false }];
     }
 
-    const mappedChildren = createFlatTree(item.uid, rootCollection, childrenByUID, openFolders, level + 1);
+    const mappedChildren = createFlatTree(item.uid, rootCollection, childrenByUID, openFolders, level + 1, item);
 
     const isOpen = Boolean(openFolders[item.uid]);
     const collection = childrenByUID[item.uid];
@@ -231,6 +240,7 @@ function createFlatTree(
     const thisItem = {
       item,
       parentUID,
+      parentManager,
       level,
       isOpen,
       // Decided here, where the lookup includes the derived collections, so a row can't think itself loading

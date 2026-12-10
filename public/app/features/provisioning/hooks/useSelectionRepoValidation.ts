@@ -33,9 +33,8 @@ const selectionRepoSelector = createSelector(
     });
 
     return {
-      // Skip 'non_provisioned' sentinel so downstream queries don't fire against a non-existent folder
+      // The repository folder of the first provisioned item, when one is selected
       selectedItemsRepoUID: repoUIDs.find((uid) => uid !== 'non_provisioned'),
-      isCrossRepo: new Set(repoUIDs).size > 1,
       hasSelection: repoUIDs.length > 0,
     };
   }
@@ -47,9 +46,7 @@ export function useSelectionRepoValidation(selectedItems: SelectedItems) {
   const childrenByParentUID = useChildrenByParentUIDState();
   const rootItems = useSelector(rootItemsSelector)?.items ?? [];
   const isProvisionedInstance = useIsProvisionedInstance();
-  const { selectedItemsRepoUID, isCrossRepo, hasSelection } = useSelector((state) =>
-    selectionRepoSelector(state, selectedItems)
-  );
+  const { selectedItemsRepoUID, hasSelection } = useSelector((state) => selectionRepoSelector(state, selectedItems));
 
   const { data: settingsData } = useGetFrontendSettingsQuery(!provisioningEnabled ? skipToken : undefined);
   // Function to grab repository configuration by UID
@@ -82,9 +79,7 @@ export function useSelectionRepoValidation(selectedItems: SelectedItems) {
   };
 
   return {
-    selectedItemsRepoUID,
     isInLockedRepo,
-    isCrossRepo, // true if items are from different repositories
     isItemInReadOnlyRepo,
   };
 }

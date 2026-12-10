@@ -703,7 +703,7 @@ func TestDatasourceRequiresSTPaths(t *testing.T) {
 				uid = tt.uid
 			}
 			gotForce, gotReason := hs.datasourceRequiresSTPaths(
-				context.Background(), uid, &user.SignedInUser{}, false,
+				t.Context(), uid, &user.SignedInUser{}, false,
 			)
 
 			assert.Equal(t, tt.wantForce, gotForce)
@@ -753,7 +753,7 @@ func TestDatasourceRequiresSTPaths_HonorsSkipCache(t *testing.T) {
 				log:             log.NewNopLogger(),
 			}
 
-			hs.datasourceRequiresSTPaths(context.Background(), "test-uid", &user.SignedInUser{}, skipCache)
+			hs.datasourceRequiresSTPaths(t.Context(), "test-uid", &user.SignedInUser{}, skipCache)
 
 			assert.Equal(t, skipCache, cache.lastSkipCache,
 				"skipCache must be forwarded to the cache service, not hardcoded")

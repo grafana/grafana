@@ -14,13 +14,15 @@ import { config, useDataSourceInstanceSettings } from '@grafana/runtime';
 import { type PanelPluginMetas } from '@grafana/runtime/internal';
 import { Checkbox, Icon, type IconName, TagList, Text, Tooltip } from '@grafana/ui';
 import { formatDate } from 'app/core/internationalization/dates';
+import { findKindBySearchKind } from 'app/core/kinds/coreKinds';
+import { DisabledCheckbox } from 'app/features/browse-dashboards/components/DisabledCheckbox';
 import { PluginIconName } from 'app/features/plugins/admin/types';
 
 import { DescriptionTooltip } from '../../components/DescriptionTooltip';
 import { getIconForKind } from '../../service/icons';
 import { type QueryResponse, type SearchResultMeta } from '../../service/types';
 import { DELETED_BY_UNKNOWN, formatDeletedByDisplayValue, parseDeletionTimestamp } from '../../service/utils';
-import { type SelectionChecker, type SelectionToggle } from '../selection';
+import { type SearchResultsSelection, canSelectRow } from '../selection';
 
 import { type TableColumn } from './SearchResultsTable';
 
@@ -32,9 +34,7 @@ const DELETED_BY_COLUMN_WIDTH = 200;
 export const generateColumns = (
   response: QueryResponse,
   availableWidth: number,
-  selection: SelectionChecker | undefined,
-  selectionToggle: SelectionToggle | undefined,
-  clearSelection: () => void,
+  selection: SearchResultsSelection | undefined,
   styles: { [key: string]: string },
   onTagSelected: (tag: string) => void,
   onDatasourceChange?: (datasource?: string) => void,
@@ -56,15 +56,17 @@ export const generateColumns = (
   }
 
   let width = 50;
-  if (selection && selectionToggle) {
+  if (selection) {
+    const { isSelected, toggle, clear, disabledReason: getDisabledReason } = selection;
     width = 0;
     columns.push({
       id: `column-checkbox`,
       width,
       Header: () => {
         const { view } = response;
-        const hasSelection = selection('*', '*');
-        const allSelected = view.every((item) => selection(item.kind, item.uid));
+        const hasSelection = isSelected('*', '*');
+        const selectable = view.toArray().filter((item) => canSelectRow(selection, item));
+        const allSelected = selectable.length > 0 && selectable.every((item) => isSelected(item.kind, item.uid));
         return (
           <Checkbox
             indeterminate={!allSelected && hasSelection}
@@ -72,11 +74,12 @@ export const generateColumns = (
             disabled={!response}
             onChange={(e) => {
               if (hasSelection) {
-                clearSelection();
+                clear();
               } else {
-                for (let i = 0; i < view.length; i++) {
-                  const item = view.get(i);
-                  selectionToggle(item.kind, item.uid);
+                for (const item of view) {
+                  if (canSelectRow(selection, item)) {
+                    toggle(item.kind, item.uid);
+                  }
                 }
               }
             }}
@@ -86,18 +89,23 @@ export const generateColumns = (
       Cell: (p) => {
         const uid = uidField.values[p.row.index];
         const kind = kindField ? kindField.values[p.row.index] : 'dashboard'; // HACK for now
-        const selected = selection(kind, uid);
+        const selected = isSelected(kind, uid);
         const hasUID = uid != null; // Panels don't have UID! Likely should not be shown on pages with manage options
         const { key, ...cellProps } = p.cellProps;
+        const disabledReason = getDisabledReason?.(response.view.get(p.row.index));
         return (
           <div key={key} {...cellProps} className={styles.cell}>
-            <Checkbox
-              disabled={!hasUID}
-              value={selected && hasUID}
-              onChange={(e) => {
-                selectionToggle(kind, uid);
-              }}
-            />
+            {disabledReason ? (
+              <DisabledCheckbox tooltip={disabledReason} value={selected && hasUID} />
+            ) : (
+              <Checkbox
+                disabled={!hasUID}
+                value={selected && hasUID}
+                onChange={(e) => {
+                  toggle(kind, uid);
+                }}
+              />
+            )}
           </div>
         );
       },
@@ -449,42 +457,34 @@ function makeTypeColumn(
       const i = p.row.index;
       const kind = kindField?.values[i] ?? 'dashboard';
       let icon: IconName = 'apps';
-      let txt = 'Dashboard';
-      if (kind) {
-        txt = kind;
-        switch (txt) {
-          case 'dashboard':
-            txt = t('search.results-table.type-dashboard', 'Dashboard');
-            break;
-
-          case 'folder':
-            icon = 'folder';
-            txt = t('search.results-table.type-folder', 'Folder');
-            break;
-
-          case 'panel':
-            icon = `${PluginIconName.panel}`;
-            const type = typeField.values[i];
-            if (type) {
-              txt = type;
-              const info = panelPluginMetas[txt];
-              if (info?.name) {
-                txt = info.name;
-              } else {
-                switch (type) {
-                  case 'row':
-                    txt = 'Row';
-                    icon = `bars`;
-                    break;
-                  case 'singlestat': // auto-migration
-                    txt = 'Singlestat';
-                    break;
-                  default:
-                    icon = `question-circle`; // plugin not found
-                }
-              }
+      let txt = kind;
+      // The kind table names the kinds in the search index; a panel's name comes from its plugin, and
+      // anything else shows its kind
+      const coreKind = findKindBySearchKind(kind);
+      if (coreKind) {
+        txt = coreKind.getLabel();
+        icon = coreKind.icon;
+      } else if (kind === 'panel') {
+        icon = `${PluginIconName.panel}`;
+        const type = typeField.values[i];
+        if (type) {
+          txt = type;
+          const info = panelPluginMetas[txt];
+          if (info?.name) {
+            txt = info.name;
+          } else {
+            switch (type) {
+              case 'row':
+                txt = 'Row';
+                icon = `bars`;
+                break;
+              case 'singlestat': // auto-migration
+                txt = 'Singlestat';
+                break;
+              default:
+                icon = `question-circle`; // plugin not found
             }
-            break;
+          }
         }
       }
       const { key, ...cellProps } = p.cellProps;

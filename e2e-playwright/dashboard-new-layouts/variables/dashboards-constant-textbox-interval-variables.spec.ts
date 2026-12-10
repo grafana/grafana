@@ -3,12 +3,6 @@ import { flows, type Variable } from '../helpers';
 
 import { importVariableTestDashboard, saveAndGotoDashboardUrl } from './helpers/flows';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
 const variableWithDefaults = (custom?: Partial<Variable>): Variable & { label: string } => ({
   type: 'textbox',
   name: 'VariableUnderTest',
