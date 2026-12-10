@@ -8,17 +8,21 @@ import (
 
 	"github.com/prometheus/alertmanager/pkg/labels"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/fields"
 
 	promModel "github.com/prometheus/common/model"
 
 	model "github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
+	"github.com/grafana/grafana/pkg/registry/fieldselectors"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	gapiutil "github.com/grafana/grafana/pkg/services/apiserver/utils"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 )
 
-func ConvertToK8sResources(orgID int64, routes v1.ManagedRoutes, namespacer request.NamespaceMapper, accesses map[string]ngmodels.RoutePermissionSet) (*model.RoutingTreeList, error) {
+var getAttrs = fieldselectors.BuildGetAttrsFn(kind)
+
+func ConvertToK8sResources(orgID int64, routes v1.ManagedRoutes, namespacer request.NamespaceMapper, accesses map[string]ngmodels.RoutePermissionSet, selector fields.Selector) (*model.RoutingTreeList, error) {
 	result := &model.RoutingTreeList{
 		Items: make([]model.RoutingTree, 0, len(routes)),
 	}
@@ -32,6 +36,15 @@ func ConvertToK8sResources(orgID int64, routes v1.ManagedRoutes, namespacer requ
 		k8sResource, err := ConvertToK8sResource(orgID, r, r.GetUID(), namespacer, access)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert route %q to k8s resource: %w", r.GetUID(), err)
+		}
+		if selector != nil && !selector.Empty() {
+			_, fieldSet, err := getAttrs(k8sResource)
+			if err != nil {
+				return nil, err
+			}
+			if !selector.Matches(fieldSet) {
+				continue
+			}
 		}
 		result.Items = append(result.Items, *k8sResource)
 	}

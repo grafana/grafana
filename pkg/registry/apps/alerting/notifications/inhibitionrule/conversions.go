@@ -5,24 +5,33 @@ import (
 	"k8s.io/apimachinery/pkg/fields"
 
 	model "github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
+	"github.com/grafana/grafana/pkg/registry/fieldselectors"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	gapiutil "github.com/grafana/grafana/pkg/services/apiserver/utils"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 )
 
-func ConvertToK8sResources(orgID int64, rules []v1.InhibitionRule, namespacer request.NamespaceMapper, selector fields.Selector) *model.InhibitionRuleList {
+var getAttrs = fieldselectors.BuildGetAttrsFn(kind)
+
+func ConvertToK8sResources(orgID int64, rules []v1.InhibitionRule, namespacer request.NamespaceMapper, selector fields.Selector) (*model.InhibitionRuleList, error) {
 	result := &model.InhibitionRuleList{}
 
 	for _, rule := range rules {
 		item := ConvertToK8sResource(orgID, rule, namespacer)
-		if selector != nil && !selector.Empty() && !selector.Matches(model.InhibitionRuleSelectableFields(item)) {
-			continue
+		if selector != nil && !selector.Empty() {
+			_, fieldSet, err := getAttrs(item)
+			if err != nil {
+				return nil, err
+			}
+			if !selector.Matches(fieldSet) {
+				continue
+			}
 		}
 		result.Items = append(result.Items, *item)
 	}
 
-	return result
+	return result, nil
 }
 
 func ConvertToK8sResource(orgID int64, rule v1.InhibitionRule, namespacer request.NamespaceMapper) *model.InhibitionRule {

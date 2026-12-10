@@ -741,7 +741,6 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 	require.Len(t, intervals.Items, 2)
 
 	t.Run("should filter by interval name", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it") // TODO revisit when custom field selectors are supported
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{"spec.name=" + interval1.Spec.Name},
 		})
@@ -760,7 +759,6 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 	})
 
 	t.Run("should filter by multiple filters", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it")
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{fmt.Sprintf("metadata.name=%s", interval2.Name), fmt.Sprintf("spec.name=%s", interval2.Spec.Name)},
 		})
@@ -775,6 +773,13 @@ func TestIntegrationTimeIntervalListSelector(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.Empty(t, list.Items)
+	})
+
+	t.Run("should reject unsupported field", func(t *testing.T) {
+		_, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+			FieldSelectors: []string{"spec.unknown=value"},
+		})
+		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %v", err)
 	})
 }
 

@@ -1,11 +1,6 @@
 package v1beta1
 
-import (
-	"fmt"
-
-	"k8s.io/apimachinery/pkg/fields"
-	"k8s.io/apiserver/pkg/registry/generic"
-)
+import "fmt"
 
 func (o *TimeInterval) GetProvenanceStatus() string {
 	if o == nil || o.Annotations == nil {
@@ -33,20 +28,4 @@ func (o *TimeInterval) SetCanUse(canUse bool) {
 		o.Annotations = make(map[string]string, 1)
 	}
 	o.Annotations[CanUseAnnotationKey] = fmt.Sprintf("%v", canUse)
-}
-
-func TimeIntervalSelectableFields(obj *TimeInterval) fields.Set {
-	if obj == nil {
-		return nil
-	}
-	selectable := TimeIntervalSchema().SelectableFields()
-	set := make(fields.Set, len(selectable))
-	for _, field := range selectable {
-		f, err := field.FieldValueFunc(obj)
-		if err != nil {
-			continue
-		}
-		set[field.FieldSelector] = f
-	}
-	return generic.MergeFieldsSets(generic.ObjectMetaFieldsSet(&obj.ObjectMeta, false), set)
 }

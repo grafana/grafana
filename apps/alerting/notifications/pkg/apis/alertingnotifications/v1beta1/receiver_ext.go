@@ -1,11 +1,6 @@
 package v1beta1
 
-import (
-	"fmt"
-
-	"k8s.io/apimachinery/pkg/fields"
-	"k8s.io/apiserver/pkg/registry/generic"
-)
+import "fmt"
 
 func (o *Receiver) GetProvenanceStatus() string {
 	if o == nil || o.Annotations == nil {
@@ -60,20 +55,4 @@ func (o *Receiver) SetInUse(routesCnt int, rules []string) {
 // Ex. grafana.com/inUse/routes, grafana.com/inUse/rules.
 func InUseAnnotation(resource string) string {
 	return fmt.Sprintf("%s%s/%s", InternalPrefix, "inUse", resource)
-}
-
-func ReceiverSelectableFields(obj *Receiver) fields.Set {
-	if obj == nil {
-		return nil
-	}
-	selectable := ReceiverSchema().SelectableFields()
-	set := make(fields.Set, len(selectable))
-	for _, field := range selectable {
-		f, err := field.FieldValueFunc(obj)
-		if err != nil {
-			continue
-		}
-		set[field.FieldSelector] = f
-	}
-	return generic.MergeFieldsSets(generic.ObjectMetaFieldsSet(&obj.ObjectMeta, false), set)
 }
