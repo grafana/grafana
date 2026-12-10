@@ -3,6 +3,7 @@ package iam
 import (
 	"context"
 	"errors"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/grafana/authlib/types"
@@ -115,6 +116,47 @@ func TestStandaloneIAMAdmissionSearchOnlyWiresEnabledResources(t *testing.T) {
 	require.NoError(t, b.configureStandaloneAdmissionSearch(opts, true, false))
 	require.Nil(t, b.userSearchClient)
 	require.NotNil(t, b.teamSearchClient)
+}
+
+func TestStandaloneUserSearchRouteFollowsStorageMode(t *testing.T) {
+	const namespace = "stacks-11"
+	usersGR := iamv0.UserResourceInfo.GroupResource()
+
+	var legacySearched []iamuser.SearchQuery
+	legacy := searchBackendFunc(func(_ context.Context, q iamuser.SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+		legacySearched = append(legacySearched, q)
+		return iamv0.NewGetSearchUsersResponse(), nil
+	})
+	mode := dualwrite.NewMockService(t)
+	index := resourceclient.NewMockResourceClient(t)
+	getter := apistore.NewRESTOptionsGetterForClient(index, nil, storagebackend.Config{}, nil, nil)
+	opts := builder.APIGroupOptions{OptsGetter: getter, DualWriteService: mode}
+
+	b := &IdentityAccessManagementAPIBuilder{standalone: true, tracing: tracing.InitializeTracerForTest(), standaloneUserSearchLegacy: legacy}
+	require.NoError(t, b.configureStandaloneAdmissionSearch(opts, false, false))
+	require.Nil(t, b.userSearchHandler, "the route is only served when the users API is enabled")
+	require.NoError(t, b.configureStandaloneAdmissionSearch(opts, false, true))
+	require.NotNil(t, b.userSearchHandler)
+
+	search := func() int {
+		req := httptest.NewRequest("GET", "/searchUsers?query=a", nil)
+		req = req.WithContext(identity.WithRequester(req.Context(), &identity.StaticRequester{
+			Type: types.TypeAccessPolicy, Namespace: namespace, IsGrafanaAdmin: true,
+		}))
+		rr := httptest.NewRecorder()
+		b.userSearchHandler.DoSearch(rr, req)
+		return rr.Code
+	}
+
+	mode.EXPECT().ReadFromUnified(mock.Anything, usersGR).Return(false, nil).Once()
+	require.Equal(t, 200, search())
+	require.Len(t, legacySearched, 1)
+	require.Equal(t, namespace, legacySearched[0].Namespace)
+
+	mode.EXPECT().ReadFromUnified(mock.Anything, usersGR).Return(true, nil).Once()
+	index.EXPECT().Search(mock.Anything, mock.Anything).Return(&resourcepb.ResourceSearchResponse{ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES}, nil).Once()
+	require.Equal(t, 200, search())
+	require.Len(t, legacySearched, 1, "unified modes must not use the legacy database")
 }
 
 func TestLegacyUserSearchRoutesLookupsToStore(t *testing.T) {
