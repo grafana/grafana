@@ -7,8 +7,6 @@ import { isGeometry } from './geo/utils';
 
 export type GeometryFormatter = (value: Geometry) => string;
 
-const AUTO_CELL_TYPE = 'auto';
-
 /**
  * Mirrors `getCellOptions` in `TableNG/utils`: a legacy `displayMode` wins over `cellOptions.type`.
  * Kept local so the inspector formatters do not import back into `TableNG/utils`.
@@ -37,7 +35,7 @@ export function isSparklineValue(field: Field, value: unknown): boolean {
   }
 
   // Auto mode still renders a time-series frame as a sparkline; any other explicit type wins.
-  if (cellType != null && cellType !== TableCellDisplayMode.Auto && cellType !== AUTO_CELL_TYPE) {
+  if (cellType != null && cellType !== TableCellDisplayMode.Auto) {
     return false;
   }
 
