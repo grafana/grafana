@@ -42,13 +42,15 @@ type alertIDRow struct {
 }
 
 func backfillOrgAlertUIDs(ctx context.Context, sqlStore db.DB, ruleLister rules.RuleLister, orgID int64) (int64, error) {
-	// No ORDER BY, so the query can use the (org_id, alert_uid) index.
-	query := "SELECT id, alert_id FROM annotation WHERE org_id = ? AND alert_uid = '' AND alert_id > 0 " +
+	// Pages by id, so each batch starts after the rows the previous one filled. Without the cursor,
+	// MySQL may read the batch through an index that is not on alert_uid, and every batch rescans the
+	// rows already filled.
+	query := "SELECT id, alert_id FROM annotation WHERE org_id = ? AND alert_uid = '' AND alert_id > 0 AND id > ? ORDER BY id " +
 		sqlStore.GetDialect().Limit(alertUIDBackfillBatchSize)
 
 	// Only loaded once the org has rows to backfill.
 	var ruleUIDs map[int64]string
-	var total int64
+	var total, lastID int64
 	for {
 		if err := ctx.Err(); err != nil {
 			return total, err
@@ -56,13 +58,14 @@ func backfillOrgAlertUIDs(ctx context.Context, sqlStore db.DB, ruleLister rules.
 
 		var batch []alertIDRow
 		if err := sqlStore.WithDbSession(ctx, func(sess *db.Session) error {
-			return sess.SQL(query, orgID).Find(&batch)
+			return sess.SQL(query, orgID, lastID).Find(&batch)
 		}); err != nil {
 			return total, fmt.Errorf("failed to fetch annotations: %w", err)
 		}
 		if len(batch) == 0 {
 			return total, nil
 		}
+		lastID = batch[len(batch)-1].ID
 
 		if ruleUIDs == nil {
 			// A failure here must not mark rows as orphaned, so they stay empty until the next run.
