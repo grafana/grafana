@@ -115,6 +115,17 @@ describe('PanelDataTransformationsTab', () => {
     expect(onChangeTransformation).toHaveBeenCalledWith([{ id: 'calculateField', options: {} }]);
   });
 
+  it('adds a transformation when an empty-state card is clicked', async () => {
+    const onChangeTransformation = jest.fn();
+    const modelMock = createModelMock(mockData, [], onChangeTransformation);
+    render(<PanelDataTransformationsTabRendered model={modelMock}></PanelDataTransformationsTabRendered>);
+
+    const card = await screen.findByTestId('empty-state-transform-groupBy');
+    await userEvent.click(card.getElementsByTagName('button').item(0)!);
+
+    expect(onChangeTransformation).toHaveBeenCalledWith([{ id: 'groupBy', options: {} }]);
+  });
+
   it('adds a transformation when a transformation is clicked in the drawer and there are transformations', async () => {
     const onChangeTransformation = jest.fn();
     const modelMock = createModelMock(
