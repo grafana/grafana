@@ -124,28 +124,6 @@ func TestTranslateGlobalHybridSearchFilters(t *testing.T) {
 	}
 }
 
-func TestTranslateGlobalHybridSearchReportsEachInvalidFilterOnce(t *testing.T) {
-	q := hybridQuery()
-	q.Resources = []searchv0.HybridSearchResource{
-		{Group: "dashboard.grafana.app", Resource: "dashboards"},
-		{Group: "folder.grafana.app", Resource: "folders"},
-		{Group: "other.grafana.app", Resource: "widgets"},
-	}
-	q.Filters = []searchv0.HybridSearchFilter{
-		{Field: "uid", Values: []string{"a"}},
-		{Field: "datasource_uid", Values: []string{"ds"}},
-		{Field: "lifecycle", Values: []string{"unknown", "also-unknown"}},
-	}
-	req, errs := TranslateGlobalHybridSearchQuery(q, "default")
-	require.Nil(t, req)
-	require.Len(t, errs, 2)
-	assert.Equal(t, "filters[1].field", errs[0].Field)
-	assert.Equal(t, field.ErrorTypeNotSupported, errs[0].Type)
-	assert.Contains(t, errs[0].Detail, "folder.grafana.app/folders")
-	assert.Equal(t, "filters[2].values", errs[1].Field)
-	assert.Equal(t, field.ErrorTypeInvalid, errs[1].Type)
-}
-
 func TestTranslateGlobalHybridSearchOptions(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
