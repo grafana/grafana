@@ -215,6 +215,28 @@ func TestDashboardDocumentBuilderDatasourceReferences(t *testing.T) {
 	assert.Equal(t, []string{"loki", "prometheus"}, doc.Fields[DASHBOARD_DS_TYPES])
 }
 
+func TestDashboardDocumentBuilderResolvesV2DefaultDatasourceSelector(t *testing.T) {
+	builder := DashboardDocumentBuilder{DatasourceLookup: dashboard.CreateDatasourceLookup([]*dashboard.DatasourceQueryResult{
+		{UID: "prom-a", Name: "A Prometheus", Type: "prometheus"},
+		{UID: "prom-default", Name: "Z Prometheus", Type: "prometheus", IsDefault: true},
+		{UID: "loki-a", Name: "A Loki", Type: "loki"},
+	})}
+	key := &resourcepb.ResourceKey{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards", Name: "example"}
+	value := []byte(`{
+		"metadata":{"name":"example","namespace":"default"},
+		"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"spec":{"queries":[
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","datasource":{"name":"default"}}}},
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"loki","datasource":{"name":"default"}}}}
+		]}}}}}}
+	}`)
+	doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, resource.ResourceReferences{
+		{Group: "prometheus", Kind: "DataSource", Name: "prom-default", Relation: "depends-on"},
+		{Group: "loki", Kind: "DataSource", Name: "loki-a", Relation: "depends-on"},
+	}, doc.References)
+}
+
 func TestDashboardDocumentBuilderStoredSurrogateEscapes(t *testing.T) {
 	key := &resourcepb.ResourceKey{
 		Namespace: "default",

@@ -976,8 +976,13 @@ func readV2QueryDatasources(iter *dashboardJSONReader, lookup DatasourceLookup) 
 			continue
 		}
 		ref := readV2QueryDatasource(iter)
-		if ref != nil && ref.UID == specialDSGrafanaAlias {
-			ref.UID = specialDSGrafana
+		if ref != nil {
+			switch ref.UID {
+			case specialDSGrafanaAlias:
+				ref.UID = specialDSGrafana
+			case "default":
+				ref.UID = ""
+			}
 		}
 		if resolved := targets.resolveRef(ref); resolved != nil {
 			targets.storeRef(*resolved)
