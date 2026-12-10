@@ -29,8 +29,7 @@ const CATEGORY_IDS: Record<QuestionsOwnerKind, SidebarCategoryType> = {
 
 /**
  * The "Questions" category of a dashboard's, row's, or tab's options, laid out like "Links": a count, an add
- * button, and a list to reorder, edit, duplicate, or delete questions, which on a dashboard is split into the
- * questions above it and those in its controls menu. Empty unless editors can edit questions (see
+ * button, and a list to reorder, edit, duplicate, or delete questions. Empty unless editors can edit questions (see
  * `useCanEditQuestions`).
  */
 export function useQuestionsCategory(
@@ -75,11 +74,6 @@ export function useQuestionsCategory(
 // Questions made Scene-like for DraggableListItems, keyed by their index.
 type QuestionItem = SceneQuestion & { state: { key: string; name: string } };
 
-/**
- * The questions to reorder, edit, duplicate, or delete. A dashboard's are split into the ones above it and the ones in
- * its controls menu, and dragging one to the other list moves it there, as for links. A row or tab has no controls
- * menu, so it keeps its questions in one list.
- */
 export function QuestionsList({ owner, ownerKind }: { owner: QuestionsOwner; ownerKind: QuestionsOwnerKind }) {
   const { DragDropContext, Droppable } = useDragAndDrop();
   const { questions } = owner.useState();

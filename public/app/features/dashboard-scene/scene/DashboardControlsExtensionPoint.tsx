@@ -40,7 +40,6 @@ type Props =
   | {
       /** Renders the controls in the dashboard controls bar, or with `inMenu`, in its controls menu. */
       dashboard: DashboardScene;
-      /** Renders the questions placed in the controls menu, which the bar leaves out. */
       inMenu?: boolean;
       section?: never;
     }
@@ -91,10 +90,6 @@ export function DashboardControlsExtensionPoint(props: Props) {
   ) : null;
 }
 
-/**
- * The saved questions that the controls of `owner` render, in its controls bar, above its panels, or in the controls
- * menu when `inMenu`. Undefined when they render nothing (see `DashboardControlsExtensionPoint`).
- */
 function useShownQuestions(
   owner: ControlsOwner,
   inMenu: boolean
@@ -127,7 +122,6 @@ interface ControlsComponentsProps {
   questions: AskableQuestion[];
   /** In the dashboard controls bar. A row or tab lays its controls out in `SectionControlsRow` instead. */
   inBar: boolean;
-  /** In the dashboard controls menu, where the questions stack. */
   inMenu: boolean;
   /** Renders one control per question, for editors to select and run. */
   isEditing: boolean;
@@ -305,10 +299,6 @@ export function useCanEditQuestions(object: SceneObject): boolean {
   return useQuestionsEnabled() && savesQuestions(object);
 }
 
-/**
- * How many questions the dashboard controls menu has to show: those placed there that its controls render. The menu
- * button counts them with its other controls, and has no menu to open without any.
- */
 export function useControlsMenuQuestionCount(dashboard: DashboardScene): number {
   const shown = useShownQuestions(dashboard, true);
   const { components, isLoading } = useDashboardControlsComponents();
@@ -316,9 +306,9 @@ export function useControlsMenuQuestionCount(dashboard: DashboardScene): number 
 }
 
 /**
- * Whether the dashboard places questions in its controls menu, for where a hook can't be used. Unlike
- * `useControlsMenuQuestionCount`, it doesn't know whether a plugin adds a control to run them, nor whether the
- * dashboard is viewed or edited, so it can say yes where the menu then has nothing to show.
+ * For where a hook can't be used. Unlike `useControlsMenuQuestionCount`, it doesn't know whether a plugin adds a
+ * control to run the questions, nor whether the dashboard is viewed or edited, so it can say yes where the menu then
+ * has nothing to show.
  */
 export function hasQuestionsInControlsMenu(dashboard: DashboardScene): boolean {
   return (

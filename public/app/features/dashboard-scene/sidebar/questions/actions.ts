@@ -59,7 +59,6 @@ export const questionActions = {
     });
   },
 
-  /** Saves `next`, the same questions in a new order, one of which can have a new placement. */
   reorder({ owner, next }: { owner: QuestionsOwner; next: SceneQuestion[] }) {
     const before = owner.state.questions;
 

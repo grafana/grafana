@@ -17,7 +17,6 @@ interface DashboardControlsMenuProps {
   variables: SceneVariable[];
   links: DashboardLink[];
   annotations: SceneDataLayerProvider[];
-  /** Whether questions are placed in the menu, for the controls that plugins add to run them. */
   hasQuestions: boolean;
   dashboardUID?: string;
   isEditing?: boolean;

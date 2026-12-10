@@ -54,7 +54,7 @@ describe('question sources', () => {
 });
 
 describe('question placement', () => {
-  it('loads and saves a question placed in the controls menu, and one that is not', () => {
+  it('round-trips through load and save', () => {
     const prompts: Prompt[] = [
       { text: 'Why did errors rise?', placement: 'inControlsMenu' },
       { text: 'What stands out?' },
@@ -65,15 +65,14 @@ describe('question placement', () => {
     expect(transformSceneToSaveModelSchemaV2(scene).prompts).toEqual(prompts);
   });
 
-  // The scene only shows a question in the menu on the dashboard, but a row's saved placement must survive a save.
-  it('keeps a placement saved on a row, which ignores it, as it was saved', () => {
+  it("keeps a row question's placement on save", () => {
     const prompts: Prompt[] = [{ text: 'Why did errors rise?', placement: 'inControlsMenu' }];
     const saved = transformSceneToSaveModelSchemaV2(load(prompts));
 
     expect(saved.layout.kind === 'RowsLayout' && saved.layout.spec.rows[0].spec.prompts).toEqual(prompts);
   });
 
-  it('is set and cleared with the question, and left out of the saved question once cleared', () => {
+  it("omits placement when it's cleared", () => {
     const scene = load([]);
     scene.setState({ questions: [{ text: 'Why did errors rise?', placement: 'inControlsMenu' }] });
     expect(transformSceneToSaveModelSchemaV2(scene).prompts).toEqual([
@@ -122,7 +121,7 @@ describe('saved questions that do not follow the schema', () => {
     ]);
   });
 
-  it('load with a placement the scene does not know left out, so the question shows above the panels', () => {
+  it('drops an unknown placement on load', () => {
     const scene = load(
       malformed(
         { text: 'Why did errors rise?', placement: 'inFooter' },

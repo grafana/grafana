@@ -176,7 +176,6 @@ describe('DashboardControlsExtensionPoint', () => {
       setTestFlags({ 'grafana.dashboardQuestions': true });
       renderMenuControls(questions);
 
-      // The control joins the questions it gets, so one control for both would show them as one button.
       expect(screen.getByRole('button', { name: 'Why did errors rise?' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'What changed since yesterday?' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'What stands out?' })).not.toBeInTheDocument();
@@ -193,7 +192,6 @@ describe('DashboardControlsExtensionPoint', () => {
       expect(container).toBeEmptyDOMElement();
     });
 
-    // A row or tab has no controls menu, so its controls show all of its questions.
     it('shows them on a row, which has no menu', () => {
       setTestFlags({ 'grafana.dashboardQuestions': true });
       renderRowControls({
@@ -299,7 +297,6 @@ describe('DashboardControlsExtensionPoint', () => {
       }
     );
 
-    // The menu lists only the questions placed there, so its second control can be the third saved question.
     it('opens a question in the controls menu for editing by its place in the saved list', async () => {
       setTestFlags({ 'grafana.dashboardQuestions': true });
       const { dashboard } = renderEditableControls(

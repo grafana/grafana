@@ -206,7 +206,6 @@ function useQuestionOptions(this: QuestionEdit, isNewElement: boolean): OptionsP
   }, [categoryId, textId, titleId, sourcesId, placementId, questionEdit, isNewElement]);
 }
 
-/** Shows a dashboard's question in its controls menu, instead of above its panels. Each change is one undoable edit. */
 export function QuestionPlacementSwitch({ questionEdit, id }: { questionEdit: QuestionEdit; id?: string }) {
   const { ownerRef, questionIndex } = questionEdit.useState();
   const owner = ownerRef.resolve();

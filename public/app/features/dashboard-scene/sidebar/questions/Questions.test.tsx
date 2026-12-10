@@ -53,7 +53,7 @@ jest.mock('@grafana/runtime', () => ({
   usePluginComponents: jest.fn(),
 }));
 
-// jsdom has no layout to drag between lists with, so this keeps what the lists do on a drop, to be handed one.
+// jsdom has no layout to drag between lists, so tests hand the lists a drop through the captured `onDragEnd`.
 let mockOnDragEnd: ((result: DropResult) => void) | undefined;
 jest.mock('@hello-pangea/dnd', () => {
   const actual = jest.requireActual('@hello-pangea/dnd');
@@ -486,7 +486,6 @@ describe('placing questions in the controls menu', () => {
     expect(selected instanceof QuestionEdit && selected.state.questionIndex).toBe(1);
   });
 
-  // A row or tab has no controls menu, so there is nothing to place a question in.
   it('keeps the questions of a row in one list, whatever their placement', () => {
     const row = new RowItem({
       title: 'Errors',
@@ -618,7 +617,6 @@ describe('placing questions in the controls menu', () => {
       const dashboard = setup(saved);
       renderList(dashboard);
 
-      // The first question, dropped ahead of the one already in the menu.
       drop({ droppableId: DASHBOARD_LIST, index: 0 }, { droppableId: MENU_LIST, index: 0 });
 
       expect(dashboard.state.questions).toEqual([
@@ -656,7 +654,7 @@ describe('placing questions in the controls menu', () => {
       expect(dashboard.state.sidebar.state.undoStack).toHaveLength(0);
     });
 
-    it('reorders the questions of a row without placing any in a menu', () => {
+    it('reorders the questions of a row, leaving their placements as saved', () => {
       const row = new RowItem({
         title: 'Errors',
         layout: DefaultGridLayoutManager.createEmpty(),
@@ -674,7 +672,6 @@ describe('placing questions in the controls menu', () => {
 
       drop({ droppableId: 'dash-row-questions-list', index: 1 }, { droppableId: 'dash-row-questions-list', index: 0 });
 
-      // Neither the one moved nor the other gets a placement it didn't have, or loses the one it saved.
       expect(row.state.questions).toEqual([
         { text: 'Why did errors rise?', placement: 'inControlsMenu' },
         { text: 'What stands out?' },

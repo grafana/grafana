@@ -160,13 +160,11 @@ describe('DashboardControlsMenu with questions', () => {
     const variable = new TextBoxVariable({ name: 'textVar', value: 'test', hide: VariableHide.inControlsMenu });
     render(<DashboardControlsButton dashboard={getDashboard([variable], questions)} />);
 
-    // The question above the dashboard isn't one of them.
     expect(screen.getByRole('button', { name: DASHBOARD_CONTROLS_MENU_ARIA_LABEL })).toHaveTextContent('+ 3');
 
     await userEvent.click(screen.getByRole('button', { name: DASHBOARD_CONTROLS_MENU_ARIA_LABEL }));
 
     expect(await screen.findByText('textVar')).toBeInTheDocument();
-    // A control per question, so the plugin has no "+N more" menu to open within this one.
     expect(screen.getByRole('button', { name: 'What stands out?' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Why did errors rise?' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'What changed since yesterday?' })).not.toBeInTheDocument();
@@ -212,7 +210,6 @@ describe('DashboardControlsMenu with questions', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  // The controls bar is laid out from this check, outside React, before the button says what it has.
   describe('hasDashboardControls', () => {
     it('counts the questions placed in the menu while grafana.dashboardQuestions is on', () => {
       setTestFlags({ 'grafana.dashboardQuestions': true });
