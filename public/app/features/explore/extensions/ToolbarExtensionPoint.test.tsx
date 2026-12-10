@@ -1,12 +1,24 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { OpenFeatureProvider } from '@openfeature/react-sdk';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { type ReactNode } from 'react';
 import { Provider } from 'react-redux';
 
-import { type ExplorePanelsState, PluginExtensionPoints, PluginExtensionTypes } from '@grafana/data';
+import {
+  type ExplorePanelsState,
+  type PluginExtensionLink,
+  PluginExtensionPoints,
+  PluginExtensionTypes,
+} from '@grafana/data';
 import { usePluginLinks } from '@grafana/runtime';
 import { type DataQuery, LogsSortOrder } from '@grafana/schema';
+import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
+import {
+  setDesktopViewport,
+  setMobileViewport,
+  setNarrowDesktopViewport,
+} from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { configureStore } from 'app/store/configureStore';
 import { type ExplorePanelData, type ExploreState } from 'app/types/explore';
 
@@ -50,7 +62,12 @@ function renderWithExploreStore(
     } as unknown as ExploreState,
   });
 
-  render(<Provider store={store}>{children}</Provider>, {});
+  render(
+    <OpenFeatureProvider client={getTestFeatureFlagClient()}>
+      <Provider store={store}>{children}</Provider>
+    </OpenFeatureProvider>,
+    {}
+  );
 }
 
 function setupToolbarExtensionPoint(
@@ -110,6 +127,32 @@ describe('ToolbarExtensionPoint', () => {
       expect(screen.getByRole('group', { name: 'Dashboards' })).toBeVisible();
       expect(screen.getByRole('menuitem', { name: 'Add to dashboard' })).toBeVisible();
       expect(screen.getByRole('menuitem', { name: 'ML: Forecast' })).toBeVisible();
+    });
+
+    it('keeps the fourth Grafana action without showing a fourth action from another plugin', async () => {
+      const links = ['grafana', 'example-app'].flatMap((pluginId) =>
+        [1, 2, 3, 4].map((i): PluginExtensionLink => ({
+          pluginId,
+          id: `${pluginId}-${i}`,
+          type: PluginExtensionTypes.link,
+          category: 'Dashboards',
+          title: `${pluginId} action ${i}`,
+          description: 'Test extension',
+          onClick: jest.fn(),
+        }))
+      );
+      const defaultLinks = usePluginLinksMock.getMockImplementation();
+      usePluginLinksMock.mockReturnValue({ links, isLoading: false });
+      try {
+        renderWithExploreStore(setupToolbarExtensionPoint());
+        await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+        expect(screen.getByRole('menuitem', { name: 'grafana action 4' })).toBeVisible();
+        expect(screen.getByRole('menuitem', { name: 'example-app action 3' })).toBeVisible();
+        expect(screen.queryByRole('menuitem', { name: 'example-app action 4' })).not.toBeInTheDocument();
+      } finally {
+        usePluginLinksMock.mockImplementation(defaultLinks!);
+      }
     });
 
     it('should call onClick from extension when menu item is clicked', async () => {
@@ -208,7 +251,7 @@ describe('ToolbarExtensionPoint', () => {
       // Compile-time regression guard (2026-07-02 DataPro code audit, finding #28): assigning a
       // fresh object literal to `PluginExtensionExploreContext` triggers excess-property checking,
       // so if the field regresses to the misspelled `panelsSate`, `panelsState` becomes an unknown
-      // property and `yarn typecheck` fails. Extension authors read `context.panelsState`, so the
+      // property and `pnpm typecheck` fails. Extension authors read `context.panelsState`, so the
       // type must expose it under that name.
       const context: PluginExtensionExploreContext = {
         exploreId: 'left',
@@ -283,6 +326,77 @@ describe('ToolbarExtensionPoint', () => {
         expect(button).toBeVisible();
         expect(button).toBeEnabled();
       });
+    });
+
+    describe('when mobileEditDeprecation is enabled', () => {
+      afterEach(() => {
+        cleanup();
+        setTestFlags({});
+      });
+
+      it('should not render "add to dashboard" action button on mobile', async () => {
+        setTestFlags({ 'grafana.mobileEditDeprecation': true });
+        setMobileViewport();
+
+        renderWithExploreStore(setupToolbarExtensionPoint());
+
+        expect(screen.queryByRole('button', { name: /add to dashboard/i })).not.toBeInTheDocument();
+      });
+
+      it('should render "add to dashboard" action button on desktop', async () => {
+        setTestFlags({ 'grafana.mobileEditDeprecation': true });
+        setDesktopViewport();
+
+        renderWithExploreStore(setupToolbarExtensionPoint());
+
+        expect(await screen.findByRole('button', { name: /add to dashboard/i })).toBeVisible();
+      });
+
+      it('should render "add to dashboard" action button on a narrow desktop window, such as a zoomed browser', async () => {
+        setTestFlags({ 'grafana.mobileEditDeprecation': true });
+        setNarrowDesktopViewport();
+
+        renderWithExploreStore(setupToolbarExtensionPoint());
+
+        expect(await screen.findByRole('button', { name: /add to dashboard/i })).toBeVisible();
+      });
+    });
+  });
+
+  describe('with a single non-dashboard extension on mobile', () => {
+    beforeAll(() => {
+      contextSrvMock.hasPermission.mockReturnValue(true);
+      usePluginLinksMock.mockReturnValue({
+        links: [
+          {
+            pluginId: 'grafana',
+            id: '1',
+            type: PluginExtensionTypes.link,
+            title: 'Add to notebook',
+            category: 'Dashboards',
+            description: 'Add the query and panel from explore to a notebook',
+            onClick: jest.fn(),
+          },
+        ],
+        isLoading: false,
+      });
+    });
+
+    afterEach(() => {
+      cleanup();
+      setTestFlags({});
+    });
+
+    it('should keep the remaining extension reachable from the "Add" menu', async () => {
+      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setMobileViewport();
+
+      renderWithExploreStore(setupToolbarExtensionPoint());
+
+      await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+      expect(screen.getByRole('menuitem', { name: 'Add to notebook' })).toBeVisible();
+      expect(screen.queryByRole('button', { name: /add to dashboard/i })).not.toBeInTheDocument();
     });
   });
 

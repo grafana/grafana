@@ -1,7 +1,6 @@
 package clients
 
 import (
-	"context"
 	"net/http"
 	"testing"
 
@@ -100,7 +99,7 @@ func TestGrafana_AuthenticateProxy(t *testing.T) {
 			cfg.AuthProxy.HeaderProperty = tt.proxyProperty
 			c := ProvideGrafana(cfg, usertest.NewUserServiceFake(), tracing.InitializeTracerForTest())
 
-			identity, err := c.AuthenticateProxy(context.Background(), tt.req, tt.username, tt.additional)
+			identity, err := c.AuthenticateProxy(t.Context(), tt.req, tt.username, tt.additional)
 			assert.ErrorIs(t, err, tt.expectedErr)
 			if tt.expectedIdentity != nil {
 				assert.Equal(t, tt.expectedIdentity.OrgID, identity.OrgID)
@@ -178,7 +177,7 @@ func TestGrafana_AuthenticatePassword(t *testing.T) {
 			}
 
 			c := ProvideGrafana(setting.NewCfg(), userService, tracing.InitializeTracerForTest())
-			identity, err := c.AuthenticatePassword(context.Background(), &authn.Request{OrgID: 1}, tt.username, tt.password)
+			identity, err := c.AuthenticatePassword(t.Context(), &authn.Request{OrgID: 1}, tt.username, tt.password)
 			assert.ErrorIs(t, err, tt.expectedErr)
 			assert.EqualValues(t, tt.expectedIdentity, identity)
 		})

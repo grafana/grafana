@@ -43,8 +43,8 @@ func TestPrepareObjectForStorageSearchErrors(t *testing.T) {
 		response *resourcepb.ResourceSearchResponse
 		err      error
 	}{
-		{name: "embedded", response: &resourcepb.ResourceSearchResponse{Error: result}},
 		{name: "grpc details with nil response", err: grpcStatus.Err()},
+		{name: "grpc details with empty response", response: &resourcepb.ResourceSearchResponse{}, err: grpcStatus.Err()},
 		{name: "unrelated error", err: transportErr},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -57,7 +57,7 @@ func TestPrepareObjectForStorageSearchErrors(t *testing.T) {
 					Index:                &preparationSearchIndex{response: tc.response, err: tc.err},
 				},
 			}
-			ctx := authlib.WithAuthInfo(context.Background(),
+			ctx := authlib.WithAuthInfo(t.Context(),
 				&identity.StaticRequester{UserID: 1, UserUID: "user-uid", Type: authlib.TypeUser})
 			dash := &dashv1.Dashboard{ObjectMeta: metav1.ObjectMeta{Name: "dash-a", Namespace: "stacks-1"}}
 			meta, err := utils.MetaAccessor(dash)

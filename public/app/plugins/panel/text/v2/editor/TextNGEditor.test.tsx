@@ -2,54 +2,40 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
-import { type InterpolateFunction, toDataFrame } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { type InterpolateFunction, toDataFrame, VariableOrigin } from '@grafana/data';
+import { type CodeMirrorEditorProps } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
 import { CodeLanguage, RenderMode, TextMode } from '../../panelcfg.gen';
+import { SandboxFrame } from '../SandboxFrame';
 import { FOOTER_TEST_ID } from '../TextNGFooter';
 
 import { PREVIEW_TEST_ID, TextNGEditor, type TextNGEditorChange } from './TextNGEditor';
 import { FEEDBACK_BUTTON_TEST_ID } from './TextNGFeedbackButton';
 import { FORMAT_TOOLBAR_TEST_ID } from './TextNGFormatToolbar';
+import { reducerCompletion, variableCompletionOptions } from './variableCompletion';
 import { type ViewMode } from './viewMode';
 
 jest.mock('../SandboxFrame');
 
-beforeAll(() => {
-  setTestFlags({ [FlagKeys.TextNewFeatures]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
-
 // The real CodeMirrorEditor pulls in a heavy, lazily-loaded CodeMirror bundle;
 // stub it with a plain textarea so these tests stay fast and deterministic.
+let mockEditorProps: CodeMirrorEditorProps | undefined;
 jest.mock('@grafana/ui/unstable', () => ({
+  ...jest.requireActual('@grafana/ui/unstable'),
   __esModule: true,
-  // The stubbed editor never runs completions; the source itself is covered by
-  // variableCompletion.test.ts.
-  createVariableCompletionSource: () => () => null,
-  CodeMirrorEditor: ({
-    value,
-    onChange,
-    basicSetup,
-    'aria-label': ariaLabel,
-  }: {
-    value: string;
-    onChange: (value: string) => void;
-    basicSetup?: { lineNumbers?: boolean };
-    'aria-label'?: string;
-  }) => (
-    <textarea
-      aria-label={ariaLabel}
-      value={value}
-      data-line-numbers={String(Boolean(basicSetup?.lineNumbers))}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  ),
+  CodeMirrorEditor: (props: CodeMirrorEditorProps) => {
+    mockEditorProps = props;
+    const { value, onChange, basicSetup, 'aria-label': ariaLabel } = props;
+    return (
+      <textarea
+        aria-label={ariaLabel}
+        value={value}
+        data-line-numbers={String(typeof basicSetup === 'object' && Boolean(basicSetup.lineNumbers))}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    );
+  },
 }));
 
 function ControlledEditor({
@@ -144,6 +130,12 @@ describe('TextNGEditor', () => {
 
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
+    });
+
+    it('stretches the preview frame to the measured pane so positioned content lays out against it', async () => {
+      setup('# Hello', TextMode.Markdown);
+
+      await waitFor(() => expect(jest.mocked(SandboxFrame).mock.calls.at(-1)![0].minHeight).toBe(500));
     });
 
     it('shows only the editor in Write view', async () => {
@@ -670,5 +662,27 @@ describe('TextNGEditor handlebars preview', () => {
     );
 
     expect(screen.getByTestId(PREVIEW_TEST_ID)).toHaveTextContent('Handlebars error:');
+  });
+});
+
+describe('TextNGEditor variable completion', () => {
+  it('passes variable suggestions, Text display options, and the reducer source to the editor', () => {
+    const suggestions = [{ value: 'myVar', label: 'myVar', origin: VariableOrigin.Template }];
+    render(
+      <TextNGEditor
+        content="$"
+        mode={TextMode.Markdown}
+        showLineNumbers={false}
+        replaceVariables={(target) => target}
+        suggestions={suggestions}
+        onChange={jest.fn()}
+        view="write"
+        onViewChange={jest.fn()}
+      />
+    );
+
+    expect(mockEditorProps?.variableSuggestions).toBe(suggestions);
+    expect(mockEditorProps?.variableCompletionOptions).toBe(variableCompletionOptions);
+    expect(mockEditorProps?.completionSources).toEqual([reducerCompletion, expect.any(Function)]);
   });
 });

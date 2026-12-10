@@ -386,7 +386,7 @@ func TestIntegrationGetPublicDashboardForView(t *testing.T) {
 			fakeDashboardService.On("GetDashboard", mock.Anything, mock.Anything, mock.Anything).Return(test.StoreResp.d, test.StoreResp.err)
 			service, _, _ := newPublicDashboardServiceImpl(t, nil, nil, fakeStore, fakeDashboardService, nil)
 
-			dashboardFullWithMeta, err := service.GetPublicDashboardForView(context.Background(), test.AccessToken)
+			dashboardFullWithMeta, err := service.GetPublicDashboardForView(t.Context(), test.AccessToken)
 			if test.ErrResp != nil {
 				assert.Error(t, test.ErrResp, err)
 			} else {
@@ -623,7 +623,7 @@ func TestIntegrationGetPublicDashboard(t *testing.T) {
 			fakeStore.On("FindByAccessToken", mock.Anything, mock.Anything).Return(test.StoreResp.pd, test.StoreResp.err)
 			service, _, _ := newPublicDashboardServiceImpl(t, nil, nil, fakeStore, fakeDashboardService, nil)
 
-			pdc, dash, err := service.FindPublicDashboardAndDashboardByAccessToken(context.Background(), test.AccessToken)
+			pdc, dash, err := service.FindPublicDashboardAndDashboardByAccessToken(t.Context(), test.AccessToken)
 			if test.ErrResp != nil {
 				assert.Error(t, test.ErrResp, err)
 			} else {
@@ -688,7 +688,7 @@ func TestIntegrationGetEnabledPublicDashboard(t *testing.T) {
 			fakeDashboardService.On("GetDashboard", mock.Anything, mock.Anything, mock.Anything).Return(test.StoreResp.d, test.StoreResp.err)
 			service, _, _ := newPublicDashboardServiceImpl(t, nil, nil, fakeStore, fakeDashboardService, nil)
 
-			pdc, dash, err := service.FindEnabledPublicDashboardAndDashboardByAccessToken(context.Background(), test.AccessToken)
+			pdc, dash, err := service.FindEnabledPublicDashboardAndDashboardByAccessToken(t.Context(), test.AccessToken)
 			if test.ErrResp != nil {
 				assert.Error(t, test.ErrResp, err)
 			} else {
@@ -731,10 +731,10 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		_, err := service.Create(context.Background(), SignedInUser, dto)
+		_, err := service.Create(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
-		pubdash, err := service.FindByDashboardUid(context.Background(), dashboard.OrgID, dashboard.UID)
+		pubdash, err := service.FindByDashboardUid(t.Context(), dashboard.OrgID, dashboard.UID)
 		require.NoError(t, err)
 
 		// DashboardUid/OrgId/CreatedBy set by the command, not parameters
@@ -806,9 +806,9 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 				},
 			}
 
-			_, err := service.Create(context.Background(), SignedInUser, dto)
+			_, err := service.Create(t.Context(), SignedInUser, dto)
 			require.NoError(t, err)
-			pubdash, err := service.FindByDashboardUid(context.Background(), dashboard.OrgID, dashboard.UID)
+			pubdash, err := service.FindByDashboardUid(t.Context(), dashboard.OrgID, dashboard.UID)
 			require.NoError(t, err)
 
 			assertFalseIfNull(t, pubdash.IsEnabled, dto.PublicDashboard.IsEnabled)
@@ -833,10 +833,10 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		_, err := service.Create(context.Background(), SignedInUser, dto)
+		_, err := service.Create(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
-		pubdash, err := service.FindByDashboardUid(context.Background(), dashboard.OrgID, dashboard.UID)
+		pubdash, err := service.FindByDashboardUid(t.Context(), dashboard.OrgID, dashboard.UID)
 		require.NoError(t, err)
 		assert.Equal(t, defaultPubdashTimeSettings, pubdash.TimeSettings)
 	})
@@ -859,10 +859,10 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		_, err := service.Create(context.Background(), SignedInUser, dto)
+		_, err := service.Create(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
-		pubdash, err := service.FindByDashboardUid(context.Background(), dashboard.OrgID, dashboard.UID)
+		pubdash, err := service.FindByDashboardUid(t.Context(), dashboard.OrgID, dashboard.UID)
 		require.NoError(t, err)
 
 		assert.Equal(t, dashboard.UID, pubdash.DashboardUid)
@@ -899,7 +899,7 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		_, err := service.Create(context.Background(), SignedInUser, dto)
+		_, err := service.Create(t.Context(), SignedInUser, dto)
 		require.Error(t, err)
 		require.Equal(t, err, models.ErrPublicDashboardUidExists.Errorf("Create: public dashboard uid %s already exists", dto.PublicDashboard.Uid))
 	})
@@ -922,10 +922,10 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		_, err := service.Create(context.Background(), SignedInUser, dto)
+		_, err := service.Create(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
-		pubdash, err := service.FindByDashboardUid(context.Background(), dashboard.OrgID, dashboard.UID)
+		pubdash, err := service.FindByDashboardUid(t.Context(), dashboard.OrgID, dashboard.UID)
 		require.NoError(t, err)
 
 		assert.Equal(t, dto.PublicDashboard.Uid, pubdash.Uid)
@@ -962,7 +962,7 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		_, err := service.Create(context.Background(), SignedInUser, dto)
+		_, err := service.Create(t.Context(), SignedInUser, dto)
 		require.Error(t, err)
 		require.Equal(t, err, models.ErrPublicDashboardAccessTokenExists.Errorf("Create: public dashboard access token %s already exists", dto.PublicDashboard.AccessToken))
 	})
@@ -985,10 +985,10 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		_, err := service.Create(context.Background(), SignedInUser, dto)
+		_, err := service.Create(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
-		pubdash, err := service.FindByDashboardUid(context.Background(), dashboard.OrgID, dashboard.UID)
+		pubdash, err := service.FindByDashboardUid(t.Context(), dashboard.OrgID, dashboard.UID)
 		require.NoError(t, err)
 
 		assert.Equal(t, dto.PublicDashboard.AccessToken, pubdash.AccessToken)
@@ -1008,7 +1008,7 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 		publicDashboardStore.On("FindByAccessToken", mock.Anything, mock.Anything).Return(pubdash, nil)
 		service, _, _ := newPublicDashboardServiceImpl(t, nil, nil, publicDashboardStore, nil, nil)
 
-		_, err := service.NewPublicDashboardAccessToken(context.Background())
+		_, err := service.NewPublicDashboardAccessToken(t.Context())
 		require.Error(t, err)
 		require.Equal(t, err, models.ErrInternalServerError.Errorf("failed to generate a unique accessToken for public dashboard"))
 	})
@@ -1033,7 +1033,7 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		savedPubdash, err := service.Create(context.Background(), SignedInUser, dto)
+		savedPubdash, err := service.Create(t.Context(), SignedInUser, dto)
 		assert.Error(t, err)
 		assert.Nil(t, savedPubdash)
 		assert.True(t, models.ErrDashboardIsPublic.Is(err))
@@ -1056,10 +1056,10 @@ func TestIntegrationCreatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		_, err := service.Create(context.Background(), SignedInUser, dto)
+		_, err := service.Create(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
-		pubdash, err := service.FindByDashboardUid(context.Background(), dashboard.OrgID, dashboard.UID)
+		pubdash, err := service.FindByDashboardUid(t.Context(), dashboard.OrgID, dashboard.UID)
 		require.NoError(t, err)
 		// if share type is empty should be populated with public by default
 		assert.Equal(t, models.PublicShareType, pubdash.Share)
@@ -1097,7 +1097,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 		}
 
 		// insert initial pubdash
-		savedPubdash, err := service.Create(context.Background(), SignedInUser, dto)
+		savedPubdash, err := service.Create(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
 		isEnabled, annotationsEnabled, timeSelectionEnabled = true, true, true
@@ -1114,7 +1114,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		updatedPubdash, err := service.Update(context.Background(), SignedInUser, dto)
+		updatedPubdash, err := service.Update(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
 		// don't get updated
@@ -1143,7 +1143,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		savedPubdash, err := service.Create(context.Background(), SignedInUser, dto)
+		savedPubdash, err := service.Create(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
 		dto = &models.SavePublicDashboardDTO{
@@ -1156,7 +1156,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 			},
 		}
 
-		updatedPubdash, err := service.Update(context.Background(), SignedInUser, dto)
+		updatedPubdash, err := service.Update(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
 		assert.Equal(t, &models.TimeSettings{}, updatedPubdash.TimeSettings)
@@ -1174,7 +1174,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 		}
 
 		// insert initial pubdash
-		savedPubdash, err := service.Create(context.Background(), SignedInUser, dto)
+		savedPubdash, err := service.Create(t.Context(), SignedInUser, dto)
 		require.NoError(t, err)
 
 		dto = &models.SavePublicDashboardDTO{
@@ -1186,7 +1186,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 				IsEnabled: &isEnabled,
 			},
 		}
-		_, err = service.Update(context.Background(), SignedInUser, dto)
+		_, err = service.Update(t.Context(), SignedInUser, dto)
 		assert.Error(t, err)
 	})
 
@@ -1199,7 +1199,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 		fds := &dashboards.FakeDashboardService{}
 		fds.On("GetDashboard", mock.Anything, mock.Anything, mock.Anything).Return(nil, dashboards.ErrDashboardNotFound)
 		service.dashboardService = fds
-		updatedPubdash, err := service.Update(context.Background(), SignedInUser, dto)
+		updatedPubdash, err := service.Update(t.Context(), SignedInUser, dto)
 		assert.Error(t, err)
 
 		var grafanaErr errutil.Error
@@ -1277,7 +1277,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 			}
 
 			// insert initial pubdash
-			savedPubdash, err := service.Create(context.Background(), SignedInUser, dto)
+			savedPubdash, err := service.Create(t.Context(), SignedInUser, dto)
 			require.NoError(t, err)
 
 			dto = &models.SavePublicDashboardDTO{
@@ -1292,7 +1292,7 @@ func TestIntegrationUpdatePublicDashboard(t *testing.T) {
 					Share:                tt.ShareType,
 				},
 			}
-			updatedPubdash, err := service.Update(context.Background(), SignedInUser, dto)
+			updatedPubdash, err := service.Update(t.Context(), SignedInUser, dto)
 			require.NoError(t, err)
 
 			assertOldValueIfNull(t, updatedPubdash.IsEnabled, savedPubdash.IsEnabled, dto.PublicDashboard.IsEnabled)
@@ -1391,7 +1391,7 @@ func TestIntegrationDeletePublicDashboard(t *testing.T) {
 				store.On("Delete", mock.Anything, tt.orgId, "pubdashUID").Return(tt.mockDeleteStore.AffectedRowsResp, tt.mockDeleteStore.StoreRespErr)
 			}
 			service, _, _ := newPublicDashboardServiceImpl(t, nil, nil, store, nil, nil)
-			err := service.Delete(context.Background(), tt.orgId, "pubdashUID", "uid")
+			err := service.Delete(t.Context(), tt.orgId, "pubdashUID", "uid")
 			if tt.ExpectedErrResp != nil {
 				assert.Equal(t, tt.ExpectedErrResp.Error(), err.Error())
 			} else {
@@ -1526,14 +1526,14 @@ func TestPublicDashboardServiceImpl_NewPublicDashboardUid(t *testing.T) {
 	}{
 		{
 			name:      "should return a new uid",
-			args:      args{ctx: context.Background()},
+			args:      args{ctx: t.Context()},
 			mockStore: &mockResponse{nil, nil},
 			want:      "NOTTHESAME",
 			wantErr:   assert.NoError,
 		},
 		{
 			name:      "should return an error if the generated uid exists 3 times",
-			args:      args{ctx: context.Background()},
+			args:      args{ctx: t.Context()},
 			mockStore: &mockResponse{mockedDashboard, nil},
 			want:      "",
 			wantErr:   assert.Error,
@@ -1590,14 +1590,14 @@ func TestPublicDashboardServiceImpl_NewPublicDashboardAccessToken(t *testing.T) 
 	}{
 		{
 			name:      "should return a new access token",
-			args:      args{ctx: context.Background()},
+			args:      args{ctx: t.Context()},
 			mockStore: &mockResponse{nil, nil},
 			want:      "6522e152530f4ee76522e152530f4ee7",
 			wantErr:   assert.NoError,
 		},
 		{
 			name:      "should return an error if the generated access token exists 3 times",
-			args:      args{ctx: context.Background()},
+			args:      args{ctx: t.Context()},
 			mockStore: &mockResponse{mockedDashboard, nil},
 			want:      "",
 			wantErr:   assert.Error,

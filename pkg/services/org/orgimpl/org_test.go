@@ -24,7 +24,7 @@ func TestOrgService(t *testing.T) {
 		orgService.cfg.AutoAssignOrg = false
 		orgService.cfg.AutoAssignOrgId = 1
 		orgStore.ExpectedOrgID = 3
-		id, err := orgService.GetIDForNewUser(context.Background(), org.GetOrgIDForNewUserCommand{})
+		id, err := orgService.GetIDForNewUser(t.Context(), org.GetOrgIDForNewUserCommand{})
 		require.NoError(t, err)
 		assert.Equal(t, int64(3), id)
 	})
@@ -35,7 +35,7 @@ func TestOrgService(t *testing.T) {
 		orgService.cfg.AutoAssignOrgId = 1
 		orgStore.ExpectedOrgID = 3
 		orgStore.ExpectedOrg = &org.Org{ID: 1}
-		id, err := orgService.GetIDForNewUser(context.Background(), org.GetOrgIDForNewUserCommand{OrgID: 1})
+		id, err := orgService.GetIDForNewUser(t.Context(), org.GetOrgIDForNewUserCommand{OrgID: 1})
 		require.NoError(t, err)
 		assert.Equal(t, int64(3), id)
 	})
@@ -45,7 +45,7 @@ func TestOrgService(t *testing.T) {
 		orgService.cfg.AutoAssignOrgId = 1
 		orgStore.ExpectedOrgID = 1
 		orgStore.ExpectedOrg = &org.Org{ID: 1}
-		id, err := orgService.GetIDForNewUser(context.Background(), org.GetOrgIDForNewUserCommand{})
+		id, err := orgService.GetIDForNewUser(t.Context(), org.GetOrgIDForNewUserCommand{})
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), id)
 	})
@@ -55,7 +55,7 @@ func TestOrgService(t *testing.T) {
 		orgService.cfg.AutoAssignOrgId = 1
 		orgStore.ExpectedOrgID = 1
 		orgStore.ExpectedOrg = &org.Org{ID: 1}
-		id, err := orgService.GetIDForNewUser(context.Background(), org.GetOrgIDForNewUserCommand{OrgID: 1})
+		id, err := orgService.GetIDForNewUser(t.Context(), org.GetOrgIDForNewUserCommand{OrgID: 1})
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), id)
 	})
@@ -64,7 +64,7 @@ func TestOrgService(t *testing.T) {
 	orgService.cfg.AutoAssignOrgId = 0
 
 	t.Run("delete user from all orgs", func(t *testing.T) {
-		err := orgService.DeleteUserFromAll(context.Background(), 1)
+		err := orgService.DeleteUserFromAll(t.Context(), 1)
 		require.NoError(t, err)
 	})
 }

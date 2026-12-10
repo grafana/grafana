@@ -1286,6 +1286,15 @@
             }
           },
           {
+            "name": "lifecycle",
+            "in": "query",
+            "description": "dashboard lifecycle filter: draft returns only drafts, all returns drafts and published. When empty, drafts are hidden if the namespace hides them by default",
+            "schema": {
+              "type": "string",
+              "enum": ["draft", "all"]
+            }
+          },
+          {
             "name": "type",
             "in": "query",
             "description": "search dashboards or folders.  When empty, this will search both",
@@ -1402,6 +1411,15 @@
             "name": "limit",
             "in": "query",
             "description": "number of results to return",
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "number of results to skip",
             "schema": {
               "type": "integer",
               "format": "int64"
@@ -2062,6 +2080,10 @@
         "type": "object",
         "required": ["kind"],
         "properties": {
+          "allowEdits": {
+            "description": "Whether the manager allows edits outside it (grafana.app/managerAllowsEdits); unset when the search backend did not return it",
+            "type": "boolean"
+          },
           "id": {
             "type": "string"
           },
@@ -2770,9 +2792,12 @@
       },
       "SnapshotBlobReference": {
         "type": "object",
-        "required": ["uid"],
         "properties": {
           "contentType": {
+            "type": "string"
+          },
+          "data": {
+            "description": "Write-only base64-encoded dashboard JSON, replaced by a server-issued reference on write.",
             "type": "string"
           },
           "hash": {
@@ -2783,8 +2808,7 @@
             "format": "int64"
           },
           "uid": {
-            "type": "string",
-            "default": ""
+            "type": "string"
           }
         }
       },
@@ -2834,13 +2858,6 @@
       "SnapshotSpec": {
         "type": "object",
         "properties": {
-          "dashboard": {
-            "description": "The raw dashboard (unstructured for now)",
-            "type": "object",
-            "additionalProperties": {
-              "type": "object"
-            }
-          },
           "deleteKey": {
             "description": "Snapshot delete key",
             "type": "string"
@@ -2918,9 +2935,9 @@
             "default": ""
           },
           "operator": {
-            "description": "Operator is \"In\", \"NotIn\" or \"All\" in v1. \"In\" matches any of the values, \"NotIn\" excludes all of them, and \"All\" requires the field to hold every value, which only a field holding a list of values can do.",
+            "description": "Operator is \"In\", \"NotIn\" or \"All\" in v1. \"In\" matches any of the values, \"NotIn\" excludes all of them, and \"All\" requires the field to hold every value, which only a field holding a list of values can do.\n\nPossible enum values:\n - `\"All\"` requires the resources whose field holds every one of the values, which only a field holding a list of values can do.\n - `\"In\"` keeps the resources whose field matches any of the values.\n - `\"NotIn\"` keeps the resources whose field matches none of them.",
             "type": "string",
-            "default": ""
+            "enum": ["All", "In", "NotIn"]
           },
           "values": {
             "type": "array",
@@ -3017,7 +3034,7 @@
             "default": ""
           },
           "resources": {
-            "description": "Resources is required for global hybrid search and rejected by per-resource routes. It must be nonempty and contain unique group/resource pairs.",
+            "description": "Resources selects unique group/resource pairs for global hybrid search. On Grafana's HTTP route, omitted or empty uses configured defaults, if any. Per-resource routes reject it.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/HybridSearchResource"
@@ -3084,6 +3101,14 @@
             "type": "number",
             "format": "double",
             "default": 0
+          },
+          "tags": {
+            "description": "Tags from the lexical index. Omitted when unavailable.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "x-kubernetes-list-type": "atomic"
           },
           "title": {
             "type": "string",

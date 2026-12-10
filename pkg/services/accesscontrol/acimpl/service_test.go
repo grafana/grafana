@@ -8,11 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
-	"github.com/stretchr/testify/require"
-
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -31,6 +27,10 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMain(m *testing.M) {
@@ -44,20 +44,21 @@ func setupTestEnv(t testing.TB, registerRoles bool) *Service {
 	sql := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
 	ac := &Service{
-		cache:          localcache.ProvideService(),
-		cfg:            cfg,
-		features:       featuremgmt.WithFeatures(),
-		log:            log.New("accesscontrol"),
-		registrations:  accesscontrol.RegistrationList{},
-		roles:          accesscontrol.BuildBasicRoleDefinitions(),
-		store:          database.ProvideService(sql),
-		sql:            sql,
-		permRegistry:   permreg.ProvidePermissionRegistry(),
-		actionResolver: resourcepermissions.NewActionSetService(),
+		openFeatureClient: openfeature.NewDefaultClient(),
+		cache:             localcache.ProvideService(),
+		cfg:               cfg,
+		features:          featuremgmt.WithFeatures(),
+		log:               log.New("accesscontrol"),
+		registrations:     accesscontrol.RegistrationList{},
+		roles:             accesscontrol.BuildBasicRoleDefinitions(),
+		store:             database.ProvideService(sql),
+		sql:               sql,
+		permRegistry:      permreg.ProvidePermissionRegistry(),
+		actionResolver:    resourcepermissions.NewActionSetService(),
 	}
 
 	if registerRoles {
-		require.NoError(t, ac.RegisterFixedRoles(context.Background()))
+		require.NoError(t, ac.RegisterFixedRoles(t.Context()))
 	}
 	wireContractEmbeddedClient(ac)
 
@@ -83,7 +84,7 @@ func TestService_getCachedPermissions_CoalescesConcurrentMisses(t *testing.T) {
 	for i := range numWorkers {
 		wg.Go(func() {
 			<-start
-			results[i], errs[i] = s.getCachedPermissions(context.Background(), "test-key", fn, accesscontrol.Options{})
+			results[i], errs[i] = s.getCachedPermissions(t.Context(), "test-key", fn, accesscontrol.Options{})
 		})
 	}
 	close(start)
@@ -99,7 +100,7 @@ func TestService_getCachedPermissions_CoalescesConcurrentMisses(t *testing.T) {
 
 func TestService_getCachedPermissions_ReloadCacheRecomputes(t *testing.T) {
 	s := &Service{cache: localcache.ProvideService()}
-	ctx := context.Background()
+	ctx := t.Context()
 
 	var calls atomic.Int64
 	fn := func(_ context.Context) ([]accesscontrol.Permission, error) {
@@ -139,7 +140,7 @@ func TestIntegrationUsageMetrics(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := setting.NewCfg()
 
-			s := ProvideOSSService(
+			s, initErr := ProvideOSSService(
 				cfg,
 				database.ProvideService(db.InitTestDB(t)), //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 				&resourcepermissions.FakeActionSetSvc{},
@@ -151,7 +152,8 @@ func TestIntegrationUsageMetrics(t *testing.T) {
 				nil,
 				iam.Features{}, nil, nil,
 			)
-			assert.Equal(t, tt.expectedValue, s.GetUsageStats(context.Background())["stats.oss.accesscontrol.enabled.count"])
+			require.NoError(t, initErr)
+			assert.Equal(t, tt.expectedValue, s.GetUsageStats(t.Context())["stats.oss.accesscontrol.enabled.count"])
 		})
 	}
 }
@@ -339,7 +341,7 @@ func TestIntegrationService_DeclarePluginRoles(t *testing.T) {
 			ac.registrations = accesscontrol.RegistrationList{}
 
 			// Test
-			err := ac.DeclarePluginRoles(context.Background(), tt.pluginID, tt.pluginID, tt.registrations)
+			err := ac.DeclarePluginRoles(t.Context(), tt.pluginID, tt.pluginID, tt.registrations)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.ErrorIs(t, err, tt.err)
@@ -439,7 +441,7 @@ func TestIntegrationService_RegisterFixedRoles(t *testing.T) {
 			ac.registrations.Append(tt.registrations...)
 
 			// Test
-			err := ac.RegisterFixedRoles(context.Background())
+			err := ac.RegisterFixedRoles(t.Context())
 			if tt.wantErr {
 				require.Error(t, err)
 				return
@@ -487,10 +489,10 @@ func TestIntegrationService_DeclarePluginRoles_DynamicRegistration(t *testing.T)
 							{Action: "test-app:read", Scope: "test-app:*"},
 						},
 					},
-					Grants: []string{string(identity.RoleViewer)},
+					Grants: []string{string(authlib.RoleViewer)},
 				},
 			},
-			wantGrantedRoles: []string{string(identity.RoleViewer)},
+			wantGrantedRoles: []string{string(authlib.RoleViewer)},
 			wantPermissions:  []string{"test-app:read"},
 			wantPermCount:    1,
 		},
@@ -508,10 +510,10 @@ func TestIntegrationService_DeclarePluginRoles_DynamicRegistration(t *testing.T)
 							{Action: "dynamic-app:query", Scope: "dynamic-app:*"},
 						},
 					},
-					Grants: []string{string(identity.RoleViewer)},
+					Grants: []string{string(authlib.RoleViewer)},
 				},
 			},
-			wantGrantedRoles: []string{string(identity.RoleViewer)},
+			wantGrantedRoles: []string{string(authlib.RoleViewer)},
 			wantPermissions:  []string{"dynamic-app:read", "dynamic-app:query"},
 			wantPermCount:    2,
 		},
@@ -528,10 +530,10 @@ func TestIntegrationService_DeclarePluginRoles_DynamicRegistration(t *testing.T)
 							{Action: "multi-app:read", Scope: "multi-app:*"},
 						},
 					},
-					Grants: []string{string(identity.RoleViewer), string(identity.RoleEditor)},
+					Grants: []string{string(authlib.RoleViewer), string(authlib.RoleEditor)},
 				},
 			},
-			wantGrantedRoles: []string{string(identity.RoleViewer), string(identity.RoleEditor)},
+			wantGrantedRoles: []string{string(authlib.RoleViewer), string(authlib.RoleEditor)},
 			wantPermissions:  []string{"multi-app:read"},
 			wantPermCount:    1,
 		},
@@ -549,10 +551,10 @@ func TestIntegrationService_DeclarePluginRoles_DynamicRegistration(t *testing.T)
 							{Action: "batch-app:delete"},
 						},
 					},
-					Grants: []string{string(identity.RoleEditor)},
+					Grants: []string{string(authlib.RoleEditor)},
 				},
 			},
-			wantGrantedRoles: []string{string(identity.RoleEditor)},
+			wantGrantedRoles: []string{string(authlib.RoleEditor)},
 			wantPermissions:  []string{"batch-app:read", "batch-app:write", "batch-app:delete"},
 			wantPermCount:    3,
 		},
@@ -568,11 +570,11 @@ func TestIntegrationService_DeclarePluginRoles_DynamicRegistration(t *testing.T)
 				}
 			}
 
-			err := ac.DeclarePluginRoles(context.Background(), tt.pluginID, tt.pluginID, tt.registrations)
+			err := ac.DeclarePluginRoles(t.Context(), tt.pluginID, tt.pluginID, tt.registrations)
 			require.NoError(t, err)
 
 			if !tt.postRegister {
-				err = ac.RegisterFixedRoles(context.Background())
+				err = ac.RegisterFixedRoles(t.Context())
 				require.NoError(t, err)
 			}
 
@@ -607,16 +609,16 @@ func TestIntegrationService_DeclarePluginRoles_UserPermissions(t *testing.T) {
 		testUser := &user.SignedInUser{
 			UserID:  1,
 			OrgID:   1,
-			OrgRole: identity.RoleViewer,
+			OrgRole: authlib.RoleViewer,
 		}
 
 		// Get initial permissions
-		initialPerms, err := ac.getUserPermissions(context.Background(), testUser, accesscontrol.Options{})
+		initialPerms, err := ac.getUserPermissions(t.Context(), testUser, accesscontrol.Options{})
 		require.NoError(t, err)
 		initialCount := len(initialPerms)
 
 		// Register plugin roles dynamically
-		err = ac.DeclarePluginRoles(context.Background(), "perm-test-app", "Perm Test App", []plugins.RoleRegistration{
+		err = ac.DeclarePluginRoles(t.Context(), "perm-test-app", "Perm Test App", []plugins.RoleRegistration{
 			{
 				Role: plugins.Role{
 					Name:        "PermTester",
@@ -625,12 +627,12 @@ func TestIntegrationService_DeclarePluginRoles_UserPermissions(t *testing.T) {
 						{Action: "perm-test-app:test", Scope: "perm-test-app:*"},
 					},
 				},
-				Grants: []string{string(identity.RoleViewer)},
+				Grants: []string{string(authlib.RoleViewer)},
 			},
 		})
 		require.NoError(t, err)
 
-		updatedPerms, err := ac.getUserPermissions(context.Background(), testUser, accesscontrol.Options{})
+		updatedPerms, err := ac.getUserPermissions(t.Context(), testUser, accesscontrol.Options{})
 		require.NoError(t, err)
 
 		require.Greater(t, len(updatedPerms), initialCount)
@@ -653,7 +655,7 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	searchOption := accesscontrol.SearchOptions{ActionPrefix: "teams"}
-	ctx := context.Background()
+	ctx := t.Context()
 	listAllPerms := map[string][]string{accesscontrol.ActionUsersPermissionsRead: {"users:*"}}
 	listSomePerms := map[string][]string{accesscontrol.ActionUsersPermissionsRead: {"users:id:2"}}
 	tests := []struct {
@@ -674,7 +676,7 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 			siuPermissions: listAllPerms,
 			searchOption:   searchOption,
 			ramRoles: map[string]*accesscontrol.RoleDTO{
-				string(identity.RoleAdmin): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleAdmin): {Permissions: []accesscontrol.Permission{
 					{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
 				}},
 				accesscontrol.RoleGrafanaAdmin: {Permissions: []accesscontrol.Permission{
@@ -682,8 +684,8 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 				}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
 			},
 			want: map[int64][]accesscontrol.Permission{
 				2: {{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
@@ -700,8 +702,8 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 					{Action: accesscontrol.ActionTeamsPermissionsRead, Scope: "teams:*"}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
 			},
 			want: map[int64][]accesscontrol.Permission{
 				1: {{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:1"}},
@@ -714,7 +716,7 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 			siuPermissions: listAllPerms,
 			searchOption:   searchOption,
 			ramRoles: map[string]*accesscontrol.RoleDTO{
-				string(identity.RoleAdmin): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleAdmin): {Permissions: []accesscontrol.Permission{
 					{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
 				}},
 				accesscontrol.RoleGrafanaAdmin: {Permissions: []accesscontrol.Permission{
@@ -727,8 +729,8 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 					{Action: accesscontrol.ActionTeamsPermissionsRead, Scope: "teams:id:1"}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
 			},
 			want: map[int64][]accesscontrol.Permission{
 				1: {{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:1"}},
@@ -743,13 +745,13 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 			siuPermissions: listAllPerms,
 			searchOption:   accesscontrol.SearchOptions{Scope: "teams:id:2"},
 			ramRoles: map[string]*accesscontrol.RoleDTO{
-				string(identity.RoleAdmin): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleAdmin): {Permissions: []accesscontrol.Permission{
 					{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
 				}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
 			},
 			want: map[int64][]accesscontrol.Permission{
 				2: {{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"}},
@@ -770,7 +772,7 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 					{Action: accesscontrol.ActionTeamsPermissionsRead, Scope: "teams:id:1"}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
+				1: {string(authlib.RoleEditor)},
 				2: {accesscontrol.RoleGrafanaAdmin},
 			},
 			want: map[int64][]accesscontrol.Permission{
@@ -822,10 +824,10 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 			siuPermissions: listAllPerms,
 			searchOption:   accesscontrol.SearchOptions{UserID: 1},
 			ramRoles: map[string]*accesscontrol.RoleDTO{
-				string(identity.RoleEditor): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleEditor): {Permissions: []accesscontrol.Permission{
 					{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
 				}},
-				string(identity.RoleAdmin): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleAdmin): {Permissions: []accesscontrol.Permission{
 					{Action: accesscontrol.ActionTeamsWrite, Scope: "teams:*"},
 				}},
 				accesscontrol.RoleGrafanaAdmin: {Permissions: []accesscontrol.Permission{
@@ -838,8 +840,8 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 					{Action: accesscontrol.ActionTeamsPermissionsRead, Scope: "teams:id:1"}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
 			},
 			want: map[int64][]accesscontrol.Permission{
 				1: {{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:1"}, {Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"}},
@@ -856,9 +858,9 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 				3: {{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:3"}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleEditor)},
-				3: {string(identity.RoleEditor)},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleEditor)},
+				3: {string(authlib.RoleEditor)},
 			},
 			want: map[int64][]accesscontrol.Permission{
 				1: {{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:1"}},
@@ -875,8 +877,8 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 				2: {{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:2"}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleEditor)},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleEditor)},
 			},
 			want: map[int64][]accesscontrol.Permission{},
 		},
@@ -890,9 +892,9 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 				3: {{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:3"}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleEditor)},
-				3: {string(identity.RoleEditor)},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleEditor)},
+				3: {string(authlib.RoleEditor)},
 			},
 			want: map[int64][]accesscontrol.Permission{
 				2: {{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:2"}},
@@ -904,7 +906,7 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 			siuPermissions: listAllPerms,
 			searchOption:   searchOption,
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
+				1: {string(authlib.RoleEditor)},
 			},
 			wantErr:         true,
 			injectSearchErr: true, // Explicitly inject error from SearchUsersPermissions
@@ -963,7 +965,7 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 func TestIntegrationService_SearchUsersPermissions_SingleUserPath(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ac := setupTestEnv(t, true)
 
 	// Set up data for user 1 - use the FakeStore to provide permissions
@@ -977,7 +979,7 @@ func TestIntegrationService_SearchUsersPermissions_SingleUserPath(t *testing.T) 
 			},
 		},
 		ExpectedUsersRoles: map[int64][]string{
-			1: {string(identity.RoleEditor)},
+			1: {string(authlib.RoleEditor)},
 		},
 	}
 
@@ -1007,7 +1009,7 @@ func TestIntegrationService_SearchUsersPermissions_SingleUserPath(t *testing.T) 
 func TestIntegrationService_SearchUsersPermissions_ActionSets(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ac := setupTestEnv(t, true)
 
 	// Set up action sets
@@ -1026,7 +1028,7 @@ func TestIntegrationService_SearchUsersPermissions_ActionSets(t *testing.T) {
 			},
 		},
 		ExpectedUsersRoles: map[int64][]string{
-			1: {string(identity.RoleEditor)},
+			1: {string(authlib.RoleEditor)},
 		},
 	}
 
@@ -1054,7 +1056,7 @@ func TestIntegrationService_SearchUsersPermissions_ActionSets(t *testing.T) {
 func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	tests := []struct {
 		name           string
 		searchOption   accesscontrol.SearchOptions
@@ -1073,10 +1075,10 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 				UserID:       2,
 			},
 			ramRoles: map[string]*accesscontrol.RoleDTO{
-				string(identity.RoleEditor): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleEditor): {Permissions: []accesscontrol.Permission{
 					{Action: accesscontrol.ActionTeamsCreate},
 				}},
-				string(identity.RoleAdmin): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleAdmin): {Permissions: []accesscontrol.Permission{
 					{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
 				}},
 				accesscontrol.RoleGrafanaAdmin: {Permissions: []accesscontrol.Permission{
@@ -1084,8 +1086,8 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 				}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
 			},
 			want: []accesscontrol.Permission{
 				{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
@@ -1103,8 +1105,8 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 					{Action: accesscontrol.ActionTeamsPermissionsRead, Scope: "teams:*"}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
 			},
 			want: []accesscontrol.Permission{
 				{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
@@ -1118,7 +1120,7 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 				UserID:       2,
 			},
 			ramRoles: map[string]*accesscontrol.RoleDTO{
-				string(identity.RoleAdmin): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleAdmin): {Permissions: []accesscontrol.Permission{
 					{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
 				}},
 				accesscontrol.RoleGrafanaAdmin: {Permissions: []accesscontrol.Permission{
@@ -1131,8 +1133,8 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 					{Action: accesscontrol.ActionTeamsPermissionsRead, Scope: "teams:id:1"}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
-				2: {string(identity.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
+				1: {string(authlib.RoleEditor)},
+				2: {string(authlib.RoleAdmin), accesscontrol.RoleGrafanaAdmin},
 			},
 			want: []accesscontrol.Permission{
 				{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:1"},
@@ -1148,7 +1150,7 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 				UserID:       1,
 			},
 			ramRoles: map[string]*accesscontrol.RoleDTO{
-				string(identity.RoleEditor): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleEditor): {Permissions: []accesscontrol.Permission{
 					{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
 					{Action: accesscontrol.ActionUsersCreate},
 					{Action: accesscontrol.ActionTeamsPermissionsRead, Scope: "teams:*"},
@@ -1156,7 +1158,7 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 				}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
+				1: {string(authlib.RoleEditor)},
 			},
 			want: []accesscontrol.Permission{
 				{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
@@ -1170,7 +1172,7 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 				UserID: 1,
 			},
 			ramRoles: map[string]*accesscontrol.RoleDTO{
-				string(identity.RoleEditor): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleEditor): {Permissions: []accesscontrol.Permission{
 					{Action: accesscontrol.ActionTeamsRead, Scope: "teams:*"},
 					{Action: accesscontrol.ActionUsersCreate},
 					{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:1"},
@@ -1178,7 +1180,7 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 				}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
+				1: {string(authlib.RoleEditor)},
 			},
 			want: []accesscontrol.Permission{
 				{Action: accesscontrol.ActionTeamsRead, Scope: "teams:id:1"},
@@ -1197,12 +1199,12 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 				"dashboards:edit": {"dashboards:read", "dashboards:write", "dashboards:read-advanced"},
 			},
 			ramRoles: map[string]*accesscontrol.RoleDTO{
-				string(identity.RoleEditor): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleEditor): {Permissions: []accesscontrol.Permission{
 					{Action: "dashboards:read", Scope: "dashboards:uid:ram"},
 				}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
+				1: {string(authlib.RoleEditor)},
 			},
 			storedPerms: map[int64][]accesscontrol.Permission{
 				1: {
@@ -1231,12 +1233,12 @@ func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 				"dashboards:edit": {"dashboards:read", "dashboards:write"},
 			},
 			ramRoles: map[string]*accesscontrol.RoleDTO{
-				string(identity.RoleEditor): {Permissions: []accesscontrol.Permission{
+				string(authlib.RoleEditor): {Permissions: []accesscontrol.Permission{
 					{Action: "dashboards:read", Scope: "dashboards:uid:ram"},
 				}},
 			},
 			storedRoles: map[int64][]string{
-				1: {string(identity.RoleEditor)},
+				1: {string(authlib.RoleEditor)},
 			},
 			storedPerms: map[int64][]accesscontrol.Permission{
 				1: {
@@ -1354,7 +1356,7 @@ func TestIntegrationService_SaveExternalServiceRole(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			ac := setupTestEnv(t, true)
 			ac.cfg.ManagedServiceAccountsEnabled = true
 			ac.features = featuremgmt.WithFeatures(featuremgmt.FlagExternalServiceAccounts)
@@ -1410,7 +1412,7 @@ func TestIntegrationService_DeleteExternalServiceRole(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			ac := setupTestEnv(t, true)
 			ac.cfg.ManagedServiceAccountsEnabled = true
 			ac.features = featuremgmt.WithFeatures(featuremgmt.FlagExternalServiceAccounts)
@@ -1443,7 +1445,7 @@ func TestIntegrationService_GetRoleByName(t *testing.T) {
 
 	t.Parallel()
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("when the role does not exists, it returns an error", func(t *testing.T) {
 		t.Parallel()
@@ -1478,7 +1480,7 @@ func TestIntegrationService_GetRoleByName(t *testing.T) {
 func TestIntegrationCleanupPluginRBAC(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	svc := setupTestEnv(t, false)
 
 	backend := svc.store.(*database.AccessControlStore)

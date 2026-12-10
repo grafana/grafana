@@ -63,7 +63,7 @@ func TestGetAlertStateHistoryHandler(t *testing.T) {
 		}
 
 		h := handlers{historian: mock}
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 			OrgID: 123,
 		})
 
@@ -100,7 +100,7 @@ func TestGetAlertStateHistoryHandler(t *testing.T) {
 		}
 
 		h := handlers{historian: mock}
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 99})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{OrgID: 99})
 
 		params := url.Values{}
 		params.Set("ruleUID", "rule-123")
@@ -141,7 +141,7 @@ func TestGetAlertStateHistoryHandler(t *testing.T) {
 		}
 
 		h := handlers{historian: mock}
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 1})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{OrgID: 1})
 
 		params := url.Values{}
 		params.Add("labels", `env=prod`)
@@ -162,7 +162,7 @@ func TestGetAlertStateHistoryHandler(t *testing.T) {
 
 	t.Run("returns unauthorized when no user in context", func(t *testing.T) {
 		h := handlers{historian: &mockHistorian{}}
-		ctx := context.Background()
+		ctx := t.Context()
 
 		writer := newMockResponseWriter()
 		req := &app.CustomRouteRequest{
@@ -183,7 +183,7 @@ func TestGetAlertStateHistoryHandler(t *testing.T) {
 		}
 
 		h := handlers{historian: mock}
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 1})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{OrgID: 1})
 
 		writer := newMockResponseWriter()
 		req := &app.CustomRouteRequest{
@@ -206,7 +206,7 @@ func TestGetAlertStateHistoryHandler(t *testing.T) {
 		}
 
 		h := handlers{historian: mock}
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 1})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{OrgID: 1})
 
 		writer := newMockResponseWriter()
 		req := &app.CustomRouteRequest{
@@ -240,7 +240,7 @@ func TestGetAlertStateHistoryHandler(t *testing.T) {
 		}
 
 		h := handlers{historian: mock}
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 1})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{OrgID: 1})
 
 		writer := newMockResponseWriter()
 		req := &app.CustomRouteRequest{
@@ -276,7 +276,7 @@ func TestParseHistoryQueryIntegration(t *testing.T) {
 		}
 
 		h := handlers{historian: mock}
-		ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 5})
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{OrgID: 5})
 
 		params := url.Values{}
 		params.Set("ruleUID", "test-rule")

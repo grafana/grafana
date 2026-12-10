@@ -1,7 +1,6 @@
 package instancechecks
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -54,7 +53,7 @@ func TestCheck_IsCloudInstance_Logic(t *testing.T) {
 			assert.Equal(t, tt.expectedStepID, steps[0].ID())
 
 			// Verify Items() returns the correct item type
-			items, err := check.Items(context.Background())
+			items, err := check.Items(t.Context())
 			require.NoError(t, err)
 			require.Len(t, items, 1)
 			assert.Equal(t, tt.expectedItemID, items[0])

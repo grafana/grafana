@@ -16,7 +16,7 @@ import { appEvents } from 'app/core/app_events';
 import { contextSrv } from 'app/core/services/context_srv';
 import { configureStore } from 'app/store/configureStore';
 
-import { mockDataSource } from '../alerting/unified/mocks';
+import { mockDataSource } from '../alerting/unified/testSetup/mockDataSource';
 
 import { CorrelationsPageLegacy } from './CorrelationsPageWrapper';
 import {
@@ -43,7 +43,8 @@ afterEach(() => {
 
 const renderWithContext = async (
   datasources: Record<string, DataSourceInstanceSettings> = {},
-  correlations: Correlation[] = []
+  correlations: Correlation[] = [],
+  limit = 5
 ) => {
   const backend = {
     delete: async (url: string) => {
@@ -88,12 +89,18 @@ const renderWithContext = async (
       throw createFetchCorrelationsError();
     },
     fetch: (options: BackendSrvRequest) => {
+      const page = options.params?.page ?? 1;
       return new Observable((s) => {
         s.next(
           merge(
             createFetchCorrelationsResponse({
               url: options.url,
-              data: { correlations, page: 1, limit: 5, totalCount: 0 },
+              data: {
+                correlations: correlations.slice((page - 1) * limit, page * limit),
+                page,
+                limit,
+                totalCount: correlations.length,
+              },
             })
           )
         );
@@ -219,6 +226,33 @@ afterAll(() => {
 });
 
 describe('CorrelationsPage - Legacy', () => {
+  it('returns to the previous page after deleting the only correlation on the last page', async () => {
+    await renderWithContext(
+      { loki: mockDataSource({ uid: 'loki', name: 'loki', type: 'loki', readOnly: false, jsonData: {} }) },
+      [1, 2, 3].map((id) => ({
+        sourceUID: 'loki',
+        targetUID: 'loki',
+        uid: String(id),
+        label: `Correlation ${id}`,
+        provisioned: false,
+        type: 'query',
+        config: { field: 'line', target: {} },
+      })),
+      2
+    );
+
+    expect(await screen.findByRole('cell', { name: 'Correlation 1' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'next page' }));
+    expect(await screen.findByRole('cell', { name: 'Correlation 3' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /delete correlation/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^delete$/i }));
+
+    expect(await screen.findByRole('cell', { name: 'Correlation 1' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Correlation 2' })).toBeInTheDocument();
+    expect(screen.queryByRole('cell', { name: 'Correlation 3' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '1' })).toHaveAttribute('aria-current', 'page');
+  });
+
   describe('With no correlations', () => {
     beforeEach(async () => {
       await renderWithContext({
@@ -228,7 +262,7 @@ describe('CorrelationsPage - Legacy', () => {
             name: 'loki',
             readOnly: false,
             jsonData: {},
-            type: 'datasource',
+            type: 'loki',
           },
           { logs: true }
         ),
@@ -238,7 +272,7 @@ describe('CorrelationsPage - Legacy', () => {
             name: 'prometheus',
             readOnly: false,
             jsonData: {},
-            type: 'datasource',
+            type: 'prometheus',
           },
           { metrics: true, module: 'core:plugin/prometheus' }
         ),
@@ -309,7 +343,11 @@ describe('CorrelationsPage - Legacy', () => {
       await userEvent.click(await screen.findByRole('button', { name: /add$/i }));
 
       await waitFor(() => {
-        expect(mocks.reportInteraction).toHaveBeenCalledWith('grafana_correlations_added');
+        expect(mocks.reportInteraction).toHaveBeenCalledWith('grafana_correlations_added', {
+          correlationType: 'query',
+          sourceDatasourceType: 'loki',
+          targetDataSourceType: 'prometheus',
+        });
       });
 
       // the table showing correlations should have appeared
@@ -335,7 +373,7 @@ describe('CorrelationsPage - Legacy', () => {
               name: 'loki',
               readOnly: false,
               jsonData: {},
-              type: 'datasource',
+              type: 'loki',
             },
             {
               logs: true,
@@ -347,7 +385,7 @@ describe('CorrelationsPage - Legacy', () => {
               name: 'prometheus',
               readOnly: false,
               jsonData: {},
-              type: 'datasource',
+              type: 'prometheus',
             },
             {
               metrics: true,
@@ -360,7 +398,7 @@ describe('CorrelationsPage - Legacy', () => {
               name: 'elastic',
               readOnly: false,
               jsonData: {},
-              type: 'datasource',
+              type: 'elasticsearch',
             },
             {
               metrics: true,
@@ -460,11 +498,45 @@ describe('CorrelationsPage - Legacy', () => {
       await userEvent.click(screen.getByRole('button', { name: /add$/i }));
 
       await waitFor(() => {
-        expect(mocks.reportInteraction).toHaveBeenCalledWith('grafana_correlations_added');
+        expect(mocks.reportInteraction).toHaveBeenCalledWith('grafana_correlations_added', {
+          correlationType: 'query',
+          sourceDatasourceType: 'prometheus',
+          targetDataSourceType: 'elasticsearch',
+        });
       });
 
       // the table showing correlations should have appeared
       expect(await screen.findByRole('table')).toBeInTheDocument();
+    });
+
+    it('reports the external type and no target data source when adding an external correlation', async () => {
+      await userEvent.click(await screen.findByRole('button', { name: /add new/i }));
+
+      // step 1:
+      await userEvent.type(screen.getByRole('textbox', { name: /label/i }), 'External link');
+      await userEvent.click(await screen.findByRole('button', { name: /next$/i }));
+
+      // step 2:
+      openMenu(screen.getByLabelText('Correlation type'));
+      await userEvent.click(screen.getByText('External'));
+      await userEvent.type(screen.getByRole('textbox'), 'https://example.com');
+      await userEvent.click(await screen.findByRole('button', { name: /next$/i }));
+
+      // step 3:
+      await userEvent.click(screen.getByLabelText(/^source/i));
+      await userEvent.click(
+        within(screen.getByTestId(selectors.components.DataSourcePicker.dataSourceList)).getByText('prometheus')
+      );
+      await userEvent.type(screen.getByRole('textbox', { name: /results field/i }), 'Line');
+      await userEvent.click(screen.getByRole('button', { name: /add$/i }));
+
+      await waitFor(() => {
+        expect(mocks.reportInteraction).toHaveBeenCalledWith('grafana_correlations_added', {
+          correlationType: 'external',
+          sourceDatasourceType: 'prometheus',
+          targetDataSourceType: undefined,
+        });
+      });
     });
 
     it('correctly closes the form when clicking on the close icon', async () => {
@@ -531,7 +603,11 @@ describe('CorrelationsPage - Legacy', () => {
       expect(await screen.findByRole('cell', { name: /edited label$/i }, { timeout: 5000 })).toBeInTheDocument();
 
       await waitFor(() => {
-        expect(mocks.reportInteraction).toHaveBeenCalledWith('grafana_correlations_edited');
+        expect(mocks.reportInteraction).toHaveBeenCalledWith('grafana_correlations_edited', {
+          correlationType: 'query',
+          sourceDatasourceType: 'loki',
+          targetDataSourceType: 'loki',
+        });
       });
     });
 
@@ -585,7 +661,11 @@ describe('CorrelationsPage - Legacy', () => {
       await userEvent.type(screen.getByLabelText(/expression/i), 'test expression');
       await userEvent.click(screen.getByRole('button', { name: /save$/i }));
       await waitFor(() => {
-        expect(mocks.reportInteraction).toHaveBeenCalledWith('grafana_correlations_edited');
+        expect(mocks.reportInteraction).toHaveBeenCalledWith('grafana_correlations_edited', {
+          correlationType: 'query',
+          sourceDatasourceType: 'loki',
+          targetDataSourceType: 'loki',
+        });
       });
     });
   });

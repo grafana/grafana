@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	authzv1 "github.com/grafana/authlib/authz/proto/v1"
@@ -12,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana/common"
 )
@@ -58,6 +60,10 @@ func (s *Server) Check(ctx context.Context, r *authzv1.CheckRequest) (*authzv1.C
 func (s *Server) check(ctx context.Context, r *authzv1.CheckRequest) (*authzv1.CheckResponse, error) {
 	if err := authorize(ctx, r.GetNamespace(), s.cfg); err != nil {
 		return nil, err
+	}
+
+	if isLegacyPermissionDelegation(r.GetGroup(), r.GetResource(), r.GetSubresource()) {
+		return &authzv1.CheckResponse{Allowed: false}, nil
 	}
 
 	store, err := s.getStoreInfo(ctx, r.GetNamespace())
@@ -249,7 +255,9 @@ func (s *Server) doOpenFGACheck(ctx context.Context, store *zanzana.StoreInfo, s
 	})
 
 	if err != nil {
-		s.logger.Error("failed to perform check", "error", err, "subject", subject, "relation", relation, "object", object)
+		if !shadow.IsShadow(ctx) {
+			s.logger.Error("failed to perform check", "error", err, "subject", subject, "relation", relation, "object", object)
+		}
 		return nil, fmt.Errorf("failed to perform openfga Check request: %w", err)
 	}
 
@@ -262,4 +270,11 @@ var folderPermissionBasedResourceExceptions = map[string]bool{
 
 func isFolderPermissionBasedResource(resource string) bool {
 	return !folderPermissionBasedResourceExceptions[resource]
+}
+
+// IAM uses the original RBAC action as a subresource of the permissions pseudo-resource.
+// Zanzana does not model these delegation permissions yet. Deny them before constructing
+// OpenFGA objects, where the action's colon would make the object ID invalid.
+func isLegacyPermissionDelegation(group, resource, subresource string) bool {
+	return group == "iam.grafana.app" && resource == "permissions" && strings.Contains(subresource, ":")
 }

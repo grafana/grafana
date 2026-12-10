@@ -1,7 +1,6 @@
 package sqlstore
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/util/testutil"
@@ -74,7 +73,7 @@ func TestIntegrationBulkOps(t *testing.T) {
 		opts.BatchSize = 10
 
 		var inserted int64
-		err := db.WithDbSession(context.Background(), func(sess *DBSession) error {
+		err := db.WithDbSession(t.Context(), func(sess *DBSession) error {
 			ins, err := sess.BulkInsert(bulkTestItem{}, vals, opts)
 			inserted = ins
 			return err
@@ -88,7 +87,7 @@ func TestIntegrationBulkOps(t *testing.T) {
 
 func assertTableCount(t *testing.T, db *SQLStore, table any, expCount int64) {
 	t.Helper()
-	err := db.WithDbSession(context.Background(), func(sess *DBSession) error {
+	err := db.WithDbSession(t.Context(), func(sess *DBSession) error {
 		total, err := sess.Table(bulkTestItem{}).Count()
 		require.Equal(t, expCount, total)
 		return err

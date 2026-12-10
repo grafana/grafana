@@ -22,7 +22,7 @@ import {
   runRangeQuery,
 } from './promQuery';
 
-/** Kubernetes Monitoring app plugin ID. @lintignore */
+/** Kubernetes Monitoring app plugin ID. */
 export const KUBERNETES_APP_ID = 'grafana-k8s-app';
 
 export interface KubernetesInventory {
@@ -140,7 +140,7 @@ function alertsMatcher(scope: KubernetesScope | null): string {
 // Mirrors the k8s app's namespace detection (kube_namespace_status_phase), with the inventory lookback.
 const NAMESPACE_PROBE = `count(last_over_time(kube_namespace_status_phase[${KUBE_STATE_LOOKBACK}]))`;
 
-/** True when health signals show a problem, false when all clear, null when none are available. @lintignore */
+/** True when health signals show a problem, false when all clear, null when none are available. */
 export function hasHealthProblems(h: KubernetesHealth): boolean | null {
   if (h.alertsFiring === null && h.unhealthyPods === null && h.notReadyNodes === null && h.restarts1h === null) {
     return null;

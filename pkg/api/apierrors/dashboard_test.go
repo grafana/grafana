@@ -133,6 +133,12 @@ func TestToDashboardErrorResponse(t *testing.T) {
 			want:        response.Error(http.StatusBadRequest, dashboards.ErrFolderNotFound.Error(), nil),
 		},
 		{
+			name:        "wrapped folder not found keeps the plain message",
+			pluginStore: pluginStoreWithoutPlugin,
+			input:       folder.ErrFolderNotFound.Errorf("%w", dashboards.ErrFolderNotFound),
+			want:        response.Error(http.StatusBadRequest, "folder not found", nil),
+		},
+		{
 			// ErrDashboardNotFound carries Status="not-found", so the response
 			// is a JSON body produced by DashboardErr.Body().
 			name:        "ErrDashboardNotFound maps to 404 with status body",
@@ -216,7 +222,7 @@ func TestToDashboardErrorResponse(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res := ToDashboardErrorResponse(context.Background(), tt.pluginStore, tt.input)
+			res := ToDashboardErrorResponse(t.Context(), tt.pluginStore, tt.input)
 			require.Equal(t, tt.want, res)
 		})
 	}

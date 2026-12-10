@@ -89,6 +89,9 @@ func (f *fakeStorage) ReadResource(_ context.Context, req *resourcepb.ReadReques
 	value, _ := json.Marshal(map[string]any{"spec": map[string]any{"title": title}})
 	return &resource.BackendReadResponse{Value: value}
 }
+func (f *fakeStorage) FetchLatestRV(context.Context, string, string) (int64, error) {
+	return f.latestRvOverride, f.listErr
+}
 func (f *fakeStorage) ListIterator(context.Context, *resourcepb.ListRequest, func(resource.ListIterator) error) (int64, error) {
 	panic("not implemented")
 }
@@ -251,10 +254,12 @@ type fakeVector struct {
 
 	latestRV        int64
 	upserts         [][]vector.Vector
+	metaWrites      [][]vector.VectorMeta
 	deletes         []deleteCall
 	delsubs         []deleteSubsCall
 	storedSubs      map[string]map[string]string // ns|model|res|uid -> sub -> content
-	storedFolder    map[string]string            // ns|model|res|uid -> folder
+	storedState     map[string]map[string]vector.SubresourceState
+	storedFolder    map[string]string // ns|model|res|uid -> folder
 	upsertErr       error
 	upsertErrFn     func(vs []vector.Vector) error // dynamic error decision
 	deleteErr       error
@@ -278,8 +283,11 @@ type fakeVector struct {
 	ensuredPartitions  []string
 	ensurePartitionErr error
 
-	backfillJobs      []backfillJobCall
-	createBackfillErr error
+	backfillJobs        []backfillJobCall
+	createBackfillErr   error
+	backfillVersionErr  error
+	reopenBackfillCalls int
+	entityLockErr       error
 
 	counts    []vector.EmbeddingCount
 	countsErr error
@@ -301,6 +309,7 @@ type deleteSubsCall struct {
 func newFakeVector() *fakeVector {
 	return &fakeVector{
 		storedSubs:   map[string]map[string]string{},
+		storedState:  map[string]map[string]vector.SubresourceState{},
 		storedFolder: map[string]string{},
 	}
 }
@@ -316,7 +325,11 @@ func (f *fakeVector) ResolveCollection(_ context.Context, group, resource string
 	return vector.Collection{Group: group, Resource: resource, PartitionKey: resource}, true, nil
 }
 
-func (f *fakeVector) EnsureCollection(_ context.Context, group, resource string, isExternal bool) (vector.Collection, error) {
+func (f *fakeVector) EnsureCollection(ctx context.Context, group, resource string, isExternal bool) (vector.Collection, error) {
+	return f.EnsureCollectionWithScope(ctx, group, resource, isExternal, vector.ScopeTenant)
+}
+
+func (f *fakeVector) EnsureCollectionWithScope(_ context.Context, group, resource string, isExternal bool, scope vector.CollectionScope) (vector.Collection, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.ensurePartitionErr != nil {
@@ -324,6 +337,9 @@ func (f *fakeVector) EnsureCollection(_ context.Context, group, resource string,
 	}
 	gr := schema.GroupResource{Group: group, Resource: resource}
 	collection, ok := f.collections[gr]
+	if ok && collection.Scope != "" && collection.Scope != scope {
+		return vector.Collection{}, vector.ErrCollectionScopeMismatch
+	}
 	if !ok {
 		key := resource
 		if isExternal {
@@ -331,6 +347,7 @@ func (f *fakeVector) EnsureCollection(_ context.Context, group, resource string,
 		}
 		collection = vector.Collection{Group: group, Resource: resource, PartitionKey: key, IsExternal: isExternal}
 	}
+	collection.Scope = scope
 	f.ensuredCollections = append(f.ensuredCollections, gr)
 	f.ensuredPartitions = append(f.ensuredPartitions, collection.PartitionKey)
 	return collection, nil
@@ -345,7 +362,7 @@ func (f *fakeVector) Upsert(_ context.Context, vs []vector.Vector) error {
 	return f.upsertLocked(vs)
 }
 
-func (f *fakeVector) UpsertReplaceSubresources(_ context.Context, ns, model, res, uid string, changed []vector.Vector, _ []vector.VectorMeta, desired []string) error {
+func (f *fakeVector) UpsertReplaceSubresources(_ context.Context, ns, model, res, uid string, changed []vector.Vector, metadataOnly []vector.VectorMeta, desired []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// Mirror the real backend: delete subresources not in `desired`, then upsert `changed`.
@@ -365,7 +382,19 @@ func (f *fakeVector) UpsertReplaceSubresources(_ context.Context, ns, model, res
 		f.delsubs = append(f.delsubs, deleteSubsCall{ns, model, res, uid, stale})
 		for _, s := range stale {
 			delete(stored, s)
+			delete(f.storedState[key], s)
 		}
+	}
+	for _, row := range metadataOnly {
+		if f.storedState[key] == nil {
+			f.storedState[key] = map[string]vector.SubresourceState{}
+		}
+		state := f.storedState[key][row.Subresource]
+		state.Title, state.Metadata = vector.StoredTitle(row.Title), row.Metadata
+		f.storedState[key][row.Subresource] = state
+	}
+	if len(metadataOnly) > 0 {
+		f.metaWrites = append(f.metaWrites, metadataOnly)
 	}
 	if len(changed) == 0 {
 		return nil
@@ -392,6 +421,10 @@ func (f *fakeVector) upsertLocked(vs []vector.Vector) error {
 			f.storedSubs[k] = map[string]string{}
 		}
 		f.storedSubs[k][v.Subresource] = v.Content
+		if f.storedState[k] == nil {
+			f.storedState[k] = map[string]vector.SubresourceState{}
+		}
+		f.storedState[k][v.Subresource] = vector.SubresourceState{Content: v.Content, Title: vector.StoredTitle(v.Title), Metadata: v.Metadata}
 		f.storedFolder[k] = v.Folder
 	}
 	return nil
@@ -446,6 +479,22 @@ func (f *fakeVector) GetSubresourceContent(_ context.Context, ns, model, res, ui
 	}
 	return out, f.storedFolder[key], nil
 }
+func (f *fakeVector) GetSubresourceState(ctx context.Context, ns, model, res, uid string) (map[string]vector.SubresourceState, string, error) {
+	content, folder, err := f.GetSubresourceContent(ctx, ns, model, res, uid)
+	if err != nil {
+		return nil, "", err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := subsKey(ns, model, res, uid)
+	rows := make(map[string]vector.SubresourceState, len(content))
+	for sub, text := range content {
+		state := f.storedState[key][sub]
+		state.Content = text
+		rows[sub] = state
+	}
+	return rows, folder, nil
+}
 func (f *fakeVector) Exists(context.Context, string, string, string, string) (bool, error) {
 	return false, nil
 }
@@ -499,15 +548,6 @@ func (f *fakeVector) SetLatestRV(_ context.Context, rv int64) error {
 func (f *fakeVector) ListIncompleteBackfillJobs(context.Context, string) ([]vector.BackfillJob, error) {
 	return nil, nil
 }
-func (f *fakeVector) EnsureResourcePartition(_ context.Context, res string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if f.ensurePartitionErr != nil {
-		return f.ensurePartitionErr
-	}
-	f.ensuredPartitions = append(f.ensuredPartitions, res)
-	return nil
-}
 func (f *fakeVector) CreateBackfillJob(_ context.Context, model, res string, stoppingRV int64, contentVersion int) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -518,7 +558,22 @@ func (f *fakeVector) CreateBackfillJob(_ context.Context, model, res string, sto
 	return nil
 }
 
+func (f *fakeVector) BackfillContentVersion(_ context.Context, model, partition string) (int, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.backfillVersionErr != nil {
+		return 0, f.backfillVersionErr
+	}
+	for _, job := range f.backfillJobs {
+		if job.Model == model && job.Resource == partition {
+			return job.ContentVersion, nil
+		}
+	}
+	return 0, nil
+}
+
 func (f *fakeVector) ReopenStaleBackfillJobs(context.Context, string, string, int, int64) (bool, error) {
+	f.reopenBackfillCalls++
 	return false, nil
 }
 func (f *fakeVector) UpdateBackfillJobCheckpoint(context.Context, int64, string, string) error {
@@ -543,6 +598,9 @@ func (f *fakeVector) TryAcquireReconcilerLock(context.Context) (func(), bool, er
 	}, true, nil
 }
 func (f *fakeVector) WithEntityLock(ctx context.Context, _, _, _ string, fn func(context.Context) error) error {
+	if f.entityLockErr != nil {
+		return f.entityLockErr
+	}
 	return fn(ctx)
 }
 

@@ -4,11 +4,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/open-feature/go-sdk/openfeature"
-	"github.com/open-feature/go-sdk/openfeature/memprovider"
-	"github.com/stretchr/testify/require"
-
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
@@ -24,6 +20,9 @@ import (
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/web"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
+	"github.com/stretchr/testify/require"
 )
 
 func TestAddAppLinks(t *testing.T) {
@@ -543,7 +542,7 @@ func TestAddAppLinksObservabilityAssertsOrdering(t *testing.T) {
 	}
 
 	// Enabled and accessible, but none of its includes are added to the nav, so
-	// processAppPlugin returns no node. This still lands in
+	// processAppPlugin adds no node. This still lands in
 	// enabledAccessibleAppPluginMap yet never adds an "Application" entry, so the
 	// asserts page must stay visible (exercises the tree lookup over the map).
 	applicationAppNoNav := pluginstore.Plugin{
@@ -557,6 +556,35 @@ func TestAddAppLinksObservabilityAssertsOrdering(t *testing.T) {
 					Path:     "/a/grafana-app-observability-app/",
 					Type:     "page",
 					AddToNav: false,
+				},
+			},
+		},
+	}
+
+	agentApp := pluginstore.Plugin{
+		JSONData: plugins.JSONData{
+			ID:   "grafana-agento11y-app",
+			Name: "Agent",
+			Type: plugins.TypeApp,
+			Includes: []*plugins.Includes{
+				{
+					Name:       "Agent",
+					Path:       "/a/grafana-agento11y-app",
+					Type:       "page",
+					AddToNav:   true,
+					DefaultNav: true,
+				},
+				{
+					Name:     "Fleet",
+					Path:     "/a/grafana-agento11y-app/fleet",
+					Type:     "page",
+					AddToNav: true,
+				},
+				{
+					Name:     "Coding agents",
+					Path:     "/a/grafana-agento11y-app/coding-agents",
+					Type:     "page",
+					AddToNav: true,
 				},
 			},
 		},
@@ -576,10 +604,37 @@ func TestAddAppLinksObservabilityAssertsOrdering(t *testing.T) {
 			pluginStore:    &pluginstore.FakePluginStore{PluginList: pluginList},
 		}
 		// Use the production nav defaults instead of a hand-rolled map so the test
-		// exercises the real section/weight config (asserts=2, Frontend=3, Application=4).
+		// exercises the real section/weight config (asserts=3, Frontend=4, Application=5).
 		service.readNavigationSettings()
 		return service
 	}
+
+	// The Observability section only exists once an app targeting it is processed,
+	// and the agent app sorts first by plugin id — so its own relocated page has to
+	// be placed after addPluginToSection, or the section is not there to receive it.
+	t.Run("the agent app's coding agents page sits beside Agent, even when it is the only Observability app", func(t *testing.T) {
+		service := newService([]pluginstore.Plugin{agentApp})
+
+		treeRoot := navtree.NavTreeRoot{}
+		err := service.addAppLinks(&treeRoot, reqCtx)
+		require.NoError(t, err)
+		treeRoot.Sort()
+
+		monitoringNode := treeRoot.FindById(navtree.NavIDObservability)
+		require.NotNil(t, monitoringNode)
+		require.Len(t, monitoringNode.Children, 2)
+
+		require.Equal(t, "Agent", monitoringNode.Children[0].Text)
+		require.Equal(t, "Coding agent", monitoringNode.Children[1].Text)
+		require.Equal(t, "standalone-plugin-page-/a/grafana-agento11y-app/coding-agents", monitoringNode.Children[1].Id)
+		require.Equal(t, "/a/grafana-agento11y-app/coding-agents", monitoringNode.Children[1].Url)
+		require.True(t, monitoringNode.Children[1].IsNew)
+
+		// Relocated out of the app, not left under it as well
+		for _, child := range monitoringNode.Children[0].Children {
+			require.NotEqual(t, "/a/grafana-agento11y-app/coding-agents", child.Url)
+		}
+	})
 
 	t.Run("without the App Observability plugin, the asserts Application page sits between Frontend and App Observability", func(t *testing.T) {
 		service := newService([]pluginstore.Plugin{assertsApp, frontendApp})
@@ -594,7 +649,7 @@ func TestAddAppLinksObservabilityAssertsOrdering(t *testing.T) {
 		require.Len(t, monitoringNode.Children, 3)
 
 		// Asserts "Entity graph" stays hoisted to the top, then Frontend, then the
-		// asserts "Application" page (weight 4).
+		// asserts "Application" page (weight 5).
 		require.Equal(t, "Entity graph", monitoringNode.Children[0].Text)
 		require.Equal(t, "Frontend", monitoringNode.Children[1].Text)
 		require.Equal(t, "Application", monitoringNode.Children[2].Text)
@@ -836,6 +891,12 @@ func TestReadingNavigationSettings(t *testing.T) {
 		require.Equal(t, "observability", service.navigationAppConfig["grafana-k8s-app"].SectionID)
 		require.Equal(t, navtree.NavIDRoot, service.navigationAppConfig["grafana-workflows-app"].SectionID)
 		require.Equal(t, int64(navtree.WeightWorkflows), service.navigationAppConfig["grafana-workflows-app"].SortWeight)
+
+		resources := service.navigationAppConfig["grafana-unifiedresourceview-app"]
+		require.Equal(t, navtree.NavIDRoot, resources.SectionID)
+		require.Equal(t, int64(navtree.WeightApps-1), resources.SortWeight)
+		require.Equal(t, "Resources", resources.Text)
+		require.Equal(t, "layers", resources.Icon)
 	})
 
 	t.Run("Can add additional overrides via ini system", func(t *testing.T) {
@@ -855,7 +916,7 @@ func TestReadingNavigationSettings(t *testing.T) {
 		require.Equal(t, "dashboards", service.navigationAppConfig["grafana-k8s-app"].SectionID)
 		require.Equal(t, "admin", service.navigationAppConfig["other-app"].SectionID)
 
-		require.Equal(t, int64(6), service.navigationAppConfig["grafana-k8s-app"].SortWeight)
+		require.Equal(t, int64(7), service.navigationAppConfig["grafana-k8s-app"].SortWeight)
 		require.Equal(t, int64(12), service.navigationAppConfig["other-app"].SortWeight)
 
 		require.Equal(t, "admin", service.navigationAppPathConfig["/a/grafana-k8s-app/foo"].SectionID)
@@ -879,14 +940,14 @@ func TestAddAppLinksAccessControl(t *testing.T) {
 					Type:       "page",
 					AddToNav:   true,
 					DefaultNav: true,
-					Role:       identity.RoleViewer,
+					Role:       authlib.RoleViewer,
 				},
 				{
 					Name:     "Catalog",
 					Path:     "/a/test-app1/catalog",
 					Type:     "page",
 					AddToNav: true,
-					Role:     identity.RoleEditor,
+					Role:     authlib.RoleEditor,
 					Action:   catalogReadAction,
 				},
 				{
@@ -894,7 +955,7 @@ func TestAddAppLinksAccessControl(t *testing.T) {
 					Path:     "/a/test-app1/announcements",
 					Type:     "page",
 					AddToNav: true,
-					Role:     identity.RoleViewer,
+					Role:     authlib.RoleViewer,
 					Action:   pluginaccesscontrol.ActionAppAccess,
 				},
 			},
@@ -923,7 +984,7 @@ func TestAddAppLinksAccessControl(t *testing.T) {
 		user.Permissions = map[int64]map[string][]string{
 			1: {pluginaccesscontrol.ActionAppAccess: []string{"plugins:id:not-the-test-app1"}},
 		}
-		user.OrgRole = identity.RoleNone
+		user.OrgRole = authlib.RoleNone
 		service.features = featuremgmt.WithFeatures()
 
 		err := service.addAppLinks(&treeRoot, reqCtx)
@@ -935,7 +996,7 @@ func TestAddAppLinksAccessControl(t *testing.T) {
 		user.Permissions = map[int64]map[string][]string{
 			1: {pluginaccesscontrol.ActionAppAccess: []string{"plugins:id:test-app1"}},
 		}
-		user.OrgRole = identity.RoleNone
+		user.OrgRole = authlib.RoleNone
 		service.features = featuremgmt.WithFeatures()
 
 		err := service.addAppLinks(&treeRoot, reqCtx)
@@ -951,7 +1012,7 @@ func TestAddAppLinksAccessControl(t *testing.T) {
 		user.Permissions = map[int64]map[string][]string{
 			1: {pluginaccesscontrol.ActionAppAccess: []string{"plugins:id:test-app1"}, catalogReadAction: []string{}},
 		}
-		user.OrgRole = identity.RoleViewer
+		user.OrgRole = authlib.RoleViewer
 		service.features = featuremgmt.WithFeatures()
 
 		err := service.addAppLinks(&treeRoot, reqCtx)
@@ -969,7 +1030,7 @@ func TestAddAppLinksAccessControl(t *testing.T) {
 		user.Permissions = map[int64]map[string][]string{
 			1: {pluginaccesscontrol.ActionAppAccess: []string{"*"}},
 		}
-		user.OrgRole = identity.RoleEditor
+		user.OrgRole = authlib.RoleEditor
 		service.features = featuremgmt.WithFeatures()
 
 		err := service.addAppLinks(&treeRoot, reqCtx)
@@ -994,7 +1055,7 @@ func TestReadNavigationSettingsAssistantLabel(t *testing.T) {
 func TestProcessAssistantAppPlugin(t *testing.T) {
 	httpReq, _ := http.NewRequest(http.MethodGet, "", nil)
 	reqCtx := &contextmodel.ReqContext{
-		SignedInUser: &user.SignedInUser{OrgRole: identity.RoleAdmin},
+		SignedInUser: &user.SignedInUser{OrgRole: authlib.RoleAdmin},
 		Context:      &web.Context{Req: httpReq},
 	}
 	assistantApp := pluginstore.Plugin{
@@ -1124,24 +1185,30 @@ func TestProcessAssistantAppPlugin(t *testing.T) {
 }
 
 func TestAssistantPagesTopLevelNavigation(t *testing.T) {
+	setupOpenFeatureFlag(t, featuremgmt.FlagGrafanaPluginPathNesting, true)
 	for _, tt := range []struct {
 		name      string
 		ossMode   bool
 		trialMode bool
-		role      identity.RoleType
+		hasRead   bool
 		wantPages bool
 	}{
-		{name: "cloud", role: identity.RoleAdmin, wantPages: true},
-		{name: "OSS", role: identity.RoleAdmin, ossMode: true},
-		{name: "trial", role: identity.RoleAdmin, trialMode: true, wantPages: true},
-		{name: "without access", role: identity.RoleViewer},
+		{name: "cloud", hasRead: true, wantPages: true},
+		{name: "OSS", hasRead: true, ossMode: true},
+		{name: "trial", hasRead: true, trialMode: true, wantPages: true},
+		{name: "without access", hasRead: false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg := setting.NewCfg()
 			cfg.AppSubURL = "/grafana"
+			permissions := []ac.Permission{}
+			if tt.hasRead {
+				permissions = append(permissions, ac.Permission{Action: "assistant.ext.grafana.app/pages:get"})
+			}
 			service := ServiceImpl{
 				cfg:           cfg,
-				accessControl: acimpl.ProvideAccessControl(featuremgmt.WithFeatures()),
+				log:           log.New("navtree"),
+				accessControl: accesscontrolmock.New().WithPermissions(permissions),
 				pluginSettings: &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{
 					assistantAppID: {JSONData: map[string]any{"ossMode": tt.ossMode, "trialMode": tt.trialMode}},
 				}},
@@ -1150,7 +1217,7 @@ func TestAssistantPagesTopLevelNavigation(t *testing.T) {
 			httpReq, err := http.NewRequest(http.MethodGet, "/", nil)
 			require.NoError(t, err)
 			reqCtx := &contextmodel.ReqContext{
-				SignedInUser: &user.SignedInUser{OrgRole: tt.role},
+				SignedInUser: &user.SignedInUser{OrgRole: authlib.RoleViewer},
 				Context:      &web.Context{Req: httpReq},
 			}
 			plugin := pluginstore.Plugin{JSONData: plugins.JSONData{
@@ -1158,7 +1225,8 @@ func TestAssistantPagesTopLevelNavigation(t *testing.T) {
 				Type: plugins.TypeApp,
 				Includes: []*plugins.Includes{
 					{Name: "Assistant", Path: "/a/grafana-assistant-app/workspace", Type: "page", AddToNav: true},
-					{Name: "Pages", Path: "/a/grafana-assistant-app/pages", Icon: "file-alt", Type: "page", AddToNav: true, Role: identity.RoleAdmin},
+					{Name: "Templates", Path: "/a/grafana-assistant-app/pages/templates", Type: "page", AddToNav: true, Action: "assistant.ext.grafana.app/pages:get"},
+					{Name: "Pages", Path: "/a/grafana-assistant-app/pages", Icon: "file-alt", Type: "page", AddToNav: true, Action: "assistant.ext.grafana.app/pages:get"},
 				},
 			}}
 			dashboards := &navtree.NavLink{Id: navtree.NavIDDashboards, SortWeight: navtree.WeightDashboard}
@@ -1172,6 +1240,7 @@ func TestAssistantPagesTopLevelNavigation(t *testing.T) {
 			pages := tree.FindByURL("/grafana/a/grafana-assistant-app/pages")
 			if !tt.wantPages {
 				require.Nil(t, pages)
+				require.Nil(t, tree.FindByURL("/grafana/a/grafana-assistant-app/pages/templates"))
 				return
 			}
 			require.NotNil(t, pages)
@@ -1180,10 +1249,101 @@ func TestAssistantPagesTopLevelNavigation(t *testing.T) {
 			require.Equal(t, "pages", pages.Icon)
 			require.True(t, pages.IsNew)
 			require.Equal(t, assistantAppID, pages.PluginID)
+			require.Len(t, pages.Children, 1)
+			require.Equal(t, "Templates", pages.Children[0].Text)
+			require.Equal(t, "/grafana/a/grafana-assistant-app/pages/templates", pages.Children[0].Url)
 			tree.Sort()
 			require.Equal(t, []*navtree.NavLink{dashboards, pages, explore, ai}, tree.Children)
 		})
 	}
+}
+
+func TestUnifiedResourceViewTopLevelNavigation(t *testing.T) {
+	resourcesApp := pluginstore.Plugin{
+		JSONData: plugins.JSONData{
+			ID:   unifiedResourceViewAppID,
+			Name: "Browse resources",
+			Type: plugins.TypeApp,
+			Includes: []*plugins.Includes{
+				{Name: "Resources", Path: "/a/grafana-unifiedresourceview-app/resources", Type: "page", AddToNav: true, DefaultNav: true},
+			},
+		},
+	}
+
+	// Has no placement of its own, so it lands in More apps.
+	otherApp := pluginstore.Plugin{
+		JSONData: plugins.JSONData{
+			ID:   "some-other-app",
+			Name: "Other app",
+			Type: plugins.TypeApp,
+			Includes: []*plugins.Includes{
+				{Name: "Home", Path: "/a/some-other-app/home", Type: "page", AddToNav: true, DefaultNav: true},
+			},
+		},
+	}
+
+	newService := func(installed ...pluginstore.Plugin) ServiceImpl {
+		cfg := setting.NewCfg()
+		cfg.AppSubURL = "/grafana"
+		settings := map[string]*pluginsettings.DTO{}
+		for _, p := range installed {
+			settings[p.ID] = &pluginsettings.DTO{OrgID: 1, PluginID: p.ID, Enabled: true}
+		}
+		service := ServiceImpl{
+			log:            log.New("navtree"),
+			cfg:            cfg,
+			accessControl:  accesscontrolmock.New().WithPermissions([]ac.Permission{{Action: pluginaccesscontrol.ActionAppAccess, Scope: "*"}}),
+			pluginSettings: &pluginsettings.FakePluginSettings{Plugins: settings},
+			features:       featuremgmt.WithFeatures(),
+			pluginStore:    &pluginstore.FakePluginStore{PluginList: installed},
+		}
+		service.readNavigationSettings()
+		return service
+	}
+
+	httpReq, err := http.NewRequest(http.MethodGet, "/", nil)
+	require.NoError(t, err)
+	reqCtx := &contextmodel.ReqContext{SignedInUser: &user.SignedInUser{}, Context: &web.Context{Req: httpReq}}
+
+	newTree := func() (*navtree.NavTreeRoot, *navtree.NavLink, *navtree.NavLink) {
+		starred := &navtree.NavLink{Id: "starred", SortWeight: navtree.WeightSavedItems}
+		dashboards := &navtree.NavLink{Id: navtree.NavIDDashboards, SortWeight: navtree.WeightDashboard}
+		return &navtree.NavTreeRoot{Children: []*navtree.NavLink{dashboards, starred}}, starred, dashboards
+	}
+
+	t.Run("is a childless top-level link placed directly above More apps when the app is installed", func(t *testing.T) {
+		service := newService(resourcesApp, otherApp)
+		tree, starred, dashboards := newTree()
+		require.NoError(t, service.addAppLinks(tree, reqCtx))
+
+		resources := tree.FindById("plugin-page-" + unifiedResourceViewAppID)
+		require.NotNil(t, resources)
+		require.Contains(t, tree.Children, resources)
+		require.Equal(t, "Resources", resources.Text)
+		require.Equal(t, "layers", resources.Icon)
+		require.Equal(t, unifiedResourceViewAppID, resources.PluginID)
+		require.Equal(t, "/grafana/a/grafana-unifiedresourceview-app/resources", resources.Url)
+		require.Empty(t, resources.Children)
+
+		moreApps := tree.FindById(navtree.NavIDApps)
+		require.NotNil(t, moreApps)
+		require.Len(t, moreApps.Children, 1)
+		require.Equal(t, "plugin-page-some-other-app", moreApps.Children[0].Id)
+
+		tree.Sort()
+		require.Equal(t, []*navtree.NavLink{starred, dashboards, resources, moreApps}, tree.Children)
+	})
+
+	t.Run("adds nothing, and no empty More apps section, when the app is not installed", func(t *testing.T) {
+		service := newService()
+		tree, starred, dashboards := newTree()
+		require.NoError(t, service.addAppLinks(tree, reqCtx))
+
+		tree.Sort()
+		require.Equal(t, []*navtree.NavLink{starred, dashboards}, tree.Children)
+		require.Nil(t, tree.FindById("plugin-page-"+unifiedResourceViewAppID))
+		require.Nil(t, tree.FindById(navtree.NavIDApps))
+	})
 }
 
 func TestNestMaintenanceWindowsUnderSLO(t *testing.T) {
@@ -1316,6 +1476,57 @@ func TestNestPluginIncludesByPath(t *testing.T) {
 		return &plugins.Includes{Name: name, Path: path, Type: "page", AddToNav: true}
 	}
 
+	for _, tt := range []struct {
+		name     string
+		enabled  bool
+		section  string
+		override bool
+	}{
+		{name: "root", enabled: true, section: navtree.NavIDRoot},
+		{name: "section", enabled: true, section: navtree.NavIDCfg},
+		{name: "overridden core page", enabled: true, section: navtree.NavIDCfg, override: true},
+		{name: "flag disabled", section: navtree.NavIDRoot},
+		{name: "missing section", enabled: true, section: "missing"},
+	} {
+		t.Run("standalone parent/"+tt.name, func(t *testing.T) {
+			setupOpenFeatureFlag(t, featuremgmt.FlagGrafanaPluginPathNesting, tt.enabled)
+			service := newService(
+				page("Usage", "/a/nesting-app/settings/usage"),
+				page("Settings", "/a/nesting-app/settings"),
+			)
+			service.navigationAppPathConfig = map[string]NavigationAppConfig{
+				"/a/nesting-app/settings": {SectionID: tt.section},
+			}
+			section := &navtree.NavLink{Id: navtree.NavIDCfg}
+			if tt.override {
+				section.Children = []*navtree.NavLink{{Url: "/a/nesting-app/settings", Text: "Core settings"}}
+			}
+			tree := navtree.NavTreeRoot{Children: []*navtree.NavLink{section}}
+			require.NoError(t, service.addAppLinks(&tree, reqCtx))
+			parent := tree.FindByURL("/a/nesting-app/settings")
+			app := tree.FindById("plugin-page-nesting-app")
+			if tt.section == "missing" || !tt.enabled {
+				require.NotNil(t, app)
+				require.Len(t, app.Children, 1)
+				require.Equal(t, "Usage", app.Children[0].Text)
+				if parent != nil {
+					require.Empty(t, parent.Children)
+				}
+				return
+			}
+			require.NotNil(t, parent)
+			require.Nil(t, app)
+			require.Len(t, parent.Children, 1)
+			require.Equal(t, "/a/nesting-app/settings/usage", parent.Children[0].Url)
+			if tt.section == navtree.NavIDRoot {
+				require.Contains(t, tree.Children, parent)
+			} else {
+				require.Len(t, section.Children, 1)
+				require.Same(t, parent, section.Children[0])
+			}
+		})
+	}
+
 	t.Run("nests a page under its path-ancestor, regardless of include order", func(t *testing.T) {
 		setupOpenFeatureFlag(t, featuremgmt.FlagGrafanaPluginPathNesting, true)
 		// Child declared before parent to prove resolution is order-independent.
@@ -1422,7 +1633,7 @@ func TestAssistantPagesCreateAction(t *testing.T) {
 			reqCtx := &contextmodel.ReqContext{
 				SignedInUser: &user.SignedInUser{
 					OrgID:       1,
-					OrgRole:     identity.RoleViewer,
+					OrgRole:     authlib.RoleViewer,
 					Permissions: map[int64]map[string][]string{1: tt.permissions},
 				},
 				Context: &web.Context{Req: httpReq},

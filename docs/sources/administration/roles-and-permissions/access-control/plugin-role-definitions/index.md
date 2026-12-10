@@ -52,6 +52,7 @@ When you assign a user a basic organization role (Viewer, Editor, or Admin), the
 | **Adaptive Logs**                | Read exemptions                         | Read exemptions                                             | Admin access                                  |
 | **Adaptive Metrics**             | Read recommendations, exemptions        | Read recommendations, exemptions                            | Admin access                                  |
 | **Adaptive Traces**              | Read recommendations                    | Read recommendations                                        | Admin access                                  |
+| **Agent Observability**          | Read data without conversations         | + Read conversations, write feedback                        | Full access                                   |
 | **Application Observability**    | View access                             | View access                                                 | Admin access                                  |
 | **Assistant**                    | Chat access, user rules/quickstarts     | + MCP servers, investigations                               | + Tenant-wide settings                        |
 | **Cloud Provider**               | Read access                             | Read access                                                 | Provider-specific write access                |
@@ -67,11 +68,11 @@ When you assign a user a basic organization role (Viewer, Editor, or Admin), the
 | **Kubernetes Monitoring**        | Read all                                | Read all                                                    | Admin access                                  |
 | **Labels**                       | Read labels                             | + Create, edit, delete labels                               | + Full write access                           |
 | **Machine Learning**             | Read forecasting, outliers, sift        | + Write forecasting, outliers, sift                         | + Full write access                           |
-| **OnCall**                       | Read all                                | + Write alert groups, schedules, maintenance, user settings | + Write integrations, escalation chains, etc. |
 | **Private Data Connect**         | —                                       | —                                                           | Full access                                   |
 | **Session Replay**               | View session recordings                 | View session recordings                                     | View session recordings                       |
 | **SLO**                          | Read SLOs                               | Create, edit, delete SLOs                                   | + Modify org preferences                      |
 | **Synthetic Monitoring**         | Read checks, probes, alerts, thresholds | + Create, edit, delete checks, probes, alerts, thresholds   | + Manage access tokens                        |
+| **Workflows**                    | Read workflows                          | Create, edit, delete workflows                              | Create, edit, delete workflows                |
 
 {{< admonition type="note" >}}
 The permissions above are automatically granted based on the user's organization role. You can assign additional plugin-specific roles (listed below) to grant more granular access.
@@ -114,6 +115,18 @@ Plugin ID: `grafana-adaptivetraces-app`
 | Plugin role                                | Description                                        |
 | ------------------------------------------ | -------------------------------------------------- |
 | `plugins:grafana-adaptivetraces-app:admin` | Read/write access to everything in Adaptive Traces |
+
+## Agent Observability plugin
+
+Plugin ID: `grafana-agento11y-app`
+
+| Plugin role                                               | Description                                                                                          |
+| --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `plugins:grafana-agento11y-app:agento11y-viewer`          | Access to the Agent Observability landing page and tutorial                                          |
+| `plugins:grafana-agento11y-app:agento11y-data-reader`     | Read access to dashboards, traces, model cards, and evaluation pages without access to conversations |
+| `plugins:grafana-agento11y-app:agento11y-reader`          | Read access to dashboards, conversations, traces, model cards, and evaluation pages                  |
+| `plugins:grafana-agento11y-app:agento11y-feedback-writer` | Reader access, plus write access to conversation feedback                                            |
+| `plugins:grafana-agento11y-app:agento11y-admin`           | Read/write access to everything in Agent Observability                                               |
 
 ## Application Observability plugin
 
@@ -403,6 +416,17 @@ Plugin ID: `grafana-synthetic-monitoring-app`
 | `plugins:grafana-synthetic-monitoring-app:thresholds-reader`    | Read thresholds                 |
 | `plugins:grafana-synthetic-monitoring-app:thresholds-writer`    | Read and edit thresholds        |
 | `plugins:grafana-synthetic-monitoring-app:access-tokens-writer` | Create and delete access tokens |
+
+## Workflows plugin
+
+{{< docs/public-preview product="Grafana Workflows" >}}
+
+Plugin ID: `grafana-workflows-app`
+
+| Plugin role                                      | Description                            |
+| ------------------------------------------------ | -------------------------------------- |
+| `plugins:grafana-workflows-app:workflows-reader` | Read workflow definitions              |
+| `plugins:grafana-workflows-app:workflows-writer` | Create and manage workflow definitions |
 
 ## Role assignment
 

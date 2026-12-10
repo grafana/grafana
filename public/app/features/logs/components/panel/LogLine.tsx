@@ -18,6 +18,7 @@ import { findHighlightChunksInText, type GrafanaTheme2, LogsDedupStrategy, type 
 import { t } from '@grafana/i18n';
 import { Button, Icon, Tooltip } from '@grafana/ui';
 
+import { targetIsElement } from '../../utils';
 import { LogLabels } from '../LogLabels';
 import { LogMessageAnsi } from '../LogMessageAnsi';
 import { LOG_LINE_BODY_FIELD_NAME, OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME } from '../fieldSelector/logFields';
@@ -116,7 +117,9 @@ const LogLineComponent = memo(
     const {
       dedupStrategy,
       fontSize,
+      hasLogsFromTimeMachine,
       hasLogsWithErrors,
+      hasLogsWithErrorAttributes,
       hasSampledLogs,
       showLevel,
       showUniqueLabels,
@@ -233,7 +236,7 @@ const LogLineComponent = memo(
                     errorMessage: log.errorMessage,
                   })}
                   placement="right"
-                  theme="error"
+                  theme="info"
                 >
                   <Icon
                     className={styles.logIconError}
@@ -245,7 +248,12 @@ const LogLineComponent = memo(
               )}
             </div>
           )}
-          {hasSampledLogs && (
+          {hasLogsWithErrorAttributes && (
+            <div className={`${styles.hasError}`}>
+              {log.hasErrorAttributes && <LogLineErrorAttributeIcon log={log} styles={styles} />}
+            </div>
+          )}
+          {(hasSampledLogs || hasLogsFromTimeMachine) && (
             <div className={`${styles.isSampled}`}>
               {log.isSampled && (
                 <Tooltip content={log.sampledMessage ?? ''} placement="right" theme="info">
@@ -254,6 +262,23 @@ const LogLineComponent = memo(
                     name="info-circle"
                     size="xs"
                     aria-label={t('logs.log-line.is-sampled', 'Is sampled')}
+                  />
+                </Tooltip>
+              )}
+              {log.isFromTimeMachine && (
+                <Tooltip
+                  content={t(
+                    'logs.log-line.is-from-time-machine-tooltip',
+                    'This log line was dropped by Adaptive Logs but remains available for a limited time'
+                  )}
+                  placement="right"
+                  theme="info"
+                >
+                  <Icon
+                    className={styles.logIconAccented}
+                    name="adaptive-telemetry"
+                    size="xs"
+                    aria-label={t('logs.log-line.is-from-time-machine', 'Dropped log, temporarily available')}
                   />
                 </Tooltip>
               )}
@@ -320,6 +345,28 @@ const LogLineComponent = memo(
   }
 );
 LogLineComponent.displayName = 'LogLineComponent';
+
+function LogLineErrorAttributeIcon({ log, styles }: { log: LogListModel; styles: LogLineStyles }) {
+  const copy = useMemo(
+    () =>
+      log.hasStacktrace
+        ? {
+            content: t('logs.log-line.tooltip-stacktrace', 'This log line contains a stack trace.'),
+            label: t('logs.log-line.has-stacktrace', 'Has a stack trace'),
+          }
+        : {
+            content: t('logs.log-line.tooltip-error-fields', 'This log line contains error-related fields.'),
+            label: t('logs.log-line.has-error-fields', 'Has error fields'),
+          },
+    [log.hasStacktrace]
+  );
+
+  return (
+    <Tooltip content={copy.content} placement="right" theme="info">
+      <Icon className={styles.logIconErrorFields} name="exclamation-circle" aria-label={copy.label} size="xs" />
+    </Tooltip>
+  );
+}
 
 export type LogLineTimestampResolution = 'ms' | 'ns';
 
@@ -707,8 +754,14 @@ export const getStyles = (
     logIconError: css({
       color: theme.colors.warning.main,
     }),
+    logIconErrorFields: css({
+      color: colors.error,
+    }),
     logIconInfo: css({
       color: theme.colors.info.main,
+    }),
+    logIconAccented: css({
+      color: theme.colors.accent.text,
     }),
     level: css({
       color: theme.colors.text.secondary,
@@ -792,6 +845,6 @@ export const getStyles = (
 };
 
 function isLogLineClick(target: EventTarget) {
-  const targetIsButton = target instanceof HTMLButtonElement || (target instanceof Element && target.closest('button'));
+  const targetIsButton = targetIsElement(target) && target.closest('button');
   return !targetIsButton;
 }

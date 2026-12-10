@@ -121,7 +121,7 @@ func structType(t reflect.Type) reflect.Type {
 
 // TestContactPointRoundTrip complements TestContactPointDefinitionsMatchSchema: that test checks the definitions
 // structs declare every field the schema knows about, but says nothing about whether values actually survive the
-// conversion (ContactPointToContactPointExport, the custom jsoniter codecs, secret-setting handling). This test
+// conversion (ContactPointToContactPointExport, the legacy settings conversions, secret-setting handling). This test
 // covers that: it converts a fully-populated config to a typed ContactPoint and back to raw settings, then
 // re-imports those raw settings and asserts the result is unchanged. A field that is declared but dropped or
 // mis-serialized during the round trip will show up as a diff here.

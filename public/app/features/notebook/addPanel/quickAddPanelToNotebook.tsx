@@ -8,7 +8,7 @@ import { NotebookAnalytics } from '../analytics/main';
 import { NOTEBOOK_ADD_TARGET, type NotebookEntryPoint } from '../analytics/types';
 import { NotebookUnavailableError } from '../api/notebookResource';
 import { type PanelElement } from '../types';
-import { notebookViewHref } from '../urls';
+import { loadSourceForEntryPoint, notebookEditHref } from '../urls';
 
 import { addPanelErrorMessage, addPanelFailureReason, addToExistingNotebook } from './addPanelToNotebook';
 import { clearRecentNotebook, getRecentNotebook, setRecentNotebook } from './recentNotebook';
@@ -84,11 +84,14 @@ export async function quickAddPanelToNotebook(
     dispatch(
       notifyApp(
         createSuccessNotification(
-          t('notebooks.add-panel.success', 'Panel added to {{title}}', { title: added.title }),
+          t('notebooks.add-panel.success', 'Panel added to {{title}}', {
+            title: added.title,
+            interpolation: { escapeValue: false },
+          }),
           '',
           undefined,
-          <TextLink href={notebookViewHref(added.uid)}>
-            <Trans i18nKey="notebooks.add-panel.success-link">View notebook</Trans>
+          <TextLink href={notebookEditHref(added.uid, loadSourceForEntryPoint(entryPoint))}>
+            <Trans i18nKey="notebooks.add-panel.success-open-link">Open notebook</Trans>
           </TextLink>
         )
       )
@@ -99,7 +102,8 @@ export async function quickAddPanelToNotebook(
       entryPoint,
       NOTEBOOK_ADD_TARGET.EXISTING,
       addPanelFailureReason(error, panelWasBuilt),
-      lockTimeRange
+      lockTimeRange,
+      false
     );
 
     if (error instanceof NotebookUnavailableError) {

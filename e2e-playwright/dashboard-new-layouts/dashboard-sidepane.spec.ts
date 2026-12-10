@@ -1,12 +1,4 @@
-import { test, expect } from './fixtures';
-
-test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-    dashboardUndoRedo: true,
-    groupByVariable: true,
-  },
-});
+import { expect, test } from './fixtures';
 
 // these tests require a larger viewport
 test.use({

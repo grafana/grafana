@@ -91,7 +91,7 @@ func TestGetPreviewWebAssets(t *testing.T) {
 		server := newBucketServer(t, "pr_grafana_42", nil)
 		preview := fswebassets.PreviewAssetsConfig{BaseURL: server.URL + "/", AllowedNamespaces: []string{"stacks-123"}}
 
-		assets, err := fswebassets.GetPreviewWebAssets(context.Background(), preview, "pr_grafana_42", "build")
+		assets, err := fswebassets.GetPreviewWebAssets(t.Context(), preview, "pr_grafana_42", "build")
 		require.NoError(t, err)
 
 		previewURL := server.URL + "/pr_grafana_42/"
@@ -109,7 +109,7 @@ func TestGetPreviewWebAssets(t *testing.T) {
 		preview := fswebassets.PreviewAssetsConfig{BaseURL: server.URL + "/", AllowedNamespaces: []string{"stacks-123"}}
 
 		for range 3 {
-			_, err := fswebassets.GetPreviewWebAssets(context.Background(), preview, "pr_grafana_42", "build")
+			_, err := fswebassets.GetPreviewWebAssets(t.Context(), preview, "pr_grafana_42", "build")
 			require.NoError(t, err)
 		}
 
@@ -118,7 +118,7 @@ func TestGetPreviewWebAssets(t *testing.T) {
 
 	t.Run("should error when the feature is not configured", func(t *testing.T) {
 		fswebassets.ResetPreviewAssetsCache()
-		_, err := fswebassets.GetPreviewWebAssets(context.Background(), fswebassets.PreviewAssetsConfig{}, "pr_grafana_42", "build")
+		_, err := fswebassets.GetPreviewWebAssets(t.Context(), fswebassets.PreviewAssetsConfig{}, "pr_grafana_42", "build")
 		assert.Error(t, err)
 	})
 
@@ -127,7 +127,7 @@ func TestGetPreviewWebAssets(t *testing.T) {
 		server := newBucketServer(t, "pr_grafana_42", nil)
 		preview := fswebassets.PreviewAssetsConfig{BaseURL: server.URL + "/", AllowedNamespaces: []string{"stacks-123"}}
 
-		_, err := fswebassets.GetPreviewWebAssets(context.Background(), preview, "pr_grafana_999", "build")
+		_, err := fswebassets.GetPreviewWebAssets(t.Context(), preview, "pr_grafana_999", "build")
 		assert.Error(t, err)
 	})
 
@@ -138,7 +138,7 @@ func TestGetPreviewWebAssets(t *testing.T) {
 		preview := fswebassets.PreviewAssetsConfig{BaseURL: server.URL + "/", AllowedNamespaces: []string{"stacks-123"}}
 
 		for range 3 {
-			_, err := fswebassets.GetPreviewWebAssets(context.Background(), preview, "pr_grafana_999", "build")
+			_, err := fswebassets.GetPreviewWebAssets(t.Context(), preview, "pr_grafana_999", "build")
 			require.Error(t, err)
 		}
 
@@ -161,7 +161,7 @@ func TestGetPreviewWebAssets(t *testing.T) {
 		var wg sync.WaitGroup
 		for range 5 {
 			wg.Go(func() {
-				_, err := fswebassets.GetPreviewWebAssets(context.Background(), preview, "pr_grafana_42", "build")
+				_, err := fswebassets.GetPreviewWebAssets(t.Context(), preview, "pr_grafana_42", "build")
 				assert.NoError(t, err)
 			})
 		}
@@ -184,7 +184,7 @@ func TestGetPreviewWebAssets(t *testing.T) {
 		t.Cleanup(server.Close)
 		preview := fswebassets.PreviewAssetsConfig{BaseURL: server.URL + "/", AllowedNamespaces: []string{"stacks-123"}}
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 		leaderErr := make(chan error, 1)
 		go func() {
@@ -199,7 +199,7 @@ func TestGetPreviewWebAssets(t *testing.T) {
 
 		// The detached fetch must still complete and serve a later caller.
 		close(release)
-		_, err := fswebassets.GetPreviewWebAssets(context.Background(), preview, "pr_grafana_42", "build")
+		_, err := fswebassets.GetPreviewWebAssets(t.Context(), preview, "pr_grafana_42", "build")
 		require.NoError(t, err)
 		assert.Equal(t, int64(1), requests.Load(), "the cancelled caller's fetch should be reused, not retried")
 	})

@@ -20,13 +20,15 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { edit } from '../../actions/utils/edit';
 import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
+import { type SceneQuestion } from '../../questions/types';
 import { serializeTab } from '../../serialization/layoutSerializers/TabsLayoutSerializer';
 import { getElements } from '../../serialization/layoutSerializers/utils';
 import { SectionFiltersSet } from '../../settings/variables/SectionFiltersSet';
-import { cloneSectionVariableSet, removeRepeatLocalVariableFromSet } from '../../utils/clone';
+import { cloneSectionDataLayerSet, cloneSectionVariableSet, removeRepeatLocalVariableFromSet } from '../../utils/clone';
 import { type PanelIdGenerator } from '../../utils/dashboardSceneGraph';
 import { trackDropItemCrossLayout } from '../../utils/tracking';
 import { getDashboardSceneFor, getSlugForRowOrTab, interpolateSectionTitle } from '../../utils/utils';
+import { DashboardDataLayerSet } from '../DashboardDataLayerSet';
 import { AutoGridItem } from '../layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from '../layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from '../layout-auto-grid/AutoGridLayoutManager';
@@ -34,6 +36,7 @@ import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { RowsLayoutManager } from '../layout-rows/RowsLayoutManager';
 import { clearClipboard } from '../layouts-shared/paste';
 import { scrollCanvasElementIntoView } from '../layouts-shared/scrollCanvasElementIntoView';
+import { getLayoutSwitchCallbacks } from '../layouts-shared/utils';
 import { type BulkActionElement } from '../types/BulkActionElement';
 import { type DashboardDropTarget } from '../types/DashboardDropTarget';
 import { isDashboardLayoutGrid } from '../types/DashboardLayoutGrid';
@@ -52,6 +55,8 @@ export interface TabItemState extends SceneObjectState {
   isDropTarget?: boolean;
   conditionalRendering?: ConditionalRenderingGroup;
   repeatByVariable?: string;
+  /** Questions viewers can run on the panels in this tab, offered by plugins in the tab's controls */
+  questions?: SceneQuestion[];
   repeatedTabs?: TabItem[];
   /** Marks object as a repeated object and a key pointer to source object */
   repeatSourceKey?: string;
@@ -80,6 +85,8 @@ export class TabItem
       title: state?.title ?? t('dashboard.tabs-layout.tab.new', 'New tab'),
       layout: state?.layout ?? AutoGridLayoutManager.createEmpty(),
       conditionalRendering: state?.conditionalRendering ?? ConditionalRenderingGroup.createEmpty(),
+      // Query runners collect data layers when they activate, so a set attached later would not reach panels
+      $data: state?.$data ?? new DashboardDataLayerSet({}),
     });
 
     this.addActivationHandler(() => this._activationHandler());
@@ -114,9 +121,19 @@ export class TabItem
 
   public getOutlineChildren(isEditing?: boolean): SceneObject[] {
     const layoutChildren = this.state.layout.getOutlineChildren();
+    const sectionAnnotations =
+      this.state.$data instanceof DashboardDataLayerSet && this.state.$data.state.annotationLayers.length > 0
+        ? [this.state.$data]
+        : [];
+
     if (isEditing && this.state.$variables) {
-      return [this.getFiltersSet(), this.state.$variables, ...layoutChildren];
+      return [this.getFiltersSet(), this.state.$variables, ...sectionAnnotations, ...layoutChildren];
     }
+
+    if (isEditing && sectionAnnotations.length > 0) {
+      return [...sectionAnnotations, ...layoutChildren];
+    }
+
     return layoutChildren;
   }
 
@@ -135,15 +152,13 @@ export class TabItem
   }
 
   public switchLayout(layout: DashboardLayoutManager, skipUndo?: boolean) {
-    const currentLayout = this.state.layout;
-
-    const perform = () => {
+    const setLayout = (layout: DashboardLayoutManager) => {
       this.setState({ layout });
       this.publishEvent(new NewSceneObjectAddedEvent(this), true);
     };
 
     if (skipUndo) {
-      perform();
+      setLayout(layout);
       return;
     }
 
@@ -151,11 +166,7 @@ export class TabItem
       meta: { actionId: 'layout.switch', scope: 'tab' },
       description: t('dashboard.edit-actions.switch-layout-tab', 'Switch layout'),
       source: this,
-      perform,
-      undo: () => {
-        this.setState({ layout: currentLayout });
-        this.publishEvent(new NewSceneObjectAddedEvent(this), true);
-      },
+      ...getLayoutSwitchCallbacks(this.state.layout, layout, setLayout),
     });
   }
 
@@ -211,10 +222,12 @@ export class TabItem
   // panelIdGenerator is a shared sequential counter created by the parent layout
   // we forward id to ensure sibling tabs never produce duplicate panel IDs
   public duplicate(panelIdGenerator?: PanelIdGenerator): TabItem {
+    const clonedData = cloneSectionDataLayerSet(this.state.$data);
     return this.clone({
       key: undefined,
       layout: this.getLayout().duplicate(panelIdGenerator),
       $variables: cloneSectionVariableSet(this.state.$variables),
+      ...(clonedData ? { $data: clonedData } : {}),
     });
   }
 

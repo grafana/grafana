@@ -1,13 +1,14 @@
 import { act, renderHook } from '@testing-library/react';
 import { Observable } from 'rxjs';
 
-import { type DataFrame, transformDataFrame } from '@grafana/data';
+import { type DataFrame, type PanelData, transformDataFrame } from '@grafana/data';
 import { DataTopic } from '@grafana/schema';
 
 import { makeFrames, makeTransformation } from './testUtils';
 import {
   NO_CONFIGS,
   type TransformationConfigs,
+  framesForTopic,
   precedingTransformations,
   useFrameReplay,
   useTransformedFrames,
@@ -150,23 +151,51 @@ describe('useTransformedFrames', () => {
     expect(mockTransformDataFrame).toHaveBeenCalledTimes(1);
   });
 
-  it('reports a config whose variables cannot be resolved, once, and replays it as written', () => {
-    // A variable value can carry characters that do not survive the JSON round trip. Replaying the
-    // config as written beats dropping the transformation, but silently doing so is a transformation
-    // matching on a literal `$var` with nothing to explain it. Resolving runs every render, so the
-    // report has to not repeat itself.
-    const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-    envValue = '"';
-    const withVariable: TransformationConfigs = [{ id: 'filterByValue', options: { value: '$env' } }];
+  it.each([
+    ['a regex escaped dot', 'hello\\.'],
+    ['a double quote', 'say "hi"'],
+    ['a backslash', 'C:\\temp'],
+    ['a newline', 'one\ntwo'],
+  ])('resolves a value holding %s, which a JSON round trip does not keep', (_, value) => {
+    envValue = value;
+    const withVariable: TransformationConfigs = [
+      { id: 'organize', options: { renameByName: { mediaType: '$env' }, indexByName: ['$env'] } },
+    ];
 
-    const { rerender } = renderHook(() => useTransformedFrames(withVariable, frames));
-    act(() => rerender());
+    renderHook(() => useTransformedFrames(withVariable, frames));
 
-    expect(mockTransformDataFrame).toHaveBeenLastCalledWith(withVariable, frames, expect.any(Object));
-    expect(consoleError).toHaveBeenCalledTimes(1);
-    expect(consoleError).toHaveBeenCalledWith(expect.stringContaining('filterByValue'), expect.any(Error));
+    expect(mockTransformDataFrame).toHaveBeenLastCalledWith(
+      [{ id: 'organize', options: { renameByName: { mediaType: value }, indexByName: [value] } }],
+      frames,
+      expect.any(Object)
+    );
+  });
 
-    consoleError.mockRestore();
+  it('resolves variables in option keys, as the pipeline does', () => {
+    envValue = 'hello\\.';
+    const withVariable: TransformationConfigs = [{ id: 'organize', options: { renameByName: { $env: 'renamed' } } }];
+
+    renderHook(() => useTransformedFrames(withVariable, frames));
+
+    expect(mockTransformDataFrame).toHaveBeenLastCalledWith(
+      [{ id: 'organize', options: { renameByName: { 'hello\\.': 'renamed' } } }],
+      frames,
+      expect.any(Object)
+    );
+  });
+
+  it('leaves option values that are not strings as they are', () => {
+    const withVariable: TransformationConfigs = [
+      { id: 'filterByValue', options: { value: '$env', count: 3, enabled: true, empty: null } },
+    ];
+
+    renderHook(() => useTransformedFrames(withVariable, frames));
+
+    expect(mockTransformDataFrame).toHaveBeenLastCalledWith(
+      [{ id: 'filterByValue', options: { value: 'prod', count: 3, enabled: true, empty: null } }],
+      frames,
+      expect.any(Object)
+    );
   });
 
   it('leaves custom operators alone, as the pipeline does', () => {
@@ -443,5 +472,32 @@ describe('precedingTransformations', () => {
     const selected = makeTransformation('reduce');
 
     expect(precedingTransformations(selected, [annotations, series, selected])).toEqual([series.transformConfig]);
+  });
+
+  it('keeps only annotation-topic transformations ahead of an annotation-topic selection', () => {
+    const annotations = makeTransformation('filterByRefId', { topic: DataTopic.Annotations });
+    const series = makeTransformation('organize');
+    const selected = makeTransformation('reduce', { topic: DataTopic.Annotations });
+
+    expect(precedingTransformations(selected, [annotations, series, selected])).toEqual([annotations.transformConfig]);
+  });
+});
+
+describe('framesForTopic', () => {
+  const data = { series: makeFrames(['series']), annotations: makeFrames(['annotation']) } as PanelData;
+
+  it.each([
+    { topic: undefined, expected: 'series' },
+    { topic: DataTopic.Series, expected: 'series' },
+    { topic: DataTopic.Annotations, expected: 'annotation' },
+  ])('hands a $topic-topic transformation the $expected frames', ({ topic, expected }) => {
+    expect(framesForTopic(data, makeTransformation('organize', { topic })).map(({ name }) => name)).toEqual([expected]);
+  });
+
+  it('returns the same empty array whenever the panel has no frames of that topic', () => {
+    const annotation = makeTransformation('organize', { topic: DataTopic.Annotations });
+
+    expect(framesForTopic({ ...data, annotations: undefined }, annotation)).toEqual([]);
+    expect(framesForTopic(undefined, annotation)).toBe(framesForTopic(undefined, null));
   });
 });

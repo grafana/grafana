@@ -11,7 +11,7 @@ import (
 func TestWithCancelWithReason(t *testing.T) {
 	t.Run("should add custom reason to the standard error", func(t *testing.T) {
 		expected := errors.New("test-err")
-		ctx, fn := WithCancelCause(context.Background())
+		ctx, fn := WithCancelCause(t.Context())
 		fn(expected)
 		select {
 		case <-ctx.Done():
@@ -24,7 +24,7 @@ func TestWithCancelWithReason(t *testing.T) {
 
 	t.Run("should return only the first reason if called multiple times", func(t *testing.T) {
 		expected := errors.New("test-err")
-		ctx, fn := WithCancelCause(context.Background())
+		ctx, fn := WithCancelCause(t.Context())
 		fn(expected)
 		fn(errors.New("other error"))
 		require.ErrorIs(t, ctx.Err(), expected)
@@ -32,14 +32,14 @@ func TestWithCancelWithReason(t *testing.T) {
 
 	t.Run("should return only the first reason if called multiple times", func(t *testing.T) {
 		expected := errors.New("test-err")
-		ctx, fn := WithCancelCause(context.Background())
+		ctx, fn := WithCancelCause(t.Context())
 		fn(expected)
 		fn(errors.New("other error"))
 		require.ErrorIs(t, ctx.Err(), expected)
 	})
 
 	t.Run("should return context.Canceled if no reason provided", func(t *testing.T) {
-		ctx, fn := WithCancelCause(context.Background())
+		ctx, fn := WithCancelCause(t.Context())
 		fn(nil)
 		require.Equal(t, ctx.Err(), context.Canceled)
 	})

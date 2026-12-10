@@ -1,7 +1,6 @@
 package accesscontrol_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -68,6 +67,30 @@ func TestSQLFilterAllowsAllRecords(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.accessAll, filter.AllowsAllRecords())
 			assert.Equal(t, tt.args, filter.Args)
+		})
+	}
+}
+
+func TestIdentityScopeAliasesKeepNumericIDsSeparate(t *testing.T) {
+	for _, tc := range []struct{ kind, action string }{
+		{"users", accesscontrol.ActionOrgUsersRead},
+		{"global.users", accesscontrol.ActionUsersRead},
+		{"teams", accesscontrol.ActionTeamsRead},
+		{"serviceaccounts", "serviceaccounts:read"},
+	} {
+		t.Run(tc.kind, func(t *testing.T) {
+			requester := &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{
+				1: {tc.action: {tc.kind + ":id:8", tc.kind + ":uid:42"}},
+			}}
+			filter, err := accesscontrol.Filter(requester, "id", tc.kind+":id:", tc.action)
+			require.NoError(t, err)
+			require.Equal(t, []any{int64(8)}, filter.Args)
+			permissions := requester.GetPermissions()
+			require.False(t, accesscontrol.EvalPermission(tc.action, tc.kind+":id:42").Evaluate(permissions))
+			require.False(t, accesscontrol.Checker(requester, tc.action)(tc.kind+":id:42"))
+			metadata := accesscontrol.GetResourcesMetadata(t.Context(), permissions, tc.kind+":id:", map[string]bool{"8": true, "42": true})
+			require.Len(t, metadata, 1)
+			require.True(t, metadata["8"][tc.action])
 		})
 	}
 }
@@ -230,11 +253,11 @@ func TestIntegrationFilter_Datasources(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
-			err := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+			err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
 				// seed 10 data sources
 				for i := 1; i <= 10; i++ {
 					dsStore := dsService.CreateStore(store, log.New("accesscontrol.test"))
-					_, err := dsStore.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{Name: fmt.Sprintf("ds:%d", i), UID: fmt.Sprintf("uid%d", i)})
+					_, err := dsStore.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{Name: fmt.Sprintf("ds:%d", i), UID: fmt.Sprintf("uid%d", i)})
 					require.NoError(t, err)
 				}
 

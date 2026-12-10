@@ -1,12 +1,4 @@
-import { test, expect } from './fixtures';
-
-test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-    dashboardUndoRedo: true,
-    groupByVariable: true,
-  },
-});
+import { expect, test } from './fixtures';
 
 const PAGE_UNDER_TEST = 'edediimbjhdz4b/a-tall-dashboard';
 

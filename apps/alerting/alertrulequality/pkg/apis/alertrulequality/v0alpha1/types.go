@@ -5,7 +5,8 @@ import (
 )
 
 // AlertRuleQualityPolicy declares what a compliant Grafana-managed alert rule looks
-// like for an org. It is a singleton: the only accepted name is DefaultPolicyName.
+// like. The Org policy is a singleton named DefaultPolicyName. A Team policy is named
+// by the UID of its team, with one policy per team.
 //
 // It is the single source of truth for every consumer, so the validator that rejects a
 // non-compliant rule and the views that report on rule quality cannot disagree about
@@ -64,4 +65,58 @@ type FieldRequirement struct {
 
 func (FieldRequirement) OpenAPIModelName() string {
 	return OpenAPIPrefix + "FieldRequirement"
+}
+
+// NonCompliantRuleList is the response of the Non-compliant rules endpoint.
+type NonCompliantRuleList struct {
+	// Page of Non-compliant rules.
+	// +listType=atomic
+	Rules []NonCompliantRule `json:"rules"`
+
+	// Number of Non-compliant rules, across all pages.
+	NonCompliant int64 `json:"nonCompliant"`
+
+	// Number of rules checked, across all pages.
+	Total int64 `json:"total"`
+
+	// ComplianceScore is the share of Compliant rules on a 0 to 10 scale, absent when the policy requires nothing.
+	ComplianceScore *float64 `json:"complianceScore,omitempty"`
+}
+
+func (NonCompliantRuleList) OpenAPIModelName() string {
+	return OpenAPIPrefix + "NonCompliantRuleList"
+}
+
+// NonCompliantRule is an alert rule that misses at least one required field.
+type NonCompliantRule struct {
+	RuleUID     string `json:"ruleUID"`
+	FolderUID   string `json:"folderUID"`
+	FolderTitle string `json:"folderTitle"`
+	Group       string `json:"group"`
+	Title       string `json:"title"`
+
+	// ManagerKind tells who manages the rule, e.g. "terraform", empty when managed in the UI.
+	ManagerKind string `json:"managerKind,omitempty"`
+
+	// +listType=atomic
+	Findings []Finding `json:"findings"`
+}
+
+func (NonCompliantRule) OpenAPIModelName() string {
+	return OpenAPIPrefix + "NonCompliantRule"
+}
+
+// Finding is one required field a rule misses.
+type Finding struct {
+	// Kind is "annotation" or "label".
+	Kind string `json:"kind"`
+
+	Key string `json:"key"`
+
+	// Enforced Findings block rule writes, the others are detect-only.
+	Enforced bool `json:"enforced"`
+}
+
+func (Finding) OpenAPIModelName() string {
+	return OpenAPIPrefix + "Finding"
 }

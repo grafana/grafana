@@ -31,6 +31,10 @@ func backendTypeDoesNotMatchPayloadTypeError(backendType apimodels.Backend, payl
 }
 
 func errorToResponse(err error) response.Response {
+	var maxBytesError *http.MaxBytesError
+	if errors.As(err, &maxBytesError) {
+		return ErrResp(http.StatusRequestEntityTooLarge, err, "")
+	}
 	if errors.As(err, &errutil.Error{}) {
 		return response.Err(err)
 	}
@@ -48,6 +52,10 @@ func errorToResponse(err error) response.Response {
 	}
 	if errors.Is(err, models.ErrQuotaReached) {
 		return ErrResp(http.StatusForbidden, err, "")
+	}
+	var rejection *models.RuleRejection
+	if errors.As(err, &rejection) {
+		return validationErrResp(err)
 	}
 	return ErrResp(http.StatusInternalServerError, err, "")
 }

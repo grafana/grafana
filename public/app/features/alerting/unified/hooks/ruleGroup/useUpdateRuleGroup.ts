@@ -18,12 +18,10 @@ import {
   reorderRulesInRuleGroupAction,
   updateRuleGroupAction,
 } from '../../reducers/ruler/ruleGroups';
-import { isGrafanaRulesSource } from '../../utils/datasource';
+import { isGrafanaRulesSource } from '../../utils/rulesSource';
 import { useAsync } from '../useAsync';
 
 import { useProduceNewRuleGroup } from './useProduceNewRuleGroup';
-
-const ruleUpdateSuccessMessage = () => t('alerting.rule-groups.update.success', 'Successfully updated rule group');
 
 export interface UpdateGroupDelta {
   namespaceName?: string;
@@ -139,29 +137,6 @@ export function useUpdateRuleGroup() {
     }
 
     return newGroupIdentifier;
-  });
-}
-
-/**
- * Update an existing rule group, currently only supports updating the interval.
- * Use "useRenameRuleGroup" or "useMoveRuleGroup" for updating the namespace or group name.
- */
-export function useUpdateRuleGroupConfiguration() {
-  const [produceNewRuleGroup] = useProduceNewRuleGroup();
-  const [upsertRuleGroup] = alertRuleApi.endpoints.upsertRuleGroupForNamespace.useMutation();
-
-  return useAsync(async (ruleGroup: RuleGroupIdentifier, interval: string) => {
-    const { namespaceName } = ruleGroup;
-
-    const action = updateRuleGroupAction({ interval });
-    const { newRuleGroupDefinition, rulerConfig } = await produceNewRuleGroup(ruleGroup, [action]);
-
-    return upsertRuleGroup({
-      rulerConfig,
-      namespace: namespaceName,
-      payload: newRuleGroupDefinition,
-      notificationOptions: { successMessage: ruleUpdateSuccessMessage() },
-    }).unwrap();
   });
 }
 
@@ -289,28 +264,5 @@ export function useRenameRuleGroup() {
     }).unwrap();
 
     return result;
-  });
-}
-
-/**
- * Reorder rules within an existing rule group. Pass in an array of swap operations Array<[oldIndex, newIndex]>.
- * This prevents rules from accidentally being updated and only allows indices to be moved around.
- */
-export function useReorderRuleForRuleGroup() {
-  const [produceNewRuleGroup] = useProduceNewRuleGroup();
-  const [upsertRuleGroup] = alertRuleApi.endpoints.upsertRuleGroupForNamespace.useMutation();
-
-  return useAsync(async (ruleGroup: RuleGroupIdentifier, swaps: Array<[number, number]>) => {
-    const { namespaceName } = ruleGroup;
-
-    const action = reorderRulesInRuleGroupAction({ swaps });
-    const { newRuleGroupDefinition, rulerConfig } = await produceNewRuleGroup(ruleGroup, [action]);
-
-    return upsertRuleGroup({
-      rulerConfig,
-      namespace: namespaceName,
-      payload: newRuleGroupDefinition,
-      notificationOptions: { successMessage: ruleUpdateSuccessMessage() },
-    }).unwrap();
   });
 }

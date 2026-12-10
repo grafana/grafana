@@ -40,6 +40,7 @@ export type CentrifugeSrvDeps = {
   namespace: string; // k8s namespace
   orgRole: string;
   liveEnabled: boolean;
+  websocketPath?: string; // defaults to /api/live/ws
   dataStreamSubscriberReadiness: Observable<boolean>;
 };
 
@@ -79,7 +80,7 @@ export class CentrifugeService implements CentrifugeSrv {
   constructor(private deps: CentrifugeSrvDeps) {
     this.dataStreamSubscriberReadiness = deps.dataStreamSubscriberReadiness.pipe(share(), startWith(true));
 
-    let liveUrl = `${deps.appUrl.replace(/^http/, 'ws')}/api/live/ws`;
+    let liveUrl = `${deps.appUrl.replace(/^http/, 'ws')}${deps.websocketPath ?? '/api/live/ws'}`;
 
     const token = deps.grafanaAuthToken;
     if (token !== null && token !== '') {
@@ -142,7 +143,7 @@ export class CentrifugeService implements CentrifugeSrv {
       if (now - this.lastAuthCheck > 5000) {
         this.lastAuthCheck = now;
         getBackendSrv()
-          .get('/api/login/ping')
+          .get('/api/login/ping', undefined, undefined, { showErrorAlert: false })
           .catch(() => {
             // Just swallow this error - it's non-critical
           });

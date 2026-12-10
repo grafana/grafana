@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 
 import { useAlertmanager } from '../../../state/AlertmanagerContext';
 import { grafanaNotificationPolicyPermissions as PERMISSIONS } from '../../../utils/alertmanagerPermissions';
+import { isAdmin } from '../../../utils/environment';
 import { isProvisionedResource } from '../../../utils/k8s/utils';
-import { isAdmin } from '../../../utils/misc';
 import { makeAbility } from '../abilityUtils';
 import {
   type Ability,

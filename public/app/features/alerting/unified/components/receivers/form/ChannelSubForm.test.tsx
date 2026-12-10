@@ -8,6 +8,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { grafanaAlertNotifiers } from 'app/features/alerting/unified/mockGrafanaNotifiers';
 import { AlertmanagerProvider } from 'app/features/alerting/unified/state/AlertmanagerContext';
 import { type NotifierDTO } from 'app/features/alerting/unified/types/alerting';
+import { GRAFANA_RULES_SOURCE_NAME } from 'app/features/alerting/unified/utils/constants';
 
 import { ChannelSubForm } from './ChannelSubForm';
 import { GrafanaCommonChannelSettings } from './GrafanaCommonChannelSettings';
@@ -92,7 +93,8 @@ describe('ChannelSubForm', () => {
             commonSettingsComponent={GrafanaCommonChannelSettings}
             isEditable={true}
             isTestable={false}
-            canEditProtectedFields={true}
+            canModifyProtectedFields={true}
+            alertManagerSourceName={GRAFANA_RULES_SOURCE_NAME}
           />
         </FormProvider>
       </AlertmanagerProvider>
@@ -328,7 +330,8 @@ describe('ChannelSubForm', () => {
               commonSettingsComponent={GrafanaCommonChannelSettings}
               isEditable={true}
               isTestable={false}
-              canEditProtectedFields={true}
+              canModifyProtectedFields={true}
+              alertManagerSourceName={GRAFANA_RULES_SOURCE_NAME}
             />
           </FormProvider>
         </AlertmanagerProvider>
@@ -462,7 +465,8 @@ describe('ChannelSubForm', () => {
                 commonSettingsComponent={GrafanaCommonChannelSettings}
                 isEditable={true}
                 isTestable={false}
-                canEditProtectedFields={true}
+                canModifyProtectedFields={true}
+                alertManagerSourceName={GRAFANA_RULES_SOURCE_NAME}
               />
             </FormProvider>
           </AlertmanagerProvider>

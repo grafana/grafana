@@ -44,13 +44,23 @@ export function ToolbarExtensionPoint(props: Props): ReactElement | null {
   const { links } = usePluginLinks({
     extensionPointId: PluginExtensionPoints.ExploreToolbarAction,
     context: context,
-    limitPerPlugin: recentNotebookVersion ? 4 : 3,
+    limitPerPlugin: 4,
   });
   const selectExploreItem = getExploreItemSelector(exploreId);
   const noQueriesInPane = Boolean(useSelector(selectExploreItem)?.queries?.length);
 
-  const querylessLinks = links.filter((link) => QUERYLESS_APPS.includes(link.pluginId));
-  const commonLinks = links.filter((link) => !QUERYLESS_APPS.includes(link.pluginId));
+  // Grafana needs a fourth slot for recent notebook capture. Other plugins still get three.
+  const pluginLinkCounts = new Map<string, number>();
+  const visibleLinks = links.filter(({ pluginId }) => {
+    if (pluginId === 'grafana') {
+      return true;
+    }
+    const count = (pluginLinkCounts.get(pluginId) ?? 0) + 1;
+    pluginLinkCounts.set(pluginId, count);
+    return count <= 3;
+  });
+  const querylessLinks = visibleLinks.filter((link) => QUERYLESS_APPS.includes(link.pluginId));
+  const commonLinks = visibleLinks.filter((link) => !QUERYLESS_APPS.includes(link.pluginId));
 
   return (
     <>

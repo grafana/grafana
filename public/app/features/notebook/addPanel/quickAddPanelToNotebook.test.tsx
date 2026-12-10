@@ -1,4 +1,6 @@
-import { waitFor } from '@testing-library/react';
+import { render, screen, waitFor } from 'test/test-utils';
+
+import { dispatch } from 'app/store/store';
 
 import { NotebookAnalytics } from '../analytics/main';
 import { NotebookUnavailableError } from '../api/notebookResource';
@@ -19,7 +21,7 @@ jest.mock('./recentNotebook', () => ({
   clearRecentNotebook: jest.fn(),
 }));
 jest.mock('../analytics/main', () => ({ NotebookAnalytics: { addToNotebookFailed: jest.fn() } }));
-jest.mock('app/store/store', () => ({ dispatch: jest.fn() }));
+jest.mock('app/store/store', () => ({ ...jest.requireActual('app/store/store'), dispatch: jest.fn() }));
 
 const addToExisting = jest.mocked(addToExistingNotebook);
 const getRecent = jest.mocked(getRecentNotebook);
@@ -77,6 +79,19 @@ describe('quickAddPanelToNotebook', () => {
     );
   });
 
+  it.each(['explore', 'dashboard_panel'] as const)('opens the notebook in edit mode from %s', async (entryPoint) => {
+    await quickAddPanelToNotebook(async () => panel, entryPoint, false, openPicker, 'panel');
+
+    const notification = jest.mocked(dispatch).mock.lastCall?.[0];
+    expect(notification).toMatchObject({ payload: { title: 'Panel added to Renamed investigation' } });
+    render(notification.payload.component);
+
+    expect(screen.getByRole('link', { name: 'Open notebook' })).toHaveAttribute(
+      'href',
+      expect.stringContaining(`/notebooks/nb1?edit=true&source=${entryPoint}`)
+    );
+  });
+
   it('reports the captured lock state when a quick add fails', async () => {
     const lockedPanel = withCapturedTimeRange(panel, {
       from: '2026-10-20T09:00:00.000Z',
@@ -91,7 +106,8 @@ describe('quickAddPanelToNotebook', () => {
       'explore',
       'existing',
       'write_failed',
-      true
+      true,
+      false
     );
     expect(openPicker).toHaveBeenCalledTimes(1);
   });

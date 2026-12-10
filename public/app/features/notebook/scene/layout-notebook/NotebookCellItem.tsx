@@ -5,6 +5,7 @@ import {
   isSceneObject,
   type SceneObjectState,
   SceneObjectBase,
+  type SceneDataProvider,
   SceneReactObject,
   type SceneTimeRangeLike,
   type VizPanel,
@@ -25,6 +26,9 @@ import { isNotebookLayoutManager } from './isNotebookLayoutManager';
 export interface NotebookCellItemState extends SceneObjectState {
   // Key into the notebook's `elements` map — lets serialize() round-trip the cell.
   elementName: string;
+  // Assigned by the server on save and never by a client: a cell the server has not saved yet has none.
+  // Unlike elementName, which clients choose and can reuse, this is what comments anchor to.
+  id?: string;
   source: 'assistant' | 'user';
   // Optional to mirror the schema: an omitted `collapsed` must round-trip as omitted, not `false`.
   collapsed?: boolean;
@@ -36,6 +40,9 @@ export interface NotebookCellItemState extends SceneObjectState {
   // Absent means sceneGraph.getTimeRange() resolves up to the notebook's own range, same as no
   // override at all.
   $timeRange?: SceneTimeRangeLike;
+  // The frozen annotations of the cell's panel. The panel's query runner finds them by walking up the
+  // scene graph, the same way it finds a dashboard row's layers.
+  $data?: SceneDataProvider;
 }
 
 export class NotebookCellItem extends SceneObjectBase<NotebookCellItemState> implements DashboardLayoutItem {

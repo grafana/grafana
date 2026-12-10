@@ -33,10 +33,7 @@ const thingAPIVersion = testAppGroup + "/v1"
 func TestIntegrationPluginManifestSettingsUsePluginID(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := setupHelperWithManifest(t, rest.Mode5,
-		featuremgmt.FlagGrafanaUseRouterMiddleware,
-		featuremgmt.FlagApppluginsLoadAppManifestAndKeepSettings,
-	)
+	helper := setupHelperWithManifest(t, rest.Mode5, featuremgmt.FlagGrafanaUseRouterMiddleware)
 
 	disco, err := helper.GetGroupVersionInfoJSON(testAppGroup)
 	require.NoError(t, err)
@@ -136,38 +133,30 @@ func TestIntegrationPluginManifestSettingsUsePluginID(t *testing.T) {
 func TestIntegrationPluginManifestOpenAPIV3(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	for _, keepSettings := range []bool{false, true} {
-		t.Run(fmt.Sprintf("keepSettings=%t", keepSettings), func(t *testing.T) {
-			features := []string{featuremgmt.FlagGrafanaUseRouterMiddleware}
-			if keepSettings {
-				features = append(features, featuremgmt.FlagApppluginsLoadAppManifestAndKeepSettings)
-			}
-			helper := setupHelperWithManifest(t, rest.Mode5, features...)
+	helper := setupHelperWithManifest(t, rest.Mode5, featuremgmt.FlagGrafanaUseRouterMiddleware)
 
-			disco := helper.NewDiscoveryClient()
-			paths, err := disco.OpenAPIV3().Paths()
-			require.NoError(t, err)
-			require.Contains(t, paths, "apis/"+testAppGroup+"/v1")
-			_, hasSettingsVersion := paths["apis/"+testAppGroup+"/v0alpha1"]
-			require.False(t, hasSettingsVersion)
-			require.Contains(t, paths, "apis/folder.grafana.app/v1", "embedded APIs must remain discoverable")
+	disco := helper.NewDiscoveryClient()
+	paths, err := disco.OpenAPIV3().Paths()
+	require.NoError(t, err)
+	require.Contains(t, paths, "apis/"+testAppGroup+"/v1")
+	_, hasSettingsVersion := paths["apis/"+testAppGroup+"/v0alpha1"]
+	require.False(t, hasSettingsVersion)
+	require.Contains(t, paths, "apis/folder.grafana.app/v1", "embedded APIs must remain discoverable")
 
-			raw, err := paths["apis/"+testAppGroup+"/v1"].Schema("application/json")
-			require.NoError(t, err)
-			doc, err := openapi3.NewLoader().LoadFromData(raw)
-			require.NoError(t, err, "all schema references must resolve")
-			require.Nil(t, doc.Paths.Find("/apis/"+testAppGroup+"/v1/namespaces/{namespace}/app/instance"))
-			path := "/apis/" + testAppGroup + "/v1/namespaces/{namespace}/things/{name}"
-			thing := doc.Paths.Find(path)
-			require.NotNil(t, thing)
-			response := thing.Get.Responses.Status(http.StatusOK)
-			require.NotNil(t, response)
-			spec := response.Value.Content["application/json"].Schema.Value.Properties["spec"]
-			require.NotNil(t, spec)
-			require.True(t, spec.Value.Properties["foo"].Value.Type.Is("string"))
-			require.True(t, spec.Value.Properties["count"].Value.Type.Is("integer"))
-		})
-	}
+	raw, err := paths["apis/"+testAppGroup+"/v1"].Schema("application/json")
+	require.NoError(t, err)
+	doc, err := openapi3.NewLoader().LoadFromData(raw)
+	require.NoError(t, err, "all schema references must resolve")
+	require.Nil(t, doc.Paths.Find("/apis/"+testAppGroup+"/v1/namespaces/{namespace}/app/instance"))
+	path := "/apis/" + testAppGroup + "/v1/namespaces/{namespace}/things/{name}"
+	thing := doc.Paths.Find(path)
+	require.NotNil(t, thing)
+	response := thing.Get.Responses.Status(http.StatusOK)
+	require.NotNil(t, response)
+	spec := response.Value.Content["application/json"].Schema.Value.Properties["spec"]
+	require.NotNil(t, spec)
+	require.True(t, spec.Value.Properties["foo"].Value.Type.Is("string"))
+	require.True(t, spec.Value.Properties["count"].Value.Type.Is("integer"))
 }
 
 // newThing is the body of a valid Thing, ready to be given a name.
@@ -205,12 +194,12 @@ func TestIntegrationPluginManifestKindCRUD(t *testing.T) {
 
 	helper := setupHelperWithManifest(t, rest.Mode5, featuremgmt.FlagGrafanaUseRouterMiddleware)
 	client := thingsClient(t, helper)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	created, err := client.Create(ctx, newThing("thing-1", map[string]any{"foo": "bar"}), metav1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = client.Delete(ctx, "thing-1", metav1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), "thing-1", metav1.DeleteOptions{})
 	})
 
 	t.Run("create returns a fully identified object", func(t *testing.T) {
@@ -452,7 +441,7 @@ func TestIntegrationPluginManifestFolderScopedKind(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	helper := setupHelperWithManifest(t, rest.Mode5, featuremgmt.FlagGrafanaUseRouterMiddleware)
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      helper.Org1.Admin,
 		Namespace: "default",
@@ -494,7 +483,7 @@ func TestIntegrationPluginManifestFolderScopedKind(t *testing.T) {
 		created, err := client.Create(ctx, w, metav1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, "widget-schema", metav1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), "widget-schema", metav1.DeleteOptions{})
 		})
 
 		// What the same schema would have stored as a custom resource: the
@@ -511,7 +500,7 @@ func TestIntegrationPluginManifestFolderScopedKind(t *testing.T) {
 		created, err := client.Create(ctx, w, metav1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, "widget-1", metav1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), "widget-1", metav1.DeleteOptions{})
 		})
 		require.Equal(t, folderUID, created.GetAnnotations()[utils.AnnoKeyFolder])
 
@@ -563,7 +552,7 @@ func TestIntegrationPluginManifestKindRoutes(t *testing.T) {
 
 	helper := setupHelperWithManifest(t, rest.Mode5, featuremgmt.FlagGrafanaUseRouterMiddleware)
 	client := helper.NewDiscoveryClient().RESTClient()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	raw, err := client.Get().AbsPath("/openapi/v3/apis/" + testAppGroup + "/v1").DoRaw(ctx)
 	require.NoError(t, err)
@@ -620,7 +609,7 @@ func TestIntegrationPluginManifestKindRoutes(t *testing.T) {
 	}}, metav1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = resourceClient.Resource.Delete(ctx, created.GetName(), metav1.DeleteOptions{})
+		_ = resourceClient.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{})
 	})
 
 	// With the object in place the parent resolves and the request reaches the
@@ -641,7 +630,7 @@ func TestIntegrationPluginManifestRouteSubresourceRoles(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	helper := setupHelperFull(t, rest.Mode5, "app-sdk-manifest-route-roles.json", featuremgmt.FlagGrafanaUseRouterMiddleware)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	things := func(user apis.User) dynamic.ResourceInterface {
 		return helper.GetResourceClient(apis.ResourceClientArgs{
@@ -659,7 +648,7 @@ func TestIntegrationPluginManifestRouteSubresourceRoles(t *testing.T) {
 	_, err := things(helper.Org1.Editor).Create(ctx, newThing("thing-route-roles", map[string]any{"foo": "bar"}), metav1.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = things(helper.Org1.Editor).Delete(ctx, "thing-route-roles", metav1.DeleteOptions{})
+		_ = things(helper.Org1.Editor).Delete(context.WithoutCancel(ctx), "thing-route-roles", metav1.DeleteOptions{})
 	})
 
 	// A request that passes its route's access check reaches the plugin, which
@@ -712,7 +701,7 @@ func TestIntegrationPluginManifestRoutesOnly(t *testing.T) {
 
 	helper := setupHelperFull(t, rest.Mode5, "app-sdk-manifest-routes-only.json", featuremgmt.FlagGrafanaUseRouterMiddleware)
 	client := helper.NewDiscoveryClient().RESTClient()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	disco, err := helper.GetGroupVersionInfoJSON(testAppGroup)
 	require.NoError(t, err)

@@ -542,7 +542,7 @@ func TestConvertK8sResourcePermissionToDTO(t *testing.T) {
 		},
 	}
 
-	inheritedPerms, err := api.convertK8sResourcePermissionToDTO(context.Background(), folderPermission, "stacks-123", true)
+	inheritedPerms, err := api.convertK8sResourcePermissionToDTO(t.Context(), folderPermission, "stacks-123", true)
 
 	require.NoError(t, err)
 	require.Len(t, inheritedPerms, 2, "should have 2 inherited permissions (Editor and Viewer)")
@@ -667,7 +667,7 @@ func TestConvertK8sResourcePermissionToDTOBatchesSubjectLookups(t *testing.T) {
 		},
 	}
 
-	perms, err := testApi.convertK8sResourcePermissionToDTO(context.Background(), resourcePerm, "org-123", false)
+	perms, err := testApi.convertK8sResourcePermissionToDTO(t.Context(), resourcePerm, "org-123", false)
 	require.NoError(t, err)
 	require.Len(t, perms, 5)
 
@@ -731,7 +731,7 @@ func TestConvertK8sResourcePermissionToDTOChunksTeamLookupsAtUIDFilterLimit(t *t
 	}
 
 	perms, err := testApi.convertK8sResourcePermissionToDTO(
-		context.Background(),
+		t.Context(),
 		&iamv0.ResourcePermission{Spec: iamv0.ResourcePermissionSpec{Permissions: permissions}},
 		"stacks-123",
 		false,
@@ -795,7 +795,7 @@ func TestConvertK8sResourcePermissionToDTOResolvesServiceAccountsOutsideUserRedi
 	}
 
 	perms, err := testApi.convertK8sResourcePermissionToDTO(
-		context.Background(),
+		t.Context(),
 		&iamv0.ResourcePermission{Spec: iamv0.ResourcePermissionSpec{
 			Permissions: []iamv0.ResourcePermissionspecPermission{{
 				Kind: iamv0.ResourcePermissionSpecPermissionKindServiceAccount,
@@ -835,7 +835,7 @@ func TestConvertK8sResourcePermissionToDTOFailsWithoutServiceAccountRetriever(t 
 	}
 
 	_, err := testApi.convertK8sResourcePermissionToDTO(
-		context.Background(),
+		t.Context(),
 		&iamv0.ResourcePermission{Spec: iamv0.ResourcePermissionSpec{
 			Permissions: []iamv0.ResourcePermissionspecPermission{{
 				Kind: iamv0.ResourcePermissionSpecPermissionKindServiceAccount,
@@ -897,7 +897,7 @@ func TestConvertK8sResourcePermissionToDTODropsStaleAssignments(t *testing.T) {
 		},
 	}
 
-	perms, err := testApi.convertK8sResourcePermissionToDTO(context.Background(), resourcePerm, "stacks-123", false)
+	perms, err := testApi.convertK8sResourcePermissionToDTO(t.Context(), resourcePerm, "stacks-123", false)
 	require.NoError(t, err)
 
 	require.Len(t, perms, 3, "the deleted user, service account and team should all be dropped")
@@ -998,7 +998,7 @@ func TestConvertK8sResourcePermissionToDTOBatchLookupFailure(t *testing.T) {
 
 			testApi := &api{cfg: &setting.Cfg{}, logger: log.New("test"), service: svc}
 
-			_, err := testApi.convertK8sResourcePermissionToDTO(context.Background(), resourcePerm, "stacks-123", false)
+			_, err := testApi.convertK8sResourcePermissionToDTO(t.Context(), resourcePerm, "stacks-123", false)
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), tt.expectedMsg)
@@ -1136,7 +1136,7 @@ func TestGetFolderHierarchyPermissions(t *testing.T) {
 			}
 
 			fakeClient, fakeResourceInterface := setupFakeDynamicClient(t, tt.folderUID, tt.folderInfoList, tt.folderPermissions)
-			perms, err := api.getFolderHierarchyPermissions(context.Background(), "stacks-123", tt.folderUID, fakeClient, tt.skipSelf)
+			perms, err := api.getFolderHierarchyPermissions(t.Context(), "stacks-123", tt.folderUID, fakeClient, tt.skipSelf)
 
 			require.NoError(t, err)
 			assert.Len(t, perms, tt.expectedCount, "expected %d permissions", tt.expectedCount)
@@ -1329,7 +1329,7 @@ func TestGetProvisionedPermissions(t *testing.T) {
 			},
 		}
 
-		provisionedPerms, err := api.getProvisionedPermissions(context.Background(), "stacks-123", "dashboard-123")
+		provisionedPerms, err := api.getProvisionedPermissions(t.Context(), "stacks-123", "dashboard-123")
 
 		require.NoError(t, err)
 		require.Len(t, provisionedPerms, 2, "should return only provisioned permissions")
@@ -1399,7 +1399,7 @@ func TestGetProvisionedPermissions(t *testing.T) {
 			},
 		}
 
-		provisionedPerms, err := api.getProvisionedPermissions(context.Background(), "stacks-123", "dashboard-123")
+		provisionedPerms, err := api.getProvisionedPermissions(t.Context(), "stacks-123", "dashboard-123")
 
 		require.NoError(t, err)
 		require.Len(t, provisionedPerms, 2, "should return both inherited and direct provisioned permissions")
@@ -1461,7 +1461,7 @@ func TestGetProvisionedPermissions(t *testing.T) {
 			},
 		}
 
-		_, err := api.getProvisionedPermissions(context.Background(), "stacks-123", "dashboard-123")
+		_, err := api.getProvisionedPermissions(t.Context(), "stacks-123", "dashboard-123")
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, expectedError, "should return error from InheritedScopesSolver")
@@ -1673,6 +1673,10 @@ func (m *mockResourcePermissionStore) SetBuiltInResourcePermission(ctx context.C
 }
 
 func (m *mockResourcePermissionStore) SetResourcePermissions(ctx context.Context, orgID int64, commands []SetResourcePermissionsCommand, hooks ResourceHooks) ([]accesscontrol.ResourcePermission, error) {
+	return nil, nil
+}
+
+func (m *mockResourcePermissionStore) SetUserResourcePermissions(ctx context.Context, orgID int64, commands []SetResourcePermissionsCommand, hook UsersResourceHookFunc) ([]accesscontrol.ResourcePermission, error) {
 	return nil, nil
 }
 
@@ -2395,7 +2399,7 @@ func TestSetTeamMember(t *testing.T) {
 				options:     Options{Resource: "teams"},
 			}
 
-			removed, err := svc.setTeamMember(context.Background(), fakeClient, 1, "stacks-123", "10", tt.userID, tt.permission, tt.external)
+			removed, err := svc.setTeamMember(t.Context(), fakeClient, 1, "stacks-123", "10", tt.userID, tt.permission, tt.external)
 
 			if tt.expectedErrMsg != "" {
 				require.Error(t, err)
@@ -2564,7 +2568,7 @@ func TestSetTeamMembers(t *testing.T) {
 				options:     Options{Resource: "teams"},
 			}
 
-			removed, err := svc.setTeamMembers(context.Background(), fakeClient, 1, "stacks-123", "10", tt.commands, false)
+			removed, err := svc.setTeamMembers(t.Context(), fakeClient, 1, "stacks-123", "10", tt.commands, false)
 
 			if tt.expectedErrMsg != "" {
 				require.Error(t, err)

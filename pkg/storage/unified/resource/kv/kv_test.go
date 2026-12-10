@@ -32,6 +32,61 @@ func setupTestKV(t *testing.T) KV {
 	return NewBadgerKV(db)
 }
 
+type failingReadCloser struct {
+	readErr, closeErr error
+	closed            bool
+}
+
+func (r *failingReadCloser) Read([]byte) (int, error) { return 0, r.readErr }
+
+func (r *failingReadCloser) Close() error {
+	r.closed = true
+	return r.closeErr
+}
+
+func TestReadAllAndClose(t *testing.T) {
+	t.Run("hands out owned values without copying and consumes them", func(t *testing.T) {
+		value := []byte("stored value")
+		r := NewBytesValue(value)
+		got, err := ReadAllAndClose(r)
+		require.NoError(t, err)
+		require.Equal(t, value, got)
+		require.Same(t, &value[0], &got[0])
+
+		n, err := r.Read(make([]byte, 1))
+		require.Zero(t, n)
+		require.ErrorIs(t, err, io.EOF)
+
+		_, err = r.(io.Writer).Write([]byte("overwrite"))
+		require.NoError(t, err)
+		require.Equal(t, []byte("stored value"), got)
+	})
+
+	t.Run("returns only the unread part of an owned value", func(t *testing.T) {
+		r := NewBytesValue([]byte("stored value"))
+		_, err := io.ReadFull(r, make([]byte, len("stored ")))
+		require.NoError(t, err)
+		got, err := ReadAllAndClose(r)
+		require.NoError(t, err)
+		require.Equal(t, []byte("value"), got)
+	})
+
+	t.Run("reads other readers fully", func(t *testing.T) {
+		got, err := ReadAllAndClose(io.NopCloser(strings.NewReader("streamed value")))
+		require.NoError(t, err)
+		require.Equal(t, []byte("streamed value"), got)
+	})
+
+	t.Run("closes and returns both read and close errors", func(t *testing.T) {
+		readErr, closeErr := errors.New("read failed"), errors.New("close failed")
+		r := &failingReadCloser{readErr: readErr, closeErr: closeErr}
+		_, err := ReadAllAndClose(r)
+		require.ErrorIs(t, err, readErr)
+		require.ErrorIs(t, err, closeErr)
+		require.True(t, r.closed)
+	})
+}
+
 func TestAllSectionsSorted(t *testing.T) {
 	require.True(t, slices.IsSorted(AllSections), "AllSections must be sorted by value for binary search validation")
 }
@@ -60,7 +115,7 @@ func TestPrefixRangeEnd(t *testing.T) {
 func TestBadgerKVSmoke(t *testing.T) {
 	// Simple smoke test to ensure the basic badger KV implementation works
 	kv := setupTestKV(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Test unix timestamp works
 	timestamp, err := kv.UnixTimestamp(ctx)
@@ -73,11 +128,21 @@ func TestBadgerKVSmoke(t *testing.T) {
 	require.Equal(t, ErrNotFound, err)
 }
 
+func TestNewBadgerKVRequiresConflictDetection(t *testing.T) {
+	db, err := badger.Open(badger.DefaultOptions("").WithInMemory(true).WithLogger(nil).WithDetectConflicts(false))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+
+	require.PanicsWithValue(t, "badger KV requires a database opened with conflict detection enabled", func() {
+		NewBadgerKV(db)
+	})
+}
+
 func TestBadgerKV_UnderlyingStorage(t *testing.T) {
 	// Test internal key storage format and structure
 	db := setupTestBadgerDB(t)
 	kv := NewBadgerKV(db)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("keys are stored with section prefix", func(t *testing.T) {
 		section := "test-section"
@@ -273,6 +338,9 @@ func TestIsValidKey(t *testing.T) {
 		{"trailing space", "key ", false},
 		{"tab character", "a\tb", false},
 		{"newline character", "a\nb", false},
+		{"non-ascii letter", "caf\u00e9", false},
+		{"invalid utf-8", "a\xffb", false},
+		{"nul byte", "a\x00b", false},
 	}
 
 	for _, tt := range tests {
@@ -286,7 +354,7 @@ func TestIsValidKey(t *testing.T) {
 
 func TestBadgerKV_Batch(t *testing.T) {
 	kv := setupTestKV(t)
-	ctx := context.Background()
+	ctx := t.Context()
 	section := "test-section"
 
 	t.Run("put creates new keys", func(t *testing.T) {
@@ -535,7 +603,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		for i := range n {
 			k := fmt.Sprintf("key-%03d", i)
 			keys[i] = k
-			saveKVHelper(t, kv, context.Background(), section, k, strings.NewReader("value"))
+			saveKVHelper(t, kv, t.Context(), section, k, strings.NewReader("value"))
 		}
 		return keys
 	}
@@ -544,7 +612,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		kv := setupTestKV(t)
 		seed(t, kv, 5)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		var got []string
@@ -564,7 +632,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		kv := setupTestKV(t)
 		seed(t, kv, 100)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		var got []string
@@ -588,7 +656,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		kv := setupTestKV(t)
 		keys := seed(t, kv, 5)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		var got int
@@ -608,7 +676,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		kv := setupTestKV(t)
 		keys := seed(t, kv, 50)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		var got int
@@ -633,7 +701,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		kv := setupTestKV(t)
 		keys := seed(t, kv, 5)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		err := kv.BatchDelete(ctx, section, keys)
@@ -641,7 +709,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 
 		// Transaction should have been discarded; all keys still present.
 		for _, k := range keys {
-			_, err := kv.Get(context.Background(), section, k)
+			_, err := kv.Get(t.Context(), section, k)
 			require.NoError(t, err, "key %q should still exist", k)
 		}
 	})
@@ -652,7 +720,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		// ctx is already cancelled. Documenting that behavior here.
 		kv := setupTestKV(t)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		err := kv.BatchDelete(ctx, section, nil)
@@ -663,7 +731,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		kv := setupTestKV(t)
 		keys := seed(t, kv, 1)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		_, err := kv.Get(ctx, section, keys[0])
@@ -673,7 +741,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 	t.Run("Save: pre-cancelled ctx returns error", func(t *testing.T) {
 		kv := setupTestKV(t)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		writer, err := kv.Save(ctx, section, "save-cancelled")
@@ -684,7 +752,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 	t.Run("Save writer: cancellation before close returns error and saves nothing", func(t *testing.T) {
 		kv := setupTestKV(t)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		writer, err := kv.Save(ctx, section, "save-writer-cancelled")
 		require.NoError(t, err)
 		_, err = writer.Write([]byte("value"))
@@ -695,7 +763,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		err = writer.Close()
 		require.ErrorIs(t, err, context.Canceled)
 
-		_, err = kv.Get(context.Background(), section, "save-writer-cancelled")
+		_, err = kv.Get(t.Context(), section, "save-writer-cancelled")
 		require.ErrorIs(t, err, ErrNotFound)
 	})
 
@@ -703,20 +771,20 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		kv := setupTestKV(t)
 		keys := seed(t, kv, 1)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		err := kv.Delete(ctx, section, keys[0])
 		require.ErrorIs(t, err, context.Canceled)
 
-		_, err = kv.Get(context.Background(), section, keys[0])
+		_, err = kv.Get(t.Context(), section, keys[0])
 		require.NoError(t, err)
 	})
 
 	t.Run("Batch: pre-cancelled ctx returns error and applies nothing", func(t *testing.T) {
 		kv := setupTestKV(t)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		err := kv.Batch(ctx, section, []BatchOp{
@@ -724,7 +792,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		})
 		require.ErrorIs(t, err, context.Canceled)
 
-		_, err = kv.Get(context.Background(), section, "batch-cancelled")
+		_, err = kv.Get(t.Context(), section, "batch-cancelled")
 		require.ErrorIs(t, err, ErrNotFound)
 	})
 
@@ -734,7 +802,7 @@ func TestBadgerKV_ContextCancellation(t *testing.T) {
 		kv := setupTestKV(t)
 		seed(t, kv, 1)
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 
 		for _, err := range kv.Keys(ctx, section, ListOptions{}) {

@@ -1,7 +1,6 @@
 package alerting
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -906,7 +905,7 @@ func (e provisioningTestEnv) createUserAndClient(t *testing.T, tc provisioningTe
 
 	for _, cmd := range tc.permissions {
 		_, err := e.permissionsStore.SetUserResourcePermission(
-			context.Background(),
+			t.Context(),
 			e.env.Cfg.DefaultOrgID(),
 			accesscontrol.User{ID: userID},
 			cmd,

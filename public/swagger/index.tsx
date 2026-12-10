@@ -21,11 +21,17 @@ import 'swagger-ui-react/swagger-ui.css';
 
 import { createRoot } from 'react-dom/client';
 
+import { ManifestsPage } from './ManifestsPage';
+import { RouterStatusPage } from './RouterStatusPage';
 import { Page } from './SwaggerPage';
+import { getDefaultView, routerViewFor } from './defaultView';
 
 window.onload = () => {
-  // the trailing slash breaks relative URL loading
-  if (window.location.pathname.endsWith('/')) {
+  const defaultView = getDefaultView(document);
+
+  // the trailing slash breaks relative URL loading, except for a view the server serves at a
+  // directory, whose relative URLs are meant to resolve against it
+  if (!defaultView && window.location.pathname.endsWith('/')) {
     const idx = window.location.href.lastIndexOf('/');
     window.location.href = window.location.href.substring(0, idx);
     return;
@@ -37,5 +43,22 @@ window.onload = () => {
     return;
   }
   const root = createRoot(rootElement);
-  root.render(<Page />);
+  const router = routerViewFor(window.location.search, defaultView);
+  switch (router) {
+    case '': {
+      const url = new URL(window.location.href);
+      url.searchParams.set('router', 'status');
+      window.history.replaceState(null, '', url);
+      root.render(<RouterStatusPage />);
+      break;
+    }
+    case 'status':
+      root.render(<RouterStatusPage />);
+      break;
+    case 'manifests':
+      root.render(<ManifestsPage />);
+      break;
+    default:
+      root.render(<Page />);
+  }
 };

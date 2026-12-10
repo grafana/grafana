@@ -3,10 +3,11 @@ import { render, screen, userEvent } from 'test/test-utils';
 import { AppEvents } from '@grafana/data';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { appEvents } from 'app/core/app_events';
+import { contextSrv } from 'app/core/services/context_srv';
 import { ManagerKind } from 'app/features/apiserver/types';
 import { ShowModalReactEvent } from 'app/types/events';
 
-import { useDeleteFolderMutationFacade } from '../../../api/clients/folder/v1beta1/hooks';
+import { useDeleteFolderMutation } from '../api/browseDashboardsAPI';
 import { mockFolderDTO } from '../fixtures/folder.fixture';
 import * as permissions from '../permissions';
 
@@ -14,14 +15,16 @@ import { DeleteModal } from './BrowseActions/DeleteModal';
 import { MoveModal } from './BrowseActions/MoveModal';
 import { FolderActionsButton } from './FolderActionsButton';
 
+jest.mock('../permissions', () => makeSpyable('../permissions'));
+
 // Mock out the Permissions component for now
 jest.mock('app/core/components/AccessControl/Permissions', () => ({
   Permissions: () => <div>Hello!</div>,
 }));
 
-jest.mock('../../../api/clients/folder/v1beta1/hooks', () => ({
-  ...jest.requireActual('../../../api/clients/folder/v1beta1/hooks'),
-  useDeleteFolderMutationFacade: jest.fn(),
+jest.mock('../api/browseDashboardsAPI', () => ({
+  ...jest.requireActual('../api/browseDashboardsAPI'),
+  useDeleteFolderMutation: jest.fn(),
 }));
 
 const managePermissionsLabel = /Manage permissions/i;
@@ -50,7 +53,7 @@ describe('browse-dashboards FolderActionsButton', () => {
 
   beforeEach(() => {
     jest.spyOn(permissions, 'getFolderPermissions').mockImplementation(() => mockPermissions);
-    (useDeleteFolderMutationFacade as jest.Mock).mockReturnValue(jest.fn());
+    (useDeleteFolderMutation as jest.Mock).mockReturnValue([jest.fn(), {}]);
   });
 
   afterEach(() => {
@@ -173,7 +176,7 @@ describe('browse-dashboards FolderActionsButton', () => {
     const mockDeleteFolder = jest.fn().mockResolvedValue({
       error: { status: 400, data: { message: backendMessage } },
     });
-    (useDeleteFolderMutationFacade as jest.Mock).mockReturnValue(mockDeleteFolder);
+    (useDeleteFolderMutation as jest.Mock).mockReturnValue([mockDeleteFolder, {}]);
     const publishSpy = jest.spyOn(appEvents, 'publish');
 
     render(<FolderActionsButton folder={mockFolder} />);
@@ -196,7 +199,7 @@ describe('browse-dashboards FolderActionsButton', () => {
     const mockDeleteFolder = jest.fn().mockResolvedValue({
       error: { status: 500 },
     });
-    (useDeleteFolderMutationFacade as jest.Mock).mockReturnValue(mockDeleteFolder);
+    (useDeleteFolderMutation as jest.Mock).mockReturnValue([mockDeleteFolder, {}]);
     const publishSpy = jest.spyOn(appEvents, 'publish');
 
     render(<FolderActionsButton folder={mockFolder} />);
@@ -291,5 +294,83 @@ describe('browse-dashboards FolderActionsButton', () => {
     expect(screen.getByRole('menuitem', { name: managePermissionsLabel })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: moveMenuItemLabel })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: deleteMenuItemLabel })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      name: 'a locked plugin folder',
+      folder: { ...mockFolder, managedBy: ManagerKind.Plugin, managerAllowsEdits: false },
+      overrides: { canViewPermissions: false },
+    },
+    {
+      name: 'a folder the user can neither move nor delete',
+      folder: mockFolder,
+      overrides: { canViewPermissions: false, canEditFolders: false, canDeleteFolders: false },
+    },
+  ])('shows the menu when "Manage folder owner" is its only action, on $name', async ({ folder, overrides }) => {
+    jest.spyOn(permissions, 'getFolderPermissions').mockReturnValue({ ...mockPermissions, ...overrides });
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+    const { user } = render(<FolderActionsButton folder={folder} />);
+
+    await user.click(screen.getByRole('button', { name: 'Folder actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Manage folder owner' })).toBeVisible();
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+  });
+
+  it.each([
+    { label: moveMenuItemLabel, drawer: 'Move provisioned folder' },
+    { label: deleteMenuItemLabel, drawer: 'Delete provisioned folder' },
+  ])('opens the "$drawer" drawer for a writable repository subfolder', async ({ label, drawer }) => {
+    const repository = repo('folder', 'repo-1');
+    const folder = {
+      ...mockFolder,
+      managedBy: ManagerKind.Repo,
+      managerId: repository.name,
+      parentUid: repository.name,
+    };
+    const { user } = render(<FolderActionsButton folder={folder} repository={repository} />);
+
+    await user.click(screen.getByRole('button', { name: 'Folder actions' }));
+    await user.click(screen.getByRole('menuitem', { name: label }));
+    expect(await screen.findByRole('dialog', { name: drawer })).toBeVisible();
+  });
+
+  it('renders only "Manage permissions" for a plugin-managed folder whose plugin does not allow edits', async () => {
+    render(
+      <FolderActionsButton
+        folder={{ ...mockFolder, managedBy: ManagerKind.Plugin, managerId: 'my-app', managerAllowsEdits: false }}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
+    expect(screen.getByRole('menuitem', { name: managePermissionsLabel })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: moveMenuItemLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: deleteMenuItemLabel })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { name: 'a repository', managedBy: ManagerKind.Repo, managerId: 'repo-1' },
+    { name: 'Terraform', managedBy: ManagerKind.Terraform, managerId: 'my-provider' },
+  ])(
+    'keeps move and delete for a folder managed by $name without managerAllowsEdits',
+    async ({ managedBy, managerId }) => {
+      render(<FolderActionsButton folder={{ ...mockFolder, managedBy, managerId, parentUid: '123' }} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
+      expect(screen.getByRole('menuitem', { name: moveMenuItemLabel })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: deleteMenuItemLabel })).toBeInTheDocument();
+    }
+  );
+
+  it('renders move and delete for a plugin-managed folder whose plugin allows edits', async () => {
+    render(
+      <FolderActionsButton
+        folder={{ ...mockFolder, managedBy: ManagerKind.Plugin, managerId: 'my-app', managerAllowsEdits: true }}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
+    expect(screen.getByRole('menuitem', { name: moveMenuItemLabel })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: deleteMenuItemLabel })).toBeInTheDocument();
   });
 });

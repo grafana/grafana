@@ -1,7 +1,6 @@
 package tempuserimpl
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -33,13 +32,13 @@ func TestIntegrationTempUserCommandsAndQueries(t *testing.T) {
 	setup := func(t *testing.T) {
 		db, cfg := db.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		store = &xormStore{db: db, cfg: cfg}
-		tempUser, err = store.CreateTempUser(context.Background(), &cmd)
+		tempUser, err = store.CreateTempUser(t.Context(), &cmd)
 		require.Nil(t, err)
 	}
 
 	t.Run("Can create multiple temp users", func(t *testing.T) {
 		setup(t)
-		created, err := store.CreateTempUser(context.Background(), &cmd)
+		created, err := store.CreateTempUser(t.Context(), &cmd)
 		require.Nil(t, err)
 		require.Equal(t, int64(2), created.ID)
 	})
@@ -47,7 +46,7 @@ func TestIntegrationTempUserCommandsAndQueries(t *testing.T) {
 	t.Run("Should be able to get temp users by org id", func(t *testing.T) {
 		setup(t)
 		query := tempuser.GetTempUsersQuery{OrgID: 2256, Status: tempuser.TmpUserInvitePending}
-		queryResult, err := store.GetTempUsersQuery(context.Background(), &query)
+		queryResult, err := store.GetTempUsersQuery(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Equal(t, 1, len(queryResult))
@@ -56,7 +55,7 @@ func TestIntegrationTempUserCommandsAndQueries(t *testing.T) {
 	t.Run("Should be able to get temp users by email", func(t *testing.T) {
 		setup(t)
 		query := tempuser.GetTempUsersQuery{Email: "e@as.co", Status: tempuser.TmpUserInvitePending}
-		queryResult, err := store.GetTempUsersQuery(context.Background(), &query)
+		queryResult, err := store.GetTempUsersQuery(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Equal(t, 1, len(queryResult))
@@ -65,7 +64,7 @@ func TestIntegrationTempUserCommandsAndQueries(t *testing.T) {
 	t.Run("Should be able to get temp users by email - case insensitive", func(t *testing.T) {
 		setup(t)
 		query := tempuser.GetTempUsersQuery{Email: "E@as.co", Status: tempuser.TmpUserInvitePending}
-		queryResult, err := store.GetTempUsersQuery(context.Background(), &query)
+		queryResult, err := store.GetTempUsersQuery(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Equal(t, 1, len(queryResult))
@@ -74,7 +73,7 @@ func TestIntegrationTempUserCommandsAndQueries(t *testing.T) {
 	t.Run("Should be able to get temp users by code", func(t *testing.T) {
 		setup(t)
 		query := tempuser.GetTempUserByCodeQuery{Code: "asd"}
-		queryResult, err := store.GetTempUserByCode(context.Background(), &query)
+		queryResult, err := store.GetTempUserByCode(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.Equal(t, "hello", queryResult.Name)
@@ -83,18 +82,18 @@ func TestIntegrationTempUserCommandsAndQueries(t *testing.T) {
 	t.Run("Should be able update status", func(t *testing.T) {
 		setup(t)
 		cmd2 := tempuser.UpdateTempUserStatusCommand{Code: "asd", Status: tempuser.TmpUserRevoked}
-		err := store.UpdateTempUserStatus(context.Background(), &cmd2)
+		err := store.UpdateTempUserStatus(t.Context(), &cmd2)
 		require.Nil(t, err)
 	})
 
 	t.Run("Should be able update email sent and email sent on", func(t *testing.T) {
 		setup(t)
 		cmd2 := tempuser.UpdateTempUserWithEmailSentCommand{Code: tempUser.Code}
-		err := store.UpdateTempUserWithEmailSent(context.Background(), &cmd2)
+		err := store.UpdateTempUserWithEmailSent(t.Context(), &cmd2)
 		require.Nil(t, err)
 
 		query := tempuser.GetTempUsersQuery{OrgID: 2256, Status: tempuser.TmpUserInvitePending}
-		queryResult, err := store.GetTempUsersQuery(context.Background(), &query)
+		queryResult, err := store.GetTempUsersQuery(t.Context(), &query)
 
 		require.Nil(t, err)
 		require.True(t, queryResult[0].EmailSent)
@@ -116,12 +115,12 @@ func TestIntegrationTempUserCommandsAndQueries(t *testing.T) {
 		store = &xormStore{db: db, cfg: cfg}
 
 		for range verifications {
-			tempUser, err = store.CreateTempUser(context.Background(), &cmd)
+			tempUser, err = store.CreateTempUser(t.Context(), &cmd)
 			require.Nil(t, err)
 		}
 
 		cmd2 := tempuser.ExpirePreviousVerificationsCommand{InvitedByUserID: userID}
-		err := store.ExpirePreviousVerifications(context.Background(), &cmd2)
+		err := store.ExpirePreviousVerifications(t.Context(), &cmd2)
 		require.Nil(t, err)
 		require.Equal(t, int64(verifications), cmd2.NumExpired)
 	})
@@ -130,14 +129,14 @@ func TestIntegrationTempUserCommandsAndQueries(t *testing.T) {
 		setup(t)
 		createdAt := time.Unix(tempUser.Created, 0)
 		cmd2 := tempuser.ExpireTempUsersCommand{OlderThan: createdAt.Add(1 * time.Second)}
-		err := store.ExpireOldUserInvites(context.Background(), &cmd2)
+		err := store.ExpireOldUserInvites(t.Context(), &cmd2)
 		require.Nil(t, err)
 		require.Equal(t, int64(1), cmd2.NumExpired)
 
 		t.Run("Should do nothing when no temp users to expire", func(t *testing.T) {
 			createdAt := time.Unix(tempUser.Created, 0)
 			cmd2 := tempuser.ExpireTempUsersCommand{OlderThan: createdAt.Add(1 * time.Second)}
-			err := store.ExpireOldUserInvites(context.Background(), &cmd2)
+			err := store.ExpireOldUserInvites(t.Context(), &cmd2)
 			require.Nil(t, err)
 			require.Equal(t, int64(0), cmd2.NumExpired)
 		})
@@ -155,19 +154,19 @@ func TestIntegrationTempUserCommandsAndQueries(t *testing.T) {
 		db, cfg := db.InitTestDBWithCfg(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		store = &xormStore{db: db, cfg: cfg}
 
-		tempUser, err = store.CreateTempUser(context.Background(), &cmd)
+		tempUser, err = store.CreateTempUser(t.Context(), &cmd)
 		require.Nil(t, err)
 
 		createdAt := time.Unix(tempUser.Created, 0)
 		cmd2 := tempuser.ExpireTempUsersCommand{OlderThan: createdAt.Add(1 * time.Second)}
-		err := store.ExpireOldVerifications(context.Background(), &cmd2)
+		err := store.ExpireOldVerifications(t.Context(), &cmd2)
 		require.Nil(t, err)
 		require.Equal(t, int64(1), cmd2.NumExpired)
 
 		t.Run("Should do nothing when no temp users to expire", func(t *testing.T) {
 			createdAt := time.Unix(tempUser.Created, 0)
 			cmd2 := tempuser.ExpireTempUsersCommand{OlderThan: createdAt.Add(1 * time.Second)}
-			err := store.ExpireOldVerifications(context.Background(), &cmd2)
+			err := store.ExpireOldVerifications(t.Context(), &cmd2)
 			require.Nil(t, err)
 			require.Equal(t, int64(0), cmd2.NumExpired)
 		})
