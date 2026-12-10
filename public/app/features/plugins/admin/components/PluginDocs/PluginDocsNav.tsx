@@ -1,11 +1,12 @@
 import { cx } from '@emotion/css';
-import { type MouseEvent, useId, useMemo } from 'react';
+import { type MouseEvent, type ReactNode, useId, useMemo } from 'react';
 
 import { t } from '@grafana/i18n';
 import { type DocsTreeNode, toDocsTree, type Page } from '@grafana/plugin-docs-parser';
-import { Box, Icon, Link, Text, TextLink, useStyles2 } from '@grafana/ui';
+import { Box, ErrorBoundary, Icon, Link, Text, TextLink, useStyles2 } from '@grafana/ui';
 
 import { usePluginDocs } from './PluginDocsContext';
+import { logDocsError } from './monitoring';
 import { getDocsStyles } from './styles';
 import { isPlainLeftClick, setPendingDocsSource } from './tracking';
 import { buildDocsUrl } from './utils';
@@ -70,7 +71,33 @@ function findTrail(nodes: DocsTreeNode[], slug: string): DocsTreeNode[] | undefi
   return undefined;
 }
 
-export function PluginDocsBreadcrumb({ pages, currentSlug, pathname }: Required<Props>) {
+function DocsNavErrorBoundary({ children }: { children: ReactNode }) {
+  const docs = usePluginDocs();
+
+  return (
+    <ErrorBoundary
+      boundaryName="plugin-docs-nav"
+      dependencies={[docs?.pages]}
+      errorLogger={(error) => {
+        if (docs) {
+          logDocsError(error, 'Failed to render the docs navigation', docs.tracking);
+        }
+      }}
+    >
+      {({ error }) => (error ? null : children)}
+    </ErrorBoundary>
+  );
+}
+
+export function PluginDocsBreadcrumb(props: Required<Props>) {
+  return (
+    <DocsNavErrorBoundary>
+      <DocsBreadcrumb {...props} />
+    </DocsNavErrorBoundary>
+  );
+}
+
+function DocsBreadcrumb({ pages, currentSlug, pathname }: Required<Props>) {
   const styles = useStyles2(getDocsStyles);
   const trail = useMemo(() => findTrail(toDocsTree(pages), currentSlug) ?? [], [pages, currentSlug]);
 
@@ -104,6 +131,14 @@ export function PluginDocsBreadcrumb({ pages, currentSlug, pathname }: Required<
 }
 
 export function PluginDocsNavBox() {
+  return (
+    <DocsNavErrorBoundary>
+      <DocsNavBox />
+    </DocsNavErrorBoundary>
+  );
+}
+
+function DocsNavBox() {
   const styles = useStyles2(getDocsStyles);
   const headingId = useId();
   const docs = usePluginDocs();

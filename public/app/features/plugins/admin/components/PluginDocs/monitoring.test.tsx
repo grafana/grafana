@@ -1,11 +1,13 @@
 import { render, screen } from 'test/test-utils';
 
+import { toDocsTree } from '@grafana/plugin-docs-parser';
 import { type BackendSrv, getBackendSrv, setBackendSrv } from '@grafana/runtime';
 
 import { type DocsEventBase } from '../../analytics/types';
 import { captureReportedEvents } from '../../mocks/reportedEvents';
 
 import { PluginDocsProvider } from './PluginDocsContext';
+import { PluginDocsNavBox } from './PluginDocsNav';
 import { PluginDocsTab } from './PluginDocsTab';
 import { renderDocHast } from './renderDocHast';
 
@@ -21,6 +23,11 @@ jest.mock('@grafana/runtime/unstable', () => ({
   ...jest.requireActual('@grafana/runtime/unstable'),
   getLogger: () => mockLogger,
 }));
+
+jest.mock('@grafana/plugin-docs-parser', () => {
+  const actual = jest.requireActual('@grafana/plugin-docs-parser');
+  return { ...actual, toDocsTree: jest.fn(actual.toDocsTree) };
+});
 
 jest.mock('./renderDocHast', () => {
   const actual = jest.requireActual('./renderDocHast');
@@ -57,6 +64,7 @@ describe('docs monitoring', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.mocked(renderDocHast).mockImplementation(jest.requireActual('./renderDocHast').renderDocHast);
+    jest.mocked(toDocsTree).mockImplementation(jest.requireActual('@grafana/plugin-docs-parser').toDocsTree);
     reported = captureReportedEvents();
     get.mockReset().mockResolvedValue(manifestResponse);
     setBackendSrv({ get } as unknown as BackendSrv);
@@ -137,5 +145,29 @@ describe('docs monitoring', () => {
         properties: { schema_version: 1, ...tracking, state: 'load_error' },
       },
     ]);
+  });
+
+  it('hides the nav on a render crash, logs it and keeps the page', async () => {
+    jest.spyOn(console, 'error').mockImplementation();
+    jest.mocked(toDocsTree).mockImplementation(() => {
+      throw new Error('nav crash');
+    });
+    render(
+      <PluginDocsProvider pluginId="test-plugin" version="1.0.0" isInstalled tracking={tracking}>
+        <PluginDocsNavBox />
+        <PluginDocsTab
+          pluginId="test-plugin"
+          pluginName="Test Plugin"
+          kind="docs"
+          version="1.0.0"
+          tracking={tracking}
+        />
+      </PluginDocsProvider>,
+      { historyOptions: { initialEntries: ['/plugins/test-plugin?page=documentation'] } }
+    );
+
+    expect(await screen.findByText('Welcome to the docs.')).toBeInTheDocument();
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+    expect(mockLogger.logError).toHaveBeenCalledWith(new Error('nav crash'), context);
   });
 });
