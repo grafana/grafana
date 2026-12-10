@@ -2,6 +2,7 @@ package rbac
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"testing/synctest"
@@ -10,6 +11,8 @@ import (
 	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/authlib/authn"
@@ -1344,6 +1347,24 @@ func TestService_sharedPermissionLookupCancellation(t *testing.T) {
 			})
 		})
 	}
+}
+
+func TestService_sharedPermissionLookupDeadline(t *testing.T) {
+	s := setupService()
+	driverErr := errors.New("driver canceled the statement")
+	synctest.Test(t, func(t *testing.T) {
+		_, err := s.sharedPermissionLookup(t.Context(), "key", func(ctx context.Context) (map[string]bool, error) {
+			<-ctx.Done()
+			return nil, driverErr
+		})
+		require.Equal(t, codes.DeadlineExceeded, status.Code(err))
+		require.ErrorContains(t, err, driverErr.Error())
+	})
+
+	_, err := s.sharedPermissionLookup(t.Context(), "key", func(context.Context) (map[string]bool, error) {
+		return nil, driverErr
+	})
+	require.ErrorIs(t, err, driverErr)
 }
 
 func TestService_listPermission(t *testing.T) {

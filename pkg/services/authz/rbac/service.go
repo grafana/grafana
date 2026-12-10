@@ -821,7 +821,11 @@ func (s *Service) sharedPermissionLookup(ctx context.Context, key string, lookup
 		// must not propagate to other callers waiting on the same store lookup.
 		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), permissionLookupTimeout)
 		defer cancel()
-		return lookup(lookupCtx)
+		permissions, err := lookup(lookupCtx)
+		if err != nil && lookupCtx.Err() == context.DeadlineExceeded {
+			return nil, status.Errorf(codes.DeadlineExceeded, "shared permission lookup timed out: %v", err)
+		}
+		return permissions, err
 	})
 	select {
 	case <-ctx.Done():
