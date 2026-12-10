@@ -23,6 +23,9 @@ const EmbeddingDim = 1024
 // failing the whole transactional upsert.
 const maxTitleLen = 1024
 
+// StoredTitle matches the title persisted by the vector backend.
+func StoredTitle(title string) string { return truncateRunes(title, maxTitleLen) }
+
 // VectorBackend is vector storage isolated per (namespace, model) so an HNSW
 // never mixes embeddings from different vector spaces.
 type VectorBackend interface {
@@ -81,6 +84,9 @@ type VectorBackend interface {
 	// unchanged rows and compare folder to catch a move, which changes the
 	// authz folder but not content.
 	GetSubresourceContent(ctx context.Context, namespace, model, resource, uid string) (content map[string]string, folder string, err error)
+	// GetSubresourceState includes display fields so reconcilers can refresh
+	// metadata without paying for another embedding.
+	GetSubresourceState(ctx context.Context, namespace, model, resource, uid string) (rows map[string]SubresourceState, folder string, err error)
 
 	// Exists reports whether any row exists for the uid. Unused in production since ContentVersion replaced it; kept for tooling/tests.
 	Exists(ctx context.Context, namespace, model, resource, uid string) (bool, error)
@@ -217,6 +223,13 @@ type VectorMeta struct {
 	Metadata    json.RawMessage
 }
 
+// SubresourceState is the stored part of a vector row used for reconciliation.
+type SubresourceState struct {
+	Content  string
+	Title    string
+	Metadata json.RawMessage
+}
+
 // DeleteSelector picks rows for DeleteRows. Exactly one of UIDs/All is set;
 // a Filter field joins with the metadata filter dialect without another method.
 type DeleteSelector struct {
@@ -258,9 +271,19 @@ type VectorSearchResult struct {
 	Metadata    json.RawMessage
 }
 
-// SearchFilter constrains results. Field is a top-level column
-// ("uid", "folder") or a JSONB metadata key.
+// SearchFilter constrains results. Field is a top-level column ("uid",
+// "folder") or a JSONB metadata key. DashboardLifecycle is an independent
+// predicate and is set only for the internal dashboard collection.
 type SearchFilter struct {
-	Field  string
-	Values []string
+	Field              string
+	Values             []string
+	DashboardLifecycle DashboardLifecycle
 }
+
+// DashboardLifecycle selects an internal dashboard lifecycle at query time.
+type DashboardLifecycle string
+
+const (
+	DashboardPublished DashboardLifecycle = "published"
+	DashboardDraft     DashboardLifecycle = "draft"
+)

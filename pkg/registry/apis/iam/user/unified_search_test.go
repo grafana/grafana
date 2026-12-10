@@ -32,7 +32,7 @@ func TestUnifiedUserSearchQuery(t *testing.T) {
 			ctx := identity.WithRequester(t.Context(), tt.requester)
 
 			_, err := client.Search(ctx, SearchQuery{
-				Namespace: "stacks-1", Query: `user*?\name`, Limit: 10, Page: 3, Offset: 20,
+				Namespace: "stacks-1", Query: `user*?\name`, Limit: 10, Offset: 20,
 				Sort: []string{"-email", "title"},
 			})
 
@@ -41,7 +41,6 @@ func TestUnifiedUserSearchQuery(t *testing.T) {
 			require.Equal(t, &resourcepb.ResourceKey{Namespace: "stacks-1", Group: "iam.grafana.app", Resource: "users"}, req.Options.Key)
 			require.Equal(t, `*user\*\?\\name*`, req.Query)
 			require.Equal(t, int64(10), req.Limit)
-			require.Equal(t, int64(3), req.Page)
 			require.Equal(t, int64(20), req.Offset)
 			require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, req.ResultFormat)
 			require.Equal(t, []*resourcepb.ResourceSearchRequest_QueryField{
