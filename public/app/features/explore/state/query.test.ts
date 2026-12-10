@@ -1,5 +1,5 @@
 import { snakeCase } from 'lodash';
-import { EMPTY, firstValueFrom, interval, Observable, of, throwError } from 'rxjs';
+import { EMPTY, firstValueFrom, interval, lastValueFrom, Observable, of, throwError } from 'rxjs';
 import { thunkTester } from 'test/core/thunk/thunkTester';
 import { assertIsDefined } from 'test/helpers/asserts';
 
@@ -438,6 +438,20 @@ describe('runLoadMoreLogsQueries', () => {
     expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Done);
     expect(getState().explore.panes.left!.logsResultChangeSource).toBe('loadMore');
   });
+
+  it('rebuilds the merged logs result from all queries, with deduplication', async () => {
+    const newFrame = { refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' } };
+    const { dispatch, query } = setup();
+    query.mockReturnValue(of({ data: [newFrame], state: LoadingState.Done }));
+
+    await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange: { from: 1_000, to: 20_000 } }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    // All of logsResult's queries, not just the log queries sent with the request.
+    const [, , , queries, deduplicate] = jest.mocked(dataFrameToLogsModel).mock.calls.at(-1)!;
+    expect(queries).toEqual([logQuery, metricQuery]);
+    expect(deduplicate).toBe(true);
+  });
 });
 
 describe('includeAdditionalLogs', () => {
@@ -603,7 +617,7 @@ describe('includeAdditionalLogs', () => {
     expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBe(7);
   });
 
-  it('treats every row as new when there is no previous logsResult to diff against', async () => {
+  function setupWithQueryResponse(queryResponse: Record<string, unknown>) {
     const { dispatch, getState } = configureStore({
       ...defaultInitialState,
       explore: {
@@ -611,32 +625,82 @@ describe('includeAdditionalLogs', () => {
           left: {
             ...defaultInitialState.explore.panes.left,
             correlations: [],
-            queryResponse: {
-              state: LoadingState.Done,
-              request: { intervalMs: 1000 },
-              series: [],
-              logsFrames: [{ refId: 'A' }],
-              logsResult: null,
-            },
+            queryResponse: { series: [], logsFrames: [], ...queryResponse },
           },
         },
       },
     } as unknown as Partial<StoreState>);
+    return { dispatch, getState };
+  }
 
-    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
-      hasUniqueLabels: false,
-      rows: new Array(3).fill({}),
-      meta: [],
-      series: [],
-      queries: [],
+  const logsResult = { hasUniqueLabels: false, rows: [], queries: [{ refId: 'A' }] };
+
+  it.each([LoadingState.Loading, LoadingState.Streaming])(
+    'cancels instead of merging while a query or load-more is in flight (%s)',
+    async (state) => {
+      const { dispatch, getState } = setupWithQueryResponse({ state, logsResult });
+      const before = getState().explore.panes.left!.queryResponse;
+
+      const result = await lastValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([]) })));
+
+      expect(result).toEqual({ status: 'cancelled' });
+      expect(getState().explore.panes.left!.queryResponse).toBe(before);
+    }
+  );
+
+  it('cancels when there is no logs result to merge into', async () => {
+    const { dispatch } = setupWithQueryResponse({ state: LoadingState.Done, logsResult: null });
+
+    const result = await lastValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([]) })));
+
+    expect(result).toEqual({ status: 'cancelled' });
+  });
+
+  it('cancels instead of overwriting when the logs result is replaced while merging', async () => {
+    const { dispatch, getState } = setupWithBaseline();
+    const replacement = { hasUniqueLabels: false, rows: [mockRow('fresh-query-0')], queries: [] };
+    jest.mocked(dataFrameToLogsModel).mockImplementationOnce(() => {
+      // A new query result lands while the include is still merging.
+      dispatch(
+        queryStreamUpdatedAction({
+          exploreId: 'left',
+          response: {
+            ...getState().explore.panes.left!.queryResponse,
+            logsResult: replacement,
+            traceFrames: [],
+            nodeGraphFrames: [],
+            rawPrometheusFrames: [],
+            flameGraphFrames: [],
+          } as unknown as QueryEndedPayload['response'],
+        })
+      );
+      return { hasUniqueLabels: false, rows: [...baselineRows, mockRow('new-1')], meta: [], series: [], queries: [] };
     });
 
     const result = await firstValueFrom(
       dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) }))
     );
 
-    expect(result).toEqual({ status: 'success', addedUniqueLogs: 3, totalUniqueLogs: 3 });
-    expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBe(3);
+    expect(result).toEqual({ status: 'cancelled' });
+    expect(getState().explore.panes.left!.queryResponse.logsResult).toBe(replacement);
+    expect(getState().explore.panes.left!.includedAdditionalLogsCount).toBe(0);
+  });
+
+  it('merges the included frames with deduplication against the current rows', async () => {
+    const { dispatch } = setupWithBaseline();
+    jest.mocked(dataFrameToLogsModel).mockReturnValueOnce({
+      hasUniqueLabels: false,
+      rows: [...baselineRows, mockRow('new-1')],
+      meta: [],
+      series: [],
+      queries: [],
+    });
+
+    await firstValueFrom(dispatch(includeAdditionalLogs({ exploreId: 'left', frames$: of([stubLogsFrame]) })));
+
+    const [, , , queries, deduplicate] = jest.mocked(dataFrameToLogsModel).mock.calls.at(-1)!;
+    expect(queries).toEqual([{ refId: 'A', expr: '{job="varlogs"}' }]);
+    expect(deduplicate).toBe(true);
   });
 
   it('skips dispatching when the merged frames contain no log-type frame at all', async () => {

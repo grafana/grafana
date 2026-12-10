@@ -77,6 +77,17 @@ function setup(paneStateOverrides?: Partial<ExploreItemState>) {
   return { store, unmount };
 }
 
+// An include only merges into displayed logs, so the response needs a logsResult and a settled state.
+// request is required for processQueryResponse's reducer to apply the dispatch at all. A function because
+// combinePanelData mutates the response's series in place.
+const displayedLogsResponse = () =>
+  ({
+    ...createEmptyQueryResponse(),
+    state: LoadingState.Done,
+    request: { intervalMs: 1000 },
+    logsResult: { hasUniqueLabels: false, rows: [], series: [] },
+  }) as unknown as ExplorePanelData;
+
 describe('LogsContainer', () => {
   beforeEach(() => {
     mockLogsProps.length = 0;
@@ -129,10 +140,7 @@ describe('LogsContainer', () => {
 
   it('wires includeAdditionalLogs through to the real thunk and dispatches the merged result', async () => {
     setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
-    // request is required for processQueryResponse's reducer to apply the dispatch at all.
-    const { store } = setup({
-      queryResponse: { ...createEmptyQueryResponse(), request: { intervalMs: 1000 } } as unknown as ExplorePanelData,
-    });
+    const { store } = setup({ queryResponse: displayedLogsResponse() });
     // getCorrelations only emits once `correlations` is truthy, or the returned promise never resolves.
     store.getState().explore.panes.left!.correlations = [];
     // A real row (not an empty frame) so the thunk actually has something new to dispatch.
@@ -162,9 +170,7 @@ describe('LogsContainer', () => {
 
   it('refuses a second include while one is in flight, and accepts one again once it completes', async () => {
     setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
-    const { store } = setup({
-      queryResponse: { ...createEmptyQueryResponse(), request: { intervalMs: 1000 } } as unknown as ExplorePanelData,
-    });
+    const { store } = setup({ queryResponse: displayedLogsResponse() });
     store.getState().explore.panes.left!.correlations = [];
     const includeAdditionalLogs = getLastLogsProps().includeAdditionalLogs!;
     const firstFrames$ = new Subject<DataFrame[]>();
