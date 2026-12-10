@@ -192,7 +192,7 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 	t.Run("prefixes assets with the dev server origin", func(t *testing.T) {
 		var gotPath string
 		devServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// The dev server has no Enterprise remote, so it answers that request with a 404.
+			// The dev server has no extensions remote, so it answers that request with a 404.
 			if r.URL.Path != "/public/build/"+AssetsManifestFile {
 				http.NotFound(w, r)
 				return

@@ -1,4 +1,4 @@
-// Kept free of imports so Enterprise can switch the tab on during startup without loading the rule viewer code.
+// Kept free of imports so the extensions can switch the tab on during startup without loading the rule viewer code.
 let enrichmentSectionEnabled = false;
 
 export function enableEnrichmentSection() {

@@ -26,7 +26,7 @@ func TestReadRemoteManifest(t *testing.T) {
 		remote, err := readRemoteManifest(strings.NewReader(remoteManifestJSON), BuildDir)
 		require.NoError(t, err)
 
-		require.Equal(t, "public/build/enterprise/remoteEntry.1a2b3c.js", remote.Entry.FilePath)
+		require.Equal(t, "public/build/extensions/remoteEntry.1a2b3c.js", remote.Entry.FilePath)
 		require.Equal(t, "sha384-entry", remote.Entry.Integrity)
 
 		paths := make([]string, 0, len(remote.Preload))
@@ -34,9 +34,9 @@ func TestReadRemoteManifest(t *testing.T) {
 			paths = append(paths, f.FilePath)
 		}
 		require.Equal(t, []string{
-			"public/build/enterprise/remoteEntry.1a2b3c.js",
-			"public/build/enterprise/init.4d5e6f.js",
-			"public/build/enterprise/chunks/locales.7a8b9c.js",
+			"public/build/extensions/remoteEntry.1a2b3c.js",
+			"public/build/extensions/init.4d5e6f.js",
+			"public/build/extensions/chunks/locales.7a8b9c.js",
 		}, paths)
 	})
 
@@ -111,9 +111,9 @@ func TestReadWebAssetsFromFileRemote(t *testing.T) {
 		require.NotNil(t, assets.Remote)
 
 		assets.SetContentDeliveryURL("https://cdn.example/grafana/1.2.3/")
-		require.Equal(t, "https://cdn.example/grafana/1.2.3/public/build/enterprise/remoteEntry.1a2b3c.js", assets.Remote.Entry.FilePath)
+		require.Equal(t, "https://cdn.example/grafana/1.2.3/public/build/extensions/remoteEntry.1a2b3c.js", assets.Remote.Entry.FilePath)
 		for _, f := range assets.Remote.Preload {
-			require.True(t, strings.HasPrefix(f.FilePath, "https://cdn.example/grafana/1.2.3/public/build/enterprise/"), f.FilePath)
+			require.True(t, strings.HasPrefix(f.FilePath, "https://cdn.example/grafana/1.2.3/public/build/extensions/"), f.FilePath)
 		}
 	})
 
@@ -134,7 +134,7 @@ func TestReadWebAssetsFromCDNRemote(t *testing.T) {
 			switch r.URL.Path {
 			case "/public/build/assets-manifest.json":
 				_, _ = w.Write(assetsManifest)
-			case "/public/build/enterprise/remote-manifest.json":
+			case "/public/build/extensions/remote-manifest.json":
 				if remoteStatus != http.StatusOK {
 					w.WriteHeader(remoteStatus)
 					return
@@ -153,7 +153,7 @@ func TestReadWebAssetsFromCDNRemote(t *testing.T) {
 		assets, err := ReadWebAssetsFromCDN(context.Background(), BuildDir, srv.URL+"/")
 		require.NoError(t, err)
 		require.NotNil(t, assets.Remote)
-		require.Equal(t, srv.URL+"/public/build/enterprise/remoteEntry.1a2b3c.js", assets.Remote.Entry.FilePath)
+		require.Equal(t, srv.URL+"/public/build/extensions/remoteEntry.1a2b3c.js", assets.Remote.Entry.FilePath)
 	})
 
 	t.Run("treats a missing remote manifest as no remote", func(t *testing.T) {

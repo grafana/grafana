@@ -56,7 +56,7 @@ export function createExposes(specifiers: readonly string[] = exposed.specifiers
 }
 
 // Packages the remote must share with the host as single instances, with the subpaths that
-// Enterprise imports.
+// The extensions import.
 const SINGLETONS: Record<string, string[]> = {
   react: ['react/jsx-runtime'],
   'react-dom': ['react-dom/client'],
@@ -74,7 +74,7 @@ const SINGLETONS: Record<string, string[]> = {
   '@grafana/scenes': [],
   '@grafana/i18n': [],
   '@grafana/e2e-selectors': [],
-  // Enterprise imports these generated RTK Query clients. Each one injects endpoints into a shared
+  // The extensions import these generated RTK Query clients. Each one injects endpoints into a shared
   // api slice, so the host store and the remote must hold the same instance under one reducerPath.
   '@grafana/api-clients': [
     '@grafana/api-clients/rtkq',

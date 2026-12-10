@@ -2,8 +2,8 @@ import { loadRemote, registerRemotes } from '@module-federation/enhanced/runtime
 
 import { type LanguageDefinition } from '../internationalization/constants';
 
-import { ENTERPRISE_REMOTE_NAME, loadEnterpriseRemote } from './enterpriseRemote';
-import { getEnterpriseRemoteEntry } from './remoteEntry';
+import { EXTENSIONS_REMOTE_NAME, loadExtensionsRemote, toManifestEntry } from './extensionsRemote';
+import { getExtensionsRemoteEntry } from './remoteEntry';
 
 jest.mock('@module-federation/enhanced/runtime', () => ({
   loadRemote: jest.fn(),
@@ -14,7 +14,7 @@ const loadRemoteMock = jest.mocked(loadRemote);
 const registerRemotesMock = jest.mocked(registerRemotes);
 
 const ENTRY = 'http://localhost:5400/remoteEntry.js';
-const enterpriseLoader = jest.fn();
+const extensionsLoader = jest.fn();
 
 function setup() {
   const languages = [
@@ -28,14 +28,14 @@ function setup() {
 function remoteModules(overrides: { init?: unknown; locales?: unknown } = {}) {
   const init = overrides.init ?? { addExtensionReducers: jest.fn(), init: jest.fn() };
   const locales = overrides.locales ?? {
-    ENTERPRISE_I18N_NAMESPACE: 'grafana-enterprise',
-    LOCALE_EXTENSIONS: { 'de-DE': enterpriseLoader },
+    ENTERPRISE_I18N_NAMESPACE: 'grafana-extensions',
+    LOCALE_EXTENSIONS: { 'de-DE': extensionsLoader },
   };
   loadRemoteMock.mockImplementation(async (id: string) => (id.endsWith('/init') ? init : locales) as never);
   return { init: init as { addExtensionReducers: jest.Mock; init: jest.Mock } };
 }
 
-describe('loadEnterpriseRemote', () => {
+describe('loadExtensionsRemote', () => {
   let warn: jest.SpyInstance;
 
   beforeEach(() => {
@@ -52,15 +52,17 @@ describe('loadEnterpriseRemote', () => {
     const { languages, namespaces } = setup();
     const { init } = remoteModules();
 
-    const remote = await loadEnterpriseRemote({ entry: ENTRY, languages, namespaces });
+    const remote = await loadExtensionsRemote({ entry: ENTRY, languages, namespaces });
 
-    expect(registerRemotesMock).toHaveBeenCalledWith([{ name: ENTERPRISE_REMOTE_NAME, entry: ENTRY, type: 'module' }]);
-    expect(loadRemoteMock).toHaveBeenCalledWith('grafanaEnterprise/locales');
-    expect(loadRemoteMock).toHaveBeenCalledWith('grafanaEnterprise/init');
-    expect(namespaces).toEqual(['grafana', 'grafana-enterprise']);
-    expect(languages[1].loader['grafana-enterprise']).toBe(enterpriseLoader);
-    // Languages without an Enterprise translation get no loader for the namespace.
-    expect(languages[0].loader['grafana-enterprise']).toBeUndefined();
+    expect(registerRemotesMock).toHaveBeenCalledWith([
+      { name: EXTENSIONS_REMOTE_NAME, entry: 'http://localhost:5400/mf-manifest.json', type: 'module' },
+    ]);
+    expect(loadRemoteMock).toHaveBeenCalledWith('grafanaExtensions/locales');
+    expect(loadRemoteMock).toHaveBeenCalledWith('grafanaExtensions/init');
+    expect(namespaces).toEqual(['grafana', 'grafana-extensions']);
+    expect(languages[1].loader['grafana-extensions']).toBe(extensionsLoader);
+    // Languages without an extensions translation get no loader for the namespace.
+    expect(languages[0].loader['grafana-extensions']).toBeUndefined();
 
     remote?.addExtensionReducers();
     await remote?.init();
@@ -73,14 +75,14 @@ describe('loadEnterpriseRemote', () => {
     const { languages, namespaces } = setup();
     loadRemoteMock.mockRejectedValue(new Error('Failed to fetch dynamically imported module'));
 
-    await expect(loadEnterpriseRemote({ entry: ENTRY, languages, namespaces })).resolves.toBeUndefined();
+    await expect(loadExtensionsRemote({ entry: ENTRY, languages, namespaces })).resolves.toBeUndefined();
 
     expect(warn).toHaveBeenCalledWith(
-      expect.stringContaining('Continuing without the Enterprise frontend'),
+      expect.stringContaining('Continuing without the extensions frontend'),
       expect.any(Error)
     );
     expect(namespaces).toEqual(['grafana']);
-    expect(languages[1].loader['grafana-enterprise']).toBeUndefined();
+    expect(languages[1].loader['grafana-extensions']).toBeUndefined();
   });
 
   it('does not apply locales when only the init module fails to load', async () => {
@@ -89,10 +91,10 @@ describe('loadEnterpriseRemote', () => {
       if (id.endsWith('/init')) {
         throw new Error('boom');
       }
-      return { ENTERPRISE_I18N_NAMESPACE: 'grafana-enterprise', LOCALE_EXTENSIONS: {} } as never;
+      return { ENTERPRISE_I18N_NAMESPACE: 'grafana-extensions', LOCALE_EXTENSIONS: {} } as never;
     });
 
-    await expect(loadEnterpriseRemote({ entry: ENTRY, languages, namespaces })).resolves.toBeUndefined();
+    await expect(loadExtensionsRemote({ entry: ENTRY, languages, namespaces })).resolves.toBeUndefined();
     expect(namespaces).toEqual(['grafana']);
   });
 
@@ -102,7 +104,7 @@ describe('loadEnterpriseRemote', () => {
       throw new Error('bad entry');
     });
 
-    await expect(loadEnterpriseRemote({ entry: ENTRY, languages, namespaces })).resolves.toBeUndefined();
+    await expect(loadExtensionsRemote({ entry: ENTRY, languages, namespaces })).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalled();
   });
 
@@ -112,7 +114,7 @@ describe('loadEnterpriseRemote', () => {
     let release: (value: never) => void = () => {};
     loadRemoteMock.mockImplementation(() => new Promise((resolve) => (release = resolve)));
 
-    const result = loadEnterpriseRemote({ entry: ENTRY, languages, namespaces, timeoutMs: 500 });
+    const result = loadExtensionsRemote({ entry: ENTRY, languages, namespaces, timeoutMs: 500 });
     await jest.advanceTimersByTimeAsync(499);
     expect(warn).not.toHaveBeenCalled();
     await jest.advanceTimersByTimeAsync(2);
@@ -120,7 +122,7 @@ describe('loadEnterpriseRemote', () => {
     await expect(result).resolves.toBeUndefined();
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('timed out after 500 ms'), expect.any(Error));
 
-    release({ ENTERPRISE_I18N_NAMESPACE: 'late', LOCALE_EXTENSIONS: { 'de-DE': enterpriseLoader } } as never);
+    release({ ENTERPRISE_I18N_NAMESPACE: 'late', LOCALE_EXTENSIONS: { 'de-DE': extensionsLoader } } as never);
     await jest.advanceTimersByTimeAsync(0);
     expect(namespaces).toEqual(['grafana']);
   });
@@ -138,7 +140,7 @@ describe('loadEnterpriseRemote', () => {
       ) as never;
     });
 
-    await expect(loadEnterpriseRemote({ entry: ENTRY, languages, namespaces })).resolves.toBeUndefined();
+    await expect(loadExtensionsRemote({ entry: ENTRY, languages, namespaces })).resolves.toBeUndefined();
     expect(namespaces).toEqual(['grafana']);
   });
 
@@ -153,11 +155,11 @@ describe('loadEnterpriseRemote', () => {
       },
     });
 
-    const remote = await loadEnterpriseRemote({ entry: ENTRY, languages, namespaces });
+    const remote = await loadExtensionsRemote({ entry: ENTRY, languages, namespaces });
     expect(() => remote?.addExtensionReducers()).not.toThrow();
     await expect(remote?.init()).resolves.toBeUndefined();
     expect(init.init).not.toHaveBeenCalled();
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Skipping the Enterprise init'), '');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Skipping the extensions init'), '');
   });
 
   it('waits for asynchronous reducers before init runs', async () => {
@@ -170,7 +172,7 @@ describe('loadEnterpriseRemote', () => {
       },
     });
 
-    const remote = await loadEnterpriseRemote({ entry: ENTRY, languages, namespaces });
+    const remote = await loadExtensionsRemote({ entry: ENTRY, languages, namespaces });
     const reducers = remote?.addExtensionReducers();
     const ready = remote?.init();
     await Promise.resolve();
@@ -188,7 +190,7 @@ describe('loadEnterpriseRemote', () => {
       init: { addExtensionReducers: jest.fn(() => Promise.reject(new Error('reducers'))), init: jest.fn() },
     });
 
-    const remote = await loadEnterpriseRemote({ entry: ENTRY, languages, namespaces });
+    const remote = await loadExtensionsRemote({ entry: ENTRY, languages, namespaces });
     await expect(remote?.addExtensionReducers()).resolves.toBeUndefined();
     await expect(remote?.init()).resolves.toBeUndefined();
     expect(init.init).not.toHaveBeenCalled();
@@ -205,7 +207,7 @@ describe('loadEnterpriseRemote', () => {
       },
     });
 
-    const remote = await loadEnterpriseRemote({ entry: ENTRY, languages, namespaces });
+    const remote = await loadExtensionsRemote({ entry: ENTRY, languages, namespaces });
     expect(() => remote?.addExtensionReducers()).not.toThrow();
     await expect(remote?.init()).resolves.toBeUndefined();
     expect(init.init).toHaveBeenCalled();
@@ -224,7 +226,7 @@ describe('loadEnterpriseRemote', () => {
         },
       });
 
-      const remote = await loadEnterpriseRemote({ entry: ENTRY, languages, namespaces });
+      const remote = await loadExtensionsRemote({ entry: ENTRY, languages, namespaces });
       await remote?.addExtensionReducers();
       const ready = remote?.init().then(done);
       await Promise.resolve();
@@ -247,16 +249,16 @@ describe('loadEnterpriseRemote', () => {
         },
       });
 
-      const remote = await loadEnterpriseRemote({ entry: ENTRY, languages, namespaces });
+      const remote = await loadExtensionsRemote({ entry: ENTRY, languages, namespaces });
       remote?.addExtensionReducers();
       await expect(remote?.init()).resolves.toBeUndefined();
 
       expect(warn).toHaveBeenCalledWith(
-        expect.stringContaining('Continuing with the Enterprise registrations that completed before the failure'),
+        expect.stringContaining('Continuing with the extension registrations that completed before the failure'),
         expect.objectContaining({ message: 'Failed to fetch dynamically imported module' })
       );
       // The locales and reducers step are not undone by a deferred failure.
-      expect(namespaces).toEqual(['grafana', 'grafana-enterprise']);
+      expect(namespaces).toEqual(['grafana', 'grafana-extensions']);
     });
 
     it('resolves with a warning when the deferred part never settles', async () => {
@@ -266,7 +268,7 @@ describe('loadEnterpriseRemote', () => {
         init: { addExtensionReducers: jest.fn(), init: jest.fn(() => new Promise<void>(() => {})) },
       });
 
-      const remote = await loadEnterpriseRemote({ entry: ENTRY, languages, namespaces, timeoutMs: 500 });
+      const remote = await loadExtensionsRemote({ entry: ENTRY, languages, namespaces, timeoutMs: 500 });
       remote?.addExtensionReducers();
       const ready = remote?.init();
       await jest.advanceTimersByTimeAsync(501);
@@ -279,7 +281,7 @@ describe('loadEnterpriseRemote', () => {
       const { languages, namespaces } = setup();
       remoteModules({ init: { addExtensionReducers: jest.fn(), init: jest.fn() } });
 
-      const remote = await loadEnterpriseRemote({ entry: ENTRY, languages, namespaces });
+      const remote = await loadExtensionsRemote({ entry: ENTRY, languages, namespaces });
       remote?.addExtensionReducers();
       await expect(remote?.init()).resolves.toBeUndefined();
       expect(warn).not.toHaveBeenCalled();
@@ -287,46 +289,64 @@ describe('loadEnterpriseRemote', () => {
   });
 });
 
-describe('getEnterpriseRemoteEntry', () => {
+describe('getExtensionsRemoteEntry', () => {
   const globals = globalThis as { __GF_MF_REMOTE_ENTRY__?: unknown };
 
   afterEach(() => {
     delete globals.__GF_MF_REMOTE_ENTRY__;
-    delete window.__grafana_enterprise_remote;
+    delete window.__grafana_extensions_remote;
   });
 
   it('is undefined when the build did not define a remote entry (flag off)', () => {
-    expect(getEnterpriseRemoteEntry()).toBeUndefined();
+    expect(getExtensionsRemoteEntry()).toBeUndefined();
   });
 
   it('is undefined for an empty value', () => {
     globals.__GF_MF_REMOTE_ENTRY__ = '';
-    expect(getEnterpriseRemoteEntry()).toBeUndefined();
+    expect(getExtensionsRemoteEntry()).toBeUndefined();
   });
 
   it('returns the configured URL', () => {
     globals.__GF_MF_REMOTE_ENTRY__ = ENTRY;
-    expect(getEnterpriseRemoteEntry()).toBe(ENTRY);
+    expect(getExtensionsRemoteEntry()).toBe(ENTRY);
   });
 
   it('prefers the entry the page names over the build-time URL', () => {
     globals.__GF_MF_REMOTE_ENTRY__ = ENTRY;
-    window.__grafana_enterprise_remote = 'https://cdn.example/grafana/1.2.3/public/build/enterprise/remoteEntry.abc.js';
-    expect(getEnterpriseRemoteEntry()).toBe(
-      'https://cdn.example/grafana/1.2.3/public/build/enterprise/remoteEntry.abc.js'
+    window.__grafana_extensions_remote = 'https://cdn.example/grafana/1.2.3/public/build/extensions/remoteEntry.abc.js';
+    expect(getExtensionsRemoteEntry()).toBe(
+      'https://cdn.example/grafana/1.2.3/public/build/extensions/remoteEntry.abc.js'
     );
   });
 
   it('resolves a relative entry from the page against the page base URL', () => {
-    window.__grafana_enterprise_remote = 'public/build/enterprise/remoteEntry.abc.js';
-    expect(getEnterpriseRemoteEntry()).toBe(
-      new URL('public/build/enterprise/remoteEntry.abc.js', document.baseURI).href
+    window.__grafana_extensions_remote = 'public/build/extensions/remoteEntry.abc.js';
+    expect(getExtensionsRemoteEntry()).toBe(
+      new URL('public/build/extensions/remoteEntry.abc.js', document.baseURI).href
     );
-    expect(getEnterpriseRemoteEntry()).toMatch(/^https?:\/\//);
+    expect(getExtensionsRemoteEntry()).toMatch(/^https?:\/\//);
   });
 
   it('ignores an empty entry from the page', () => {
-    window.__grafana_enterprise_remote = '';
-    expect(getEnterpriseRemoteEntry()).toBeUndefined();
+    window.__grafana_extensions_remote = '';
+    expect(getExtensionsRemoteEntry()).toBeUndefined();
+  });
+});
+
+describe('toManifestEntry', () => {
+  it('points at the manifest beside a hashed container file', () => {
+    expect(toManifestEntry('http://cdn.example/public/build/extensions/remoteEntry.1a2b3c.js')).toBe(
+      'http://cdn.example/public/build/extensions/mf-manifest.json'
+    );
+  });
+
+  it('resolves a relative entry against the page', () => {
+    expect(toManifestEntry('public/build/extensions/remoteEntry.js')).toBe(
+      new URL('public/build/extensions/mf-manifest.json', document.baseURI).href
+    );
+  });
+
+  it('keeps an entry that is not a script', () => {
+    expect(toManifestEntry('http://localhost:5400/mf-manifest.json')).toBe('http://localhost:5400/mf-manifest.json');
   });
 });

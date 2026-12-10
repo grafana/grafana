@@ -16,13 +16,13 @@ import (
 )
 
 const (
-	// RemoteManifestFile describes the Enterprise frontend remote, which the Enterprise build writes
+	// RemoteManifestFile describes the extensions frontend remote, which the extensions build writes
 	// into RemoteDir. It sits beside the assets manifest and follows it everywhere the build goes:
 	// the CDN, a frontend preview folder, a container image.
 	RemoteManifestFile = "remote-manifest.json"
 
 	// RemoteDir is the directory inside the build directory that holds the remote's files.
-	RemoteDir = "enterprise"
+	RemoteDir = "extensions"
 
 	maxRemoteManifestSize = 1024 * 1024
 )
@@ -93,14 +93,14 @@ func validateRemoteFile(file string) error {
 
 // readRemoteManifestFromFile reads the remote beside the assets manifest at manifestPath. A build
 // without a remote has no file, and a broken file is logged and ignored: the page then loads
-// without Enterprise features, which beats failing every render.
+// without the extensions, which beats failing every render.
 func readRemoteManifestFromFile(manifestPath string) *dtos.EntryPointRemote {
 	dir := filepath.Dir(manifestPath)
 	//nolint:gosec
 	f, err := os.Open(filepath.Join(dir, RemoteDir, RemoteManifestFile))
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			logger.Warn("Could not open the Enterprise remote manifest", "error", err)
+			logger.Warn("Could not open the extensions remote manifest", "error", err)
 		}
 		return nil
 	}
@@ -108,7 +108,7 @@ func readRemoteManifestFromFile(manifestPath string) *dtos.EntryPointRemote {
 
 	remote, err := readRemoteManifest(f, filepath.Base(dir))
 	if err != nil {
-		logger.Warn("Ignoring the Enterprise remote manifest", "error", err)
+		logger.Warn("Ignoring the extensions remote manifest", "error", err)
 		return nil
 	}
 	return remote
@@ -122,7 +122,7 @@ func readRemoteManifestFromCDN(ctx context.Context, buildDir string, baseURL str
 	}
 	response, err := httpClient.Do(req)
 	if err != nil {
-		logger.Debug("Could not fetch the Enterprise remote manifest", "error", err)
+		logger.Debug("Could not fetch the extensions remote manifest", "error", err)
 		return nil
 	}
 	defer func() { _ = response.Body.Close() }()
@@ -131,13 +131,13 @@ func readRemoteManifestFromCDN(ctx context.Context, buildDir string, baseURL str
 		return nil
 	}
 	if response.StatusCode != http.StatusOK {
-		logger.Warn("Unexpected status fetching the Enterprise remote manifest", "status", response.StatusCode, "baseURL", baseURL)
+		logger.Warn("Unexpected status fetching the extensions remote manifest", "status", response.StatusCode, "baseURL", baseURL)
 		return nil
 	}
 
 	remote, err := readRemoteManifest(response.Body, buildDir)
 	if err != nil {
-		logger.Warn("Ignoring the Enterprise remote manifest", "error", err)
+		logger.Warn("Ignoring the extensions remote manifest", "error", err)
 		return nil
 	}
 	return remote

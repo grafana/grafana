@@ -6,7 +6,7 @@ const HOST_ENTRY = 'https://grafana.example/public/build/remoteEntry.js';
 
 const guard = createHostGuard({
   hostName: 'grafana',
-  allowedConsumers: ['grafanaEnterprise'],
+  allowedConsumers: ['grafanaExtensions'],
   isHostEntry: (entry) => entry === HOST_ENTRY,
 });
 
@@ -15,7 +15,7 @@ const resolve = (consumer: string, expose: string, remoteInfo = { name: 'grafana
 
 describe('host guard', () => {
   it('lets the allowed consumer load an expose', () => {
-    expect(() => resolve('grafanaEnterprise', './app/core/services/context_srv')).not.toThrow();
+    expect(() => resolve('grafanaExtensions', './app/core/services/context_srv')).not.toThrow();
   });
 
   it('blocks any other consumer', () => {
@@ -39,7 +39,7 @@ describe('host guard', () => {
   });
 
   it('does not block the host itself loading a remote', () => {
-    const remote = { name: 'grafanaEnterprise', entry: 'https://grafana.example/enterprise/remoteEntry.js' };
+    const remote = { name: 'grafanaExtensions', entry: 'https://grafana.example/extensions/remoteEntry.js' };
     expect(() => resolve('grafana', './plugin', remote)).not.toThrow();
   });
 });

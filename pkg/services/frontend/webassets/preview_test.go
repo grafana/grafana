@@ -68,7 +68,7 @@ const previewManifest = `{
 	}
 }`
 
-// countsAsManifestFetch tells the assets manifest apart from the optional Enterprise remote manifest
+// countsAsManifestFetch tells the assets manifest apart from the optional extensions remote manifest
 // that is fetched after it. The tests below count how often a build is fetched, not how many files it has.
 func countsAsManifestFetch(r *http.Request) bool {
 	return strings.HasSuffix(r.URL.Path, "/assets-manifest.json")

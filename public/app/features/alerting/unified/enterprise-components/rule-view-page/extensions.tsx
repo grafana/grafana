@@ -34,7 +34,7 @@ function registerRuleViewTab(builder: RuleViewTabBuilder) {
 }
 
 export function getRuleViewExtensionTabs(args: RuleViewTabBuilderArgs, isGrafanaAlertRule: boolean): NavModelItem[] {
-  // Enterprise only flags the section during startup (see enrichmentSectionRegistry), so the builder,
+  // The extensions only flag the section during startup (see enrichmentSectionRegistry), so the builder,
   // which needs this module's heavy imports, is added once the rule viewer has loaded it.
   if (isEnrichmentSectionEnabled() && !enrichmentSectionAdded) {
     addEnrichmentSection();

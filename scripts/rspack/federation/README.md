@@ -1,7 +1,7 @@
 # Module Federation host build
 
 Setting `GF_MF_HOST=1` makes the OSS frontend build act as a Module Federation 2 host named
-`grafana`. It exposes the OSS modules that the Enterprise frontend imports, so a separately built
+`grafana`. It exposes the OSS modules that the extensions frontend imports, so a separately built
 remote can load them from the running app instead of bundling a second copy. With the variable
 unset (or `0`), the rspack configs are unchanged.
 
@@ -26,7 +26,7 @@ unset (or `0`), the rspack configs are unchanged.
   `Cannot read properties of undefined (reading 'consumes')` or fails to find a shared module.
 - Replaces the `app` entry with `entry.js`, which registers the guard and then dynamically imports
   `public/app/index.ts`. The guard (`guard.ts`) throws when any remote other than
-  `grafanaEnterprise` loads an expose from this host. It matches on the container name and on the
+  `grafanaExtensions` loads an expose from this host. It matches on the container name and on the
   entry URL, so registering the host under another alias does not get around it.
 
 The remote side must keep the host name `grafana` and the `./app/<path>` key shape.
@@ -70,24 +70,24 @@ newest three entries are kept, and a damaged entry is ignored and rebuilt.
 - `GF_MF_DTS_CACHE_DIR=<dir>` replaces the default `node_modules/.cache/mf-types`.
 
 Rather than generating types in every build, generate them once in a release or CI step, publish the host's
-`@mf-types.zip` next to the build, and let Enterprise developers download it.
+`@mf-types.zip` next to the build, and let extension developers download it.
 
 ## Updating the exposed list
 
-Edit `exposed-modules.json`. It lists the OSS modules used by Enterprise production code.
+Edit `exposed-modules.json`. It lists the OSS modules used by the extensions' production code.
 
 ## Tests
 
 `pnpm test:rspack` runs the guard test (vitest, because rspack 2 is ESM-only and Jest cannot load it).
 
-## Loading the Enterprise remote at startup
+## Loading the extensions remote at startup
 
 Set `GF_MF_REMOTE_ENTRY` to the remote's `remoteEntry.js` URL when building the host. The URL is
 baked into the bundle with a `DefinePlugin`, so it needs no backend change. Without the URL, or
 without `GF_MF_HOST=1`, `public/app/app.ts` does nothing new.
 
-`public/app/core/federation/enterpriseRemote.ts` loads `grafanaEnterprise/locales` and
-`grafanaEnterprise/init` after OpenFeature and before i18n. Its `addExtensionReducers` and `init`
+`public/app/core/federation/extensionsRemote.ts` loads `grafanaExtensions/locales` and
+`grafanaExtensions/init` after OpenFeature and before i18n. Its `addExtensionReducers` and `init`
 run in the slots the `app/extensions` overlay uses. A remote that is unreachable, takes longer than
 10 seconds, or throws logs a `[federation]` warning, and the app continues as OSS-only. If
 `addExtensionReducers` throws, `init` is skipped.

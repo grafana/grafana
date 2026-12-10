@@ -83,7 +83,7 @@ import {
 } from './core/context/GrafanaContext';
 import { createErrorNotification } from './core/copy/appNotification';
 import { initializeCrashDetection } from './core/crash';
-import { getEnterpriseRemoteEntry } from './core/federation/remoteEntry';
+import { getExtensionsRemoteEntry } from './core/federation/remoteEntry';
 import { LANGUAGES, NAMESPACES, GRAFANA_NAMESPACE } from './core/internationalization/constants';
 import { loadTranslations } from './core/internationalization/loadTranslations';
 import { postInitTasks, preInitTasks } from './core/lifecycle-hooks';
@@ -160,8 +160,8 @@ const extensionsExports = extensionsIndex.keys().map((key) => {
   return extensionsIndex(key);
 });
 
-// Set when the Enterprise frontend was loaded as a Module Federation remote (GF_MF_HOST builds only).
-let enterpriseRemote: { addExtensionReducers(): Promise<void>; init(): Promise<void> } | undefined;
+// Set when the extensions frontend was loaded as a Module Federation remote (GF_MF_HOST builds only).
+let extensionsRemote: { addExtensionReducers(): Promise<void>; init(): Promise<void> } | undefined;
 
 export interface AppInitOptions {
   // Preferences fetched during boot (see initPreferences). Passed through so we
@@ -192,12 +192,12 @@ export class GrafanaApp {
       }
 
       // The remote registers its locales, so it has to load before i18n initialises and after OpenFeature,
-      // which Enterprise reads while registering. A failure leaves enterpriseRemote undefined (OSS-only).
-      const enterpriseRemoteEntry = getEnterpriseRemoteEntry();
-      if (enterpriseRemoteEntry) {
-        const { loadEnterpriseRemote } = await import('./core/federation/enterpriseRemote');
-        enterpriseRemote = await loadEnterpriseRemote({
-          entry: enterpriseRemoteEntry,
+      // which the extensions read while registering. A failure leaves extensionsRemote undefined (OSS-only).
+      const extensionsRemoteEntry = getExtensionsRemoteEntry();
+      if (extensionsRemoteEntry) {
+        const { loadExtensionsRemote } = await import('./core/federation/extensionsRemote');
+        extensionsRemote = await loadExtensionsRemote({
+          entry: extensionsRemoteEntry,
           languages: LANGUAGES,
           namespaces: NAMESPACES,
         });
@@ -307,7 +307,7 @@ export class GrafanaApp {
         notifyAppPluginMetasError(appPluginMetasError);
       }
 
-      // Started here, as before. Enterprise registers the rest of its routes and components asynchronously, so
+      // Started here, as before. The extensions register the rest of their routes and components asynchronously, so
       // the promise is awaited before the first render, when the UI that reads those registrations mounts.
       const extensionsReady = initExtensions();
 
@@ -441,7 +441,7 @@ export class GrafanaApp {
         sceneUtils.registerVariableMacro('__to', DashboardLevelTimeMacro, true);
       }
 
-      // Never rejects. A failed or slow Enterprise init is logged and the app renders without what it did not register.
+      // Never rejects. A failed or slow extensions init is logged and the app renders without what it did not register.
       if (extensionsReady) {
         await extensionsReady;
       }
@@ -467,24 +467,24 @@ function notifyAppPluginMetasError(err: unknown) {
 }
 
 async function addExtensionReducers() {
-  if (enterpriseRemote) {
-    await enterpriseRemote.addExtensionReducers();
+  if (extensionsRemote) {
+    await extensionsRemote.addExtensionReducers();
   } else if (extensionsExports.length > 0) {
     await extensionsExports[0].addExtensionReducers();
   }
 }
 
 function initExtensions(): Promise<void> | undefined {
-  if (enterpriseRemote) {
-    return enterpriseRemote.init();
+  if (extensionsRemote) {
+    return extensionsRemote.init();
   }
   if (extensionsExports.length > 0) {
-    // In-tree Enterprise: init may return a promise for its deferred registrations. A synchronous throw still
+    // In-tree extensions: init may return a promise for its deferred registrations. A synchronous throw still
     // fails the boot, as it always did.
     const ready: unknown = extensionsExports[0].init();
     if (ready instanceof Promise) {
       return ready.catch((err) =>
-        console.warn('Enterprise init failed. Continuing without its deferred registrations.', err)
+        console.warn('Extensions init failed. Continuing without its deferred registrations.', err)
       );
     }
   }

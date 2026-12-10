@@ -64,7 +64,7 @@ type EntryPointAssets struct {
 	Dark     string            `json:"dark"`
 	Light    string            `json:"light"`
 
-	// Remote is the Enterprise frontend, built and shipped next to the core assets. Nil when the
+	// Remote is the extensions frontend, built and shipped next to the core assets. Nil when the
 	// build has none.
 	Remote *EntryPointRemote `json:"remote,omitempty"`
 }

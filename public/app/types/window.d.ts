@@ -43,8 +43,8 @@ export declare global {
 
     public_cdn_path: string;
 
-    /** Entry file of the Enterprise frontend remote, set by the page when its build ships one. */
-    __grafana_enterprise_remote?: string;
+    /** Entry file of the extensions frontend remote, set by the page when its build ships one. */
+    __grafana_extensions_remote?: string;
     nonce: string | undefined;
     System: typeof System;
 

@@ -207,7 +207,7 @@
         window.public_cdn_path = '[[.Assets.ContentDeliveryURL]][[.Assets.PublicPath]]';
       [[end]]
       [[if .Assets.Remote]]
-        window.__grafana_enterprise_remote = '[[.Assets.Remote.Entry.FilePath]]';
+        window.__grafana_extensions_remote = '[[.Assets.Remote.Entry.FilePath]]';
       [[end]]
 
       [[if .RenderBindingSupported]]
