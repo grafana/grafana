@@ -19,35 +19,43 @@ type connectionRecoverySubscriber struct{ resourcebus.Subscriber }
 func (s connectionRecoverySubscriber) Subscribe(ctx context.Context, gvr schema.GroupVersionResource, namespace string,
 	handler func(context.Context, resourcebus.Event), opts ...resourcebus.SubscribeOption) (resourcebus.Subscription, error) {
 	config := resourcebus.NewSubscribeConfig(opts...)
-	denied := make(chan error, 1)
-	opts = append(slices.Clone(opts), resourcebus.WithOnTerminalError(func(err error) {
-		if errors.Is(err, natsclient.ErrPermissionViolation) {
-			select {
-			case denied <- err:
-			default:
+	opts = slices.Clip(slices.Clone(opts))
+	open := func(ctx context.Context) (connectionSubscriptionAttempt, error) {
+		// Keep a rejected attempt's denial separate from the active subscription.
+		denied := make(chan error, 1)
+		attemptOpts := append(opts, resourcebus.WithOnTerminalError(func(err error) {
+			if errors.Is(err, natsclient.ErrPermissionViolation) {
+				select {
+				case denied <- err:
+				default:
+				}
+			} else if config.OnTerminalError != nil {
+				config.OnTerminalError(err)
 			}
-		} else if config.OnTerminalError != nil {
-			config.OnTerminalError(err)
-		}
-	}))
-	open := func(ctx context.Context) (resourcebus.Subscription, error) {
-		return s.Subscriber.Subscribe(ctx, gvr, namespace, handler, opts...)
+		}))
+		sub, err := s.Subscriber.Subscribe(ctx, gvr, namespace, handler, attemptOpts...)
+		return connectionSubscriptionAttempt{Subscription: sub, denied: denied}, err
 	}
 	subCtx, cancel := context.WithCancel(ctx)
-	sub, err := open(subCtx)
-	if err != nil || sub == nil {
+	initial, err := open(subCtx)
+	if err != nil || initial.Subscription == nil {
 		cancel()
-		return sub, connectionSubscriptionStartupError(err)
+		return initial.Subscription, connectionSubscriptionStartupError(err)
 	}
-	recovery := &connectionRecoverySubscription{initial: sub, cancel: cancel, done: make(chan struct{})}
-	go recovery.run(subCtx, open, config, denied)
+	recovery := &connectionRecoverySubscription{initial: initial, cancel: cancel, done: make(chan struct{})}
+	go recovery.run(subCtx, open, config)
 	return recovery, nil
+}
+
+type connectionSubscriptionAttempt struct {
+	resourcebus.Subscription
+	denied <-chan error
 }
 
 // The Connection controller keeps its SDK informer and workers while this
 // subscription replaces a live stream that the broker denied on reconnect.
 type connectionRecoverySubscription struct {
-	initial  resourcebus.Subscription
+	initial  connectionSubscriptionAttempt
 	cancel   context.CancelFunc
 	done     chan struct{}
 	closeErr error
@@ -63,7 +71,7 @@ func (s *connectionRecoverySubscription) Close() error {
 	return s.closeErr
 }
 
-func (s *connectionRecoverySubscription) run(ctx context.Context, open func(context.Context) (resourcebus.Subscription, error), config resourcebus.SubscribeConfig, denied <-chan error) {
+func (s *connectionRecoverySubscription) run(ctx context.Context, open func(context.Context) (connectionSubscriptionAttempt, error), config resourcebus.SubscribeConfig) {
 	defer close(s.done)
 	active := s.initial
 	for {
@@ -71,7 +79,7 @@ func (s *connectionRecoverySubscription) run(ctx context.Context, open func(cont
 		case <-ctx.Done():
 			s.closeErr = active.Close()
 			return
-		case err := <-denied:
+		case err := <-active.denied:
 			logging.FromContext(ctx).Warn("Connection NATS subscription denied on reconnect, continuing LIST recovery", "error", err)
 		}
 		closeConnectionSubscription(ctx, active)
@@ -90,18 +98,18 @@ func (s *connectionRecoverySubscription) run(ctx context.Context, open func(cont
 	}
 }
 
-func retryConnectionSubscription(ctx context.Context, open func(context.Context) (resourcebus.Subscription, error)) (resourcebus.Subscription, error) {
+func retryConnectionSubscription(ctx context.Context, open func(context.Context) (connectionSubscriptionAttempt, error)) (connectionSubscriptionAttempt, error) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return connectionSubscriptionAttempt{}, ctx.Err()
 		case <-ticker.C:
 		}
 		sub, err := open(ctx)
-		if err == nil && sub == nil {
-			return nil, fmt.Errorf("%w: subscriber returned no Connection subscription", resourcebus.ErrSubscriptionRejected)
+		if err == nil && sub.Subscription == nil {
+			return connectionSubscriptionAttempt{}, fmt.Errorf("%w: subscriber returned no Connection subscription", resourcebus.ErrSubscriptionRejected)
 		}
 		if err == nil {
 			readyCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -111,11 +119,11 @@ func retryConnectionSubscription(ctx context.Context, open func(context.Context)
 		if err == nil {
 			return sub, nil
 		}
-		if sub != nil {
+		if sub.Subscription != nil {
 			closeConnectionSubscription(ctx, sub)
 		}
 		if errors.Is(err, resourcebus.ErrSubscriptionRejected) && !errors.Is(err, natsclient.ErrPermissionViolation) {
-			return nil, err
+			return connectionSubscriptionAttempt{}, err
 		}
 		logging.FromContext(ctx).Debug("Connection NATS subscription still unavailable", "error", err)
 	}

@@ -217,6 +217,7 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 					keys.items = []keysapi.Key{{Namespace: "listed-namespace", Name: "listed-connection", ResourceVersion: "1"}}
 				}
 				const resync = time.Minute
+				const listedConnectionPath = "/apis/provisioning.grafana.app/v0alpha1/namespaces/listed-namespace/connections/listed-connection"
 				config := &clientrest.Config{Host: "https://loopback", Transport: api}
 				client, err := versioned.NewForConfig(config)
 				require.NoError(t, err)
@@ -259,7 +260,7 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 				} else {
 					require.Empty(t, api.listed, "supported projection must use the host's keys lister")
 					require.Len(t, api.read, 1, "the listed key must start reconciliation before any live event")
-					require.Equal(t, "/apis/provisioning.grafana.app/v0alpha1/namespaces/listed-namespace/connections/listed-connection", <-api.read)
+					require.Equal(t, listedConnectionPath, <-api.read)
 				}
 
 				handler(ctx, resourcebus.Event{
@@ -277,6 +278,8 @@ func TestConnectionControllerSDKBusPilot(t *testing.T) {
 					synctest.Wait()
 					require.EqualValues(t, 2, keys.calls.Load(), "periodic recovery uses keys too")
 					require.Empty(t, api.listed)
+					require.Len(t, api.read, 1, "the scheduled LIST must reconcile the listed key again")
+					require.Equal(t, listedConnectionPath, <-api.read)
 				}
 			})
 		})
@@ -297,6 +300,75 @@ func TestConnectionControllerSDKBusPilotListsAfterSubscriptionDenial(t *testing.
 	require.Len(t, api.listed, 1, "the initial LIST must complete before readiness")
 	<-api.listed
 	require.Equal(t, "loopback", receive(t, api.listed, done), "LISTs continue after the denial")
+}
+
+func TestConnectionRecoveryIgnoresDenialFromDiscardedSubscription(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		initial := &connectionPilotAttempt{}
+		discarded := &connectionPilotAttempt{}
+		healthy := &connectionPilotAttempt{}
+		var initialDenial func(error)
+		var attempts int
+		bus := connectionPilotSubscribeFunc(func(config resourcebus.SubscribeConfig) resourcebus.Subscription {
+			attempts++
+			switch attempts {
+			case 1:
+				initialDenial = config.OnTerminalError
+				return initial
+			case 2:
+				discarded.waitReady = func() error {
+					// A reconnect denial ends this subscription before WaitReady observes it.
+					config.OnTerminalError(natsclient.ErrPermissionViolation)
+					return context.Canceled
+				}
+				return discarded
+			default:
+				return healthy
+			}
+		})
+		reconnected := make(chan struct{}, 1)
+		recovery := connectionRecoverySubscriber{bus}
+		sub, err := recovery.Subscribe(t.Context(), apisprovisioning.ConnectionResourceInfo.GroupVersionResource(), "",
+			func(context.Context, resourcebus.Event) {},
+			resourcebus.WithOnReconnect(func() { reconnected <- struct{}{} }))
+		require.NoError(t, err)
+		defer func() { require.NoError(t, sub.Close()) }()
+		require.NoError(t, sub.WaitReady(t.Context()))
+		initialDenial(natsclient.ErrPermissionViolation)
+
+		select {
+		case <-reconnected:
+		case <-time.After(15 * time.Second):
+			t.Fatal("the healthy replacement never became active")
+		}
+		synctest.Wait()
+		require.True(t, discarded.closed.Load())
+		require.False(t, healthy.closed.Load(), "a discarded subscription's denial must not close its replacement")
+	})
+}
+
+type connectionPilotSubscribeFunc func(resourcebus.SubscribeConfig) resourcebus.Subscription
+
+func (f connectionPilotSubscribeFunc) Subscribe(_ context.Context, _ schema.GroupVersionResource, _ string,
+	_ func(context.Context, resourcebus.Event), opts ...resourcebus.SubscribeOption) (resourcebus.Subscription, error) {
+	return f(resourcebus.NewSubscribeConfig(opts...)), nil
+}
+
+type connectionPilotAttempt struct {
+	waitReady func() error
+	closed    atomic.Bool
+}
+
+func (s *connectionPilotAttempt) WaitReady(context.Context) error {
+	if s.waitReady != nil {
+		return s.waitReady()
+	}
+	return nil
+}
+
+func (s *connectionPilotAttempt) Close() error {
+	s.closed.Store(true)
+	return nil
 }
 
 func TestConnectionControllerSDKBusPilotRecoversAfterReconnectDenial(t *testing.T) {
