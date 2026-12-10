@@ -117,7 +117,7 @@ func newStaleHarness(t *testing.T) *staleHarness {
 
 	h.rule = newRecordingRule(
 		parent,
-		models.AlertRuleKey{},
+		models.RuleKey{Type: models.RuleTypeRecording},
 		RetryConfig{MaxAttempts: 1},
 		clock.NewMock(),
 		&scriptedEvaluatorFactory{ev: h.ev},

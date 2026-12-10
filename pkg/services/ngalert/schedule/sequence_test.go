@@ -42,9 +42,10 @@ func (r *fakeSequenceRule) Type() models.RuleType {
 	return models.RuleTypeAlerting
 }
 
-func (r *fakeSequenceRule) Identifier() models.AlertRuleKey {
-	return models.AlertRuleKey{
-		UID: r.UID,
+func (r *fakeSequenceRule) Identifier() models.RuleKey {
+	return models.RuleKey{
+		Type: r.Type(),
+		UID:  r.UID,
 	}
 }
 
