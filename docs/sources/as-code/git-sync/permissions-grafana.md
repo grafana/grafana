@@ -240,10 +240,10 @@ Users with the `Admin` role receive full access to Git Sync infrastructure:
 
 Users with the `Editor` role can create and manage jobs, except admin-only jobs, but not infrastructure configuration:
 
-| Permission Category  | Specific Permissions                                                                                              | What This Allows                                                                                             |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **Jobs**             | `provisioning.jobs:create`<br>`provisioning.jobs:read`<br>`provisioning.jobs:write`<br>`provisioning.jobs:delete` | Create jobs<br>View sync jobs<br>Modify sync job settings<br>Cancel/delete sync jobs                         |
-| **Read-Only Access** | `provisioning.repositories:read`<br>`provisioning.settings:read`                                                  | View repository configurations<br>View Git Sync settings                                                     |
+| Permission Category  | Specific Permissions                                                                                              | What This Allows                                                                     |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| **Jobs**             | `provisioning.jobs:create`<br>`provisioning.jobs:read`<br>`provisioning.jobs:write`<br>`provisioning.jobs:delete` | Create jobs<br>View sync jobs<br>Modify sync job settings<br>Cancel/delete sync jobs |
+| **Read-Only Access** | `provisioning.repositories:read`<br>`provisioning.settings:read`                                                  | View repository configurations<br>View Git Sync settings                             |
 
 {{< admonition type="note" >}}
 `provisioning.jobs:create` allows editors to create jobs, subject to the relevant `dashboards:*` and `folders:*` permissions. However, **it doesn't allow admin-only job actions** such as a manual **pull** from Git, **push** (export), **migrate**, or orphan-resource cleanup, which also require the `provisioning.repositories:write` permission. Refer to [Job actions and required permissions](#job-actions-and-required-permissions) for more details.
