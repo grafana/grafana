@@ -2,6 +2,7 @@ import { act } from '@testing-library/react';
 import { render, screen } from 'test/test-utils';
 
 import { PluginSignatureStatus, PluginSignatureType, PluginType } from '@grafana/data';
+import { type BackendSrv, getBackendSrv, setBackendSrv, useAppPluginInstalled } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
@@ -70,6 +71,11 @@ const plugin: CatalogPlugin = {
   },
 };
 
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  useAppPluginInstalled: jest.fn(() => ({ loading: false, value: false })),
+}));
+
 jest.mock('../state/hooks', () => ({
   useGetSingle: jest.fn(),
   useGetPluginInsights: jest.fn(),
@@ -137,6 +143,36 @@ describe('PluginDetailsPage', () => {
     mockUseGetSingle.mockReturnValue(undefined);
     render(<PluginDetailsPage pluginId="not-exist" />);
     expect(screen.getByText('Plugin not found')).toBeInTheDocument();
+  });
+
+  it('should link to an installed app that the catalog does not list', () => {
+    mockUseGetSingle.mockReturnValue(undefined);
+    jest.mocked(useAppPluginInstalled).mockReturnValue({ loading: false, error: undefined, value: true });
+    render(<PluginDetailsPage pluginId="hidden-app" />, {
+      preloadedState: {
+        navIndex: { 'plugin-page-hidden-app': { id: 'plugin-page-hidden-app', text: 'Hidden app' } },
+      },
+    });
+    expect(screen.queryByText('Plugin not found')).not.toBeInTheDocument();
+    expect(screen.getByText("Hidden app isn't listed in the plugin catalog")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Open Hidden app' })).toHaveAttribute('href', '/a/hidden-app');
+  });
+
+  it('should name a listed-out app from its settings when the menu has no entry for it', async () => {
+    mockUseGetSingle.mockReturnValue(undefined);
+    const backendSrv = getBackendSrv();
+    jest.mocked(useAppPluginInstalled).mockReturnValue({ loading: false, error: undefined, value: true });
+    const get = jest.fn().mockResolvedValue({ name: 'Hidden app' });
+    setBackendSrv({ get } as unknown as BackendSrv);
+    try {
+      render(<PluginDetailsPage pluginId="hidden-app" />);
+      expect(await screen.findByRole('link', { name: 'Open Hidden app' })).toHaveAttribute('href', '/a/hidden-app');
+      expect(get).toHaveBeenCalledWith('/api/plugins/hidden-app/settings', undefined, undefined, {
+        showErrorAlert: false,
+      });
+    } finally {
+      setBackendSrv(backendSrv);
+    }
   });
 
   it('should show right panel when screen is wide', () => {

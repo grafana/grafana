@@ -7,6 +7,7 @@ import { updateMeticulousRecording } from 'app/core/services/meticulous';
 import { isFrontendService } from 'app/core/utils/isFrontendService';
 
 import { PageFallbackLoader } from '../components/PageLoader/PageFallbackLoader';
+import { PageAccessDenied } from '../components/PageNotFound/PageAccessDenied';
 import { useGrafana } from '../context/GrafanaContext';
 import { contextSrv } from '../services/context_srv';
 
@@ -98,7 +99,8 @@ export function GrafanaRouteWrapper({ route }: Pick<Props, 'route'>) {
   const roles = route.roles ? route.roles() : [];
   if (roles?.length) {
     if (!roles.some((r: string) => contextSrv.hasRole(r))) {
-      return <Navigate replace to="/" />;
+      // Say so, rather than sending the user to the home page without a word.
+      return <PageAccessDenied />;
     }
   }
 
