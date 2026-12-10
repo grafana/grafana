@@ -3550,7 +3550,7 @@ Set this to `false` to disable loading other custom base maps and hide them in t
 
 #### `carto_api_key`
 
-The [CARTO basemaps API key](https://carto.com/basemaps/apikey/) for this Grafana instance. Grafana adds it to every request to CARTO, for panels on the default base map and panels that use the CARTO base map. Panels don't store the key, so it never appears in dashboard JSON.
+The [CARTO API key](https://carto.com/basemaps/apikey/) for this Grafana instance. Grafana adds it to every request to CARTO, for panels on the default base map and panels that use the CARTO base map. Panels don't store the key, so it never appears in dashboard JSON.
 
 In the CARTO dashboard, restrict the key to your Grafana domain.
 
