@@ -71,6 +71,10 @@ export function PluginDetailsPage({
   const docsTabReportedFor = React.useRef<string | undefined>(undefined);
 
   React.useEffect(() => {
+    docsTabReportedFor.current = undefined;
+  }, [pluginId]);
+
+  React.useEffect(() => {
     if (!plugin || !docsVersion || !docsTabItem || isLoadingTabs || docsTabReportedFor.current === plugin.id) {
       return;
     }

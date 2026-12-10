@@ -1,5 +1,5 @@
 import { act } from '@testing-library/react';
-import { render, screen } from 'test/test-utils';
+import { render, screen, waitFor } from 'test/test-utils';
 
 import { PluginSignatureStatus, PluginSignatureType, PluginType } from '@grafana/data';
 import { type BackendSrv, getBackendSrv, setBackendSrv } from '@grafana/runtime';
@@ -376,6 +376,22 @@ describe('PluginDetailsPage', () => {
             properties: { ...baseProperties, version: '1.1.0', active_tab: 'overview', kind: 'newer_only' },
           },
         ]);
+      });
+
+      it('reports docs_tab_available again when returning to a plugin after one without docs', async () => {
+        const otherPlugin = { ...plugin, id: 'other-plugin' };
+        const { rerender } = render(<PluginDetailsPage pluginId="test-plugin" />);
+        await screen.findByRole('tab', { name: 'Documentation' });
+
+        mockUseGetSingle.mockReturnValue(otherPlugin);
+        rerender(<PluginDetailsPage pluginId="other-plugin" />);
+        await waitFor(() => expect(screen.queryByRole('tab', { name: 'Documentation' })).not.toBeInTheDocument());
+
+        mockUseGetSingle.mockReturnValue(docsPlugin);
+        rerender(<PluginDetailsPage pluginId="test-plugin" />);
+        await screen.findByRole('tab', { name: 'Documentation' });
+
+        expect(reported(TAB_AVAILABLE)).toHaveLength(2);
       });
 
       it('does not report docs_tab_available when there is no Documentation tab', async () => {
