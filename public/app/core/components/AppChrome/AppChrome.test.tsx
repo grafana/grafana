@@ -33,6 +33,7 @@ import {
   createExtensionSidebarContext,
   createExtensionSidebarSlot,
 } from './ExtensionSidebar/extensionSidebarTestUtils';
+import { DOCKED_SIDEBAR_ATTRIBUTE } from './ExtensionSidebar/useFloatingDrag';
 import { DOCK_MENU_BUTTON_ID } from './MegaMenu/MegaMenuHeader';
 import { type PageCanvasModel, type PageCanvasProps } from './PageCanvas/types';
 import { SectionSidePanel } from './SectionNav/SectionSidePanel';
@@ -1425,15 +1426,19 @@ describe('AppChrome', () => {
         expect(pageStyles).toContain('max-height: calc(100% - 320px)');
       });
 
-      it('takes nothing from the page for a floating sidebar', async () => {
+      it('takes nothing from the page for a floating sidebar, and marks a docked one with its edge', async () => {
         mockUseMediaQueryMinWidth.mockReturnValue(true);
         mockUseExtensionSidebarContext.mockReturnValue(
           twoSidebars({ dockSide: 'right' }, { presentation: 'floating' })
         );
         setup(<Page navId="child1">Children</Page>);
 
+        const docked = await containerOf('plugin-0');
         const floating = await containerOf('plugin-1');
-        // Only the right dock takes room from the page; the floating sidebar's place is its own.
+        expect(docked).toHaveAttribute(DOCKED_SIDEBAR_ATTRIBUTE, 'right');
+        expect(floating).not.toHaveAttribute(DOCKED_SIDEBAR_ATTRIBUTE);
+        // Only the right dock takes room from the page; the floating sidebar keeps out of its way by being re-clamped as
+        // the page resizes (see `useFloatingDrag`), so its place is its own.
         expect(stylesFor(floating)).toContain('right: 16px');
         expect(stylesFor(document.getElementById('pageContent')!)).toContain('max-width: calc(100% - 300px)');
       });

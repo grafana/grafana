@@ -13,6 +13,13 @@ import { type ExtensionSidebarDockSide } from './extensionSidebarLayout';
 export const FLOATING_DRAG_HANDLE_ATTRIBUTE = 'data-extension-floating-drag-handle';
 
 const HANDLE_SELECTOR = `[${FLOATING_DRAG_HANDLE_ATTRIBUTE}]`;
+
+/**
+ * Marks the container of a docked sidebar with the edge it is docked on. Docking another sidebar on an edge in use
+ * closes the one there, so the dock preview shows the room that one leaves rather than the page beside it; and a
+ * floating sidebar keeps clear of a docked one.
+ */
+export const DOCKED_SIDEBAR_ATTRIBUTE = 'data-extension-sidebar-docked';
 /**
  * Space kept between the floating container and the edges of the page content. Smaller than the default
  * corner's inset, so the container can be lined up with the page's own panes.
@@ -95,6 +102,11 @@ interface FloatingDragOptions {
   onCollapse: () => void;
   /** Where this floating sidebar remembers its place, so each plugin's window keeps its own. */
   storageKey?: string;
+  /**
+   * How far left of its natural place it starts while it remembers none, in px, read as it starts floating: beside
+   * the floating sidebars already there rather than on top of them.
+   */
+  getDefaultShiftX?: (element: HTMLElement) => number;
 }
 
 interface DockedDragOptions {
@@ -148,6 +160,14 @@ const keepBottomEdges = new Map<HTMLElement, () => void>();
 /** Told when the remembered placement changes, so the room a remembered height is held to follows the anchor. */
 const placementListeners = new Set<() => void>();
 
+/** Calls `listener` whenever a floating sidebar's remembered placement changes. Returns an unsubscribe. */
+export function subscribeToFloatingPlacement(listener: () => void): () => void {
+  placementListeners.add(listener);
+  return () => {
+    placementListeners.delete(listener);
+  };
+}
+
 /**
  * Keeps the floating container's bottom edge where it is from now on, whichever edge it was anchored to. Called as
  * core resizes its height from the top edge, so that edge follows the user, as the right edge stays put while the
@@ -190,6 +210,7 @@ export function useFloatingDrag(
     canCollapse,
     onCollapse,
     storageKey = FLOATING_OFFSET_LOCAL_STORAGE_KEY,
+    getDefaultShiftX,
   }: FloatingDragOptions
 ): EdgeActionPreview | null {
   const offsetRef = useRef<Offset>(ORIGIN);
@@ -248,24 +269,40 @@ export function useFloatingDrag(
       pendingFloatDrop = undefined;
       store.setObject(storageKey, chosenRef.current);
     } else {
-      chosenRef.current = readStoredPlacement(storageKey);
+      chosenRef.current = readStoredPlacement(storageKey, {
+        ...DEFAULT_PLACEMENT,
+        x: -(getDefaultShiftX?.(element) ?? 0),
+      });
     }
     place(chosenRef.current);
     return () => {
       offsetRef.current = ORIGIN;
       element.style.transform = '';
     };
+    // The shift only matters when it starts; a sidebar floating beside it later leaves it where it is.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [element, place, storageKey]);
 
   useEffect(() => {
     if (!element) {
       return;
     }
-    const reclamp = () => place(chosenRef.current);
+    // A drag places the box on every move; a re-clamp from the old remembered place in between would undo the drop.
+    const reclamp = () => {
+      if (!drag?.dragging) {
+        place(chosenRef.current);
+      }
+    };
     window.addEventListener('resize', reclamp);
     // The container grows when it expands; keep its anchored edge in place and keep it on screen.
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(reclamp);
     observer?.observe(element);
+    // The page content gives room to a docked sidebar opening or closing: the box moves out of its way, and back to the
+    // remembered place once there is room again.
+    const pageContent = document.getElementById('pageContent');
+    if (pageContent) {
+      observer?.observe(pageContent);
+    }
 
     let drag:
       | {
@@ -285,14 +322,19 @@ export function useFloatingDrag(
       element.removeAttribute('data-snapping');
     };
 
+    // A docked sidebar can hold the box away from where the user left it. What the user changes from there is changed
+    // in the place they left it, not in the place it is held to, which goes away with the dock.
+    const heldAway = () => otherDockedSidebar(element) !== null;
     const reset = () => {
       apply(ORIGIN);
-      remember();
+      remember(heldAway() ? DEFAULT_PLACEMENT : undefined);
       reportMoved('reset', 'bottom');
     };
     // A bottom anchor keeps the translation, so the container's own bottom anchoring holds that edge as it resizes.
     const keepBottom = () => {
-      const { x, y } = offsetRef.current;
+      const { x, y } = heldAway()
+        ? placementToOffset(element, offsetRef.current, chosenRef.current)
+        : offsetRef.current;
       const chosen = chosenRef.current;
       if (chosen.anchor !== 'bottom' || chosen.x !== x || chosen.y !== y) {
         remember({ x, y, anchor: 'bottom' });
@@ -413,9 +455,29 @@ export function useFloatingDrag(
         reset();
       } else if (moves[event.key]) {
         event.preventDefault();
-        const { x, y } = offsetRef.current;
-        apply({ x: x + moves[event.key].x, y: y + moves[event.key].y });
-        remember();
+        const move = moves[event.key];
+        if (heldAway()) {
+          // A key moves what the user sees. Only the axis that moved is saved, as the box ends up, and the other axis
+          // keeps the place it was left, which the dock only holds it away from.
+          const before = offsetRef.current;
+          apply({ x: before.x + move.x, y: before.y + move.y });
+          const after = offsetRef.current;
+          const seen = offsetToPlacement(element, after);
+          const saved = chosenRef.current;
+          const movedX = after.x !== before.x;
+          const movedY = after.y !== before.y;
+          if (movedX || movedY) {
+            remember({
+              x: movedX ? seen.x : saved.x,
+              y: movedY ? seen.y : saved.y,
+              anchor: movedY ? seen.anchor : saved.anchor,
+            });
+          }
+        } else {
+          const { x, y } = offsetRef.current;
+          apply({ x: x + move.x, y: y + move.y });
+          remember();
+        }
       }
     };
 
@@ -653,6 +715,12 @@ function areaWithSidebar(sidebar: HTMLElement): DockArea {
   };
 }
 
+/** The container of a docked sidebar open beside `element`, if any. */
+function otherDockedSidebar(element: HTMLElement): HTMLElement | null {
+  const docked = Array.from(element.ownerDocument.querySelectorAll<HTMLElement>(`[${DOCKED_SIDEBAR_ATTRIBUTE}]`));
+  return docked.find((candidate) => candidate !== element && !element.contains(candidate)) ?? null;
+}
+
 /**
  * The sidebar docked on `side` of `area`: `size.width` wide on the left, past the docked nav, or on the right; or
  * `size.height` tall at the bottom, across the whole area.
@@ -811,7 +879,8 @@ function snapToEdges(element: HTMLElement, current: Offset): Offset {
 
 /**
  * Clamps `next` so the element, translated by it, stays inside the page content minus the gutter. The
- * element's untranslated position is its current one minus `current`.
+ * element's untranslated position is its current one minus `current`. Its default corner is always allowed, except
+ * beside a docked sidebar: that shrinks the page content, and a box left at the default corner would sit under it.
  */
 function clampOffset(element: HTMLElement, current: Offset, next: Offset): Offset {
   const rect = measureWithHandles(element);
@@ -824,9 +893,13 @@ function clampOffset(element: HTMLElement, current: Offset, next: Offset): Offse
     right: content.right - GUTTER,
     bottom: content.bottom - GUTTER,
   };
-  // The ranges always include the origin, so the default corner is always allowed.
+  const beside = otherDockedSidebar(element) !== null;
+  // The ranges include the origin, so the default corner is allowed, unless a docked sidebar takes room from it; then
+  // the box moves only as far as it needs to stay on the page, and the left and top edges win when it does not fit.
   const clampAxis = (value: number, low: number, high: number) => {
-    const clamped = Math.round(Math.min(Math.max(value, Math.min(low, 0)), Math.max(high, 0)));
+    const clamped = beside
+      ? Math.round(Math.max(Math.min(value, high), low))
+      : Math.round(Math.min(Math.max(value, Math.min(low, 0)), Math.max(high, 0)));
     // Without a measurable box (not laid out yet) the corner is the only safe place.
     return Number.isFinite(clamped) ? clamped : 0;
   };
