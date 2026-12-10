@@ -18,6 +18,7 @@
   },
   "main": "./dist/cjs/datasources.cjs",
   "module": "./dist/esm/datasources.mjs",
+  "types": "./dist/cjs/datasources.d.cts",
   "exports": {
     "./package.json": "./package.json",
     "./datasources": {
