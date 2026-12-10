@@ -56,7 +56,7 @@ func names(hits []iamv0.GetSearchUsersUserHit) []string {
 }
 
 func TestReadFilteredBackend(t *testing.T) {
-	ctx := identity.WithRequester(context.Background(), &legacyuser.SignedInUser{UserID: 1, OrgID: 1})
+	ctx := identity.WithRequester(t.Context(), &legacyuser.SignedInUser{UserID: 1, OrgID: 1})
 	even := func(name string) bool {
 		var i int
 		_, _ = fmt.Sscanf(name, "u%d", &i)
@@ -174,7 +174,7 @@ func TestNamespaceScopedLegacySearch(t *testing.T) {
 
 	b := NewNamespaceScopedLegacySearchClient(svc, tracing.NewNoopTracerService(), &setting.Cfg{AppSubURL: "/grafana"},
 		accessFor(func(name string) bool { return name == "a" }), nil)
-	ctx := identity.WithRequester(context.Background(), &legacyuser.SignedInUser{OrgID: 99})
+	ctx := identity.WithRequester(t.Context(), &legacyuser.SignedInUser{OrgID: 99})
 
 	res, err := b.Search(ctx, SearchQuery{Namespace: "org-3", Limit: 10})
 	require.NoError(t, err)
