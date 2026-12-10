@@ -284,7 +284,10 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
   const barCenters: number[][] = [];
   // Distance from a point's x position to the center of its bar, for points uPlot draws no bar for,
   // such as a stacked series that adds nothing at a point.
-  const barCenterOffsets: number[] = [];
+  const barCenterOffsets: Array<number | undefined> = [];
+  // The options that set a series' bar width and shift. A series that draws no bar in the current view
+  // takes the offset of a series laid out with the same options.
+  const barLayoutKeys: string[] = [];
 
   for (let i = 1; i < frame.fields.length; i++) {
     const field = frame.fields[i];
@@ -580,6 +583,13 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
     }
 
     if (pathBuilder == null && customConfig.drawStyle === GraphDrawStyle.Bars && customConfig.showValues) {
+      barLayoutKeys[seriesIdx + 1] = [
+        customConfig.barAlignment,
+        customConfig.barWidthFactor,
+        customConfig.barMaxWidth,
+        customConfig.lineWidth,
+      ].join();
+
       const barsBuilder = uPlot.paths.bars!({
         size: [customConfig.barWidthFactor ?? 0.6, customConfig.barMaxWidth ?? 200],
         align: customConfig.barAlignment,
@@ -593,7 +603,7 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
       pathBuilder = (u, barSeriesIdx, idx0, idx1) => {
         // drop the positions of the previous layout, which may cover points that are now out of view
         barCenters[barSeriesIdx] = [];
-        barCenterOffsets[barSeriesIdx] = 0;
+        barCenterOffsets[barSeriesIdx] = undefined;
         return barsBuilder(u, barSeriesIdx, idx0, idx1);
       };
     }
@@ -709,6 +719,12 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
           const xData = u.data[0];
           const yData = u.data[seriesIdx];
           const yScale = series.scale!;
+          const barCenterOffset =
+            barCenterOffsets[seriesIdx] ??
+            barCenterOffsets.find(
+              (offset, i) => offset != null && u.series[i].show && barLayoutKeys[i] === barLayoutKeys[seriesIdx]
+            ) ??
+            0;
 
           for (let dataIdx = 0; dataIdx < yData.length; dataIdx++) {
             const yVal = yData[dataIdx];
@@ -721,8 +737,7 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
               ctx.textBaseline = isNegative ? 'top' : 'bottom';
 
               const xVal = xData[dataIdx];
-              const x =
-                barCenters[seriesIdx]?.[dataIdx] ?? u.valToPos(xVal, 'x', true) + (barCenterOffsets[seriesIdx] ?? 0);
+              const x = barCenters[seriesIdx]?.[dataIdx] ?? u.valToPos(xVal, 'x', true) + barCenterOffset;
               const y = u.valToPos(yVal, yScale, true);
 
               ctx.fillText(text, x, y + textOffset);

@@ -789,5 +789,22 @@ describe('show values', () => {
       // placed from the offset of the series' other bars, whose edges snap to whole pixels on their own
       expect(labels[2]).toBeCloseTo(barCenters[0], 0);
     });
+
+    it('keeps the values of a stacked series that draws no bar over the bars below it', async () => {
+      const frame = makeBarsFrame(
+        BarAlignment.After,
+        [
+          [11, 23],
+          [0, 0],
+        ],
+        true
+      );
+      const { labels, barCenters } = await drawBars(frame, ['11', '23']);
+
+      expect(barCenters).toHaveLength(2);
+      expect(labels.slice(0, 2)).toEqual(barCenters);
+      expect(labels[2]).toBeCloseTo(barCenters[0], 0);
+      expect(labels[3]).toBeCloseTo(barCenters[1], 0);
+    });
   });
 });
