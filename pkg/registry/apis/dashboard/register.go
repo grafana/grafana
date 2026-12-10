@@ -1624,6 +1624,23 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 			}
 		}
 
+		// The manifest emits a CUE alias such as DashboardControlSourceRef as a definition that is only a $ref. The type
+		// converter skips those, so every field of that type fails the managedFields conversion. Inline the target.
+		for key, def := range defs {
+			for range 5 {
+				ref := def.Schema.Ref.String()
+				if ref == "" || len(def.Schema.Type) > 0 || len(def.Schema.Properties) > 0 {
+					break
+				}
+				target, ok := defs[ref[strings.LastIndex(ref, "/")+1:]]
+				if !ok {
+					break
+				}
+				def = target
+			}
+			defs[key] = def
+		}
+
 		return defs
 	}
 }

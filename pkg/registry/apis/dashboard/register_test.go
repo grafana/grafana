@@ -1335,8 +1335,17 @@ func TestOpenAPIDefinitionsMatchV2DashboardJSON(t *testing.T) {
 	_, err = converter.ObjectToTyped(notebook)
 	require.NoError(t, err, "notebook")
 
+	// The origin of links and variables has a definition that is only a $ref, which the converter cannot resolve.
+	origin := `"origin":{"type":"datasource","group":"prometheus"}`
+	for apiVersion, dashboard := range map[string]runtime.Object{dashv2beta1.APIVERSION: &dashv2beta1.Dashboard{}, dashv2.APIVERSION: &dashv2.Dashboard{}} {
+		body := fmt.Sprintf(`{"apiVersion":%q,"kind":"Dashboard","metadata":{"name":"d"},"spec":{"title":"t","elements":{},"layout":{"kind":"GridLayout","spec":{"items":[]}},"links":[{"title":"l","type":"link","icon":"external link","tooltip":"","tags":[],"asDropdown":false,"targetBlank":false,"includeVars":false,"keepTime":false,%s}]}}`, apiVersion, origin)
+		require.NoError(t, json.Unmarshal([]byte(body), dashboard))
+		_, err = converter.ObjectToTyped(dashboard)
+		require.NoError(t, err, "dashboard link origin in %s", apiVersion)
+	}
+
 	for apiVersion, variable := range map[string]runtime.Object{dashv2beta1.APIVERSION: &dashv2beta1.Variable{}, dashv2.APIVERSION: &dashv2.Variable{}} {
-		body := fmt.Sprintf(`{"apiVersion":%q,"kind":"Variable","metadata":{"name":"v"},"spec":{"kind":"TextVariable","spec":{"name":"v","current":{"text":"x","value":"x"},"query":"x","hide":"dontHide","skipUrlSync":false}}}`, apiVersion)
+		body := fmt.Sprintf(`{"apiVersion":%q,"kind":"Variable","metadata":{"name":"v"},"spec":{"kind":"TextVariable","spec":{"name":"v","current":{"text":"x","value":"x"},"query":"x","hide":"dontHide","skipUrlSync":false,%s}}}`, apiVersion, origin)
 		require.NoError(t, json.Unmarshal([]byte(body), variable))
 		_, err = converter.ObjectToTyped(variable)
 		require.NoError(t, err, apiVersion)

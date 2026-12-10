@@ -2155,7 +2155,19 @@
         "additionalProperties": false
       },
       "DashboardControlSourceRef": {
-        "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+        "description": "Source information for controls (e.g. variables or links)",
+        "type": "object",
+        "required": ["type", "group"],
+        "properties": {
+          "group": {
+            "description": "The plugin type-id",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "DashboardConversionStatus": {
         "description": "ConversionStatus is the status of the conversion of the dashboard.",
@@ -2407,21 +2419,6 @@
         "description": "A topic is attached to DataFrame metadata in query results.\nThis specifies where the data should be used.",
         "type": "string",
         "enum": ["series", "annotations", "alertStates"]
-      },
-      "DashboardDatasourceControlSourceRef": {
-        "description": "Source information for controls (e.g. variables or links)",
-        "type": "object",
-        "required": ["type", "group"],
-        "properties": {
-          "group": {
-            "description": "The plugin type-id",
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
       },
       "DashboardDatasourceVariableKind": {
         "description": "Datasource variable kind",

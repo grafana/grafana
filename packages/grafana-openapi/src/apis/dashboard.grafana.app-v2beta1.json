@@ -3454,7 +3454,19 @@
         "additionalProperties": false
       },
       "DashboardControlSourceRef": {
-        "$ref": "#/components/schemas/DashboardDatasourceControlSourceRef"
+        "description": "Source information for controls (e.g. variables or links)",
+        "type": "object",
+        "required": ["type", "group"],
+        "properties": {
+          "group": {
+            "description": "The plugin type-id",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "DashboardConversionStatus": {
         "description": "ConversionStatus is the status of the conversion of the dashboard.",
@@ -3734,21 +3746,6 @@
           },
           "topic": {
             "$ref": "#/components/schemas/DashboardDataTopic"
-          }
-        },
-        "additionalProperties": false
-      },
-      "DashboardDatasourceControlSourceRef": {
-        "description": "Source information for controls (e.g. variables or links)",
-        "type": "object",
-        "required": ["type", "group"],
-        "properties": {
-          "group": {
-            "description": "The plugin type-id",
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
           }
         },
         "additionalProperties": false

@@ -1729,7 +1729,7 @@ export type DashboardVariableOption = {
   value: string | string[];
 };
 export type DashboardVariableHide = 'dontHide' | 'hideLabel' | 'hideVariable' | 'inControlsMenu';
-export type DashboardDatasourceControlSourceRef = {
+export type DashboardControlSourceRef = {
   /** The plugin type-id */
   group: string;
   type: string;
@@ -1758,7 +1758,7 @@ export type DashboardQueryVariableSpec = {
   multi: boolean;
   name: string;
   options: DashboardVariableOption[];
-  origin?: DashboardDatasourceControlSourceRef;
+  origin?: DashboardControlSourceRef;
   placeholder?: string;
   query: DashboardDataQueryKind;
   refresh: DashboardVariableRefresh;
@@ -1779,7 +1779,7 @@ export type DashboardTextVariableSpec = {
   hide: DashboardVariableHide;
   label?: string;
   name: string;
-  origin?: DashboardDatasourceControlSourceRef;
+  origin?: DashboardControlSourceRef;
   query: string;
   skipUrlSync: boolean;
 };
@@ -1793,7 +1793,7 @@ export type DashboardConstantVariableSpec = {
   hide: DashboardVariableHide;
   label?: string;
   name: string;
-  origin?: DashboardDatasourceControlSourceRef;
+  origin?: DashboardControlSourceRef;
   query: string;
   skipUrlSync: boolean;
 };
@@ -1812,7 +1812,7 @@ export type DashboardDatasourceVariableSpec = {
   multi: boolean;
   name: string;
   options: DashboardVariableOption[];
-  origin?: DashboardDatasourceControlSourceRef;
+  origin?: DashboardControlSourceRef;
   pluginId: string;
   refresh: DashboardVariableRefresh;
   regex: string;
@@ -1832,7 +1832,7 @@ export type DashboardIntervalVariableSpec = {
   label?: string;
   name: string;
   options: DashboardVariableOption[];
-  origin?: DashboardDatasourceControlSourceRef;
+  origin?: DashboardControlSourceRef;
   query: string;
   refresh: string;
   skipUrlSync: boolean;
@@ -1852,7 +1852,7 @@ export type DashboardCustomVariableSpec = {
   multi: boolean;
   name: string;
   options: DashboardVariableOption[];
-  origin?: DashboardDatasourceControlSourceRef;
+  origin?: DashboardControlSourceRef;
   query: string;
   skipUrlSync: boolean;
   valuesFormat?: 'csv' | 'json';
@@ -1870,7 +1870,7 @@ export type DashboardGroupByVariableSpec = {
   multi: boolean;
   name: string;
   options: DashboardVariableOption[];
-  origin?: DashboardDatasourceControlSourceRef;
+  origin?: DashboardControlSourceRef;
   skipUrlSync: boolean;
 };
 export type DashboardGroupByVariableKind = {
@@ -1914,7 +1914,7 @@ export type DashboardAdhocVariableSpec = {
   hide: DashboardVariableHide;
   label?: string;
   name: string;
-  origin?: DashboardDatasourceControlSourceRef;
+  origin?: DashboardControlSourceRef;
   skipUrlSync: boolean;
 };
 export type DashboardAdhocVariableKind = {
@@ -1936,7 +1936,7 @@ export type DashboardSwitchVariableSpec = {
   hide: DashboardVariableHide;
   label?: string;
   name: string;
-  origin?: DashboardDatasourceControlSourceRef;
+  origin?: DashboardControlSourceRef;
   skipUrlSync: boolean;
 };
 export type DashboardSwitchVariableKind = {
@@ -2013,7 +2013,7 @@ export type DashboardDashboardLink = {
   includeVars: boolean;
   /** If true, includes current time range in the link as query params */
   keepTime: boolean;
-  origin?: DashboardDatasourceControlSourceRef;
+  origin?: DashboardControlSourceRef;
   placement?: DashboardDashboardLinkPlacement;
   /** List of tags to limit the linked dashboards. If empty, all dashboards will be displayed. Only valid if the type is dashboards */
   tags: string[];

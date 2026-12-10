@@ -3802,7 +3802,22 @@
         "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardControlSourceRef": {
-        "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardDatasourceControlSourceRef"
+        "description": "Source information for controls (e.g. variables or links)",
+        "type": "object",
+        "required": [
+          "type",
+          "group"
+        ],
+        "properties": {
+          "group": {
+            "description": "The plugin type-id",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
       },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardConversionStatus": {
         "description": "ConversionStatus is the status of the conversion of the dashboard.",
@@ -4112,24 +4127,6 @@
           },
           "topic": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardDataTopic"
-          }
-        },
-        "additionalProperties": false
-      },
-      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardDatasourceControlSourceRef": {
-        "description": "Source information for controls (e.g. variables or links)",
-        "type": "object",
-        "required": [
-          "type",
-          "group"
-        ],
-        "properties": {
-          "group": {
-            "description": "The plugin type-id",
-            "type": "string"
-          },
-          "type": {
-            "type": "string"
           }
         },
         "additionalProperties": false
