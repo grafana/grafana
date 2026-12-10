@@ -503,7 +503,12 @@ export const DashboardInteractions = {
 
   // Quick edits in the panel edit popover; their changes report through setVisualOption with ui 'quick-edits'.
   // `mode` is the dashboard's mode as they are used, as the first change from view mode switches to edit mode.
-  panelQuickEditsShown: (properties: { panel_type: string; panel_id: number; mode: DashboardMode }) => {
+  panelQuickEditsShown: (properties: {
+    panel_type: string;
+    panel_id: number;
+    mode: DashboardMode;
+    source: 'button' | 'keyboard';
+  }) => {
     reportDashboardInteraction('panel_quick_edits_shown', properties);
   },
   panelQuickEditOpened: (properties: {

@@ -48,6 +48,11 @@ interface EditActionsPopoverContextValue {
   holdOpen: (hold: boolean) => void;
   /** The element the popover belongs to, e.g. a panel, for placing what its content opens beside it. */
   getReference: () => Element | null;
+  /**
+   * Answers an `openRequested`: when the content has nothing for it, closes the popover if the request opened it, and
+   * leaves it open if it was already open.
+   */
+  answerOpenRequest: (accepted: boolean) => void;
 }
 
 /**
@@ -57,6 +62,7 @@ const EditActionsPopoverContext = createContext<EditActionsPopoverContextValue>(
   closePopover: () => {},
   holdOpen: () => {},
   getReference: () => null,
+  answerOpenRequest: () => {},
 });
 export const useEditActionsPopover = () => useContext(EditActionsPopoverContext);
 
@@ -95,6 +101,8 @@ type EditActionsPopoverProps = {
   openOnTap?: boolean;
   /** Exposes the actions as a labelled toolbar. */
   ariaLabel?: string;
+  /** Opens the popover, e.g. for a keyboard shortcut whose request its content answers. */
+  openRequested?: boolean;
 };
 
 /**
@@ -115,6 +123,7 @@ export function EditActionsPopover({
   keyboardAccessible = false,
   openOnTap = false,
   ariaLabel,
+  openRequested = false,
 }: EditActionsPopoverProps) {
   const theme = useTheme2();
   // Read from the client on each render rather than with the hook, so a popover doesn't need an OpenFeatureProvider above it.
@@ -228,6 +237,16 @@ export function EditActionsPopover({
     }
   }, [keepOpen, isOpen, refs]);
 
+  const openedForRequest = useRef(false);
+  useEffect(() => {
+    if (openRequested && isEnabled && !isOpen) {
+      openedForRequest.current = true;
+      // A request comes from outside the popover, e.g. a keyboard shortcut, so it can only be followed here.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setIsOpen(true);
+    }
+  }, [openRequested, isEnabled, isOpen]);
+
   // Closes the popover once the pointer next moves, if it moves outside, after being released while the pointer was
   // elsewhere.
   const closeIfPointerOutside = useRef<((event: PointerEvent) => void) | null>(null);
@@ -277,6 +296,12 @@ export function EditActionsPopover({
         POINTER_EVENTS.forEach((type) => window.addEventListener(type, listener, { capture: true, passive: true }));
       },
       getReference: () => (refs.domReference.current instanceof Element ? refs.domReference.current : null),
+      answerOpenRequest: (accepted: boolean) => {
+        if (!accepted && openedForRequest.current) {
+          setIsOpen(false);
+        }
+        openedForRequest.current = false;
+      },
     };
   }, [refs]);
 
