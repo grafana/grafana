@@ -10,9 +10,11 @@ describe('performanceUtils', () => {
   });
 
   it('returns the duration without retaining its measure or clearing other marks', () => {
+    const before = performance.now();
     const durations = Array.from({ length: 100 }, getTimeSinceBoot);
+    const after = performance.now();
 
-    expect(durations.every(Number.isFinite)).toBe(true);
+    expect(durations.every((duration) => duration >= before && duration <= after)).toBe(true);
 
     expect(performance.getEntriesByName('time_since_boot', 'measure')).toHaveLength(0);
     expect(performance.getEntriesByName('frontend_boot_js_done_time_seconds', 'mark')).toHaveLength(1);

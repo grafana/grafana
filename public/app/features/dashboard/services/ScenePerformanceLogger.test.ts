@@ -36,6 +36,21 @@ function runDashboardRefresh(logger: ScenePerformanceLogger, index: number): voi
     duration: 1,
     metadata: {},
   } as performanceUtils.PanelPerformanceData);
+  logger.onQueryStart({
+    origin: 'panel-1',
+    queryId: `query-${index}`,
+    queryType: 'getDataSource/testdata',
+    operationId,
+    timestamp: timestamp + 2,
+  } as performanceUtils.QueryPerformanceData);
+  logger.onQueryComplete({
+    origin: 'panel-1',
+    queryId: `query-${index}`,
+    queryType: 'getDataSource/testdata',
+    operationId,
+    timestamp: timestamp + 3,
+    duration: 1,
+  } as performanceUtils.QueryPerformanceData);
   logger.onPanelOperationStart({
     panelId: '2',
     panelKey: 'panel-2',

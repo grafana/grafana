@@ -21,8 +21,10 @@ export function setupNodePerformance(): void {
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
   const browserPerformance = nodePerformance as unknown as Performance;
 
+  let performanceSpy: jest.SpyInstance;
+
   beforeAll(() => {
-    jest.spyOn(globalThis, 'performance', 'get').mockReturnValue(browserPerformance);
+    performanceSpy = jest.spyOn(globalThis, 'performance', 'get').mockReturnValue(browserPerformance);
   });
 
   beforeEach(() => {
@@ -36,6 +38,6 @@ export function setupNodePerformance(): void {
   });
 
   afterAll(() => {
-    jest.restoreAllMocks();
+    performanceSpy.mockRestore();
   });
 }
