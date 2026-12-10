@@ -1,3 +1,4 @@
+import { HttpResponse, delay, http } from 'msw';
 import type { JSX } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { render, screen, within } from 'test/test-utils';
@@ -181,6 +182,66 @@ describe('AnnotationsField', function () {
       await user.click(ui.removeDashboardLinkIcon.get());
 
       expect(await ui.setDashboardButton.find()).toBeInTheDocument();
+      expect(ui.dashboardAnnotation.query()).not.toBeInTheDocument();
+      expect(ui.panelAnnotation.query()).not.toBeInTheDocument();
+    });
+
+    it('should not show the removed dashboard while a newly linked one is loading', async function () {
+      mockDashboardApi(server).search([
+        mockDashboardSearchItem({ title: 'My dashboard', uid: 'dash-test-uid', type: DashboardSearchItemType.DashDB }),
+        mockDashboardSearchItem({
+          title: 'My other dashboard',
+          uid: 'dash-other-uid',
+          type: DashboardSearchItemType.DashDB,
+        }),
+      ]);
+      mockDashboardApi(server).dashboard(
+        mockDashboardV2Dto({
+          title: 'My dashboard',
+          uid: 'dash-test-uid',
+          panels: [{ id: 2, title: 'Second panel', type: 'graph' }],
+        })
+      );
+      mockDashboardApi(server).dashboard(
+        mockDashboardV2Dto({
+          title: 'My other dashboard',
+          uid: 'dash-other-uid',
+          panels: [{ id: 3, title: 'Third panel', type: 'graph' }],
+        })
+      );
+
+      const { user } = render(
+        <FormWrapper
+          formValues={{
+            annotations: [
+              { key: Annotation.dashboardUID, value: 'dash-test-uid' },
+              { key: Annotation.panelID, value: '2' },
+            ],
+          }}
+        />
+      );
+
+      expect(await ui.dashboardAnnotation.find()).toHaveTextContent('My dashboard');
+
+      await user.click(ui.removeDashboardLinkIcon.get());
+      await user.click(await ui.setDashboardButton.find());
+      await user.click(await screen.findByTitle('My other dashboard'));
+      await user.click(await screen.findByText('Third panel'));
+
+      // keep the rule form's fetch of the new dashboard pending
+      server.use(
+        http.get(
+          '/apis/dashboard.grafana.app/:version/namespaces/:namespace/dashboards/dash-other-uid/dto',
+          async () => {
+            await delay('infinite');
+            return HttpResponse.json({});
+          }
+        )
+      );
+
+      await user.click(ui.dashboardPicker.confirmButton.get());
+
+      expect(await screen.findByText('Dashboard dash-other-uid')).toBeInTheDocument();
       expect(ui.dashboardAnnotation.query()).not.toBeInTheDocument();
       expect(ui.panelAnnotation.query()).not.toBeInTheDocument();
     });
