@@ -9,15 +9,12 @@ import (
 
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
-	"k8s.io/apiserver/pkg/registry/rest"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
 	query "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
-	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/registry/apis/datasource/querystatus"
-	service "github.com/grafana/grafana/pkg/services/query"
 )
 
 // streamSink writes the records of a streamed query response to the HTTP response as JSONL, one flushed line per record.
@@ -139,58 +136,4 @@ func setStreamSpanStatus(ctx context.Context, code int, err error) {
 	if code >= http.StatusBadRequest {
 		span.SetStatus(codes.Error, strconv.Itoa(code))
 	}
-}
-
-// handleQueryOrStream runs the request. When the caller asked for a JSONL response and the request can be streamed
-// (see [service.QueryDataStream]), the response is written to w as it arrives and streamed is true. Otherwise it
-// behaves like [handlePreparedQuery]: the full response is returned for the caller to write.
-func handleQueryOrStream(
-	ctx context.Context,
-	raw query.QueryDataRequest,
-	b QueryAPIBuilder,
-	httpreq *http.Request,
-	w http.ResponseWriter,
-	responder rest.Responder,
-	connectLogger log.Logger,
-) (qdr *backend.QueryDataResponse, streamed bool, err error) {
-	pq, err := prepareQuery(ctx, raw, b, httpreq, connectLogger)
-	if err != nil {
-		responder.Error(err)
-		return nil, false, err
-	}
-
-	if chunked.IsRequestingChunkedResponse(httpreq.Header.Get("Accept")) {
-		sink := newStreamSink(w)
-		rsp, handled, err := service.QueryDataStream(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, b.concurrentQueryLimit, sink)
-		switch {
-		case rsp != nil && !sink.committed():
-			// The client did not stream and already ran the query: answer with its response, the regular way,
-			// together with its error if it has one, as the buffered path does.
-			sink.abort()
-			pq.reportMetrics()
-			return rsp, false, err
-		case err != nil && !sink.committed():
-			// Nothing was written yet, so this is a regular query error.
-			sink.abort()
-			pq.reportMetrics()
-			return nil, false, err
-		case err != nil:
-			connectLogger.Error("streamed query failed after part of the response was sent", "err", err, "client", getClient(ctx))
-			code := sink.fail(ctx, err)
-			setStreamSpanStatus(ctx, code, err)
-			b.reportStatus(ctx, code)
-			pq.reportMetrics()
-			return nil, true, nil
-		case handled:
-			code := sink.finish()
-			setStreamSpanStatus(ctx, code, nil)
-			b.reportStatus(ctx, code)
-			pq.reportMetrics()
-			return nil, true, nil
-		}
-		// Not streamable: nothing was written and nothing ran, so run the query the regular way.
-	}
-
-	qdr, err = handlePreparedQuery(ctx, pq, b.concurrentQueryLimit)
-	return qdr, false, err
 }

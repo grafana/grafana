@@ -26,6 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	ds_service "github.com/grafana/grafana/pkg/services/datasources/service"
 	"github.com/grafana/grafana/pkg/services/dsquerierclient"
@@ -323,6 +324,60 @@ func handlePreparedQuery(ctx context.Context, pq *preparedQuery, concurrentQuery
 	resp, err := service.QueryData(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, concurrentQueryLimit)
 	pq.reportMetrics()
 	return resp, err
+}
+
+// handleQueryOrStream runs the request. When the caller asked for a JSONL response and the request can be streamed
+// (see [service.QueryDataStream]), the response is written to w as it arrives and streamed is true. Otherwise it
+// behaves like [handlePreparedQuery]: the full response is returned for the caller to write.
+func handleQueryOrStream(
+	ctx context.Context,
+	raw query.QueryDataRequest,
+	b QueryAPIBuilder,
+	httpreq *http.Request,
+	w http.ResponseWriter,
+	responder rest.Responder,
+	connectLogger log.Logger,
+) (qdr *backend.QueryDataResponse, streamed bool, err error) {
+	pq, err := prepareQuery(ctx, raw, b, httpreq, connectLogger)
+	if err != nil {
+		responder.Error(err)
+		return nil, false, err
+	}
+
+	if chunked.IsRequestingChunkedResponse(httpreq.Header.Get("Accept")) {
+		sink := newStreamSink(w)
+		rsp, handled, err := service.QueryDataStream(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, b.concurrentQueryLimit, sink)
+		switch {
+		case rsp != nil && !sink.committed():
+			// The client did not stream and already ran the query: answer with its response, the regular way,
+			// together with its error if it has one, as the buffered path does.
+			sink.abort()
+			pq.reportMetrics()
+			return rsp, false, err
+		case err != nil && !sink.committed():
+			// Nothing was written yet, so this is a regular query error.
+			sink.abort()
+			pq.reportMetrics()
+			return nil, false, err
+		case err != nil:
+			connectLogger.Error("streamed query failed after part of the response was sent", "err", err, "client", getClient(ctx))
+			code := sink.fail(ctx, err)
+			setStreamSpanStatus(ctx, code, err)
+			b.reportStatus(ctx, code)
+			pq.reportMetrics()
+			return nil, true, nil
+		case handled:
+			code := sink.finish()
+			setStreamSpanStatus(ctx, code, nil)
+			b.reportStatus(ctx, code)
+			pq.reportMetrics()
+			return nil, true, nil
+		}
+		// Not streamable: nothing was written and nothing ran, so run the query the regular way.
+	}
+
+	qdr, err = handlePreparedQuery(ctx, pq, b.concurrentQueryLimit)
+	return qdr, false, err
 }
 
 type rawResponderWrapper struct {
