@@ -393,13 +393,15 @@ type AdmissionValidator struct {
 	// used to validate export-style (push and migrate) job options.
 	supportedResources func() []provisioning.SupportedResource
 	perfTestingEnabled PerfTestingEnabledFunc
+	exportEnabled      func(ctx context.Context) bool
 }
 
 // NewAdmissionValidator creates a new job admission validator. supportedResources is the
 // configured set of resource types provisioning can manage. perfTestingEnabled gates
-// whether synthetic "test" jobs are allowed.
-func NewAdmissionValidator(supportedResources func() []provisioning.SupportedResource, perfTestingEnabled PerfTestingEnabledFunc) *AdmissionValidator {
-	return &AdmissionValidator{supportedResources: supportedResources, perfTestingEnabled: perfTestingEnabled}
+// whether synthetic "test" jobs are allowed. exportEnabled gates whether users may create
+// push and migrate jobs.
+func NewAdmissionValidator(supportedResources func() []provisioning.SupportedResource, perfTestingEnabled PerfTestingEnabledFunc, exportEnabled func(ctx context.Context) bool) *AdmissionValidator {
+	return &AdmissionValidator{supportedResources: supportedResources, perfTestingEnabled: perfTestingEnabled, exportEnabled: exportEnabled}
 }
 
 // Validate validates Job resources during admission
@@ -430,6 +432,27 @@ func (v *AdmissionValidator) Validate(ctx context.Context, a admission.Attribute
 			job.Name,
 			field.ErrorList{field.Forbidden(field.NewPath("spec", "action"), "test jobs require the provisioning.performance feature flag")},
 		)
+	}
+
+	if a.GetOperation() == admission.Create && !identity.IsServiceIdentity(ctx) {
+		invalidAction := func(msg string) error {
+			return apierrors.NewInvalid(
+				provisioning.JobResourceInfo.GroupVersionKind().GroupKind(),
+				job.Name,
+				field.ErrorList{field.Forbidden(field.NewPath("spec", "action"), msg)},
+			)
+		}
+		switch job.Spec.Action {
+		case provisioning.JobActionPullRequest:
+			return invalidAction("pull request jobs cannot be created via the API; they are triggered by webhooks")
+		case provisioning.JobActionPush, provisioning.JobActionMigrate:
+			// Reject export (push) and migrate jobs up front when the feature is disabled,
+			// so the API user gets a clear error at creation time instead of a job that is
+			// created only to complete as a no-op.
+			if v.exportEnabled == nil || !v.exportEnabled(ctx) {
+				return invalidAction(fmt.Sprintf("%s jobs require the provisioningExport feature flag", job.Spec.Action))
+			}
+		}
 	}
 
 	return ValidateJob(job, v.supportedResources())
