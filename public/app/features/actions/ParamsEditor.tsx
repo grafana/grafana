@@ -68,41 +68,45 @@ export const ParamsEditor = ({ value, onChange, suggestions, contentTypeHeader =
   };
 
   const isAddParamsDisabled = paramName === '' || paramValue === '';
+  const keyLabel = t('actions.params-editor.placeholder-key', 'Key');
+  const valueLabel = t('actions.params-editor.placeholder-value', 'Value');
 
   return (
     <Stack direction="column" gap={1}>
       <Stack direction="row" alignItems="flex-end" key={entryKey}>
-        <Field label={t('actions.params-editor.label-key', 'Key')} noMargin>
+        <Field label={keyLabel} noMargin>
           <SuggestionsInput
             value={paramName}
             onChange={changeParamName}
             suggestions={suggestions}
-            placeholder={t('actions.params-editor.placeholder-key', 'Key')}
+            placeholder={keyLabel}
             style={{ width: 332 }}
           />
         </Field>
-        <Field label={t('actions.params-editor.label-value', 'Value')} noMargin>
+        <Field label={valueLabel} noMargin>
           <SuggestionsInput
             value={paramValue}
             onChange={changeParamValue}
             suggestions={suggestions}
-            placeholder={t('actions.params-editor.placeholder-value', 'Value')}
+            placeholder={valueLabel}
             style={{ width: 332 }}
           />
         </Field>
-        <IconButton
-          aria-label={t('actions.params-editor.aria-label-add', 'Add')}
-          name="plus-circle"
-          onClick={() => addParam()}
-          disabled={isAddParamsDisabled}
-        />
+        <div className={styles.addButton}>
+          <IconButton
+            aria-label={t('actions.params-editor.aria-label-add', 'Add')}
+            name="plus-circle"
+            onClick={() => addParam()}
+            disabled={isAddParamsDisabled}
+          />
+        </div>
       </Stack>
 
       <Stack direction="column" gap={1}>
         {Array.from(value.filter((param) => param[0] !== 'Content-Type') || []).map((entry) => (
           <Stack key={entry[0]} direction="row">
-            <Input disabled value={entry[0]} aria-label={t('actions.params-editor.label-key', 'Key')} />
-            <Input disabled value={entry[1]} aria-label={t('actions.params-editor.label-value', 'Value')} />
+            <Input disabled value={entry[0]} aria-label={keyLabel} />
+            <Input disabled value={entry[1]} aria-label={valueLabel} />
             <IconButton
               aria-label={t('actions.params-editor.aria-label-delete', 'Delete')}
               onClick={removeParam(entry[0])}
@@ -128,6 +132,11 @@ export const ParamsEditor = ({ value, onChange, suggestions, contentTypeHeader =
 };
 
 const getStyles = (theme: GrafanaTheme2) => ({
+  addButton: css({
+    display: 'flex',
+    alignItems: 'center',
+    height: theme.spacing(theme.components.height.md),
+  }),
   extraHeader: css({
     marginTop: theme.spacing(1),
     marginBottom: theme.spacing(1),
