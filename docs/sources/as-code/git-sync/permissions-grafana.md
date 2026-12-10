@@ -68,7 +68,7 @@ Permissions are additive: dashboard-level permissions can grant more access than
 The following applies for Git Sync:
 
 - **Permissions don't sync**: Folder and dashboard permissions are managed in Grafana only and don't sync to Git. You must configure permissions separately in each Grafana instance that uses the repository
-- **Dashboard changes**: When users with appropriate dashboard or folder permissions modify dashboard content, those changes automatically sync to Git, or create pull requests if branch protection is enabled
+- **Dashboard changes**: When users with appropriate dashboard or folder permissions modify dashboard content, those changes sync to Git. Depending on the repository's workflow settings, Git Sync commits them directly to the configured branch or saves them to a new branch so you can open a pull request
 - **Folder structure**: Creating, renaming, or deleting folders syncs to Git
 
 ## Use org-level permissions in Git Sync
@@ -149,7 +149,7 @@ When Git Sync creates a provisioned folder, it assigns these default permissions
 - Have all `Viewer` permissions
 - Create, edit and delete dashboards
 - Create subfolders
-- When an `Editor` saves dashboard changes, Git Sync automatically commits the changes to Git, or creates a pull request if branch protection is enabled
+- When an `Editor` saves dashboard changes, Git Sync commits the changes to the configured branch or saves them to a new branch, depending on the repository's workflow settings
 
 **Folder-level `Admin` users**:
 
@@ -304,7 +304,7 @@ The repository API exposes several subresources. The following table shows the p
 
 The `refs` subresource lists the repository's branches and commits, and two distinct flows legitimately need it:
 
-- **Editors pushing changes**: When an editor saves changes or opens a pull request, Grafana needs the branch list. This is authorized with `provisioning.jobs:create`.
+- **Editors pushing changes**: When an editor saves changes, Grafana needs the branch list. This is authorized with `provisioning.jobs:create`.
 - **Admins configuring a repository**: When an admin or repository owner sets up or edits a repository and picks a target branch, Grafana updates the `Repository` resource info. This is authorized with `provisioning.repositories:write`.
 
 Because the `repositories` resource has no Editor tier (`repositories:read` is granted to Viewer and above, while `write`, `create`, and `delete` are admin-only), `refs` accepts either of these checks, and viewers satisfy neither.
@@ -356,32 +356,21 @@ For detailed information about configuring repository write access and branch pr
 
 1. Verify the authentication credentials (GitHub App, Personal Access Token) have **read and write** permissions on the repository
 1. If using a GitHub App or OAuth app, verify it is installed and authorized for the target repository
-1. Check that the credentials have permission to create pull requests (if branch protection is enabled)
+1. If you use the pull request option, check that the credentials can push to new branches
 1. Verify authentication credentials haven't expired
 1. For expired or revoked tokens, generate new credentials and update the Git Sync connection configuration
 
 ### Dashboard changes commit directly instead of creating pull requests
 
-**Cause**: Branch protection is not configured at the Git provider.
-
-**Solution**: Enable branch protection rules at your Git provider to enforce pull request workflows or in your Grafana repository settings. Refer to your Git provider's documentation for instructions on configuring branch protection.
-
-### Dashboard changes commit directly without review
-
-**Cause**: Branch protection is not configured at the Git provider.
+**Cause**: The repository allows direct writes to the configured branch. Git Sync doesn't detect branch protection to decide how to save changes, and it never opens pull requests. The repository's workflow settings in Grafana control whether changes are committed directly or saved to a new branch, from which you open the pull request in your Git provider.
 
 **Solution**:
 
-1. Enable branch protection on the target branch at your Git provider
-1. Configure the branch to require pull requests before merging
-1. Verify the branch name in protection rules matches the branch configured in Grafana
+1. In the repository settings in Grafana, clear **Enable push to synchronized branch** and select **Enable pull request option when saving** (**Enable merge request option when saving** for GitLab)
+1. To require review before merging, enable branch protection on the configured branch at your Git provider
 
-### Pull requests not created when expected
+### Repository health check fails after enabling branch protection
 
-**Cause**: Branch protection is not enabled or the authentication credentials lack pull request creation permission.
+**Cause**: On GitHub, if the configured branch requires pull request reviews, is locked, or has a ruleset that requires a pull request, the check fails with `the "write" workflow is not compatible with this branch` while **Enable push to synchronized branch** is selected. The repository becomes unhealthy, and Git Sync doesn't fall back to pull requests. Other Git providers don't run this check, so direct writes to a protected branch fail when Git Sync pushes the change.
 
-**Solution**:
-
-1. Verify branch protection is enabled on the correct branch
-1. Check that the credentials have permission to create pull requests
-1. Ensure the branch name in Git Sync settings matches the protected branch exactly
+**Solution**: In the repository settings in Grafana, clear **Enable push to synchronized branch** and keep **Enable pull request option when saving** selected.

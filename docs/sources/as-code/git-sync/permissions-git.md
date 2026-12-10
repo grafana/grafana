@@ -41,7 +41,7 @@ Git Sync authentication credentials must have specific permissions at your Git p
 **Required for writing changes**:
 
 - Write access to create commits
-- Permission to create pull requests (when branch protection is enabled)
+- Read and write access to pull requests
 - Permission to push to feature branches (for creating pull requests)
 
 **Optional for instant synchronization**:
@@ -64,11 +64,9 @@ Protect both access points to secure your dashboard configurations.
 
 ### View dashboard source code
 
-You can view dashboard source code through the files endpoint if you have **Viewer** permission or higher on the dashboard or its parent folder. This allows you to:
+You can read dashboard JSON content through the files endpoint if you have **Viewer** permission or higher on the dashboard or its parent folder.
 
-- List files in provisioned folders and branches
-- Read dashboard JSON content
-- View folder structure and organization
+Listing files doesn't depend on folder or dashboard permissions. It requires the `provisioning.repositories:read` permission, which the Viewer role and above have by default, and returns every file in the repository. You can only list files from the repository root.
 
 ### Edit dashboard source code
 
@@ -79,7 +77,7 @@ You can modify dashboard source code through the files endpoint if you have **Ed
 - Delete dashboards
 - Modify folder structure
 
-When you save changes through this endpoint, Git Sync commits those changes to the Git repository (or creates pull requests if branch protection is enabled), subject to Git repository permissions.
+When you save changes through this endpoint, Git Sync commits those changes to the configured branch or saves them to a new branch, depending on the repository's workflow settings, subject to Git repository permissions.
 
 For detailed information about configuring folder and dashboard permissions in Grafana, refer to [Git Sync permissions and access control](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/permissions-grafana).
 
@@ -119,19 +117,19 @@ Configure the repository as read-only in Grafana to prevent any writes to Git fr
 
 ### Direct commit mode
 
-When the repository allows writes and branch protection is not enabled, Git Sync commits dashboard changes directly to the configured branch without review.
+When **Enable push to synchronized branch** is selected in the repository settings, Git Sync commits dashboard changes directly to the configured branch without review.
 
 **Use when**: Rapid iteration is needed and changes don't require formal review, such as in development environments.
 
 ### Pull request mode
 
-When branch protection is enabled at your Git provider, Git Sync prompts you to go create pull requests in your Git repository instead of committing directly. Changes require review and approval before merging to the main branch.
+When **Enable pull request option when saving** (**Enable merge request option when saving** for GitLab) is selected in the repository settings, Git Sync saves dashboard changes to a new branch, and you open the pull request in your Git provider. Git Sync doesn't open pull requests. If both options are selected, you choose when you save. To require review and approval before merging, enable branch protection at your Git provider.
 
 **Use when**: Changes require review and approval, such as in production environments or when multiple teams collaborate on dashboards.
 
 ## Protect your branch
 
-Branch protection rules at your Git provider enforce how changes are made to specific branches. When enabled on the branch that Git Sync targets, these rules require Git Sync to create pull requests instead of pushing commits directly.
+Branch protection rules at your Git provider enforce how changes are made to specific branches. Git Sync doesn't detect these rules to decide how to save changes. If you protect the branch that Git Sync targets, clear **Enable push to synchronized branch** in the repository settings. On GitHub, rules that block direct pushes make the repository health check fail while that option is selected.
 
 **Common use cases for branch protection**:
 
@@ -145,7 +143,7 @@ Refer to your Git provider's documentation for specific instructions on configur
 
 ## Code review assignments
 
-Many Git providers support `CODEOWNERS` files that automatically assign reviewers to pull requests based on which files are changed. When Git Sync creates a pull request, the Git provider can use the `CODEOWNERS` file to assign the appropriate team or users for review.
+Many Git providers support `CODEOWNERS` files that automatically assign reviewers to pull requests based on which files are changed. When you open a pull request for changes saved from Grafana, the Git provider can use the `CODEOWNERS` file to assign the appropriate team or users for review.
 
 This ensures dashboard changes are reviewed by the teams responsible for those dashboards, based on folder path or file patterns.
 
