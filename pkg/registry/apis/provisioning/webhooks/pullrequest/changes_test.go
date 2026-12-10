@@ -2178,7 +2178,7 @@ func TestEvaluateFile_FolderManifestAnnotations(t *testing.T) {
 		base, head  string
 		wantRemoved bool
 	}{
-		{name: "user annotation removed", base: `{"example.com/owner":"team-a"}`, head: `{"example.com/enabled":true}`, wantRemoved: true},
+		{name: "user annotation removed", base: `{"example.com/owner":"team-a"}`, head: `{"example.com/enabled":true,"grafana.app/createdBy":"user:1"}`, wantRemoved: true},
 		{name: "title-only edit with a non-string annotation", base: `{"example.com/enabled":true}`, head: `{"example.com/enabled":true}`},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -2201,10 +2201,13 @@ func TestEvaluateFile_FolderManifestAnnotations(t *testing.T) {
 			require.NoError(t, err)
 
 			info := (&evaluator{}).evaluateFile(t.Context(), reader, "http://host", "", 0, change, provisioning.PullRequestJobOptions{}, parser, false)
-			require.Empty(t, info.Error)
+			require.Equal(t, "Git Sync ignores 1 annotation whose value is not a string. Quote its value in the file to keep it.", info.Error,
+				"folder manifests follow the same annotation rule as other files")
 			require.Equal(t, "Renamed team", info.Title)
 			require.NotNil(t, info.Parsed.DryRunResponse)
-			require.Zero(t, info.Parsed.InvalidAnnotations)
+			require.Equal(t, 1, info.Parsed.InvalidAnnotations)
+			require.NotContains(t, info.Parsed.Obj.GetAnnotations(), "example.com/enabled")
+			require.NotContains(t, info.Parsed.Obj.GetAnnotations(), "grafana.app/createdBy")
 			require.Equal(t, tt.wantRemoved, info.HasRemovedMetadata)
 		})
 	}

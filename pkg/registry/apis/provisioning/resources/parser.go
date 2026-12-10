@@ -235,9 +235,7 @@ func (r *parser) Parse(ctx context.Context, info *repository.FileInfo) (parsed *
 	}
 	obj.SetNamespace(r.repo.Namespace)
 
-	if !IsFolderMetadataFile(info.Path) {
-		parsed.InvalidAnnotations = filterAnnotationsForGrafana(obj.Object)
-	}
+	parsed.InvalidAnnotations = filterAnnotationsForGrafana(obj.Object)
 	parsed.Meta.SetManagerProperties(utils.ManagerProperties{
 		Kind:     utils.ManagerKindRepo,
 		Identity: r.repo.Name,
