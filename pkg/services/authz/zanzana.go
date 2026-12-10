@@ -175,7 +175,7 @@ func ProvideDeferredZanzanaReconcilerState() reconciler.StateStore {
 func ProvideEmbeddedZanzanaElector(cfg *setting.Cfg, features featuremgmt.FeatureToggles, kvStore kv.KV, reg prometheus.Registerer) (leaderelection.Elector, error) {
 	//nolint:staticcheck // not yet migrated to OpenFeature
 	if !features.IsEnabledGlobally(featuremgmt.FlagZanzana) ||
-		cfg.ZanzanaReconciler.Mode != setting.ZanzanaReconcilerModeMT ||
+		cfg.InProcessZanzanaReconcilerMode() != setting.ZanzanaReconcilerModeMT ||
 		!cfg.ZanzanaReconciler.LeaderElection.Enabled {
 		return leaderelection.NewDefaultElector(), nil
 	}
@@ -242,7 +242,7 @@ type EmbeddedZanzanaService struct {
 }
 
 func (s *EmbeddedZanzanaService) Run(ctx context.Context) error {
-	if s.cfg.ZanzanaReconciler.Mode == setting.ZanzanaReconcilerModeMT {
+	if s.cfg.InProcessZanzanaReconcilerMode() == setting.ZanzanaReconcilerModeMT {
 		srv, ok := s.server.(*zServer.Server)
 		if !ok {
 			// noop server, reconciler can't run

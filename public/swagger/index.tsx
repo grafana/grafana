@@ -24,10 +24,14 @@ import { createRoot } from 'react-dom/client';
 import { ManifestsPage } from './ManifestsPage';
 import { RouterStatusPage } from './RouterStatusPage';
 import { Page } from './SwaggerPage';
+import { getDefaultView, routerViewFor } from './defaultView';
 
 window.onload = () => {
-  // the trailing slash breaks relative URL loading
-  if (window.location.pathname.endsWith('/')) {
+  const defaultView = getDefaultView(document);
+
+  // the trailing slash breaks relative URL loading, except for a view the server serves at a
+  // directory, whose relative URLs are meant to resolve against it
+  if (!defaultView && window.location.pathname.endsWith('/')) {
     const idx = window.location.href.lastIndexOf('/');
     window.location.href = window.location.href.substring(0, idx);
     return;
@@ -39,7 +43,7 @@ window.onload = () => {
     return;
   }
   const root = createRoot(rootElement);
-  const router = new URLSearchParams(window.location.search).get('router');
+  const router = routerViewFor(window.location.search, defaultView);
   switch (router) {
     case '': {
       const url = new URL(window.location.href);

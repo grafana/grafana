@@ -16,6 +16,112 @@ import (
 //go:embed action.yml
 var actionYAML []byte
 
+func TestResolveOlderVersion(t *testing.T) {
+	workflow, err := os.ReadFile("../../workflows/run-compat-tests.yml")
+	require.NoError(t, err)
+	var spec struct {
+		Jobs map[string]struct {
+			Steps []struct {
+				ID  string
+				Run string
+			}
+		}
+	}
+	require.NoError(t, yaml.Unmarshal(workflow, &spec))
+	var resolver string
+	for _, step := range spec.Jobs["compat"].Steps {
+		if step.ID == "old" {
+			resolver = step.Run
+		}
+	}
+	require.NotEmpty(t, resolver)
+
+	bin := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(bin, "git"), []byte(`#!/usr/bin/env bash
+set -euo pipefail
+pattern="${!#}"
+tags="$OSS_TAGS"
+if [[ "${@: -2:1}" == "https://github.com/grafana/grafana-enterprise.git" ]]; then
+  [[ -n "${COMPAT_ENTERPRISE_AUTH:-}" ]]
+  if [[ "$ENTERPRISE_ERROR" == true ]]; then
+    echo "Enterprise tag lookup failed" >&2
+    exit 128
+  fi
+  tags="$ENTERPRISE_TAGS"
+fi
+for tag in $tags; do
+  ref="refs/tags/$tag"
+  if [[ "$ref" == $pattern ]]; then
+    printf '%040d\t%s\n' 1 "$ref"
+  fi
+done
+`), 0o750))
+
+	for _, tc := range []struct {
+		name            string
+		edition         string
+		ossTags         string
+		enterpriseTags  string
+		enterpriseError bool
+		want            string
+	}{
+		{
+			name: "Enterprise selects the newest common stable tag", edition: "enterprise",
+			ossTags: "v13.4.9 v13.4.11 v13.4.10", enterpriseTags: "v13.4.10 v13.4.12 v13.4.9",
+			want: "v13.4.10",
+		},
+		{
+			name: "Enterprise keeps the release branch while the tag is missing", edition: "enterprise",
+			ossTags: "v13.4.0 v13.3.3", enterpriseTags: "v13.3.3 v13.4.0-rc1",
+			want: "release-13.4.0",
+		},
+		{
+			name: "OSS can use its stable tag immediately", edition: "oss",
+			ossTags: "v13.4.0 v13.4.1-rc1", enterpriseError: true,
+			want: "v13.4.0",
+		},
+		{
+			name: "Enterprise lookup errors fail the resolver", edition: "enterprise",
+			ossTags: "v13.4.0", enterpriseError: true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			refFile := filepath.Join(dir, "output")
+			require.NoError(t, os.WriteFile(filepath.Join(dir, "package.json"), []byte(`{"version":"14.0.0-pre"}`), 0o600))
+			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc")
+			cmd.Dir = dir
+			cmd.Stdin = strings.NewReader(resolver)
+			cmd.Env = append(os.Environ(),
+				"PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"GITHUB_ENV="+filepath.Join(dir, "env"),
+				"GITHUB_OUTPUT="+refFile,
+				"GITHUB_WORKSPACE="+dir,
+				"RUNNER_TEMP="+dir,
+				"MIN_OLD_VERSION=v13.4.0",
+				"REPO_URL=https://github.com/grafana/grafana",
+				"OLD_REF=",
+				"EDITION="+tc.edition,
+				"ENTERPRISE_TOKEN=fixture-token",
+				"OSS_TAGS="+tc.ossTags,
+				"ENTERPRISE_TAGS="+tc.enterpriseTags,
+				fmt.Sprintf("ENTERPRISE_ERROR=%t", tc.enterpriseError),
+			)
+			output, err := cmd.CombinedOutput()
+			if tc.want == "" {
+				require.Error(t, err, "%s", output)
+				require.Contains(t, string(output), "Enterprise tag lookup failed")
+				require.NoFileExists(t, refFile)
+				return
+			}
+			require.NoError(t, err, "%s", output)
+			ref, err := os.ReadFile(refFile)
+			require.NoError(t, err)
+			require.Equal(t, "ref="+tc.want+"\n", string(ref))
+		})
+	}
+}
+
 func TestPhaseRunner(t *testing.T) {
 	var action struct {
 		Runs struct {
@@ -37,12 +143,19 @@ func TestPhaseRunner(t *testing.T) {
 	build := exec.CommandContext(t.Context(), "go", "test", "-c", "-o", filepath.Join(binaries, "smoke.test"), "testdata/fixture_test.go")
 	output, err := build.CombinedOutput()
 	require.NoError(t, err, "%s", output)
+	older := filepath.Join(work, "older")
+	require.NoError(t, os.Mkdir(older, 0o750))
+	binary, err := os.ReadFile(filepath.Join(binaries, "smoke.test"))
+	require.NoError(t, err)
+	require.NoError(t, os.WriteFile(filepath.Join(older, "smoke.test"), binary, 0o750))
 
 	for _, tc := range []struct {
-		name      string
-		ownership string
+		name           string
+		ownership      string
+		distinctBinary bool
 	}{
 		{name: "pass"},
+		{name: "distinct-binaries", distinctBinary: true},
 		{name: "post-pass-failure", ownership: "package owned by @example/compat"},
 		{name: "unknown-owner", ownership: "owners unknown"},
 	} {
@@ -51,6 +164,10 @@ func TestPhaseRunner(t *testing.T) {
 			summary := filepath.Join(dir, "summary.md")
 			log := filepath.Join(dir, "phase.log")
 			require.NoError(t, os.WriteFile(summary, nil, 0o600))
+			olderBinaries, scenario, sameBuild := binaries, tc.name, "1"
+			if tc.distinctBinary {
+				olderBinaries, scenario, sameBuild = older, "pass", "0"
+			}
 
 			// Match the Bash options GitHub Actions uses for the inline step.
 			cmd := exec.CommandContext(t.Context(), "bash", "--noprofile", "--norc", "-eo", "pipefail")
@@ -59,16 +176,17 @@ func TestPhaseRunner(t *testing.T) {
 				"CHECKOUT="+checkout,
 				"NEWER_CHECKOUT="+checkout,
 				"NEWER_BINARIES="+binaries,
-				"OLDER_BINARIES="+binaries,
+				"OLDER_BINARIES="+olderBinaries,
 				"GRAFANA_COMPAT_ROLE=older",
 				"TEST=TestCompatSetup",
-				"COMPAT_TEST_SCENARIO="+tc.name,
+				"COMPAT_TEST_SCENARIO="+scenario,
 				"GRAFANA_COMPAT_DIR="+filepath.Join(dir, tc.name),
 				"GITHUB_STEP_SUMMARY="+summary,
 				"LOG="+log,
 			)
 			output, runErr := cmd.CombinedOutput()
 			require.Contains(t, string(output), "--- PASS: TestCompatSetup")
+			require.Contains(t, string(output), "same build="+sameBuild)
 			written, err := os.ReadFile(summary)
 			require.NoError(t, err)
 			if tc.ownership == "" {

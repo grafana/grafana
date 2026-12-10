@@ -552,7 +552,7 @@ type searchServer struct {
 	minBuildVersion      *semver.Version
 	buildVersion         *semver.Version
 	searchFields         *SearchFieldsRegistry
-	hybridSearchConfig   *HybridSearchConfigRegistry
+	hybridSearchConfig   hybridSearchConfigSource
 	globalCoverage       *GlobalSearchCoverageRegistry
 	requiredFeatures     []IndexFeature
 
@@ -1082,14 +1082,18 @@ func permissionError(span trace.Span, err error) error {
 // remoteSearchSelector is used only for the primary index in a search. Startup,
 // maintenance and managed-object operations always use the default backend.
 type remoteSearchSelector interface {
-	RemoteBackendForSearch(NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error)
+	RemoteBackendForSearch(context.Context, KV, NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error)
 }
 
 // searchIndex searches the index for nsr, with the indexes req federates.
 func (s *searchServer) searchIndex(ctx context.Context, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex)) (*resourcepb.ResourceSearchResponse, error) {
 	backend, buildKey := s.search, nsr.String()
 	if selector, ok := s.search.(remoteSearchSelector); ok {
-		remote, err := selector.RemoteBackendForSearch(nsr, req)
+		var sharedKV KV
+		if storage, ok := s.storage.(KVBackend); ok {
+			sharedKV = storage.KV()
+		}
+		remote, err := selector.RemoteBackendForSearch(ctx, sharedKV, nsr, req)
 		if err != nil {
 			return nil, rpcErrorFrom(err)
 		}
@@ -1174,7 +1178,7 @@ func (s *searchServer) VectorSearch(ctx context.Context, req *resourcepb.VectorS
 		return nil, GRPCStatusError(errRes)
 	}
 
-	if err := s.validateVectorSearchNamespace(req.Key); err != nil {
+	if _, err := s.validateVectorSearchNamespace(req.Key); err != nil {
 		return nil, err
 	}
 	if errRes := requireUserNamespace(ctx, req.Key.Namespace); errRes != nil {
@@ -1303,7 +1307,11 @@ func (s *searchServer) checkVectorSearchRateLimit(ctx context.Context, user type
 			bucket = clusterSearchQuotaPrefix + sha256Hex(ids[0])
 		}
 	}
-	allowed, count, err := s.rateLimiter.Allow(ctx, bucket, s.rateLimitWindow, s.rateLimitPerTenant)
+	return s.consumeVectorSearchQuota(ctx, bucket, namespace, scope, s.rateLimitPerTenant)
+}
+
+func (s *searchServer) consumeVectorSearchQuota(ctx context.Context, bucket, namespace, scope string, limit int) error {
+	allowed, count, err := s.rateLimiter.Allow(ctx, bucket, s.rateLimitWindow, limit)
 	if err != nil {
 		s.log.Error("vector search: rate-limit check failed, fail-closed", "err", err, "namespace", namespace)
 		s.vectorMetrics.RateLimiterErrorsTotal.Inc()
@@ -1344,6 +1352,9 @@ func (s *searchServer) embedVectorSearchQuery(ctx context.Context, namespace, qu
 			return nil, status.FromContextError(ctx.Err()).Err()
 		}
 		s.log.Error("vector search: embed query", "err", err)
+		if retryErr := retryableEmbedError(err, "embed query"); retryErr != nil {
+			return nil, retryErr
+		}
 		return nil, status.Error(codes.Internal, "embed query")
 	}
 	if len(out.Embeddings) != 1 || len(out.Embeddings[0].Dense) == 0 {

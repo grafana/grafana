@@ -1,8 +1,6 @@
 package dashboard
 
-import (
-	jsoniter "github.com/json-iterator/go"
-)
+import "encoding/json/jsontext"
 
 type targetInfo struct {
 	lookup DatasourceLookup
@@ -27,14 +25,14 @@ func (s *targetInfo) GetDatasourceInfo() []DataSourceRef {
 }
 
 // the node will either be string (name|uid) OR ref
-func (s *targetInfo) addDatasource(iter *jsoniter.Iterator, jsonPath string, lc map[string]any) {
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsoniter.StringValue, jsoniter.NilValue, jsoniter.ObjectValue) {
+func (s *targetInfo) addDatasource(iter *dashboardJSONReader, lc map[string]any) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString, jsontext.KindNull, jsontext.KindBeginObject) {
 		return
 	}
 
-	switch iter.WhatIsNext() {
-	case jsoniter.StringValue:
-		key := iter.ReadString()
+	switch iter.kind() {
+	case jsontext.KindString:
+		key := iter.string()
 
 		dsRef := &DataSourceRef{UID: key}
 		if !isVariableRef(dsRef.UID) && !isSpecialDatasource(dsRef.UID) {
@@ -44,13 +42,13 @@ func (s *targetInfo) addDatasource(iter *jsoniter.Iterator, jsonPath string, lc 
 			s.addRef(dsRef)
 		}
 
-	case jsoniter.NilValue:
+	case jsontext.KindNull:
 		s.addRef(s.lookup.ByRef(nil))
-		iter.Skip()
+		iter.skip()
 
-	case jsoniter.ObjectValue:
+	case jsontext.KindBeginObject:
 		ref := &DataSourceRef{}
-		iter.ReadVal(ref)
+		iter.unmarshal(ref)
 
 		if !isVariableRef(ref.UID) && !isSpecialDatasource(ref.UID) {
 			s.addRef(s.lookup.ByRef(ref))
@@ -59,7 +57,7 @@ func (s *targetInfo) addDatasource(iter *jsoniter.Iterator, jsonPath string, lc 
 		}
 
 	default:
-		iter.Skip()
+		iter.skip()
 	}
 }
 
@@ -69,21 +67,21 @@ func (s *targetInfo) addRef(ref *DataSourceRef) {
 	}
 }
 
-func (s *targetInfo) addTarget(iter *jsoniter.Iterator, jsonPath string, lc map[string]any) {
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsoniter.ObjectValue) {
+func (s *targetInfo) addTarget(iter *dashboardJSONReader, lc map[string]any) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 		return
 	}
 
-	for f := iter.ReadObject(); f != ""; f = iter.ReadObject() {
+	for f := range iter.object() {
 		switch f {
 		case "datasource":
-			s.addDatasource(iter, jsonPath+".datasource", lc)
+			s.addDatasource(iter, lc)
 
 		case "refId":
-			iter.Skip()
+			iter.skip()
 
 		default:
-			iter.Skip()
+			iter.skip()
 		}
 	}
 }

@@ -35,6 +35,7 @@ import { FolderPageTitle } from './components/FolderPageTitle';
 import { QuotaLimitBanner } from './components/QuotaLimitBanner';
 import { RecentlyViewedDashboards } from './components/RecentlyViewedDashboards';
 import { SearchView } from './components/SearchView';
+import { SelectAllMatchingBanner } from './components/SelectAllMatchingBanner';
 import { getFolderPermissions } from './permissions';
 import { useHasSelection } from './state/hooks';
 import { setAllSelection } from './state/slice';
@@ -183,7 +184,11 @@ const BrowseDashboardsPage = memo(({ queryParams }: { queryParams: Record<string
         </div>
 
         {!hasSelection && <BrowseFilters />}
-        <BrowseActions folderDTO={folderDTO} />
+        <BrowseActions folderDTO={folderDTO}>
+          {isSearching && searchState.result && (
+            <SelectAllMatchingBanner searchState={searchState} permissions={permissions} />
+          )}
+        </BrowseActions>
 
         <div className={styles.subView}>
           <AutoSizer>

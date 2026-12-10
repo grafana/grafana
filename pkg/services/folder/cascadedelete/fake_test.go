@@ -203,6 +203,9 @@ func (m *memStore) childrenOf(folderUID string, kind ChildKind) []Child {
 				out = append(out, Child{Kind: ChildDashboard, Name: name})
 			}
 		}
+	case ChildLibraryPanel:
+		// Panel tests supply their own search or SQL store; this fake holds no panels.
+		return nil
 	case ChildAlertRule:
 		for _, parent := range m.rules {
 			if parent == folderUID {
@@ -239,6 +242,8 @@ func (m *memStore) Delete(ctx context.Context, _, parentUID string, c Child) (De
 		return 0, err
 	}
 	switch c.Kind {
+	case ChildLibraryPanel:
+		return DeleteOutcomeGone, nil
 	case ChildDashboard:
 		if parent, ok := m.dashboards[c.Name]; !ok || parent != parentUID {
 			return DeleteOutcomeGone, nil

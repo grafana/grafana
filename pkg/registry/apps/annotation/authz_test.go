@@ -20,7 +20,7 @@ import (
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	registryrest "k8s.io/apiserver/pkg/registry/rest"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -127,7 +127,7 @@ func TestCanAccessAnnotation(t *testing.T) {
 	dashClient := newFakeFolderResolver(map[string]string{dashUID: folderUID})
 
 	t.Run("org annotation - no dashboard lookup", func(t *testing.T) {
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "org-anno", Namespace: ns},
 		}
 		allowed, err := canAccessAnnotation(ctx, testTracer, accessClient, dashClient, ns, anno, utils.VerbGet)
@@ -145,9 +145,9 @@ func TestCanAccessAnnotation(t *testing.T) {
 	})
 
 	t.Run("dashboard annotation - folder resolved", func(t *testing.T) {
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "dash-anno", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{DashboardUID: &dashUID},
+			Spec:       annotationv1beta1.AnnotationSpec{DashboardUID: &dashUID},
 		}
 		allowed, err := canAccessAnnotation(ctx, testTracer, accessClient, dashClient, ns, anno, utils.VerbGet)
 		require.NoError(t, err)
@@ -164,9 +164,9 @@ func TestCanAccessAnnotation(t *testing.T) {
 
 	t.Run("dashboard annotation - missing dashboard returns empty folder", func(t *testing.T) {
 		missing := "gone"
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "orphan", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{DashboardUID: &missing},
+			Spec:       annotationv1beta1.AnnotationSpec{DashboardUID: &missing},
 		}
 		allowed, err := canAccessAnnotation(ctx, testTracer, accessClient, dashClient, ns, anno, utils.VerbGet)
 		require.NoError(t, err)
@@ -176,9 +176,9 @@ func TestCanAccessAnnotation(t *testing.T) {
 
 	t.Run("dashboard annotation - lookup error returned", func(t *testing.T) {
 		errClient := &fakeFolderResolver{err: fmt.Errorf("boom"), calls: map[string]int{}}
-		anno := &annotationV0.Annotation{
+		anno := &annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "dash-anno", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{DashboardUID: &dashUID},
+			Spec:       annotationv1beta1.AnnotationSpec{DashboardUID: &dashUID},
 		}
 		_, err := canAccessAnnotation(ctx, testTracer, accessClient, errClient, ns, anno, utils.VerbGet)
 		require.Error(t, err)
@@ -193,20 +193,20 @@ func TestCanAccessAnnotations(t *testing.T) {
 
 	ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-	orgAnno := annotationV0.Annotation{
+	orgAnno := annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{Name: "org-anno", Namespace: ns},
 	}
-	dashAnno := annotationV0.Annotation{
+	dashAnno := annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{Name: "dash-anno", Namespace: ns},
-		Spec:       annotationV0.AnnotationSpec{DashboardUID: &dashUID},
+		Spec:       annotationv1beta1.AnnotationSpec{DashboardUID: &dashUID},
 	}
-	dashAnno2 := annotationV0.Annotation{
+	dashAnno2 := annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{Name: "dash-anno-2", Namespace: ns},
-		Spec:       annotationV0.AnnotationSpec{DashboardUID: &dashUID},
+		Spec:       annotationv1beta1.AnnotationSpec{DashboardUID: &dashUID},
 	}
-	otherDashAnno := annotationV0.Annotation{
+	otherDashAnno := annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{Name: "other-dash-anno", Namespace: ns},
-		Spec:       annotationV0.AnnotationSpec{DashboardUID: &otherDashUID},
+		Spec:       annotationv1beta1.AnnotationSpec{DashboardUID: &otherDashUID},
 	}
 
 	t.Run("empty items returns nil", func(t *testing.T) {
@@ -220,7 +220,7 @@ func TestCanAccessAnnotations(t *testing.T) {
 	t.Run("all allowed", func(t *testing.T) {
 		client := &fakeAccessClient{fn: func(_ authtypes.BatchCheckItem) bool { return true }}
 		dashClient := newFakeFolderResolver(map[string]string{dashUID: folderUID})
-		allowed, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationV0.Annotation{orgAnno, dashAnno}, utils.VerbList)
+		allowed, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationv1beta1.Annotation{orgAnno, dashAnno}, utils.VerbList)
 		require.NoError(t, err)
 		assert.Equal(t, []bool{true, true}, allowed)
 	})
@@ -228,7 +228,7 @@ func TestCanAccessAnnotations(t *testing.T) {
 	t.Run("all denied", func(t *testing.T) {
 		client := &fakeAccessClient{fn: func(_ authtypes.BatchCheckItem) bool { return false }}
 		dashClient := newFakeFolderResolver(map[string]string{dashUID: folderUID})
-		allowed, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationV0.Annotation{orgAnno, dashAnno}, utils.VerbList)
+		allowed, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationv1beta1.Annotation{orgAnno, dashAnno}, utils.VerbList)
 		require.NoError(t, err)
 		assert.Equal(t, []bool{false, false}, allowed)
 	})
@@ -238,7 +238,7 @@ func TestCanAccessAnnotations(t *testing.T) {
 			return req.Group == "annotation.grafana.app"
 		}}
 		dashClient := newFakeFolderResolver(map[string]string{dashUID: folderUID})
-		allowed, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationV0.Annotation{orgAnno, dashAnno}, utils.VerbList)
+		allowed, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationv1beta1.Annotation{orgAnno, dashAnno}, utils.VerbList)
 		require.NoError(t, err)
 		assert.Equal(t, []bool{true, false}, allowed)
 	})
@@ -249,7 +249,7 @@ func TestCanAccessAnnotations(t *testing.T) {
 			return req.Group == "dashboard.grafana.app" && req.Folder == folderUID
 		}}
 		dashClient := newFakeFolderResolver(map[string]string{dashUID: folderUID})
-		allowed, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationV0.Annotation{dashAnno}, utils.VerbList)
+		allowed, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationv1beta1.Annotation{dashAnno}, utils.VerbList)
 		require.NoError(t, err)
 		assert.Equal(t, []bool{true}, allowed)
 	})
@@ -261,7 +261,7 @@ func TestCanAccessAnnotations(t *testing.T) {
 			return true
 		}}
 		dashClient := newFakeFolderResolver(map[string]string{dashUID: folderUID})
-		_, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationV0.Annotation{dashAnno}, utils.VerbList)
+		_, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationv1beta1.Annotation{dashAnno}, utils.VerbList)
 		require.NoError(t, err)
 		require.Len(t, captured, 1)
 		assert.Equal(t, "dashboard.grafana.app", captured[0].Group)
@@ -275,16 +275,16 @@ func TestCanAccessAnnotations(t *testing.T) {
 	t.Run("dashboard lookup deduped within batch", func(t *testing.T) {
 		client := &fakeAccessClient{fn: func(_ authtypes.BatchCheckItem) bool { return true }}
 		dashClient := newFakeFolderResolver(map[string]string{dashUID: folderUID, otherDashUID: ""})
-		_, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationV0.Annotation{dashAnno, dashAnno2, otherDashAnno, orgAnno}, utils.VerbList)
+		_, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, []annotationv1beta1.Annotation{dashAnno, dashAnno2, otherDashAnno, orgAnno}, utils.VerbList)
 		require.NoError(t, err)
 		assert.Equal(t, 1, dashClient.calls[dashUID], "duplicate dashboard UIDs in batch should be looked up once")
 		assert.Equal(t, 1, dashClient.calls[otherDashUID])
 	})
 
 	t.Run("checks deduped by scope and results mapped back to items", func(t *testing.T) {
-		orgAnno2 := annotationV0.Annotation{
+		orgAnno2 := annotationv1beta1.Annotation{
 			ObjectMeta: metav1.ObjectMeta{Name: "org-anno-2", Namespace: ns},
-			Spec:       annotationV0.AnnotationSpec{DashboardUID: new(string)},
+			Spec:       annotationv1beta1.AnnotationSpec{DashboardUID: new(string)},
 		}
 		var captured []authtypes.BatchCheckItem
 		client := &fakeAccessClient{fn: func(req authtypes.BatchCheckItem) bool {
@@ -292,7 +292,7 @@ func TestCanAccessAnnotations(t *testing.T) {
 			return req.Name == dashUID
 		}}
 		dashClient := newFakeFolderResolver(map[string]string{dashUID: folderUID, otherDashUID: ""})
-		items := []annotationV0.Annotation{dashAnno, orgAnno, otherDashAnno, dashAnno2, orgAnno2}
+		items := []annotationv1beta1.Annotation{dashAnno, orgAnno, otherDashAnno, dashAnno2, orgAnno2}
 		allowed, err := canAccessAnnotations(ctx, testTracer, client, dashClient, ns, items, utils.VerbList)
 		require.NoError(t, err)
 		assert.Len(t, captured, 3, "one check per unique scope")
@@ -303,7 +303,7 @@ func TestCanAccessAnnotations(t *testing.T) {
 		ctxNoAuth := k8srequest.WithNamespace(t.Context(), ns)
 		client := &fakeAccessClient{fn: func(_ authtypes.BatchCheckItem) bool { return true }}
 		dashClient := newFakeFolderResolver(nil)
-		_, err := canAccessAnnotations(ctxNoAuth, testTracer, client, dashClient, ns, []annotationV0.Annotation{orgAnno}, utils.VerbList)
+		_, err := canAccessAnnotations(ctxNoAuth, testTracer, client, dashClient, ns, []annotationv1beta1.Annotation{orgAnno}, utils.VerbList)
 		require.Error(t, err)
 		assert.True(t, apierrors.IsUnauthorized(err))
 	})
@@ -315,7 +315,7 @@ func TestK8sRESTAdapter_UpdateScopeEscalation(t *testing.T) {
 
 	ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
-	orgAnno := &annotationV0.Annotation{
+	orgAnno := &annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{Name: "org-anno", Namespace: ns},
 	}
 
@@ -342,12 +342,12 @@ func TestK8sRESTAdapter_ListFiltersUnauthorized(t *testing.T) {
 	ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
 
 	store := NewMemoryStore()
-	orgAnno := &annotationV0.Annotation{
+	orgAnno := &annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{Name: "org-anno", Namespace: ns},
 	}
-	dashAnno := &annotationV0.Annotation{
+	dashAnno := &annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{Name: "dash-anno", Namespace: ns},
-		Spec:       annotationV0.AnnotationSpec{DashboardUID: &dashUID},
+		Spec:       annotationv1beta1.AnnotationSpec{DashboardUID: &dashUID},
 	}
 	_, err := store.Create(ctx, orgAnno)
 	require.NoError(t, err)
@@ -362,7 +362,7 @@ func TestK8sRESTAdapter_ListFiltersUnauthorized(t *testing.T) {
 		obj, err := adapter.List(ctx, &internalversion.ListOptions{})
 		require.NoError(t, err)
 
-		list := obj.(*annotationV0.AnnotationList)
+		list := obj.(*annotationv1beta1.AnnotationList)
 		require.Len(t, list.Items, 1)
 		assert.Equal(t, "org-anno", list.Items[0].Name)
 	})
@@ -373,7 +373,7 @@ func TestK8sRESTAdapter_ListFiltersUnauthorized(t *testing.T) {
 		obj, err := adapter.List(ctx, &internalversion.ListOptions{})
 		require.NoError(t, err)
 
-		list := obj.(*annotationV0.AnnotationList)
+		list := obj.(*annotationv1beta1.AnnotationList)
 		assert.Len(t, list.Items, 2)
 	})
 
@@ -383,7 +383,7 @@ func TestK8sRESTAdapter_ListFiltersUnauthorized(t *testing.T) {
 		obj, err := adapter.List(ctx, &internalversion.ListOptions{})
 		require.NoError(t, err)
 
-		list := obj.(*annotationV0.AnnotationList)
+		list := obj.(*annotationv1beta1.AnnotationList)
 		assert.Empty(t, list.Items)
 	})
 }
@@ -421,9 +421,9 @@ func TestAuthzClientClosedRequest(t *testing.T) {
 	ns := "default"
 	dashUID := "dash-abc"
 	ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), ns)
-	items := []annotationV0.Annotation{{
+	items := []annotationv1beta1.Annotation{{
 		ObjectMeta: metav1.ObjectMeta{Name: "dash-anno", Namespace: ns},
-		Spec:       annotationV0.AnnotationSpec{DashboardUID: &dashUID},
+		Spec:       annotationv1beta1.AnnotationSpec{DashboardUID: &dashUID},
 	}}
 
 	canceledCtx, cancel := context.WithCancel(ctx)

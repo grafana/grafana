@@ -111,6 +111,7 @@ export function SaveProvisionedDashboardForm({
     register,
     setValue,
     getValues,
+    resetField,
     formState: { dirtyFields, isSubmitting, isValidating },
   } = methods;
 
@@ -133,6 +134,8 @@ export function SaveProvisionedDashboardForm({
   // branch is a form default (never dirty), so the flag itself has to enable Save.
   const rawDashboardJSON = dashboard.getRawJsonFromEditor();
   const isDirtyState =
+    // A new file is written, so there is nothing to compare against. Save as copy needs no edit first.
+    isNew ||
     Boolean(dirtyFields.comment) ||
     Boolean(dirtyFields.path) ||
     Boolean(dirtyFields.ref) ||
@@ -153,10 +156,16 @@ export function SaveProvisionedDashboardForm({
     };
   }, []);
 
+  const canBranch = Boolean(repository?.workflows?.includes('branch'));
   // Update the form if default values change. keepDirtyValues so a background refetch
   // (e.g. cache invalidation after creating a folder) doesn't wipe fields the user changed.
   useEffect(() => {
+    const switchedRepository = getValues('repo') !== defaultValues.repo;
     reset(defaultValues, { keepDirtyValues: true });
+    // A branch picked in the previous repository can't carry over to one that only takes its configured branch.
+    if (switchedRepository && !canBranch) {
+      resetField('ref');
+    }
     if (!isNew) {
       return;
     }
@@ -166,7 +175,7 @@ export function SaveProvisionedDashboardForm({
     if (nextPath !== currentPath) {
       setValue('path', nextPath, { shouldDirty: true });
     }
-  }, [defaultValues, reset, isNew, getValues, setValue]);
+  }, [defaultValues, reset, resetField, canBranch, isNew, getValues, setValue]);
 
   useParkSaveFormDraft(drawer, title, description);
 

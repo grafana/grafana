@@ -11,7 +11,7 @@ import { NOTEBOOK_ENTRY_POINT } from '../analytics/types';
 import { buildPanelElementFromPlugin } from './buildPanelElementFromPlugin';
 
 /** One cell of ordered content, e.g. an assistant answer with its panels. */
-export type AddToNotebookFormCell =
+type AddToNotebookFormCell =
   | { kind: 'markdown'; text: string }
   | {
       kind: 'panel';
@@ -58,7 +58,7 @@ export type LooseProps = Partial<CommonProps> & {
  * Internal implementation used by the exposed versioned wrapper.
  * For stability/versioning guidance, refer to AddToNotebookFormExposedComponent.
  */
-export function AddToNotebookForm(props: Props & { originPluginId?: string }): ReactElement {
+function AddToNotebookForm(props: Props & { originPluginId?: string }): ReactElement {
   const { onClose, defaultTitle, onAdded, source, originPluginId } = props;
   const common = { onDismiss: onClose, entryPoint: NOTEBOOK_ENTRY_POINT.PLUGIN, defaultTitle, onAdded, originPluginId };
 

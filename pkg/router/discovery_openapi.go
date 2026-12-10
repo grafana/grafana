@@ -164,7 +164,7 @@ func buildDiscoveryOpenAPI(schemas map[string]any) map[string]any {
 
 // discoveryOpenAPIURL is the discovery group's /openapi/v3 index entry,
 // cache-busted by the document's own content.
-var discoveryOpenAPIURL = openapiV3Prefix + "/" + discoveryOpenAPIPath + "?hash=" + strings.Trim(discoveryOpenAPIDoc.etag, `"`)
+var discoveryOpenAPIURL = OpenAPIV3Prefix + "/" + discoveryOpenAPIPath + "?hash=" + strings.Trim(discoveryOpenAPIDoc.etag, `"`)
 
 func discoveryOpenAPIEntry() (path, serverRelativeURL string) {
 	return discoveryOpenAPIPath, discoveryOpenAPIURL
@@ -172,7 +172,7 @@ func discoveryOpenAPIEntry() (path, serverRelativeURL string) {
 
 // serveDiscoveryOpenAPI serves the discovery group's OpenAPI document.
 func serveDiscoveryOpenAPI(w http.ResponseWriter, req *http.Request, version string) {
-	setRoute(req, routeDiscovery)
+	setRoute(req, routeOpenAPI)
 	if version != manifestDiscoveryVersion {
 		_ = errhttp.Write(req.Context(), apierrors.NewNotFound(schema.GroupResource{Group: discoveryGroup}, version), w)
 		return

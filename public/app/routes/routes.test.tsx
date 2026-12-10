@@ -243,7 +243,8 @@ describe('create routes of the core kinds', () => {
       const path = CORE_KINDS[kind].getCreateRoute();
 
       expect(path).toBeDefined();
-      expect(getAppRoutes().find((route) => route.path === path)).toBeDefined();
+      // Routes match the path alone, and a create route may carry a query, such as the mode a new notebook opens in
+      expect(getAppRoutes().find((route) => route.path === path?.split('?')[0])).toBeDefined();
     }
   );
 });

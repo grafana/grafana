@@ -20,56 +20,63 @@ export const GroupMappingComponent = ({ groupMappingIndex, onRemove }: GroupMapp
 
   return (
     <Box borderColor="strong" borderStyle="solid" padding={2} marginBottom={2}>
-      <Field
-        htmlFor={`group-dn-${groupMappingIndex}`}
-        label={t('ldap-drawer.group-mapping.group-dn.label', 'Group DN')}
-        description={t(
-          'ldap-drawer.group-mapping.group-dn.description',
-          'The name of the key used to extract the ID token from the returned OAuth2 token.'
-        )}
-      >
-        <Input
-          id={`group-dn-${groupMappingIndex}`}
-          {...register(`settings.config.servers.0.group_mappings.${groupMappingIndex}.group_dn`)}
-        />
-      </Field>
-      <Field label={t('ldap-drawer.group-mapping.org-role.label', 'Org role *')}>
-        <RadioButtonGroup
-          id={`org-role-${groupMappingIndex}`}
-          options={roleOptions}
-          value={getValues(`settings.config.servers.0.group_mappings.${groupMappingIndex}.org_role`)}
-          onChange={(v) => setValue(`settings.config.servers.0.group_mappings.${groupMappingIndex}.org_role`, v)}
-        />
-      </Field>
-      <Field
-        htmlFor={`org-id-${groupMappingIndex}`}
-        label={t('ldap-drawer.group-mapping.org-id.label', 'Org ID')}
-        description={t(
-          'ldap-drawer.group-mapping.org-id.description',
-          'The Grafana organization database id. Default org (ID 1) will be used if left out'
-        )}
-      >
-        <Input
-          id={`org-id-${groupMappingIndex}`}
-          type="number"
-          {...register(`settings.config.servers.0.group_mappings.${groupMappingIndex}.org_id`, { valueAsNumber: true })}
-        />
-      </Field>
-      {contextSrv.isGrafanaAdmin && (
+      <Box display="flex" direction="column" gap={2} marginBottom={2}>
         <Field
-          htmlFor={`grafana-admin-${groupMappingIndex}`}
-          label={t('ldap-drawer.group-mapping.grafana-admin.label', 'Grafana Admin')}
+          noMargin
+          htmlFor={`group-dn-${groupMappingIndex}`}
+          label={t('ldap-drawer.group-mapping.group-dn.label', 'Group DN')}
           description={t(
-            'ldap-drawer.group-mapping.grafana-admin.description',
-            'If enabled, all users from this group will be Grafana Admins'
+            'ldap-drawer.group-mapping.group-dn.description',
+            'The name of the key used to extract the ID token from the returned OAuth2 token.'
           )}
         >
-          <Switch
-            id={`grafana-admin-${groupMappingIndex}`}
-            {...register(`settings.config.servers.0.group_mappings.${groupMappingIndex}.grafana_admin`)}
+          <Input
+            id={`group-dn-${groupMappingIndex}`}
+            {...register(`settings.config.servers.0.group_mappings.${groupMappingIndex}.group_dn`)}
           />
         </Field>
-      )}
+        <Field noMargin label={t('ldap-drawer.group-mapping.org-role.label', 'Org role *')}>
+          <RadioButtonGroup
+            id={`org-role-${groupMappingIndex}`}
+            options={roleOptions}
+            value={getValues(`settings.config.servers.0.group_mappings.${groupMappingIndex}.org_role`)}
+            onChange={(v) => setValue(`settings.config.servers.0.group_mappings.${groupMappingIndex}.org_role`, v)}
+          />
+        </Field>
+        <Field
+          noMargin
+          htmlFor={`org-id-${groupMappingIndex}`}
+          label={t('ldap-drawer.group-mapping.org-id.label', 'Org ID')}
+          description={t(
+            'ldap-drawer.group-mapping.org-id.description',
+            'The Grafana organization database id. Default org (ID 1) will be used if left out'
+          )}
+        >
+          <Input
+            id={`org-id-${groupMappingIndex}`}
+            type="number"
+            {...register(`settings.config.servers.0.group_mappings.${groupMappingIndex}.org_id`, {
+              valueAsNumber: true,
+            })}
+          />
+        </Field>
+        {contextSrv.isGrafanaAdmin && (
+          <Field
+            noMargin
+            htmlFor={`grafana-admin-${groupMappingIndex}`}
+            label={t('ldap-drawer.group-mapping.grafana-admin.label', 'Grafana Admin')}
+            description={t(
+              'ldap-drawer.group-mapping.grafana-admin.description',
+              'If enabled, all users from this group will be Grafana Admins'
+            )}
+          >
+            <Switch
+              id={`grafana-admin-${groupMappingIndex}`}
+              {...register(`settings.config.servers.0.group_mappings.${groupMappingIndex}.grafana_admin`)}
+            />
+          </Field>
+        )}
+      </Box>
       <Button variant="secondary" fill="outline" icon="trash-alt" onClick={onRemove}>
         <Trans i18nKey="ldap-drawer.group-mapping.remove.button">Remove group mapping</Trans>
       </Button>

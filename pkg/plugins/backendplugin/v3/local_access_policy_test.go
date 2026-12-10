@@ -7,10 +7,10 @@ import (
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/plugin"
 )
 
 func TestLocalAccessPolicyToken(t *testing.T) {
@@ -34,7 +34,7 @@ func TestLocalAccessPolicyToken(t *testing.T) {
 	require.True(t, ok)
 	RevokeLocalAccessPolicyToken("")
 
-	require.Equal(t, second, LocalAccessPolicyTokenFromEnv([]string{"GF_VERSION=1", plugin.EnvVarAPIAccessCAPToken + "=" + second}))
+	require.Equal(t, second, LocalAccessPolicyTokenFromEnv([]string{"GF_VERSION=1", sdkauth.EnvVarAPIAccessCAPToken + "=" + second}))
 	require.Empty(t, LocalAccessPolicyTokenFromEnv([]string{"GF_VERSION=1"}))
 
 	manifest := &app.ManifestData{Group: "first.ext.grafana.app"}
@@ -90,7 +90,8 @@ func TestSignLocalAccessToken(t *testing.T) {
 		require.Equal(t, "*", claims.Rest.Namespace)
 		require.Equal(t, "plugin:example-app", claims.Rest.ServiceIdentity)
 		require.Equal(t, policy.Permissions, claims.Rest.Permissions)
-		require.Empty(t, claims.Rest.DelegatedPermissions)
+		// As in cloud, so the plugin can check what it may do on behalf of callers.
+		require.Equal(t, policy.DelegatedPermissions, claims.Rest.DelegatedPermissions)
 		require.Nil(t, claims.Rest.Actor)
 		require.False(t, claims.Rest.IsOnBehalfOfUser())
 	})
@@ -157,13 +158,24 @@ func TestSignLocalAccessToken(t *testing.T) {
 		require.NoError(t, err)
 	})
 
-	t.Run("restricted delegated permissions leave the plugin's own token alone", func(t *testing.T) {
+	t.Run("restricted delegated permissions leave the plugin's own permissions alone", func(t *testing.T) {
 		claims, err := sign(authnlib.TokenExchangeRequest{
+			Namespace: "*", Audiences: []string{"grafana"},
+			RestrictedDelegatedPermissions: []string{"dashboard.grafana.app/dashboards:get", "folder.grafana.app/folders:get"},
+		})
+		require.NoError(t, err)
+		require.Equal(t, policy.Permissions, claims.Rest.Permissions)
+		require.Equal(t, []string{"dashboard.grafana.app/dashboards:get"}, claims.Rest.DelegatedPermissions)
+
+		// A restriction that leaves nothing delegated is no reason to refuse the
+		// plugin's own token: it has no caller to carry a role.
+		claims, err = sign(authnlib.TokenExchangeRequest{
 			Namespace: "*", Audiences: []string{"grafana"},
 			RestrictedDelegatedPermissions: []string{"folder.grafana.app/folders:get"},
 		})
 		require.NoError(t, err)
 		require.Equal(t, policy.Permissions, claims.Rest.Permissions)
+		require.Empty(t, claims.Rest.DelegatedPermissions)
 	})
 
 	for _, tc := range []struct {

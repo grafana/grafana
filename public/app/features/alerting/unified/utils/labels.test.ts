@@ -1,6 +1,8 @@
+import { GRAFANA_FOLDER_LABEL } from '@grafana/alerting/unstable';
+
 import { mockCombinedCloudRuleNamespace, mockCombinedRule } from '../mocks';
 
-import { GRAFANA_FOLDER_LABEL, MATCHER_ALERT_RULE_UID } from './constants';
+import { MATCHER_ALERT_RULE_UID } from './constants';
 import { getEffectiveRuleLabels } from './rules';
 
 describe('getEffectiveRuleLabels', () => {

@@ -301,10 +301,11 @@ func (s *service) RegisterAppInstaller(i appsdkapiserver.AppInstaller) {
 	s.appInstallers = append(s.appInstallers, i)
 }
 
-// applyOpenAPIV2Setting drops the v2 OpenAPI config when a deployment has turned
-// /openapi/v2 off. OpenAPIV3Config is left alone.
+// applyOpenAPIV2Setting disables unused v2 generation by default. Keep v3
+// enabled for Grafana clients and structural schemas; v2 requires an explicit
+// deployment opt-in for compatibility and must not become the default again.
 func applyOpenAPIV2Setting(serverConfig *genericapiserver.RecommendedConfig, apiserverSection *setting.DynamicSection) {
-	if apiserverSection.Key("openapi_v2_enabled").MustBool(true) {
+	if apiserverSection.Key("openapi_v2_enabled").MustBool(false) {
 		return
 	}
 	serverConfig.OpenAPIConfig = nil

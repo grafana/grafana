@@ -9,6 +9,7 @@ import { AccessControlAction } from 'app/types/accessControl';
 
 import {
   addKinds,
+  addManifestKinds,
   CORE_KINDS,
   coversGroup,
   findKind,
@@ -83,7 +84,7 @@ describe('getCreateRoute', () => {
     contextSrv.user.permissions = { [AccessControlAction.NotebooksCreate]: true };
 
     expect(CORE_KINDS.notebook.getCreateRoute({ folderUid: 'f1', folderAccess: { accessControl: {} } })).toBe(
-      '/notebooks/new'
+      '/notebooks/new?edit=true'
     );
   });
 
@@ -241,6 +242,14 @@ describe('app kinds', () => {
 
     expect(getAppKinds().filter((kind) => kind.kind === 'Widget')).toHaveLength(1);
     expect(findKind(group, 'Widget')?.getLabel()).toBe('New widget');
+  });
+
+  it('keeps a kind from an app manifest when a plugin adds the same kind, before or after', () => {
+    addKinds([appKind('Report', 'Plugin report')]);
+    addManifestKinds([appKind('Report', 'Manifest report')]);
+    addKinds([appKind('Report', 'Later plugin report')]);
+
+    expect(findKind(group, 'Report')?.getLabel()).toBe('Manifest report');
   });
 
   it('returns the same list of kinds while no plugin adds one', () => {

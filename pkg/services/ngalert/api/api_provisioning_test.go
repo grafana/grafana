@@ -25,6 +25,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -591,6 +592,28 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 			response := sut.RoutePostAlertRule(&rc, rule)
 
 			require.Equal(t, 403, response.Status())
+		})
+
+		t.Run("are rejected by a rule mutation validator, POST returns 400 with the structured rejection", func(t *testing.T) {
+			env := createTestEnv(t, testConfig)
+			env.ruleValidator = rejectingRuleValidator{}
+			sut := createProvisioningSrvSutFromEnv(t, &env)
+			rc := createTestRequestCtx()
+
+			rule := createTestAlertRule("rule", 1)
+			rule.UID = ""
+
+			response := sut.RoutePostAlertRule(&rc, rule)
+
+			require.Equal(t, 400, response.Status())
+			require.JSONEq(t, fmt.Sprintf(`{
+				"message": "invalid alert rule: 1 of 1 alert rules do not meet an alert rule quality policy",
+				"details": [{
+					"folderUID": "%s",
+					"title": "rule",
+					"missingFields": [{"field": "annotations.summary", "policies": [{"name": "Platform", "uid": "team-a"}]}]
+				}]
+			}`, rule.FolderUID), string(response.Body()))
 		})
 
 		t.Run("with notification settings", func(t *testing.T) {
@@ -2367,6 +2390,7 @@ type testEnvironment struct {
 	rulesAuthz       *fakes.FakeRuleService
 	features         featuremgmt.FeatureToggles
 	nsValidator      provisioning.NotificationSettingsValidatorProvider
+	ruleValidator    provisioning.RuleMutationValidator
 	settings         setting.UnifiedAlertingSettings
 }
 
@@ -2497,6 +2521,7 @@ func createTestEnv(t *testing.T, testConfig string) testEnvironment {
 		rulesAuthz:       ruleAuthz,
 		features:         features,
 		nsValidator:      &provisioning.NotificationSettingsValidatorProviderFake{},
+		ruleValidator:    provisioning.NoopRuleMutationValidator{},
 		settings:         settings,
 	}
 }
@@ -2570,7 +2595,7 @@ func createProvisioningSrvSutFromEnv(t *testing.T, env *testEnvironment) Provisi
 		contactPointService: provisioning.NewContactPointService(receiverAuthz, configStore, env.secrets, env.prov, env.xact, receiverSvc, env.log, env.ruleService, ngalertfakes.NewFakeReceiverPermissionsService(), nil, &notifier.NoopOrgEmailValidator{}),
 		templates:           provisioning.NewTemplateService(configStore, env.prov, env.xact, env.log, validation.ValidateProvenanceRelaxed),
 		muteTimings:         provisioning.NewMuteTimingService(configStore, env.prov, env.xact, env.log, env.ruleService, rs, validation.ValidateProvenanceRelaxed),
-		alertRules:          provisioning.NewAlertRuleService(env.ruleService, env.prov, env.folderService, env.quotas, env.xact, 60, 10, 100, env.log, env.nsValidator, env.rulesAuthz, provisioning.NoopRuleMutationValidator{}),
+		alertRules:          provisioning.NewAlertRuleService(env.ruleService, env.prov, env.folderService, env.quotas, env.xact, 60, 10, 100, env.log, env.nsValidator, env.rulesAuthz, env.ruleValidator),
 		folderSvc:           env.folderService,
 		featureManager:      env.features,
 	}
@@ -3024,4 +3049,17 @@ func TestEscapeContactPointReturnsErrorOnInvalidSettings(t *testing.T) {
 		_, err := escapeAlertingFileExport(definitions.AlertingFileExport{ContactPoints: []definitions.ContactPointExport{cp}})
 		require.ErrorContains(t, err, "failed to marshal settings to JSON")
 	})
+}
+
+// rejectingRuleValidator rejects every rule, naming the UID it was given.
+type rejectingRuleValidator struct{}
+
+func (rejectingRuleValidator) ValidateRuleMutations(_ context.Context, rules []*models.AlertRule, _ utils.ManagerProperties) error {
+	rejection := &models.RuleRejection{Message: "1 of 1 alert rules do not meet an alert rule quality policy"}
+	for _, rule := range rules {
+		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{
+			RuleUID: rule.UID, FolderUID: rule.NamespaceUID, Title: rule.Title, MissingFields: []models.RuleRejectionMissingField{{Field: "annotations.summary", Policies: []models.RuleRejectionPolicy{{Name: "Platform", UID: "team-a"}}}},
+		})
+	}
+	return rejection
 }

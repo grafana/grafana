@@ -153,10 +153,10 @@ func (ds *distributorServer) VectorSearch(ctx context.Context, r *resourcepb.Vec
 	ctx, span := ds.tracing.Start(ctx, "distributor.VectorSearch")
 	defer span.End()
 
-	return distributeVectorQuery(ctx, ds, r.GetKey().GetNamespace(), "VectorSearch", r, ResourceClient.VectorSearch)
+	return distributeVectorQuery(ctx, ds, r.GetKey().GetNamespace(), "VectorSearch", r, true, ResourceClient.VectorSearch)
 }
 
-func distributeVectorQuery[Req, Resp any](ctx context.Context, ds *distributorServer, namespace, method string, r Req,
+func distributeVectorQuery[Req, Resp any](ctx context.Context, ds *distributorServer, namespace, method string, r Req, retryUnavailable bool,
 	call func(ResourceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
 ) (Resp, error) {
 	var zero Resp
@@ -175,7 +175,7 @@ func distributeVectorQuery[Req, Resp any](ctx context.Context, ds *distributorSe
 	// Any instance can answer, so a few of them are enough for failover.
 	instances := shuffled(rs.Instances)
 	instances = instances[:min(minDistributeAttempts, len(instances))]
-	resp, _, err := callWithRetries(ctx, logger, ds.clientPool, instances, r, call)
+	resp, _, err := callWithRetries(ctx, logger, ds.clientPool, instances, r, retryUnavailable, call)
 	return resp, err
 }
 
@@ -192,7 +192,8 @@ func (ds *distributorServer) HybridSearch(ctx context.Context, r *resourcepb.Hyb
 		ns = r.GetKey().GetNamespace()
 	}
 	if ns == "" {
-		return distributeVectorQuery(ctx, ds, ns, "HybridSearch", r, ResourceClient.HybridSearch)
+		// All cluster queries can charge service quota, including calls without tenant attribution.
+		return distributeVectorQuery(ctx, ds, ns, "HybridSearch", r, false, ResourceClient.HybridSearch)
 	}
 	return distributeWithFailover(ctx, ds, ns, "HybridSearch", r, ResourceClient.HybridSearch)
 }
@@ -235,7 +236,7 @@ func (ds *distributorServer) RebuildIndexes(ctx context.Context, r *resourcepb.R
 	for _, inst := range rs.Instances {
 		wg.Go(func() {
 			// Every instance must be contacted, so retry the same one instead of failing over.
-			rsp, _, err := callWithRetries(rCtx, logger, ds.clientPool, []ring.InstanceDesc{inst}, r, ResourceClient.RebuildIndexes)
+			rsp, _, err := callWithRetries(rCtx, logger, ds.clientPool, []ring.InstanceDesc{inst}, r, true, ResourceClient.RebuildIndexes)
 			if err == nil && rsp == nil {
 				err = status.Error(codes.Internal, "rebuild index request returned no response")
 			}
@@ -366,7 +367,7 @@ func distributeWithFailover[Req, Resp any](
 	outCtx := userutils.InjectOrgID(metadata.NewOutgoingContext(ctx, md), namespace)
 
 	logger := ds.log.New("method", methodName, "namespace", namespace)
-	resp, instID, err := callWithRetries(outCtx, logger, ds.clientPool, shuffled(rs.Instances), req, call)
+	resp, instID, err := callWithRetries(outCtx, logger, ds.clientPool, shuffled(rs.Instances), req, true, call)
 
 	// Set once, after all attempts, because grpc.SetHeader appends values.
 	if err := grpc.SetHeader(ctx, metadata.Pairs("proxied-instance-id", instID)); err != nil {
@@ -386,6 +387,7 @@ func callWithRetries[Req, Resp any](
 	pool *ringclient.Pool,
 	instances []ring.InstanceDesc,
 	req Req,
+	retryUnavailable bool,
 	call func(ResourceClient, context.Context, Req, ...grpc.CallOption) (Resp, error),
 ) (Resp, string, error) {
 	var (
@@ -417,11 +419,14 @@ func callWithRetries[Req, Resp any](
 			resp, err = call(client.(*RingClient).Client, ctx, req)
 		}
 
-		code := AsErrorResult(err).GetCode()
+		result := AsErrorResult(err)
 		// A client pool error means we could not connect to the instance.
 		// 429 is not retried: search rate limits are shared by all replicas, and
-		// each retry would use up more of the tenant's limit.
-		retryable := clientErr != nil || code == http.StatusServiceUnavailable
+		// each retry would use up more of the tenant's limit. Nor is an
+		// unavailable embedding provider: every replica shares it.
+		retryable := clientErr != nil || (result.GetCode() == http.StatusServiceUnavailable &&
+			!isEmbeddingProviderReason(result.GetReason()) &&
+			(retryUnavailable || result.GetReason() == clusterHybridBeforeQuotaReason))
 		if !retryable || attempt == maxAttempts-1 {
 			break
 		}

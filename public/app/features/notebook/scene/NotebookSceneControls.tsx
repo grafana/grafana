@@ -54,6 +54,9 @@ export function NotebookSceneControls({ model, stickyOffset, onHeightChange }: P
     if (!node || !onHeightChange) {
       return;
     }
+    // Report the initial height synchronously so consumers (the sticky-top CSS variable) are correct
+    // before any passive effect — such as restoring a url fragment — scrolls the page.
+    onHeightChange(node.offsetHeight);
     const observer = new ResizeObserver(() => onHeightChange(node.offsetHeight));
     observer.observe(node);
     return () => observer.disconnect();

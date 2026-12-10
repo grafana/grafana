@@ -1,4 +1,4 @@
-package folder
+package folder_test
 
 import (
 	"context"
@@ -21,28 +21,39 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/modules"
+	foldercontroller "github.com/grafana/grafana/pkg/operators/folder"
+	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/operators/standalone"
 	"github.com/grafana/grafana/pkg/server"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
+func unusedLegacyDB(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
+	return func(context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+		return nil, errors.New("unexpected tenant database access")
+	}, nil, nil
+}
+
 func TestFolderControllerOwnsNATSSubscriber(t *testing.T) {
+	foldercontroller.WithFactory(t, unusedLegacyDB)
 	for _, tc := range []struct {
-		name               string
-		recovery, resource bool
+		name     string
+		recovery string
+		resource bool
+		scans    bool
 	}{
-		{name: "default off"},
-		{name: "resource alone does not enable recovery", resource: true},
-		{name: "recovery opt in", recovery: true, resource: true},
-		{name: "recovery with unavailable resource", recovery: true},
+		{name: "default on", resource: true, scans: true},
+		{name: "default on with unavailable resource", scans: true},
+		{name: "explicitly on", recovery: "true", resource: true, scans: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			testFolderControllerOwnsNATSSubscriber(t, tc.recovery, tc.resource)
+			testFolderControllerOwnsNATSSubscriber(t, tc.recovery, tc.resource, tc.scans)
 		})
 	}
 }
 
-func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource bool) {
+func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery string, resource, scans bool) {
 	t.Helper()
 	srv, err := natsserver.NewServer(&natsserver.Options{Host: "127.0.0.1", Port: natsserver.RANDOM_PORT, NoLog: true, NoSigs: true})
 	require.NoError(t, err)
@@ -80,15 +91,15 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 	cfg.SectionWithEnvOverrides("unified_storage").Key("grpc_address").SetValue("127.0.0.1:1")
 
 	cfg.PendingDeletionResourceEnabled = resource
-	if recovery {
-		cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").SetValue("true")
+	if recovery != "" {
+		cfg.SectionWithEnvOverrides("operator").Key("pending_deletion_recovery").SetValue(recovery)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	health := server.NewHealthNotifier()
 	done := make(chan error, 1)
 	go func() {
-		done <- standalone.Run(ctx, Operator, server.OperatorDependencies{
+		done <- standalone.Run(ctx, foldercontroller.Operator, server.OperatorDependencies{
 			Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health, Tracer: tracing.NewNoopTracerService(),
 		})
 	}()
@@ -101,7 +112,7 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 		stats, err := srv.Varz(nil)
 		return health.IsReady() && err == nil && stats.TotalConnections == 1 && stats.Connections == 1 && stats.Subscriptions > 0, err
 	}))
-	if recovery {
+	if scans {
 		select {
 		case request := <-pendingRequests:
 			require.Equal(t, "GET /apis/folder.grafana.app/v1alpha1/pendingfolderdeletions?limit=100", request)
@@ -122,6 +133,7 @@ func testFolderControllerOwnsNATSSubscriber(t *testing.T, recovery, resource boo
 }
 
 func TestFolderControllerCacheSyncFailureCause(t *testing.T) {
+	foldercontroller.WithFactory(t, unusedLegacyDB)
 	srv := natstest.RunServer(&natsserver.Options{Host: "127.0.0.1", Port: -1})
 	t.Cleanup(func() { srv.Shutdown(); srv.WaitForShutdown() })
 	listing := make(chan struct{}, 1)
@@ -158,7 +170,7 @@ func TestFolderControllerCacheSyncFailureCause(t *testing.T) {
 		ctx, cancel := context.WithCancelCause(ctx)
 		defer cancel(nil)
 		cancelOperator <- cancel
-		return standalone.Run(ctx, Operator, server.OperatorDependencies{
+		return standalone.Run(ctx, foldercontroller.Operator, server.OperatorDependencies{
 			Config: cfg, Registerer: prometheus.NewRegistry(), HealthNotifier: health, Tracer: tracing.NewNoopTracerService(),
 		})
 	}, nil)

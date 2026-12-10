@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/resource"
 	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/prometheus/client_golang/prometheus"
@@ -26,26 +27,26 @@ import (
 func TestSearchHandler(t *testing.T) {
 	ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), metav1.NamespaceDefault)
 
-	seedAnnotations := []*annotationV0.Annotation{
+	seedAnnotations := []*annotationv1beta1.Annotation{
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "a-1", Namespace: metav1.NamespaceDefault},
-			Spec:       annotationV0.AnnotationSpec{Text: "test", Time: 1000, Tags: []string{"tag1"}, Scopes: []string{"scope1"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "test", Time: 1000, Tags: []string{"tag1"}, Scopes: []string{"scope1"}},
 		},
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "a-2", Namespace: metav1.NamespaceDefault},
-			Spec:       annotationV0.AnnotationSpec{Text: "test", Time: 1000, Tags: []string{"tag2"}, Scopes: []string{"scope2"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "test", Time: 1000, Tags: []string{"tag2"}, Scopes: []string{"scope2"}},
 		},
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "a-3", Namespace: metav1.NamespaceDefault},
-			Spec:       annotationV0.AnnotationSpec{Text: "test", Time: 1000, Tags: []string{"tag3"}, Scopes: []string{"scope3"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "test", Time: 1000, Tags: []string{"tag3"}, Scopes: []string{"scope3"}},
 		},
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "a-4", Namespace: metav1.NamespaceDefault},
-			Spec:       annotationV0.AnnotationSpec{Text: "test", Time: 1000, Tags: []string{"tag1", "tag2"}, Scopes: []string{"scope1", "scope2"}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "test", Time: 1000, Tags: []string{"tag1", "tag2"}, Scopes: []string{"scope1", "scope2"}},
 		},
 		{
 			ObjectMeta: metav1.ObjectMeta{Name: "a-5", Namespace: metav1.NamespaceDefault},
-			Spec:       annotationV0.AnnotationSpec{Text: "test", Time: 1000, Tags: []string{}, Scopes: []string{}},
+			Spec:       annotationv1beta1.AnnotationSpec{Text: "test", Time: 1000, Tags: []string{}, Scopes: []string{}},
 		},
 	}
 
@@ -221,7 +222,7 @@ func TestSearchHandler(t *testing.T) {
 			err := handler(ctx, writer, mockRequest)
 			require.NoError(t, err)
 
-			var result annotationV0.AnnotationList
+			var result annotationv1beta1.AnnotationList
 			err = json.Unmarshal(writer.body.Bytes(), &result)
 			require.NoError(t, err)
 
@@ -237,6 +238,33 @@ func TestSearchHandler(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSearchHandler_RespondsInRequestedVersion(t *testing.T) {
+	ctx := k8srequest.WithNamespace(identity.WithServiceIdentityContext(t.Context(), 1), metav1.NamespaceDefault)
+	store := NewMemoryStore()
+	stored := &annotationv1beta1.Annotation{
+		ObjectMeta: metav1.ObjectMeta{Name: "a-1", Namespace: metav1.NamespaceDefault},
+		Spec:       annotationv1beta1.AnnotationSpec{Text: "test", Time: 1000},
+	}
+	stored.SetGroupVersionKind(annotationv1beta1.AnnotationKind().GroupVersionKind())
+	_, err := store.Create(ctx, stored)
+	require.NoError(t, err)
+
+	allowAll := &fakeAccessClient{fn: func(authtypes.BatchCheckItem) bool { return true }}
+	handler := newSearchHandler(store, testTracer, allowAll, newFakeFolderResolver(nil), ProvideMetrics(nil), log.NewNopLogger())
+	writer := &mockResponseWriter{header: make(http.Header), body: &bytes.Buffer{}}
+	require.NoError(t, handler(ctx, writer, &app.CustomRouteRequest{
+		ResourceIdentifier: resource.FullIdentifier{Namespace: metav1.NamespaceDefault, Version: annotationV0.APIVersion},
+		URL:                &url.URL{},
+		Method:             http.MethodGet,
+	}))
+
+	var result annotationV0.AnnotationList
+	require.NoError(t, json.Unmarshal(writer.body.Bytes(), &result))
+	require.Len(t, result.Items, 1)
+	assert.Equal(t, "a-1", result.Items[0].Name)
+	assert.Empty(t, result.Items[0].APIVersion)
 }
 
 func TestSearchHandler_Errors(t *testing.T) {
