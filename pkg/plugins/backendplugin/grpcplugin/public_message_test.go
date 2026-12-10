@@ -23,19 +23,19 @@ func TestHandleGrpcStatusErrorPublicMessage(t *testing.T) {
 
 	t.Run("exposes the plugin message for plugin and downstream sources", func(t *testing.T) {
 		for _, source := range []backend.ErrorSource{backend.ErrorSourcePlugin, backend.ErrorSourceDownstream} {
-			err := handleGrpcStatusError(context.Background(), source, grpcErr)
+			err := handleGrpcStatusError(t.Context(), source, grpcErr)
 			require.ErrorIs(t, err, plugins.ErrPluginRequestFailureErrorBase)
 			require.Equal(t, generic+": permission denied for table foo", asPublicMessage(t, err))
 		}
 	})
 
 	t.Run("empty plugin message keeps the generic message", func(t *testing.T) {
-		err := handleGrpcStatusError(context.Background(), backend.ErrorSourceDownstream, grpcstatus.Error(codes.Unknown, " \n"))
+		err := handleGrpcStatusError(t.Context(), backend.ErrorSourceDownstream, grpcstatus.Error(codes.Unknown, " \n"))
 		require.Equal(t, generic, asPublicMessage(t, err))
 	})
 
 	t.Run("unclassified source is not exposed", func(t *testing.T) {
-		err := handleGrpcStatusError(context.Background(), backend.ErrorSource("other"), grpcErr)
+		err := handleGrpcStatusError(t.Context(), backend.ErrorSource("other"), grpcErr)
 		require.NotErrorIs(t, err, plugins.ErrPluginRequestFailureErrorBase)
 	})
 }
@@ -62,7 +62,7 @@ func TestSanitizePluginMessage(t *testing.T) {
 func TestQueryDataUnclassifiedError(t *testing.T) {
 	run := func(err error) error {
 		c := &ClientV2{DataClient: fakeDataClient{err: err}}
-		_, qErr := c.QueryData(context.Background(), &backend.QueryDataRequest{})
+		_, qErr := c.QueryData(t.Context(), &backend.QueryDataRequest{})
 		return qErr
 	}
 
@@ -91,7 +91,7 @@ func (f fakeResourceClient) CallResource(context.Context, *pluginv2.CallResource
 func TestCallResourceErrorExposesPluginMessage(t *testing.T) {
 	call := func(err error) error {
 		c := &ClientV2{ResourceClient: fakeResourceClient{err: err}}
-		return c.CallResource(context.Background(), &backend.CallResourceRequest{}, backend.CallResourceResponseSenderFunc(func(*backend.CallResourceResponse) error { return nil }))
+		return c.CallResource(t.Context(), &backend.CallResourceRequest{}, backend.CallResourceResponseSenderFunc(func(*backend.CallResourceResponse) error { return nil }))
 	}
 
 	err := call(grpcstatus.Error(codes.Unknown, "no labels found"))
@@ -114,7 +114,7 @@ func (f fakeDiagnosticsClient) CheckHealth(context.Context, *pluginv2.CheckHealt
 func TestCheckHealthErrorExposesPluginMessage(t *testing.T) {
 	check := func(err error) error {
 		c := &ClientV2{DiagnosticsClient: fakeDiagnosticsClient{err: err}}
-		_, cErr := c.CheckHealth(context.Background(), &backend.CheckHealthRequest{})
+		_, cErr := c.CheckHealth(t.Context(), &backend.CheckHealthRequest{})
 		return cErr
 	}
 
