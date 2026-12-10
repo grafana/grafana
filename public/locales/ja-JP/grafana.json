@@ -492,6 +492,11 @@
         "title": "古い状態のアラートインスタンス"
       }
     },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
+    },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
         "description": {
@@ -3946,8 +3951,6 @@
       "refresh": "更新"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "テンプレート",
       "tooltip-copy-template-group": "テンプレートグループをコピー",
       "tooltip-delete-template-group": "テンプレートグループを削除",
       "tooltip-edit-template-group": "テンプレートグループを編集",
@@ -3978,10 +3981,7 @@
         "intro": "通知テンプレートは、Goテンプレート言語を使用して通知メッセージを作成します。\n\nGrafanaでは、テンプレートグループは{{ define \"<NAME>\" }}を使用して複数の通知テンプレートを定義できます。\nこれらのテンプレートは、コンタクトポイントや他の通知テンプレート内で{{ template \"<NAME>\" }}を呼び出すことで使用できます。\n通知テンプレートの詳細については、ドキュメントを参照してください。"
       },
       "legacy-badge-text": "レガシー",
-      "legacy-badge-tooltip": "このテンプレートはMimir Alertmanagerからインポートされたものであり、レガシーフォーマットを使用しています。",
-      "misconfigured-badge-text": "誤って構成されています",
-      "misconfigured-warning": "このテンプレートは誤って構成されています。",
-      "misconfigured-warning-details": "テンプレートは、Alertmanager設定の<2></2>と<5></5>セクションの両方で定義する必要があります。"
+      "legacy-badge-tooltip": "このテンプレートはMimir Alertmanagerからインポートされたものであり、レガシーフォーマットを使用しています。"
     },
     "templates-page": {
       "add-template": "新しい通知テンプレート",
@@ -9455,10 +9455,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "ログ行へのリンクをコピー",
-        "copy-to-clipboard": "クリップボードにコピー",
-        "inspect-value": "値を検査",
-        "show-details": "詳細を表示",
-        "view-log-line": "ログ行を表示"
+        "show-details": "詳細を表示"
       },
       "error-attribute": {
         "error-fields-label": "エラー関連フィールドあり",
@@ -9476,11 +9473,6 @@
       "reset": "リセット",
       "selected-fields": "選択済みのフィールド",
       "suggested-fields": "推奨"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "名前でクエリを選択",
-      "label-select-query": "クエリの選択",
-      "tooltip-select-query-visualize-table": "テーブルで表示するクエリを選択"
     },
     "logs-volume-panel": {
       "content-streaming": "ストリーミング",
@@ -13982,6 +13974,11 @@
         "tooltip-default": "パネルの時間範囲をロック"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "ノートブック",
       "failed-to-load": "ノートブックの読み込みに失敗しました",
@@ -14850,6 +14847,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "無効"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "エンタープライズ",
