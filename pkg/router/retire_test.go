@@ -153,6 +153,15 @@ func TestRetiredEntryRefusesNewRequests(t *testing.T) {
 	require.Zero(t, old.served.Load())
 }
 
+func TestHandlerUseRefusesAdmissionAtDeadlineWithoutRetire(t *testing.T) {
+	var use handlerUse
+	require.True(t, use.enter(true, nil))
+	defer use.exit()
+	use.setDeadline(time.Now())
+	require.False(t, use.enter(true, nil))
+	require.False(t, use.enter(true, func() bool { return true }))
+}
+
 func TestHandlersWithoutTeardownAreNotTracked(t *testing.T) {
 	loader := &mutableLoader{backends: []Backend{&fakeBackend{group: metav1.APIGroup{Name: "plain.ext.grafana.app"}, key: "1"}}}
 	router := NewGrafanaRouter(loader, nil)
