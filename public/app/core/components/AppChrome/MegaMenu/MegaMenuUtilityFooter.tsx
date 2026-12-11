@@ -1,6 +1,4 @@
 import { css } from '@emotion/css';
-import { useEffect, useRef } from 'react';
-import { useLocation } from 'react-router-dom-v5-compat';
 
 import { type GrafanaTheme2, locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -31,15 +29,6 @@ export function MegaMenuUtilityFooter({ onNavigate }: Props) {
   // The mega menu header's organization switcher moves into the profile menu
   const { orgs, switchOrganization } = useOrganizations();
   const hasSeveralOrgs = orgs.length > 1;
-  const { pathname, search } = useLocation();
-  const lastLocation = useRef(pathname + search);
-  useEffect(() => {
-    // Admin, Learn and Profile all navigate, so a change of location closes an undocked menu
-    if (lastLocation.current !== pathname + search) {
-      lastLocation.current = pathname + search;
-      onNavigate?.();
-    }
-  }, [pathname, search, onNavigate]);
   const userName = contextSrv.user.name || contextSrv.user.login;
   const currentOrgName = orgs.find((org) => org.orgId === contextSrv.user.orgId)?.name ?? contextSrv.user.orgName;
 
@@ -54,7 +43,12 @@ export function MegaMenuUtilityFooter({ onNavigate }: Props) {
   ));
 
   return (
-    <div className={styles.container}>
+    // Clicks in the menus bubble up through their portals, so a link anywhere in the footer lands here
+    // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+    <div
+      className={styles.container}
+      onClick={(e) => e.target instanceof Element && e.target.closest('a') && onNavigate?.()}
+    >
       {adminNode && (
         <MegaMenuFooterLink
           icon="cog"

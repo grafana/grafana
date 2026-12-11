@@ -50,9 +50,10 @@ const knowledgeBase = {
 const renderMenu = (
   navBarTree: NavModelItem[] = customisableNavTree,
   navIndex: Record<string, NavModelItem> = {},
-  withProfile = true
+  withProfile = true,
+  onClose = () => {}
 ) =>
-  render(<MegaMenu onClose={() => {}} />, {
+  render(<MegaMenu onClose={onClose} />, {
     preloadedState: {
       navBarTree,
       navIndex: {
@@ -104,6 +105,18 @@ describe('MegaMenu top nav footer', () => {
 
     expect(await screen.findByRole('link', { name: 'Administration' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+  });
+
+  it('closes the undocked menu when a footer link is followed', async () => {
+    setTestFlags(FOOTER_FLAGS);
+    const onClose = jest.fn();
+    const { user } = renderMenu(customisableNavTree, {}, true, onClose);
+
+    await user.click(await screen.findByRole('button', { name: 'Learn' }));
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole('menuitem', { name: 'Documentation' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it.each([
