@@ -8,6 +8,8 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -83,7 +85,7 @@ func TestK8sHandlerWithFallback_Get(t *testing.T) {
 	t.Run("Get without fallback", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "test-dashboard"
 		orgID := int64(1)
 		options := metav1.GetOptions{}
@@ -113,7 +115,7 @@ func TestK8sHandlerWithFallback_Get(t *testing.T) {
 	t.Run("Get with fallback due to conversion error", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "test-dashboard-fallback"
 		orgID := int64(2)
 		options := metav1.GetOptions{ResourceVersion: "123"}
@@ -160,7 +162,7 @@ func TestK8sHandlerWithFallback_Get(t *testing.T) {
 	t.Run("Get initial error", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "test-dashboard-error"
 		orgID := int64(3)
 		options := metav1.GetOptions{}
@@ -180,7 +182,7 @@ func TestK8sHandlerWithFallback_Get(t *testing.T) {
 	t.Run("Get with fallback fails", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "test-dashboard-fallback-error"
 		orgID := int64(4)
 		options := metav1.GetOptions{}
@@ -219,7 +221,7 @@ func TestK8sHandlerWithFallback_Get(t *testing.T) {
 func TestK8sHandlerWithFallback_GetWithPreferredAPIVersion(t *testing.T) {
 	t.Run("empty preferred delegates to Get", func(t *testing.T) {
 		setup := setupTest(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "d"
 		orgID := int64(1)
 		options := metav1.GetOptions{}
@@ -234,7 +236,7 @@ func TestK8sHandlerWithFallback_GetWithPreferredAPIVersion(t *testing.T) {
 
 	t.Run("uses requested version", func(t *testing.T) {
 		setup := setupTest(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "d2"
 		orgID := int64(1)
 		options := metav1.GetOptions{}
@@ -250,7 +252,7 @@ func TestK8sHandlerWithFallback_GetWithPreferredAPIVersion(t *testing.T) {
 
 	t.Run("preferred Get error falls back to default Get", func(t *testing.T) {
 		setup := setupTest(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "d-fallback-err"
 		orgID := int64(1)
 		options := metav1.GetOptions{}
@@ -265,9 +267,35 @@ func TestK8sHandlerWithFallback_GetWithPreferredAPIVersion(t *testing.T) {
 		setup.mockClientV1.AssertExpectations(t)
 	})
 
+	t.Run("preferred Get error records the default Get on the span", func(t *testing.T) {
+		setup := setupTest(t)
+		recorder := tracetest.NewSpanRecorder()
+		ctx, parent := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test").Start(t.Context(), "test")
+		defer parent.End()
+		name := "d-fallback-err-span"
+		orgID := int64(1)
+		options := metav1.GetOptions{}
+		fallbackResult := &unstructured.Unstructured{Object: map[string]interface{}{"metadata": map[string]interface{}{"name": name}}}
+		setup.mockClientV2Beta1.On("Get", mock.Anything, name, orgID, options, mock.Anything).Return(nil, errors.New("preferred get failed")).Once()
+		setup.mockClientV1.On("Get", mock.Anything, name, orgID, options, mock.Anything).Return(fallbackResult, nil).Once()
+
+		_, err := setup.handler.GetWithPreferredAPIVersion(ctx, name, orgID, options, v2beta1.VERSION)
+		require.NoError(t, err)
+
+		var events []string
+		for _, s := range recorder.Ended() {
+			if s.Name() == "K8sClientWithFallback.GetWithPreferredAPIVersion" {
+				for _, e := range s.Events() {
+					events = append(events, e.Name)
+				}
+			}
+		}
+		require.Equal(t, []string{v0alpha1.VERSION + " Get"}, events)
+	})
+
 	t.Run("fallback on conversion failure", func(t *testing.T) {
 		setup := setupTest(t)
-		ctx := context.Background()
+		ctx := t.Context()
 		name := "d3"
 		orgID := int64(2)
 		options := metav1.GetOptions{}
@@ -345,7 +373,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 
 		setup.mockClientV1.On("List", mock.Anything, int64(1), metav1.ListOptions{}).Return(expectedResult, nil).Once()
 
-		result, err := setup.handler.List(context.Background(), 1, metav1.ListOptions{})
+		result, err := setup.handler.List(t.Context(), 1, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Equal(t, expectedResult, result)
 
@@ -367,7 +395,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 		setup.mockClientV1.On("List", mock.Anything, int64(2), metav1.ListOptions{}).Return(initialResult, nil).Once()
 		setup.mockClientV2Alpha1.On("Get", mock.Anything, "dashboard-fallback", int64(2), metav1.GetOptions{ResourceVersion: "456"}, mock.Anything).Return(&fallbackResult, nil).Once()
 
-		result, err := setup.handler.List(context.Background(), 2, metav1.ListOptions{})
+		result, err := setup.handler.List(t.Context(), 2, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, result.Items, 2)
 
@@ -397,7 +425,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 		setup.mockClientV2Alpha1.On("Get", mock.Anything, "dashboard-1-fallback", int64(3), metav1.GetOptions{ResourceVersion: "111"}, mock.Anything).Return(&fallbackResult1, nil).Once()
 		setup.mockClientV2Alpha1.On("Get", mock.Anything, "dashboard-2-fallback", int64(3), metav1.GetOptions{ResourceVersion: "222"}, mock.Anything).Return(&fallbackResult2, nil).Once()
 
-		result, err := setup.handler.List(context.Background(), 3, metav1.ListOptions{})
+		result, err := setup.handler.List(t.Context(), 3, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, result.Items, 2)
 
@@ -424,7 +452,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 		setup.mockClientV2Alpha1.On("Get", mock.Anything, "dashboard-v2alpha1", int64(4), metav1.GetOptions{ResourceVersion: "333"}, mock.Anything).Return(&fallbackResultV2Alpha1, nil).Once()
 		setup.mockClientV1.On("Get", mock.Anything, "dashboard-v1beta1", int64(4), metav1.GetOptions{ResourceVersion: "444"}, mock.Anything).Return(&fallbackResultV1Beta1, nil).Once()
 
-		result, err := setup.handler.List(context.Background(), 4, metav1.ListOptions{})
+		result, err := setup.handler.List(t.Context(), 4, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, result.Items, 2)
 
@@ -441,7 +469,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 
 		setup.mockClientV1.On("List", mock.Anything, int64(5), metav1.ListOptions{}).Return(nil, expectedErr).Once()
 
-		_, err := setup.handler.List(context.Background(), 5, metav1.ListOptions{})
+		_, err := setup.handler.List(t.Context(), 5, metav1.ListOptions{})
 		require.Error(t, err)
 		require.Equal(t, expectedErr, err)
 
@@ -462,7 +490,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 		setup.mockClientV1.On("List", mock.Anything, int64(6), metav1.ListOptions{}).Return(initialResult, nil).Once()
 		setup.mockClientV2Alpha1.On("Get", mock.Anything, "dashboard-fallback-error", int64(6), metav1.GetOptions{ResourceVersion: "555"}, mock.Anything).Return(nil, fallbackErr).Once()
 
-		_, err := setup.handler.List(context.Background(), 6, metav1.ListOptions{})
+		_, err := setup.handler.List(t.Context(), 6, metav1.ListOptions{})
 		require.Error(t, err)
 		require.Equal(t, fallbackErr, err)
 
@@ -476,7 +504,7 @@ func TestK8sHandlerWithFallback_List(t *testing.T) {
 
 		setup.mockClientV1.On("List", mock.Anything, int64(7), metav1.ListOptions{}).Return(emptyResult, nil).Once()
 
-		result, err := setup.handler.List(context.Background(), 7, metav1.ListOptions{})
+		result, err := setup.handler.List(t.Context(), 7, metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Len(t, result.Items, 0)
 
@@ -489,7 +517,7 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 	t.Run("Update without fallback", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"apiVersion": v0alpha1.VERSION,
@@ -531,7 +559,7 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 	t.Run("Update with different API version", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"apiVersion": v2alpha1.VERSION,
@@ -573,7 +601,7 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 	t.Run("Update with error", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"apiVersion": v0alpha1.VERSION,
@@ -604,7 +632,7 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 	t.Run("Update with different version and error", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"apiVersion": v2alpha1.VERSION,
@@ -635,7 +663,7 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 	t.Run("Update with unknown API version", func(t *testing.T) {
 		setup := setupTest(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		obj := &unstructured.Unstructured{
 			Object: map[string]interface{}{
 				"apiVersion": "unknown/v1",
@@ -673,165 +701,4 @@ func TestK8sHandlerWithFallback_Update(t *testing.T) {
 		setup.mockClientV1.AssertExpectations(t)
 		setup.mockClientV2Alpha1.AssertExpectations(t)
 	})
-}
-
-func TestGetConversionStatus(t *testing.T) {
-	tests := []struct {
-		name                  string
-		obj                   *unstructured.Unstructured
-		expectedFailed        bool
-		expectedStoredVersion string
-		expectedError         string
-	}{
-		{
-			name: "No status field",
-			obj: &unstructured.Unstructured{Object: map[string]interface{}{
-				"metadata": map[string]interface{}{"name": "test"},
-			}},
-			expectedFailed:        false,
-			expectedStoredVersion: "",
-			expectedError:         "",
-		},
-		{
-			name: "Status field, but no conversion field",
-			obj: &unstructured.Unstructured{Object: map[string]interface{}{
-				"metadata": map[string]interface{}{"name": "test"},
-				"status":   map[string]interface{}{"someOtherStatus": "ok"},
-			}},
-			expectedFailed:        false,
-			expectedStoredVersion: "",
-			expectedError:         "",
-		},
-		{
-			name: "Conversion field, failed=true, with storedVersion and error",
-			obj: &unstructured.Unstructured{Object: map[string]interface{}{
-				"metadata": map[string]interface{}{"name": "test"},
-				"status": map[string]interface{}{
-					"conversion": map[string]interface{}{
-						"failed":        true,
-						"storedVersion": v2alpha1.VERSION,
-						"error":         "conversion failed",
-					},
-				},
-			}},
-			expectedFailed:        true,
-			expectedStoredVersion: "v2alpha1",
-			expectedError:         "conversion failed",
-		},
-		{
-			name: "Conversion field, failed=false",
-			obj: &unstructured.Unstructured{Object: map[string]interface{}{
-				"metadata": map[string]interface{}{"name": "test"},
-				"status": map[string]interface{}{
-					"conversion": map[string]interface{}{
-						"failed":        false,
-						"storedVersion": "v1alpha1",
-						"error":         "",
-					},
-				},
-			}},
-			expectedFailed:        false,
-			expectedStoredVersion: "v1alpha1",
-			expectedError:         "",
-		},
-		{
-			name: "Conversion field, missing failed (defaults to false)",
-			obj: &unstructured.Unstructured{Object: map[string]interface{}{
-				"metadata": map[string]interface{}{"name": "test"},
-				"status": map[string]interface{}{
-					"conversion": map[string]interface{}{
-
-						"storedVersion": "v1alpha1",
-						"error":         "",
-					},
-				},
-			}},
-			expectedFailed:        false,
-			expectedStoredVersion: "v1alpha1",
-			expectedError:         "",
-		},
-		{
-			name: "Conversion field, failed=true, missing storedVersion",
-			obj: &unstructured.Unstructured{Object: map[string]interface{}{
-				"metadata": map[string]interface{}{"name": "test"},
-				"status": map[string]interface{}{
-					"conversion": map[string]interface{}{
-						"failed": true,
-
-						"error": "conversion failed",
-					},
-				},
-			}},
-			expectedFailed:        true,
-			expectedStoredVersion: "",
-			expectedError:         "conversion failed",
-		},
-		{
-			name: "Conversion field, failed=true, missing error",
-			obj: &unstructured.Unstructured{Object: map[string]interface{}{
-				"metadata": map[string]interface{}{"name": "test"},
-				"status": map[string]interface{}{
-					"conversion": map[string]interface{}{
-						"failed":        true,
-						"storedVersion": v2alpha1.VERSION,
-					},
-				},
-			}},
-			expectedFailed:        true,
-			expectedStoredVersion: "v2alpha1",
-			expectedError:         "",
-		},
-		{
-			name:                  "Empty object",
-			obj:                   &unstructured.Unstructured{Object: map[string]interface{}{}},
-			expectedFailed:        false,
-			expectedStoredVersion: "",
-			expectedError:         "",
-		},
-		{
-			name:                  "Nil object",
-			obj:                   nil,
-			expectedFailed:        false,
-			expectedStoredVersion: "",
-			expectedError:         "",
-		},
-		{
-			name: "Status not a map",
-			obj: &unstructured.Unstructured{Object: map[string]interface{}{
-				"metadata": map[string]interface{}{"name": "test"},
-				"status":   "not a map",
-			}},
-			expectedFailed:        false,
-			expectedStoredVersion: "",
-			expectedError:         "",
-		},
-		{
-			name: "Conversion not a map",
-			obj: &unstructured.Unstructured{Object: map[string]interface{}{
-				"metadata": map[string]interface{}{"name": "test"},
-				"status": map[string]interface{}{
-					"conversion": "not a map",
-				},
-			}},
-			expectedFailed:        false,
-			expectedStoredVersion: "",
-			expectedError:         "",
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			var input *unstructured.Unstructured
-			if tt.obj != nil {
-				input = tt.obj.DeepCopy()
-			} else {
-				input = &unstructured.Unstructured{Object: map[string]interface{}{}}
-			}
-
-			failed, storedVersion, conversionErr := getConversionStatus(input)
-			require.Equal(t, tt.expectedFailed, failed, "failed mismatch")
-			require.Equal(t, tt.expectedStoredVersion, storedVersion, "storedVersion mismatch")
-			require.Equal(t, tt.expectedError, conversionErr, "conversionErr mismatch")
-		})
-	}
 }

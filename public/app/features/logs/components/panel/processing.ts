@@ -14,9 +14,16 @@ import {
 import { t } from '@grafana/i18n';
 import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
 
-import { checkLogsError, checkLogsSampled, escapeUnescapedString, sortLogRows } from '../../utils';
+import {
+  checkLogsError,
+  checkLogsFromTimeMachine,
+  checkLogsSampled,
+  escapeUnescapedString,
+  sortLogRows,
+} from '../../utils';
 import { LOG_LINE_BODY_FIELD_NAME, OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME } from '../fieldSelector/logFields';
 import { type FieldDef, getAllFields } from '../logParser';
+import { classifyErrorAttributes } from '../otel/details';
 import { identifyOTelLanguage, getOtelAttributesField } from '../otel/formats';
 
 import { generateLogGrammar, generateTextMatchGrammar } from './grammar';
@@ -37,6 +44,7 @@ export class LogListModel implements LogRowModel {
   hasAnsi: boolean;
   hasError: boolean;
   hasUnescapedContent: boolean;
+  isFromTimeMachine: boolean;
   isSampled: boolean;
   labels: Labels;
   logLevel: LogLevel;
@@ -63,6 +71,7 @@ export class LogListModel implements LogRowModel {
   private _highlightedLogAttributesTokens: Array<string | Token> | undefined = undefined;
   private _highlightTokens: Array<string | Token> | undefined = undefined;
   private _escapeUnescapedString = false;
+  private _errorAttributePresence: LogErrorAttributePresence | undefined = undefined;
   private _fields: FieldDef[] | undefined = undefined;
   private _getFieldLinks: GetFieldLinksFn | undefined = undefined;
   private _prettifyJSON: boolean;
@@ -78,6 +87,7 @@ export class LogListModel implements LogRowModel {
       grammar,
       otelLogsFormattingEnabled = false,
       prettifyJSON,
+      timeMachineLogsEnabled = false,
       timeZone,
       virtualization,
       wrapLogMessage,
@@ -95,7 +105,8 @@ export class LogListModel implements LogRowModel {
     this.hasAnsi = log.hasAnsi;
     this.hasError = !!checkLogsError(log);
     this.hasUnescapedContent = log.hasUnescapedContent;
-    this.isSampled = !!checkLogsSampled(log);
+    this.isFromTimeMachine = timeMachineLogsEnabled && !!checkLogsFromTimeMachine(log);
+    this.isSampled = !this.isFromTimeMachine && !!checkLogsSampled(log);
     this.labels = log.labels;
     this.logLevel = log.logLevel;
     this.otelLanguage = identifyOTelLanguage(log);
@@ -183,6 +194,22 @@ export class LogListModel implements LogRowModel {
     return checkLogsError(this);
   }
 
+  get hasErrorAttributes(): boolean {
+    const { hasErrorFields, hasStacktrace } = this.errorAttributePresence;
+    return hasErrorFields || hasStacktrace;
+  }
+
+  get hasStacktrace(): boolean {
+    return this.errorAttributePresence.hasStacktrace;
+  }
+
+  private get errorAttributePresence(): LogErrorAttributePresence {
+    if (this._errorAttributePresence === undefined) {
+      this._errorAttributePresence = getLogErrorAttributePresence(this);
+    }
+    return this._errorAttributePresence;
+  }
+
   get fields(): FieldDef[] {
     if (this._fields === undefined) {
       this._fields = getAllFields(this, this._getFieldLinks);
@@ -231,6 +258,10 @@ export class LogListModel implements LogRowModel {
 
   get sampledMessage(): string | undefined {
     return checkLogsSampled(this);
+  }
+
+  get timeMachineMessage(): string | undefined {
+    return checkLogsFromTimeMachine(this);
   }
 
   get timestampNs(): string {
@@ -304,6 +335,7 @@ export interface PreProcessOptions {
   otelLogsFormattingEnabled?: boolean;
   order: LogsSortOrder;
   prettifyJSON?: boolean;
+  timeMachineLogsEnabled?: boolean;
   timeZone: string;
   virtualization?: LogLineVirtualization;
   wrapLogMessage: boolean;
@@ -317,6 +349,7 @@ export const preProcessLogs = (
     otelLogsFormattingEnabled,
     order,
     prettifyJSON,
+    timeMachineLogsEnabled,
     timeZone,
     virtualization,
     wrapLogMessage,
@@ -333,6 +366,7 @@ export const preProcessLogs = (
         grammar,
         otelLogsFormattingEnabled,
         prettifyJSON,
+        timeMachineLogsEnabled,
         timeZone,
         virtualization,
         wrapLogMessage,
@@ -348,6 +382,7 @@ interface PreProcessLogOptions {
   grammar?: Grammar;
   otelLogsFormattingEnabled?: boolean;
   prettifyJSON?: boolean;
+  timeMachineLogsEnabled?: boolean;
   timeZone: string;
   virtualization?: LogLineVirtualization;
   wrapLogMessage: boolean;
@@ -387,6 +422,27 @@ function countNewLines(log: string, limit = Infinity) {
     }
   }
   return count;
+}
+
+interface LogErrorAttributePresence {
+  hasErrorFields: boolean;
+  hasStacktrace: boolean;
+}
+
+function getLogErrorAttributePresence(log: LogRowModel): LogErrorAttributePresence {
+  const labelKeys = Object.keys(log.labels).filter((key) => key !== OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME);
+  const classifiedLabels = classifyErrorAttributes(labelKeys, (key) => key);
+  const classifiedFields = classifyErrorAttributes(getAllFields(log), (field) => field.keys[0] ?? '');
+
+  return {
+    hasErrorFields: classifiedLabels.messages.length > 0 || classifiedFields.messages.length > 0,
+    hasStacktrace: classifiedLabels.stacktraces.length > 0 || classifiedFields.stacktraces.length > 0,
+  };
+}
+
+export function logHasErrorAttributes(log: LogRowModel): boolean {
+  const { hasErrorFields, hasStacktrace } = getLogErrorAttributePresence(log);
+  return hasErrorFields || hasStacktrace;
 }
 
 export function getLevelsFromLogs(logs: LogListModel[]) {

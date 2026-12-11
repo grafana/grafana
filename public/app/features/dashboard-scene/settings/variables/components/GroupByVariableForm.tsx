@@ -1,11 +1,12 @@
 import { type FormEvent, Fragment, useCallback } from 'react';
 
-import { type DataSourceInstanceSettings, type MetricFindValue, type SelectableValue, readCSV } from '@grafana/data';
+import { type DataSourceInstanceListItem, type MetricFindValue, type SelectableValue, readCSV } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { EditorField } from '@grafana/plugin-ui';
 import { type DataSourceRef } from '@grafana/schema';
 import { Alert, Stack, Field, Switch, FieldSet } from '@grafana/ui';
+import { useOptionsPaneReadOnly } from 'app/features/dashboard/components/PanelEditor/OptionsPaneReadOnlyContext';
 import { DataSourcePicker } from 'app/features/datasources/components/picker/DataSourcePicker';
 
 import { DefaultGroupByValueEditor } from './DefaultGroupByValueEditor';
@@ -15,7 +16,7 @@ import { VariableLegend } from './VariableLegend';
 
 export interface GroupByVariableFormProps {
   datasource?: DataSourceRef;
-  onDataSourceChange: (dsSettings: DataSourceInstanceSettings) => void;
+  onDataSourceChange: (dsSettings: DataSourceInstanceListItem) => void;
   onDefaultOptionsChange: (options?: MetricFindValue[]) => void;
   infoText?: string;
   defaultOptions?: MetricFindValue[];
@@ -42,6 +43,7 @@ export function GroupByVariableForm({
   inline,
   datasourceSupported,
 }: GroupByVariableFormProps) {
+  const readOnly = useOptionsPaneReadOnly();
   const updateDefaultOptions = useCallback(
     (csvContent: string) => {
       const df = readCSV('key,value\n' + csvContent)[0];
@@ -70,11 +72,13 @@ export function GroupByVariableForm({
           tooltip={infoText}
         >
           <DataSourcePicker
+            journeySurface="variable_editor"
             current={datasource}
             onChange={onDataSourceChange}
             width={inline ? undefined : 30}
             variables={true}
             noDefault
+            disabled={readOnly}
           />
         </EditorField>
 
@@ -111,6 +115,7 @@ export function GroupByVariableForm({
                 { name: 'dimensionName', value: 'dimensionId' }
               )}
               noMargin
+              disabled={readOnly ? true : undefined}
             >
               <Switch
                 data-testid={selectors.pages.Dashboard.Settings.Variables.Edit.GroupByVariable.modeToggle}

@@ -29,6 +29,9 @@ type Config struct {
 
 	// General lifecycle configuration
 	RetentionTTL time.Duration
+	// MaxAge bounds how far in the past an annotation's time may be on write.
+	// If unset, the retention TTL is used as the maximum age (if one is set).
+	MaxAge time.Duration
 
 	// gRPC store configuration
 	GRPCAddress       string
@@ -65,11 +68,12 @@ type Config struct {
 
 func (c *Config) AddFlags(flags *pflag.FlagSet) {
 	// TODO: add cleanup flags when the SQL backend is supported in MT.
-	flags.StringVar(&c.StoreBackend, "annotation.store-backend", "memory", "Annotation store backend: memory, grpc, postgres, legacy-sql")
+	flags.StringVar(&c.StoreBackend, "annotation.store-backend", "memory", "Annotation store backend: memory, grpc (deprecated), postgres, legacy-sql")
 	flags.BoolVar(&c.EnableLegacyID, "annotation.enable-legacy-id", false, "Generate and persist grafana.app/legacyID labels for legacy API compatibility")
 
 	// General lifecycle flags
 	flags.DurationVar(&c.RetentionTTL, "annotation.retention-ttl", defaultRetentionTTL, "Retention TTL for annotations (old data will be cleaned up)")
+	flags.DurationVar(&c.MaxAge, "annotation.max-age", 0, "Maximum age of an annotation's time on write (0 falls back to the retention TTL)")
 
 	flags.IntVar(&c.MaxScopeCount, "annotation.max-scope-count", defaultMaxScopeCount, "Maximum number of scopes that can be attached to a single annotation")
 
@@ -81,6 +85,9 @@ func (c *Config) AddFlags(flags *pflag.FlagSet) {
 	flags.BoolVar(&c.GRPCUseTLS, "annotation.grpc-use-tls", false, "Enable TLS for the annotation gRPC connection")
 	flags.StringVar(&c.GRPCTLSCAFile, "annotation.grpc-tls-ca-file", "", "CA certificate file for the annotation gRPC connection")
 	flags.BoolVar(&c.GRPCTLSSkipVerify, "annotation.grpc-tls-skip-verify", false, "Skip TLS verification for the annotation gRPC connection (insecure)")
+	for _, name := range []string{"annotation.grpc-address", "annotation.grpc-use-tls", "annotation.grpc-tls-ca-file", "annotation.grpc-tls-skip-verify"} {
+		_ = flags.MarkDeprecated(name, "the grpc annotation store backend will be removed in a future release")
+	}
 
 	// Postgres flags
 	flags.StringVar(&c.PostgresConnectionString, "annotation.postgres-connection-string", "", "PostgreSQL connection string for annotation store")
@@ -95,6 +102,7 @@ func newConfigFromSettings(cfg *setting.Cfg) Config {
 	return Config{
 		StoreBackend:   cfg.AnnotationAppPlatform.StoreBackend,
 		RetentionTTL:   cfg.AnnotationAppPlatform.RetentionTTL,
+		MaxAge:         cfg.AnnotationAppPlatform.MaxAge,
 		EnableLegacyID: cfg.AnnotationAppPlatform.EnableLegacyID,
 		MaxScopeCount:  cfg.AnnotationAppPlatform.MaxScopeCount,
 

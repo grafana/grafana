@@ -15,7 +15,6 @@ labels:
     - cloud
 title: Improve alert rule quality with Alert Advisor
 weight: 600
-draft: true
 refs:
   configure-rbac:
     - pattern: /docs/grafana/
@@ -55,6 +54,7 @@ With Alert Advisor, you can:
 - Define which labels and annotations your Grafana-managed alert rules must have.
 - Find rules that are missing required labels or annotations and update them.
 - Optionally block supported provisioning writes that don't meet selected requirements.
+- Give a team its own policy for the folders it owns, so teams can hold their rules to different standards.
 
 ## Before you begin
 
@@ -69,8 +69,10 @@ For more information about alerting permissions and folder access, refer to [Con
 
 ## Understand policy scope
 
-A single quality policy applies to Grafana-managed alert rules across folders in your organization.
-Data source-managed alert rules and recording rules are excluded.
+The _Org policy_ is a single quality policy that applies to Grafana-managed alert rules across all folders in your organization.
+Until you configure it, Alert Advisor has no requirements to check.
+You can also give a team its own policy, called a _Team policy_, which applies to the folders that team owns. Refer to [Team policies](#team-policies).
+Data source-managed alert rules, recording rules, and alert rules provided by plugins are excluded.
 
 Alert Advisor reports a finding when a required label or annotation is missing, empty, or contains only whitespace.
 The checks do not validate the content itself, they only check for the presence of a particular field.
@@ -97,33 +99,99 @@ Enforcement applies to provisioned rules created or updated through Terraform an
 
 Writes from the Grafana rule editor aren't enforced, but the resulting rules can still have quality findings.
 
+## Team policies
+
+A Team policy lets a team define what the alert rules in its own folders must carry, without changing the requirements for the rest of the organization.
+
+### When a policy applies
+
+The policy that applies to a rule depends on the folder the rule is saved in.
+Grafana checks these policies when a rule is written to a folder through a [supported enforcement path](#supported-enforcement-paths).
+
+- **Team policy:** Applies to every rule written to a folder that the team owns.
+- **Org policy:** Applies when no owning team of the folder or any of its ancestors has a Team policy.
+
+A team has at most one Team policy.
+
+### Folder ownership
+
+A team owns a folder when the team is set as the folder's team owner.
+
+Ownership is inherited by subfolders.
+A rule in a subfolder is covered by the policies of the teams that own the subfolder and of the teams that own any of its ancestor folders.
+
+A folder can have several owning teams if it was created through the API with multiple owning teams.
+A write into such a folder must pass the policies of all of them, so the most restrictive result wins.
+One team's lenient policy can't relax another owning team's requirements.
+
+### Team policies and the Org policy
+
+The Org policy applies by default.
+A team that has a Team policy is held only to the Team policies that apply to its folders.
+A lenient or empty Team policy therefore opts that team's folders out of the Org requirements.
+
+If a team owns a folder but has no Team policy, it doesn't affect which policy applies.
+
+### Rejected writes
+
+A rejected write lists every policy the rule failed, and the missing fields for each rule under each policy.
+It shows every missing enforced requirement, including requirements set by other teams that you aren't a member of, so you can fix the source configuration in one pass.
+Each failing policy is named: either the Org policy or the policy of a team.
+
+Team policies change only which requirements are enforced. Enforcement scope stays the same as described in [Supported enforcement paths](#supported-enforcement-paths):
+
+- Writes from the Grafana rule editor remain exempt.
+- Only as-code writers (Terraform, `kubectl`, and the provisioning HTTP API) are enforced.
+- Each requirement keeps its own **Enforce** setting inside its policy.
+
+Grafana evaluates policies when a write happens, using the folder's current owners.
+
+### Manage Team policies
+
+To create, edit, or delete policies, including Team policies, you need the Admin role or a role with `alert.rules.quality:write`.
+
+To create a Team policy, follow these steps:
+
+1. Go to **Alerting** > **Alert rules**, select **Alert quality**, and click **Quality policy settings** (the cog icon).
+2. Under **Team policies**, click **New team policy**.
+3. Select the **Team** the policy is for.
+4. Add the required annotations and labels, as described in [Configure a quality policy](#configure-a-quality-policy), and click **Save**.
+
+To edit or delete a Team policy, click **Edit** beside the team's policy. To delete it, click **Delete policy** and confirm.
+
 ## Configure a quality policy
 
 Start with detect-only requirements to identify missing information before enabling enforcement.
 The following example requires a runbook URL and a `team` label.
 
+The **Quality policy settings** button is visible only if you have the policy permissions listed in [Before you begin](#before-you-begin).
+
 To configure a quality policy, follow these steps:
 
-1. Go to **Alerting** > **Settings** and select **Alert rule quality**.
-2. Under **Required annotations**, turn on **Runbook URL**.
+1. Go to **Alerting** > **Alert rules** and select **Alert quality**.
+2. Click **Quality policy settings** (the cog icon) to open the **Quality policy** drawer.
+3. Under **Required annotations**, turn on **Runbook URL**.
 
    You can also require **Summary** and **Description**.
 
-3. Under **Required labels**, enter `team` in **Label keys** and select the matching option.
+4. Under **Required labels**, enter `team` in **Label keys** and select the matching option.
 
    You can select keys already used by your rules or add a new key.
 
-4. Keep **Enforce** off for the requirements you add.
+5. Keep **Enforce** off for the requirements you add.
 
    New requirements start in detect-only mode.
 
-5. Click **Save**.
+6. Click **Save**.
 
    Grafana displays **Policy saved** to confirm the change.
 
 The saved policy identifies rules with missing or empty `runbook_url` annotations or `team` labels.
 
 A policy with no required annotations or labels checks nothing.
+
+The steps in this section configure the Org policy.
+You configure a Team policy the same way, after you select its team. Refer to [Manage Team policies](#manage-team-policies).
 
 ## Review alert quality
 
@@ -136,6 +204,14 @@ To review the findings, follow these steps:
 3. Inspect the missing annotations and labels in the **Findings** list.
 
 Each missing field appears as a badge. To check whether a requirement is enforced or detect-only, hover over its badge.
+
+### Policies in the quality check and score
+
+The **Alert quality** tab checks each rule against the same policies that apply to writes into its folder.
+That is the policy of every team that owns the rule's folder or one of its ancestors, or the Org policy when none of those teams has a policy.
+The findings and the score use those policies, so a rule in a team's folder isn't reported for requirements that only the Org policy sets.
+
+An empty Team policy leaves its rules with nothing to miss, so they count as meeting the policy.
 
 ### Understand the score
 
@@ -189,7 +265,7 @@ You can enforce selected requirements while keeping others detect-only.
 
 To enable enforcement, follow these steps:
 
-1. Go to **Alerting** > **Settings** and select **Alert rule quality**.
+1. On the **Alert quality** page, click **Quality policy settings** (the cog icon) to open the **Quality policy** drawer.
 2. Turn on **Enforce** beside each requirement you want to enforce.
 
    For example, enforce `team` while keeping **Runbook URL** detect-only.
@@ -210,15 +286,17 @@ To stop checking a field altogether, remove its requirement instead: turn off it
 
 Use the following guidance when you can't access the feature, resolve a finding, or apply a rule change.
 
-| Symptom                                                     | Action                                                                                                                                                                                    |
-| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Alert quality** or **Alert rule quality** isn't visible.  | Ask your stack administrator to check your [permissions](#before-you-begin) and the feature's availability in your stack.                                                                 |
-| A rule has no **Edit** action.                              | If it has a **Provisioned** badge, update its source configuration. Otherwise, check your permission to update rules in that folder.                                                      |
-| Grafana reports that no quality policy is configured.       | Add at least one requirement in **Alert rule quality** and click **Save**. An empty policy doesn't assess any fields.                                                                     |
-| No findings match your search, but the score is below 10.0. | Clear **Search** to view all findings. Search filters don't change the score.                                                                                                             |
-| A finding remains after enforcement is disabled.            | Detect-only requirements still produce findings. Fill in the missing value or remove the requirement from the policy.                                                                     |
-| A provisioning write is rejected by the quality policy.     | Use the rule and field details in the error to update the source configuration, then reapply it.                                                                                          |
-| A write succeeds despite a quality finding.                 | Check that the requirement is enforced and the policy is saved. Confirm that the write uses a [supported enforcement path](#supported-enforcement-paths) and isn't one of its exceptions. |
+| Symptom                                                                    | Action                                                                                                                                                                                    |
+| -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Alert quality** or the **Quality policy settings** button isn't visible. | Ask your stack administrator to check your [permissions](#before-you-begin) and the feature's availability in your stack.                                                                 |
+| A rule has no **Edit** action.                                             | If it has a **Provisioned** badge, update its source configuration. Otherwise, check your permission to update rules in that folder.                                                      |
+| Grafana reports that no quality policy is configured.                      | Add at least one requirement in the **Quality policy** drawer and click **Save**. An empty policy doesn't assess any fields.                                                              |
+| No findings match your search, but the score is below 10.0.                | Clear **Search** to view all findings. Search filters don't change the score.                                                                                                             |
+| A finding remains after enforcement is disabled.                           | Detect-only requirements still produce findings. Fill in the missing value or remove the requirement from the policy.                                                                     |
+| A provisioning write is rejected by the quality policy.                    | Use the rule and field details in the error to update the source configuration, then reapply it.                                                                                          |
+| A rejection names a team policy that you didn't expect.                    | The write goes to a folder, or a subfolder of a folder, owned by that team. Add the fields every named policy lists, or ask an organization administrator to change the policy.           |
+| A rule in a team's folder isn't checked against the Org policy.            | The team has its own policy, which replaces the Org policy for its folders. Review the team's policy.                                                                                     |
+| A write succeeds despite a quality finding.                                | Check that the requirement is enforced and the policy is saved. Confirm that the write uses a [supported enforcement path](#supported-enforcement-paths) and isn't one of its exceptions. |
 
 ## Next steps
 

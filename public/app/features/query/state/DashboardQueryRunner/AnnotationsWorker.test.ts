@@ -2,8 +2,7 @@ import { Subject, throwError } from 'rxjs';
 import { delay } from 'rxjs/operators';
 
 import { type AnnotationQuery } from '@grafana/data';
-import { type DataSourceSrv, setDataSourceSrv, config } from '@grafana/runtime';
-import { getDataSourceInstance } from '@grafana/runtime/unstable';
+import { type DataSourceSrv, setDataSourceSrv, config, getDataSourceInstance } from '@grafana/runtime';
 import { type DashboardModel } from 'app/features/dashboard/state/DashboardModel';
 
 import { silenceConsoleOutput } from '../../../../../test/core/utils/silenceConsoleOutput';
@@ -20,8 +19,12 @@ import { getDefaultOptions, LEGACY_DS_NAME, NEXT_GEN_DS_NAME, toAsyncOfResult } 
 import { type DashboardQueryRunnerOptions, type DashboardQueryRunnerWorkerResult } from './types';
 import { emptyResult } from './utils';
 
-jest.mock('@grafana/runtime/unstable', () => ({
-  ...jest.requireActual('@grafana/runtime/unstable'),
+jest.mock('../../../annotations/executeAnnotationQuery', () => ({
+  executeAnnotationQuery: jest.fn(),
+}));
+
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
   getDataSourceInstance: jest.fn(),
 }));
 
@@ -37,7 +40,7 @@ function getTestContext(dataSourceSrvRejects = false) {
   }));
   createDashboardQueryRunner({} as DashboardQueryRunnerFactoryArgs);
   const executeAnnotationQueryMock = jest
-    .spyOn(annotationsSrv, 'executeAnnotationQuery')
+    .mocked(annotationsSrv.executeAnnotationQuery)
     .mockReturnValue(toAsyncOfResult({ events: [{ id: 'NextGen' }] }));
   const annotationQueryMock = jest.fn().mockResolvedValue([{ id: 'Legacy' }]);
   const dataSourceSrvMock = {

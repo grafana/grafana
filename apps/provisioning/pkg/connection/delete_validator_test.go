@@ -254,7 +254,7 @@ func TestReferencedByRepositoriesValidator_Validate(t *testing.T) {
 			v := NewReferencedByRepositoriesValidator(lister)
 
 			attr := newDeleteValidatorTestAttributes(tt.connectionName, tt.namespace, tt.operation)
-			err := v.Validate(context.Background(), attr, nil)
+			err := v.Validate(t.Context(), attr, nil)
 
 			if tt.wantErr {
 				require.Error(t, err, "expected validation error")
@@ -283,7 +283,7 @@ func TestReferencedByRepositoriesValidator_Validate_ErrorDetails(t *testing.T) {
 	v := NewReferencedByRepositoriesValidator(lister)
 
 	attr := newDeleteValidatorTestAttributes("my-connection", "default", admission.Delete)
-	err := v.Validate(context.Background(), attr, nil)
+	err := v.Validate(t.Context(), attr, nil)
 
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "my-repo")

@@ -26,7 +26,7 @@ func TestGetQuota(t *testing.T) {
 			Method: "GET",
 		}
 		recorder := &httptest.ResponseRecorder{}
-		err = handler.GetQuota(context.Background(), recorder, req)
+		err = handler.GetQuota(t.Context(), recorder, req)
 		require.Error(t, err)
 	})
 
@@ -42,14 +42,13 @@ func TestGetQuota(t *testing.T) {
 			Method: "GET",
 		}
 		recorder := &httptest.ResponseRecorder{}
-		err = handler.GetQuota(context.Background(), recorder, req)
+		err = handler.GetQuota(t.Context(), recorder, req)
 		require.Error(t, err)
 	})
 
 	t.Run("will return quotas response when params are valid", func(t *testing.T) {
 		clientMock := newMockQuotasClient(t)
 		clientMock.On("GetQuotaUsage", mock.Anything, mock.Anything, mock.Anything).Return(&resourcepb.QuotaUsageResponse{
-			Error: nil,
 			Usage: 1,
 			Limit: 2,
 		}, nil)
@@ -63,7 +62,7 @@ func TestGetQuota(t *testing.T) {
 			Method: "GET",
 		}
 		recorder := &httptest.ResponseRecorder{}
-		err = handler.GetQuota(context.Background(), recorder, req)
+		err = handler.GetQuota(t.Context(), recorder, req)
 		require.NoError(t, err)
 
 		require.Equal(t, 200, recorder.Code)

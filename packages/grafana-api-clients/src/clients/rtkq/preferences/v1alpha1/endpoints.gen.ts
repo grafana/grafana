@@ -128,10 +128,8 @@ export type ListPreferencesApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreatePreferencesApiResponse = /** status 200 OK */
-  | Preferences
-  | /** status 201 Created */ Preferences
-  | /** status 202 Accepted */ Preferences;
+export type CreatePreferencesApiResponse =
+  /** status 200 OK */ Preferences | /** status 201 Created */ Preferences | /** status 202 Accepted */ Preferences;
 export type CreatePreferencesApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -321,7 +319,7 @@ export type PreferencesQueryHistoryPreference = {
   homeTab?: string;
 };
 export type PreferencesSpec = {
-  /** UID for the home dashboard */
+  /** UID for the home dashboard. The reserved value "global-home" is not a dashboard UID: it selects the instance default home (home_page, the configured home dashboard file, or the built-in home page) instead of falling through to lower-precedence preferences. */
   homeDashboardUID?: string;
   /** Explicit home URL (NOTE: this can only be modified in the system settings) */
   homeURL?: string;

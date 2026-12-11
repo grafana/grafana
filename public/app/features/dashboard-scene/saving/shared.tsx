@@ -29,6 +29,17 @@ export interface DashboardChangeInfo {
   hasMigratedToV2?: boolean;
 }
 
+export interface DashboardChangesRequest {
+  initial: Dashboard | DashboardV2Spec;
+  changed: Dashboard | DashboardV2Spec;
+  generation: number;
+}
+
+export interface DashboardChangesResponse {
+  hasChanges: boolean;
+  generation: number;
+}
+
 /**
  * A dashboard that has never been saved: no uid and no k8s name yet. Not the save model's version: a
  * previewed repo file reports version 0 while it already has a uid, and saving it updates the file
@@ -145,9 +156,18 @@ export interface SaveButtonProps {
   isValid?: boolean;
   /** Blocks the save for a reason other than validity or an in-flight save; the caller explains it in its own UI */
   disabled?: boolean;
+  /** Labels the button Save as draft, for a form that also offers Save and publish */
+  asDraft?: boolean;
 }
 
-export function SaveButton({ overwrite, isLoading, isValid, onSave, disabled = false }: SaveButtonProps) {
+export function SaveButton({
+  overwrite,
+  isLoading,
+  isValid,
+  onSave,
+  disabled = false,
+  asDraft = false,
+}: SaveButtonProps) {
   return (
     <Button
       disabled={disabled || !isValid || isLoading}
@@ -160,7 +180,9 @@ export function SaveButton({ overwrite, isLoading, isValid, onSave, disabled = f
         ? t('dashboard-scene.save-button.saving', 'Saving...')
         : overwrite
           ? t('dashboard-scene.save-button.save-and-overwrite', 'Save and overwrite')
-          : t('dashboard-scene.save-button.save', 'Save')}
+          : asDraft
+            ? t('dashboard-scene.save-button.save-as-draft', 'Save as draft')
+            : t('dashboard-scene.save-button.save', 'Save')}
     </Button>
   );
 }

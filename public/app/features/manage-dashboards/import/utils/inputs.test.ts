@@ -1,9 +1,5 @@
 import { type DataSourceInstanceListItem, type DataSourceInstanceSettings } from '@grafana/data';
-import {
-  getDataSourceInstance,
-  getDataSourceInstanceList,
-  getDataSourceInstanceSettings,
-} from '@grafana/runtime/unstable';
+import { getDataSourceInstance, getDataSourceInstanceList, getDataSourceInstanceSettings } from '@grafana/runtime';
 import {
   type AnnotationQueryKind,
   type PanelKind,
@@ -11,8 +7,8 @@ import {
   type Spec as DashboardV2Spec,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { type Dashboard, type Panel, type VariableModel } from '@grafana/schema/dist/esm/veneer/dashboard.types';
-import { ExportFormat } from 'app/features/dashboard/api/types';
 import { ExportDatasourceName, ExportLabel } from 'app/features/dashboard-scene/scene/export/exporters';
+import { ExportFormat } from 'app/features/dashboard/api/types';
 
 import {
   type DashboardInputs,
@@ -35,8 +31,8 @@ import {
   type DatasourceMappings,
 } from './inputs';
 
-jest.mock('@grafana/runtime/unstable', () => ({
-  ...jest.requireActual('@grafana/runtime/unstable'),
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
   getDataSourceInstanceList: jest.fn(),
   getDataSourceInstance: jest.fn(),
   getDataSourceInstanceSettings: jest.fn(),

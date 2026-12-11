@@ -13,8 +13,13 @@ import {
 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { type TraceToProfilesOptions } from '@grafana/o11y-ds-frontend';
-import { config, locationService, reportInteraction, usePluginLinks } from '@grafana/runtime';
-import { useDataSourceInstanceSettings } from '@grafana/runtime/unstable';
+import {
+  config,
+  locationService,
+  reportInteraction,
+  usePluginLinks,
+  useDataSourceInstanceSettings,
+} from '@grafana/runtime';
 import { type DataSourceRef } from '@grafana/schema';
 import { Button, DataLinkButton, Dropdown, Menu, useStyles2 } from '@grafana/ui';
 export const RelatedProfilesTitle = 'Related profiles';
@@ -26,7 +31,7 @@ import { type TraceSpan } from '../../types/trace';
 import { getLogsButtonCTA, LogsLinkButton, LogsLinkMenuItem } from './LogsLink';
 import { ShareSpanButton } from './ShareSpanButton';
 
-export type ProfilesButtonContext = {
+type ProfilesButtonContext = {
   serviceName: string;
   profileTypeId: string;
   spanSelector: string[];

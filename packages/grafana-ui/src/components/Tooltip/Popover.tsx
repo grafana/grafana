@@ -1,16 +1,28 @@
-﻿import { FloatingArrow, arrow, autoUpdate, offset, useFloating, useTransitionStyles } from '@floating-ui/react';
+﻿import {
+  FloatingArrow,
+  arrow,
+  autoUpdate,
+  offset,
+  useFloating,
+  useInteractions,
+  useMergeRefs,
+  useTransitionStyles,
+} from '@floating-ui/react';
 import { useLayoutEffect, useRef } from 'react';
 import * as React from 'react';
 
 import { useTheme2 } from '../../themes/ThemeContext';
 import { getPositioningMiddleware } from '../../utils/floating';
 import { getPlacement } from '../../utils/tooltipUtils';
+import { useMenuDismiss } from '../ContextMenu/useMenuDismiss';
 import { Portal } from '../Portal/Portal';
 
 import { type PopoverContent, type TooltipPlacement } from './types';
 
 interface Props extends Omit<React.HTMLAttributes<HTMLDivElement>, 'content'> {
   show: boolean;
+  dismissOnScroll?: boolean;
+  onDismiss?: () => void;
   placement?: TooltipPlacement;
   content: PopoverContent;
   referenceElement: HTMLElement;
@@ -18,10 +30,13 @@ interface Props extends Omit<React.HTMLAttributes<HTMLDivElement>, 'content'> {
   renderArrow?: boolean;
   hidePopper?: () => void;
   style?: React.CSSProperties;
+  elementRef?: React.Ref<HTMLDivElement>;
 }
 
 export function Popover({
   content,
+  dismissOnScroll = false,
+  onDismiss,
   show,
   placement,
   className,
@@ -30,6 +45,7 @@ export function Popover({
   renderArrow,
   hidePopper,
   style: styleOverrides,
+  elementRef,
   ...rest
 }: Props) {
   const theme = useTheme2();
@@ -51,11 +67,25 @@ export function Popover({
 
   const { context, refs, floatingStyles } = useFloating({
     open: show,
+    onOpenChange: (open) => {
+      if (!open) {
+        onDismiss?.();
+      }
+    },
     placement: floatingUIPlacement,
     middleware,
     whileElementsMounted: autoUpdate,
     strategy: 'fixed',
   });
+
+  const dismiss = useMenuDismiss(context, {
+    enabled: dismissOnScroll,
+    outsidePress: false,
+    escapeKey: false,
+  });
+  const { getFloatingProps } = useInteractions([dismiss]);
+
+  const floatingRef = useMergeRefs([refs.setFloating, elementRef]);
 
   useLayoutEffect(() => {
     refs.setReference(referenceElement);
@@ -71,14 +101,14 @@ export function Popover({
   return show ? (
     <Portal>
       <div
-        ref={refs.setFloating}
+        ref={floatingRef}
         style={{
           ...floatingStyles,
           ...placementStyles,
           ...styleOverrides,
         }}
         className={wrapperClassName}
-        {...rest}
+        {...(dismissOnScroll ? getFloatingProps(rest) : rest)}
       >
         <div className={className}>
           {renderArrow && <FloatingArrow fill={theme.colors.border.weak} ref={arrowRef} context={context} />}

@@ -1,3 +1,5 @@
+import { testWithFeatureToggles } from 'test/test-utils';
+
 import {
   type SceneGridItemLike,
   SceneGridLayout,
@@ -7,19 +9,69 @@ import {
   SceneVariableSet,
   VizPanel,
 } from '@grafana/scenes';
+import { setTestFlags } from '@grafana/test-utils/unstable';
+import { TABLE_TRANSFORMATIONS_OWNER } from 'app/features/table/constants';
 
+import { renameElement } from '../../actions/element/renameElement';
+import { getEditableElementFor } from '../../actions/utils/getEditableElementFor';
+import { buildPanelEditScene } from '../../panel-edit/PanelEditor';
+import { transformSceneToSaveModelSchemaV2 } from '../../serialization/transformSceneToSaveModelSchemaV2';
 import { findVizPanelByKey } from '../../utils/findVizPanel';
+import { getLayoutManagerFor } from '../../utils/getLayoutManagerFor';
 import { getQueryRunnerFor } from '../../utils/getQueryRunnerFor';
 import { DashboardScene } from '../DashboardScene';
 import { AutoGridItem } from '../layout-auto-grid/AutoGridItem';
 import { AutoGridLayout } from '../layout-auto-grid/AutoGridLayout';
 import { AutoGridLayoutManager } from '../layout-auto-grid/AutoGridLayoutManager';
+import { RowItem } from '../layout-rows/RowItem';
+import { RowsLayoutManager } from '../layout-rows/RowsLayoutManager';
+import { changeLayoutTo } from '../layouts-shared/utils';
 import { type DashboardSceneState } from '../types/dashboard';
 
 import { DashboardGridItem } from './DashboardGridItem';
 import { DefaultGridLayoutManager } from './DefaultGridLayoutManager';
 
+afterEach(() => setTestFlags({}));
+
 describe('DefaultGridLayoutManager', () => {
+  it('disables a freshly attached grid when it activates during review', () => {
+    setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
+    const manager = DefaultGridLayoutManager.createEmpty();
+    new DashboardScene({ body: manager, isEditing: true, mode: 'view' });
+    expect(manager.state.grid.state.isDraggable).toBe(true);
+
+    const deactivate = manager.activate();
+    expect(manager.state.grid.state.isDraggable).toBe(false);
+    deactivate();
+  });
+
+  describe('edit presentation', () => {
+    testWithFeatureToggles({ enable: ['dashboardNewLayouts'] });
+
+    it('disables interaction immediately and cancels a pending enable when switching to review', () => {
+      jest.useFakeTimers();
+      try {
+        const { manager, grid } = setup();
+        grid.setState({ isDraggable: true, isResizable: true });
+        manager.editModeChanged(true);
+        manager.editModeChanged(false);
+
+        expect(grid.state.isDraggable).toBe(false);
+        expect(grid.state.isResizable).toBe(false);
+        jest.runOnlyPendingTimers();
+        expect(grid.state.isDraggable).toBe(false);
+        expect(grid.state.isResizable).toBe(false);
+
+        manager.editModeChanged(true);
+        jest.runOnlyPendingTimers();
+        expect(grid.state.isDraggable).toBe(true);
+        expect(grid.state.isResizable).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+  });
+
   describe('getVizPanels', () => {
     it('Should return all panels', () => {
       const { manager } = setup();
@@ -57,6 +109,22 @@ describe('DefaultGridLayoutManager', () => {
       expect(panel).toBeDefined();
       expect(gridItem.state.y).toBe(0);
     });
+  });
+
+  it('moves the original Auto grid panel and its repeat variable into the Custom grid', () => {
+    const panel = new VizPanel({ key: 'panel-1', pluginId: 'table' });
+    const autoGrid = new AutoGridLayoutManager({
+      layout: new AutoGridLayout({ children: [new AutoGridItem({ body: panel, variableName: 'server' })] }),
+    });
+    const customGrid = DefaultGridLayoutManager.createEmpty();
+
+    customGrid.mergeGrid(autoGrid);
+
+    const [destination] = customGrid.state.grid.state.children;
+    expect(customGrid.getVizPanels()[0] === panel).toBe(true);
+    expect(panel.parent === destination).toBe(true);
+    expect(destination.parent === customGrid.state.grid).toBe(true);
+    expect(destination.state).toMatchObject({ variableName: 'server' });
   });
 
   describe('addNewRow', () => {
@@ -168,77 +236,6 @@ describe('DefaultGridLayoutManager', () => {
     });
   });
 
-  describe('duplicatePanel', () => {
-    it('Should duplicate a panel', () => {
-      const { manager, grid } = setup();
-      const vizPanel = findVizPanelByKey(manager, 'panel-1')!;
-
-      expect(grid.state.children.length).toBe(3);
-
-      manager.duplicatePanel(vizPanel);
-
-      const newGridItem = grid.state.children[3];
-
-      expect(grid.state.children.length).toBe(4);
-      expect(newGridItem.state.key).toBe('grid-item-4');
-    });
-
-    it('Should maintain size of duplicated panel', () => {
-      const { manager, grid } = setup();
-
-      const gItem = grid.state.children[0] as DashboardGridItem;
-      gItem.setState({ height: 1 });
-
-      const vizPanel = gItem.state.body;
-      manager.duplicatePanel(vizPanel);
-
-      const newGridItem = grid.state.children[grid.state.children.length - 1] as DashboardGridItem;
-
-      expect(newGridItem.state.height).toBe(1);
-      expect(newGridItem.state.itemHeight).toBe(1);
-    });
-
-    it('Should duplicate a repeated panel', () => {
-      const { manager, grid } = setup();
-      const gItem = grid.state.children[0] as DashboardGridItem;
-      gItem.setState({ variableName: 'server', repeatDirection: 'v', maxPerRow: 100 });
-      const vizPanel = gItem.state.body;
-      manager.duplicatePanel(vizPanel as VizPanel);
-
-      const newGridItem = grid.state.children[grid.state.children.length - 1] as DashboardGridItem;
-
-      expect(newGridItem.state.variableName).toBe('server');
-      expect(newGridItem.state.repeatDirection).toBe('v');
-      expect(newGridItem.state.maxPerRow).toBe(100);
-    });
-
-    it('Should duplicate a panel in a row', () => {
-      const { manager } = setup();
-      const vizPanel = findVizPanelByKey(manager, 'panel-within-row1')!;
-      const gridRow = vizPanel.parent?.parent as SceneGridRow;
-
-      expect(gridRow.state.children.length).toBe(2);
-
-      manager.duplicatePanel(vizPanel);
-
-      expect(gridRow.state.children.length).toBe(3);
-    });
-
-    it('Should carry over the plugin transformations opt-in', () => {
-      // The duplicate is built from live panel state rather than from a save model, which is why
-      // this is the one panel-building path that does not read the rollout flag itself.
-      const { manager, grid } = setup();
-      const gItem = grid.state.children[0] as DashboardGridItem;
-      gItem.state.body.setState({ applyPluginTransformations: true });
-
-      manager.duplicatePanel(gItem.state.body);
-
-      const newGridItem = grid.state.children[grid.state.children.length - 1] as DashboardGridItem;
-
-      expect(newGridItem.state.body.state.applyPluginTransformations).toBe(true);
-    });
-  });
-
   describe('duplicate', () => {
     it('returns a new DefaultGridLayoutManager instance', () => {
       const { manager } = setup();
@@ -302,6 +299,92 @@ describe('DefaultGridLayoutManager', () => {
     });
   });
 
+  describe('switching from Auto grid to Custom', () => {
+    testWithFeatureToggles({ enable: ['dashboardNewLayouts'] });
+
+    describe.each(['dashboard', 'nested row'] as const)('in the %s', (scope) => {
+      it.each([
+        ['delete', 'removePanel', ['panel-2']],
+        ['duplicate', 'duplicatePanel', ['panel-1', 'panel-3', 'panel-2']],
+      ] as const)('can %s a panel after undoing the switch', (_operation, action, expectedKeys) => {
+        const { dashboard, autoGrid, sidebar } = setupLayoutSwitch(scope);
+
+        changeLayoutTo(autoGrid, DefaultGridLayoutManager.descriptor);
+        sidebar.undoAction();
+        dashboard[action](findVizPanelByKey(dashboard, 'panel-1')!);
+
+        expect(
+          dashboard
+            .getLayout()
+            .getVizPanels()
+            .map((panel) => panel.state.key)
+        ).toEqual(expectedKeys);
+      });
+
+      it('keeps cleared table transformations cleared on redo and carries new changes on undo', () => {
+        const { dashboard, autoGrid, sidebar } = setupLayoutSwitch(scope);
+        const tableTransformations = () => findVizPanelByKey(dashboard, 'panel-1')!.getRuntimeTransformations();
+        findVizPanelByKey(dashboard, 'panel-1')!.setState({ pluginId: 'table' });
+        const hideA = [{ id: 'organize', options: { excludeByName: { A: true } } }];
+        const hideB = [{ id: 'organize', options: { excludeByName: { B: true } } }];
+        tableTransformations().set(TABLE_TRANSFORMATIONS_OWNER, hideA);
+
+        changeLayoutTo(autoGrid, DefaultGridLayoutManager.descriptor);
+        sidebar.undoAction();
+        expect(tableTransformations().get(TABLE_TRANSFORMATIONS_OWNER)).toEqual(hideA);
+        tableTransformations().set(TABLE_TRANSFORMATIONS_OWNER, []);
+        sidebar.redoAction();
+        expect(tableTransformations().get(TABLE_TRANSFORMATIONS_OWNER)).toEqual([]);
+
+        tableTransformations().set(TABLE_TRANSFORMATIONS_OWNER, hideB);
+        sidebar.undoAction();
+        expect(tableTransformations().get(TABLE_TRANSFORMATIONS_OWNER)).toEqual(hideB);
+      });
+    });
+
+    it('discards panel edits from the saved dashboard model after undoing the switch', () => {
+      const { dashboard, autoGrid, sidebar } = setupLayoutSwitch('dashboard');
+
+      changeLayoutTo(autoGrid, DefaultGridLayoutManager.descriptor);
+      sidebar.undoAction();
+
+      const panel = findVizPanelByKey(dashboard, 'panel-1')!;
+      const editor = buildPanelEditScene(panel);
+      dashboard.setState({ editPanel: editor });
+      dashboard.updatePanelTitle(panel, 'Discard this title');
+      editor.onDiscard();
+
+      expect(findVizPanelByKey(dashboard, 'panel-1')!.state.title).toBe('Panel A');
+      expect(transformSceneToSaveModelSchemaV2(dashboard).elements['panel-1'].spec.title).toBe('Panel A');
+    });
+
+    it('preserves panel ownership and an earlier rename through undo and redo', () => {
+      const { dashboard, autoGrid, sidebar } = setupLayoutSwitch('dashboard');
+      const panel = findVizPanelByKey(dashboard, 'panel-1')!;
+      const element = getEditableElementFor(panel)!;
+      renameElement({ source: panel, element, oldName: 'Panel A', newName: 'Renamed panel' });
+
+      changeLayoutTo(autoGrid, DefaultGridLayoutManager.descriptor);
+      const customGrid = dashboard.getLayout();
+      expect(customGrid.descriptor.id).toBe('GridLayout');
+      expect(getLayoutManagerFor(findVizPanelByKey(dashboard, 'panel-1')!).descriptor.id).toBe('GridLayout');
+
+      sidebar.undoAction();
+      const restoredPanel = findVizPanelByKey(dashboard, 'panel-1')!;
+      expect(restoredPanel === panel).toBe(true);
+      expect(getLayoutManagerFor(restoredPanel).descriptor.id).toBe('AutoGridLayout');
+      sidebar.undoAction();
+      expect(findVizPanelByKey(dashboard, 'panel-1')!.state.title).toBe('Panel A');
+
+      sidebar.redoAction();
+      expect(findVizPanelByKey(dashboard, 'panel-1')!.state.title).toBe('Renamed panel');
+      sidebar.redoAction();
+      const redonePanel = findVizPanelByKey(dashboard, 'panel-1')!;
+      expect(redonePanel.state.title).toBe('Renamed panel');
+      expect(getLayoutManagerFor(redonePanel).descriptor.id).toBe('GridLayout');
+    });
+  });
+
   describe('createFromLayout', () => {
     it('preserves panel pluginId, title and options when creating from AutoGridLayoutManager', () => {
       const autoLayout = setupSceneWithAutoGrid();
@@ -326,6 +409,18 @@ describe('DefaultGridLayoutManager', () => {
       const runner = getQueryRunnerFor(panel);
       expect(runner).toBeDefined();
       expect(runner?.state.queries).toEqual(queries);
+    });
+
+    it('preserves temporary table transformations when converting an Auto grid', () => {
+      const panel = new VizPanel({ key: 'panel-1', pluginId: 'table' });
+      const autoLayout = setupSceneWithAutoGrid([panel]);
+      const transformations = [{ id: 'organize', options: { excludeByName: { A: true } } }];
+      panel.getRuntimeTransformations().set(TABLE_TRANSFORMATIONS_OWNER, transformations);
+
+      const layout = DefaultGridLayoutManager.createFromLayout(autoLayout);
+      const [convertedPanel] = layout.getVizPanels();
+
+      expect(convertedPanel.getRuntimeTransformations().get(TABLE_TRANSFORMATIONS_OWNER)).toEqual(transformations);
     });
 
     it('preserves order of panels when creating DefaultGridLayoutManager from AutoGridLayoutManager', () => {
@@ -429,9 +524,11 @@ function setup(options?: TestOptions) {
   const grid = new SceneGridLayout({ children: gridItems });
   const manager = new DefaultGridLayoutManager({ grid: grid });
 
-  new DashboardScene({ body: manager });
+  const scene = new DashboardScene({ body: manager });
+  // add/remove/duplicate publish edit actions that the sidebar performs.
+  scene.activateSidebar();
 
-  return { manager, grid };
+  return { manager, grid, scene };
 }
 
 const panelOptions = { legend: { displayMode: 'list', placement: 'bottom' } };
@@ -460,4 +557,29 @@ function setupSceneWithAutoGrid(panels = [getDefaultVizPanel()], sceneOptions?: 
     }),
   });
   return dashboard.state.body;
+}
+
+function setupLayoutSwitch(scope: 'dashboard' | 'nested row') {
+  const autoGrid = new AutoGridLayoutManager({
+    layout: new AutoGridLayout({
+      children: [
+        new AutoGridItem({ body: new VizPanel({ key: 'panel-1', title: 'Panel A', pluginId: 'text' }) }),
+        new AutoGridItem({ body: new VizPanel({ key: 'panel-2', title: 'Panel B', pluginId: 'text' }) }),
+      ],
+    }),
+  });
+  const body =
+    scope === 'dashboard'
+      ? autoGrid
+      : new RowsLayoutManager({
+          rows: [
+            new RowItem({
+              title: 'Outer row',
+              layout: new RowsLayoutManager({ rows: [new RowItem({ title: 'Inner row', layout: autoGrid })] }),
+            }),
+          ],
+        });
+  const dashboard = new DashboardScene({ isEditing: true, mode: 'edit', body });
+  dashboard.activateSidebar();
+  return { dashboard, autoGrid, sidebar: dashboard.state.sidebar };
 }

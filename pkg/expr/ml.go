@@ -1,7 +1,9 @@
 package expr
 
 import (
+	"bytes"
 	"context"
+	"encoding/json/jsontext"
 	"errors"
 	"fmt"
 	"net/http"
@@ -9,12 +11,12 @@ import (
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
-	jsoniter "github.com/json-iterator/go"
 	"gonum.org/v1/gonum/graph/simple"
 
 	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/expr/mathexp"
 	"github.com/grafana/grafana/pkg/expr/ml"
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/httpresponsesender"
 )
@@ -72,7 +74,7 @@ func (m *MLNode) Execute(ctx context.Context, now time.Time, _ mathexp.Vars, s *
 
 	// Plugin must be initialized by the admin first. That will create service account, and update plugin settings so all requests can use it.
 	// Fail if it is not initialized.
-	if pCtx.AppInstanceSettings == nil || !jsoniter.Get(pCtx.AppInstanceSettings.JSONData, "initialized").ToBool() {
+	if pCtx.AppInstanceSettings == nil || !mlPluginInitialized(pCtx.AppInstanceSettings.JSONData) {
 		return mathexp.Results{}, errMLPluginDoesNotExist
 	}
 
@@ -87,6 +89,15 @@ func (m *MLNode) Execute(ctx context.Context, now time.Time, _ mathexp.Vars, s *
 		logger.Debug("Data source queried", "responseType", responseType)
 		useDataplane := strings.HasPrefix("dataplane-", responseType)
 		s.metrics.DSRequests.WithLabelValues(respStatus, fmt.Sprintf("%t", useDataplane), mlPluginID).Inc()
+	}()
+
+	// Runs before the metrics defer above, so a panic counts as a failure.
+	defer func() {
+		if p := recover(); p != nil {
+			logger.Error("Panic while querying data source", "error", p, "stack", log.Stack(1))
+			r = mathexp.Results{}
+			e = makePanicError(m.refID)
+		}
 	}()
 
 	// Execute the command and provide callback function for sending a request via plugin API.
@@ -153,4 +164,44 @@ func (s *Service) buildMLNode(_ *simple.DirectedGraph, rn *rawNode, req *Request
 		command:   cmd,
 		request:   req,
 	}, nil
+}
+
+// mlPluginInitialized preserves the first exact-key lookup and truth-value coercion
+// used by existing plugin settings, including non-boolean initialized values.
+func mlPluginInitialized(settings []byte) bool {
+	dec := jsontext.NewDecoder(bytes.NewReader(settings), jsontext.AllowDuplicateNames(true), jsontext.AllowInvalidUTF8(true))
+	if token, err := dec.ReadToken(); err != nil || token.Kind() != '{' {
+		return false
+	}
+	for dec.PeekKind() == '"' {
+		name, err := dec.ReadToken()
+		if err != nil {
+			return false
+		}
+		if name.String() != "initialized" {
+			if err := dec.SkipValue(); err != nil {
+				return false
+			}
+			continue
+		}
+		token, err := dec.ReadToken()
+		if err != nil {
+			return false
+		}
+		switch token.Kind() {
+		case 't', '{':
+			return true
+		case '0':
+			value, err := token.Float()
+			return err == nil && value != 0
+		case '"':
+			value := token.String()
+			return value != "0" && strings.Trim(value, " \n\r\t") != ""
+		case '[':
+			return dec.PeekKind() != ']'
+		default:
+			return false
+		}
+	}
+	return false
 }

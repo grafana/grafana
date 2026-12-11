@@ -1,6 +1,6 @@
 import { EmotionPerfTest } from '@grafana/ui/internal';
 
-export const BenchmarksPage = () => {
+const BenchmarksPage = () => {
   return <EmotionPerfTest />;
 };
 

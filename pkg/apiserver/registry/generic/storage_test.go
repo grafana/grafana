@@ -87,7 +87,7 @@ func TestNewRegistryStore_KeyFuncSelection(t *testing.T) {
 			} else {
 				keyFunc = NamespaceKeyFunc(tt.resourceInfo.GroupResource())
 			}
-			ctx := context.Background()
+			ctx := t.Context()
 			if tt.testNamespace != "" {
 				ctx = genericapirequest.WithNamespace(ctx, tt.testNamespace)
 			}

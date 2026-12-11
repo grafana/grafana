@@ -20,6 +20,9 @@ import { CanvasGridAddActions } from './CanvasGridAddActions';
 jest.mock('../../utils/interactions', () => ({
   DashboardInteractions: {
     editSessionStarted: jest.fn(),
+    editPeriodStarted: jest.fn(),
+    editPeriodEnded: jest.fn(),
+    editActorFirstChange: jest.fn(),
     trackAddPanelClick: jest.fn(),
     trackGroupRowClick: jest.fn(),
     trackGroupTabClick: jest.fn(),
@@ -28,10 +31,11 @@ jest.mock('../../utils/interactions', () => ({
 }));
 
 // mock getDefaultVizPanel
-jest.mock('../../utils/utils', () => ({
-  ...jest.requireActual('../../utils/utils'),
-  getDefaultVizPanel: () => new VizPanel({ key: 'panel-1', pluginId: 'text' }),
-}));
+jest.mock('../../utils/utils', () =>
+  jest.requireActual('test/helpers/partialMock').partialMock(jest.requireActual('../../utils/utils'), {
+    getDefaultVizPanel: () => new VizPanel({ key: 'panel-1', pluginId: 'text' }),
+  })
+);
 
 // mock addNew
 jest.mock('./addNew', () => ({
@@ -114,7 +118,7 @@ describe('CanvasGridAddActions', () => {
       await user.click(await screen.findByTestId(selectors.components.CanvasGridAddActions.groupPanels));
 
       await user.click(await screen.findByTestId(selectors.components.CanvasGridAddActions.addRow));
-      expect(DashboardInteractions.trackGroupRowClick).toHaveBeenCalled();
+      expect(DashboardInteractions.trackGroupRowClick).toHaveBeenCalledWith('canvas');
     });
 
     it('should call DashboardInteractions.trackGroupTabClick when clicking on group into tab', async () => {
@@ -125,7 +129,7 @@ describe('CanvasGridAddActions', () => {
 
       await user.click(await screen.findByTestId(selectors.components.CanvasGridAddActions.groupPanels));
       await user.click(await screen.findByTestId(selectors.components.CanvasGridAddActions.addTab));
-      expect(DashboardInteractions.trackGroupTabClick).toHaveBeenCalled();
+      expect(DashboardInteractions.trackGroupTabClick).toHaveBeenCalledWith('canvas');
     });
 
     // Note: Ungroup functionality has been moved to TabsLayoutManagerRenderer and RowsLayoutManagerRenderer

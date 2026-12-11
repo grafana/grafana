@@ -5,6 +5,7 @@ import { createTheme } from '../themes/createTheme';
 import { ReducerID } from '../transformations/fieldReducer';
 import { FieldType } from '../types/dataFrame';
 import { type FieldConfigPropertyItem } from '../types/fieldOverrides';
+import { ThresholdsMode } from '../types/thresholds';
 import { MappingType, SpecialValueMatch, type ValueMapping } from '../types/valueMapping';
 
 import { getDisplayProcessor } from './displayProcessor';
@@ -100,6 +101,128 @@ describe('FieldDisplay', () => {
     expect(display[0].field.max).toBeUndefined();
   });
 
+  it('scales displayed deltas and sums independently', () => {
+    const options = createDisplayOptions({
+      data: [
+        toDataFrame({
+          fields: [
+            { name: 'A', values: [999000, 1000000] },
+            { name: 'B', values: [998000, 1000000] },
+          ],
+        }),
+      ],
+      reduceOptions: { calcs: [ReducerID.delta, ReducerID.sum, ReducerID.last] },
+    });
+
+    const values = getFieldDisplayValues(options);
+    expect(values.map(({ name, field, display }) => [name, field.min, field.max, display.numeric])).toEqual([
+      [ReducerID.delta, 0, 2000, 1000],
+      [ReducerID.sum, 0, 1999000, 1999000],
+      [ReducerID.last, undefined, undefined, 1000000],
+      [ReducerID.delta, 0, 2000, 2000],
+      [ReducerID.sum, 0, 1999000, 1998000],
+      [ReducerID.last, undefined, undefined, 1000000],
+    ]);
+  });
+
+  it.each([
+    [ReducerID.range, 20],
+    [ReducerID.step, 20],
+    [ReducerID.count, 2],
+    [ReducerID.countAll, 2],
+    [ReducerID.distinctCount, 2],
+    [ReducerID.changeCount, 1],
+    [ReducerID.diffperc, 20],
+    [ReducerID.stdDev, 10],
+    [ReducerID.variance, 100],
+  ])('scales %s against its result', (calc, max) => {
+    const options = createDisplayOptions({
+      data: [toDataFrame({ fields: [{ name: 'value', values: [100, 120] }] })],
+      reduceOptions: { calcs: [calc] },
+    });
+
+    const [value] = getFieldDisplayValues(options);
+    expect(value.field).toMatchObject({ min: 0, max });
+    expect(value.display.percent).toBe(1);
+  });
+
+  it('keeps a zero delta at the bottom of a nonzero automatic range', () => {
+    const options = createDisplayOptions({
+      data: [toDataFrame({ fields: [{ name: 'value', values: [100, 100] }] })],
+      reduceOptions: { calcs: [ReducerID.delta] },
+    });
+
+    const [value] = getFieldDisplayValues(options);
+    expect(value.field).toMatchObject({ min: 0, max: 100 });
+    expect(value.display.percent).toBe(0);
+  });
+
+  it('excludes infinite percentage changes from the shared range', () => {
+    const options = createDisplayOptions({
+      data: [
+        toDataFrame({
+          fields: [
+            { name: 'No baseline', values: [0, 10] },
+            { name: 'With baseline', values: [100, 120] },
+          ],
+        }),
+      ],
+      reduceOptions: { calcs: [ReducerID.diffperc] },
+    });
+
+    const [first, second] = getFieldDisplayValues(options);
+    expect(first.display.numeric).toBe(Infinity);
+    expect(second.field).toMatchObject({ min: 0, max: 20 });
+  });
+
+  it('includes negative differences and respects explicit and per-field bounds', () => {
+    const options = createDisplayOptions({
+      data: [
+        toDataFrame({
+          fields: [
+            { name: 'A', values: [100, 80] },
+            { name: 'B', values: [100, 110], config: { min: -30 } },
+            { name: 'C', values: [100, 105], config: { fieldMinMax: true } },
+            { name: 'D', values: [100, 102], config: { min: -5, max: 5 } },
+          ],
+        }),
+      ],
+      reduceOptions: { calcs: [ReducerID.diff] },
+    });
+
+    const values = getFieldDisplayValues(options);
+    expect(values.map(({ field, display }) => [field.min, field.max, display.percent])).toEqual([
+      [-20, 10, 0],
+      [-30, 10, 1],
+      [0, 5, 1],
+      [-5, 5, 0.7],
+    ]);
+  });
+
+  it('uses reduced bounds for percentage threshold colors without changing the source field range', () => {
+    const thresholds = {
+      mode: ThresholdsMode.Percentage,
+      steps: [
+        { color: 'green', value: -Infinity },
+        { color: 'red', value: 75 },
+      ],
+    };
+    const frame = toDataFrame({
+      fields: [
+        { name: 'A', values: [999000, 1000000], config: { thresholds } },
+        { name: 'B', values: [998000, 1000000], config: { thresholds } },
+      ],
+    });
+    frame.fields[0].state = { range: { min: 998000, max: 1000000, delta: 2000 } };
+    const options = createDisplayOptions({ data: [frame], reduceOptions: { calcs: [ReducerID.delta] } });
+
+    const [first, second] = getFieldDisplayValues(options);
+    const { getColorByName } = options.theme.visualization;
+    expect([first.display.color, second.display.color]).toEqual([getColorByName('green'), getColorByName('red')]);
+    expect(second.displayProcessor?.(1000).color).toBe(getColorByName('green'));
+    expect(frame.fields[0].state.range).toEqual({ min: 998000, max: 1000000, delta: 2000 });
+  });
+
   it('Should return field thresholds when there is no data', () => {
     const options = createEmptyDisplayOptions({
       fieldConfig: {
@@ -112,6 +235,18 @@ describe('FieldDisplay', () => {
     const display = getFieldDisplayValues(options);
     expect(display[0].field.thresholds!.steps!.length).toEqual(1);
     expect(display[0].display.numeric).toEqual(0);
+  });
+
+  it('Should return numeric min/max defaults when there is no data and the saved min/max defaults are strings', () => {
+    const options = createEmptyDisplayOptions({
+      fieldConfig: {
+        defaults: { min: '0', max: '200' },
+      },
+    });
+
+    const display = getFieldDisplayValues(options);
+    expect(display[0].field.min).toBe(0);
+    expect(display[0].field.max).toBe(200);
   });
 
   it('Should return field with default text when no mapping or data available', () => {
@@ -497,6 +632,48 @@ describe('FieldDisplay', () => {
 
       const result = getFieldDisplayValues(options);
       expect(result[0].display.title).toEqual('NewName');
+    });
+  });
+
+  describe('sparkline', () => {
+    it('should return sparkline when data has multiple values', () => {
+      const options = createDisplayOptions({
+        sparkline: true,
+        reduceOptions: { calcs: [ReducerID.last] },
+        data: [
+          toDataFrame({
+            fields: [
+              { name: 'Time', type: FieldType.time, values: [1, 2, 3] },
+              { name: 'Value', type: FieldType.number, values: [10, 20, 30] },
+            ],
+          }),
+        ],
+      });
+
+      const result = getFieldDisplayValues(options);
+      expect(result).toHaveLength(1);
+      expect(result[0].sparkline?.x?.name).toBe('Time');
+      expect(result[0].sparkline?.y.name).toBe('Value');
+      expect(result[0].sparkline?.highlightIndex).toBe(2);
+    });
+
+    it('should not return sparkline when data has less than 2 values', () => {
+      const options = createDisplayOptions({
+        sparkline: true,
+        reduceOptions: { calcs: [ReducerID.last] },
+        data: [
+          toDataFrame({
+            fields: [
+              { name: 'Time', type: FieldType.time, values: [1] },
+              { name: 'Value', type: FieldType.number, values: [10] },
+            ],
+          }),
+        ],
+      });
+
+      const result = getFieldDisplayValues(options);
+      expect(result).toHaveLength(1);
+      expect(result[0].sparkline).toBe(undefined);
     });
   });
 });

@@ -3,7 +3,10 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -230,7 +233,7 @@ func TestFactory_Types(t *testing.T) {
 func TestFactory_Build_EmitsSpan(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
-	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	t.Cleanup(func() { _ = tp.Shutdown(context.WithoutCancel(t.Context())) })
 
 	localExtra := &MockExtra{}
 	localExtra.On("Type").Return(provisioning.LocalRepositoryType)
@@ -248,7 +251,7 @@ func TestFactory_Build_EmitsSpan(t *testing.T) {
 		Spec:       provisioning.RepositorySpec{Type: provisioning.LocalRepositoryType},
 	}
 
-	_, err = factory.Build(context.Background(), repoConfig)
+	_, err = factory.Build(t.Context(), repoConfig)
 	require.NoError(t, err)
 
 	var buildSpan sdktrace.ReadOnlySpan
@@ -279,7 +282,7 @@ func TestFactory_Build(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.LocalRepositoryType,
@@ -303,7 +306,7 @@ func TestFactory_Build(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{gitExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.LocalRepositoryType, // Different from registered type
@@ -331,7 +334,7 @@ func TestFactory_Build(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.LocalRepositoryType,
@@ -363,7 +366,7 @@ func TestFactory_Build(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra, gitExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.GitRepositoryType,
@@ -389,7 +392,7 @@ func TestFactory_Build(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: "", // Empty type
@@ -412,7 +415,7 @@ func TestFactory_Build(t *testing.T) {
 
 		// Create context with value to verify it's passed through
 		type testKey string
-		ctx := context.WithValue(context.Background(), testKey("test"), "value")
+		ctx := context.WithValue(t.Context(), testKey("test"), "value")
 
 		// Use a custom matcher to verify the context is passed correctly
 		localExtra.On("Build", mock.MatchedBy(func(c context.Context) bool {
@@ -436,6 +439,136 @@ func TestFactory_Build(t *testing.T) {
 		require.NoError(t, err)
 		localExtra.AssertExpectations(t)
 	})
+}
+
+func TestFactory_Build_Timeout(t *testing.T) {
+	for _, tt := range []struct {
+		name           string
+		waitForContext bool
+		parentTimeout  time.Duration
+		wantTimeout    time.Duration
+	}{
+		{name: "success", wantTimeout: 30 * time.Second},
+		{name: "build timeout", waitForContext: true, wantTimeout: 30 * time.Second},
+		{name: "shorter parent deadline", parentTimeout: time.Second, waitForContext: true, wantTimeout: time.Second},
+		{name: "longer parent deadline", parentTimeout: time.Minute, waitForContext: true, wantTimeout: 30 * time.Second},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx := t.Context()
+				if tt.parentTimeout > 0 {
+					var cancel context.CancelFunc
+					ctx, cancel = context.WithTimeout(ctx, tt.parentTimeout)
+					defer cancel()
+				}
+				cfg := &provisioning.Repository{
+					Spec: provisioning.RepositorySpec{Type: provisioning.LocalRepositoryType},
+				}
+				built := NewMockRepository(t)
+				extra := NewMockExtra(t)
+				extra.EXPECT().Type().Return(cfg.Spec.Type)
+				start := time.Now()
+				var receivedContext context.Context
+				extra.EXPECT().Build(mock.Anything, cfg).RunAndReturn(func(ctx context.Context, _ *provisioning.Repository) (Repository, error) {
+					receivedContext = ctx
+					deadline, ok := ctx.Deadline()
+					require.True(t, ok)
+					assert.Equal(t, start.Add(tt.wantTimeout), deadline)
+					if tt.waitForContext {
+						<-ctx.Done()
+						assert.Equal(t, tt.wantTimeout, time.Since(start))
+					}
+					return built, ctx.Err()
+				}).Once()
+				factory, err := ProvideFactory(
+					map[provisioning.RepositoryType]struct{}{cfg.Spec.Type: {}},
+					[]Extra{extra}, noopTracer,
+				)
+				require.NoError(t, err)
+
+				got, err := factory.Build(ctx, cfg)
+				if !tt.waitForContext {
+					require.NoError(t, err)
+					assert.Same(t, built, got)
+				} else {
+					require.ErrorIs(t, err, context.DeadlineExceeded)
+					assert.ErrorIs(t, err, ErrServerUnavailable)
+					assert.Nil(t, got)
+				}
+				assert.Error(t, receivedContext.Err(), "the build context must be released when Build returns")
+				if tt.parentTimeout == 0 || tt.parentTimeout > tt.wantTimeout {
+					assert.NoError(t, ctx.Err(), "the caller's context must remain usable for status updates")
+				}
+			})
+		})
+	}
+}
+
+func TestFactory_Build_DeadlineFailures(t *testing.T) {
+	classifiedErr := fmt.Errorf("%w: %w", ErrServerUnavailable, context.DeadlineExceeded)
+	for _, tt := range []struct {
+		name            string
+		buildErr        error
+		waitForDeadline bool
+		cancelContext   bool
+		wantUnavailable bool
+	}{
+		{name: "provider deadline", buildErr: context.DeadlineExceeded, wantUnavailable: true},
+		{name: "wrapped provider deadline", buildErr: fmt.Errorf("get project: %w", context.DeadlineExceeded), wantUnavailable: true},
+		{name: "already classified deadline", buildErr: classifiedErr, wantUnavailable: true},
+		{name: "context deadline", waitForDeadline: true, buildErr: context.DeadlineExceeded, wantUnavailable: true},
+		{name: "cancellation after deadline", waitForDeadline: true, buildErr: context.Canceled, wantUnavailable: true},
+		{name: "success after deadline", waitForDeadline: true, wantUnavailable: true},
+		{name: "provider error after deadline", waitForDeadline: true, buildErr: ErrSecretDecryptFailed, wantUnavailable: true},
+		{name: "caller cancellation", cancelContext: true},
+		{name: "provider cancellation", buildErr: context.Canceled},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				if tt.waitForDeadline {
+					var cancelDeadline context.CancelFunc
+					ctx, cancelDeadline = context.WithTimeout(ctx, time.Second)
+					defer cancelDeadline()
+				}
+				if tt.cancelContext {
+					cancel()
+				}
+
+				cfg := &provisioning.Repository{
+					Spec: provisioning.RepositorySpec{Type: provisioning.LocalRepositoryType},
+				}
+				extra := NewMockExtra(t)
+				extra.EXPECT().Type().Return(cfg.Spec.Type)
+				extra.EXPECT().Build(mock.Anything, cfg).RunAndReturn(func(buildCtx context.Context, _ *provisioning.Repository) (Repository, error) {
+					if tt.waitForDeadline {
+						<-buildCtx.Done()
+					}
+					return &MockConfigRepository{}, tt.buildErr
+				}).Once()
+				factory, err := ProvideFactory(
+					map[provisioning.RepositoryType]struct{}{cfg.Spec.Type: {}},
+					[]Extra{extra}, noopTracer,
+				)
+				require.NoError(t, err)
+
+				got, err := factory.Build(ctx, cfg)
+				require.Error(t, err)
+				assert.Nil(t, got)
+				if tt.buildErr != nil {
+					assert.ErrorIs(t, err, tt.buildErr)
+				}
+				if ctx.Err() != nil {
+					assert.ErrorIs(t, err, ctx.Err())
+				}
+				assert.Equal(t, tt.wantUnavailable, errors.Is(err, ErrServerUnavailable))
+				if errors.Is(tt.buildErr, classifiedErr) {
+					assert.Same(t, classifiedErr, err, "an already classified deadline must not be wrapped again")
+				}
+			})
+		})
+	}
 }
 
 func TestFactory_Types_EnabledFiltering(t *testing.T) {
@@ -632,7 +765,7 @@ func TestProvideFactory_EnabledParameter(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.LocalRepositoryType,
@@ -661,7 +794,7 @@ func TestProvideFactory_EnabledParameter(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.LocalRepositoryType,
@@ -699,7 +832,7 @@ func TestFactory_Mutate(t *testing.T) {
 			},
 		}
 
-		err = factory.Mutate(context.Background(), repo, nil)
+		err = factory.Mutate(t.Context(), repo, nil)
 		require.NoError(t, err)
 
 		localExtra.AssertExpectations(t)
@@ -717,7 +850,7 @@ func TestFactory_Mutate(t *testing.T) {
 		require.NoError(t, err)
 
 		// Pass a non-repository object
-		err = factory.Mutate(context.Background(), &provisioning.Connection{}, nil)
+		err = factory.Mutate(t.Context(), &provisioning.Connection{}, nil)
 		require.NoError(t, err)
 
 		localExtra.AssertNotCalled(t, "Mutate")
@@ -739,7 +872,7 @@ func TestFactory_Mutate(t *testing.T) {
 			},
 		}
 
-		err = factory.Mutate(context.Background(), repo, nil)
+		err = factory.Mutate(t.Context(), repo, nil)
 		require.NoError(t, err) // Mutate returns nil for unsupported types
 
 		localExtra.AssertNotCalled(t, "Mutate")
@@ -769,7 +902,7 @@ func TestFactory_Mutate(t *testing.T) {
 			},
 		}
 
-		err = factory.Mutate(context.Background(), repo, oldRepo)
+		err = factory.Mutate(t.Context(), repo, oldRepo)
 		require.NoError(t, err)
 
 		localExtra.AssertExpectations(t)
@@ -793,7 +926,7 @@ func TestFactory_Mutate(t *testing.T) {
 			},
 		}
 
-		err = factory.Mutate(context.Background(), repo, nil)
+		err = factory.Mutate(t.Context(), repo, nil)
 		assert.Error(t, err)
 		assert.Equal(t, expectedError, err)
 
@@ -824,7 +957,7 @@ func TestFactory_Validate(t *testing.T) {
 			},
 		}
 
-		errors := factory.Validate(context.Background(), repo)
+		errors := factory.Validate(t.Context(), repo)
 		assert.Empty(t, errors)
 
 		localExtra.AssertExpectations(t)
@@ -847,7 +980,7 @@ func TestFactory_Validate(t *testing.T) {
 			},
 		}
 
-		errors := factory.Validate(context.Background(), repo)
+		errors := factory.Validate(t.Context(), repo)
 		require.Len(t, errors, 1)
 		assert.Contains(t, errors[0].Detail, "repository type \"git\" is not supported")
 
@@ -869,7 +1002,7 @@ func TestFactory_Validate(t *testing.T) {
 			},
 		}
 
-		errors := factory.Validate(context.Background(), repo)
+		errors := factory.Validate(t.Context(), repo)
 		require.Len(t, errors, 1)
 		assert.Contains(t, errors[0].Detail, "repository type \"local\" is not enabled")
 
@@ -887,7 +1020,7 @@ func TestFactory_Validate(t *testing.T) {
 		require.NoError(t, err)
 
 		// Pass a non-repository object
-		errors := factory.Validate(context.Background(), &provisioning.Connection{})
+		errors := factory.Validate(t.Context(), &provisioning.Connection{})
 		assert.Empty(t, errors)
 
 		localExtra.AssertNotCalled(t, "Validate")

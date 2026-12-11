@@ -3,11 +3,20 @@ import userEvent from '@testing-library/user-event';
 
 import { VariableHide } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { AdHocFiltersVariable, ConstantVariable, SceneVariableSet, type SceneVariable } from '@grafana/scenes';
+import {
+  AdHocFiltersVariable,
+  ConstantVariable,
+  CustomVariable,
+  GroupByVariable,
+  SceneVariableSet,
+  type SceneVariable,
+} from '@grafana/scenes';
 import { appEvents } from 'app/core/app_events';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { DashboardScene } from '../../scene/DashboardScene';
+import { DashboardInteractions } from '../../utils/interactions';
+import { toControlSourceRef } from '../../utils/predefinedVariables';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
 import { DashboardFiltersList } from './DashboardFiltersList';
@@ -19,8 +28,12 @@ jest.mock('../add-new/AddFilters', () => ({
 jest.mock('../../utils/interactions', () => ({
   DashboardInteractions: {
     editSessionStarted: jest.fn(),
+    editPeriodStarted: jest.fn(),
+    editPeriodEnded: jest.fn(),
+    editActorFirstChange: jest.fn(),
     addFilterButtonClicked: jest.fn(),
     variableActionButtonClicked: jest.fn(),
+    variablesReordered: jest.fn(),
   },
 }));
 
@@ -31,7 +44,7 @@ jest.mock('react-use', () => ({
   useLocalStorage: () => [{}, () => {}],
 }));
 
-function renderFiltersList(variables: SceneVariable[] = []) {
+function renderFiltersList(variables: SceneVariable[] = [], options?: { includePredefined?: boolean }) {
   const user = userEvent.setup();
 
   const variableSet = new SceneVariableSet({ variables });
@@ -42,7 +55,9 @@ function renderFiltersList(variables: SceneVariable[] = []) {
   activateFullSceneTree(dashboardScene);
   jest.spyOn(dashboardScene.state.sidebar, 'selectObject');
 
-  const renderResult = render(<DashboardFiltersList variableSet={variableSet} />);
+  const renderResult = render(
+    <DashboardFiltersList variableSet={variableSet} includePredefined={options?.includePredefined} />
+  );
 
   return {
     ...renderResult,
@@ -190,6 +205,18 @@ describe('<DashboardFiltersList />', () => {
         expect(aboveNames).toEqual(['visibleFilter2', 'visibleFilter1']);
       });
 
+      test('reports a filter reorder as an edit pane variables reorder', async () => {
+        jest.mocked(DashboardInteractions.variablesReordered).mockClear();
+        const { visibleFilter1, visibleFilter2 } = buildTestFilters();
+        const { container, findByText, elements } = renderFiltersList([visibleFilter1, visibleFilter2]);
+
+        await dragItem(container, findByText, 0, 'down');
+
+        expect(elements.variableSet.state.variables).toEqual([visibleFilter2, visibleFilter1]);
+        expect(DashboardInteractions.variablesReordered).toHaveBeenCalledTimes(1);
+        expect(DashboardInteractions.variablesReordered).toHaveBeenCalledWith({ source: 'edit_pane' });
+      });
+
       test('drag-reorder does not move non-filter variables from their original positions', async () => {
         const { visibleFilter1, visibleFilter2 } = buildTestFilters();
         const nonFilterVar = new ConstantVariable({ name: 'queryVar', hide: VariableHide.dontHide });
@@ -218,5 +245,45 @@ describe('<DashboardFiltersList />', () => {
         expect(names).toEqual(['visibleFilter2', 'queryVar', 'visibleFilter1']);
       });
     });
+  });
+});
+
+describe('predefined filters in the sidebar list', () => {
+  test('places filter and group-by variables in the display bucket their hide setting selects', async () => {
+    const localFilter = new AdHocFiltersVariable({ name: 'localFilter', type: 'adhoc', hide: VariableHide.dontHide });
+    const localGroupBy = new GroupByVariable({ name: 'localGroupBy', datasource: null, hide: VariableHide.dontHide });
+    const globalFilter = new AdHocFiltersVariable({
+      name: 'globalFilter',
+      type: 'adhoc',
+      origin: toControlSourceRef({ type: 'global' }),
+    });
+    const folderGroupBy = new GroupByVariable({
+      name: 'folderGroupBy',
+      datasource: null,
+      hide: VariableHide.inControlsMenu,
+      origin: toControlSourceRef({ type: 'folder', folderUid: 'folder-1' }),
+    });
+    const globalCustom = new CustomVariable({
+      name: 'globalCustom',
+      query: 'a,b',
+      origin: toControlSourceRef({ type: 'global' }),
+    });
+
+    const { getByText, queryByText, queryByRole, findByText, user } = renderFiltersList(
+      [localFilter, localGroupBy, folderGroupBy, globalCustom, globalFilter],
+      { includePredefined: true }
+    );
+
+    expect(queryByRole('heading', { name: /^global/i })).not.toBeInTheDocument();
+    expect(queryByRole('heading', { name: /^folder/i })).not.toBeInTheDocument();
+    expect(getByText('globalFilter').closest('ul')).toHaveAttribute('data-testid', 'filters-list-visible');
+    expect(getByText('folderGroupBy').closest('ul')).toHaveAttribute('data-testid', 'filters-list-controls-menu');
+    expect(getByText('localFilter')).toBeInTheDocument();
+    expect(getByText('localGroupBy')).toBeInTheDocument();
+    expect(queryByText('globalCustom')).not.toBeInTheDocument();
+    expect(getByText('globalFilter').closest('[data-rfd-drag-handle-draggable-id]')).toBeNull();
+
+    await user.hover(getByText('folderGroupBy'));
+    expect(await findByText('This variable is defined on the folder level')).toBeInTheDocument();
   });
 });

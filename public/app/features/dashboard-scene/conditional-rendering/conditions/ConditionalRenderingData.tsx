@@ -10,6 +10,7 @@ import {
   sceneGraph,
   SceneObjectBase,
   type SceneObjectState,
+  SceneObjectStateChangedEvent,
   VizPanel,
 } from '@grafana/scenes';
 import { type ConditionalRenderingDataKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
@@ -37,6 +38,11 @@ export class ConditionalRenderingData extends SceneObjectBase<ConditionalRenderi
   };
 
   private _dataProvider: SceneDataProvider | undefined = undefined;
+  private _releaseDataProvider: CancelActivationHandler | undefined = undefined;
+
+  // Last hasData fact observed from a completed query. Used to keep the rule
+  // result stable while subsequent queries are (re)loading.
+  private _lastHasData: boolean | undefined = undefined;
 
   public constructor(state: ConditionalRenderingDataState) {
     super(state);
@@ -51,22 +57,46 @@ export class ConditionalRenderingData extends SceneObjectBase<ConditionalRenderi
       }
     });
 
-    this._dataProvider = this._getObjectDataProvider();
+    this._bindDataProvider();
 
-    if (!this._dataProvider) {
-      return;
+    // The layout item can outlive the panel's provider, e.g. while panel edit keeps it active.
+    const owner = this.parent?.parent;
+    if (owner) {
+      this._subs.add(
+        owner.subscribeToEvent(SceneObjectStateChangedEvent, ({ payload: { changedObject, partialUpdate } }) => {
+          const mayChangeProvider =
+            changedObject === owner || (changedObject instanceof VizPanel && '$data' in partialUpdate);
+          if (mayChangeProvider && this._getObjectDataProvider() !== this._dataProvider) {
+            this._bindDataProvider();
+          }
+        })
+      );
     }
 
-    // Be sure to activate the data provider so it doesn't get deactivated on item unmount
-    const dpDeactivate: CancelActivationHandler = this._dataProvider.activate();
+    return () => {
+      this._releaseDataProvider?.();
+      this._releaseDataProvider = undefined;
+    };
+  }
+
+  private _bindDataProvider() {
+    this._releaseDataProvider?.();
+    this._releaseDataProvider = undefined;
+
+    this._dataProvider = this._getObjectDataProvider();
+
+    if (this._dataProvider) {
+      // Be sure to activate the data provider so it doesn't get deactivated on item unmount
+      const dpDeactivate = this._dataProvider.activate();
+      const dpSub = this._dataProvider.subscribeToState(() => this._check());
+
+      this._releaseDataProvider = () => {
+        dpSub.unsubscribe();
+        dpDeactivate();
+      };
+    }
 
     this._check();
-
-    this._subs.add(this._dataProvider.subscribeToState(() => this._check()));
-
-    return () => {
-      dpDeactivate?.();
-    };
   }
 
   private _getPanelFromObject(): VizPanel | undefined {
@@ -115,7 +145,14 @@ export class ConditionalRenderingData extends SceneObjectBase<ConditionalRenderi
       this._dataProvider.state.data.state === LoadingState.Loading ||
       this._dataProvider.state.data.state === LoadingState.NotStarted
     ) {
-      return undefined;
+      // Hold the last completed evaluation while a query is (re)running.
+      // Returning undefined makes the group fall back to its "no valid
+      // conditions" default of true, which flashes "has data" panels on every
+      // load and refresh (see #134713).
+      if (this._lastHasData === undefined) {
+        return undefined;
+      }
+      return this.state.value === this._lastHasData;
     }
 
     const series = this._dataProvider?.state.data?.series ?? [];
@@ -127,6 +164,8 @@ export class ConditionalRenderingData extends SceneObjectBase<ConditionalRenderi
         break;
       }
     }
+
+    this._lastHasData = hasData;
 
     // The logic here is pretty simple:
     // If value is true (meaning "has data"), then we check if the object has data
@@ -198,6 +237,7 @@ function ConditionalRenderingDataRenderer({ model }: SceneComponentProps<Conditi
         value={enableConditionOption}
         onChange={({ value: newValue }) => {
           edit({
+            meta: { actionId: 'conditional-rendering.changeRule', scope: 'query-result' },
             description: t('dashboard.edit-actions.edit-query-result-rule', 'Change query result rule'),
             source: model,
             perform: () => model.changeValue(Boolean(newValue)),

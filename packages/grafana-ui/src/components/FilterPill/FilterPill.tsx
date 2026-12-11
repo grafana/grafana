@@ -5,7 +5,7 @@ import { type GrafanaTheme2 } from '@grafana/data';
 
 import { useStyles2 } from '../../themes/ThemeContext';
 import { type IconName } from '../../types/icon';
-import { clearButtonStyles } from '../Button/Button';
+import { clearButtonStyles } from '../Button/StyledButton.styles';
 import { Icon } from '../Icon/Icon';
 
 export interface FilterPillProps {
@@ -48,7 +48,7 @@ const getStyles = (theme: GrafanaTheme2) => {
       color: theme.colors.text.secondary,
       display: 'flex',
       alignItems: 'center',
-      height: '32px',
+      height: theme.spacing(theme.components.height.md),
       position: 'relative',
       border: `1px solid ${theme.colors.background.secondary}`,
       whiteSpace: 'nowrap',

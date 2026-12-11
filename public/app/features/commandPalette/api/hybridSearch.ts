@@ -1,17 +1,32 @@
-import { BASE_URL as v0alphaBaseURL } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
-import { getBackendSrv } from '@grafana/runtime';
-import { type SearchAPIResponse, type SearchHit } from 'app/features/search/service/unified';
-
-// Core unified-storage hybrid (lexical + semantic, RRF-fused) search, exposed
-// as a sibling of the lexical `/search` route. Gated behind the
-// dashboard.vectorSearch feature toggle and only functional when the vector
-// backend is configured (501 otherwise).
-const DASHBOARD_HYBRID_SEARCH_URL = `${v0alphaBaseURL}/search/hybrid`;
+import {
+  type HybridSearchResultItem,
+  type ListDashboardHybridSearchV0Alpha1ApiArg,
+  type ListDashboardHybridSearchV0Alpha1ApiResponse,
+} from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { dashboardAPIv0alpha1 } from 'app/api/clients/dashboard/v0alpha1';
+import { dispatch } from 'app/types/store';
 
 export interface HybridSearchOptions {
   limit?: number;
-  abortSignal?: AbortSignal;
 }
+
+const cmdkHybridSearchAPI = dashboardAPIv0alpha1.injectEndpoints({
+  endpoints: (build) => ({
+    listCmdkDashboardHybridSearch: build.query<
+      ListDashboardHybridSearchV0Alpha1ApiResponse,
+      ListDashboardHybridSearchV0Alpha1ApiArg
+    >({
+      query: (queryArg) => ({
+        url: '/dashboards/search/hybrid',
+        method: 'POST',
+        body: queryArg.hybridSearchQuery,
+        headers: { 'X-Grafana-Caller-Id': 'cmdk' },
+      }),
+      providesTags: ['Search'],
+    }),
+  }),
+});
 
 /**
  * Hybrid search over dashboards via the core dashboard API. Returns one hit per
@@ -20,18 +35,24 @@ export interface HybridSearchOptions {
  */
 export async function searchDashboardsHybrid(
   query: string,
-  { limit, abortSignal }: HybridSearchOptions = {}
-): Promise<SearchHit[]> {
-  // Using the BackendSrv instead of RTK here, because the API isn't officially published yet and even the open spec
-  // gen is behind feature flag.
-  const response = await getBackendSrv().get<SearchAPIResponse>(
-    DASHBOARD_HYBRID_SEARCH_URL,
-    { query, ...(limit !== undefined && { limit }) },
-    undefined,
-    // This runs in the background on palette keystrokes; an unconfigured backend
-    // returns 501 and a feature-flagged-off instance returns 404 — neither
-    // should spam error toasts
-    { showErrorAlert: false, abortSignal }
+  { limit }: HybridSearchOptions = {}
+): Promise<HybridSearchResultItem[]> {
+  const request = dispatch(
+    cmdkHybridSearchAPI.endpoints.listCmdkDashboardHybridSearch.initiate(
+      {
+        hybridSearchQuery: {
+          apiVersion: 'search.grafana.app/v0alpha1',
+          kind: 'HybridSearchQuery',
+          query,
+          skipRerank: getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCmdkHybridSearchSkipRerank, false),
+          ...(limit !== undefined && { limit }),
+        },
+      },
+      // Refresh repeat searches so recently saved dashboards can appear immediately.
+      { subscribe: false, forceRefetch: true }
+    )
   );
-  return response.hits ?? [];
+
+  const response = await request.unwrap();
+  return response.items ?? [];
 }

@@ -1,10 +1,13 @@
-package common
+package common_test
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apiserver/pkg/endpoints/request"
@@ -12,6 +15,7 @@ import (
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -23,8 +27,8 @@ func TestList(t *testing.T) {
 	t.Run("should allow all items if no access client is passed", func(t *testing.T) {
 		ctx := newContext("stacks-1", newIdent())
 
-		res, err := List(ctx, utils.NewResourceInfo("", "", "items", "", "", nil, nil, utils.TableColumns{}), nil, Pagination{Limit: 2}, func(ctx context.Context, ns authlib.NamespaceInfo, p Pagination) (*ListResponse[item], error) {
-			return &ListResponse[item]{
+		res, err := common.List(ctx, utils.NewResourceInfo("", "", "items", "", "", nil, nil, utils.TableColumns{}), nil, common.Pagination{Limit: 2}, func(ctx context.Context, ns authlib.NamespaceInfo, p common.Pagination) (*common.ListResponse[item], error) {
+			return &common.ListResponse[item]{
 				Items: []item{{"1"}, {"2"}},
 			}, nil
 		})
@@ -39,8 +43,8 @@ func TestList(t *testing.T) {
 			Resource: "items",
 			Attr:     "uid",
 		})
-		res, err := List(ctx, utils.NewResourceInfo("", "", "items", "", "", nil, nil, utils.TableColumns{}), a, Pagination{Limit: 2}, func(ctx context.Context, ns authlib.NamespaceInfo, p Pagination) (*ListResponse[item], error) {
-			return &ListResponse[item]{
+		res, err := common.List(ctx, utils.NewResourceInfo("", "", "items", "", "", nil, nil, utils.TableColumns{}), a, common.Pagination{Limit: 2}, func(ctx context.Context, ns authlib.NamespaceInfo, p common.Pagination) (*common.ListResponse[item], error) {
+			return &common.ListResponse[item]{
 				Items: []item{{"1"}, {"2"}},
 			}, nil
 		})
@@ -61,15 +65,15 @@ func TestList(t *testing.T) {
 
 		var called bool
 
-		res, err := List(ctx, utils.NewResourceInfo("", "", "items", "", "", nil, nil, utils.TableColumns{}), a, Pagination{Limit: 2}, func(ctx context.Context, ns authlib.NamespaceInfo, p Pagination) (*ListResponse[item], error) {
+		res, err := common.List(ctx, utils.NewResourceInfo("", "", "items", "", "", nil, nil, utils.TableColumns{}), a, common.Pagination{Limit: 2}, func(ctx context.Context, ns authlib.NamespaceInfo, p common.Pagination) (*common.ListResponse[item], error) {
 			if called {
-				return &ListResponse[item]{
+				return &common.ListResponse[item]{
 					Items: []item{{"3"}},
 				}, nil
 			}
 
 			called = true
-			return &ListResponse[item]{
+			return &common.ListResponse[item]{
 				Items:    []item{{"1"}, {"2"}},
 				Continue: 3,
 			}, nil
@@ -80,6 +84,74 @@ func TestList(t *testing.T) {
 		assert.Equal(t, "1", res.Items[0].GetName())
 		assert.Equal(t, "3", res.Items[1].GetName())
 	})
+
+	t.Run("should advance the continue token when a whole page is filtered out", func(t *testing.T) {
+		ctx := newContext("stacks-1", newIdent(accesscontrol.Permission{Action: "items:read", Scope: "items:uid:5"}))
+		a := accesscontrol.NewLegacyAccessClient(ac, accesscontrol.ResourceAuthorizerOptions{Resource: "items", Attr: "uid"})
+
+		fn, calls := pagedItems(6)
+		res, err := common.List(ctx, utils.NewResourceInfo("", "", "items", "", "", nil, nil, utils.TableColumns{}), a, common.Pagination{Limit: 2}, fn)
+		require.NoError(t, err)
+
+		require.Len(t, res.Items, 1)
+		assert.Equal(t, "5", res.Items[0].GetName())
+		assert.Zero(t, res.Continue)
+		assert.Equal(t, 3, *calls)
+	})
+
+	t.Run("should not repeat items and should return a continue token to resume from", func(t *testing.T) {
+		ctx := newContext("stacks-1", newIdent(
+			accesscontrol.Permission{Action: "items:read", Scope: "items:uid:1"},
+			accesscontrol.Permission{Action: "items:read", Scope: "items:uid:4"},
+		))
+		a := accesscontrol.NewLegacyAccessClient(ac, accesscontrol.ResourceAuthorizerOptions{Resource: "items", Attr: "uid"})
+
+		fn, _ := pagedItems(6)
+		res, err := common.List(ctx, utils.NewResourceInfo("", "", "items", "", "", nil, nil, utils.TableColumns{}), a, common.Pagination{Limit: 2}, fn)
+		require.NoError(t, err)
+
+		require.Len(t, res.Items, 2)
+		assert.Equal(t, "1", res.Items[0].GetName())
+		assert.Equal(t, "4", res.Items[1].GetName())
+		assert.Equal(t, int64(5), res.Continue)
+	})
+
+	t.Run("should stop and return no items when every item is filtered out", func(t *testing.T) {
+		ctx := newContext("stacks-1", newIdent())
+		a := accesscontrol.NewLegacyAccessClient(ac, accesscontrol.ResourceAuthorizerOptions{Resource: "items", Attr: "uid"})
+
+		fn, calls := pagedItems(6)
+		res, err := common.List(ctx, utils.NewResourceInfo("", "", "items", "", "", nil, nil, utils.TableColumns{}), a, common.Pagination{Limit: 2}, fn)
+		require.NoError(t, err)
+
+		assert.Empty(t, res.Items)
+		assert.Zero(t, res.Continue)
+		assert.Equal(t, 3, *calls)
+	})
+}
+
+func pagedItems(total int64) (common.ListFunc[item], *int) {
+	calls := 0
+	return func(ctx context.Context, ns authlib.NamespaceInfo, p common.Pagination) (*common.ListResponse[item], error) {
+		calls++
+		if calls > 20 {
+			return nil, fmt.Errorf("list was called %d times without finishing", calls)
+		}
+
+		start := p.Continue
+		if start < 1 {
+			start = 1
+		}
+
+		res := &common.ListResponse[item]{}
+		for id := start; id <= total && int64(len(res.Items)) < p.Limit; id++ {
+			res.Items = append(res.Items, item{strconv.FormatInt(id, 10)})
+		}
+		if next := start + int64(len(res.Items)); next <= total {
+			res.Continue = next
+		}
+		return res, nil
+	}, &calls
 }
 
 func newContext(namespace string, ident *identity.StaticRequester) context.Context {

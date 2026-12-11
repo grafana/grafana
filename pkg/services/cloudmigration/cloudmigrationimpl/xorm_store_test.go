@@ -2,7 +2,6 @@ package cloudmigrationimpl
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"fmt"
 	"strconv"
@@ -25,7 +24,7 @@ func Test_GetAllCloudMigrationSessions(t *testing.T) {
 	t.Parallel()
 
 	_, s := setUpTest(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("get all cloud_migration_session entries", func(t *testing.T) {
 		value, err := s.GetCloudMigrationSessionList(ctx, 1)
@@ -53,7 +52,7 @@ func Test_CreateMigrationSession(t *testing.T) {
 	t.Parallel()
 
 	_, s := setUpTest(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("creates a session and reads it from the db", func(t *testing.T) {
 		cm := cloudmigration.CloudMigrationSession{
@@ -85,7 +84,7 @@ func Test_GetMigrationSessionByUID(t *testing.T) {
 	t.Parallel()
 
 	_, s := setUpTest(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("find session by uid", func(t *testing.T) {
 		uid := "qwerty"
@@ -106,7 +105,7 @@ func Test_SnapshotManagement(t *testing.T) {
 	t.Parallel()
 
 	_, s := setUpTest(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("tests the snapshot lifecycle", func(t *testing.T) {
 		session, err := s.CreateMigrationSession(ctx, cloudmigration.CloudMigrationSession{
@@ -263,7 +262,7 @@ func Test_SnapshotResources(t *testing.T) {
 	t.Parallel()
 
 	_, s := setUpTest(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("test CRUD of snapshot resources", func(t *testing.T) {
 		// Get the default rows from the test
@@ -548,7 +547,7 @@ func Test_SnapshotResourceCaseInsensitiveSorting(t *testing.T) {
 	t.Parallel()
 
 	_, s := setUpTest(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Create test data with mixed case names
 	resources := []cloudmigration.CloudMigrationResource{
@@ -621,7 +620,7 @@ func TestGetSnapshotList(t *testing.T) {
 	_, s := setUpTest(t)
 	// Taken from setUpTest
 	sessionUID := "qwerty"
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("returns list of snapshots that belong to a session", func(t *testing.T) {
 		snapshots, err := s.GetSnapshotList(ctx, cloudmigration.ListSnapshotsQuery{SessionUID: sessionUID, OrgID: 1, Page: 1, Limit: 100})
@@ -699,7 +698,7 @@ func TestDecryptToken(t *testing.T) {
 	t.Parallel()
 
 	_, s := setUpTest(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("with an nil session, it returns a `migration not found` error", func(t *testing.T) {
 		t.Parallel()
@@ -750,7 +749,7 @@ func setUpTest(t *testing.T) (*sqlstore.SQLStore, *sqlStore) {
 		secretsService: fakeSecrets.FakeSecretsService{},
 		secretsStore:   secretskv.NewFakeSQLSecretsKVStore(t, testDB),
 	}
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// insert cloud migration test data
 	_, err := testDB.GetSqlxSession().Exec(ctx, `

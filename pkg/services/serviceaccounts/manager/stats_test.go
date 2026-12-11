@@ -1,7 +1,6 @@
 package manager
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
@@ -25,7 +24,7 @@ func Test_UsageStats(t *testing.T) {
 		secretScanEnabled:  true,
 		secretScanInterval: 5,
 	}
-	err := svc.DeleteServiceAccount(context.Background(), 1, 1)
+	err := svc.DeleteServiceAccount(t.Context(), 1, 1)
 	require.NoError(t, err)
 
 	storeMock.ExpectedStats = &serviceaccounts.Stats{
@@ -34,7 +33,7 @@ func Test_UsageStats(t *testing.T) {
 		Tokens:                    1,
 		ForcedExpiryEnabled:       false,
 	}
-	stats, err := svc.getUsageMetrics(context.Background())
+	stats, err := svc.getUsageMetrics(t.Context())
 	require.NoError(t, err)
 
 	assert.Len(t, stats, 5, stats)

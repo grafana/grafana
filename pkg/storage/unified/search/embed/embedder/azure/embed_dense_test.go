@@ -58,7 +58,7 @@ func TestDenseEmbedder_EmbedText_ChunksAtConfiguredBatchSize(t *testing.T) {
 	for i := range texts {
 		texts[i] = "x"
 	}
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: texts})
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: texts})
 	require.NoError(t, err)
 	require.Len(t, out.Embeddings, 130)
 
@@ -74,7 +74,7 @@ func TestDenseEmbedder_EmbedText_ChunksAtConfiguredBatchSize(t *testing.T) {
 func TestDenseEmbedder_EmbedText_PassesDimensions(t *testing.T) {
 	fc := &fakeClient{dim: 8, failAfter: -1}
 	e := NewDenseEmbedder(fc, 8, 50)
-	_, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: []string{"a"}})
+	_, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: []string{"a"}})
 	require.NoError(t, err)
 	assert.Equal(t, 8, fc.wantDim)
 }
@@ -82,7 +82,7 @@ func TestDenseEmbedder_EmbedText_PassesDimensions(t *testing.T) {
 func TestDenseEmbedder_EmbedText_NormalizesWhenAsked(t *testing.T) {
 	fc := &fakeClient{dim: 3, failAfter: -1}
 	e := NewDenseEmbedder(fc, 0, 50)
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{
 		Texts:     []string{"abcd"},
 		Normalize: true,
 	})
@@ -96,7 +96,7 @@ func TestDenseEmbedder_EmbedText_NormalizesWhenAsked(t *testing.T) {
 func TestDenseEmbedder_EmbedText_EmptyInput(t *testing.T) {
 	fc := &fakeClient{dim: 3, failAfter: -1}
 	e := NewDenseEmbedder(fc, 0, 50)
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{})
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{})
 	require.NoError(t, err)
 	assert.Empty(t, out.Embeddings)
 	assert.Empty(t, fc.calls)
@@ -105,7 +105,7 @@ func TestDenseEmbedder_EmbedText_EmptyInput(t *testing.T) {
 func TestDenseEmbedder_EmbedText_PropagatesError(t *testing.T) {
 	fc := &fakeClient{dim: 3, failAfter: 1}
 	e := NewDenseEmbedder(fc, 0, 50)
-	_, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: []string{"a", "b"}})
+	_, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: []string{"a", "b"}})
 	require.Error(t, err)
 }
 
@@ -119,7 +119,7 @@ func TestDenseEmbedder_EmbedText_SumsTokensAcrossChunks(t *testing.T) {
 	for i := range texts {
 		texts[i] = "x"
 	}
-	out, err := e.EmbedText(context.Background(), embedder.EmbedTextInput{Texts: texts})
+	out, err := e.EmbedText(t.Context(), embedder.EmbedTextInput{Texts: texts})
 	require.NoError(t, err)
 	assert.Equal(t, 21, out.InputTokens)
 }

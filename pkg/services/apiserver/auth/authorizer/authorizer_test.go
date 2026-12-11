@@ -73,9 +73,9 @@ func TestGrafanaAuthorizer_ViewerMayListKeysButNotCreate(t *testing.T) {
 
 	a := &GrafanaAuthorizer{auth: recorder}
 
-	_, _, err := a.Authorize(context.Background(), attributesFor(t, http.MethodPost, listKeysPath))
+	_, _, err := a.Authorize(t.Context(), attributesFor(t, http.MethodPost, listKeysPath))
 	require.NoError(t, err)
-	_, _, err = a.Authorize(context.Background(), attributesFor(t, http.MethodPost, listPath))
+	_, _, err = a.Authorize(t.Context(), attributesFor(t, http.MethodPost, listPath))
 	require.NoError(t, err)
 
 	assert.Equal(t, []string{"list", "create"}, seen)

@@ -3,12 +3,12 @@ import { type FormEvent } from 'react';
 import { useAsync } from 'react-use';
 
 import {
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   type MetricFindValue,
   type SelectableValue,
   getDataSourceRef,
 } from '@grafana/data';
-import { getDataSourceInstance } from '@grafana/runtime/unstable';
+import { getDataSourceInstance } from '@grafana/runtime';
 import { GroupByVariable, type SceneVariable } from '@grafana/scenes';
 import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 
@@ -41,7 +41,7 @@ export function GroupByVariableEditor(props: GroupByVariableEditorProps) {
     ? 'Group by dimensions are applied automatically to all queries that target this data source'
     : 'This data source does not support group by variable yet.';
 
-  const onDataSourceChange = async (ds: DataSourceInstanceSettings) => {
+  const onDataSourceChange = async (ds: DataSourceInstanceListItem) => {
     const dsRef = getDataSourceRef(ds);
 
     variable.setState({ datasource: dsRef });

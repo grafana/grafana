@@ -1,7 +1,6 @@
 package screenshot
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -24,11 +23,12 @@ func TestHeadlessScreenshotService(t *testing.T) {
 	d := dashboards.FakeDashboardService{}
 	r := rendering.NewMockService(c)
 	cfg := setting.NewCfg()
+	cfg.UnifiedAlerting.Screenshots.IncludeAlertHistory = false
 	s := NewHeadlessScreenshotService(cfg, &d, r, prometheus.NewRegistry())
 
 	// a non-existent dashboard should return error
 	d.On("GetDashboard", mock.Anything, mock.AnythingOfType("*dashboards.GetDashboardQuery")).Return(nil, dashboards.ErrDashboardNotFound).Once()
-	ctx := context.Background()
+	ctx := t.Context()
 	opts := ScreenshotOptions{}
 	screenshot, err := s.Take(ctx, opts)
 	assert.EqualError(t, err, "Dashboard not found")
@@ -47,7 +47,7 @@ func TestHeadlessScreenshotService(t *testing.T) {
 			TimeoutOpts: rendering.TimeoutOpts{
 				Timeout: DefaultTimeout,
 			},
-			Path:            "d-solo/foo/bar?from=now-6h&orgId=2&panelId=4&to=now-2h",
+			Path:            "d-solo/foo/bar?disableAlertHistory=true&from=now-6h&orgId=2&panelId=4&to=now-2h",
 			ConcurrentLimit: cfg.RendererConcurrentRequestLimit,
 		},
 		ErrorOpts: rendering.ErrorOpts{
@@ -77,18 +77,27 @@ func TestHeadlessScreenshotService(t *testing.T) {
 	screenshot, err = s.Take(ctx, opts)
 	assert.EqualError(t, err, fmt.Sprintf("failed to take screenshot: %s", rendering.ErrTimeout))
 	assert.Nil(t, screenshot)
+
+	cfg.UnifiedAlerting.Screenshots.IncludeAlertHistory = true
+	renderOpts.Path = "d-solo/foo/bar?from=now-6h&orgId=2&panelId=4&to=now-2h"
+	r.EXPECT().
+		Render(ctx, rendering.RenderPNG, renderOpts).
+		Return(&rendering.RenderResult{FilePath: "panel.png"}, nil)
+	screenshot, err = s.Take(ctx, opts)
+	require.NoError(t, err)
+	assert.Equal(t, Screenshot{Path: "panel.png"}, *screenshot)
 }
 
 func TestNoOpScreenshotService(t *testing.T) {
 	s := NoOpScreenshotService{}
-	screenshot, err := s.Take(context.Background(), ScreenshotOptions{})
+	screenshot, err := s.Take(t.Context(), ScreenshotOptions{})
 	assert.NoError(t, err)
 	assert.NotNil(t, screenshot)
 }
 
 func TestScreenshotUnavailableService(t *testing.T) {
 	s := ScreenshotUnavailableService{}
-	screenshot, err := s.Take(context.Background(), ScreenshotOptions{})
+	screenshot, err := s.Take(t.Context(), ScreenshotOptions{})
 	assert.Equal(t, err, ErrScreenshotsUnavailable)
 	assert.Nil(t, screenshot)
 }

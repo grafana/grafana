@@ -1,7 +1,6 @@
 package webassets
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -12,47 +11,19 @@ import (
 
 	"github.com/stretchr/testify/require"
 
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/licensing/licensingtest"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-func TestResolveBuildDir(t *testing.T) {
-	t.Run("resolves build when the rspack flag is off", func(t *testing.T) {
-		require.Equal(t, "build", ResolveBuildDir(context.Background()))
-	})
-
-	t.Run("resolves build/rspack when the rspack flag is on", func(t *testing.T) {
-		featuremgmt.WithEnabledFlags(t, featuremgmt.FlagGrafanaRspackBuild)
-
-		require.Equal(t, "build/rspack", ResolveBuildDir(context.Background()))
-	})
-}
-
 func TestGetWebAssetsBuildDir(t *testing.T) {
-	// Env must be dev so GetWebAssets skips its process-wide cache between subtests.
 	cfg := &setting.Cfg{Env: setting.Dev, StaticRootPath: "testdata"}
 	license := licensingtest.NewFakeLicensing()
 	license.On("ContentDeliveryPrefix").Return("grafana")
 
-	t.Run("flag off reads the webpack manifest", func(t *testing.T) {
-		ctx := context.Background()
-
-		assets, err := GetWebAssets(ctx, ResolveBuildDir(ctx), cfg, license)
-		require.NoError(t, err)
-		require.Equal(t, "public/build/runtime.js", assets.JSFiles[0].FilePath)
-		require.Equal(t, "public/build/grafana.dark.722d809dba5a31f57d49.css", assets.Dark)
-	})
-
-	t.Run("flag on reads the rspack manifest", func(t *testing.T) {
-		featuremgmt.WithEnabledFlags(t, featuremgmt.FlagGrafanaRspackBuild)
-		ctx := context.Background()
-
-		assets, err := GetWebAssets(ctx, ResolveBuildDir(ctx), cfg, license)
-		require.NoError(t, err)
-		require.Equal(t, "public/build/runtime.js", assets.JSFiles[0].FilePath)
-		require.Equal(t, "public/build/grafana.dark.dddd3333eeee4444ffff.css", assets.Dark)
-	})
+	assets, err := GetWebAssets(t.Context(), BuildDir, cfg, license)
+	require.NoError(t, err)
+	require.Equal(t, "public/build/runtime.js", assets.JSFiles[0].FilePath)
+	require.Equal(t, "public/build/grafana.dark.dddd3333eeee4444ffff.css", assets.Dark)
 }
 
 func TestGetWebAssetsSwagger(t *testing.T) {
@@ -60,19 +31,9 @@ func TestGetWebAssetsSwagger(t *testing.T) {
 	license := licensingtest.NewFakeLicensing()
 	license.On("ContentDeliveryPrefix").Return("grafana")
 
-	t.Run("flag off", func(t *testing.T) {
-		assets, err := GetWebAssets(context.Background(), "build-swagger", cfg, license)
-		require.NoError(t, err)
-		require.Equal(t, "public/build-swagger/runtime.js", assets.JSFiles[0].FilePath)
-	})
-
-	t.Run("flag on", func(t *testing.T) {
-		featuremgmt.WithEnabledFlags(t, featuremgmt.FlagGrafanaRspackBuild)
-
-		assets, err := GetWebAssets(context.Background(), "build-swagger", cfg, license)
-		require.NoError(t, err)
-		require.Equal(t, "public/build-swagger/runtime.js", assets.JSFiles[0].FilePath)
-	})
+	assets, err := GetWebAssets(t.Context(), "build-swagger", cfg, license)
+	require.NoError(t, err)
+	require.Equal(t, "public/build-swagger/runtime.js", assets.JSFiles[0].FilePath)
 }
 
 func TestGetWebAssetsMissingBuildDir(t *testing.T) {
@@ -80,13 +41,13 @@ func TestGetWebAssetsMissingBuildDir(t *testing.T) {
 	license := licensingtest.NewFakeLicensing()
 	license.On("ContentDeliveryPrefix").Return("grafana")
 
-	assets, err := GetWebAssets(context.Background(), "build-does-not-exist", cfg, license)
+	assets, err := GetWebAssets(t.Context(), "build-does-not-exist", cfg, license)
 	require.ErrorContains(t, err, "failed to load assets-manifest.json")
 	require.Nil(t, assets)
 }
 
 func TestReadWebassets(t *testing.T) {
-	assets, err := ReadWebAssetsFromFile("testdata/build/assets-manifest.json")
+	assets, err := ReadWebAssetsFromFile("testdata/assets-manifest.json")
 	require.NoError(t, err)
 
 	dto, err := json.MarshalIndent(assets, "", "  ")
@@ -154,7 +115,7 @@ func TestReadWebassets(t *testing.T) {
 func TestReadWebassetsFromCDN(t *testing.T) {
 	t.Skip()
 
-	assets, err := ReadWebAssetsFromCDN(context.Background(), "build", "https://grafana-assets.grafana.net/grafana/10.3.0-64123/")
+	assets, err := ReadWebAssetsFromCDN(t.Context(), "build", "https://grafana-assets.grafana.net/grafana/10.3.0-64123/")
 	require.NoError(t, err)
 
 	dto, err := json.MarshalIndent(assets, "", "  ")
@@ -200,7 +161,6 @@ func TestPublicPathFollowsBuildDir(t *testing.T) {
 		expected string
 	}{
 		{buildDir: BuildDir, expected: "public/build/"},
-		{buildDir: RspackBuildDir, expected: "public/build/rspack/"},
 		{buildDir: "build-swagger", expected: "public/build-swagger/"},
 	}
 
@@ -215,9 +175,9 @@ func TestPublicPathFollowsBuildDir(t *testing.T) {
 		license := licensingtest.NewFakeLicensing()
 		license.On("ContentDeliveryPrefix").Return("grafana")
 
-		assets, err := GetWebAssets(context.Background(), RspackBuildDir, cfg, license)
+		assets, err := GetWebAssets(t.Context(), BuildDir, cfg, license)
 		require.NoError(t, err)
-		require.Equal(t, "public/build/rspack/", assets.PublicPath)
+		require.Equal(t, "public/build/", assets.PublicPath)
 	})
 }
 
@@ -225,7 +185,7 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 	license := licensingtest.NewFakeLicensing()
 	license.On("ContentDeliveryPrefix").Return("grafana")
 
-	manifest, err := os.ReadFile(filepath.Join("testdata", RspackBuildDir, AssetsManifestFile))
+	manifest, err := os.ReadFile(filepath.Join("testdata", BuildDir, AssetsManifestFile))
 	require.NoError(t, err)
 
 	t.Run("prefixes assets with the dev server origin", func(t *testing.T) {
@@ -237,12 +197,12 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 		defer devServer.Close()
 
 		cfg := &setting.Cfg{Env: setting.Dev, StaticRootPath: "testdata", FrontendDevServerURL: devServer.URL}
-		assets, err := GetWebAssets(context.Background(), RspackBuildDir, cfg, license)
+		assets, err := GetWebAssets(t.Context(), BuildDir, cfg, license)
 		require.NoError(t, err)
 
-		require.Equal(t, "/public/build/rspack/"+AssetsManifestFile, gotPath)
+		require.Equal(t, "/public/build/"+AssetsManifestFile, gotPath)
 		require.Equal(t, devServer.URL+"/", assets.ContentDeliveryURL)
-		require.Equal(t, "public/build/rspack/", assets.PublicPath)
+		require.Equal(t, "public/build/", assets.PublicPath)
 		require.Equal(t, devServer.URL+"/public/build/runtime.js", assets.JSFiles[0].FilePath)
 	})
 
@@ -252,7 +212,7 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 		devServer.Close()
 
 		cfg := &setting.Cfg{Env: setting.Dev, StaticRootPath: "testdata", FrontendDevServerURL: devServerURL}
-		assets, err := GetWebAssets(context.Background(), RspackBuildDir, cfg, license)
+		assets, err := GetWebAssets(t.Context(), BuildDir, cfg, license)
 		require.NoError(t, err)
 
 		require.Empty(t, assets.ContentDeliveryURL)
@@ -273,7 +233,7 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 				defer devServer.Close()
 
 				cfg := &setting.Cfg{Env: setting.Dev, StaticRootPath: "testdata", FrontendDevServerURL: devServer.URL}
-				assets, err := GetWebAssets(context.Background(), RspackBuildDir, cfg, license)
+				assets, err := GetWebAssets(t.Context(), BuildDir, cfg, license)
 				require.NoError(t, err)
 
 				require.Empty(t, assets.ContentDeliveryURL)
@@ -282,14 +242,14 @@ func TestGetWebAssetsFromDevServer(t *testing.T) {
 		}
 	})
 
-	t.Run("is ignored for the webpack build, which has no dev server", func(t *testing.T) {
+	t.Run("is ignored for the swagger build, which has no dev server", func(t *testing.T) {
 		devServer := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
-			t.Error("the webpack build must not read its manifest from the dev server")
+			t.Error("the swagger build must not read its manifest from the dev server")
 		}))
 		defer devServer.Close()
 
 		cfg := &setting.Cfg{Env: setting.Dev, StaticRootPath: "testdata", FrontendDevServerURL: devServer.URL}
-		assets, err := GetWebAssets(context.Background(), BuildDir, cfg, license)
+		assets, err := GetWebAssets(t.Context(), "build-swagger", cfg, license)
 		require.NoError(t, err)
 		require.Empty(t, assets.ContentDeliveryURL)
 	})

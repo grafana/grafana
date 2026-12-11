@@ -1,10 +1,9 @@
-import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import { useState } from 'react';
 
 import { AppEvents } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { locationService, reportInteraction } from '@grafana/runtime';
-import { Button, Drawer, Dropdown, Icon, Menu, MenuItem, Text } from '@grafana/ui';
+import { Button, Drawer, Dropdown, Menu, MenuItem, Text } from '@grafana/ui';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { appEvents } from 'app/core/app_events';
 import { FolderOwnerModal } from 'app/core/components/OwnerReferences/FolderOwnerModal';
@@ -12,18 +11,22 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { type RepoType } from 'app/features/provisioning/Wizard/types';
 import { BulkMoveProvisionedResource } from 'app/features/provisioning/components/BulkActions/BulkMoveProvisionedResource';
 import { DeleteProvisionedFolderForm } from 'app/features/provisioning/components/Folders/DeleteProvisionedFolderForm';
-import { FolderPermissions } from 'app/features/provisioning/components/Folders/MissingFolderMetadataBanner';
-import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
+import {
+  isItemManagedByRepository,
+  isPluginManagedFolderReadOnly,
+} from 'app/features/provisioning/utils/managedResource';
 import { AccessControlAction } from 'app/types/accessControl';
 import { ShowModalReactEvent } from 'app/types/events';
 import { type FolderDTO } from 'app/types/folders';
 
-import { useDeleteFolderMutationFacade, useMoveFolderMutationFacade } from '../../../api/clients/folder/v1beta1/hooks';
+import { useMoveFolder } from '../../../api/clients/folder/v1beta1/hooks';
 import { extractErrorMessage } from '../../../api/utils';
+import { useDeleteFolderMutation } from '../api/browseDashboardsAPI';
 import { getFolderPermissions } from '../permissions';
 
 import { DeleteModal } from './BrowseActions/DeleteModal';
 import { MoveModal } from './BrowseActions/MoveModal';
+import { FolderPermissions } from './FolderPermissions';
 
 interface Props {
   folder: FolderDTO;
@@ -40,9 +43,8 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
   const [showManageOwnersModal, setShowManageOwnersModal] = useState(false);
   const [showDeleteProvisionedFolderDrawer, setShowDeleteProvisionedFolderDrawer] = useState(false);
   const [showMoveProvisionedFolderDrawer, setShowMoveProvisionedFolderDrawer] = useState(false);
-  const [moveFolder] = useMoveFolderMutationFacade();
-  const deleteFolder = useDeleteFolderMutationFacade();
-  const provisioningFolderMetadataEnabled = useBooleanFlagValue('provisioningFolderMetadata', false);
+  const [moveFolder] = useMoveFolder();
+  const [deleteFolder] = useDeleteFolderMutation();
 
   const {
     canEditFolders,
@@ -54,12 +56,11 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
   const isProvisionedFolder = isItemManagedByRepository(folder);
   // Only a `folder` target repository has a root folder, and it shares the repository's name
   const isProvisionedRootFolder = repository?.target === 'folder' && folder.uid === repository.name;
-  // Can only move folders when the folder is not provisioned
-  const canMoveFolder = canEditFolders && !isProvisionedRootFolder && !isReadOnlyRepo;
-  // Can only delete folders when the folder has the right permission and is not provisioned root folder
-  const canDeleteFolders = canDeleteFoldersPermissions && !isProvisionedRootFolder && !isReadOnlyRepo;
-  // Show permissions only if the folder is not provisioned, or if the provisioningFolderMetadata flag is enabled
-  const canShowPermissions = canViewPermissions && (!isProvisionedFolder || provisioningFolderMetadataEnabled);
+  // The provisioned root folder, folders in a read-only repo and read-only plugin folders can be neither moved nor deleted
+  const isLocked =
+    isProvisionedRootFolder || isReadOnlyRepo || isPluginManagedFolderReadOnly({ ...folder, kind: 'folder' });
+  const canMoveFolder = canEditFolders && !isLocked;
+  const canDeleteFolders = canDeleteFoldersPermissions && !isLocked;
 
   const onMove = async (destinationUID: string) => {
     await moveFolder({ folderUID: folder.uid, destinationUID: destinationUID });
@@ -153,7 +154,7 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
 
   const menu = (
     <Menu>
-      {canShowPermissions && <MenuItem onClick={() => setShowPermissionsDrawer(true)} label={managePermissionsLabel} />}
+      {canViewPermissions && <MenuItem onClick={() => setShowPermissionsDrawer(true)} label={managePermissionsLabel} />}
       {showManageOwners && (
         <MenuItem
           onClick={() => {
@@ -163,7 +164,7 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
           label={manageOwnersLabel}
         />
       )}
-      {canMoveFolder && !isReadOnlyRepo && (
+      {canMoveFolder && (
         <MenuItem
           onClick={isProvisionedFolder ? handleShowMoveProvisionedFolderDrawer : showMoveModal}
           label={moveLabel}
@@ -179,16 +180,15 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
     </Menu>
   );
 
-  if (!canShowPermissions && !canMoveFolder && !canDeleteFolders) {
+  if (!canViewPermissions && !showManageOwners && !canMoveFolder && !canDeleteFolders) {
     return null;
   }
 
   return (
     <>
       <Dropdown overlay={menu} onVisibleChange={setIsOpen}>
-        <Button variant="secondary" disabled={isReadOnlyRepo && !canViewPermissions}>
+        <Button variant="secondary" icon={isOpen ? 'angle-up' : 'angle-down'} iconPlacement="right">
           <Trans i18nKey="browse-dashboards.folder-actions-button.folder-actions">Folder actions</Trans>
-          <Icon name={isOpen ? 'angle-up' : 'angle-down'} />
         </Button>
       </Dropdown>
       {showPermissionsDrawer && (
@@ -198,11 +198,7 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
           onClose={() => setShowPermissionsDrawer(false)}
           size="md"
         >
-          <FolderPermissions
-            folderUID={folder.uid}
-            canSetPermissions={canSetPermissions}
-            isProvisionedFolder={isProvisionedFolder}
-          />
+          <FolderPermissions folder={folder} />
         </Drawer>
       )}
       {showManageOwnersModal && (

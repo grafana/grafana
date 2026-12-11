@@ -24,6 +24,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/expr"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -31,6 +32,34 @@ import (
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
+
+func TestIntegrationProvisioning(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationProvisioning)
+}
+
+func TestIntegrationProvisioningRules(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationProvisioningRules)
+}
+
+func TestMuteTimings(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testMuteTimings)
+}
+
+func TestIntegrationExportFileProvision(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationExportFileProvision)
+}
+
+func TestIntegrationExportFileProvisionMixed(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationExportFileProvisionMixed)
+}
+
+func TestIntegrationExportFileProvisionContactPoints(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationExportFileProvisionContactPoints)
+}
+
+func TestIntegrationFullpath(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationFullpath)
+}
 
 func createRuleWithNotificationSettings(t *testing.T, client apiClient, folder string, nfSettings *definitions.AlertRuleNotificationSettings) (definitions.PostableRuleGroupConfig, string) {
 	t.Helper()
@@ -76,7 +105,7 @@ func createRuleWithNotificationSettings(t *testing.T, client apiClient, folder s
 	return rules, resp.Created[0]
 }
 
-func TestIntegrationProvisioning(t *testing.T) {
+func testIntegrationProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -560,7 +589,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 	})
 }
 
-func TestIntegrationProvisioningRules(t *testing.T) {
+func testIntegrationProvisioningRules(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	testinfra.SQLiteIntegrationTest(t)
@@ -710,7 +739,7 @@ func TestIntegrationProvisioningRules(t *testing.T) {
 	})
 }
 
-func TestMuteTimings(t *testing.T) {
+func testMuteTimings(t *testing.T) {
 	dir, path := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
 		DisableLegacyAlerting: true,
 		EnableUnifiedAlerting: true,
@@ -983,7 +1012,7 @@ func createTestRequest(method string, url string, user string, body string) *htt
 	return req
 }
 
-func TestIntegrationExportFileProvision(t *testing.T) {
+func testIntegrationExportFileProvision(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	dir, p := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
@@ -995,7 +1024,7 @@ func TestIntegrationExportFileProvision(t *testing.T) {
 
 	provisioningDir := filepath.Join(dir, "conf", "provisioning")
 	alertingDir := filepath.Join(provisioningDir, "alerting")
-	err := os.MkdirAll(alertingDir, 0750)
+	err := os.MkdirAll(alertingDir, 0o750)
 	require.NoError(t, err)
 
 	grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, p)
@@ -1016,7 +1045,7 @@ func TestIntegrationExportFileProvision(t *testing.T) {
 		folderUID := "my_first_folder_uid"
 		apiClient.CreateFolder(t, folderUID, "my_first_folder_with_$escaped_symbols")
 
-		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-rules.yaml"), fileProvisionedAlertRules, 0750)
+		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-rules.yaml"), fileProvisionedAlertRules, 0o750)
 		require.NoError(t, err)
 
 		apiClient.ReloadAlertingFileProvisioning(t)
@@ -1061,7 +1090,7 @@ func TestIntegrationExportFileProvision(t *testing.T) {
 		expectedYamlRaw, err := yaml.Marshal(expected)
 		require.NoError(t, err)
 
-		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-mute-times.yaml"), fileProvisionedMuteTimings, 0750)
+		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-mute-times.yaml"), fileProvisionedMuteTimings, 0o750)
 		require.NoError(t, err)
 
 		apiClient.ReloadAlertingFileProvisioning(t)
@@ -1082,7 +1111,7 @@ func TestIntegrationExportFileProvision(t *testing.T) {
 	})
 }
 
-func TestIntegrationExportFileProvisionMixed(t *testing.T) {
+func testIntegrationExportFileProvisionMixed(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	dir, p := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
@@ -1094,7 +1123,7 @@ func TestIntegrationExportFileProvisionMixed(t *testing.T) {
 
 	provisioningDir := filepath.Join(dir, "conf", "provisioning")
 	alertingDir := filepath.Join(provisioningDir, "alerting")
-	err := os.MkdirAll(alertingDir, 0750)
+	err := os.MkdirAll(alertingDir, 0o750)
 	require.NoError(t, err)
 
 	grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, p)
@@ -1110,7 +1139,7 @@ func TestIntegrationExportFileProvisionMixed(t *testing.T) {
 		require.NoError(t, yaml.Unmarshal(fileProvisionedResources, &expected))
 		expected.MuteTimings[0].OrgID = 1 // HACK to deal with weird goyaml behavior
 
-		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-mixed-set.yaml"), fileProvisionedResources, 0750)
+		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-mixed-set.yaml"), fileProvisionedResources, 0o750)
 		require.NoError(t, err)
 
 		apiClient.ReloadAlertingFileProvisioning(t)
@@ -1130,7 +1159,7 @@ func TestIntegrationExportFileProvisionMixed(t *testing.T) {
 	})
 }
 
-func TestIntegrationExportFileProvisionContactPoints(t *testing.T) {
+func testIntegrationExportFileProvisionContactPoints(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	dir, p := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
@@ -1142,7 +1171,7 @@ func TestIntegrationExportFileProvisionContactPoints(t *testing.T) {
 
 	provisioningDir := filepath.Join(dir, "conf", "provisioning")
 	alertingDir := filepath.Join(provisioningDir, "alerting")
-	err := os.MkdirAll(alertingDir, 0750)
+	err := os.MkdirAll(alertingDir, 0o750)
 	require.NoError(t, err)
 
 	grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, p)
@@ -1160,7 +1189,7 @@ func TestIntegrationExportFileProvisionContactPoints(t *testing.T) {
 		expectedYaml, err := yaml.Marshal(expected)
 		require.NoError(t, err)
 
-		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-contact-points.yaml"), fileProvisionedContactPoints, 0750)
+		err = os.WriteFile(filepath.Join(alertingDir, "provisioning-contact-points.yaml"), fileProvisionedContactPoints, 0o750)
 		require.NoError(t, err)
 
 		apiClient.ReloadAlertingFileProvisioning(t)
@@ -1189,7 +1218,7 @@ func TestIntegrationExportFileProvisionContactPoints(t *testing.T) {
 	})
 }
 
-func TestIntegrationFullpath(t *testing.T) {
+func testIntegrationFullpath(t *testing.T) {
 	dir, p := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
 		DisableAuthZClientCache: true,
 		DisableLegacyAlerting:   true,

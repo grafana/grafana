@@ -13,7 +13,6 @@ import (
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/rules/common"
@@ -63,7 +62,7 @@ func makeAlertRuleSpec(t *testing.T, folder, title string) *v0alpha1.AlertRule {
 func TestIntegrationListHistory(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -72,7 +71,7 @@ func TestIntegrationListHistory(t *testing.T) {
 	resource := makeAlertRuleSpec(t, "history-folder", "history-rule-v1")
 	created, err := client.Create(ctx, resource, v1.CreateOptions{})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = client.Delete(ctx, created.Name, v1.DeleteOptions{}) })
+	t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), created.Name, v1.DeleteOptions{}) })
 
 	// Two updates produce three versions total.
 	for _, title := range []string{"history-rule-v2", "history-rule-v3"} {
@@ -134,7 +133,7 @@ func TestIntegrationListHistory(t *testing.T) {
 		fresh := makeAlertRuleSpec(t, "history-folder", "history-rule-initial")
 		freshCreated, err := client.Create(ctx, fresh, v1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = client.Delete(ctx, freshCreated.Name, v1.DeleteOptions{}) })
+		t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), freshCreated.Name, v1.DeleteOptions{}) })
 
 		list, err := client.List(ctx, v1.ListOptions{
 			LabelSelector: utils.LabelKeyGetHistory + "=true",
@@ -167,17 +166,12 @@ func TestIntegrationListHistory(t *testing.T) {
 	})
 }
 
-// TestIntegrationListTrash exercises the grafana.app/get-trash label selector. The
-// alertRuleRestore feature flag is required for soft-deletes to be retained.
+// TestIntegrationListTrash exercises the grafana.app/get-trash label selector.
 func TestIntegrationListTrash(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
-	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		EnableFeatureToggles: []string{
-			featuremgmt.FlagAlertRuleRestore,
-		},
-	})
+	ctx := t.Context()
+	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
 	common.CreateTestFolder(t, helper, "trash-folder")
@@ -185,7 +179,7 @@ func TestIntegrationListTrash(t *testing.T) {
 	live := makeAlertRuleSpec(t, "trash-folder", "live-rule-trash-test")
 	liveCreated, err := client.Create(ctx, live, v1.CreateOptions{})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = client.Delete(ctx, liveCreated.Name, v1.DeleteOptions{}) })
+	t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), liveCreated.Name, v1.DeleteOptions{}) })
 
 	deleted := makeAlertRuleSpec(t, "trash-folder", "deleted-rule-trash-test")
 	deletedCreated, err := client.Create(ctx, deleted, v1.CreateOptions{})
@@ -297,7 +291,7 @@ func TestIntegrationListTrash(t *testing.T) {
 
 		restored, err := client.Create(ctx, restore, v1.CreateOptions{})
 		require.NoError(t, err)
-		t.Cleanup(func() { _ = client.Delete(ctx, restored.Name, v1.DeleteOptions{}) })
+		t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), restored.Name, v1.DeleteOptions{}) })
 
 		assert.Equal(t, trashed.Spec.Title, restored.Spec.Title)
 		assert.NotEmpty(t, restored.Name)

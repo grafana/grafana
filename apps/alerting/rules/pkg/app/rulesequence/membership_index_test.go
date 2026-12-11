@@ -1,14 +1,13 @@
 package rulesequence
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
-	model "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
+	model "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 )
 
 func makeRuleSequence(name string, recordingUIDs, alertingUIDs []string) *model.RuleSequence {
@@ -18,16 +17,16 @@ func makeRuleSequence(name string, recordingUIDs, alertingUIDs []string) *model.
 	for i, uid := range recordingUIDs {
 		seq.Spec.RecordingRules[i] = model.RuleSequenceRuleRef{Name: model.RuleSequenceRuleUID(uid)}
 	}
-	seq.Spec.AlertingRules = make([]model.RuleSequenceRuleRef, len(alertingUIDs))
+	seq.Spec.AlertRules = make([]model.RuleSequenceRuleRef, len(alertingUIDs))
 	for i, uid := range alertingUIDs {
-		seq.Spec.AlertingRules[i] = model.RuleSequenceRuleRef{Name: model.RuleSequenceRuleUID(uid)}
+		seq.Spec.AlertRules[i] = model.RuleSequenceRuleRef{Name: model.RuleSequenceRuleUID(uid)}
 	}
 	return seq
 }
 
 func TestMembershipIndex_Resolve_empty_index_returns_not_found(t *testing.T) {
 	idx := NewMembershipIndex()
-	result, err := idx.Resolve(context.Background(), []string{"rule-1", "rule-2"})
+	result, err := idx.Resolve(t.Context(), []string{"rule-1", "rule-2"})
 	require.NoError(t, err)
 	assert.Len(t, result, 2)
 	assert.False(t, result["rule-1"].Found)
@@ -36,7 +35,7 @@ func TestMembershipIndex_Resolve_empty_index_returns_not_found(t *testing.T) {
 
 func TestMembershipIndex_Resolve_empty_uids_returns_empty_map(t *testing.T) {
 	idx := NewMembershipIndex()
-	result, err := idx.Resolve(context.Background(), nil)
+	result, err := idx.Resolve(t.Context(), nil)
 	require.NoError(t, err)
 	assert.Empty(t, result)
 }
@@ -45,9 +44,9 @@ func TestMembershipIndex_Add_indexes_all_refs(t *testing.T) {
 	idx := NewMembershipIndex()
 	seq := makeRuleSequence("seq-1", []string{"rec-1", "rec-2"}, []string{"alert-1"})
 
-	require.NoError(t, idx.Add(context.Background(), seq))
+	require.NoError(t, idx.Add(t.Context(), seq))
 
-	result, err := idx.Resolve(context.Background(), []string{"rec-1", "rec-2", "alert-1", "unknown"})
+	result, err := idx.Resolve(t.Context(), []string{"rec-1", "rec-2", "alert-1", "unknown"})
 	require.NoError(t, err)
 
 	assert.Equal(t, "seq-1", result["rec-1"].SequenceUID)
@@ -61,10 +60,10 @@ func TestMembershipIndex_Add_indexes_all_refs(t *testing.T) {
 
 func TestMembershipIndex_Add_multiple_sequences(t *testing.T) {
 	idx := NewMembershipIndex()
-	require.NoError(t, idx.Add(context.Background(), makeRuleSequence("seq-1", []string{"rec-1"}, nil)))
-	require.NoError(t, idx.Add(context.Background(), makeRuleSequence("seq-2", []string{"rec-2"}, []string{"alert-2"})))
+	require.NoError(t, idx.Add(t.Context(), makeRuleSequence("seq-1", []string{"rec-1"}, nil)))
+	require.NoError(t, idx.Add(t.Context(), makeRuleSequence("seq-2", []string{"rec-2"}, []string{"alert-2"})))
 
-	result, err := idx.Resolve(context.Background(), []string{"rec-1", "rec-2", "alert-2"})
+	result, err := idx.Resolve(t.Context(), []string{"rec-1", "rec-2", "alert-2"})
 	require.NoError(t, err)
 
 	assert.Equal(t, "seq-1", result["rec-1"].SequenceUID)
@@ -75,13 +74,13 @@ func TestMembershipIndex_Add_multiple_sequences(t *testing.T) {
 func TestMembershipIndex_Update_replaces_old_refs(t *testing.T) {
 	idx := NewMembershipIndex()
 	oldSeq := makeRuleSequence("seq-1", []string{"rec-1", "rec-2"}, []string{"alert-1"})
-	require.NoError(t, idx.Add(context.Background(), oldSeq))
+	require.NoError(t, idx.Add(t.Context(), oldSeq))
 
 	// Update: remove rec-2 and alert-1, add rec-3
 	newSeq := makeRuleSequence("seq-1", []string{"rec-1", "rec-3"}, nil)
-	require.NoError(t, idx.Update(context.Background(), oldSeq, newSeq))
+	require.NoError(t, idx.Update(t.Context(), oldSeq, newSeq))
 
-	result, err := idx.Resolve(context.Background(), []string{"rec-1", "rec-2", "rec-3", "alert-1"})
+	result, err := idx.Resolve(t.Context(), []string{"rec-1", "rec-2", "rec-3", "alert-1"})
 	require.NoError(t, err)
 
 	assert.True(t, result["rec-1"].Found, "rec-1 should still be indexed")
@@ -97,11 +96,11 @@ func TestMembershipIndex_Update_replaces_old_refs(t *testing.T) {
 func TestMembershipIndex_Delete_removes_all_refs(t *testing.T) {
 	idx := NewMembershipIndex()
 	seq := makeRuleSequence("seq-1", []string{"rec-1", "rec-2"}, []string{"alert-1"})
-	require.NoError(t, idx.Add(context.Background(), seq))
+	require.NoError(t, idx.Add(t.Context(), seq))
 
-	require.NoError(t, idx.Delete(context.Background(), seq))
+	require.NoError(t, idx.Delete(t.Context(), seq))
 
-	result, err := idx.Resolve(context.Background(), []string{"rec-1", "rec-2", "alert-1"})
+	result, err := idx.Resolve(t.Context(), []string{"rec-1", "rec-2", "alert-1"})
 	require.NoError(t, err)
 
 	assert.False(t, result["rec-1"].Found)
@@ -113,13 +112,13 @@ func TestMembershipIndex_Delete_does_not_remove_other_sequence_refs(t *testing.T
 	idx := NewMembershipIndex()
 
 	// seq-1 owns rec-1, seq-2 owns rec-2
-	require.NoError(t, idx.Add(context.Background(), makeRuleSequence("seq-1", []string{"rec-1"}, nil)))
-	require.NoError(t, idx.Add(context.Background(), makeRuleSequence("seq-2", []string{"rec-2"}, nil)))
+	require.NoError(t, idx.Add(t.Context(), makeRuleSequence("seq-1", []string{"rec-1"}, nil)))
+	require.NoError(t, idx.Add(t.Context(), makeRuleSequence("seq-2", []string{"rec-2"}, nil)))
 
 	// Delete seq-1: only rec-1 should be removed
-	require.NoError(t, idx.Delete(context.Background(), makeRuleSequence("seq-1", []string{"rec-1"}, nil)))
+	require.NoError(t, idx.Delete(t.Context(), makeRuleSequence("seq-1", []string{"rec-1"}, nil)))
 
-	result, err := idx.Resolve(context.Background(), []string{"rec-1", "rec-2"})
+	result, err := idx.Resolve(t.Context(), []string{"rec-1", "rec-2"})
 	require.NoError(t, err)
 
 	assert.False(t, result["rec-1"].Found)
@@ -130,7 +129,7 @@ func TestMembershipIndex_Delete_does_not_remove_other_sequence_refs(t *testing.T
 func TestMembershipIndex_Delete_nonexistent_sequence_is_noop(t *testing.T) {
 	idx := NewMembershipIndex()
 	seq := makeRuleSequence("seq-does-not-exist", []string{"rec-1"}, nil)
-	require.NoError(t, idx.Delete(context.Background(), seq))
+	require.NoError(t, idx.Delete(t.Context(), seq))
 }
 
 func TestMembershipIndex_Add_rejects_non_RuleSequence_object(t *testing.T) {
@@ -140,7 +139,7 @@ func TestMembershipIndex_Add_rejects_non_RuleSequence_object(t *testing.T) {
 	// We use an AlertRule as a stand-in.
 	alertRule := model.NewAlertRule()
 	alertRule.Name = "not-a-sequence"
-	err := idx.Add(context.Background(), alertRule)
+	err := idx.Add(t.Context(), alertRule)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "non-RuleSequence")
 
@@ -150,9 +149,9 @@ func TestMembershipIndex_Add_rejects_non_RuleSequence_object(t *testing.T) {
 func TestMembershipIndex_Update_skips_empty_uids(t *testing.T) {
 	idx := NewMembershipIndex()
 	seq := makeRuleSequence("seq-1", []string{"rec-1", ""}, []string{"", "alert-1"})
-	require.NoError(t, idx.Add(context.Background(), seq))
+	require.NoError(t, idx.Add(t.Context(), seq))
 
-	result, err := idx.Resolve(context.Background(), []string{"rec-1", "alert-1", ""})
+	result, err := idx.Resolve(t.Context(), []string{"rec-1", "alert-1", ""})
 	require.NoError(t, err)
 
 	assert.True(t, result["rec-1"].Found)

@@ -1,6 +1,6 @@
 import { PublicDashboardListTable } from './components/PublicDashboardListTable/PublicDashboardListTable';
 
-export const ListPublicDashboardPage = ({}) => {
+const ListPublicDashboardPage = ({}) => {
   return <PublicDashboardListTable />;
 };
 

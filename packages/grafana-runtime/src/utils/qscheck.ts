@@ -33,6 +33,10 @@ function isProblematicAzureAuth(ds: DSSettings): boolean {
   return ds.jsonData.azureCredentials?.authType === 'currentuser';
 }
 
+export function isDatasourceAuthCompatible(ds: DSSettings): boolean {
+  return !isOauthEnabled(ds) && !isProblematicAzureAuth(ds);
+}
+
 type AllowedTypes = {
   types: string[];
 };
@@ -72,15 +76,22 @@ export function isQueryServiceCompatible(datasources: DSSettings[], allowedTypes
   }
 
   for (const ds of datasources) {
-    if (isOauthEnabled(ds)) {
-      return false;
-    }
-
-    if (isProblematicAzureAuth(ds)) {
+    if (!isDatasourceAuthCompatible(ds)) {
       return false;
     }
   }
   return true;
+}
+
+// A streaming query is only safe when every datasource in a mixed request has
+// been explicitly enabled. Query-service compatibility is checked separately.
+export function areChunkedTypesAllowed(datasources: DSSettings[], allowedTypes: unknown): boolean {
+  if (datasources.length === 0) {
+    return false;
+  }
+
+  const at = parseAllowedTypes(allowedTypes);
+  return areDataSourceTypesAllowed(datasources, new Set(at.types));
 }
 
 function areDataSourceTypesAllowed(datasources: DSSettings[], allowedTypes: Set<string>): boolean {

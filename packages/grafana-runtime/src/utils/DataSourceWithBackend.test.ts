@@ -1,6 +1,8 @@
-import { firstValueFrom, of } from 'rxjs';
+import { firstValueFrom, of, throwError } from 'rxjs';
+import { toArray } from 'rxjs/operators';
 
 import {
+  CoreApp,
   type DataQuery,
   type DataQueryRequest,
   type DataQueryResponseData,
@@ -50,11 +52,13 @@ class MyDataSource extends DataSourceWithBackend<MyQuery, DataSourceJsonData> {
 }
 
 const mockDatasourceRequest = jest.fn<Promise<FetchResponse>, BackendSrvRequest[]>();
+const mockChunkedRequest = jest.fn();
 
 const backendSrv = {
   fetch: (options: BackendSrvRequest) => {
     return of(mockDatasourceRequest(options));
   },
+  chunked: (options: BackendSrvRequest) => mockChunkedRequest(options),
 } as unknown as BackendSrv;
 
 jest.mock('../services', () => ({
@@ -581,6 +585,16 @@ describe('DataSourceWithBackend', () => {
   });
 
   describe('callHealthCheck', () => {
+    beforeEach(() => {
+      mockGetObjectValue.mockImplementation((key, defaultValue) =>
+        key === 'datasources.apiserver.fe-allowed-types' ? { health: [], resources: [] } : defaultValue
+      );
+    });
+
+    afterEach(() => {
+      mockGetObjectValue.mockReturnValue({ types: ['prometheus'] });
+    });
+
     test('check that callHealthCheck uses the data source UID', () => {
       const { mock, ds } = createMockDatasource();
       ds.callHealthCheck();
@@ -598,8 +612,10 @@ describe('DataSourceWithBackend', () => {
       });
     });
 
-    test('uses the new URL when feature toggle is enabled', () => {
-      mockGetBooleanValue.mockReturnValueOnce(true);
+    test('uses the new URL when the plugin is in the health list', () => {
+      mockGetObjectValue.mockImplementation((key, defaultValue) =>
+        key === 'datasources.apiserver.fe-allowed-types' ? { health: ['dummy', 'canonical-id'] } : defaultValue
+      );
       const { mock, ds } = createMockDatasource();
       ds.callHealthCheck();
 
@@ -609,7 +625,7 @@ describe('DataSourceWithBackend', () => {
       );
     });
 
-    test('uses the legacy URL when feature toggle is disabled', () => {
+    test('uses the legacy URL when the health list is empty', () => {
       const { mock, ds } = createMockDatasource();
       ds.callHealthCheck();
 
@@ -617,8 +633,34 @@ describe('DataSourceWithBackend', () => {
       expect(mock.calls[0][0].url).toEqual('/api/datasources/uid/abc/health');
     });
 
+    test.each([{ health: ['*'] }, { health: ['prometheus', '*'] }])(
+      'uses the new health URL with wildcard list $health',
+      ({ health }) => {
+        mockGetObjectValue.mockReturnValue({ health, resources: [] });
+        const { mock, ds } = createMockDatasource({ type: 'community-datasource' });
+        ds.callHealthCheck();
+
+        expect(mock.calls[0][0].url).toEqual(
+          '/apis/community-datasource.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc/health'
+        );
+      }
+    );
+
+    test.each([{ health: ['prometheus'] }, { resources: ['dummy'] }, { resources: ['*'] }, { health: '*' }, {}, null])(
+      'keeps health calls on the legacy API when the plugin is not allowed: %j',
+      (allowedTypes) => {
+        mockGetObjectValue.mockReturnValue(allowedTypes);
+        const { mock, ds } = createMockDatasource();
+        ds.callHealthCheck();
+
+        expect(mock.calls[0][0].url).toEqual('/api/datasources/uid/abc/health');
+      }
+    );
+
     test('uses meta.id over type in the new URL when meta is present', () => {
-      mockGetBooleanValue.mockReturnValueOnce(true);
+      mockGetObjectValue.mockImplementation((key, defaultValue) =>
+        key === 'datasources.apiserver.fe-allowed-types' ? { health: ['dummy', 'canonical-id'] } : defaultValue
+      );
       const { mock, ds } = createMockDatasource({ meta: { id: 'canonical-id' } as DataSourcePluginMeta });
       ds.callHealthCheck();
 
@@ -629,7 +671,9 @@ describe('DataSourceWithBackend', () => {
     });
 
     test('falls back to type in the new URL when meta is not present', () => {
-      mockGetBooleanValue.mockReturnValueOnce(true);
+      mockGetObjectValue.mockImplementation((key, defaultValue) =>
+        key === 'datasources.apiserver.fe-allowed-types' ? { health: ['dummy', 'canonical-id'] } : defaultValue
+      );
       const { mock, ds } = createMockDatasource({ meta: undefined });
       ds.callHealthCheck();
 
@@ -673,7 +717,9 @@ describe('DataSourceWithBackend', () => {
     });
 
     test('parses new API response via toHealthCheckResult (OK)', async () => {
-      mockGetBooleanValue.mockReturnValueOnce(true);
+      mockGetObjectValue.mockImplementation((key, defaultValue) =>
+        key === 'datasources.apiserver.fe-allowed-types' ? { health: ['dummy', 'canonical-id'] } : defaultValue
+      );
       const { ds } = createMockDatasource();
       mockDatasourceRequest.mockResolvedValueOnce({
         data: {
@@ -695,7 +741,9 @@ describe('DataSourceWithBackend', () => {
     });
 
     test('parses new API response and maps unknown status to HealthStatus.Unknown', async () => {
-      mockGetBooleanValue.mockReturnValueOnce(true);
+      mockGetObjectValue.mockImplementation((key, defaultValue) =>
+        key === 'datasources.apiserver.fe-allowed-types' ? { health: ['dummy', 'canonical-id'] } : defaultValue
+      );
       const { ds } = createMockDatasource();
       mockDatasourceRequest.mockResolvedValueOnce({
         data: {
@@ -729,7 +777,9 @@ describe('DataSourceWithBackend', () => {
     });
 
     test('returns err.data when new API fetch rejects', async () => {
-      mockGetBooleanValue.mockReturnValueOnce(true);
+      mockGetObjectValue.mockImplementation((key, defaultValue) =>
+        key === 'datasources.apiserver.fe-allowed-types' ? { health: ['dummy', 'canonical-id'] } : defaultValue
+      );
       const errorData = {
         status: HealthStatus.Error,
         message: 'Service unavailable',
@@ -856,27 +906,64 @@ describe('DataSourceWithBackend', () => {
   });
 
   describe('buildResourcesDatasourceUrl', () => {
-    afterEach(() => {
-      mockGetBooleanValue.mockReset().mockReturnValue(false);
+    beforeEach(() => {
+      mockGetObjectValue.mockImplementation((key, defaultValue) =>
+        key === 'datasources.apiserver.fe-allowed-types' ? { resources: ['dummy', 'canonical-id'] } : defaultValue
+      );
     });
 
-    test('check that buildResourcesDatasourceUrl uses the new URL when feature flag is enabled', () => {
-      mockGetBooleanValue.mockReturnValue(true);
+    afterEach(() => {
+      mockGetObjectValue.mockReturnValue({ types: ['prometheus'] });
+    });
+
+    test('uses the new URL when the plugin is in the resources list', () => {
       const url = createMockDatasource().ds.buildResourcesDatasourceUrl('api/v1/labels');
-      expect(mockGetBooleanValue).toHaveBeenCalledWith('datasources.apiserver.useNewAPIsForDatasourceResources', false);
       expect(url).toBe(
         '/apis/dummy.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc/resources/api/v1/labels'
       );
     });
 
-    test('check that buildResourcesDatasourceUrl uses the legacy URL when feature flag is disabled', () => {
-      mockGetBooleanValue.mockReturnValue(false);
+    test('uses the legacy URL when the resources list is empty', () => {
+      mockGetObjectValue.mockReturnValue({ resources: [] });
       const url = createMockDatasource().ds.buildResourcesDatasourceUrl('api/v1/labels');
       expect(url).toBe('/api/datasources/uid/abc/resources/api/v1/labels');
     });
 
+    test.each([{ resources: ['*'] }, { resources: ['prometheus', '*'] }])(
+      'uses the new resources URL with wildcard list $resources',
+      ({ resources }) => {
+        mockGetObjectValue.mockReturnValue({ resources, health: [] });
+        const url = createMockDatasource({ type: 'community-datasource' }).ds.buildResourcesDatasourceUrl(
+          'api/v1/labels'
+        );
+
+        expect(url).toBe(
+          '/apis/community-datasource.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc/resources/api/v1/labels'
+        );
+      }
+    );
+
+    test.each([{ resources: ['prometheus'] }, { health: ['dummy'] }, { health: ['*'] }, { resources: '*' }, {}, null])(
+      'keeps resource calls on the legacy API when the plugin is not allowed: %j',
+      (allowedTypes) => {
+        mockGetObjectValue.mockReturnValue(allowedTypes);
+        const url = createMockDatasource().ds.buildResourcesDatasourceUrl('api/v1/labels');
+
+        expect(url).toBe('/api/datasources/uid/abc/resources/api/v1/labels');
+      }
+    );
+
+    test.each([true, false])('strips leading slashes from the path (new APIs: %s)', (enabled) => {
+      mockGetObjectValue.mockReturnValue({ resources: enabled ? ['dummy'] : [] });
+      const { ds } = createMockDatasource();
+      const expectedUrl = enabled
+        ? '/apis/dummy.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc/resources/api/v1/labels'
+        : '/api/datasources/uid/abc/resources/api/v1/labels';
+      expect(ds.buildResourcesDatasourceUrl('/api/v1/labels')).toBe(expectedUrl);
+      expect(ds.buildResourcesDatasourceUrl('//api/v1/labels')).toBe(expectedUrl);
+    });
+
     test('prefers meta.id over type when meta is present', () => {
-      mockGetBooleanValue.mockReturnValue(true);
       const { ds } = createMockDatasource({ meta: { id: 'canonical-id' } as DataSourcePluginMeta });
       const url = ds.buildResourcesDatasourceUrl('api/v1/labels');
       expect(url).toBe(
@@ -885,7 +972,6 @@ describe('DataSourceWithBackend', () => {
     });
 
     test('falls back to type when meta is not present', () => {
-      mockGetBooleanValue.mockReturnValue(true);
       const url = createMockDatasource({ meta: undefined }).ds.buildResourcesDatasourceUrl('api/v1/labels');
       expect(url).toBe(
         '/apis/dummy.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc/resources/api/v1/labels'
@@ -894,16 +980,11 @@ describe('DataSourceWithBackend', () => {
   });
 
   describe('queryServiceDecision', () => {
-    let oldQsUI: boolean | undefined = undefined;
-    beforeEach(() => {
-      oldQsUI = config.featureToggles.queryServiceFromUI;
-      config.featureToggles.queryServiceFromUI = true;
-    });
     afterEach(() => {
-      config.featureToggles.queryServiceFromUI = oldQsUI;
       mockGetBooleanValue.mockReset().mockReturnValue(false);
       mockGetObjectValue.mockReset().mockReturnValue({ types: ['prometheus'] });
       mockIsQueryServiceCompatible.mockReset().mockReturnValue(false);
+      mockChunkedRequest.mockReset();
     });
 
     const prometheus = {
@@ -958,6 +1039,204 @@ describe('DataSourceWithBackend', () => {
 
       expect(mock.calls[0][0].url).toBe('/apis/datasource.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy');
       expect(mockGetBooleanValue).toHaveBeenCalledWith('datasources.querier.newName', false);
+    });
+
+    it('uses chunked query streaming when every datasource type is enabled', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockImplementation((key: string) => {
+        if (key === 'datasources.querier.fe-chunked-types') {
+          return { types: ['dummy'] };
+        }
+        return { types: ['dummy'] };
+      });
+      mockChunkedRequest.mockReturnValue(
+        of({
+          data: new TextEncoder().encode('{"refId":"A","frame":{"schema":{"fields":[]},"data":{"values":[]}}}\n'),
+          status: 200,
+          statusText: 'OK',
+          ok: true,
+          headers: new Headers(),
+          redirected: false,
+          type: 'basic',
+          url: '/query',
+          config: { url: '/query' },
+        })
+      );
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          maxDataPoints: 10,
+          intervalMs: 5000,
+          app: CoreApp.Dashboard,
+          targets: [{ refId: 'A' }],
+          range: getDefaultTimeRange(),
+        } as DataQueryRequest)
+      );
+
+      expect(mock.calls).toHaveLength(0);
+      expect(mockChunkedRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          headers: expect.objectContaining({ Accept: 'text/jsonl' }),
+          url: '/apis/query.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy',
+        })
+      );
+    });
+
+    it('does not add Accept to the headers object of the caller', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+      mockChunkedRequest.mockReturnValue(
+        of({
+          data: new TextEncoder().encode('{"refId":"A","frame":{"schema":{"fields":[]},"data":{"values":[]}}}\n'),
+          status: 200,
+          statusText: 'OK',
+          ok: true,
+          headers: new Headers(),
+          redirected: false,
+          type: 'basic',
+          url: '/query',
+          config: { url: '/query' },
+        })
+      );
+      const callerHeaders: Record<string, string> = { 'X-Custom': 'yes' };
+
+      const { ds } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          maxDataPoints: 10,
+          intervalMs: 5000,
+          app: CoreApp.Dashboard,
+          targets: [{ refId: 'A' }],
+          range: getDefaultTimeRange(),
+          headers: callerHeaders,
+        } as DataQueryRequest)
+      );
+
+      expect(mockChunkedRequest.mock.calls[0][0].headers).toMatchObject({ Accept: 'text/jsonl', 'X-Custom': 'yes' });
+      expect(callerHeaders).toEqual({ 'X-Custom': 'yes' });
+    });
+
+    it('does not use chunked query streaming when the datasource type is not enabled', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockImplementation((key: string) => {
+        if (key === 'datasources.querier.fe-chunked-types') {
+          return { types: ['prometheus'] };
+        }
+        return { types: ['dummy'] };
+      });
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          maxDataPoints: 10,
+          intervalMs: 5000,
+          app: CoreApp.Dashboard,
+          targets: [{ refId: 'A' }],
+          range: getDefaultTimeRange(),
+        } as DataQueryRequest)
+      );
+
+      expect(mock.calls[0][0]).toMatchObject({
+        headers: expect.not.objectContaining({ Accept: 'text/jsonl' }),
+        url: '/apis/query.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy',
+      });
+      expect(mockChunkedRequest).not.toHaveBeenCalled();
+    });
+
+    it('returns a query error response when a chunked request fails', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+      mockChunkedRequest.mockReturnValue(
+        of({
+          data: undefined,
+          status: 502,
+          statusText: 'Bad Gateway',
+          ok: false,
+          headers: new Headers(),
+          redirected: false,
+          type: 'basic',
+          url: '/query',
+          config: { url: '/query' },
+        })
+      );
+
+      const { ds } = createMockDatasource();
+      const responses = await firstValueFrom(
+        ds
+          .query({
+            maxDataPoints: 10,
+            intervalMs: 5000,
+            app: CoreApp.Dashboard,
+            targets: [{ refId: 'A' }],
+            range: getDefaultTimeRange(),
+          } as DataQueryRequest)
+          .pipe(toArray())
+      );
+
+      expect(responses).toEqual([
+        expect.objectContaining({
+          data: [],
+          state: 'Error',
+          error: expect.objectContaining({ status: 502, statusText: 'Bad Gateway' }),
+        }),
+      ]);
+    });
+
+    it('falls back to the regular query when a chunked request fails before it delivered anything', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+      mockChunkedRequest.mockReturnValue(throwError(() => new Error('network down')));
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          maxDataPoints: 10,
+          intervalMs: 5000,
+          app: CoreApp.Dashboard,
+          targets: [{ refId: 'A' }],
+          range: getDefaultTimeRange(),
+        } as DataQueryRequest)
+      );
+
+      expect(mockChunkedRequest).toHaveBeenCalledTimes(1);
+      expect(mockChunkedRequest.mock.calls[0][0].headers).toMatchObject({ Accept: 'text/jsonl' });
+      expect(mock.calls).toHaveLength(1);
+      expect(mock.calls[0][0].headers).not.toHaveProperty('Accept');
+      expect(mock.calls[0][0]).toMatchObject({
+        url: '/apis/query.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy',
+        method: 'POST',
+      });
+    });
+
+    it('keeps the one-shot response when the request contains an expression', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(true);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(
+        ds.query({
+          ...chunkedRequest,
+          targets: [{ refId: 'A' }, { refId: 'B', datasource: { type: '__expr__' } }],
+        })
+      );
+
+      expect(mockChunkedRequest).not.toHaveBeenCalled();
+      expect(mock.calls[0][0].headers).not.toHaveProperty('Accept');
+      expect(mock.calls[0][0].url).toBe(
+        '/apis/query.grafana.app/v0alpha1/namespaces/default/query?ds_type=dummy&expression=true'
+      );
+    });
+
+    it('keeps the one-shot response when the datasource is not query-service compatible', async () => {
+      mockIsQueryServiceCompatible.mockReturnValue(false);
+      mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+
+      const { ds, mock } = createMockDatasource();
+      await firstValueFrom(ds.query(chunkedRequest));
+
+      expect(mockChunkedRequest).not.toHaveBeenCalled();
+      expect(mock.calls[0][0].url).toBe('/api/ds/query?ds_type=dummy');
     });
 
     it('uses the legacy endpoint when the datasource is not query-service compatible', async () => {
@@ -1015,11 +1294,20 @@ describe('DataSourceWithBackend', () => {
       expect(calls).toHaveLength(1);
 
       const [datasources, compatibilityFlag] = calls[0];
-      expect([datasources, compatibilityFlag]).toHaveLength(2);
+      expect(mockGetObjectValue).toHaveBeenCalledWith('datasources.querier.fe-allowed-types', { types: [] });
+      expect(compatibilityFlag).toEqual({ types: ['prometheus'] });
       expect((datasources as Array<{ type: string }>).map((ds) => ds.type)).toStrictEqual(expectedTypes);
     });
   });
 });
+
+const chunkedRequest = {
+  maxDataPoints: 10,
+  intervalMs: 5000,
+  app: CoreApp.Dashboard,
+  targets: [{ refId: 'A' }],
+  range: getDefaultTimeRange(),
+} as DataQueryRequest;
 
 function createMockDatasource(settingsOverrides: Partial<DataSourceInstanceSettings<DataSourceJsonData>> = {}) {
   const settings = {

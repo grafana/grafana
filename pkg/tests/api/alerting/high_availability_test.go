@@ -39,7 +39,7 @@ type haGrafana struct {
 
 func (g *haGrafana) stop(t *testing.T) {
 	t.Helper()
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	require.NoError(t, g.Env.Server.Shutdown(ctx, "test stop"))
 }
@@ -293,7 +293,7 @@ func TestIntegrationHAEvaluation_StartupBehaviorWithoutClustering(t *testing.T) 
 
 	grafanaAddr, env := testinfra.StartGrafanaEnv(t, dir, p)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 		defer cancel()
 		require.NoError(t, env.Server.Shutdown(ctx, "test cleanup"))
 	})

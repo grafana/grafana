@@ -10,8 +10,6 @@ import (
 	"github.com/go-kit/log/level"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-
-	"github.com/grafana/grafana/pkg/util"
 )
 
 func TestLogger(t *testing.T) {
@@ -104,7 +102,7 @@ func TestNew(t *testing.T) {
 
 func TestContextualArguments(t *testing.T) {
 	scenario := newLoggerScenario(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	rootLogger := New("root")
 	rootLoggerCtx := rootLogger.FromContext(ctx)
@@ -200,13 +198,13 @@ func TestWithSuffix_appendsContext(t *testing.T) {
 func TestGetFilters(t *testing.T) {
 	t.Run("Parsing filters on single line with only space should return expected result", func(t *testing.T) {
 		filter := `   `
-		filters := getFilters(util.SplitString(filter))
+		filters := getFilters(splitString(filter))
 		require.Len(t, filters, 0)
 	})
 
 	t.Run("Parsing filters on single line with should return expected result", func(t *testing.T) {
 		filter := `rendering:debug oauth.generic_oauth:debug testwithoutlevel provisioning.dashboard:debug`
-		filters := getFilters(util.SplitString(filter))
+		filters := getFilters(splitString(filter))
 		keys := make([]string, 0, len(filters))
 		for k := range filters {
 			keys = append(keys, k)
@@ -241,7 +239,7 @@ func TestGetFilters(t *testing.T) {
           plugin.finder:debug \
           plugin.installer:debug \
           plugin.signature.validator:debug`
-		filters := getFilters(util.SplitString(filter))
+		filters := getFilters(splitString(filter))
 		keys := make([]string, 0, len(filters))
 		for k := range filters {
 			keys = append(keys, k)
@@ -272,7 +270,7 @@ func TestWithContextualAttributes_appendsContext(t *testing.T) {
 		scenario := newLoggerScenario(t, false)
 
 		// logs `"k1", "v1"` with the first context
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx = WithContextualAttributes(ctx, []any{"k1", "v1"})
 		ls := New("test").FromContext(ctx)
 
@@ -292,7 +290,7 @@ func TestWithContextualAttributes_appendsContext(t *testing.T) {
 		scenario := newLoggerScenario(t, false)
 
 		// logs `"k1", "v1"` with the first context
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx = WithContextualAttributes(ctx, []any{"k1", "v1"})
 		ls := New("test").FromContext(ctx)
 
@@ -308,7 +306,7 @@ func TestWithContextualAttributes_appendsContext(t *testing.T) {
 			"k2", "v2",
 		})
 		// does not log `"k1", "v1"` with the new context
-		ctx = context.Background()
+		ctx = t.Context()
 		ls = New("test").FromContext(ctx)
 
 		ls.Info("hello", "k2", "v2")
@@ -325,7 +323,7 @@ func TestWithContextualAttributes_appendsContext(t *testing.T) {
 	t.Run("Appends arguments set previously", func(t *testing.T) {
 		scenario := newLoggerScenario(t, false)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		ctx = WithContextualAttributes(ctx, []any{"k1", "v1"})
 		ctx = WithContextualAttributes(ctx, []any{"k2", "v2"})
 		ls := New("test").FromContext(ctx)

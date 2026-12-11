@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { type OAuthConnectionType } from '../types';
 import { buildOAuthAuthorizeUrl, onOAuthAuthorizationComplete } from '../utils/connectionOAuth';
@@ -8,6 +8,8 @@ interface AuthorizeParams {
   clientID: string;
   name: string;
   serverUrl?: string;
+  authURL?: string;
+  scopes?: string[];
 }
 
 // Runs the OAuth authorization round-trip in a separate tab so the current
@@ -22,7 +24,9 @@ export function useOAuthAuthorization(onComplete: (connectionName: string, error
   const [pendingName, setPendingName] = useState<string>();
   const [isPending, setIsPending] = useState(false);
   const onCompleteRef = useRef(onComplete);
-  onCompleteRef.current = onComplete;
+  useLayoutEffect(() => {
+    onCompleteRef.current = onComplete;
+  });
 
   useEffect(() => {
     if (!pendingName) {
@@ -55,8 +59,8 @@ export function useOAuthAuthorization(onComplete: (connectionName: string, error
   }, []);
 
   const authorize = useCallback(
-    ({ type, clientID, name, serverUrl }: AuthorizeParams): boolean => {
-      const url = buildOAuthAuthorizeUrl(type, clientID, name, serverUrl, { popup: true });
+    ({ type, clientID, name, serverUrl, authURL, scopes }: AuthorizeParams): boolean => {
+      const url = buildOAuthAuthorizeUrl(type, clientID, name, serverUrl, { popup: true, authURL, scopes });
       openTab();
       if (!tabRef.current) {
         return false;

@@ -13,6 +13,7 @@ import {
   type DataSourceJsonData,
   type DataSourceRef,
   getDataSourceRef,
+  LoadingState,
   makeClassES5Compatible,
   parseLiveChannelAddress,
   type ScopedVars,
@@ -33,10 +34,12 @@ import {
 } from '../services';
 import { getDataSourceInstanceSettings } from '../services/dataSource/settings';
 
+import { toChunkedDataQueryResponse } from './chunkedQueryResponse';
 import { ExpressionDatasourceRef, isExpressionReference } from './expressionRef';
 import { publicDashboardQueryHandler } from './publicDashboardQueryHandler';
-import { isQueryServiceCompatible } from './qscheck';
+import { areChunkedTypesAllowed, isDatasourceAuthCompatible, isQueryServiceCompatible } from './qscheck';
 import { type BackendDataSourceResponse, toDataQueryResponse } from './queryResponse';
+import { toDataQueryError } from './toDataQueryError';
 import { UserStorage } from './userStorage';
 
 export class HealthCheckError extends Error {
@@ -99,7 +102,6 @@ export interface HealthCheckResult {
 
 /**
  * Response shape from the /apis/{group}/v0alpha1/.../datasources/{uid}/health endpoint.
- * Used when datasourcesApiServerEnableHealthEndpointFrontend is enabled.
  *
  * @internal
  */
@@ -152,7 +154,9 @@ class DataSourceWithBackend<
     this.datasourceInstanceSettings = instanceSettings;
   }
 
-  private async createBackendRequest(request: DataQueryRequest<TQuery>): Promise<[BackendSrvRequest, DataQuery[]]> {
+  private async createBackendRequest(
+    request: DataQueryRequest<TQuery>
+  ): Promise<[BackendSrvRequest, DataQuery[], boolean]> {
     const { intervalMs, maxDataPoints, queryCachingTTL, range, requestId, hideFromInspector = false } = request;
     let targets = request.targets;
 
@@ -239,24 +243,37 @@ class DataSourceWithBackend<
       to: range?.to.valueOf().toString(),
     };
 
-    const headers: Record<string, string> = request.headers ?? {};
+    // Copy the headers: the caller owns request.headers and may reuse it for a request that is not chunked.
+    const headers: Record<string, string> = { ...request.headers };
     headers[PluginRequestHeaders.PluginID] = Array.from(pluginIDs).join(', ');
     headers[PluginRequestHeaders.DatasourceUID] = Array.from(dsUIDs).join(', ');
 
     let url = '/api/ds/query?ds_type=' + this.type;
+    let useChunkedResponse = false;
 
     // Use the new query service
-    if (config.featureToggles.queryServiceFromUI) {
-      // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
-      const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.querier.fe-allowed-types', {
-        types: [],
-      });
-      if (isQueryServiceCompatible(datasources, allowedTypes)) {
-        let apiGroup = 'query.grafana.app';
-        if (getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesQuerierNewName, false)) {
-          apiGroup = 'datasource.grafana.app';
+    // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
+    const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.querier.fe-allowed-types', {
+      types: [],
+    });
+    if (isQueryServiceCompatible(datasources, allowedTypes)) {
+      let apiGroup = 'query.grafana.app';
+      if (getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesQuerierNewName, false)) {
+        apiGroup = 'datasource.grafana.app';
+      }
+      url = `/apis/${apiGroup}/v0alpha1/namespaces/${config.namespace}/query?ds_type=${this.type}`;
+
+      // Stream the response only for datasource types that are explicitly enabled, and not when the
+      // request has an expression, which needs the complete result of the other queries.
+      if (!hasExpr) {
+        // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
+        const chunkedTypes = getFeatureFlagClient().getObjectValue('datasources.querier.fe-chunked-types', {
+          types: [],
+        });
+        if (areChunkedTypesAllowed(datasources, chunkedTypes)) {
+          headers.Accept = 'text/jsonl';
+          useChunkedResponse = true;
         }
-        url = `/apis/${apiGroup}/v0alpha1/namespaces/${config.namespace}/query?ds_type=${this.type}`;
       }
     }
 
@@ -302,6 +319,7 @@ class DataSourceWithBackend<
         headers,
       },
       queries,
+      useChunkedResponse,
     ];
   }
 
@@ -321,27 +339,45 @@ class DataSourceWithBackend<
     // query() is called rather than when it is subscribed to, and a rejection (e.g. an unknown
     // datasource) on a never-subscribed observable would surface as an unhandled rejection.
     return defer(() => this.createBackendRequest(request)).pipe(
-      switchMap(([req, queries]) =>
-        getBackendSrv()
-          .fetch<BackendDataSourceResponse>(req)
-          .pipe(
-            switchMap((raw) => {
-              const rsp = toDataQueryResponse(raw, queries);
-              // Check if any response should subscribe to a live stream
-              if (rsp.data?.length && rsp.data.find((f: DataFrame) => f.meta?.channel)) {
-                return toStreamingDataResponse(rsp, request, this.streamOptionsProvider);
-              }
-              return of(rsp);
-            }),
-            // Scoped to the fetch chain on purpose: toDataQueryResponse can only map fetch-shaped
-            // errors, and would turn a plain thrown Error (e.g. the unknown-datasource throw in
-            // createBackendRequest) into a silent empty success. Those errors are left to reach the
-            // subscriber, where runRequest turns them into a query error.
+      switchMap(([req, queries, useChunkedResponse]) => {
+        const unary = (unaryRequest: BackendSrvRequest) =>
+          getBackendSrv()
+            .fetch<BackendDataSourceResponse>(unaryRequest)
+            .pipe(
+              switchMap((raw) => {
+                const rsp = toDataQueryResponse(raw, queries);
+                // Check if any response should subscribe to a live stream
+                if (rsp.data?.length && rsp.data.find((f: DataFrame) => f.meta?.channel)) {
+                  return toStreamingDataResponse(rsp, request, this.streamOptionsProvider);
+                }
+                return of(rsp);
+              }),
+              // Scoped to the fetch chain on purpose: toDataQueryResponse can only map fetch-shaped
+              // errors, and would turn a plain thrown Error (e.g. the unknown-datasource throw in
+              // createBackendRequest) into a silent empty success. Those errors are left to reach the
+              // subscriber, where runRequest turns them into a query error.
+              catchError((err) => {
+                return of(toDataQueryResponse(err));
+              })
+            );
+
+        if (useChunkedResponse) {
+          // If the chunked request fails before any response arrived, or answers 401, the regular query
+          // answers instead (fetch() refreshes the session on a 401). Once the server answered, the query
+          // is not sent again: the error is shown with the frames received so far.
+          const { Accept: _accept, ...headers } = req.headers ?? {};
+          return toChunkedDataQueryResponse(getBackendSrv().chunked(req), queries, () =>
+            unary({ ...req, headers })
+          ).pipe(
             catchError((err) => {
-              return of(toDataQueryResponse(err));
+              const error = toDataQueryError(err);
+              return of<DataQueryResponse>({ data: [], error, errors: [error], state: LoadingState.Error });
             })
-          )
-      )
+          );
+        }
+
+        return unary(req);
+      })
     );
   }
 
@@ -423,12 +459,9 @@ class DataSourceWithBackend<
   /**
    * Internal function to build the datasource URL based on the feature toggle
    */
-  buildResourcesDatasourceUrl(path: string): string {
-    const enabledRedirect = getFeatureFlagClient().getBooleanValue(
-      'datasources.apiserver.useNewAPIsForDatasourceResources',
-      false
-    );
-    if (enabledRedirect) {
+  buildResourcesDatasourceUrl(rawPath: string): string {
+    const path = rawPath.replace(/^\/+/, '');
+    if (this.supportsDatasourceApi('resources')) {
       // example:
       // /apis/prometheus.datasource.grafana.app/v0alpha1/namespaces/stacks-1/datasources/local-prometheus/resources/api/v1/labels
       const apiVersion = 'v0alpha1';
@@ -437,14 +470,28 @@ class DataSourceWithBackend<
     return `/api/datasources/uid/${this.uid}/resources/${path}`;
   }
 
+  private supportsDatasourceApi(endpoint: 'resources' | 'health'): boolean {
+    // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
+    const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.apiserver.fe-allowed-types', {
+      resources: [],
+      health: [],
+    });
+    if (!allowedTypes || typeof allowedTypes !== 'object' || Array.isArray(allowedTypes)) {
+      return false;
+    }
+    const pluginIds = allowedTypes[endpoint];
+    return (
+      Array.isArray(pluginIds) &&
+      (pluginIds.includes('*') || pluginIds.includes(this.meta?.id ?? this.type)) &&
+      isDatasourceAuthCompatible(this.datasourceInstanceSettings)
+    );
+  }
+
   /**
    * Run the datasource healthcheck
    */
   async callHealthCheck(): Promise<HealthCheckResult> {
-    const useNewApi = getFeatureFlagClient().getBooleanValue(
-      FlagKeys.DatasourcesApiServerEnableHealthEndpointFrontend,
-      false
-    );
+    const useNewApi = this.supportsDatasourceApi('health');
     const healthCheckURL = useNewApi
       ? `/apis/${this.meta?.id ?? this.type}.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/${this.uid}/health`
       : `/api/datasources/uid/${this.uid}/health`;

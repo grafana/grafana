@@ -6,10 +6,19 @@ import { t, Trans } from '@grafana/i18n';
 import { Button, Checkbox, Combobox, EmptyState, FilterInput, Pagination, Stack, Text, useStyles2 } from '@grafana/ui';
 
 import { FolderEntry } from './FolderEntry';
-import { type FolderRow, resourceKey } from './hooks/useMigrationData';
-import { type SortKey, compareFolders } from './sorting';
+import { type FolderRow } from './hooks/useMigrationData';
+import { type SortKey } from './sorting';
+import {
+  type FolderNode,
+  buildFolderTree,
+  filterFolderTree,
+  searchExpandedUids,
+  selectableUids,
+  sortFolderTree,
+  subtreeSelectableUids,
+} from './tree';
 
-/** Folder rows shown per page before pagination kicks in. */
+/** Top-level folders shown per page before pagination kicks in. */
 const PAGE_SIZE = 10;
 
 interface Props {
@@ -19,16 +28,17 @@ interface Props {
    * stays kind-agnostic.
    */
   folders: FolderRow[];
+  /**
+   * Resource-less ancestors of `folders`, shown only so subfolders nest under
+   * their parents. They are never selectable on their own.
+   */
+  containers?: FolderRow[];
   selectedFolderUids: Set<string>;
-  /** Composite keys (see `resourceKey`) of individually-ticked resources. */
-  selectedResourceKeys: Set<string>;
-  onToggleFolder: (uid: string) => void;
-  onToggleResource: (key: string) => void;
-  /** Folders + independently-ticked resources, shown in the migrate button. */
+  /** Number of resources the migration will include, shown in the migrate button. */
   selectedCount: number;
   /** True when every migratable folder is selected — drives the "Migrate all" label. */
   allSelected: boolean;
-  /** Selects or deselects a batch of folders — used by the (filter-scoped) select-all. */
+  /** Selects or deselects a batch of folders — used by select-all and by a folder's subtree. */
   onSetFoldersSelected: (uids: string[], selected: boolean) => void;
   onMigrateSelected: () => void;
   /** Whether the current selection can be migrated. False when nothing is selected. */
@@ -44,18 +54,18 @@ interface Props {
 }
 
 /**
- * Foldable, searchable list of folders that hold resources to migrate. A whole
- * folder or individual resources can be selected; the migrate footer action
- * hands the selection to the migrate drawer. The hook only surfaces folders with
- * unmanaged resources directly inside them, so empty and already-managed folders
- * never appear here.
+ * Foldable, searchable tree of folders that hold resources to migrate. Only whole
+ * folders can be selected; selecting a folder also selects every folder beneath
+ * it, and the resources inside are shown but move with their folder. A folder that
+ * holds unsupported resources, or sits under one, carries a `warning` on its row but can still be
+ * selected. The migrate footer action hands the selection to the migrate drawer. The hook only surfaces folders with
+ * unmanaged resources somewhere beneath them, so empty and already-managed
+ * folders never appear here.
  */
 export function ResourcesToMigrate({
   folders,
+  containers = [],
   selectedFolderUids,
-  selectedResourceKeys,
-  onToggleFolder,
-  onToggleResource,
   selectedCount,
   allSelected,
   onSetFoldersSelected,
@@ -67,22 +77,49 @@ export function ResourcesToMigrate({
   const styles = useStyles2(getStyles);
   const [search, setSearch] = useState('');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  // Folders the user flipped from their search default (opened or closed) during
+  // the current search; reset when the query changes.
+  const [searchFlipped, setSearchFlipped] = useState<Set<string>>(new Set());
   const [sortKey, setSortKey] = useState<SortKey>('count-desc');
   const [page, setPage] = useState(1);
 
-  const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const matched = !q
-      ? folders.slice()
-      : folders.filter((folder) => {
-          if (folder.title.toLowerCase().includes(q)) {
-            return true;
-          }
-          return folder.directResources.some((r) => r.title.toLowerCase().includes(q));
-        });
-    matched.sort((a, b) => compareFolders(a, b, sortKey));
-    return matched;
-  }, [folders, search, sortKey]);
+  const tree = useMemo(() => buildFolderTree([...folders, ...containers]), [folders, containers]);
+  const filtered = useMemo(() => sortFolderTree(filterFolderTree(tree, search), sortKey), [tree, search, sortKey]);
+
+  // Built from the unfiltered tree so ticking a folder reaches subfolders a
+  // search is hiding.
+  const subtreeUids = useMemo(() => {
+    const uidsByFolder = new Map<string, string[]>();
+    const walk = (node: FolderNode) => {
+      uidsByFolder.set(node.row.uid, subtreeSelectableUids(node));
+      node.children.forEach(walk);
+    };
+    tree.forEach(walk);
+    return uidsByFolder;
+  }, [tree]);
+
+  const setSubtreesSelected = (rootUids: string[], selected: boolean) => {
+    const folderUids = new Set(rootUids.flatMap((uid) => subtreeUids.get(uid) ?? [uid]));
+    onSetFoldersSelected([...folderUids], selected);
+  };
+
+  // While searching, the folders leading to a match open so it is visible
+  // without clicking down through each level. The user can still flip any folder.
+  const isSearching = search.trim() !== '';
+  const visibleExpanded = useMemo(() => {
+    if (!isSearching) {
+      return expanded;
+    }
+    const open = new Set(searchExpandedUids(filtered, search));
+    searchFlipped.forEach((uid) => {
+      if (open.has(uid)) {
+        open.delete(uid);
+      } else {
+        open.add(uid);
+      }
+    });
+    return open;
+  }, [isSearching, filtered, search, expanded, searchFlipped]);
 
   // Clamp the page so it stays valid when the filtered set shrinks (e.g. after
   // a search) without needing an effect to reset it.
@@ -99,31 +136,17 @@ export function ResourcesToMigrate({
   const rangeStart = (currentPage - 1) * PAGE_SIZE + 1;
   const rangeEnd = (currentPage - 1) * PAGE_SIZE + paged.length;
 
-  // Resources inside a selected folder appear ticked but can't be toggled
-  // individually — the user deselects the folder first. Recomputed here (never
-  // stored) so deselecting one folder doesn't strip resources covered by
-  // another.
-  const folderCoveredResourceKeys = useMemo(() => {
-    const covered = new Set<string>();
-    for (const folder of folders) {
-      if (selectedFolderUids.has(folder.uid)) {
-        folder.directResources.forEach((r) => covered.add(resourceKey(r)));
-      }
-    }
-    return covered;
-  }, [folders, selectedFolderUids]);
-
   // Select-all covers the whole filtered set — every matching folder across all
   // pages, not just the page on screen — matching standard table behaviour
   // where search narrows the target but pagination doesn't. It never reaches
-  // past the filter to tick the whole instance.
-  const filteredFolderUids = filtered.map((folder) => folder.uid);
+  // past the filter to tick the whole instance, except for the subfolders of a
+  // matching folder, which a folder tick selects too.
+  const filteredFolderUids = selectableUids(filtered);
   const allFilteredSelected =
     filteredFolderUids.length > 0 && filteredFolderUids.every((uid) => selectedFolderUids.has(uid));
-  const someFilteredSelected = filteredFolderUids.some((uid) => selectedFolderUids.has(uid));
 
   const toggleExpanded = (uid: string) => {
-    setExpanded((prev) => {
+    const flip = (prev: Set<string>) => {
       const next = new Set(prev);
       if (next.has(uid)) {
         next.delete(uid);
@@ -131,7 +154,12 @@ export function ResourcesToMigrate({
         next.add(uid);
       }
       return next;
-    });
+    };
+    if (isSearching) {
+      setSearchFlipped(flip);
+    } else {
+      setExpanded(flip);
+    }
   };
 
   return (
@@ -142,8 +170,7 @@ export function ResourcesToMigrate({
         </Text>
         <Text color="secondary" variant="bodySmall">
           <Trans i18nKey="provisioning.migrate.resources-to-migrate-subtitle">
-            Pick whole folders, or individual resources within them. Selecting a folder migrates only the resources
-            directly inside it — anything in subfolders migrates through its own folder.
+            Pick whole folders to migrate. Selecting a folder also selects everything in its subfolders.
           </Trans>
         </Text>
       </Stack>
@@ -153,8 +180,11 @@ export function ResourcesToMigrate({
           <FilterInput
             placeholder={t('provisioning.migrate.resources-to-migrate-search', 'Search folders and resources')}
             value={search}
+            // Matching is by substring, not regex, so escaping would break names like "user-1".
+            escapeRegex={false}
             onChange={(value) => {
               setSearch(value);
+              setSearchFlipped(new Set());
               setPage(1);
             }}
           />
@@ -188,27 +218,6 @@ export function ResourcesToMigrate({
         </div>
       </Stack>
 
-      {filtered.length > 0 && (
-        <div className={styles.selectAllRow}>
-          <Checkbox
-            // Checkbox only ever sets the native `indeterminate` property to
-            // true and never clears it, so once this box has been partially
-            // selected it would stay visually indeterminate even after every
-            // row is selected. Drive the property ourselves so it resets to a
-            // plain checked state when all visible rows are selected.
-            ref={(el) => {
-              if (el) {
-                el.indeterminate = someFilteredSelected && !allFilteredSelected;
-              }
-            }}
-            value={allFilteredSelected}
-            indeterminate={someFilteredSelected && !allFilteredSelected}
-            onChange={() => onSetFoldersSelected(filteredFolderUids, !allFilteredSelected)}
-            label={t('provisioning.migrate.resources-select-all', 'Select all')}
-          />
-        </div>
-      )}
-
       {filtered.length === 0 ? (
         <EmptyState
           variant="not-found"
@@ -226,17 +235,23 @@ export function ResourcesToMigrate({
         />
       ) : (
         <div className={styles.list}>
-          {paged.map((folder) => (
+          <div className={styles.selectAllRow}>
+            <Checkbox
+              value={allFilteredSelected}
+              onChange={() => setSubtreesSelected(filteredFolderUids, !allFilteredSelected)}
+              label={t('provisioning.migrate.resources-select-all', 'Select all')}
+            />
+          </div>
+          {paged.map((node) => (
             <FolderEntry
-              key={folder.uid}
-              folder={folder}
-              isExpanded={expanded.has(folder.uid)}
-              isSelected={selectedFolderUids.has(folder.uid)}
-              selectedResourceKeys={selectedResourceKeys}
-              folderCoveredResourceKeys={folderCoveredResourceKeys}
-              onToggleExpanded={() => toggleExpanded(folder.uid)}
-              onToggleFolder={() => onToggleFolder(folder.uid)}
-              onToggleResource={onToggleResource}
+              key={node.row.uid}
+              node={node}
+              depth={0}
+              expanded={visibleExpanded}
+              selectedFolderUids={selectedFolderUids}
+              onToggleExpanded={toggleExpanded}
+              subtreeUids={subtreeUids}
+              onSetFolderSelected={(uid, selected) => setSubtreesSelected([uid], selected)}
             />
           ))}
         </div>
@@ -304,14 +319,17 @@ const getStyles = (theme: GrafanaTheme2) => ({
     flex: '0 0 auto',
     minWidth: 200,
   }),
+  // Header row of the list, matching the dashboard list's header.
   selectAllRow: css({
     display: 'flex',
     alignItems: 'center',
-    paddingLeft: theme.spacing(0.5),
+    height: 36,
+    padding: theme.spacing(0, 1),
+    borderBottom: `1px solid ${theme.colors.border.weak}`,
+    fontWeight: theme.typography.fontWeightMedium,
   }),
   list: css({
     display: 'flex',
     flexDirection: 'column',
-    gap: theme.spacing(0.5),
   }),
 });

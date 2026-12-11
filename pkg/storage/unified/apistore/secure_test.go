@@ -9,26 +9,29 @@ import (
 	"slices"
 	"testing"
 
+	claims "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	grpccodes "google.golang.org/grpc/codes"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/storage"
 
-	claims "github.com/grafana/authlib/types"
+	"github.com/grafana/grafana-app-sdk/resource"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/registry/apis/secret"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	secret "github.com/grafana/grafana/pkg/storage/unified/apistore/securevalue"
+	"github.com/grafana/grafana/pkg/storage/unified/resourceclient"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 func TestSecureLifecycle(t *testing.T) {
-	resourceWithSecureValues := func(sv common.InlineSecureValues) utils.GrafanaMetaAccessor {
+	resourceWithSecureValues := func(sv resource.InlineSecureValues) utils.GrafanaMetaAccessor {
 		tmp := &unstructured.Unstructured{
 			Object: map[string]any{
 				"apiVersion": "something.grafana.app/v1beta1",
@@ -53,18 +56,18 @@ func TestSecureLifecycle(t *testing.T) {
 
 	t.Run("create secure values", func(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
-		secureStore.On("CreateInline", mock.Anything, mock.Anything, common.RawSecureValue("SecretAAA"), (*string)(nil)).
+		secureStore.On("CreateInline", mock.Anything, mock.Anything, resource.RawSecureValue("SecretAAA"), (*string)(nil)).
 			Return("NameForA", nil).Once()
-		secureStore.On("CreateInline", mock.Anything, mock.Anything, common.RawSecureValue("SecretBBB"), (*string)(nil)).
+		secureStore.On("CreateInline", mock.Anything, mock.Anything, resource.RawSecureValue("SecretBBB"), (*string)(nil)).
 			Return("NameForB", nil).Once()
 
 		info := &objectForStorage{}
-		obj := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Create: "SecretAAA"},
-			"b": common.InlineSecureValue{Create: "SecretBBB"},
+		obj := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Create: "SecretAAA"},
+			"b": resource.InlineSecureValue{Create: "SecretBBB"},
 		})
 
-		err := prepareSecureValues(context.Background(), secureStore, obj, nil, info)
+		err := prepareSecureValues(t.Context(), secureStore, obj, nil, utils.ToObjectReference(obj), info)
 		require.NoError(t, err)
 		require.True(t, info.hasChanged)
 		slices.Sort(info.createdSecureValues) // keep a predictable order
@@ -83,72 +86,72 @@ func TestSecureLifecycle(t *testing.T) {
 	})
 
 	t.Run("create secure values with errors", func(t *testing.T) {
-		obj := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Create: "SecretAAA"},
-			"b": common.InlineSecureValue{Create: "SecretBBB"},
+		obj := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Create: "SecretAAA"},
+			"b": resource.InlineSecureValue{Create: "SecretBBB"},
 		})
 
 		info := &objectForStorage{}
 		expectError := fmt.Errorf("expected error")
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
-		secureStore.On("CreateInline", mock.Anything, mock.Anything, common.RawSecureValue("SecretAAA"), (*string)(nil)).
+		secureStore.On("CreateInline", mock.Anything, mock.Anything, resource.RawSecureValue("SecretAAA"), (*string)(nil)).
 			Return("", expectError).Maybe()
-		secureStore.On("CreateInline", mock.Anything, mock.Anything, common.RawSecureValue("SecretBBB"), (*string)(nil)).
+		secureStore.On("CreateInline", mock.Anything, mock.Anything, resource.RawSecureValue("SecretBBB"), (*string)(nil)).
 			Return("", expectError).Maybe()
 
-		err := prepareSecureValues(context.Background(), secureStore, obj, nil, info)
+		err := prepareSecureValues(t.Context(), secureStore, obj, nil, utils.ToObjectReference(obj), info)
 		require.Error(t, err, "should error when secure value creation fails")
 		require.Equal(t, expectError, err, "error should be propagated")
 		secureStore.AssertExpectations(t)
 	})
 
 	t.Run("do not save datasource secure values", func(t *testing.T) {
-		obj := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Name: "lds-sv-XXX"}, // value currently saved in legacy system
+		obj := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Name: "lds-sv-XXX"}, // value currently saved in legacy system
 		})
 
 		info := &objectForStorage{}
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
 
-		err := prepareSecureValues(context.Background(), secureStore, obj, nil, info)
+		err := prepareSecureValues(t.Context(), secureStore, obj, nil, utils.ToObjectReference(obj), info)
 		require.ErrorContains(t, err, "unable to save secure value reference with legacy datasource prefix")
 		secureStore.AssertExpectations(t)
 	})
 
 	t.Run("ensure one of", func(t *testing.T) {
 		t.Run("name and create", func(t *testing.T) {
-			obj := resourceWithSecureValues(common.InlineSecureValues{
-				"a": common.InlineSecureValue{Name: "xxx", Create: "yyy"},
+			obj := resourceWithSecureValues(resource.InlineSecureValues{
+				"a": resource.InlineSecureValue{Name: "xxx", Create: "yyy"},
 			})
 
 			info := &objectForStorage{}
 			secureStore := secret.NewMockInlineSecureValueSupport(t)
 
-			err := prepareSecureValues(context.Background(), secureStore, obj, nil, info)
+			err := prepareSecureValues(t.Context(), secureStore, obj, nil, utils.ToObjectReference(obj), info)
 			require.ErrorContains(t, err, "only one of name, create, or remove is allowed")
 			secureStore.AssertExpectations(t)
 		})
 		t.Run("name and remove", func(t *testing.T) {
-			obj := resourceWithSecureValues(common.InlineSecureValues{
-				"a": common.InlineSecureValue{Name: "xxx", Remove: true},
+			obj := resourceWithSecureValues(resource.InlineSecureValues{
+				"a": resource.InlineSecureValue{Name: "xxx", Remove: true},
 			})
 
 			info := &objectForStorage{}
 			secureStore := secret.NewMockInlineSecureValueSupport(t)
 
-			err := prepareSecureValues(context.Background(), secureStore, obj, nil, info)
+			err := prepareSecureValues(t.Context(), secureStore, obj, nil, utils.ToObjectReference(obj), info)
 			require.ErrorContains(t, err, "only one of name, create, or remove is allowed")
 			secureStore.AssertExpectations(t)
 		})
 		t.Run("create and remove", func(t *testing.T) {
-			obj := resourceWithSecureValues(common.InlineSecureValues{
-				"a": common.InlineSecureValue{Create: "xxx", Remove: true},
+			obj := resourceWithSecureValues(resource.InlineSecureValues{
+				"a": resource.InlineSecureValue{Create: "xxx", Remove: true},
 			})
 
 			info := &objectForStorage{}
 			secureStore := secret.NewMockInlineSecureValueSupport(t)
 
-			err := prepareSecureValues(context.Background(), secureStore, obj, nil, info)
+			err := prepareSecureValues(t.Context(), secureStore, obj, nil, utils.ToObjectReference(obj), info)
 			require.ErrorContains(t, err, "only one of create, or remove is allowed")
 			secureStore.AssertExpectations(t)
 		})
@@ -158,18 +161,18 @@ func TestSecureLifecycle(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
 
 		info := &objectForStorage{}
-		previous := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Name: "111"},
-			"b": common.InlineSecureValue{Name: "222"},
-			"c": common.InlineSecureValue{Name: "333"},
+		previous := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Name: "111"},
+			"b": resource.InlineSecureValue{Name: "222"},
+			"c": resource.InlineSecureValue{Name: "333"},
 		})
-		obj := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Name: "222"},
-			"b": common.InlineSecureValue{Name: "333"}, // no change
+		obj := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Name: "222"},
+			"b": resource.InlineSecureValue{Name: "333"}, // no change
 			// "c" will be loaded from the previous object without changes
 		})
 
-		err := prepareSecureValues(context.Background(), secureStore, obj, previous, info)
+		err := prepareSecureValues(t.Context(), secureStore, obj, previous, utils.ToObjectReference(obj), info)
 		require.NoError(t, err)
 		require.True(t, info.hasChanged)
 		require.Empty(t, info.createdSecureValues)
@@ -187,14 +190,14 @@ func TestSecureLifecycle(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
 
 		info := &objectForStorage{}
-		previousObject := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Name: "NameForA"},
-			"b": common.InlineSecureValue{Name: "NameForB"},
+		previousObject := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Name: "NameForA"},
+			"b": resource.InlineSecureValue{Name: "NameForB"},
 		})
 		objWithoutSecrets := resourceWithSecureValues(nil)
 
 		// Note that the secure values from the previous object are copied over
-		err := prepareSecureValues(context.Background(), secureStore, objWithoutSecrets, previousObject, info)
+		err := prepareSecureValues(t.Context(), secureStore, objWithoutSecrets, previousObject, utils.ToObjectReference(objWithoutSecrets), info)
 		require.NoError(t, err)
 		require.False(t, info.hasChanged)
 		secure, err := objWithoutSecrets.GetSecureValues()
@@ -207,22 +210,22 @@ func TestSecureLifecycle(t *testing.T) {
 
 	t.Run("remove secure values", func(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
-		previous := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Name: "NameForA"},
-			"b": common.InlineSecureValue{Name: "NameForB"},
-			"c": common.InlineSecureValue{Name: "NameForC"},
+		previous := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Name: "NameForA"},
+			"b": resource.InlineSecureValue{Name: "NameForB"},
+			"c": resource.InlineSecureValue{Name: "NameForC"},
 		})
 
 		// Remove "b" with an explicit command
-		obj := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Name: "NameForA"}, // no change
-			"b": common.InlineSecureValue{Remove: true},
+		obj := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Name: "NameForA"}, // no change
+			"b": resource.InlineSecureValue{Remove: true},
 			// "c" will be loaded from the previous object
 		})
 
 		// Prepare secure values does not change anything when removing
 		info := &objectForStorage{}
-		err := prepareSecureValues(context.Background(), secureStore, obj, previous, info)
+		err := prepareSecureValues(t.Context(), secureStore, obj, previous, utils.ToObjectReference(obj), info)
 		require.NoError(t, err)
 		require.True(t, info.hasChanged)  // value was removed
 		secureStore.AssertExpectations(t) // nothing called
@@ -241,26 +244,26 @@ func TestSecureLifecycle(t *testing.T) {
 		owner := utils.ToObjectReference(obj)
 		secureStore.On("DeleteWhenOwnedByResource", mock.Anything, owner, "NameForB").
 			Return(nil).Once()
-		err = info.finish(context.Background(), nil, secureStore)
+		err = info.finish(t.Context(), nil, secureStore)
 		require.NoError(t, err)
 		require.True(t, info.hasChanged)  // value was removed
 		secureStore.AssertExpectations(t) // nothing called
 
 		// When an error exists, no values will be deleted
 		err = fmt.Errorf("expected error")
-		outErr := info.finish(context.Background(), err, secureStore)
+		outErr := info.finish(t.Context(), err, secureStore)
 		require.Equal(t, err, outErr, "error should be passed through")
 	})
 
 	t.Run("remove invalid secure values", func(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
-		obj := resourceWithSecureValues(common.InlineSecureValues{
-			"b": common.InlineSecureValue{Remove: true}, // b does not exist in previous value
+		obj := resourceWithSecureValues(resource.InlineSecureValues{
+			"b": resource.InlineSecureValue{Remove: true}, // b does not exist in previous value
 		})
 
 		// Previous values must exist for remove to execute
 		info := &objectForStorage{}
-		err := prepareSecureValues(context.Background(), secureStore, obj, resourceWithSecureValues(nil), info)
+		err := prepareSecureValues(t.Context(), secureStore, obj, resourceWithSecureValues(nil), utils.ToObjectReference(obj), info)
 		require.Nil(t, err, "should noop when previous value does not exist")
 		require.False(t, info.hasChanged, "noop remove should not mark the object as changed")
 		secure, err := obj.GetSecureValues()
@@ -271,16 +274,16 @@ func TestSecureLifecycle(t *testing.T) {
 
 	t.Run("remove invalid secure values while creating others", func(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
-		secureStore.On("CreateInline", mock.Anything, mock.Anything, common.RawSecureValue("SecretAAA"), (*string)(nil)).
+		secureStore.On("CreateInline", mock.Anything, mock.Anything, resource.RawSecureValue("SecretAAA"), (*string)(nil)).
 			Return("NameForA", nil).Once()
 
-		obj := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Create: "SecretAAA"},
-			"b": common.InlineSecureValue{Remove: true}, // b does not exist in previous value
+		obj := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Create: "SecretAAA"},
+			"b": resource.InlineSecureValue{Remove: true}, // b does not exist in previous value
 		})
 
 		info := &objectForStorage{}
-		err := prepareSecureValues(context.Background(), secureStore, obj, resourceWithSecureValues(nil), info)
+		err := prepareSecureValues(t.Context(), secureStore, obj, resourceWithSecureValues(nil), utils.ToObjectReference(obj), info)
 		require.NoError(t, err)
 		require.True(t, info.hasChanged, "creating a secure value should still mark the object as changed")
 		secure, err := obj.GetSecureValues()
@@ -293,8 +296,8 @@ func TestSecureLifecycle(t *testing.T) {
 
 	t.Run("delete resource", func(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
-		obj := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Name: "NameForA"},
+		obj := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Name: "NameForA"},
 		})
 		sv, err := obj.GetSecureValues()
 		require.NoError(t, err)
@@ -304,7 +307,7 @@ func TestSecureLifecycle(t *testing.T) {
 		secureStore.On("DeleteWhenOwnedByResource", mock.Anything, owner, "NameForA").
 			Return(nil).Once()
 
-		err = handleSecureValuesDelete(context.Background(), secureStore, obj)
+		err = handleSecureValuesDelete(t.Context(), secureStore, obj, utils.ToObjectReference(obj))
 		require.NoError(t, err)
 		secureStore.AssertExpectations(t)
 		sv, err = obj.GetSecureValues()
@@ -312,14 +315,14 @@ func TestSecureLifecycle(t *testing.T) {
 		require.Empty(t, sv, "secure values should be empty after delete")
 
 		// Delete should propagate deletion errors
-		obj = resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Name: "NameForA"},
+		obj = resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Name: "NameForA"},
 		})
 		expectError := fmt.Errorf("expected error")
 		secureStore = secret.NewMockInlineSecureValueSupport(t)
 		secureStore.On("DeleteWhenOwnedByResource", mock.Anything, owner, "NameForA").
 			Return(expectError).Once()
-		err = handleSecureValuesDelete(context.Background(), secureStore, obj)
+		err = handleSecureValuesDelete(t.Context(), secureStore, obj, utils.ToObjectReference(obj))
 		require.Equal(t, expectError, err, "error should be passed through")
 		secureStore.AssertExpectations(t)
 	})
@@ -328,16 +331,19 @@ func TestSecureLifecycle(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
 
 		info := &objectForStorage{}
-		err := prepareSecureValues(context.Background(), secureStore, resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{}, // MUST have Create, Remove or Name
-		}), nil, info)
-		require.Error(t, err)
+		err := prepareSecureValues(t.Context(), secureStore, resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{}, // MUST have Create, Remove or Name
+		}), nil, common.ObjectReference{}, info)
+		var status apierrors.APIStatus
+		require.ErrorAs(t, err, &status)
+		require.Equal(t, "invalid secure value state", status.Status().Message)
+		require.Equal(t, "secure.a", status.Status().Details.Causes[0].Field)
 	})
 
 	t.Run("setup errors", func(t *testing.T) {
 		objWithoutSecrets := resourceWithSecureValues(nil)
-		objWithCreateSecret := resourceWithSecureValues(common.InlineSecureValues{
-			"a": common.InlineSecureValue{Create: "SecretAAA"},
+		objWithCreateSecret := resourceWithSecureValues(resource.InlineSecureValues{
+			"a": resource.InlineSecureValue{Create: "SecretAAA"},
 		})
 		invalid, _ := utils.MetaAccessor(&unstructured.Unstructured{
 			Object: map[string]any{
@@ -351,26 +357,26 @@ func TestSecureLifecycle(t *testing.T) {
 			},
 		})
 		info := &objectForStorage{}
-		err := prepareSecureValues(context.Background(), nil, invalid, nil, info)
+		err := prepareSecureValues(t.Context(), nil, invalid, nil, utils.ToObjectReference(invalid), info)
 		require.Error(t, err, "should error when secure values are not a map")
 
-		err = prepareSecureValues(context.Background(), nil, objWithCreateSecret, invalid, info)
+		err = prepareSecureValues(t.Context(), nil, objWithCreateSecret, invalid, utils.ToObjectReference(objWithCreateSecret), info)
 		require.Error(t, err, "should error when previous secure values are not a map")
 
-		err = prepareSecureValues(context.Background(), nil, objWithCreateSecret, nil, info)
+		err = prepareSecureValues(t.Context(), nil, objWithCreateSecret, nil, utils.ToObjectReference(objWithCreateSecret), info)
 		require.Error(t, err, "should error when secure value storage is not configured")
 
-		err = prepareSecureValues(context.Background(), nil, objWithCreateSecret, objWithoutSecrets, info)
+		err = prepareSecureValues(t.Context(), nil, objWithCreateSecret, objWithoutSecrets, utils.ToObjectReference(objWithCreateSecret), info)
 		require.Error(t, err, "should error when secure value storage is not configured")
 
-		err = prepareSecureValues(context.Background(), nil, objWithoutSecrets, objWithCreateSecret, info)
+		err = prepareSecureValues(t.Context(), nil, objWithoutSecrets, objWithCreateSecret, utils.ToObjectReference(objWithoutSecrets), info)
 		require.Error(t, err, "should error when previous value does not have a name")
 
 		// DELETE Setup errors
-		err = handleSecureValuesDelete(context.Background(), nil, invalid)
+		err = handleSecureValuesDelete(t.Context(), nil, invalid, utils.ToObjectReference(invalid))
 		require.Error(t, err, "should error when secure values are not a map")
 
-		err = handleSecureValuesDelete(context.Background(), nil, objWithCreateSecret)
+		err = handleSecureValuesDelete(t.Context(), nil, objWithCreateSecret, utils.ToObjectReference(objWithCreateSecret))
 		require.Error(t, err, "should error when secure value storage is not configured")
 	})
 
@@ -414,8 +420,8 @@ func TestSecureLifecycle(t *testing.T) {
 			return out, nil, nil
 		}
 
-		requester := &identity.StaticRequester{Type: claims.TypeUser, UserID: 1, OrgRole: identity.RoleAdmin, IsGrafanaAdmin: true}
-		ctx := identity.WithRequester(context.Background(), requester)
+		requester := &identity.StaticRequester{Type: claims.TypeUser, UserID: 1, OrgRole: claims.RoleAdmin, IsGrafanaAdmin: true}
+		ctx := identity.WithRequester(t.Context(), requester)
 
 		err := s.GuaranteedUpdate(ctx, "example/test", &unstructured.Unstructured{}, false, &storage.Preconditions{}, tryUpdate, nil)
 		require.NoError(t, err)
@@ -424,7 +430,7 @@ func TestSecureLifecycle(t *testing.T) {
 }
 
 type conflictOnceClient struct {
-	resource.ResourceClient
+	resourceclient.ResourceClient
 	prev    []byte
 	updates int
 }
@@ -436,7 +442,7 @@ func (c *conflictOnceClient) Read(context.Context, *resourcepb.ReadRequest, ...g
 func (c *conflictOnceClient) Update(context.Context, *resourcepb.UpdateRequest, ...grpc.CallOption) (*resourcepb.UpdateResponse, error) {
 	c.updates++
 	if c.updates == 1 {
-		return &resourcepb.UpdateResponse{Error: &resourcepb.ErrorResult{Code: http.StatusConflict}}, nil
+		return nil, grpcErrorWithResult(grpccodes.Aborted, &resourcepb.ErrorResult{Code: http.StatusConflict})
 	}
 	return &resourcepb.UpdateResponse{ResourceVersion: 2}, nil
 }
@@ -461,21 +467,21 @@ func TestCleanupSecretsAfterFailedPreparation(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t)
 		secureStore.On("DeleteWhenOwnedByResource", mock.Anything, mock.Anything, "NameForA").Return(nil).Once()
 		s := &Storage{opts: StorageOptions{SecureValues: secureStore}}
-		require.Equal(t, rejectErr, s.cleanupSecretsAfterFailedPreparation(context.Background(), newV(), true, rejectErr))
+		require.Equal(t, rejectErr, s.cleanupSecretsAfterFailedPreparation(t.Context(), newV(), true, rejectErr))
 		secureStore.AssertExpectations(t)
 	})
 
 	t.Run("ambiguous error keeps the secrets", func(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t) // no Delete expected
 		s := &Storage{opts: StorageOptions{SecureValues: secureStore}}
-		require.Equal(t, rejectErr, s.cleanupSecretsAfterFailedPreparation(context.Background(), newV(), false, rejectErr))
+		require.Equal(t, rejectErr, s.cleanupSecretsAfterFailedPreparation(t.Context(), newV(), false, rejectErr))
 		secureStore.AssertExpectations(t)
 	})
 
 	t.Run("success keeps the secrets", func(t *testing.T) {
 		secureStore := secret.NewMockInlineSecureValueSupport(t) // no Delete expected
 		s := &Storage{opts: StorageOptions{SecureValues: secureStore}}
-		require.NoError(t, s.cleanupSecretsAfterFailedPreparation(context.Background(), newV(), true, nil))
+		require.NoError(t, s.cleanupSecretsAfterFailedPreparation(t.Context(), newV(), true, nil))
 		secureStore.AssertExpectations(t)
 	})
 }
@@ -489,14 +495,14 @@ func TestHandleManagedResourceRoutingNotRouted(t *testing.T) {
 	t.Run("non-managed error is not routed and is cleanup-safe", func(t *testing.T) {
 		reject := apierrors.NewBadRequest("nope")
 		cleanupSafe, err := (&Storage{}).handleManagedResourceRouting(
-			context.Background(), reject, resourcepb.WatchEvent_MODIFIED, "/default/examples/d1", obj, obj)
+			t.Context(), reject, resourcepb.WatchEvent_MODIFIED, "/default/examples/d1", obj, obj)
 		require.Equal(t, reject, err)
 		require.True(t, cleanupSafe)
 	})
 
 	t.Run("managed error without configProvider is not routed and is cleanup-safe", func(t *testing.T) {
 		cleanupSafe, err := (&Storage{}).handleManagedResourceRouting(
-			context.Background(), errResourceIsManagedInRepository, resourcepb.WatchEvent_MODIFIED, "/default/examples/d1", obj, obj)
+			t.Context(), errResourceIsManagedInRepository, resourcepb.WatchEvent_MODIFIED, "/default/examples/d1", obj, obj)
 		require.ErrorIs(t, err, errResourceIsManagedInRepository)
 		require.True(t, cleanupSafe)
 	})
@@ -507,7 +513,7 @@ func TestHandleManagedResourceRoutingNotRouted(t *testing.T) {
 // grafana.app/grant-permissions value before anything is written. The created secret must be deleted.
 func TestCreateCleansUpSecretsWhenPermissionCreationFails(t *testing.T) {
 	secureStore := secret.NewMockInlineSecureValueSupport(t)
-	secureStore.On("CreateInline", mock.Anything, mock.Anything, common.RawSecureValue("SecretAAA"), (*string)(nil)).
+	secureStore.On("CreateInline", mock.Anything, mock.Anything, resource.RawSecureValue("SecretAAA"), (*string)(nil)).
 		Return("NameForA", nil).Once()
 	secureStore.On("DeleteWhenOwnedByResource", mock.Anything, mock.Anything, "NameForA").
 		Return(nil).Once()
@@ -534,12 +540,13 @@ func TestCreateCleansUpSecretsWhenPermissionCreationFails(t *testing.T) {
 			"name":        "test",
 			"annotations": map[string]any{utils.AnnoKeyGrantPermissions: "bogus"},
 		},
-		"secure": common.InlineSecureValues{"a": common.InlineSecureValue{Create: "SecretAAA"}},
+		"secure": resource.InlineSecureValues{"a": resource.InlineSecureValue{Create: "SecretAAA"}},
 	}}
 
-	ctx := claims.WithAuthInfo(context.Background(),
+	ctx := claims.WithAuthInfo(t.Context(),
 		&identity.StaticRequester{UserID: 1, UserUID: "user-uid", Type: claims.TypeUser})
 
+	ctx = request.WithNamespace(ctx, "default")
 	err := s.Create(ctx, "/default/customkinds/test", obj, &unstructured.Unstructured{}, 0)
 	require.ErrorContains(t, err, "invalid permissions value")
 	secureStore.AssertExpectations(t) // secret created during preparation, then deleted

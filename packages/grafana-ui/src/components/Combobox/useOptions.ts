@@ -2,7 +2,7 @@
 /* eslint no-restricted-syntax: ["error", "SpreadElement"] */
 
 import { debounce } from 'lodash';
-import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { useLayoutEffect, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 
 import { t } from '@grafana/i18n';
 
@@ -38,7 +38,9 @@ export function useOptions<T extends string | number>(
   // consumers pass a new function on every render.
   // TODO: switch to useEffectEvent once React stabilises it.
   const rawOptionsRef = useRef(rawOptions);
-  rawOptionsRef.current = rawOptions;
+  useLayoutEffect(() => {
+    rawOptionsRef.current = rawOptions;
+  });
 
   const stableRawOptions = useCallback((searchTerm: string) => {
     const currentRawOptions = rawOptionsRef.current;
@@ -53,6 +55,7 @@ export function useOptions<T extends string | number>(
         return loadOptions(searchTerm)
           .then((options) => {
             setAsyncOptions(options);
+            setLoadedSearch(searchTerm);
             setAsyncLoading(false);
             setAsyncError(false);
           })
@@ -77,6 +80,9 @@ export function useOptions<T extends string | number>(
   const [asyncOptions, setAsyncOptions] = useState<Array<ComboboxOption<T>>>([]);
   const [asyncLoading, setAsyncLoading] = useState(false);
   const [asyncError, setAsyncError] = useState(false);
+  // The search the async options were loaded for. They belong to the typed search only when it matches, since a request
+  // can settle while a newer search is still debouncing, and a failed search leaves the earlier options in place.
+  const [loadedSearch, setLoadedSearch] = useState<string | null>(null);
 
   // This hook keeps its own inputValue state (rather than accepting it as an arg) because it needs to be
   // told it for async options loading anyway.
@@ -85,6 +91,7 @@ export function useOptions<T extends string | number>(
   const addCustomValue = useCallback(
     (opts: Array<ComboboxOption<T>>) => {
       let currentOptions: Array<ComboboxOption<T>> = opts;
+      let customValueOption: ComboboxOption<T> | undefined;
       if (createCustomValue && userTypedSearch) {
         // Since the label of a normal option does not have to match its value and a custom option has the same value and label,
         // we just focus on the value to check if the option already exists
@@ -92,14 +99,15 @@ export function useOptions<T extends string | number>(
         if (!customValueExists) {
           // Make sure to clone the array first to avoid mutating the original array!
           currentOptions = currentOptions.slice();
-          currentOptions.unshift({
+          customValueOption = {
             label: userTypedSearch,
             value: userTypedSearch as T,
             description: customValueDescription ?? t('combobox.custom-value.description', 'Use custom value'),
-          });
+          };
+          currentOptions.unshift(customValueOption);
         }
       }
-      return currentOptions;
+      return { options: currentOptions, customValueOption };
     },
     [createCustomValue, customValueDescription, userTypedSearch]
   );
@@ -129,17 +137,42 @@ export function useOptions<T extends string | number>(
     return fuzzyFind(rawOptions, stringifiedOptions, userTypedSearch);
   }, [asyncOptions, isAsync, rawOptions, stringifiedOptions, userTypedSearch]);
 
-  const [finalOptions, groupStartIndices] = useMemo(() => {
+  const finalOptions = useMemo(() => {
     const { options, groupStartIndices } = sortByGroup(filteredOptions);
+    const { options: optionsWithCustomValue, customValueOption } = addCustomValue(options);
 
-    return [addCustomValue(options), groupStartIndices];
+    return { options: optionsWithCustomValue, groupStartIndices, customValueOption };
   }, [filteredOptions, addCustomValue]);
 
   const resetSearch = useCallback(() => {
     setUserTypedSearch('');
   }, []);
 
-  return { options: finalOptions, groupStartIndices, updateOptions, asyncLoading, asyncError, resetSearch };
+  // While a newer search is pending, or after one failed, the async options are an earlier search's results. They stay
+  // in the menu so it doesn't flicker, but can't be picked. The custom value always matches what was typed, as does an
+  // option with exactly that value when custom values are allowed, since it stands in for the custom value.
+  const customValueOption = finalOptions.customValueOption;
+  const asyncOptionsStale = isAsync && loadedSearch !== userTypedSearch;
+  const isOptionStale = useCallback(
+    (option: ComboboxOption<T> | null | undefined) =>
+      asyncOptionsStale &&
+      !!option &&
+      option !== customValueOption &&
+      !(createCustomValue && userTypedSearch !== '' && option.value === userTypedSearch),
+    [asyncOptionsStale, customValueOption, createCustomValue, userTypedSearch]
+  );
+
+  return {
+    options: finalOptions.options,
+    groupStartIndices: finalOptions.groupStartIndices,
+    customValueOption,
+    updateOptions,
+    asyncLoading,
+    asyncError,
+    asyncOptionsStale,
+    isOptionStale,
+    resetSearch,
+  };
 }
 
 /**

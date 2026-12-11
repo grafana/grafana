@@ -1,15 +1,18 @@
 // Package reconciler keeps the vector index in sync by sweeping writes since
-// a durable checkpoint. Watch notifications only seed the initial checkpoint;
+// a durable checkpoint. Written keys only seed the initial checkpoint;
 // payloads are read and processed one at a time from storage. Recovery of
 // out-of-order writes relies on KV notifier settling and listing lookback;
 // arbitrarily late writes below that window require a durable backend watermark.
 package reconciler
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"sync"
 	"time"
 
@@ -43,6 +46,15 @@ const DefaultInterval = time.Minute
 // can't wedge cursor advancement forever. This includes provider errors:
 // providers can misclassify an invalid request as temporarily unavailable.
 const maxEventAttempts = 5
+
+// seedLookback puts the first checkpoint below the earliest observed write, so
+// the sweep still lists older writes whose keys arrive later, as the KV notifier
+// settles events for 3s.
+const seedLookback = 3 * time.Second
+
+// seedWatchRetryDelay is how long the seed watch waits before opening again
+// after it failed or its stream ended.
+const seedWatchRetryDelay = 5 * time.Second
 
 // defaultLockRetryInterval is how long Run waits between attempts to
 // acquire the reconciler advisory lock when another replica holds it.
@@ -108,14 +120,13 @@ type Reconciler struct {
 	// folderTitleResolver is uncached: event rate is low and fresh titles beat cache staleness.
 	folderTitleResolver *foldertitle.Resolver
 
-	// broadcaster is attached after construction by the resource server,
-	broadcaster resource.Broadcaster[*resource.WrittenEvent]
-
-	// Watch notifications provide the earliest observed RV until the initial
-	// checkpoint is persisted. No watch payloads are retained.
+	// Writes and cluster backfill watermarks seed the initial checkpoint.
 	seedMu sync.Mutex
 	seedRV int64
 	seeded bool
+	// stopSeedWatch ends the seed watch once the checkpoint is persisted. Only
+	// touched from Run's goroutine.
+	stopSeedWatch context.CancelFunc
 
 	// Only ever touched from the sweep, which runs on Run's goroutine.
 	lastSweepSinceRv  int64
@@ -127,15 +138,11 @@ type Reconciler struct {
 	// Only failures retain bookkeeping; their payloads are re-read by the sweep.
 	retries map[string]retryState
 
-	// Keep the catalog partition key: it need not match the logical resource name.
-	ensuredResources map[schema.GroupResource]string
+	ensuredCollections map[schema.GroupResource]vector.Collection
 }
 
-// New constructs the embedding reconciler.
-// The caller is expected to attach a broadcaster via Reconciler.UseBroadcaster
-// before calling Run. Without one the reconciler can only sweep, and a fleet
-// that has never checkpointed stays inert: the cursor is seeded from the first
-// delivered write, and the sweep does nothing until it is.
+// New constructs the embedding reconciler. The shared checkpoint starts at
+// the earliest observed write or initial cluster backfill watermark.
 func New(opts Options) (*Reconciler, error) {
 	builders := make(map[schema.GroupResource]struct{}, len(opts.Builders))
 	if len(opts.Builders) == 0 && opts.BuilderProvider == nil {
@@ -171,7 +178,7 @@ func New(opts Options) (*Reconciler, error) {
 		log:                    log.New("embeddings_reconciler"),
 		metrics:                opts.Metrics,
 		retries:                make(map[string]retryState),
-		ensuredResources:       make(map[schema.GroupResource]string),
+		ensuredCollections:     make(map[schema.GroupResource]vector.Collection),
 		folderTitleResolver:    foldertitle.NewResolver(opts.Storage),
 	}, nil
 }
@@ -183,35 +190,29 @@ func (s *Reconciler) builderSnapshot() embed.BuilderSnapshot {
 	return s.builders
 }
 
-func (s *Reconciler) hasBuilder(group, resource string) bool {
-	if s.builderProvider != nil {
-		return s.builderProvider.Has(group, resource)
-	}
-	return s.builders.Has(group, resource)
-}
-
-func (s *Reconciler) UseBroadcaster(b resource.Broadcaster[*resource.WrittenEvent]) {
-	s.broadcaster = b
-}
-
-// observeWrite tracks the earliest write for the initial checkpoint.
+// observeWrite tracks the earliest enrolled write for the initial checkpoint.
 func (s *Reconciler) observeWrite(ev *resource.WrittenEvent) {
-	if ev == nil || ev.Key == nil || ev.Key.Namespace == "" {
+	if ev == nil || ev.Key == nil {
 		return
 	}
-	if !s.hasBuilder(ev.Key.Group, ev.Key.Resource) {
+	if s.builderProvider != nil && !s.builderProvider.Has(ev.Key.Group, ev.Key.Resource) {
 		return
 	}
-	rv := resource.ToSnowflakeRV(ev.ResourceVersion)
+	builder, ok := s.builderSnapshot().Get(ev.Key.Group, ev.Key.Resource)
+	if !ok || embed.IsClusterScoped(builder) != (ev.Key.Namespace == "") {
+		return
+	}
+	s.observeSeedRV(ev.ResourceVersion)
+}
+
+func (s *Reconciler) observeSeedRV(rv int64) {
+	rv = resource.ToSnowflakeRV(rv)
 	if rv <= 0 {
 		return
 	}
 	s.seedMu.Lock()
 	defer s.seedMu.Unlock()
-	if s.seeded {
-		return
-	}
-	if s.seedRV == 0 || rv < s.seedRV {
+	if !s.seeded && (s.seedRV == 0 || rv < s.seedRV) {
 		s.seedRV = rv
 	}
 }
@@ -234,9 +235,7 @@ func (s *Reconciler) Run(ctx context.Context) error {
 	defer release()
 	s.log.Info("reconciler: lock acquired; entering active state")
 
-	// Backfill jobs are created lazily on the write path (the first event for
-	// a resource); the backfiller drains them in the background on its own
-	// advisory lock.
+	// The backfiller drains jobs in the background on its own advisory lock.
 	if s.backfiller != nil {
 		backfillDone := make(chan struct{})
 		defer func() { <-backfillDone }()
@@ -254,24 +253,20 @@ func (s *Reconciler) Run(ctx context.Context) error {
 		go s.runEmbeddingCounts(ctx)
 	}
 
-	// Not load-bearing for correctness: the sweep lists everything past
-	// the cursor whether or not an event was delivered.
-	if s.broadcaster != nil {
-		ch, err := s.broadcaster.Subscribe(ctx, "embeddings-reconciler", "embeddings-reconciler")
-		if err != nil {
-			s.log.Error("reconciler: subscribe to write events", "err", err)
-		} else if ch != nil {
-			watchFinished := make(chan struct{})
-			defer func() {
-				<-watchFinished
-				s.broadcaster.Unsubscribe(ch)
-			}()
-			go func() {
-				defer close(watchFinished)
-				s.consumeWatchEvents(ctx, ch)
-			}()
-			s.log.Info("reconciler: subscribed to write events broadcaster")
-		}
+	// Writes only seed the first checkpoint, so a fleet that already has one
+	// needs no watch.
+	if rv, err := s.vectorBackend.GetLatestRV(ctx); err != nil || rv == 0 {
+		watchCtx, stop := context.WithCancel(ctx)
+		s.stopSeedWatch = stop
+		watchDone := make(chan struct{})
+		defer func() {
+			stop()
+			<-watchDone
+		}()
+		go func() {
+			defer close(watchDone)
+			s.runSeedWatch(watchCtx)
+		}()
 	}
 
 	t := time.NewTicker(s.interval)
@@ -339,18 +334,45 @@ func (s *Reconciler) recordEmbeddingCounts(ctx context.Context) {
 	}
 	s.metrics.EmbeddingsStored.Reset()
 	for _, c := range counts {
-		s.metrics.EmbeddingsStored.WithLabelValues(c.Resource, c.Model).Set(float64(c.Count))
+		s.metrics.EmbeddingsStored.WithLabelValues(c.Resource, c.Model, c.APIGroup, c.APIResource).Set(float64(c.Count))
 	}
 }
 
-func (s *Reconciler) consumeWatchEvents(ctx context.Context, ch <-chan *resource.WrittenEvent) {
+// runSeedWatch observes writes until ctx is cancelled, opening the watch again
+// after it fails or its stream ends.
+func (s *Reconciler) runSeedWatch(ctx context.Context) {
+	for ctx.Err() == nil {
+		s.watchSeedWrites(ctx)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(seedWatchRetryDelay):
+		}
+	}
+}
+
+func (s *Reconciler) watchSeedWrites(ctx context.Context) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	types := s.seedTypes()
+	// A lost write is not missed: it is older than the seed, so the backfill
+	// job created at its resource's first listed write covers it.
+	events, err := s.storage.WatchWrittenKeys(ctx, types, func(string) {})
+	if errors.Is(err, resource.ErrWrittenKeysUnsupported) {
+		s.log.Info("reconciler: seeding from the watch stream, which is slower than watching written keys", "reason", err)
+		events, err = s.storage.WatchWriteEvents(ctx)
+	}
+	if err != nil {
+		s.log.Warn("reconciler: watch writes to seed the checkpoint", "err", err)
+		return
+	}
+	s.log.Info("reconciler: watching writes to seed the checkpoint", "resources", types)
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case ev, ok := <-ch:
+		case ev, ok := <-events:
 			if !ok {
-				s.log.Warn("reconciler: watch channel closed")
 				return
 			}
 			s.observeWrite(ev)
@@ -358,17 +380,34 @@ func (s *Reconciler) consumeWatchEvents(ctx context.Context, ch <-chan *resource
 	}
 }
 
+// seedTypes covers every type that may be enrolled, not just the enrolled
+// ones: a write to a type enrolled while the watch is open must still seed, and
+// reopening the watch would not replay it. observeWrite checks enrollment.
+func (s *Reconciler) seedTypes() []schema.GroupResource {
+	if s.builderProvider != nil {
+		return s.builderProvider.Allowed()
+	}
+	builders := s.builders.Builders()
+	types := make([]schema.GroupResource, 0, len(builders))
+	for _, b := range builders {
+		types = append(types, schema.GroupResource{Group: b.Group(), Resource: b.Resource()})
+	}
+	return types
+}
+
 // ensureResourceInitialized provisions a resource's partition leaf + backfill
-// job on its first write event, once per process (idempotent via
-// ensuredResources and the DB row). stoppingRV is the event's RV, bounding the
-// backfill of pre-existing rows for that resource.
+// job. stoppingRV bounds the backfill of pre-existing rows for that resource.
 func (s *Reconciler) ensureResourceInitialized(ctx context.Context, b embed.Builder, stoppingRV int64) (string, error) {
 	gr := schema.GroupResource{Group: b.Group(), Resource: b.Resource()}
-	if partition, ok := s.ensuredResources[gr]; ok {
-		return partition, nil
+	scope := vector.ScopeTenant
+	if embed.IsClusterScoped(b) {
+		scope = vector.ScopeCluster
+	}
+	if collection := s.ensuredCollections[gr]; collection.Scope == scope {
+		return collection.PartitionKey, nil
 	}
 
-	collection, err := s.vectorBackend.EnsureCollection(ctx, gr.Group, gr.Resource, false)
+	collection, err := s.vectorBackend.EnsureCollectionWithScope(ctx, gr.Group, gr.Resource, false, scope)
 	if err != nil {
 		return "", fmt.Errorf("ensure collection for %q: %w", gr, err)
 	}
@@ -376,8 +415,31 @@ func (s *Reconciler) ensureResourceInitialized(ctx context.Context, b embed.Buil
 	if err := s.vectorBackend.CreateBackfillJob(ctx, s.batchEmbedder.Model(), collection.PartitionKey, stoppingRV, b.Version()); err != nil {
 		return "", fmt.Errorf("create backfill job for %q: %w", gr, err)
 	}
-	s.ensuredResources[gr] = collection.PartitionKey
+	s.ensuredCollections[gr] = collection
 	return collection.PartitionKey, nil
+}
+
+// Sample the initial backfill bounds before seeding the shared checkpoint.
+// No job may persist with one of these bounds until the checkpoint is durable.
+func (s *Reconciler) clusterBackfillWatermarks(ctx context.Context, builders []embed.Builder) map[schema.GroupResource]int64 {
+	watermarks := make(map[schema.GroupResource]int64)
+	for _, builder := range builders {
+		if !embed.IsClusterScoped(builder) {
+			continue
+		}
+		gr := schema.GroupResource{Group: builder.Group(), Resource: builder.Resource()}
+		if s.ensuredCollections[gr].Scope == vector.ScopeCluster {
+			continue
+		}
+		rv, err := resource.FetchLatestRV(ctx, s.storage, gr.Group, gr.Resource)
+		if err != nil || rv <= 0 {
+			s.log.Error("reconciler: read cluster backfill watermark", "group", gr.Group, "resource", gr.Resource, "rv", rv, "err", err)
+			continue
+		}
+		watermarks[gr] = rv
+		s.observeSeedRV(rv)
+	}
+	return watermarks
 }
 
 // sweep embeds everything written since the checkpoint. It is the only
@@ -393,6 +455,8 @@ func (s *Reconciler) sweep(ctx context.Context) {
 		s.lastSweepBuilders = snapshot
 		return
 	}
+	watermarks := s.clusterBackfillWatermarks(ctx, builders)
+
 	sinceRv, err := s.ensureCheckpoint(ctx)
 	if err != nil {
 		s.log.Error("reconciler: initialize checkpoint", "err", err)
@@ -409,8 +473,8 @@ func (s *Reconciler) sweep(ctx context.Context) {
 
 	startedAt := time.Now()
 
-	// One cursor for every builder, so it can only move to the lowest RV
-	// all of them proved.
+	// All collections share a cursor that can advance only to the lowest
+	// revision all of their sweeps proved.
 	target := int64(math.MaxInt64)
 	hasFailures := false
 	for _, b := range builders {
@@ -423,7 +487,8 @@ func (s *Reconciler) sweep(ctx context.Context) {
 		if s.lastSweepSinceRv == sinceRv && !s.lastSweepAt.IsZero() && s.lastSweepBuilders.Has(b.Group(), b.Resource()) {
 			calledAt = new(s.lastSweepAt)
 		}
-		proven, complete, failed := s.reconcileSince(ctx, b, sinceRv, calledAt)
+		gr := schema.GroupResource{Group: b.Group(), Resource: b.Resource()}
+		proven, complete, failed := s.reconcileCollection(ctx, b, sinceRv, calledAt, watermarks[gr])
 		hasFailures = hasFailures || failed
 		if !complete {
 			return
@@ -457,6 +522,60 @@ func (s *Reconciler) sweep(ctx context.Context) {
 	s.embedBackoff = nil
 }
 
+func (s *Reconciler) reconcileCollection(ctx context.Context, builder embed.Builder, sinceRv int64, lastCalledAt *time.Time, backfillRV int64) (proven int64, complete, failed bool) {
+	gr := schema.GroupResource{Group: builder.Group(), Resource: builder.Resource()}
+	collection := s.ensuredCollections[gr]
+	if !embed.IsClusterScoped(builder) {
+		if collection.Scope == "" {
+			var err error
+			collection, _, err = s.vectorBackend.ResolveCollection(ctx, gr.Group, gr.Resource)
+			if err != nil {
+				s.log.Error("reconciler: resolve collection scope", "group", gr.Group, "resource", gr.Resource, "err", err)
+				return sinceRv, true, true
+			}
+		}
+		// A tenant sweep would skip cluster events and could checkpoint past them.
+		if collection.Scope == vector.ScopeCluster {
+			s.log.Warn("reconciler: tenant builder has a cluster collection", "group", gr.Group, "resource", gr.Resource)
+			return sinceRv, true, true
+		}
+		return s.reconcileSince(ctx, builder, sinceRv, lastCalledAt)
+	}
+	partition := collection.PartitionKey
+	if collection.Scope != vector.ScopeCluster {
+		if backfillRV == 0 {
+			return sinceRv, true, true
+		}
+		var err error
+		partition, err = s.ensureResourceInitialized(ctx, builder, backfillRV)
+		if err != nil {
+			s.log.Error("reconciler: initialize cluster collection", "group", gr.Group, "resource", gr.Resource, "err", err)
+			return sinceRv, true, true
+		}
+	}
+	// An empty UID reserves the collection lock for revision handoff. A
+	// backfill cannot open a new revision while this sweep can still write.
+	err := s.vectorBackend.WithEntityLock(ctx, resource.ClusterNamespace, partition, "", func(ctx context.Context) error {
+		version, err := s.vectorBackend.BackfillContentVersion(ctx, s.batchEmbedder.Model(), partition)
+		if err != nil {
+			return err
+		}
+		if version != builder.Version() {
+			// Keep processing other collections without advancing past this
+			// kind's unread writes or skipping its lookback on recovery.
+			proven, complete, failed = sinceRv, true, true
+			return nil
+		}
+		proven, complete, failed = s.reconcileSince(ctx, builder, sinceRv, lastCalledAt)
+		return nil
+	})
+	if err != nil {
+		s.log.Error("reconciler: sweep cluster collection", "group", builder.Group(), "resource", builder.Resource(), "err", err)
+		return sinceRv, ctx.Err() == nil, true
+	}
+	return proven, complete, failed
+}
+
 // reconcileSince walks ListModifiedSince one resource at a time and returns the RV
 // it proved complete; complete is false if the walk was interrupted.
 //
@@ -485,7 +604,7 @@ func (s *Reconciler) reconcileSince(ctx context.Context, builder embed.Builder, 
 				"group", builder.Group(), "resource", builder.Resource(), "err", err)
 			return sinceRv, false, false
 		}
-		if mr == nil {
+		if mr == nil || embed.IsClusterScoped(builder) != (mr.Key.Namespace == "") {
 			continue
 		}
 		ev := &reconcileEvent{
@@ -528,23 +647,21 @@ func (s *Reconciler) ensureCheckpoint(ctx context.Context) (int64, error) {
 		seed := s.seedRV
 		s.seedMu.Unlock()
 		if seed == 0 {
-			if s.broadcaster == nil {
-				s.log.Warn("reconciler: cursor at 0 and no write event broadcaster; nothing will be embedded")
-			}
 			return 0, nil
 		}
-		// A full millisecond keeps this predecessor below the seed after a
-		// legacy SQL RV is converted back from Snowflake format.
-		rv = resource.SubtractDurationFromSnowflake(seed, time.Millisecond)
+		rv = resource.SubtractDurationFromSnowflake(seed, seedLookback)
 		// Persist before any provider call so the first write survives a restart.
 		if err := s.vectorBackend.SetLatestRV(ctx, rv); err != nil {
 			return 0, fmt.Errorf("seed checkpoint: %w", err)
 		}
 	}
-	// Further notifications are unnecessary once sweeps have a durable starting point.
+	// Further writes are unnecessary once sweeps have a durable starting point.
 	s.seedMu.Lock()
 	s.seeded = true
 	s.seedMu.Unlock()
+	if s.stopSeedWatch != nil {
+		s.stopSeedWatch()
+	}
 	return rv, nil
 }
 
@@ -628,9 +745,13 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 		)
 	}()
 
+	storageNamespace := ev.namespace
+	if embed.IsClusterScoped(builder) {
+		storageNamespace = resource.ClusterNamespace
+	}
 	switch ev.action {
 	case resourcepb.WatchEvent_DELETED:
-		if _, _, err := s.vectorBackend.DeleteRows(ctx, ev.namespace, s.batchEmbedder.Model(), partition, vector.DeleteSelector{UIDs: []string{ev.name}}); err != nil {
+		if _, _, err := s.vectorBackend.DeleteRows(ctx, storageNamespace, s.batchEmbedder.Model(), partition, vector.DeleteSelector{UIDs: []string{ev.name}}); err != nil {
 			statusLabel = "delete_error"
 			return err
 		}
@@ -666,7 +787,7 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 	items, err := builder.Extract(ctx, key, ev.value, folderTitle)
 	if errors.Is(err, embed.ErrSkip) {
 		// Preserved vectors must use the current folder for search authorization.
-		if err := s.vectorBackend.UpdateFolder(ctx, ev.namespace, s.batchEmbedder.Model(), partition, ev.name, embed.FolderUIDFromValue(ev.value)); err != nil {
+		if err := s.vectorBackend.UpdateFolder(ctx, storageNamespace, s.batchEmbedder.Model(), partition, ev.name, embed.FolderUIDFromValue(ev.value)); err != nil {
 			statusLabel = "update_folder_error"
 			return fmt.Errorf("update skipped resource folder: %w", err)
 		}
@@ -687,7 +808,7 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 	// drop everything stored under this UID rather than leaving orphans.
 	if len(items) == 0 {
 		s.log.Info("skipping empty extract", "namespace", ev.namespace, "group", ev.group, "resource", ev.resource, "name", ev.name)
-		if _, _, err := s.vectorBackend.DeleteRows(ctx, ev.namespace, model, partition, vector.DeleteSelector{UIDs: []string{ev.name}}); err != nil {
+		if _, _, err := s.vectorBackend.DeleteRows(ctx, storageNamespace, model, partition, vector.DeleteSelector{UIDs: []string{ev.name}}); err != nil {
 			statusLabel = "delete_error"
 			return err
 		}
@@ -696,31 +817,15 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 
 	uid := items[0].UID
 
-	stored, storedFolder, err := s.vectorBackend.GetSubresourceContent(ctx, ev.namespace, model, partition, uid)
+	stored, storedFolder, err := s.vectorBackend.GetSubresourceState(ctx, storageNamespace, model, partition, uid)
 	if err != nil {
 		statusLabel = "get_content_error"
 		return fmt.Errorf("get stored content: %w", err)
 	}
 
-	// A folder move refreshes the stored folder (search authz) without
-	// changing content, so force a re-embed when it differs.
-	folderMoved := len(stored) > 0 && storedFolder != items[0].Folder
-
-	desired := make([]string, 0, len(items))
-	toEmbed := make([]embed.Item, 0, len(items))
-	present := make(map[string]struct{}, len(items))
-	for _, it := range items {
-		desired = append(desired, it.Subresource)
-		prev, ok := stored[it.Subresource]
-		if ok {
-			present[it.Subresource] = struct{}{}
-		}
-		if folderMoved || !ok || prev != it.Content {
-			toEmbed = append(toEmbed, it)
-		}
-	}
-
-	extracted, embedded, deleted := len(desired), len(toEmbed), len(stored)-len(present)
+	folderMoved := storedFolder != items[0].Folder
+	changes := diffSubresources(items, stored, folderMoved)
+	extracted, embedded, deleted := len(changes.desired), len(changes.toEmbed), changes.deleted
 	span.SetAttributes(
 		attribute.Int("subresources.extracted", extracted),
 		attribute.Int("subresources.embedded", embedded),
@@ -732,14 +837,14 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 		s.metrics.ReconcilerSubresourcesDeletedTotal.WithLabelValues(ev.group, ev.resource).Add(float64(deleted))
 	}
 
-	if embedded == 0 && deleted == 0 {
+	if embedded == 0 && len(changes.metadataOnly) == 0 && deleted == 0 {
 		recordCounts()
 		return nil
 	}
 
 	var changed []vector.Vector
-	if len(toEmbed) > 0 {
-		changed, err = s.batchEmbedder.Embed(ctx, ev.namespace, partition, ev.rv, builder.Version(), toEmbed)
+	if embedded > 0 {
+		changed, err = s.batchEmbedder.Embed(ctx, storageNamespace, partition, ev.rv, builder.Version(), changes.toEmbed)
 		if err != nil {
 			statusLabel = "embed_error"
 			return fmt.Errorf("embed: %w", err)
@@ -749,12 +854,60 @@ func (s *Reconciler) processEvent(ctx context.Context, builder embed.Builder, pa
 	// UpsertReplaceSubresources commits the stale-delete and the new
 	// inserts atomically — a failure mid-way leaves the dashboard in
 	// its previous self-consistent state.
-	if err := s.vectorBackend.UpsertReplaceSubresources(ctx, ev.namespace, model, partition, uid, changed, nil, desired); err != nil {
+	if err := s.vectorBackend.UpsertReplaceSubresources(ctx, storageNamespace, model, partition, uid, changed, changes.metadataOnly, changes.desired); err != nil {
 		statusLabel = "upsert_error"
 		return fmt.Errorf("upsert: %w", err)
 	}
 	recordCounts()
 	return nil
+}
+
+type subresourceChanges struct {
+	desired      []string
+	toEmbed      []embed.Item
+	metadataOnly []vector.VectorMeta
+	deleted      int
+}
+
+func diffSubresources(items []embed.Item, stored map[string]vector.SubresourceState, folderMoved bool) subresourceChanges {
+	changes := subresourceChanges{desired: make([]string, 0, len(items))}
+	present := make(map[string]struct{}, len(items))
+	for _, item := range items {
+		changes.desired = append(changes.desired, item.Subresource)
+		prev, ok := stored[item.Subresource]
+		if ok {
+			present[item.Subresource] = struct{}{}
+		}
+		// Folder moves change the breadcrumb embedded in each panel.
+		if folderMoved || !ok || prev.Content != item.Content {
+			changes.toEmbed = append(changes.toEmbed, item)
+		} else if prev.Title != vector.StoredTitle(item.Title) || !sameMetadata(prev.Metadata, item.Metadata) {
+			changes.metadataOnly = append(changes.metadataOnly, vector.VectorMeta{
+				Subresource: item.Subresource, Title: item.Title, Folder: item.Folder, Metadata: item.Metadata,
+			})
+		}
+	}
+	changes.deleted = len(stored) - len(present)
+	return changes
+}
+
+func sameMetadata(left, right json.RawMessage) bool {
+	if bytes.Equal(left, right) {
+		return true
+	}
+	if len(left) == 0 || len(right) == 0 {
+		return false
+	}
+	var a, b any
+	decode := func(raw json.RawMessage, dst *any) error {
+		decoder := json.NewDecoder(bytes.NewReader(raw))
+		decoder.UseNumber()
+		return decoder.Decode(dst)
+	}
+	if decode(left, &a) != nil || decode(right, &b) != nil {
+		return false
+	}
+	return reflect.DeepEqual(a, b)
 }
 
 type retryState struct {

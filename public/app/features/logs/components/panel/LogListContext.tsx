@@ -11,6 +11,7 @@ import {
   useState,
 } from 'react';
 import { usePrevious } from 'react-use';
+import { type ListOnItemsRenderedProps } from 'react-window';
 
 import { createAssistantContextItem, type OpenAssistantProps, useAssistant } from '@grafana/assistant';
 import {
@@ -25,11 +26,17 @@ import {
   store,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { reportInteraction } from '@grafana/runtime';
-import { getDataSourceInstance } from '@grafana/runtime/unstable';
+import { reportInteraction, getDataSourceInstance } from '@grafana/runtime';
+import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
 import { type PopoverContent } from '@grafana/ui';
 
-import { checkLogsError, checkLogsSampled, downloadLogs as download, type DownloadFormat } from '../../utils';
+import {
+  checkLogsError,
+  checkLogsFromTimeMachine,
+  checkLogsSampled,
+  downloadLogs as download,
+  type DownloadFormat,
+} from '../../utils';
 import { getFieldSelectorState } from '../fieldSelector/fieldSelectorUtils';
 import { getDisplayedFieldsForLogs } from '../otel/formats';
 
@@ -39,14 +46,18 @@ import { type GetRowContextQueryFn, type LogLineMenuCustomItem } from './LogLine
 import { type LogListOptions, type LogListFontSize } from './LogList';
 import { collectInsights } from './analytics';
 import { logsSupportHighlighting } from './grammar';
-import { type LogListModel } from './processing';
+import { logHasErrorAttributes, type LogListModel } from './processing';
 
-export interface LogListContextData
-  extends Omit<Props, 'containerElement' | 'logs' | 'logsMeta' | 'showControls' | 'showLevel' | 'unwrappedColumns'> {
+export interface LogListContextData extends Omit<
+  Props,
+  'containerElement' | 'logs' | 'logsMeta' | 'showControls' | 'showLevel' | 'unwrappedColumns'
+> {
   controlsExpanded: boolean;
   downloadLogs: (format: DownloadFormat) => void;
   filterLevels: LogLevel[];
   forceEscape: boolean;
+  hasLogsFromTimeMachine?: boolean;
+  hasLogsWithErrorAttributes?: boolean;
   hasLogsWithErrors?: boolean;
   hasSampledLogs?: boolean;
   hasUnescapedContent: boolean;
@@ -150,6 +161,9 @@ export type LogListState = Pick<
   | 'timestampResolution'
 >;
 
+/** Undefined range means nothing real is currently visible (e.g. filtered to zero). */
+export type OnRenderedLogsChanged = (range: ListOnItemsRenderedProps | undefined, logs: LogListModel[]) => void;
+
 export interface Props {
   app: CoreApp;
   allowDownload?: boolean;
@@ -179,6 +193,7 @@ export interface Props {
   onLogLineHover?: (row?: LogRowModel) => void;
   onPermalinkClick?: (row: LogRowModel) => Promise<void>;
   onPinLine?: (row: LogRowModel) => void;
+  onRenderedLogsChanged?: OnRenderedLogsChanged;
   onOpenContext?: (row: LogRowModel, onClose: () => void) => void;
   onUnpinLine?: (row: LogRowModel) => void;
   permalinkedLogId?: string;
@@ -226,6 +241,7 @@ export const LogListContextProvider = ({
   onLogLineHover,
   onPermalinkClick,
   onPinLine,
+  onRenderedLogsChanged,
   onOpenContext,
   onUnpinLine,
   permalinkedLogId,
@@ -265,6 +281,7 @@ export const LogListContextProvider = ({
   const [unwrappedColumns, setUnwrappedColumnsState] = useState(unwrappedColumnsProp);
   const [showLevel, setShowLevelState] = useState(showLevelProp);
   const otelLogsFormattingEnabled = useBooleanFlagValue('otelLogsFormatting', false);
+  const timeMachineLogsEnabled = useFlagAdaptivelogsEnableTimeMachine();
 
   useEffect(() => {
     if (noInteractions) {
@@ -574,6 +591,11 @@ export const LogListContextProvider = ({
     [openAssistant]
   );
 
+  const hasLogsFromTimeMachine = useMemo(
+    () => timeMachineLogsEnabled && logs.some((log) => !!checkLogsFromTimeMachine(log)),
+    [logs, timeMachineLogsEnabled]
+  );
+  const hasLogsWithErrorAttributes = useMemo(() => logs.some(logHasErrorAttributes), [logs]);
   const hasLogsWithErrors = useMemo(() => logs.some((log) => !!checkLogsError(log)), [logs]);
   const hasSampledLogs = useMemo(() => logs.some((log) => !!checkLogsSampled(log)), [logs]);
   const hasUnescapedContent = useMemo(() => logs.some((r) => r.hasUnescapedContent), [logs]);
@@ -618,6 +640,8 @@ export const LogListContextProvider = ({
         filterLevels: logListState.filterLevels,
         fontSize: logListState.fontSize,
         forceEscape: logListState.forceEscape,
+        hasLogsFromTimeMachine,
+        hasLogsWithErrorAttributes,
         hasLogsWithErrors,
         hasSampledLogs,
         hasUnescapedContent,
@@ -637,6 +661,7 @@ export const LogListContextProvider = ({
         onLogLineHover,
         onPermalinkClick,
         onPinLine,
+        onRenderedLogsChanged,
         onOpenContext,
         onUnpinLine,
         permalinkedLogId,

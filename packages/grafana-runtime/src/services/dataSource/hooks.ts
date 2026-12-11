@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore } from 'react';
 import { useAsync } from 'react-use';
 
 import {
@@ -6,13 +6,16 @@ import {
   type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   type DataSourceRef,
+  type ScopedVars,
 } from '@grafana/data';
 
 import { type GetDataSourceListFilters } from '../dataSourceSrv';
+import { getTemplateSrv } from '../templateSrv';
 
 import { getDataSourceCacheGeneration, subscribeToDataSourceCache } from './cacheGeneration';
 import { getDataSourceInstance } from './dataSource';
 import { getDataSourceInstanceListItem } from './listItem';
+import { interpolateRef } from './resolveRef';
 import {
   type GetDataSourceInstanceListFilters,
   getDataSourceInstanceSettings,
@@ -87,6 +90,22 @@ function filtersKey(filters: GetDataSourceInstanceListFilters | GetDataSourceLis
   return stableKey(rest);
 }
 
+/**
+ * With `variables`, the list holds a `${name}` entry per data source variable, built from the variable's current
+ * value. Neither the filters nor the cache change when that value changes, so the key is part of the fetch deps.
+ */
+function dataSourceVariablesKey(filters: GetDataSourceInstanceListFilters | undefined): string {
+  if (!filters?.variables) {
+    return '';
+  }
+  const variables = getTemplateSrv()?.getVariables() ?? [];
+  return stableKey(
+    variables
+      .filter((variable) => variable.type === 'datasource')
+      .map((variable) => [variable.name, variable.current?.value])
+  );
+}
+
 function useDataSourceCacheGeneration(): number {
   return useSyncExternalStore(subscribeToDataSourceCache, getDataSourceCacheGeneration);
 }
@@ -114,48 +133,60 @@ export function useDataSourceInstanceSettings(
  * React hook wrapping {@link getDataSourceInstanceListItem}. Re-fetches when `ref`
  * changes (compared by value, so inline objects are safe) or when the data source cache changes.
  *
- * Prefer this over {@link useDataSourceInstanceSettings} whenever only identity or plugin
- * metadata is needed — `item` carries `uid`, `type`, `apiVersion`, `name`, `meta` and
- * `isDefault`, and avoids depending on per-instance settings that will later be fetched on
- * demand.
+ * Prefer this over {@link useDataSourceInstanceSettings} when identity and plugin metadata are enough:
+ * it avoids depending on per-instance settings that will later be fetched on demand.
  *
- * Resolves **by uid only**: a ref with no usable uid — including `'default'`, `undefined` and
- * type-only refs — yields `item: undefined` rather than the default data source. Template
- * variable strings (e.g. `$ds` or `${ds}`) are not interpolated; resolve them to a uid first.
+ * Resolves refs like {@link getDataSourceInstanceListItem}: a uid, name or numeric id, `'default'`,
+ * `undefined` (the default data source) or a type-only ref. Template variable strings (e.g. `$ds`
+ * or `${ds}`) are interpolated with `scopedVars` on top of the global variables. The hook re-fetches
+ * when the interpolated value changes, so inline `scopedVars` objects are safe.
  *
  * @public
  */
 export function useDataSourceInstanceListItem(
-  ref?: DataSourceRef | string | null
+  ref?: DataSourceRef | string | null,
+  scopedVars?: ScopedVars
 ): UseDataSourceInstanceListItemResult {
   const refKey = stableKey(ref);
+  // Keyed on the interpolated ref, not on scopedVars: scene objects in scopedVars do not serialize by
+  // value, and a variable's value can change while the ref and scopedVars stay the same.
+  const interpolatedKey = interpolateRef(ref, scopedVars);
   const cacheGeneration = useDataSourceCacheGeneration();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { loading, error, value } = useAsync(() => getDataSourceInstanceListItem(ref), [refKey, cacheGeneration]);
+  const { loading, error, value } = useAsync(
+    () => getDataSourceInstanceListItem(ref, scopedVars),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [refKey, interpolatedKey, cacheGeneration]
+  );
   return { isLoading: loading, error, item: value };
 }
 
 /**
  * React hook wrapping {@link getDataSourceInstanceList}. Re-fetches when
  * `filters` changes (compared by value, so inline objects are safe) or when the data source cache changes.
+ * With `filters.variables`, it also re-fetches when the value of a data source variable changes.
  * When `filters.filter` (a callback) is set, the hook re-fetches when the
  * function reference changes. Wrap inline filter callbacks in `useCallback`
  * to avoid unnecessary re-fetches.
+ *
+ * `items` keeps the same reference across renders until the result changes. While loading and after
+ * an error it is an empty array that belongs to this hook instance and is not shared with other callers.
  *
  * @public
  */
 export function useDataSourceInstanceList(filters?: GetDataSourceInstanceListFilters): UseDataSourceInstanceListResult {
   const filterValuesKey = filtersKey(filters);
   const filterFunc = filters?.filter;
+  const variablesKey = dataSourceVariablesKey(filters);
   const cacheGeneration = useDataSourceCacheGeneration();
+  const emptyItems = useMemo<DataSourceInstanceListItem[]>(() => [], []);
 
   const { loading, error, value } = useAsync(
     () => getDataSourceInstanceList(filters),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [filterValuesKey, filterFunc, cacheGeneration]
+    [filterValuesKey, filterFunc, variablesKey, cacheGeneration]
   );
 
-  return { isLoading: loading, error, items: value ?? [] };
+  return { isLoading: loading, error, items: value ?? emptyItems };
 }
 
 /**
@@ -176,17 +207,21 @@ export function useDataSourceInstance(ref?: DataSourceRef | string | null): UseD
 }
 
 /**
- * React hook wrapping {@link getDefaultDataSourceInstanceListItem}. Re-resolves when the uid or
- * `isDefault` flag of any item changes, so passing an inline array is safe.
+ * React hook wrapping {@link getDefaultDataSourceInstanceListItem}. Re-resolves when the item uids
+ * (compared by value, so inline arrays are safe) or the data source cache change.
  *
  * @public
  */
 export function useDefaultDataSourceInstanceListItem(
   items: DataSourceInstanceListItem[]
 ): UseDefaultDataSourceInstanceListItemResult {
-  const itemsKey = stableKey(items.map((item) => [item.uid, item.isDefault]));
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const { loading, error, value } = useAsync(() => getDefaultDataSourceInstanceListItem(items), [itemsKey]);
+  const itemsKey = stableKey(items.map((item) => item.uid));
+  const cacheGeneration = useDataSourceCacheGeneration();
+  const { loading, error, value } = useAsync(
+    () => getDefaultDataSourceInstanceListItem(items),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [itemsKey, cacheGeneration]
+  );
   return { isLoading: loading, error, item: value };
 }
 

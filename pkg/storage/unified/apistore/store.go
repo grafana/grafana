@@ -14,7 +14,6 @@ import (
 	"net/http"
 	"reflect"
 	"strconv"
-	"sync"
 	"time"
 
 	"github.com/bwmarrin/snowflake"
@@ -31,7 +30,6 @@ import (
 	"k8s.io/apiserver/pkg/storage"
 	"k8s.io/apiserver/pkg/storage/storagebackend"
 	"k8s.io/apiserver/pkg/storage/storagebackend/factory"
-	"k8s.io/client-go/dynamic"
 	clientrest "k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
 
@@ -40,13 +38,14 @@ import (
 	"github.com/grafana/dskit/concurrency"
 
 	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
-	secrets "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
-	"github.com/grafana/grafana/pkg/services/apiserver/versionpolicy"
-	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	secrets "github.com/grafana/grafana/pkg/storage/unified/apistore/securevalue"
+	"github.com/grafana/grafana/pkg/storage/unified/apistore/versionpolicy"
+	"github.com/grafana/grafana/pkg/storage/unified/resourceclient"
+	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
-	"github.com/grafana/grafana/pkg/storage/unified/sql/rvmanager"
 )
 
 var updateRetryConfig = backoff.Config{
@@ -89,10 +88,22 @@ type StorageOptions struct {
 	// Left empty, the serializer receives the object's existing GVK.
 	GVK schema.GroupVersionKind
 
+	// FieldSelectorsAfterDecode keeps field selectors other than metadata.name
+	// and metadata.namespace out of storage requests, so they are matched only
+	// against decoded objects. Set it when the served objects are converted
+	// from the stored ones: storage, and its search index, would compare the
+	// stored values instead.
+	FieldSelectorsAfterDecode bool
+
 	// Serializer overrides encoding and decoding for writes, reads, lists, and watches.
 	// When nil, storage decodes through the configured Kubernetes codec and encodes
 	// through it unless GVK is declared, in which case writes preserve the object's GVK.
 	Serializer Serializer
+
+	// SharedStorage persists this resource in a collection shared with other API groups,
+	// for example every datasource type is stored under datasource.grafana.app.
+	// Unless Serializer is set, shared storage uses [JSONSerializer].
+	SharedStorage *SharedStorage
 
 	// Required to force unique constraints
 	Index resourcepb.ResourceIndexClient
@@ -112,6 +123,10 @@ type StorageOptions struct {
 
 	// How should we handle deprecated internal IDs
 	DeprecatedInternalID DeprecatedIDState
+
+	// EnableInlineBlobs accepts write-only blobs.<name>.data on the unified side.
+	// Enable only for resources whose schema and legacy adapter support this input.
+	EnableInlineBlobs bool
 
 	// Process inline secure values
 	SecureValues secrets.InlineSecureValueSupport
@@ -134,15 +149,10 @@ type Storage struct {
 	trigger      storage.IndexerFuncs
 	indexers     *cache.Indexers
 
-	store          resource.ResourceClient
+	store          resourceclient.ResourceClient
 	getKey         func(string) (*resourcepb.ResourceKey, error)
 	snowflake      *snowflake.Node    // used to enforce internal ids
 	configProvider RestConfigProvider // used for provisioning
-
-	// Lazily initialized because GetRestConfig blocks until the API server is
-	// fully started (eventualRestConfigProvider), while NewStorage is called
-	// during API group installation — before the server is ready.
-	getDynClient func(ctx context.Context) (dynamic.Interface, error)
 
 	serializer Serializer
 	versioner  storage.Versioner
@@ -164,7 +174,7 @@ type RestConfigProvider interface {
 // NewStorage instantiates a new Storage.
 func NewStorage(
 	config *storagebackend.ConfigForResource,
-	store resource.ResourceClient,
+	store resourceclient.ResourceClient,
 	keyFunc func(obj runtime.Object) (string, error),
 	keyParser func(key string) (*resourcepb.ResourceKey, error),
 	newFunc func() runtime.Object,
@@ -172,7 +182,7 @@ func NewStorage(
 	getAttrsFunc storage.AttrFunc,
 	trigger storage.IndexerFuncs,
 	indexers *cache.Indexers,
-	configProvider RestConfigProvider, // needed to talk to folder service -- ??? can we use the storage client directly?
+	configProvider RestConfigProvider, // used for provisioning
 	opts StorageOptions,
 ) (storage.Interface, factory.DestroyFunc, error) {
 	s := &Storage{
@@ -208,35 +218,6 @@ func NewStorage(
 		}
 	}
 
-	if opts.EnableFolderSupport && configProvider != nil {
-		var mu sync.Mutex
-		var client dynamic.Interface
-		s.getDynClient = func(ctx context.Context) (dynamic.Interface, error) {
-			mu.Lock()
-			defer mu.Unlock()
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			if client != nil {
-				return client, nil
-			}
-			cfg, err := configProvider.GetRestConfig(ctx)
-			if err != nil {
-				return nil, fmt.Errorf("failed to get REST config: %w", err)
-			}
-			initialized, err := dynamic.NewForConfig(cfg)
-			if err != nil {
-				return nil, fmt.Errorf("failed to create dynamic client: %w", err)
-			}
-			// Cache only successful initialization so a canceled request cannot poison the store.
-			client = initialized
-			return client, nil
-		}
-	} else if opts.EnableFolderSupport {
-		logging.DefaultLogger.Warn("configProvider is not configured; repo-manager folder consistency checks will be skipped",
-			"resource", config.GroupResource.String())
-	}
-
 	if opts.DeprecatedInternalID == DeprecatedID_Required {
 		node, err := snowflake.NewNode(rand.Int64N(1024))
 		if err != nil {
@@ -267,6 +248,32 @@ func NewStorage(
 		}
 	}
 
+	if shared := opts.SharedStorage; shared != nil {
+		if err := shared.validate(); err != nil {
+			return nil, nil, fmt.Errorf("invalid shared storage for %s: %w", s.gr.String(), err)
+		}
+		parseKey := s.getKey
+		s.getKey = func(key string) (*resourcepb.ResourceKey, error) {
+			k, err := parseKey(key)
+			if err != nil {
+				return nil, err
+			}
+			k.Group = shared.Group
+			k.Name, err = shared.storedName(k.Name)
+			return k, err
+		}
+		// The codec cannot decode the shared group, which the scheme does not register
+		inner := opts.Serializer
+		if inner == nil {
+			inner = JSONSerializer()
+		}
+		s.serializer = &sharedSerializer{
+			inner:  inner,
+			shared: *shared,
+			served: s.gr.Group,
+		}
+	}
+
 	return s, func() {}, nil
 }
 
@@ -287,6 +294,11 @@ func (s *Storage) SetKeysFunc(storage.KeysFunc) {
 // Stats implements storage.Interface.
 func (s *Storage) Stats(ctx context.Context) (storage.Stats, error) {
 	return storage.Stats{}, nil
+}
+
+// statusErrorFromStorageError sanitizes unstructured gRPC failures before returning a Kubernetes status.
+func statusErrorFromStorageError(err error) error {
+	return resourceutil.StatusError(resourceutil.AsErrorResult(resourceutil.StatusErrorFromGRPC(err)))
 }
 
 // GetCurrentResourceVersion implements storage.Interface.
@@ -333,12 +345,10 @@ func (s *Storage) Create(ctx context.Context, key string, obj runtime.Object, ou
 	}
 
 	// Make sure we are looking at the correct namespace
-	if meta.GetNamespace() != rkey.Namespace {
-		if meta.GetNamespace() == "" {
-			meta.SetNamespace(rkey.Namespace)
-		} else {
-			return apierrors.NewBadRequest("namespace mismatch")
-		}
+	if meta.GetNamespace() == "" {
+		meta.SetNamespace(rkey.Namespace) // set a missing namespace
+	} else if meta.GetNamespace() != rkey.Namespace {
+		return apierrors.NewBadRequest("namespace mismatch")
 	}
 
 	v, err := s.prepareObjectForStorage(ctx, obj)
@@ -346,6 +356,10 @@ func (s *Storage) Create(ctx context.Context, key string, obj runtime.Object, ou
 		// Re-route managed resources; clean up any secrets preparation created if the write failed.
 		cleanupSafe, err := s.handleManagedResourceRouting(ctx, err, resourcepb.WatchEvent_ADDED, key, obj, out)
 		return s.cleanupSecretsAfterFailedPreparation(ctx, v, cleanupSafe, err)
+	}
+	v.raw, err = s.prepareInlineBlobs(ctx, v.raw, rkey, obj)
+	if err != nil {
+		return v.finish(ctx, err, s.opts.SecureValues)
 	}
 	req := &resourcepb.CreateRequest{
 		Value: v.raw,
@@ -390,7 +404,7 @@ func (s *Storage) Create(ctx context.Context, key string, obj runtime.Object, ou
 // progress. That write might fail, so the conflict does not prove the object exists.
 // An AlreadyExists reason confirms a duplicate; HTTP 409 or a Conflict reason instead
 // gets a bounded retry using the same backoff as updates and deletes. AsErrorResult
-// handles both response errors and gRPC errors, including bare Aborted as HTTP 409.
+// classifies the returned gRPC error, including bare Aborted as HTTP 409.
 // If contention persists, return Conflict, not KeyExistsError: exhausting retries still
 // does not prove the object exists. Unlike updates, a create has no stale RV to refresh.
 func (s *Storage) createWithRetry(ctx context.Context, key string, req *resourcepb.CreateRequest) (*resourcepb.CreateResponse, error) {
@@ -398,11 +412,10 @@ func (s *Storage) createWithRetry(ctx context.Context, key string, req *resource
 	var lastErr error
 	for bo.Ongoing() {
 		rsp, err := s.store.Create(ctx, req)
-		err = resource.ErrorFromResponse(rsp.GetError(), err)
 		if err == nil {
 			return rsp, nil
 		}
-		resErr := resource.AsErrorResult(err)
+		resErr := resourceutil.AsErrorResult(err)
 		if resErr.Reason == string(metaV1.StatusReasonAlreadyExists) {
 			return nil, storage.NewKeyExistsError(key, 0)
 		}
@@ -411,7 +424,7 @@ func (s *Storage) createWithRetry(ctx context.Context, key string, req *resource
 			bo.Wait()
 			continue
 		}
-		return nil, resource.StatusError(resErr)
+		return nil, statusErrorFromStorageError(err)
 	}
 	return nil, retriesExhausted(ctx, bo, lastErr)
 }
@@ -449,6 +462,9 @@ func (s *Storage) Delete(
 		return storage.NewKeyNotFoundError(key, 0)
 	}
 
+	// The user a service deletes on behalf of; the server records them as the deleter.
+	actingUser, _ := identity.MetadataIdentityUIDFrom(ctx)
+
 	var lastErr error
 	bo := backoff.New(ctx, updateRetryConfig)
 	for bo.Ongoing() {
@@ -456,7 +472,7 @@ func (s *Storage) Delete(
 			return err
 		}
 
-		cmd := &resourcepb.DeleteRequest{Key: k}
+		cmd := &resourcepb.DeleteRequest{Key: k, ActingUserUid: actingUser}
 
 		if preconditions != nil {
 			if err := preconditions.Check(key, out); err != nil {
@@ -477,20 +493,29 @@ func (s *Storage) Delete(
 		if err != nil {
 			return fmt.Errorf("unable to read object %w", err)
 		}
-		if err = checkManagerPropertiesOnDelete(info, meta); err != nil {
-			_, err = s.handleManagedResourceRouting(ctx, err, resourcepb.WatchEvent_DELETED, key, out, out)
-			return err
+		// Read the version before routing: the routing re-reads into out, and the
+		// delete must stay conditional on the version that passed the checks above.
+		resourceVersion, err := meta.GetResourceVersionInt64()
+		if err != nil {
+			return resourceutil.StatusError(resourceutil.AsErrorResult(err))
+		}
+		if err = identity.CheckManagerOnDelete(info, meta); err != nil {
+			// Nothing left in git to delete, so remove the resource here rather than strand it.
+			if !s.isOrphanedRepositoryRootFolder(ctx, meta) {
+				_, err = s.handleManagedResourceRouting(ctx, err, resourcepb.WatchEvent_DELETED, key, out, out)
+				if !errors.Is(err, errManagerGone) {
+					return err
+				}
+			}
+			logging.FromContext(ctx).Info("deleting managed resource whose repository is gone", "key", key)
 		}
 
-		cmd.ResourceVersion, err = meta.GetResourceVersionInt64()
-		if err != nil {
-			return resource.StatusError(resource.AsErrorResult(err))
-		}
+		cmd.ResourceVersion = resourceVersion
 		rsp, err := s.store.Delete(ctx, cmd)
-		if err := resource.ErrorFromResponse(rsp.GetError(), err); err != nil {
+		if err != nil {
 			// Classify before normalization so attached gRPC status details remain available.
 			retryable := isRetryableStorageError(err)
-			err = resource.StatusError(resource.AsErrorResult(err))
+			err = statusErrorFromStorageError(err)
 			if retryable {
 				lastErr = err
 				bo.Wait()
@@ -499,7 +524,7 @@ func (s *Storage) Delete(
 			return err
 		}
 
-		if err = handleSecureValuesDelete(ctx, s.opts.SecureValues, meta); err != nil {
+		if err = handleSecureValuesDelete(ctx, s.opts.SecureValues, meta, s.ownerReference(meta)); err != nil {
 			logging.FromContext(ctx).Warn("failed to delete inline secure values", "err", err)
 		}
 
@@ -515,12 +540,22 @@ func (s *Storage) Watch(ctx context.Context, key string, opts storage.ListOption
 	defer span.End()
 	k, err := s.getKey(key)
 	if err != nil {
+		if apierrors.IsBadRequest(err) {
+			return nil, err
+		}
 		return watch.NewEmptyWatch(), nil
 	}
 
-	req, predicate, err := toListRequest(k, opts)
+	req, predicate, err := toListRequest(k, opts, s.opts.FieldSelectorsAfterDecode)
 	if err != nil {
-		return watch.NewEmptyWatch(), nil
+		return nil, err
+	}
+	// WatchRequest has no source option and the backend streams live objects.
+	if req.GetSource() == resourcepb.ListRequest_TRASH {
+		return nil, apierrors.NewBadRequest("watch is not supported for trash requests")
+	}
+	if err := s.restrictSharedList(req); err != nil {
+		return nil, err
 	}
 
 	cmd := &resourcepb.WatchRequest{
@@ -544,7 +579,7 @@ func (s *Storage) Watch(ctx context.Context, key string, opts storage.ListOption
 			return watch.NewEmptyWatch(), nil
 		}
 
-		return nil, resource.StatusError(resource.AsErrorResult(err))
+		return nil, statusErrorFromStorageError(err)
 	}
 
 	reporter := apierrors.NewClientErrorReporter(500, "WATCH", "")
@@ -579,18 +614,24 @@ func (s *Storage) Get(ctx context.Context, key string, opts storage.GetOptions, 
 	}
 
 	rsp, err := s.store.Read(ctx, req)
-	if err := resource.ErrorFromResponse(rsp.GetError(), err); err != nil {
-		resErr := resource.AsErrorResult(err)
+	if err != nil {
+		resErr := resourceutil.AsErrorResult(err)
 		if resErr.Code == http.StatusNotFound {
 			if opts.IgnoreNotFound {
 				return runtime.SetZeroValue(objPtr)
 			}
 			return storage.NewKeyNotFoundError(key, req.ResourceVersion)
 		}
-		return resource.StatusError(resErr)
+		return statusErrorFromStorageError(err)
 	}
 
 	_, err = s.convertToObject(ctx, rsp.Value, objPtr)
+	if errors.Is(err, errSharedMismatch) {
+		if opts.IgnoreNotFound {
+			return runtime.SetZeroValue(objPtr)
+		}
+		return storage.NewKeyNotFoundError(key, req.ResourceVersion)
+	}
 	if err != nil {
 		return err
 	}
@@ -611,17 +652,17 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 		return err
 	}
 
-	req, predicate, err := toListRequest(k, opts)
+	req, predicate, err := toListRequest(k, opts, s.opts.FieldSelectorsAfterDecode)
 	if err != nil {
+		return err
+	}
+	if err := s.restrictSharedList(req); err != nil {
 		return err
 	}
 
 	rsp, err := s.store.List(ctx, req)
 	if err != nil {
-		return resource.StatusError(resource.AsErrorResult(err))
-	}
-	if rsp.Error != nil {
-		return resource.StatusError(rsp.Error)
+		return statusErrorFromStorageError(err)
 	}
 
 	if err := s.validateMinimumResourceVersion(opts.ResourceVersion, uint64(rsp.ResourceVersion)); err != nil {
@@ -649,18 +690,50 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 	}
 	results := make([]resultSlot, len(rsp.Items))
 
-	// Concurrently process items as some may be large and take a while to process.
-	err = concurrency.ForEachJob(ctx, len(rsp.Items), 10, func(ctx context.Context, idx int) error {
-		item := rsp.Items[idx]
-		obj, shouldAppend, err := s.processItem(ctx, item, opts, predicate)
-		if err != nil {
+	if decoder, ok := s.serializer.(BatchDecoder); ok {
+		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if shouldAppend {
-			results[idx] = resultSlot{obj: obj, shouldAppend: true}
+		if len(rsp.Items) > 0 {
+			data := make([][]byte, len(rsp.Items))
+			for i, item := range rsp.Items {
+				data[i] = item.Value
+			}
+			objects, err := decoder.DecodeBatch(ctx, data)
+			if err != nil {
+				return err
+			}
+			if err := ctx.Err(); err != nil {
+				return err
+			}
+			if len(objects) != len(data) {
+				return fmt.Errorf("batch decoder returned %d objects, expected %d", len(objects), len(data))
+			}
+			for idx, obj := range objects {
+				if obj == nil {
+					return fmt.Errorf("batch decoder returned nil object at index %d", idx)
+				}
+				obj, appendItem, err := s.processDecodedItem(obj, rsp.Items[idx].ResourceVersion, opts, predicate)
+				if err != nil {
+					return err
+				}
+				results[idx] = resultSlot{obj: obj, shouldAppend: appendItem}
+			}
 		}
-		return nil
-	})
+	} else {
+		// Concurrently process items as some may be large and take a while to process.
+		err = concurrency.ForEachJob(ctx, len(rsp.Items), 10, func(ctx context.Context, idx int) error {
+			item := rsp.Items[idx]
+			obj, shouldAppend, err := s.processItem(ctx, item, opts, predicate)
+			if err != nil {
+				return err
+			}
+			if shouldAppend {
+				results[idx] = resultSlot{obj: obj, shouldAppend: true}
+			}
+			return nil
+		})
+	}
 	if err != nil {
 		return err
 	}
@@ -672,7 +745,8 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 	}
 
 	var remainingItems *int64
-	if rsp.RemainingItemCount > 0 {
+	// Storage counts may include objects excluded by the decoded predicate.
+	if rsp.RemainingItemCount > 0 && predicate.Empty() {
 		remainingItems = &rsp.RemainingItemCount
 	}
 	if err := s.versioner.UpdateList(listObj, uint64(rsp.ResourceVersion), rsp.NextPageToken, remainingItems); err != nil {
@@ -689,10 +763,24 @@ func (s *Storage) processItem(ctx context.Context, item *resourcepb.ResourceWrap
 	defer span.End()
 
 	obj, err := s.convertToObject(ctx, item.Value, s.newFunc())
+	if errors.Is(err, errSharedMismatch) {
+		return nil, false, nil
+	}
 	if err != nil {
 		return nil, false, err
 	}
-	if err := s.versioner.UpdateObject(obj, uint64(item.ResourceVersion)); err != nil {
+	return s.processDecodedItem(obj, item.ResourceVersion, opts, predicate)
+}
+
+func (s *Storage) processDecodedItem(obj runtime.Object, resourceVersion int64, opts storage.ListOptions, predicate storage.SelectionPredicate) (runtime.Object, bool, error) {
+	if declared := s.opts.GVK; !declared.Empty() {
+		gvk := obj.GetObjectKind().GroupVersionKind()
+		if gvk.Group == declared.Group {
+			obj.GetObjectKind().SetGroupVersionKind(declared.GroupVersion().WithKind(gvk.Kind))
+		}
+	}
+
+	if err := s.versioner.UpdateObject(obj, uint64(resourceVersion)); err != nil {
 		return nil, false, err
 	}
 
@@ -780,10 +868,10 @@ func (s *Storage) GuaranteedUpdate(
 	for bo.Ongoing() {
 		// Read the latest value
 		readResponse, err := s.store.Read(ctx, &resourcepb.ReadRequest{Key: req.Key})
-		if err := resource.ErrorFromResponse(readResponse.GetError(), err); err != nil {
-			resErr := resource.AsErrorResult(err)
+		if err != nil {
+			resErr := resourceutil.AsErrorResult(err)
 			if resErr.Code != http.StatusNotFound {
-				return resource.StatusError(resErr)
+				return statusErrorFromStorageError(err)
 			}
 			if !ignoreNotFound {
 				return apierrors.NewNotFound(s.gr, req.Key.Name)
@@ -818,6 +906,13 @@ func (s *Storage) GuaranteedUpdate(
 		}
 
 		existingObj, err = s.convertToObject(ctx, readResponse.Value, s.newFunc())
+		if errors.Is(err, errSharedMismatch) {
+			// The name is taken by another group in the shared collection
+			if ignoreNotFound {
+				return apierrors.NewAlreadyExists(s.gr, req.Key.Name)
+			}
+			return apierrors.NewNotFound(s.gr, req.Key.Name)
+		}
 		if err != nil {
 			return err
 		}
@@ -845,13 +940,17 @@ func (s *Storage) GuaranteedUpdate(
 			return s.cleanupSecretsAfterFailedPreparation(ctx, v, cleanupSafe, err)
 		}
 
+		v.raw, err = s.prepareInlineBlobs(ctx, v.raw, req.Key, updatedObj)
+		if err != nil {
+			return v.finish(ctx, err, s.opts.SecureValues)
+		}
 		req.Value = v.raw
 		req.ResourceVersion = readResponse.ResourceVersion
 		updateResponse, err := s.store.Update(ctx, req) // Also does RBAC check
-		if err = resource.ErrorFromResponse(updateResponse.GetError(), err); err != nil {
+		if err != nil {
 			// Classify before normalization so attached gRPC status details remain available.
 			retryable := isRetryableStorageError(err)
-			err = resource.StatusError(resource.AsErrorResult(err))
+			err = statusErrorFromStorageError(err)
 			if retryable {
 				// Delete the secure values this attempt created; the next attempt recreates them.
 				// finish only echoes the conflict back and logs any cleanup failure itself, so we
@@ -884,7 +983,7 @@ func (s *Storage) GuaranteedUpdate(
 }
 
 func isRetryableStorageError(err error) bool {
-	return resource.IsConflict(err)
+	return resourceutil.IsConflict(err)
 }
 
 func retriesExhausted(ctx context.Context, bo *backoff.Backoff, lastErr error) error {
@@ -941,12 +1040,12 @@ func (s *Storage) validateMinimumResourceVersion(minimumResourceVersion string, 
 	// RVs may be in either snowflake or microsecond format depending
 	// on which backend produced them.
 	rvMin := int64(minimumRV)
-	if !resource.IsSnowflake(rvMin) {
-		rvMin = rvmanager.SnowflakeFromRV(rvMin)
+	if !resourceutil.IsSnowflake(rvMin) {
+		rvMin = resourceutil.SnowflakeFromRV(rvMin)
 	}
 	rvActual := int64(actualRevision)
-	if !resource.IsSnowflake(rvActual) {
-		rvActual = rvmanager.SnowflakeFromRV(rvActual)
+	if !resourceutil.IsSnowflake(rvActual) {
+		rvActual = resourceutil.SnowflakeFromRV(rvActual)
 	}
 
 	// Enforce the storage.Interface guarantee that the resource version of the returned data

@@ -1,16 +1,16 @@
 import { type ComponentProps } from 'react';
 
-import {
-  useFlagTableAutoColumnWidths,
-  useFlagTableRefresh,
-  useFlagTableRefreshNewFeatures,
-} from '@grafana/runtime/internal';
+import { useFlagTableRefresh } from '@grafana/runtime/internal';
 import { TableNG } from '@grafana/ui/unstable';
 
 export type CommonTableNGProps = Omit<
   ComponentProps<typeof TableNG>,
-  'tableRefreshEnabled' | 'contentAwareWidthsEnabled' | 'jsonSyntaxHighlightingEnabled'
->;
+  | 'tableRefreshEnabled'
+  | 'contentAwareWidthsEnabled'
+  | 'jsonSyntaxHighlightingEnabled'
+  | 'rangeFiltersEnabled'
+  | 'timeZone'
+> & { timeZone: string };
 
 /**
  * Wraps `TableNG` with the feature-toggle-driven props common to every caller. `useCommonTableProps`
@@ -20,15 +20,6 @@ export type CommonTableNGProps = Omit<
  */
 export function CommonTableNG(props: CommonTableNGProps) {
   const tableRefreshEnabled = useFlagTableRefresh();
-  const contentAwareWidthsEnabled = useFlagTableAutoColumnWidths();
-  const jsonSyntaxHighlightingEnabled = useFlagTableRefreshNewFeatures();
 
-  return (
-    <TableNG
-      {...props}
-      tableRefreshEnabled={tableRefreshEnabled}
-      contentAwareWidthsEnabled={contentAwareWidthsEnabled}
-      jsonSyntaxHighlightingEnabled={jsonSyntaxHighlightingEnabled}
-    />
-  );
+  return <TableNG {...props} tableRefreshEnabled={tableRefreshEnabled} />;
 }

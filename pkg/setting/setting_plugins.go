@@ -34,24 +34,27 @@ func extractPluginSettings(sections []*ini.Section) config.PluginSettings {
 var (
 	defaultPreinstallPlugins = map[string]InstallPlugin{
 		// Default preinstalled plugins
-		"grafana-lokiexplore-app":       {ID: "grafana-lokiexplore-app"},
-		"grafana-pyroscope-app":         {ID: "grafana-pyroscope-app"},
-		"grafana-exploretraces-app":     {ID: "grafana-exploretraces-app"},
-		"grafana-metricsdrilldown-app":  {ID: "grafana-metricsdrilldown-app"},
-		"elasticsearch":                 {ID: "elasticsearch"},
-		"prometheus":                    {ID: "prometheus"},
-		"tempo":                         {ID: "tempo"},
-		"zipkin":                        {ID: "zipkin"},
-		"opentsdb":                      {ID: "opentsdb"},
-		"stackdriver":                   {ID: "stackdriver"},
-		"mssql":                         {ID: "mssql"},
-		"jaeger":                        {ID: "jaeger"},
-		"loki":                          {ID: "loki"},
-		"mysql":                         {ID: "mysql"},
-		"influxdb":                      {ID: "influxdb"},
-		"grafana-advisor-app":           {ID: "grafana-advisor-app"},
-		"grafana-postgresql-datasource": {ID: "grafana-postgresql-datasource"},
-		"grafana-pyroscope-datasource":  {ID: "grafana-pyroscope-datasource"},
+		"grafana-lokiexplore-app":          {ID: "grafana-lokiexplore-app"},
+		"grafana-pyroscope-app":            {ID: "grafana-pyroscope-app"},
+		"grafana-exploretraces-app":        {ID: "grafana-exploretraces-app"},
+		"grafana-metricsdrilldown-app":     {ID: "grafana-metricsdrilldown-app"},
+		"elasticsearch":                    {ID: "elasticsearch"},
+		"prometheus":                       {ID: "prometheus"},
+		"tempo":                            {ID: "tempo"},
+		"zipkin":                           {ID: "zipkin"},
+		"opentsdb":                         {ID: "opentsdb"},
+		"stackdriver":                      {ID: "stackdriver"},
+		"mssql":                            {ID: "mssql"},
+		"jaeger":                           {ID: "jaeger"},
+		"loki":                             {ID: "loki"},
+		"mysql":                            {ID: "mysql"},
+		"influxdb":                         {ID: "influxdb"},
+		"cloudwatch":                       {ID: "cloudwatch"},
+		"grafana-advisor-app":              {ID: "grafana-advisor-app"},
+		"grafana-assistantonboarding-app":  {ID: "grafana-assistantonboarding-app"},
+		"grafana-postgresql-datasource":    {ID: "grafana-postgresql-datasource"},
+		"grafana-pyroscope-datasource":     {ID: "grafana-pyroscope-datasource"},
+		"grafana-azure-monitor-datasource": {ID: "grafana-azure-monitor-datasource"},
 	}
 )
 
@@ -154,6 +157,7 @@ func (cfg *Cfg) readPluginSettings(iniFile *ini.File) error {
 	cfg.PluginsAllowUnsigned = util.SplitString(pluginsSection.Key("allow_loading_unsigned_plugins").MustString(""))
 	cfg.DisablePlugins = util.SplitString(pluginsSection.Key("disable_plugins").MustString(""))
 	cfg.ForwardHostEnvVars = util.SplitString(pluginsSection.Key("forward_host_env_vars").MustString(""))
+	cfg.ArrowQueryDataPlugins = util.SplitString(pluginsSection.Key("arrow_query_data_plugins").MustString(""))
 	disablePreinstall := pluginsSection.Key("preinstall_disabled").MustBool(false)
 	if !disablePreinstall {
 		rawInstallPluginsAsync := util.SplitString(pluginsSection.Key("preinstall").MustString(""))

@@ -1,13 +1,16 @@
 import { act, render, screen, waitForElementToBeRemoved } from 'test/test-utils';
 
-import { setPluginComponentsHook, setPluginLinksHook, setReturnToPreviousHook } from '@grafana/runtime';
+import { config, setPluginComponentsHook, setPluginLinksHook, setReturnToPreviousHook } from '@grafana/runtime';
 import { AccessControlAction } from 'app/types/accessControl';
 
+import * as dataSourcesForRulesModule from '../hooks/useDataSourcesForRules';
 import { setupMswServer } from '../mockApi';
 import { grantUserPermissions } from '../mocks';
+import { installControllableIntersectionObserver } from '../mocks/intersectionObserver';
 import { setPrometheusRules } from '../mocks/server/configure';
 import { alertingFactory } from '../mocks/server/db';
-import { type RulesFilter } from '../search/rulesSearchParser';
+import { RuleSource, type RulesFilter } from '../search/rulesSearchParser';
+import { setupDataSources } from '../testSetup/datasources';
 import { setupPrometheusAlertingPlugin } from '../testSetup/prometheusAlertingPlugin';
 import { SupportedPlugin } from '../types/pluginBridges';
 
@@ -23,6 +26,8 @@ const returnToPrevious = jest.fn();
 setReturnToPreviousHook(() => returnToPrevious);
 
 grantUserPermissions([AccessControlAction.AlertingRuleExternalRead]);
+
+jest.mock('../hooks/useDataSourcesForRules', () => makeSpyable('../hooks/useDataSourcesForRules'));
 
 setupMswServer();
 
@@ -47,7 +52,7 @@ beforeEach(() => {
 
 // The global IntersectionObserver mock in public/test/jest-setup.ts auto-fires
 // isIntersecting on observe(), which would cause runaway pagination here. Install
-// a controllable mock that only fires when enterNode()/leaveNode() is called.
+// a controllable mock that only fires when enterNode() is called.
 const io = installControllableIntersectionObserver();
 
 describe('RuleList - FilterView', () => {
@@ -63,6 +68,95 @@ describe('RuleList - FilterView', () => {
     const twoPageResults = await screen.findAllByRole('treeitem');
     expect(twoPageResults.length).toBeGreaterThanOrEqual(200);
     expect(twoPageResults.length).toBeGreaterThan(onePageResults.length);
+  });
+
+  it('should wait for the rules source list before it loads the first page', async () => {
+    render(<FilterView filterState={getFilter({ dataSourceNames: ['Mimir'] })} />);
+
+    expect(screen.getAllByTestId('alert-rule-list-item-loader')).toHaveLength(2);
+    expect(screen.queryByTestId('load-more-helper')).not.toBeInTheDocument();
+    // There is no search to cancel yet.
+    expect(screen.queryByRole('button', { name: 'Cancel search' })).not.toBeInTheDocument();
+
+    await loadMoreResults();
+    expect(await screen.findAllByRole('treeitem')).not.toHaveLength(0);
+  });
+
+  it('should keep the results of a running search when the data source cache refreshes', async () => {
+    render(<FilterView filterState={getFilter({ dataSourceNames: ['Mimir'] })} />);
+    await loadMoreResults();
+    const resultCount = screen.getAllByRole('treeitem').length;
+
+    act(() => {
+      // eslint-disable-next-line @grafana/no-config-datasources
+      setupDataSources(...Object.values(config.datasources));
+    });
+
+    expect(screen.getAllByRole('treeitem')).toHaveLength(resultCount);
+    await screen.findByTestId('load-more-helper');
+  });
+
+  it('should not wait for the rules source list when the search only uses Grafana-managed rules', async () => {
+    render(<FilterView filterState={getFilter({ ruleSource: RuleSource.Grafana })} />);
+
+    expect(screen.getByTestId('load-more-helper')).toBeInTheDocument();
+    await loadMoreResults();
+  });
+
+  it('should say that data source-managed rules are missing when the data source list fails', async () => {
+    const listSpy = jest
+      .spyOn(dataSourcesForRulesModule, 'useDataSourcesForRules')
+      .mockReturnValue({ items: [], isLoading: false, error: new Error('list failed') });
+
+    render(<FilterView filterState={getFilter({ dataSourceNames: ['Mimir'] })} />);
+
+    expect(screen.getByText('Could not load the data source list')).toBeInTheDocument();
+    await loadMoreResults();
+    expect(screen.queryByText(/^mimir/)).not.toBeInTheDocument();
+
+    listSpy.mockRestore();
+  });
+
+  it('should keep the data source list warning when no rules match', async () => {
+    const listSpy = jest
+      .spyOn(dataSourcesForRulesModule, 'useDataSourcesForRules')
+      .mockReturnValue({ items: [], isLoading: false, error: new Error('list failed') });
+
+    render(<FilterView filterState={getFilter({ freeFormWords: ['no-rule-has-this-name'] })} />);
+
+    await loadMoreResults();
+    expect(await screen.findByText('No matching rules found')).toBeInTheDocument();
+    expect(screen.getByText('Could not load the data source list')).toBeInTheDocument();
+
+    listSpy.mockRestore();
+  });
+
+  it('should keep the data source list warning for a search that started without the list', async () => {
+    const listSpy = jest
+      .spyOn(dataSourcesForRulesModule, 'useDataSourcesForRules')
+      .mockReturnValue({ items: [], isLoading: false, error: new Error('list failed') });
+
+    const { rerender } = render(<FilterView filterState={getFilter({ dataSourceNames: ['Mimir'] })} />);
+    await loadMoreResults();
+
+    // A later retry of the list succeeds, but the running search still has no data source-managed rules sources.
+    listSpy.mockReturnValue({ items: [], isLoading: false });
+    rerender(<FilterView filterState={getFilter({ dataSourceNames: ['Mimir'] })} />);
+
+    expect(screen.getByText('Could not load the data source list')).toBeInTheDocument();
+    listSpy.mockRestore();
+  });
+
+  it('should not show the data source list warning for a search that only uses Grafana-managed rules', async () => {
+    const listSpy = jest
+      .spyOn(dataSourcesForRulesModule, 'useDataSourcesForRules')
+      .mockReturnValue({ items: [], isLoading: false, error: new Error('list failed') });
+
+    render(<FilterView filterState={getFilter({ ruleSource: RuleSource.Grafana })} />);
+    await loadMoreResults();
+
+    expect(screen.queryByText('Could not load the data source list')).not.toBeInTheDocument();
+    listSpy.mockRestore();
   });
 
   it('should filter results by group and rule name ', async () => {
@@ -145,9 +239,8 @@ describe('RuleList - FilterView', () => {
 });
 
 async function loadMoreResults() {
-  act(() => {
-    io.enterNode(screen.getByTestId('load-more-helper'));
-  });
+  // The helper renders once the rules source list loads.
+  io.enterNode(await screen.findByTestId('load-more-helper'));
   await waitForElementToBeRemoved(screen.queryAllByTestId('alert-rule-list-item-loader'));
 }
 
@@ -157,70 +250,6 @@ function getFilter(overrides: Partial<RulesFilter> = {}): RulesFilter {
     freeFormWords: [],
     labels: [],
     ...overrides,
-  };
-}
-
-function installControllableIntersectionObserver() {
-  type Registration = {
-    callback: IntersectionObserverCallback;
-    observer: IntersectionObserver;
-    elements: Set<Element>;
-  };
-  const registrations: Registration[] = [];
-
-  global.IntersectionObserver = jest.fn().mockImplementation((callback: IntersectionObserverCallback) => {
-    const registration: Registration = {
-      callback,
-      observer: null as unknown as IntersectionObserver,
-      elements: new Set(),
-    };
-    const observer: IntersectionObserver = {
-      root: null,
-      rootMargin: '',
-      scrollMargin: '',
-      thresholds: [],
-      observe: (element: Element) => {
-        registration.elements.add(element);
-      },
-      unobserve: (element: Element) => {
-        registration.elements.delete(element);
-      },
-      disconnect: () => {
-        registration.elements.clear();
-        const idx = registrations.indexOf(registration);
-        if (idx >= 0) {
-          registrations.splice(idx, 1);
-        }
-      },
-      takeRecords: () => [],
-    };
-    registration.observer = observer;
-    registrations.push(registration);
-    return observer;
-  }) as unknown as typeof IntersectionObserver;
-
-  const fire = (element: Element, isIntersecting: boolean) => {
-    for (const reg of registrations) {
-      if (!reg.elements.has(element)) {
-        continue;
-      }
-      const rect = element.getBoundingClientRect();
-      const entry: IntersectionObserverEntry = {
-        target: element,
-        isIntersecting,
-        intersectionRatio: isIntersecting ? 1 : 0,
-        boundingClientRect: rect,
-        intersectionRect: rect,
-        rootBounds: null,
-        time: performance.now(),
-      };
-      reg.callback([entry], reg.observer);
-    }
-  };
-
-  return {
-    enterNode: (element: Element) => fire(element, true),
-    leaveNode: (element: Element) => fire(element, false),
   };
 }
 

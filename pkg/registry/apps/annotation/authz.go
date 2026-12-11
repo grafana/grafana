@@ -11,7 +11,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
@@ -37,11 +37,11 @@ func (a *AppInstaller) GetAuthorizer() authorizer.Authorizer {
 
 // canAccessAnnotation checks that the caller has permission to perform verb on anno,
 // using the legacy annotation authorization model (dashboard-scoped or org-scoped).
-func canAccessAnnotation(ctx context.Context, tracer trace.Tracer, accessClient authtypes.AccessClient, folderResolver DashboardFolderResolver, namespace string, anno *annotationV0.Annotation, verb string) (bool, error) {
+func canAccessAnnotation(ctx context.Context, tracer trace.Tracer, accessClient authtypes.AccessClient, folderResolver DashboardFolderResolver, namespace string, anno *annotationv1beta1.Annotation, verb string) (bool, error) {
 	if anno == nil {
 		return false, apierrors.NewBadRequest("annotation must not be nil")
 	}
-	allowed, err := canAccessAnnotations(ctx, tracer, accessClient, folderResolver, namespace, []annotationV0.Annotation{*anno}, verb)
+	allowed, err := canAccessAnnotations(ctx, tracer, accessClient, folderResolver, namespace, []annotationv1beta1.Annotation{*anno}, verb)
 	if err != nil {
 		return false, err
 	}
@@ -50,7 +50,7 @@ func canAccessAnnotation(ctx context.Context, tracer trace.Tracer, accessClient 
 
 // canAccessAnnotations checks permissions for a batch of annotations,
 // returning a boolean slice aligned with the input items slice
-func canAccessAnnotations(ctx context.Context, tracer trace.Tracer, accessClient authtypes.AccessClient, folderResolver DashboardFolderResolver, namespace string, items []annotationV0.Annotation, verb string) ([]bool, error) {
+func canAccessAnnotations(ctx context.Context, tracer trace.Tracer, accessClient authtypes.AccessClient, folderResolver DashboardFolderResolver, namespace string, items []annotationv1beta1.Annotation, verb string) ([]bool, error) {
 	ctx, span := tracer.Start(ctx, "annotation.authz.canAccessAnnotations", trace.WithAttributes(
 		attribute.Int("item_count", len(items)),
 	))
@@ -67,7 +67,7 @@ func canAccessAnnotations(ctx context.Context, tracer trace.Tracer, accessClient
 
 	folderByDash, err := resolveDashboardFolders(ctx, tracer, folderResolver, namespace, items)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("resolve dashboard folders: %w", err)
 	}
 
 	checks := make([]authtypes.BatchCheckItem, 0, len(items))
@@ -111,7 +111,7 @@ func canAccessAnnotations(ctx context.Context, tracer trace.Tracer, accessClient
 			Checks:    checks[start:end],
 		})
 		if err != nil {
-			return nil, apierrors.NewInternalError(fmt.Errorf("batch authz check failed: %w", err))
+			return nil, fmt.Errorf("batch authz check failed: %w", err)
 		}
 		for id, result := range res.Results {
 			allowedByID[id] = result.Allowed
@@ -127,7 +127,7 @@ func canAccessAnnotations(ctx context.Context, tracer trace.Tracer, accessClient
 }
 
 // resolveDashboardFolders maps dashboard UID -> parent folder UID for unique dashboards in items.
-func resolveDashboardFolders(ctx context.Context, tracer trace.Tracer, folderResolver DashboardFolderResolver, namespace string, items []annotationV0.Annotation) (map[string]string, error) {
+func resolveDashboardFolders(ctx context.Context, tracer trace.Tracer, folderResolver DashboardFolderResolver, namespace string, items []annotationv1beta1.Annotation) (map[string]string, error) {
 	ctx, span := tracer.Start(ctx, "annotation.authz.resolveDashboardFolders")
 	defer span.End()
 
@@ -169,7 +169,7 @@ func authorizeReadOrganizationAnnotations(ctx context.Context, accessClient auth
 		Verb:      utils.VerbList,
 	}, "") // organization-scoped annotations have no parent folder
 	if err != nil {
-		return apierrors.NewInternalError(fmt.Errorf("annotation authz check failed: %w", err))
+		return fmt.Errorf("annotation authz check failed: %w", err)
 	}
 	if !resp.Allowed {
 		return apierrors.NewForbidden(annotationGR, "tags", fmt.Errorf("requires the annotations:read permission with the organization scope"))

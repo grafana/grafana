@@ -4,23 +4,36 @@ import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { AnnoKeySourcePath } from 'app/features/apiserver/types';
 import { type DashboardTreeSelection } from 'app/features/browse-dashboards/types';
 import { collectSelectedItems } from 'app/features/browse-dashboards/utils/dashboards';
-import { type WorkflowOption } from 'app/features/provisioning/types';
+import { isRootFolderUID } from 'app/features/search/constants';
 
-import { getDefaultRef, getDefaultWorkflow } from '../defaults';
+import { getDefaultRef } from '../defaults';
 import { joinPath } from '../utils/path';
 
 export type BulkActionFormData = {
   comment: string;
   ref: string;
-  workflow?: WorkflowOption;
   targetFolderUID?: string;
 };
 
 export interface BulkActionProvisionResourceProps {
   folderUid?: string;
   selectedItems: Omit<DashboardTreeSelection, 'panel' | '$all'>;
-  onActionComplete?: () => void;
+  /**
+   * The repository that manages every selected item. It names the repository on the root page,
+   * where no folder in view does.
+   */
+  repositoryName?: string;
+  // Fires once the job exists; the selection it was built from is spent from then on.
+  onJobCreated?: () => void;
   onDismiss?: () => void;
+}
+
+/**
+ * How a bulk action looks its repository up: through the folder in view or, on the root page
+ * where there is none, by the name that the selected items share.
+ */
+export function getRepositoryLookup(folderUid: string | undefined, repositoryName: string | undefined) {
+  return isRootFolderUID(folderUid) ? { name: repositoryName } : { folderName: folderUid };
 }
 
 /**
@@ -45,7 +58,6 @@ export function getBulkActionInitialValues(
   return {
     comment: '',
     ref: getDefaultRef(repository, branchPrefix),
-    workflow: getDefaultWorkflow(repository),
   };
 }
 
@@ -133,6 +145,10 @@ export function isResourceAlreadyInTarget(currentPath: string, targetFolderPath:
   return normalizeRepoPath(currentPath) === normalizeRepoPath(getResourceTargetPath(currentPath, targetFolderPath));
 }
 
-export function isSameFolderPath(currentFolderPath: string | undefined, targetFolderPath: string): boolean {
-  return normalizeRepoPath(currentFolderPath || '') === normalizeRepoPath(targetFolderPath);
+/**
+ * True when every selected item already sits directly under the target folder, so the move would be a no-op.
+ * Items missing from the browse tree (undefined parent) never match; the backend skips them if already in place.
+ */
+export function isSelectionAlreadyInFolder(parentUIDs: Array<string | undefined>, targetFolderUID: string): boolean {
+  return parentUIDs.length > 0 && parentUIDs.every((parentUID) => parentUID === targetFolderUID);
 }

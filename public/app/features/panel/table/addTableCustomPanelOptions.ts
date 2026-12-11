@@ -43,9 +43,27 @@ export const addTableCustomPanelOptions = <O extends TableOptions>(builder: Pane
       description: t('table.description-zebra-striping', 'Alternate the background color of every other row'),
       category,
       defaultValue: defaultTableOptions.zebraStriping,
-      // The alternating row background only exists behind `table.refreshNewFeatures`, so the option
+      // The alternating row background only exists behind `table.refresh`, so the option
       // that controls it is only offered there.
-      showIf: () => getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefreshNewFeatures, false),
+      showIf: () => getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false),
+    })
+    .addBooleanSwitch({
+      path: 'showRowNumbers',
+      name: t('table.name-show-row-numbers', 'Show row numbers'),
+      description: t('table.description-show-row-numbers', 'Show the position of each row in the displayed table'),
+      category,
+      defaultValue: defaultTableOptions.showRowNumbers ?? false,
+      showIf: () => getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false),
+    })
+    .addBooleanSwitch({
+      path: 'showColumnsSidebar',
+      name: t('table.name-show-columns-sidebar', 'Show columns sidebar'),
+      description: t(
+        'table.description-show-columns-sidebar',
+        'Open the column management sidebar with the panel, rather than from a column menu'
+      ),
+      category,
+      showIf: () => getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false),
     })
     .addNumberInput({
       path: 'maxRowHeight',
@@ -78,7 +96,6 @@ export const addTableCustomPanelOptions = <O extends TableOptions>(builder: Pane
         integer: true,
       },
       showIf: (opts) =>
-        Boolean(opts.enablePagination) &&
-        getFeatureFlagClient().getBooleanValue(FlagKeys.TablePaginationPageSize, false),
+        Boolean(opts.enablePagination) && getFeatureFlagClient().getBooleanValue(FlagKeys.TableRefresh, false),
     });
 };

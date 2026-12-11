@@ -2,10 +2,17 @@ import { createSlice } from '@reduxjs/toolkit';
 
 import { type BrowseDashboardsState } from '../types';
 
-import { fetchNextChildrenPage, refetchChildren } from './actions';
+import { applyRefreshPlan, fetchNextChildrenPage, refetchChildren, refreshTree } from './actions';
 import * as allReducers from './reducers';
 
-const { fetchNextChildrenPageFulfilled, refetchChildrenFulfilled, ...baseReducers } = allReducers;
+const {
+  fetchNextChildrenPageFulfilled,
+  refetchChildrenPending,
+  refetchChildrenFulfilled,
+  refreshPlanApplied,
+  refreshTreeFulfilled,
+  ...baseReducers
+} = allReducers;
 
 const initialState: BrowseDashboardsState = {
   rootItems: undefined,
@@ -26,14 +33,23 @@ const browseDashboardsSlice = createSlice({
 
   extraReducers: (builder) => {
     builder.addCase(fetchNextChildrenPage.fulfilled, fetchNextChildrenPageFulfilled);
+    builder.addCase(refetchChildren.pending, refetchChildrenPending);
     builder.addCase(refetchChildren.fulfilled, refetchChildrenFulfilled);
+    builder.addCase(applyRefreshPlan, refreshPlanApplied);
+    builder.addCase(refreshTree.fulfilled, refreshTreeFulfilled);
   },
 });
 
-export const browseDashboardsReducer = browseDashboardsSlice.reducer;
+const browseDashboardsReducer = browseDashboardsSlice.reducer;
 
-export const { setFolderOpenState, setItemSelectionState, setAllSelection, clearFolders } =
-  browseDashboardsSlice.actions;
+export const {
+  setFolderOpenState,
+  setItemSelectionState,
+  setItemsSelectionState,
+  setAllSelection,
+  clearFolders,
+  setRepositorySyncedAt,
+} = browseDashboardsSlice.actions;
 
 export default {
   browseDashboards: browseDashboardsReducer,

@@ -1,97 +1,99 @@
 package dashboard
 
-import (
-	jsoniter "github.com/json-iterator/go"
-)
+import "encoding/json/jsontext"
 
 type targetInfo struct {
 	lookup DatasourceLookup
-	uids   map[string]*DataSourceRef
+	refs   map[DataSourceRef]DataSourceRef
 }
 
 func newTargetInfo(lookup DatasourceLookup) targetInfo {
 	return targetInfo{
 		lookup: lookup,
-		uids:   make(map[string]*DataSourceRef),
+		refs:   make(map[DataSourceRef]DataSourceRef),
 	}
 }
 
 func (s *targetInfo) GetDatasourceInfo() []DataSourceRef {
-	keys := make([]DataSourceRef, len(s.uids))
-	i := 0
-	for _, v := range s.uids {
-		keys[i] = *v
-		i++
+	refs := make([]DataSourceRef, 0, len(s.refs))
+	for _, ref := range s.refs {
+		refs = append(refs, ref)
 	}
-	return keys
+	return refs
 }
 
 // the node will either be string (name|uid) OR ref
-func (s *targetInfo) addDatasource(iter *jsoniter.Iterator, jsonPath string, lc map[string]any) {
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsoniter.StringValue, jsoniter.NilValue, jsoniter.ObjectValue) {
+func (s *targetInfo) addDatasource(iter *dashboardJSONReader, lc map[string]any) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindString, jsontext.KindNull, jsontext.KindBeginObject) {
 		return
 	}
 
-	switch iter.WhatIsNext() {
-	case jsoniter.StringValue:
-		key := iter.ReadString()
+	switch iter.kind() {
+	case jsontext.KindString:
+		s.addRef(&DataSourceRef{UID: iter.string()})
 
-		dsRef := &DataSourceRef{UID: key}
-		if !isVariableRef(dsRef.UID) && !isSpecialDatasource(dsRef.UID) {
-			ds := s.lookup.ByRef(dsRef)
-			s.addRef(ds)
-		} else {
-			s.addRef(dsRef)
-		}
+	case jsontext.KindNull:
+		s.addRef(nil)
+		iter.skip()
 
-	case jsoniter.NilValue:
-		s.addRef(s.lookup.ByRef(nil))
-		iter.Skip()
-
-	case jsoniter.ObjectValue:
+	case jsontext.KindBeginObject:
 		ref := &DataSourceRef{}
-		iter.ReadVal(ref)
-
-		if !isVariableRef(ref.UID) && !isSpecialDatasource(ref.UID) {
-			s.addRef(s.lookup.ByRef(ref))
-		} else {
-			s.addRef(ref)
-		}
+		iter.unmarshal(ref)
+		s.addRef(ref)
 
 	default:
-		iter.Skip()
+		iter.skip()
 	}
 }
 
 func (s *targetInfo) addRef(ref *DataSourceRef) {
-	if ref != nil && ref.UID != "" {
-		s.uids[ref.UID] = ref
+	// Keep the v1 fallback to the org default when no UID is present.
+	if ref != nil && ref.UID == "" {
+		ref = nil
+	}
+	if ref := s.resolveRef(ref); ref != nil && ref.UID != "" {
+		s.storeRef(*ref)
 	}
 }
 
-func (s *targetInfo) addTarget(iter *jsoniter.Iterator, jsonPath string, lc map[string]any) {
-	if !checkAndSkipUnexpectedElement(iter, jsonPath, lc, jsoniter.ObjectValue) {
+func (s *targetInfo) resolveRef(ref *DataSourceRef) *DataSourceRef {
+	if ref != nil && (isVariableRef(ref.UID) || isSpecialDatasource(ref.UID)) {
+		return ref
+	}
+	return s.lookup.ByRef(ref)
+}
+
+func (s *targetInfo) storeRef(ref DataSourceRef) {
+	key := ref
+	if key.UID != "" {
+		key.Type = ""
+	}
+	s.refs[key] = ref
+}
+
+func (s *targetInfo) addTarget(iter *dashboardJSONReader, lc map[string]any) {
+	if !checkAndSkipUnexpectedElement(iter, lc, jsontext.KindBeginObject) {
 		return
 	}
 
-	for f := iter.ReadObject(); f != ""; f = iter.ReadObject() {
+	for f := range iter.object() {
 		switch f {
 		case "datasource":
-			s.addDatasource(iter, jsonPath+".datasource", lc)
+			s.addDatasource(iter, lc)
 
 		case "refId":
-			iter.Skip()
+			iter.skip()
 
 		default:
-			iter.Skip()
+			iter.skip()
 		}
 	}
 }
 
 func (s *targetInfo) addPanel(panel PanelSummaryInfo) {
-	for idx, v := range panel.Datasource {
-		if v.UID != "" {
-			s.uids[v.UID] = &panel.Datasource[idx]
+	for _, ref := range panel.Datasource {
+		if ref.UID != "" || ref.Type != "" {
+			s.storeRef(ref)
 		}
 	}
 }

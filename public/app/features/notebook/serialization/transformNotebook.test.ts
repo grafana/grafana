@@ -1,14 +1,27 @@
 // defaultDataQueryKind is not re-exported by ../types (that seam covers the notebook-specific and
 // forked names); it is a shared leaf type, so it comes straight from the generated module.
+import { getPanelPlugin } from '@grafana/data/test';
+import { setPluginImportUtils } from '@grafana/runtime';
+import { sceneGraph } from '@grafana/scenes';
 import { defaultDataQueryKind } from '@grafana/schema/apis/notebook/v2beta1';
 import { type Resource } from 'app/features/apiserver/types';
 import { getDashboardSceneFor } from 'app/features/dashboard-scene/utils/utils';
 
 import { NotebookScene } from '../scene/NotebookScene';
-import { defaultSpec as defaultNotebookSpec, type NotebookElement, type Spec as NotebookSpec } from '../types';
+import {
+  defaultSpec as defaultNotebookSpec,
+  type NotebookElement,
+  type PanelKind,
+  type Spec as NotebookSpec,
+} from '../types';
 
 import { transformNotebookSceneToSaveModel } from './transformNotebookSceneToSaveModel';
 import { transformNotebookToScene } from './transformNotebookToScene';
+
+setPluginImportUtils({
+  importPanelPlugin: async (id) => getPanelPlugin({ id }).useFieldConfig(),
+  getPanelPluginFromCache: () => undefined,
+});
 
 // The spec fixture is written in the serializer's canonical form (explicit datasource per query,
 // description always present on panels, version '' etc.) so spec → scene → spec is an exact
@@ -141,12 +154,21 @@ describe('transformNotebookToScene / transformNotebookSceneToSaveModel', () => {
     expect(scene).toBeInstanceOf(NotebookScene);
     expect(scene.state.title).toBe('Checkout latency investigation');
     expect(scene.state.uid).toBe('nb-1');
-    expect(scene.state.hideTimeControls).toBe(false);
     expect(scene.state.$timeRange.state.from).toBe('now-6h');
     expect(scene.state.body.state.cells).toHaveLength(4);
     // Title and tags are surfaced on the layout manager for the document header.
     expect(scene.state.body.state.title).toBe('Checkout latency investigation');
     expect(scene.state.body.state.tags).toEqual(['incident', 'checkout']);
+  });
+
+  // A notebook has no way to show the picker again, so a stored `true` must neither hide it nor survive a save.
+  it('ignores a stored hideTimepicker and saves it back as false', () => {
+    const resource = notebookResource();
+    resource.spec.timeSettings.hideTimepicker = true;
+
+    const scene = transformNotebookToScene(resource);
+
+    expect(transformNotebookSceneToSaveModel(scene).timeSettings.hideTimepicker).toBe(false);
   });
 
   it("seeds autosave's savedResourceVersion from the resource this scene was loaded from", () => {
@@ -209,6 +231,57 @@ describe('transformNotebookToScene / transformNotebookSceneToSaveModel', () => {
     });
   });
 
+  it("round-trips a panel cell's annotations and hands them to that cell's panel only", () => {
+    const annotations: PanelKind['spec']['annotations'] = [
+      {
+        kind: 'AnnotationQuery',
+        spec: {
+          name: 'Annotations & Alerts',
+          enable: true,
+          hide: true,
+          iconColor: 'rgba(0, 211, 255, 1)',
+          query: {
+            kind: 'DataQuery',
+            version: defaultDataQueryKind().version,
+            group: 'grafana',
+            spec: {
+              refId: 'Anno',
+              queryType: 'snapshot',
+              snapshot: [
+                {
+                  schema: {
+                    fields: [
+                      { name: 'time', type: 'time' },
+                      { name: 'text', type: 'string' },
+                    ],
+                  },
+                  data: { values: [[1700000000000], ['deploy']] },
+                },
+              ],
+            },
+          },
+        },
+      },
+    ];
+    const resource = notebookResource();
+    const latencyElement = resource.spec.elements['latency-panel'];
+    if (latencyElement.kind !== 'Panel') {
+      throw new Error('fixture: latency-panel is a panel');
+    }
+    latencyElement.spec.annotations = annotations;
+
+    const scene = transformNotebookToScene(resource);
+    const [latency, cpu] = ['latency-panel', 'saved-cpu-panel'].map(
+      (name) => scene.state.body.state.cells.find((cell) => cell.state.elementName === name)!.state.body!
+    );
+
+    expect(sceneGraph.getDataLayers(latency).map((set) => set.state.key)).toEqual([
+      scene.state.body.state.cells[1].state.$data!.state.key,
+    ]);
+    expect(sceneGraph.getDataLayers(cpu)).toEqual([]);
+    expect(transformNotebookSceneToSaveModel(scene).elements['latency-panel']).toEqual(latencyElement);
+  });
+
   // The save path borrows the dashboard's vizPanelToSchemaV2, which is only safe here because both
   // optional args are omitted: a dsReferencesMapping routes it through getElementIdentifierForVizPanel
   // -> getDashboardSceneFor, which throws for a NotebookScene root. Nothing in the signature says so,
@@ -220,6 +293,27 @@ describe('transformNotebookToScene / transformNotebookSceneToSaveModel', () => {
 
     expect(() => getDashboardSceneFor(panel)).toThrow();
     expect(() => transformNotebookSceneToSaveModel(scene)).not.toThrow();
+  });
+
+  it('saves panel title and visualization changes', async () => {
+    const scene = transformNotebookToScene(notebookResource());
+    const cell = scene.state.body.state.cells.find((item) => item.state.elementName === 'latency-panel')!;
+
+    scene.state.body.setPanelTitle(cell, 'Updated latency');
+    await scene.state.body.changePanelVisualization(cell, {
+      name: 'Table',
+      pluginId: 'table',
+      hash: 'table',
+      options: { showHeader: true },
+    });
+
+    const saved = transformNotebookSceneToSaveModel(scene).elements['latency-panel'];
+    expect(saved.kind).toBe('Panel');
+    if (saved.kind === 'Panel') {
+      expect(saved.spec.title).toBe('Updated latency');
+      expect(saved.spec.vizConfig.group).toBe('table');
+      expect(saved.spec.vizConfig.spec.options).toMatchObject({ showHeader: true });
+    }
   });
 
   // The block the editor keeps at the bottom is dropped from the layout, so its element has to go too

@@ -5,19 +5,25 @@ import { type GrafanaTheme2, PluginContextProvider, type UrlQueryMap, PluginType
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
-import { type PageInfoItem } from '@grafana/runtime/internal';
+import {
+  type PageInfoItem,
+  useFlagDatasourceConnectionsTab,
+  useFlagGrafanaPluginCatalogDocs,
+} from '@grafana/runtime/internal';
 import { type CellProps, type Column, InteractiveTable, Stack, useStyles2, Carousel } from '@grafana/ui';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
 import { AssistantOverview } from '../components/AssistantOverview/AssistantOverview';
-import { ASSISTANT_PLUGIN_ID } from '../components/AssistantOverview/constants';
 import { Changelog } from '../components/Changelog';
 import { PluginDetailsPanel } from '../components/PluginDetailsPanel';
 import { VersionList } from '../components/VersionList';
+import { useDocsVersion } from '../hooks/useDocsVersion';
 import { usePluginConfig } from '../hooks/usePluginConfig';
 import { type CatalogPlugin, type Permission, PluginTabIds, type Screenshots } from '../types';
 
 import Connections from './ConnectionsTab';
 import { PluginDashboards } from './PluginDashboards';
+import { PluginDocsTab } from './PluginDocs/PluginDocsTab';
 import { PluginUsage } from './PluginUsage';
 
 type Props = {
@@ -33,6 +39,9 @@ type Cell<T extends keyof Permission = keyof Permission> = CellProps<Permission,
 export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetails }: Props): JSX.Element {
   const styles = useStyles2(getStyles);
   const { value: pluginConfig, loading: pluginConfigLoading } = usePluginConfig(plugin);
+  const isDatasourceConnectionsTabEnabled = useFlagDatasourceConnectionsTab();
+  const isCatalogDocsEnabled = useFlagGrafanaPluginCatalogDocs();
+  const docsVersion = useDocsVersion(plugin);
   const columns: Array<Column<Permission>> = useMemo(
     () => [
       {
@@ -63,7 +72,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
       />
     );
 
-    if (plugin.id === ASSISTANT_PLUGIN_ID) {
+    if (plugin.id === ASSISTANT_APP_ID) {
       return (
         <AssistantOverview
           plugin={plugin}
@@ -89,6 +98,10 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
     return <Changelog sanitizedHTML={plugin?.details?.changelog} />;
   }
 
+  if (pageId === PluginTabIds.DOCUMENTATION && isCatalogDocsEnabled && docsVersion) {
+    return <PluginDocsTab pluginId={plugin.id} kind={docsVersion.kind} version={docsVersion.version} />;
+  }
+
   if (pageId === PluginTabIds.SCREENSHOTS && plugin?.details?.screenshots?.length) {
     const carouselImages: Screenshots[] = plugin?.details?.screenshots.map((screenshot) => ({
       path: buildScreenshotPath(plugin, screenshot.path),
@@ -106,7 +119,7 @@ export function PluginDetailsBody({ plugin, queryParams, pageId, info, showDetai
   }
 
   if (
-    config.featureToggles.datasourceConnectionsTab &&
+    isDatasourceConnectionsTabEnabled &&
     pageId === PluginTabIds.DATASOURCE_CONNECTIONS &&
     plugin.type === PluginType.datasource
   ) {

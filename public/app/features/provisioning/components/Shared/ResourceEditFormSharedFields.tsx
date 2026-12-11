@@ -4,14 +4,16 @@ import { Controller, useFormContext } from 'react-hook-form';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
+import { type KindInfo } from '@grafana/runtime/unstable';
 import { Combobox, Field, Input, TextArea } from '@grafana/ui';
 import {
   type RepositoryView,
   useGetRepositoryRefsQuery,
   useLazyGetRepositoryFilesWithPathQuery,
 } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS, isSameKind } from 'app/core/kinds/coreKinds';
 import { BranchValidationError } from 'app/features/provisioning/Shared/BranchValidationError';
-import { validateBranchName } from 'app/features/provisioning/utils/git';
+import { stripSlashes, validateBranchName } from 'app/features/provisioning/utils/git';
 import { isGitProvider } from 'app/features/provisioning/utils/repositoryTypes';
 
 import { useBranchDropdownOptions } from '../../hooks/useBranchDropdownOptions';
@@ -19,13 +21,13 @@ import { useGetRepositoryFolders } from '../../hooks/useGetRepositoryFolders';
 import { useLastBranch } from '../../hooks/useLastBranch';
 import { usePRBranch } from '../../hooks/usePRBranch';
 import { type BaseProvisionedFormData } from '../../types/form';
-import { type ResourceKindKey } from '../../utils/resourceKinds';
+import { isKnownRef } from '../../utils/workflow';
 import { joinPath, splitPath } from '../utils/path';
 
 type SharedFieldName = 'path' | 'comment';
 
 interface DashboardEditFormSharedFieldsProps {
-  resourceType: ResourceKindKey;
+  kind: KindInfo;
   canPushToConfiguredBranch: boolean;
   isNew?: boolean;
   readOnly?: boolean;
@@ -46,7 +48,7 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
     canPushToConfiguredBranch,
     repository,
     isNew,
-    resourceType,
+    kind,
     hiddenFields,
     allowPathEdit,
     lockComment = false,
@@ -82,19 +84,25 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
       [checkFile, repository?.name, watch]
     );
 
-    // New resources with an editable path (dashboards, playlists) get a path-exists check so a
-    // duplicate path is caught before submit rather than only by the API.
-    const shouldValidatePath = isNew && (resourceType === 'dashboard' || resourceType === 'playlist');
+    // A new resource with an editable path gets a path-exists check, so a duplicate path is caught
+    // before submit rather than only by the API.
+    const shouldValidatePath = isNew && !hiddenFields?.includes('path');
 
     const canPushToNonConfiguredBranch = repository?.workflows?.includes('branch');
     const canOnlyPushToConfiguredBranch = canPushToConfiguredBranch && !canPushToNonConfiguredBranch;
+    const isBranchReadOnly = canOnlyPushToConfiguredBranch || lockBranch;
 
+    // Only the selected repository's refs: after switching repositories, the previous one's branches
+    // must not reach the branch dropdown or decide which branch the folder picker lists.
     const {
-      data: branchData,
-      isLoading: branchLoading,
+      currentData: branchData,
+      isFetching: branchFetching,
       error: branchError,
     } = useGetRepositoryRefsQuery(
-      !repository?.name || !isGitProvider(repository.type) ? skipToken : { name: repository.name }
+      // Without the branch workflow the ref is always the configured branch, so the list is never used.
+      !repository?.name || !isGitProvider(repository.type) || !canPushToNonConfiguredBranch
+        ? skipToken
+        : { name: repository.name }
     );
 
     const { getLastBranch } = useLastBranch();
@@ -112,30 +120,28 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
       canPushToNonConfiguredBranch,
     });
 
-    const showFolderFilename = (isNew || allowPathEdit) && resourceType === 'dashboard';
+    const showFolderFilename = (isNew || allowPathEdit) && isSameKind(kind, CORE_KINDS.dashboard);
+    const configuredRepoPath = isGitProvider(repository?.type) ? stripSlashes(repository?.path ?? '') : undefined;
 
-    // A new branch only exists after the save creates it; until the selected branch
-    // is a known remote ref, list folders from the configured branch instead of
-    // requesting an unborn ref (which 404s).
-    const selectedBranchExists = Boolean(
-      selectedBranch && branchData?.items?.some((branch) => branch.name === selectedBranch)
-    );
+    // A new branch only exists after the save creates it; until the selected branch is a known
+    // remote ref, list folders from the configured branch instead of requesting an unborn ref
+    // (which 404s).
+    const selectedBranchExists = isKnownRef(branchData, selectedBranch);
 
     const { options: folderOptions, loading: isFoldersLoading } = useGetRepositoryFolders({
       repositoryName: showFolderFilename ? repository?.name : undefined,
       ref: selectedBranchExists ? selectedBranch : undefined,
     });
 
-    const pathText =
-      resourceType === 'folder'
-        ? t(
-            'provisioned-resource-form.save-or-delete-resource-shared-fields.description-folder-path',
-            'Folder path inside the repository'
-          )
-        : t(
-            'provisioned-resource-form.save-or-delete-resource-shared-fields.description-file-path',
-            'File path inside the repository (.json or .yaml)'
-          );
+    const pathText = isSameKind(kind, CORE_KINDS.folder)
+      ? t(
+          'provisioned-resource-form.save-or-delete-resource-shared-fields.description-folder-path',
+          'Folder path inside the repository'
+        )
+      : t(
+          'provisioned-resource-form.save-or-delete-resource-shared-fields.description-file-path',
+          'File path inside the repository (.json or .yaml)'
+        );
 
     return (
       <>
@@ -166,27 +172,39 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                         'Select an existing branch or enter a new branch name to create a branch'
                       )
               }
-              invalid={Boolean(errors.ref || branchError)}
+              // A refs failure (e.g. 403 for folder-scoped users) is irrelevant when the branch can't be picked.
+              invalid={Boolean(errors.ref || (!isBranchReadOnly && branchError))}
               error={
-                errors.ref ? (
-                  <BranchValidationError />
-                ) : branchError ? (
-                  t('provisioning.config-form.error-fetch-branches', 'Failed to fetch branches')
-                ) : undefined
+                errors.ref
+                  ? errors.ref.message || <BranchValidationError />
+                  : !isBranchReadOnly && branchError
+                    ? t('provisioning.config-form.error-fetch-branches', 'Failed to fetch branches')
+                    : undefined
               }
             >
               <Controller
                 name="ref"
                 control={control}
                 rules={{
-                  validate: validateBranchName,
+                  validate: {
+                    name: validateBranchName,
+                    // The configured branch stays listed for context when pushes to it are disabled, and
+                    // a typed name can still match it; the backend would reject that commit with a 403.
+                    target: (value) =>
+                      canPushToConfiguredBranch ||
+                      value !== repository?.branch ||
+                      t(
+                        'provisioned-resource-form.save-or-delete-resource-shared-fields.error-configured-branch-disabled',
+                        'Pushing to the configured branch is disabled for this repository'
+                      ),
+                  },
                   // When the branch changes, re-run path validation: a file may exist on one
                   // branch but not another, so the previous result is stale on the new ref.
                   deps: shouldValidatePath ? ['path'] : undefined,
                 }}
                 render={({ field: { ref, onChange, ...field } }) => (
                   <>
-                    {canOnlyPushToConfiguredBranch || lockBranch ? (
+                    {isBranchReadOnly ? (
                       // If only allow to push to configured branch, show a read-only input with that branch
                       <Input {...field} id="provisioned-ref" readOnly />
                     ) : (
@@ -194,17 +212,14 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                         {...field}
                         invalid={!!errors.ref}
                         id="provisioned-ref"
-                        onChange={(option) => {
-                          const selectedBranch = option ? option.value : '';
-                          onChange(selectedBranch);
-                          setValue('workflow', selectedBranch === repository.branch ? 'write' : 'branch');
-                        }}
+                        onChange={(option) => onChange(option ? option.value : '')}
                         placeholder={t(
                           'provisioned-resource-form.save-or-delete-resource-shared-fields.placeholder-branch',
                           'Select or enter branch name'
                         )}
                         options={branchOptions}
-                        loading={branchLoading}
+                        // Spins until the selected repository's refs arrive, but not during a background refetch.
+                        loading={branchFetching && !branchData}
                         createCustomValue
                         isClearable
                         customValueDescription={t(
@@ -238,10 +253,18 @@ export const ResourceEditFormSharedFields = memo<DashboardEditFormSharedFieldsPr
                       'provisioned-resource-form.save-or-delete-resource-shared-fields.label-repository-folder',
                       'Repository folder'
                     )}
-                    description={t(
-                      'provisioned-resource-form.save-or-delete-resource-shared-fields.description-folder',
-                      'Folder inside the repository. Leave empty for the repository root.'
-                    )}
+                    description={
+                      configuredRepoPath
+                        ? t(
+                            'provisioned-resource-form.save-or-delete-resource-shared-fields.description-folder-with-path',
+                            'Folder inside the repository. Leave empty for the configured repository path ({{path}}).',
+                            { path: configuredRepoPath, interpolation: { escapeValue: false } }
+                          )
+                        : t(
+                            'provisioned-resource-form.save-or-delete-resource-shared-fields.description-folder',
+                            'Folder inside the repository. Leave empty for the repository root.'
+                          )
+                    }
                   >
                     <Combobox
                       id="folder-path"

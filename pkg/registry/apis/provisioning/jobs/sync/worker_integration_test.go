@@ -37,7 +37,8 @@ func TestIntegrationSyncWorker_EarlySetupFailure(t *testing.T) {
 		},
 		Status: provisioning.RepositoryStatus{
 			Sync: provisioning.SyncStatus{
-				LastRef: "existing-ref",
+				LastRef:     "existing-ref",
+				LastChecked: 1234567800,
 			},
 		},
 	}
@@ -72,7 +73,7 @@ func TestIntegrationSyncWorker_EarlySetupFailure(t *testing.T) {
 		},
 	}
 
-	err := worker.Process(context.Background(), readerWriter, job, progress)
+	err := worker.Process(t.Context(), readerWriter, job, progress)
 	require.EqualError(t, err, "create repository resources client: boom")
 
 	require.Len(t, patchCalls, 2)
@@ -88,6 +89,7 @@ func TestIntegrationSyncWorker_EarlySetupFailure(t *testing.T) {
 	require.Equal(t, provisioning.JobStateError, syncStatus.State)
 	require.Equal(t, "test-job", syncStatus.JobID)
 	require.Equal(t, "existing-ref", syncStatus.LastRef)
+	require.Equal(t, repoConfig.Status.Sync.LastChecked, syncStatus.LastChecked)
 	require.Equal(t, []string{"create repository resources client: boom"}, syncStatus.Message)
 	require.NotZero(t, syncStatus.Started)
 	require.NotZero(t, syncStatus.Finished)

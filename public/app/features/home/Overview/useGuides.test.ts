@@ -1,9 +1,8 @@
-import { renderHook, waitFor } from 'test/test-utils';
+import { renderHook, waitFor } from '@testing-library/react';
 
 import type { PluginMeta } from '@grafana/data';
-import { isAppPluginInstalled } from '@grafana/runtime';
-import { getPluginSettings } from '@grafana/runtime/unstable';
-import { SETUPGUIDE_PLUGIN_ID } from 'app/core/constants';
+import { getPluginSettings, isAppPluginInstalled } from '@grafana/runtime';
+import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { canAccessPluginPage } from 'app/features/alerting/unified/hooks/usePluginBridge';
 
@@ -16,12 +15,8 @@ jest.mock('@grafana/i18n', () => ({
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
-  isAppPluginInstalled: jest.fn(),
-}));
-
-jest.mock('@grafana/runtime/unstable', () => ({
-  ...jest.requireActual('@grafana/runtime/unstable'),
   getPluginSettings: jest.fn(),
+  isAppPluginInstalled: jest.fn(),
 }));
 
 jest.mock('app/features/alerting/unified/hooks/usePluginBridge', () => ({
@@ -106,9 +101,9 @@ describe('useGuides', () => {
   });
 
   it('hides setup guide routes for non-admin users even when plugin is enabled', async () => {
-    setInstalledPlugins([SETUPGUIDE_PLUGIN_ID]);
+    setInstalledPlugins([SETUPGUIDE_APP_ID]);
     setPluginSettingsById({
-      [SETUPGUIDE_PLUGIN_ID]: pluginSettings(SETUPGUIDE_PLUGIN_ID, true),
+      [SETUPGUIDE_APP_ID]: pluginSettings(SETUPGUIDE_APP_ID, true),
     });
 
     const { result } = renderHook(() => useGuides());
@@ -121,9 +116,9 @@ describe('useGuides', () => {
 
   it('shows setup guide routes for admins and still applies canAccessPluginPage per route', async () => {
     contextSrv.isGrafanaAdmin = true;
-    setInstalledPlugins([SETUPGUIDE_PLUGIN_ID]);
+    setInstalledPlugins([SETUPGUIDE_APP_ID]);
     setPluginSettingsById({
-      [SETUPGUIDE_PLUGIN_ID]: pluginSettings(SETUPGUIDE_PLUGIN_ID, true),
+      [SETUPGUIDE_APP_ID]: pluginSettings(SETUPGUIDE_APP_ID, true),
     });
     mockCanAccessPluginPage.mockImplementation((_settings, pluginPagePath) => {
       return pluginPagePath !== '/a/grafana-setupguide-app/getting-started/logs-onboarding';
@@ -141,7 +136,7 @@ describe('useGuides', () => {
     expect(ids).toContain('hosted-data');
     expect(ids).not.toContain('logs');
     expect(mockCanAccessPluginPage).toHaveBeenCalledWith(
-      expect.objectContaining({ id: SETUPGUIDE_PLUGIN_ID }),
+      expect.objectContaining({ id: SETUPGUIDE_APP_ID }),
       '/a/grafana-setupguide-app/getting-started/logs-onboarding'
     );
   });

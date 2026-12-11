@@ -19,11 +19,18 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 )
 
-func TestCommenter_UnsupportedFork(t *testing.T) {
+func newPullRequestRepo(t *testing.T) (*repository.MockPullRequestRepo, *repository.MockPullRequestClient) {
+	client := repository.NewMockPullRequestClient(t)
 	repo := repository.NewMockPullRequestRepo(t)
+	repo.On("PullRequestClient").Return(client).Maybe()
+	return repo, client
+}
+
+func TestCommenter_UnsupportedFork(t *testing.T) {
+	repo, client := newPullRequestRepo(t)
 	expected, err := os.ReadFile("testdata/unsupported-fork.md")
 	require.NoError(t, err)
-	repo.On("CommentPullRequest", mock.Anything, 123, string(expected)).Return(nil).Once()
+	client.On("CreatePullRequestComment", mock.Anything, 123, string(expected)).Return(nil).Once()
 
 	repo.On("Config").Return(&v0alpha1.Repository{
 		ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Namespace: "org-2"},
@@ -39,10 +46,10 @@ func TestCommenter_UnsupportedFork(t *testing.T) {
 }
 
 func TestGenerateComment_EscapesTitle(t *testing.T) {
-	repo := repository.NewMockPullRequestRepo(t)
+	repo, client := newPullRequestRepo(t)
 
 	var captured string
-	repo.On("CommentPullRequest", context.Background(), 1, mock.MatchedBy(func(comment string) bool {
+	client.On("CreatePullRequestComment", t.Context(), 1, mock.MatchedBy(func(comment string) bool {
 		captured = comment
 		return true
 	})).Return(nil)
@@ -65,17 +72,17 @@ func TestGenerateComment_EscapesTitle(t *testing.T) {
 	}
 
 	commenter := NewCommenter(false, URLProvider{})
-	require.NoError(t, commenter.Comment(context.Background(), repo, 1, info))
+	require.NoError(t, commenter.Comment(t.Context(), repo, 1, info))
 	require.Contains(t, captured, "Pipes \\| Brackets \\[x\\] newline")
 	require.NotContains(t, captured, "Brackets [x]")
 }
 
 func TestCommenter_Comment_FailedToComment(t *testing.T) {
-	repo := repository.NewMockPullRequestRepo(t)
-	repo.On("CommentPullRequest", context.Background(), 1, mock.Anything).Return(errors.New("failed"))
+	repo, client := newPullRequestRepo(t)
+	client.On("CreatePullRequestComment", t.Context(), 1, mock.Anything).Return(errors.New("failed"))
 
 	commenter := NewCommenter(false, URLProvider{})
-	err := commenter.Comment(context.Background(), repo, 1, changeInfo{})
+	err := commenter.Comment(t.Context(), repo, 1, changeInfo{})
 	require.Error(t, err)
 }
 
@@ -377,7 +384,7 @@ func TestGenerateComment(t *testing.T) {
 		}},
 	} {
 		t.Run(tc.Name, func(t *testing.T) {
-			repo := repository.NewMockPullRequestRepo(t)
+			repo, client := newPullRequestRepo(t)
 
 			// expectation on the comment
 			fpath := filepath.Join("testdata", strings.ReplaceAll(tc.Name, " ", "-")+".md")
@@ -385,20 +392,20 @@ func TestGenerateComment(t *testing.T) {
 			// nolint:gosec
 			expect, err := os.ReadFile(fpath)
 			require.NoError(t, err)
-			repo.On("CommentPullRequest", context.Background(), 1, string(expect)).Return(nil)
+			client.On("CreatePullRequestComment", t.Context(), 1, string(expect)).Return(nil)
 
 			commenter := NewCommenter(false, URLProvider{})
-			err = commenter.Comment(context.Background(), repo, 1, tc.Input)
+			err = commenter.Comment(t.Context(), repo, 1, tc.Input)
 			require.NoError(t, err)
 		})
 	}
 }
 
 func TestGenerateComment_NilParsedDeletedInTableTemplate(t *testing.T) {
-	repo := repository.NewMockPullRequestRepo(t)
+	repo, client := newPullRequestRepo(t)
 
 	var capturedComment string
-	repo.On("CommentPullRequest", context.Background(), 1, mock.MatchedBy(func(comment string) bool {
+	client.On("CreatePullRequestComment", t.Context(), 1, mock.MatchedBy(func(comment string) bool {
 		capturedComment = comment
 		return true
 	})).Return(nil)
@@ -427,7 +434,7 @@ func TestGenerateComment_NilParsedDeletedInTableTemplate(t *testing.T) {
 	}
 
 	commenter := NewCommenter(false, URLProvider{})
-	err := commenter.Comment(context.Background(), repo, 1, info)
+	err := commenter.Comment(t.Context(), repo, 1, info)
 	require.NoError(t, err)
 	require.Contains(t, capturedComment, "**2** resource changes")
 	require.Contains(t, capturedComment, "🗑️ Deleted")
@@ -440,10 +447,10 @@ func TestGenerateComment_NilParsedDeletedInTableTemplate(t *testing.T) {
 // The action label must fall back to the FileAction ("deleted") instead of
 // rendering a blank Action column.
 func TestGenerateComment_ParsedDeletedWithoutResourceAction(t *testing.T) {
-	repo := repository.NewMockPullRequestRepo(t)
+	repo, client := newPullRequestRepo(t)
 
 	var capturedComment string
-	repo.On("CommentPullRequest", context.Background(), 1, mock.MatchedBy(func(comment string) bool {
+	client.On("CreatePullRequestComment", t.Context(), 1, mock.MatchedBy(func(comment string) bool {
 		capturedComment = comment
 		return true
 	})).Return(nil)
@@ -481,16 +488,16 @@ func TestGenerateComment_ParsedDeletedWithoutResourceAction(t *testing.T) {
 	}
 
 	commenter := NewCommenter(false, URLProvider{})
-	err := commenter.Comment(context.Background(), repo, 1, info)
+	err := commenter.Comment(t.Context(), repo, 1, info)
 	require.NoError(t, err)
 	require.Contains(t, capturedComment, "🗑️ Deleted")
 }
 
 func TestGenerateComment_SingleChangeNilParsed(t *testing.T) {
-	repo := repository.NewMockPullRequestRepo(t)
+	repo, client := newPullRequestRepo(t)
 
 	var capturedComment string
-	repo.On("CommentPullRequest", context.Background(), 1, mock.MatchedBy(func(comment string) bool {
+	client.On("CreatePullRequestComment", t.Context(), 1, mock.MatchedBy(func(comment string) bool {
 		capturedComment = comment
 		return true
 	})).Return(nil)
@@ -509,17 +516,17 @@ func TestGenerateComment_SingleChangeNilParsed(t *testing.T) {
 	}
 
 	commenter := NewCommenter(false, URLProvider{})
-	err := commenter.Comment(context.Background(), repo, 1, info)
+	err := commenter.Comment(t.Context(), repo, 1, info)
 	require.NoError(t, err)
 	require.Contains(t, capturedComment, "**1** resource change")
 	require.Contains(t, capturedComment, "➕ Added")
 }
 
 func TestGenerateComment_ParseFailureErrorSurfaced(t *testing.T) {
-	repo := repository.NewMockPullRequestRepo(t)
+	repo, client := newPullRequestRepo(t)
 
 	var capturedComment string
-	repo.On("CommentPullRequest", context.Background(), 1, mock.MatchedBy(func(comment string) bool {
+	client.On("CreatePullRequestComment", t.Context(), 1, mock.MatchedBy(func(comment string) bool {
 		capturedComment = comment
 		return true
 	})).Return(nil)
@@ -549,7 +556,7 @@ func TestGenerateComment_ParseFailureErrorSurfaced(t *testing.T) {
 	}
 
 	commenter := NewCommenter(false, URLProvider{})
-	err := commenter.Comment(context.Background(), repo, 1, info)
+	err := commenter.Comment(t.Context(), repo, 1, info)
 	require.NoError(t, err)
 	require.Contains(t, capturedComment, "**2** resource changes")
 	require.Contains(t, capturedComment, "1 needs attention")
@@ -560,7 +567,7 @@ func TestGenerateComment_ParseFailureErrorSurfaced(t *testing.T) {
 
 func TestCommenter_ShowImageRendererNote(t *testing.T) {
 	t.Run("note appears when showImageRendererNote is true", func(t *testing.T) {
-		repo := repository.NewMockPullRequestRepo(t)
+		repo, client := newPullRequestRepo(t)
 		info := changeInfo{
 			GrafanaBaseURL:  "http://host/",
 			RepositoryName:  "my-repo",
@@ -583,20 +590,20 @@ func TestCommenter_ShowImageRendererNote(t *testing.T) {
 		}
 
 		var capturedComment string
-		repo.On("CommentPullRequest", context.Background(), 1, mock.MatchedBy(func(comment string) bool {
+		client.On("CreatePullRequestComment", t.Context(), 1, mock.MatchedBy(func(comment string) bool {
 			capturedComment = comment
 			return true
 		})).Return(nil)
 
 		commenter := NewCommenter(true, URLProvider{})
-		err := commenter.Comment(context.Background(), repo, 1, info)
+		err := commenter.Comment(t.Context(), repo, 1, info)
 		require.NoError(t, err)
 		require.Contains(t, capturedComment, "💡 **Tip:** To enable dashboard previews")
 		require.Contains(t, capturedComment, "https://grafana.com/docs/grafana/latest/observability-as-code/provision-resources/git-sync-setup/#configure-webhooks-and-image-rendering")
 	})
 
 	t.Run("note does not appear when showImageRendererNote is false", func(t *testing.T) {
-		repo := repository.NewMockPullRequestRepo(t)
+		repo, client := newPullRequestRepo(t)
 		info := changeInfo{
 			GrafanaBaseURL:  "http://host/",
 			RepositoryName:  "my-repo",
@@ -619,13 +626,13 @@ func TestCommenter_ShowImageRendererNote(t *testing.T) {
 		}
 
 		var capturedComment string
-		repo.On("CommentPullRequest", context.Background(), 1, mock.MatchedBy(func(comment string) bool {
+		client.On("CreatePullRequestComment", t.Context(), 1, mock.MatchedBy(func(comment string) bool {
 			capturedComment = comment
 			return true
 		})).Return(nil)
 
 		commenter := NewCommenter(false, URLProvider{})
-		err := commenter.Comment(context.Background(), repo, 1, info)
+		err := commenter.Comment(t.Context(), repo, 1, info)
 		require.NoError(t, err)
 		require.NotContains(t, capturedComment, "💡 **Tip:** To enable dashboard previews")
 	})
