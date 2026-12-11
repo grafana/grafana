@@ -21,6 +21,7 @@ import { buildBreadcrumbs } from '../../Breadcrumbs/utils';
 import { AssistantToolbarButtons } from '../AssistantWorkspace/AssistantToolbarButtons';
 import { ExtensionToolbarItem } from '../ExtensionSidebar/ExtensionToolbarItem';
 import { LazyFeatureControlButton } from '../FeatureControl/LazyFeatureControl';
+import { useMoveTopNavToMegaMenu } from '../MegaMenu/useMoveTopNavToMegaMenu';
 import { focusMegaMenuOverlay } from '../MegaMenu/utils';
 import { NavToolbarSeparator } from '../NavToolbar/NavToolbarSeparator';
 import { QuickAdd } from '../QuickAdd/QuickAdd';
@@ -68,6 +69,7 @@ export const SingleTopBar = memo(function SingleTopBar({
   // Below this width the docked menu is hidden, so it is never docked.
   const canDockMenu = useMediaQueryMinWidth('xl');
   const peekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
+  const moveTopNavToMegaMenu = useMoveTopNavToMegaMenu();
   const topLevelScopes = !showToolbarLevel && isLargeScreen && scopes?.state.enabled;
 
   const onMenuToggleClick = () => {
@@ -146,13 +148,19 @@ export const SingleTopBar = memo(function SingleTopBar({
           <TopSearchBarCommandPaletteTrigger />
           {!isSmallScreen && <QuickAdd />}
           <LazyFeatureControlButton />
-          <HelpTopBarButton isSmallScreen={isSmallScreen} />
-          <NavToolbarSeparator />
+          {!moveTopNavToMegaMenu && (
+            <>
+              <HelpTopBarButton isSmallScreen={isSmallScreen} />
+              <NavToolbarSeparator />
+            </>
+          )}
           {!isSmallScreen && <ExtensionToolbarItem compact={isSmallScreen} />}
           {!showToolbarLevel && actions}
           <NavRightButton />
           <AssistantToolbarButtons />
-          {profileNode && <ProfileButton profileNode={profileNode} onToggleKioskMode={onToggleKioskMode} />}
+          {!moveTopNavToMegaMenu && profileNode && (
+            <ProfileButton profileNode={profileNode} onToggleKioskMode={onToggleKioskMode} />
+          )}
           {!contextSrv.user.isSignedIn && <SignInLink />}
         </Stack>
       </div>

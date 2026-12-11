@@ -8,10 +8,12 @@ import { enrichWithInteractionTracking } from '../MegaMenu/utils';
 
 export interface TopNavBarMenuProps {
   node: NavModelItem;
+  /** A further line under the node's sub title in the header. */
+  detail?: string;
   children?: React.ReactNode;
 }
 
-export function TopNavBarMenu({ node: nodePlain, children }: TopNavBarMenuProps) {
+export function TopNavBarMenu({ node: nodePlain, detail, children }: TopNavBarMenuProps) {
   const styles = useStyles2(getStyles);
   const node = enrichWithInteractionTracking(cloneDeep(nodePlain), false);
 
@@ -28,18 +30,24 @@ export function TopNavBarMenu({ node: nodePlain, children }: TopNavBarMenuProps)
         <div onClick={(e) => e.stopPropagation()} className={styles.header}>
           <div>{node.text}</div>
           {node.subTitle && <div className={styles.subTitle}>{node.subTitle}</div>}
+          {detail && <div className={styles.subTitle}>{detail}</div>}
         </div>
       }
     >
-      {node.children?.map((item) => {
-        return item.url ? (
-          <MenuItem url={item.url} label={item.text} icon={item.icon} target={item.target} key={item.id} />
-        ) : (
-          <MenuItem icon={item.icon} onClick={item.onClick} label={item.text} key={item.id} />
-        );
-      })}
+      {node.children?.map((item) => (
+        <NavMenuItem item={item} key={item.id} />
+      ))}
       {children}
     </Menu>
+  );
+}
+
+/** A menu row for a nav node: a link when it has a url, otherwise a button running its onClick. */
+export function NavMenuItem({ item }: { item: NavModelItem }) {
+  return item.url ? (
+    <MenuItem url={item.url} label={item.text} icon={item.icon} target={item.target} />
+  ) : (
+    <MenuItem icon={item.icon} onClick={item.onClick} label={item.text} />
   );
 }
 
