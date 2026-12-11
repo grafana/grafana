@@ -1,8 +1,7 @@
 import { FRENCH_FRANCE } from '@grafana/i18n';
 import { expect, test } from '@grafana/plugin-e2e';
-
-import { ROUTES } from '../../constants';
 import pluginJson from '../../plugin.json';
+import { ROUTES } from '../../constants';
 
 test.use({ userPreferences: { language: FRENCH_FRANCE } });
 

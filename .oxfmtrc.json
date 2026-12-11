@@ -46,7 +46,7 @@
   ],
   "overrides": [
     {
-      "files": ["**/*.md", "**/*.mdx", "devenv/**"],
+      "files": ["**/*.md", "**/*.mdx", "devenv/**", "e2e-playwright/test-plugins/**"],
       "options": {
         "sortImports": false
       }

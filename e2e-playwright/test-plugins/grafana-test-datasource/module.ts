@@ -1,11 +1,10 @@
 import { DataSourcePlugin } from '@grafana/data';
-import { initPluginTranslations } from '@grafana/i18n';
-
+import { DataSource } from './datasource';
 import { ConfigEditor } from './components/ConfigEditor';
 import { QueryEditor } from './components/QueryEditor';
-import { DataSource } from './datasource';
-import pluginJson from './plugin.json';
 import { MyQuery, MyDataSourceOptions } from './types';
+import pluginJson from './plugin.json';
+import { initPluginTranslations } from '@grafana/i18n';
 
 await initPluginTranslations(pluginJson.id);
 

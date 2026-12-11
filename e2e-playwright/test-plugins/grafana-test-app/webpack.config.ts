@@ -1,8 +1,7 @@
 import CopyWebpackPlugin from 'copy-webpack-plugin';
-import { type Configuration } from 'webpack';
-import { mergeWithCustomize, unique } from 'webpack-merge';
-
 import grafanaConfig, { type Env } from '@grafana/plugin-configs/webpack.config.ts';
+import { mergeWithCustomize, unique } from 'webpack-merge';
+import { type Configuration } from 'webpack';
 
 function skipFiles(f: string): boolean {
   if (f.includes('/dist/')) {
