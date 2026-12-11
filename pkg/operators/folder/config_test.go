@@ -1,14 +1,18 @@
 package folder
 
 import (
+	"context"
+	"errors"
 	"testing"
 	"time"
 
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
 
+	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -134,4 +138,53 @@ func TestPendingRecoveryEnabled(t *testing.T) {
 			require.Equal(t, tc.want, pendingRecoveryEnabled(cfg))
 		})
 	}
+}
+
+type exchangerFunc func(authnlib.TokenExchangeRequest) (*authnlib.TokenExchangeResponse, error)
+
+func (f exchangerFunc) Exchange(_ context.Context, req authnlib.TokenExchangeRequest) (*authnlib.TokenExchangeResponse, error) {
+	return f(req)
+}
+
+func TestRequesterActAs(t *testing.T) {
+	enabled := func() *setting.Cfg {
+		cfg := setting.NewCfg()
+		cfg.SectionWithEnvOverrides("operator").Key("delete_as_requester").SetValue("true")
+		return cfg
+	}
+	subject := &authnlib.TokenExchangeSubject{Sub: "user:42", Namespace: "stacks-1"}
+	var exchanged []authnlib.TokenExchangeRequest
+	signer := exchangerFunc(func(req authnlib.TokenExchangeRequest) (*authnlib.TokenExchangeResponse, error) {
+		exchanged = append(exchanged, req)
+		return &authnlib.TokenExchangeResponse{Token: "tok"}, nil
+	})
+
+	t.Run("off by default", func(t *testing.T) {
+		require.Nil(t, requesterActAs(setting.NewCfg(), nil, signer))
+	})
+
+	t.Run("the standalone operator deletes on behalf of the requester", func(t *testing.T) {
+		exchanged = nil
+		actAs := requesterActAs(enabled(), nil, signer)
+		require.NotNil(t, actAs)
+		decorate, err := actAs(t.Context(), subject)
+		require.NoError(t, err)
+		require.Same(t, subject, clientauth.OnBehalfOfFrom(decorate(t.Context())))
+		require.Len(t, exchanged, 1, "acting as the requester is checked with the signer up front")
+		require.Same(t, subject, exchanged[0].Subject)
+		require.Equal(t, "stacks-1", exchanged[0].Namespace)
+	})
+
+	t.Run("a signer that refuses the requester fails the pass", func(t *testing.T) {
+		// Alert rules are deleted in the database, not through the transport that exchanges the token,
+		// so the refusal must surface before any child is deleted.
+		boom := errors.New("missing grafana-id-token:sign")
+		refusing := exchangerFunc(func(authnlib.TokenExchangeRequest) (*authnlib.TokenExchangeResponse, error) { return nil, boom })
+		_, err := requesterActAs(enabled(), nil, refusing)(t.Context(), subject)
+		require.ErrorIs(t, err, boom)
+	})
+
+	t.Run("in-process is not supported yet", func(t *testing.T) {
+		require.Nil(t, requesterActAs(enabled(), &InProcessDeps{}, signer))
+	})
 }

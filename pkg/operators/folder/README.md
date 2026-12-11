@@ -29,7 +29,7 @@ Two identities are involved, and each needs its own permissions.
 
 ### The user who deletes the folder
 
-The controller deletes the contents as its own identity, so with the toggle on the folders API checks the requester's access to the contents on every delete, forced or not, before the folder is marked terminating. A folder that is already terminating, and a subfolder the controller deletes under one, whether as itself or as the requester recorded on that folder, are not checked again. A requester without any of these gets a `403`, and the folder is left untouched.
+The controller deletes the contents as its own identity unless it [deletes as the requester](#deleting-as-the-requester), so with the toggle on the folders API checks the requester's access to the contents on every delete, forced or not, before the folder is marked terminating. A folder that is already terminating, and a subfolder the controller deletes under one, whether as itself or as the requester recorded on that folder, are not checked again. A requester without any of these gets a `403`, and the folder is left untouched.
 
 In addition to the permission to delete the folder itself, the requester needs:
 
@@ -47,6 +47,18 @@ The controller authenticates with its own access token and needs access to the f
 Pending-deletion recovery is on by default (`[operator] pending_deletion_recovery = false` turns it off). It needs `folder.grafana.app/pendingfolderdeletions:get`, `list`, `update` and `delete`, and a folders server that serves the resource. When the folders server does not serve the resource, the controller logs a failed scan every five minutes. When the folders server passes the controller's token on to storage, its delegated permissions must include the same verbs.
 
 The cascade integration test in `pkg/tests/apis/folder/cascade_controller_test.go` runs it with `folder.grafana.app/folders:*`, `dashboard.grafana.app/dashboards:*`, `dashboard.grafana.app/librarypanels:get`, and `dashboard.grafana.app/librarypanels:delete`.
+
+### Deleting as the requester
+
+With `[operator] delete_as_requester = true` (off by default), the controller deletes a folder's subfolders, dashboards and library panels as the user or service account recorded as the folder's requester (`status.cascadeDelete.requester`), so they show that requester as "deleted by" and the requester's own permissions apply. Alert rules are deleted directly in the stack's database, without checking the requester's current permissions, and their recovery copies are credited to the requester. Reads, status updates and the release of the folder itself stay the controller's own. Because the requester is read from the folder on every pass, a cascade resumed after a restart keeps deleting as them. Every user or service account delete records its requester, so a cascade already in progress when the setting is turned on continues as the requester. A folder with no recorded requester is still emptied as the controller. This applies to a folder deleted by an access policy, and to a subfolder the controller deleted as itself before the setting was on.
+
+The controller exchanges its token for one on behalf of the requester, so its access policy needs `grafana-id-token:sign`. The token is limited to the access policy's delegated permissions, which must cover the deletes. The delete-as-requester test in `pkg/tests/apis/folder/cascade_controller_test.go` signs them as `folder.grafana.app/folders:get` and `delete`, `dashboard.grafana.app/dashboards:get` and `delete`, and `dashboard.grafana.app/librarypanels:get` and `delete`. Each pass exchanges once before deleting anything, so a signer that refuses the requester fails the folder's alert rules too, not just the deletes made through the apiservers. A failed exchange is never retried as the controller.
+
+This needs a folders API that recognizes a subfolder deleted by the folder's recorded requester as part of the cascade. An older one treats each such delete as a new one from the requester. It checks the contents again, which needs more delegated permissions (`alert.rules:delete`, `dashboards:delete`, `folders:write`, and `variables:delete` where global variables are enabled). If `folder.asyncCascadeDeleteThroughController` is turned off mid-cascade, it also fails non-empty subfolders as not empty.
+
+The requester is authorized when they delete the root folder. If they lose a permission or are removed before the cascade finishes, the deletes made as them fail with a `403`, the folder stays terminating, and the errors show in `status.cascadeDelete.errors`.
+
+The setting only applies to the standalone operator for now. A controller running in the Grafana server logs a warning and keeps deleting as the service.
 
 ### The stack's legacy database
 

@@ -58,15 +58,20 @@ func (h alertRules) ListChildren(ctx context.Context, namespace, folderUID strin
 	return []Child{{Kind: ChildAlertRule, Name: folderUID}}, 1, nil
 }
 
-// Delete runs as the service identity and does not check alert.rules:delete itself: the folders API
-// verifies the requester holds it on the folder before marking the folder terminating, so a folder
-// that reaches the controller is already authorized.
+// Delete writes the database as the service and does not check alert.rules:delete itself: the folders
+// API verifies the requester holds it on the folder before marking the folder terminating, so a folder
+// that reaches the controller is already authorized. The delete is credited to the requester when the
+// pass has one, and fails like the other kinds when the requester cannot be acted as.
 func (h alertRules) Delete(ctx context.Context, namespace, parentUID string, _ Child) (DeleteOutcome, error) {
+	if _, err := asRequester(ctx); err != nil {
+		return DeleteOutcomeDeleted, err
+	}
 	ctx, user, orgID, err := tenantContext(ctx, namespace)
 	if err != nil {
 		return DeleteOutcomeDeleted, err
 	}
 	ctx = sqldriver.WithQueryName(ctx, "folder.cascade.alert_rules.delete")
+	user = attributedUser(ctx, orgID, namespace, user)
 	ctx = folder.WithUncheckedDeleteAuthorized(ctx, orgID, user, []string{parentUID}, true)
 	return DeleteOutcomeDeleted, h.contents.DeleteInFolder(ctx, namespace, parentUID, user)
 }

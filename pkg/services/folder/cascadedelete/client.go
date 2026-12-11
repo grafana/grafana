@@ -88,9 +88,13 @@ func (d *DynamicClients) deleteChild(ctx context.Context, client dynamic.Resourc
 		return DeleteOutcomeTerminating, nil
 	}
 
+	deleteCtx, err := asRequester(ctx)
+	if err != nil {
+		return 0, err
+	}
 	uid, rv := existing.GetUID(), existing.GetResourceVersion()
 	zero := int64(0)
-	err = client.Delete(ctx, name, metav1.DeleteOptions{
+	err = client.Delete(deleteCtx, name, metav1.DeleteOptions{
 		GracePeriodSeconds: &zero,
 		Preconditions:      &metav1.Preconditions{UID: &uid, ResourceVersion: &rv},
 	})

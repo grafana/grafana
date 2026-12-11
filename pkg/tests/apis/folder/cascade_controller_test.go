@@ -19,6 +19,7 @@ import (
 	"github.com/go-jose/go-jose/v4"
 	"github.com/go-jose/go-jose/v4/jwt"
 	authnlib "github.com/grafana/authlib/authn"
+	claims "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -26,6 +27,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/cache"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
@@ -35,6 +37,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/dashboards"
@@ -331,26 +334,34 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.ES256, Key: key},
 		(&jose.SignerOptions{}).WithType(jose.ContentType(authnlib.TokenTypeAccess)).WithHeader("kid", "cascade-test-key"))
 	require.NoError(t, err)
-	token, err := jwt.Signed(signer).Claims(authnlib.Claims[authnlib.AccessTokenClaims]{
-		Claims: jwt.Claims{
-			Subject: "access-policy:folder-controller", Audience: jwt.Audience{"grafana"},
-			IssuedAt: jwt.NewNumericDate(time.Now()), Expiry: jwt.NewNumericDate(time.Now().Add(time.Hour)),
-		},
-		Rest: authnlib.AccessTokenClaims{
-			Namespace: ns,
-			Permissions: []string{
-				"folder.grafana.app/folders:*", "dashboard.grafana.app/dashboards:*",
-				"dashboard.grafana.app/librarypanels:get", "dashboard.grafana.app/librarypanels:delete",
+	signAccessToken := func(rest authnlib.AccessTokenClaims) (string, error) {
+		rest.Namespace = ns
+		rest.Permissions = []string{
+			"folder.grafana.app/folders:*", "dashboard.grafana.app/dashboards:*",
+			"dashboard.grafana.app/librarypanels:get", "dashboard.grafana.app/librarypanels:delete",
+		}
+		return jwt.Signed(signer).Claims(authnlib.Claims[authnlib.AccessTokenClaims]{
+			Claims: jwt.Claims{
+				Subject: "access-policy:folder-controller", Audience: jwt.Audience{"grafana"},
+				IssuedAt: jwt.NewNumericDate(time.Now()), Expiry: jwt.NewNumericDate(time.Now().Add(time.Hour)),
 			},
-		},
-	}).Serialize()
+			Rest: rest,
+		}).Serialize()
+	}
+	token, err := signAccessToken(authnlib.AccessTokenClaims{})
 	require.NoError(t, err)
 	svcCfg := helper.NewAdminRestConfig()
 	svcCfg.Username, svcCfg.Password = "", ""
+	restCfg := rest.CopyConfig(svcCfg)
 	svcCfg.Wrap(func(next http.RoundTripper) http.RoundTripper {
 		return accessTokenTransport{next: next, token: token}
 	})
 	svc, err := dynamic.NewForConfig(svcCfg)
+	require.NoError(t, err)
+	// obo is the controller's client when it deletes as the requester: it exchanges for tokens as the
+	// operator's transport does, from a signer that grants the delegated permissions the README lists.
+	restCfg.Wrap(clientauth.NewOnBehalfOfTransportWrapper(oboSigner{sign: signAccessToken}, "grafana", clientauth.WildcardNamespace))
+	obo, err := dynamic.NewForConfig(restCfg)
 	require.NoError(t, err)
 	folderGVR := folders.FolderResourceInfo.GroupVersionResource()
 
@@ -371,6 +382,8 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	var ruleContents cascadedelete.FolderContentsDeleter
 	// firstUpdates delivers only a folder's first update to the controller, so its retries are its own.
 	var firstUpdates bool
+	// actAsRequester runs the controller with delete_as_requester, through the obo client.
+	var actAsRequester bool
 
 	// startController runs a controller fed by folder events until the test ends, and returns the writer
 	// that records the statuses it writes.
@@ -380,7 +393,11 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		if contents == nil {
 			contents = cleaner.NewUncheckedContentsCleaner(rf.store)
 		}
-		clients := cascadedelete.NewDynamicClients(svc)
+		client, opts := svc, []cascadedelete.ControllerOption(nil)
+		if actAsRequester {
+			client, opts = obo, []cascadedelete.ControllerOption{cascadedelete.WithActAsRequester(onBehalfOf)}
+		}
+		clients := cascadedelete.NewDynamicClients(client)
 		if deleter == nil {
 			deleter = clients
 		}
@@ -396,7 +413,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			Folders:   writer,
 			BatchSize: 2,
 		}
-		ctrl := cascadedelete.NewController(clients, r, nil)
+		ctrl := cascadedelete.NewController(clients, r, nil, opts...)
 		events := ctrl.Handler()
 		if firstUpdates {
 			events = &firstUpdateOnly{ResourceEventHandler: events, seen: map[string]bool{}}
@@ -434,6 +451,30 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		zero := int64(0)
 		require.NoError(e.t, e.folders.Delete(e.ctx, name, metav1.DeleteOptions{GracePeriodSeconds: &zero}))
 	}
+
+	t.Run("with delete_as_requester the contents are deleted as the user who deleted the folder", func(t *testing.T) {
+		actAsRequester = true
+		t.Cleanup(func() { actAsRequester = false })
+		e := newEnv(t)
+		e.createFolder("e2e-attr", "")
+		e.createFolder("e2e-attr-sub", "e2e-attr")
+		e.createDashboards("e2e-attr", "e2e-attr-dash")
+		e.createDashboards("e2e-attr-sub", "e2e-attr-sub-dash")
+		e.waitIndexed("e2e-attr", 2)
+		e.waitIndexed("e2e-attr-sub", 1)
+
+		startController(t, nil)
+		editor := helper.Org1.Editor
+		user, err := dynamic.NewForConfig(editor.NewRestConfig())
+		require.NoError(t, err)
+		zero := int64(0)
+		require.NoError(t, user.Resource(folderGVR).Namespace(ns).Delete(t.Context(), "e2e-attr", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
+		poll(t, func() bool { return e.getFolder("e2e-attr") == nil })
+
+		deletedBy := e.dashboardsDeletedBy()
+		require.Equal(t, editor.Identity.GetUID(), deletedBy["e2e-attr-dash"], "a dashboard in the folder")
+		require.Equal(t, editor.Identity.GetUID(), deletedBy["e2e-attr-sub-dash"], "a dashboard in a subfolder, deleted through the subfolder's own cascade")
+	})
 
 	t.Run("a nested tree cascades bottom-up with no orphans", func(t *testing.T) {
 		e := newEnv(t)
@@ -735,6 +776,48 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		require.False(t, e.dashboardExists("e2e-scoped-b1"))
 		require.NotNil(t, e.getFolder("e2e-scoped-top"), "the parent must be left alone")
 	})
+}
+
+// onBehalfOf is the standalone operator's way to act as the requester.
+func onBehalfOf(_ context.Context, subject *authnlib.TokenExchangeSubject) (func(context.Context) context.Context, error) {
+	return func(ctx context.Context) context.Context { return clientauth.WithOnBehalfOf(ctx, subject) }, nil
+}
+
+// dashboardsDeletedBy returns who deleted each dashboard in the trash.
+func (e *cascadeEnv) dashboardsDeletedBy() map[string]string {
+	e.t.Helper()
+	trash, err := e.dashes.List(e.ctx, metav1.ListOptions{LabelSelector: utils.LabelKeyGetTrash + "=true"})
+	require.NoError(e.t, err)
+	deletedBy := map[string]string{}
+	for _, item := range trash.Items {
+		deletedBy[item.GetName()] = item.GetAnnotations()[utils.AnnoKeyUpdatedBy]
+	}
+	return deletedBy
+}
+
+// oboSigner stands in for the token signer: an exchange that names a subject gets an on-behalf-of
+// token, limited to the delegated permissions an operator's access policy grants for delete_as_requester.
+type oboSigner struct {
+	sign func(authnlib.AccessTokenClaims) (string, error)
+}
+
+func (s oboSigner) Exchange(_ context.Context, req authnlib.TokenExchangeRequest) (*authnlib.TokenExchangeResponse, error) {
+	var rest authnlib.AccessTokenClaims
+	if sub := req.Subject; sub != nil {
+		rest.Actor = &authnlib.ActorClaims{Subject: sub.Sub, IDTokenClaims: authnlib.IDTokenClaims{
+			Identifier: sub.Identifier, Type: claims.IdentityType(sub.Type), Namespace: sub.Namespace,
+		}}
+		rest.DelegatedPermissions = []string{
+			"folder.grafana.app/folders:get", "folder.grafana.app/folders:delete",
+			"dashboard.grafana.app/dashboards:get", "dashboard.grafana.app/dashboards:delete",
+			"dashboard.grafana.app/librarypanels:get", "dashboard.grafana.app/librarypanels:delete",
+		}
+	}
+	token, err := s.sign(rest)
+	if err != nil {
+		return nil, err
+	}
+	return &authnlib.TokenExchangeResponse{Token: token}, nil
 }
 
 type accessTokenTransport struct {

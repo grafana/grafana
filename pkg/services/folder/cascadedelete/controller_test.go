@@ -959,6 +959,43 @@ func TestController_LargeFolderCompletesOverSeveralPasses(t *testing.T) {
 	})
 }
 
+func TestController_ResumedCascadeDeletesAsTheRequester(t *testing.T) {
+	requester := &foldersv1.FolderCascadeDeleteRequester{Sub: "user:42", Identifier: "u-42", Type: foldersv1.FolderCascadeDeleteRequesterTypeUser}
+	// resume starts a fresh controller, as after a restart, on a folder whose cascade began before it.
+	resume := func(t *testing.T, recorded *foldersv1.FolderCascadeDeleteRequester) *memStore {
+		m := newMemStore()
+		m.folders["a"] = &memFolder{finalizers: []string{foldersv1.CascadeDeleteFinalizer}, terminating: true,
+			status: &foldersv1.FolderCascadeDeleteStatus{Requester: recorded}}
+		m.addDashboards("a", "a1", "a2")
+		c := NewController(m, newTestReconciler(m, 100), nil, WithActAsRequester((&taggingActAs{}).actAs))
+		m.handler = c.Handler()
+		stop := run(c)
+		defer stop()
+		// The initial list is only recorded; an event picks the folder up, as pending recovery would.
+		m.mu.Lock()
+		m.notify("a", false)
+		m.mu.Unlock()
+		synctest.Wait()
+		require.False(t, m.exists("a"))
+		require.Zero(t, m.noIdentity, "reads and writes stay the service's own")
+		return m
+	}
+
+	t.Run("the remaining children are deleted as the recorded requester", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			m := resume(t, requester)
+			require.Equal(t, map[string]string{"a1": "user:42", "a2": "user:42"}, m.deletedAs)
+		})
+	})
+
+	t.Run("a folder with no recorded requester is emptied as the service", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			m := resume(t, nil)
+			require.Equal(t, map[string]string{"a1": "", "a2": ""}, m.deletedAs)
+		})
+	})
+}
+
 func TestController_NestedFoldersResolveBottomUpThroughWakeUps(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := newMemStore()
