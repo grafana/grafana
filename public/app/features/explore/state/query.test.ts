@@ -1,5 +1,5 @@
 import { snakeCase } from 'lodash';
-import { EMPTY, firstValueFrom, interval, lastValueFrom, Observable, of, throwError } from 'rxjs';
+import { EMPTY, firstValueFrom, interval, lastValueFrom, Observable, of, Subject, throwError } from 'rxjs';
 import { thunkTester } from 'test/core/thunk/thunkTester';
 import { assertIsDefined } from 'test/helpers/asserts';
 
@@ -451,6 +451,100 @@ describe('runLoadMoreLogsQueries', () => {
     const [, , , queries, deduplicate] = jest.mocked(dataFrameToLogsModel).mock.calls.at(-1)!;
     expect(queries).toEqual([logQuery, metricQuery]);
     expect(deduplicate).toBe(true);
+  });
+
+  describe('when a new query overtakes it', () => {
+    const absoluteRange = { from: 1_000, to: 20_000 };
+    const logsFrame = (refId: string) => ({
+      refId,
+      fields: [],
+      length: 0,
+      meta: { preferredVisualisationType: 'logs' as const },
+    });
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('skips its request when the query starts while it awaits correlations data', async () => {
+      const { dispatch, query } = setup();
+      query.mockReturnValue(of({ data: [logsFrame('A')], state: LoadingState.Done }));
+
+      const loadMore = dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange }));
+      const newQuery = dispatch(runQueries({ exploreId: 'left' }));
+      await Promise.all([loadMore, newQuery]);
+
+      expect(query).toHaveBeenCalledTimes(1);
+      expect(query.mock.calls[0][0].targets[0].supportingQueryType).toBeUndefined();
+    });
+
+    it("drops its response when it arrives after the query's results", async () => {
+      const { dispatch, getState, query } = setup();
+      const loadMoreResponse = new Subject<DataQueryResponse>();
+      query.mockReturnValueOnce(loadMoreResponse);
+      await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange }));
+
+      query.mockReturnValueOnce(of({ data: [logsFrame('new')], state: LoadingState.Done }));
+      await dispatch(runQueries({ exploreId: 'left' }));
+      await tick();
+      const seriesRefIds = () => getState().explore.panes.left!.queryResponse.series.map((frame) => frame.refId);
+      expect(seriesRefIds()).toEqual(['new']);
+
+      loadMoreResponse.next({ data: [logsFrame('stale')], state: LoadingState.Done });
+      loadMoreResponse.complete();
+      await tick();
+
+      expect(seriesRefIds()).toEqual(['new']);
+    });
+
+    it("leaves the query's loading state when its response completes", async () => {
+      const { dispatch, getState, query } = setup();
+      const loadMoreResponse = new Subject<DataQueryResponse>();
+      query.mockReturnValueOnce(loadMoreResponse);
+      await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange }));
+
+      query.mockReturnValueOnce(new Subject<DataQueryResponse>());
+      await dispatch(runQueries({ exploreId: 'left' }));
+      expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Loading);
+
+      loadMoreResponse.next({ data: [logsFrame('stale')], state: LoadingState.Done });
+      loadMoreResponse.complete();
+      await tick();
+
+      expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Loading);
+    });
+
+    it('drops its response when it starts while the query awaits correlations data', async () => {
+      const { dispatch, getState, query } = setup();
+      query.mockImplementation((request: DataQueryRequest) =>
+        of({
+          data: [logsFrame('supportingQueryType' in request.targets[0] ? 'stale' : 'new')],
+          state: LoadingState.Done,
+        })
+      );
+
+      const newQuery = dispatch(runQueries({ exploreId: 'left' }));
+      const loadMore = dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange }));
+      await Promise.all([newQuery, loadMore]);
+      await tick();
+
+      expect(getState().explore.panes.left!.queryResponse.series.map((frame) => frame.refId)).toEqual(['new']);
+    });
+  });
+
+  it('still applies its page when queries are cancelled', async () => {
+    const { dispatch, getState, query } = setup();
+    const loadMoreResponse = new Subject<DataQueryResponse>();
+    query.mockReturnValueOnce(loadMoreResponse);
+    await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange: { from: 1_000, to: 20_000 } }));
+
+    dispatch(cancelQueries('left'));
+    loadMoreResponse.next({
+      data: [{ refId: 'A', fields: [], length: 0, meta: { preferredVisualisationType: 'logs' } }],
+      state: LoadingState.Done,
+    });
+    loadMoreResponse.complete();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(getState().explore.panes.left!.queryResponse.series.map((frame) => frame.refId)).toEqual(['A']);
+    expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Done);
   });
 });
 

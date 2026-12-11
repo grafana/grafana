@@ -2,7 +2,7 @@ import { type AnyAction, createAction, type PayloadAction } from '@reduxjs/toolk
 import deepEqual from 'fast-deep-equal';
 import { findLast, flatten, groupBy, head, map, mapValues, snakeCase, zipObject } from 'lodash';
 import { combineLatest, identity, type Observable, of, type SubscriptionLike, type Unsubscribable } from 'rxjs';
-import { map as rxjsMap, mergeMap, switchMap, take, throttleTime } from 'rxjs/operators';
+import { map as rxjsMap, mergeMap, switchMap, take, takeWhile, throttleTime } from 'rxjs/operators';
 
 import {
   type AbsoluteTimeRange,
@@ -529,6 +529,12 @@ async function handleHistory(
   }
 }
 
+// Bumped by runQueries, so a load-more it overtakes doesn't apply a page built on the results it replaces.
+const queryGenerations: Record<string, number> = {};
+const bumpQueryGeneration = (exploreId: string) => {
+  queryGenerations[exploreId] = (queryGenerations[exploreId] ?? 0) + 1;
+};
+
 interface RunQueriesOptions {
   exploreId: string;
   preserveCache?: boolean;
@@ -539,6 +545,8 @@ interface RunQueriesOptions {
 export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
   'explore/runQueries',
   async ({ exploreId, preserveCache }, { dispatch, getState }) => {
+    bumpQueryGeneration(exploreId);
+
     // Running cancel queries when Explore is scanning will cancel the scanning state
     if (!getState().explore?.panes[exploreId]?.scanning) {
       dispatch(cancelQueries(exploreId));
@@ -604,6 +612,7 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
       );
 
       newQuerySubscription = newQuerySource.subscribe((data) => {
+        bumpQueryGeneration(exploreId);
         dispatch(queryStreamUpdatedAction({ exploreId, response: data }));
       });
 
@@ -675,6 +684,7 @@ export const runQueries = createAsyncThunk<void, RunQueriesOptions>(
       newQuerySubscription = newQuerySource.subscribe({
         next(data) {
           const exploreState = getState().explore.panes[exploreId];
+          bumpQueryGeneration(exploreId);
           dispatch(queryStreamUpdatedAction({ exploreId, response: data }));
 
           // Keep scanning for results if this was the last scanning transaction
@@ -876,6 +886,9 @@ interface RunLoadMoreLogsQueriesOptions {
 export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQueriesOptions>(
   'explore/runLoadMoreQueries',
   async ({ exploreId, absoluteRange }, { dispatch, getState }) => {
+    const generation = queryGenerations[exploreId];
+    const overtakenByQuery = () => queryGenerations[exploreId] !== generation;
+
     dispatch(cancelQueries(exploreId));
 
     const { datasourceInstance, containerWidth, queryResponse } = getState().explore.panes[exploreId]!;
@@ -883,6 +896,9 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
       getState(),
       exploreId
     );
+    if (overtakenByQuery()) {
+      return;
+    }
     const correlations$ = getCorrelations(exploreId);
 
     let newQuerySource: Observable<ExplorePanelData>;
@@ -946,7 +962,7 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
       })
     );
 
-    newQuerySource.subscribe({
+    newQuerySource.pipe(takeWhile(() => !overtakenByQuery())).subscribe({
       next(data) {
         dispatch(queryStreamUpdatedAction({ exploreId, response: data, logsResultChangeSource: 'loadMore' }));
       },
@@ -956,7 +972,9 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
         console.error(error);
       },
       complete() {
-        dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Done }));
+        if (!overtakenByQuery()) {
+          dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Done }));
+        }
       },
     });
   }
