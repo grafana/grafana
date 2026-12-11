@@ -46,6 +46,7 @@ const fakeDsMock: DataSourceApi = {
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
   config: {
+    theme2: jest.requireActual('@grafana/data').createTheme(),
     featureToggles: {},
     apps: {},
     bootData: {
