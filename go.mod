@@ -1,6 +1,6 @@
 module github.com/grafana/grafana
 
-go 1.27.4
+go 1.27.5
 
 // Replace references to internal workspaces
 replace (

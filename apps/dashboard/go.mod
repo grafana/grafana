@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/apps/dashboard
 
-go 1.27.4
+go 1.27.5
 
 require (
 	cuelang.org/go v0.17.1

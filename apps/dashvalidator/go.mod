@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/apps/dashvalidator
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94

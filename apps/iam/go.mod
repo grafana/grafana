@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/apps/iam
 
-go 1.27.4
+go 1.27.5
 
 // transitive dependencies that need replaced
 // TODO: stop depending on grafana core(
