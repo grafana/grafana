@@ -1453,6 +1453,10 @@
           }
         ]
       },
+      "MetaComponentDiscoverySchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
       "MetaDependencies": {
         "type": "object",
         "required": ["grafanaDependency"],
@@ -1509,6 +1513,42 @@
             "description": "Allow additional properties",
             "type": "boolean",
             "default": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "MetaExposedComponentDiscovery": {
+        "type": "object",
+        "required": ["version", "datasource", "prompt"],
+        "properties": {
+          "datasource": {
+            "type": "string"
+          },
+          "events": {
+            "description": "+listType=atomic",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MetaExposedComponentDiscoveryEvent"
+            }
+          },
+          "prompt": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MetaExposedComponentDiscoveryEvent": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "payload": {
+            "$ref": "#/components/schemas/MetaComponentDiscoverySchema"
           }
         },
         "additionalProperties": false
@@ -1597,6 +1637,9 @@
               "properties": {
                 "description": {
                   "type": "string"
+                },
+                "discovery": {
+                  "$ref": "#/components/schemas/MetaExposedComponentDiscovery"
                 },
                 "id": {
                   "type": "string"
