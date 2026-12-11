@@ -11,10 +11,12 @@ import {
 } from '@grafana/scenes';
 import { appEvents } from 'app/core/app_events';
 import { createErrorNotification } from 'app/core/copy/appNotification';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { notifyApp } from 'app/core/reducers/appNotification';
 import { StateManagerBase } from 'app/core/services/StateManagerBase';
 import { buildSceneTimeRange } from 'app/features/dashboard-scene/serialization/shared/timeSettings';
 import { vizPanelToSchemaV2 } from 'app/features/dashboard-scene/serialization/transformSceneToSaveModelSchemaV2';
+import { starsSrv } from 'app/features/stars/service';
 import { dispatch } from 'app/store/store';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
@@ -89,6 +91,8 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
   private baseline?: string;
   /** The time settings of `baseline`, sent again for as long as nobody has edited them. */
   private savedTimeSettings?: NotebookSpec['timeSettings'];
+  /** The title of `baseline`, which tells a save that renames the notebook from every other save. */
+  private savedTitle?: string;
   /** Whether the time settings now in the scene are the notebook's own, rather than one reader's. */
   private timeSettingsEdited = false;
   /** The viz config of each panel in `baseline`, by element name, sent again in place of the scene's. */
@@ -803,6 +807,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     cellTimeRangesEdited: ReadonlySet<NotebookCellItem> = this.cellTimeRangesEdited
   ): void {
     this.baseline = serialized;
+    this.savedTitle = spec.title;
     this.savedTimeSettings = spec.timeSettings;
     this.savedVizConfigs = collectVizConfigs(spec);
     this.savedVizPanels = panels;
@@ -928,6 +933,10 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
           cells
         );
         const written = adopted.size ? withCellIds(spec, cells, adopted) : spec;
+        // A starred notebook is listed under its title, so the starred lists are told of a rename
+        if (uid && spec.title !== this.savedTitle) {
+          starsSrv.resourceUpdated({ group: CORE_KINDS.notebook.group, kind: CORE_KINDS.notebook.kind, name: uid });
+        }
         this.recordWritten(
           written,
           adopted.size ? JSON.stringify(written) : serialized,
