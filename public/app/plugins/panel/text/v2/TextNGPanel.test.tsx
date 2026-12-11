@@ -405,7 +405,8 @@ describe('TextNGPanel', () => {
       await setup(props, CoreApp.PanelEditor);
 
       expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
-      expect(screen.getByRole('textbox')).toHaveValue('# Hello');
+      expect(await screen.findByRole('textbox')).toHaveTextContent('# Hello');
+      expect(screen.queryByRole('button', { name: 'Edit file' })).toBeNull();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
     });
 

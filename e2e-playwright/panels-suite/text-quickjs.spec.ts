@@ -22,6 +22,8 @@ for (const wasm of [true, false]) {
       await expect(page.getByTestId('TextNGEditor-preview')).toContainText('wasm-unsafe-eval');
       return;
     }
+    await page.getByRole('button', { name: /^Text mode:/ }).click();
+    await page.getByRole('menuitemradio', { name: 'HTML', exact: true }).click();
     const template = page.getByRole('textbox', { name: 'Template', exact: true });
     const body = page.getByTestId('TextNGEditor-preview').frameLocator('iframe').locator('body');
     await template.fill('{{#if true}}ordinary template{{/if}}');

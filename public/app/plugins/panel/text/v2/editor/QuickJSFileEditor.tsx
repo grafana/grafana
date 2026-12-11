@@ -1,6 +1,7 @@
 import { css } from '@codemirror/lang-css';
 import { lintGutter, linter } from '@codemirror/lint';
-import { useState } from 'react';
+import { type Extension } from '@codemirror/state';
+import { useMemo, useState } from 'react';
 import { useDebounce } from 'react-use';
 
 import { t } from '@grafana/i18n';
@@ -24,13 +25,19 @@ const cssExtensions = [css()];
 
 export function QuickJSFileEditor({
   file,
+  filePanel,
   value,
   onChange,
 }: {
   file: ScriptFile;
+  filePanel: Extension;
   value: string;
   onChange: (file: ScriptFile, value: string) => void;
 }) {
+  const extensions = useMemo(
+    () => [filePanel, ...(file === 'customCSS' ? cssExtensions : scriptExtensions)],
+    [file, filePanel]
+  );
   const [draft, setDraft] = useState(value);
   const [committed, setCommitted] = useState(value);
   const [previous, setPrevious] = useState(value);
@@ -61,7 +68,7 @@ export function QuickJSFileEditor({
             : t('textng.editor.css-file', 'CSS')
       }
       language={file === 'customCSS' ? undefined : 'typescript'}
-      extensions={file === 'customCSS' ? cssExtensions : scriptExtensions}
+      extensions={extensions}
       lineWrapping
       height="100%"
     />

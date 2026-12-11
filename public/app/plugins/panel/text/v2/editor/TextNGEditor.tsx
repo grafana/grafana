@@ -1,11 +1,14 @@
+import { showPanel } from '@codemirror/view';
 import { css, cx } from '@emotion/css';
 import { lazy, Suspense, useMemo, useRef, useState, type ReactElement, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { useDebounce, useMeasure } from 'react-use';
 
 import { type DataFrame, type GrafanaTheme2, type InterpolateFunction, type VariableSuggestion } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Alert, Button, Dropdown, Icon, Menu, RadioButtonGroup, Stack, useStyles2, useTheme2 } from '@grafana/ui';
-import { CodeMirrorEditor, type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
+import { InternalCodeMirrorEditor as CodeMirrorEditor } from '@grafana/ui/internal';
+import { type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
 import { CodeLanguage, defaultCodeLanguage, type RenderMode, TextMode } from '../../panelcfg.gen';
@@ -118,7 +121,10 @@ export function TextNGEditor({
   consent,
 }: TextNGEditorProps) {
   const [selectedFile, setSelectedFile] = useState<ScriptFile | 'template'>('template');
-  const supportsFiles = Boolean(guestPreview) && (mode === TextMode.HTML || mode === TextMode.Markdown);
+  const supportsFiles = Boolean(guestPreview) && mode === TextMode.HTML;
+  const [panelHost] = useState(() => document.createElement('div'));
+  const filePanel = useMemo(() => showPanel.of(() => ({ dom: panelHost, top: true })), [panelHost]);
+  const templateExtensions = useMemo(() => (supportsFiles ? [filePanel] : []), [supportsFiles, filePanel]);
   const file = supportsFiles ? selectedFile : 'template';
   const theme = useTheme2();
   const styles = useStyles2(getStyles);
@@ -330,28 +336,6 @@ export function TextNGEditor({
               ariaLabel={t('textng.editor.aria-label-mode', 'Text mode: {{mode}}', { mode: modeValue })}
               menu={renderModeMenu}
             />
-            {supportsFiles && showEditor && (
-              <ToolbarPicker
-                label={t('textng.editor.file-picker-label', 'File')}
-                value={files.find((option) => option.value === file)?.label ?? 'Template'}
-                ariaLabel={t('textng.editor.edit-file', 'Edit file')}
-                menu={() => (
-                  <Menu>
-                    {files.map((option) => (
-                      <Menu.Item
-                        key={option.value}
-                        label={option.label}
-                        className={styles.pickerMenuItem}
-                        role="menuitemradio"
-                        ariaChecked={file === option.value}
-                        active={file === option.value}
-                        onClick={() => setSelectedFile(option.value)}
-                      />
-                    ))}
-                  </Menu>
-                )}
-              />
-            )}
           </div>
           <TextNGFeedbackButton />
         </Stack>
@@ -370,11 +354,38 @@ export function TextNGEditor({
             onBlur={commitDraft}
             onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
           >
+            {supportsFiles &&
+              createPortal(
+                <div className={styles.fileToolbar}>
+                  <ToolbarPicker
+                    label={t('textng.editor.file-picker-label', 'File')}
+                    value={files.find((option) => option.value === file)?.label ?? 'Template'}
+                    ariaLabel={t('textng.editor.edit-file', 'Edit file')}
+                    menu={() => (
+                      <Menu>
+                        {files.map((option) => (
+                          <Menu.Item
+                            key={option.value}
+                            label={option.label}
+                            className={styles.pickerMenuItem}
+                            role="menuitemradio"
+                            ariaChecked={file === option.value}
+                            active={file === option.value}
+                            onClick={() => setSelectedFile(option.value)}
+                          />
+                        ))}
+                      </Menu>
+                    )}
+                  />
+                </div>,
+                panelHost
+              )}
             {file !== 'template' && onFileChange ? (
               <Suspense fallback={null}>
                 <QuickJSFileEditor
                   key={file}
                   file={file}
+                  filePanel={filePanel}
                   value={{ beforeRender, afterRender, customCSS }[file] ?? ''}
                   onChange={onFileChange}
                 />
@@ -386,7 +397,8 @@ export function TextNGEditor({
                 language={editorLanguage}
                 variableSuggestions={suggestions}
                 variableCompletionOptions={variableCompletionOptions}
-                completionSources={completionSources}
+                publicCompletionSources={completionSources}
+                extensions={templateExtensions}
                 lineWrapping
                 basicSetup={basicSetup}
                 height="100%"
@@ -460,6 +472,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   toolbarRowGuard: css({
     paddingRight: theme.spacing(12),
   }),
+  fileToolbar: css({ padding: theme.spacing(0.5, 1) }),
   pickers: css({
     display: 'flex',
     gap: theme.spacing(1),
