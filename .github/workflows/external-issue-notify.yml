@@ -67,7 +67,7 @@ jobs:
 
       - name: Get vault secrets
         id: vault-secrets
-        uses: grafana/shared-workflows/actions/get-vault-secrets@f1614b210386ac420af6807a997ac7f6d96e477a  # v1.3.1
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         with:
           repo_secrets: |
             SLACK_BOT_TOKEN=community-slack-bot:token
@@ -94,7 +94,8 @@ jobs:
           AUTHOR: ${{ steps.metadata.outputs.author }}
           CREATED_DATE: ${{ steps.metadata.outputs.created_date }}
           IS_CHAMPION: ${{ steps.metadata.outputs.is_champion }}
-          SLACK_BOT_TOKEN: ${{ env.SLACK_BOT_TOKEN }}
+          SLACK_BOT_TOKEN: ${{ fromJSON(steps.vault-secrets.outputs.secrets).SLACK_BOT_TOKEN }}
+          SLACK_CHANNELS: ${{ fromJSON(steps.vault-secrets.outputs.secrets).SLACK_CHANNELS }}
           PR_STATUS_DISABLED: ${{ vars.PR_STATUS_DISABLED }}
         run: node ./community-triage/.github/workflows/scripts/issue-notify.mts notify
 
