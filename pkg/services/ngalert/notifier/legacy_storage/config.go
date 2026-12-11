@@ -46,10 +46,18 @@ type alertmanagerConfigStoreImpl struct {
 	store    amConfigStore
 	crypto   crypto
 	features featuremgmt.FeatureToggles
+
+	maxConfigSize int64
 }
 
 func NewAlertmanagerConfigStore(store amConfigStore, crypto crypto, features featuremgmt.FeatureToggles) *alertmanagerConfigStoreImpl {
 	return &alertmanagerConfigStoreImpl{store: store, crypto: crypto, features: features}
+}
+
+// WithMaxConfigSize returns a copy of the store that rejects saves of configurations larger than n bytes. 0 disables the check.
+func (a alertmanagerConfigStoreImpl) WithMaxConfigSize(n int64) *alertmanagerConfigStoreImpl {
+	a.maxConfigSize = n
+	return &a
 }
 
 func (a alertmanagerConfigStoreImpl) Get(ctx context.Context, orgID int64) (*ConfigRevision, error) {
@@ -89,6 +97,9 @@ func (a alertmanagerConfigStoreImpl) Save(ctx context.Context, revision *ConfigR
 
 	serialized, err := SerializeAlertmanagerConfig(*revision.Config)
 	if err != nil {
+		return err
+	}
+	if err := CheckConfigSize(serialized, a.maxConfigSize); err != nil {
 		return err
 	}
 	return a.store.UpdateAlertmanagerConfiguration(ctx, &models.SaveAlertmanagerConfigurationCmd{

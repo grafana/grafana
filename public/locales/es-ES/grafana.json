@@ -173,8 +173,7 @@
       "external-sync-label": "Sincronización externa",
       "next-sync-label": "Próxima sincronización programada",
       "not-enabled": "No habilitada",
-      "sync-button": "Sincronizar usuario",
-      "title": "Sincronización de LDAP"
+      "sync-button": "Sincronizar usuario"
     },
     "ldap-sync-info": {
       "title": "Sincronización de LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Licencia Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Gestiona los ajustes de un usuario individual."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "Correo electrónico",
       "label-name": "Nombre",
       "label-password": "Contraseña",
       "label-username": "Nombre de usuario"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Cambiar función",
       "external-user-tooltip": "El rol integrado de este usuario no puede editarse porque está sincronizado con tu proveedor de autenticación. Consulta los <1>documentos de autenticación de Grafana</1> para obtener más información.",
       "remove-button": "Eliminar de la organización",
-      "role-not-editable": "El rol de este usuario no puede editarse porque está sincronizada con tu proveedor de autenticación. Consulta los <1>documentos de autenticación de Grafana</1> para obtener más información.",
-      "title": "Organizaciones"
+      "role-not-editable": "El rol de este usuario no puede editarse porque está sincronizada con tu proveedor de autenticación. Consulta los <1>documentos de autenticación de Grafana</1> para obtener más información."
     },
     "user-orgs-modal": {
       "add-button": "Añadir a la organización",
       "cancel-button": "Cancelar"
     },
-    "user-permissions": {
-      "change-button": "Cambiar",
-      "confirmText-change": "Cambiar",
-      "grafana-admin-key": "Administrador de Grafana",
-      "grafana-admin-no": "No",
-      "grafana-admin-yes": "Sí",
-      "title": "Permisos"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "¿Seguro que quieres eliminar a este usuario?",
@@ -304,17 +333,10 @@
       "disable-button": "Deshabilitar usuario",
       "edit-button": "Editar",
       "enable-button": "Habilitar usuario",
-      "label-email": "Correo electrónico",
-      "label-name": "Nombre",
       "label-numerical-identifier": "Identificador numérico",
       "label-password": "Contraseña",
-      "label-username": "Nombre de usuario",
-      "title": "Información del usuario",
       "title-delete-user": "Eliminar usuario",
       "title-disable-user": "Deshabilitar usuario"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Guardar"
     },
     "user-sessions": {
       "browser-column": "Navegador y sistema operativo",
@@ -323,8 +345,7 @@
       "ip-column": "Dirección IP",
       "last-seen-column": "Última conexión",
       "logged-on-column": "Conectado",
-      "now": "Ahora",
-      "title": "Sesiones"
+      "now": "Ahora"
     },
     "users-create": {
       "create-button": "Crear usuario"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Administrador de Grafana",
-        "title-edit-user": "Editar usuario"
+        "title-view-user": ""
       },
       "edit-aria-label": "Editar usuario: {{name}}",
       "edit-tooltip": "Editar usuario",
@@ -496,6 +517,11 @@
         "text3": "Este ajuste define cuántos intervalos de evaluación consecutivos deben pasar sin datos para que una instancia de alerta se considere obsoleta. El valor predeterminado es 2 si está vacío.",
         "title": "Instancias de alerta obsoletas"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -990,7 +1016,6 @@
       "placeholder-search": "Buscar"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "añadir punto de contacto",
       "aria-label-export-all": "exportar todo",
       "export-all": "Exportar todo",
       "text-loading": "Cargando...",
@@ -3988,8 +4013,6 @@
       "refresh": "Actualizar"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "templates",
       "tooltip-copy-template-group": "Copiar grupo de plantillas",
       "tooltip-delete-template-group": "Eliminar grupo de plantillas",
       "tooltip-edit-template-group": "Editar grupo de plantillas",
@@ -4020,10 +4043,7 @@
         "intro": "Las plantillas de notificación utilizan el lenguaje de plantillas Go para crear mensajes de notificación.\n\nEn Grafana, un grupo de plantillas puede definir varias plantillas de notificación mediante {{ define \"<NAME>\" }}.\nEstas plantillas se pueden utilizar en los puntos de contacto y dentro de otras plantillas de notificación mediante {{ template \"<NAME>\" }}.\nPara obtener información detallada sobre las plantillas de notificación, consulta nuestra documentación."
       },
       "legacy-badge-text": "Heredada",
-      "legacy-badge-tooltip": "Esta plantilla se importó desde un Mimir Alertmanager y utiliza un formato heredado.",
-      "misconfigured-badge-text": "Configuración incorrecta",
-      "misconfigured-warning": "La configuración de esta plantilla es incorrecta.",
-      "misconfigured-warning-details": "Las plantillas deben definirse en las secciones <2></2> y <5></5> de la configuración de Alertmanager."
+      "legacy-badge-tooltip": "Esta plantilla se importó desde un Mimir Alertmanager y utiliza un formato heredado."
     },
     "templates-page": {
       "add-template": "Nueva plantilla de notificación",
@@ -7020,6 +7040,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7037,7 +7058,9 @@
           "picked-count_one": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -9531,10 +9554,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Copiar enlace a línea de log",
-        "copy-to-clipboard": "Copiar al portapapeles",
-        "inspect-value": "Inspeccionar valor",
-        "show-details": "Mostrar detalles",
-        "view-log-line": "Ver línea de log"
+        "show-details": "Mostrar detalles"
       },
       "error-attribute": {
         "error-fields-label": "Contiene campos con errores",
@@ -9552,11 +9572,6 @@
       "reset": "Restablecer",
       "selected-fields": "Campos seleccionados",
       "suggested-fields": "Sugerido"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Seleccionar consulta por nombre",
-      "label-select-query": "Seleccionar consulta",
-      "tooltip-select-query-visualize-table": "Selecciona una consulta para visualizar en la tabla"
     },
     "logs-volume-panel": {
       "content-streaming": "Transmisión",
@@ -14104,6 +14119,11 @@
         "tooltip-default": "Bloquear el intervalo de tiempo del panel"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Cuaderno",
       "failed-to-load": "Error al cargar el cuaderno",
@@ -14973,6 +14993,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Desactivado"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

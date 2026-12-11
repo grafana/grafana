@@ -197,21 +197,6 @@ module.exports = [
       '@emotion/syntax-preference': [2, 'object'],
       'lodash/import-scope': [2, 'member'],
       'jest/no-focused-tests': 'error',
-      'import/order': [
-        'error',
-        {
-          pathGroups: [
-            {
-              pattern: 'img/**',
-              group: 'internal',
-            },
-          ],
-          groups: [['builtin', 'external'], 'internal', 'parent', 'sibling', 'index'],
-          'newlines-between': 'always',
-          alphabetize: { order: 'asc' },
-          pathGroupsExcludedImportTypes: ['builtin'],
-        },
-      ],
       'no-restricted-imports': ['error', baseImportConfig],
       'no-restricted-globals': ['error'].concat(restrictedGlobals),
       // React 19 related TransitionGroup rules to prevent usage of findDomNode. Remove once React 19 is the default

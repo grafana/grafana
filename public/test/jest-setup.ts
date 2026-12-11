@@ -1,6 +1,5 @@
 // This import has side effects, and must be at the top so jQuery is made global first
 import './global-jquery-shim';
-
 import { TransformStream } from 'node:stream/web';
 import { MessageChannel, type MessagePort } from 'node:worker_threads';
 import { TextEncoder, TextDecoder } from 'util';
@@ -21,6 +20,7 @@ import { type GrafanaBootConfig } from '@grafana/runtime';
 
 import 'blob-polyfill';
 import 'mutationobserver-shim';
+
 import './mocks/workers';
 
 import '../vendor/flot/jquery.flot';

@@ -369,8 +369,8 @@ it.each([{ policy: undefined }, { mermaid: { securityLevel: 'strict' as const } 
     const { rerender } = render(<SandboxFrame {...options} />);
     const previous = await frame();
     const staleWindow = previous.contentWindow;
-    const staleChannel = new DOMParser().parseFromString(previous.srcdoc, 'text/html').querySelector('script')!.dataset
-      .channel;
+    const staleChannel = new DOMParser().parseFromString(previous.srcdoc, 'text/html').querySelector('script')!
+      .dataset.channel;
     notify(previous, 'ready');
     rerender(<SandboxFrame {...options} {...change} />);
     const current = await frame();
