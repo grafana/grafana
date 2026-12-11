@@ -12,6 +12,7 @@ import {
   type PanelData,
   reduceField,
   ReducerID,
+  toUtc,
 } from '@grafana/data';
 import { config } from '@grafana/runtime';
 import { type ColorDimensionConfig } from '@grafana/schema';
@@ -95,11 +96,17 @@ function getTimeFieldRange(field: Field): NumericRange | undefined {
 
   if (!isNumber(min) || !isNumber(max)) {
     const stats = reduceField({ field, reducers: [ReducerID.min, ReducerID.max] });
+    let valuesMin = stats[ReducerID.min];
+    let valuesMax = stats[ReducerID.max];
+
+    if (!isNumber(valuesMin) || !isNumber(valuesMax)) {
+      [valuesMin, valuesMax] = getDateValuesMinMax(field.values);
+    }
     if (!isNumber(min)) {
-      min = stats[ReducerID.min];
+      min = valuesMin;
     }
     if (!isNumber(max)) {
-      max = stats[ReducerID.max];
+      max = valuesMax;
     }
   }
 
@@ -108,6 +115,24 @@ function getTimeFieldRange(field: Field): NumericRange | undefined {
   }
 
   return { min, max, delta: max - min };
+}
+
+// The reducer only compares numbers, but time values can be date strings that the display processor converts
+function getDateValuesMinMax(values: unknown[]): [number | undefined, number | undefined] {
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (const value of values) {
+    const time = typeof value === 'string' ? toUtc(value).valueOf() : value instanceof Date ? value.valueOf() : NaN;
+    if (time < min) {
+      min = time;
+    }
+    if (time > max) {
+      max = time;
+    }
+  }
+
+  return min <= max ? [min, max] : [undefined, undefined];
 }
 
 export function getColorDimensionFromData(

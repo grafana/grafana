@@ -100,6 +100,26 @@ describe('color dimension', () => {
       expect(dim.field?.state?.range).toEqual({ min: start, max: start + 60000, delta: 60000 });
     });
 
+    it('colors a time field that holds date strings by its oldest and newest values', () => {
+      const frame = toDataFrame({
+        fields: [
+          {
+            name: 'time',
+            type: FieldType.time,
+            values: ['2026-12-01T00:00:00Z', '2026-12-01T12:00:00Z', '2026-12-02T00:00:00Z'],
+            config: { color: { mode: FieldColorModeId.ContinuousGrYlRd } },
+          },
+        ],
+      });
+      const dim = getColorDimension(frame, { fixed: '', field: 'time' }, theme);
+      const [oldest, middle, newest] = [dim.get(0), dim.get(1), dim.get(2)].map(toHex);
+
+      expect(oldest).toBe(themeHex('green'));
+      expect(newest).toBe(themeHex('red'));
+      expect([oldest, newest]).not.toContain(middle);
+      expect(dim.field?.state?.range).toEqual({ min: 1796083200000, max: 1796169600000, delta: 86400000 });
+    });
+
     it('uses the configured min and max of a time field instead of its values', () => {
       const start = 1700000000000;
       const frame = toDataFrame({
