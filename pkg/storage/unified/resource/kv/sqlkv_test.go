@@ -415,13 +415,44 @@ func anyArgs(n int) []driver.Value {
 	return args
 }
 
-func TestSQLKV_Batch_RejectsDataSection(t *testing.T) {
+func TestSQLKV_RejectsReservedDataKeys(t *testing.T) {
 	sqlKV, _, mock := setupSQLKVMock(t, "sqlite")
+	const key = "~other/group/resource/ns/name"
 
 	err := sqlKV.Batch(t.Context(), DataSection, []BatchOp{
-		{Mode: BatchOpPut, Key: "k", Value: []byte("v")},
+		{Mode: BatchOpPut, Key: key, Value: []byte("v")},
 	})
-	require.ErrorIs(t, err, ErrBatchNotSupportedOnDataSection)
-	// Reject must short-circuit before touching the DB.
+	require.ErrorContains(t, err, "reserved")
+	_, err = sqlKV.Get(t.Context(), DataSection, key)
+	require.ErrorContains(t, err, "reserved")
+	require.ErrorContains(t, sqlKV.Delete(t.Context(), DataSection, key), "reserved")
+	require.ErrorContains(t, sqlKV.BatchDelete(t.Context(), DataSection, []string{key}), "reserved")
+	// Rejecting must short-circuit before touching the DB.
+	require.NoError(t, mock.ExpectationsWereMet())
+}
+
+// Only Batch may mix history keys with latest keys, which live in their own table.
+func TestSQLKV_RejectsMixedDataKeys(t *testing.T) {
+	sqlKV, _, mock := setupSQLKVMock(t, "sqlite")
+	history, latest := "group/resource/ns/name/1~created~", DataLatestPrefix+"group/resource/ns/name"
+
+	for _, opts := range []ListOptions{
+		{},
+		{StartKey: "group/"},
+		{StartKey: "group/", EndKey: DataLatestPrefix + "group0"},
+	} {
+		for _, err := range sqlKV.Keys(t.Context(), DataSection, opts) {
+			require.ErrorIs(t, err, ErrMixedDataKeys, "range %+v", opts)
+		}
+	}
+	for _, err := range sqlKV.BatchGet(t.Context(), DataSection, []string{latest, history}) {
+		require.ErrorIs(t, err, ErrMixedDataKeys)
+	}
+	require.ErrorIs(t, sqlKV.BatchDelete(t.Context(), DataSection, []string{history, latest}), ErrMixedDataKeys)
+	require.ErrorIs(t, sqlKV.InsertDataImportBatch(t.Context(), []DataImportRow{
+		{KeyPath: DataSection + "/" + history, Value: []byte("v")},
+		{KeyPath: DataSection + "/" + latest, Value: []byte("v")},
+	}), ErrMixedDataKeys)
+	// Rejecting must short-circuit before touching the DB.
 	require.NoError(t, mock.ExpectationsWereMet())
 }

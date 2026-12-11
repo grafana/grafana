@@ -1646,105 +1646,6 @@ func TestListRequestKey_Prefix(t *testing.T) {
 	}
 }
 
-func TestIntegrationDataStore_LastResourceVersion(t *testing.T) {
-	runDataStoreTestWith(t, "badger", setupTestDataStore, testDataStoreLastResourceVersion)
-	runDataStoreTestWith(t, "sqlkv", setupTestDataStoreSqlKv, testDataStoreLastResourceVersion)
-}
-
-func testDataStoreLastResourceVersion(t *testing.T, ctx context.Context, ds *dataStore) {
-	testutil.SkipIntegrationTestInShortMode(t)
-	t.Run("returns last resource version for existing data", func(t *testing.T) {
-		resourceKey := ListRequestKey{
-			Namespace: "test-namespace",
-			Group:     "test-group",
-			Resource:  "test-resource",
-			Name:      "test-name",
-		}
-
-		// Create test data with multiple versions
-		rv1 := node.Generate()
-		rv2 := node.Generate()
-		rv3 := node.Generate()
-
-		versions := []int64{
-			rv1.Int64(),
-			rv2.Int64(),
-			rv3.Int64(),
-		}
-
-		// Save all versions
-		for _, version := range versions {
-			dataKey := DataKey{
-				Namespace:       resourceKey.Namespace,
-				Group:           resourceKey.Group,
-				Resource:        resourceKey.Resource,
-				Name:            resourceKey.Name,
-				ResourceVersion: version,
-				Action:          DataActionCreated,
-			}
-
-			err := ds.Save(ctx, dataKey, bytes.NewReader(fmt.Appendf(nil, "version-%d", version)))
-			require.NoError(t, err)
-		}
-
-		// Get the last resource version
-		lastKey, err := ds.LastResourceVersion(ctx, resourceKey)
-		require.NoError(t, err)
-
-		// Verify the result
-		require.Equal(t, resourceKey.Namespace, lastKey.Namespace)
-		require.Equal(t, resourceKey.Group, lastKey.Group)
-		require.Equal(t, resourceKey.Resource, lastKey.Resource)
-		require.Equal(t, resourceKey.Name, lastKey.Name)
-		require.Equal(t, DataActionCreated, lastKey.Action)
-
-		require.Equal(t, rv3.Int64(), lastKey.ResourceVersion)
-	})
-
-	t.Run("returns error for non-existent resource", func(t *testing.T) {
-		nonExistentKey := ListRequestKey{
-			Namespace: "non-existent-namespace",
-			Group:     "non-existent-group",
-			Resource:  "non-existent-resource",
-			Name:      "non-existent-name",
-		}
-
-		_, err := ds.LastResourceVersion(ctx, nonExistentKey)
-		require.Error(t, err)
-		require.Equal(t, ErrNotFound, err)
-	})
-
-	t.Run("returns error for empty required fields", func(t *testing.T) {
-		testCases := map[string]ListRequestKey{
-			"empty group": {
-				Namespace: "test-namespace",
-				Group:     "",
-				Resource:  "test-resource",
-				Name:      "test-name",
-			},
-			"empty resource": {
-				Namespace: "test-namespace",
-				Group:     "test-group",
-				Resource:  "",
-				Name:      "test-name",
-			},
-			"empty name": {
-				Namespace: "test-namespace",
-				Group:     "test-group",
-				Resource:  "test-resource",
-				Name:      "",
-			},
-		}
-
-		for name, key := range testCases {
-			t.Run(name, func(t *testing.T) {
-				_, err := ds.LastResourceVersion(ctx, key)
-				require.Error(t, err)
-			})
-		}
-	})
-}
-
 func runLatestKeyLookupTest(t *testing.T, testFn func(*testing.T, context.Context, *dataStore)) {
 	runDataStoreTestWith(t, "badger", setupTestDataStore, testFn)
 	runDataStoreTestWith(t, "sqlkv", setupTestDataStoreSqlKv, testFn)
@@ -1954,7 +1855,7 @@ func (k *keysRecordingKV) Keys(ctx context.Context, section string, opt ListOpti
 	return k.KV.Keys(ctx, section, opt)
 }
 
-func TestDataStore_GetLatestResourceKey_ReadsOnlyNewestKey(t *testing.T) {
+func TestDataStore_GetLatestResourceKey_ReadsLatestKey(t *testing.T) {
 	ctx := t.Context()
 	recorder := &keysRecordingKV{KV: setupBadgerKV(t)}
 	ds := newDataStore(recorder)
@@ -1978,9 +1879,8 @@ func TestDataStore_GetLatestResourceKey_ReadsOnlyNewestKey(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, latest, got)
 
-	require.Len(t, recorder.calls, 1)
-	require.Equal(t, SortOrderDesc, recorder.calls[0].Sort)
-	require.Equal(t, int64(1), recorder.calls[0].Limit)
+	// The object's latest key answers without scanning its history.
+	require.Empty(t, recorder.calls)
 }
 
 func TestIntegrationDataStore_ListLatestResourceKeys(t *testing.T) {

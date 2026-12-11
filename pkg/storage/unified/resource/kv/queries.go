@@ -121,6 +121,23 @@ func (qb *queryBuilder) buildInsertQuery(keyPath string, value []byte) (string, 
 	return query, []interface{}{keyPath, value}
 }
 
+// buildInsertBatchQuery generates a multi-row plain INSERT (key_path, value).
+func (qb *queryBuilder) buildInsertBatchQuery(rows []DataImportRow) (string, []interface{}, error) {
+	valueRows := make([]string, 0, len(rows))
+	args := make([]interface{}, 0, len(rows)*2)
+	for i, row := range rows {
+		valueRows = append(valueRows, fmt.Sprintf("(%s, %s)", qb.dialect.Placeholder(2*i+1), qb.dialect.Placeholder(2*i+2)))
+		args = append(args, row.KeyPath, row.Value)
+	}
+	query := fmt.Sprintf(
+		"INSERT INTO %s (%s, %s) VALUES %s",
+		qb.dialect.QuoteIdent(qb.tableName),
+		qb.dialect.QuoteIdent("key_path"), qb.dialect.QuoteIdent("value"),
+		strings.Join(valueRows, ", "),
+	)
+	return query, args, nil
+}
+
 // buildDeleteQuery generates DELETE query
 func (qb *queryBuilder) buildDeleteQuery(keyPath string) (string, []interface{}) {
 	query := fmt.Sprintf(
