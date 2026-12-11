@@ -27,6 +27,8 @@ export interface CodeMirrorSetup {
   languageAlert: ReactNode;
 }
 
+const noop = () => {};
+
 const getAccessibilityExtensions = (
   ariaLabel: string | undefined,
   ariaLabelledby: string | undefined
@@ -100,7 +102,7 @@ export function useCodeMirrorSetup(props: BaseCodeEditorProps): CodeMirrorSetup 
   }, [signatureHelpProvider, publicSignatureHelp, theme]);
 
   const editorRef = useRef<ReactCodeMirrorRef>(null);
-  const handleChange = useStableCallback(onChange);
+  const handleChange = useStableCallback(onChange ?? noop);
   const handleBlur = useStableCallback(() => {
     const editorView = editorRef.current?.view;
     if (editorView) {
