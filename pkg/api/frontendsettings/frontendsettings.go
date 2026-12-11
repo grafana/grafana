@@ -226,7 +226,7 @@ func GetBaseFrontendSettings(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg, 
 	}
 
 	// The key ends up in every page's boot data, so keep it off pages that can't show a map, like the login page
-	if reqCtx.IsSignedIn || reqCtx.AllowAnonymous || reqCtx.IsPublicDashboardView() || isSnapshotView(reqCtx, cfg) {
+	if reqCtx.IsSignedIn || reqCtx.AllowAnonymous || reqCtx.IsPublicDashboardView() || isSnapshotRoute(reqCtx, cfg) {
 		frontendSettings.GeomapCartoApiKey = cfg.GeomapCartoAPIKey
 	}
 
@@ -256,8 +256,8 @@ func isSupportBundlesEnabled(cfg *setting.Cfg) bool {
 }
 
 // Snapshot pages need no sign-in, so a logged-out visitor viewing one matches none of the identity checks
-func isSnapshotView(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg) bool {
-	if reqCtx.Req == nil || reqCtx.Req.URL == nil {
+func isSnapshotRoute(reqCtx *contextmodel.ReqContext, cfg *setting.Cfg) bool {
+	if !cfg.SnapshotEnabled || reqCtx.Req == nil || reqCtx.Req.URL == nil {
 		return false
 	}
 	path := strings.TrimPrefix(reqCtx.Req.URL.Path, cfg.AppSubURL)
