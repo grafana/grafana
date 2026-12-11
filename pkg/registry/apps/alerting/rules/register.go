@@ -294,8 +294,8 @@ func newRuleRefResolver(ng *ngalert.AlertNG) func(ctx context.Context, uid strin
 
 // newSequenceMembershipResolver resolves rule sequence membership through the
 // RuleSequence search index.
-func newSequenceMembershipResolver(client resourcepb.ResourceIndexClient) func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (map[string]rulesAppConfig.RuleSequenceMembership, map[string]rulesAppConfig.RuleSequenceMembership, error) {
-	return func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (map[string]rulesAppConfig.RuleSequenceMembership, map[string]rulesAppConfig.RuleSequenceMembership, error) {
+func newSequenceMembershipResolver(client resourcepb.ResourceIndexClient) func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (map[string]string, map[string]string, error) {
+	return func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (map[string]string, map[string]string, error) {
 		// Membership guards must see sequences the caller cannot read; only
 		// the admission decision, not the sequences, is returned to the caller.
 		searchCtx := identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
@@ -314,8 +314,8 @@ func newSequenceMembershipResolver(client resourcepb.ResourceIndexClient) func(c
 
 // searchSequenceMembers returns, for each of uids that a sequence lists in its
 // field member list, that sequence.
-func searchSequenceMembers(ctx context.Context, client resourcepb.ResourceIndexClient, namespace, field string, uids []string) (map[string]rulesAppConfig.RuleSequenceMembership, error) {
-	out := make(map[string]rulesAppConfig.RuleSequenceMembership, len(uids))
+func searchSequenceMembers(ctx context.Context, client resourcepb.ResourceIndexClient, namespace, field string, uids []string) (map[string]string, error) {
+	out := make(map[string]string, len(uids))
 	if len(uids) == 0 {
 		return out, nil
 	}
@@ -362,10 +362,10 @@ func searchSequenceMembers(ctx context.Context, client resourcepb.ResourceIndexC
 			// Reporting just one owner could pick the sequence being
 			// validated and hide the conflict with the other.
 			name := row.GetKey().GetName()
-			if prev, ok := out[uid]; ok && prev.SequenceUID != name {
-				return nil, fmt.Errorf("rule %q belongs to more than one rule sequence: %q and %q", uid, prev.SequenceUID, name)
+			if prev, ok := out[uid]; ok && prev != name {
+				return nil, fmt.Errorf("rule %q belongs to more than one rule sequence: %q and %q", uid, prev, name)
 			}
-			out[uid] = rulesAppConfig.RuleSequenceMembership{SequenceUID: name, Found: true}
+			out[uid] = name
 		}
 	}
 	return out, nil

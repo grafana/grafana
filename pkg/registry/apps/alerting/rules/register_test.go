@@ -19,7 +19,6 @@ import (
 	"github.com/grafana/authlib/types"
 	alertingv1beta1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	rulesApp "github.com/grafana/grafana/apps/alerting/rules/pkg/app"
-	rulesAppConfig "github.com/grafana/grafana/apps/alerting/rules/pkg/app/config"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/components/simplejson"
@@ -374,9 +373,9 @@ func TestSequenceMembershipResolver(t *testing.T) {
 		_, got, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a", "b", "c"})
 		require.NoError(t, err)
 
-		require.Equal(t, map[string]rulesAppConfig.RuleSequenceMembership{
-			"a": {SequenceUID: "seq-1", Found: true},
-			"b": {SequenceUID: "seq-2", Found: true},
+		require.Equal(t, map[string]string{
+			"a": "seq-1",
+			"b": "seq-2",
 		}, got)
 	})
 
@@ -389,8 +388,8 @@ func TestSequenceMembershipResolver(t *testing.T) {
 		recording, alerting, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", []string{"x"}, []string{"x"})
 		require.NoError(t, err)
 
-		require.Equal(t, map[string]rulesAppConfig.RuleSequenceMembership{"x": {SequenceUID: "seq-rec", Found: true}}, recording)
-		require.Equal(t, map[string]rulesAppConfig.RuleSequenceMembership{"x": {SequenceUID: "seq-alert", Found: true}}, alerting)
+		require.Equal(t, map[string]string{"x": "seq-rec"}, recording)
+		require.Equal(t, map[string]string{"x": "seq-alert"}, alerting)
 	})
 
 	t.Run("fails when the search returns fewer rows than it matched", func(t *testing.T) {
