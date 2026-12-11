@@ -173,7 +173,9 @@ type HomeDashboardDTO = DashboardDTO & {
  * `default_home_dashboard_path` points at a `dashboard.grafana.app/*` file.
  */
 type HomeDashboardFetchResult =
-  HomeDashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | DashboardWithAccessInfo<DashboardDataDTO>;
+  | HomeDashboardDTO
+  | DashboardWithAccessInfo<DashboardV2Spec>
+  | DashboardWithAccessInfo<DashboardDataDTO>;
 
 interface DashboardScenePageStateManagerLike<T> {
   fetchDashboard(options: LoadDashboardOptions): Promise<T | null>;
