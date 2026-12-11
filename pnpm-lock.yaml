@@ -2110,8 +2110,8 @@ importers:
         version: 7.8.2
     devDependencies:
       '@alwaysmeticulous/sdk-bundles-api':
-        specifier: 3.17.0
-        version: 3.17.0
+        specifier: 3.18.0
+        version: 3.18.0
       '@testing-library/dom':
         specifier: 10.4.1
         version: 10.4.1
@@ -2876,12 +2876,12 @@ packages:
   '@adobe/css-tools@4.4.0':
     resolution: {integrity: sha512-Ff9+ksdQQB3rMncgqDK78uLznstjyfIf2Arnh22pW8kBpLs6rpKDwgnZT46hin5Hl1WzazzK64DOrhSwYpS7bQ==}
 
-  '@alwaysmeticulous/api@3.17.0':
-    resolution: {integrity: sha512-wzF+tIGjKa7gyP9AgQmhjo8piDfU7arHW0C8GqqWNAp8cZRU8K7jyqeTpD1LrmL7+5518E4HDFA88IkFmZisQw==}
+  '@alwaysmeticulous/api@3.18.0':
+    resolution: {integrity: sha512-JMwPYliE2k1OX1hqG28jYJT7rWr7tvfqMwRKnYhlRh4R6XWKV+dsVAlgXTZQU/hZ3vp1NZyQfj1QRILQlcsVpQ==}
     engines: {node: '>= 18'}
 
-  '@alwaysmeticulous/sdk-bundles-api@3.17.0':
-    resolution: {integrity: sha512-Nx/jKqpAEt5A19zGiCXcN0qbRSo67w27U2BcXYi9hK6wLjDrHjAhFraLjsmugC8hd4jterevDFFU+xu4+EPy9A==}
+  '@alwaysmeticulous/sdk-bundles-api@3.18.0':
+    resolution: {integrity: sha512-gvxPe4jE68+oICEr5QDTvvHKStAEhNjhVaG8DSk5HxEWoJFbJcD5X2YZEFdjEinVnVmxMGXs+i1zWlOsw9TRyA==}
     engines: {node: '>= 18'}
 
   '@andrewbranch/untar.js@1.0.3':
@@ -15471,11 +15471,11 @@ snapshots:
 
   '@adobe/css-tools@4.4.0': {}
 
-  '@alwaysmeticulous/api@3.17.0': {}
+  '@alwaysmeticulous/api@3.18.0': {}
 
-  '@alwaysmeticulous/sdk-bundles-api@3.17.0':
+  '@alwaysmeticulous/sdk-bundles-api@3.18.0':
     dependencies:
-      '@alwaysmeticulous/api': 3.17.0
+      '@alwaysmeticulous/api': 3.18.0
 
   '@andrewbranch/untar.js@1.0.3': {}
 
