@@ -128,16 +128,15 @@ export function usePagination({
 
   // Passive, not layout: a child effect writes the blocks to the box first.
   useEffect(() => {
-    const previous = measuredFor.current;
-
     // Once per set of inputs, not per page size: re-measuring a page the last measurement
     // resized would let the page size oscillate.
-    if (!fitToHeight || !element || (previous?.key === measureKey && previous.element === element)) {
+    if (!fitToHeight || !element) {
       return;
     }
 
     const measure = () => {
-      if (measuredFor.current?.key === measureKey && measuredFor.current.element === element) {
+      const key = `${measureKey}|${element.clientWidth}`;
+      if (measuredFor.current?.key === key && measuredFor.current.element === element) {
         return;
       }
       const available = element.clientHeight - CONTENT_PADDING;
@@ -145,7 +144,7 @@ export function usePagination({
       if (available <= 0 || rowsOnPage <= 0 || contentHeight <= 0) {
         return;
       }
-      measuredFor.current = { key: measureKey, element };
+      measuredFor.current = { key, element };
       setMeasured({ rowHeight: contentHeight / rowsOnPage, available, element });
     };
     measure();

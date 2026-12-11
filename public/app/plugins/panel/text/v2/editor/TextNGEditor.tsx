@@ -1,10 +1,22 @@
 import { css, cx } from '@emotion/css';
+import { useMergeRefs } from '@floating-ui/react';
 import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useDebounce, useMeasure } from 'react-use';
 
 import { type DataFrame, type GrafanaTheme2, type InterpolateFunction, type VariableSuggestion } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Alert, Button, Dropdown, Icon, Menu, RadioButtonGroup, Stack, useStyles2, useTheme2 } from '@grafana/ui';
+import {
+  Alert,
+  Button,
+  Dropdown,
+  Icon,
+  Menu,
+  RadioButtonGroup,
+  Stack,
+  useSplitter,
+  useStyles2,
+  useTheme2,
+} from '@grafana/ui';
 import { CodeMirrorEditor, type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
@@ -50,6 +62,8 @@ export interface TextNGEditorProps {
   suggestions?: VariableSuggestion[];
   onChange: (change: TextNGEditorChange) => void;
   /** Held by the panel so a frame-count change, which remounts this editor, cannot reset it. */
+  splitSize?: number;
+  onSplitSizeChange?: (size: number) => void;
   view: ViewMode;
   onViewChange: (view: ViewMode) => void;
   /** Mirrors the panel's transparent background option. */
@@ -91,12 +105,21 @@ export function TextNGEditor({
   suggestions,
   onChange,
   view,
+  splitSize,
+  onSplitSizeChange,
   onViewChange,
   transparent,
   hasTitle,
   consent,
 }: TextNGEditorProps) {
   const theme = useTheme2();
+  const { containerProps, primaryProps, secondaryProps, splitterProps } = useSplitter({
+    direction: 'row',
+    handleSize: 'sm',
+    initialSize: splitSize,
+    onSizeChanged: onSplitSizeChange,
+  });
+  const split = view === 'split';
   const styles = useStyles2(getStyles);
   // Measured on a wrapper the pane sizes, which the frame cannot resize, so the fill cannot feed back.
   const [previewFillRef, { height: previewFillHeight }] = useMeasure<HTMLDivElement>();
@@ -106,6 +129,8 @@ export function TextNGEditor({
   const draftRef = useRef(content);
   const committedContent = useRef(content);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
+  const editorPaneRef = useMergeRefs([editorContainerRef, primaryProps.ref]);
+  const previewPaneRef = useMergeRefs([previewRef, secondaryProps.ref]);
 
   // Trails `draft`, except where waiting would show something stale.
   const [previewSource, setPreviewSource] = useState(content);
@@ -307,7 +332,7 @@ export function TextNGEditor({
         </Stack>
       </div>
 
-      <div className={cx(styles.body, view === 'split' && styles.splitBody)}>
+      <div ref={containerProps.ref} className={styles.body}>
         {showEditor && (
           // Outside interactions (Save, Apply, Back) blur the editor on mousedown,
           // so a pending draft is committed before anything reads the options.
@@ -315,7 +340,9 @@ export function TextNGEditor({
           // instead of reaching the global handler that leaves panel edit.
           // eslint-disable-next-line jsx-a11y/no-static-element-interactions
           <div
-            ref={editorContainerRef}
+            ref={editorPaneRef}
+            id={primaryProps.id}
+            style={split ? { ...primaryProps.style, minWidth: 0 } : undefined}
             className={cx(styles.pane, styles.editorPane)}
             onBlur={commitDraft}
             onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
@@ -335,17 +362,18 @@ export function TextNGEditor({
             />
           </div>
         )}
+        {split && <div {...splitterProps} />}
         {showPreview && (
           <div
-            ref={previewRef}
-            className={cx(
-              styles.pane,
-              styles.previewPane,
-              !transparent && styles.previewPaneOpaque,
-              !isCode && styles.htmlPreviewPane
-            )}
+            ref={previewPaneRef}
+            style={split ? { ...secondaryProps.style, minWidth: 0 } : undefined}
+            className={cx(styles.pane, styles.previewPane, !transparent && styles.previewPaneOpaque)}
           >
-            {renderOutput(PREVIEW_TEST_ID)}
+            {isCode ? (
+              renderOutput(PREVIEW_TEST_ID)
+            ) : (
+              <div className={cx(styles.previewScroller, styles.htmlPreviewPane)}>{renderOutput(PREVIEW_TEST_ID)}</div>
+            )}
           </div>
         )}
       </div>
@@ -379,6 +407,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   pickerLabel: css({
     color: theme.colors.text.secondary,
   }),
+  previewScroller: css({ height: '100%', overflow: 'auto' }),
   fullHeight: css({
     height: '100%',
   }),

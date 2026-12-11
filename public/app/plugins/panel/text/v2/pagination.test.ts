@@ -260,6 +260,22 @@ describe('usePagination', () => {
     expect(result.current.rowWindow?.count).toBe(15);
   });
 
+  it('refits when resizing the preview wraps rows at the same overall panel width', () => {
+    let contentHeight = 750;
+    let previewWidth = 500;
+    const element = measurableBox(() => contentHeight, 300);
+    Object.defineProperty(element, 'clientWidth', { get: () => previewWidth });
+    const { result } = setup({}, element);
+    expect(result.current.rowWindow?.count).toBe(6);
+
+    previewWidth = 250;
+    contentHeight = 600;
+    act(() => {
+      element.dispatchEvent(new Event('text-content-resized'));
+    });
+    expect(result.current.rowWindow?.count).toBe(3);
+  });
+
   it('holds the refitted page size instead of measuring its own last measurement again', () => {
     const { result, rerender } = setup({}, box(750, 300));
 
