@@ -1220,6 +1220,19 @@ describe('elements that share a spec.id', () => {
     expect(saved.elements['panel-copy'].spec.id).toBe(3);
   });
 
+  it('keeps both panels when the scene is given the stored spec again, as a reload does', () => {
+    const dashboard = withSharedIds();
+    const scene = transformSaveModelSchemaV2ToScene(cloneDeep(dashboard));
+
+    scene.setInitialSaveModel(dashboard.spec, dashboard.metadata);
+
+    const saved = transformSceneToSaveModelSchemaV2(scene);
+    expect(Object.keys(saved.elements).sort()).toEqual(['panel-1', 'panel-2', 'panel-copy']);
+    expect(saved.elements['panel-copy'].spec.title).toBe('Copy');
+    const baseline = scene.serializer.initialSaveModel;
+    expect(baseline && 'elements' in baseline && baseline.elements['panel-copy'].spec.id).toBe(3);
+  });
+
   it('gives a library panel a new id when it shares one with a panel', () => {
     const dashboard = cloneDeep(defaultDashboard);
     getLibraryPanelElement(dashboard.spec, 'panel-2')!.spec.id = 1;
