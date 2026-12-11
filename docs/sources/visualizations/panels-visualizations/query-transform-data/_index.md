@@ -268,8 +268,8 @@ If **Add from recent queries** is available, click it and choose **Save query** 
 Review the query, data source, and description, then click **Save**.
 If a history entry contains multiple queries, this action uses its first query.
 This option also requires the `queryHistory.recentQueriesUI` feature toggle.
-You can continue to use **New query in Explore** or **Edit in Explore** when you prefer the Explore workflow.
-If a data source doesn't provide an embedded query editor, use Explore to edit its query.
+To start a new query in Explore, click **New query in Explore**.
+If the edit drawer can't embed your data source's query editor, click **Edit in Explore** to edit the saved query there.
 
 #### Preview query results
 
