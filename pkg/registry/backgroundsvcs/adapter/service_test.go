@@ -74,12 +74,13 @@ func TestServiceAdapter_ErrorHandling(t *testing.T) {
 			require.NoError(t, err)
 		})
 
-		err := adapter.StartAsync(t.Context())
-		require.NoError(t, err)
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		err = adapter.AwaitRunning(ctx)
+		// Await before starting: once the service is Running, awaitState selects
+		// randomly between the canceled ctx and the closed running channel.
+		err := adapter.AwaitRunning(ctx)
 		require.ErrorIs(t, err, context.Canceled)
+		require.NoError(t, adapter.StartAsync(t.Context()))
 	})
 
 	t.Run("timeout error", func(t *testing.T) {
