@@ -16637,7 +16637,7 @@ snapshots:
       '@types/hast': 3.0.5
       hast-util-raw: 9.2.1
       hast-util-to-mdast: 10.1.4
-      js-yaml: 5.5.0
+      js-yaml: 5.5.1
       mdast-util-gfm: 3.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.2.5
       rehype-highlight: 7.0.2
