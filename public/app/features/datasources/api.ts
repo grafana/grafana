@@ -10,7 +10,7 @@ import { getMessageFromError } from 'app/core/utils/errors';
 
 import { DeprecatedInternalId } from '../apiserver/types';
 
-import { resolveDataSourceAPIVersion } from './apiVersion';
+import { resolveDataSourceAPI } from './apiVersion';
 
 export const getDataSources = async (): Promise<DataSourceSettings[]> => {
   return await getBackendSrv().get('/api/datasources');
@@ -104,7 +104,7 @@ const convertLegacyDatasourceSettingsPartialToK8sDatasourceSettings = (
 export const convertLegacyDatasourceSettingsToK8sDatasourceSettings = (
   dsSettings: DataSourceSettings,
   namespace: string,
-  version: string
+  apiVersion: string
 ): DataSourceSettingsK8s => {
   let k8sMetadata: K8sMetadata = {
     name: dsSettings.uid,
@@ -131,7 +131,7 @@ export const convertLegacyDatasourceSettingsToK8sDatasourceSettings = (
     kind: 'DataSource',
     metadata: k8sMetadata,
     spec: k8sSpec,
-    apiVersion: dsSettings.type + '.datasource.grafana.app/' + version,
+    apiVersion,
   };
   return dsK8sSettings;
 };
@@ -284,11 +284,11 @@ export const getDataSourcePlugins = () => getBackendSrv().get('/api/plugins', { 
 
 export const updateDataSource = async (dataSource: DataSourceSettings) => {
   if (getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesConfigUiUseNewDatasourceCRUDAPIs, false)) {
-    const k8sVersion = (await resolveDataSourceAPIVersion(dataSource.type)) ?? LEGACY_DATASOURCE_API_VERSION;
+    const { group, preferredVersion = LEGACY_DATASOURCE_API_VERSION } = await resolveDataSourceAPI(dataSource.type);
     let dsK8sSettings = convertLegacyDatasourceSettingsToK8sDatasourceSettings(
       dataSource,
       config.namespace,
-      k8sVersion
+      `${group}/${preferredVersion}`
     );
 
     if (dataSource.secureJsonData) {

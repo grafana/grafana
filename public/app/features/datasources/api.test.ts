@@ -15,6 +15,7 @@ import {
   getFeatureFlagClient,
   setAPIDiscoveryForTesting,
   setDataSourceInstanceSettings,
+  setDatasourcePluginMetas,
 } from '@grafana/runtime/internal';
 import { type BackendSrv, getBackendSrv } from 'app/core/services/backend_srv';
 
@@ -29,6 +30,7 @@ import {
   type K8sMetadata,
   type DatasourceInstanceK8sSpec,
 } from './api';
+import { getMockDataSourceMeta } from './mocks/dataSourcesMocks';
 
 jest.mock('app/core/services/backend_srv');
 jest.mock('@grafana/runtime', () => ({
@@ -375,7 +377,7 @@ describe('Datasources / API', () => {
       readOnly: false,
     } as DataSourceSettings;
 
-    async function savedURL(): Promise<string> {
+    async function savedURL(dataSource = marvin): Promise<string> {
       const put = jest.fn().mockResolvedValue({
         kind: 'DataSource',
         apiVersion: 'marvin.datasource.grafana.app/v1',
@@ -384,7 +386,7 @@ describe('Datasources / API', () => {
       });
       jest.mocked(getBackendSrv).mockReturnValueOnce({ put } as unknown as BackendSrv);
 
-      await updateDataSource(marvin);
+      await updateDataSource(dataSource);
 
       expect(put).toHaveBeenCalledTimes(1);
       const [url, body] = put.mock.calls[0];
@@ -407,6 +409,22 @@ describe('Datasources / API', () => {
       ]);
 
       expect(await savedURL()).toBe('/apis/marvin.datasource.grafana.app/v1/namespaces/default/datasources/abc123');
+    });
+
+    it('saves an alias type through the canonical plugin group', async () => {
+      setDatasourcePluginMetas({
+        'grafana-postgresql-datasource': getMockDataSourceMeta({
+          id: 'grafana-postgresql-datasource',
+          aliasIDs: ['postgres'],
+        }),
+      });
+      setAPIDiscoveryForTesting([
+        { group: 'grafana-postgresql-datasource.datasource.grafana.app', versions: ['v1'], preferredVersion: 'v1' },
+      ]);
+
+      expect(await savedURL({ ...marvin, type: 'postgres' })).toBe(
+        '/apis/grafana-postgresql-datasource.datasource.grafana.app/v1/namespaces/default/datasources/abc123'
+      );
     });
 
     it('saves through v0alpha1 when discovery cannot answer', async () => {
@@ -518,15 +536,15 @@ describe('Datasources / API', () => {
         apiVersion: 'marvin.datasource.grafana.app/v0alpha1',
       };
       let k8sNamespace = 'default';
-      let k8sVersion = 'v0alpha1';
+      let k8sAPIVersion = 'marvin.datasource.grafana.app/v0alpha1';
       expect(
-        convertLegacyDatasourceSettingsToK8sDatasourceSettings(dsLegacySettings, k8sNamespace, k8sVersion)
+        convertLegacyDatasourceSettingsToK8sDatasourceSettings(dsLegacySettings, k8sNamespace, k8sAPIVersion)
       ).toEqual(dsK8sSettings);
 
       const nonDefault = convertLegacyDatasourceSettingsToK8sDatasourceSettings(
         { ...dsLegacySettings, isDefault: false },
         k8sNamespace,
-        k8sVersion
+        k8sAPIVersion
       );
       expect(nonDefault.metadata.labels).toEqual({ 'grafana.app/deprecatedInternalID': '42' });
       expect(nonDefault.spec).not.toHaveProperty('isDefault');

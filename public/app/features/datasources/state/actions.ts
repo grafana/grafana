@@ -32,7 +32,7 @@ import { type DataSourcePluginCategory } from 'app/types/datasources';
 import { type ThunkDispatch, type ThunkResult } from 'app/types/store';
 
 import * as api from '../api';
-import { resolveDataSourceAPIVersion } from '../apiVersion';
+import { resolveDataSourceAPI } from '../apiVersion';
 import { DATASOURCES_ROUTES } from '../constants';
 import { trackDataSourceCreated, trackDataSourceTested } from '../tracking';
 
@@ -306,7 +306,7 @@ export function updateDataSource(dataSource: DataSourceSettings) {
         false
       );
       if (config.featureToggles.grafanaAPIServerWithExperimentalAPIs && !savesThroughCRUDAPIs) {
-        dataSource.apiVersion = await resolveDataSourceAPIVersion(dataSource.type);
+        dataSource.apiVersion = (await resolveDataSourceAPI(dataSource.type)).preferredVersion;
       }
       await api.updateDataSource(dataSource);
     } catch (err) {
