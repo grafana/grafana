@@ -95,6 +95,35 @@ describe('DashboardSceneUrlSync', () => {
       }
     );
 
+    it('waits on a library panel again when the scene is deactivated and activated while it loads', async () => {
+      // StrictMode does this in development right after url sync handled the editor link
+      const pending = createDeferred<LibraryPanel>();
+      const fetchPanel = jest.mocked(libraryPanels.getLibraryPanel).mockReturnValue(pending.promise);
+      const behavior = new LibraryPanelBehavior({ uid: 'library-a', name: 'Library A' });
+      const panel = new VizPanel({ key: 'panel-1', pluginId: 'text', $behaviors: [behavior] });
+      const scene = new DashboardScene({ body: DefaultGridLayoutManager.fromVizPanels([panel]) });
+      let deactivate = () => {};
+      try {
+        scene.urlSync?.updateFromUrl({ editPanel: 'panel-1' });
+        scene.activate()();
+        deactivate = scene.activate();
+        pending.resolve({
+          uid: 'library-a',
+          name: 'Library A',
+          type: 'text',
+          version: 1,
+          model: { type: 'text', title: 'Library A', options: {}, fieldConfig: { defaults: {}, overrides: [] } },
+        });
+
+        await waitFor(() => expect(scene.state.editPanel?.state.panelRef.resolve() === panel).toBe(true));
+        expect(scene.state.loadingView).toBeUndefined();
+      } finally {
+        deactivate();
+        scene.cancelPendingViews();
+        fetchPanel.mockImplementation(jest.requireActual('app/features/library-panels/state/api').getLibraryPanel);
+      }
+    });
+
     describe('when entering edit mode is blocked on mobile', () => {
       testWithFlags({ 'grafana.mobileEditDeprecation': true });
 
@@ -657,6 +686,29 @@ describe('DashboardSceneUrlSync', () => {
           expect(scene.state.editPanel?.getUrlKey()).toBe('1');
           expect(scene.state.loadingView).toBeUndefined();
           expect(scene.urlSync?.getUrlState().editPanel).toBe('1');
+        } finally {
+          deactivate();
+          chunk.resolve();
+          openEditor.mockClear();
+          spy.mockRestore();
+        }
+      });
+
+      it('keeps the grid autofit that the deep link asked for', async () => {
+        const scene = buildTestScene();
+        const layout = scene.state.body as DefaultGridLayoutManager;
+        const { chunk, spy } = holdEditorLoad();
+        const openEditor = jest.mocked(panelEditor.openPanelEditor).mockClear();
+        let deactivate = () => {};
+        try {
+          scene.urlSync?.updateFromUrl({ editPanel: 'panel-1', autofitpanels: 'true' });
+          scene.activate()();
+          deactivate = scene.activate();
+          chunk.resolve();
+          await Promise.all(openEditor.mock.results.map((result) => result.value));
+
+          expect(scene.state.editPanel?.getUrlKey()).toBe('1');
+          expect(layout.state.grid.state.UNSAFE_fitPanels).toBe(true);
         } finally {
           deactivate();
           chunk.resolve();

@@ -26,7 +26,7 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
   private _heldEditPanelId?: string;
   private _editPanelRequest?: Promise<void>;
   private _libPanelSub?: Unsubscribable;
-  /** Panel id of the editor request that deactivating the scene cancelled while its chunk was loading. */
+  /** Panel id of the editor request that deactivating the scene cancelled before the editor opened. */
   private _suspendedEditPanelId?: string;
 
   constructor(private _scene: DashboardScene) {}
@@ -58,21 +58,30 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
     this._heldEditPanelId = panelId;
   }
 
-  /** Remember the editor that is still loading when the scene deactivates and cancels it. */
+  /**
+   * Remember the editor that is still loading, or waiting on a library panel, when the scene deactivates and
+   * cancels it. The hold stands for exactly that window.
+   */
   public suspendEditPanel() {
-    this._suspendedEditPanelId = this._editPanelRequest ? this._heldEditPanelId : undefined;
+    this._suspendedEditPanelId = this._heldEditPanelId;
   }
 
   /**
    * Request the editor again when the scene activates after cancelling it. URL sync handles the link before
    * the scene activates, and StrictMode deactivates and activates it again in development, so nothing else would
-   * ask for the editor again. A newer URL has released the hold, which leaves nothing to resume.
+   * ask for the editor again. A newer URL has released the hold or started its own request, which leaves nothing
+   * to resume. The grid's autofit is carried over, since an omitted `autofitpanels` would switch it off.
    */
   public resumeEditPanel() {
     const panelId = this._suspendedEditPanelId;
     this._suspendedEditPanelId = undefined;
-    if (panelId !== undefined && this._heldEditPanelId === panelId && !this._scene.state.editPanel) {
-      this.updateFromUrl({ editPanel: panelId });
+    if (
+      panelId !== undefined &&
+      this._heldEditPanelId === panelId &&
+      !this._scene.state.editPanel &&
+      this._scene.state.loadingView !== 'editPanel'
+    ) {
+      this.updateFromUrl({ editPanel: panelId, autofitpanels: this.getAutoFitPanels() });
     }
   }
 
