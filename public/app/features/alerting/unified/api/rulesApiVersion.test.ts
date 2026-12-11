@@ -1,53 +1,58 @@
 import { HttpResponse, http } from 'msw';
 
-import { setupMswServer } from '../mockApi';
-import { setRulesAPIGroupVersions } from '../mocks/server/configure';
-import { captureRequests } from '../mocks/server/events';
+import { OrgRole } from '@grafana/data';
+import { config, invalidateAPIDiscovery } from '@grafana/runtime';
+import { setAPIDiscoveryForTesting } from '@grafana/runtime/internal';
+import { getAPIDiscoveryHandlers } from '@grafana/test-utils/handlers';
 
-import { resetRulesAPIVersion, resolveRulesAPIVersion } from './rulesApiVersion';
+import { setupMswServer } from '../mockApi';
+
+import { resolveRulesAPIVersion } from './rulesApiVersion';
 
 const server = setupMswServer();
 
-const RULES_API_GROUP_URL = '/apis/rules.alerting.grafana.app/';
+const RULES_API_GROUP = 'rules.alerting.grafana.app';
 
 describe('resolveRulesAPIVersion', () => {
-  beforeEach(() => {
-    resetRulesAPIVersion();
+  it.each([
+    { desc: 'prefers v1beta1 and also serves v0alpha1', versions: ['v1beta1', 'v0alpha1'], expected: 'v1beta1' },
+    { desc: 'serves only v1beta1', versions: ['v1beta1'], expected: 'v1beta1' },
+    { desc: 'serves only v0alpha1', versions: ['v0alpha1'], expected: 'v0alpha1' },
+    { desc: 'prefers v0alpha1 and also serves v1beta1', versions: ['v0alpha1', 'v1beta1'], expected: 'v0alpha1' },
+  ])('resolves to $expected when the server $desc', async ({ versions, expected }) => {
+    setAPIDiscoveryForTesting([{ group: RULES_API_GROUP, versions, preferredVersion: versions[0] }]);
+
+    expect(await resolveRulesAPIVersion()).toBe(expected);
   });
 
-  afterEach(() => {
-    server.events.removeAllListeners('request:start');
-  });
-
-  it('resolves to v1beta1 when the server serves v1beta1 and v0alpha1', async () => {
-    setRulesAPIGroupVersions(['v1beta1', 'v0alpha1']);
-
-    expect(await resolveRulesAPIVersion()).toBe('v1beta1');
-  });
-
-  it('falls back to v0alpha1 when the server only serves v0alpha1', async () => {
-    setRulesAPIGroupVersions(['v0alpha1']);
+  it('falls back to v0alpha1 when the server does not serve the rules API group', async () => {
+    setAPIDiscoveryForTesting([]);
 
     expect(await resolveRulesAPIVersion()).toBe('v0alpha1');
   });
 
-  it('asks the server once and reuses the answer for later calls', async () => {
-    setRulesAPIGroupVersions(['v0alpha1']);
-    const discoveryRequests = captureRequests((req) => new URL(req.url).pathname === RULES_API_GROUP_URL);
+  describe('when discovery asks the server', () => {
+    const bootUser = config.bootData.user;
 
-    expect(await resolveRulesAPIVersion()).toBe('v0alpha1');
-    expect(await resolveRulesAPIVersion()).toBe('v0alpha1');
+    beforeEach(() => {
+      // Discovery only sends requests for a user session.
+      config.bootData.user = { ...bootUser, orgRole: OrgRole.Viewer };
+      invalidateAPIDiscovery();
+    });
 
-    expect(await discoveryRequests).toHaveLength(1);
-  });
+    afterEach(() => {
+      config.bootData.user = bootUser;
+    });
 
-  it('falls back to v0alpha1 when discovery fails, and asks again on the next call', async () => {
-    server.use(http.get(RULES_API_GROUP_URL, () => HttpResponse.json({ message: 'unavailable' }, { status: 503 })));
+    it('falls back to v0alpha1 when discovery fails, and asks again on the next call', async () => {
+      const unavailable = () => HttpResponse.json({ message: 'unavailable' }, { status: 503 });
+      server.use(http.get('/apis', unavailable), http.get(`/apis/${RULES_API_GROUP}/`, unavailable));
 
-    expect(await resolveRulesAPIVersion()).toBe('v0alpha1');
+      expect(await resolveRulesAPIVersion()).toBe('v0alpha1');
 
-    setRulesAPIGroupVersions(['v1beta1', 'v0alpha1']);
+      server.use(...getAPIDiscoveryHandlers({ served: { [RULES_API_GROUP]: ['v1beta1', 'v0alpha1'] } }));
 
-    expect(await resolveRulesAPIVersion()).toBe('v1beta1');
+      expect(await resolveRulesAPIVersion()).toBe('v1beta1');
+    });
   });
 });
