@@ -1,6 +1,7 @@
 import { isEqual } from 'lodash';
 
 import { getNextRefId } from '@grafana/data';
+import { restorePanelOptions } from '@grafana/data/internal';
 import { config, isExpressionReference } from '@grafana/runtime';
 import { getPanelPluginMetasMapSync, type PanelPluginMetas } from '@grafana/runtime/internal';
 import {
@@ -106,7 +107,7 @@ export function buildVizPanelState(
   const angularMigration = isAngularMigrationData(rawAngularMigration) ? rawAngularMigration : undefined;
 
   // Create clean options without __angularMigration (it's only for migration, not for the panel)
-  const options = { ...rawOptions };
+  const options = { ...restorePanelOptions(rawOptions) };
   delete options.__angularMigration;
 
   const vizPanelState: VizPanelState = {

@@ -5,7 +5,9 @@ import {
   toDataFrame,
   FieldType,
   getDefaultTimeRange,
+  getPanelOptionsWithDefaults,
 } from '@grafana/data';
+import { getPanelPlugin } from '@grafana/data/test';
 import { ExpressionDatasourceRef } from '@grafana/runtime/internal';
 import {
   AdHocFiltersVariable,
@@ -159,6 +161,36 @@ jest.mock('@grafana/runtime', () => ({
 
 describe('transformSceneToSaveModelSchemaV2', () => {
   let dashboardScene: DashboardScene;
+
+  it('when defaulted options are cleared, V2 save and load preserve the explicit clears', () => {
+    const options = { limit: undefined, filterValues: { le: undefined, ge: 0 } };
+    const panel = new VizPanel({ key: 'panel-1', pluginId: 'test', options });
+    const scene = setupDashboardScene({
+      body: new DefaultGridLayoutManager({
+        grid: new SceneGridLayout({ children: [new DashboardGridItem({ body: panel })] }),
+      }),
+    });
+
+    const saved = JSON.parse(JSON.stringify(transformSceneToSaveModelSchemaV2(scene)));
+    const reloaded = buildVizPanel(saved.elements['panel-1']);
+    const result = getPanelOptionsWithDefaults({
+      plugin: getPanelPlugin({}).setPanelOptions((builder) => {
+        builder.addNumberInput({ name: 'Limit', path: 'limit', defaultValue: 10 });
+        builder.addNumberInput({ name: 'Lower filter', path: 'filterValues.le', defaultValue: 1e-9 });
+        builder.addNumberInput({ name: 'Upper filter', path: 'filterValues.ge', defaultValue: 100 });
+      }),
+      currentOptions: reloaded.state.options,
+      currentFieldConfig: { defaults: {}, overrides: [] },
+      isAfterPluginChange: false,
+    });
+
+    expect(saved.elements['panel-1'].spec.vizConfig.spec.options).toEqual({
+      filterValues: { ge: 0 },
+      __grafanaUnsetOptions: [['filterValues', 'le'], ['limit']],
+    });
+    expect(result.options).toEqual(options);
+    expect(panel.state.options).toEqual(options);
+  });
 
   beforeEach(() => {
     // The intention is to have a complete dashboard scene

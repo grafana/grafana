@@ -1,6 +1,7 @@
 import { defaults, isEqual } from 'lodash';
 
 import { isEmptyObject, type ScopedVars, type TimeRange } from '@grafana/data';
+import { serializePanelOptions } from '@grafana/data/internal';
 import {
   behaviors,
   type SceneGridItemLike,
@@ -243,7 +244,7 @@ export function vizPanelToPanel(
 
   if (vizPanel.state.options) {
     const { angularOptions, ...rest } = vizPanel.state.options as any;
-    panel.options = rest;
+    panel.options = serializePanelOptions(rest);
 
     if (angularOptions) {
       // Allow angularOptions to overwrite non system level root properties
@@ -390,7 +391,7 @@ export function panelRepeaterToPanels(repeater: DashboardGridItem, isSnapshot = 
         type: panel.state.pluginId,
         title: panel.state.title,
         gridPos,
-        options: panel.state.options,
+        options: serializePanelOptions(panel.state.options),
         fieldConfig: (panel.state.fieldConfig as FieldConfigSource) ?? { defaults: {}, overrides: [] },
         transformations: [],
         transparent: panel.state.displayMode === 'transparent',

@@ -1,6 +1,7 @@
 import { uniqueId } from 'lodash';
 
 import { type DataFrameDTO, type DataFrameJSON } from '@grafana/data';
+import { restorePanelOptions } from '@grafana/data/internal';
 import { config } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import {
@@ -496,7 +497,7 @@ export function buildGridItemForPanel(panel: PanelModel): DashboardGridItem {
     title: panel.title?.substring(0, 5000),
     description: panel.description,
     pluginId: panel.type ?? 'timeseries', // TODO: should this be `getDefaultPluginId()`?
-    options: panel.options ?? {},
+    options: restorePanelOptions(panel.options ?? {}),
     fieldConfig: panel.fieldConfig,
     pluginVersion: panel.pluginVersion,
     seriesLimit: config.panelSeriesLimit,
