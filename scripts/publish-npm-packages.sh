@@ -64,7 +64,15 @@ for file in ./npm-artifacts/*.tgz; do
         continue
     fi
 
-    if ! npm publish "$file" --tag "$dist_tag" --registry "$registry"; then
+    # @grafana/ui is released independently and owns the latest dist-tag, so a patch from this branch must not take it.
+    package_dist_tag="$dist_tag"
+    if [[ "${spec%@*}" == "@grafana/ui" && "$dist_tag" == "latest" ]]; then
+        IFS=. read -r major minor _ <<<"${spec##*@}"
+        package_dist_tag="v${major}.${minor}-latest"
+        echo "Publishing $spec with the $package_dist_tag dist-tag instead of latest."
+    fi
+
+    if ! npm publish "$file" --tag "$package_dist_tag" --registry "$registry"; then
         failed_packages+=("$file")
     fi
 done
