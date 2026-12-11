@@ -1,3 +1,5 @@
+import uPlot from 'uplot';
+
 import {
   createDataFrame,
   createTheme,
@@ -10,6 +12,7 @@ import {
   getDisplayProcessor,
   type TimeRange,
 } from '@grafana/data';
+import { BarAlignment, GraphDrawStyle, StackingMode } from '@grafana/schema';
 import { getTheme } from '@grafana/ui';
 
 import { getXAxisConfig, preparePlotConfigBuilder, UPLOT_DEFAULT_AXIS_GAP } from './utils';
@@ -706,5 +709,155 @@ describe('show values', () => {
 
   it('draws no values for a series hidden through the legend', () => {
     expect(drawValues([true, false])).toEqual(['1', '2', '3', '2']);
+  });
+
+  describe('on bars', () => {
+    // Values stay off the y-axis ticks, so that the only text matching a value is its label.
+    function makeBarsFrame(
+      barAlignment: BarAlignment,
+      series: number[][],
+      stacked = false,
+      times?: number[],
+      showValues?: boolean[]
+    ): DataFrame {
+      const custom = (i: number) => ({
+        drawStyle: GraphDrawStyle.Bars,
+        barAlignment,
+        showValues: showValues?.[i] ?? true,
+        stacking: stacked ? { mode: StackingMode.Normal, group: 'A' } : undefined,
+      });
+      const frame = createDataFrame({
+        fields: [
+          {
+            name: 'Time',
+            type: FieldType.time,
+            config: {},
+            values: times ?? series[0].map((_, i) => (i + 1) * 1000),
+          },
+          ...series.map((values, i) => ({
+            name: `S${i}`,
+            type: FieldType.number,
+            config: { custom: custom(i) },
+            values,
+          })),
+        ],
+      });
+
+      frame.fields.forEach((field) => {
+        field.display = getDisplayProcessor({ field, theme: createTheme() });
+      });
+
+      return frame;
+    }
+
+    // Renders a real plot, since the bar geometry comes out of uPlot's path builder.
+    async function drawBars(frame: DataFrame, labelTexts: string[]) {
+      const builder = buildBuilder(frame, { getTimeRange: () => makeTimeRange(0, 5000) });
+      const rect = jest.spyOn(CanvasRenderingContext2D.prototype, 'rect');
+      const fillText = jest.spyOn(CanvasRenderingContext2D.prototype, 'fillText');
+
+      const plot = new uPlot(
+        { ...builder.getConfig(), width: 800, height: 300 },
+        // a time series frame always preps to aligned data, never to facets
+        builder.prepData!([frame]) as uPlot.AlignedData,
+        document.createElement('div')
+      );
+      // uPlot commits its first draw in a microtask
+      await Promise.resolve();
+
+      const plotLeft = plot.bbox.left;
+      const plotRight = plotLeft + plot.bbox.width;
+      // labels inside the plot area only, so a y-axis tick that reads the same as a value is left out
+      const labels = fillText.mock.calls
+        .filter(([text, x]) => labelTexts.includes(text) && x >= plotLeft && x <= plotRight)
+        .map(([, x]) => x);
+      // the remaining rect is the clip of the whole plotting area
+      const barCenters = rect.mock.calls.filter(([, , w]) => w < plot.bbox.width).map(([x, , w]) => x + w / 2);
+
+      plot.destroy();
+      rect.mockRestore();
+      fillText.mockRestore();
+
+      return { labels, barCenters, plotLeft, plotRight };
+    }
+
+    it.each([
+      ['before', BarAlignment.Before],
+      ['center', BarAlignment.Center],
+      ['after', BarAlignment.After],
+    ])('centers each value on its bar when bars are aligned %s the point', async (_name, barAlignment) => {
+      const frame = makeBarsFrame(barAlignment, [[11, 23, 37, 41]]);
+      const { labels, barCenters } = await drawBars(frame, ['11', '23', '37', '41']);
+
+      expect(barCenters).toHaveLength(4);
+      expect(labels).toEqual(barCenters);
+    });
+
+    it('keeps the value of a stacked series that adds nothing at a point over the bar below it', async () => {
+      // the second series has no bar of its own at the first point
+      const frame = makeBarsFrame(
+        BarAlignment.After,
+        [
+          [11, 23],
+          [0, 6],
+        ],
+        true
+      );
+      const { labels, barCenters } = await drawBars(frame, ['11', '23', '29']);
+
+      expect(barCenters).toHaveLength(3);
+      expect([labels[0], labels[1], labels[3]]).toEqual(barCenters);
+      // placed from the offset of the series' other bars, whose edges snap to whole pixels on their own
+      expect(labels[2]).toBeCloseTo(barCenters[0], 0);
+    });
+
+    it('keeps the values of a stacked series that draws no bar over the bars below it', async () => {
+      const frame = makeBarsFrame(
+        BarAlignment.After,
+        [
+          [11, 23],
+          [0, 0],
+        ],
+        true
+      );
+      const { labels, barCenters } = await drawBars(frame, ['11', '23']);
+
+      expect(barCenters).toHaveLength(2);
+      expect(labels.slice(0, 2)).toEqual(barCenters);
+      expect(labels[2]).toBeCloseTo(barCenters[0], 0);
+      expect(labels[3]).toBeCloseTo(barCenters[1], 0);
+    });
+
+    it('keeps the label of a bar that is clipped at the edge of the axis inside the plot', async () => {
+      // the first point sits at the left end of the time range, so its Before bar falls past the frame
+      const frame = makeBarsFrame(BarAlignment.Before, [[11, 23, 37]], false, [0, 1000, 2000]);
+      const { labels, barCenters, plotLeft, plotRight } = await drawBars(frame, ['11', '23', '37']);
+
+      expect(barCenters[0]).toBeLessThan(plotLeft);
+      expect(labels[0]).toBeGreaterThanOrEqual(plotLeft);
+      expect(labels[0]).toBeLessThanOrEqual(plotRight);
+      expect(labels[0]).toBeGreaterThan(barCenters[0]);
+      expect(labels.slice(1)).toEqual(barCenters.slice(1));
+    });
+
+    it('takes the bar offset of a stacked series from a sibling that draws no values', async () => {
+      // the second series draws its values but no bar of its own, the first draws bars and no values
+      const frame = makeBarsFrame(
+        BarAlignment.After,
+        [
+          [11, 23],
+          [0, 0],
+        ],
+        true,
+        undefined,
+        [false, true]
+      );
+      const { labels, barCenters } = await drawBars(frame, ['11', '23']);
+
+      expect(barCenters).toHaveLength(2);
+      expect(labels).toHaveLength(2);
+      expect(labels[0]).toBeCloseTo(barCenters[0], 0);
+      expect(labels[1]).toBeCloseTo(barCenters[1], 0);
+    });
   });
 });
