@@ -995,6 +995,7 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 		newJobValidator(
 			b.jobSupportedResources,
 			performanceEnabled,
+			exportEnabled,
 			b,
 			func(repos RepoGetter) appjobs.CreateAuthorizer {
 				return NewJobAuthorizer(repos, b.access, b.clients, performanceEnabled)
@@ -1093,6 +1094,11 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 // startup) so the flag behaves consistently with the other provisioning flags.
 func performanceEnabled(ctx context.Context) bool {
 	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningPerformance, false, openfeature.TransactionContext(ctx))
+}
+
+// exportEnabled reports whether users may create push and migrate jobs.
+func exportEnabled(ctx context.Context) bool {
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagProvisioningExport, false, openfeature.TransactionContext(ctx))
 }
 
 // Mutate delegates to the admission handler for resource-specific mutation

@@ -31,7 +31,6 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
-	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -151,36 +150,6 @@ func TestNewResourceAuthorizer(t *testing.T) {
 	})
 }
 
-func TestPullRequestJobRejected(t *testing.T) {
-	cfg := newTestRepo("my-repo", "default")
-	c := &jobAuthorizer{}
-
-	t.Run("PullRequest action returns bad request", func(t *testing.T) {
-		spec := provisioning.JobSpec{
-			Action: provisioning.JobActionPullRequest,
-			PullRequest: &provisioning.PullRequestJobOptions{
-				PR:  123,
-				Ref: "test-ref",
-			},
-		}
-
-		err := c.authorizeJob(t.Context(), nil, cfg, spec)
-		require.Error(t, err)
-		assert.True(t, apierrors.IsBadRequest(err))
-		assert.Contains(t, err.Error(), "pull request jobs cannot be created via the API")
-	})
-
-	t.Run("Pull action is not rejected", func(t *testing.T) {
-		spec := provisioning.JobSpec{
-			Action: provisioning.JobActionPull,
-			Pull:   &provisioning.SyncJobOptions{},
-		}
-
-		err := c.authorizeJob(t.Context(), nil, cfg, spec)
-		require.NoError(t, err)
-	})
-}
-
 func TestOrphanCleanupJobReachingAuthorizeJobIsInternalError(t *testing.T) {
 	cfg := newTestRepo("my-repo", "default")
 	c := &jobAuthorizer{}
@@ -205,56 +174,6 @@ func TestFixFolderMetadataJobAllowed(t *testing.T) {
 
 		err := c.authorizeJob(t.Context(), nil, cfg, spec)
 		require.NoError(t, err)
-	})
-}
-
-func TestExportFeatureGate(t *testing.T) {
-	ctx := t.Context()
-	cfg := newTestRepo("my-repo", "default")
-
-	t.Run("push rejected when disabled", func(t *testing.T) {
-		featuremgmt.WithDisabledFlags(t, featuremgmt.FlagProvisioningExport)
-		c := &jobAuthorizer{}
-		spec := provisioning.JobSpec{Action: provisioning.JobActionPush, Push: &provisioning.ExportJobOptions{}}
-
-		err := c.authorizeJob(ctx, nil, cfg, spec)
-		require.Error(t, err)
-		assert.True(t, apierrors.IsBadRequest(err))
-		assert.Contains(t, err.Error(), "push jobs require the provisioningExport feature flag")
-	})
-
-	t.Run("migrate rejected when disabled", func(t *testing.T) {
-		featuremgmt.WithDisabledFlags(t, featuremgmt.FlagProvisioningExport)
-		c := &jobAuthorizer{}
-		spec := provisioning.JobSpec{Action: provisioning.JobActionMigrate, Migrate: &provisioning.MigrateJobOptions{}}
-
-		err := c.authorizeJob(ctx, nil, cfg, spec)
-		require.Error(t, err)
-		assert.True(t, apierrors.IsBadRequest(err))
-		assert.Contains(t, err.Error(), "migrate jobs require the provisioningExport feature flag")
-	})
-
-	t.Run("migrate passes the gate when enabled", func(t *testing.T) {
-		featuremgmt.WithEnabledFlags(t, featuremgmt.FlagProvisioningExport)
-		c := &jobAuthorizer{}
-		// spec.Migrate == nil short-circuits authorizeMigrateJob after the gate,
-		// so this exercises the gate without needing authorization mocks.
-		spec := provisioning.JobSpec{Action: provisioning.JobActionMigrate}
-
-		err := c.authorizeJob(ctx, nil, cfg, spec)
-		require.NoError(t, err)
-	})
-
-	t.Run("push passes the gate when enabled", func(t *testing.T) {
-		featuremgmt.WithEnabledFlags(t, featuremgmt.FlagProvisioningExport)
-		c := &jobAuthorizer{}
-		spec := provisioning.JobSpec{Action: provisioning.JobActionPush, Push: &provisioning.ExportJobOptions{}}
-
-		// Past the gate the push authorizer runs; with a nil repo it fails on the
-		// reader check, which proves the feature gate let the request through.
-		err := c.authorizeJob(ctx, nil, cfg, spec)
-		require.Error(t, err)
-		assert.NotContains(t, err.Error(), "provisioningExport feature flag")
 	})
 }
 
@@ -1347,18 +1266,6 @@ func TestJobAuthorizer_AuthorizeJobCreate(t *testing.T) {
 
 			err := c.AuthorizeJobCreate(ctx, exportJob)
 			require.True(t, apierrors.IsForbidden(err))
-		})
-
-		t.Run("admin passes the admin check for a "+string(action)+" job", func(t *testing.T) {
-			writableCfg := cfg.DeepCopy()
-			writableCfg.Spec.Workflows = []provisioning.Workflow{provisioning.WriteWorkflow}
-			repo := repository.NewMockReaderWriter(t)
-			repo.EXPECT().Config().Return(writableCfg)
-			c := &jobAuthorizer{repoGetter: &fakeRepoGetter{repo: repo}, access: newAccess(t, nil)}
-
-			// Later checks can still reject the job, for example when a feature flag is off.
-			err := c.AuthorizeJobCreate(ctx, exportJob)
-			require.False(t, apierrors.IsForbidden(err))
 		})
 	}
 

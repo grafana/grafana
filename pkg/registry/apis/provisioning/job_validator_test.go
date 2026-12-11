@@ -36,7 +36,7 @@ func TestNewJobValidator_Order(t *testing.T) {
 	notFound := apierrors.NewNotFound(provisioning.RepositoryResourceInfo.GroupResource(), "my-repo")
 
 	newValidatorWith := func(repos RepoGetter, newAuthorizer func(RepoGetter) appjobs.CreateAuthorizer) func(*provisioning.Job) error {
-		v := newJobValidator(func() []provisioning.SupportedResource { return nil }, nil, repos, newAuthorizer)
+		v := newJobValidator(func() []provisioning.SupportedResource { return nil }, nil, nil, repos, newAuthorizer)
 		return func(j *provisioning.Job) error {
 			return v.Validate(t.Context(), jobAttributes(j, nil, admission.Create), nil)
 		}

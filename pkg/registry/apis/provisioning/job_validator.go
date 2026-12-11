@@ -22,12 +22,13 @@ import (
 func newJobValidator(
 	supportedResources func() []provisioning.SupportedResource,
 	perfTestingEnabled appjobs.PerfTestingEnabledFunc,
+	exportEnabled func(ctx context.Context) bool,
 	repos RepoGetter,
 	newAuthorizer func(repos RepoGetter) appjobs.CreateAuthorizer,
 ) appadmission.Validator {
 	repos = repoGetter{repos}
 	return withRepositoryReads{appadmission.NewCombinedValidator(
-		appjobs.NewAdmissionValidator(supportedResources, perfTestingEnabled),
+		appjobs.NewAdmissionValidator(supportedResources, perfTestingEnabled, exportEnabled),
 		appjobs.NewAuthzValidator(newAuthorizer(repos)),
 		newRepositoryStateValidator(repos),
 	)}
