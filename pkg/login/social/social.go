@@ -28,6 +28,7 @@ const (
 	GitlabProviderName       = "gitlab"
 	GoogleProviderName       = "google"
 	GrafanaComProviderName   = "grafana_com"
+	JWTProviderName          = "jwt"
 	// legacy/old settings for the provider
 	GrafanaNetProviderName = "grafananet"
 	OktaProviderName       = "okta"
