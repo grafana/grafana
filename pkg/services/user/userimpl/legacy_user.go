@@ -556,6 +556,14 @@ func (s *LegacyService) CreateServiceAccount(ctx context.Context, cmd *user.Crea
 
 	_, err = s.store.Insert(ctx, usr)
 	if err != nil {
+		// The login conflict check above can lose a race with a concurrent
+		// create of the same service account. The user store maps the unique
+		// constraint violation on the login to user.ErrUserAlreadyExists;
+		// translate it to the service account conflict, as the check above
+		// already does, so clients get the typed error instead of a 500.
+		if errors.Is(err, user.ErrUserAlreadyExists) {
+			return nil, serviceaccounts.ErrServiceAccountAlreadyExists.Errorf("service account with login %s already exists", cmd.Login)
+		}
 		return nil, err
 	}
 
