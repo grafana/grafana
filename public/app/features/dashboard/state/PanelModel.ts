@@ -123,16 +123,6 @@ const defaults: Record<string, unknown> = {
   title: '',
 };
 
-export const autoMigrateAngular: Record<string, string> = {
-  graph: 'timeseries',
-  'table-old': 'table',
-  singlestat: 'stat', // also automigrated if dashboard schemaVerion < 27
-  'grafana-singlestat-panel': 'stat',
-  'grafana-piechart-panel': 'piechart',
-  'grafana-worldmap-panel': 'geomap',
-  'natel-discrete-panel': 'state-timeline',
-};
-
 export class PanelModel implements DataConfigSource, IPanelModel {
   /* persisted id, used in URL to identify a panel */
   id!: number;
