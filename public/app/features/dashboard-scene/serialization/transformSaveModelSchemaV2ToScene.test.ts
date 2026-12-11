@@ -1294,6 +1294,21 @@ describe('elements that share a spec.id', () => {
     expect(spec.elements['library-copy'].spec.id).toBe(11);
   });
 
+  it('gives a library panel a new id when its saved name belongs to another element', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    const libraryCopy = cloneDeep(getLibraryPanelElement(dashboard.spec, 'panel-2')!);
+    libraryCopy.spec.id = 7;
+    dashboard.spec.elements['library-copy'] = libraryCopy;
+    const panelCopy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
+    panelCopy.spec.id = 9;
+    dashboard.spec.elements['panel-7'] = panelCopy;
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['library-copy'].spec.id).toBe(10);
+    expect(spec.elements['panel-7'].spec.id).toBe(9);
+  });
+
   it('returns the same spec when every id is unique', () => {
     expect(withUniqueElementIds(defaultDashboard.spec)).toBe(defaultDashboard.spec);
   });

@@ -618,16 +618,19 @@ export function withUniqueElementIds(dashboard: DashboardV2Spec): DashboardV2Spe
   const seen = new Set<number>();
   let changed: DashboardV2Spec['elements'] | undefined;
 
+  // Save names a library panel `panel-<id>`, so it can't use an id whose name another element has.
+  const nameTaken = (id: number, name: string) => names.has(`panel-${id}`) && `panel-${id}` !== name;
+
   elements.forEach(([name, element], index) => {
     let id = savedIds[index];
-    if (Number.isSafeInteger(id) && !seen.has(id)) {
+    const free = Number.isSafeInteger(id) && !seen.has(id);
+    if (free && !(element.kind === 'LibraryPanel' && nameTaken(id, name))) {
       seen.add(id);
       if (id === element.spec.id) {
         return;
       }
     } else {
-      // Save names a library panel `panel-<id>`, so skip ids whose name another element already has.
-      while (names.has(`panel-${nextId}`) && `panel-${nextId}` !== name) {
+      while (nameTaken(nextId, name)) {
         nextId++;
       }
       id = nextId++;
