@@ -3,12 +3,13 @@ import { useMemo } from 'react';
 
 import { OrgRole } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Alert, type Column, InteractiveTable, Stack, Text } from '@grafana/ui';
-import { type RoleDto, useListTeamsRolesQuery } from 'app/api/clients/legacy';
+import { Alert, type Column, InteractiveTable, Stack } from '@grafana/ui';
+import { useListTeamsRolesQuery } from 'app/api/clients/legacy';
 import { useListUserRolesQuery } from 'app/api/clients/roles';
+import { getRoleColumn } from 'app/core/components/AccessControl/roleColumn';
 import { LoadError, LoadState } from 'app/core/components/DetailRows/LoadState';
 import { contextSrv } from 'app/core/services/context_srv';
-import { addDisplayNameForFixedRole, addFilteredDisplayName } from 'app/core/utils/roles';
+import { getRoleLabel } from 'app/core/utils/roles';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { TeamLink } from './TeamLink';
@@ -22,12 +23,6 @@ interface RoleRow {
   type: string;
   source: string;
   team?: UserTeam;
-}
-
-// Display names repeat across groups ("Reader"), so the label carries the group, as in the role picker.
-function roleLabel(dto: RoleDto) {
-  const role = addDisplayNameForFixedRole(addFilteredDisplayName(dto));
-  return role.filteredDisplayName || role.displayName || role.name;
 }
 
 export function UserRoles({ uid }: { uid: string }) {
@@ -64,7 +59,7 @@ export function UserRoles({ uid }: { uid: string }) {
       .filter((role) => !role.hidden)
       .map((role) => ({
         id: `${role.mapped ? 'mapped' : 'direct'}:${role.uid}`,
-        role: roleLabel(role),
+        role: getRoleLabel(role),
         description: role.description,
         type: role.mapped
           ? t('admin.user-overview.mapped', 'Externally mapped')
@@ -74,7 +69,7 @@ export function UserRoles({ uid }: { uid: string }) {
     const inherited = (teams.teams ?? []).flatMap((team) =>
       ((team.id && teamRoles.currentData?.[team.id]) || []).map((role) => ({
         id: `${team.uid}:${role.uid}`,
-        role: roleLabel(role),
+        role: getRoleLabel(role),
         description: role.description,
         type: t('admin.user-overview.inherited', 'Inherited from team'),
         source: team.name,
@@ -86,17 +81,7 @@ export function UserRoles({ uid }: { uid: string }) {
 
   const columns = useMemo<Array<Column<RoleRow>>>(
     () => [
-      {
-        id: 'role',
-        header: t('admin.user-overview.role', 'Role'),
-        sortType: 'string',
-        cell: ({ row: { original } }) => (
-          <Stack direction="column" gap={0}>
-            <Text>{original.role}</Text>
-            {original.description && <Text color="secondary">{original.description}</Text>}
-          </Stack>
-        ),
-      },
+      getRoleColumn<RoleRow>(),
       {
         id: 'type',
         header: t('admin.user-overview.assignment', 'Assignment type'),

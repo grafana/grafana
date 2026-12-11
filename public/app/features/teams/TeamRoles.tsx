@@ -4,30 +4,16 @@ import { useMemo, useState } from 'react';
 import { t } from '@grafana/i18n';
 import { Alert, Button, type Column, InteractiveTable, Stack, Text } from '@grafana/ui';
 import { useListRolesQuery, useListTeamRolesQuery } from 'app/api/clients/roles';
+import { getRoleColumn, type RoleColumnRow } from 'app/core/components/AccessControl/roleColumn';
 import { TeamRolePicker } from 'app/core/components/RolePicker/TeamRolePicker';
 import { contextSrv } from 'app/core/services/context_srv';
+import { getRoleLabel } from 'app/core/utils/roles';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type Team } from 'app/types/teams';
 
-interface RoleRow {
+interface RoleRow extends RoleColumnRow {
   uid: string;
-  role: string;
-  description?: string;
 }
-
-const columns: Array<Column<RoleRow>> = [
-  {
-    id: 'role',
-    header: () => t('teams.team-roles.role', 'Role'),
-    sortType: 'string',
-    cell: ({ row: { original } }) => (
-      <Stack direction="column" gap={0}>
-        <Text>{original.role}</Text>
-        {original.description && <Text color="secondary">{original.description}</Text>}
-      </Stack>
-    ),
-  },
-];
 
 interface Props {
   team: Team;
@@ -44,11 +30,12 @@ export function TeamRoles({ team }: Props) {
   const roles = useListTeamRolesQuery(hasInternalId ? { teamId: team.id, targetOrgId: orgId } : skipToken);
   const options = useListRolesQuery(editing ? { delegatable: true, targetOrgId: orgId } : skipToken);
 
+  const columns = useMemo<Array<Column<RoleRow>>>(() => [getRoleColumn<RoleRow>()], []);
   const rows = useMemo<RoleRow[]>(
     () =>
       (roles.currentData ?? []).map((role) => ({
         uid: role.uid,
-        role: role.displayName || role.name,
+        role: getRoleLabel(role),
         description: role.description,
       })),
     [roles.currentData]

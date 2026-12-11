@@ -15,12 +15,12 @@ const server = setupMockServer();
 
 const team: Team = { id: 7, uid: 'team-7', name: 'Team 7', memberCount: 0, orgId: 1, isProvisioned: false };
 
-const role = (uid: string, displayName: string, description = '') => ({
+const role = (uid: string, displayName: string, description = '', group = 'Dashboards') => ({
   uid,
   name: `fixed:${uid}`,
   displayName,
   description,
-  group: 'Dashboards',
+  group,
   global: false,
   version: 1,
   created: '',
@@ -50,15 +50,15 @@ describe('TeamRoles', () => {
 
   it('lists the roles assigned to the team', async () => {
     mockTeamRoles([
-      role('dash-reader', 'Dashboard reader', 'Read all dashboards'),
-      role('ds-writer', 'Data source writer'),
+      role('dash-reader', 'Reader', 'Read all dashboards', 'Dashboards'),
+      role('ds-reader', 'Reader', '', 'Data sources'),
     ]);
     render(<TeamRoles team={team} />);
 
-    expect(await screen.findByText('Dashboard reader')).toBeInTheDocument();
+    expect(await screen.findByText('Dashboards:Reader')).toBeInTheDocument();
     expect(screen.getByText('Read all dashboards')).toBeInTheDocument();
-    expect(screen.getByText('Data source writer')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: /Role/ })).toBeInTheDocument();
+    expect(screen.getByText('Data sources:Reader')).toBeInTheDocument();
+    expect(screen.getAllByRole('columnheader')).toHaveLength(1);
   });
 
   it('shows an empty state when the team has no roles', async () => {
@@ -97,7 +97,7 @@ describe('TeamRoles', () => {
     mockTeamRoles([role('dash-reader', 'Dashboard reader')]);
     render(<TeamRoles team={team} />);
 
-    expect(await screen.findByText('Dashboard reader')).toBeInTheDocument();
+    expect(await screen.findByText('Dashboards:Dashboard reader')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Edit roles' })).not.toBeInTheDocument();
   });
 });

@@ -33,6 +33,9 @@
       "serviceaccount": "Service Account",
       "team": "Team",
       "user": "User"
+    },
+    "role-column": {
+      "role": "Role"
     }
   },
   "action-editor": {
@@ -307,7 +310,6 @@
       "organizations": "Organizations",
       "origin": "Origin",
       "provisioned": "Provisioned",
-      "role": "Role",
       "role-options-error": "Unable to load available roles",
       "roles": "Roles",
       "sessions": "Sessions",
@@ -17963,7 +17965,6 @@
       "load-error": "Unable to load the roles of this team",
       "loading": "Loading…",
       "options-error": "Unable to load available roles",
-      "role": "Role",
       "unavailable": "Role assignments are not available for this team"
     }
   },
