@@ -1045,7 +1045,7 @@ func (s *Service) checkPermissionWithMapping(ctx context.Context, scopeMap map[s
 	// not: Viewer holds folders:read on general, and treating that as the parent
 	// of every root-parented object would list folders the user cannot access.
 	//
-	// Variables and library panels use root-folder grants on every verb,
+	// Variables, library panels and notebooks use root-folder grants on every verb,
 	// so both root representations must resolve to folders:uid:general.
 	if t.HasFolderSupport() && req.ParentFolder == "" &&
 		(req.Verb == utils.VerbCreate || usesRootFolderPermissions(req.Group, req.Resource)) {
@@ -1199,10 +1199,10 @@ func (s *Service) getScopeMap(permissions []accesscontrol.Permission) map[string
 	return permMap
 }
 
-// Variables and library panels use folder permissions even at root. Dashboards
+// Variables, library panels and notebooks use folder permissions even at root. Dashboards
 // and folders have their own permissions and must not inherit synthetic-root grants.
 func usesRootFolderPermissions(group, resource string) bool {
-	return group == "dashboard.grafana.app" && (resource == "variables" || resource == "librarypanels")
+	return group == "dashboard.grafana.app" && (resource == "variables" || resource == "librarypanels" || resource == "notebooks")
 }
 
 func (s *Service) checkInheritedPermissions(ctx context.Context, scopeMap map[string]bool, req *checkRequest, getTree folderTreeGetter) (bool, error) {
@@ -1459,7 +1459,7 @@ func buildItemList(scopes map[string]bool, tree folderTree, prefix string, alias
 				continue
 			}
 			folderSet[identifier] = struct{}{}
-			// Variables and library panels can persist either root representation.
+			// Variables, library panels and notebooks can persist either root representation.
 			// Do not alias for dashboards/folders: Folders[""] would match
 			// every root-parented object for anyone with a general grant.
 			if aliasRootFolderSentinels && folder.IsRootFolderUID(identifier) {

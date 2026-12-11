@@ -21,6 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/dashboards/dashboardaccess"
 	dashboardsearch "github.com/grafana/grafana/pkg/services/dashboards/service/search"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/search/model"
 	"github.com/grafana/grafana/pkg/services/store/entity"
@@ -556,6 +557,44 @@ func (s *Service) deleteVariablesInFolders(ctx context.Context, orgID int64, fol
 	return nil
 }
 
+func (s *Service) deleteNotebooksInFolders(ctx context.Context, orgID int64, folderUIDs []string) error {
+	ctx, span := s.tracer.Start(ctx, "folder.deleteNotebooksInFolders")
+	defer span.End()
+
+	// Run as the service so every notebook in the folders is found, including ones the user cannot see.
+	ctx = identity.WithServiceIdentityContext(ctx, orgID)
+
+	request := &resourcepb.ResourceSearchRequest{
+		Options: &resourcepb.ListOptions{
+			Labels: []*resourcepb.Requirement{},
+			Fields: []*resourcepb.Requirement{
+				{
+					Key:      resource.SEARCH_FIELD_FOLDER,
+					Operator: string(selection.In),
+					Values:   folderUIDs,
+				},
+			},
+		},
+		Fields:       []string{resource.SEARCH_FIELD_NAME},
+		Limit:        folderSearchLimit,
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+	}
+
+	hits, err := dashboardsearch.SearchAll(ctx, orgID, request, s.notebookK8sClient.Search)
+	if err != nil {
+		return folder.ErrInternal.Errorf("failed to fetch notebooks: %w", err)
+	}
+
+	for _, hit := range hits.Hits {
+		notebookUID := hit.Name
+		err = s.notebookK8sClient.Delete(ctx, notebookUID, orgID, metav1.DeleteOptions{})
+		if err != nil && !apierrors.IsNotFound(err) {
+			return folder.ErrInternal.Errorf("failed to delete notebook %s: %w", notebookUID, err)
+		}
+	}
+	return nil
+}
+
 func (s *Service) Delete(ctx context.Context, cmd *folder.DeleteFolderCommand) error {
 	ctx, span := s.tracer.Start(ctx, "folder.Delete")
 	defer span.End()
@@ -657,6 +696,14 @@ func (s *Service) Delete(ctx context.Context, cmd *folder.DeleteFolderCommand) e
 
 	if err := s.deleteVariablesInFolders(ctx, cmd.OrgID, folders); err != nil {
 		return err
+	}
+
+	// The notebook apiserver rejects every request while the feature is off, which would otherwise
+	// fail folder deletion for an instance that never used notebooks.
+	if s.notebookK8sClient != nil && s.features.IsEnabled(ctx, featuremgmt.FlagDashboardNotebooks) {
+		if err := s.deleteNotebooksInFolders(ctx, cmd.OrgID, folders); err != nil {
+			return err
+		}
 	}
 
 	err = s.unifiedStore.Delete(ctx, folders, cmd.OrgID)
