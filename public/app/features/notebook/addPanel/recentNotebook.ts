@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 
 import { store } from '@grafana/data';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -19,13 +19,14 @@ function storageKey(): string | undefined {
 
 export function getRecentNotebook(): RecentNotebook | undefined {
   const key = storageKey();
-  if (!key) {
-    return undefined;
-  }
+  const recent = key ? parseRecentNotebook(store.get(key)) : undefined;
+  return isCurrent(recent) ? recent : undefined;
+}
 
+function parseRecentNotebook(raw: string | undefined): RecentNotebook | undefined {
   let value: RecentNotebook | undefined;
   try {
-    value = store.getObject<RecentNotebook>(key);
+    value = raw ? JSON.parse(raw) : undefined;
   } catch {
     return undefined;
   }
@@ -36,14 +37,20 @@ export function getRecentNotebook(): RecentNotebook | undefined {
     typeof value.title !== 'string' ||
     !value.title ||
     typeof value.at !== 'number' ||
-    !Number.isFinite(value.at) ||
-    Date.now() - value.at < 0 ||
-    Date.now() - value.at >= RECENT_ADD_WINDOW_MS
+    !Number.isFinite(value.at)
   ) {
     return undefined;
   }
 
   return value;
+}
+
+function isCurrent(recent: RecentNotebook | undefined): recent is RecentNotebook {
+  if (!recent) {
+    return false;
+  }
+  const age = Date.now() - recent.at;
+  return age >= 0 && age < RECENT_ADD_WINDOW_MS;
 }
 
 export function setRecentNotebook(uid: string, title: string): void {
@@ -68,7 +75,7 @@ export function clearRecentNotebook(): void {
   }
 }
 
-export function useRecentNotebookVersion(): string | undefined {
+export function useRecentNotebook(): RecentNotebook | undefined {
   const key = storageKey();
   const subscribe = useCallback((onChange: () => void) => (key ? store.subscribe(key, onChange) : () => {}), [key]);
   const getSnapshot = useCallback(() => {
@@ -79,20 +86,16 @@ export function useRecentNotebookVersion(): string | undefined {
     }
   }, [key]);
   const value = useSyncExternalStore(subscribe, getSnapshot, () => undefined);
-  const [expiry, setExpiry] = useState(0);
+  const [, refresh] = useState(0);
+  const recent = useMemo(() => parseRecentNotebook(value), [value]);
 
   useEffect(() => {
-    const recent = getRecentNotebook();
-    if (!recent) {
+    if (!isCurrent(recent)) {
       return;
     }
-    const timeout = window.setTimeout(
-      () => setExpiry((current) => current + 1),
-      recent.at + RECENT_ADD_WINDOW_MS - Date.now()
-    );
+    const timeout = window.setTimeout(() => refresh((n) => n + 1), recent.at + RECENT_ADD_WINDOW_MS - Date.now());
     return () => window.clearTimeout(timeout);
-  }, [value]);
+  }, [recent]);
 
-  const recent = getRecentNotebook();
-  return recent ? `${recent.at}.${expiry}` : undefined;
+  return isCurrent(recent) ? recent : undefined;
 }

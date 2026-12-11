@@ -490,7 +490,8 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
               NOTEBOOK_ENTRY_POINT.DASHBOARD_PANEL,
               modal.isLibraryPanel(),
               () => dashboard.showModal(modal),
-              `${dashboard.state.uid}:${panel.getPathId()}`
+              `${dashboard.state.uid}:${panel.getPathId()}`,
+              recent
             );
           },
         });

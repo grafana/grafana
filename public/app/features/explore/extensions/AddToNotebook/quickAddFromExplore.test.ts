@@ -12,6 +12,7 @@ jest.mock('app/store/store', () => ({ getState: jest.fn() }));
 
 const baseState = jest.requireActual<{ getState: () => StoreState }>('app/store/store').getState();
 const user = { timeZone: 'utc' };
+const destination = { uid: 'nb1', title: 'Investigation', at: 100 };
 
 describe('quickAddFromExplore', () => {
   beforeEach(() => {
@@ -34,9 +35,16 @@ describe('quickAddFromExplore', () => {
     });
     const openPicker = jest.fn();
 
-    await quickAddFromExplore('left', openPicker);
+    await quickAddFromExplore('left', openPicker, destination);
 
-    expect(quickAddPanelToNotebook).toHaveBeenCalledWith(expect.any(Function), 'explore', false, openPicker, 'left');
+    expect(quickAddPanelToNotebook).toHaveBeenCalledWith(
+      expect.any(Function),
+      'explore',
+      false,
+      openPicker,
+      'left',
+      destination
+    );
     expect(buildPanelElementFromExplore).toHaveBeenCalledWith({
       datasource: { type: 'prometheus', uid: 'prom' },
       queries: pane.queries,
@@ -59,7 +67,7 @@ describe('quickAddFromExplore', () => {
       }
     });
 
-    await quickAddFromExplore('left', jest.fn());
+    await quickAddFromExplore('left', jest.fn(), destination);
 
     expect(quickAddPanelToNotebook).toHaveBeenCalledTimes(1);
   });
@@ -68,7 +76,7 @@ describe('quickAddFromExplore', () => {
     jest.mocked(getState).mockReturnValue(Object.assign({}, baseState, { explore: { panes: {} } }));
     const openPicker = jest.fn();
 
-    await quickAddFromExplore('left', openPicker);
+    await quickAddFromExplore('left', openPicker, destination);
 
     expect(openPicker).toHaveBeenCalledTimes(1);
     expect(quickAddPanelToNotebook).not.toHaveBeenCalled();
@@ -78,7 +86,7 @@ describe('quickAddFromExplore', () => {
     jest.mocked(getState).mockReturnValue(Object.assign({}, baseState, { explore: undefined }));
     const openPicker = jest.fn();
 
-    await quickAddFromExplore('left', openPicker);
+    await quickAddFromExplore('left', openPicker, destination);
 
     expect(openPicker).toHaveBeenCalledTimes(1);
     expect(quickAddPanelToNotebook).not.toHaveBeenCalled();
@@ -97,7 +105,7 @@ describe('quickAddFromExplore', () => {
       await buildPanel();
     });
 
-    await quickAddFromExplore('left', jest.fn());
+    await quickAddFromExplore('left', jest.fn(), destination);
 
     expect(buildPanelElementFromExplore).toHaveBeenCalledWith(expect.objectContaining({ datasource: undefined }));
   });

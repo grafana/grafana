@@ -7,7 +7,6 @@ import { Spinner } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
 import { isMobileEditDeprecated } from 'app/features/dashboard-scene/utils/mobileEditDeprecation';
 import { ADD_PANEL_MODAL_WIDTH, addPanelToNotebookTitle } from 'app/features/notebook/addPanel/addPanelModal';
-import { getRecentNotebook } from 'app/features/notebook/addPanel/recentNotebook';
 import { canAddPanelToNotebook, canEditNotebooks } from 'app/features/notebook/permissions';
 import { dispatch } from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -127,11 +126,11 @@ export function getExploreExtensionConfigs(): PluginExtensionAddedLinkConfig[] {
         targets: [PluginExtensionPoints.ExploreToolbarAction],
         icon: 'book',
         category: 'Dashboards',
-        configure: () => {
+        configure: (context) => {
           if (!getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false) || !canEditNotebooks()) {
             return undefined;
           }
-          const recent = getRecentNotebook();
+          const recent = context?.recentNotebook;
           return recent
             ? { title: t('notebooks.add-panel.quick-add', 'Add to "{{title}}"', { title: recent.title }) }
             : undefined;
@@ -148,7 +147,7 @@ export function getExploreExtensionConfigs(): PluginExtensionAddedLinkConfig[] {
               ),
             });
           const { quickAddFromExplore } = await import('./AddToNotebook/quickAddFromExplore');
-          await quickAddFromExplore(context?.exploreId!, openPicker);
+          await quickAddFromExplore(context?.exploreId!, openPicker, context?.recentNotebook);
         },
       }),
     ];

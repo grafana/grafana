@@ -1588,7 +1588,8 @@ describe('panelMenuBehavior', () => {
         'dashboard_panel',
         false,
         expect.any(Function),
-        `${scene.state.uid}:${panel.getPathId()}`
+        `${scene.state.uid}:${panel.getPathId()}`,
+        { uid: 'nb1', title: 'Investigation', at: 100 }
       );
     });
 
@@ -1635,7 +1636,14 @@ describe('panelMenuBehavior', () => {
       await menu.state.items?.find((item) => item.text === 'Add to "Investigation"')?.onClick?.({} as never);
 
       const call = jest.mocked(quickAddPanelToNotebook).mock.lastCall;
-      expect(call).toEqual([expect.any(Function), 'dashboard_panel', false, expect.any(Function), expect.any(String)]);
+      expect(call).toEqual([
+        expect.any(Function),
+        'dashboard_panel',
+        false,
+        expect.any(Function),
+        expect.any(String),
+        { uid: 'nb1', title: 'Investigation', at: 100 },
+      ]);
       const [buildPanel] = call!;
       const built = await buildPanel();
       expect(built.kind).toBe('Panel');

@@ -11,7 +11,7 @@ import { type PanelElement } from '../types';
 import { loadSourceForEntryPoint, notebookEditHref } from '../urls';
 
 import { addPanelErrorMessage, addPanelFailureReason, addToExistingNotebook } from './addPanelToNotebook';
-import { clearRecentNotebook, getRecentNotebook, setRecentNotebook } from './recentNotebook';
+import { clearRecentNotebook, getRecentNotebook, type RecentNotebook, setRecentNotebook } from './recentNotebook';
 
 const inFlightAdds = new Set<string>();
 const pendingWrites = new Map<string, { settled: Promise<void>; unavailable: boolean }>();
@@ -51,15 +51,19 @@ export async function quickAddPanelToNotebook(
   entryPoint: NotebookEntryPoint,
   isLibraryPanel: boolean,
   openPicker: () => void,
-  sourceKey: string
+  sourceKey: string,
+  destination: RecentNotebook | undefined
 ): Promise<void> {
   const inFlightKey = `${entryPoint}:${sourceKey}`;
   if (inFlightAdds.has(inFlightKey)) {
     return;
   }
 
-  const recent = getRecentNotebook();
-  if (!recent) {
+  const matchesDestination = () => {
+    const current = getRecentNotebook();
+    return current && destination && current.uid === destination.uid && current.title === destination.title;
+  };
+  if (!destination || !matchesDestination()) {
     openPicker();
     return;
   }
@@ -74,13 +78,21 @@ export async function quickAddPanelToNotebook(
     lockTimeRange =
       panel.kind === 'Panel' &&
       Boolean(panel.spec.data.spec.queryOptions.timeFrom && panel.spec.data.spec.queryOptions.timeTo);
-    const added = await enqueueNotebookWrite(recent.uid, () =>
-      addToExistingNotebook(recent.uid, [{ kind: 'panel', panel, isLibraryPanel }], entryPoint, 'user', lockTimeRange)
+    const added = await enqueueNotebookWrite(destination.uid, () =>
+      addToExistingNotebook(
+        destination.uid,
+        [{ kind: 'panel', panel, isLibraryPanel }],
+        entryPoint,
+        'user',
+        lockTimeRange
+      )
     );
     if (!added) {
       return;
     }
-    setRecentNotebook(added.uid, added.title);
+    if (matchesDestination()) {
+      setRecentNotebook(added.uid, added.title);
+    }
     dispatch(
       notifyApp(
         createSuccessNotification(
@@ -98,7 +110,7 @@ export async function quickAddPanelToNotebook(
     );
   } catch (error) {
     NotebookAnalytics.addToNotebookFailed(
-      recent.uid,
+      destination.uid,
       entryPoint,
       NOTEBOOK_ADD_TARGET.EXISTING,
       addPanelFailureReason(error, panelWasBuilt),
@@ -107,7 +119,9 @@ export async function quickAddPanelToNotebook(
     );
 
     if (error instanceof NotebookUnavailableError) {
-      clearRecentNotebook();
+      if (matchesDestination()) {
+        clearRecentNotebook();
+      }
       openPicker();
     } else {
       dispatch(notifyApp(createErrorNotification(addPanelErrorMessage(error))));

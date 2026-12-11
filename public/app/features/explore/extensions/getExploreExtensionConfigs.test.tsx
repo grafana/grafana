@@ -7,17 +7,16 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { ADD_PANEL_MODAL_WIDTH, addPanelToNotebookTitle } from 'app/features/notebook/addPanel/addPanelModal';
-import { getRecentNotebook } from 'app/features/notebook/addPanel/recentNotebook';
 import { configureStore } from 'app/store/configureStore';
 
 import { initialExploreState } from '../state/main';
 import { makeExplorePaneState } from '../state/utils';
 
 import { quickAddFromExplore } from './AddToNotebook/quickAddFromExplore';
+import { type PluginExtensionExploreContext } from './ToolbarExtensionPoint';
 import { getExploreExtensionConfigs } from './getExploreExtensionConfigs';
 
 jest.mock('app/core/services/context_srv');
-jest.mock('app/features/notebook/addPanel/recentNotebook', () => ({ getRecentNotebook: jest.fn() }));
 jest.mock('./AddToNotebook/quickAddFromExplore', () => ({ quickAddFromExplore: jest.fn() }));
 
 // Stood in for so the lazy import resolves without dragging the notebook picker and its API into
@@ -74,29 +73,37 @@ describe('getExploreExtensionConfigs', () => {
   });
 
   describe('quick add to recent notebook extension', () => {
+    const recentNotebook = { uid: 'nb1', title: 'Investigation', at: 100 };
+    const context: PluginExtensionExploreContext = {
+      exploreId: 'right',
+      recentNotebook,
+      targets: [],
+      data: makeExplorePaneState().queryResponse,
+      timeRange: { from: 'now-6h', to: 'now' },
+      timeZone: 'utc',
+      shouldShowAddCorrelation: false,
+    };
+
     afterEach(() => {
       setTestFlags({});
-      jest.mocked(getRecentNotebook).mockReset();
       contextSrvMock.hasPermission.mockReset();
     });
 
     it('names the destination only when notebooks are enabled, writable, and recent', () => {
       const quickAdd = getExploreExtensionConfigs().find((extension) => extension.title === 'Add to recent notebook');
-      jest.mocked(getRecentNotebook).mockReturnValue({ uid: 'nb1', title: 'Investigation', at: 100 });
       contextSrvMock.hasPermission.mockReturnValue(true);
 
       setTestFlags({ [FlagKeys.DashboardNotebooks]: false });
-      expect(quickAdd?.configure?.(undefined)).toBeUndefined();
+      expect(quickAdd?.configure?.(context)).toBeUndefined();
 
       setTestFlags({ [FlagKeys.DashboardNotebooks]: true });
-      expect(quickAdd?.configure?.(undefined)).toEqual({ title: 'Add to "Investigation"' });
+      expect(quickAdd?.configure?.(context)).toEqual({ title: 'Add to "Investigation"' });
 
       contextSrvMock.hasPermission.mockReturnValue(false);
-      expect(quickAdd?.configure?.(undefined)).toBeUndefined();
+      expect(quickAdd?.configure?.(context)).toBeUndefined();
 
       contextSrvMock.hasPermission.mockReturnValue(true);
-      jest.mocked(getRecentNotebook).mockReturnValue(undefined);
-      expect(quickAdd?.configure?.(undefined)).toBeUndefined();
+      expect(quickAdd?.configure?.({ ...context, recentNotebook: undefined })).toBeUndefined();
     });
 
     it('adds from the selected Explore pane and can fall back to the picker', async () => {
@@ -105,7 +112,7 @@ describe('getExploreExtensionConfigs', () => {
       jest.mocked(quickAddFromExplore).mockImplementation(async (_exploreId, openPicker) => openPicker());
 
       await quickAdd?.onClick?.(undefined, {
-        context: { exploreId: 'right' },
+        context,
         extensionPointId: PluginExtensionPoints.ExploreToolbarAction,
         openModal,
         openSidebar: jest.fn(),
@@ -113,7 +120,7 @@ describe('getExploreExtensionConfigs', () => {
         toggleSidebar: jest.fn(),
       });
 
-      expect(quickAddFromExplore).toHaveBeenCalledWith('right', expect.any(Function));
+      expect(quickAddFromExplore).toHaveBeenCalledWith('right', expect.any(Function), recentNotebook);
       expect(openModal).toHaveBeenCalledWith(
         expect.objectContaining({ title: addPanelToNotebookTitle(), width: ADD_PANEL_MODAL_WIDTH })
       );

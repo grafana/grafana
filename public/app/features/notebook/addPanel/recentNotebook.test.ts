@@ -3,7 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import { store } from '@grafana/data';
 import { contextSrv } from 'app/core/services/context_srv';
 
-import { clearRecentNotebook, getRecentNotebook, setRecentNotebook, useRecentNotebookVersion } from './recentNotebook';
+import { clearRecentNotebook, getRecentNotebook, setRecentNotebook, useRecentNotebook } from './recentNotebook';
 
 jest.mock('app/core/services/context_srv');
 
@@ -69,11 +69,11 @@ describe('recent notebook destination', () => {
   });
 
   it('updates the Explore extension when an add succeeds and when the shortcut expires', () => {
-    const { result } = renderHook(() => useRecentNotebookVersion());
+    const { result } = renderHook(() => useRecentNotebook());
     expect(result.current).toBeUndefined();
 
     act(() => setRecentNotebook('nb1', 'Investigation'));
-    expect(result.current).toBe('1790251200000.0');
+    expect(result.current).toEqual({ uid: 'nb1', title: 'Investigation', at: 1790251200000 });
 
     act(() => jest.advanceTimersByTime(4 * 60 * 60 * 1000));
     expect(result.current).toBeUndefined();

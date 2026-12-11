@@ -27,11 +27,12 @@ const addToExisting = jest.mocked(addToExistingNotebook);
 const getRecent = jest.mocked(getRecentNotebook);
 const openPicker = jest.fn();
 const panel: PanelElement = defaultPanelKind();
+const destination = { uid: 'nb1', title: 'Investigation', at: 100 };
 
 describe('quickAddPanelToNotebook', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    getRecent.mockReturnValue({ uid: 'nb1', title: 'Investigation', at: 100 });
+    getRecent.mockReturnValue(destination);
     addToExisting.mockResolvedValue({ uid: 'nb1', title: 'Renamed investigation' });
   });
 
@@ -39,7 +40,7 @@ describe('quickAddPanelToNotebook', () => {
     getRecent.mockReturnValue(undefined);
     const buildPanel = jest.fn(async () => panel);
 
-    await quickAddPanelToNotebook(buildPanel, 'explore', false, openPicker, 'left');
+    await quickAddPanelToNotebook(buildPanel, 'explore', false, openPicker, 'left', destination);
 
     expect(openPicker).toHaveBeenCalledTimes(1);
     expect(buildPanel).not.toHaveBeenCalled();
@@ -49,7 +50,7 @@ describe('quickAddPanelToNotebook', () => {
   it('adds directly and refreshes the destination after the write succeeds', async () => {
     const buildPanel = jest.fn(async () => panel);
 
-    await quickAddPanelToNotebook(buildPanel, 'dashboard_panel', true, openPicker, 'panel-1');
+    await quickAddPanelToNotebook(buildPanel, 'dashboard_panel', true, openPicker, 'panel-1', destination);
 
     expect(addToExisting).toHaveBeenCalledWith(
       'nb1',
@@ -62,13 +63,46 @@ describe('quickAddPanelToNotebook', () => {
     expect(openPicker).not.toHaveBeenCalled();
   });
 
+  it.each(['explore', 'dashboard_panel'] as const)(
+    'opens the picker when the shortcut names a different notebook from the current destination in %s',
+    async (entryPoint) => {
+      getRecent.mockReturnValue({ uid: 'nb2', title: 'Other investigation', at: 200 });
+      const buildPanel = jest.fn(async () => panel);
+
+      await quickAddPanelToNotebook(buildPanel, entryPoint, false, openPicker, 'panel', destination);
+
+      expect(openPicker).toHaveBeenCalledTimes(1);
+      expect(buildPanel).not.toHaveBeenCalled();
+      expect(addToExisting).not.toHaveBeenCalled();
+    }
+  );
+
+  it('writes to the chosen notebook without overwriting a newer shortcut while a panel builds', async () => {
+    const buildPanel = async () => {
+      getRecent.mockReturnValue({ uid: 'nb2', title: 'Other investigation', at: 200 });
+      return panel;
+    };
+
+    await quickAddPanelToNotebook(buildPanel, 'dashboard_panel', false, openPicker, 'panel', destination);
+
+    expect(addToExisting).toHaveBeenCalledTimes(1);
+    expect(addToExisting).toHaveBeenCalledWith(
+      'nb1',
+      [{ kind: 'panel', panel, isLibraryPanel: false }],
+      'dashboard_panel',
+      'user',
+      false
+    );
+    expect(setRecentNotebook).not.toHaveBeenCalled();
+  });
+
   it('preserves the captured window and reports a locked panel when quick adding', async () => {
     const lockedPanel = withCapturedTimeRange(panel, {
       from: '2026-10-20T09:00:00.000Z',
       to: '2026-10-20T10:00:00.000Z',
     });
 
-    await quickAddPanelToNotebook(async () => lockedPanel, 'explore', false, openPicker, 'left');
+    await quickAddPanelToNotebook(async () => lockedPanel, 'explore', false, openPicker, 'left', destination);
 
     expect(addToExisting).toHaveBeenCalledWith(
       'nb1',
@@ -80,7 +114,7 @@ describe('quickAddPanelToNotebook', () => {
   });
 
   it.each(['explore', 'dashboard_panel'] as const)('opens the notebook in edit mode from %s', async (entryPoint) => {
-    await quickAddPanelToNotebook(async () => panel, entryPoint, false, openPicker, 'panel');
+    await quickAddPanelToNotebook(async () => panel, entryPoint, false, openPicker, 'panel', destination);
 
     const notification = jest.mocked(dispatch).mock.lastCall?.[0];
     expect(notification).toMatchObject({ payload: { title: 'Panel added to Renamed investigation' } });
@@ -99,7 +133,7 @@ describe('quickAddPanelToNotebook', () => {
     });
     addToExisting.mockRejectedValueOnce(new NotebookUnavailableError('Forbidden'));
 
-    await quickAddPanelToNotebook(async () => lockedPanel, 'explore', false, openPicker, 'left');
+    await quickAddPanelToNotebook(async () => lockedPanel, 'explore', false, openPicker, 'left', destination);
 
     expect(NotebookAnalytics.addToNotebookFailed).toHaveBeenCalledWith(
       'nb1',
@@ -121,9 +155,23 @@ describe('quickAddPanelToNotebook', () => {
         })
     );
 
-    const first = quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-1');
+    const first = quickAddPanelToNotebook(
+      async () => panel,
+      'dashboard_panel',
+      false,
+      openPicker,
+      'panel-1',
+      destination
+    );
     await Promise.resolve();
-    const second = quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-1');
+    const second = quickAddPanelToNotebook(
+      async () => panel,
+      'dashboard_panel',
+      false,
+      openPicker,
+      'panel-1',
+      destination
+    );
     await second;
     finishWrite({ uid: 'nb1', title: 'Investigation' });
     await first;
@@ -140,8 +188,22 @@ describe('quickAddPanelToNotebook', () => {
         })
     );
 
-    const first = quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-1');
-    const second = quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-2');
+    const first = quickAddPanelToNotebook(
+      async () => panel,
+      'dashboard_panel',
+      false,
+      openPicker,
+      'panel-1',
+      destination
+    );
+    const second = quickAddPanelToNotebook(
+      async () => panel,
+      'dashboard_panel',
+      false,
+      openPicker,
+      'panel-2',
+      destination
+    );
     await waitFor(() => expect(addToExisting).toHaveBeenCalledTimes(1));
 
     finishWrites[0]({ uid: 'nb1', title: 'Investigation' });
@@ -156,8 +218,22 @@ describe('quickAddPanelToNotebook', () => {
   it('continues queued adds after a write fails', async () => {
     addToExisting.mockRejectedValueOnce(new Error('Temporary failure'));
 
-    const first = quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-1');
-    const second = quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-2');
+    const first = quickAddPanelToNotebook(
+      async () => panel,
+      'dashboard_panel',
+      false,
+      openPicker,
+      'panel-1',
+      destination
+    );
+    const second = quickAddPanelToNotebook(
+      async () => panel,
+      'dashboard_panel',
+      false,
+      openPicker,
+      'panel-2',
+      destination
+    );
     await Promise.all([first, second]);
 
     expect(addToExisting).toHaveBeenCalledTimes(2);
@@ -167,7 +243,7 @@ describe('quickAddPanelToNotebook', () => {
   it('forgets an unavailable destination and opens the picker', async () => {
     addToExisting.mockRejectedValue(new NotebookUnavailableError('Forbidden'));
 
-    await quickAddPanelToNotebook(async () => panel, 'explore', false, openPicker, 'left');
+    await quickAddPanelToNotebook(async () => panel, 'explore', false, openPicker, 'left', destination);
 
     expect(clearRecentNotebook).toHaveBeenCalledTimes(1);
     expect(openPicker).toHaveBeenCalledTimes(1);
@@ -177,8 +253,22 @@ describe('quickAddPanelToNotebook', () => {
   it('does not retry an unavailable destination for queued panels', async () => {
     addToExisting.mockRejectedValueOnce(new NotebookUnavailableError('Forbidden'));
 
-    const first = quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-1');
-    const second = quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-2');
+    const first = quickAddPanelToNotebook(
+      async () => panel,
+      'dashboard_panel',
+      false,
+      openPicker,
+      'panel-1',
+      destination
+    );
+    const second = quickAddPanelToNotebook(
+      async () => panel,
+      'dashboard_panel',
+      false,
+      openPicker,
+      'panel-2',
+      destination
+    );
     await Promise.all([first, second]);
 
     expect(addToExisting).toHaveBeenCalledTimes(1);
@@ -190,7 +280,7 @@ describe('quickAddPanelToNotebook', () => {
   it('does not forget a destination or reopen the picker on a transient write failure', async () => {
     addToExisting.mockRejectedValue(new Error('Temporary failure'));
 
-    await quickAddPanelToNotebook(async () => panel, 'explore', false, openPicker, 'left');
+    await quickAddPanelToNotebook(async () => panel, 'explore', false, openPicker, 'left', destination);
 
     expect(clearRecentNotebook).not.toHaveBeenCalled();
     expect(openPicker).not.toHaveBeenCalled();

@@ -5,11 +5,16 @@ import {
   withCapturedTimeRange,
 } from 'app/features/notebook/addPanel/capturedTimeRange';
 import { quickAddPanelToNotebook } from 'app/features/notebook/addPanel/quickAddPanelToNotebook';
+import { type RecentNotebook } from 'app/features/notebook/addPanel/recentNotebook';
 import { NOTEBOOK_ENTRY_POINT } from 'app/features/notebook/analytics/types';
 import { getTimeZone } from 'app/features/profile/state/selectors';
 import { getState } from 'app/store/store';
 
-export async function quickAddFromExplore(exploreId: string, openPicker: () => void): Promise<void> {
+export async function quickAddFromExplore(
+  exploreId: string,
+  openPicker: () => void,
+  destination: RecentNotebook | undefined
+): Promise<void> {
   const state = getState();
   const exploreItem = state.explore?.panes[exploreId];
   if (!exploreItem) {
@@ -33,6 +38,7 @@ export async function quickAddFromExplore(exploreId: string, openPicker: () => v
     NOTEBOOK_ENTRY_POINT.EXPLORE,
     false,
     openPicker,
-    exploreId
+    exploreId,
+    destination
   );
 }
