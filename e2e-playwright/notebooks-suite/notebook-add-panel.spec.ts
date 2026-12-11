@@ -75,7 +75,7 @@ async function expectStaleShortcutToOpenPicker(page: Page, shortcut: Locator) {
 }
 
 async function expectStableQuickAddLabel(page: Page, shortcut: Locator, title: string) {
-  const tooltip = page.getByRole('tooltip').filter({ hasText: `Add to last notebook: ${title}` });
+  const tooltip = page.getByRole('tooltip').filter({ hasText: `Add to “${title}”` });
   const menu = page.getByRole('menu');
   const picker = menu.getByRole('menuitem', { name: 'Add to new or existing notebook…', exact: true });
   await expect(picker).toBeVisible();
@@ -163,7 +163,7 @@ test.describe('Add panel to notebook from Explore', () => {
     await expect(openLink).toHaveAttribute('href', /[?&]source=explore(?:&|$)/);
     await page.reload();
     const openAddMenu = () => page.getByTestId(selectors.pages.Explore.toolbar.addTo).click();
-    const shortcut = page.getByRole('menuitem', { name: `Add to last notebook: ${notebookTitle}` });
+    const shortcut = page.getByRole('menuitem', { name: `Add to “${notebookTitle}”` });
     await openAddMenu();
     await expectStableQuickAddLabel(page, shortcut, notebookTitle);
     const addMenuWidth = await page.getByRole('menu').evaluate((menu) => menu.getBoundingClientRect().width);
@@ -231,7 +231,7 @@ test.describe('Add panel to notebook from a dashboard panel', () => {
 
     await expectPersistedPanels(request, createdUid!, 1);
     await page.reload();
-    const shortcut = page.getByRole('menuitem', { name: `Add to last notebook: ${notebookTitle}` });
+    const shortcut = page.getByRole('menuitem', { name: `Add to “${notebookTitle}”` });
     await openPanelMenu();
     await expectStableQuickAddLabel(page, shortcut, notebookTitle);
     await expectStaleShortcutToOpenPicker(page, shortcut);

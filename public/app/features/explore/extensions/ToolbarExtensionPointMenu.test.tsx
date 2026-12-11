@@ -9,7 +9,7 @@ import { NOTEBOOK_PICKER_EXTENSION_ID, RECENT_NOTEBOOK_EXTENSION_ID } from './ge
 describe('ToolbarExtensionPointMenu', () => {
   it('reveals only the recent notebook label when it overflows', async () => {
     const user = userEvent.setup();
-    const title = 'Add to last notebook: Incident investigation across us-east, eu-west, and ap-south clusters';
+    const title = 'Add to “Incident investigation across us-east, eu-west, and ap-south clusters”';
     const pickerTitle = 'Add to new or existing notebook…';
     const otherTitle = 'A long action from an installed plugin that is otherwise unrelated to notebook capture';
 

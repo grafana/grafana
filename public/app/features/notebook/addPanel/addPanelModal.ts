@@ -3,7 +3,7 @@ import { t } from '@grafana/i18n';
 import { canCreateNotebooks, canEditNotebooks } from '../permissions';
 
 /**
- * Deliberately free of any heavy imports. Both entry points load with the app and need these two
+ * Deliberately free of any heavy imports. Both entry points load with the app and need these
  * values before the picker itself is loaded, so anything imported here lands in the main bundle.
  */
 
@@ -23,7 +23,7 @@ export function addPanelToNotebookMenuLabel(): string {
 }
 
 export function addPanelToLastNotebookMenuLabel(title: string): string {
-  return t('notebooks.add-panel.menu-add-to-last', 'Add to last notebook: {{title}}', { title });
+  return t('notebooks.add-panel.menu-add-to-named-notebook', 'Add to “{{title}}”', { title });
 }
 
 /**

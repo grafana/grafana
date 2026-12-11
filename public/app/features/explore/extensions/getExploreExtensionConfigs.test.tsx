@@ -98,7 +98,7 @@ describe('getExploreExtensionConfigs', () => {
       expect(quickAdd?.configure?.(context)).toBeUndefined();
 
       setTestFlags({ [FlagKeys.DashboardNotebooks]: true });
-      expect(quickAdd?.configure?.(context)).toEqual({ title: 'Add to last notebook: Investigation' });
+      expect(quickAdd?.configure?.(context)).toEqual({ title: 'Add to “Investigation”' });
 
       contextSrvMock.hasPermission.mockReturnValue(false);
       expect(quickAdd?.configure?.(context)).toBeUndefined();
