@@ -100,6 +100,9 @@ const config: KnipConfig = {
         // Private reference contracts for independently built consumers; Core wiring follows in later PRs.
         'public/app/features/dashboard-scene/panel-edit/PanelEditNext/QueryEditor/coauthoring/queryCoauthoringContracts.ts!',
         'public/app/extensions/index.ts!',
+        // Referenced only through a bundler alias, and only when public/app/extensions is
+        // absent, so knip cannot see the reference.
+        'public/app/core/extensionsStub/index.ts!',
         // locale extensions for enterprise translations
         'public/app/extensions/locales/localeExtensions.ts!',
         'public/app/extensions/api/clients/**/index.ts!',
