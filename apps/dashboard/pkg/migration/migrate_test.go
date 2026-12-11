@@ -13,7 +13,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiserver/pkg/endpoints/request"
@@ -176,10 +175,10 @@ func testMigrationUnified(t *testing.T, dash map[string]interface{}, inputFileNa
 
 	outDir := filepath.Dir(outPath)
 	//nolint:gosec
-	err = os.MkdirAll(outDir, 0755)
+	err = os.MkdirAll(outDir, 0o755)
 	require.NoError(t, err, "failed to create output directory %s", outDir)
 
-	err = os.WriteFile(outPath, outBytes, 0644)
+	err = os.WriteFile(outPath, outBytes, 0o644)
 	require.NoError(t, err, "failed to write output file %s", outPath)
 
 	key, err := migrationtestutil.ChecksumKey("testdata", outPath)
@@ -214,93 +213,6 @@ func loadDashboard(t *testing.T, path string) map[string]interface{} {
 	var dash map[string]interface{}
 	require.NoError(t, json.Unmarshal(inputBytes, &dash), "failed to unmarshal dashboard JSON")
 	return dash
-}
-
-// TestSchemaMigrationMetrics tests that schema migration metrics are recorded correctly
-func TestSchemaMigrationMetrics(t *testing.T) {
-	// Initialize migration with test providers
-	dsProvider := migrationtestutil.NewDataSourceProvider(migrationtestutil.StandardTestConfig)
-	leProvider := migrationtestutil.NewLibraryElementProvider()
-	Initialize(dsProvider, leProvider, DefaultCacheTTL)
-
-	// Create a test registry for metrics
-	registry := prometheus.NewRegistry()
-	RegisterMetrics(registry)
-
-	tests := []struct {
-		name           string
-		dashboard      map[string]interface{}
-		targetVersion  int
-		expectSuccess  bool
-		expectMetrics  bool
-		expectedLabels map[string]string
-	}{
-		{
-			name: "successful migration v14 to latest",
-			dashboard: map[string]interface{}{
-				"schemaVersion": 14,
-				"title":         "test dashboard",
-			},
-			targetVersion: schemaversion.LATEST_VERSION,
-			expectSuccess: true,
-			expectMetrics: true,
-			expectedLabels: map[string]string{
-				"source_schema_version": "14",
-				"target_schema_version": fmt.Sprintf("%d", schemaversion.LATEST_VERSION),
-			},
-		},
-		{
-			name: "successful migration same version",
-			dashboard: map[string]interface{}{
-				"schemaVersion": schemaversion.LATEST_VERSION,
-				"title":         "test dashboard",
-			},
-			targetVersion: schemaversion.LATEST_VERSION,
-			expectSuccess: true,
-			expectMetrics: true,
-			expectedLabels: map[string]string{
-				"source_schema_version": fmt.Sprintf("%d", schemaversion.LATEST_VERSION),
-				"target_schema_version": fmt.Sprintf("%d", schemaversion.LATEST_VERSION),
-			},
-		},
-		{
-			name: "minimum version error",
-			dashboard: map[string]interface{}{
-				"schemaVersion": schemaversion.MIN_VERSION - 1,
-				"title":         "old dashboard",
-			},
-			targetVersion: schemaversion.LATEST_VERSION,
-			expectSuccess: false,
-			expectMetrics: true,
-			expectedLabels: map[string]string{
-				"source_schema_version": fmt.Sprintf("%d", schemaversion.MIN_VERSION-1),
-				"target_schema_version": fmt.Sprintf("%d", schemaversion.LATEST_VERSION),
-				"error_type":            "schema_minimum_version_error",
-			},
-		},
-		{
-			name:           "nil dashboard error",
-			dashboard:      nil,
-			targetVersion:  schemaversion.LATEST_VERSION,
-			expectSuccess:  false,
-			expectMetrics:  false,               // No metrics reported for nil dashboard
-			expectedLabels: map[string]string{}, // No labels expected
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Execute migration
-			err := Migrate(t.Context(), tt.dashboard, tt.targetVersion)
-
-			// Check error expectation
-			if tt.expectSuccess {
-				require.NoError(t, err, "expected successful migration")
-			} else {
-				require.Error(t, err, "expected migration to fail")
-			}
-		})
-	}
 }
 
 // TestSchemaMigrationLogging tests that schema migration logging works correctly

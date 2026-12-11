@@ -3,6 +3,7 @@ import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { type ResourceRef, toResourceRef } from 'app/features/provisioning/types/job';
 import { STARRED_FOLDERS_UID, TEAM_FOLDERS_UID } from 'app/features/search/constants';
+import { type DashboardQueryResult, type QueryResponse } from 'app/features/search/service/types';
 
 import { type DashboardTreeSelection, type DashboardViewItemWithUIItems } from '../types';
 
@@ -117,6 +118,24 @@ export function getSelectedItemRefs(
   return (['folder', 'dashboard'] as const).flatMap((kind) =>
     getSelectedUIDs(selectedItems, kind).map((uid) => ({ kind, uid }))
   );
+}
+
+type SelectedSearchRow = SelectedItemRef & Pick<DashboardQueryResult, 'managedBy'>;
+
+/** The loaded search rows of the selected folders and dashboards. */
+export function getSelectedSearchRows(
+  view: QueryResponse['view'],
+  selectedItems: Pick<DashboardTreeSelection, 'folder' | 'dashboard'>
+): SelectedSearchRow[] {
+  const rows: SelectedSearchRow[] = [];
+  for (let i = 0; i < view.length; i++) {
+    // The view reuses one row object, so read it straight away
+    const { kind, uid, managedBy } = view.get(i);
+    if ((kind === 'folder' || kind === 'dashboard') && selectedItems[kind][uid]) {
+      rows.push({ kind, uid, managedBy });
+    }
+  }
+  return rows;
 }
 
 /** Selected folders and dashboards as k8s resource refs for bulk provisioning jobs. */

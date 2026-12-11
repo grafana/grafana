@@ -1,7 +1,7 @@
 import { css } from '@emotion/css';
 import { type ReactNode, useState } from 'react';
 
-import { type DataSourceInstanceSettings, type GrafanaTheme2 } from '@grafana/data';
+import { type DataSourceInstanceListItem, type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { isExpressionReference } from '@grafana/runtime';
 import { ConfirmModal, type IconName, Stack, useStyles2 } from '@grafana/ui';
@@ -69,7 +69,7 @@ export function useBulkQueryActions(): BulkActionGroup {
     setMultiSelectMode(false);
   };
 
-  const handleDatasourceChange = async (settings: DataSourceInstanceSettings) => {
+  const handleDatasourceChange = async (settings: DataSourceInstanceListItem) => {
     await bulkChangeDataSource(selectedQueryRefIds, settings);
     setShowDsModal(false);
   };

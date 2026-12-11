@@ -4878,7 +4878,7 @@
             "element": "key_value_map",
             "inputType": "",
             "label": "Details",
-            "description": "A set of arbitrary key/value pairs that provide further detail about the incident.",
+            "description": "Additional incident details. Use the API or import to set nested values. The editor does not support editing nested values.",
             "placeholder": "",
             "propertyName": "details",
             "selectOptions": null,
@@ -5099,6 +5099,24 @@
             "description": "A cluster or grouping of sources.",
             "placeholder": "",
             "propertyName": "group",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "text",
+            "label": "Timeout",
+            "description": "The maximum time to wait for a PagerDuty request. Use 0s for no additional timeout.",
+            "placeholder": "Use duration format, for example: 1s200ms, 100ms",
+            "propertyName": "timeout",
             "selectOptions": null,
             "showWhen": {
               "field": "",

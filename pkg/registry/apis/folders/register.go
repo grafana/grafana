@@ -69,6 +69,9 @@ type FolderAPIBuilder struct {
 	countMetrics         *countMetrics
 
 	pendingDeletionResourceEnabled bool
+	// asyncCascadeAtStartup is the toggle's value when the server started, read once so the resource and
+	// the controller cannot disagree about it.
+	asyncCascadeAtStartup bool
 	// Nil when the resource is disabled; consumers requiring durable intent must fail closed.
 	pendingDeletionStore *genericregistry.Store
 
@@ -188,8 +191,24 @@ func RegisterAPIService(cfg *setting.Cfg,
 	// Cascade dashboard cleanup needs an apiserver client regardless of the authz flag above.
 	builder.cascadeConfigProvider = restConfigProvider
 
+	builder.resolveAsyncCascadeAtStartup()
+
 	apiregistration.RegisterAPI(builder)
 	return builder
+}
+
+// resolveAsyncCascadeAtStartup reads the async cascade toggle once and registers the pending-deletion
+// resource when it is on, so the controller can recover a deletion a restart interrupted. Only this
+// startup value counts: the resource cannot be added later, and the writes require it.
+func (b *FolderAPIBuilder) resolveAsyncCascadeAtStartup() {
+	b.asyncCascadeAtStartup = asyncCascadeDeleteEnabledAtStartup(context.Background())
+	b.pendingDeletionResourceEnabled = b.pendingDeletionResourceEnabled || b.asyncCascadeAtStartup
+}
+
+// AsyncCascadeDeleteAtStartup is the toggle's value when the server started. The in-process controller
+// follows it, so it runs exactly when the pending-deletion resource it recovers from was registered.
+func (b *FolderAPIBuilder) AsyncCascadeDeleteAtStartup() bool {
+	return b.asyncCascadeAtStartup
 }
 
 func NewAPIService(ac authlib.AccessClient, searcher resource.ResourceClient, features featuremgmt.FeatureToggles, zanzanaClient zanzana.Client, resourcePermissions *rpclient.Client, dashboardSvc *dynamic.NamespaceableResourceInterface, variableSvc *dynamic.NamespaceableResourceInterface, maxNestedFolderDepth int, contentsDeleter FolderContentsDeleter, opts ...APIServiceOption) *FolderAPIBuilder {
@@ -207,6 +226,7 @@ func NewAPIService(ac authlib.AccessClient, searcher resource.ResourceClient, fe
 	for _, opt := range opts {
 		opt(b)
 	}
+	b.resolveAsyncCascadeAtStartup()
 	return b
 }
 
@@ -339,17 +359,21 @@ func (b *FolderAPIBuilder) storageForVersion(
 		pendingStore = b.pendingDeletionStore
 	}
 	// The inner writer intercepts each descendant delete performed by the cascade.
-	b.storage = newPendingDeleteStorage(b.storage, pendingStore, folderPendingDeletionWritesEnabled, b.accessClient)
+	b.storage = newPendingDeleteStorage(b.storage, pendingStore, func(ctx context.Context) bool {
+		// Async cascade implies the writes, but only once the resource exists: without it they would fail every delete.
+		return folderPendingDeletionWritesEnabled(ctx) || (pendingStore != nil && folderAsyncCascadeDeleteEnabled(ctx))
+	}, b.accessClient)
 
 	// Cascade delete wrapper -- always wired (both ST and MT). Recursively deletes a folder's
 	// subtree on delete; a no-op delegate unless kubernetesFolderCascadeDelete is enabled.
+	statusREST := grafanaregistry.NewStatusREST(unified, newFolderStatusStrategy(opts.Scheme, folders.GroupVersion()))
 	b.storage = newCascadeDeleteStorage(b.storage, b.searcher, b.dashboardClient, b.variableClient, b.contentsDeleter, b.accessClient)
 
 	storage := map[string]rest.Storage{}
 	storage[folders.StoragePath()] = b.storage
 	// Status writes go straight to the unified store: the ST and cascade wrappers only override
 	// Create/Delete, and the status strategy keeps spec and metadata intact.
-	storage[folders.StoragePath("status")] = grafanaregistry.NewStatusREST(unified, newFolderStatusStrategy(opts.Scheme, folders.GroupVersion()))
+	storage[folders.StoragePath("status")] = statusREST
 
 	b.parents = newParentsGetter(b.storage) // used for validation
 	storage[folders.StoragePath("parents")] = &subParentsREST{

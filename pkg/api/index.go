@@ -94,7 +94,6 @@ func (hs *HTTPServer) setIndexViewData(c *contextmodel.ReqContext) (*dtos.IndexV
 	}
 	ctx := c.Req.Context()
 	renderBindingSupported, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagReportRenderBinding, false, openfeature.TransactionContext(ctx))
-	useLuxon, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagDatetimeUseLuxon, false, openfeature.TransactionContext(ctx))
 	liveDisabled, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagFrontendDisableGrafanaLive, false, openfeature.TransactionContext(ctx))
 	legacyFeatureToggleMode, _ := ofClient.StringValue(ctx, featuremgmt.FlagGrafanaFrontendLegacyFeatureToggleHandling, "off", openfeature.TransactionContext(ctx))
 	bootdataAnalytics, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagGrafanaBootdataAnalytics, false, openfeature.TransactionContext(ctx))
@@ -136,7 +135,6 @@ func (hs *HTTPServer) setIndexViewData(c *contextmodel.ReqContext) (*dtos.IndexV
 			GravatarUrl:     dtos.GetGravatarUrl(hs.Cfg, c.GetEmail()),
 			IsGrafanaAdmin:  c.IsGrafanaAdmin,
 			Theme:           theme.ID,
-			LightTheme:      theme.Type == "light",
 			Timezone:        prefs.Timezone,
 			WeekStart:       weekStart,
 			Locale:          locale,
@@ -168,7 +166,6 @@ func (hs *HTTPServer) setIndexViewData(c *contextmodel.ReqContext) (*dtos.IndexV
 		IsDevelopmentEnv:                    hs.Cfg.Env == setting.Dev,
 		Assets:                              assets,
 		RenderBindingSupported:              renderBindingSupported,
-		UseLuxon:                            useLuxon,
 		LiveDisabled:                        liveDisabled,
 		AssetSriChecksEnabled:               hs.Cfg.AssetSriChecksEnabled,
 		LegacyFeatureToggleMode:             legacyFeatureToggleMode,

@@ -25,11 +25,11 @@ export interface StarsSrv {
    */
   canStar(): boolean;
   /**
-   * Whether Grafana can list starred objects of the kind: the kind is a dashboard or folder, or a
-   * plugin added it to the kind registry with a page. Grafana finds a starred object through its
-   * kind's search endpoint, so the objects of a kind served without one are still not listed. A star
-   * of any kind is stored all the same. A plugin adds its kinds when its module loads, so the answer
-   * can change.
+   * Whether Grafana can list starred objects of the kind: the kind is a dashboard or folder, or the
+   * kind registry has it with a page. Grafana finds a starred object through its kind's search
+   * endpoint, so the objects of a kind served without one are still not listed. A star of any kind is
+   * stored all the same. App kinds come from the app manifests and from plugin modules, which can load
+   * after startup, so the answer can change.
    */
   canShowStarsOf(group: string, kind: string): boolean;
   /**

@@ -249,6 +249,7 @@ var serviceIdentityTokenPermissions = []string{
 	"annotation.grafana.app:*",
 	"banners.grafana.app:*",
 	"setting.grafana.app:*",
+	"custom.grafana.app:*", // CustomAPI and CustomKind definitions
 
 	// allow access to all datasource types
 	"*.datasource.grafana.app:*",

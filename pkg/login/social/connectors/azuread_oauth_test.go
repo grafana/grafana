@@ -1463,7 +1463,7 @@ func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
 
 	t.Run("success", func(t *testing.T) {
 		workloadFile := path.Join(t.TempDir(), "workload.json")
-		err := os.WriteFile(workloadFile, []byte("mock-client-assertion"), 0600)
+		err := os.WriteFile(workloadFile, []byte("mock-client-assertion"), 0o600)
 		require.NoError(t, err)
 
 		s := mustNewAzureADProvider(t, info, setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), remotecache.FakeCacheStorage{})
@@ -1540,7 +1540,7 @@ func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
 
 	t.Run("error when token endpoint returns error", func(t *testing.T) {
 		workloadFile := path.Join(t.TempDir(), "workload.json")
-		err := os.WriteFile(workloadFile, []byte("mock-client-assertion"), 0600)
+		err := os.WriteFile(workloadFile, []byte("mock-client-assertion"), 0o600)
 		require.NoError(t, err)
 
 		s := mustNewAzureADProvider(t, info, setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), remotecache.FakeCacheStorage{})
@@ -1567,7 +1567,7 @@ func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
 
 	t.Run("error when missing refresh token", func(t *testing.T) {
 		workloadFile := path.Join(t.TempDir(), "workload.json")
-		err := os.WriteFile(workloadFile, []byte("mock-client-assertion"), 0600)
+		err := os.WriteFile(workloadFile, []byte("mock-client-assertion"), 0o600)
 		require.NoError(t, err)
 
 		s := mustNewAzureADProvider(t, info, setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), remotecache.FakeCacheStorage{})
@@ -1587,7 +1587,7 @@ func TestSocialAzureAD_TokenSource_WorkloadIdentity(t *testing.T) {
 
 	t.Run("error when invalid token response", func(t *testing.T) {
 		workloadFile := path.Join(t.TempDir(), "workload.json")
-		err := os.WriteFile(workloadFile, []byte("mock-client-assertion"), 0600)
+		err := os.WriteFile(workloadFile, []byte("mock-client-assertion"), 0o600)
 		require.NoError(t, err)
 
 		s := mustNewAzureADProvider(t, info, setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), remotecache.FakeCacheStorage{})

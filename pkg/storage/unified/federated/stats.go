@@ -65,7 +65,7 @@ var ErrLegacyStatsUnavailable = errors.New("legacy stats source is unavailable")
 // (alert and recording rules) are not migrated yet, so their legacy table is never stale
 // because of a migration.
 var migrationLogIDs = map[schema.GroupResource]string{
-	schema.ParseGroupResource(libraryPanelResource): "librarypanels migration",
+	schema.ParseGroupResource(libraryPanelResource): migrations.LibraryPanelsMigrationLogID,
 }
 
 // From mode 4 on nothing writes the legacy table, so its rows are leftovers and counting

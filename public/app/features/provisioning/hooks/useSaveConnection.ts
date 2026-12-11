@@ -15,8 +15,7 @@ import { useCreateOrUpdateConnection } from './useCreateOrUpdateConnection';
 import { useOAuthAuthorization } from './useOAuthAuthorization';
 
 export type SaveConnectionResult =
-  | { status: 'saved' | 'authorizing'; name: string }
-  | { status: 'error'; fieldErrors: boolean; message?: string };
+  { status: 'saved' | 'authorizing'; name: string } | { status: 'error'; fieldErrors: boolean; message?: string };
 
 interface SaveConnectionArgs {
   form: ConnectionFormData;

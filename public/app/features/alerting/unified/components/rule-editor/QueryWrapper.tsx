@@ -8,6 +8,7 @@ import Skeleton from 'react-loading-skeleton';
 import {
   CoreApp,
   type DataSourceApi,
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   type GrafanaTheme2,
   LoadingState,
@@ -50,7 +51,7 @@ interface Props {
   query: AlertQuery;
   queries: AlertQuery[];
   dsSettings: DataSourceInstanceSettings;
-  onChangeDataSource: (settings: DataSourceInstanceSettings, index: number) => void;
+  onChangeDataSource: (settings: DataSourceInstanceListItem, index: number) => void;
   onChangeQuery: (query: DataQuery, index: number) => void;
   onChangeTimeRange?: (timeRange: RelativeTimeRange, index: number) => void;
   onRemoveQuery: (query: DataQuery) => void;

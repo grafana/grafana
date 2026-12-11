@@ -502,7 +502,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 
 	t.Run("LocalFS plugin removal succeeds via installer.Remove", func(t *testing.T) {
 		pluginDir := filepath.Join(tmpDir, "localfs-plugin")
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -513,7 +513,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		localFS := plugins.NewLocalFS(pluginDir)
@@ -547,7 +547,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 
 	t.Run("StaticFS plugin removal is skipped via installer.Remove", func(t *testing.T) {
 		pluginDir := filepath.Join(tmpDir, "staticfs-plugin")
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -558,7 +558,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		localFS := plugins.NewLocalFS(pluginDir)
@@ -595,7 +595,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 
 	t.Run("CleanupPluginRBAC is called during plugin removal", func(t *testing.T) {
 		pluginDir := filepath.Join(tmpDir, "rbac-cleanup-plugin")
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -606,7 +606,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		localFS := plugins.NewLocalFS(pluginDir)
@@ -644,7 +644,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 
 	t.Run("CleanupPluginRBAC error does not fail plugin removal", func(t *testing.T) {
 		pluginDir := filepath.Join(tmpDir, "rbac-cleanup-error-plugin")
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -655,7 +655,7 @@ func TestPluginInstaller_Removal(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		localFS := plugins.NewLocalFS(pluginDir)

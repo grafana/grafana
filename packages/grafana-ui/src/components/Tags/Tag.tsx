@@ -143,6 +143,14 @@ const getSkeletonStyles = () => ({
   }),
 });
 
+/** @internal Shared with layout measurement; not part of the public component API. */
+export const getTagDimensions = (theme: GrafanaTheme2) => ({
+  fontSize: theme.typography.size.sm,
+  lineHeight: theme.typography.bodySmall.lineHeight,
+  paddingBlock: 3,
+  paddingInline: theme.flags.visualDesignRefresh ? theme.spacing.x1 : 6,
+});
+
 const getTagStyles = (theme: GrafanaTheme2) => {
   const visualRefreshEnabled = theme.flags.visualDesignRefresh;
   const label = {
@@ -186,24 +194,20 @@ const getTagStyles = (theme: GrafanaTheme2) => {
         appearance: 'none',
         borderStyle: 'none',
         fontWeight: theme.typography.fontWeightMedium,
-        fontSize: theme.typography.size.sm,
-        lineHeight: theme.typography.bodySmall.lineHeight,
+        ...getTagDimensions(theme),
         verticalAlign: 'baseline',
         backgroundColor: 'var(--tag-background)',
         color: 'var(--tag-text)',
         whiteSpace: 'pre',
         textShadow: 'none',
-        padding: '3px 6px',
         borderRadius: theme.shape.radius.sm,
       },
       visualRefreshEnabled && {
         gap: '3px',
         borderRadius: theme.shape.radius.pill,
-        padding: `3px ${theme.spacing.x1}`,
         // needed for the icon/text gap below to take effect
         display: 'inline-flex',
         alignItems: 'center',
-        fontSize: theme.typography.size.sm,
         fontWeight: theme.typography.fontWeightRegular,
       }
     ),

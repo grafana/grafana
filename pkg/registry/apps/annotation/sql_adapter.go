@@ -10,7 +10,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/annotations"
@@ -33,7 +33,7 @@ func NewSQLAdapter(repo annotations.Repository, cleaner annotations.Cleaner, cle
 // Close is a no-op as sqlAdapter does not own the underlying sqlstore
 func (a *sqlAdapter) Close() error { return nil }
 
-func (a *sqlAdapter) Get(ctx context.Context, namespace, name string) (*annotationV0.Annotation, error) {
+func (a *sqlAdapter) Get(ctx context.Context, namespace, name string) (*annotationv1beta1.Annotation, error) {
 	id, err := parseAnnotationID(name)
 	if err != nil {
 		return nil, err
@@ -120,7 +120,7 @@ func (a *sqlAdapter) List(ctx context.Context, namespace string, opts ListOption
 		items = items[:opts.Limit]
 	}
 
-	result := make([]annotationV0.Annotation, 0, len(items))
+	result := make([]annotationv1beta1.Annotation, 0, len(items))
 	for _, item := range items {
 		result = append(result, *a.toK8sResource(item, namespace))
 	}
@@ -132,7 +132,7 @@ func (a *sqlAdapter) List(ctx context.Context, namespace string, opts ListOption
 	return list, nil
 }
 
-func (a *sqlAdapter) Create(ctx context.Context, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
+func (a *sqlAdapter) Create(ctx context.Context, anno *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error) {
 	orgID, err := namespaceToOrgID(ctx, anno.Namespace)
 	if err != nil {
 		return nil, err
@@ -155,7 +155,7 @@ func (a *sqlAdapter) Create(ctx context.Context, anno *annotationV0.Annotation) 
 	return created, nil
 }
 
-func (a *sqlAdapter) Update(ctx context.Context, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
+func (a *sqlAdapter) Update(ctx context.Context, anno *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error) {
 	orgID, err := namespaceToOrgID(ctx, anno.Namespace)
 	if err != nil {
 		return nil, err
@@ -227,15 +227,15 @@ func (a *sqlAdapter) ListTags(ctx context.Context, namespace string, opts TagLis
 	return tags, nil
 }
 
-func (a *sqlAdapter) toK8sResource(item *annotations.ItemDTO, namespace string) *annotationV0.Annotation {
+func (a *sqlAdapter) toK8sResource(item *annotations.ItemDTO, namespace string) *annotationv1beta1.Annotation {
 	name := fmt.Sprintf("a-%d", item.ID)
-	anno := &annotationV0.Annotation{
+	anno := &annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: namespace,
 			UID:       types.UID(name),
 		},
-		Spec: annotationV0.AnnotationSpec{
+		Spec: annotationv1beta1.AnnotationSpec{
 			Text: item.Text,
 			Time: item.Time,
 			Tags: item.Tags,
@@ -264,7 +264,7 @@ func (a *sqlAdapter) toK8sResource(item *annotations.ItemDTO, namespace string) 
 	return anno
 }
 
-func (a *sqlAdapter) fromK8sResource(anno *annotationV0.Annotation) *annotations.Item {
+func (a *sqlAdapter) fromK8sResource(anno *annotationv1beta1.Annotation) *annotations.Item {
 	item := &annotations.Item{
 		Text:  anno.Spec.Text,
 		Epoch: anno.Spec.Time,

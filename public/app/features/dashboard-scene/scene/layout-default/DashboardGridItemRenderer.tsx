@@ -48,6 +48,7 @@ function PanelWrapper({ panel, isLazy, containerRef, isSelected }: PanelWrapperP
 
 export function DashboardGridItemRenderer({ model }: SceneComponentProps<DashboardGridItem>) {
   const { repeatedPanels = [], itemHeight, variableName, body } = model.useState();
+  const { containerRef } = model;
   const soloPanelContext = useSoloPanelContext();
   const { preload } = useDashboardState(model);
   const isLazy = useMemo(() => getIsLazy(preload), [preload]);
@@ -70,11 +71,11 @@ export function DashboardGridItemRenderer({ model }: SceneComponentProps<Dashboa
   }
 
   if (!variableName) {
-    return <PanelWrapper panel={body} isLazy={isLazy} containerRef={model.containerRef} />;
+    return <PanelWrapper panel={body} isLazy={isLazy} containerRef={containerRef} />;
   }
 
   return (
-    <div className={layoutStyle} ref={model.containerRef}>
+    <div className={layoutStyle} ref={containerRef}>
       <PanelWrapper panel={body} isLazy={isLazy} />
       {repeatedPanels.map((panel) => (
         <PanelWrapper key={panel.state.key!} panel={panel} isLazy={isLazy} isSelected={isSourceSelected} />

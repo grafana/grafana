@@ -18,25 +18,35 @@ import (
 
 type embeddedLegacyCheckServer struct {
 	authzv1.UnimplementedLegacyAuthzServiceServer
-	service *Service
+	service     *Service
+	shadowCache *legacyShadowCache
 }
 
 // RegisterEmbeddedLegacyCheckServer permits internal identity assertions only on
 // an in-process channel. Ordinary Service registration rejects these assertions.
-func RegisterEmbeddedLegacyCheckServer(channel *inprocgrpc.Channel, service *Service) {
-	authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedLegacyCheckServer{service: service})
+func RegisterEmbeddedLegacyCheckServer(channel *inprocgrpc.Channel, service *Service) error {
+	shadowCache, err := newLegacyShadowCache()
+	if err != nil {
+		return err
+	}
+
+	authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedLegacyCheckServer{
+		service:     service,
+		shadowCache: shadowCache,
+	})
+	return nil
 }
 
 func (s *embeddedLegacyCheckServer) LegacyCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
 	if shadow.IsShadow(inprocgrpc.ClientContext(ctx)) {
 		ctx = shadow.WithContext(ctx)
-		return s.service.withLegacyCheckInstrumentation(ctx, req, s.service.legacyShadowCheck)
+		return s.service.withLegacyCheckInstrumentation(ctx, req, s.legacyShadowCheck)
 	}
 
 	return s.service.withLegacyCheckInstrumentation(ctx, req, s.service.legacyCheck)
 }
 
-func (s *Service) legacyShadowCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (response *authzv1.LegacyCheckResponse, err error) {
+func (s *embeddedLegacyCheckServer) legacyShadowCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (response *authzv1.LegacyCheckResponse, err error) {
 	// In-process RPC handlers run in a separate goroutine from the shadow runner.
 	defer func() {
 		if recovered := recover(); recovered != nil {
@@ -44,13 +54,14 @@ func (s *Service) legacyShadowCheck(ctx context.Context, req *authzv1.LegacyChec
 		}
 	}()
 
-	// SkipCache refreshes shared caches. Comparisons need private, uncached reads instead.
-	comparison := *s
-	comparison.idCache = &noopCache[store.UserIdentifiers]{}
+	// Shadow reads must not warm or refresh primary caches. Metadata can be reused
+	// briefly between comparisons using the embedded server's private cache.
+	comparison := *s.service
+	comparison.idCache = newCacheWrap[store.UserIdentifiers](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
 	comparison.permCache = &noopCache[map[string]bool]{}
 	comparison.permDenialCache = &noopCache[bool]{}
-	comparison.userTeamCache = &noopCache[[]int64]{}
-	comparison.basicRoleCache = &noopCache[store.BasicRole]{}
+	comparison.userTeamCache = newCacheWrap[[]int64](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
+	comparison.basicRoleCache = newCacheWrap[store.BasicRole](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
 	comparison.folderCache = &noopCache[folderTree]{}
 	comparison.teamIDCache = &noopCache[map[int64]string]{}
 

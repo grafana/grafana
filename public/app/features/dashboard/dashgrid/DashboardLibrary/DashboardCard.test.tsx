@@ -140,6 +140,33 @@ describe('DashboardCard', () => {
       expect(screen.getByRole('button', { name: 'View dashboard: Test Dashboard' })).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'View template: Test Dashboard' })).not.toBeInTheDocument();
     });
+
+    it('hands Customize with Assistant to the caller instead of opening the Assistant and the dashboard', async () => {
+      useAssistantMock.mockReturnValue({
+        isLoading: false,
+        isAvailable: true,
+        openAssistant: mockOpenAssistant,
+      } as unknown as AssistantHook);
+      const onCustomizeWithAssistant = jest.fn();
+      const { user } = render(
+        <DashboardCard
+          title="Test Dashboard"
+          dashboard={createMockGnetDashboard()}
+          onClick={mockOnClick}
+          onCustomizeWithAssistant={onCustomizeWithAssistant}
+          kind="suggested_dashboard"
+          showAssistantButton
+        />
+      );
+
+      await user.click(screen.getByRole('button', { name: 'Customize with Assistant: Test Dashboard' }));
+
+      expect(onCustomizeWithAssistant).toHaveBeenCalledWith(
+        expect.objectContaining({ origin: 'dashboard-library/use-dashboard', mode: 'dashboarding', autoSend: true })
+      );
+      expect(mockOpenAssistant).not.toHaveBeenCalled();
+      expect(mockOnClick).not.toHaveBeenCalled();
+    });
   });
 
   describe('Select mode', () => {

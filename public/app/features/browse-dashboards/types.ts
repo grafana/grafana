@@ -64,6 +64,8 @@ export interface DashboardsTreeItem<T extends DashboardViewItemWithUIItems = Das
   disabled?: boolean;
   /** The user can see this folder but can't create dashboards in it */
   readOnly?: boolean;
+  /** In the folder picker, the section (team or starred folders) and the folders this row is listed under there */
+  sectionPath?: string;
 }
 
 interface RendererUserProps {
@@ -106,5 +108,4 @@ interface NotificationActionData {
 }
 
 export type RestoreNotificationData =
-  | { kind: 'action'; data: NotificationActionData }
-  | { kind: 'event'; data: NotificationEventData };
+  { kind: 'action'; data: NotificationActionData } | { kind: 'event'; data: NotificationEventData };

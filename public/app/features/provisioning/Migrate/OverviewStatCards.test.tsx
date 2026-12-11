@@ -1,17 +1,17 @@
 import { render, screen } from 'test/test-utils';
 
-import { resourceKindInfos } from '../utils/resourceKinds';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 
 import { OverviewStatCards } from './OverviewStatCards';
 import { type KindTotals } from './stats';
 
 const dashboards = (instanceTotal: number, managed: number): KindTotals => ({
-  kind: resourceKindInfos.dashboard,
+  kind: CORE_KINDS.dashboard,
   totals: { instanceTotal, managed },
 });
 
 const playlists = (instanceTotal: number, managed: number): KindTotals => ({
-  kind: resourceKindInfos.playlist,
+  kind: CORE_KINDS.playlist,
   totals: { instanceTotal, managed },
 });
 

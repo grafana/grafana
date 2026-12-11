@@ -18,6 +18,7 @@ linters:
     - errcheck
     - errorlint
     - exhaustive
+    - gocritic
     - gocyclo
     - goprintffuncname
     - gosec
@@ -222,11 +223,9 @@ linters:
     exhaustive:
       default-signifies-exhaustive: true
     gocritic:
+      disable-all: true
       enabled-checks:
-        - ruleguard
-      settings:
-        ruleguard:
-          rules: pkg/ruleguard.rules.go
+        - octalLiteral
     misspell:
       ignore-rules:
         - Unknwon

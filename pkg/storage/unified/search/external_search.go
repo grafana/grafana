@@ -2,7 +2,6 @@ package search
 
 import (
 	"context"
-	"crypto/rand"
 	"fmt"
 	"net"
 	"time"
@@ -25,13 +24,13 @@ func newExternalSearchBackend(bleve resource.SearchBackend, address string, regi
 	if err != nil {
 		return nil, fmt.Errorf("create search adapter client: %w", err)
 	}
-	engine := enginepb.NewSearchEngineClient(conn)
 	client := openfeature.NewDefaultClient()
 	return &routedSearchBackend{
 		SearchBackend: bleve,
-		newRemote: func(key resource.NamespacedResource) (*grpcSearchBackend, error) {
-			return newGRPCSearchBackend(engine, key, rand.Text(), registry, postRank, metrics)
-		},
+		engine:        enginepb.NewSearchEngineClient(conn),
+		registry:      registry,
+		postRank:      postRank,
+		metrics:       metrics,
 		enabled: func(namespace string) bool {
 			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 			defer cancel()

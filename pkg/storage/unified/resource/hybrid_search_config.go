@@ -23,6 +23,10 @@ type hybridSearchConfig struct {
 	kind           string
 }
 
+type hybridSearchConfigSource interface {
+	lookup(group, resource string) hybridSearchConfig
+}
+
 func NewHybridSearchConfigRegistry(manifests []*app.ManifestData) *HybridSearchConfigRegistry {
 	r := &HybridSearchConfigRegistry{}
 	r.Reload(manifests)

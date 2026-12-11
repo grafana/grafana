@@ -331,8 +331,10 @@ export interface CodeMirrorEditorProps {
   loadingFallback?: ReactNode;
 }
 
-export interface InternalCodeMirrorEditorProps
-  extends Omit<CodeMirrorEditorProps, 'theme' | 'basicSetup' | 'completionSources' | 'signatureHelp'> {
+export interface InternalCodeMirrorEditorProps extends Omit<
+  CodeMirrorEditorProps,
+  'theme' | 'basicSetup' | 'completionSources' | 'signatureHelp'
+> {
   /** Extensions layered on top of the editor's defaults. */
   extensions?: CodeMirrorExtension[];
   /** Style overrides merged into Grafana's theme, or a theme extension that replaces it. */

@@ -674,6 +674,50 @@ func doTeamSpecMembersTests(t *testing.T, helper *apis.K8sTestHelper) {
 		require.Equal(t, created.Object["spec"], stored.Object["spec"])
 	})
 
+	t.Run("team editor with roster read can rename but cannot change members", func(t *testing.T) {
+		ctx := t.Context()
+		fixture := newTeamWithMembers("members-auth-", []map[string]interface{}{memberSpec(editorUID, "member", false)})
+		fixture.SetGenerateName("")
+		fixture.SetName("members-auth")
+		created, err := teamClient.Resource.Create(ctx, fixture, metav1.CreateOptions{})
+		require.NoError(t, err)
+		name := created.GetName()
+		t.Cleanup(func() { _ = teamClient.Resource.Delete(context.WithoutCancel(ctx), name, metav1.DeleteOptions{}) })
+		actions := []string{accesscontrol.ActionTeamsWrite, accesscontrol.ActionTeamsRead, accesscontrol.ActionTeamsPermissionsRead}
+		editor := helper.CreateUser("membership-reader", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+			{Actions: actions, Resource: "teams", ResourceAttribute: "id", ResourceID: created.GetLabels()[utils.LabelKeyDeprecatedInternalID]},
+			{Actions: actions, Resource: "teams", ResourceAttribute: "uid", ResourceID: name},
+		})
+		client := helper.GetResourceClient(apis.ResourceClientArgs{User: editor, Namespace: created.GetNamespace(), GVR: gvrTeams})
+		obj, err := client.Resource.Get(ctx, name, metav1.GetOptions{})
+		require.NoError(t, err)
+		require.NoError(t, unstructured.SetNestedField(obj.Object, "Membership permission test", "spec", "title"))
+		obj, err = client.Resource.Update(ctx, obj, metav1.UpdateOptions{})
+		require.NoError(t, err)
+		require.NoError(t, unstructured.SetNestedSlice(obj.Object, []interface{}{}, "spec", "members"))
+		_, err = client.Resource.Update(ctx, obj, metav1.UpdateOptions{})
+		require.True(t, errors.IsForbidden(err), "%v", err)
+		// Kubernetes treats an object without metadata.uid as missing for merge patches.
+		if obj.GetUID() != "" {
+			_, err = client.Resource.Patch(ctx, name, types.MergePatchType, []byte(`{"spec":{"members":[]}}`), metav1.PatchOptions{})
+			require.True(t, errors.IsForbidden(err), "%v", err)
+		}
+		for _, route := range []string{"addmember", "removemember"} {
+			path := fmt.Sprintf("/apis/iam.grafana.app/v0alpha1/namespaces/%s/teams/%s/%s", created.GetNamespace(), name, route)
+			rsp := apis.DoRequest(helper, apis.RequestParams{User: editor, Method: "POST", Path: path, Body: []byte(fmt.Sprintf(`{"name":%q}`, editorUID))}, &map[string]interface{}{})
+			require.Equal(t, http.StatusForbidden, rsp.Response.StatusCode, "%s: %s", route, rsp.Body)
+		}
+		manager := helper.CreateUser("membership-writer", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{
+			{Actions: []string{accesscontrol.ActionTeamsRead, accesscontrol.ActionTeamsWrite, accesscontrol.ActionTeamsPermissionsWrite}, Resource: "teams", ResourceAttribute: "uid", ResourceID: name},
+		})
+		path := fmt.Sprintf("/apis/iam.grafana.app/v0alpha1/namespaces/%s/teams/%s/", created.GetNamespace(), name)
+		body := []byte(fmt.Sprintf(`{"name":%q,"permission":"member"}`, viewerUID))
+		added := apis.DoRequest(helper, apis.RequestParams{User: manager, Method: http.MethodPost, Path: path + "addmember", Body: body}, &map[string]interface{}{})
+		require.Equal(t, http.StatusCreated, added.Response.StatusCode, "%s", added.Body)
+		removed := apis.DoRequest(helper, apis.RequestParams{User: manager, Method: http.MethodPost, Path: path + "removemember", Body: []byte(fmt.Sprintf(`{"name":%q}`, viewerUID))}, &map[string]interface{}{})
+		require.Equal(t, http.StatusOK, removed.Response.StatusCode, "%s", removed.Body)
+	})
+
 	t.Run("should create team with members and hydrate on Get", func(t *testing.T) {
 		ctx := t.Context()
 		obj := newTeamWithMembers("team-members-", []map[string]interface{}{

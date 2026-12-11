@@ -18,8 +18,9 @@ import { applyDefaultUPlotAxisMeasureTextMock, removeCanvasTransforms } from '@g
 import { measureText as uPlotAxisMeasureText, type UPlotConfigBuilder } from '@grafana/ui';
 
 import { TimelineChart } from './TimelineChart';
+import { TimelineMode } from './timeline';
 import * as timelineChartUtils from './utils';
-import { prepareTimelineFields, TimelineMode } from './utils';
+import { prepareTimelineFields } from './utils';
 
 jest.mock('./utils', () =>
   jest.requireActual('test/helpers/partialMock').partialMock(jest.requireActual('./utils'), {
@@ -169,7 +170,6 @@ type Overrides = Partial<React.ComponentProps<typeof TimelineChart>>;
 
 function renderTimeline(frames: DataFrame[], overrides: Overrides = {}) {
   const props: React.ComponentProps<typeof TimelineChart> = {
-    theme,
     frames,
     structureRev: 1,
     width,

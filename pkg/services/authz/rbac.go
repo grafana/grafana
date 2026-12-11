@@ -201,7 +201,9 @@ func ProvideAuthZClients(
 			return authInterceptor(inProcessContextWithClientSpan(ctx), req, info, handler)
 		})
 		authzv1.RegisterAuthzServiceServer(channel, server)
-		rbac.RegisterEmbeddedLegacyCheckServer(channel, server)
+		if err := rbac.RegisterEmbeddedLegacyCheckServer(channel, server); err != nil {
+			return nil, err
+		}
 		rbacClient := authzlib.NewClient(
 			channel,
 			authzlib.WithCacheClientOption(&NoopCache{}),

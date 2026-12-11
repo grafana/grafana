@@ -28,12 +28,13 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/tools/cache"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	pending "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/infra/log"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/dashboards"
@@ -41,10 +42,9 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
 	"github.com/grafana/grafana/pkg/services/folder/cleaner"
-	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
-	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -99,6 +99,8 @@ func TestIntegrationPendingFolderDeleteRecording(t *testing.T) {
 		AppModeProduction: true, DisableAnonymous: true, APIServerStorageType: "unified",
 		EnableFeatureToggles:           []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController, featuremgmt.FlagFolderPendingDeletionWrites},
 		PendingDeletionResourceEnabled: true,
+		// The in-process controller would finish the delete before the test observes the finalizer.
+		DisableControllers: true,
 	})
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)
@@ -172,6 +174,49 @@ func (d *faultyDeleter) Delete(ctx context.Context, namespace, parentUID string,
 		return cascadedelete.DeleteOutcomeDeleted, errors.New("injected failure")
 	}
 	return d.ChildDeleter.Delete(ctx, namespace, parentUID, child)
+}
+
+// faultyContents fails the alert rule delete while failing is set, then deletes as usual.
+type faultyContents struct {
+	cascadedelete.FolderContentsDeleter
+	failing atomic.Bool
+}
+
+func (d *faultyContents) DeleteInFolder(ctx context.Context, namespace, folderUID string, user identity.Requester) error {
+	if d.failing.Load() {
+		return errors.New("injected rule failure")
+	}
+	return d.FolderContentsDeleter.DeleteInFolder(ctx, namespace, folderUID, user)
+}
+
+// firstUpdateOnly forwards each folder's first update and drops the rest, so a retry after a failure
+// has to come from the controller and not from the event its own status write causes.
+type firstUpdateOnly struct {
+	cache.ResourceEventHandler
+	mu   sync.Mutex
+	seen map[string]bool
+}
+
+func (h *firstUpdateOnly) OnUpdate(old, obj any) {
+	key, _ := cache.MetaNamespaceKeyFunc(obj)
+	h.mu.Lock()
+	first := !h.seen[key]
+	h.seen[key] = true
+	h.mu.Unlock()
+	if first {
+		h.ResourceEventHandler.OnUpdate(old, obj)
+	}
+}
+
+// reportsFailure reports whether f's cascade status is Failed with msg among its errors and remaining children left.
+func reportsFailure(f *folders.Folder, msg string, remaining int64) bool {
+	if f == nil || f.Status.CascadeDelete == nil {
+		return false
+	}
+	st := f.Status.CascadeDelete
+	return st.State == folders.FolderCascadeDeleteStatusStateFailed &&
+		strings.Contains(strings.Join(st.Errors, " "), msg) &&
+		st.Remaining != nil && *st.Remaining == remaining
 }
 
 // recordingWriter keeps the cascade states written for each folder, in order and without repeats.
@@ -274,6 +319,9 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		APIServerStorageType: "unified",
 		EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
 		ExtJWTJWKSURL:        jwks.URL,
+		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5}},
+		// The test runs its own controller.
+		DisableControllers: true,
 	})
 	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
 	require.NoError(t, err)
@@ -292,6 +340,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			Namespace: ns,
 			Permissions: []string{
 				"folder.grafana.app/folders:*", "dashboard.grafana.app/dashboards:*",
+				"dashboard.grafana.app/librarypanels:get", "dashboard.grafana.app/librarypanels:delete",
 			},
 		},
 	}).Serialize()
@@ -305,41 +354,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	require.NoError(t, err)
 	folderGVR := folders.FolderResourceInfo.GroupVersionResource()
 
-	// Alert rules live in SQL rather than unified storage, so the cascade reaches them through a
-	// RuleStore. With no LegacyDatabaseProvider it falls back to this env's database and bare table
-	// names, which is what the operator does per stack.
-	// BaseInterval only matters because this fixture inserts rules; the cascade's list and delete
-	// path never validates, which is why the operator leaves it unset.
-	const baseInterval = 10 * time.Second
-	ruleStore := &rules.RuleStore{
-		Cfg: setting.UnifiedAlertingSettings{
-			BaseInterval:         baseInterval,
-			DeletedRuleRetention: setting.DefaultDeletedRuleRetention,
-		},
-		FeatureToggles: featuremgmt.WithFeatures(),
-		Logger:         log.New("cascade-test.rulestore"),
-		SQLStore:       helper.GetEnv().SQLStore,
-	}
-	ruleCtx := identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID)
-
-	insertRule := func(t *testing.T, folderUID, title string) {
-		t.Helper()
-		rule := ngmodels.RuleGen.With(
-			ngmodels.RuleMuts.WithOrgID(orgID),
-			ngmodels.RuleMuts.WithNamespaceUID(folderUID),
-			ngmodels.RuleMuts.WithTitle(title),
-			ngmodels.RuleMuts.WithIntervalMatching(baseInterval),
-		).Generate()
-		usr := ngmodels.UserUID("cascade-test")
-		_, err := ruleStore.InsertAlertRules(ruleCtx, &usr, []ngmodels.InsertRule{{AlertRule: rule}})
-		require.NoError(t, err)
-	}
-	rulesIn := func(t *testing.T, folderUID string) []string {
-		t.Helper()
-		uids, err := ruleStore.ListAlertRuleUIDsInFolder(ruleCtx, orgID, folderUID)
-		require.NoError(t, err)
-		return uids
-	}
+	rf := newRuleFixture(identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID), helper.GetEnv().SQLStore, orgID)
 
 	newEnv := func(t *testing.T) *cascadeEnv {
 		return &cascadeEnv{
@@ -352,10 +367,19 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		}
 	}
 
+	// ruleContents replaces what deletes alert rules, to inject a failure; nil uses the real cleaner.
+	var ruleContents cascadedelete.FolderContentsDeleter
+	// firstUpdates delivers only a folder's first update to the controller, so its retries are its own.
+	var firstUpdates bool
+
 	// startController runs a controller fed by folder events until the test ends, and returns the writer
 	// that records the statuses it writes.
 	startController := func(t *testing.T, deleter cascadedelete.ChildDeleter) *recordingWriter {
 		t.Helper()
+		contents := ruleContents
+		if contents == nil {
+			contents = cleaner.NewUncheckedContentsCleaner(rf.store)
+		}
 		clients := cascadedelete.NewDynamicClients(svc)
 		if deleter == nil {
 			deleter = clients
@@ -366,12 +390,17 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			Handlers: []cascadedelete.KindHandler{
 				{Kind: cascadedelete.ChildFolder, Lister: children, Deleter: deleter},
 				{Kind: cascadedelete.ChildDashboard, Lister: children, Deleter: deleter},
-				cascadedelete.NewAlertRuleHandler(ruleStore, cleaner.NewUncheckedContentsCleaner(ruleStore)),
+				cascadedelete.NewAlertRuleHandler(rf.store, contents),
+				cascadedelete.NewLibraryPanelHandler(legacysql.NewDatabaseProvider(helper.GetEnv().SQLStore), helper.GetEnv().Cfg, helper.GetEnv().ResourceClient, clients, 0, 0),
 			},
 			Folders:   writer,
 			BatchSize: 2,
 		}
 		ctrl := cascadedelete.NewController(clients, r, nil)
+		events := ctrl.Handler()
+		if firstUpdates {
+			events = &firstUpdateOnly{ResourceEventHandler: events, seen: map[string]bool{}}
+		}
 
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan struct{})
@@ -383,7 +412,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		synced := make(chan struct{})
 		go func() {
 			defer close(feedDone)
-			feedEvents(ctx, svc.Resource(folderGVR).Namespace(ns), ctrl.Handler(), synced)
+			feedEvents(ctx, svc.Resource(folderGVR).Namespace(ns), events, synced)
 		}()
 		t.Cleanup(func() {
 			cancel()
@@ -445,13 +474,61 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		require.True(t, e.dashboardExists("e2e-keep1"))
 	})
 
+	t.Run("migrated library panels follow the folder unless referenced elsewhere", func(t *testing.T) {
+		e := newEnv(t)
+		panels := dyn.Resource(dashv0.LibraryPanelResourceInfo.GroupVersionResource()).Namespace(ns)
+		create := func(folder string) string {
+			t.Helper()
+			e.createFolder(folder, "")
+			obj, err := panels.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": dashv0.LibraryPanelResourceInfo.GroupVersion().String(), "kind": "LibraryPanel",
+				"metadata": map[string]any{"name": folder + "-panel", "annotations": map[string]any{utils.AnnoKeyFolder: folder}},
+				"spec":     map[string]any{"title": folder, "type": "text"},
+			}}, metav1.CreateOptions{})
+			require.NoError(t, err)
+			return obj.GetName()
+		}
+		const plain, blocked, control = "e2e-panel-only", "e2e-panel-blocked", "e2e-panel-control"
+		a, b, keep := create(plain), create(blocked), create(control)
+		rf.insert(t, blocked, "e2e-rule-with-referenced-panel")
+		require.Len(t, rf.in(t, blocked), 1)
+		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: folderGVR})
+		ref := createDashboardWithLibraryPanel(t, helper, client, "External reference", b, blocked, control)
+		e.waitIndexed(plain, 1)
+		e.waitIndexed(blocked, 1)
+		e.waitIndexed(control, 2)
+		assertGone := func(folder, uid string) {
+			t.Helper()
+			poll(t, func() bool { return e.getFolder(folder) == nil })
+			_, err := panels.Get(t.Context(), uid, metav1.GetOptions{})
+			require.True(t, apierrors.IsNotFound(err), "expected panel %s gone: %v", uid, err)
+		}
+		startController(t, nil)
+		deleteForced(e, plain)
+		assertGone(plain, a)
+		deleteForced(e, blocked)
+		poll(t, func() bool {
+			f := e.getFolder(blocked)
+			require.NotNil(t, f)
+			st := f.Status.CascadeDelete
+			return slices.Contains(f.Finalizers, folders.CascadeDeleteFinalizer) && st != nil && st.State == folders.FolderCascadeDeleteStatusStateFailed && strings.Contains(strings.Join(st.Errors, " "), "the library element has connections")
+		})
+		require.Empty(t, rf.in(t, blocked), "a panel reference should not block rule cleanup")
+		_, err := panels.Get(t.Context(), b, metav1.GetOptions{})
+		require.NoError(t, err)
+		require.NoError(t, e.dashes.Delete(t.Context(), ref, metav1.DeleteOptions{}))
+		assertGone(blocked, b)
+		_, err = panels.Get(t.Context(), keep, metav1.GetOptions{})
+		require.NoError(t, err)
+	})
+
 	t.Run("alert rules are deleted before the folder is released", func(t *testing.T) {
 		e := newEnv(t)
 		e.createFolder("e2e-rules", "")
 		e.createFolder("e2e-rules-keep", "")
-		insertRule(t, "e2e-rules", "e2e-doomed")
-		insertRule(t, "e2e-rules-keep", "e2e-survivor")
-		require.Len(t, rulesIn(t, "e2e-rules"), 1)
+		rf.insert(t, "e2e-rules", "e2e-doomed")
+		rf.insert(t, "e2e-rules-keep", "e2e-survivor")
+		require.Len(t, rf.in(t, "e2e-rules"), 1)
 
 		writer := startController(t, nil)
 		// Read the rules at the moment the finalizer is removed. require would be unsafe from the
@@ -469,7 +546,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			releaseMu.Lock()
 			defer releaseMu.Unlock()
 			released = true
-			rulesAtRelease, releaseErr = ruleStore.ListAlertRuleUIDsInFolder(ruleCtx, orgID, name)
+			rulesAtRelease, releaseErr = rf.store.ListAlertRuleUIDsInFolder(rf.ctx, orgID, name)
 		}
 		deleteForced(e, "e2e-rules")
 		poll(t, func() bool { return e.getFolder("e2e-rules") == nil })
@@ -480,8 +557,8 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		require.Empty(t, rulesAtRelease, "released before its alert rules were gone")
 		releaseMu.Unlock()
 
-		require.Empty(t, rulesIn(t, "e2e-rules"))
-		require.Len(t, rulesIn(t, "e2e-rules-keep"), 1, "a rule in another folder must survive")
+		require.Empty(t, rf.in(t, "e2e-rules"))
+		require.Len(t, rf.in(t, "e2e-rules-keep"), 1, "a rule in another folder must survive")
 		require.NotNil(t, e.getFolder("e2e-rules-keep"))
 	})
 
@@ -535,47 +612,79 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		poll(t, func() bool { return e.getFolder("e2e-fail") == nil })
 		require.False(t, e.dashboardExists(bad))
 	})
-	// The controller deletes the contents as its own identity, so the requester's access to them is
-	// checked when the delete is requested: alert.rules:delete and dashboards:delete on the folder, and
-	// folders:write on its parent.
-	userWith := func(t *testing.T, name string, extra ...string) *dynamic.DynamicClient {
+
+	t.Run("a failed alert rule delete is reported through status and recovers once it stops failing", func(t *testing.T) {
+		e := newEnv(t)
+		e.createFolder("e2e-rule-fail", "")
+		rf.insert(t, "e2e-rule-fail", "e2e-rule-fail-rule")
+		require.Len(t, rf.in(t, "e2e-rule-fail"), 1)
+
+		faulty := &faultyContents{FolderContentsDeleter: cleaner.NewUncheckedContentsCleaner(rf.store)}
+		faulty.failing.Store(true)
+		ruleContents = faulty
+		firstUpdates = true
+		t.Cleanup(func() { ruleContents, firstUpdates = nil, false })
+		startController(t, nil)
+		deleteForced(e, "e2e-rule-fail")
+
+		poll(t, func() bool {
+			return reportsFailure(e.getFolder("e2e-rule-fail"), "injected rule failure", 1)
+		})
+		require.Len(t, rf.in(t, "e2e-rule-fail"), 1, "the rule must stay while the delete fails")
+
+		// The status writes above are not delivered as events, so finishing takes the controller's own retry.
+		faulty.failing.Store(false)
+		poll(t, func() bool { return e.getFolder("e2e-rule-fail") == nil })
+		require.Empty(t, rf.in(t, "e2e-rule-fail"))
+	})
+
+	userOn := func(t *testing.T, name, folderUID string, actions ...string) *dynamic.DynamicClient {
 		t.Helper()
-		actions := append([]string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete,
-			dashboards.ActionDashboardsRead}, extra...)
 		u := helper.CreateUser(name, apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
-			Actions: actions, Resource: "folders", ResourceAttribute: "uid", ResourceID: "e2e-" + name + "-top",
+			Actions: actions, Resource: "folders", ResourceAttribute: "uid", ResourceID: folderUID,
 		}})
 		c, err := dynamic.NewForConfig(u.NewRestConfig())
 		require.NoError(t, err)
 		return c
 	}
+	// The controller deletes the contents as its own identity, so the requester's access to them is
+	// checked when the delete is requested. fullGrant is everything that check needs: alert.rules:delete,
+	// dashboards:delete and variables:delete on the folder, and folders:write on the folder. Each denial
+	// case removes exactly one action.
+	fullGrant := []string{folder.ActionFoldersRead, folder.ActionFoldersWrite, folder.ActionFoldersDelete, dashboards.ActionDashboardsRead,
+		dashboards.ActionDashboardsDelete, accesscontrol.ActionAlertingRuleDelete, accesscontrol.ActionVariablesDelete}
 
 	for _, tc := range []struct {
 		name    string
-		granted []string
+		uid     string
+		without string
 	}{
-		{"alert rules", []string{dashboards.ActionDashboardsDelete}},
-		{"dashboards", []string{accesscontrol.ActionAlertingRuleDelete}},
+		{"delete access to alert rules", "rules", accesscontrol.ActionAlertingRuleDelete},
+		{"delete access to dashboards", "dash", dashboards.ActionDashboardsDelete},
+		{"delete access to variables", "vars", accesscontrol.ActionVariablesDelete},
+		{"delete access to the folder itself", "self", folder.ActionFoldersDelete},
+		{"write access to the folder", "write", folder.ActionFoldersWrite},
 	} {
-		t.Run("a delete without delete access to "+tc.name+" is rejected and leaves the folder untouched", func(t *testing.T) {
-			name := "denied-" + strings.ReplaceAll(tc.name, " ", "")
+		t.Run("a delete without "+tc.name+" is rejected and leaves the folder untouched", func(t *testing.T) {
+			name := "denied-" + tc.uid
 			e := newEnv(t)
 			e.createFolder("e2e-"+name+"-top", "")
 			e.createFolder("e2e-"+name+"-a", "e2e-"+name+"-top")
-			e.createFolder("e2e-"+name+"-b", "e2e-"+name+"-a")
-			e.createDashboards("e2e-"+name+"-b", "e2e-"+name+"-b1")
-			e.waitIndexed("e2e-"+name+"-a", 1)
-			user := userWith(t, name, tc.granted...)
+			user := userOn(t, name, "e2e-"+name+"-top", slices.DeleteFunc(slices.Clone(fullGrant), func(a string) bool { return a == tc.without })...)
 
-			startController(t, nil)
+			before := e.getFolder("e2e-" + name + "-a")
+			require.NotNil(t, before)
 			zero := int64(0)
 			err := user.Resource(folderGVR).Namespace(ns).Delete(t.Context(), "e2e-"+name+"-a", metav1.DeleteOptions{GracePeriodSeconds: &zero})
 			require.True(t, apierrors.IsForbidden(err), "expected 403: %v", err)
 
-			require.Never(t, func() bool {
-				a := e.getFolder("e2e-" + name + "-a")
-				return a == nil || a.DeletionTimestamp != nil || e.getFolder("e2e-"+name+"-b") == nil || !e.dashboardExists("e2e-"+name+"-b1")
-			}, 3*time.Second, 100*time.Millisecond, "a rejected delete must not mark the folder or touch its contents")
+			// The controller only acts on a folder the API has marked for deletion, so an unchanged folder
+			// means it had nothing to act on and there is no need to run it or wait.
+			after := e.getFolder("e2e-" + name + "-a")
+			require.NotNil(t, after, "a rejected delete must not remove the folder")
+			require.Equal(t, before.UID, after.UID)
+			require.Equal(t, before.ResourceVersion, after.ResourceVersion, "a rejected delete must not modify the folder")
+			require.Nil(t, after.DeletionTimestamp)
 		})
 	}
 
@@ -590,7 +699,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		e.waitIndexed("e2e-allowed-a", 2)
 		e.waitIndexed("e2e-allowed-b", 1)
 		e.waitIndexed("e2e-allowed-c", 1)
-		user := userWith(t, "allowed", accesscontrol.ActionAlertingRuleDelete, dashboards.ActionDashboardsDelete)
+		user := userOn(t, "allowed", "e2e-allowed-top", fullGrant...)
 
 		startController(t, nil)
 		zero := int64(0)
@@ -604,6 +713,27 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			require.False(t, e.dashboardExists(d), "dashboard %s should be gone", d)
 		}
 		require.NotNil(t, e.getFolder("e2e-allowed-top"), "the parent must be left alone")
+	})
+
+	t.Run("a delete needs no access to the parent when the grant is scoped to the folder", func(t *testing.T) {
+		e := newEnv(t)
+		e.createFolder("e2e-scoped-top", "")
+		e.createFolder("e2e-scoped-a", "e2e-scoped-top")
+		e.createFolder("e2e-scoped-b", "e2e-scoped-a")
+		e.createDashboards("e2e-scoped-b", "e2e-scoped-b1")
+		e.waitIndexed("e2e-scoped-a", 1)
+		e.waitIndexed("e2e-scoped-b", 1)
+		// Granted on -a only: nothing on -top, so a check that required folders:write on the parent would fail.
+		user := userOn(t, "scoped", "e2e-scoped-a", fullGrant...)
+
+		startController(t, nil)
+		zero := int64(0)
+		require.NoError(t, user.Resource(folderGVR).Namespace(ns).Delete(t.Context(), "e2e-scoped-a", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
+
+		poll(t, func() bool { return e.getFolder("e2e-scoped-a") == nil })
+		require.Nil(t, e.getFolder("e2e-scoped-b"))
+		require.False(t, e.dashboardExists("e2e-scoped-b1"))
+		require.NotNil(t, e.getFolder("e2e-scoped-top"), "the parent must be left alone")
 	})
 }
 

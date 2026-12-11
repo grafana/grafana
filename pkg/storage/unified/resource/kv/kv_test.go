@@ -128,6 +128,16 @@ func TestBadgerKVSmoke(t *testing.T) {
 	require.Equal(t, ErrNotFound, err)
 }
 
+func TestNewBadgerKVRequiresConflictDetection(t *testing.T) {
+	db, err := badger.Open(badger.DefaultOptions("").WithInMemory(true).WithLogger(nil).WithDetectConflicts(false))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+
+	require.PanicsWithValue(t, "badger KV requires a database opened with conflict detection enabled", func() {
+		NewBadgerKV(db)
+	})
+}
+
 func TestBadgerKV_UnderlyingStorage(t *testing.T) {
 	// Test internal key storage format and structure
 	db := setupTestBadgerDB(t)
