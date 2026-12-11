@@ -197,7 +197,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "eslint-plugin-react-prefer-function-component": "4.0.1",
     "eslint-plugin-testing-library": "^7.1.1",
-    "eslint-plugin-unicorn": "^56.0.0",
+    "eslint-plugin-unicorn": "^80.0.0",
     "eslint-rspack-plugin": "^5",
     "expose-loader": "5.0.1",
     "fake-indexeddb": "^6.2.5",
