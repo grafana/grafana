@@ -1144,7 +1144,7 @@ func TestOtherDashboardGroupResourcesDeclareGVK(t *testing.T) {
 	}{
 		{"variables", dashv2beta1.VariableResourceInfo, variableStorageOpts(), true},
 		{"variables v2", dashv2.VariableResourceInfo, variableStorageOpts(), true},
-		{"notebooks", dashv2beta1.NotebookResourceInfo, notebookStorageOpts(), false},
+		{"notebooks", dashv2beta1.NotebookResourceInfo, notebookStorageOpts(), true},
 		{"snapshots", dashv0.SnapshotResourceInfo, snapshotStorageOpts(), false},
 		{"dashboardpreferences", dashv2beta1.DashboardPreferencesResourceInfo, dashboardPreferencesStorageOpts(), false},
 	} {
@@ -1164,8 +1164,6 @@ func TestOtherDashboardGroupResourcesDeclareGVK(t *testing.T) {
 			require.NotEmpty(t, so.GVK.Version, "an empty version persists without an apiVersion")
 			require.NotEmpty(t, so.GVK.Kind)
 			require.Equal(t, tc.name == "snapshots", so.EnableInlineBlobs)
-			// For notebooks folder support is load-bearing: their RBAC grant is a flat notebooks:*
-			// wildcard, so a folder-scoped notebook would bypass the folder's ACL.
 			require.Equal(t, tc.folder, so.EnableFolderSupport)
 			require.False(t, so.RequireFolder)
 		})

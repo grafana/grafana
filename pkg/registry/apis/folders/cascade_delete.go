@@ -39,6 +39,17 @@ func folderPendingDeletionWritesEnabled(ctx context.Context) bool {
 	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagFolderPendingDeletionWrites, false, openfeature.TransactionContext(ctx))
 }
 
+// dashboardNotebooksEnabled gates notebook cleanup during cascade. The notebooks:delete preflight
+// is skipped when notebooks are off so roles without the action are not 403'd on folder delete.
+func dashboardNotebooksEnabled(ctx context.Context) bool {
+	return openfeature.NewDefaultClient().Boolean(
+		ctx,
+		featuremgmt.FlagDashboardNotebooks,
+		false,
+		openfeature.TransactionContext(ctx),
+	)
+}
+
 // folderAsyncCascadeDeleteEnabled selects the delete mode: on hands folder deletes to the cascade
 // controller through the finalizer, off deletes synchronously.
 func folderAsyncCascadeDeleteEnabled(ctx context.Context) bool {

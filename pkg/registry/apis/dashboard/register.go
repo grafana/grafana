@@ -1125,18 +1125,12 @@ func variableStorageOpts() apistore.StorageOptions {
 	}
 }
 
-// notebookStorageOpts configures notebook storage.
-//
-// EnableFolderSupport is deliberately OFF for the MVP: notebook RBAC is a flat, org-wide
-// grant (fixed:notebooks:reader/writer on notebooks:*, see pkg/api/accesscontrol.go), and
-// there is no folder UI. If folder-scoped notebooks could exist (e.g. created via API or
-// provisioning with a grafana.app/folder annotation), that wildcard would let every Viewer
-// read them regardless of the folder's permissions. Forbidding a folder annotation keeps
-// every notebook folderless, so the wildcard cannot bypass any folder ACL. Flip this back to
-// true at GA, when a folder UI and folder-scoped notebook RBAC replace the flat grants.
+// notebookStorageOpts configures notebook storage: the folder annotation is accepted but not
+// required, so a notebook may sit in a folder or at the root (e.g. notebooks created before
+// folder support). Access is folder-scoped; root notebooks follow General-folder grants.
 func notebookStorageOpts() apistore.StorageOptions {
 	return apistore.StorageOptions{
-		EnableFolderSupport: false,
+		EnableFolderSupport: true,
 	}
 }
 
