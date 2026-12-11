@@ -486,7 +486,8 @@ type TypedArray =
   | Float64Array;
 
 export type AlignedData =
-  TypedArray[] | [xValues: number[] | TypedArray, ...yValues: Array<Array<number | null | undefined> | TypedArray>];
+  | TypedArray[]
+  | [xValues: number[] | TypedArray, ...yValues: Array<Array<number | null | undefined> | TypedArray>];
 
 // nullModes
 export const NULL_REMOVE = 0; // nulls are converted to undefined (e.g. for spanGaps: true)
