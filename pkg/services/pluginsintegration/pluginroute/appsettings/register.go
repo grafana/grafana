@@ -14,6 +14,7 @@ import (
 	genericapiserver "k8s.io/apiserver/pkg/server"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/experimental/pluginschema"
 	"github.com/grafana/grafana/apps/secret/pkg/decrypt"
@@ -70,9 +71,15 @@ type Options struct {
 
 	// Direct access to legacy access control, for settings writes and the proxy
 	AccessControl ac.AccessControl
+
+	// RouteClient, when set, calls the plugin's v3 route service for resource
+	// requests its v2 resource service does not implement. It must authenticate
+	// its calls, so the plugin gets the caller's access token.
+	RouteClient appclientv3.RouteClient
 }
 
 // Builder serves app settings and their v2 health, resource and proxy endpoints.
+// Resource requests fall back to v3 routes for a plugin that serves only v3.
 type Builder struct {
 	// The settings API group is the plugin ID.
 	group           string

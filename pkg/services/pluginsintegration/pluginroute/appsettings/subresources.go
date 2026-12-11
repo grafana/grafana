@@ -24,9 +24,12 @@ func (b *Builder) SubresourceHandler(next http.Handler) http.Handler {
 			contextProvider: b.getPluginContext,
 		}},
 		"resources": {methods: forwardedMethods, handler: &resourcesHandler{
-			pluginID:        b.pluginJSON.ID,
-			client:          b.client,
-			contextProvider: b.getPluginContext,
+			pluginID:      b.pluginJSON.ID,
+			group:         b.group,
+			client:        b.client,
+			routes:        b.opts.RouteClient,
+			settings:      b.getDecryptedSettings,
+			pluginContext: b.pluginContextFor,
 		}},
 	}
 	if b.registersProxy() {

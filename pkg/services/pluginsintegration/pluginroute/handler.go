@@ -166,7 +166,9 @@ func NewHandler(pluginID string, manifest *app.ManifestData, opts Options) (*Han
 // NewAppSettingsHandler serves the settings API of an app plugin under its plugin
 // ID: the single "app" resource, always named "instance", with its health,
 // resources and proxy subresources. Like [NewHandler], it starts no listener and
-// the caller must authenticate requests.
+// the caller must authenticate requests. Resource requests go to the plugin's v2
+// client; when it does not implement them, they are routes of opts.ClientV3, for
+// a plugin that serves only plugin protocol v3.
 func NewAppSettingsHandler(plugin definition.PluginDefinition, opts Options) (*Handler, error) {
 	if opts.AccessChecker == nil {
 		opts.AccessChecker = denyPluginAccess
@@ -176,6 +178,9 @@ func NewAppSettingsHandler(plugin definition.PluginDefinition, opts Options) (*H
 	}
 	if opts.Features == nil {
 		opts.Features = featuremgmt.WithFeatures()
+	}
+	if opts.Settings.RouteClient == nil && opts.ClientV3 != nil {
+		opts.Settings.RouteClient = opts.ClientV3
 	}
 	b, err := appsettings.NewBuilder(plugin, opts.PluginClient, opts.ContextProvider,
 		opts.Decrypter, opts.AccessChecker, opts.Settings, opts.Tracer, opts.Features)
