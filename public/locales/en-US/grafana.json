@@ -7518,6 +7518,14 @@
     "placeholder": "Select dashboard",
     "unknown-dashboard": "Unknown dashboard ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "Failed to clear dashboard preferences",
+      "delete-success": "Dashboard preferences cleared",
+      "save-error": "Failed to save dashboard preferences",
+      "save-success": "Dashboard preferences saved"
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "This data source does not support filters.",

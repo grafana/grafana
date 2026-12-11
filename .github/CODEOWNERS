@@ -1375,6 +1375,7 @@ embed.go @grafana/grafana-as-code
 /.github/workflows/auto-triager/ @grafana/grafana-catalog
 /.github/workflows/alerting-swagger-gen.yml @grafana/alerting-squad
 /.github/workflows/alerting-update-module.yml @grafana/alerting-squad
+/.github/workflows/auto-milestone-trigger.yml @grafana/grafana-backend-services-squad
 /.github/workflows/auto-milestone.yml @grafana/grafana-backend-services-squad
 /.github/workflows/backend-code-checks.yml @grafana/grafana-operator-experience-squad
 /.github/workflows/backend-unit-tests.yml @grafana/grafana-operator-experience-squad
@@ -1422,6 +1423,7 @@ embed.go @grafana/grafana-as-code
 /.github/workflows/pr-test-compat.yml @grafana/grafana-search-and-storage
 /.github/workflows/run-compat-tests.yml @grafana/grafana-search-and-storage
 /.github/actions/run-compat-phase/ @grafana/grafana-search-and-storage
+/.github/workflows/pr-commands-trigger.yml @tolzhabayev
 /.github/workflows/pr-commands.yml @tolzhabayev
 /.github/workflows/pr-external-labelling.yml @Proximyst
 /.github/workflows/pr-patch-check.yml @grafana/grafana-backend-services-squad
