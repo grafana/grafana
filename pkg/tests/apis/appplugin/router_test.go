@@ -181,7 +181,7 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 	require.NoError(t, err)
 	remotePlugins, err := router.NewRemotePlugins("plugins", grpcConfig, router.PluginDependencies{
 		Cfg: cfg, Unified: helper.GetEnv().ResourceClient,
-		RESTConfigProvider: router.NewLoopbackRestConfigProvider(routerHandler),
+		RESTConfigProvider: router.NewLoopbackRestConfigProvider(routerHandler, nil),
 		SecureValues:       secret.NewMockInlineSecureValueSupport(t), Decrypter: decrypter,
 	}, allowRouterTestAppAccess)
 	require.NoError(t, err)
