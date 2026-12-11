@@ -94,13 +94,19 @@ func createFolder(t *testing.T, helper *apis.K8sTestHelper, title string) string
 
 func listNames(t *testing.T, ctx context.Context, c *apis.K8sResourceClient, opts metav1.ListOptions) []string {
 	t.Helper()
-	list, err := c.Resource.List(ctx, opts)
-	require.NoError(t, err)
-	names := make([]string, 0, len(list.Items))
-	for _, item := range list.Items {
-		names = append(names, item.GetName())
+	var names []string
+	for {
+		list, err := c.Resource.List(ctx, opts)
+		require.NoError(t, err)
+		for _, item := range list.Items {
+			names = append(names, item.GetName())
+		}
+		// Large views end a page early, so follow continue tokens to see every item.
+		if list.GetContinue() == "" {
+			return names
+		}
+		opts.Continue = list.GetContinue()
 	}
-	return names
 }
 
 func TestIntegrationSavedDashboardViews(t *testing.T) {
