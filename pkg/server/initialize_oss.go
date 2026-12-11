@@ -103,3 +103,9 @@ func InitializeCloudRoutesLoader(*setting.Cfg, router.RoutesLoaderClients, traci
 func InitializeRouterAdmission(*setting.Cfg) (router.Admission, error) {
 	return nil, nil
 }
+
+// InitializeRouterTokenAuthentication returns nothing: OSS routers verify only
+// signed access tokens.
+func InitializeRouterTokenAuthentication(*setting.Cfg) (router.TokenAuthentication, error) {
+	return nil, nil
+}

@@ -22,6 +22,7 @@ import { activateFullSceneTree } from '../../utils/test-utils';
 import { tryGetExploreUrlForPanel } from '../../utils/urlBuilders';
 import { DashboardScene } from '../DashboardScene';
 import { VizPanelHeaderActions } from '../VizPanelHeaderActions';
+import { getDashboardMode } from '../dashboardModes';
 import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../layout-default/DefaultGridLayoutManager';
 import { RowItem } from '../layout-rows/RowItem';
@@ -376,7 +377,13 @@ describe('<PanelActionsWrapper />', () => {
       await user.click(within(getToolbar()).getByRole('button', { name: 'Expand (v)' }));
 
       expect(mockLocationServicePartial).toHaveBeenCalledWith({ viewPanel: panel.getPathId(), editPanel: undefined });
-      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('view', 1, 'actions_popover', 'timeseries');
+      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+        'view',
+        1,
+        'actions_popover',
+        'timeseries',
+        'view'
+      );
     });
 
     test('when the panel is expanded, Restore size returns to the dashboard', async () => {
@@ -394,7 +401,8 @@ describe('<PanelActionsWrapper />', () => {
         'restore',
         1,
         'actions_popover',
-        'timeseries'
+        'timeseries',
+        'view'
       );
     });
 
@@ -409,7 +417,13 @@ describe('<PanelActionsWrapper />', () => {
       await user.click(within(getToolbar()).getByRole('button', { name: 'Edit visualization (e)' }));
 
       expect(mockLocationServicePartial).toHaveBeenCalledWith({ editPanel: 1, viewPanel: undefined });
-      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('edit', 1, 'actions_popover', 'timeseries');
+      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+        'edit',
+        1,
+        'actions_popover',
+        'timeseries',
+        'view'
+      );
     });
 
     test('Explore links to the panel queries in Explore, and clicking it is reported', async () => {
@@ -433,7 +447,8 @@ describe('<PanelActionsWrapper />', () => {
         'explore',
         1,
         'actions_popover',
-        'timeseries'
+        'timeseries',
+        'view'
       );
     });
 
@@ -481,6 +496,59 @@ describe('<PanelActionsWrapper />', () => {
       await user.click(within(getToolbar()).getByRole('button', { name: 'Duplicate' }));
 
       expect(duplicatePanel).toHaveBeenCalledWith(panel);
+    });
+
+    test('reports Duplicate and a confirmed Remove with the edit mode, and the removal as the sidebar reports one', async () => {
+      const panel = createPanel();
+      const dashboard = createDashboard(panel, { isEditing: true });
+      jest.spyOn(dashboard, 'duplicatePanel').mockImplementation();
+      jest.spyOn(dashboard, 'removePanel').mockImplementation();
+      const panelActionClicked = jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+      const trackDelete = jest.spyOn(DashboardInteractions, 'trackDeleteDashboardElement').mockImplementation();
+      const user = userEvent.setup();
+
+      renderWrapper(panel, { isEditing: true });
+      await hoverAndRest(screen.getByTestId('reference-child'));
+      await user.click(within(getToolbar()).getByRole('button', { name: 'Duplicate' }));
+      await user.click(within(getToolbar()).getByRole('button', { name: 'Remove (p r)' }));
+      expect(trackDelete).not.toHaveBeenCalled();
+      const [event] = mockPublishAppEvent.mock.calls[0];
+      act(() => event.payload.onConfirm());
+
+      expect(panelActionClicked.mock.calls).toEqual([
+        ['duplicate', 1, 'actions_popover', 'timeseries', 'edit'],
+        ['delete', 1, 'actions_popover', 'timeseries', 'edit'],
+      ]);
+      expect(trackDelete).toHaveBeenCalledWith('panel', 'actions_popover');
+    });
+
+    test('clicking Edit while viewing switches to edit mode, crediting the popover, and reports the view mode it was clicked in', async () => {
+      await act(async () => {
+        setTestFlags({
+          [FlagKeys.GrafanaPanelActionsPopover]: true,
+          [FlagKeys.GrafanaDashboardPreviewMode]: true,
+          dashboardNewLayouts: true,
+        });
+      });
+      const panel = createPanel();
+      const dashboard = createDashboard(panel);
+      const setDashboardMode = jest.spyOn(dashboard, 'setDashboardMode');
+      jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+      const user = userEvent.setup();
+
+      renderWrapper(panel);
+      await hoverAndRest(screen.getByTestId('reference-child'));
+      await user.click(within(getToolbar()).getByRole('button', { name: 'Edit visualization (e)' }));
+
+      expect(setDashboardMode).toHaveBeenCalledWith('edit', 'panel_actions_popover');
+      expect(getDashboardMode(dashboard.state)).toBe('edit');
+      expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+        'edit',
+        1,
+        'actions_popover',
+        'timeseries',
+        'view'
+      );
     });
 
     test('confirming Remove of an expanded panel removes it and returns to the dashboard', async () => {
@@ -669,6 +737,43 @@ describe('<PanelActionsWrapper />', () => {
 
       expect(within(getToolbar()).getByText('2 panels selected')).toBeInTheDocument();
       expect(getToolbarLayout()).toEqual(['Group into row', 'Group into tab', 'Delete']);
+    });
+
+    test('in edit mode, deleting several selected panels reports each removal from the popover, with the edit mode', async () => {
+      const panel = createPanel();
+      const otherPanel = createPanel({ key: 'panel-2', title: 'Other panel' });
+      new DashboardScene({
+        editable: true,
+        meta: { canEdit: true, canSave: true },
+        isEditing: true,
+        body: DefaultGridLayoutManager.fromVizPanels([panel, otherPanel]),
+      });
+      const panelActionClicked = jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+      const user = userEvent.setup();
+
+      renderWrapper(panel, { isEditing: true, selected: [{ id: 'panel-1' }, { id: 'panel-2' }] });
+      await hoverAndRest(screen.getByTestId('reference-child'));
+      await user.click(within(getToolbar()).getByRole('button', { name: 'Delete' }));
+      const [event] = mockPublishAppEvent.mock.calls[0];
+      act(() => event.payload.onConfirm());
+
+      expect(panelActionClicked.mock.calls).toEqual([
+        ['delete', 1, 'actions_popover', 'timeseries', 'edit'],
+        ['delete', 2, 'actions_popover', 'timeseries', 'edit'],
+      ]);
+    });
+
+    test('reports the dashboard mode, such as Composer, with each click', async () => {
+      const panel = createPanel();
+      createDashboard(panel, { mode: 'composer', isEditing: true });
+      const panelActionClicked = jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
+      const user = userEvent.setup();
+
+      renderWrapper(panel);
+      await hoverAndRest(screen.getByTestId('reference-child'));
+      await user.click(within(getToolbar()).getByRole('button', { name: 'Expand (v)' }));
+
+      expect(panelActionClicked).toHaveBeenCalledWith('view', 1, 'actions_popover', 'timeseries', 'composer');
     });
 
     test('in edit mode, when an untitled panel without a drag handle is one of several selected panels, no separator trails the actions', async () => {

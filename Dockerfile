@@ -15,7 +15,7 @@ ARG JS_SRC=js-builder
 # By using FROM instructions we can delegate dependency updates to dependabot
 FROM alpine:3.24.4 AS alpine-base
 FROM ubuntu:24.04 AS ubuntu-base
-FROM golang:1.27.4-alpine AS go-builder-base
+FROM golang:1.27.5-alpine AS go-builder-base
 FROM --platform=${JS_PLATFORM} node:26.13.0-alpine3.24 AS js-builder-base
 FROM gcr.io/distroless/static-debian13 AS distroless-base
 # Empty by default. For local enterprise builds, override with:
@@ -51,7 +51,7 @@ ENV NODE_ENV=${JS_NODE_ENV}
 RUN npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" && \
   pnpm install ${JS_PNPM_INSTALL_FLAG}
 
-COPY tsconfig.json eslint.config.js .editorconfig .browserslistrc .prettierrc.js ./
+COPY tsconfig.json eslint.config.js .editorconfig .browserslistrc .oxfmtrc.json ./
 COPY scripts scripts
 COPY emails emails
 
