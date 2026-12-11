@@ -10,6 +10,7 @@ import { type GrafanaPromRuleGroupDTO } from 'app/types/unified-alerting-dto';
 
 import { prometheusApi } from '../../../api/prometheusApi';
 import { getDataSourcesForRules } from '../../../hooks/useDataSourcesForRules';
+import { getDatasourceAPIUid } from '../../../utils/datasource';
 import { stringifyErrorLike } from '../../../utils/misc';
 
 type FetchGrafanaGroups = ReturnType<typeof prometheusApi.useLazyGetGrafanaGroupsQuery>[0];
@@ -17,9 +18,20 @@ type FetchExternalGroups = ReturnType<typeof prometheusApi.useLazyGetGroupsQuery
 
 // Module-scope utilities
 const collator = new Intl.Collator();
-async function getExternalRuleDataSources() {
+async function getExternalRuleDataSources(dataSourceNames?: string[]) {
   const dataSources = await getDataSourcesForRules();
-  return dataSources.filter((ds) => !!ds.url);
+  const selectedUids = dataSourceNames?.length
+    ? new Set(
+        dataSourceNames.flatMap((name) => {
+          try {
+            return [getDatasourceAPIUid(name)];
+          } catch {
+            return [];
+          }
+        })
+      )
+    : undefined;
+  return dataSources.filter((ds) => !!ds.url && (!selectedUids || selectedUids.has(ds.uid)));
 }
 
 // Cap on how many groups we fetch per source to keep the request fast. Note this limits
@@ -103,14 +115,15 @@ async function fetchGrafanaFolderNames(
 }
 
 async function fetchExternalNamespaceNames(
-  fetchExternalGroups: FetchExternalGroups
+  fetchExternalGroups: FetchExternalGroups,
+  dataSourceNames?: string[]
 ): Promise<{ externalNamespaces: Map<string, Set<string>>; isLimitReached: boolean }> {
   // Map each namespace to the data source(s) it appears in, so options can show their origin.
   const externalNamespaces = new Map<string, Set<string>>();
   let dataSources: RulesSourceDataSource[];
   // A failed list must not also drop the Grafana folders, which the caller awaits together with this.
   try {
-    dataSources = await getExternalRuleDataSources();
+    dataSources = await getExternalRuleDataSources(dataSourceNames);
   } catch (error) {
     logWarning('Failed to load data sources for namespace autocomplete', { error: stringifyErrorLike(error) });
     return { externalNamespaces, isLimitReached: false };
@@ -142,7 +155,7 @@ async function fetchExternalNamespaceNames(
   return { externalNamespaces, isLimitReached };
 }
 
-export function useNamespaceAndGroupOptions(): {
+export function useNamespaceAndGroupOptions(dataSourceNames?: string[]): {
   namespaceOptions: (inputValue: string) => Promise<Array<ComboboxOption<string>>>;
   groupOptions: (inputValue: string) => Promise<Array<ComboboxOption<string>>>;
   namespacePlaceholder: string;
@@ -155,7 +168,7 @@ export function useNamespaceAndGroupOptions(): {
     async (inputValue: string) => {
       const [grafanaFolderNames, { externalNamespaces, isLimitReached }] = await Promise.all([
         fetchGrafanaFolderNames(fetchGrafanaGroups, inputValue),
-        fetchExternalNamespaceNames(fetchExternalGroups),
+        fetchExternalNamespaceNames(fetchExternalGroups, dataSourceNames),
       ]);
 
       // Grafana folders are filtered server-side via `search.folder`. External namespaces have no
@@ -182,7 +195,7 @@ export function useNamespaceAndGroupOptions(): {
 
       return options;
     },
-    [fetchGrafanaGroups, fetchExternalGroups]
+    [fetchGrafanaGroups, fetchExternalGroups, dataSourceNames]
   );
 
   const groupOptions = useCallback(
