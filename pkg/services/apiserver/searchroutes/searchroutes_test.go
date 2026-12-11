@@ -869,8 +869,13 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 	const envelope = `{"apiVersion":"search.grafana.app/v0alpha1","kind":"HybridSearchQuery",`
 	const cluster = `{"group":"example.ext.grafana.app","resource":"widgets"}`
 	const tenant = `{"group":"example.grafana.app","resource":"widgets"}`
-	const tenantQuery = envelope + `"query":"network","resources":[` + tenant + `],"filters":[{"field":"uid","values":["original"]}]}`
+	const reports = `{"group":"example.grafana.app","resource":"reports"}`
+	const uidFilter = `,"filters":[{"field":"uid","values":["original"]}]}`
+	const tenantQuery = envelope + `"query":"network","resources":[` + tenant + `]` + uidFilter
+	const multiTargetQuery = envelope + `"query":"network","resources":[` + tenant + `,` + reports + `]` + uidFilter
 	gv := schema.GroupVersion{Group: "example.grafana.app", Version: "v1"}
+	widgetsTarget := searchv0.HybridSearchResource{Group: gv.Group, Resource: "widgets"}
+	clusterTarget := searchv0.HybridSearchResource{Group: "example.ext.grafana.app", Resource: "widgets"}
 	b := &manifestBuilder{
 		resourceBuilder: &resourceBuilder{fakeBuilder: &fakeBuilder{gvs: []schema.GroupVersion{gv}}},
 		manifest:        hybridManifest(gv),
@@ -884,11 +889,13 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 		wantAuthorize  bool
 		wantLocalQuery bool
 		wantUID        string
+		wantTargets    []searchv0.HybridSearchResource
 	}{
-		{name: "delegated target", body: envelope + `"query":"network","resources":[` + cluster + `]}`, status: http.StatusTooManyRequests, wantDelegate: true},
-		{name: "declined target preserves the query", body: tenantQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original"},
-		{name: "declined target denied locally", body: tenantQuery, status: http.StatusForbidden, deny: true, wantDelegate: true, wantAuthorize: true},
-		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantAuthorize: true, wantLocalQuery: true},
+		{name: "delegated target", body: envelope + `"query":"network","resources":[` + cluster + `]}`, status: http.StatusTooManyRequests, wantDelegate: true, wantTargets: []searchv0.HybridSearchResource{clusterTarget}},
+		{name: "declined target preserves the query", body: tenantQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original", wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
+		{name: "declined targets preserve order", body: multiTargetQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original", wantTargets: []searchv0.HybridSearchResource{widgetsTarget, {Group: gv.Group, Resource: "reports"}}},
+		{name: "declined target denied locally", body: tenantQuery, status: http.StatusForbidden, deny: true, wantDelegate: true, wantAuthorize: true, wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
+		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantAuthorize: true, wantLocalQuery: true, wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
 		{name: "missing query", body: envelope + `"resources":[` + cluster + `]}`, status: http.StatusUnprocessableEntity},
 		{name: "duplicate targets", body: envelope + `"query":"network","resources":[` + cluster + `,` + cluster + `]}`, status: http.StatusUnprocessableEntity},
 	} {
@@ -898,7 +905,7 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 			delegate := func(w http.ResponseWriter, _ *http.Request, q searchv0.HybridSearchQuery, ns string) bool {
 				called = true
 				assert.Equal(t, namespace, ns)
-				require.Len(t, q.Resources, 1)
+				require.Equal(t, tc.wantTargets, q.Resources)
 				if q.Resources[0].Group == gv.Group {
 					require.Len(t, q.Filters, 1)
 					require.Equal(t, []string{"original"}, q.Filters[0].Values)
@@ -906,9 +913,7 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 					q.Resources[0] = searchv0.HybridSearchResource{Group: "other.grafana.app", Resource: "reports"}
 					return false
 				}
-				assert.Equal(t, "widgets", q.Resources[0].Resource)
 				assert.Equal(t, "network", q.Query)
-				assert.Equal(t, "example.ext.grafana.app", q.Resources[0].Group)
 				w.Header().Set("Retry-After", "12")
 				w.WriteHeader(http.StatusTooManyRequests)
 				return true
@@ -938,9 +943,12 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 				require.NotNil(t, client.request)
 				assert.Equal(t, namespace, client.request.GetNamespace())
 				assert.Equal(t, "network", client.request.GetQuery())
-				require.Len(t, client.request.GetResources(), 1)
-				assert.Equal(t, gv.Group, client.request.GetResources()[0].GetGroup())
-				assert.Equal(t, "widgets", client.request.GetResources()[0].GetResource())
+				gotTargets := client.request.GetResources()
+				require.Len(t, gotTargets, len(tc.wantTargets))
+				for i, target := range tc.wantTargets {
+					assert.Equal(t, target.Group, gotTargets[i].GetGroup())
+					assert.Equal(t, target.Resource, gotTargets[i].GetResource())
+				}
 				if tc.wantUID != "" {
 					require.Len(t, client.request.GetFilters(), 1)
 					assert.Equal(t, []string{tc.wantUID}, client.request.GetFilters()[0].GetValues())
