@@ -721,17 +721,21 @@ export class PanelPlugin<
 
   /**
    * @alpha
-   * Register the quick edits offered for this panel's options, most used first. Quick edits from `@grafana/data`
-   * and `@grafana/ui` cover the standard and shared options, e.g. {@link unitQuickEdit}; the plugin defines its own
-   * for the rest. Without quick edits, none are offered.
+   * Register the quick edits offered for this panel's options, in the order they are shown. Quick edits from
+   * `@grafana/data` and `@grafana/ui` cover the standard and shared options, e.g. {@link unitQuickEdit}; the plugin
+   * defines its own for the rest. Without quick edits, none are offered.
+   *
+   * The built-in panels share one order, so a quick edit sits in about the same place on each of them: presets,
+   * thresholds, unit, range and calculation, then the panel's own quick edits, most used first, then legend and
+   * tooltip. Following it keeps a panel familiar to people who know the others.
    *
    * ```ts
    * export const plugin = new PanelPlugin<Options>(MyPanel)
    *   .setPanelOptions(...)
    *   .setQuickEdits(() => [
    *     unitQuickEdit(),
-   *     commonOptionsBuilder.legendQuickEdit(),
    *     { id: 'shape', title: 'Shape', icon: 'circle', optionIds: ['shape'] },
+   *     commonOptionsBuilder.legendQuickEdit(),
    *   ]);
    * ```
    */

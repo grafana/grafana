@@ -7,18 +7,12 @@ import { calculationQuickEdit } from '../stat/common';
 import { getDisplayModeOptions, getTextModeOptions } from './options';
 import { defaultOptions, type Options } from './panelcfg.gen';
 
-/** The bar gauge options people change most, most changed first. */
+/** The bar gauge options people change most, in the order the built-in panels share; see `setQuickEdits`. */
 export function getBarGaugeQuickEdits(): Array<PanelQuickEdit<Options>> {
   return [
     presetsQuickEdit(),
     thresholdsQuickEdit(),
-    {
-      id: 'layout',
-      title: t('bargauge.quick-edits.layout', 'Layout'),
-      icon: 'gf-layout-simple',
-      // Bar sizes come last, as they show only once the bar size is Manual.
-      optionIds: ['orientation', 'namePlacement', 'sizing', 'minVizWidth', 'minVizHeight', 'maxVizHeight'],
-    },
+    calculationQuickEdit(),
     {
       id: 'display',
       title: t('bargauge.quick-edits.display', 'Display'),
@@ -28,8 +22,13 @@ export function getBarGaugeQuickEdits(): Array<PanelQuickEdit<Options>> {
         text: getLabel(getDisplayModeOptions(), options.displayMode ?? defaultOptions.displayMode),
       }),
     },
-    calculationQuickEdit(),
-    commonOptionsBuilder.legendQuickEdit(),
+    {
+      id: 'layout',
+      title: t('bargauge.quick-edits.layout', 'Layout'),
+      icon: 'gf-layout-simple',
+      // Bar sizes come last, as they show only once the bar size is Manual.
+      optionIds: ['orientation', 'namePlacement', 'sizing', 'minVizWidth', 'minVizHeight', 'maxVizHeight'],
+    },
     {
       id: 'text',
       title: t('bargauge.quick-edits.text', 'Text'),
@@ -44,6 +43,7 @@ export function getBarGaugeQuickEdits(): Array<PanelQuickEdit<Options>> {
         text: getLabel(getTextModeOptions(), options.textMode ?? defaultOptions.textMode),
       }),
     },
+    commonOptionsBuilder.legendQuickEdit(),
   ];
 }
 

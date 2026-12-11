@@ -36,13 +36,13 @@ function summarize(id: string, custom: Partial<FieldConfig>) {
 }
 
 describe('table quick edits', () => {
-  it('offers the quick edits in order of use', () => {
+  it('offers the quick edits in the order the built-in panels share', () => {
     expect(plugin.getQuickEdits().map((edit) => edit.id)).toEqual([
-      'columns',
       'thresholds',
       'table',
-      'footer',
+      'columns',
       'cell-type',
+      'footer',
     ]);
   });
 

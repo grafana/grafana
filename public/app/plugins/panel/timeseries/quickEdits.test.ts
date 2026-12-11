@@ -17,13 +17,13 @@ function getOptionIds() {
 }
 
 describe('time series quick edits', () => {
-  it('offers the quick edits in order of use', () => {
+  it('offers the quick edits in the order the built-in panels share', () => {
     expect(plugin.getQuickEdits().map((edit) => edit.id)).toEqual([
-      'unit',
       'presets',
-      'legend',
-      'range',
       'thresholds',
+      'unit',
+      'range',
+      'legend',
       'tooltip',
     ]);
   });

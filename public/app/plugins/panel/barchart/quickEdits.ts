@@ -5,10 +5,20 @@ import { commonOptionsBuilder } from '@grafana/ui';
 import { getOrientationOptions, getShowValueOptions } from './options';
 import { defaultOptions, type FieldConfig, type Options } from './panelcfg.gen';
 
-/** The bar chart options people change most, most changed first. */
+/** The bar chart options people change most, in the order the built-in panels share; see `setQuickEdits`. */
 export function getBarChartQuickEdits(): Array<PanelQuickEdit<Options, FieldConfig>> {
   return [
     presetsQuickEdit(),
+    thresholdsQuickEdit(['custom.thresholdsStyle']),
+    {
+      id: 'bars',
+      title: t('barchart.quick-edits.bars', 'Bars'),
+      icon: 'graph-bar',
+      optionIds: ['orientation', 'stacking', 'barWidth', 'groupWidth'],
+      summary: ({ options }) => ({
+        text: getLabel(getOrientationOptions(), options.orientation ?? defaultOptions.orientation),
+      }),
+    },
     {
       id: 'values',
       title: t('barchart.quick-edits.values', 'Values'),
@@ -20,7 +30,6 @@ export function getBarChartQuickEdits(): Array<PanelQuickEdit<Options, FieldConf
         text: getLabel(getShowValueOptions(), options.showValue ?? defaultOptions.showValue),
       }),
     },
-    thresholdsQuickEdit(['custom.thresholdsStyle']),
     {
       id: 'x-axis',
       title: t('barchart.quick-edits.x-axis', 'X axis'),
@@ -28,21 +37,12 @@ export function getBarChartQuickEdits(): Array<PanelQuickEdit<Options, FieldConf
       optionIds: ['xField', 'xTickLabelRotation', 'xTickLabelSpacing', 'xTickLabelMaxLength'],
     },
     {
-      id: 'bars',
-      title: t('barchart.quick-edits.bars', 'Bars'),
-      icon: 'graph-bar',
-      optionIds: ['orientation', 'stacking', 'barWidth', 'groupWidth'],
-      summary: ({ options }) => ({
-        text: getLabel(getOrientationOptions(), options.orientation ?? defaultOptions.orientation),
-      }),
-    },
-    commonOptionsBuilder.legendQuickEdit(),
-    {
       id: 'color',
       title: t('barchart.quick-edits.color', 'Color'),
       icon: 'circle',
       optionIds: ['color', 'custom.fillOpacity', 'custom.gradientMode'],
     },
+    commonOptionsBuilder.legendQuickEdit(),
   ];
 }
 
