@@ -71,6 +71,17 @@ func TestSQLFilterAllowsAllRecords(t *testing.T) {
 	}
 }
 
+func TestSQLFilterUsesGlobalPermissionsWithoutOrg(t *testing.T) {
+	filter, err := accesscontrol.Filter(&user.SignedInUser{
+		OrgID: accesscontrol.NoOrgID,
+		Permissions: map[int64]map[string][]string{
+			accesscontrol.GlobalOrgID: {accesscontrol.ActionUsersRead: {accesscontrol.ScopeGlobalUsersAll}},
+		},
+	}, "u.id", "global.users:id:", accesscontrol.ActionUsersRead)
+	require.NoError(t, err)
+	assert.True(t, filter.AllowsAllRecords())
+}
+
 func TestIdentityScopeAliasesKeepNumericIDsSeparate(t *testing.T) {
 	for _, tc := range []struct{ kind, action string }{
 		{"users", accesscontrol.ActionOrgUsersRead},

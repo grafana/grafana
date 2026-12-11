@@ -418,6 +418,15 @@ func ManagedBuiltInRoleName(builtInRole string) string {
 	return fmt.Sprintf("managed:builtins:%s:permissions", strings.ToLower(builtInRole))
 }
 
+// GetEffectivePermissions returns the permissions that apply in the requester's current organization.
+// Requesters without a current organization can only use their global permissions.
+func GetEffectivePermissions(user identity.Requester) map[string][]string {
+	if user.GetOrgID() == NoOrgID {
+		return user.GetGlobalPermissions()
+	}
+	return user.GetPermissions()
+}
+
 // GetOrgRoles returns legacy org roles for a user
 func GetOrgRoles(user identity.Requester) []string {
 	roles := []string{string(user.GetOrgRole())}

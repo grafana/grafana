@@ -101,11 +101,7 @@ func (a *AccessControl) evaluate(ctx context.Context, user identity.Requester, e
 }
 
 func (a *AccessControl) evaluateLocal(ctx context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
-	// If the user is in no organization, then the evaluation must happen based on the user's global permissions
-	permissions := user.GetPermissions()
-	if user.GetOrgID() == accesscontrol.NoOrgID {
-		permissions = user.GetGlobalPermissions()
-	}
+	permissions := accesscontrol.GetEffectivePermissions(user)
 	if len(permissions) == 0 {
 		a.debug(ctx, user, "No permissions set", evaluator)
 		return false, nil
