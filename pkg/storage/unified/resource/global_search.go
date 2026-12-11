@@ -1264,8 +1264,7 @@ func (s *searchServer) writeCurrentState(ctx context.Context, index ResourceInde
 	return index.BulkIndex(&BulkIndexRequest{Items: items, Path: IndexPathUpdate})
 }
 
-// Unlike the global index, the external index cannot yet repair skipped or partial documents.
-func (s *searchServer) readCurrentIndexItems(ctx context.Context, src NamespacedResource, names []string, build func(context.Context, *resourcepb.ResourceKey, int64, []byte) (*IndexableDocument, error), requireComplete bool) ([]*BulkIndexItem, error) {
+func (s *searchServer) readCurrentIndexItems(ctx context.Context, src NamespacedResource, names []string, build func(context.Context, *resourcepb.ResourceKey, int64, []byte) (*IndexableDocument, error), requireCompleteReads bool) ([]*BulkIndexItem, error) {
 	logger := s.log.New("namespace", src.Namespace, "resource", src.GroupResource())
 
 	requests := make([]BatchReadRequest, 0, len(names))
@@ -1284,7 +1283,7 @@ func (s *searchServer) readCurrentIndexItems(ctx context.Context, src Namespaced
 			return nil, err
 		}
 		if i >= len(requests) {
-			if requireComplete {
+			if requireCompleteReads {
 				return nil, fmt.Errorf("storage answered more reads than were asked for: %s", response.Error.GetMessage())
 			}
 			logger.Warn("storage answered more reads than were asked for", "error", response.Error.GetMessage())
@@ -1293,11 +1292,12 @@ func (s *searchServer) readCurrentIndexItems(ctx context.Context, src Namespaced
 		key := requests[i].Key
 		i++
 		if response.Error != nil {
-			if response.Error.Code == http.StatusNotFound {
+			// A 404 with a resolved version means the body is missing, not the key.
+			if response.Error.Code == http.StatusNotFound && (!requireCompleteReads || response.ResourceVersion == 0) {
 				items = append(items, &BulkIndexItem{Action: ActionDelete, Key: key})
 				continue
 			}
-			if requireComplete {
+			if requireCompleteReads {
 				return nil, fmt.Errorf("read %s: %s", SearchID(key), response.Error.Message)
 			}
 			logger.Warn("failed to read an object named in a write notification", "key", SearchID(key), "error", response.Error.Message)
@@ -1307,13 +1307,7 @@ func (s *searchServer) readCurrentIndexItems(ctx context.Context, src Namespaced
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if requireComplete && err == nil && (doc == nil || (doc.RV == 0 && response.ResourceVersion != 0)) {
-			return nil, fmt.Errorf("build %s: incomplete document", SearchID(key))
-		}
 		if err != nil {
-			if requireComplete {
-				return nil, fmt.Errorf("build %s: %w", SearchID(key), err)
-			}
 			logger.Warn("failed to build a full document for a write notification", "key", SearchID(key), "error", err)
 			if doc == nil {
 				items = append(items, &BulkIndexItem{Action: ActionDelete, Key: key})
@@ -1322,7 +1316,7 @@ func (s *searchServer) readCurrentIndexItems(ctx context.Context, src Namespaced
 		}
 		items = append(items, &BulkIndexItem{Action: ActionIndex, Doc: doc})
 	}
-	if requireComplete && i != len(requests) {
+	if requireCompleteReads && i != len(requests) {
 		return nil, fmt.Errorf("storage answered %d of %d reads", i, len(requests))
 	}
 	return items, nil

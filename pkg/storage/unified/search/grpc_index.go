@@ -178,7 +178,8 @@ func (i *grpcSearchIndex) UpdateIndex(ctx context.Context) (int64, error) {
 	if i.update == nil {
 		return rv, nil
 	}
-	next, _, err := i.update(ctx, grpcIndexWithWriteContext{grpcSearchIndex: i, ctx: ctx}, rv)
+	// Request-driven updates must not leave the cached index with an uncertain write on cancellation.
+	next, _, err := i.update(ctx, i, rv)
 	if err != nil {
 		return rv, err
 	}

@@ -106,6 +106,8 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 		}
 		return apply(ctx, index, slices.Sorted(maps.Keys(names)))
 	}
+	// Bound catch-up to notifications already queued when the snapshot finished.
+	// Later notifications can arrive continuously and are applied by the live loop.
 	for buffered := len(keys); buffered > 0; {
 		n := min(buffered, externalIndexWriteBatch)
 		if err := applyBatch(nil, n); err != nil {

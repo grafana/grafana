@@ -47,9 +47,10 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	t.Cleanup(func() { require.NoError(t, conn.Close()) })
 	metrics := resource.ProvideIndexMetrics(nil)
 	var enabled atomic.Bool
+	client := &writeDeadlineClient{SearchEngineClient: enginepb.NewSearchEngineClient(conn), t: t}
 	backend := &routedSearchBackend{
 		SearchBackend: bleve,
-		engine:        enginepb.NewSearchEngineClient(conn),
+		engine:        client,
 		registry:      registry,
 		postRank:      PostRankAuthzConfig{MaxWindow: 2},
 		metrics:       metrics,
@@ -134,8 +135,13 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	service.mu.Unlock()
 	require.Equal(t, 1, batches, "the invalid update must not reach the adapter")
 	next.Doc.Fields = nil
-	rv, err = remote.UpdateIndex(ctx)
-	require.NoError(t, err)
+	requestCtx, cancelRequest := context.WithCancel(ctx)
+	defer cancelRequest()
+	client.onWrite = cancelRequest
+	rv, err = remote.UpdateIndex(requestCtx)
+	client.onWrite = nil
+	require.ErrorIs(t, requestCtx.Err(), context.Canceled)
+	require.NoError(t, err, "request cancellation must not interrupt a submitted write")
 	require.EqualValues(t, 10, fromRV)
 	require.EqualValues(t, 11, rv)
 	query.Query = "Renamed"
@@ -293,12 +299,16 @@ type writeDeadlineClient struct {
 	enginepb.SearchEngineClient
 	t        *testing.T
 	previous context.Context
+	onWrite  func()
 }
 
 func (c *writeDeadlineClient) WriteDocuments(ctx context.Context, req *enginepb.WriteDocumentsRequest, opts ...grpc.CallOption) (*emptypb.Empty, error) {
 	c.t.Helper()
 	_, hasDeadline := ctx.Deadline()
 	require.True(c.t, hasDeadline)
+	if c.onWrite != nil {
+		c.onWrite()
+	}
 	require.NoError(c.t, ctx.Err())
 	if c.previous != nil {
 		require.ErrorIs(c.t, c.previous.Err(), context.Canceled)

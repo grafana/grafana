@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"iter"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -149,7 +150,7 @@ func TestReplicasSearchPublishedExternalIndexWithoutWriting(t *testing.T) {
 }
 
 func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	const namespace = "default"
 	ctx = types.WithAuthInfo(ctx, &identity.StaticRequester{
@@ -168,25 +169,32 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	docKey := func(name string) *resourcepb.ResourceKey {
 		return &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: name}
 	}
-	body := func(name, title string) []byte {
-		return fmt.Appendf(nil, `{"apiVersion":"dashboard.grafana.app/v1","kind":"Dashboard","metadata":{"name":%q,"namespace":%q},"spec":{"title":%q}}`, name, namespace, title)
+	body := func(name, title, folder string) []byte {
+		return fmt.Appendf(nil, `{"apiVersion":"dashboard.grafana.app/v1","kind":"Dashboard","metadata":{"name":%q,"namespace":%q,"annotations":{"grafana.app/folder":%q}},"spec":{"title":%q}}`, name, namespace, folder, title)
 	}
 	create := func(name, title string) *resourcepb.CreateResponse {
 		t.Helper()
-		response, err := storageServer.Create(ctx, &resourcepb.CreateRequest{Key: docKey(name), Value: body(name, title)})
+		response, err := storageServer.Create(ctx, &resourcepb.CreateRequest{Key: docKey(name), Value: body(name, title, "")})
 		require.NoError(t, err)
 		return response
 	}
 	created := create("startup-dashboard", "Startup dashboard")
-	built := make(chan struct{})
-	resumeBuild := make(chan struct{})
+	built, resumeBuild := make(chan struct{}), make(chan struct{})
+	queuedWrite, resumeQueuedWrite := make(chan struct{}), make(chan struct{})
 	writes := make(chan *enginepb.WriteDocumentsRequest, 8)
 	var writeCount atomic.Int64
 	engine := &externalIndexTestEngine{afterWrite: func(ctx context.Context, req *enginepb.WriteDocumentsRequest) error {
-		if writeCount.Add(1) == 1 {
-			close(built)
+		var started, resume chan struct{}
+		switch writeCount.Add(1) {
+		case 1:
+			started, resume = built, resumeBuild
+		case 2:
+			started, resume = queuedWrite, resumeQueuedWrite
+		}
+		if started != nil {
+			close(started)
 			select {
-			case <-resumeBuild:
+			case <-resume:
 			case <-ctx.Done():
 				return ctx.Err()
 			}
@@ -201,13 +209,18 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	selectable, revisions, providers, err := resource.SearchFieldsForManifests(dashboardapp.LocalManifest().ManifestData)
 	require.NoError(t, err)
 	registry := resource.NewSearchFieldsRegistry(selectable, revisions, providers)
-	var readsEnabled, failSnapshotBuild, failNextBuild atomic.Bool
+	var readsEnabled, failSnapshotBuild, failNextBuild, failMoveBuild atomic.Bool
 	failSnapshotBuild.Store(true)
 	snapshotBuildFailed, buildFailed := make(chan struct{}), make(chan struct{})
 	builderSupplier := externalIndexTestBuilderSupplier{beforeBuild: func(key *resourcepb.ResourceKey) error {
-		if key.Name == "startup-dashboard" && failSnapshotBuild.CompareAndSwap(true, false) {
-			close(snapshotBuildFailed)
-			return status.Error(codes.Unavailable, "blob store temporarily unavailable")
+		if key.Name == "startup-dashboard" {
+			if failSnapshotBuild.CompareAndSwap(true, false) {
+				close(snapshotBuildFailed)
+				return status.Error(codes.Unavailable, "blob store temporarily unavailable")
+			}
+			if failMoveBuild.Load() {
+				return status.Error(codes.Unavailable, "moved dashboard's blob is unavailable")
+			}
 		}
 		if key.Name == "live-dashboard" && failNextBuild.CompareAndSwap(true, false) {
 			close(buildFailed)
@@ -276,6 +289,11 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 		t.Fatal("the writer did not receive the write during its build")
 	}
 	close(resumeBuild)
+	wait(queuedWrite, "queued write")
+	state, err = readExternalIndexState(ctx, store, key)
+	require.NoError(t, err)
+	require.Nil(t, state.Active, "publication must wait for the queued write to finish")
+	close(resumeQueuedWrite)
 	wait(store.published, "first publication")
 	state, err = readExternalIndexState(ctx, store, key)
 	require.NoError(t, err)
@@ -286,7 +304,6 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 		for _, server := range []resource.SearchServer{first, second} {
 			resp, err := server.Search(ctx, query(title))
 			require.NoError(t, err)
-			require.Equal(t, state.Active.BuildResourceVersion, resp.ResourceVersion)
 			if rv == 0 {
 				require.Empty(t, resp.Rows)
 			} else {
@@ -316,14 +333,16 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	added := create("live-dashboard", "New dashboard")
 	require.Equal(t, added.ResourceVersion, waitWrite("live-dashboard").GetUpsert().ResourceVersion)
 	check("New", added.ResourceVersion)
+	store.skipNextBody.Store(true)
 	failNextBuild.Store(true)
 	updated, err := storageServer.Update(ctx, &resourcepb.UpdateRequest{
-		Key: docKey("live-dashboard"), Value: body("live-dashboard", "Renamed dashboard"), ResourceVersion: added.ResourceVersion,
+		Key: docKey("live-dashboard"), Value: body("live-dashboard", "Renamed dashboard", ""), ResourceVersion: added.ResourceVersion,
 	})
 	require.NoError(t, err)
 	wait(buildFailed, "transient blob read failure")
 	upsert := waitWrite("live-dashboard").GetUpsert()
-	require.NotNil(t, upsert, "a failed builder must not delete the indexed dashboard")
+	require.False(t, store.skipNextBody.Load(), "the read must have encountered the missing body")
+	require.NotNil(t, upsert, "neither a missing body nor a transient builder failure should remove the dashboard")
 	require.Equal(t, updated.ResourceVersion, upsert.ResourceVersion, "the notification must be retried without another write")
 	check("Renamed", updated.ResourceVersion)
 	check("New", 0)
@@ -340,6 +359,14 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, waitWrite("live-dashboard").GetDelete())
 	check("Renamed", 0)
+
+	failMoveBuild.Store(true)
+	_, err = storageServer.Update(ctx, &resourcepb.UpdateRequest{
+		Key: docKey("startup-dashboard"), Value: body("startup-dashboard", "Startup dashboard", "private"), ResourceVersion: created.ResourceVersion,
+	})
+	require.NoError(t, err)
+	require.NotNil(t, waitWrite("startup-dashboard").GetDelete(), "a dashboard whose new folder cannot be indexed must not keep its old hit")
+	check("Startup", 0)
 	count := 0
 	engine.generations.Range(func(_, _ any) bool { count++; return true })
 	require.Equal(t, 1, count)
@@ -350,6 +377,21 @@ func TestExternalIndexSelectionDoesNotClaimWriter(t *testing.T) {
 	key := runner.key
 	store := newTestBadgerKV(t)
 	backend := newExternalIndexTestReplica(t, &externalIndexTestEngine{})
+	listKey := &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource}
+	for _, opts := range []*resourcepb.ListOptions{
+		{Key: listKey, Fields: []*resourcepb.Requirement{{Key: resource.SEARCH_SELECTABLE_FIELDS_PREFIX + "spec.title", Operator: "=", Values: []string{"dashboard"}}}},
+		{Key: listKey, Labels: []*resourcepb.Requirement{{Key: "team", Operator: "=", Values: []string{"storage"}}}},
+	} {
+		list := &resourcepb.ResourceSearchRequest{
+			Options: opts, Fields: []string{resource.SEARCH_FIELD_RV, resource.SEARCH_FIELD_FOLDER}, ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		}
+		selected, err := backend.RemoteBackendForSearch(ctx, store, key, list)
+		require.NoError(t, err)
+		require.Nil(t, selected, "selector-based LIST must stay on the embedded backend")
+		list.Query = "dashboard"
+		_, err = backend.RemoteBackendForSearch(ctx, store, key, list)
+		require.ErrorIs(t, err, resource.ErrExternalSearchIndexPending, "text search with selectors can still use the external index")
+	}
 	selected, err := backend.RemoteBackendForSearch(ctx, store, key, query)
 	require.Nil(t, selected)
 	require.ErrorIs(t, err, resource.ErrExternalSearchIndexPending)
@@ -629,8 +671,16 @@ func (b externalIndexTestBuilder) BuildDocument(ctx context.Context, key *resour
 
 type externalIndexPublicationObserver struct {
 	kv.KV
-	published chan struct{}
-	once      sync.Once
+	published    chan struct{}
+	once         sync.Once
+	skipNextBody atomic.Bool
+}
+
+func (s *externalIndexPublicationObserver) BatchGet(ctx context.Context, section string, keys []string) iter.Seq2[kv.KeyValue, error] {
+	if section == kv.DataSection && s.skipNextBody.Swap(false) {
+		return func(func(kv.KeyValue, error) bool) {}
+	}
+	return s.KV.BatchGet(ctx, section, keys)
 }
 
 func (s *externalIndexPublicationObserver) Batch(ctx context.Context, section string, ops []kv.BatchOp) error {

@@ -1123,9 +1123,13 @@ func (s *searchServer) startExternalIndexMaintenance(ctx context.Context, backen
 			if err != nil {
 				return err
 			}
+			// Remove a document we still cannot build rather than keep authorizing it against an old folder.
+			build := func(ctx context.Context, key *resourcepb.ResourceKey, rv int64, value []byte) (*IndexableDocument, error) {
+				return buildCompleteExternalDocument(ctx, builder, key, rv, value)
+			}
 			// An adapter write may have partially applied, so retry only preparation.
 			items, err := retryExternalIndexPreparation(ctx, func() ([]*BulkIndexItem, error) {
-				return s.readCurrentIndexItems(ctx, key, names, builder.BuildDocument, true)
+				return s.readCurrentIndexItems(ctx, key, names, build, true)
 			})
 			if err != nil {
 				return fmt.Errorf("prepare external search update: %w", err)
@@ -1139,6 +1143,19 @@ func (s *searchServer) startExternalIndexMaintenance(ctx context.Context, backen
 			logger.Warn("external search index writer stopped", "error", err)
 		}
 	}()
+}
+
+func buildCompleteExternalDocument(ctx context.Context, builder DocumentBuilder, key *resourcepb.ResourceKey, rv int64, value []byte) (*IndexableDocument, error) {
+	return retryExternalIndexPreparation(ctx, func() (*IndexableDocument, error) {
+		doc, err := builder.BuildDocument(ctx, key, rv, value)
+		if err != nil {
+			return nil, err
+		}
+		if doc == nil || (doc.RV == 0 && rv != 0) {
+			return nil, fmt.Errorf("incomplete document")
+		}
+		return doc, nil
+	})
 }
 
 func retryExternalIndexPreparation[T any](ctx context.Context, prepare func() (T, error)) (T, error) {
@@ -3020,13 +3037,7 @@ func (s *searchServer) indexResourceType(
 			var doc *IndexableDocument
 			var err error
 			if options.requireComplete {
-				doc, err = retryExternalIndexPreparation(ctx, func() (*IndexableDocument, error) {
-					doc, err := builder.BuildDocument(ctx, key, resourceVersion, value)
-					if err == nil && (doc == nil || (doc.RV == 0 && resourceVersion != 0)) {
-						return nil, fmt.Errorf("incomplete document")
-					}
-					return doc, err
-				})
+				doc, err = buildCompleteExternalDocument(ctx, builder, key, resourceVersion, value)
 			} else {
 				doc, err = builder.BuildDocument(ctx, key, resourceVersion, value)
 			}
