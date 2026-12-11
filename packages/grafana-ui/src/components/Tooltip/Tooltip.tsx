@@ -121,7 +121,7 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(
       <>
         {cloneElement(children, {
           ref: handleRef,
-          tabIndex: 0, // tooltip trigger should be keyboard focusable
+          tabIndex: children.props.tabIndex ?? 0, // Preserve roving or externally managed focus.
           'aria-describedby': !childHasMatchingAriaLabel && isOpen ? tooltipId : undefined,
           // getReferenceProps merges these with its own focus handlers, so the handlers of the child still run
           ...getReferenceProps({

@@ -63,7 +63,7 @@ describe('getExploreExtensionConfigs', () => {
           title: 'Add to recent notebook',
           description: 'Add the query and panel from explore to the last notebook you added to',
           targets: [PluginExtensionPoints.ExploreToolbarAction],
-          icon: 'book',
+          icon: 'gf-notebook',
           configure: expect.any(Function),
           onClick: expect.any(Function),
           category: 'Dashboards',

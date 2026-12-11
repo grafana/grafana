@@ -19,7 +19,9 @@ import { getFocusStyles, getInternalRadius } from '../../themes/mixins';
 import { type IconName } from '../../types/icon';
 import { Icon } from '../Icon/Icon';
 import { Stack } from '../Layout/Stack/Stack';
+import { Tooltip } from '../Tooltip/Tooltip';
 
+import { MenuLabelTooltipContext } from './MenuLabelTooltipContext';
 import { MenuSizeContext } from './MenuSizeContext';
 import { SubMenu } from './SubMenu';
 
@@ -108,6 +110,15 @@ export const MenuItem = React.memo(
     const resolvedIconColor = iconColor && !destructive && !disabled ? iconColor : undefined;
     const [isActive, setIsActive] = useState(active);
     const [isSubMenuOpen, setIsSubMenuOpen] = useState(false);
+    const labelsUseTooltips = useContext(MenuLabelTooltipContext);
+    const labelRef = useRef<HTMLSpanElement>(null);
+    const [showLabelTooltip, setShowLabelTooltip] = useState(false);
+    const revealClippedLabel = useCallback(() => {
+      const label = labelRef.current;
+      if (labelsUseTooltips && label) {
+        setShowLabelTooltip(label.scrollWidth > label.clientWidth);
+      }
+    }, [labelsUseTooltips]);
     const onMouseEnter = useCallback(() => {
       if (disabled) {
         return;
@@ -115,7 +126,8 @@ export const MenuItem = React.memo(
 
       setIsSubMenuOpen(true);
       setIsActive(true);
-    }, [disabled]);
+      revealClippedLabel();
+    }, [disabled, revealClippedLabel]);
     const onMouseLeave = useCallback(() => {
       if (disabled) {
         return;
@@ -123,6 +135,7 @@ export const MenuItem = React.memo(
 
       setIsSubMenuOpen(false);
       setIsActive(false);
+      setShowLabelTooltip(false);
     }, [disabled]);
 
     // Menu items are often built by spreading item objects, so only forward data attributes to the DOM.
@@ -155,6 +168,9 @@ export const MenuItem = React.memo(
 
     const handleKeys = (event: React.KeyboardEvent) => {
       switch (event.key) {
+        case 'Escape':
+          setShowLabelTooltip(false);
+          break;
         case ' ':
           if (ItemElement === 'a' && url) {
             event.preventDefault();
@@ -197,6 +213,15 @@ export const MenuItem = React.memo(
     };
 
     const hasShortcut = Boolean(shortcut && shortcut.length > 0);
+    const labelElement = (
+      <span
+        className={cx(styles.ellipsis, styles.label)}
+        data-role="menuitem-label"
+        tabIndex={labelsUseTooltips ? -1 : undefined}
+      >
+        {label}
+      </span>
+    );
 
     return (
       <ItemElement
@@ -213,6 +238,8 @@ export const MenuItem = React.memo(
         }}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
+        onFocus={labelsUseTooltips && !disabled ? revealClippedLabel : undefined}
+        onBlur={labelsUseTooltips ? () => setShowLabelTooltip(false) : undefined}
         onKeyDown={handleKeys}
         // Default to menuitem for all items (links and buttons) so screen readers announce
         // position correctly (e.g. "X of Y") and the menu has proper ARIA semantics.
@@ -240,9 +267,13 @@ export const MenuItem = React.memo(
               aria-hidden
             />
           )}
-          <span className={cx(styles.ellipsis, styles.label)} data-role="menuitem-label">
-            {label}
-          </span>
+          {labelsUseTooltips ? (
+            <Tooltip content={label} placement="right" show={showLabelTooltip} ref={labelRef}>
+              {labelElement}
+            </Tooltip>
+          ) : (
+            labelElement
+          )}
           <div className={cx(styles.rightWrapper, { [styles.withShortcut]: hasShortcut })}>
             {hasShortcut && (
               <div className={styles.shortcut}>

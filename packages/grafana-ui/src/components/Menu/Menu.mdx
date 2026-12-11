@@ -28,6 +28,8 @@ Use `variant="link"` on a `Menu.Item` when a navigation item should retain menu 
 
 Set `size` on `Menu` to apply one consistent density to every item, including nested submenus.
 
+For menus with constrained width and labels that include user-provided names, set `showLabelTooltipOnOverflow` to reveal a clipped label on hover or keyboard focus without resizing the menu item.
+
 ```tsx
 import { Dropdown, Menu, Button } from '@grafana/ui';
 const menu = (

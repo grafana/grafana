@@ -466,7 +466,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       if (recent) {
         items.push({
           text: t('panel.header-menu.add-to-recent-notebook', 'Add to "{{title}}"', { title: recent.title }),
-          iconClassName: 'book',
+          iconClassName: 'gf-notebook',
           onClick: async () => {
             const modal = new AddPanelToNotebookScene({ panelRef: panel.getRef() });
             const capturedTimeRange = modal.getCapturedTimeRange();

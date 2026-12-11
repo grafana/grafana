@@ -11,6 +11,7 @@ import { Box, type BoxProps } from '../Layout/Box/Box';
 import { MenuDivider } from './MenuDivider';
 import { MenuGroup } from './MenuGroup';
 import { MenuItem } from './MenuItem';
+import { MenuLabelTooltipContext } from './MenuLabelTooltipContext';
 import { MenuSizeContext } from './MenuSizeContext';
 import { useMenuFocus } from './hooks';
 
@@ -23,6 +24,8 @@ export interface MenuProps extends React.HTMLAttributes<HTMLDivElement> {
   ariaLabel?: string;
   /** Whether to focus the first item when the menu opens. Defaults to true. */
   autoFocus?: boolean;
+  /** Show the full label in a tooltip when a menu item is truncated. */
+  showLabelTooltipOnOverflow?: boolean;
   onOpen?: (focusOnItem: (itemId: number) => void) => void;
   onClose?: () => void;
   onKeyDown?: React.KeyboardEventHandler;
@@ -33,10 +36,22 @@ export interface MenuProps extends React.HTMLAttributes<HTMLDivElement> {
  */
 const MenuComp = React.forwardRef<HTMLDivElement, MenuProps>(
   (
-    { header, children, ariaLabel, onOpen, onClose, onKeyDown, autoFocus = true, size = 'md', ...otherProps },
+    {
+      header,
+      children,
+      ariaLabel,
+      onOpen,
+      onClose,
+      onKeyDown,
+      autoFocus = true,
+      size = 'md',
+      showLabelTooltipOnOverflow,
+      ...otherProps
+    },
     forwardedRef
   ) => {
     const styles = useStyles2(getStyles);
+    const labelsUseTooltips = React.useContext(MenuLabelTooltipContext);
     const theme = useTheme2();
     const visualRefreshEnabled = theme.flags.visualDesignRefresh;
     const componentTokens = useComponentTokens();
@@ -77,7 +92,9 @@ const MenuComp = React.forwardRef<HTMLDivElement, MenuProps>(
               {header}
             </div>
           )}
-          {children}
+          <MenuLabelTooltipContext.Provider value={showLabelTooltipOnOverflow ?? labelsUseTooltips}>
+            {children}
+          </MenuLabelTooltipContext.Provider>
         </Box>
       </MenuSizeContext.Provider>
     );

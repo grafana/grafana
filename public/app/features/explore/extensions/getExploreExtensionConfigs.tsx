@@ -124,7 +124,7 @@ export function getExploreExtensionConfigs(): PluginExtensionAddedLinkConfig[] {
         // eslint-disable-next-line @grafana/i18n/no-untranslated-strings
         description: 'Add the query and panel from explore to the last notebook you added to',
         targets: [PluginExtensionPoints.ExploreToolbarAction],
-        icon: 'book',
+        icon: 'gf-notebook',
         category: 'Dashboards',
         configure: (context) => {
           if (!getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false) || !canEditNotebooks()) {

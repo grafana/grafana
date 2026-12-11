@@ -74,6 +74,36 @@ async function expectStaleShortcutToOpenPicker(page: Page, shortcut: Locator) {
   await expect(picker).toBeHidden();
 }
 
+async function expectStableQuickAddLabel(page: Page, shortcut: Locator, title: string) {
+  const tooltip = page.getByRole('tooltip').filter({ hasText: `Add to "${title}"` });
+  const menu = page.getByRole('menu');
+  const picker = menu.getByRole('menuitem', { name: 'Add to notebook…', exact: true });
+  await expect(picker).toBeVisible();
+  await expect(shortcut).toBeVisible();
+  const rowHeight = () => shortcut.evaluate((item) => item.offsetHeight);
+  const initialHeight = await rowHeight();
+  expect(initialHeight).toBe(await picker.evaluate((item) => item.offsetHeight));
+
+  await shortcut.hover();
+  await expect(tooltip).toBeVisible();
+  expect(await rowHeight()).toBe(initialHeight);
+
+  await picker.hover();
+  await expect(tooltip).toBeHidden();
+  await page.keyboard.press('Home');
+  const itemCount = await menu.getByRole('menuitem').count();
+  for (
+    let index = 0;
+    index < itemCount && !(await shortcut.evaluate((item) => item === document.activeElement));
+    index++
+  ) {
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(shortcut).toBeFocused();
+  await expect(tooltip).toBeVisible();
+  expect(await rowHeight()).toBe(initialHeight);
+}
+
 test.describe('Add panel to notebook from Explore', () => {
   let createdUid: string | undefined;
 
@@ -90,7 +120,7 @@ test.describe('Add panel to notebook from Explore', () => {
     request,
   }) => {
     test.slow();
-    const notebookTitle = `E2E Notebook From Explore ${SUFFIX}`;
+    const notebookTitle = `Explore incident investigation across staging clusters and regional checkout services ${SUFFIX}`;
 
     const datasource = 'PD8C576611E62080A'; // gdev-testdata
     const params = new URLSearchParams({
@@ -135,6 +165,7 @@ test.describe('Add panel to notebook from Explore', () => {
     const openAddMenu = () => page.getByTestId(selectors.pages.Explore.toolbar.addTo).click();
     const shortcut = page.getByRole('menuitem', { name: `Add to "${notebookTitle}"` });
     await openAddMenu();
+    await expectStableQuickAddLabel(page, shortcut, notebookTitle);
     await expectStaleShortcutToOpenPicker(page, shortcut);
     await expectPersistedPanels(request, createdUid!, 1);
     await openAddMenu();
@@ -167,7 +198,7 @@ test.describe('Add panel to notebook from a dashboard panel', () => {
     request,
   }) => {
     test.slow();
-    const notebookTitle = `E2E Notebook From Dashboard ${SUFFIX}`;
+    const notebookTitle = `Dashboard incident investigation across staging clusters and regional checkout services ${SUFFIX}`;
 
     // Left in view mode deliberately: "Add to notebook" writes to the notebook, not the
     // dashboard, so it's not gated on edit mode - this is the regression that gate would catch.
@@ -198,6 +229,7 @@ test.describe('Add panel to notebook from a dashboard panel', () => {
     await page.reload();
     const shortcut = page.getByRole('menuitem', { name: `Add to "${notebookTitle}"` });
     await openPanelMenu();
+    await expectStableQuickAddLabel(page, shortcut, notebookTitle);
     await expectStaleShortcutToOpenPicker(page, shortcut);
     await expectPersistedPanels(request, createdUid!, 1);
     await openPanelMenu();
