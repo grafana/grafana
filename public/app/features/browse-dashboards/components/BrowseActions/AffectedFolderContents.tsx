@@ -6,11 +6,12 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Alert, useStyles2 } from '@grafana/ui';
 import { useGetAffectedItems } from 'app/api/clients/folder/v1beta1/hooks';
+import { type DescendantCount } from 'app/types/folders';
 
 import { type DashboardTreeSelection } from '../../types';
 import { getSelectedUIDs } from '../../utils/dashboards';
 
-import { getFolderIsEmpty } from './utils';
+import { getFolderContents, getFolderIsEmpty } from './utils';
 
 interface Props {
   selectedItems: Pick<DashboardTreeSelection, 'folder' | 'dashboard'>;
@@ -20,6 +21,8 @@ interface Props {
   emptyMessage?: string;
   /** Title of the warning alert shown when the selected folders contain other resources. Omit to render nothing. */
   nonEmptyMessage?: string;
+  /** Details to show below the warning title using counts that exclude explicitly selected items. */
+  nonEmptyDetails?: (counts: DescendantCount) => ReactNode;
 }
 
 /**
@@ -30,7 +33,13 @@ interface Props {
  * The conditional alert is only rendered when at least one folder is selected — there are no descendants to
  * warn about otherwise. `defaultMessage` is always rendered.
  */
-export function AffectedFolderContents({ selectedItems, defaultMessage, emptyMessage, nonEmptyMessage }: Props) {
+export function AffectedFolderContents({
+  selectedItems,
+  defaultMessage,
+  emptyMessage,
+  nonEmptyMessage,
+  nonEmptyDetails,
+}: Props) {
   const styles = useStyles2(getStyles);
   const selectedFolders = getSelectedUIDs(selectedItems, 'folder');
   const { data, isLoading, isFetching, error } = useGetAffectedItems(selectedItems);
@@ -52,12 +61,15 @@ export function AffectedFolderContents({ selectedItems, defaultMessage, emptyMes
         />
       );
     } else if (data) {
-      const folderIsEmpty = getFolderIsEmpty(data, selectedItems);
+      const folderContents = getFolderContents(data, selectedItems);
+      const folderIsEmpty = getFolderIsEmpty(folderContents);
       contents = (
         <>
           {folderIsEmpty && emptyMessage && <Alert className={styles.alert} severity="success" title={emptyMessage} />}
           {!folderIsEmpty && nonEmptyMessage && (
-            <Alert className={styles.alert} severity="warning" title={nonEmptyMessage} />
+            <Alert className={styles.alert} severity="warning" title={nonEmptyMessage}>
+              {nonEmptyDetails?.(folderContents)}
+            </Alert>
           )}
         </>
       );
