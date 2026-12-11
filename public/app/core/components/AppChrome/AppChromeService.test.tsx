@@ -1,11 +1,38 @@
-import { locationService } from '@grafana/runtime';
+import { locationService, reportInteraction } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { AppChromeService, getPageTitle, MENU_WIDTH_LOCAL_STORAGE_KEY } from './AppChromeService';
 
+jest.mock('@grafana/runtime', () => ({
+  ...jest.requireActual('@grafana/runtime'),
+  reportInteraction: jest.fn(),
+}));
+
 describe('AppChromeService', () => {
+  describe('mega menu events', () => {
+    afterEach(() => {
+      setTestFlags({});
+      jest.clearAllMocks();
+    });
+
+    it('stamps the nav flags on open and dock', () => {
+      setTestFlags({ 'grafana.navigationInfoArchRefresh': true });
+      const chrome = new AppChromeService();
+
+      chrome.setMegaMenuOpen(true, false);
+      chrome.setMegaMenuDocked(true, false);
+
+      const flags = { nav_info_arch_refresh: true, nav_admin_sub_nav: false };
+      expect(reportInteraction).toHaveBeenCalledWith('grafana_mega_menu_open', expect.objectContaining(flags));
+      expect(reportInteraction).toHaveBeenCalledWith(
+        'grafana_mega_menu_docked',
+        expect.objectContaining({ state: true, ...flags })
+      );
+    });
+  });
+
   it('does not read the location when login tab title preservation is disabled', () => {
     const originalSignedIn = contextSrv.user.isSignedIn;
     setTestFlags({ [FlagKeys.GrafanaPreserveLoginTabTitle]: false });
