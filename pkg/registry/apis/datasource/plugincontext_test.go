@@ -25,7 +25,7 @@ func TestScopedDatasourceProviderSetsSkipDefaultPermissions(t *testing.T) {
 				converter: converter.NewConverter(func(int64) string { return "default" }, "", "", nil),
 			}
 			provider := providerFactory.GetDatasourceProvider(plugins.JSONData{ID: "test"}, skip)
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				Type: authlib.TypeUser, UserID: 12, UserUID: "stable-user-uid", OrgID: 1,
 			})
 			_, err := provider.CreateDataSource(ctx, &datasourceV0.DataSource{

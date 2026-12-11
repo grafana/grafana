@@ -150,7 +150,7 @@ func TestDataSourceAdmissionRemovesDefaultPermissionAnnotation(t *testing.T) {
 				}
 				attrs := admission.NewAttributesRecord(ds, nil, resourceInfo.GroupVersionKind(), ds.Namespace, ds.Name,
 					resourceInfo.GroupVersionResource(), "", operation, options, false, nil)
-				require.NoError(t, admissionPlugin.Admit(context.Background(), attrs, nil))
+				require.NoError(t, admissionPlugin.Admit(t.Context(), attrs, nil))
 				if tt.wantAnnotation {
 					require.Equal(t, tt.annotation, ds.Annotations[utils.AnnoKeyGrantPermissions])
 				} else {
