@@ -249,9 +249,15 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   useEffect(() => {
     if (prevQueryKeyRef.current !== queryKey) {
       prevQueryKeyRef.current = queryKey;
-      setPermalinkedLogId(undefined);
+      // Don't clear while the permalink id is still in panel state: that
+      // query change is the permalink's own results arriving, not the user
+      // editing the query. Only clear once the id was adopted and the panel
+      // copy was cleared (panelState.logs.id is empty).
+      if (!panelState?.logs?.id) {
+        setPermalinkedLogId(undefined);
+      }
     }
-  }, [queryKey]);
+  }, [queryKey, panelState?.logs?.id]);
   const [logListContainerElement, setLogListContainerElement] = useState<HTMLDivElement | null>(null);
   const dispatch = useDispatch();
 
