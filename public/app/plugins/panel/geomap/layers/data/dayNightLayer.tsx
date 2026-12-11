@@ -1,3 +1,4 @@
+import DayNight from 'ol-ext/source/DayNight';
 import Feature from 'ol/Feature';
 import Point from 'ol/geom/Point';
 import { Group as LayerGroup } from 'ol/layer';
@@ -5,7 +6,6 @@ import VectorImage from 'ol/layer/VectorImage';
 import { fromLonLat } from 'ol/proj';
 import VectorSource from 'ol/source/Vector';
 import { Fill, Stroke, Style, Circle } from 'ol/style';
-import DayNight from 'ol-ext/source/DayNight';
 import { Subscription } from 'rxjs';
 
 import { type MapLayerRegistryItem, type PanelData } from '@grafana/data';

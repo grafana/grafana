@@ -210,6 +210,16 @@ describe('useHasBackendDatasource', () => {
     });
   });
 
+  it('returns false when the datasource lookup fails', async () => {
+    mockGetDataSourceInstanceSettings.mockRejectedValue(new Error('lookup failed'));
+
+    const { result } = renderHook(() => useHasBackendDatasource({ datasourceUid: 'backend-ds' }));
+
+    await waitFor(() => {
+      expect(result.current).toBe(false);
+    });
+  });
+
   it('clears a previous true while a frontend lookup is in flight', async () => {
     mockGetDataSourceInstanceSettings.mockResolvedValueOnce(backendSettings);
 

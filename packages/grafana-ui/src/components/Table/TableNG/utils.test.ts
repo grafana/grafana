@@ -38,6 +38,7 @@ import {
   computeContentAwareColWidths,
   createFitWidthMeasurer,
   createTypographyContext,
+  __resetTypographyContextCacheForTests,
   displayJsonValue,
   extractPixelValue,
   getAlignment,
@@ -57,6 +58,7 @@ import {
   getSparklineColumnRange,
   getTextHeightEstimator,
   getTextHeightMeasurerFromUwrapCount,
+  getTypographyContext,
   inferPills,
   isShiftTabToHeader,
   makeStripedRowClass,
@@ -1272,6 +1274,175 @@ describe('TableNG utils', () => {
     });
   });
 
+  describe('getTypographyContext', () => {
+    const settings = { fontSize: 14, fontFamily: 'sans-serif', letterSpacing: 0.15 };
+
+    function mockDocumentFonts(initialStatus: 'loaded' | 'loading') {
+      const fonts = document.fonts;
+      const originalStatus = Object.getOwnPropertyDescriptor(fonts, 'status');
+      const originalAddEventListener = Object.getOwnPropertyDescriptor(fonts, 'addEventListener');
+      const originalRemoveEventListener = Object.getOwnPropertyDescriptor(fonts, 'removeEventListener');
+      let loadingDoneListener: EventListener | undefined;
+      const setStatus = (status: 'loaded' | 'loading') => {
+        Object.defineProperty(fonts, 'status', { configurable: true, writable: true, value: status });
+      };
+      const addEventListener = jest.fn((type: string, listener: EventListener) => {
+        if (type === 'loadingdone') {
+          loadingDoneListener = listener;
+        }
+      });
+      const removeEventListener = jest.fn((type: string, listener: EventListener) => {
+        if (type === 'loadingdone' && loadingDoneListener === listener) {
+          loadingDoneListener = undefined;
+        }
+      });
+
+      setStatus(initialStatus);
+      Object.defineProperty(fonts, 'addEventListener', { configurable: true, writable: true, value: addEventListener });
+      Object.defineProperty(fonts, 'removeEventListener', {
+        configurable: true,
+        writable: true,
+        value: removeEventListener,
+      });
+
+      return {
+        finishLoading: () => {
+          setStatus('loaded');
+          loadingDoneListener?.(new Event('loadingdone'));
+        },
+        restore: () => {
+          if (originalStatus) {
+            Object.defineProperty(fonts, 'status', originalStatus);
+          } else {
+            Reflect.deleteProperty(fonts, 'status');
+          }
+          if (originalAddEventListener) {
+            Object.defineProperty(fonts, 'addEventListener', originalAddEventListener);
+          } else {
+            Reflect.deleteProperty(fonts, 'addEventListener');
+          }
+          if (originalRemoveEventListener) {
+            Object.defineProperty(fonts, 'removeEventListener', originalRemoveEventListener);
+          } else {
+            Reflect.deleteProperty(fonts, 'removeEventListener');
+          }
+          __resetTypographyContextCacheForTests();
+        },
+      };
+    }
+
+    it('reuses one context for the same theme and typography settings', () => {
+      const theme = createTheme();
+      const first = getTypographyContext(theme, settings);
+      const second = getTypographyContext(theme, settings);
+
+      expect(second).toBe(first);
+    });
+
+    it('creates a context only when a setting is first requested', () => {
+      const theme = createTheme();
+      const createElement = jest.spyOn(document, 'createElement');
+
+      try {
+        getTypographyContext(theme, settings);
+        getTypographyContext(theme, settings);
+
+        expect(createElement.mock.calls.filter(([tagName]) => tagName === 'canvas')).toHaveLength(1);
+      } finally {
+        createElement.mockRestore();
+      }
+    });
+
+    it('does not share contexts across different typography settings', () => {
+      const theme = createTheme();
+      const body = getTypographyContext(theme, settings);
+      const larger = getTypographyContext(theme, { ...settings, fontSize: 16 });
+      const differentFamily = getTypographyContext(theme, { ...settings, fontFamily: 'Arial' });
+      const widerSpacing = getTypographyContext(theme, { ...settings, letterSpacing: 0.3 });
+      const medium = getTypographyContext(theme, { ...settings, fontWeight: 500 });
+
+      expect(new Set([body, larger, differentFamily, widerSpacing, medium]).size).toBe(5);
+      expect(body.ctx.font).toBe('14px sans-serif');
+      expect(larger.ctx.font).toBe('16px sans-serif');
+      expect(differentFamily.ctx.font).toBe('14px Arial');
+      expect(widerSpacing.ctx.letterSpacing).toBe('0.3px');
+      expect(medium.ctx.font).toBe('500 14px sans-serif');
+    });
+
+    it('creates new contexts for a new theme object', () => {
+      const firstTheme = createTheme();
+      const secondTheme = createTheme();
+
+      expect(getTypographyContext(secondTheme, settings)).not.toBe(getTypographyContext(firstTheme, settings));
+    });
+
+    it('does not cache measurements while web fonts are loading', () => {
+      const theme = createTheme();
+      const fontMock = mockDocumentFonts('loading');
+
+      try {
+        const first = getTypographyContext(theme, settings);
+        fontMock.finishLoading();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+      } finally {
+        fontMock.restore();
+      }
+    });
+
+    it('drops cached measurements when web fonts finish loading', () => {
+      const theme = createTheme();
+      const fontMock = mockDocumentFonts('loaded');
+
+      try {
+        const first = getTypographyContext(theme, settings);
+        fontMock.finishLoading();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+      } finally {
+        fontMock.restore();
+      }
+    });
+
+    it('recomputes cached measurements after the test cache is reset', () => {
+      const theme = createTheme();
+      const first = getTypographyContext(theme, settings);
+      const measureText = jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        ((text: string) => ({
+          width: String(text).length * 8,
+        })) as typeof CanvasRenderingContext2D.prototype.measureText
+      );
+
+      try {
+        __resetTypographyContextCacheForTests();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+        expect(second.avgCharWidth).toBeCloseTo(8 + settings.letterSpacing);
+      } finally {
+        measureText.mockRestore();
+        __resetTypographyContextCacheForTests();
+      }
+    });
+
+    it('leaves the shared canvas context configured for its typography after measurement', () => {
+      const theme = createTheme();
+      const ctx = getTypographyContext(theme, settings);
+      const font = ctx.ctx.font;
+      const letterSpacing = ctx.ctx.letterSpacing;
+      const field: Field = { name: 'test', type: FieldType.string, config: {}, values: [] };
+
+      ctx.measureWidth('some text');
+      ctx.measureHeight('some text', 100, field, 0, 20);
+
+      expect(ctx.ctx.font).toBe(font);
+      expect(ctx.ctx.letterSpacing).toBe(letterSpacing);
+    });
+  });
+
   describe('createFitWidthMeasurer', () => {
     // Widths that behave like a real canvas: a whole string measures narrower than its characters do
     // in isolation, because it is kerned end to end.
@@ -1427,6 +1598,19 @@ describe('TableNG utils', () => {
         20
       );
       expect(measurer('', 100, {} as Field, 0, 20)).toBe(0);
+    });
+
+    it.each(['constructor', 'toString', '__proto__'])('measures and caches the width of "%s"', (label) => {
+      const measureWidth = jest.fn((str: string) => str.length * 5);
+      const measurer = getPillCellHeightMeasurer(measureWidth, PILL_SPACING, PILL_GAP, 20);
+
+      expect(measurer(label, 100, {} as Field, 0, 20)).toBe(20);
+      expect(measureWidth).toHaveBeenCalledWith(label);
+
+      const repeatedValue = `${label},${label}`;
+      expect(measurer(repeatedValue, 200, {} as Field, 1, 20)).toBe(20);
+      expect(measurer(repeatedValue, 100, {} as Field, 1, 20)).toBe(44);
+      expect(measureWidth).toHaveBeenCalledTimes(1);
     });
 
     it('caches the width measurement for the same value', () => {
