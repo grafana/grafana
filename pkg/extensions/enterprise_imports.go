@@ -330,6 +330,7 @@ import (
 	_ "github.com/grafana/grafana/pkg/registry/apps/annotation"
 	_ "github.com/grafana/grafana/pkg/registry/apps/appconfig"
 	_ "github.com/grafana/grafana/pkg/registry/apps/correlations"
+	_ "github.com/grafana/grafana/pkg/registry/apps/dashboardviews"
 	_ "github.com/grafana/grafana/pkg/registry/apps/dashvalidator"
 	_ "github.com/grafana/grafana/pkg/registry/apps/example"
 	_ "github.com/grafana/grafana/pkg/registry/apps/live"

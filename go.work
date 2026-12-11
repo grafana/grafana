@@ -15,6 +15,7 @@ use (
 	./apps/correlations
 	./apps/custom
 	./apps/dashboard
+	./apps/dashboardviews
 	./apps/dashvalidator
 	./apps/example
 	./apps/folder

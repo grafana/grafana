@@ -248,6 +248,7 @@ var serviceIdentityTokenPermissions = []string{
 	"advisor.grafana.app:*",
 	"annotation.grafana.app:*",
 	"banners.grafana.app:*",
+	"dashboardviews.grafana.app:*",
 	"setting.grafana.app:*",
 	"custom.grafana.app:*", // CustomAPI and CustomKind definitions
 
