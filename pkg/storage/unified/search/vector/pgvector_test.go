@@ -57,6 +57,19 @@ func TestValidateResource(t *testing.T) {
 	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
 }
 
+func TestGetSubresourceStateAcceptsNullMetadata(t *testing.T) {
+	rdb := test.NewDBProviderNopSQL(t)
+	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)
+	ctx := testutil.NewDefaultTestContext(t)
+	expectCatalogKey(rdb.SQLMock, "dashboards").WillReturnRows(seededCatalogRows())
+	rdb.SQLMock.ExpectQuery("SELECT").WillReturnRows(sqlmock.NewRows([]string{"subresource", "content", "title", "metadata", "folder"}).AddRow("panel/1", "cpu", "CPU", nil, ""))
+	rows, folder, err := backend.GetSubresourceState(ctx, "ns", "m", "dashboards", "dash")
+	require.NoError(t, err)
+	require.Empty(t, folder)
+	require.Equal(t, SubresourceState{Content: "cpu", Title: "CPU"}, rows["panel/1"])
+	require.NoError(t, rdb.SQLMock.ExpectationsWereMet())
+}
+
 func TestPgvectorBackend_Upsert_EmptySlice(t *testing.T) {
 	rdb := test.NewDBProviderNopSQL(t)
 	backend := NewPgvectorBackend(t.Context(), rdb.DB, 1000, 0, false, nil)

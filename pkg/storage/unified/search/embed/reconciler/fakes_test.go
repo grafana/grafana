@@ -254,10 +254,12 @@ type fakeVector struct {
 
 	latestRV        int64
 	upserts         [][]vector.Vector
+	metaWrites      [][]vector.VectorMeta
 	deletes         []deleteCall
 	delsubs         []deleteSubsCall
 	storedSubs      map[string]map[string]string // ns|model|res|uid -> sub -> content
-	storedFolder    map[string]string            // ns|model|res|uid -> folder
+	storedState     map[string]map[string]vector.SubresourceState
+	storedFolder    map[string]string // ns|model|res|uid -> folder
 	upsertErr       error
 	upsertErrFn     func(vs []vector.Vector) error // dynamic error decision
 	deleteErr       error
@@ -307,6 +309,7 @@ type deleteSubsCall struct {
 func newFakeVector() *fakeVector {
 	return &fakeVector{
 		storedSubs:   map[string]map[string]string{},
+		storedState:  map[string]map[string]vector.SubresourceState{},
 		storedFolder: map[string]string{},
 	}
 }
@@ -359,7 +362,7 @@ func (f *fakeVector) Upsert(_ context.Context, vs []vector.Vector) error {
 	return f.upsertLocked(vs)
 }
 
-func (f *fakeVector) UpsertReplaceSubresources(_ context.Context, ns, model, res, uid string, changed []vector.Vector, _ []vector.VectorMeta, desired []string) error {
+func (f *fakeVector) UpsertReplaceSubresources(_ context.Context, ns, model, res, uid string, changed []vector.Vector, metadataOnly []vector.VectorMeta, desired []string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	// Mirror the real backend: delete subresources not in `desired`, then upsert `changed`.
@@ -379,7 +382,19 @@ func (f *fakeVector) UpsertReplaceSubresources(_ context.Context, ns, model, res
 		f.delsubs = append(f.delsubs, deleteSubsCall{ns, model, res, uid, stale})
 		for _, s := range stale {
 			delete(stored, s)
+			delete(f.storedState[key], s)
 		}
+	}
+	for _, row := range metadataOnly {
+		if f.storedState[key] == nil {
+			f.storedState[key] = map[string]vector.SubresourceState{}
+		}
+		state := f.storedState[key][row.Subresource]
+		state.Title, state.Metadata = vector.StoredTitle(row.Title), row.Metadata
+		f.storedState[key][row.Subresource] = state
+	}
+	if len(metadataOnly) > 0 {
+		f.metaWrites = append(f.metaWrites, metadataOnly)
 	}
 	if len(changed) == 0 {
 		return nil
@@ -406,6 +421,10 @@ func (f *fakeVector) upsertLocked(vs []vector.Vector) error {
 			f.storedSubs[k] = map[string]string{}
 		}
 		f.storedSubs[k][v.Subresource] = v.Content
+		if f.storedState[k] == nil {
+			f.storedState[k] = map[string]vector.SubresourceState{}
+		}
+		f.storedState[k][v.Subresource] = vector.SubresourceState{Content: v.Content, Title: vector.StoredTitle(v.Title), Metadata: v.Metadata}
 		f.storedFolder[k] = v.Folder
 	}
 	return nil
@@ -459,6 +478,22 @@ func (f *fakeVector) GetSubresourceContent(_ context.Context, ns, model, res, ui
 		return nil, "", nil
 	}
 	return out, f.storedFolder[key], nil
+}
+func (f *fakeVector) GetSubresourceState(ctx context.Context, ns, model, res, uid string) (map[string]vector.SubresourceState, string, error) {
+	content, folder, err := f.GetSubresourceContent(ctx, ns, model, res, uid)
+	if err != nil {
+		return nil, "", err
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := subsKey(ns, model, res, uid)
+	rows := make(map[string]vector.SubresourceState, len(content))
+	for sub, text := range content {
+		state := f.storedState[key][sub]
+		state.Content = text
+		rows[sub] = state
+	}
+	return rows, folder, nil
 }
 func (f *fakeVector) Exists(context.Context, string, string, string, string) (bool, error) {
 	return false, nil

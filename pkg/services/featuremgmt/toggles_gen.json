@@ -2230,6 +2230,22 @@
     },
     {
       "metadata": {
+        "name": "datasources.jsonQueryDataFormat",
+        "resourceVersion": "1791494742449",
+        "creationTimestamp": "2026-10-08T21:03:25Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-10-08 21:25:42.449337 +0000 UTC"
+        }
+      },
+      "spec": {
+        "description": "Requests the JSON data frame wire format from backend plugins for unary QueryData",
+        "stage": "preview",
+        "codeowner": "@grafana/data-sources-plugins",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "datasources.loadOpenAPI",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-04-13T18:34:04Z"
@@ -6981,12 +6997,15 @@
     {
       "metadata": {
         "name": "suggestedDashboards",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2025-11-07T13:38:59Z"
+        "resourceVersion": "1796891213797",
+        "creationTimestamp": "2025-11-07T13:38:59Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-10 08:26:53.797295 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page",
-        "stage": "experimental",
+        "description": "Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page",
+        "stage": "preview",
         "codeowner": "@grafana/sharing-squad",
         "expression": "false"
       }
@@ -6994,12 +7013,15 @@
     {
       "metadata": {
         "name": "suggestedDashboardsAssistantButton",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-03-12T16:18:10Z"
+        "resourceVersion": "1796891213797",
+        "creationTimestamp": "2026-03-12T16:18:10Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-10 08:26:53.797295 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Enables the 'Customize with Assistant' button on suggested dashboard cards",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/sharing-squad",
         "frontend": true,
         "expression": "false"
