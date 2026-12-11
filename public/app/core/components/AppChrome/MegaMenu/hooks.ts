@@ -22,12 +22,7 @@ import { useDispatch } from 'app/types/store';
 
 import { contextSrv } from '../../../services/context_srv';
 
-import {
-  getNavExperimentPayload,
-  reportNavExperimentViewOnce,
-  reportNavFlagExposuresOnce,
-  setNavExperimentVariant,
-} from './navExperiment';
+import { getNavExperimentPayload, reportNavExperimentViewOnce, setNavExperimentVariant } from './navExperiment';
 import {
   enrichWithInteractionTracking,
   foldAdministration,
@@ -324,12 +319,6 @@ export const useNavCustomization = () => {
     setNavExperimentVariant(variant);
     reportNavExperimentViewOnce(variant);
   }, [variant]);
-
-  useEffect(() => {
-    if (contextSrv.isSignedIn) {
-      reportNavFlagExposuresOnce({ infoArchRefresh: navigationInfoArchRefresh, adminSubNav: navigationAdminSubNav });
-    }
-  }, [navigationInfoArchRefresh, navigationAdminSubNav]);
 
   // Searched again on each open so a rename or delete from another tab shows; the tree reads the same rows
   const { loading: starredItemsLoading, error: starredItemsError } = useStarredSearch({
