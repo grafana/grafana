@@ -38,7 +38,8 @@ export interface AppNavConfig {
   /**
    * Keeps the app, or the page, out of the nav altogether — for something a
    * deployment installs but does not surface, or surfaces only through pages
-   * placed individually (hiding an app does not hide those). The INI overrides
+   * placed individually (hiding an app does not hide those, nor, with path
+   * nesting on, the app's pages nested under them). The INI overrides
    * express this by naming a section that does not exist; here it is explicit.
    */
   hidden?: boolean;
