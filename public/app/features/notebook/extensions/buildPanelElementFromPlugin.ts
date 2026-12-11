@@ -3,10 +3,10 @@ import { cloneDeep } from 'lodash';
 import { t } from '@grafana/i18n';
 import { VizPanel } from '@grafana/scenes';
 import { type Panel } from '@grafana/schema';
-import { PanelModel } from 'app/features/dashboard/state/PanelModel';
 import { vizPanelToSchemaV2 } from 'app/features/dashboard-scene/serialization/transformSceneToSaveModelSchemaV2';
 import { createPanelDataProvider } from 'app/features/dashboard-scene/utils/createPanelDataProvider';
 import { getVizPanelKeyForPanelId } from 'app/features/dashboard-scene/utils/utils-panels';
+import { PanelModel } from 'app/features/dashboard/state/PanelModel';
 
 import { type PanelElement } from '../types';
 
