@@ -30,6 +30,7 @@ import (
 	infranats "github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/remotecache"
 	"github.com/grafana/grafana/pkg/infra/serverlock"
+	"github.com/grafana/grafana/pkg/infra/serverready"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/infra/tracingsetting"
 	"github.com/grafana/grafana/pkg/infra/usagestats"
@@ -215,6 +216,7 @@ var Basic = wire.NewSet(
 	wire.Bind(new(annotations.Repository), new(*annotationsimpl.RepositoryImpl)),
 	server.New,
 	api.ProvideHTTPServer,
+	serverready.ProvideService,
 	query.ProvideService,
 	wire.Bind(new(query.Service), new(*query.ServiceImpl)),
 	bus.ProvideBus,
