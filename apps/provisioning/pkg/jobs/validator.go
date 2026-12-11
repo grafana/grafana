@@ -104,7 +104,36 @@ func ValidateJob(job *provisioning.Job, supportedResources []provisioning.Suppor
 		list = append(list, field.Invalid(field.NewPath("spec", "action"), job.Spec.Action, "invalid action"))
 	}
 
+	list = append(list, validateOptionsMatchAction(job.Spec)...)
+
 	return toError(job.Name, list)
+}
+
+// validateOptionsMatchAction rejects options that belong to another action
+func validateOptionsMatchAction(spec provisioning.JobSpec) field.ErrorList {
+	options := []struct {
+		action provisioning.JobAction
+		field  string
+		set    bool
+	}{
+		{provisioning.JobActionPull, "pull", spec.Pull != nil},
+		{provisioning.JobActionPush, "push", spec.Push != nil},
+		{provisioning.JobActionPullRequest, "pr", spec.PullRequest != nil},
+		{provisioning.JobActionMigrate, "migrate", spec.Migrate != nil},
+		{provisioning.JobActionDelete, "delete", spec.Delete != nil},
+		{provisioning.JobActionMove, "move", spec.Move != nil},
+		{provisioning.JobActionFixFolderMetadata, "fixFolderMetadata", spec.FixFolderMetadata != nil},
+		{provisioning.JobActionTest, "test", spec.Test != nil},
+	}
+
+	var list field.ErrorList
+	for _, o := range options {
+		if o.set && o.action != spec.Action {
+			list = append(list, field.Forbidden(field.NewPath("spec", o.field),
+				fmt.Sprintf("%s options are not allowed for action %q", o.field, spec.Action)))
+		}
+	}
+	return list
 }
 
 // toError converts a field.ErrorList to an error, returning nil if the list is empty

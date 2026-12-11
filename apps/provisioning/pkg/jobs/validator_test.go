@@ -94,6 +94,41 @@ func TestValidateJob(t *testing.T) {
 			},
 		},
 		{
+			name: "options for another action",
+			job: &provisioning.Job{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "test-job",
+				},
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionDelete,
+					Repository: "test-repo",
+					Delete:     &provisioning.DeleteJobOptions{Paths: []string{"a.json"}},
+					Pull:       &provisioning.SyncJobOptions{},
+				},
+			},
+			wantErr: true,
+			validateError: func(t *testing.T, err error) {
+				require.Contains(t, err.Error(), `spec.pull: Forbidden: pull options are not allowed for action "delete"`)
+			},
+		},
+		{
+			name: "options on an orphan cleanup action",
+			job: &provisioning.Job{
+				ObjectMeta: metav1.ObjectMeta{
+					Name: "test-job",
+				},
+				Spec: provisioning.JobSpec{
+					Action:     provisioning.JobActionDeleteResources,
+					Repository: "test-repo",
+					Pull:       &provisioning.SyncJobOptions{},
+				},
+			},
+			wantErr: true,
+			validateError: func(t *testing.T, err error) {
+				require.Contains(t, err.Error(), "spec.pull: Forbidden")
+			},
+		},
+		{
 			name: "pull action without pull options",
 			job: &provisioning.Job{
 				ObjectMeta: metav1.ObjectMeta{
