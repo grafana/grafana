@@ -443,15 +443,14 @@ func (v *AdmissionValidator) Validate(ctx context.Context, a admission.Attribute
 				field.ErrorList{field.Forbidden(field.NewPath("spec", "action"), msg)},
 			)
 		}
-		switch job.Spec.Action {
-		case provisioning.JobActionPullRequest:
+		if job.Spec.Action == provisioning.JobActionPullRequest {
 			return invalidAction("pull request jobs cannot be created via the API; they are triggered by webhooks")
-		case provisioning.JobActionPush, provisioning.JobActionMigrate:
-			// Reject the job at creation time, so the user gets a clear error and not
-			// a job that completes as a no-op.
-			if v.exportEnabled == nil || !v.exportEnabled(ctx) {
-				return invalidAction(fmt.Sprintf("%s jobs require the provisioningExport feature flag", job.Spec.Action))
-			}
+		}
+		// Reject the job at creation time, so the user gets a clear error and not
+		// a job that completes as a no-op.
+		isExport := job.Spec.Action == provisioning.JobActionPush || job.Spec.Action == provisioning.JobActionMigrate
+		if isExport && (v.exportEnabled == nil || !v.exportEnabled(ctx)) {
+			return invalidAction(fmt.Sprintf("%s jobs require the provisioningExport feature flag", job.Spec.Action))
 		}
 	}
 
