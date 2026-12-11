@@ -93,7 +93,7 @@ func (api *AnonDeviceServiceAPI) ListDevices(c *contextmodel.ReqContext) respons
 
 // swagger:route GET /anonymous/search devices SearchDevices
 //
-// # Lists all devices within the last 30 days
+// # Search devices with a query, sort and pagination
 //
 // Produces:
 // - application/json
