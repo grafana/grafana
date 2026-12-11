@@ -1243,16 +1243,6 @@
       "count": 4
     }
   },
-  "public/app/features/alerting/unified/components/silences/SilencePeriod.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 1
-    }
-  },
-  "public/app/features/alerting/unified/components/silences/SilencesEditor.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 3
-    }
-  },
   "public/app/features/alerting/unified/featureToggles.ts": {
     "@grafana/no-config-feature-toggles": {
       "count": 5
