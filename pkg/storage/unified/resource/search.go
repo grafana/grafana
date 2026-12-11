@@ -1087,10 +1087,13 @@ type externalSearchBackend interface {
 	SearchBackend
 	RemoteBackendForSearch(context.Context, KV, NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error)
 	// MaintainExternalIndex owns the writer lease and watch. Build returns the
-	// initial listing's resource version; apply rereads the named dashboards.
+	// initial listing's resource version; apply writes verified changes and returns names to retry.
 	MaintainExternalIndex(ctx context.Context, storage KVBackend, key NamespacedResource,
-		build func(context.Context, ResourceIndex) (int64, error), apply func(context.Context, ResourceIndex, []string) error) error
+		build func(context.Context, ResourceIndex) (int64, error), apply ExternalIndexApplyFunc) error
 }
+
+// ExternalIndexApplyFunc returns keys to reread. A write error stops the writer because a batch may have partially applied.
+type ExternalIndexApplyFunc func(context.Context, ResourceIndex, []string) ([]string, error)
 
 // ErrExternalSearchIndexPending signals that an eligible search needs its first shared generation.
 var ErrExternalSearchIndexPending = status.Error(codes.Unavailable, "no external search generation has been published")
@@ -1118,31 +1121,81 @@ func (s *searchServer) startExternalIndexMaintenance(ctx context.Context, backen
 			rv, _, _, err := s.indexResourceType(ctx, index, key, builder, phases, logger, indexResourceOptions{requireComplete: true})
 			return rv, err
 		}
-		apply := func(ctx context.Context, index ResourceIndex, names []string) error {
-			builder, err := s.builders.get(ctx, key)
-			if err != nil {
-				return err
-			}
-			// Remove a document we still cannot build rather than keep authorizing it against an old folder.
-			build := func(ctx context.Context, key *resourcepb.ResourceKey, rv int64, value []byte) (*IndexableDocument, error) {
-				return buildCompleteExternalDocument(ctx, builder, key, rv, value)
-			}
-			// An adapter write may have partially applied, so retry only preparation.
-			items, err := retryExternalIndexPreparation(ctx, func() ([]*BulkIndexItem, error) {
-				return s.readCurrentIndexItems(ctx, key, names, build, true)
-			})
-			if err != nil {
-				return fmt.Errorf("prepare external search update: %w", err)
-			}
-			if len(items) == 0 {
-				return nil
-			}
-			return index.BulkIndex(&BulkIndexRequest{Items: items, Path: IndexPathUpdate})
+		apply := func(ctx context.Context, index ResourceIndex, names []string) ([]string, error) {
+			return s.applyExternalIndexUpdates(ctx, index, key, names)
 		}
 		if err := backend.MaintainExternalIndex(ctx, storage, key, build, apply); err != nil && ctx.Err() == nil {
 			logger.Warn("external search index writer stopped", "error", err)
 		}
 	}()
+}
+
+func (s *searchServer) applyExternalIndexUpdates(ctx context.Context, index ResourceIndex, key NamespacedResource, names []string) ([]string, error) {
+	logger := s.log.New("namespace", key.Namespace, "resource", key.GroupResource())
+	builder, err := retryExternalIndexPreparation(ctx, func() (DocumentBuilder, error) {
+		return s.builders.get(ctx, key)
+	})
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		logger.Warn("failed to prepare external search document builder", "error", err)
+		return names, nil
+	}
+	var retry []string
+	items := make([]*BulkIndexItem, 0, len(names))
+	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		k := &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: name}
+		item, err := s.prepareExternalIndexUpdate(ctx, builder, k)
+		if err != nil {
+			logger.Warn("failed to prepare external search document", "name", name, "error", err)
+			retry = append(retry, name)
+		}
+		if item != nil {
+			items = append(items, item)
+		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return retry, nil
+	}
+	// An adapter write may have partially applied, so retry only preparation.
+	return retry, index.BulkIndex(&BulkIndexRequest{Items: items, Path: IndexPathUpdate})
+}
+
+func (s *searchServer) prepareExternalIndexUpdate(ctx context.Context, builder DocumentBuilder, key *resourcepb.ResourceKey) (*BulkIndexItem, error) {
+	request := BatchReadRequest{ReadRequest: &resourcepb.ReadRequest{Key: key}}
+	// A failed body read can stop a storage batch. Read keys independently so one
+	// failure cannot prevent removing another dashboard's stale hit.
+	reads, err := s.storage.BatchReadResource(ctx, []BatchReadRequest{request}, false)
+	if err != nil {
+		return nil, err
+	}
+	next, stop := iter.Pull(reads)
+	defer stop()
+	response, ok := next()
+	if _, extra := next(); extra || !ok || response == nil {
+		return nil, fmt.Errorf("expected one storage response")
+	}
+	remove := &BulkIndexItem{Action: ActionDelete, Key: key}
+	if response.Error != nil {
+		// A 404 with a resolved version means the body is missing, not the key.
+		if response.Error.Code == http.StatusNotFound && response.ResourceVersion == 0 {
+			return remove, nil
+		}
+		return nil, fmt.Errorf("read dashboard: %s", response.Error.Message)
+	}
+	doc, err := buildCompleteExternalDocument(ctx, builder, key, response.ResourceVersion, response.Value)
+	if err != nil {
+		// Hide the old hit while we retry, since its folder may have changed.
+		return remove, err
+	}
+	return &BulkIndexItem{Action: ActionIndex, Doc: doc}, nil
 }
 
 func buildCompleteExternalDocument(ctx context.Context, builder DocumentBuilder, key *resourcepb.ResourceKey, rv int64, value []byte) (*IndexableDocument, error) {

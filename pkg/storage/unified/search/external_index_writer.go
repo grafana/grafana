@@ -17,9 +17,11 @@ import (
 )
 
 const (
-	externalIndexWriterTTL    = time.Minute
-	externalIndexBuildTimeout = 10 * time.Minute
-	externalIndexWriteBatch   = 100
+	externalIndexWriterTTL     = time.Minute
+	externalIndexBuildTimeout  = 10 * time.Minute
+	externalIndexWriteBatch    = 100
+	externalIndexRetryInterval = 5 * time.Second
+	externalIndexRetryLimit    = 1000
 )
 
 var (
@@ -36,7 +38,7 @@ type externalIndexWriter struct {
 }
 
 func (b *routedSearchBackend) MaintainExternalIndex(ctx context.Context, storage resource.KVBackend, key resource.NamespacedResource,
-	build func(context.Context, resource.ResourceIndex) (int64, error), apply func(context.Context, resource.ResourceIndex, []string) error) error {
+	build func(context.Context, resource.ResourceIndex) (int64, error), apply resource.ExternalIndexApplyFunc) error {
 	retry := time.NewTicker(externalIndexWriterTTL / 3)
 	defer retry.Stop()
 	for ctx.Err() == nil && b.enabled(key.Namespace) {
@@ -60,7 +62,7 @@ func (b *routedSearchBackend) MaintainExternalIndex(ctx context.Context, storage
 }
 
 func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storage resource.KVBackend, key resource.NamespacedResource, writer *externalIndexWriter,
-	build func(context.Context, resource.ResourceIndex) (int64, error), apply func(context.Context, resource.ResourceIndex, []string) error) error {
+	build func(context.Context, resource.ResourceIndex) (int64, error), apply resource.ExternalIndexApplyFunc) error {
 	lost := make(chan struct{}, 1)
 	// Subscribe before listing so writes during the build can be applied before publication.
 	keys, err := storage.WatchWrittenKeysForResource(ctx, key, func() {
@@ -81,30 +83,31 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 		return fmt.Errorf("build external search generation: %w", err)
 	}
 	index := grpcIndexWithWriteContext{grpcSearchIndex: writer.backend.index, ctx: ctx}
+	logger := log.New("external-search-writer").New("namespace", key.Namespace)
+	pending := make(map[string]struct{})
+	applyNames := func(names []string) error {
+		retryNames, err := apply(ctx, index, names)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			delete(pending, name)
+		}
+		for _, name := range retryNames {
+			if len(pending) == externalIndexRetryLimit {
+				logger.Warn("external search retry queue is full; some updates may be missed")
+				break
+			}
+			pending[name] = struct{}{}
+		}
+		return nil
+	}
 	applyBatch := func(first *resource.WrittenEvent, buffered int) error {
-		names := make(map[string]struct{}, buffered+1)
-		add := func(event *resource.WrittenEvent) {
-			if event != nil && event.Key.GetNamespace() == key.Namespace && event.Key.GetGroup() == key.Group &&
-				event.Key.GetResource() == key.Resource && event.Key.GetName() != "" {
-				names[event.Key.Name] = struct{}{}
-			}
+		names, err := collectExternalIndexUpdates(ctx, key, keys, first, buffered)
+		if err != nil || len(names) == 0 {
+			return err
 		}
-		add(first)
-		for range buffered {
-			select {
-			case <-ctx.Done():
-				return ctx.Err()
-			case event, ok := <-keys:
-				if !ok {
-					return fmt.Errorf("external search write watch closed")
-				}
-				add(event)
-			}
-		}
-		if len(names) == 0 {
-			return nil
-		}
-		return apply(ctx, index, slices.Sorted(maps.Keys(names)))
+		return applyNames(names)
 	}
 	// Bound catch-up to notifications already queued when the snapshot finished.
 	// Later notifications can arrive continuously and are applied by the live loop.
@@ -114,6 +117,9 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 			return err
 		}
 		buffered -= n
+	}
+	if len(pending) != 0 {
+		return fmt.Errorf("external search could not apply all buffered dashboard updates")
 	}
 	if !b.enabled(key.Namespace) {
 		return nil
@@ -127,9 +133,10 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 		return err
 	}
 
-	logger := log.New("external-search-writer").New("namespace", key.Namespace)
 	checkFlag := time.NewTicker(externalIndexWriterTTL / 3)
 	defer checkFlag.Stop()
+	retryUpdates := time.NewTicker(externalIndexRetryInterval)
+	defer retryUpdates.Stop()
 	for {
 		select {
 		case <-ctx.Done():
@@ -140,6 +147,19 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 			if !b.enabled(key.Namespace) {
 				return nil
 			}
+		case <-retryUpdates.C:
+			names := make([]string, 0, min(len(pending), externalIndexWriteBatch))
+			for name := range pending {
+				names = append(names, name)
+				if len(names) == externalIndexWriteBatch {
+					break
+				}
+			}
+			if len(names) > 0 {
+				if err := applyNames(names); err != nil {
+					return err
+				}
+			}
 		case first, ok := <-keys:
 			if !ok {
 				return fmt.Errorf("external search write watch closed")
@@ -149,6 +169,29 @@ func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storag
 			}
 		}
 	}
+}
+
+func collectExternalIndexUpdates(ctx context.Context, key resource.NamespacedResource, keys <-chan *resource.WrittenEvent, first *resource.WrittenEvent, buffered int) ([]string, error) {
+	names := make(map[string]struct{}, buffered+1)
+	add := func(event *resource.WrittenEvent) {
+		if event != nil && event.Key.GetNamespace() == key.Namespace && event.Key.GetGroup() == key.Group &&
+			event.Key.GetResource() == key.Resource && event.Key.GetName() != "" {
+			names[event.Key.Name] = struct{}{}
+		}
+	}
+	add(first)
+	for range buffered {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case event, ok := <-keys:
+			if !ok {
+				return nil, fmt.Errorf("external search write watch closed")
+			}
+			add(event)
+		}
+	}
+	return slices.Sorted(maps.Keys(names)), nil
 }
 
 func (b *routedSearchBackend) acquireExternalIndexWriter(ctx context.Context, store kv.KV, key resource.NamespacedResource) (*externalIndexWriter, error) {

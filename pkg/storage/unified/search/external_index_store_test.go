@@ -150,7 +150,7 @@ func TestReplicasSearchPublishedExternalIndexWithoutWriting(t *testing.T) {
 }
 
 func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
-	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 25*time.Second)
 	defer cancel()
 	const namespace = "default"
 	ctx = types.WithAuthInfo(ctx, &identity.StaticRequester{
@@ -170,7 +170,7 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 		return &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: name}
 	}
 	body := func(name, title, folder string) []byte {
-		return fmt.Appendf(nil, `{"apiVersion":"dashboard.grafana.app/v1","kind":"Dashboard","metadata":{"name":%q,"namespace":%q,"annotations":{"grafana.app/folder":%q}},"spec":{"title":%q}}`, name, namespace, folder, title)
+		return fmt.Appendf(nil, `{"apiVersion":"dashboard.grafana.app/v1","kind":"Dashboard","metadata":{"name":%q,"namespace":%q,"annotations":{"grafana.app/folder":%q},"labels":{"team":"storage"}},"spec":{"title":%q}}`, name, namespace, folder, title)
 	}
 	create := func(name, title string) *resourcepb.CreateResponse {
 		t.Helper()
@@ -228,14 +228,14 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 		}
 		return nil
 	}}
-	startReplica := func() resource.SearchServer {
+	startReplica := func() resource.ResourceServer {
 		t.Helper()
 		backend := newExternalIndexTestReplica(t, engine)
 		backend.enabled = func(key string) bool { return key == namespace && readsEnabled.Load() }
 		backend.registry = registry
 		backend.SearchBackend, err = NewBleveBackend(BleveOptions{Root: t.TempDir(), SearchFields: registry}, nil)
 		require.NoError(t, err)
-		srv, err := resource.NewUninitializedSearchServer(resource.ResourceServerOptions{
+		srv, err := resource.NewUninitializedResourceServer(resource.ResourceServerOptions{
 			Backend: storage,
 			Search: resource.SearchOptions{
 				Backend: backend, Resources: builderSupplier, InitMinCount: 10,
@@ -276,6 +276,13 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	wait(built, "initial batch after retry")
 	_, err = second.Search(ctx, query("Startup"))
 	require.Equal(t, codes.Unavailable, status.Code(err))
+	list, err := second.List(ctx, &resourcepb.ListRequest{Options: &resourcepb.ListOptions{
+		Key:    query("").Options.Key,
+		Labels: []*resourcepb.Requirement{{Key: "team", Operator: "=", Values: []string{"storage"}}},
+	}})
+	require.NoError(t, err, "LIST must work while external search still has no active generation")
+	require.Len(t, list.Items, 1)
+	require.Equal(t, created.ResourceVersion, list.Items[0].ResourceVersion)
 	select {
 	case subject := <-bus.subscribed:
 		require.Equal(t, "us.watch.v1.dashboard.grafana.app.default.dashboards", subject)
@@ -361,12 +368,18 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	check("Renamed", 0)
 
 	failMoveBuild.Store(true)
-	_, err = storageServer.Update(ctx, &resourcepb.UpdateRequest{
+	moved, err := storageServer.Update(ctx, &resourcepb.UpdateRequest{
 		Key: docKey("startup-dashboard"), Value: body("startup-dashboard", "Startup dashboard", "private"), ResourceVersion: created.ResourceVersion,
 	})
 	require.NoError(t, err)
 	require.NotNil(t, waitWrite("startup-dashboard").GetDelete(), "a dashboard whose new folder cannot be indexed must not keep its old hit")
 	check("Startup", 0)
+	failMoveBuild.Store(false)
+	upsert = waitWrite("startup-dashboard").GetUpsert()
+	require.NotNil(t, upsert, "recovery must not require another write or takeover")
+	require.Equal(t, moved.ResourceVersion, upsert.ResourceVersion)
+	require.Equal(t, "private", upsert.Folder)
+	check("Startup", moved.ResourceVersion)
 	count := 0
 	engine.generations.Range(func(_, _ any) bool { count++; return true })
 	require.Equal(t, 1, count)

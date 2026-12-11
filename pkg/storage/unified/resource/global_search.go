@@ -1257,14 +1257,6 @@ func (s *searchServer) applyWrittenKeys(ctx context.Context, batch []*WrittenEve
 // partial document so authorization uses the current folder, not the old one.
 func (s *searchServer) writeCurrentState(ctx context.Context, index ResourceIndex, src NamespacedResource, names []string) error {
 	builder := &globalDocumentBuilder{blob: s.builders.blob}
-	items, err := s.readCurrentIndexItems(ctx, src, names, builder.buildDocument, false)
-	if err != nil || len(items) == 0 {
-		return err
-	}
-	return index.BulkIndex(&BulkIndexRequest{Items: items, Path: IndexPathUpdate})
-}
-
-func (s *searchServer) readCurrentIndexItems(ctx context.Context, src NamespacedResource, names []string, build func(context.Context, *resourcepb.ResourceKey, int64, []byte) (*IndexableDocument, error), requireCompleteReads bool) ([]*BulkIndexItem, error) {
 	logger := s.log.New("namespace", src.Namespace, "resource", src.GroupResource())
 
 	requests := make([]BatchReadRequest, 0, len(names))
@@ -1279,33 +1271,26 @@ func (s *searchServer) readCurrentIndexItems(ctx context.Context, src Namespaced
 	// an error of its own after the last one.
 	i := 0
 	for response := range readResourcesInChunks(ctx, s.storage, requests, readChunkSize) {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+		if ctx.Err() != nil {
+			return ctx.Err()
 		}
 		if i >= len(requests) {
-			if requireCompleteReads {
-				return nil, fmt.Errorf("storage answered more reads than were asked for: %s", response.Error.GetMessage())
-			}
 			logger.Warn("storage answered more reads than were asked for", "error", response.Error.GetMessage())
 			break
 		}
 		key := requests[i].Key
 		i++
 		if response.Error != nil {
-			// A 404 with a resolved version means the body is missing, not the key.
-			if response.Error.Code == http.StatusNotFound && (!requireCompleteReads || response.ResourceVersion == 0) {
+			if response.Error.Code == http.StatusNotFound {
 				items = append(items, &BulkIndexItem{Action: ActionDelete, Key: key})
 				continue
-			}
-			if requireCompleteReads {
-				return nil, fmt.Errorf("read %s: %s", SearchID(key), response.Error.Message)
 			}
 			logger.Warn("failed to read an object named in a write notification", "key", SearchID(key), "error", response.Error.Message)
 			continue
 		}
-		doc, err := build(ctx, key, response.ResourceVersion, response.Value)
+		doc, err := builder.buildDocument(ctx, key, response.ResourceVersion, response.Value)
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return err
 		}
 		if err != nil {
 			logger.Warn("failed to build a full document for a write notification", "key", SearchID(key), "error", err)
@@ -1316,10 +1301,10 @@ func (s *searchServer) readCurrentIndexItems(ctx context.Context, src Namespaced
 		}
 		items = append(items, &BulkIndexItem{Action: ActionIndex, Doc: doc})
 	}
-	if requireCompleteReads && i != len(requests) {
-		return nil, fmt.Errorf("storage answered %d of %d reads", i, len(requests))
+	if len(items) == 0 {
+		return nil
 	}
-	return items, nil
+	return index.BulkIndex(&BulkIndexRequest{Items: items, Path: IndexPathUpdate})
 }
 
 // ownsGlobalIndex reports whether this instance owns a global index. The
