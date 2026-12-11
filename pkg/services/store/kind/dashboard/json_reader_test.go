@@ -216,7 +216,7 @@ func TestReadDashboardProjectedDuplicateFields(t *testing.T) {
 		require.NoError(t, err)
 		require.Len(t, dash.Panels, 1)
 		assert.Empty(t, dash.Panels[0].Transformer)
-		assert.Equal(t, []DataSourceRef{{}}, dash.Panels[0].Datasource)
+		assert.Empty(t, dash.Panels[0].Datasource)
 	}
 }
 

@@ -238,6 +238,18 @@ func TestReadV2PanelDatasources(t *testing.T) {
 	})
 }
 
+func TestReadV2TextPanelDoesNotUseDefaultDatasource(t *testing.T) {
+	input := `{"spec":{"elements":{"text":{"kind":"Panel","spec":{
+		"vizConfig":{"kind":"VizConfig","group":"text","spec":{}},
+		"data":{"kind":"QueryGroup","spec":{"queries":[]}}
+	}}}}}`
+	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+	require.NoError(t, err)
+	require.Len(t, dash.Panels, 1)
+	assert.Empty(t, dash.Panels[0].Datasource)
+	assert.Empty(t, dash.Datasource)
+}
+
 func TestReadV2DatasourceVariables(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -258,8 +270,7 @@ func TestReadV2DatasourceVariables(t *testing.T) {
 			want: []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}, {UID: "sqlite-2", Type: "sqlite-datasource"}},
 		},
 		{
-			name: "other variable kinds are ignored", kind: "CustomVariable", value: `"sqlite-1"`,
-			want: []DataSourceRef{{UID: "default.uid", Type: "default.type"}},
+			name: "unresolved selector does not use the default", kind: "CustomVariable", value: `"sqlite-1"`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

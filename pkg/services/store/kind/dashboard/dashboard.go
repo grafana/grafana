@@ -405,7 +405,7 @@ func readDashboardJSON(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 	}
 
 	replaceDatasourceVariables(dash, datasourceVariablesLookup)
-	fillDefaultDatasources(dash, lookup)
+	fillV1DefaultDatasources(dash, lookup)
 	filterOutSpecialDatasources(dash)
 
 	targets := newTargetInfo(lookup)
@@ -578,13 +578,9 @@ func valueTypesToString(allowedValues ...jsontext.Kind) string {
 	return expected.String()
 }
 
-func panelRequiresDatasource(panel PanelSummaryInfo) bool {
-	return panel.Type != "row"
-}
-
-func fillDefaultDatasources(dash *DashboardSummaryInfo, lookup DatasourceLookup) {
+func fillV1DefaultDatasources(dash *DashboardSummaryInfo, lookup DatasourceLookup) {
 	for i, panel := range dash.Panels {
-		if len(panel.Datasource) != 0 || !panelRequiresDatasource(PanelSummaryInfo{}) {
+		if panel.isV2 || len(panel.Datasource) != 0 {
 			continue
 		}
 
@@ -847,6 +843,7 @@ func readV2ElementInfo(iter *dashboardJSONReader, lookup DatasourceLookup, lc ma
 			iter.skip()
 		}
 	}
+	panel.isV2 = true
 	return panel, kind == "Panel" || kind == "LibraryPanel"
 }
 
