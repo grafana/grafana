@@ -11,6 +11,11 @@ import (
 const (
 	// cdnAssetPathTemplate is the relative path template used to locate plugin CDN assets
 	cdnAssetPathTemplate = "{id}/{version}/public/plugins/{id}/{assetPath}"
+
+	// cdnTokenSettingKey is the per-plugin setting holding the access token for plugins whose
+	// CDN assets are private. The token is placed in the URL path, so every asset the plugin
+	// loads relative to its module URL carries it too.
+	cdnTokenSettingKey = "cdn_token"
 )
 
 var ErrPluginNotCDN = errors.New("plugin is not a cdn plugin")
@@ -28,8 +33,12 @@ func ProvideService(cfg *config.PluginManagementCfg) *Service {
 // The CDN should be enabled for the plugin, otherwise the returned URLConstructor will have
 // and invalid base url.
 func (s *Service) NewCDNURLConstructor(pluginID, pluginVersion string) URLConstructor {
+	base := strings.TrimRight(s.cfg.PluginsCDNURLTemplate, "/")
+	if token := s.cfg.PluginSettings[pluginID][cdnTokenSettingKey]; token != "" {
+		base += "/_s/" + token
+	}
 	return URLConstructor{
-		cdnURLTemplate: strings.TrimRight(s.cfg.PluginsCDNURLTemplate, "/") + "/" + cdnAssetPathTemplate,
+		cdnURLTemplate: base + "/" + cdnAssetPathTemplate,
 		pluginID:       pluginID,
 		pluginVersion:  pluginVersion,
 	}
