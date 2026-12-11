@@ -60,7 +60,9 @@ import {
   getLibraryPanelElement,
   getPanelElement,
   transformSaveModelSchemaV2ToScene,
+  withUniqueElementIds,
 } from './transformSaveModelSchemaV2ToScene';
+import { transformSceneToSaveModelSchemaV2 } from './transformSceneToSaveModelSchemaV2';
 import { transformCursorSynctoEnum } from './transformToV2TypesUtils';
 
 export const defaultDashboard: DashboardWithAccessInfo<DashboardV2Spec> = {
@@ -1184,5 +1186,51 @@ describe('transformSaveModelSchemaV2ToScene', () => {
         step: '1m',
       });
     });
+  });
+});
+
+describe('elements that share a spec.id', () => {
+  function withSharedIds(): DashboardWithAccessInfo<DashboardV2Spec> {
+    const dashboard = cloneDeep(defaultDashboard);
+    const copy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
+    copy.spec.title = 'Copy';
+    dashboard.spec.elements['panel-copy'] = copy;
+    const layout = dashboard.spec.layout;
+    if (layout.kind !== 'GridLayout') {
+      throw new Error('expected a grid layout');
+    }
+    delete layout.spec.items[0].spec.repeat;
+    layout.spec.items.push({
+      kind: 'GridLayoutItem',
+      spec: { element: { kind: 'ElementReference', name: 'panel-copy' }, height: 10, width: 10, x: 10, y: 0 },
+    });
+    return dashboard;
+  }
+
+  it('keeps both panels when the dashboard is saved', () => {
+    const scene = transformSaveModelSchemaV2ToScene(withSharedIds());
+
+    const keys = scene.state.body.getVizPanels().map((panel) => panel.state.key);
+    expect(new Set(keys).size).toBe(keys.length);
+
+    const saved = transformSceneToSaveModelSchemaV2(scene);
+    expect(Object.keys(saved.elements).sort()).toEqual(['panel-1', 'panel-2', 'panel-copy']);
+    expect(saved.elements['panel-1'].spec.title).toBe(defaultDashboard.spec.elements['panel-1'].spec.title);
+    expect(saved.elements['panel-copy'].spec.title).toBe('Copy');
+    expect(saved.elements['panel-copy'].spec.id).toBe(3);
+  });
+
+  it('gives a library panel a new id when it shares one with a panel', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    getLibraryPanelElement(dashboard.spec, 'panel-2')!.spec.id = 1;
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['panel-1'].spec.id).toBe(1);
+    expect(spec.elements['panel-2'].spec.id).toBe(2);
+  });
+
+  it('returns the same spec when every id is unique', () => {
+    expect(withUniqueElementIds(defaultDashboard.spec)).toBe(defaultDashboard.spec);
   });
 });
