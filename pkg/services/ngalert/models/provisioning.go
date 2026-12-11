@@ -64,8 +64,8 @@ func ManagerPropertiesToProvenance(m utils.ManagerProperties) Provenance {
 		return ProvenanceConvertedPrometheus
 	case utils.ManagerKindTerraform, utils.ManagerKindKubectl:
 		return ProvenanceAPI
-	case utils.ManagerKindRepo:
-		// Git-synced content originates from files, closest legacy equivalent.
+	case utils.ManagerKindRepo, utils.ManagerKindFileProvisioning:
+		// Git-synced and file-provisioned content originates from files, closest legacy equivalent.
 		return ProvenanceFile
 	default:
 		return ProvenanceNone

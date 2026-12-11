@@ -24,6 +24,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/services/authn"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -54,11 +55,13 @@ func TestRouterAuthentication(t *testing.T) {
 		emptyIdentity bool
 		noVerifier    bool
 		trusted       bool
+		bearer        bool
 		status        int
 		authCalls     int
 	}{
 		{name: "missing", status: http.StatusUnauthorized},
 		{name: "authorization only", header: "Authorization", status: http.StatusUnauthorized},
+		{name: "authorization bearer", header: "Authorization", bearer: true, authCalls: 2},
 		{name: "invalid", header: "X-Access-Token", authErr: apierrors.NewUnauthorized("invalid token"), status: http.StatusUnauthorized, authCalls: 2},
 		{name: "unavailable", header: "X-Access-Token", authErr: errors.New("unavailable"), status: http.StatusInternalServerError, authCalls: 2},
 		{name: "nil requester", header: "X-Access-Token", emptyIdentity: true, status: http.StatusUnauthorized, authCalls: 2},
@@ -102,7 +105,11 @@ func TestRouterAuthentication(t *testing.T) {
 				for range 2 {
 					req := httptest.NewRequest(http.MethodGet, path, nil)
 					if tc.header != "" {
-						req.Header.Set(tc.header, "test-token")
+						value := "test-token"
+						if tc.bearer {
+							value = "Bearer " + value
+						}
+						req.Header.Set(tc.header, value)
 					}
 					if tc.trusted {
 						req = req.WithContext(identity.WithRequester(req.Context(), info))
@@ -355,4 +362,92 @@ func TestRouterAuthenticatesOpenAPICacheHits(t *testing.T) {
 	}
 	require.Equal(t, 2, authCalls)
 	require.EqualValues(t, 1, upstream.hits.Load())
+}
+
+// wrappingTokenAuthentication swaps an "exchange-me" token for "test-token" before next verifies it.
+type wrappingTokenAuthentication struct {
+	next authn.RequestTokenAuthenticator
+}
+
+func (w *wrappingTokenAuthentication) WrapTokenAuthenticator(next authn.RequestTokenAuthenticator) authn.TokenAuthenticator {
+	w.next = next
+	return tokenAuthenticatorFunc(func(ctx context.Context, token string) (identity.Requester, error) {
+		if token == "exchange-me" {
+			token = "test-token"
+		}
+		return next.AuthenticateTokenForRequest(ctx, token, nil)
+	})
+}
+
+func TestRouterWrapTokenAuthenticator(t *testing.T) {
+	info := &identity.StaticRequester{Type: types.TypeAccessPolicy, UserUID: "policy", Namespace: "*"}
+	verified := tokenAuthenticatorFunc(func(_ context.Context, token string) (identity.Requester, error) {
+		if token != "test-token" {
+			return nil, apierrors.NewUnauthorized("invalid token")
+		}
+		return info, nil
+	})
+	serve := func(router *GrafanaRouter, authorization string) int {
+		handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+		snapshot := map[string]servingEntry{"example": {handler: handler, breaker: newGroupBreaker("example")}}
+		router.snapshot.Store(&snapshot)
+		req := httptest.NewRequest(http.MethodGet, "/apis/example/v1/widgets", nil)
+		req.Header.Set("Authorization", authorization)
+		rec := httptest.NewRecorder()
+		router.HandleFunc(rec, req)
+		return rec.Code
+	}
+
+	t.Run("the wrapper sees every token before the router's own authenticator", func(t *testing.T) {
+		router := NewGrafanaRouter(stubLoader{}, verified)
+		require.Equal(t, http.StatusUnauthorized, serve(router, "Bearer exchange-me"))
+		wrapper := &wrappingTokenAuthentication{}
+		router.WrapTokenAuthenticator(wrapper)
+		require.NotNil(t, wrapper.next, "a TokenAuthenticator without the request is adapted")
+		require.Equal(t, http.StatusNoContent, serve(router, "Bearer exchange-me"))
+		require.Equal(t, http.StatusNoContent, serve(router, "Bearer test-token"))
+		require.Equal(t, http.StatusUnauthorized, serve(router, "Bearer other"))
+	})
+
+	t.Run("nil changes nothing", func(t *testing.T) {
+		router := NewGrafanaRouter(stubLoader{}, verified)
+		router.WrapTokenAuthenticator(nil)
+		require.Equal(t, http.StatusNoContent, serve(router, "Bearer test-token"))
+	})
+
+	t.Run("a router that verifies no tokens stays that way", func(t *testing.T) {
+		router := NewGrafanaRouter(stubLoader{}, nil)
+		wrapper := &wrappingTokenAuthentication{}
+		router.WrapTokenAuthenticator(wrapper)
+		require.Nil(t, wrapper.next)
+		require.Nil(t, router.authn)
+	})
+}
+
+func TestRequestAccessToken(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		accessToken   string
+		authorization string
+		want          string
+	}{
+		{name: "none"},
+		{name: "access token header", accessToken: "a", want: "a"},
+		{name: "access token header wins", accessToken: "a", authorization: "Bearer b", want: "a"},
+		{name: "bearer", authorization: "Bearer b", want: "b"},
+		{name: "bearer, any case", authorization: "bearer b", want: "b"},
+		{name: "basic", authorization: "Basic YTpi"},
+		{name: "no scheme", authorization: "b"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(http.MethodGet, "/apis", nil)
+			if tc.accessToken != "" {
+				req.Header.Set(accessTokenHeader, tc.accessToken)
+			}
+			if tc.authorization != "" {
+				req.Header.Set("Authorization", tc.authorization)
+			}
+			require.Equal(t, tc.want, requestAccessToken(req))
+		})
+	}
 }

@@ -2,13 +2,9 @@ package iam
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
-	"io/fs"
 	"maps"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"testing"
 
@@ -156,29 +152,19 @@ func (a api) requireGone(t *testing.T, gr schema.GroupResource, name string) {
 // like the folder grant, does not record them.
 func (a api) recordWrites(t *testing.T, resources ...schema.GroupResource) {
 	t.Helper()
-	written := readWritten(t)
+	manifest := compat.OpenVersionManifest(t, "iam")
 	for _, gr := range resources {
-		written.record(gr, a.writeVersion(gr))
+		manifest.Record(gr, a.writeVersion(gr))
 	}
-	raw, err := json.MarshalIndent(written, "", "  ")
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(manifestPath(t), raw, 0o600))
+	manifest.Save(t)
 }
 
 // requireWrittenVersionsServed fails when the newer build no longer serves a version the
 // other build wrote through. The reads of the phase then cover each of those versions,
-// because they read every served version. The older build may lack versions the newer one
-// wrote, which is not a regression.
+// because they read every served version.
 func (a api) requireWrittenVersionsServed(t *testing.T) {
 	t.Helper()
-	written := readWritten(t)
-	require.NotEmpty(t, written, "run TestCompatSetup first")
-	missing := missingVersions(written, a.served)
-	if compat.IsNewer() {
-		require.Empty(t, missing, "the other build wrote through versions that this newer build no longer serves")
-	} else if len(missing) > 0 {
-		t.Logf("this build does not serve versions the other build wrote through: %v", missing)
-	}
+	compat.OpenVersionManifest(t, "iam").RequireServed(t, a.served)
 }
 
 // requireConverted fails when a version served the object but reports that it could not
@@ -446,47 +432,6 @@ func get[T any](t *testing.T, a api, user apis.User, path string, out *T) {
 	require.NoError(t, json.Unmarshal(rsp.Body, out), path)
 }
 
-// versionsWritten maps each resource, as "<resource>.<group>", to the API versions the
-// phases wrote it through. The other build reads them back through the manifest, so a
-// version the newer build stopped serving cannot hide behind the version that replaced it.
-type versionsWritten map[string][]string
-
-func (w versionsWritten) record(gr schema.GroupResource, version string) {
-	if !slices.Contains(w[gr.String()], version) {
-		w[gr.String()] = append(w[gr.String()], version)
-	}
-}
-
-// missingVersions lists the written versions the served resources no longer include.
-func missingVersions(written versionsWritten, served map[schema.GroupResource]compat.Resource) []string {
-	var missing []string
-	for _, key := range slices.Sorted(maps.Keys(written)) {
-		for _, version := range written[key] {
-			if !slices.Contains(served[schema.ParseGroupResource(key)].Versions, version) {
-				missing = append(missing, fmt.Sprintf("%s: %s", key, version))
-			}
-		}
-	}
-	return missing
-}
-
-func manifestPath(t *testing.T) string {
-	t.Helper()
-	return filepath.Join(compat.Dir(t), "iam.json")
-}
-
-func readWritten(t *testing.T) versionsWritten {
-	t.Helper()
-	raw, err := os.ReadFile(manifestPath(t))
-	if errors.Is(err, fs.ErrNotExist) {
-		return versionsWritten{}
-	}
-	require.NoError(t, err)
-	written := versionsWritten{}
-	require.NoError(t, json.Unmarshal(raw, &written))
-	return written
-}
-
 // classicDashboardVersions are the dashboard API versions with the classic JSON model as
 // spec, best first. The preferred version of the dashboards is a v2 one, whose spec differs,
 // and the nested dashboard only has to carry the inherited permission.
@@ -518,39 +463,4 @@ func TestClassicDashboardVersion(t *testing.T) {
 			require.Equal(t, tc.want, classicDashboardVersion(tc.served))
 		})
 	}
-}
-
-func TestMissingVersions(t *testing.T) {
-	users := schema.GroupResource{Group: "iam.grafana.app", Resource: "users"}
-	teams := schema.GroupResource{Group: "iam.grafana.app", Resource: "teams"}
-	served := func(versions ...string) compat.Resource { return compat.Resource{Kind: "Kind", Versions: versions} }
-
-	written := versionsWritten{}
-	written.record(users, "v0alpha1")
-	written.record(users, "v0alpha1")
-	written.record(teams, "v0alpha1")
-	written.record(teams, "v0beta1")
-
-	for _, tc := range []struct {
-		name   string
-		served map[schema.GroupResource]compat.Resource
-		want   []string
-	}{
-		{"every written version is still served", map[schema.GroupResource]compat.Resource{users: served("v0beta1", "v0alpha1"), teams: served("v0beta1", "v0alpha1")}, nil},
-		{"a version was replaced", map[schema.GroupResource]compat.Resource{users: served("v0beta1"), teams: served("v0beta1", "v0alpha1")}, []string{"users.iam.grafana.app: v0alpha1"}},
-		{"a resource is gone", map[schema.GroupResource]compat.Resource{users: served("v0alpha1")}, []string{"teams.iam.grafana.app: v0alpha1", "teams.iam.grafana.app: v0beta1"}},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			require.Equal(t, tc.want, missingVersions(written, tc.served))
-		})
-	}
-}
-
-func TestVersionsWrittenRecordsEachVersionOnce(t *testing.T) {
-	users := schema.GroupResource{Group: "iam.grafana.app", Resource: "users"}
-	written := versionsWritten{}
-	written.record(users, "v0alpha1")
-	written.record(users, "v0beta1")
-	written.record(users, "v0alpha1")
-	require.Equal(t, []string{"v0alpha1", "v0beta1"}, written[users.String()])
 }

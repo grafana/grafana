@@ -44,8 +44,11 @@ func TestManagerPropertiesToProvenance(t *testing.T) {
 		{"terraform collapses to api", utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "workspace-x"}, ProvenanceAPI},
 		{"kubectl collapses to api", utils.ManagerProperties{Kind: utils.ManagerKindKubectl, Identity: "ns/name"}, ProvenanceAPI},
 		{"repo collapses to file", utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"}, ProvenanceFile},
+		{"file provisioning collapses to file", utils.ManagerProperties{Kind: utils.ManagerKindFileProvisioning, Identity: "bootstrap"}, ProvenanceFile},
 		{"unknown -> none", utils.ManagerProperties{}, ProvenanceNone},
 		{"plugin -> none", utils.ManagerProperties{Kind: utils.ManagerKindPlugin}, ProvenanceNone},
+		{"grafana -> none", utils.ManagerProperties{Kind: utils.ManagerKindGrafana}, ProvenanceNone},
+		{"unregistered custom kind -> none", utils.ManagerProperties{Kind: utils.ManagerKind("some-custom-manager")}, ProvenanceNone},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -78,6 +81,18 @@ func TestProvenanceMatchesManager(t *testing.T) {
 			p:      ProvenanceFile,
 			stored: utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "my-repo"},
 			want:   true,
+		},
+		{
+			name:   "coarse file matches stored file provisioning",
+			p:      ProvenanceFile,
+			stored: utils.ManagerProperties{Kind: utils.ManagerKindFileProvisioning, Identity: "bootstrap"},
+			want:   true,
+		},
+		{
+			name:   "none does not match stored file provisioning",
+			p:      ProvenanceNone,
+			stored: utils.ManagerProperties{Kind: utils.ManagerKindFileProvisioning, Identity: "bootstrap"},
+			want:   false,
 		},
 		{
 			name:   "genuine provenance change does not match stored terraform",

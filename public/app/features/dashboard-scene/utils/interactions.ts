@@ -237,7 +237,13 @@ export const DashboardInteractions = {
     id: number,
     // actions_popover_menu: the panel menu, opened from "More actions" in the panel actions popover.
     source:
-      'panel' | 'edit_pane' | 'edit_popover' | 'actions_popover' | 'actions_popover_menu' | 'keyboard' | 'panel_editor',
+      | 'panel'
+      | 'edit_pane'
+      | 'edit_popover'
+      | 'actions_popover'
+      | 'actions_popover_menu'
+      | 'keyboard'
+      | 'panel_editor',
     panelType: string,
     // Set by the panel actions popover and its menu, which show in every dashboard mode.
     mode?: DashboardMode
