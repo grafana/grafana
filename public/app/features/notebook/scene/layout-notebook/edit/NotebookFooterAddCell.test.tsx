@@ -29,13 +29,13 @@ describe('NotebookFooterAddCell', () => {
     expect(onAdd).toHaveBeenCalledWith('visualization');
   });
 
-  it('offers "New from Saved Queries" from the chevron menu', async () => {
+  it('offers "New from saved queries" from the chevron menu', async () => {
     const onAdd = jest.fn();
     const onAddSavedQuery = jest.fn();
     const { user } = render(<NotebookFooterAddCell onAdd={onAdd} onAddSavedQuery={onAddSavedQuery} />);
 
     await user.click(screen.getByRole('button', moreOptions));
-    await user.click(await screen.findByRole('menuitem', { name: 'New from Saved Queries' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'New from saved queries' }));
 
     expect(onAddSavedQuery).toHaveBeenCalledTimes(1);
     expect(onAdd).not.toHaveBeenCalled();

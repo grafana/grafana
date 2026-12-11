@@ -12,7 +12,7 @@ interface Props {
   /** This cell's own position, which is also the insertion index: the button always inserts directly above it. */
   index: number;
   onAdd?: (type: NotebookBlockType, index: number) => void;
-  /** "New from Saved Queries": opens the saved-queries picker for a block inserted at this index. */
+  /** "New from saved queries": opens the saved-queries picker for a block inserted at this index. */
   onAddSavedQuery?: (index: number) => void;
   className?: string;
 }

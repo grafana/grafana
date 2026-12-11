@@ -318,7 +318,7 @@ describe('NotebookCellRenderer', () => {
       expect(onFocusRequest).toHaveBeenCalledTimes(1);
     });
 
-    describe('New from Saved Queries', () => {
+    describe('New from saved queries', () => {
       it('is not offered when saved queries are unavailable', async () => {
         const cell = buildMarkdownCellInLayout();
         const { user } = render(<NotebookCellRenderer cell={cell} isEditing={true} />);
@@ -339,7 +339,7 @@ describe('NotebookCellRenderer', () => {
         fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Visualization' }), { key: 'ArrowRight' });
 
         const submenu = within(await screen.findByTestId(selectors.components.Menu.SubMenu.container));
-        expect(submenu.getByRole('menuitem', { name: 'New from Saved Queries' })).toBeInTheDocument();
+        expect(submenu.getByRole('menuitem', { name: 'New from saved queries' })).toBeInTheDocument();
       });
 
       it('opens the drawer with the Notebook context and converts the cell once a query is selected', async () => {
@@ -354,7 +354,7 @@ describe('NotebookCellRenderer', () => {
         await user.type(await screen.findByLabelText('Markdown'), '/');
         fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Visualization' }), { key: 'ArrowRight' });
         const submenu = within(await screen.findByTestId(selectors.components.Menu.SubMenu.container));
-        fireEvent.click(submenu.getByRole('menuitem', { name: 'New from Saved Queries' }));
+        fireEvent.click(submenu.getByRole('menuitem', { name: 'New from saved queries' }));
 
         expect(openDrawer).toHaveBeenCalledWith(expect.objectContaining({ options: { context: CoreApp.Notebook } }));
 

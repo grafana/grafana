@@ -57,31 +57,31 @@ describe('NotebookCellAddButton', () => {
   });
 
   // keyDown, not user.type: typing clicks first, which closes the Dropdown (see IrmMenuItem.test.tsx).
-  it('offers "New from Saved Queries" under Visualization when onAddSavedQuery is given', async () => {
+  it('offers "New from saved queries" under Visualization when onAddSavedQuery is given', async () => {
     const { user } = render(<NotebookCellAddButton index={1} onAddSavedQuery={jest.fn()} />);
 
     await user.click(screen.getByRole('button', { name: 'Click to add above' }));
     fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Visualization' }), { key: 'ArrowRight' });
 
     const submenu = within(await screen.findByTestId(selectors.components.Menu.SubMenu.container));
-    expect(submenu.getByRole('menuitem', { name: 'New from Saved Queries' })).toBeInTheDocument();
+    expect(submenu.getByRole('menuitem', { name: 'New from saved queries' })).toBeInTheDocument();
   });
 
   // The Saved Queries picker opens on top, so a menu left open would overlap it.
-  it('closes its menu when "New from Saved Queries" is picked', async () => {
+  it('closes its menu when "New from saved queries" is picked', async () => {
     const onAddSavedQuery = jest.fn();
     const { user } = render(<NotebookCellAddButton index={1} onAddSavedQuery={onAddSavedQuery} />);
 
     await user.click(screen.getByRole('button', { name: 'Click to add above' }));
     fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Visualization' }), { key: 'ArrowRight' });
     const submenu = within(await screen.findByTestId(selectors.components.Menu.SubMenu.container));
-    fireEvent.click(submenu.getByRole('menuitem', { name: 'New from Saved Queries' }));
+    fireEvent.click(submenu.getByRole('menuitem', { name: 'New from saved queries' }));
 
     expect(onAddSavedQuery).toHaveBeenCalledWith(1);
     await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Visualization' })).not.toBeInTheDocument());
   });
 
-  it('does not offer "New from Saved Queries" when onAddSavedQuery is omitted', async () => {
+  it('does not offer "New from saved queries" when onAddSavedQuery is omitted', async () => {
     const { user } = render(<NotebookCellAddButton index={1} />);
 
     await user.click(screen.getByRole('button', { name: 'Click to add above' }));
