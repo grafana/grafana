@@ -1,8 +1,10 @@
 package router
 
 import (
+	"context"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/grafana/authlib/types"
 	"go.opentelemetry.io/otel/codes"
@@ -27,9 +29,9 @@ func (r *GrafanaRouter) authenticate(w http.ResponseWriter, req *http.Request) (
 
 	var err error
 	errorType := "authentication_failure"
-	switch token := req.Header.Get(accessTokenHeader); {
+	switch token := requestAccessToken(req); {
 	case token == "":
-		err = apierrors.NewUnauthorized("missing access token header")
+		err = apierrors.NewUnauthorized("missing access token")
 		errorType = "missing_token"
 	case r.authn == nil:
 		err = apierrors.NewUnauthorized("token authenticator is not configured")
@@ -56,6 +58,51 @@ func (r *GrafanaRouter) authenticate(w http.ResponseWriter, req *http.Request) (
 
 	// Not ctx: its span has ended, and must not parent the rest of the request.
 	return req.WithContext(identity.WithRequester(req.Context(), info)), info
+}
+
+// requestAccessToken returns the token a standalone request authenticates with: X-Access-Token,
+// which the gateway sets, or else an Authorization bearer token, which is all a client such as a
+// kubeconfig can send. The authenticator verifies either one the same way.
+func requestAccessToken(req *http.Request) string {
+	if token := req.Header.Get(accessTokenHeader); token != "" {
+		return token
+	}
+	scheme, token, ok := strings.Cut(req.Header.Get("Authorization"), " ")
+	if !ok || !strings.EqualFold(scheme, "Bearer") {
+		return ""
+	}
+	return strings.TrimSpace(token)
+}
+
+// TokenAuthentication changes how the standalone router authenticates a token. An edition uses it
+// to accept a credential it turns into a signed access token first, such as a Grafana Cloud access
+// policy token. It wraps next, the router's own authenticator, which verifies signed access tokens;
+// the requester it returns is what backends get credentials from (setRequesterCredentials).
+type TokenAuthentication interface {
+	WrapTokenAuthenticator(next authn.RequestTokenAuthenticator) authn.TokenAuthenticator
+}
+
+// WrapTokenAuthenticator replaces the standalone router's token authenticator with the one auth
+// wraps around it. Call it before the router serves. A router without one, as inside Grafana,
+// where Grafana's middleware authenticates requests, is left unchanged, as it is for a nil auth.
+func (r *GrafanaRouter) WrapTokenAuthenticator(auth TokenAuthentication) {
+	if auth == nil || r.authn == nil {
+		return
+	}
+	next, ok := r.authn.(authn.RequestTokenAuthenticator)
+	if !ok {
+		next = requestTokenAuthenticator{r.authn}
+	}
+	r.authn = auth.WrapTokenAuthenticator(next)
+}
+
+// requestTokenAuthenticator adapts a TokenAuthenticator that ignores the request.
+type requestTokenAuthenticator struct {
+	authn.TokenAuthenticator
+}
+
+func (a requestTokenAuthenticator) AuthenticateTokenForRequest(ctx context.Context, token string, _ *http.Request) (identity.Requester, error) {
+	return a.AuthenticateToken(ctx, token)
 }
 
 // authorizeNamespace refuses a request for ns, the namespace its path names,
