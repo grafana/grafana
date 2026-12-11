@@ -199,16 +199,7 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	// The controller's subfolder deletes stay async whatever the flag says, so a cascade already handed
 	// over still finishes after the flag is turned off.
 	if folderAsyncCascadeDeleteEnabled(ctx) || isCascadeSubfolder {
-		asyncOptions := options
-		if isCascadeSubfolder && !user.IsIdentityType(authlib.TypeAccessPolicy) {
-			// Unlike the controller, a user may delete by name alone. The exemption was decided on this
-			// version, so a folder that replaced it must not be marked under it. The pin goes on a copy:
-			// the handler reads the caller's options to answer 202.
-			if asyncOptions, err = pinToCheckedVersion(options, f); err != nil {
-				return nil, false, err
-			}
-		}
-		obj, deleted, err := s.deleteAsync(ctx, ns, f, user, isCascadeSubfolder, deleteValidation, asyncOptions)
+		obj, deleted, err := s.deleteAsync(ctx, ns, f, user, isCascadeSubfolder, deleteValidation, options)
 		if err == nil && !deleted && (options == nil || !dryrun.IsDryRun(options.DryRun)) {
 			s.waker.Wake(ns.Value, name)
 		}
@@ -764,7 +755,16 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 		if err := s.checkFolderContentsAccess(ctx, user, ns.Value, f.Name, parentUID); err != nil {
 			return nil, false, err
 		}
-		// The check used this version's parent, so a concurrent move must fail the delete.
+	}
+	// The contents check and the requester exemption were both decided on this version, so a concurrent
+	// move or a folder that replaced it must fail the delete. The controller deletes with preconditions of
+	// its own; a user may delete by name alone. The pin goes on a copy, as the handler reads the caller's
+	// options to answer 202.
+	pin := !terminating
+	if isCascadeSubfolderDelete {
+		pin = !user.IsIdentityType(authlib.TypeAccessPolicy)
+	}
+	if pin {
 		var err error
 		if options, err = pinToCheckedVersion(options, f); err != nil {
 			return nil, false, err
