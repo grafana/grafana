@@ -886,7 +886,7 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 		wantUID        string
 	}{
 		{name: "delegated target", body: envelope + `"query":"network","resources":[` + cluster + `]}`, status: http.StatusTooManyRequests, wantDelegate: true},
-		{name: "declined target preserves UID", body: tenantQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original"},
+		{name: "declined target preserves the query", body: tenantQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original"},
 		{name: "declined target denied locally", body: tenantQuery, status: http.StatusForbidden, deny: true, wantDelegate: true, wantAuthorize: true},
 		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantAuthorize: true, wantLocalQuery: true},
 		{name: "missing query", body: envelope + `"resources":[` + cluster + `]}`, status: http.StatusUnprocessableEntity},
@@ -902,6 +902,7 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 					require.Len(t, q.Filters, 1)
 					require.Equal(t, []string{"original"}, q.Filters[0].Values)
 					q.Filters[0].Values[0] = "delegate-uid"
+					q.Resources[0] = searchv0.HybridSearchResource{Group: "other.grafana.app", Resource: "reports"}
 					return false
 				}
 				assert.Equal(t, "widgets", q.Resources[0].Resource)
@@ -936,6 +937,9 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 				require.NotNil(t, client.request)
 				assert.Equal(t, namespace, client.request.GetNamespace())
 				assert.Equal(t, "network", client.request.GetQuery())
+				require.Len(t, client.request.GetResources(), 1)
+				assert.Equal(t, gv.Group, client.request.GetResources()[0].GetGroup())
+				assert.Equal(t, "widgets", client.request.GetResources()[0].GetResource())
 				if tc.wantUID != "" {
 					require.Len(t, client.request.GetFilters(), 1)
 					assert.Equal(t, []string{tc.wantUID}, client.request.GetFilters()[0].GetValues())
