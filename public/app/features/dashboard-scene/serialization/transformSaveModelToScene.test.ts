@@ -11,6 +11,7 @@ import {
   SceneGridLayout,
   SceneGridRow,
   SceneQueryRunner,
+  sceneGraph,
   VizPanel,
 } from '@grafana/scenes';
 import {
@@ -236,6 +237,30 @@ describe('transformSaveModelToScene', () => {
       const body = layout.state.grid;
 
       expect(body.state.isLazy).toBeFalsy();
+    });
+
+    it('should load a dashboard whose constant variable references itself', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const dashboard = {
+        ...defaultDashboard,
+        title: 'Self-referencing constant',
+        uid: 'test-uid',
+        templating: {
+          list: [{ type: 'constant' as VariableType, name: 'customer', query: 'ACME $customer', hide: 2 }],
+        },
+        panels: [
+          createPanelSaveModel({ title: 'Collection for $customer', gridPos: { x: 0, y: 0, w: 12, h: 8 } }) as Panel,
+        ],
+      };
+
+      const scene = transformSaveModelToScene({ dashboard, meta: {} });
+      const customer = scene.state.$variables?.getByName('customer');
+
+      expect(() => scene.state.$variables?.activate()).not.toThrow();
+      expect(customer?.state.error).toBe('Variable customer is referencing itself');
+      expect(sceneGraph.interpolate(scene, 'Collection for $customer')).toBe('Collection for ACME $customer');
+      expect(warn).toHaveBeenCalledWith('Variable customer is referencing itself');
+      warn.mockRestore();
     });
   });
 
