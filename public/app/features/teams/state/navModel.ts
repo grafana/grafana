@@ -29,6 +29,11 @@ export function canListTeamRoles(team: Team): boolean {
   );
 }
 
+// SCIM sets the members of provisioned teams, and would undo memberships added by external group sync.
+export function isTeamManagedByScim(team: Team): boolean {
+  return team.isProvisioned;
+}
+
 export function buildNavModel(team: Team): NavModelItem {
   // Means team is not loaded yet and we have just a placeholder team object
   const isLoadingTeam = team === loadingTeam;
@@ -89,6 +94,7 @@ export function buildNavModel(team: Team): NavModelItem {
   // with RBAC it needs ActionTeamsPermissionsRead for this team.
   if (
     featureEnabled('teamsync') &&
+    !isTeamManagedByScim(team) &&
     (isLoadingTeam || contextSrv.hasPermissionInMetadata(AccessControlAction.ActionTeamsPermissionsRead, team))
   ) {
     children.push({

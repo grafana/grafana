@@ -1,3 +1,4 @@
+import { HttpResponse, http } from 'msw';
 import { Route, Routes } from 'react-router-dom-v5-compat';
 import { screen, render, testWithLicenseFeatures, waitFor } from 'test/test-utils';
 
@@ -10,7 +11,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import TeamPages from './TeamPages';
 
 setBackendSrv(backendSrv);
-setupMockServer();
+const server = setupMockServer();
 
 const setup = (propOverrides: { teamUid?: string; pageName?: string } = {}) => {
   const pageName = propOverrides.pageName ?? 'members';
@@ -95,6 +96,28 @@ describe('TeamPages', () => {
         pageName: 'groupsync',
       });
       expect(await screen.findByRole('heading', { name: /external group sync/i })).toBeInTheDocument();
+    });
+
+    it('hides group sync for teams provisioned by SCIM', async () => {
+      const team = MOCK_TEAMS[0];
+      server.use(
+        http.get('/api/teams/:uid', () =>
+          HttpResponse.json({
+            id: Number(team.metadata.labels['grafana.app/deprecatedInternalID']),
+            uid: team.metadata.name,
+            name: team.spec.title,
+            orgId: 1,
+            memberCount: 0,
+            isProvisioned: true,
+            accessControl: { 'teams:read': true, 'teams.permissions:read': true },
+          })
+        )
+      );
+      setup({ pageName: 'groupsync' });
+
+      expect(await screen.findByRole('row', { name: /^Provisioned/ })).toHaveTextContent('SCIM');
+      expect(screen.queryByRole('tab', { name: 'External group sync' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('heading', { name: /external group sync/i })).not.toBeInTheDocument();
     });
   });
 });

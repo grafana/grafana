@@ -16,7 +16,7 @@ import TeamPermissions from './TeamPermissions';
 import { TeamPreferences } from './TeamPreferences';
 import { TeamRoles } from './TeamRoles';
 import { useGetTeam } from './hooks';
-import { canListTeamRoles, getTeamLoadingNav } from './state/navModel';
+import { canListTeamRoles, getTeamLoadingNav, isTeamManagedByScim } from './state/navModel';
 
 type TeamPageRouteParams = {
   uid: string;
@@ -71,9 +71,12 @@ const TeamPages = memo(() => {
   const { data: team, isLoading } = useGetTeam({ uid: teamUid });
 
   const requestedPage = getPageType(page) ?? PageTypes.Settings;
-  // The roles tab depends on the license and permissions, so fall back to the details when it isn't available.
-  const currentPage =
-    requestedPage === PageTypes.Roles && team && !canListTeamRoles(team) ? PageTypes.Settings : requestedPage;
+  // Some tabs depend on the license, permissions or provisioning, so fall back to the details when they aren't shown.
+  const unavailable =
+    !!team &&
+    ((requestedPage === PageTypes.Roles && !canListTeamRoles(team)) ||
+      (requestedPage === PageTypes.GroupSync && isTeamManagedByScim(team)));
+  const currentPage = unavailable ? PageTypes.Settings : requestedPage;
   const pageNav = useSelector((state) => pageNavSelector(state, currentPage, teamUid));
 
   const renderPage = () => {
