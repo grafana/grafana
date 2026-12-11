@@ -31,10 +31,20 @@ type Metrics struct {
 	CacheMisses prometheus.Counter
 }
 
+type Option func(*Resolver)
+
+// WithNotFoundError preserves the NotFound error returned for a missing dashboard.
+// By default, ResolveFolder returns an empty folder for a missing dashboard.
+func WithNotFoundError() Option {
+	return func(r *Resolver) {
+		r.returnNotFound = true
+	}
+}
+
 // New returns a Resolver that fetches the dashboard's
 // parent folder via dashboard.grafana.app. restConfig is called once (lazily on first request)
 // to build the underlying client: loopback in ST, remote URL with token exchange in MT.
-func New(restConfig func(context.Context) (*rest.Config, error), tracer trace.Tracer, metrics *Metrics, cacheEnabled bool, cacheTTL time.Duration) *Resolver {
+func New(restConfig func(context.Context) (*rest.Config, error), tracer trace.Tracer, metrics *Metrics, cacheEnabled bool, cacheTTL time.Duration, opts ...Option) *Resolver {
 	r := &Resolver{
 		client:       newDashboardClient(restConfig),
 		tracer:       tracer,
@@ -44,6 +54,9 @@ func New(restConfig func(context.Context) (*rest.Config, error), tracer trace.Tr
 	if cacheEnabled {
 		r.cache = localcache.New(cacheTTL, 5*time.Minute)
 		r.cacheTTL = cacheTTL
+	}
+	for _, opt := range opts {
+		opt(r)
 	}
 	return r
 }
@@ -62,13 +75,14 @@ type dashboardGetter interface {
 }
 
 type Resolver struct {
-	client       dashboardGetter
-	tracer       trace.Tracer
-	metrics      *Metrics
-	cache        *localcache.CacheService
-	cacheTTL     time.Duration
-	fetchTimeout time.Duration
-	sf           singleflight.Group
+	client         dashboardGetter
+	tracer         trace.Tracer
+	metrics        *Metrics
+	cache          *localcache.CacheService
+	cacheTTL       time.Duration
+	fetchTimeout   time.Duration
+	returnNotFound bool
+	sf             singleflight.Group
 }
 
 func (r *Resolver) ResolveFolder(ctx context.Context, namespace, dashboardUID string) (string, error) {
@@ -106,7 +120,7 @@ func (r *Resolver) ResolveFolder(ctx context.Context, namespace, dashboardUID st
 
 		dash, err := r.client.Get(svcCtx, namespace, dashboardUID)
 		if err != nil {
-			if apierrors.IsNotFound(err) {
+			if apierrors.IsNotFound(err) && !r.returnNotFound {
 				return "", nil
 			}
 			return "", err
