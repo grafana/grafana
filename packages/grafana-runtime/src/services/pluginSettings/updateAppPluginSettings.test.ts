@@ -1,4 +1,4 @@
-import { type Operation } from 'fast-json-patch';
+import { applyPatch, type Operation } from 'fast-json-patch';
 import { of } from 'rxjs';
 
 import { type CurrentUserDTO, OrgRole, type PluginMeta } from '@grafana/data';
@@ -80,14 +80,37 @@ describe('settings', () => {
     });
 
     describe('updateAppPluginSettings', () => {
-      it('uses wrapped patch paths for flat settings and caches the response', async () => {
-        backendSrv.get = jest.fn().mockResolvedValue({
-          ...myOrgTestAppSettings,
+      it.each([
+        {
+          name: 'flat settings',
           spec: { apiUrl: 'https://old.example.com' },
-        });
-        backendSrv.patch = jest.fn().mockResolvedValue({
+          expectedSpec: { apiUrl: 'https://example.com' },
+        },
+        { name: 'empty settings', spec: {}, expectedSpec: { apiUrl: 'https://example.com' } },
+        {
+          name: 'settings without jsonData',
+          spec: { enabled: true },
+          expectedSpec: { apiUrl: 'https://example.com' },
+        },
+        {
+          name: 'wrapped settings',
+          spec: { enabled: false, jsonData: { apiUrl: 'https://old.example.com' } },
+          expectedSpec: { enabled: true, jsonData: { apiUrl: 'https://example.com' } },
+        },
+      ])('preserves the read format when updating $name and caches the response', async ({ spec, expectedSpec }) => {
+        const stored = {
           ...myOrgTestAppSettings,
-          spec: { apiUrl: 'https://example.com' },
+          spec,
+        };
+        backendSrv.get = jest.fn().mockResolvedValue(stored);
+        backendSrv.patch = jest.fn().mockImplementation(async (_url: string, patch: Operation[]) => {
+          expect(patch[0]).toEqual({ op: 'test', path: '/metadata/resourceVersion', value: '' });
+          const updated = applyPatch(stored, patch, true, false).newDocument;
+          expect(updated).toEqual({
+            ...stored,
+            spec: expectedSpec,
+          });
+          return updated;
         });
 
         const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
@@ -98,10 +121,7 @@ describe('settings', () => {
 
         expect(backendSrv.patch).toHaveBeenCalledWith(
           '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
-          [
-            { op: 'test', path: '/metadata/resourceVersion', value: '' },
-            { op: 'replace', path: '/spec/jsonData/apiUrl', value: 'https://example.com' },
-          ],
+          expect.any(Array),
           { validatePath: true, headers: { 'Content-Type': 'application/json-patch+json' } }
         );
         expect(response.enabled).toBe(true);
@@ -112,21 +132,39 @@ describe('settings', () => {
       it.each([
         { name: 'omitted jsonData', data: { enabled: false } },
         { name: 'empty jsonData', data: { enabled: false, jsonData: {} } },
-      ])('writes enabled and preserves flat app data with $name', async ({ data }) => {
-        const stored = { ...myOrgTestAppSettings, spec: { apiUrl: 'https://example.com' } };
+      ])('ignores enabled and preserves flat app data with $name', async ({ data }) => {
+        const stored = { ...myOrgTestAppSettings, spec: { apiUrl: 'https://example.com', enabled: 'plugin setting' } };
         backendSrv.get = jest.fn().mockResolvedValue(stored);
-        backendSrv.patch = jest.fn().mockResolvedValue(stored);
+        backendSrv.patch = jest.fn().mockImplementation(async (_url: string, patch: Operation[]) => {
+          const updated = applyPatch(stored, patch, true, false).newDocument;
+          expect(updated).toEqual(stored);
+          return updated;
+        });
 
-        await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, data);
+        const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, data);
 
-        expect(backendSrv.patch).toHaveBeenCalledWith(
-          '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
-          [
-            { op: 'test', path: '/metadata/resourceVersion', value: '' },
-            { op: 'replace', path: '/spec/enabled', value: false },
-          ],
-          { validatePath: true, headers: { 'Content-Type': 'application/json-patch+json' } }
-        );
+        expect(response.enabled).toBe(true);
+        expect(response.jsonData).toEqual({ apiUrl: 'https://example.com', enabled: 'plugin setting' });
+      });
+
+      it('updates secure values without changing the flat spec', async () => {
+        const stored = { ...myOrgTestAppSettings, spec: { jsonData: { pluginSetting: true } } };
+        backendSrv.get = jest.fn().mockResolvedValue(stored);
+        backendSrv.patch = jest.fn().mockImplementation(async (_url: string, patch: Operation[]) => {
+          const updated = applyPatch(stored, patch, true, false).newDocument;
+          expect(updated).toEqual({
+            ...stored,
+            secure: { ...stored.secure, apiKey: { create: 'new-key' } },
+          });
+          return updated;
+        });
+
+        const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
+          secureJsonData: { apiKey: 'new-key' },
+        });
+
+        expect(backendSrv.patch).toHaveBeenCalledTimes(1);
+        expect(response.jsonData).toEqual({ jsonData: { pluginSetting: true } });
       });
 
       it('should update settings from new apis', async () => {
@@ -499,6 +537,14 @@ describe('settings', () => {
 
       it('keeps the cached answer when the update sets the stored enabled value', async () => {
         await updateAppPluginSettings(cachedGroup.group, { enabled: true });
+
+        await expect(discoveredPreferredVersion()).resolves.toBe('v0alpha1');
+      });
+
+      it('keeps the cached answer when flat settings ignore the enabled input', async () => {
+        backendSrv.get = jest.fn().mockResolvedValue({ ...storedSettings, spec: { apiUrl: 'https://example.com' } });
+
+        await updateAppPluginSettings(cachedGroup.group, { enabled: false });
 
         await expect(discoveredPreferredVersion()).resolves.toBe('v0alpha1');
       });
