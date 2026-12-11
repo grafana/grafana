@@ -37,8 +37,8 @@ func (b managedObjectsTestBackend) RemoteBackendForSearch(context.Context, KV, N
 
 var _ externalSearchBackend = managedObjectsTestBackend{}
 
-func (b managedObjectsTestBackend) PublishInitialExternalIndex(context.Context, KV, NamespacedResource, func(context.Context, ResourceIndex) (int64, error)) error {
-	b.t.Error("managed objects must not publish an external search index")
+func (b managedObjectsTestBackend) MaintainExternalIndex(context.Context, KVBackend, NamespacedResource, func(context.Context, ResourceIndex) (int64, error), func(context.Context, ResourceIndex, []string) error) error {
+	b.t.Error("managed objects must not start an external search writer")
 	return nil
 }
 

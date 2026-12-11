@@ -5,9 +5,12 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 	"time"
 
+	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resource/kv"
 	"github.com/grafana/grafana/pkg/storage/unified/search/enginepb"
@@ -16,6 +19,7 @@ import (
 const (
 	externalIndexWriterTTL    = time.Minute
 	externalIndexBuildTimeout = 10 * time.Minute
+	externalIndexWriteBatch   = 100
 )
 
 var (
@@ -31,18 +35,12 @@ type externalIndexWriter struct {
 	mu      sync.Mutex
 }
 
-// PublishInitialExternalIndex builds and publishes the first shared generation.
-// A published generation is left alone until there is an updater and replacement policy.
-func (b *routedSearchBackend) PublishInitialExternalIndex(ctx context.Context, store resource.KV, key resource.NamespacedResource, build func(context.Context, resource.ResourceIndex) (int64, error)) error {
-	if store == nil {
-		return fmt.Errorf("external search publisher requires shared KV")
-	}
-	ctx, cancel := context.WithTimeout(ctx, externalIndexBuildTimeout)
-	defer cancel()
+func (b *routedSearchBackend) MaintainExternalIndex(ctx context.Context, storage resource.KVBackend, key resource.NamespacedResource,
+	build func(context.Context, resource.ResourceIndex) (int64, error), apply func(context.Context, resource.ResourceIndex, []string) error) error {
 	retry := time.NewTicker(externalIndexWriterTTL / 3)
 	defer retry.Stop()
 	for ctx.Err() == nil && b.enabled(key.Namespace) {
-		writer, err := b.acquireExternalIndexWriter(ctx, store, key, true)
+		writer, err := b.acquireExternalIndexWriter(ctx, storage.KV(), key)
 		if errors.Is(err, errExternalIndexWriterHeld) {
 			select {
 			case <-ctx.Done():
@@ -51,33 +49,109 @@ func (b *routedSearchBackend) PublishInitialExternalIndex(ctx context.Context, s
 				continue
 			}
 		}
-		if err != nil || writer == nil {
+		if err != nil {
 			return err
 		}
 		return writer.withRenewal(ctx, func(ctx context.Context) error {
-			_, err := writer.backend.BuildIndex(ctx, key, -1, "external initial build", func(index resource.ResourceIndex) (int64, error) {
-				return build(ctx, index)
-			}, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
-			if err != nil {
-				return fmt.Errorf("build initial external search generation: %w", err)
-			}
-			if err := ctx.Err(); err != nil {
-				return err
-			}
-			if !b.enabled(key.Namespace) {
-				return nil
-			}
-			return writer.publish(ctx)
+			return b.runExternalIndexWriter(ctx, storage, key, writer, build, apply)
 		})
 	}
 	return ctx.Err()
 }
 
-// When initialOnly is set, the same state read guards both the decision not to
-// replace an active generation and the claim. A concurrent publication wins the next key.
-func (b *routedSearchBackend) acquireExternalIndexWriter(ctx context.Context, store kv.KV, key resource.NamespacedResource, initialOnly bool) (*externalIndexWriter, error) {
+func (b *routedSearchBackend) runExternalIndexWriter(ctx context.Context, storage resource.KVBackend, key resource.NamespacedResource, writer *externalIndexWriter,
+	build func(context.Context, resource.ResourceIndex) (int64, error), apply func(context.Context, resource.ResourceIndex, []string) error) error {
+	lost := make(chan struct{}, 1)
+	// Subscribe before listing so writes during the build can be applied before publication.
+	keys, err := storage.WatchWrittenKeysForResource(ctx, key, func() {
+		select {
+		case lost <- struct{}{}:
+		default:
+		}
+	})
+	if err != nil {
+		return fmt.Errorf("watch external search index writes: %w", err)
+	}
+	buildCtx, cancel := context.WithTimeout(ctx, externalIndexBuildTimeout)
+	_, err = writer.backend.BuildIndex(buildCtx, key, -1, "external build", func(index resource.ResourceIndex) (int64, error) {
+		return build(buildCtx, index)
+	}, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+	cancel()
+	if err != nil {
+		return fmt.Errorf("build external search generation: %w", err)
+	}
+	index := grpcIndexWithWriteContext{grpcSearchIndex: writer.backend.index, ctx: ctx}
+	applyBatch := func(first *resource.WrittenEvent, buffered int) error {
+		names := make(map[string]struct{}, buffered+1)
+		add := func(event *resource.WrittenEvent) {
+			if event != nil && event.Key.GetNamespace() == key.Namespace && event.Key.GetGroup() == key.Group &&
+				event.Key.GetResource() == key.Resource && event.Key.GetName() != "" {
+				names[event.Key.Name] = struct{}{}
+			}
+		}
+		add(first)
+		for range buffered {
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case event, ok := <-keys:
+				if !ok {
+					return fmt.Errorf("external search write watch closed")
+				}
+				add(event)
+			}
+		}
+		if len(names) == 0 {
+			return nil
+		}
+		return apply(ctx, index, slices.Sorted(maps.Keys(names)))
+	}
+	for buffered := len(keys); buffered > 0; {
+		n := min(buffered, externalIndexWriteBatch)
+		if err := applyBatch(nil, n); err != nil {
+			return err
+		}
+		buffered -= n
+	}
+	if !b.enabled(key.Namespace) {
+		return nil
+	}
+	select {
+	case <-lost:
+		return fmt.Errorf("external search may have missed write notifications during the build")
+	default:
+	}
+	if err := writer.publish(ctx); err != nil {
+		return err
+	}
+
+	logger := log.New("external-search-writer").New("namespace", key.Namespace)
+	checkFlag := time.NewTicker(externalIndexWriterTTL / 3)
+	defer checkFlag.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-lost:
+			logger.Warn("external search may have missed write notifications")
+		case <-checkFlag.C:
+			if !b.enabled(key.Namespace) {
+				return nil
+			}
+		case first, ok := <-keys:
+			if !ok {
+				return fmt.Errorf("external search write watch closed")
+			}
+			if err := applyBatch(first, min(len(keys), externalIndexWriteBatch-1)); err != nil {
+				return err
+			}
+		}
+	}
+}
+
+func (b *routedSearchBackend) acquireExternalIndexWriter(ctx context.Context, store kv.KV, key resource.NamespacedResource) (*externalIndexWriter, error) {
 	head, err := readExternalIndexHead(ctx, store, key)
-	if err != nil || initialOnly && head.state.Active != nil {
+	if err != nil {
 		return nil, err
 	}
 	now, err := store.UnixTimestamp(ctx)

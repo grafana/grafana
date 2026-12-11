@@ -214,6 +214,58 @@ func TestGRPCSearchIndexBatchesWrites(t *testing.T) {
 	require.Empty(t, service.docs)
 }
 
+func TestGRPCSearchBackendCancelsBuildWrites(t *testing.T) {
+	ctx, waitCancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer waitCancel()
+	buildCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	started, cancelled := make(chan struct{}), make(chan struct{})
+	var writes atomic.Int64
+	engine := &externalIndexTestEngine{afterWrite: func(ctx context.Context, _ *enginepb.WriteDocumentsRequest) error {
+		if writes.Add(1) != 1 {
+			return nil
+		}
+		close(started)
+		<-ctx.Done()
+		close(cancelled)
+		return ctx.Err()
+	}}
+	key := externalDashboardKey("default")
+	backend, err := newGRPCSearchBackend(newQueryTestClient(t, engine), key, "cancel-test", resource.NewSearchFieldsRegistry(nil, nil, nil), PostRankAuthzConfig{}, nil)
+	require.NoError(t, err)
+	docKey := &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: "dashboard"}
+	result := make(chan error, 1)
+	go func() {
+		_, err := backend.BuildIndex(buildCtx, key, 0, "test", func(index resource.ResourceIndex) (int64, error) {
+			// Two writes to the same key are sent in separate batches.
+			return 30, index.BulkIndex(&resource.BulkIndexRequest{Items: []*resource.BulkIndexItem{
+				{Action: resource.ActionIndex, Doc: &resource.IndexableDocument{Key: docKey, Title: "Dashboard"}},
+				{Action: resource.ActionDelete, Key: docKey},
+			}})
+		}, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+		result <- err
+	}()
+	select {
+	case <-started:
+	case <-ctx.Done():
+		t.Fatal("the first write did not reach the adapter")
+	}
+	cancel()
+	select {
+	case <-cancelled:
+	case <-ctx.Done():
+		t.Fatal("the adapter write did not observe build cancellation")
+	}
+	select {
+	case err := <-result:
+		require.Equal(t, codes.Canceled, status.Code(err))
+	case <-ctx.Done():
+		t.Fatal("the build did not stop")
+	}
+	require.EqualValues(t, 1, writes.Load())
+	require.Nil(t, backend.GetIndex(key))
+}
+
 func TestGRPCSearchBackendRequiresFreshGenerationAfterFailedBuild(t *testing.T) {
 	key := resource.NamespacedResource{Namespace: "default", Group: dashboardGroup, Resource: dashboardResource}
 	registry := resource.NewSearchFieldsRegistry(nil, nil, nil)

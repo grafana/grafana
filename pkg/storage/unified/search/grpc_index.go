@@ -123,7 +123,20 @@ var (
 	errReadOnlyExternalIndex = status.Error(codes.FailedPrecondition, "published external index opened for reading only")
 )
 
+type grpcIndexWithWriteContext struct {
+	*grpcSearchIndex
+	ctx context.Context
+}
+
+func (i grpcIndexWithWriteContext) BulkIndex(req *resource.BulkIndexRequest) error {
+	return i.grpcSearchIndex.bulkIndex(i.ctx, req)
+}
+
 func (i *grpcSearchIndex) BulkIndex(req *resource.BulkIndexRequest) error {
+	return i.bulkIndex(context.Background(), req)
+}
+
+func (i *grpcSearchIndex) bulkIndex(ctx context.Context, req *resource.BulkIndexRequest) error {
 	if i.writer == nil {
 		return errReadOnlyExternalIndex
 	}
@@ -137,8 +150,11 @@ func (i *grpcSearchIndex) BulkIndex(req *resource.BulkIndexRequest) error {
 		return err
 	}
 	for _, batch := range batches {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		_, err := i.writer.Client.WriteDocuments(ctx, batch)
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		writeCtx, cancel := context.WithTimeout(ctx, time.Minute)
+		_, err := i.writer.Client.WriteDocuments(writeCtx, batch)
 		cancel()
 		if err != nil {
 			// The previous RPC may still complete and overwrite a newer write.
@@ -162,7 +178,7 @@ func (i *grpcSearchIndex) UpdateIndex(ctx context.Context) (int64, error) {
 	if i.update == nil {
 		return rv, nil
 	}
-	next, _, err := i.update(ctx, i, rv)
+	next, _, err := i.update(ctx, grpcIndexWithWriteContext{grpcSearchIndex: i, ctx: ctx}, rv)
 	if err != nil {
 		return rv, err
 	}
