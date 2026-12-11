@@ -31,17 +31,13 @@ func (p *LocalProvider) Name() string {
 	return "local"
 }
 
-// GetMeta retrieves plugin metadata for locally installed plugins.
-func (p *LocalProvider) GetMeta(ctx context.Context, ref PluginRef) (*Result, error) {
+// Resolve retrieves plugin metadata for locally installed plugins.
+func (p *LocalProvider) Resolve(ctx context.Context, ref PluginRef) Resolution {
 	plugin, exists := p.store.Plugin(ctx, ref.ID)
 	if !exists {
-		return nil, ErrMetaNotFound
+		return Absent("")
 	}
 
 	moduleHash := p.moduleHashCalc.ModuleHash(ctx, ref.ID, ref.Version)
-	spec := pluginStorePluginToMeta(plugin, moduleHash)
-	return &Result{
-		Meta: spec,
-		TTL:  defaultLocalTTL,
-	}, nil
+	return Found(pluginStorePluginToMeta(plugin, moduleHash), defaultLocalTTL)
 }

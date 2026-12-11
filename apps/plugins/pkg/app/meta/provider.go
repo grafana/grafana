@@ -8,26 +8,60 @@ import (
 	pluginsv0alpha1 "github.com/grafana/grafana/apps/plugins/pkg/apis/plugins/v0alpha1"
 )
 
-var (
-	ErrMetaNotFound = errors.New("not found")
+// ErrMissingCDNURL is returned when grafana.com returns plugin version metadata without a cdnUrl.
+var ErrMissingCDNURL = errors.New("missing cdnUrl")
 
-	// ErrMissingCDNURL is returned when grafana.com returns plugin version metadata without a cdnUrl.
-	ErrMissingCDNURL = errors.New("missing cdnUrl")
+// Outcome is what a provider or the manager found for a plugin. The zero value is invalid.
+type Outcome int
+
+const (
+	OutcomeFound Outcome = iota + 1
+	// OutcomeAbsent means the provider looked and the plugin is not there.
+	OutcomeAbsent
+	// OutcomeFailed means the provider could not tell, so it must not be read as absence.
+	OutcomeFailed
+	// OutcomeHidden is produced only by ProviderManager.ResolveVisible, for plugins excluded from API responses.
+	OutcomeHidden
 )
 
-// FetchError is returned by providers for failures worth counting in meta_fetch_errors_total.
-// Reason becomes the error_type label, so it must stay low-cardinality.
-// It unwraps to Err, so errors.Is checks (e.g. ErrMetaNotFound) keep working.
-// Providers currently reuse ErrMetaNotFound as the "try the next provider" signal even for
-// failures that are not a real not-found; the error type should be reworked to separate the two.
-type FetchError struct {
-	Reason string
-	Err    error
+type FailureKind string
+
+const (
+	FailureUnavailable FailureKind = "Unavailable"
+	FailureInvalid     FailureKind = "Invalid"
+)
+
+type Failure struct {
+	Kind FailureKind
+	Err  error
 }
 
-func (e *FetchError) Error() string { return e.Err.Error() }
+// Resolution is the outcome of resolving a plugin's metadata.
+type Resolution struct {
+	// Provider is stamped by the manager, so providers leave it empty.
+	Provider string
+	Outcome  Outcome
+	// Meta and TTL are set when Outcome is OutcomeFound.
+	Meta pluginsv0alpha1.MetaSpec
+	TTL  time.Duration
+	// Reason is a low-cardinality detail that becomes the error_type label of meta_fetch_errors_total.
+	// It may be set on an absent resolution to count a miss that is worth watching.
+	Reason string
+	// Failure is set when Outcome is OutcomeFailed.
+	Failure *Failure
+}
 
-func (e *FetchError) Unwrap() error { return e.Err }
+func Found(meta pluginsv0alpha1.MetaSpec, ttl time.Duration) Resolution {
+	return Resolution{Outcome: OutcomeFound, Meta: meta, TTL: ttl}
+}
+
+func Absent(reason string) Resolution {
+	return Resolution{Outcome: OutcomeAbsent, Reason: reason}
+}
+
+func Failed(kind FailureKind, reason string, err error) Resolution {
+	return Resolution{Outcome: OutcomeFailed, Reason: reason, Failure: &Failure{Kind: kind, Err: err}}
+}
 
 // PluginRef contains the parameters for retrieving plugin metadata.
 type PluginRef struct {
@@ -52,18 +86,11 @@ func (r PluginRef) GetParentID() string {
 	return *r.ParentID
 }
 
-// Result contains plugin metadata along with its recommended TTL.
-type Result struct {
-	Meta pluginsv0alpha1.MetaSpec
-	TTL  time.Duration
-}
-
 // Provider is used for retrieving plugin metadata.
 type Provider interface {
 	// Name returns the name of the provider.
 	Name() string
-	// GetMeta retrieves plugin metadata for the given query parameters.
-	// Returns the Result containing the MetaJSONData and its recommended TTL.
-	// If the plugin is not found, returns ErrMetaNotFound.
-	GetMeta(ctx context.Context, ref PluginRef) (*Result, error)
+	// Resolve looks up plugin metadata for the given reference. It returns OutcomeAbsent only when the
+	// plugin is not there, and OutcomeFailed when it could not tell.
+	Resolve(ctx context.Context, ref PluginRef) Resolution
 }

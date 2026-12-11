@@ -36,8 +36,8 @@ func (p *appTestMetaProvider) Name() string {
 	return "app-test"
 }
 
-func (p *appTestMetaProvider) GetMeta(context.Context, meta.PluginRef) (*meta.Result, error) {
-	return &meta.Result{TTL: time.Minute}, nil
+func (p *appTestMetaProvider) Resolve(context.Context, meta.PluginRef) meta.Resolution {
+	return meta.Found(pluginsv0alpha1.MetaSpec{}, time.Minute)
 }
 
 type appTestPluginStorageAfterHookProvider struct{}

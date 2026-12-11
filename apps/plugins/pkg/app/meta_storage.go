@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"time"
@@ -163,8 +164,8 @@ func (s *MetaStorage) List(ctx context.Context, options *internalversion.ListOpt
 
 	// Resolve metadata for all plugins concurrently.
 	// Results are written into a fixed-size slice so ordering is preserved
-	// and no mutex is needed on the output. Nil entries are plugins whose
-	// metadata lookup failed.
+	// and no mutex is needed on the output. Nil entries are plugins that are
+	// deliberately excluded (alpha).
 	results := make([]*pluginsv0alpha1.Meta, len(plugins.Items))
 
 	metaFetchStart := time.Now()
@@ -172,39 +173,25 @@ func (s *MetaStorage) List(ctx context.Context, options *internalversion.ListOpt
 	g.SetLimit(10)
 	for i, plugin := range plugins.Items {
 		g.Go(func() error {
-			result, err := s.metaManager.GetMeta(gCtx, meta.PluginRef{
+			res := s.metaManager.ResolveVisible(gCtx, meta.PluginRef{
 				ID:       plugin.Spec.Id,
 				Version:  plugin.Spec.Version,
 				ParentID: plugin.Spec.ParentId,
 			})
-			if err != nil {
+			switch res.Outcome {
+			case meta.OutcomeFound:
+				results[i] = newMeta(&plugin, res.Meta)
+			case meta.OutcomeHidden:
+				logger.Debug("Excluding alpha plugin from meta list response", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version)
+			default:
 				reason := "error"
-				if errors.Is(err, meta.ErrMetaNotFound) {
+				if res.Outcome == meta.OutcomeAbsent {
 					reason = "not_found"
 				}
 				metrics.MetaResolutionFailuresTotal.WithLabelValues(plugin.Spec.Id, reason).Inc()
-				logger.Warn("Failed to fetch metadata for plugin", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "error", err)
-				return nil
+				logger.Warn("Failed to fetch metadata for plugin", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "reason", res.Reason, "error", resolutionErr(res))
+				results[i] = newUnresolvedMeta(&plugin, res)
 			}
-
-			if isAlpha(result.Meta) {
-				logger.Debug("Excluding alpha plugin from meta list response", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version)
-				return nil
-			}
-
-			m := &pluginsv0alpha1.Meta{
-				ObjectMeta: metav1.ObjectMeta{
-					Name:      plugin.Name,
-					Namespace: plugin.Namespace,
-				},
-				Spec: result.Meta,
-			}
-			m.SetGroupVersionKind(schema.GroupVersionKind{
-				Group:   pluginsv0alpha1.APIGroup,
-				Version: pluginsv0alpha1.APIVersion,
-				Kind:    pluginsv0alpha1.MetaKind().Kind(),
-			})
-			results[i] = m
 			return nil
 		})
 	}
@@ -212,20 +199,28 @@ func (s *MetaStorage) List(ctx context.Context, options *internalversion.ListOpt
 	if err = g.Wait(); err != nil {
 		return nil, err
 	}
+	// A cancelled request fails every lookup, which says nothing about the plugins.
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		logger.Warn("List plugin metadata request ended before completion", "error", ctxErr)
+		return nil, wrapStorageError(fmt.Errorf("failed to resolve plugin metadata: %w", ctxErr), "list", s.gr, "")
+	}
 	metaFetchDuration := time.Since(metaFetchStart)
 
 	metaItems := make([]pluginsv0alpha1.Meta, 0, len(results))
-	successCount := 0
+	failureCount := 0
 	for _, r := range results {
-		if r != nil {
-			metaItems = append(metaItems, *r)
-			successCount++
+		if r == nil {
+			continue
 		}
+		if r.Status.Resolution != nil {
+			failureCount++
+		}
+		metaItems = append(metaItems, *r)
 	}
 
 	logger.Debug("Completed metadata list",
-		"successCount", successCount,
-		"failureCount", len(plugins.Items)-successCount,
+		"successCount", len(metaItems)-failureCount,
+		"failureCount", failureCount,
 		"duration", metaFetchDuration.Milliseconds())
 
 	list := &pluginsv0alpha1.MetaList{
@@ -267,49 +262,33 @@ func (s *MetaStorage) Get(ctx context.Context, name string, options *metav1.GetO
 		return nil, err
 	}
 
-	result, err := s.metaManager.GetMeta(ctx, meta.PluginRef{
+	res := s.metaManager.ResolveVisible(ctx, meta.PluginRef{
 		ID:       plugin.Spec.Id,
 		Version:  plugin.Spec.Version,
 		ParentID: plugin.Spec.ParentId,
 	})
-	if err != nil {
-		if errors.Is(err, meta.ErrMetaNotFound) {
-			gr := schema.GroupResource{
-				Group:    pluginsv0alpha1.APIGroup,
-				Resource: name,
-			}
-			return nil, apierrors.NewNotFound(gr, plugin.Spec.Id)
+	switch res.Outcome {
+	case meta.OutcomeFound:
+	case meta.OutcomeAbsent, meta.OutcomeHidden:
+		if res.Outcome == meta.OutcomeHidden {
+			logger.Debug("Excluding alpha plugin from meta fetch response", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version)
 		}
-
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			logger.Warn("Fetch plugin metadata request ended before completion", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "error", err)
-		} else {
-			logger.Error("Failed to fetch plugin metadata", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "error", err)
-		}
-		return nil, wrapStorageError(fmt.Errorf("failed to fetch plugin metadata: %w", err), "get", s.gr, name)
-	}
-
-	if isAlpha(result.Meta) {
-		logger.Debug("Excluding alpha plugin from meta fetch response", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version)
 		gr := schema.GroupResource{
 			Group:    pluginsv0alpha1.APIGroup,
 			Resource: name,
 		}
 		return nil, apierrors.NewNotFound(gr, plugin.Spec.Id)
+	default:
+		err = resolutionErr(res)
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			logger.Warn("Fetch plugin metadata request ended before completion", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "error", err)
+			return nil, wrapStorageError(fmt.Errorf("failed to fetch plugin metadata: %w", err), "get", s.gr, name)
+		}
+		logger.Error("Failed to fetch plugin metadata", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "reason", res.Reason, "error", err)
+		return nil, newResolutionError(s.gr, name, res)
 	}
 
-	pluginMeta := &pluginsv0alpha1.Meta{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:      plugin.Name,
-			Namespace: plugin.Namespace,
-		},
-		Spec: result.Meta,
-	}
-	pluginMeta.SetGroupVersionKind(schema.GroupVersionKind{
-		Group:   pluginsv0alpha1.APIGroup,
-		Version: pluginsv0alpha1.APIVersion,
-		Kind:    pluginsv0alpha1.MetaKind().Kind(),
-	})
+	pluginMeta := newMeta(plugin, res.Meta)
 
 	duration := time.Since(start)
 	logger.Debug("Completed metadata fetch",
@@ -321,8 +300,95 @@ func (s *MetaStorage) Get(ctx context.Context, name string, options *metav1.GetO
 	return pluginMeta, nil
 }
 
-// isAlpha reports whether the given plugin metadata is in the alpha release state, mirroring the filtering the
-// legacy /api/plugins endpoint applies.
-func isAlpha(spec pluginsv0alpha1.MetaSpec) bool {
-	return spec.PluginJson.State != nil && *spec.PluginJson.State == pluginsv0alpha1.MetaJSONDataStateAlpha
+func newMeta(plugin *pluginsv0alpha1.Plugin, spec pluginsv0alpha1.MetaSpec) *pluginsv0alpha1.Meta {
+	m := &pluginsv0alpha1.Meta{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      plugin.Name,
+			Namespace: plugin.Namespace,
+		},
+		Spec: spec,
+	}
+	m.SetGroupVersionKind(schema.GroupVersionKind{
+		Group:   pluginsv0alpha1.APIGroup,
+		Version: pluginsv0alpha1.APIVersion,
+		Kind:    pluginsv0alpha1.MetaKind().Kind(),
+	})
+	return m
+}
+
+func newUnresolvedMeta(plugin *pluginsv0alpha1.Plugin, res meta.Resolution) *pluginsv0alpha1.Meta {
+	spec := pluginsv0alpha1.NewMetaSpec()
+	spec.PluginJson.Id = plugin.Spec.Id
+	spec.PluginJson.Info.Version = plugin.Spec.Version
+
+	reason := resolutionReason(res)
+	m := newMeta(plugin, *spec)
+	m.Status.Resolution = &pluginsv0alpha1.MetaV0alpha1StatusResolution{
+		Reason:    reason,
+		Message:   resolutionMessage(res),
+		Retryable: reason == pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonUnavailable,
+	}
+	return m
+}
+
+func resolutionReason(res meta.Resolution) pluginsv0alpha1.MetaV0alpha1StatusResolutionReason {
+	switch {
+	case res.Outcome == meta.OutcomeAbsent:
+		return pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonNotFound
+	case res.Failure != nil && res.Failure.Kind == meta.FailureInvalid:
+		return pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonInvalid
+	default:
+		return pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonUnavailable
+	}
+}
+
+func resolutionErr(res meta.Resolution) error {
+	if res.Failure == nil {
+		return nil
+	}
+	return res.Failure.Err
+}
+
+// resolutionMessage deliberately omits the underlying error, which can carry upstream URLs.
+func resolutionMessage(res meta.Resolution) string {
+	var detail string
+	if res.Reason != "" {
+		detail = " (" + res.Reason + ")"
+	}
+
+	switch resolutionReason(res) {
+	case pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonNotFound:
+		return "plugin metadata was not found by any provider" + detail
+	case pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonInvalid:
+		return "a provider returned plugin metadata that could not be used" + detail
+	default:
+		return "plugin metadata could not be retrieved from a provider" + detail
+	}
+}
+
+func newResolutionError(gr schema.GroupResource, name string, res meta.Resolution) error {
+	reason := resolutionReason(res)
+	message := resolutionMessage(res)
+	status := metav1.Status{
+		Status:  metav1.StatusFailure,
+		Message: message,
+		Details: &metav1.StatusDetails{
+			Group: gr.Group,
+			Kind:  gr.Resource,
+			Name:  name,
+			Causes: []metav1.StatusCause{{
+				Type:    metav1.CauseType(reason),
+				Message: message,
+			}},
+		},
+	}
+
+	if reason == pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonInvalid {
+		status.Code = http.StatusUnprocessableEntity
+		status.Reason = metav1.StatusReasonInvalid
+	} else {
+		status.Code = http.StatusServiceUnavailable
+		status.Reason = metav1.StatusReasonServiceUnavailable
+	}
+	return &apierrors.StatusError{ErrStatus: status}
 }

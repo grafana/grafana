@@ -58,7 +58,7 @@ func TestMetaStorage_List_Parallel(t *testing.T) {
 	list := result.(*pluginsv0alpha1.MetaList)
 	assert.Len(t, list.Items, 10)
 
-	assert.True(t, concurrent.Load(), "GetMeta calls should run concurrently")
+	assert.True(t, concurrent.Load(), "Resolve calls should run concurrently")
 }
 
 func TestMetaStorage_List_PreservesOrder(t *testing.T) {
@@ -99,9 +99,13 @@ func TestMetaStorage_List_PreservesOrder(t *testing.T) {
 	}
 }
 
-func TestMetaStorage_List_SkipsFailedPlugins(t *testing.T) {
+func TestMetaStorage_List_ReportsFailedPlugins(t *testing.T) {
 	provider := meta.NewProviderManager(&selectiveProvider{
 		succeedIDs: map[string]bool{"good-plugin": true},
+		errs: map[string]meta.Resolution{
+			"down-plugin":   meta.Failed(meta.FailureUnavailable, "503", errors.New("GET https://upstream.internal/plugins failed")),
+			"broken-plugin": meta.Failed(meta.FailureInvalid, "conversion", errors.New("bad manifest")),
+		},
 	})
 
 	mockClient := &mockResourceClient{
@@ -109,8 +113,9 @@ func TestMetaStorage_List_SkipsFailedPlugins(t *testing.T) {
 			return &pluginsv0alpha1.PluginList{
 				Items: []pluginsv0alpha1.Plugin{
 					{ObjectMeta: metav1.ObjectMeta{Name: "good-plugin", Namespace: "default"}, Spec: pluginsv0alpha1.PluginSpec{Id: "good-plugin", Version: "1.0.0"}},
-					{ObjectMeta: metav1.ObjectMeta{Name: "bad-plugin", Namespace: "default"}, Spec: pluginsv0alpha1.PluginSpec{Id: "bad-plugin", Version: "1.0.0"}},
-					{ObjectMeta: metav1.ObjectMeta{Name: "another-bad-plugin", Namespace: "default"}, Spec: pluginsv0alpha1.PluginSpec{Id: "another-bad-plugin", Version: "1.0.0"}},
+					{ObjectMeta: metav1.ObjectMeta{Name: "missing-plugin", Namespace: "default"}, Spec: pluginsv0alpha1.PluginSpec{Id: "missing-plugin", Version: "1.0.0"}},
+					{ObjectMeta: metav1.ObjectMeta{Name: "down-plugin", Namespace: "default"}, Spec: pluginsv0alpha1.PluginSpec{Id: "down-plugin", Version: "2.0.0"}},
+					{ObjectMeta: metav1.ObjectMeta{Name: "broken-plugin", Namespace: "default"}, Spec: pluginsv0alpha1.PluginSpec{Id: "broken-plugin", Version: "1.0.0"}},
 				},
 			}, nil
 		},
@@ -124,8 +129,35 @@ func TestMetaStorage_List_SkipsFailedPlugins(t *testing.T) {
 	require.NoError(t, err)
 
 	list := result.(*pluginsv0alpha1.MetaList)
-	require.Len(t, list.Items, 1)
+	require.Len(t, list.Items, 4)
+
 	assert.Equal(t, "good-plugin", list.Items[0].Name)
+	assert.Nil(t, list.Items[0].Status.Resolution)
+
+	tests := []struct {
+		index     int
+		name      string
+		version   string
+		reason    pluginsv0alpha1.MetaV0alpha1StatusResolutionReason
+		retryable bool
+	}{
+		{1, "missing-plugin", "1.0.0", pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonNotFound, false},
+		{2, "down-plugin", "2.0.0", pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonUnavailable, true},
+		{3, "broken-plugin", "1.0.0", pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonInvalid, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			item := list.Items[tt.index]
+			assert.Equal(t, tt.name, item.Name)
+			assert.Equal(t, tt.name, item.Spec.PluginJson.Id)
+			assert.Equal(t, tt.version, item.Spec.PluginJson.Info.Version)
+			require.NotNil(t, item.Status.Resolution)
+			assert.Equal(t, tt.reason, item.Status.Resolution.Reason)
+			assert.Equal(t, tt.retryable, item.Status.Resolution.Retryable)
+			assert.NotEmpty(t, item.Status.Resolution.Message)
+			assert.NotContains(t, item.Status.Resolution.Message, "upstream.internal", "the provider error must not leak into the response")
+		})
+	}
 }
 
 func TestMetaStorage_List_FiltersAlphaPlugins(t *testing.T) {
@@ -186,6 +218,86 @@ func TestMetaStorage_Get_AlphaPlugin_ReturnsNotFound(t *testing.T) {
 	assert.True(t, apierrors.IsNotFound(err))
 }
 
+func TestMetaStorage_Get_ResolutionFailures(t *testing.T) {
+	tests := []struct {
+		name       string
+		res        meta.Resolution
+		wantCode   int32
+		wantReason metav1.StatusReason
+		wantCause  metav1.CauseType
+	}{
+		{
+			name:       "unavailable provider",
+			res:        meta.Failed(meta.FailureUnavailable, "timeout", errors.New("timed out")),
+			wantCode:   503,
+			wantReason: metav1.StatusReasonServiceUnavailable,
+			wantCause:  "Unavailable",
+		},
+		{
+			name:       "invalid metadata",
+			res:        meta.Failed(meta.FailureInvalid, "conversion", errors.New("bad manifest")),
+			wantCode:   422,
+			wantReason: metav1.StatusReasonInvalid,
+			wantCause:  "Invalid",
+		},
+		{
+			name:       "unclassified error is treated as unavailable",
+			res:        meta.Failed(meta.FailureUnavailable, "", errors.New("boom")),
+			wantCode:   503,
+			wantReason: metav1.StatusReasonServiceUnavailable,
+			wantCause:  "Unavailable",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			provider := meta.NewProviderManager(&selectiveProvider{errs: map[string]meta.Resolution{"some-plugin": tt.res}})
+			mockClient := &mockResourceClient{
+				getFunc: func(_ context.Context, _ resource.Identifier) (resource.Object, error) {
+					return &pluginsv0alpha1.Plugin{
+						ObjectMeta: metav1.ObjectMeta{Name: "some-plugin", Namespace: "default"},
+						Spec:       pluginsv0alpha1.PluginSpec{Id: "some-plugin", Version: "1.0.0"},
+					}, nil
+				},
+			}
+			storage := NewMetaStorage(&logging.NoOpLogger{}, provider, func(_ context.Context) (*pluginsv0alpha1.PluginClient, error) {
+				return pluginsv0alpha1.NewPluginClient(mockClient), nil
+			})
+
+			_, err := storage.Get(testContext("default"), "some-plugin", nil)
+			require.Error(t, err)
+
+			var statusErr apierrors.APIStatus
+			require.True(t, errors.As(err, &statusErr))
+			status := statusErr.Status()
+			assert.Equal(t, tt.wantCode, status.Code)
+			assert.Equal(t, tt.wantReason, status.Reason)
+			require.NotNil(t, status.Details)
+			assert.Equal(t, "some-plugin", status.Details.Name)
+			require.Len(t, status.Details.Causes, 1)
+			assert.Equal(t, tt.wantCause, status.Details.Causes[0].Type)
+		})
+	}
+
+	t.Run("not found stays a 404", func(t *testing.T) {
+		provider := meta.NewProviderManager(&selectiveProvider{})
+		mockClient := &mockResourceClient{
+			getFunc: func(_ context.Context, _ resource.Identifier) (resource.Object, error) {
+				return &pluginsv0alpha1.Plugin{
+					ObjectMeta: metav1.ObjectMeta{Name: "some-plugin", Namespace: "default"},
+					Spec:       pluginsv0alpha1.PluginSpec{Id: "some-plugin", Version: "1.0.0"},
+				}, nil
+			},
+		}
+		storage := NewMetaStorage(&logging.NoOpLogger{}, provider, func(_ context.Context) (*pluginsv0alpha1.PluginClient, error) {
+			return pluginsv0alpha1.NewPluginClient(mockClient), nil
+		})
+
+		_, err := storage.Get(testContext("default"), "some-plugin", nil)
+		assert.True(t, apierrors.IsNotFound(err))
+	})
+}
+
 // byIDProvider returns MetaSpecs keyed by plugin ID.
 type byIDProvider struct {
 	metaByID map[string]pluginsv0alpha1.MetaSpec
@@ -195,12 +307,12 @@ func (b *byIDProvider) Name() string {
 	return "byID"
 }
 
-func (b *byIDProvider) GetMeta(_ context.Context, ref meta.PluginRef) (*meta.Result, error) {
+func (b *byIDProvider) Resolve(_ context.Context, ref meta.PluginRef) meta.Resolution {
 	m, ok := b.metaByID[ref.ID]
 	if !ok {
-		return nil, meta.ErrMetaNotFound
+		return meta.Absent("")
 	}
-	return &meta.Result{Meta: m, TTL: time.Hour}, nil
+	return meta.Found(m, time.Hour)
 }
 
 func TestMetaStorage_List_ClientCancelledIsNotReportedAsServerFault(t *testing.T) {
@@ -299,11 +411,11 @@ func (s *stubProvider) Name() string {
 	return "stub"
 }
 
-func (s *stubProvider) GetMeta(_ context.Context, _ meta.PluginRef) (*meta.Result, error) {
-	return &meta.Result{Meta: s.meta, TTL: time.Hour}, nil
+func (s *stubProvider) Resolve(_ context.Context, _ meta.PluginRef) meta.Resolution {
+	return meta.Found(s.meta, time.Hour)
 }
 
-// slowProvider simulates latency per GetMeta call and tracks whether
+// slowProvider simulates latency per Resolve call and tracks whether
 // multiple goroutines were ever active at the same time.
 type slowProvider struct {
 	delay      time.Duration
@@ -316,32 +428,34 @@ func (s *slowProvider) Name() string {
 	return "slow"
 }
 
-func (s *slowProvider) GetMeta(_ context.Context, _ meta.PluginRef) (*meta.Result, error) {
+func (s *slowProvider) Resolve(_ context.Context, _ meta.PluginRef) meta.Resolution {
 	if s.active.Add(1) > 1 {
 		s.concurrent.Store(true)
 	}
 	time.Sleep(s.delay)
 	s.active.Add(-1)
-	return &meta.Result{Meta: s.meta, TTL: time.Hour}, nil
+	return meta.Found(s.meta, time.Hour)
 }
 
 // selectiveProvider only succeeds for plugins in succeedIDs.
 type selectiveProvider struct {
 	succeedIDs map[string]bool
+	// errs overrides the resolution for an ID; any other unknown ID is absent.
+	errs map[string]meta.Resolution
 }
 
 func (s *selectiveProvider) Name() string {
 	return "selective"
 }
 
-func (s *selectiveProvider) GetMeta(_ context.Context, ref meta.PluginRef) (*meta.Result, error) {
+func (s *selectiveProvider) Resolve(_ context.Context, ref meta.PluginRef) meta.Resolution {
 	if s.succeedIDs[ref.ID] {
-		return &meta.Result{
-			Meta: pluginsv0alpha1.MetaSpec{PluginJson: pluginsv0alpha1.MetaJSONData{Id: ref.ID}},
-			TTL:  time.Hour,
-		}, nil
+		return meta.Found(pluginsv0alpha1.MetaSpec{PluginJson: pluginsv0alpha1.MetaJSONData{Id: ref.ID}}, time.Hour)
 	}
-	return nil, meta.ErrMetaNotFound
+	if res, ok := s.errs[ref.ID]; ok {
+		return res
+	}
+	return meta.Absent("")
 }
 
 // mockResourceClient implements resource.Client with only List/Get wired up.
