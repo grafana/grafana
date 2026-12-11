@@ -19,7 +19,7 @@
     "@types/webpack-bundle-analyzer": "^4.7.0",
     "copy-webpack-plugin": "^14.0.0",
     "css-loader": "7.1.5",
-    "eslint": "9.32.0",
+    "eslint": "10.16.0",
     "eslint-rspack-plugin": "^5",
     "eslint-webpack-plugin": "5.0.2",
     "fork-ts-checker-webpack-plugin": "9.2.4",
