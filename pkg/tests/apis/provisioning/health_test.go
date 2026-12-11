@@ -351,25 +351,39 @@ func TestIntegrationProvisioning_UnhealthyRepositoryRejectsJobs(t *testing.T) {
 
 	// A direct create on /jobs goes through the same admission as the repository
 	// jobs subresource, so an unhealthy repository must be rejected with 424.
-	job := &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "provisioning.grafana.app/v0alpha1",
-		"kind":       "Job",
-		"metadata": map[string]any{
-			"name":      repo + "-job",
-			"namespace": helper.Namespace,
+	for name, spec := range map[string]map[string]any{
+		"pull": {
+			"action": string(provisioning.JobActionPull),
+			"pull":   map[string]any{},
 		},
-		"spec": map[string]any{
-			"action":     string(provisioning.JobActionPull),
-			"repository": repo,
-			"pull":       map[string]any{},
+		"delete": {
+			"action": string(provisioning.JobActionDelete), "delete": map[string]any{
+				"paths": []any{"dashboard.json"},
+			},
 		},
-	}}
-	_, err = helper.Jobs.Resource.Create(t.Context(), job, metav1.CreateOptions{})
-	require.Error(t, err, "job creation should be rejected for an unhealthy repository")
-	var statusErr *k8serrors.StatusError
-	require.ErrorAs(t, err, &statusErr)
-	require.Equal(t, int32(http.StatusFailedDependency), statusErr.Status().Code,
-		"should return 424 Failed Dependency for an unhealthy repository")
+		"move": {
+			"action": string(provisioning.JobActionMove),
+			"move": map[string]any{
+				"paths":      []any{"dashboard.json"},
+				"targetPath": "moved/",
+			}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			spec["repository"] = repo
+			job := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": "provisioning.grafana.app/v0alpha1",
+				"kind":       "Job",
+				"metadata":   map[string]any{"name": repo + "-" + name, "namespace": helper.Namespace},
+				"spec":       spec,
+			}}
+			_, err := helper.Jobs.Resource.Create(t.Context(), job, metav1.CreateOptions{})
+			require.Error(t, err, "job creation should be rejected for an unhealthy repository")
+			var statusErr *k8serrors.StatusError
+			require.ErrorAs(t, err, &statusErr)
+			require.Equal(t, int32(http.StatusFailedDependency), statusErr.Status().Code,
+				"should return 424 Failed Dependency for an unhealthy repository")
+		})
+	}
 }
 
 // parseTestResults extracts TestResults from the API response
