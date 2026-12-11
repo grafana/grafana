@@ -3,6 +3,7 @@ import { useMemo, useRef } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 
 import { type GrafanaTheme2 } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { type Page, parseMarkdown } from '@grafana/plugin-docs-parser';
 import { Alert, Text, TextLink, useStyles2 } from '@grafana/ui';
@@ -55,7 +56,7 @@ export default function PluginDocsContent({ page, pages, assetBaseUrl, pluginId,
   }
 
   return (
-    <div ref={containerRef} className={styles.wrapper}>
+    <div ref={containerRef} className={styles.wrapper} data-testid={selectors.pages.PluginPage.docsContent}>
       <Text element="h2" variant="h2">
         {page.title}
       </Text>
