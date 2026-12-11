@@ -8,7 +8,7 @@ import {
 import { useAssistant } from '@grafana/assistant';
 import { AppEvents } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { useFlagAlertEnrichment, useFlagAlertingEnrichmentPerRule } from '@grafana/runtime/internal';
+import { useFlagAlertingEnrichmentPerRule } from '@grafana/runtime/internal';
 import { ConfirmModal, Dropdown, LinkButton, Menu, Stack } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 import MoreButton from 'app/features/alerting/unified/components/MoreButton';
@@ -85,10 +85,8 @@ export function AlertRuleActions({ rule }: AlertRuleActionsProps) {
   };
 
   const enrichmentReadAbility = useEnrichmentAbility(EnrichmentAction.Read);
-  const alertEnrichmentEnabled = useFlagAlertEnrichment();
   const alertingEnrichmentPerRuleEnabled = useFlagAlertingEnrichmentPerRule();
-  const canManageEnrichments =
-    isGranted(enrichmentReadAbility) && alertEnrichmentEnabled && alertingEnrichmentPerRuleEnabled;
+  const canManageEnrichments = isGranted(enrichmentReadAbility) && alertingEnrichmentPerRuleEnabled;
 
   const menu = (
     <Menu>
