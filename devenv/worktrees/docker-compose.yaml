@@ -1,0 +1,21 @@
+# Shared Traefik for the multi-worktree dev setup. Started by `mise run worktree:*`; see README.md.
+# GRAFANA_WORKTREES_HOME is set by tools/worktree (default ~/.grafana-worktrees).
+name: grafana-worktrees
+
+services:
+  traefik:
+    image: traefik:v3.7
+    container_name: grafana-worktree-traefik
+    restart: unless-stopped
+    ports:
+      - '80:80'
+    extra_hosts:
+      # Lets the proxy reach the backend and the frontend CDN running on the host.
+      - 'host.docker.internal:host-gateway'
+    volumes:
+      - '${GRAFANA_WORKTREES_HOME:?set by tools/worktree}/traefik/dynamic:/dynamic:ro'
+    command:
+      - --api.dashboard=true
+      - --entrypoints.web.address=:80
+      - --providers.file.directory=/dynamic
+      - --providers.file.watch=true
