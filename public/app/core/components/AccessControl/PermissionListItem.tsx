@@ -2,7 +2,9 @@ import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Box, Button, Icon, Select, Tooltip, useStyles2 } from '@grafana/ui';
+import { Box, Button, Icon, Select, TextLink, Tooltip, useStyles2 } from '@grafana/ui';
+import { contextSrv } from 'app/core/services/context_srv';
+import { AccessControlAction } from 'app/types/accessControl';
 
 import { type ResourcePermission } from './types';
 
@@ -12,81 +14,36 @@ interface Props {
   canSet: boolean;
   onRemove: (item: ResourcePermission) => void;
   onChange: (item: ResourcePermission, permission: string) => void;
+  /** Links users to their user page when the viewer can open it. */
+  linkUsers?: boolean;
 }
 
-export const PermissionListItem = ({ item, permissionLevels, canSet, onRemove, onChange }: Props) => {
-  const styles = useStyles2(getStyles);
-
+export const PermissionListItem = ({ item, permissionLevels, canSet, onRemove, onChange, linkUsers }: Props) => {
   return (
     <tr>
-      <td>{getAvatar(item)}</td>
-      <td>{getDescription(item)}</td>
       <td>
-        {item.isInherited && (
-          <em className={styles.inherited}>
-            <Trans i18nKey="access-control.permission-list-item.inherited">Inherited from folder</Trans>
-          </em>
-        )}
+        <PermissionAvatar item={item} />
       </td>
       <td>
-        <Select
-          disabled={!canSet || !item.isManaged}
-          onChange={(p) => onChange(item, p.value!)}
-          value={permissionLevels.find((p) => p === item.permission)}
-          options={permissionLevels.map((p) => ({ value: p, label: p }))}
-        />
+        <PermissionName item={item} linkUsers={linkUsers} />
       </td>
       <td>
-        {item.warning ? (
-          <Tooltip
-            content={
-              <>
-                <Box marginBottom={1}>{item.warning}</Box>
-                {getPermissionInfo(item)}
-              </>
-            }
-          >
-            <Icon name="exclamation-triangle" className={styles.warning} />
-          </Tooltip>
-        ) : (
-          <Tooltip content={getPermissionInfo(item)}>
-            <Icon name="info-circle" />
-          </Tooltip>
-        )}
+        <PermissionInherited item={item} />
       </td>
       <td>
-        {item.isManaged ? (
-          <Button
-            size="sm"
-            icon="trash-alt"
-            variant="secondary"
-            disabled={!canSet}
-            onClick={() => onRemove(item)}
-            aria-label={t(
-              'access-control.permission-list-item.remove-aria-label',
-              'Remove permission for {{identifier}}',
-              {
-                identifier: getName(item),
-              }
-            )}
-          />
-        ) : (
-          <Tooltip
-            content={
-              item.isInherited
-                ? t('access-control.permission-list-item.tooltip-inherited-permission', 'Inherited permission')
-                : t('access-control.permission-list-item.tooltip-provisioned-permission', 'Provisioned permission')
-            }
-          >
-            <Icon name="lock" />
-          </Tooltip>
-        )}
+        <PermissionLevelPicker item={item} permissionLevels={permissionLevels} canSet={canSet} onChange={onChange} />
+      </td>
+      <td>
+        <PermissionInfo item={item} />
+      </td>
+      <td>
+        <PermissionRemove item={item} canSet={canSet} onRemove={onRemove} />
       </td>
     </tr>
   );
 };
 
-const getAvatar = (item: ResourcePermission) => {
+const PermissionAvatar = ({ item }: { item: ResourcePermission }) => {
   if (item.teamId) {
     return <img className="filter-table__avatar" src={item.teamAvatarUrl} alt={`Avatar for team ${item.teamId}`} />;
   } else if (item.userId) {
@@ -95,7 +52,8 @@ const getAvatar = (item: ResourcePermission) => {
   return <Icon size="xl" name="shield" />;
 };
 
-const getName = (item: ResourcePermission) => {
+/** The user login, team name or basic role the permission is granted to. */
+export const getPermissionName = (item: ResourcePermission) => {
   if (item.userId) {
     return item.userLogin;
   }
@@ -105,16 +63,90 @@ const getName = (item: ResourcePermission) => {
   return item.builtInRole;
 };
 
-const getDescription = (item: ResourcePermission) => {
-  if (item.userId) {
-    return <span key="name">{item.userLogin} </span>;
-  } else if (item.teamId) {
-    return <span key="name">{item.team} </span>;
-  } else if (item.builtInRole) {
-    return <span key="name">{item.builtInRole} </span>;
+// Mirrors the access check of the user page route.
+const canOpenUserPage = () =>
+  contextSrv.hasPermission(AccessControlAction.OrgUsersRead) || contextSrv.hasPermission(AccessControlAction.UsersRead);
+
+export const PermissionName = ({ item, linkUsers }: { item: ResourcePermission; linkUsers?: boolean }) => {
+  if (item.userId && linkUsers && item.userUid && !item.isServiceAccount && canOpenUserPage()) {
+    return (
+      <TextLink color="primary" inline={false} href={`/admin/users/edit/${item.userUid}`}>
+        {item.userLogin ?? ''}
+      </TextLink>
+    );
   }
-  return <span key="name" />;
+  return <span>{getPermissionName(item)} </span>;
 };
+
+export const PermissionInherited = ({ item }: { item: ResourcePermission }) => {
+  const styles = useStyles2(getStyles);
+  if (!item.isInherited) {
+    return null;
+  }
+  return (
+    <em className={styles.inherited}>
+      <Trans i18nKey="access-control.permission-list-item.inherited">Inherited from folder</Trans>
+    </em>
+  );
+};
+
+export const PermissionLevelPicker = ({
+  item,
+  permissionLevels,
+  canSet,
+  onChange,
+}: Pick<Props, 'item' | 'permissionLevels' | 'canSet' | 'onChange'>) => (
+  <Select
+    disabled={!canSet || !item.isManaged}
+    onChange={(p) => onChange(item, p.value!)}
+    value={permissionLevels.find((p) => p === item.permission)}
+    options={permissionLevels.map((p) => ({ value: p, label: p }))}
+  />
+);
+
+export const PermissionInfo = ({ item }: { item: ResourcePermission }) => {
+  const styles = useStyles2(getStyles);
+  return item.warning ? (
+    <Tooltip
+      content={
+        <>
+          <Box marginBottom={1}>{item.warning}</Box>
+          {getPermissionInfo(item)}
+        </>
+      }
+    >
+      <Icon name="exclamation-triangle" className={styles.warning} />
+    </Tooltip>
+  ) : (
+    <Tooltip content={getPermissionInfo(item)}>
+      <Icon name="info-circle" />
+    </Tooltip>
+  );
+};
+
+export const PermissionRemove = ({ item, canSet, onRemove }: Pick<Props, 'item' | 'canSet' | 'onRemove'>) =>
+  item.isManaged ? (
+    <Button
+      size="sm"
+      icon="trash-alt"
+      variant="secondary"
+      disabled={!canSet}
+      onClick={() => onRemove(item)}
+      aria-label={t('access-control.permission-list-item.remove-aria-label', 'Remove permission for {{identifier}}', {
+        identifier: getPermissionName(item),
+      })}
+    />
+  ) : (
+    <Tooltip
+      content={
+        item.isInherited
+          ? t('access-control.permission-list-item.tooltip-inherited-permission', 'Inherited permission')
+          : t('access-control.permission-list-item.tooltip-provisioned-permission', 'Provisioned permission')
+      }
+    >
+      <Icon name="lock" />
+    </Tooltip>
+  );
 
 const getPermissionInfo = (p: ResourcePermission) => `Actions: ${[...new Set(p.actions)].sort().join(' ')}`;
 

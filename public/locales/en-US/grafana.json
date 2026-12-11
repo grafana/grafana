@@ -33,6 +33,9 @@
       "serviceaccount": "Service Account",
       "team": "Team",
       "user": "User"
+    },
+    "role-column": {
+      "role": "Role"
     }
   },
   "action-editor": {
@@ -276,18 +279,15 @@
       "cancel-button": "Cancel"
     },
     "user-overview": {
-      "action-error": "Unable to complete the request. Please try again.",
       "assignment": "Assignment type",
       "authentication": "Authentication",
       "basic": "Basic role",
-      "cancel": "Cancel",
       "created": "Created",
       "default": "Default basic role",
       "details": "User details",
       "direct": "Directly assigned",
       "disabled": "Disabled",
       "done": "Done",
-      "edit-field": "Edit {{field}}",
       "edit-roles": "Edit roles",
       "email": "Email",
       "enabled": "Enabled",
@@ -296,8 +296,6 @@
       "grafana-admin": "Grafana admin",
       "inherited": "Inherited from team",
       "last-active": "Last active",
-      "load-error": "Unable to load this information. Please try again.",
-      "loading": "Loading…",
       "local": "Grafana",
       "login": "Login",
       "managed-externally": "Managed externally",
@@ -312,10 +310,8 @@
       "organizations": "Organizations",
       "origin": "Origin",
       "provisioned": "Provisioned",
-      "role": "Role",
       "role-options-error": "Unable to load available roles",
       "roles": "Roles",
-      "save": "Save",
       "sessions": "Sessions",
       "source": "Source",
       "status": "Status",
@@ -331,7 +327,6 @@
       "confirmText-disable-user": "Disable user",
       "delete-button": "Delete user",
       "disable-button": "Disable user",
-      "edit-button": "Edit",
       "enable-button": "Enable user",
       "label-numerical-identifier": "Numerical identifier",
       "label-password": "Password",
@@ -9137,6 +9132,19 @@
       "label-state-name": "State name"
     }
   },
+  "detail-rows": {
+    "action-error": "Unable to complete the request. Please try again.",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "edit-field": "Edit {{field}}",
+    "forbidden": "You do not have permission to view this information",
+    "load-error": "Unable to load this information. Please try again.",
+    "loading": "Loading…",
+    "no": "No",
+    "not-found": "This information is not available",
+    "save": "Save",
+    "yes": "Yes"
+  },
   "dimensions": {
     "background-size-editor": {
       "options": {
@@ -17850,7 +17858,7 @@
           "manage-members-and-settings": "Manage members and settings"
         },
         "text": {
-          "settings": "Settings"
+          "team-details": "Team details"
         }
       },
       "team-folders": {
@@ -17864,7 +17872,9 @@
         }
       },
       "text": {
-        "members": "Members"
+        "members": "Members",
+        "preferences": "Preferences",
+        "roles": "Roles"
       }
     },
     "create-team": {
@@ -17896,13 +17906,26 @@
       "pro-tip": "Assign folder and dashboard permissions to teams instead of users to ease administration. <2>Learn more</2>",
       "title": "You haven't created any teams yet"
     },
+    "team-details": {
+      "delete-button": "Delete team",
+      "email": "Email",
+      "external-uid": "External UID",
+      "managed-externally": "Managed externally",
+      "members": "Members",
+      "name": "Name",
+      "no": "No",
+      "numerical-identifier": "Numerical identifier",
+      "provisioned": "Provisioned",
+      "provisioned-scim": "SCIM",
+      "uid": "UID"
+    },
     "team-group-sync": {
       "add-group": "Add group",
       "add-group-button": "Add group",
       "aria-label-remove": "Remove group {{groupName}}",
       "external-group-id": "External Group ID",
-      "external-group-sync": "External group sync",
       "label-add-external-group": "Add external group",
+      "learn-more": "Learn more",
       "title-there-external-groups": "There are no external groups to sync with",
       "tooltip-add-external-group": "LDAP group example: {{example}}"
     },
@@ -17921,6 +17944,7 @@
         "delete-modal-text": "This action will delete the team \"<1>{{ teamName }}</1>\".",
         "title-edit-team": "Edit team",
         "tooltip-delete-button": "Delete {{teamName}}",
+        "tooltip-delete-provisioned": "Provisioned teams cannot be deleted",
         "tooltip-edit-team": "Edit team"
       },
       "failed-to-check-folders": "Failed to check if the team owns folders. Please try again.",
@@ -17941,14 +17965,23 @@
         }
       }
     },
-    "team-settings": {
-      "description-email": "This is optional and is primarily used to set the team profile avatar (via the Gravatar service)",
-      "label-email": "Email",
-      "label-name": "Name",
-      "label-numerical-identifier": "Numerical identifier",
-      "label-role": "Role",
-      "label-team-details": "Team details",
-      "save": "Save team details"
+    "team-permissions": {
+      "permission-tooltip": "Controls whether this member can manage the team. Admins can edit and delete the team and manage its members; Members can only view it. Both inherit the roles assigned to the team."
+    },
+    "team-preferences": {
+      "default": "Default",
+      "week-start-monday": "Monday",
+      "week-start-saturday": "Saturday",
+      "week-start-sunday": "Sunday"
+    },
+    "team-roles": {
+      "done": "Done",
+      "edit-roles": "Edit roles",
+      "empty": "This team has no roles assigned.",
+      "load-error": "Unable to load the roles of this team",
+      "loading": "Loading…",
+      "options-error": "Unable to load available roles",
+      "unavailable": "Role assignments are not available for this team"
     }
   },
   "text": {

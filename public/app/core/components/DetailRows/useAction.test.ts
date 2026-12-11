@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 
-import { useAction } from './hooks';
+import { useAction } from './useAction';
 
 describe('useAction', () => {
   it.each([false, true])(

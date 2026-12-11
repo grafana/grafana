@@ -1,12 +1,19 @@
 import { useMemo } from 'react';
 
 import { Trans } from '@grafana/i18n';
+import { Box, Icon, Stack, Tooltip } from '@grafana/ui';
 
 import { PermissionListItem } from './PermissionListItem';
+import { PermissionTable } from './PermissionTable';
 import { type ResourcePermission } from './types';
 
 interface Props {
   title: string;
+  permissionTooltip?: string;
+  /** Shows the list as an InteractiveTable, sortable by name and permission. */
+  interactiveTable?: boolean;
+  /** Links users to their user page. */
+  linkUsers?: boolean;
   compareKey: 'builtInRole' | 'userLogin' | 'team';
   items: ResourcePermission[];
   permissionLevels: string[];
@@ -15,7 +22,18 @@ interface Props {
   onChange: (resourcePermission: ResourcePermission, permission: string) => void;
 }
 
-export const PermissionList = ({ title, items, compareKey, permissionLevels, canSet, onRemove, onChange }: Props) => {
+export const PermissionList = ({
+  title,
+  permissionTooltip,
+  interactiveTable,
+  linkUsers,
+  items,
+  compareKey,
+  permissionLevels,
+  canSet,
+  onRemove,
+  onChange,
+}: Props) => {
   const computed = useMemo(() => {
     const keep: { [key: string]: ResourcePermission } = {};
     for (let item of items) {
@@ -46,6 +64,23 @@ export const PermissionList = ({ title, items, compareKey, permissionLevels, can
     return null;
   }
 
+  if (interactiveTable) {
+    return (
+      <Box marginBottom={3}>
+        <PermissionTable
+          title={title}
+          permissionTooltip={permissionTooltip}
+          linkUsers={linkUsers}
+          items={computed}
+          permissionLevels={permissionLevels}
+          canSet={canSet}
+          onRemove={onRemove}
+          onChange={onChange}
+        />
+      </Box>
+    );
+  }
+
   return (
     <div>
       <table className="filter-table gf-form-group">
@@ -56,7 +91,14 @@ export const PermissionList = ({ title, items, compareKey, permissionLevels, can
             <th style={{ width: '1%' }} />
 
             <th style={{ width: '40%' }}>
-              <Trans i18nKey="access-control.permission-list.permission">Permission</Trans>
+              <Stack gap={0.5} alignItems="center">
+                <Trans i18nKey="access-control.permission-list.permission">Permission</Trans>
+                {permissionTooltip && (
+                  <Tooltip content={permissionTooltip}>
+                    <Icon name="info-circle" />
+                  </Tooltip>
+                )}
+              </Stack>
             </th>
 
             <th style={{ width: '1%' }} />
@@ -64,14 +106,15 @@ export const PermissionList = ({ title, items, compareKey, permissionLevels, can
           </tr>
         </thead>
         <tbody>
-          {computed.map((item, index) => (
+          {computed.map((item) => (
             <PermissionListItem
               item={item}
               onRemove={onRemove}
               onChange={onChange}
               canSet={canSet}
-              key={`${index}-${item.userId}`}
+              key={item[compareKey]}
               permissionLevels={permissionLevels}
+              linkUsers={linkUsers}
             />
           ))}
         </tbody>
