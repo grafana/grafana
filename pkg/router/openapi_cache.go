@@ -210,7 +210,7 @@ func (r *GrafanaRouter) serveOpenAPIV3(w http.ResponseWriter, req *http.Request)
 		serveNotFound(w, req)
 		return
 	}
-	if group == discoveryGroup {
+	if group == DiscoveryGroup {
 		serveDiscoveryOpenAPI(w, req, version)
 		return
 	}

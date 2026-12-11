@@ -71,8 +71,8 @@ func TestBuildAPIGroupList(t *testing.T) {
 	if list.Groups[0].Name != "dashboard.grafana.app" {
 		t.Errorf("got Groups[0].Name=%q, want dashboard.grafana.app", list.Groups[0].Name)
 	}
-	if list.Groups[1].Name != discoveryGroup {
-		t.Errorf("got Groups[1].Name=%q, want %s", list.Groups[1].Name, discoveryGroup)
+	if list.Groups[1].Name != DiscoveryGroup {
+		t.Errorf("got Groups[1].Name=%q, want %s", list.Groups[1].Name, DiscoveryGroup)
 	}
 	if len(list.Groups[0].Versions) != 2 {
 		t.Errorf("got %d served versions for dashboard.grafana.app, want 2: %+v",

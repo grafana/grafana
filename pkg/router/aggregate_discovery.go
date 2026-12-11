@@ -78,7 +78,7 @@ func discoverGroupResourcesSince(ctx context.Context, client *http.Client, baseU
 	groups, err = decodeDiscoveryResponse(resp.Header.Get("Content-Type"), data, baseURL)
 	// A target that is itself a router always lists the discovery group,
 	// which this router serves itself; drop it quietly, since it is expected.
-	groups = slices.DeleteFunc(groups, func(g DiscoveredGroup) bool { return g.Group.Name == discoveryGroup })
+	groups = slices.DeleteFunc(groups, func(g DiscoveredGroup) bool { return g.Group.Name == DiscoveryGroup })
 	if err != nil {
 		return groups, nil, false, err
 	}

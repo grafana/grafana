@@ -67,7 +67,7 @@ func TestDiscoveryListsServedGroups(t *testing.T) {
 				_, _, err := discoveryCodecs.UniversalDeserializer().Decode(res.Body.Bytes(), nil, &list)
 				require.NoError(t, err)
 				require.Len(t, list.Items, 2)
-				require.Equal(t, discoveryGroup, list.Items[0].Name)
+				require.Equal(t, DiscoveryGroup, list.Items[0].Name)
 				require.Equal(t, group, list.Items[1].Name)
 				require.Equal(t, []apidiscoveryv2.APIVersionDiscovery{{Version: "v1", Freshness: apidiscoveryv2.DiscoveryFreshnessCurrent}}, list.Items[1].Versions)
 			}

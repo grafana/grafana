@@ -48,7 +48,7 @@ func buildAPIGroupList(ctx context.Context, backends []Backend) cachedDoc {
 	// The router serves the discovery group itself, so it has no backend.
 	groups = append(groups, discoveryAPIGroup)
 	sort.Slice(groups, func(i, j int) bool { return groups[i].Name < groups[j].Name })
-	fmt.Fprintf(&hashInput, "%s=%s;", discoveryGroup, discoveryGroupVersion.GroupVersion)
+	fmt.Fprintf(&hashInput, "%s=%s;", DiscoveryGroup, discoveryGroupVersion.GroupVersion)
 
 	list := metav1.APIGroupList{
 		TypeMeta: metav1.TypeMeta{Kind: "APIGroupList", APIVersion: "v1"},

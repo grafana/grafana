@@ -273,14 +273,14 @@ func TestDiscoveryGroupWithKubernetesClients(t *testing.T) {
 
 		groups, err := client.ServerGroups()
 		require.NoError(t, err)
-		require.True(t, slices.ContainsFunc(groups.Groups, func(g metav1.APIGroup) bool { return g.Name == discoveryGroup }), "legacy=%v", legacy)
+		require.True(t, slices.ContainsFunc(groups.Groups, func(g metav1.APIGroup) bool { return g.Name == DiscoveryGroup }), "legacy=%v", legacy)
 	}
 
 	// kubectl explain reads the group version's OpenAPI document and finds
 	// the schema by the kind discovery reports.
 	discoveryClient, err := discovery.NewDiscoveryClientForConfig(cfg)
 	require.NoError(t, err)
-	doc, err := openapi3.NewRoot(discoveryClient.OpenAPIV3()).GVSpec(schema.GroupVersion{Group: discoveryGroup, Version: manifestDiscoveryVersion})
+	doc, err := openapi3.NewRoot(discoveryClient.OpenAPIV3()).GVSpec(schema.GroupVersion{Group: DiscoveryGroup, Version: manifestDiscoveryVersion})
 	require.NoError(t, err)
 	require.Contains(t, doc.Paths.Paths, "/apis/discovery/v1alpha2/manifests")
 	require.Contains(t, doc.Paths.Paths, "/apis/discovery/v1alpha2/manifests/{name}")
@@ -291,7 +291,7 @@ func TestDiscoveryGroupWithKubernetesClients(t *testing.T) {
 	for name, s := range doc.Components.Schemas {
 		gvks, _ := s.Extensions["x-kubernetes-group-version-kind"].([]any)
 		for _, gvk := range gvks {
-			if m := gvk.(map[string]any); m["group"] == discoveryGroup && m["version"] == manifestDiscoveryVersion && m["kind"] == "AppManifest" {
+			if m := gvk.(map[string]any); m["group"] == DiscoveryGroup && m["version"] == manifestDiscoveryVersion && m["kind"] == "AppManifest" {
 				found = name
 			}
 		}
@@ -300,7 +300,7 @@ func TestDiscoveryGroupWithKubernetesClients(t *testing.T) {
 
 	dynamicClient, err := dynamic.NewForConfig(cfg)
 	require.NoError(t, err)
-	gvr := schema.GroupVersionResource{Group: discoveryGroup, Version: manifestDiscoveryVersion, Resource: "manifests"}
+	gvr := schema.GroupVersionResource{Group: DiscoveryGroup, Version: manifestDiscoveryVersion, Resource: "manifests"}
 	list, err := dynamicClient.Resource(gvr).List(t.Context(), metav1.ListOptions{})
 	require.NoError(t, err)
 	require.Len(t, list.Items, 1)
@@ -379,13 +379,13 @@ func TestReconcileSkipsInvalidGroupNames(t *testing.T) {
 }
 
 func TestReconcileSkipsTheReservedDiscoveryGroup(t *testing.T) {
-	claim := &fakeBackend{key: "claim", group: testAPIGroup(discoveryGroup, "v1")}
+	claim := &fakeBackend{key: "claim", group: testAPIGroup(DiscoveryGroup, "v1")}
 	other := &fakeBackend{key: "other", group: testAPIGroup(manifestTestGroup, "v1")}
 	r := NewGrafanaRouter(staticLoader{backends: []Backend{claim, other}}, nil)
 	require.NoError(t, r.reconcile(t.Context()))
-	require.NotContains(t, r.served, discoveryGroup)
+	require.NotContains(t, r.served, DiscoveryGroup)
 	require.Contains(t, r.served, manifestTestGroup)
-	require.False(t, r.KnownGroup(discoveryGroup))
+	require.False(t, r.KnownGroup(DiscoveryGroup))
 
 	var list metav1.APIGroupList
 	require.NoError(t, json.Unmarshal(r.apiGroupList.Load().body, &list))
@@ -393,7 +393,7 @@ func TestReconcileSkipsTheReservedDiscoveryGroup(t *testing.T) {
 	for _, g := range list.Groups {
 		names = append(names, g.Name)
 	}
-	require.Equal(t, []string{discoveryGroup, manifestTestGroup}, names, "listed once, as the router's own")
+	require.Equal(t, []string{DiscoveryGroup, manifestTestGroup}, names, "listed once, as the router's own")
 	require.Contains(t, list.Groups, discoveryAPIGroup)
 
 	var index handler3.OpenAPIV3Discovery

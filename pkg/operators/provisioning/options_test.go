@@ -116,7 +116,7 @@ func TestSuppliedResourceClientsSkipTheManifestWatcher(t *testing.T) {
 	r, err := newProvisioningRunner(loopbackRuntime(), WithResourceClients(clients))
 	require.NoError(t, err)
 
-	got, err := r.ResourceClients()
+	got, err := r.ClientFactory()
 	require.NoError(t, err)
 	require.Same(t, clients, got)
 

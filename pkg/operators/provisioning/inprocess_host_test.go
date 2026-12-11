@@ -48,7 +48,7 @@ func TestProvisioningHostOptions(t *testing.T) {
 	connFactory, err := r.ConnectionFactory()
 	require.NoError(t, err)
 	require.Same(t, api.connFactory, connFactory)
-	clients, err := r.ResourceClients()
+	clients, err := r.ClientFactory()
 	require.NoError(t, err)
 	require.Same(t, api.clients, clients)
 	lister, err := r.ResourceLister()

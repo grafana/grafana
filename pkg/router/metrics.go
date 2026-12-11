@@ -214,7 +214,7 @@ func requestGroup(path, group string) string {
 		return ""
 	}
 	if group, _, ok := ParseOpenAPIGroupVersionPath(path); ok {
-		if group == discoveryGroup {
+		if group == DiscoveryGroup {
 			return ""
 		}
 		return group
