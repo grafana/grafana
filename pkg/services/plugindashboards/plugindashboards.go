@@ -21,6 +21,18 @@ type PluginDashboard struct {
 	Description      string `json:"description"`
 	Reference        string `json:"path"`
 	Removed          bool   `json:"removed"`
+	// DataSources lists the data sources, other than the plugin's own, that the dashboard needs.
+	DataSources []DataSourceRequirement `json:"dataSources,omitempty"`
+}
+
+// DataSourceRequirement describes a data source input of a plugin dashboard, for example a CloudWatch
+// data source for a dashboard that is bundled with a Prometheus flavoured data source plugin.
+type DataSourceRequirement struct {
+	// Name is the name of the dashboard's __inputs entry. Pass it as the input name when importing.
+	Name       string `json:"name"`
+	Label      string `json:"label,omitempty"`
+	PluginID   string `json:"pluginId"`
+	PluginName string `json:"pluginName,omitempty"`
 }
 
 // ListPluginDashboardsRequest request object for listing plugin dashboards.
