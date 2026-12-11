@@ -41,7 +41,11 @@ function getFillGradient(amount: number) {
  * @param panel
  * @param height
  */
-export function updateLegendValues(data: TimeSeries[], panel: any, height: number) {
+export function updateLegendValues(
+  data: TimeSeries[],
+  panel: { yaxes: Array<{ format?: string; decimals?: DecimalCount }>; decimals?: DecimalCount },
+  height: number
+) {
   for (let i = 0; i < data.length; i++) {
     const series = data[i];
     const yaxes = panel.yaxes;
@@ -86,19 +90,25 @@ export default class TimeSeries {
   hasMsResolution: boolean;
   isOutsideRange?: boolean;
 
-  lines: any;
+  lines!: {
+    show?: boolean;
+    lineWidth?: number;
+    fill?: number;
+    fillColor?: ReturnType<typeof getFillGradient>;
+    steps?: boolean;
+  };
   hiddenSeries?: boolean;
-  dashes: any;
-  bars: any;
-  points: any;
-  yaxis: any;
-  zindex: any;
-  stack: any;
-  nullPointMode: any;
-  fillBelowTo: any;
-  transform: any;
-  flotpairs: any;
-  unit: any;
+  dashes!: { show?: boolean; lineWidth?: number; dashLength: number[] };
+  bars: { show?: boolean; fillColor?: string };
+  points!: { show?: boolean; radius?: number };
+  yaxis!: number;
+  zindex!: number;
+  stack?: boolean | string;
+  nullPointMode!: string | null;
+  fillBelowTo!: string;
+  transform!: string;
+  flotpairs!: Array<Array<number | null>>;
+  unit?: string;
 
   constructor(opts: any) {
     this.datapoints = opts.datapoints;
@@ -351,7 +361,7 @@ export default class TimeSeries {
     return false;
   }
 
-  hideFromLegend(options: any) {
+  hideFromLegend(options: { hideEmpty?: boolean; hideZero?: boolean }) {
     if (options.hideEmpty && this.allIsNull) {
       return true;
     }

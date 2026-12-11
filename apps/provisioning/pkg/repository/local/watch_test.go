@@ -14,7 +14,7 @@ import (
 func TestWatch_TempFiles(t *testing.T) {
 	tmpdir := t.TempDir()
 	sub1 := filepath.Join(tmpdir, "sub1")
-	err := os.MkdirAll(sub1, 0700)
+	err := os.MkdirAll(sub1, 0o700)
 	require.NoError(t, err)
 
 	watcher, err := NewFileWatcher(tmpdir, func(name string) bool {
@@ -22,7 +22,7 @@ func TestWatch_TempFiles(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	events := make(chan string, 10)
 	go func() {
 		watcher.Watch(ctx, events)
@@ -30,23 +30,23 @@ func TestWatch_TempFiles(t *testing.T) {
 
 	go func() {
 		time.Sleep(20 * time.Millisecond)
-		err = os.WriteFile(filepath.Join(tmpdir, "aaa.txt"), []byte("aaa"), 0600)
+		err = os.WriteFile(filepath.Join(tmpdir, "aaa.txt"), []byte("aaa"), 0o600)
 		require.NoError(t, err)
-		err = os.WriteFile(filepath.Join(tmpdir, ".hidden.txt"), []byte("hidden"), 0600)
+		err = os.WriteFile(filepath.Join(tmpdir, ".hidden.txt"), []byte("hidden"), 0o600)
 		require.NoError(t, err)
-		err = os.WriteFile(filepath.Join(tmpdir, "bbb.txt"), []byte("bbb"), 0600)
+		err = os.WriteFile(filepath.Join(tmpdir, "bbb.txt"), []byte("bbb"), 0o600)
 		require.NoError(t, err)
-		err = os.WriteFile(filepath.Join(tmpdir, "xxx.json"), []byte("ignore"), 0600)
+		err = os.WriteFile(filepath.Join(tmpdir, "xxx.json"), []byte("ignore"), 0o600)
 		require.NoError(t, err)
-		err = os.WriteFile(filepath.Join(sub1, "ccc.txt"), []byte("ccc"), 0600)
+		err = os.WriteFile(filepath.Join(sub1, "ccc.txt"), []byte("ccc"), 0o600)
 		require.NoError(t, err)
 
 		// make a sub folder
 		sub2 := filepath.Join(tmpdir, "sub2")
-		err = os.MkdirAll(sub2, 0700)
+		err = os.MkdirAll(sub2, 0o700)
 		require.NoError(t, err)
 		time.Sleep(50 * time.Millisecond)
-		err = os.WriteFile(filepath.Join(sub2, "ddd.txt"), []byte("ddd"), 0600)
+		err = os.WriteFile(filepath.Join(sub2, "ddd.txt"), []byte("ddd"), 0o600)
 		require.NoError(t, err)
 
 		// Check all the paths we are watching

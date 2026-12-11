@@ -1,23 +1,28 @@
 import { css, cx } from '@emotion/css';
 import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { useDebounce } from 'react-use';
+import { useDebounce, useMeasure } from 'react-use';
 
 import { type DataFrame, type GrafanaTheme2, type InterpolateFunction, type VariableSuggestion } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Alert, Button, Dropdown, Icon, Menu, RadioButtonGroup, Stack, useStyles2, useTheme2 } from '@grafana/ui';
-import { CodeMirrorEditor, createCodeEditorTheme, type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
+import { CodeMirrorEditor, type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
 import { CodeLanguage, defaultCodeLanguage, type RenderMode, TextMode } from '../../panelcfg.gen';
 import { TextNGCodeView } from '../TextNGCodeView';
 import { TextNGHtmlView } from '../TextNGHtmlView';
+import { TextNGTruncationNotice } from '../TextNGTruncationNotice';
+import { type TextSandboxProps } from '../TextSandbox';
+import { getFieldNames } from '../handlebars';
 import { catchTemplateError, interpolateTemplate, type RowWindow } from '../renderContent';
-import { getInterpolateFormat, transformContent, getCodeMirrorLanguage } from '../utils';
+import { getInterpolateFormat, transformContent, getCodeMirrorLanguage, TRANSPARENT_EDITOR_THEME } from '../utils';
 
 import { TextNGEditorFooter } from './TextNGEditorFooter';
+import { TextNGFeedbackButton } from './TextNGFeedbackButton';
 import { TextNGFormatToolbar } from './TextNGFormatToolbar';
+import { displayCompletion } from './displayCompletion';
 import { getEditorLayoutStyles } from './editorLayout';
-import { variableCompletion } from './variableCompletion';
+import { reducerCompletion, variableCompletionOptions } from './variableCompletion';
 import { type ViewMode } from './viewMode';
 
 export const PREVIEW_TEST_ID = 'TextNGEditor-preview';
@@ -49,6 +54,9 @@ export interface TextNGEditorProps {
   onViewChange: (view: ViewMode) => void;
   /** Mirrors the panel's transparent background option. */
   transparent?: boolean;
+  /** Whether the panel has a title set. */
+  hasTitle?: boolean;
+  consent?: TextSandboxProps['consent'];
 }
 
 const getLanguageLabels = (): Record<CodeLanguage, string> => ({
@@ -85,13 +93,13 @@ export function TextNGEditor({
   view,
   onViewChange,
   transparent,
+  hasTitle,
+  consent,
 }: TextNGEditorProps) {
   const theme = useTheme2();
   const styles = useStyles2(getStyles);
-  const editorTheme = useMemo(
-    () => (transparent ? createCodeEditorTheme(theme, { transparent: true }) : undefined),
-    [theme, transparent]
-  );
+  // Measured on a wrapper the pane sizes, which the frame cannot resize, so the fill cannot feed back.
+  const [previewFillRef, { height: previewFillHeight }] = useMeasure<HTMLDivElement>();
 
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
@@ -147,7 +155,11 @@ export function TextNGEditor({
   const format = getInterpolateFormat(mode, codeLanguage);
   const showPreview = view !== 'write';
 
-  const { content: interpolatedContent, error: previewError } = useMemo(
+  const {
+    content: interpolatedContent,
+    error: previewError,
+    truncated,
+  } = useMemo(
     () =>
       catchTemplateError(() =>
         showPreview
@@ -155,7 +167,7 @@ export function TextNGEditor({
               { content: previewSource, mode, series, renderMode, rowWindow, format },
               replaceVariables
             )
-          : ''
+          : { content: '', truncated: false }
       ),
     [showPreview, previewSource, mode, series, renderMode, rowWindow, format, replaceVariables]
   );
@@ -174,7 +186,14 @@ export function TextNGEditor({
     editorLanguage = getCodeMirrorLanguage(codeLanguage);
   }
 
-  const completionSources = useMemo(() => [variableCompletion(suggestions ?? [])], [suggestions]);
+  const fieldNames = useMemo(() => {
+    const frames = series ?? [];
+    return Array.from(new Set(frames.flatMap((frame) => getFieldNames(frame, frames))));
+  }, [series]);
+
+  const completionSources = useMemo(() => {
+    return mode === TextMode.Code ? [reducerCompletion] : [reducerCompletion, displayCompletion(fieldNames)];
+  }, [fieldNames, mode]);
 
   const basicSetup = useMemo(
     () => ({ lineNumbers: mode === TextMode.Code ? showLineNumbers : false }),
@@ -233,6 +252,7 @@ export function TextNGEditor({
   const showEditor = view !== 'preview';
   const isCode = mode === TextMode.Code;
   const footerPagination = showPreview ? pagination : null;
+  const truncationNotice = truncated ? <TextNGTruncationNotice /> : null;
 
   const renderOutput = (testId: string) => {
     if (previewError) {
@@ -249,31 +269,43 @@ export function TextNGEditor({
         />
       </div>
     ) : (
-      <TextNGHtmlView html={previewHtml} className={cx('markdown-html', styles.fullHeight)} testId={testId} />
+      <div ref={previewFillRef} className={styles.fullHeight}>
+        <TextNGHtmlView
+          html={previewHtml}
+          hasData={Boolean(series?.length)}
+          minHeight={previewFillHeight}
+          consent={consent}
+          className={cx('markdown-html', styles.fullHeight)}
+          testId={testId}
+        />
+      </div>
     );
   };
 
   return (
     <div className={styles.wrapper} data-testid="TextNGEditor">
-      <Stack gap={1} alignItems="center" wrap="wrap" minHeight={theme.components.height.md}>
-        <RadioButtonGroup options={viewOptions} value={view} onChange={onViewChange} size="sm" />
-        {showEditor && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
-        <Dropdown placement="bottom-end" overlay={renderModeMenu}>
-          <Button
-            className={styles.modePicker}
-            fill="text"
-            size="sm"
-            variant="secondary"
-            aria-label={t('textng.editor.aria-label-mode', 'Text mode: {{mode}}', { mode: modeValue })}
-          >
-            <Stack direction="row" alignItems="center" gap={0.5}>
-              <span className={styles.pickerLabel}>{t('textng.editor.mode-picker-label', 'Mode')}</span>
-              {modeValue}
-              <Icon name="angle-down" />
-            </Stack>
-          </Button>
-        </Dropdown>
-      </Stack>
+      <div className={cx(!hasTitle && styles.toolbarRowGuard)}>
+        <Stack gap={1} alignItems="center" wrap="wrap" minHeight={theme.components.height.md}>
+          <RadioButtonGroup options={viewOptions} value={view} onChange={onViewChange} size="sm" />
+          {showEditor && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
+          <Dropdown placement="bottom-end" overlay={renderModeMenu}>
+            <Button
+              className={styles.modePicker}
+              fill="text"
+              size="sm"
+              variant="secondary"
+              aria-label={t('textng.editor.aria-label-mode', 'Text mode: {{mode}}', { mode: modeValue })}
+            >
+              <Stack direction="row" alignItems="center" gap={0.5}>
+                <span className={styles.pickerLabel}>{t('textng.editor.mode-picker-label', 'Mode')}</span>
+                {modeValue}
+                <Icon name="angle-down" />
+              </Stack>
+            </Button>
+          </Dropdown>
+          <TextNGFeedbackButton />
+        </Stack>
+      </div>
 
       <div className={cx(styles.body, view === 'split' && styles.splitBody)}>
         {showEditor && (
@@ -292,12 +324,14 @@ export function TextNGEditor({
               value={draft}
               onChange={handleDraftChange}
               language={editorLanguage}
+              variableSuggestions={suggestions}
+              variableCompletionOptions={variableCompletionOptions}
               completionSources={completionSources}
               lineWrapping
               basicSetup={basicSetup}
               height="100%"
               aria-label={t('textng.editor.aria-label-content', 'Text content')}
-              theme={editorTheme}
+              theme={transparent ? TRANSPARENT_EDITOR_THEME : undefined}
             />
           </div>
         )}
@@ -316,13 +350,14 @@ export function TextNGEditor({
         )}
       </div>
 
-      {(isCode || frameSelector || footerPagination) && (
+      {(isCode || frameSelector || footerPagination || truncationNotice) && (
         <TextNGEditorFooter
           showLineNumbersSwitch={isCode}
           showLineNumbers={showLineNumbers}
           onShowLineNumbersChange={(next) => changeOption({ showLineNumbers: next })}
           frameSelector={frameSelector}
           pagination={footerPagination}
+          notice={truncationNotice}
         />
       )}
     </div>
@@ -331,6 +366,10 @@ export function TextNGEditor({
 
 const getStyles = (theme: GrafanaTheme2) => ({
   ...getEditorLayoutStyles(theme),
+  // Clears PanelChrome's floating drag/menu widget, shown here when the panel has no title.
+  toolbarRowGuard: css({
+    paddingRight: theme.spacing(12),
+  }),
   modePicker: css({
     marginLeft: 'auto',
   }),

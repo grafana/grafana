@@ -27,6 +27,22 @@ v0alpha1: {
 
 	routes: {
 		namespaced: {
+			"/teamlbacusage": {
+				"GET": {
+					name: "getTeamLBACUsage"
+					response: {
+						counts: {[string]: {
+							datasources: int64
+							teams:       int64
+							filters:     int64
+						}}
+					}
+					responseMetadata: {
+						typeMeta:   false
+						objectMeta: false
+					}
+				}
+			}
 			"/searchUsers": {
 				"GET": {
 					name: "getSearchUsers"
@@ -57,6 +73,7 @@ v0alpha1: {
 					request: {
 						query: {
 							query?:  string
+							member?: string
 							limit?:  int64 | 50
 							offset?: int64 | 0
 							page?:   int64 | 1
@@ -126,4 +143,8 @@ v0alpha1: {
 	accessControl?: {[string]: bool}
 	// Auth module identifiers the user is externally synced with.
 	externalAuthModules?: [...string]
+	// Display labels of the auth provider the user last signed in with, e.g. "LDAP".
+	authLabels?: [...string]
+	// Avatar URL of the user, derived from the email. Omitted when the user has no email.
+	avatarUrl?: string
 }

@@ -1,8 +1,12 @@
-import { type Page } from 'playwright-core';
+import { type Page } from '@playwright/test';
 
 import { test, expect, type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
 const PANEL_UNDER_TEST = 'Value reducers 1';
+
+test.use({
+  openFeature: { flags: { queryEditorNext: false } },
+});
 
 test.describe(
   'Inspect drawer tests',

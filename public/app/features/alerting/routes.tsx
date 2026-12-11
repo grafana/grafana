@@ -1,14 +1,26 @@
-import { Navigate } from 'react-router-dom-v5-compat';
+import { Navigate, useLocation } from 'react-router-dom-v5-compat';
 
 import { config } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { SafeDynamicImport } from 'app/core/components/DynamicImports/SafeDynamicImport';
-import { type GrafanaRouteComponent, type RouteDescriptor } from 'app/core/navigation/types';
+import {
+  type GrafanaRouteComponent,
+  type GrafanaRouteComponentProps,
+  type RouteDescriptor,
+} from 'app/core/navigation/types';
+import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
-import { evaluateAccess, evaluateAccessAll } from './routePermissions';
-import { shouldAllowRecoveringDeletedRules } from './unified/featureToggles';
+import { allowIf, evaluateAccess } from './routePermissions';
+import { canImportRulesToGMA } from './unified/components/import-to-gma/useCanImportToGMA';
+import {
+  canMigrateLegacyGroups,
+  isImportWizardEnabled,
+  isNotificationHistoryEnabled,
+  shouldShowLegacyGroupsMigration,
+  shouldUseGmaOnlyListView,
+} from './unified/featureToggles';
 import { proxied } from './unified/plugin-proxy/withRouteProxy';
+import { ALERTING_IMPORT_SETTINGS_URL } from './unified/settings/navigation';
 import {
   PERMISSIONS_CONTACT_POINTS,
   PERMISSIONS_NOTIFICATION_POLICIES,
@@ -16,8 +28,10 @@ import {
   PERMISSIONS_TIME_INTERVALS_MODIFY,
   PERMISSIONS_TIME_INTERVALS_READ,
 } from './unified/utils/alertmanagerPermissions';
+import { alertActivityEnabled } from './unified/utils/pageAccess';
 
 export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
+  const migrationWizardEnabled = isImportWizardEnabled();
   const routes = [
     {
       path: '/alerting',
@@ -95,6 +109,21 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
         () =>
           import(
             /* webpackChunkName: "EditMuteTiming" */ 'app/features/alerting/unified/components/mute-timings/EditMuteTiming'
+          )
+      ),
+    }),
+    proxied({
+      path: '/alerting/routes/mute-timing/:name/edit',
+      roles: evaluateAccess([
+        AccessControlAction.AlertingNotificationsWrite,
+        AccessControlAction.AlertingNotificationsExternalWrite,
+        ...PERMISSIONS_TIME_INTERVALS_READ,
+        ...PERMISSIONS_TIME_INTERVALS_MODIFY,
+      ]),
+      component: importAlertingComponent(
+        () =>
+          import(
+            /* webpackChunkName: "EditMuteTimingByPath" */ 'app/features/alerting/unified/components/mute-timings/EditMuteTimingByPath'
           )
       ),
     }),
@@ -271,7 +300,7 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
     },
     {
       path: '/alerting/notifications-history/view/:uuid',
-      component: cfg.unifiedAlerting.notificationHistoryEnabled
+      component: isNotificationHistoryEnabled(cfg)
         ? importAlertingComponent(
             () =>
               import(
@@ -283,42 +312,31 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
     {
       path: '/alerting/recently-deleted/',
       roles: () => ['Admin'],
-      component: shouldAllowRecoveringDeletedRules()
-        ? importAlertingComponent(
-            () =>
-              import(
-                /* webpackChunkName: "RecentlyDeleted" */ 'app/features/alerting/unified/components/rules/deleted-rules/DeletedRulesPage'
-              )
-          )
-        : () => <Navigate replace to="/alerting/list" />,
-    },
-    {
-      path: '/alerting/import-datasource-managed-rules',
-      roles: evaluateAccess([
-        AccessControlAction.AlertingRuleCreate,
-        AccessControlAction.AlertingProvisioningSetStatus,
-      ]),
       component: importAlertingComponent(
         () =>
           import(
-            /* webpackChunkName: "AlertingImportFromDSRules"*/ 'app/features/alerting/unified/components/import-to-gma/ImportToGMARules'
+            /* webpackChunkName: "RecentlyDeleted" */ 'app/features/alerting/unified/components/rules/deleted-rules/DeletedRulesPage'
           )
       ),
     },
     {
-      path: '/alerting/import-to-gma',
-      roles: evaluateAccessAll([
-        AccessControlAction.AlertingRuleCreate,
-        AccessControlAction.AlertingProvisioningSetStatus,
-      ]),
-      component: config.featureToggles.alertingMigrationWizardUI
-        ? importAlertingComponent(
+      path: '/alerting/import-datasource-managed-rules',
+      roles: allowIf(canImportRulesToGMA),
+      // Admins get the full wizard in Settings > Import; everyone else, who can't open Settings, gets rules only.
+      component: migrationWizardEnabled
+        ? ImportRulesRoute
+        : importAlertingComponent(
             () =>
               import(
-                /* webpackChunkName: "AlertingImportToGMA"*/ 'app/features/alerting/unified/components/import-to-gma/ImportToGMA'
+                /* webpackChunkName: "AlertingImportFromDSRules"*/ 'app/features/alerting/unified/components/import-to-gma/ImportToGMARules'
               )
-          )
-        : () => <Navigate replace to="/alerting/list" />,
+          ),
+    },
+    {
+      // The wizard moved to Settings > Import. Old links still work, including ?step=rules.
+      path: '/alerting/import-to-gma',
+      roles: () => ['Admin'],
+      component: migrationWizardEnabled ? RedirectToImportSettings : () => <Navigate replace to="/alerting/list" />,
     },
     proxied({
       path: '/alerting/new/:type?',
@@ -413,9 +431,9 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
       ),
     },
     {
-      path: '/alerting/admin/import',
+      path: ALERTING_IMPORT_SETTINGS_URL,
       roles: () => ['Admin'],
-      component: cfg.featureToggles.alertingMigrationWizardUI
+      component: migrationWizardEnabled
         ? importAlertingComponent(
             () =>
               import(
@@ -426,12 +444,69 @@ export function getAlertingRoutes(cfg = config): RouteDescriptor[] {
     },
   ];
 
-  if (getFeatureFlagClient().getBooleanValue(FlagKeys.AlertingTriage, false)) {
+  if (alertActivityEnabled()) {
     routes.push({
       path: '/alerting/alerts',
       roles: evaluateAccess([AccessControlAction.AlertingRuleRead, AccessControlAction.AlertingRuleExternalRead]),
       component: importAlertingComponent(
         () => import(/* webpackChunkName: "AlertingTriage" */ 'app/features/alerting/unified/triage/Triage')
+      ),
+    });
+  }
+
+  if (shouldUseGmaOnlyListView()) {
+    // The GMA-only Alert rules page requires Grafana-managed read only, not the legacy GMA-or-DMA combo.
+    const gmaAlertRulesPage = importAlertingComponent(
+      () =>
+        import(
+          /* webpackChunkName: "GmaAlertRulesPage" */ 'app/features/alerting/unified/gma-rule-list/alert-rules/AlertRulesPage'
+        )
+    );
+    routes.push({
+      path: '/alerting/rules/alert',
+      roles: evaluateAccess([AccessControlAction.AlertingRuleRead]),
+      component: gmaAlertRulesPage,
+    });
+    routes.push({
+      path: '/alerting/rules/alert/deleted',
+      roles: () => ['Admin'],
+      component: importAlertingComponent(
+        () =>
+          import(
+            /* webpackChunkName: "GmaAlertRulesDeletedPage" */ 'app/features/alerting/unified/gma-rule-list/alert-rules/AlertRulesDeletedPage'
+          )
+      ),
+    });
+    if (shouldShowLegacyGroupsMigration()) {
+      routes.push({
+        path: '/alerting/rules/alert/legacy-groups',
+        roles: () => (canMigrateLegacyGroups() ? [] : ['Reject']),
+        component: importAlertingComponent(
+          () =>
+            import(
+              /* webpackChunkName: "GmaAlertRulesLegacyGroupsPage" */ 'app/features/alerting/unified/gma-rule-list/alert-rules/AlertRulesLegacyGroupsPage'
+            )
+        ),
+      });
+    }
+    routes.push({
+      path: '/alerting/rules/recording',
+      roles: evaluateAccess([AccessControlAction.AlertingRuleRead]),
+      component: importAlertingComponent(
+        () =>
+          import(
+            /* webpackChunkName: "GmaRecordingRulesPage" */ 'app/features/alerting/unified/gma-rule-list/recording-rules/RecordingRulesPage'
+          )
+      ),
+    });
+    routes.push({
+      path: '/alerting/rules/recording/deleted',
+      roles: () => ['Admin'],
+      component: importAlertingComponent(
+        () =>
+          import(
+            /* webpackChunkName: "GmaRecordingRulesDeletedPage" */ 'app/features/alerting/unified/gma-rule-list/recording-rules/RecordingRulesDeletedPage'
+          )
       ),
     });
   }
@@ -444,4 +519,24 @@ function importAlertingComponent(loader: () => Promise<unknown>): GrafanaRouteCo
   const featureDisabledPageLoader = () =>
     import(/* webpackChunkName: "AlertingDisabled" */ 'app/features/alerting/unified/AlertingNotEnabled');
   return SafeDynamicImport(config.unifiedAlertingEnabled ? loader : featureDisabledPageLoader);
+}
+
+const LazyImportRulesPage = importAlertingComponent(() =>
+  import(
+    /* webpackChunkName: "AlertingImportRules" */ 'app/features/alerting/unified/components/import-to-gma/ImportToGMA'
+  ).then(({ ImportRulesPage }) => ({ default: ImportRulesPage }))
+);
+
+function ImportRulesRoute(props: GrafanaRouteComponentProps) {
+  // The same check as the Settings route's ['Admin'] guard, so nobody is redirected to a page that rejects them.
+  return contextSrv.hasRole('Admin') ? (
+    <Navigate replace to={`${ALERTING_IMPORT_SETTINGS_URL}?step=rules`} />
+  ) : (
+    <LazyImportRulesPage {...props} />
+  );
+}
+
+function RedirectToImportSettings() {
+  const { search } = useLocation();
+  return <Navigate replace to={{ pathname: ALERTING_IMPORT_SETTINGS_URL, search }} />;
 }

@@ -16,6 +16,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/dashboards"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder/foldertest"
+	ngrulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
+	"github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/org/orgtest"
 	"github.com/grafana/grafana/pkg/services/stats/statsimpl"
 	"github.com/grafana/grafana/pkg/setting"
@@ -39,12 +41,12 @@ func TestIntegrationConcurrentUsersMetrics(t *testing.T) {
 	unifiedStorage.On("GetStats", mock.Anything, mock.Anything).Return(&resourcepb.ResourceStatsResponse{
 		Stats: []*resourcepb.ResourceStatsResponse_Stats{{Count: 0}},
 	}, nil)
-	statsService := statsimpl.ProvideService(&setting.Cfg{}, sqlStore, &dashboards.FakeDashboardService{}, &foldertest.FakeService{}, &orgtest.FakeOrgService{}, unifiedStorage, featuremgmt.WithFeatures())
+	statsService := statsimpl.ProvideService(&setting.Cfg{}, sqlStore, &dashboards.FakeDashboardService{}, &foldertest.FakeService{}, &orgtest.FakeOrgService{}, unifiedStorage, featuremgmt.WithFeatures(), ngrulesvc.NewService(&rules.RuleStore{SQLStore: sqlStore}))
 	s := createService(t, cfg, sqlStore, statsService)
 
 	createConcurrentTokens(t, sqlStore)
 
-	stats, err := s.collectConcurrentUsers(context.Background())
+	stats, err := s.collectConcurrentUsers(t.Context())
 	require.NoError(t, err)
 
 	assert.Equal(t, int32(1), stats["stats.auth_token_per_user_le_3"])
@@ -63,12 +65,12 @@ func TestIntegrationConcurrentUsersStats(t *testing.T) {
 	unifiedStorage.On("GetStats", mock.Anything, mock.Anything).Return(&resourcepb.ResourceStatsResponse{
 		Stats: []*resourcepb.ResourceStatsResponse_Stats{{Count: 0}},
 	}, nil)
-	statsService := statsimpl.ProvideService(&setting.Cfg{}, sqlStore, &dashboards.FakeDashboardService{}, &foldertest.FakeService{}, &orgtest.FakeOrgService{}, unifiedStorage, featuremgmt.WithFeatures())
+	statsService := statsimpl.ProvideService(&setting.Cfg{}, sqlStore, &dashboards.FakeDashboardService{}, &foldertest.FakeService{}, &orgtest.FakeOrgService{}, unifiedStorage, featuremgmt.WithFeatures(), ngrulesvc.NewService(&rules.RuleStore{SQLStore: sqlStore}))
 	s := createService(t, cfg, sqlStore, statsService)
 
 	createConcurrentTokens(t, sqlStore)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	t.Cleanup(func() {
 		cancel()
 	})
@@ -143,7 +145,7 @@ func createToken(t *testing.T, uID int, sqlStore db.DB) {
 		AuthTokenSeen: false,
 	}
 
-	err = sqlStore.WithDbSession(context.Background(), func(dbSession *db.Session) error {
+	err = sqlStore.WithDbSession(t.Context(), func(dbSession *db.Session) error {
 		_, err = dbSession.Insert(&userAuthToken)
 		return err
 	})

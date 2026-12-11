@@ -1,5 +1,5 @@
 import { css, cx, keyframes } from '@emotion/css';
-import { type ReactNode, useCallback, useEffect, useState, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from 'react';
 import * as React from 'react';
 import { useLocalStorage } from 'react-use';
 
@@ -9,7 +9,7 @@ import { t } from '@grafana/i18n';
 import { Button, Counter, Icon, Tooltip, useStyles2 } from '@grafana/ui';
 import { useQueryParams } from 'app/core/hooks/useQueryParams';
 
-import { PANEL_EDITOR_UI_STATE_STORAGE_KEY } from './state/reducers';
+import { PANEL_EDITOR_UI_STATE_STORAGE_KEY } from './types';
 
 export interface OptionsPaneCategoryProps {
   id: string;
@@ -56,6 +56,9 @@ export const OptionsPaneCategory = React.memo(
     compactIcons = false,
     disabledText,
   }: OptionsPaneCategoryProps) => {
+    const generatedId = useId();
+    const headingId = `${generatedId}-heading`;
+    const contentId = `${generatedId}-content`;
     const [savedState, setSavedState] = useLocalStorage(getOptionGroupStorageKey(id), {
       isExpanded: isOpenDefault,
     });
@@ -87,6 +90,16 @@ export const OptionsPaneCategory = React.memo(
         setIsExpanded(false);
       }
     }, [disabledText, isExpanded]);
+
+    // A category collapsed only for having no items opens when its first item arrives, such as one dropped onto its
+    // header, which would otherwise be hidden. One saved as collapsed stays collapsed.
+    const previousItemsCount = useRef(itemsCount);
+    useEffect(() => {
+      if (previousItemsCount.current === 0 && itemsCount && isSavedAsExpanded && !disabledText) {
+        setIsExpanded(true);
+      }
+      previousItemsCount.current = itemsCount;
+    }, [itemsCount, isSavedAsExpanded, disabledText]);
 
     // remove effect when feature flag grafana.dashboardSettingsRedesign is removed
     useEffect(() => {
@@ -193,7 +206,7 @@ export const OptionsPaneCategory = React.memo(
           ref={ref}
         >
           <div className={headerStyles}>
-            <h3 id={`button-${id}`} className={cx(styles.title, styles.titleDisabled)}>
+            <h3 id={headingId} className={cx(styles.title, styles.titleDisabled)}>
               {renderTitle(isExpanded)}
             </h3>
             <Tooltip interactive={!(typeof disabledText === 'string')} content={disabledText}>
@@ -216,14 +229,14 @@ export const OptionsPaneCategory = React.memo(
         {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
         <div className={headerStyles} onClick={onToggle}>
           {headerActionPlacement === 'left' && toggleButton}
-          <h3 id={`button-${id}`} className={cx(styles.title, isExpanded && styles.titleExpanded)}>
+          <h3 id={headingId} className={cx(styles.title, isExpanded && styles.titleExpanded)}>
             {renderTitle(isExpanded)}
           </h3>
           {headerActions && <div className={styles.headerActions}>{headerActions}</div>}
           {headerActionPlacement === 'right' && toggleButton}
         </div>
         {isExpanded && (
-          <div className={bodyStyles} id={id} aria-labelledby={`button-${id}`}>
+          <div className={bodyStyles} id={contentId} role="group" aria-labelledby={headingId}>
             {children}
           </div>
         )}

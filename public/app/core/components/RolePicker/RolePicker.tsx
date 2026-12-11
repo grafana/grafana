@@ -23,8 +23,8 @@ export interface Props {
   basicRoleDisabled?: boolean;
   basicRoleDisabledMessage?: string;
   showBasicRole?: boolean;
-  onRolesChange: (newRoles: Role[]) => void;
-  onBasicRoleChange?: (newRole: OrgRole) => void;
+  onRolesChange: (newRoles: Role[]) => void | Promise<unknown>;
+  onBasicRoleChange?: (newRole: OrgRole) => void | Promise<unknown>;
   canUpdateRoles?: boolean;
   /**
    * Set {@link RolePickerMenu}'s button to display either `Apply` (apply=true) or `Update` (apply=false)
@@ -34,6 +34,47 @@ export interface Props {
   width?: string | number;
   /** Unique identifier for this picker instance to persist open/closed state across remounts */
   pickerId?: string;
+}
+
+function calculateMenuPosition(element: HTMLDivElement | null) {
+  const dimensions = element?.getBoundingClientRect();
+  if (!dimensions) {
+    return {};
+  }
+  const { bottom, top, left, right } = dimensions;
+
+  const spaceBelow = window.innerHeight - bottom;
+  const spaceAbove = top;
+  const spaceRight = window.innerWidth - right;
+  const spaceLeft = left;
+
+  let horizontal = left;
+  let vertical = bottom;
+  let menuToLeft = false;
+  let menuToTop = false;
+
+  // Check vertical space
+  if (spaceBelow < MENU_MAX_HEIGHT && spaceAbove > spaceBelow) {
+    vertical = top - MENU_MAX_HEIGHT;
+    menuToTop = true;
+  }
+
+  // Check horizontal space
+  if (spaceRight < ROLE_PICKER_MENU_MAX_WIDTH && spaceLeft < ROLE_PICKER_MENU_MAX_WIDTH) {
+    horizontal = right - ROLE_PICKER_MENU_MAX_WIDTH;
+    menuToLeft = true;
+  } else {
+    horizontal = Math.max(0, left + (dimensions.width - ROLE_PICKER_MENU_MAX_WIDTH) / 2);
+  }
+
+  // Ensure the menu stays within the viewport
+  horizontal = Math.max(0, Math.min(horizontal, window.innerWidth - ROLE_PICKER_MAX_MENU_WIDTH));
+  vertical = Math.max(0, Math.min(vertical, window.innerHeight - MENU_MAX_HEIGHT));
+  if (menuToTop) {
+    // Adjust vertical position to align with the input
+    vertical -= 48;
+  }
+  return { horizontal, vertical, menuToLeft };
 }
 
 export const RolePicker = ({
@@ -76,14 +117,17 @@ export const RolePicker = ({
   const theme = useTheme2();
   const widthPx = typeof width === 'number' ? theme.spacing(width) : width;
 
-  // Sync internal state only when picker closes (transitions from open to closed)
-  useEffect(() => {
+  const [prevAppliedRoles, setPrevAppliedRoles] = useState(appliedRoles);
+  const [prevBasicRole, setPrevBasicRole] = useState(basicRole);
+  if (prevAppliedRoles !== appliedRoles || prevBasicRole !== basicRole) {
+    setPrevAppliedRoles(appliedRoles);
+    setPrevBasicRole(basicRole);
     setSelectedBuiltInRole(basicRole);
     setSelectedRoles(appliedRoles);
-  }, [appliedRoles, basicRole]);
+  }
 
   const setMenuPosition = useCallback(() => {
-    const { horizontal, vertical, menuToLeft } = calculateMenuPosition();
+    const { horizontal, vertical, menuToLeft } = calculateMenuPosition(ref.current);
     if (horizontal && vertical) {
       setOffset({ horizontal, vertical });
       setMenuLeft(menuToLeft);
@@ -96,47 +140,6 @@ export const RolePicker = ({
     }
     setMenuPosition();
   }, [isOpen, selectedRoles, setMenuPosition]);
-
-  const calculateMenuPosition = () => {
-    const dimensions = ref?.current?.getBoundingClientRect();
-    if (!dimensions) {
-      return {};
-    }
-    const { bottom, top, left, right } = dimensions;
-
-    const spaceBelow = window.innerHeight - bottom;
-    const spaceAbove = top;
-    const spaceRight = window.innerWidth - right;
-    const spaceLeft = left;
-
-    let horizontal = left;
-    let vertical = bottom;
-    let menuToLeft = false;
-    let menuToTop = false;
-
-    // Check vertical space
-    if (spaceBelow < MENU_MAX_HEIGHT && spaceAbove > spaceBelow) {
-      vertical = top - MENU_MAX_HEIGHT;
-      menuToTop = true;
-    }
-
-    // Check horizontal space
-    if (spaceRight < ROLE_PICKER_MENU_MAX_WIDTH && spaceLeft < ROLE_PICKER_MENU_MAX_WIDTH) {
-      horizontal = right - ROLE_PICKER_MENU_MAX_WIDTH;
-      menuToLeft = true;
-    } else {
-      horizontal = Math.max(0, left + (dimensions.width - ROLE_PICKER_MENU_MAX_WIDTH) / 2);
-    }
-
-    // Ensure the menu stays within the viewport
-    horizontal = Math.max(0, Math.min(horizontal, window.innerWidth - ROLE_PICKER_MAX_MENU_WIDTH));
-    vertical = Math.max(0, Math.min(vertical, window.innerHeight - MENU_MAX_HEIGHT));
-    if (menuToTop) {
-      // Adjust vertical position to align with the input
-      vertical -= 48;
-    }
-    return { horizontal, vertical, menuToLeft };
-  };
 
   const onOpen = useCallback(
     (event: FormEvent<HTMLElement>) => {
@@ -176,15 +179,31 @@ export const RolePicker = ({
     setSelectedBuiltInRole(role);
   };
 
-  const onUpdate = (newRoles: Role[], newBuiltInRole?: OrgRole) => {
-    if (onBasicRoleChange && newBuiltInRole && newBuiltInRole !== basicRole) {
-      onBasicRoleChange(newBuiltInRole);
-    }
-    if (canUpdateRoles) {
-      onRolesChange(newRoles);
-    }
+  // The callers report a failed write. Here a rejection only drops the selection the server refused.
+  const onUpdate = async (newRoles: Role[], newBuiltInRole?: OrgRole) => {
     setQuery('');
     setOpen(false);
+    if (onBasicRoleChange && newBuiltInRole && newBuiltInRole !== basicRole) {
+      try {
+        await onBasicRoleChange(newBuiltInRole);
+      } catch {
+        // The roles are not sent either, so that a refused update is not applied in part.
+        setSelectedBuiltInRole(basicRole);
+        setSelectedRoles(appliedRoles);
+        return;
+      }
+    }
+    // A roles update replaces the whole set, so it is only sent when the selection changed.
+    const rolesChanged =
+      newRoles.length !== appliedRoles.length ||
+      newRoles.some(({ uid }) => !appliedRoles.some((role) => role.uid === uid));
+    if (canUpdateRoles && rolesChanged) {
+      try {
+        await onRolesChange(newRoles);
+      } catch {
+        setSelectedRoles(appliedRoles);
+      }
+    }
   };
 
   const getOptions = () => {

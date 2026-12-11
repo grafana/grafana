@@ -2,7 +2,7 @@ package backgroundsvcs
 
 import (
 	"github.com/grafana/grafana/pkg/api"
-	"github.com/grafana/grafana/pkg/infra/metrics"
+	"github.com/grafana/grafana/pkg/infra/metricsservice"
 	infranats "github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/remotecache"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -11,8 +11,10 @@ import (
 	"github.com/grafana/grafana/pkg/registry"
 	apiregistry "github.com/grafana/grafana/pkg/registry/apis"
 	iamsso "github.com/grafana/grafana/pkg/registry/apis/iam/sso"
+	provisioningapis "github.com/grafana/grafana/pkg/registry/apis/provisioning"
 	secretsgarbagecollectionworker "github.com/grafana/grafana/pkg/registry/apis/secret/garbagecollectionworker"
 	appregistry "github.com/grafana/grafana/pkg/registry/apps"
+	"github.com/grafana/grafana/pkg/registry/operators"
 	"github.com/grafana/grafana/pkg/router"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/dualwrite"
@@ -39,6 +41,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/angulardetectorsprovider"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/installsync"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/keyretriever/dynamic"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginauth/tokenexchange"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginexternal"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugininstaller"
 	pluginStore "github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
@@ -64,7 +67,7 @@ func ProvideBackgroundServiceRegistry(
 	rendering *rendering.RenderingService, tokenService auth.UserTokenBackgroundService, tracing *tracing.TracingService,
 	provisioning *provisioning.ProvisioningServiceImpl, usageStats *uss.UsageStats,
 	statsCollector *statscollector.Service, grafanaUpdateChecker *updatemanager.GrafanaService,
-	pluginsUpdateChecker *updatemanager.PluginsService, metrics *metrics.InternalMetricsService,
+	pluginsUpdateChecker *updatemanager.PluginsService, metrics *metricsservice.InternalMetricsService,
 	secretsService *secretsManager.SecretsService, remoteCache *remotecache.RemoteCache, //nolint:staticcheck // SA1019: Legacy envelope encryption for single-tenant feature
 	StorageService store.StorageService, // nolint:staticcheck
 	saService *samanager.ServiceAccountsService, grpcServerProvider grpcserver.Provider,
@@ -94,14 +97,18 @@ func ProvideBackgroundServiceRegistry(
 	folderReconciler *folderreconcile.Reconciler,
 	folderUIDRepair *libraryelements.FolderUIDRepairService,
 	ssoSettingsBackfill *iamsso.SSOSettingsBackfill,
+	provisioningBootstrap *provisioningapis.BootstrapService,
+	provisioningUsageStats *provisioningapis.UsageStatsService,
+	inprocessOperators operators.Operators,
 	// Need to make sure these are initialized, is there a better place to put them?
 	_ dashboardsnapshots.Service,
 	_ serviceaccounts.Service,
 	_ *grpcserver.HealthService, _ *grpcserver.ReflectionService,
 	_ *ldapapi.Service, _ *apiregistry.Service, _ auth.IDService, _ *teamapi.TeamAPI, _ ssosettings.Service,
 	_ cloudmigration.Service, _ authnimpl.Registration, _ *ofrep.APIBuilder,
+	_ *tokenexchange.Service,
 ) *BackgroundServiceRegistry {
-	return NewBackgroundServiceRegistry(
+	r := NewBackgroundServiceRegistry(
 		httpServer,
 		ng,
 		cleanup,
@@ -152,7 +159,11 @@ func ProvideBackgroundServiceRegistry(
 		folderReconciler,
 		folderUIDRepair,
 		ssoSettingsBackfill,
+		provisioningBootstrap,
+		provisioningUsageStats,
 	)
+	r.Services = append(r.Services, inprocessOperators...)
+	return r
 }
 
 // BackgroundServiceRegistry provides background services.

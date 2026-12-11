@@ -1,12 +1,13 @@
 import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
-import { config } from '@grafana/runtime';
 import { type SceneDataLayerProvider, type SceneVariable } from '@grafana/scenes';
 import { type DashboardLink } from '@grafana/schema';
 import { Menu, ScrollContainer, useStyles2 } from '@grafana/ui';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 
 import { sortDefaultLinksFirst, sortDefaultVarsFirst } from '../../utils/dashboardControls';
+import { DashboardControlsExtensionPoint } from '../DashboardControlsExtensionPoint';
 import { DataLayerControlEditWrapper } from '../DashboardDataLayerControls';
 import { DashboardLinkRenderer } from '../DashboardLinkRenderer';
 import { type DashboardScene } from '../DashboardScene';
@@ -16,6 +17,7 @@ interface DashboardControlsMenuProps {
   variables: SceneVariable[];
   links: DashboardLink[];
   annotations: SceneDataLayerProvider[];
+  hasQuestions: boolean;
   dashboardUID?: string;
   isEditing?: boolean;
   dashboard: DashboardScene;
@@ -25,11 +27,13 @@ export function DashboardControlsMenu({
   variables,
   links,
   annotations,
+  hasQuestions,
   dashboardUID,
   isEditing,
   dashboard,
 }: DashboardControlsMenuProps) {
-  const isEditingNewLayouts = isEditing && config.featureToggles.dashboardNewLayouts;
+  const dashboardNewLayoutsEnabled = isDashboardNewLayoutsEnabled();
+  const isEditingNewLayouts = isEditing && dashboardNewLayoutsEnabled;
   const fullLinks = dashboard.state.links ?? [];
   const styles = useStyles2(getStyles);
 
@@ -85,6 +89,14 @@ export function DashboardControlsMenu({
                 />
               </div>
             ))}
+          </>
+        )}
+
+        {/* Questions */}
+        {hasQuestions && (
+          <>
+            {(variables.length > 0 || annotations.length > 0 || links.length > 0) && <MenuDivider />}
+            <DashboardControlsExtensionPoint dashboard={dashboard} inMenu />
           </>
         )}
       </div>

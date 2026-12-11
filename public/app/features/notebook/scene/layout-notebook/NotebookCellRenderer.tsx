@@ -1,17 +1,21 @@
 import { css } from '@emotion/css';
 import { offset, useDismiss, useFloating, useInteractions } from '@floating-ui/react';
-import { Suspense, useEffect, useRef, useState } from 'react';
+import { type CSSProperties, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useMeasure } from 'react-use';
 
-import { type GrafanaTheme2 } from '@grafana/data';
+import { CoreApp, type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { SceneDataTransformer, useSceneObjectState, type VizPanel } from '@grafana/scenes';
 import { Box, floatingUtils, Portal, Stack, useStyles2 } from '@grafana/ui';
 import { getQueryRunnerFor } from 'app/features/dashboard-scene/utils/getQueryRunnerFor';
 import { isLibraryPanel } from 'app/features/dashboard-scene/utils/utils';
+import { useQueryLibraryContext } from 'app/features/explore/QueryLibrary/QueryLibraryContext';
+import { NOTEBOOK_BLOCK_INSERT_VIA } from 'app/features/notebook/analytics/types';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { type NotebookCellItem } from './NotebookCellItem';
+import { NotebookPanelActions } from './NotebookPanelActions';
 import { PanelQueryEditor } from './PanelQueryEditor';
 import { MarkdownCell } from './cells/MarkdownCell';
 import { cellTypeRegistry } from './cells/cellTypeRegistry';
@@ -37,6 +41,7 @@ interface NarrativeCellFocusProps {
   onAdvance?: (remainder: string, marker?: string) => void;
   onFocusRequest?: () => void;
   onNavigate?: (direction: 'up' | 'down') => void;
+  onBackspace?: () => void;
 }
 
 // A notebook cell is one of two things: a panel (a chart) or narrative content (a markdown or
@@ -52,7 +57,10 @@ export function NotebookCellRenderer({
   onAdvance,
   onFocusRequest,
   onNavigate,
-}: { cell: NotebookCellItem } & NarrativeCellFocusProps) {
+  onBackspace,
+  onDuplicate,
+  onDelete,
+}: { cell: NotebookCellItem; onDuplicate?: () => void; onDelete?: () => void } & NarrativeCellFocusProps) {
   const { body: panel, content: narrative, collapsed, elementName } = cell.useState();
 
   // Panel and Collapsed cells have no caret of their own to detect an ArrowUp/Down boundary with —
@@ -63,7 +71,16 @@ export function NotebookCellRenderer({
   }
 
   if (panel) {
-    return <PanelCell cell={cell} panel={panel} isEditing={isEditing} autoFocus={autoFocus} />;
+    return (
+      <PanelCell
+        cell={cell}
+        panel={panel}
+        isEditing={isEditing}
+        autoFocus={autoFocus}
+        onDuplicate={onDuplicate}
+        onDelete={onDelete}
+      />
+    );
   }
 
   if (narrative) {
@@ -79,6 +96,7 @@ export function NotebookCellRenderer({
         onAdvance={onAdvance}
         onFocusRequest={onFocusRequest}
         onNavigate={onNavigate}
+        onBackspace={onBackspace}
       />
     );
   }
@@ -91,33 +109,100 @@ function PanelCell({
   panel,
   isEditing,
   autoFocus,
+  onDuplicate,
+  onDelete,
 }: {
   cell: NotebookCellItem;
   panel: VizPanel;
   isEditing: boolean;
   autoFocus?: boolean;
+  onDuplicate?: () => void;
+  onDelete?: () => void;
 }) {
   const styles = useStyles2(getStyles);
   // NotebookCellItem has no static Component and is never otherwise activated, so a $timeRange
   // assigned to it would never get its own activate() call without this.
   const { elementName, $timeRange } = useSceneObjectState(cell, { shouldActivateOrKeepAlive: true });
+  const { pluginId } = panel.useState();
+  const panelHeight = pluginId === 'stat' || pluginId === 'gauge' ? 180 : PANEL_HEIGHT;
 
-  // PanelQueryEditor already mounts its own copy of this control inline, so this one only needs to fill in for the
-  // two cases isEditableQueryPanel excludes (a library panel, or one with transformations),
-  // where there is no query editor to be inline with.
-  const showStandaloneClock = isEditing ? !isEditableQueryPanel(panel) : Boolean($timeRange);
+  const [queryEditorOpen, setQueryEditorOpen] = useState(Boolean(autoFocus));
+  const [queryEditorMounted, setQueryEditorMounted] = useState(Boolean(autoFocus));
+  const queryEditorId = useId();
+  const hasTimeRange = Boolean($timeRange);
+  const focusClockOnMount = useRef(false);
+  const clockButtonRef = useCallback((button: HTMLElement | null) => {
+    if (button && focusClockOnMount.current) {
+      requestAnimationFrame(() => {
+        if (button.isConnected && focusClockOnMount.current) {
+          focusClockOnMount.current = false;
+          button.focus();
+        }
+      });
+    }
+  }, []);
+  useEffect(() => {
+    cell.initializeAutoSuggest(Boolean(autoFocus));
+  }, [cell, autoFocus]);
+  const [timeRangeOpen, setTimeRangeOpen] = useState(false);
+  const canEditQuery = isEditing && isEditableQueryPanel(panel);
+  const [toolbarRef, { width: toolbarWidth }] = useMeasure<HTMLDivElement>();
+  const panelStyle: CSSProperties & { '--notebook-panel-actions-width': string } = {
+    height: panelHeight,
+    '--notebook-panel-actions-width': `${toolbarWidth}px`,
+  };
 
   return (
     <Stack direction="column" gap={1}>
-      {isEditing && isEditableQueryPanel(panel) && <PanelQueryEditor cell={cell} panel={panel} autoFocus={autoFocus} />}
-      {showStandaloneClock && (
+      {hasTimeRange && (
         <Box display="flex" justifyContent="flex-end">
-          <NotebookCellTimeRangeControl cell={cell} />
+          <NotebookCellTimeRangeControl
+            cell={cell}
+            popoverAlign="end"
+            isEditing={isEditing}
+            onClear={() => {
+              focusClockOnMount.current = true;
+            }}
+          />
         </Box>
       )}
-      <div className={styles.panel} data-testid={selectors.pages.Notebooks.Item.panelCell(elementName)}>
+      <div
+        className={styles.panel}
+        style={panelStyle}
+        data-testid={selectors.pages.Notebooks.Item.panelCell(elementName)}
+      >
+        <NotebookPanelActions
+          cell={cell}
+          panel={panel}
+          isEditing={isEditing}
+          toolbarRef={toolbarRef}
+          timeRangeOpen={timeRangeOpen}
+          onToggleQueryEditor={
+            canEditQuery
+              ? () => {
+                  setQueryEditorMounted(true);
+                  setQueryEditorOpen((open) => !open);
+                }
+              : undefined
+          }
+          queryEditorOpen={queryEditorOpen}
+          queryEditorId={queryEditorId}
+          timeRangeControl={
+            isEditing &&
+            !hasTimeRange && (
+              <NotebookCellTimeRangeControl cell={cell} buttonRef={clockButtonRef} onOpenChange={setTimeRangeOpen} />
+            )
+          }
+          onDuplicate={onDuplicate}
+          onDelete={onDelete}
+        />
         <panel.Component model={panel} />
       </div>
+      {canEditQuery && (
+        <div id={queryEditorId} hidden={!queryEditorOpen} className={styles.queryEditor}>
+          {queryEditorMounted && <PanelQueryEditor cell={cell} panel={panel} autoFocus={true} />}
+        </div>
+      )}
     </Stack>
   );
 }
@@ -156,6 +241,7 @@ function NarrativeCell({
   onAdvance,
   onFocusRequest,
   onNavigate,
+  onBackspace,
 }: { cell: NotebookCellItem; content: CellContentKind } & NarrativeCellFocusProps) {
   const styles = useStyles2(getStyles);
 
@@ -173,6 +259,7 @@ function NarrativeCell({
           onAdvance={onAdvance}
           onFocusRequest={onFocusRequest}
           onNavigate={onNavigate}
+          onBackspace={onBackspace}
         />
       </div>
     );
@@ -197,6 +284,7 @@ function NarrativeCell({
           cell={cell}
           onChange={(updated) => cell.onContentChange(updated)}
           onNavigate={onNavigate}
+          onBackspace={onBackspace}
         />
       </Suspense>
     </div>
@@ -228,14 +316,20 @@ function SpecialMarkdownCell({
   onAdvance,
   onFocusRequest,
   onNavigate,
+  onBackspace,
 }: {
   cell: NotebookCellItem;
   content: Extract<CellContentKind, { kind: 'Markdown' }>;
 } & NarrativeCellFocusProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const { openDrawer } = useQueryLibraryContext();
 
-  const { refs, floatingStyles, context } = useFloating({
+  const {
+    refs: { setFloating, setReference },
+    floatingStyles,
+    context,
+  } = useFloating({
     open: menuOpen,
     onOpenChange: setMenuOpen,
     placement: 'bottom-start',
@@ -251,9 +345,9 @@ function SpecialMarkdownCell({
 
   useEffect(() => {
     if (containerRef.current) {
-      refs.setReference(containerRef.current);
+      setReference(containerRef.current);
     }
-  }, [refs]);
+  }, [setReference]);
 
   const handleChange = (updated: CellContentKind) => {
     if (updated.kind !== 'Markdown') {
@@ -284,13 +378,27 @@ function SpecialMarkdownCell({
   };
 
   const handlePick = (type: NotebookBlockType) => {
-    cell.onConvert(type);
+    cell.onConvert(type, NOTEBOOK_BLOCK_INSERT_VIA.SLASH_MENU);
     setMenuOpen(false);
     // Picking a type is a mouse click, which moves DOM focus to the button that was clicked, and a
     // pick that changes content.kind (e.g. "Code") unmounts this cell's editor for a different one
     // entirely — neither a mousedown guard nor MarkdownCell's own autoFocus-transition handling alone
     // would bring the caret back on their own. See NotebookCellFrame's own onFocusRequest doc comment.
     onFocusRequest?.();
+  };
+
+  // Unlike handlePick, nothing converts until a query is picked, so cancelling leaves the cell as is.
+  const handlePickSavedQuery = () => {
+    setMenuOpen(false);
+    openDrawer({
+      onSelectQuery: async (query, title) => {
+        await cell
+          .getParentLayout()
+          .convertCellFromSavedQuery(cell, query, title, NOTEBOOK_BLOCK_INSERT_VIA.SLASH_MENU);
+        onFocusRequest?.();
+      },
+      options: { context: CoreApp.Notebook },
+    });
   };
 
   return (
@@ -305,6 +413,7 @@ function SpecialMarkdownCell({
         placeholder={t('notebook.add-block.prompt', 'Type to start writing — press / for blocks')}
         onChange={handleChange}
         onSubmit={onAdvance}
+        onBackspace={onBackspace}
         // The "/" menu is a click-only typeahead popover with no arrow-key handling of its own, and
         // "/" is always this cell's only line — without this guard, ArrowUp/Down would immediately
         // read as "at the boundary" and jump to a different cell out from under the open menu.
@@ -312,8 +421,8 @@ function SpecialMarkdownCell({
       />
       {menuOpen && (
         <Portal>
-          <div ref={refs.setFloating} style={floatingStyles} {...getFloatingProps()}>
-            <NotebookBlockTypeMenu onPick={handlePick} />
+          <div ref={setFloating} style={floatingStyles} {...getFloatingProps()}>
+            <NotebookBlockTypeMenu onPick={handlePick} onPickSavedQuery={handlePickSavedQuery} />
           </div>
         </Portal>
       )}
@@ -329,12 +438,29 @@ function CollapsedCell({ name }: { name: string }) {
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
+  queryEditor: css({
+    border: `1px solid ${theme.colors.border.weak}`,
+    borderRadius: theme.shape.radius.default,
+    padding: theme.spacing(1),
+    background: theme.colors.background.secondary,
+  }),
   panel: css({
-    height: PANEL_HEIGHT,
     position: 'relative',
+    '.show-on-hover:has(> :only-child:empty)': {
+      display: 'none',
+    },
+    [`[data-testid="${selectors.components.Panels.Panel.headerContainer}"]`]: {
+      paddingRight: `calc(var(--notebook-panel-actions-width, 0px) + ${theme.spacing(2)})`,
+    },
     // Inert on screen: only a print/PDF layout reads it, where a split panel is a chart cut in half.
     breakInside: 'avoid',
     pageBreakInside: 'avoid',
+    '&:hover, &:focus-within': {
+      '[data-notebook-panel-actions], [data-notebook-title-action]': {
+        opacity: 1,
+        pointerEvents: 'auto',
+      },
+    },
   }),
   content: css({
     padding: theme.spacing(1, 0),

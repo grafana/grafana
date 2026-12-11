@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/grafana/grafana-app-sdk/app"
+	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-app-sdk/operator"
 	"github.com/grafana/grafana-app-sdk/resource"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis"
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
+	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/app/alertrule"
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/app/config"
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/app/recordingrule"
@@ -25,6 +27,7 @@ func New(cfg app.Config) (app.App, error) {
 	if !ok {
 		return nil, config.ErrInvalidRuntimeConfig
 	}
+	clients := k8s.NewClientRegistry(cfg.KubeConfig, k8s.DefaultClientConfig())
 
 	for _, kinds := range apis.GetKinds() {
 		for _, kind := range kinds {
@@ -33,8 +36,7 @@ func New(cfg app.Config) (app.App, error) {
 				return nil, err
 			}
 			managedKind := simple.AppManagedKind{
-				Kind:    kind,
-				Watcher: buildKindWatcher(kind, runtimeCfg),
+				Kind: kind,
 			}
 			// Assign the validator/mutator only when non-nil: these builders return
 			// concrete pointer types, so assigning a nil result straight into the
@@ -48,18 +50,30 @@ func New(cfg app.Config) (app.App, error) {
 			if mutator := buildKindMutator(kind, runtimeCfg); mutator != nil {
 				managedKind.Mutator = mutator
 			}
-			// Only kinds with a watcher run an informer (RuleSequence), so this
-			// scopes that watch to WatchNamespace; empty means all namespaces.
-			if managedKind.Watcher != nil && runtimeCfg.WatchNamespace != "" {
-				managedKind.ReconcileOptions.Namespace = runtimeCfg.WatchNamespace
+			if isFinalizerCleanupKind(kind) {
+				seqClient, err := clients.ClientFor(kind)
+				if err != nil {
+					return nil, err
+				}
+				managedKind.Watcher = rulesequence.NewFinalizerCleanup(seqClient)
+				managedKind.ReconcileOptions = simple.BasicReconcileOptions{
+					UsePlain:  true,
+					Namespace: runtimeCfg.WatchNamespace,
+				}
 			}
 			managedKinds = append(managedKinds, managedKind)
 		}
 	}
 
+	converter := ruleConverter{}
 	c := simple.AppConfig{
 		Name:       "alerting.rules",
 		KubeConfig: cfg.KubeConfig,
+		Converters: map[schema.GroupKind]simple.Converter{
+			v1beta1.AlertRuleKind().GroupVersionKind().GroupKind():     converter,
+			v1beta1.RecordingRuleKind().GroupVersionKind().GroupKind(): converter,
+			v1beta1.RuleSequenceKind().GroupVersionKind().GroupKind():  converter,
+		},
 		InformerConfig: simple.AppInformerConfig{
 			InformerOptions: operator.InformerOptions{
 				ErrorHandler: func(ctx context.Context, err error) {
@@ -84,20 +98,23 @@ func New(cfg app.Config) (app.App, error) {
 	return a, nil
 }
 
-// SearchRulesPathSegment is the final segment of the per-kind search routes. The
-// apiserver parses /{resource}/searchRules as a request on an object with this
-// name, which the rules authorizer relies on to treat the search as a read.
-const SearchRulesPathSegment = "searchRules"
+// The rule search routes. The apiserver parses each as a request on a resource
+// with this name, which the rules authorizer relies on to require list on the
+// rule kind it searches.
+const (
+	SearchAlertRulesResource     = "searchAlertRules"
+	SearchRecordingRulesResource = "searchRecordingRules"
+)
 
 // buildSearchRoutes wires the per-kind rule search handlers
-// (provided by the registry) to their namespaced compatibility routes. A route
+// (provided by the registry) to their namespaced routes. A route
 // is skipped when its handler is unset, so manifest validation without a
 // backing instance does not register a nil handler.
 func buildSearchRoutes(cfg config.RuntimeConfig) map[string]simple.AppVersionRouteHandlers {
 	handlers := simple.AppVersionRouteHandlers{}
 	for path, handler := range map[string]simple.AppCustomRouteHandler{
-		"/alertrules/" + SearchRulesPathSegment:     cfg.SearchAlertRulesHandler,
-		"/recordingrules/" + SearchRulesPathSegment: cfg.SearchRecordingRulesHandler,
+		"/" + SearchAlertRulesResource:     cfg.SearchAlertRulesHandler,
+		"/" + SearchRecordingRulesResource: cfg.SearchRecordingRulesHandler,
 	} {
 		if handler == nil {
 			continue
@@ -110,33 +127,42 @@ func buildSearchRoutes(cfg config.RuntimeConfig) map[string]simple.AppVersionRou
 	return map[string]simple.AppVersionRouteHandlers{"v0alpha1": handlers}
 }
 
+// buildKindValidator types admission on the hub version, converting objects the
+// apiserver hands over in the request version. The object is checked against
+// the hub version's schema for the same reason.
 func buildKindValidator(kind resource.Kind, cfg config.RuntimeConfig, md app.ManifestData) (*simple.Validator, error) {
-	gk := schema.GroupKind{Group: kind.Group(), Kind: kind.Kind()}
 	switch kind.Kind() {
 	case "AlertRule":
-		return validation.NewBuilder[*v0alpha1.AlertRule]().
-			WithOpenAPIValidation(md, gk).
+		return validation.NewBuilder[*v1beta1.AlertRule]().
+			WithOpenAPIValidation(md, v1beta1.AlertRuleKind().GroupVersionKind()).
 			OnWrite(alertrule.ValidateWrite(cfg)).
 			OnDelete(alertrule.ValidateDelete(cfg)).
 			Build()
 	case "RecordingRule":
-		return validation.NewBuilder[*v0alpha1.RecordingRule]().
-			WithOpenAPIValidation(md, gk).
+		return validation.NewBuilder[*v1beta1.RecordingRule]().
+			WithOpenAPIValidation(md, v1beta1.RecordingRuleKind().GroupVersionKind()).
 			OnWrite(recordingrule.ValidateWrite(cfg)).
 			OnDelete(recordingrule.ValidateDelete(cfg)).
 			Build()
 	case "RuleSequence":
-		return validation.NewBuilder[*v0alpha1.RuleSequence]().
-			WithOpenAPIValidation(md, gk).
+		return validation.NewBuilder[*v1beta1.RuleSequence]().
+			WithOpenAPIValidation(md, v1beta1.RuleSequenceKind().GroupVersionKind()).
 			OnWrite(rulesequence.ValidateWrite(cfg)).
 			Build()
 	case "Config":
 		return validation.NewBuilder[*v0alpha1.Config]().
-			WithOpenAPIValidation(md, gk).
+			WithOpenAPIValidation(md, v0alpha1.ConfigKind().GroupVersionKind()).
 			OnWrite(config.ValidateConfigWrite(cfg)).
 			Build()
 	}
 	return nil, nil
+}
+
+// isFinalizerCleanupKind selects the one RuleSequence version that runs the
+// finalizer cleanup watcher. Every served version lists the same objects, so a
+// second informer would only repeat the work.
+func isFinalizerCleanupKind(kind resource.Kind) bool {
+	return kind.Kind() == v1beta1.RuleSequenceKind().Kind() && kind.Version() == v1beta1.APIVersion
 }
 
 func buildKindMutator(kind resource.Kind, cfg config.RuntimeConfig) *simple.Mutator {
@@ -147,16 +173,6 @@ func buildKindMutator(kind resource.Kind, cfg config.RuntimeConfig) *simple.Muta
 		return recordingrule.NewMutator(cfg)
 	case "RuleSequence":
 		return rulesequence.NewMutator(cfg)
-	}
-	return nil
-}
-
-func buildKindWatcher(kind resource.Kind, cfg config.RuntimeConfig) operator.ResourceWatcher {
-	switch kind.Kind() {
-	case "RuleSequence":
-		if idx, ok := cfg.MembershipResolver.(*rulesequence.MembershipIndex); ok {
-			return idx
-		}
 	}
 	return nil
 }

@@ -21,6 +21,8 @@ In the **Dashboard controls** section of the sidebar, you can add variables, ann
 
 {{< figure src="/media/docs/grafana/dashboards/screenshot-dashboard-controls-v13.1.png" max-width="400px" alt="Dashboard controls in the Dashboard options sidebar view" >}}
 
+When you add a filter, variable, annotation query, or link, the sidebar opens with the configuration options for the new control.
+
 ## Add filters and group by controls
 
 <!-- vale Grafana.WordList = NO -->
@@ -63,7 +65,7 @@ To add a variable, follow these steps:
 1. Click **Save**.
 1. (Optional) Enter a description of the changes you've made.
 1. Click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 {{< /docs/list >}}
 
@@ -88,7 +90,7 @@ To add a link to another dashboard at the top of your current dashboard, follow 
 {{< docs/list >}}
 
 1. Navigate to the dashboard you want to update.
-1. Click **Edit**.
+1. Select **Editing** in the dashboard mode drop-down list.
 1. Click the **Add new element** icon (blue plus sign).
 1. Click **Link**.
 
@@ -97,7 +99,7 @@ To add a link to another dashboard at the top of your current dashboard, follow 
 1. Click **Save**.
 1. (Optional) Enter a description of the changes you've made.
 1. Click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 {{< /docs/list >}}
 
@@ -112,7 +114,7 @@ To add a URL link to your dashboard, follow these steps:
 {{< docs/list >}}
 
 1. Navigate to the dashboard you want to update.
-1. Click **Edit**.
+1. Select **Editing** in the dashboard mode drop-down list.
 1. Click the **Add new element** icon (blue plus sign).
 1. Click **Link**.
 
@@ -121,14 +123,17 @@ To add a URL link to your dashboard, follow these steps:
 1. Click **Save**.
 1. (Optional) Enter a description of the changes you've made.
 1. Click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.
 
 {{< /docs/list >}}
 
 ## Manage dashboard controls
 
 After you add dashboard controls, you can manage them from the dashboard options.
-In this view, the sidebar includes collapsible sections for filters, variables, annotations, and links, including hidden controls that aren't otherwise visible on the dashboard:
+You can also hover your cursor over a control on the dashboard to display the actions tooltip, and then click the settings icon, for example **Variable settings**, to open that control in the sidebar.
+The tooltip also appears when keyboard focus moves onto the control.
+
+In the dashboard options view, the sidebar includes collapsible sections for filters, variables, annotations, and links, including hidden controls that aren't otherwise visible on the dashboard:
 
 {{< figure src="/media/docs/grafana/dashboards/screenshot-dashboard-controls-mgmt-v13.1.png" max-width="450px" alt="Dashboard controls in the Dashboard options sidebar view" >}}
 
@@ -149,4 +154,4 @@ To manage dashboard controls, follow these steps:
 1. Click **Save**.
 1. (Optional) Enter a description of the changes you've made.
 1. Click **Save**.
-1. Click **Exit edit**.
+1. Select **Viewing** in the dashboard mode drop-down list.

@@ -1,5 +1,4 @@
-import WKT from 'ol/format/WKT';
-import { type Geometry, Point } from 'ol/geom';
+import { Point } from 'ol/geom';
 import { type uWrap } from 'uwrap';
 
 import {
@@ -14,27 +13,22 @@ import {
   getRawDisplayProcessor,
   type GrafanaTheme2,
   type LinkModel,
+  NullValueMode,
   type ValueLinkConfig,
 } from '@grafana/data';
+import { getPillElements } from '@grafana/data/internal';
 import { type SortColumn } from '@grafana/react-data-grid';
 import { BarGaugeDisplayMode, TableCellBackgroundDisplayMode, TableCellHeight } from '@grafana/schema';
 
+import { TableCellInspectorMode } from '../TableCellInspector';
+import { prepareSparklineValue } from '../TableCellInspectorFormatters';
 import { TableCellDisplayMode, type TableCellOptions } from '../types';
 
 import { COLUMN, FIRST_COLUMN_CLASS, LAST_COLUMN_CLASS, NESTED_ROW_CLASS, STRIPED_ROW_CLASS, TABLE } from './constants';
 import { getJustifyContent } from './styles';
+import { type GetActionsFunctionLocal, type MeasureCellHeightEntry, type TableColumn, type TableRow } from './types';
 import {
-  type FilterType,
-  type FromFieldsResult,
-  type GetActionsFunctionLocal,
-  type MeasureCellHeightEntry,
-  type TableColumn,
-  type TableRow,
-} from './types';
-import {
-  applyFilter,
   applySort,
-  buildCellHeightMeasurers,
   buildHeaderHeightMeasurers,
   buildInspectValue,
   buildNestedColumnWidthsMap,
@@ -42,9 +36,9 @@ import {
   compileFrameToRecords,
   computeColWidths,
   computeContentAwareColWidths,
-  createBoundedCache,
   createFitWidthMeasurer,
   createTypographyContext,
+  __resetTypographyContextCacheForTests,
   displayJsonValue,
   extractPixelValue,
   getAlignment,
@@ -61,22 +55,41 @@ import {
   getHeaderAffordanceWidth,
   getPillCellHeightMeasurer,
   getRowHeight,
+  getSparklineColumnRange,
   getTextHeightEstimator,
   getTextHeightMeasurerFromUwrapCount,
+  getTypographyContext,
   inferPills,
   isShiftTabToHeader,
   makeStripedRowClass,
   markEdgeColumns,
+  filterFieldsByHiddenColumns,
   migrateTableDisplayModeToCellOptions,
+  orderFieldsByDisplayNames,
   parseStyleJson,
   predicateByName,
-  prepareSparklineValue,
   rendersAsJson,
   shouldTextOverflow,
   SINGLE_LINE_ESTIMATE_THRESHOLD,
 } from './utils';
 
 describe('TableNG utils', () => {
+  it.each([true, false])('uses supplied menu availability for width (hasColumnOptions=%s)', (hasColumnOptions) => {
+    const field: Field = {
+      name: 'A',
+      type: FieldType.string,
+      values: [],
+      config: { custom: { sortable: false, filterable: true, hideable: true } },
+    };
+    expect(
+      getHeaderAffordanceWidth(field, {
+        showTypeIcons: false,
+        tableRefreshEnabled: true,
+        isFiltered: false,
+        hasColumnOptions,
+      })
+    ).toBe(hasColumnOptions ? 22 : 0);
+  });
   it.each([
     [true, false, 22],
     [true, true, 22],
@@ -92,7 +105,7 @@ describe('TableNG utils', () => {
         showTypeIcons: false,
         tableRefreshEnabled,
         isFiltered: false,
-        hasAssistantAction: true,
+        hasColumnOptions: true,
       })
     ).toBe(expected);
   });
@@ -120,6 +133,12 @@ describe('TableNG utils', () => {
       expect(inferPills('[a, b')).toEqual(['[a', 'b']);
     });
 
+    it('comma-splits when whitespace precedes the opening bracket', () => {
+      // The '[' check runs on the untrimmed string; filtering shares this
+      // implementation so filter options agree with the pills.
+      expect(inferPills(' ["a", "b"]')).toEqual(['["a"', '"b"]']);
+    });
+
     it('memoizes by input so repeated calls (per resize tick) reuse the same array', () => {
       // string inputs compare by value
       expect(inferPills('a,b,c')).toBe(inferPills('a,b,c'));
@@ -127,46 +146,9 @@ describe('TableNG utils', () => {
       const arr = ['x', 'y'];
       expect(inferPills(arr)).toBe(inferPills(arr));
     });
-  });
 
-  describe('createBoundedCache', () => {
-    it('returns stored values and undefined for absent keys', () => {
-      const cache = createBoundedCache<string, number>(8);
-      cache.set('a', 1);
-      expect(cache.get('a')).toBe(1);
-      expect(cache.get('missing')).toBeUndefined();
-    });
-
-    it('evicts the oldest entries once churn exceeds capacity', () => {
-      const cache = createBoundedCache<number, number>(4);
-      for (let i = 0; i < 100; i++) {
-        cache.set(i, i);
-      }
-      // early keys have rotated out; the most recent ones are still present
-      expect(cache.get(0)).toBeUndefined();
-      expect(cache.get(99)).toBe(99);
-    });
-
-    it('stays within ~2x maxSize even when reads continuously promote from the secondary generation', () => {
-      // Regression: promotion in get() must run the same rotation check as set(); otherwise a run of
-      // promoting reads grows the primary map past maxSize and the ~2x bound is lost.
-      const maxSize = 8;
-      const cache = createBoundedCache<number, number>(maxSize);
-      const total = 2000;
-      for (let i = 0; i < total; i++) {
-        cache.set(i, i);
-        // re-read a window of recent keys to exercise the secondary->primary promotion path
-        for (let j = Math.max(0, i - 2 * maxSize); j <= i; j++) {
-          cache.get(j);
-        }
-      }
-      let retained = 0;
-      for (let i = 0; i < total; i++) {
-        if (cache.get(i) !== undefined) {
-          retained++;
-        }
-      }
-      expect(retained).toBeLessThanOrEqual(2 * maxSize);
+    it('returns the same cached array as the shared filtering helper', () => {
+      expect(inferPills('p,q')).toBe(getPillElements('p,q'));
     });
   });
 
@@ -460,6 +442,43 @@ describe('TableNG utils', () => {
   });
 
   describe('getAlignmentFactor', () => {
+    it('measures unreduced sparkline frames as null', () => {
+      const frame = createDataFrame({
+        fields: [{ name: 'value', type: FieldType.number, values: [12345] }],
+      });
+      const field: Field = {
+        name: 'sparkline',
+        type: FieldType.frame,
+        config: { custom: { cellOptions: { type: TableCellDisplayMode.Sparkline } } },
+        values: [{ ...frame, value: 1 }, frame],
+        display: (value) => ({ text: value === null ? 'N/A' : String(value), numeric: Number(value) }),
+      };
+
+      expect(getAlignmentFactor(field, { text: '1', numeric: 1 }, 0)).toEqual({
+        text: 'N/A',
+        numeric: 0,
+      });
+    });
+
+    it('measures reduced sparkline values instead of data frame objects', () => {
+      const field: Field = {
+        name: 'sparkline',
+        type: FieldType.frame,
+        config: { custom: { cellOptions: { type: TableCellDisplayMode.Sparkline } } },
+        values: [1, 8.88, 9].map((value) => ({
+          ...createDataFrame({ fields: [{ name: 'value', type: FieldType.number, values: [value] }] }),
+          value,
+        })),
+        display: (value) => ({ text: String(value), numeric: Number(value), suffix: ' ms' }),
+      };
+
+      expect(getAlignmentFactor(field, { text: '1', numeric: 1, suffix: ' ms' }, 0)).toEqual({
+        text: '8.88',
+        numeric: 8.88,
+        suffix: ' ms',
+      });
+    });
+
     it('should create a new alignment factor when none exists', () => {
       // Create a field with no existing alignment factor
       const field: Field = {
@@ -477,13 +496,49 @@ describe('TableNG utils', () => {
       // Call getAlignmentFactor with the first row
       const result = getAlignmentFactor(field, displayValue, 0);
 
-      // Verify the result has the text property
-      expect(result).toEqual(expect.objectContaining({ text: '1' }));
+      // The factor is the longest value of the rows that follow, not the first row's own text
+      expect(result).toEqual(expect.objectContaining({ text: '4444' }));
 
       // Verify that field.state was created and contains the alignment factor
       expect(field.state).toBeDefined();
       expect(field.state?.alignmentFactors).toBeDefined();
-      expect(field.state?.alignmentFactors).toEqual(expect.objectContaining({ text: '1' }));
+      expect(field.state?.alignmentFactors).toEqual(expect.objectContaining({ text: '4444' }));
+    });
+
+    it('should keep the longest formatted value, with its prefix and suffix, of the next rows', () => {
+      // Values of the same magnitude in a mixed order, as in a sorted gauge column: the widest
+      // formatted text, not the first one, decides how much room every cell reserves
+      const field: Field = {
+        name: 'test',
+        type: FieldType.number,
+        config: {},
+        values: [1, 8.88, 9, 9.22],
+        display: (value: unknown) => ({ text: String(value), numeric: Number(value), suffix: ' ms' }),
+      };
+
+      const result = getAlignmentFactor(field, { text: '1', numeric: 1, suffix: ' ms' }, 0);
+
+      expect(result).toEqual({ text: '8.88', numeric: 8.88, suffix: ' ms' });
+      // Shorter rows after the longest one do not shrink it
+      expect(field.state?.alignmentFactors).toEqual({ text: '8.88', numeric: 8.88, suffix: ' ms' });
+    });
+
+    it('should store a copy of the longest value, displaying each row once', () => {
+      const shown: DisplayValue[] = [];
+      const display = jest.fn((value: unknown) => {
+        const dv: DisplayValue = { text: String(value), numeric: Number(value) };
+        shown.push(dv);
+        return dv;
+      });
+      const field: Field = { name: 'test', type: FieldType.number, config: {}, values: [1, 22, 4444, 333], display };
+
+      const result = getAlignmentFactor(field, { text: '1', numeric: 1 }, 0);
+
+      expect(display).toHaveBeenCalledTimes(3);
+      expect(result).toEqual({ text: '4444', numeric: 4444 });
+      // The factor kept in the field state is its own object, not the row's display value
+      expect(result).not.toBe(shown[1]);
+      expect(field.state?.alignmentFactors).toBe(result);
     });
 
     it('should update alignment factor when a longer value is found', () => {
@@ -558,18 +613,16 @@ describe('TableNG utils', () => {
       // Call getAlignmentFactor with the first row
       const result = getAlignmentFactor(field, displayValue, 0);
 
-      // Verify the result has the text property
-      expect(result).toEqual(expect.objectContaining({ text: '1' }));
+      // Verify the result is the longest of the following rows
+      expect(result).toEqual(expect.objectContaining({ text: '4444' }));
 
       // Verify that field.state was preserved and alignment factor was added
       expect(field.state).toBeDefined();
       // Check for the valid property we used
       expect(field.state?.calcs).toBeDefined();
       expect(field.state?.alignmentFactors).toBeDefined();
-      expect(field.state?.alignmentFactors).toEqual(expect.objectContaining({ text: '1' }));
+      expect(field.state?.alignmentFactors).toEqual(expect.objectContaining({ text: '4444' }));
     });
-
-    it.todo('alignmentFactor.text = displayValue.text;');
   });
 
   describe('getColumnTypes', () => {
@@ -1221,6 +1274,175 @@ describe('TableNG utils', () => {
     });
   });
 
+  describe('getTypographyContext', () => {
+    const settings = { fontSize: 14, fontFamily: 'sans-serif', letterSpacing: 0.15 };
+
+    function mockDocumentFonts(initialStatus: 'loaded' | 'loading') {
+      const fonts = document.fonts;
+      const originalStatus = Object.getOwnPropertyDescriptor(fonts, 'status');
+      const originalAddEventListener = Object.getOwnPropertyDescriptor(fonts, 'addEventListener');
+      const originalRemoveEventListener = Object.getOwnPropertyDescriptor(fonts, 'removeEventListener');
+      let loadingDoneListener: EventListener | undefined;
+      const setStatus = (status: 'loaded' | 'loading') => {
+        Object.defineProperty(fonts, 'status', { configurable: true, writable: true, value: status });
+      };
+      const addEventListener = jest.fn((type: string, listener: EventListener) => {
+        if (type === 'loadingdone') {
+          loadingDoneListener = listener;
+        }
+      });
+      const removeEventListener = jest.fn((type: string, listener: EventListener) => {
+        if (type === 'loadingdone' && loadingDoneListener === listener) {
+          loadingDoneListener = undefined;
+        }
+      });
+
+      setStatus(initialStatus);
+      Object.defineProperty(fonts, 'addEventListener', { configurable: true, writable: true, value: addEventListener });
+      Object.defineProperty(fonts, 'removeEventListener', {
+        configurable: true,
+        writable: true,
+        value: removeEventListener,
+      });
+
+      return {
+        finishLoading: () => {
+          setStatus('loaded');
+          loadingDoneListener?.(new Event('loadingdone'));
+        },
+        restore: () => {
+          if (originalStatus) {
+            Object.defineProperty(fonts, 'status', originalStatus);
+          } else {
+            Reflect.deleteProperty(fonts, 'status');
+          }
+          if (originalAddEventListener) {
+            Object.defineProperty(fonts, 'addEventListener', originalAddEventListener);
+          } else {
+            Reflect.deleteProperty(fonts, 'addEventListener');
+          }
+          if (originalRemoveEventListener) {
+            Object.defineProperty(fonts, 'removeEventListener', originalRemoveEventListener);
+          } else {
+            Reflect.deleteProperty(fonts, 'removeEventListener');
+          }
+          __resetTypographyContextCacheForTests();
+        },
+      };
+    }
+
+    it('reuses one context for the same theme and typography settings', () => {
+      const theme = createTheme();
+      const first = getTypographyContext(theme, settings);
+      const second = getTypographyContext(theme, settings);
+
+      expect(second).toBe(first);
+    });
+
+    it('creates a context only when a setting is first requested', () => {
+      const theme = createTheme();
+      const createElement = jest.spyOn(document, 'createElement');
+
+      try {
+        getTypographyContext(theme, settings);
+        getTypographyContext(theme, settings);
+
+        expect(createElement.mock.calls.filter(([tagName]) => tagName === 'canvas')).toHaveLength(1);
+      } finally {
+        createElement.mockRestore();
+      }
+    });
+
+    it('does not share contexts across different typography settings', () => {
+      const theme = createTheme();
+      const body = getTypographyContext(theme, settings);
+      const larger = getTypographyContext(theme, { ...settings, fontSize: 16 });
+      const differentFamily = getTypographyContext(theme, { ...settings, fontFamily: 'Arial' });
+      const widerSpacing = getTypographyContext(theme, { ...settings, letterSpacing: 0.3 });
+      const medium = getTypographyContext(theme, { ...settings, fontWeight: 500 });
+
+      expect(new Set([body, larger, differentFamily, widerSpacing, medium]).size).toBe(5);
+      expect(body.ctx.font).toBe('14px sans-serif');
+      expect(larger.ctx.font).toBe('16px sans-serif');
+      expect(differentFamily.ctx.font).toBe('14px Arial');
+      expect(widerSpacing.ctx.letterSpacing).toBe('0.3px');
+      expect(medium.ctx.font).toBe('500 14px sans-serif');
+    });
+
+    it('creates new contexts for a new theme object', () => {
+      const firstTheme = createTheme();
+      const secondTheme = createTheme();
+
+      expect(getTypographyContext(secondTheme, settings)).not.toBe(getTypographyContext(firstTheme, settings));
+    });
+
+    it('does not cache measurements while web fonts are loading', () => {
+      const theme = createTheme();
+      const fontMock = mockDocumentFonts('loading');
+
+      try {
+        const first = getTypographyContext(theme, settings);
+        fontMock.finishLoading();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+      } finally {
+        fontMock.restore();
+      }
+    });
+
+    it('drops cached measurements when web fonts finish loading', () => {
+      const theme = createTheme();
+      const fontMock = mockDocumentFonts('loaded');
+
+      try {
+        const first = getTypographyContext(theme, settings);
+        fontMock.finishLoading();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+      } finally {
+        fontMock.restore();
+      }
+    });
+
+    it('recomputes cached measurements after the test cache is reset', () => {
+      const theme = createTheme();
+      const first = getTypographyContext(theme, settings);
+      const measureText = jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        ((text: string) => ({
+          width: String(text).length * 8,
+        })) as typeof CanvasRenderingContext2D.prototype.measureText
+      );
+
+      try {
+        __resetTypographyContextCacheForTests();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+        expect(second.avgCharWidth).toBeCloseTo(8 + settings.letterSpacing);
+      } finally {
+        measureText.mockRestore();
+        __resetTypographyContextCacheForTests();
+      }
+    });
+
+    it('leaves the shared canvas context configured for its typography after measurement', () => {
+      const theme = createTheme();
+      const ctx = getTypographyContext(theme, settings);
+      const font = ctx.ctx.font;
+      const letterSpacing = ctx.ctx.letterSpacing;
+      const field: Field = { name: 'test', type: FieldType.string, config: {}, values: [] };
+
+      ctx.measureWidth('some text');
+      ctx.measureHeight('some text', 100, field, 0, 20);
+
+      expect(ctx.ctx.font).toBe(font);
+      expect(ctx.ctx.letterSpacing).toBe(letterSpacing);
+    });
+  });
+
   describe('createFitWidthMeasurer', () => {
     // Widths that behave like a real canvas: a whole string measures narrower than its characters do
     // in isolation, because it is kerned end to end.
@@ -1351,7 +1573,8 @@ describe('TableNG utils', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       expect(measurer('tag1,tag2', 100, {} as Field, 0, 20)).toBe(20);
       expect(measurer('tag1,tag2,tag3,tag4,tag5,tag6', 100, {} as Field, 0, 20)).toBe(68);
@@ -1361,7 +1584,8 @@ describe('TableNG utils', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       expect(measurer(null, 100, {} as Field, 0, 20)).toBe(0);
     });
@@ -1370,14 +1594,28 @@ describe('TableNG utils', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       expect(measurer('', 100, {} as Field, 0, 20)).toBe(0);
     });
 
+    it.each(['constructor', 'toString', '__proto__'])('measures and caches the width of "%s"', (label) => {
+      const measureWidth = jest.fn((str: string) => str.length * 5);
+      const measurer = getPillCellHeightMeasurer(measureWidth, PILL_SPACING, PILL_GAP, 20);
+
+      expect(measurer(label, 100, {} as Field, 0, 20)).toBe(20);
+      expect(measureWidth).toHaveBeenCalledWith(label);
+
+      const repeatedValue = `${label},${label}`;
+      expect(measurer(repeatedValue, 200, {} as Field, 1, 20)).toBe(20);
+      expect(measurer(repeatedValue, 100, {} as Field, 1, 20)).toBe(44);
+      expect(measureWidth).toHaveBeenCalledTimes(1);
+    });
+
     it('caches the width measurement for the same value', () => {
       const widthMeasurement = jest.fn((str) => str.length * 5);
-      const measurer = getPillCellHeightMeasurer(widthMeasurement, PILL_SPACING, PILL_GAP);
+      const measurer = getPillCellHeightMeasurer(widthMeasurement, PILL_SPACING, PILL_GAP, 20);
       measurer('tag1,tag2,tag3,tag4,tag5,tag6', 100, {} as Field, 0, 20);
       measurer('tag1,tag2', 100, {} as Field, 0, 20);
       measurer('tag2', 200, {} as Field, 0, 20);
@@ -1387,7 +1625,7 @@ describe('TableNG utils', () => {
 
     it('does not re-measure pill text when only the column width changes (resize)', () => {
       const widthMeasurement = jest.fn((str) => str.length * 5);
-      const measurer = getPillCellHeightMeasurer(widthMeasurement, PILL_SPACING, PILL_GAP);
+      const measurer = getPillCellHeightMeasurer(widthMeasurement, PILL_SPACING, PILL_GAP, 20);
       const value = 'aaaa,bbbb,cccc';
       measurer(value, 100, {} as Field, 0, 20);
       expect(widthMeasurement).toHaveBeenCalledTimes(3); // one per unique pill
@@ -1401,7 +1639,8 @@ describe('TableNG utils', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       const first = measurer('tag1,tag2,tag3,tag4,tag5,tag6', 100, {} as Field, 0, 20);
       // react-data-grid re-measures every row on each layout pass; repeats must be stable
@@ -1412,7 +1651,8 @@ describe('TableNG utils', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       const wide = measurer('tag1,tag2,tag3,tag4,tag5,tag6', 400, {} as Field, 0, 20);
       const narrow = measurer('tag1,tag2,tag3,tag4,tag5,tag6', 100, {} as Field, 0, 20);
@@ -1423,24 +1663,27 @@ describe('TableNG utils', () => {
       const measureWidth = jest.fn((str: string) => str.length * 5);
       const value = 'tag1,tag2,tag3';
       // 3 pills of 20px text: 3*(20+12) + 2*4 = 104, so all three fit one 110px line.
-      expect(getPillCellHeightMeasurer(measureWidth, PILL_SPACING, PILL_GAP)(value, 110, {} as Field, 0, 20)).toBe(20);
+      expect(getPillCellHeightMeasurer(measureWidth, PILL_SPACING, PILL_GAP, 20)(value, 110, {} as Field, 0, 20)).toBe(
+        20
+      );
       // the same pills at 16px chrome need 3*(20+16) + 2*4 = 116, so one wraps to a second line.
       expect(
-        getPillCellHeightMeasurer(measureWidth, REFRESHED_PILL_SPACING, PILL_GAP)(value, 110, {} as Field, 0, 20)
+        getPillCellHeightMeasurer(measureWidth, REFRESHED_PILL_SPACING, PILL_GAP, 20)(value, 110, {} as Field, 0, 20)
       ).toBe(44);
     });
 
-    it('scales the height with the caller line height at the same width', () => {
+    it('uses the pill height regardless of the caller line height', () => {
       const measurer = getPillCellHeightMeasurer(
         jest.fn((str) => str.length * 5),
         PILL_SPACING,
-        PILL_GAP
+        PILL_GAP,
+        20
       );
       const value = 'tag1,tag2,tag3,tag4,tag5,tag6';
       // this value wraps to 3 lines at width 100: 3*20 + 2*4 = 68.
       expect(measurer(value, 100, {} as Field, 0, 20)).toBe(68);
-      // a different line height applies to the same 3 lines: 3*30 + 2*4 = 98.
-      expect(measurer(value, 100, {} as Field, 0, 30)).toBe(98);
+      // The cell text line height does not affect pill height.
+      expect(measurer(value, 100, {} as Field, 0, 30)).toBe(68);
     });
   });
 
@@ -1486,163 +1729,6 @@ describe('TableNG utils', () => {
 
       const measurers = buildHeaderHeightMeasurers(fields, ctx);
       expect(measurers).toBeUndefined();
-    });
-  });
-
-  describe('buildCellHeightMeasurers', () => {
-    const theme = createTheme();
-    const ctx = {
-      fontFamily: 'sans-serif',
-      letterSpacing: 0.15,
-      ctx: {} as CanvasRenderingContext2D,
-      measureHeight: jest.fn(() => 2),
-      estimateHeight: jest.fn(() => 2),
-      measureWidth: (text: string) => text.length * 8,
-      avgCharWidth: 7,
-      numericCharWidth: 7,
-      monoCharWidth: 7,
-    };
-
-    it('sets up text height measurers for each text column if wrapping is on', () => {
-      const fields: Field[] = [
-        { name: 'Name', type: FieldType.string, values: [], config: { custom: { wrapText: true } } },
-        {
-          name: 'Address',
-          type: FieldType.string,
-          values: [],
-          config: { custom: { wrapText: true } },
-        },
-      ];
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers![0].measure).toEqual(expect.any(Function));
-      expect(measurers![0].fieldIdxs).toEqual([0, 1]);
-    });
-
-    it('does not return the index of columns which are not wrapped', () => {
-      const fields: Field[] = [
-        { name: 'Name', type: FieldType.string, values: [], config: { custom: {} } },
-        {
-          name: 'Address',
-          type: FieldType.string,
-          values: [],
-          config: { custom: { wrapText: true } },
-        },
-      ];
-
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers![0].fieldIdxs).toEqual([1]);
-    });
-
-    it('sets up line counting for pills if present and wrapping is on', () => {
-      const fields: Field[] = [
-        {
-          name: 'Tags',
-          type: FieldType.string,
-          values: ['tag1,tag2', 'tag3', '["tag4","tag5","tag6"]'],
-          config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
-        },
-      ];
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      // pills are measured precisely (the cheap estimate was removed because it mis-ranked columns)
-      expect(measurers![0].measure).toEqual(expect.any(Function));
-      expect(measurers![0].measure('tag1,tag2', 100, fields[0], 0, 22)).toEqual(expect.any(Number));
-      expect(measurers![0].fieldIdxs).toEqual([0]);
-    });
-
-    it('sets up line counting for datalinks if present and wrapping is on', () => {
-      const fields: Field[] = [
-        {
-          name: 'Links',
-          type: FieldType.string,
-          values: ['http://example.com/1', 'http://example.com/2'],
-          config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.DataLinks } } },
-          getLinks: jest.fn((): LinkModel[] => [
-            { title: 'Link 1', href: 'http://example.com/1', target: '_blank', origin: { datasourceUid: 'test' } },
-            { title: 'Link 2', href: 'http://example.com/2', target: '_self', origin: { datasourceUid: 'test' } },
-          ]),
-        },
-      ];
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers![0].measure).toEqual(expect.any(Function));
-      expect(measurers![0].measure('http://example.com/1', 100, fields[0], 0, 22)).toEqual(expect.any(Number));
-      expect(measurers![0].fieldIdxs).toEqual([0]);
-    });
-
-    it('enables text counting for Time fields rendered by AutoCellRenderer', () => {
-      const fields: Field[] = [
-        { name: 'Name', type: FieldType.string, values: [], config: { custom: {} } },
-        {
-          name: 'Time',
-          type: FieldType.time,
-          values: [],
-          config: { custom: { wrapText: true } },
-          display: (v) => ({ text: '2024-03-26 14:30:00', numeric: v as number, color: undefined, title: undefined }),
-        },
-      ];
-
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      // Time fields use AutoCellRenderer (same as string fields) and can produce long formatted strings
-      expect(measurers).toBeDefined();
-      expect(measurers![0].fieldIdxs).toEqual([1]);
-    });
-
-    it('enables text counting for Number fields rendered by AutoCellRenderer', () => {
-      const fields: Field[] = [
-        {
-          name: 'Value',
-          type: FieldType.number,
-          values: [],
-          config: { custom: { wrapText: true } },
-          display: (v) => ({ text: String(v), numeric: v as number, color: undefined, title: undefined }),
-        },
-      ];
-
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers).toBeDefined();
-      expect(measurers![0].fieldIdxs).toEqual([0]);
-    });
-
-    it('does not enable text counting for non-AutoCellRenderer fields like Gauge', () => {
-      const fields: Field[] = [
-        { name: 'Name', type: FieldType.string, values: [], config: { custom: {} } },
-        {
-          name: 'Score',
-          type: FieldType.number,
-          values: [],
-          config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Gauge } } },
-        },
-      ];
-
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      // Gauge cells don't use AutoCellRenderer, so no measurer is set up
-      expect(measurers).toBeUndefined();
-    });
-
-    it('returns an undefined if no columns are wrapped', () => {
-      const fields: Field[] = [
-        { name: 'Name', type: FieldType.string, values: [], config: { custom: {} } },
-        { name: 'Age', type: FieldType.number, values: [], config: { custom: {} } },
-      ];
-
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers).toBeUndefined();
-    });
-
-    it('clamps by maxHeight if set', () => {
-      const fields: Field[] = [
-        {
-          name: 'Tags',
-          type: FieldType.string,
-          values: ['tag1,tag2', 'tag3', '["tag4","tag5","tag6"]'],
-          config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
-        },
-      ];
-      const measurers = buildCellHeightMeasurers(fields, ctx, theme);
-      expect(measurers![0].measure!(fields[0].values[2], 20, fields[0], 2, 100)).toBeGreaterThan(50);
-
-      fields[0].config!.custom!.maxHeight = 50;
-      const measurersWithMax = buildCellHeightMeasurers(fields, ctx, theme, 50);
-      expect(measurersWithMax![0].measure!(fields[0].values[2], 20, fields[0], 2, 100)).toBe(50);
     });
   });
 
@@ -2624,6 +2710,19 @@ describe('TableNG utils', () => {
       expect(compute(fields, 50)).toEqual([50]);
     });
 
+    it('reserves header space for the drag handle on a reorderable column', () => {
+      const fields: Field[] = [{ name: 'Name', type: FieldType.string, values: ['a'], config: {} }];
+      // 32px label + 22px sort + 20px drag handle + 13px chrome.
+      const widths = computeContentAwareColWidths(fields, 80, {
+        reorderable: true,
+        typographyCtx: makeTypographyCtx(),
+        headerTypographyCtx: makeTypographyCtx(),
+      });
+      expect(widths).toEqual([87]);
+      const notReorderable: Field[] = [{ name: 'Name', type: FieldType.string, values: ['a'], config: {} }];
+      expect(compute(notReorderable, 60)).toEqual([67]);
+    });
+
     it('reserves the first column’s extra padding when the panel has none of its own', () => {
       const fields: Field[] = [
         { name: 'Name', type: FieldType.string, values: ['a'], config: {} },
@@ -2695,9 +2794,6 @@ describe('TableNG utils', () => {
     });
 
     it('reserves no column menu space for a non-filterable column when table.refresh is on', () => {
-      // The menu only renders on filterable columns (it has nothing else to offer yet), so a
-      // non-filterable column must not pay for it: header 32 + sort arrow 22 + chrome 13 = 67, not
-      // the 89 it would need if the menu were reserved as well.
       const fields: Field[] = [{ name: 'Name', type: FieldType.string, values: ['a'], config: {} }];
       expect(
         computeContentAwareColWidths(fields, 60, {
@@ -2708,11 +2804,35 @@ describe('TableNG utils', () => {
       ).toEqual([67]);
     });
 
+    it('reserves column menu space for a non-filterable column when hide/pin are available', () => {
+      const fields: Field[] = [{ name: 'Name', type: FieldType.string, values: ['a'], config: {} }];
+      expect(
+        computeContentAwareColWidths(fields, 80, {
+          typographyCtx: makeTypographyCtx(),
+          headerTypographyCtx: makeTypographyCtx(),
+          tableRefreshEnabled: true,
+          hasColumnSidebar: true,
+        })
+      ).toEqual([89]);
+    });
+
+    it('reserves both the drag handle and the menu on a reorderable column with a sidebar', () => {
+      const fields: Field[] = [{ name: 'Name', type: FieldType.string, values: ['a'], config: {} }];
+      expect(
+        computeContentAwareColWidths(fields, 100, {
+          typographyCtx: makeTypographyCtx(),
+          headerTypographyCtx: makeTypographyCtx(),
+          tableRefreshEnabled: true,
+          reorderable: true,
+          hasColumnSidebar: true,
+        })
+      ).toEqual([109]);
+    });
+
     it('reserves header space for the filter icon on a filtered column when table.refresh is on', () => {
       const fields: Field[] = [
         { name: 'Name', type: FieldType.string, values: ['a'], config: { custom: { filterable: true } } },
       ];
-      const filter = { Name: { filtered: [{ value: 'a' }], displayName: 'Name' } } as unknown as FilterType;
       // header "Name" (4) => 32, + sort arrow 22 + menu 22 + chrome 13 = 89 unfiltered; the filter
       // icon adds 22 => 111.
       expect(
@@ -2720,7 +2840,7 @@ describe('TableNG utils', () => {
           typographyCtx: makeTypographyCtx(),
           headerTypographyCtx: makeTypographyCtx(),
           tableRefreshEnabled: true,
-          filter,
+          isFiltered: () => true,
         })
       ).toEqual([111]);
       // without the active filter the same column stops at 89 (availWidth pinned below that, so the
@@ -2738,14 +2858,13 @@ describe('TableNG utils', () => {
       const fields: Field[] = [
         { name: 'Name', type: FieldType.string, values: ['a'], config: { custom: { filterable: true } } },
       ];
-      // an entry with no `filtered` values is not an active filter, so it reserves no icon space
-      const cleared = { Name: { displayName: 'Name' } } as unknown as FilterType;
+      // Inactive field reserves no extra icon space.
       expect(
         computeContentAwareColWidths(fields, 80, {
           typographyCtx: makeTypographyCtx(),
           headerTypographyCtx: makeTypographyCtx(),
           tableRefreshEnabled: true,
-          filter: cleared,
+          isFiltered: () => false,
         })
       ).toEqual([89]);
     });
@@ -2834,9 +2953,14 @@ describe('TableNG utils', () => {
     });
 
     describe('pill columns', () => {
-      // Pill chip text is estimated from character count using the body ctx's avgCharWidth (no
-      // separate pill-font measurement), which makeTypographyCtx pins to CHAR_W. Pill geometry:
-      // 12px chip padding + 4px inter-pill gap (see the per-case comments below).
+      beforeEach(() => {
+        jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+          ((text: string) => ({
+            width: text.length * (CHAR_W - 0.15),
+          })) as typeof CanvasRenderingContext2D.prototype.measureText
+        );
+      });
       const pillField = (name: string, values: unknown[]): Field => ({
         name,
         type: FieldType.other,
@@ -2855,6 +2979,27 @@ describe('TableNG utils', () => {
         // one row: "AB" (2*8+12=28) + gap 4 + "CDE" (3*8+12=36) => rowTotal 68; +CELL_CHROME 13 = 81.
         const [width] = computeWithPills([pillField('a', [['AB', 'CDE']])], 81);
         expect(width).toBe(81);
+      });
+
+      it.each([false, true])('uses pill font metrics instead of table metrics with refresh %s', (refresh) => {
+        const pillTheme = createTheme();
+        pillTheme.flags.visualDesignRefresh = refresh;
+        jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(function (
+          this: CanvasRenderingContext2D,
+          text: string
+        ) {
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+          return { width: text.length * (this.font.startsWith('12px ') ? 5.85 : 9.85) } as TextMetrics;
+        });
+        const typographyCtx = makeTypographyCtx();
+        typographyCtx.avgCharWidth = 20;
+        expect(
+          computeContentAwareColWidths([pillField('a', [['abcdefghij']])], 0, {
+            typographyCtx,
+            headerTypographyCtx: typographyCtx,
+            theme: pillTheme,
+          })
+        ).toEqual([refresh ? 89 : 85]);
       });
 
       it('uses the active theme to measure pill padding', () => {
@@ -2964,14 +3109,8 @@ describe('TableNG utils', () => {
         ...overrides,
       }) as TableColumn;
 
-    // markEdgeColumns mutates the passed-in FromFieldsResult's columns in place rather than
-    // returning a new list, so tests build one of these and read back `.columns` after the call.
-    const withColumns = (columns: TableColumn[]): FromFieldsResult => ({ columns, cellRootRenderers: {} });
-
     it('tags the first and last columns on every cell variant', () => {
-      const result = withColumns([col('a'), col('b'), col('c')]);
-      markEdgeColumns(result);
-      const [first, middle, last] = result.columns;
+      const [first, middle, last] = markEdgeColumns([col('a'), col('b'), col('c')]);
 
       expect(first.headerCellClass).toContain(FIRST_COLUMN_CLASS);
       expect(first.cellClass).toContain(FIRST_COLUMN_CLASS);
@@ -2983,20 +3122,29 @@ describe('TableNG utils', () => {
     });
 
     it('tags a single column as both edges', () => {
-      const result = withColumns([col('a')]);
-      markEdgeColumns(result);
-      const [only] = result.columns;
-
+      const [only] = markEdgeColumns([col('a')]);
       expect(only.headerCellClass).toContain(FIRST_COLUMN_CLASS);
       expect(only.headerCellClass).toContain(LAST_COLUMN_CLASS);
     });
 
+    it('keeps edge markers out of columns reused in a reordered view', () => {
+      const a = col('a', { headerCellClass: 'a' });
+      const b = col('b', { headerCellClass: 'b' });
+      const c = col('c', { headerCellClass: 'c' });
+
+      const original = markEdgeColumns([a, b, c]);
+      const reordered = markEdgeColumns([b, a, c]);
+
+      expect(original[0].headerCellClass).toBe(`a ${FIRST_COLUMN_CLASS}`);
+      expect(reordered[0].headerCellClass).toBe(`b ${FIRST_COLUMN_CLASS}`);
+      expect(reordered[1].headerCellClass).toBe('a');
+      expect([a.headerCellClass, b.headerCellClass, c.headerCellClass]).toEqual(['a', 'b', 'c']);
+    });
+
     it('keeps existing classes, including ones computed per row', () => {
-      const result = withColumns([
+      const [first] = markEdgeColumns([
         col('a', { headerCellClass: 'existing-header', cellClass: (row) => `row-${row.__index}` }),
       ]);
-      markEdgeColumns(result);
-      const [first] = result.columns;
 
       expect(first.headerCellClass).toBe(`existing-header ${FIRST_COLUMN_CLASS} ${LAST_COLUMN_CLASS}`);
       expect(typeof first.cellClass === 'function' && first.cellClass({ __index: 3, __depth: 0 })).toBe(
@@ -3004,10 +3152,8 @@ describe('TableNG utils', () => {
       );
     });
 
-    it('leaves the list unchanged when there are no columns', () => {
-      const result = withColumns([]);
-      markEdgeColumns(result);
-      expect(result.columns).toEqual([]);
+    it('returns the list unchanged when there are no columns', () => {
+      expect(markEdgeColumns([])).toEqual([]);
     });
   });
 
@@ -3209,359 +3355,6 @@ describe('TableNG utils', () => {
     });
   });
 
-  describe('applyFilter', () => {
-    it('returns the same records if no filter columns are provided', () => {
-      const frame = createDataFrame({
-        fields: [
-          { name: 'time', values: [1, 1, 2], nanos: [100, 99, 0] },
-          { name: 'value', values: [10, 20, 30] },
-        ],
-      });
-      const frameToRecords = compileFrameToRecords(frame.fields.map(getDisplayName));
-      const { filteredRows: filtered } = applyFilter(frameToRecords(frame), {}, frame.fields, false);
-      expect(filtered).toMatchObject([
-        { time: 1, value: 10 },
-        { time: 1, value: 20 },
-        { time: 2, value: 30 },
-      ]);
-    });
-
-    it('filters the records by the filter columns', () => {
-      const frame = createDataFrame({
-        fields: [
-          {
-            name: 'time',
-            type: FieldType.time,
-            values: [1, 1, 2],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-          {
-            name: 'value',
-            type: FieldType.number,
-            values: [10, 20, 30],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-        ],
-      });
-      const frameToRecords = compileFrameToRecords(frame.fields.map(getDisplayName));
-      const records = frameToRecords(frame);
-      const { filteredRows: filtered } = applyFilter(
-        records,
-        { time: { filteredSet: new Set(['1']), displayName: 'time' } },
-        frame.fields,
-        false
-      );
-      expect(filtered).toMatchObject([
-        { time: 1, value: 10 },
-        { time: 1, value: 20 },
-      ]);
-    });
-
-    it('supports multiple filter columns', () => {
-      const frame = createDataFrame({
-        fields: [
-          {
-            name: 'time',
-            type: FieldType.number,
-            values: [1, 2, 3],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-          {
-            name: 'value',
-            type: FieldType.number,
-            values: [10, 20, 30],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-        ],
-      });
-      const frameToRecords = compileFrameToRecords(frame.fields.map(getDisplayName));
-      const { filteredRows: filtered } = applyFilter(
-        frameToRecords(frame),
-        {
-          time: { filteredSet: new Set(['1', '2']), displayName: 'time' },
-          value: { filteredSet: new Set(['10']), displayName: 'value' },
-        },
-        frame.fields,
-        false
-      );
-      expect(filtered).toMatchObject([{ time: 1, value: 10 }]);
-    });
-
-    it('filters the records by the filter columns with a nested frame', () => {
-      const frame = createDataFrame({
-        fields: [
-          {
-            name: 'time',
-            type: FieldType.time,
-            values: [1, 1, 2],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-          {
-            name: 'value',
-            type: FieldType.number,
-            values: [10, 20, 30],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-          {
-            name: 'nested',
-            type: FieldType.nestedFrames,
-            values: [
-              [createDataFrame({ fields: [{ name: 'value2', values: [10, 30] }] })],
-              [createDataFrame({ fields: [{ name: 'value2', values: [20, 40] }] })],
-              [createDataFrame({ fields: [{ name: 'value2', values: [40, 30] }] })],
-            ],
-          },
-        ],
-      });
-      const frameToRecords = compileFrameToRecords(frame.fields.map(getDisplayName), 'nested');
-      const records = frameToRecords(frame);
-      const { filteredRows: filtered } = applyFilter(
-        records,
-        {
-          time: { filteredSet: new Set(['1']), displayName: 'time' },
-          value2: { filteredSet: new Set(['10']), displayName: 'value2' },
-        },
-        frame.fields,
-        true
-      );
-
-      // the filter method won't filter the values in the nested data frame's "fields" here. useNestedRows calls applyFilter on the nested rows.
-      expect(filtered).toMatchObject([
-        { time: 1, value: 10, __depth: 0 },
-        { __index: 0, __depth: 1 },
-        { time: 1, value: 20, __depth: 0 },
-        { __index: 1, __depth: 1 },
-      ]);
-    });
-
-    it('ignores scoped filter entries when parentIndex is not passed (regression: useNestedRows must pass parentIndex)', () => {
-      // This is the bug: calling applyFilter without parentIndex when all filter entries have
-      // parentIndex set causes them to be treated as top-level and silently skipped, leaving
-      // the nested table unfiltered. The fix is to always pass parentRow.__index.
-      const frame = createDataFrame({
-        fields: [
-          {
-            name: 'value',
-            type: FieldType.number,
-            values: [10, 20, 30],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-        ],
-      });
-      const frameToRecords = compileFrameToRecords(frame.fields.map(getDisplayName), 'nested');
-      const records = frameToRecords(frame, 5);
-
-      // Bug: no parentIndex arg — scoped filter is ignored, all rows returned
-      const { filteredRows: buggy } = applyFilter(
-        records,
-        { value: { filteredSet: new Set(['10']), displayName: 'value', parentIndex: 5 } },
-        frame.fields,
-        false
-      );
-      expect(buggy).toHaveLength(3); // filter had no effect
-
-      // Fix: pass parentIndex — scoped filter is applied correctly
-      const { filteredRows: fixed } = applyFilter(
-        records,
-        { value: { filteredSet: new Set(['10']), displayName: 'value', parentIndex: 5 } },
-        frame.fields,
-        false,
-        5
-      );
-      expect(fixed).toHaveLength(1);
-      expect(fixed).toMatchObject([{ value: 10 }]);
-    });
-
-    it('filters the records by the filter columns with a nested frame and a parent index', () => {
-      const frame = createDataFrame({
-        fields: [
-          {
-            name: 'time',
-            type: FieldType.time,
-            values: [1, 1, 2],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-          {
-            name: 'value',
-            type: FieldType.number,
-            values: [10, 20, 30],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-        ],
-      });
-      const frameToRecords = compileFrameToRecords(frame.fields.map(getDisplayName), 'nested');
-      const records = frameToRecords(frame, 3);
-      const { filteredRows: filtered } = applyFilter(
-        records,
-        { time: { filteredSet: new Set(['1']), displayName: 'time', parentIndex: 3 } },
-        frame.fields,
-        false,
-        3
-      );
-      expect(filtered).toMatchObject([
-        { time: 1, value: 10 },
-        { time: 1, value: 20 },
-      ]);
-
-      // using a parent index that doesn't match the rows in the set, the rows should not be filtered.
-      const { filteredRows: filtered2 } = applyFilter(
-        records,
-        { time: { filteredSet: new Set(['1']), displayName: 'time', parentIndex: 2 } },
-        frame.fields,
-        false
-      );
-      expect(filtered2).toMatchObject([
-        { time: 1, value: 10 },
-        { time: 1, value: 20 },
-        { time: 2, value: 30 },
-      ]);
-    });
-
-    it('does not mutate the original records', () => {
-      const frame = createDataFrame({
-        fields: [
-          {
-            name: 'time',
-            type: FieldType.time,
-            values: [1, 1, 2],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-          {
-            name: 'value',
-            type: FieldType.number,
-            values: [10, 20, 30],
-            display: (v) => ({ text: String(v), numeric: NaN }),
-          },
-        ],
-      });
-      const frameToRecords = compileFrameToRecords(frame.fields.map(getDisplayName));
-      const records = frameToRecords(frame);
-      const { filteredRows: filtered } = applyFilter(
-        records,
-        { time: { filteredSet: new Set(['1']), displayName: 'time' } },
-        frame.fields,
-        false
-      );
-      expect(records).toMatchObject([
-        { time: 1, value: 10 },
-        { time: 1, value: 20 },
-        { time: 2, value: 30 },
-      ]);
-      expect(filtered).toMatchObject([
-        { time: 1, value: 10 },
-        { time: 1, value: 20 },
-      ]);
-    });
-  });
-
-  describe('cross-filter metadata', () => {
-    const makeField = (name: string, values: unknown[]) => ({
-      name,
-      type: FieldType.string,
-      values,
-      config: {},
-      display: (v: unknown) => ({ text: String(v), numeric: NaN }),
-    });
-
-    const makeRows = (values: Array<{ category: string; status: string }>): TableRow[] =>
-      values.map((v, i) => ({ __depth: 0, __index: i, category: v.category, status: v.status }));
-
-    const rows = makeRows([
-      { category: 'A', status: 'up' },
-      { category: 'A', status: 'down' },
-      { category: 'B', status: 'up' },
-      { category: 'B', status: 'down' },
-      { category: 'C', status: 'up' },
-    ]);
-
-    const fields = [
-      makeField('category', ['A', 'A', 'B', 'B', 'C']),
-      makeField('status', ['up', 'down', 'up', 'down', 'up']),
-    ];
-
-    it('returns empty crossFilterOrder and full rows as tail when no filters active', () => {
-      const { crossFilterOrder, crossFilterTailRows } = applyFilter(rows, {}, fields);
-      expect(crossFilterOrder).toEqual([]);
-      expect(crossFilterTailRows).toHaveLength(rows.length);
-    });
-
-    it('stores all rows before the first filter and the filtered subset as tail', () => {
-      const filter = {
-        category: { filteredSet: new Set(['A']), displayName: 'category' },
-      };
-      const { crossFilterOrder, crossFilterRows, crossFilterTailRows } = applyFilter(rows, filter, fields);
-      expect(crossFilterOrder).toEqual(['category']);
-      // before the first filter: all rows
-      expect(crossFilterRows['category']).toHaveLength(5);
-      // tail: only rows with category A
-      expect(crossFilterTailRows).toHaveLength(2);
-      expect(crossFilterTailRows.every((r) => r['category'] === 'A')).toBe(true);
-    });
-
-    it('builds a cascading chain for multiple filters', () => {
-      const filter = {
-        category: { filteredSet: new Set(['A', 'B']), displayName: 'category' },
-        status: { filteredSet: new Set(['up']), displayName: 'status' },
-      };
-      const { crossFilterOrder, crossFilterRows, crossFilterTailRows } = applyFilter(rows, filter, fields);
-      expect(crossFilterOrder).toEqual(['category', 'status']);
-      // before category filter: all 5 rows
-      expect(crossFilterRows['category']).toHaveLength(5);
-      // before status filter: rows passing category (A or B) = 4 rows
-      expect(crossFilterRows['status']).toHaveLength(4);
-      // tail: rows passing both = A-up and B-up
-      expect(crossFilterTailRows).toHaveLength(2);
-    });
-
-    it('scopes top-level cross-filter to depth-0 rows only', () => {
-      const mixedRows: TableRow[] = [
-        ...rows,
-        // simulate a depth-1 nested container row that should be ignored
-        { __depth: 1, __index: 0 },
-      ];
-      const filter = {
-        category: { filteredSet: new Set(['A']), displayName: 'category' },
-      };
-      const { crossFilterRows } = applyFilter(mixedRows, filter, fields);
-      // depth-1 row must not be counted
-      expect(crossFilterRows['category']).toHaveLength(5);
-    });
-
-    it('scopes nested cross-filter to matching parentIndex only', () => {
-      const nestedRows: TableRow[] = [
-        { __depth: 0, __index: 0, __parentIndex: 7, category: 'A', status: 'up' },
-        { __depth: 0, __index: 1, __parentIndex: 7, category: 'B', status: 'down' },
-        { __depth: 0, __index: 2, __parentIndex: 7, category: 'A', status: 'down' },
-      ];
-      const filter = {
-        'category-7': { filteredSet: new Set(['A']), displayName: 'category', parentIndex: 7 },
-      };
-      const { crossFilterOrder, crossFilterRows, crossFilterTailRows } = applyFilter(
-        nestedRows,
-        filter,
-        fields,
-        false,
-        7
-      );
-      expect(crossFilterOrder).toEqual(['category-7']);
-      // before the filter: all 3 nested rows
-      expect(crossFilterRows['category-7']).toHaveLength(3);
-      // tail: only the 2 rows with category A
-      expect(crossFilterTailRows).toHaveLength(2);
-    });
-
-    it('ignores filters from a different nesting scope', () => {
-      const filter = {
-        // top-level filter — should be ignored when parentIndex=7 is requested
-        category: { filteredSet: new Set(['A']), displayName: 'category' },
-        'status-7': { filteredSet: new Set(['up']), displayName: 'status', parentIndex: 7 },
-      };
-      const { crossFilterOrder } = applyFilter(rows, filter, fields, false, 7);
-      // only the nested filter for parentIndex 7 should appear
-      expect(crossFilterOrder).toEqual(['status-7']);
-    });
-  });
-
   describe('calculateFooterHeight', () => {
     it('should return 0 if no footer is present', () => {
       const frame = createDataFrame({
@@ -3638,6 +3431,52 @@ describe('TableNG utils', () => {
       const field: Field = { name: 'test', type: FieldType.string, config: {}, values: [] };
       const predicate = predicateByName('other');
       expect(predicate(field)).toBe(false);
+    });
+  });
+
+  describe('orderFieldsByDisplayNames', () => {
+    const fieldA: Field = { name: 'A', type: FieldType.string, config: {}, values: [] };
+    const fieldB: Field = { name: 'B', type: FieldType.string, config: {}, values: [] };
+    const fieldC: Field = { name: 'C', type: FieldType.string, config: {}, values: [] };
+    const fields = [fieldA, fieldB, fieldC];
+
+    it('returns fields unchanged when order is undefined', () => {
+      expect(orderFieldsByDisplayNames(fields)).toBe(fields);
+    });
+
+    it('returns fields unchanged when order is empty', () => {
+      expect(orderFieldsByDisplayNames(fields, [])).toBe(fields);
+    });
+
+    it('reorders fields to match the given display names', () => {
+      expect(orderFieldsByDisplayNames(fields, ['C', 'A', 'B'])).toEqual([fieldC, fieldA, fieldB]);
+    });
+
+    it('appends fields missing from order, preserving their original relative order', () => {
+      expect(orderFieldsByDisplayNames(fields, ['B'])).toEqual([fieldB, fieldA, fieldC]);
+    });
+
+    it('ignores names in order that do not match any field', () => {
+      expect(orderFieldsByDisplayNames(fields, ['D', 'C'])).toEqual([fieldC, fieldA, fieldB]);
+    });
+  });
+
+  describe('filterFieldsByHiddenColumns', () => {
+    const fieldA: Field = { name: 'A', type: FieldType.string, config: {}, values: [] };
+    const fieldB: Field = { name: 'B', type: FieldType.string, config: {}, values: [] };
+    const fieldC: Field = { name: 'C', type: FieldType.string, config: {}, values: [] };
+    const fields = [fieldA, fieldB, fieldC];
+
+    it('returns fields unchanged when hiddenColumns is undefined', () => {
+      expect(filterFieldsByHiddenColumns(fields)).toBe(fields);
+    });
+
+    it('returns fields unchanged when hiddenColumns is empty', () => {
+      expect(filterFieldsByHiddenColumns(fields, new Set())).toBe(fields);
+    });
+
+    it('filters out fields whose display name is hidden', () => {
+      expect(filterFieldsByHiddenColumns(fields, new Set(['B']))).toEqual([fieldA, fieldC]);
     });
   });
 
@@ -3747,7 +3586,176 @@ describe('TableNG utils', () => {
     });
   });
 
+  describe('getSparklineColumnRange', () => {
+    const sparkline = (values: Array<number | null>, config: Field['config'] = {}) =>
+      createDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: values.map((_, i) => i * 1000) },
+          { name: 'value', type: FieldType.number, values, config },
+        ],
+      });
+
+    const trendField = (values: unknown[]): Field => ({ name: 'trend', type: FieldType.frame, config: {}, values });
+
+    it('combines the sparklines of every row into one range', () => {
+      const field = trendField([sparkline([0, 5, 10]), sparkline([100, 150, 200])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 200, delta: 200 });
+    });
+
+    it.each([
+      {
+        desc: 'a nested min on one row lowers the shared min',
+        values: [sparkline([0, 10], { min: -50 }), sparkline([100, 200])],
+        expected: { min: -50, max: 200, delta: 250 },
+      },
+      {
+        desc: 'a nested max on one row raises the shared max',
+        values: [sparkline([0, 10]), sparkline([100, 200], { max: 500 })],
+        expected: { min: 0, max: 500, delta: 500 },
+      },
+      {
+        desc: 'a nested max on an empty row raises the shared max',
+        values: [sparkline([0, 10]), sparkline([], { max: 500 })],
+        expected: { min: 0, max: 500, delta: 500 },
+      },
+    ])('$desc', ({ values, expected }) => {
+      expect(getSparklineColumnRange(trendField(values))).toEqual(expected);
+    });
+
+    it('skips non-finite values', () => {
+      const field = trendField([sparkline([0, Infinity, NaN]), sparkline([-Infinity, 200])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 200, delta: 200 });
+    });
+
+    it('ignores rows that do not draw a sparkline', () => {
+      const withoutNumberField = createDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [0, 1000] },
+          { name: 'label', type: FieldType.string, values: ['a', 'b'] },
+        ],
+      });
+      const field = trendField([
+        undefined,
+        createDataFrame({ fields: [] }),
+        withoutNumberField,
+        sparkline([]),
+        sparkline([3, 7]),
+      ]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 3, max: 7, delta: 4 });
+    });
+
+    it('returns undefined when no row has a number to scale to', () => {
+      const field = trendField([sparkline([null, null]), undefined]);
+
+      expect(getSparklineColumnRange(field)).toBeUndefined();
+    });
+
+    it('recalculates the range when the column gets new values', () => {
+      const field = trendField([sparkline([0, 10])]);
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 10, delta: 10 });
+
+      field.values = [sparkline([100, 200])];
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 100, max: 200, delta: 100 });
+    });
+
+    it.each([
+      { desc: 'nested min and max', values: [0, 10], config: { min: -5, max: 50 }, expected: { min: -5, max: 50 } },
+      { desc: 'nested min only', values: [0, 10], config: { min: -5 }, expected: { min: -5, max: 10 } },
+      { desc: 'nested max only', values: [0, 10], config: { max: 50 }, expected: { min: 0, max: 50 } },
+      {
+        desc: 'non-finite values',
+        values: [5, NaN, Infinity, -Infinity, 10],
+        config: {},
+        expected: { min: 5, max: 10 },
+      },
+      { desc: 'nulls', values: [null, 5, null, 10], config: {}, expected: { min: 5, max: 10 } },
+      {
+        desc: 'nulls with null value mode Null',
+        values: [null, 5, 10],
+        config: { nullValueMode: NullValueMode.Null },
+        expected: { min: 5, max: 10 },
+      },
+      {
+        desc: 'nulls with null value mode AsZero',
+        values: [null, -10, -5],
+        config: { nullValueMode: NullValueMode.AsZero },
+        expected: { min: -10, max: 0 },
+      },
+      {
+        desc: 'non-finite values with null value mode AsZero',
+        values: [NaN, Infinity, 5, 10],
+        config: { nullValueMode: NullValueMode.AsZero },
+        expected: { min: 0, max: 10 },
+      },
+    ])('scales a single row with $desc like the row on its own', ({ values, config, expected }) => {
+      const field = trendField([sparkline(values, config)]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ ...expected, delta: expected.max - expected.min });
+    });
+
+    it('takes a nested bound from a row that has no values to scale to', () => {
+      const field = trendField([sparkline([null, null], { max: 50 }), sparkline([5])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 5, max: 50, delta: 45 });
+    });
+
+    it('does not read the values of a row with both a nested min and max', () => {
+      const frame = sparkline([0, 10], { min: -5, max: 50 });
+      const readIndexes: PropertyKey[] = [];
+      frame.fields[1].values = new Proxy(frame.fields[1].values, {
+        get: (target, prop, receiver) => {
+          if (prop !== 'length') {
+            readIndexes.push(prop);
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+
+      expect(getSparklineColumnRange(trendField([frame]))).toEqual({ min: -5, max: 50, delta: 55 });
+      expect(readIndexes).toEqual([]);
+    });
+  });
+
   describe('buildInspectValue', () => {
+    it.each([
+      {
+        name: 'object',
+        value: '{"region":"eu","count":3}',
+        enabled: true,
+        mode: TableCellInspectorMode.code,
+      },
+      {
+        name: 'array with surrounding whitespace',
+        value: '  [1,2] \n',
+        enabled: true,
+        mode: TableCellInspectorMode.code,
+      },
+      {
+        name: 'disabled detection',
+        value: '{"count":3}',
+        enabled: false,
+        mode: TableCellInspectorMode.text,
+      },
+      {
+        name: 'invalid object',
+        value: '{not JSON}',
+        enabled: true,
+        mode: TableCellInspectorMode.text,
+      },
+      { name: 'invalid array', value: '[1,]', enabled: true, mode: TableCellInspectorMode.text },
+      { name: 'scalar', value: '42', enabled: true, mode: TableCellInspectorMode.text },
+      { name: 'null cell', value: null, enabled: true, mode: TableCellInspectorMode.text },
+      { name: 'ordinary text', value: ' text ', enabled: true, mode: TableCellInspectorMode.text },
+    ])('auto-detects JSON for inspection: $name', ({ value, enabled, mode }) => {
+      const field: Field = { name: 'value', type: FieldType.string, values: [null, value], config: {} };
+      // The value travels untouched; only the mode tells the inspector which tab to open.
+      expect(buildInspectValue(value, field, enabled)).toEqual([value, mode]);
+    });
+
     const numberFieldWithNulls: Field = {
       name: 'numbers-with-nulls',
       type: FieldType.number,
@@ -3823,31 +3831,32 @@ describe('TableNG utils', () => {
       config: {},
     };
 
-    const formatGeometry = (val: Geometry) =>
-      new WKT().writeGeometry(val, {
-        featureProjection: 'EPSG:3857',
-        dataProjection: 'EPSG:4326',
-      });
-
     it.each([
-      { name: 'numbers', input: { valueIdx: 0, field: numberFieldWithNulls } },
-      { name: 'string', input: { valueIdx: 0, field: stringField } },
-      { name: 'string w/ JSON', input: { valueIdx: 0, field: jsonStringField } },
-      { name: 'string w/ JSON (invalid JSON)', input: { valueIdx: 1, field: jsonStringField } },
-      { name: 'boolean', input: { valueIdx: 0, field: booleanField } },
-      { name: 'NaN', input: { valueIdx: 4, field: numberFieldWithNulls } },
-      { name: 'null', input: { valueIdx: 3, field: numberFieldWithNulls } },
-      { name: 'null w/ JSON', input: { valueIdx: 2, field: jsonStringField } },
-      { name: 'undefined', input: { valueIdx: 6, field: numberFieldWithNulls } },
-      { name: 'sparkline', input: { valueIdx: 0, field: sparklineField } },
-      { name: 'sparkline (no x)', input: { valueIdx: 0, field: sparklineFieldNoX } },
-      { name: 'array', input: { valueIdx: 0, field: arrayField } },
-      { name: 'object', input: { valueIdx: 0, field: objectField } },
-      { name: 'geo', input: { valueIdx: 0, field: geoField, formatGeometry } },
-      { name: 'geo w/out formatGeometry', input: { valueIdx: 0, field: geoField } },
-      { name: 'geo w/ invalid format', input: { valueIdx: 0, field: geoFieldInvalid, formatGeometry } },
-    ])('should handle $name', ({ input: { field, valueIdx = 0, formatGeometry } }) => {
-      expect(buildInspectValue(field.values[valueIdx], field, formatGeometry)).toMatchSnapshot();
+      { name: 'numbers', valueIdx: 0, field: numberFieldWithNulls, mode: TableCellInspectorMode.text },
+      { name: 'string', valueIdx: 0, field: stringField, mode: TableCellInspectorMode.text },
+      { name: 'string w/ JSON', valueIdx: 0, field: jsonStringField, mode: TableCellInspectorMode.code },
+      {
+        name: 'string w/ JSON (invalid JSON)',
+        valueIdx: 1,
+        field: jsonStringField,
+        mode: TableCellInspectorMode.code,
+      },
+      { name: 'boolean', valueIdx: 0, field: booleanField, mode: TableCellInspectorMode.text },
+      { name: 'NaN', valueIdx: 4, field: numberFieldWithNulls, mode: TableCellInspectorMode.text },
+      { name: 'null', valueIdx: 3, field: numberFieldWithNulls, mode: TableCellInspectorMode.text },
+      { name: 'null w/ JSON', valueIdx: 2, field: jsonStringField, mode: TableCellInspectorMode.code },
+      { name: 'undefined', valueIdx: 6, field: numberFieldWithNulls, mode: TableCellInspectorMode.text },
+      { name: 'sparkline', valueIdx: 0, field: sparklineField, mode: TableCellInspectorMode.code },
+      { name: 'sparkline (no x)', valueIdx: 0, field: sparklineFieldNoX, mode: TableCellInspectorMode.code },
+      { name: 'array', valueIdx: 0, field: arrayField, mode: TableCellInspectorMode.code },
+      { name: 'object', valueIdx: 0, field: objectField, mode: TableCellInspectorMode.code },
+      { name: 'geo', valueIdx: 0, field: geoField, mode: TableCellInspectorMode.code },
+      { name: 'invalid geo', valueIdx: 0, field: geoFieldInvalid, mode: TableCellInspectorMode.text },
+    ])('returns the raw value and initial mode for $name', ({ field, valueIdx = 0, mode }) => {
+      const value = field.values[valueIdx];
+      const [inspectValue, inspectMode] = buildInspectValue(value, field);
+      expect(inspectValue).toBe(value);
+      expect(inspectMode).toBe(mode);
     });
   });
 });

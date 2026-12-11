@@ -18,7 +18,6 @@ import (
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/manager/pluginfakes"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/managedplugins"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginchecker"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/provisionedplugins"
@@ -56,11 +55,11 @@ func TestPluginUpdateChecker_HasUpdate(t *testing.T) {
 				},
 			},
 			updateCheckURL: updateCheckURL,
-			updateChecker:  pluginchecker.ProvideService(managedplugins.NewNoop(), provisionedplugins.NewNoop(), &mockPluginPreinstall{}),
+			updateChecker:  pluginchecker.ProvideService(provisionedplugins.NewNoop(), &mockPluginPreinstall{}),
 			features:       &featuremgmt.FeatureManager{},
 		}
 
-		update, exists := svc.HasUpdate(context.Background(), "test-ds")
+		update, exists := svc.HasUpdate(t.Context(), "test-ds")
 		require.True(t, exists)
 		require.Equal(t, "1.0.0", update)
 	})
@@ -102,18 +101,18 @@ func TestPluginUpdateChecker_HasUpdate(t *testing.T) {
 				},
 			},
 			updateCheckURL: updateCheckURL,
-			updateChecker:  pluginchecker.ProvideService(managedplugins.NewNoop(), provisionedplugins.NewNoop(), &mockPluginPreinstall{}),
+			updateChecker:  pluginchecker.ProvideService(provisionedplugins.NewNoop(), &mockPluginPreinstall{}),
 		}
 
-		update, exists := svc.HasUpdate(context.Background(), "test-ds")
+		update, exists := svc.HasUpdate(t.Context(), "test-ds")
 		require.False(t, exists)
 		require.Empty(t, update)
 
-		update, exists = svc.HasUpdate(context.Background(), "test-panel")
+		update, exists = svc.HasUpdate(t.Context(), "test-panel")
 		require.False(t, exists)
 		require.Empty(t, update)
 
-		update, exists = svc.HasUpdate(context.Background(), "test-app")
+		update, exists = svc.HasUpdate(t.Context(), "test-app")
 		require.False(t, exists)
 		require.Empty(t, update)
 	})
@@ -141,11 +140,11 @@ func TestPluginUpdateChecker_HasUpdate(t *testing.T) {
 			updateCheckURL: updateCheckURL,
 		}
 
-		update, exists := svc.HasUpdate(context.Background(), "test-panel")
+		update, exists := svc.HasUpdate(t.Context(), "test-panel")
 		require.False(t, exists)
 		require.Empty(t, update)
 
-		update, exists = svc.HasUpdate(context.Background(), "test-ds")
+		update, exists = svc.HasUpdate(t.Context(), "test-ds")
 		require.False(t, exists)
 		require.Empty(t, update)
 	})
@@ -219,26 +218,26 @@ func TestPluginUpdateChecker_checkForUpdates(t *testing.T) {
 			log:            log.NewNopLogger(),
 			tracer:         tracing.InitializeTracerForTest(),
 			updateCheckURL: updateCheckURL,
-			updateChecker:  pluginchecker.ProvideService(managedplugins.NewNoop(), provisionedplugins.NewNoop(), &mockPluginPreinstall{}),
+			updateChecker:  pluginchecker.ProvideService(provisionedplugins.NewNoop(), &mockPluginPreinstall{}),
 			features:       &featuremgmt.FeatureManager{},
 		}
 
-		svc.instrumentedCheckForUpdates(context.Background())
+		svc.instrumentedCheckForUpdates(t.Context())
 
 		require.Equal(t, 1, len(svc.availableUpdates))
 
 		require.Equal(t, "1.0.12", svc.availableUpdates["test-ds"].availableVersion)
-		update, exists := svc.HasUpdate(context.Background(), "test-ds")
+		update, exists := svc.HasUpdate(t.Context(), "test-ds")
 		require.True(t, exists)
 		require.Equal(t, "1.0.12", update)
 
 		require.Empty(t, svc.availableUpdates["test-app"])
-		update, exists = svc.HasUpdate(context.Background(), "test-app")
+		update, exists = svc.HasUpdate(t.Context(), "test-app")
 		require.False(t, exists)
 		require.Empty(t, update)
 
 		require.Empty(t, svc.availableUpdates["test-panel"])
-		update, exists = svc.HasUpdate(context.Background(), "test-panel")
+		update, exists = svc.HasUpdate(t.Context(), "test-panel")
 		require.False(t, exists)
 		require.Empty(t, update)
 
@@ -258,7 +257,7 @@ func TestPluginUpdateChecker_checkForUpdates(t *testing.T) {
 			updateCheckToken: "token",
 		}
 
-		err := svc.checkForUpdates(context.Background())
+		err := svc.checkForUpdates(t.Context())
 		require.NoError(t, err)
 		require.Equal(t, "Bearer token", client.authHeader)
 	})
@@ -275,7 +274,7 @@ func TestPluginUpdateChecker_checkForUpdates(t *testing.T) {
 			updateCheckURL:   updateCheckURL,
 		}
 
-		err := svc.checkForUpdates(context.Background())
+		err := svc.checkForUpdates(t.Context())
 		require.NoError(t, err)
 		require.Empty(t, client.authHeader)
 	})
@@ -293,7 +292,7 @@ func TestProvidePluginsService(t *testing.T) {
 			&pluginfakes.FakePluginInstaller{},
 			tracing.InitializeTracerForTest(),
 			&featuremgmt.FeatureManager{},
-			pluginchecker.ProvideService(managedplugins.NewNoop(), provisionedplugins.NewNoop(), &mockPluginPreinstall{}),
+			pluginchecker.ProvideService(provisionedplugins.NewNoop(), &mockPluginPreinstall{}),
 		)
 		require.NoError(t, err)
 		require.Equal(t, "token", svc.updateCheckToken)
@@ -335,7 +334,7 @@ func TestPluginUpdateChecker_updateAll(t *testing.T) {
 			},
 		}
 
-		svc.updateAll(context.Background())
+		svc.updateAll(t.Context())
 
 		require.Equal(t, 0, len(svc.availableUpdates))
 		require.Equal(t, len(availableUpdates), len(pluginsFakeStore))
@@ -405,7 +404,7 @@ func TestPluginsService_PluginsAutoUpdateFlag(t *testing.T) {
 				log:            log.NewNopLogger(),
 				tracer:         tracing.InitializeTracerForTest(),
 				updateCheckURL: updateCheckURL,
-				updateChecker:  pluginchecker.ProvideService(managedplugins.NewNoop(), provisionedplugins.NewNoop(), &mockPluginPreinstall{}),
+				updateChecker:  pluginchecker.ProvideService(provisionedplugins.NewNoop(), &mockPluginPreinstall{}),
 				pluginStore:    &pluginstore.FakePluginStore{PluginList: []pluginstore.Plugin{}},
 				pluginInstaller: &pluginfakes.FakePluginInstaller{
 					AddFunc: func(ctx context.Context, pluginID, version string, opts plugins.AddOpts) error {
@@ -416,7 +415,7 @@ func TestPluginsService_PluginsAutoUpdateFlag(t *testing.T) {
 				grafanaVersion: "10.0.0",
 			}
 
-			ctx := context.Background()
+			ctx := t.Context()
 			// Test the synchronous initialization work directly, without the long-running ticker loop
 			svc.checkAndUpdate(ctx)
 

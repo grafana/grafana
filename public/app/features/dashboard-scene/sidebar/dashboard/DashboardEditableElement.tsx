@@ -1,7 +1,6 @@
 import { type ReactNode, useId, useMemo } from 'react';
 
 import { t, Trans } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
 import { useFlagGrafanaDashboardGlobalVariables } from '@grafana/runtime/internal';
 import { type SceneObject, SceneVariableSet } from '@grafana/scenes';
 import { Button } from '@grafana/ui';
@@ -20,6 +19,7 @@ import { DashboardLinksSet } from '../../settings/links/DashboardLinksSet';
 import { DashboardFiltersSet } from '../../settings/variables/DashboardFiltersSet';
 import { dashboardSceneGraph } from '../../utils/dashboardSceneGraph';
 import { VariablesDependenciesButton } from '../../variables/VariablesDependenciesButton';
+import { useQuestionsCategory } from '../questions/QuestionsList';
 import { SidebarCategoryType } from '../types';
 
 import { AddAnnotationButton, DashboardAnnotationsList } from './DashboardAnnotationsList';
@@ -61,6 +61,7 @@ function useDashboardSidebarOptions(dashboard: DashboardScene): OptionsPaneCateg
   const variablesCategory = useVariablesCategory(dashboard);
   const annotationsCategory = useAnnotationsCategory(dashboardSceneGraph.getDataLayers(dashboard));
   const linksCategory = useLinksCategory(dashboard);
+  const questionsCategory = useQuestionsCategory(dashboard, 'dashboard');
 
   return [
     dashboardOptions,
@@ -69,6 +70,7 @@ function useDashboardSidebarOptions(dashboard: DashboardScene): OptionsPaneCateg
     ...variablesCategory,
     ...annotationsCategory,
     ...linksCategory,
+    ...questionsCategory,
   ];
 }
 
@@ -107,7 +109,7 @@ export class DashboardEditableElement implements EditableDashboardElement {
       return body.getOutlineChildren();
     }
     return [
-      ...(config.featureToggles.dashboardUnifiedDrilldownControls ? [this.getFiltersSet()] : []),
+      this.getFiltersSet(),
       $variables,
       dashboardSceneGraph.getDataLayers(this.dashboard),
       this.getLinksSet(),
@@ -140,10 +142,6 @@ function useFiltersCategory(dashboard: DashboardScene): OptionsPaneCategoryDescr
   const includePredefined = useFlagGrafanaDashboardGlobalVariables();
 
   return useMemo(() => {
-    if (!config.featureToggles.dashboardUnifiedDrilldownControls) {
-      return [];
-    }
-
     const filterCount =
       $variables instanceof SceneVariableSet
         ? countSidebarVariables(
@@ -185,13 +183,12 @@ function useVariablesCategory(dashboard: DashboardScene): OptionsPaneCategoryDes
   const includePredefined = useFlagGrafanaDashboardGlobalVariables();
 
   return useMemo(() => {
-    const excludeFilters = Boolean(config.featureToggles.dashboardUnifiedDrilldownControls);
     const variableCount =
       $variables instanceof SceneVariableSet
         ? countSidebarVariables(
             partitionSidebarVariables($variables.state.variables, {
               includePredefined,
-              excludeFilters,
+              excludeFilters: true,
             })
           )
         : 0;

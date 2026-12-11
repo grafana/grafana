@@ -1,7 +1,6 @@
 package connectors
 
 import (
-	"context"
 	"crypto/rsa"
 	"encoding/json"
 	"fmt"
@@ -524,7 +523,7 @@ func TestUserInfoSearchesForEmailAndOrgRoles(t *testing.T) {
 		provider.info.RoleAttributePath = tc.RoleAttributePath
 		provider.info.OrgAttributePath = tc.OrgAttributePath
 		provider.info.OrgMapping = tc.OrgMapping
-		provider.orgMappingCfg = orgRoleMapper.ParseOrgMappingSettings(context.Background(), tc.OrgMapping, tc.RoleAttributeStrict)
+		provider.orgMappingCfg = orgRoleMapper.ParseOrgMappingSettings(t.Context(), tc.OrgMapping, tc.RoleAttributeStrict)
 		provider.info.AllowAssignGrafanaAdmin = tc.AllowAssignGrafanaAdmin
 		provider.info.SkipOrgRoleSync = tc.SkipOrgRoleSync
 		provider.info.RoleAttributeStrict = tc.RoleAttributeStrict
@@ -548,7 +547,7 @@ func TestUserInfoSearchesForEmailAndOrgRoles(t *testing.T) {
 			}
 
 			token := staticToken.WithExtra(tc.OAuth2Extra)
-			actualResult, err := provider.UserInfo(context.Background(), ts.Client(), token)
+			actualResult, err := provider.UserInfo(t.Context(), ts.Client(), token)
 			if tc.ExpectedError != nil {
 				require.ErrorIs(t, err, tc.ExpectedError)
 				return
@@ -592,7 +591,7 @@ func TestUserInfoSearchesForEmailAndOrgRoles(t *testing.T) {
 		token := staticToken.WithExtra(map[string]any{
 			"id_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJyb2xlIjoiQWRtaW4iLCJlbWFpbCI6IiJ9.hQPKYTPXyEYAD_cS6uxBDJcG8ucLePR3thBBQST6tQs",
 		})
-		actualResult, err := provider.UserInfo(context.Background(), ts.Client(), token)
+		actualResult, err := provider.UserInfo(t.Context(), ts.Client(), token)
 		require.NoError(t, err)
 		require.Equal(t, "", actualResult.Email)
 	})
@@ -688,7 +687,7 @@ func TestUserInfoSearchesForLogin(t *testing.T) {
 			}
 
 			token := staticToken.WithExtra(tc.OAuth2Extra)
-			actualResult, err := provider.UserInfo(context.Background(), ts.Client(), token)
+			actualResult, err := provider.UserInfo(t.Context(), ts.Client(), token)
 			require.NoError(t, err)
 			require.Equal(t, tc.ExpectedLogin, actualResult.Login)
 		})
@@ -788,7 +787,7 @@ func TestUserInfoSearchesForName(t *testing.T) {
 			}
 
 			token := staticToken.WithExtra(tc.OAuth2Extra)
-			actualResult, err := provider.UserInfo(context.Background(), ts.Client(), token)
+			actualResult, err := provider.UserInfo(t.Context(), ts.Client(), token)
 			require.NoError(t, err)
 			require.Equal(t, tc.ExpectedName, actualResult.Name)
 		})
@@ -857,7 +856,7 @@ func TestUserInfoSearchesForGroup(t *testing.T) {
 				Expiry:       time.Now(),
 			}
 
-			userInfo, err := provider.UserInfo(context.Background(), ts.Client(), token)
+			userInfo, err := provider.UserInfo(t.Context(), ts.Client(), token)
 			assert.NoError(t, err)
 			assert.Equal(t, test.expectedResult, userInfo.Groups)
 		})
@@ -910,7 +909,7 @@ func TestPayloadCompression(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.Name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			staticToken := oauth2.Token{
 				AccessToken:  "",
 				TokenType:    "",
@@ -1314,7 +1313,7 @@ func TestSocialGenericOAuth_Validate(t *testing.T) {
 			if tc.requester == nil {
 				tc.requester = &user.SignedInUser{IsGrafanaAdmin: false}
 			}
-			err := s.Validate(context.Background(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
+			err := s.Validate(t.Context(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
 				return
@@ -1393,7 +1392,7 @@ func TestSocialGenericOAuth_Reload(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := mustNewGenericOAuthProvider(t, tc.info, &setting.Cfg{}, nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), nil)
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			if tc.expectError {
 				require.Error(t, err)
 				return
@@ -1494,7 +1493,7 @@ func TestGenericOAuth_Reload_ExtraFields(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := mustNewGenericOAuthProvider(t, tc.info, setting.NewCfg(), nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), nil)
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			require.NoError(t, err)
 
 			require.EqualValues(t, tc.expectedInfo, s.info)
@@ -1575,7 +1574,7 @@ func TestSocialGenericOAuth_extractFromIDToken_WithIDTokenValidation(t *testing.
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			info := &social.OAuthInfo{
 				ClientId:     "client-id",
 				ClientSecret: "client-secret",

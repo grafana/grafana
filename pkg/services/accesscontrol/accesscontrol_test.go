@@ -1,7 +1,6 @@
 package accesscontrol
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -221,7 +220,7 @@ func TestGroupScopesByActionContext(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			result := GroupScopesByActionContext(context.Background(), tt.permissions)
+			result := GroupScopesByActionContext(t.Context(), tt.permissions)
 			assert.Equal(t, len(tt.expected), len(result), "map length mismatch")
 			for action, expectedScopes := range tt.expected {
 				actualScopes, ok := result[action]
@@ -272,7 +271,7 @@ func BenchmarkGroupScopesByAction(b *testing.B) {
 			b.ResetTimer()
 
 			for b.Loop() {
-				GroupScopesByActionContext(context.Background(), permissions)
+				GroupScopesByActionContext(b.Context(), permissions)
 			}
 		})
 	}
@@ -308,7 +307,7 @@ func BenchmarkGroupScopesByActionMemory(b *testing.B) {
 			b.ResetTimer()
 
 			for b.Loop() {
-				GroupScopesByActionContext(context.Background(), permissions)
+				GroupScopesByActionContext(b.Context(), permissions)
 			}
 		})
 	}

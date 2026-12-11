@@ -2,7 +2,9 @@ package serviceaccount
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -30,6 +32,10 @@ var gvrServiceAccounts = schema.GroupVersionResource{
 }
 
 func TestIntegrationServiceAccounts(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationServiceAccounts)
+}
+
+func testIntegrationServiceAccounts(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	modes := []rest.DualWriterMode{rest.Mode0, rest.Mode1, rest.Mode2, rest.Mode3, rest.Mode4, rest.Mode5}
@@ -59,6 +65,7 @@ func TestIntegrationServiceAccounts(t *testing.T) {
 
 			if mode < rest.Mode3 {
 				doServiceAccountCRUDTestsUsingTheLegacyAPIs(t, helper)
+				doServiceAccountScopedPermissionTests(t, helper)
 			}
 		})
 	}
@@ -66,7 +73,7 @@ func TestIntegrationServiceAccounts(t *testing.T) {
 
 func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should create service account and get it using the new APIs as admin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -117,7 +124,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 			helper.Org1.Viewer,
 		} {
 			t.Run(fmt.Sprintf("with basic role_%s", user.Identity.GetOrgRole()), func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 				saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 					User:      user,
 					Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -134,7 +141,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 	})
 
 	t.Run("should not be able to create service account with invalid role", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -152,7 +159,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 	})
 
 	t.Run("should not be able to create service account without a title", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -170,7 +177,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 	})
 
 	t.Run("should not be able to create external service account as a user", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -188,7 +195,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 	})
 
 	t.Run("should update service account using the new APIs as admin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -200,7 +207,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 		require.NoError(t, err)
 		createdUID := created.GetName()
 		t.Cleanup(func() {
-			_ = saClient.Resource.Delete(ctx, createdUID, metav1.DeleteOptions{})
+			_ = saClient.Resource.Delete(context.WithoutCancel(ctx), createdUID, metav1.DeleteOptions{})
 		})
 
 		toUpdate := created.DeepCopy()
@@ -241,7 +248,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 	})
 
 	t.Run("should not be able to update service account without a title", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -253,7 +260,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 		require.NoError(t, err)
 		createdUID := created.GetName()
 		t.Cleanup(func() {
-			_ = saClient.Resource.Delete(ctx, createdUID, metav1.DeleteOptions{})
+			_ = saClient.Resource.Delete(context.WithoutCancel(ctx), createdUID, metav1.DeleteOptions{})
 		})
 
 		toUpdate := created.DeepCopy()
@@ -268,7 +275,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 	})
 
 	t.Run("should not be able to update service account when using a user with insufficient permissions", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		adminClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -280,7 +287,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 		require.NoError(t, err)
 		createdUID := created.GetName()
 		t.Cleanup(func() {
-			_ = adminClient.Resource.Delete(ctx, createdUID, metav1.DeleteOptions{})
+			_ = adminClient.Resource.Delete(context.WithoutCancel(ctx), createdUID, metav1.DeleteOptions{})
 		})
 
 		for _, user := range []apis.User{
@@ -307,7 +314,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 	})
 
 	t.Run("should create service account with generateName and get it using the new APIs as a GrafanaAdmin", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -350,7 +357,7 @@ func doServiceAccountCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTest
 // result to only the service accounts the caller can read.
 func doServiceAccountListFilteringTest(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("list returns only the service accounts the user can read", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		adminClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -361,7 +368,7 @@ func doServiceAccountListFilteringTest(t *testing.T, helper *apis.K8sTestHelper)
 		visible := createNamedServiceAccount(t, ctx, helper, adminClient, "list-filter-visible", "Visible SA")
 		hidden := createNamedServiceAccount(t, ctx, helper, adminClient, "list-filter-hidden", "Hidden SA")
 		t.Cleanup(func() {
-			cleanupCtx := context.Background()
+			cleanupCtx := context.WithoutCancel(t.Context())
 			_ = adminClient.Resource.Delete(cleanupCtx, visible.GetName(), metav1.DeleteOptions{})
 			_ = adminClient.Resource.Delete(cleanupCtx, hidden.GetName(), metav1.DeleteOptions{})
 		})
@@ -410,7 +417,7 @@ func createNamedServiceAccount(t *testing.T, ctx context.Context, helper *apis.K
 
 func doServiceAccountCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should create service account using legacy APIs and get it using the new APIs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -447,7 +454,7 @@ func doServiceAccountCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sT
 	})
 
 	t.Run("should create service account using legacy APIs, update it using the new APIs and read it back using the legacy APIs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -471,7 +478,7 @@ func doServiceAccountCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sT
 		require.NotEmpty(t, rsp.Result.UID)
 
 		t.Cleanup(func() {
-			_ = saClient.Resource.Delete(ctx, rsp.Result.UID, metav1.DeleteOptions{})
+			_ = saClient.Resource.Delete(context.WithoutCancel(ctx), rsp.Result.UID, metav1.DeleteOptions{})
 		})
 
 		sa, err := saClient.Resource.Get(ctx, rsp.Result.UID, metav1.GetOptions{})
@@ -497,7 +504,7 @@ func doServiceAccountCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sT
 	})
 
 	t.Run("should create service account using legacy APIs and delete it using the new APIs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -532,4 +539,147 @@ func doServiceAccountCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sT
 		require.ErrorAs(t, err, &statusErr)
 		require.Equal(t, int32(404), statusErr.ErrStatus.Code)
 	})
+}
+
+func doServiceAccountScopedPermissionTests(t *testing.T, helper *apis.K8sTestHelper) {
+	const updatedName = "Updated scoped resource"
+
+	t.Run("legacy API permissions are scoped to the target", func(t *testing.T) {
+		cases := serviceaccountPermissionCases()
+
+		for i, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				targetID, otherID := createScopedServiceAccountTargets(t, helper, i)
+				grantedID := targetID
+				if tc.wrongTarget {
+					grantedID = otherID
+				}
+
+				grants := []resourcepermissions.SetResourcePermissionCommand{
+					{
+						Actions:           tc.actions,
+						Resource:          serviceaccounts.ScopeServiceAccountRoot,
+						ResourceAttribute: "id",
+						ResourceID:        grantedID,
+					},
+				}
+				caller := helper.CreateUser(fmt.Sprintf("serviceaccount-scope-%d", i), apis.Org1, org.RoleNone, grants)
+
+				path := fmt.Sprintf("/api/serviceaccounts/%s", targetID)
+				before := readScopedServiceAccountAsAdmin(t, helper, path)
+
+				get := apis.DoRequest(helper, apis.RequestParams{User: caller, Path: path}, &struct{}{})
+				expected := http.StatusForbidden
+				if tc.read {
+					expected = http.StatusOK
+				}
+				require.Equal(t, expected, get.Response.StatusCode, string(get.Body))
+
+				body, err := json.Marshal(map[string]interface{}{"name": updatedName})
+				require.NoError(t, err)
+				update := apis.DoRequest(helper, apis.RequestParams{
+					User:   caller,
+					Method: http.MethodPatch,
+					Path:   path,
+					Body:   body,
+				}, &struct{}{})
+				expected = http.StatusForbidden
+				if tc.write {
+					expected = http.StatusOK
+				}
+				require.Equal(t, expected, update.Response.StatusCode, string(update.Body))
+
+				after := readScopedServiceAccountAsAdmin(t, helper, path)
+				if tc.write {
+					require.Equal(t, updatedName, after["name"])
+				} else {
+					require.Equal(t, before, after)
+				}
+
+				deleted := apis.DoRequest(helper, apis.RequestParams{
+					User:   caller,
+					Method: http.MethodDelete,
+					Path:   path,
+				}, &struct{}{})
+				require.Equal(t, http.StatusForbidden, deleted.Response.StatusCode, string(deleted.Body))
+
+				stillExists := readScopedServiceAccountAsAdmin(t, helper, path)
+				require.Equal(t, after, stillExists)
+			})
+		}
+	})
+}
+
+type serviceaccountPermissionCase struct {
+	name        string
+	actions     []string
+	read        bool
+	write       bool
+	wrongTarget bool
+}
+
+func serviceaccountPermissionCases() []serviceaccountPermissionCase {
+	return []serviceaccountPermissionCase{
+		{name: "no permissions"},
+		{
+			name:    "read only",
+			actions: []string{serviceaccounts.ActionRead},
+			read:    true,
+		},
+		{
+			name:    "write only",
+			actions: []string{serviceaccounts.ActionWrite},
+			write:   true,
+		},
+		{
+			name:    "read and write",
+			actions: []string{serviceaccounts.ActionRead, serviceaccounts.ActionWrite},
+			read:    true,
+			write:   true,
+		},
+		{name: "permission management only", actions: []string{serviceaccounts.ActionPermissionsWrite}},
+		{
+			name:        "different target",
+			actions:     []string{serviceaccounts.ActionRead, serviceaccounts.ActionWrite, serviceaccounts.ActionPermissionsWrite},
+			wrongTarget: true,
+		},
+	}
+}
+
+func readScopedServiceAccountAsAdmin(t *testing.T, helper *apis.K8sTestHelper, path string) map[string]interface{} {
+	t.Helper()
+
+	response := apis.DoRequest(helper, apis.RequestParams{
+		User: helper.Org1.Admin,
+		Path: path,
+	}, &map[string]interface{}{})
+	require.Equal(t, http.StatusOK, response.Response.StatusCode, string(response.Body))
+
+	return *response.Result
+}
+
+func createScopedServiceAccountTargets(t *testing.T, helper *apis.K8sTestHelper, index int) (string, string) {
+	t.Helper()
+
+	ctx := t.Context()
+	admin := helper.GetResourceClient(apis.ResourceClientArgs{
+		User: helper.Org1.Admin,
+		GVR:  gvrServiceAccounts,
+	})
+	suffixes := []string{"target", "other"}
+	ids := make([]string, 0, len(suffixes))
+	for _, suffix := range suffixes {
+		name := fmt.Sprintf("scope-%d-%s", index, suffix)
+		title := fmt.Sprintf("Scope %d %s", index, suffix)
+		created := createNamedServiceAccount(t, ctx, helper, admin, name, title)
+		t.Cleanup(func() {
+			require.NoError(t, admin.Resource.Delete(context.WithoutCancel(ctx), created.GetName(), metav1.DeleteOptions{}))
+		})
+
+		id := created.GetLabels()[utils.LabelKeyDeprecatedInternalID]
+		require.NotEmpty(t, id)
+		ids = append(ids, id)
+	}
+
+	return ids[0], ids[1]
 }

@@ -1,7 +1,6 @@
 package authz
 
 import (
-	"context"
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
@@ -64,7 +63,7 @@ func TestRolloutAccessClient_RoutesCorrectly(t *testing.T) {
 		bucket := rolloutBucket(ns, "dashboard.grafana.app/dashboards")
 		expectedZanzana := bucket < 0.5
 
-		resp, err := client.Check(context.Background(), &identity.StaticRequester{Namespace: ns}, req, "")
+		resp, err := client.Check(t.Context(), &identity.StaticRequester{Namespace: ns}, req, "")
 		require.NoError(t, err)
 		if expectedZanzana {
 			assert.False(t, resp.Allowed, "ns=%s (bucket=%.4f) should route to zanzana", ns, bucket)
@@ -88,7 +87,7 @@ func TestRolloutAccessClient_ZeroPercent(t *testing.T) {
 			Namespace: ns,
 			Verb:      utils.VerbGet,
 		}
-		resp, err := client.Check(context.Background(), &identity.StaticRequester{Namespace: ns}, req, "")
+		resp, err := client.Check(t.Context(), &identity.StaticRequester{Namespace: ns}, req, "")
 		require.NoError(t, err)
 		assert.True(t, resp.Allowed, "0%% rollout should always use RBAC for ns=%s", ns)
 	}
@@ -108,7 +107,7 @@ func TestRolloutAccessClient_HundredPercent(t *testing.T) {
 			Namespace: ns,
 			Verb:      utils.VerbGet,
 		}
-		resp, err := client.Check(context.Background(), &identity.StaticRequester{Namespace: ns}, req, "")
+		resp, err := client.Check(t.Context(), &identity.StaticRequester{Namespace: ns}, req, "")
 		require.NoError(t, err)
 		assert.False(t, resp.Allowed, "100%% rollout should always use Zanzana for ns=%s", ns)
 	}
@@ -127,7 +126,7 @@ func TestRolloutAccessClient_ResourceNotInRollout(t *testing.T) {
 		Namespace: "stacks-1",
 		Verb:      utils.VerbGet,
 	}
-	resp, err := client.Check(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req, "")
+	resp, err := client.Check(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req, "")
 	require.NoError(t, err)
 	assert.True(t, resp.Allowed, "resource not in rollout map should always use RBAC")
 }
@@ -150,7 +149,7 @@ func TestRolloutAccessClient_Subresource(t *testing.T) {
 			Namespace:   "stacks-1",
 			Verb:        utils.VerbGet,
 		}
-		resp, err := client.Check(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req, "")
+		resp, err := client.Check(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req, "")
 		require.NoError(t, err)
 		assert.True(t, resp.Allowed, "subresource absent from the rollout map should use RBAC")
 	})
@@ -166,7 +165,7 @@ func TestRolloutAccessClient_Subresource(t *testing.T) {
 			Namespace:   "stacks-1",
 			Verb:        utils.VerbGet,
 		}
-		resp, err := client.Check(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req, "")
+		resp, err := client.Check(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req, "")
 		require.NoError(t, err)
 		assert.False(t, resp.Allowed, "explicitly rolled out subresource should use Zanzana")
 	})
@@ -181,7 +180,7 @@ func TestRolloutAccessClient_Subresource(t *testing.T) {
 			Namespace: "stacks-1",
 			Verb:      utils.VerbGet,
 		}
-		resp, err := client.Check(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req, "")
+		resp, err := client.Check(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req, "")
 		require.NoError(t, err)
 		assert.True(t, resp.Allowed, "parent resource absent from the rollout map should use RBAC")
 	})
@@ -197,7 +196,7 @@ func TestRolloutAccessClient_Subresource(t *testing.T) {
 				{CorrelationID: "2", Group: "dashboard.grafana.app", Resource: "dashboards", Subresource: "annotations", Verb: utils.VerbCreate},
 			},
 		}
-		resp, err := client.BatchCheck(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		resp, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		assert.True(t, resp.Results["1"].Allowed, "subresource batch should route to RBAC")
 		assert.True(t, resp.Results["2"].Allowed, "subresource batch should route to RBAC")
@@ -214,7 +213,7 @@ func TestRolloutAccessClient_Subresource(t *testing.T) {
 				{CorrelationID: "2", Group: "dashboard.grafana.app", Resource: "dashboards", Subresource: "annotations", Verb: utils.VerbGet},
 			},
 		}
-		resp, err := client.BatchCheck(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		resp, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		assert.True(t, resp.Results["1"].Allowed, "mixed-subresource batch should fall back to RBAC")
 		assert.True(t, resp.Results["2"].Allowed, "mixed-subresource batch should fall back to RBAC")
@@ -236,7 +235,7 @@ func TestRolloutAccessClient_Compile(t *testing.T) {
 			Namespace: "stacks-1",
 			Verb:      utils.VerbGet,
 		}
-		checker, _, err := client.Compile(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		checker, _, err := client.Compile(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		require.NotNil(t, checker)
 		assert.False(t, checker("dash-uid", ""), "100%% rollout should route Compile to Zanzana (not allowed)")
@@ -252,7 +251,7 @@ func TestRolloutAccessClient_Compile(t *testing.T) {
 			Namespace: "stacks-1",
 			Verb:      utils.VerbGet,
 		}
-		checker, _, err := client.Compile(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		checker, _, err := client.Compile(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		require.NotNil(t, checker)
 		assert.True(t, checker("dash-uid", ""), "0%% rollout should route Compile to RBAC (allowed)")
@@ -274,7 +273,7 @@ func TestRolloutAccessClient_BatchCheck(t *testing.T) {
 				{CorrelationID: "2", Group: "dashboard.grafana.app", Resource: "dashboards", Verb: utils.VerbGet, Name: "d2"},
 			},
 		}
-		resp, err := client.BatchCheck(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		resp, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		assert.False(t, resp.Results["1"].Allowed, "100%% rollout should route BatchCheck to Zanzana")
 		assert.False(t, resp.Results["2"].Allowed, "100%% rollout should route BatchCheck to Zanzana")
@@ -290,7 +289,7 @@ func TestRolloutAccessClient_BatchCheck(t *testing.T) {
 				{CorrelationID: "1", Group: "folder.grafana.app", Resource: "folders", Verb: utils.VerbGet, Name: "f1"},
 			},
 		}
-		resp, err := client.BatchCheck(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		resp, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		assert.True(t, resp.Results["1"].Allowed, "resource not in rollout should route BatchCheck to RBAC")
 	})
@@ -299,7 +298,7 @@ func TestRolloutAccessClient_BatchCheck(t *testing.T) {
 		client := newRolloutAccessClient(rbacClient, zanzanaClient, map[string]float64{
 			"dashboard.grafana.app/dashboards": 1.0,
 		})
-		resp, err := client.BatchCheck(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, authlib.BatchCheckRequest{Namespace: "stacks-1"})
+		resp, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, authlib.BatchCheckRequest{Namespace: "stacks-1"})
 		require.NoError(t, err)
 		assert.Empty(t, resp.Results)
 	})
@@ -315,9 +314,25 @@ func TestRolloutAccessClient_BatchCheck(t *testing.T) {
 				{CorrelationID: "2", Group: "folder.grafana.app", Resource: "folders", Verb: utils.VerbGet},
 			},
 		}
-		resp, err := client.BatchCheck(context.Background(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+		resp, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
 		require.NoError(t, err)
 		assert.True(t, resp.Results["1"].Allowed, "mixed-resource batch should fall back to RBAC (allowed)")
 		assert.True(t, resp.Results["2"].Allowed, "mixed-resource batch should fall back to RBAC (allowed)")
 	})
+}
+
+func TestRolloutDatasourceAliasesShareBatchRoute(t *testing.T) {
+	client := newRolloutAccessClient(authlib.FixedAccessClient(true), authlib.FixedAccessClient(false), map[string]float64{
+		"datasource.grafana.app/datasources/query": 1,
+	})
+	req := authlib.BatchCheckRequest{Namespace: "stacks-1", Checks: []authlib.BatchCheckItem{
+		{CorrelationID: "1", Group: "loki.datasource.grafana.app", Resource: "datasources", Subresource: "query", Verb: "create", Name: "ds1"},
+		{CorrelationID: "2", Group: "query.grafana.app", Resource: "query", Verb: "create", Name: "ds1"},
+	}}
+	res, err := client.BatchCheck(t.Context(), &identity.StaticRequester{Namespace: "stacks-1"}, req)
+	require.NoError(t, err)
+	assert.False(t, res.Results["1"].Allowed)
+	assert.False(t, res.Results["2"].Allowed)
+	assert.Equal(t, "loki.datasource.grafana.app", req.Checks[0].Group)
+	assert.Equal(t, "query.grafana.app", req.Checks[1].Group)
 }

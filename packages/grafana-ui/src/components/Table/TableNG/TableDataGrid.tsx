@@ -1,5 +1,4 @@
 import '@grafana/react-data-grid/lib/styles.css';
-
 import { clsx } from 'clsx';
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useMemo, useState } from 'react';
 
@@ -9,8 +8,9 @@ import { DataGrid, type DataGridHandle, type DataGridProps, type SortColumn } fr
 import { useStyles2 } from '../../../themes/ThemeContext';
 import { Pagination } from '../../Pagination/Pagination';
 import { DataLinksActionsTooltip } from '../DataLinksActionsTooltip';
-import { TableCellInspector, TableCellInspectorMode } from '../TableCellInspector';
+import { TableCellInspectorDrawer, TableCellInspectorMode } from '../TableCellInspector';
 import { type DataLinksActionsTooltipState } from '../cellUtils';
+import { useOpenLayersContext } from '../geo';
 
 import { EmptyTablePlaceholder } from './components/EmptyTablePlaceholder';
 import { getPaginationChromeHeight, TABLE } from './constants';
@@ -71,6 +71,7 @@ export interface TableDataGridProps extends Omit<DataGridProps<TableRow, TableSu
   transparent?: boolean;
   tableRefreshEnabled?: boolean;
   zebraStriping?: boolean;
+  showColumnSidebarBorder?: boolean;
   noPanelPadding?: boolean;
   initialRowIndex?: number;
   sortedRows: TableRow[];
@@ -114,6 +115,7 @@ export function TableDataGrid({
   transparent,
   tableRefreshEnabled,
   zebraStriping,
+  showColumnSidebarBorder,
   noPanelPadding,
   initialRowIndex,
   sortedRows,
@@ -132,6 +134,7 @@ export function TableDataGrid({
   className,
   ...dataGridOverrides
 }: TableDataGridProps) {
+  const { formatGeometry } = useOpenLayersContext();
   const [selectedRows, setSelectedRows] = useState((): ReadonlySet<string> => new Set());
 
   const [scrollToIndex, setScrollToIndex] = useState(initialRowIndex);
@@ -145,7 +148,7 @@ export function TableDataGrid({
   }, [scrollToIndex, sortedRows, gridRef]);
 
   const showPagination = enablePagination && numRows > 0;
-  const hasGridFrame = tableRefreshEnabled && !noPanelPadding;
+  const hasGridFrame = tableRefreshEnabled && (!noPanelPadding || transparent);
   const bodyHeight =
     height -
     headerHeight -
@@ -163,7 +166,8 @@ export function TableDataGrid({
     transparent,
     tableRefreshEnabled,
     noPanelPadding,
-    zebraStriping
+    zebraStriping,
+    showColumnSidebarBorder
   );
 
   const commonDataGridProps = useMemo(
@@ -215,7 +219,7 @@ export function TableDataGrid({
   return (
     <>
       <div className={styles.gridFrame}>
-        <div className={clsx(styles.gridWrapper, scrollShadows.className)}>
+        <div className={clsx(styles.gridWrapper, scrollShadows.className)} style={scrollShadows.style}>
           <DataGrid<TableRow, TableSummaryRow, string>
             {...dataGridOverrides}
             {...commonDataGridProps}
@@ -287,10 +291,13 @@ export function TableDataGrid({
       )}
 
       {inspectCell && (
-        <TableCellInspector
+        <TableCellInspectorDrawer
           mode={inspectCell.mode ?? TableCellInspectorMode.text}
           value={inspectCell.value}
+          field={inspectCell.field}
+          formatGeometry={formatGeometry}
           onDismiss={onInspectCellDismiss}
+          codeMirrorEnabled={tableRefreshEnabled}
         />
       )}
     </>

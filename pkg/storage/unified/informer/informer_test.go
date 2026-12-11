@@ -15,6 +15,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/tools/cache"
 
 	"github.com/grafana/grafana/pkg/infra/nats"
@@ -43,6 +44,12 @@ func newFakeSubscriber() *fakeSubscriber {
 }
 
 func (f *fakeSubscriber) Enabled() bool { return true }
+
+func (*fakeSubscriber) Started() <-chan struct{} {
+	ch := make(chan struct{})
+	close(ch)
+	return ch
+}
 
 // failSubscribes makes the next n Subscribe calls fail, as they do while the
 // embedded NATS server is still starting and has no client URL.
@@ -243,6 +250,77 @@ func TestInformer_LiveEventsDispatchMinimalObject(t *testing.T) {
 	})
 }
 
+// SetObjectUpdater lets the live-event object carry the notification's
+// metadata; re-listed objects are unaffected.
+func TestInformer_NotificationObjectCarriesMetadata(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sub := newFakeSubscriber()
+		list := func(context.Context) ([]runtime.Object, int64, error) { return nil, 0, nil }
+		n := NewInformer(sub, testGVR, testNamespace, time.Minute, testQueueGroup, NewStore(), newObjectFunc, list)
+		n.SetObjectUpdater(func(o runtime.Object, evt *resourcepb.WatchNotification) runtime.Object {
+			o.(*metav1.PartialObjectMetadata).Labels = evt.GetMetadata().GetLabels()
+			return o
+		})
+
+		var got []map[string]string
+		_, err := n.AddEventHandler(cache.ResourceEventHandlerFuncs{
+			UpdateFunc: func(_, newObj interface{}) {
+				got = append(got, newObj.(*metav1.PartialObjectMetadata).Labels)
+			},
+		})
+		require.NoError(t, err)
+
+		stopCh := make(chan struct{})
+		go n.Run(stopCh)
+		synctest.Wait()
+
+		evt := event(resourcepb.WatchNotification_MODIFIED, "changed")
+		evt.Metadata = &resourcepb.NotificationMetadata{Labels: map[string]string{"encrypted": "true"}}
+		sub.publish(t, subject(), evt)
+		synctest.Wait()
+
+		close(stopCh)
+		synctest.Wait()
+
+		assert.Equal(t, []map[string]string{{"encrypted": "true"}}, got)
+	})
+}
+
+// The informer, not the hook, decides which object an event is about.
+func TestInformer_UpdateObjectFromNotificationCannotChangeIdentity(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sub := newFakeSubscriber()
+		list := func(context.Context) ([]runtime.Object, int64, error) { return nil, 0, nil }
+		n := NewInformer(sub, testGVR, testNamespace, time.Minute, testQueueGroup, NewStore(), newObjectFunc, list)
+		n.SetObjectUpdater(func(o runtime.Object, _ *resourcepb.WatchNotification) runtime.Object {
+			meta := o.(*metav1.PartialObjectMetadata)
+			meta.Namespace, meta.Name = "other-ns", "other"
+			return meta
+		})
+
+		var got []types.NamespacedName
+		_, err := n.AddEventHandler(cache.ResourceEventHandlerFuncs{
+			UpdateFunc: func(_, newObj interface{}) {
+				m := newObj.(*metav1.PartialObjectMetadata)
+				got = append(got, types.NamespacedName{Namespace: m.Namespace, Name: m.Name})
+			},
+		})
+		require.NoError(t, err)
+
+		stopCh := make(chan struct{})
+		go n.Run(stopCh)
+		synctest.Wait()
+
+		sub.publish(t, subject(), event(resourcepb.WatchNotification_MODIFIED, "changed"))
+		synctest.Wait()
+
+		close(stopCh)
+		synctest.Wait()
+
+		assert.Equal(t, []types.NamespacedName{{Namespace: testNamespace, Name: "changed"}}, got)
+	})
+}
+
 // A live DELETED drops the object from the informer's snapshot so a
 // staleness-tolerant reader stops counting it before the next re-list.
 func TestInformer_LiveDeleteEvictsFromStore(t *testing.T) {
@@ -255,7 +333,7 @@ func TestInformer_LiveDeleteEvictsFromStore(t *testing.T) {
 		sub.publish(t, subject(), event(resourcepb.WatchNotification_DELETED, "gone"))
 		synctest.Wait()
 
-		snapshot := n.store.List(context.Background())
+		snapshot := n.store.List(t.Context())
 		got := make([]string, 0, len(snapshot))
 		for _, o := range snapshot {
 			got = append(got, o.(*metav1.PartialObjectMetadata).Name)
@@ -276,7 +354,7 @@ func TestInformer_LiveAddWritesToStore(t *testing.T) {
 		sub.publish(t, subject(), event(resourcepb.WatchNotification_ADDED, "fresh"))
 		synctest.Wait()
 
-		snapshot := n.store.List(context.Background())
+		snapshot := n.store.List(t.Context())
 		got := make([]string, 0, len(snapshot))
 		for _, o := range snapshot {
 			got = append(got, o.(*metav1.PartialObjectMetadata).Name)
@@ -338,8 +416,8 @@ func TestInformer_RelistDiffEmitsDeletes(t *testing.T) {
 	_, err := n.AddEventHandler(handler)
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true))  // initial: adds a, b; no deletes
-	require.NoError(t, n.relist(context.Background(), false)) // resync: b is gone -> delete
+	require.NoError(t, n.relist(t.Context(), true))  // initial: adds a, b; no deletes
+	require.NoError(t, n.relist(t.Context(), false)) // resync: b is gone -> delete
 
 	assert.ElementsMatch(t, []string{"a", "b"}, handler.addedNames())
 	assert.Equal(t, []string{"b"}, handler.deletedNames(), "vanished object must be delivered as a delete")
@@ -365,8 +443,8 @@ func TestInformer_RelistEmitsAddForNewKeys(t *testing.T) {
 	_, err := n.AddEventHandler(handler)
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true))  // initial: a added
-	require.NoError(t, n.relist(context.Background(), false)) // resync: b new -> add, a -> update
+	require.NoError(t, n.relist(t.Context(), true))  // initial: a added
+	require.NoError(t, n.relist(t.Context(), false)) // resync: b new -> add, a -> update
 
 	assert.ElementsMatch(t, []string{"a", "b"}, handler.addedNames(), "b must be an add, not an update")
 	assert.Equal(t, []string{"a"}, handler.updatedNames(), "the already-known object is an update")
@@ -736,9 +814,9 @@ func TestInformer_MetricsObserveRelist(t *testing.T) {
 	_, err := n.AddEventHandler(&recordingHandler{})
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true))
-	require.NoError(t, n.relist(context.Background(), false))
-	require.NoError(t, n.relist(context.Background(), false))
+	require.NoError(t, n.relist(t.Context(), true))
+	require.NoError(t, n.relist(t.Context(), false))
+	require.NoError(t, n.relist(t.Context(), false))
 
 	// Each re-list dispatches its adds, then updates, then deletes.
 	assert.Equal(t, []observedEvent{
@@ -775,7 +853,7 @@ func TestInformer_LiveAddNotReCountedAsRelistRecovery(t *testing.T) {
 	_, err := n.AddEventHandler(handler)
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true)) // initial list: empty
+	require.NoError(t, n.relist(t.Context(), true)) // initial list: empty
 
 	// Deliver a live ADD for "x" straight through the notification handler.
 	evt := event(resourcepb.WatchNotification_ADDED, "x")
@@ -784,7 +862,7 @@ func TestInformer_LiveAddNotReCountedAsRelistRecovery(t *testing.T) {
 	require.NoError(t, err)
 	n.onNotification()(subject(), data)
 
-	require.NoError(t, n.relist(context.Background(), false)) // resync: x retained -> update
+	require.NoError(t, n.relist(t.Context(), false)) // resync: x retained -> update
 
 	assert.Equal(t, []observedEvent{{verb: VerbAdd, rv: 55}}, m.observedLiveEvents())
 	assert.Equal(t, []observedEvent{{verb: VerbUpdate, rv: 0}}, m.observedRelistEvents(),
@@ -815,7 +893,7 @@ func TestInformer_LiveAddNewerThanRelistSnapshotIsNotDeleted(t *testing.T) {
 	_, err := n.AddEventHandler(handler)
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true)) // initial: empty
+	require.NoError(t, n.relist(t.Context(), true)) // initial: empty
 
 	evt := event(resourcepb.WatchNotification_ADDED, "x")
 	evt.ResourceVersion = 200
@@ -823,11 +901,11 @@ func TestInformer_LiveAddNewerThanRelistSnapshotIsNotDeleted(t *testing.T) {
 	require.NoError(t, err)
 	n.onNotification()(subject(), data)
 
-	require.NoError(t, n.relist(context.Background(), false)) // resync: the rv-150 snapshot still omits x
+	require.NoError(t, n.relist(t.Context(), false)) // resync: the rv-150 snapshot still omits x
 
 	assert.Equal(t, []string{"x"}, handler.addedNames(), "the live ADD is the only add")
 	assert.Empty(t, handler.deletedNames(), "a live add newer than the snapshot must not be diffed as a delete")
-	assert.Equal(t, []string{"x"}, storeNames(n.store.List(context.Background())), "x is carried forward in the snapshot")
+	assert.Equal(t, []string{"x"}, storeNames(n.store.List(t.Context())), "x is carried forward in the snapshot")
 	assert.Equal(t, []observedEvent{{verb: VerbAdd, rv: 200}}, m.observedLiveEvents())
 	assert.Empty(t, m.observedRelistEvents(), "no spurious relist add or delete for the live-added object")
 }
@@ -851,7 +929,7 @@ func TestInformer_LiveDeleteNewerThanRelistSnapshotIsNotResurrected(t *testing.T
 	_, err := n.AddEventHandler(handler)
 	require.NoError(t, err)
 
-	require.NoError(t, n.relist(context.Background(), true)) // initial: x added
+	require.NoError(t, n.relist(t.Context(), true)) // initial: x added
 
 	evt := event(resourcepb.WatchNotification_DELETED, "x")
 	evt.ResourceVersion = 200
@@ -859,12 +937,12 @@ func TestInformer_LiveDeleteNewerThanRelistSnapshotIsNotResurrected(t *testing.T
 	require.NoError(t, err)
 	n.onNotification()(subject(), data)
 
-	require.NoError(t, n.relist(context.Background(), false)) // resync: the rv-150 snapshot still lists x
+	require.NoError(t, n.relist(t.Context(), false)) // resync: the rv-150 snapshot still lists x
 
 	assert.Equal(t, []string{"x"}, handler.addedNames(), "x is added once, by the initial list")
 	assert.Equal(t, []string{"x"}, handler.deletedNames(), "the live DELETE is delivered")
 	assert.Empty(t, handler.updatedNames(), "the stale re-list must not re-deliver the deleted object")
-	assert.Empty(t, storeNames(n.store.List(context.Background())), "x stays evicted; the stale snapshot must not resurrect it")
+	assert.Empty(t, storeNames(n.store.List(t.Context())), "x stays evicted; the stale snapshot must not resurrect it")
 }
 
 // Every reconnect of the live subscription is observed — each one is a window
@@ -936,3 +1014,109 @@ func TestInformer_MetricsObserveLiveSubscription(t *testing.T) {
 		})
 	})
 }
+
+// recordedAnnouncements captures the announcement hook, and can run a callback
+// at each observation so a test can check when it ran relative to dispatch.
+type recordedAnnouncements struct {
+	mu        sync.Mutex
+	announced map[string]int64
+	forgotten []forgottenKey
+}
+
+// forgottenKey is one Forget call, with the version the delete carried.
+type forgottenKey struct {
+	key string
+	rv  int64
+}
+
+func newRecordedAnnouncements() *recordedAnnouncements {
+	return &recordedAnnouncements{announced: map[string]int64{}}
+}
+
+func (r *recordedAnnouncements) Announce(namespace, name string, rv int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.announced[namespace+"/"+name] = rv
+}
+
+func (r *recordedAnnouncements) Forget(namespace, name string, rv int64) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delete(r.announced, namespace+"/"+name)
+	r.forgotten = append(r.forgotten, forgottenKey{key: namespace + "/" + name, rv: rv})
+}
+
+func (r *recordedAnnouncements) version(namespace, name string) int64 {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.announced[namespace+"/"+name]
+}
+
+func (r *recordedAnnouncements) forgottenKeys() []forgottenKey {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]forgottenKey(nil), r.forgotten...)
+}
+
+var _ Announcements = (*recordedAnnouncements)(nil)
+
+func eventAt(action resourcepb.WatchNotification_Type, name string, rv int64) *resourcepb.WatchNotification {
+	evt := event(action, name)
+	evt.ResourceVersion = rv
+	return evt
+}
+
+// A write announces its version; a delete forgets the key instead, because the
+// object is gone from storage and no subsequent read is expected to reach it.
+func TestInformer_AnnouncesLiveNotifications(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sub := newFakeSubscriber()
+		ann := newRecordedAnnouncements()
+
+		n, stop := start(t, sub, nil, newObjectFunc, &recordingHandler{})
+		defer stop()
+		n.SetAnnouncements(ann)
+
+		sub.publish(t, subject(), eventAt(resourcepb.WatchNotification_ADDED, "added", 11))
+		sub.publish(t, subject(), eventAt(resourcepb.WatchNotification_MODIFIED, "changed", 12))
+		sub.publish(t, subject(), eventAt(resourcepb.WatchNotification_DELETED, "gone", 13))
+		synctest.Wait()
+
+		assert.Equal(t, int64(11), ann.version(testNamespace, "added"))
+		assert.Equal(t, int64(12), ann.version(testNamespace, "changed"))
+		assert.Zero(t, ann.version(testNamespace, "gone"))
+		// The delete's own version goes with it: arrival order does not follow
+		// version order, so the observer has to be able to date the delete.
+		assert.Equal(t, []forgottenKey{{key: testNamespace + "/gone", rv: 13}}, ann.forgottenKeys())
+	})
+}
+
+// The announcement has to be in place before the event is dispatched: a handler
+// enqueues the key synchronously, so a worker's read could otherwise be judged
+// against an announcement that had not been recorded yet.
+func TestInformer_AnnouncesBeforeDispatch(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		sub := newFakeSubscriber()
+		ann := newRecordedAnnouncements()
+		var atDispatch int64
+		handler := dispatchProbe(func() { atDispatch = ann.version(testNamespace, "added") })
+
+		n, stop := start(t, sub, nil, newObjectFunc, handler)
+		defer stop()
+		n.SetAnnouncements(ann)
+
+		sub.publish(t, subject(), eventAt(resourcepb.WatchNotification_ADDED, "added", 11))
+		synctest.Wait()
+
+		assert.Equal(t, int64(11), atDispatch)
+	})
+}
+
+// dispatchProbe runs fn on every delivery.
+type dispatchProbe func()
+
+func (h dispatchProbe) OnAdd(interface{}, bool)           { h() }
+func (h dispatchProbe) OnUpdate(interface{}, interface{}) { h() }
+func (h dispatchProbe) OnDelete(interface{})              { h() }
+
+var _ cache.ResourceEventHandler = dispatchProbe(nil)

@@ -72,9 +72,6 @@ type FakePluginClient struct {
 	backend.CheckHealthHandlerFunc
 	backend.QueryDataHandlerFunc
 	backend.CallResourceHandlerFunc
-	backend.MutateAdmissionFunc
-	backend.ValidateAdmissionFunc
-	backend.ConvertObjectsFunc
 	mutex sync.RWMutex
 
 	backendplugin.Plugin
@@ -175,30 +172,6 @@ func (pc *FakePluginClient) RunStream(_ context.Context, _ *backend.RunStreamReq
 	return plugins.ErrMethodNotImplemented
 }
 
-func (pc *FakePluginClient) ValidateAdmission(ctx context.Context, req *backend.AdmissionRequest) (*backend.ValidationResponse, error) {
-	if pc.ValidateAdmissionFunc != nil {
-		return pc.ValidateAdmissionFunc(ctx, req)
-	}
-
-	return nil, plugins.ErrMethodNotImplemented
-}
-
-func (pc *FakePluginClient) MutateAdmission(ctx context.Context, req *backend.AdmissionRequest) (*backend.MutationResponse, error) {
-	if pc.MutateAdmissionFunc != nil {
-		return pc.MutateAdmissionFunc(ctx, req)
-	}
-
-	return nil, plugins.ErrMethodNotImplemented
-}
-
-func (pc *FakePluginClient) ConvertObjects(ctx context.Context, req *backend.ConversionRequest) (*backend.ConversionResponse, error) {
-	if pc.ConvertObjectsFunc != nil {
-		return pc.ConvertObjectsFunc(ctx, req)
-	}
-
-	return nil, plugins.ErrMethodNotImplemented
-}
-
 type FakePluginRegistry struct {
 	Store map[string]*plugins.Plugin
 }
@@ -238,6 +211,7 @@ type FakePluginRepo struct {
 	GetPluginArchiveByURLFunc func(_ context.Context, archiveURL string, _ repo.CompatOpts) (*repo.PluginArchive, error)
 	GetPluginArchiveInfoFunc  func(_ context.Context, pluginID, version string, _ repo.CompatOpts) (*repo.PluginArchiveInfo, error)
 	PluginVersionFunc         func(_ context.Context, pluginID, version string, compatOpts repo.CompatOpts) (repo.VersionData, error)
+	GetLatestVersionsFunc     func(_ context.Context, pluginIDs []string, compatOpts repo.CompatOpts) (map[string]string, error)
 }
 
 // GetPluginArchive fetches the requested plugin archive.
@@ -279,6 +253,13 @@ func (r *FakePluginRepo) PluginInfo(ctx context.Context, pluginID string, compat
 
 func (r *FakePluginRepo) GetPluginsInfo(ctx context.Context, options repo.GetPluginsInfoOptions, compatOpts repo.CompatOpts) ([]repo.PluginInfo, error) {
 	return []repo.PluginInfo{}, nil
+}
+
+func (r *FakePluginRepo) GetLatestVersions(ctx context.Context, pluginIDs []string, compatOpts repo.CompatOpts) (map[string]string, error) {
+	if r.GetLatestVersionsFunc != nil {
+		return r.GetLatestVersionsFunc(ctx, pluginIDs, compatOpts)
+	}
+	return map[string]string{}, nil
 }
 
 type fakeTracerProvider struct {

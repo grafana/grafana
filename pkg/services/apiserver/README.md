@@ -8,6 +8,12 @@ Start Grafana:
 make run
 ```
 
+The core API server disables OpenAPI v2 generation and serving by default.
+OpenAPI v3 and the structural schemas used by resource handling remain enabled.
+The existing `[grafana-apiserver] openapi_v2_enabled = true` setting is an explicit
+compatibility opt-in for the core server only; routed plugin group servers do
+not support v2.
+
 ## Enable dual write to `etcd`
 
 Start `etcd`:
@@ -44,6 +50,17 @@ data/grafana-apiserver
         └── default
             └── hi.json
 ```
+
+## Configure remote storage response size
+
+For standalone API servers using `unified-grpc` storage, set
+`--grpc-client-max-recv-msg-size` to the maximum response size in bytes for storage
+and search clients. The default, `0`, preserves the gRPC receive limit of 4 MiB;
+negative values are rejected.
+
+For example, `--grpc-client-max-recv-msg-size=104857600` allows responses up to
+100 MiB. This client flag is independent of `[grpc_server] max_recv_msg_size`,
+which limits incoming requests on the server.
 
 ## Enable aggregation
 

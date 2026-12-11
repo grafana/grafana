@@ -1,4 +1,4 @@
-import { isEqual } from 'lodash';
+import { isEqual, isPlainObject } from 'lodash';
 import { useEffect, useRef, useState } from 'react';
 import { type Subscription } from 'rxjs';
 
@@ -10,6 +10,7 @@ import {
   type DataTransformerConfig,
   type FrameMatcher,
   getFrameMatchers,
+  type PanelData,
   transformDataFrame,
 } from '@grafana/data';
 import { getTemplateSrv } from '@grafana/runtime';
@@ -38,12 +39,6 @@ function getTransformationContext(): DataTransformContext {
 }
 
 /**
- * Configs already reported as unresolvable, so resolving on every render does not repeat the report.
- * Keyed on the object Scene state holds, so an edit to the transformation reports afresh.
- */
-const reportedUnresolvable = new WeakSet<DataTransformerConfig>();
-
-/**
  * Resolves variables in transformation options the way the panel's pipeline does before it runs
  * them, because `transformDataFrame` will not: it skips interpolation while a scene is active, and
  * `SceneDataTransformer` compensates by interpolating the configs first. Replaying without this
@@ -52,27 +47,36 @@ const reportedUnresolvable = new WeakSet<DataTransformerConfig>();
  * Custom operators are skipped, matching the pipeline: their options are captured in a closure, so
  * there is nothing here to resolve.
  */
-function interpolateConfigs(configs: TransformationConfigs): TransformationConfigs {
-  return configs.map((config) => {
-    if (!isInterpolatable(config)) {
-      return config;
-    }
+export function interpolateConfigs<T extends TransformationConfigs[number]>(configs: T[]): T[] {
+  const templateSrv = getTemplateSrv();
 
-    try {
-      return JSON.parse(getTemplateSrv().replace(JSON.stringify(config)));
-    } catch (err) {
-      // A variable value can carry characters that do not survive the round trip. The pipeline has
-      // the same exposure; running the config uninterpolated beats dropping the transformation.
-      // Reported, because the symptom is an editor quietly describing a transformation that matches
-      // on the literal `$var`, which is indistinguishable from the editor simply being wrong.
-      if (!reportedUnresolvable.has(config)) {
-        reportedUnresolvable.add(config);
-        console.error(`Failed to resolve variables in the "${config.id}" transformation for the panel editor`, err);
-      }
+  return configs.map((config) =>
+    isInterpolatable(config) ? interpolateStrings(config, (value) => templateSrv.replace(value)) : config
+  );
+}
 
-      return config;
-    }
-  });
+/**
+ * Resolves every string in a config, keys included, as the pipeline does. Each string is resolved
+ * on its own because a formatted value can hold characters that are not valid inside a JSON string,
+ * like the `\.` the regex format gives a dot, so the config cannot go through a JSON round trip.
+ */
+function interpolateStrings<T>(value: T, interpolate: (value: string) => string): T;
+function interpolateStrings(value: unknown, interpolate: (value: string) => string): unknown {
+  if (typeof value === 'string') {
+    return interpolate(value);
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((item) => interpolateStrings(item, interpolate));
+  }
+
+  if (value !== null && typeof value === 'object' && isPlainObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [interpolate(key), interpolateStrings(item, interpolate)])
+    );
+  }
+
+  return value;
 }
 
 /**
@@ -268,23 +272,39 @@ function logTransformationFailure(err: unknown) {
   console.error('Failed to replay transformations for the panel editor', err);
 }
 
+/** The frames a transformation runs over follow its topic: annotation ones never receive series. */
+export function transformationTopic(transformation: Transformation): DataTopic {
+  return transformation.transformConfig.topic === DataTopic.Annotations ? DataTopic.Annotations : DataTopic.Series;
+}
+
+/**
+ * The query frames `transformation` runs over, matching {@link precedingTransformations}. Returns the
+ * panel data's own arrays, or a shared empty one, so callers get a stable identity across renders.
+ */
+export function framesForTopic(data: PanelData | undefined, transformation: Transformation | null): DataFrame[] {
+  const frames =
+    transformation && transformationTopic(transformation) === DataTopic.Annotations ? data?.annotations : data?.series;
+  return frames ?? NO_FRAMES;
+}
+
 /**
  * What the pipeline runs ahead of `selected`: the user's transformations up to it.
  *
- * Annotation-topic entries are left out, because the pipeline routes those to `data.annotations` in
- * a separate pass — replaying them over the series would apply a transformation to frames it never
- * receives.
+ * Only entries sharing `selected`'s topic are kept, because the pipeline routes each topic through its
+ * own pass — series transformations over `data.series`, annotation ones over `data.annotations`.
+ * Replaying the other topic's entries would apply a transformation to frames it never receives.
  *
  * A `selected` the list does not contain is treated as first rather than sliced by its `-1` index,
  * which would silently drop the list's last entry.
  */
 export function precedingTransformations(selected: Transformation, all: Transformation[]): TransformationConfigs {
+  const topic = transformationTopic(selected);
   const selectedIndex = all.findIndex(({ transformId }) => transformId === selected.transformId);
 
   const preceding = all
     .slice(0, Math.max(selectedIndex, 0))
     .map(({ transformConfig }) => transformConfig)
-    .filter((config) => config.topic == null || config.topic === DataTopic.Series);
+    .filter((config) => (config.topic ?? DataTopic.Series) === topic);
 
   return preceding.length === 0 ? NO_CONFIGS : preceding;
 }

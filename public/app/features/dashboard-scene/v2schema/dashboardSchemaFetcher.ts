@@ -9,7 +9,7 @@ interface OpenAPISchema {
 }
 
 interface JSONSchema {
-  type?: string;
+  type?: string | string[];
   properties?: Record<string, JSONSchema>;
   items?: JSONSchema;
   $ref?: string;
@@ -113,14 +113,74 @@ function convertRefToDefinitionKey(key: string): string {
 // - kind fields are emitted as plain strings instead of const values
 // - scalar union types are emitted as structs instead of oneOf
 // - map[string]interface{} values are constrained to objects instead of any
+// - nullable numbers are emitted as required plain numbers
 // - discriminated unions are emitted as struct properties instead of if/then
+//
+// The v2 kinds are served from the app manifest instead, which emits unions as oneOf,
+// nullable values with OpenAPI's `nullable` and closed objects. Both shapes are handled,
+// so the editor keeps working against a backend that serves either one.
 
 function fixOpenAPIMismatches(definitions: Record<string, JSONSchema>): void {
   fixKindConstraints(definitions);
   fixScalarUnions(definitions);
   fixOpaqueMaps(definitions);
   fixAnyValueProperties(definitions);
+  fixNullableNumbers(definitions);
   fixDiscriminatedUnions(definitions);
+  for (const schema of Object.values(definitions)) {
+    forEachSchema(schema, (s) => {
+      fixNullableProperties(s);
+      fixOneOfKindUnion(s);
+      // The API drops unknown fields instead of rejecting them, so the editor accepts them too.
+      if (s.additionalProperties === false) {
+        delete s.additionalProperties;
+      }
+    });
+  }
+}
+
+/** Visits a schema and every schema nested in it. */
+function forEachSchema(schema: JSONSchema, visit: (schema: JSONSchema) => void): void {
+  visit(schema);
+  const children = [
+    ...Object.values(schema.properties ?? {}),
+    ...(schema.items ? [schema.items] : []),
+    ...(isRecord(schema.additionalProperties) ? [schema.additionalProperties] : []),
+    ...(schema.allOf ?? []),
+    ...(schema.oneOf ?? []),
+    ...(schema.anyOf ?? []),
+  ];
+  for (const child of children) {
+    forEachSchema(child, visit);
+  }
+}
+
+/**
+ * Draft 7 ignores OpenAPI's `nullable`. The API reads a missing value as null and the scene
+ * serializer drops nulls before saving, so a nullable property is optional as well.
+ */
+function fixNullableProperties(schema: JSONSchema): void {
+  for (const [name, prop] of Object.entries(schema.properties ?? {})) {
+    if (prop.nullable !== true) {
+      continue;
+    }
+    delete prop.nullable;
+    if (typeof prop.type === 'string') {
+      prop.type = [prop.type, 'null'];
+    }
+    schema.required = schema.required?.filter((required) => required !== name);
+  }
+}
+
+/** Converts a oneOf of `Dashboard<Name>Kind` references into the same if/then union as the Go shape. */
+function fixOneOfKindUnion(schema: JSONSchema): void {
+  if (!schema.oneOf?.every((variant) => variant.$ref)) {
+    return;
+  }
+  const variants = collectKindVariants(schema.oneOf);
+  if (variants.length === schema.oneOf.length) {
+    applyDiscriminatedUnion(schema, 'kind', variants, ['kind', 'spec']);
+  }
 }
 
 // Kind values that are dynamic (e.g. plugin ID), not fixed strings.
@@ -223,21 +283,54 @@ function fixAnyValueProperties(definitions: Record<string, JSONSchema>): void {
   }
 }
 
+// `float64 | null` fields where null means an open-ended bound (-Infinity or +Infinity). The
+// generator emits them as required numbers, so null fails validation. The scene serializer also
+// drops null values before saving, and the API reads a missing value as null, so they must be
+// optional too. Otherwise any dashboard with a base threshold or an open-ended range mapping
+// can't be saved from the editor.
+const NULLABLE_NUMBER_PROPERTIES: Array<{ key: RegExp; props: string[] }> = [
+  { key: /_DashboardThreshold$/, props: ['value'] },
+  // The generator prefixes this one with the API version, e.g. DashboardV2beta1RangeMapOptions.
+  { key: /_DashboardV\w+RangeMapOptions$/, props: ['from', 'to'] },
+];
+
+function fixNullableNumbers(definitions: Record<string, JSONSchema>): void {
+  for (const [key, schema] of Object.entries(definitions)) {
+    for (const { key: pattern, props } of NULLABLE_NUMBER_PROPERTIES) {
+      if (!pattern.test(key)) {
+        continue;
+      }
+      for (const p of props) {
+        if (schema.properties?.[p]) {
+          schema.properties[p] = { ...schema.properties[p], type: ['number', 'null'] };
+        }
+      }
+      if (schema.required) {
+        schema.required = schema.required.filter((prop) => !props.includes(prop));
+      }
+    }
+  }
+}
+
 // Unions that use a field other than `kind` as discriminator.
 // kind-discriminated unions are auto-detected via "KindOr" in the definition key.
+const VALUE_MAPPING_UNION = {
+  discriminator: 'type',
+  variants: [
+    { value: 'value', refSuffix: 'DashboardValueMap' },
+    { value: 'range', refSuffix: 'DashboardRangeMap' },
+    { value: 'regex', refSuffix: 'DashboardRegexMap' },
+    { value: 'special', refSuffix: 'DashboardSpecialValueMap' },
+  ],
+};
+
 const TYPE_DISCRIMINATED_UNIONS: Record<
   string,
   { discriminator: string; variants: Array<{ value: string; refSuffix: string }> }
 > = {
-  DashboardValueMapOrRangeMapOrRegexMapOrSpecialValueMap: {
-    discriminator: 'type',
-    variants: [
-      { value: 'value', refSuffix: 'DashboardValueMap' },
-      { value: 'range', refSuffix: 'DashboardRangeMap' },
-      { value: 'regex', refSuffix: 'DashboardRegexMap' },
-      { value: 'special', refSuffix: 'DashboardSpecialValueMap' },
-    ],
-  },
+  DashboardValueMapOrRangeMapOrRegexMapOrSpecialValueMap: VALUE_MAPPING_UNION,
+  // The app manifest name for the same union.
+  DashboardValueMapping: VALUE_MAPPING_UNION,
 };
 
 /**
@@ -250,7 +343,7 @@ function fixDiscriminatedUnions(definitions: Record<string, JSONSchema>): void {
   for (const [key, schema] of Object.entries(definitions)) {
     // Auto-detect kind-discriminated unions
     if (key.includes('KindOr') && schema.properties) {
-      const variants = collectKindVariants(schema.properties);
+      const variants = collectKindVariants(Object.values(schema.properties));
       if (variants.length > 0) {
         applyDiscriminatedUnion(schema, 'kind', variants, ['kind', 'spec']);
         continue;
@@ -274,10 +367,10 @@ function fixDiscriminatedUnions(definitions: Record<string, JSONSchema>): void {
   }
 }
 
-/** Extracts variant refs and kind values from a kind-discriminated union's properties. */
-function collectKindVariants(properties: Record<string, JSONSchema>): Array<{ value: string; ref: string }> {
+/** Extracts variant refs and kind values from a kind-discriminated union's variant references. */
+function collectKindVariants(refSchemas: JSONSchema[]): Array<{ value: string; ref: string }> {
   const variants: Array<{ value: string; ref: string }> = [];
-  for (const propSchema of Object.values(properties)) {
+  for (const propSchema of refSchemas) {
     if (!propSchema.$ref) {
       return []; // All properties must be $ref for this to be a union
     }
@@ -299,6 +392,7 @@ function applyDiscriminatedUnion(
   delete schema.type;
   delete schema.properties;
   delete schema.required;
+  delete schema.oneOf;
 
   schema.type = 'object';
   schema.required = requiredFields ?? [discriminator];

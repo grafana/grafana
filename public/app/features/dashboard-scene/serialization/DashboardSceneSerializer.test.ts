@@ -1,7 +1,6 @@
-import { config } from '@grafana/runtime';
 import {
   type AdHocFiltersVariable,
-  type GroupByVariable,
+  CustomVariable,
   type MultiValueVariable,
   sceneGraph,
   SceneRefreshPicker,
@@ -19,13 +18,20 @@ import {
   type QueryVariableKind,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { DEFAULT_ANNOTATION_COLOR } from '@grafana/ui';
-import { AnnoKeyDashboardSnapshotOriginalUrl, AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
+import {
+  AnnoKeyDashboardSnapshotOriginalUrl,
+  AnnoKeyUseCrossDashboardVariables,
+  DeprecatedInternalId,
+  LabelKeyLifecycle,
+  LifecycleDraft,
+} from 'app/features/apiserver/types';
 import { type SaveDashboardAsOptions } from 'app/features/dashboard/components/SaveDashboard/types';
 import { DASHBOARD_SCHEMA_VERSION } from 'app/features/dashboard/state/DashboardMigrator';
 
 import { buildPanelEditScene } from '../panel-edit/PanelEditor';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { findVizPanelByKey } from '../utils/findVizPanel';
+import { toControlSourceRef } from '../utils/predefinedVariables';
 import { getTestDashboardSceneFromSaveModel } from '../utils/test-utils';
 
 import { V1DashboardSerializer, V2DashboardSerializer } from './DashboardSceneSerializer';
@@ -192,65 +198,6 @@ describe('DashboardSceneSerializer', () => {
       });
 
       describe('Experimental variables', () => {
-        beforeAll(() => {
-          config.featureToggles.groupByVariable = true;
-        });
-
-        afterAll(() => {
-          config.featureToggles.groupByVariable = false;
-        });
-
-        it('Can detect group by static options change', () => {
-          const dashboard = transformSaveModelToScene({
-            dashboard: {
-              title: 'hello',
-              uid: 'my-uid',
-              schemaVersion: 30,
-              panels: [
-                {
-                  id: 1,
-                  title: 'Panel 1',
-                  type: 'text',
-                },
-              ],
-              version: 10,
-              templating: {
-                list: [
-                  {
-                    type: 'groupby',
-                    datasource: {
-                      type: 'ds',
-                      uid: 'ds-uid',
-                    },
-                    name: 'GroupBy',
-                    options: [
-                      {
-                        text: 'Host',
-                        value: 'host',
-                      },
-                      {
-                        text: 'Region',
-                        value: 'region',
-                      },
-                    ],
-                  },
-                ],
-              },
-            },
-            meta: {},
-          });
-          const initialSaveModel = transformSceneToSaveModel(dashboard);
-          dashboard.setInitialSaveModel(initialSaveModel);
-
-          const variable = sceneGraph.lookupVariable('GroupBy', dashboard) as GroupByVariable;
-          variable.setState({ defaultOptions: [{ text: 'Host', value: 'host' }] });
-          const result = dashboard.getDashboardChanges(false, true);
-
-          expect(result.hasVariableValueChanges).toBe(false);
-          expect(result.hasChanges).toBe(true);
-          expect(result.diffCount).toBe(1);
-        });
-
         it('Can detect adhoc filter static options change', () => {
           const adhocVar = {
             id: 'adhoc',
@@ -580,6 +527,58 @@ describe('DashboardSceneSerializer', () => {
       expect(result.hasPredefinedVariablesChanges).toBe(true);
     });
 
+    describe('global/folder variable values', () => {
+      function setupWithPredefinedValue(value: string) {
+        const dashboard = setupV2();
+        dashboard.setState({
+          meta: {
+            ...dashboard.state.meta,
+            k8s: {
+              ...dashboard.state.meta.k8s,
+              annotations: {
+                ...dashboard.state.meta.k8s?.annotations,
+                [AnnoKeyUseCrossDashboardVariables]: '{"global":"all","folder":"none"}',
+              },
+            },
+          },
+        });
+        const variables = sceneGraph.getVariables(dashboard);
+        variables.setState({
+          variables: [
+            new CustomVariable({
+              name: 'env',
+              query: 'dev,prod',
+              value,
+              text: value,
+              origin: toControlSourceRef({ type: 'global', defaultCurrent: { text: 'dev', value: 'dev' } }),
+            }),
+            ...variables.state.variables,
+          ],
+        });
+        dashboard.onEnterEditMode();
+        return dashboard;
+      }
+
+      it('offers to save a changed value without marking the dashboard as changed', () => {
+        const result = setupWithPredefinedValue('prod').getDashboardChanges(false, false);
+
+        expect(result.hasVariableValueChanges).toBe(true);
+        expect(result.hasChanges).toBe(false);
+        expect(result.hasPredefinedVariablesChanges).toBe(false);
+      });
+
+      it('counts as a change when saving variable values', () => {
+        const result = setupWithPredefinedValue('prod').getDashboardChanges(false, true);
+
+        expect(result.hasChanges).toBe(true);
+        expect(result.hasPredefinedVariablesChanges).toBe(true);
+      });
+
+      it('does not offer to save a value that matches the default', () => {
+        expect(setupWithPredefinedValue('dev').getDashboardChanges(false, true).hasVariableValueChanges).toBe(false);
+      });
+    });
+
     it('Can detect refresh changed', () => {
       const dashboard = setupV2();
 
@@ -635,56 +634,6 @@ describe('DashboardSceneSerializer', () => {
       });
 
       describe('Experimental variables', () => {
-        beforeAll(() => {
-          config.featureToggles.groupByVariable = true;
-        });
-
-        afterAll(() => {
-          config.featureToggles.groupByVariable = false;
-        });
-
-        it('Can detect group by static options change', () => {
-          const dashboard = setupV2({
-            variables: [
-              {
-                kind: 'GroupByVariable',
-                group: 'ds',
-                datasource: {
-                  name: 'ds-uid',
-                },
-                spec: {
-                  current: {
-                    text: 'Host',
-                    value: 'host',
-                  },
-                  name: 'GroupBy',
-                  options: [
-                    {
-                      text: 'Host',
-                      value: 'host',
-                    },
-                    {
-                      text: 'Region',
-                      value: 'region',
-                    },
-                  ],
-                  multi: false,
-                  hide: 'dontHide',
-                  skipUrlSync: false,
-                },
-              },
-            ],
-          });
-
-          const variable = sceneGraph.lookupVariable('GroupBy', dashboard) as GroupByVariable;
-          variable.setState({ defaultOptions: [{ text: 'Host', value: 'host' }] });
-          const result = dashboard.getDashboardChanges(false, true);
-
-          expect(result.hasVariableValueChanges).toBe(false);
-          expect(result.hasChanges).toBe(true);
-          expect(result.diffCount).toBe(1);
-        });
-
         it('Can detect adhoc filter static options change', () => {
           const dashboard = setupV2({
             variables: [
@@ -1500,6 +1449,52 @@ describe('DashboardSceneSerializer', () => {
           annotations: expect.any(Map),
         });
         expect(serializer.getDSReferencesMapping().panels.size).toBe(0);
+      });
+    });
+  });
+
+  describe('setK8SLabels', () => {
+    it('replaces the v1 labels and keeps the other k8s metadata', () => {
+      const serializer = new V1DashboardSerializer();
+      serializer.metadata = {
+        canSave: true,
+        k8s: {
+          name: 'dash-1',
+          annotations: { [AnnoKeyUseCrossDashboardVariables]: 'all' },
+          labels: { [DeprecatedInternalId]: '42', [LabelKeyLifecycle]: LifecycleDraft },
+        },
+      };
+
+      serializer.setK8SLabels({ [DeprecatedInternalId]: '42' });
+
+      expect(serializer.metadata).toEqual({
+        canSave: true,
+        k8s: {
+          name: 'dash-1',
+          annotations: { [AnnoKeyUseCrossDashboardVariables]: 'all' },
+          labels: { [DeprecatedInternalId]: '42' },
+        },
+      });
+    });
+
+    it('replaces the v2 labels and keeps the other metadata', () => {
+      const serializer = new V2DashboardSerializer();
+      serializer.metadata = {
+        name: 'dash-1',
+        resourceVersion: '7',
+        creationTimestamp: '2023-01-01T00:00:00Z',
+        annotations: { [AnnoKeyUseCrossDashboardVariables]: 'all' },
+        labels: { [DeprecatedInternalId]: '42', [LabelKeyLifecycle]: LifecycleDraft },
+      };
+
+      serializer.setK8SLabels({ [DeprecatedInternalId]: '42' });
+
+      expect(serializer.metadata).toEqual({
+        name: 'dash-1',
+        resourceVersion: '7',
+        creationTimestamp: '2023-01-01T00:00:00Z',
+        annotations: { [AnnoKeyUseCrossDashboardVariables]: 'all' },
+        labels: { [DeprecatedInternalId]: '42' },
       });
     });
   });

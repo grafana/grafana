@@ -37,7 +37,7 @@ func TestDashboardFileStore(t *testing.T) {
 
 			for _, tc := range testCases {
 				t.Run(tc.name, func(t *testing.T) {
-					res, err := m.ListPluginDashboardFiles(context.Background(), tc.args)
+					res, err := m.ListPluginDashboardFiles(t.Context(), tc.args)
 					assert.Error(t, err)
 					assert.Nil(t, res)
 				})
@@ -77,7 +77,7 @@ func TestDashboardFileStore(t *testing.T) {
 
 			for _, tc := range testCases {
 				t.Run(tc.name, func(t *testing.T) {
-					res, err := m.GetPluginDashboardFileContents(context.Background(), tc.args)
+					res, err := m.GetPluginDashboardFileContents(t.Context(), tc.args)
 					assert.Error(t, err)
 					assert.Nil(t, res)
 				})
@@ -87,7 +87,7 @@ func TestDashboardFileStore(t *testing.T) {
 
 	t.Run("Plugin without dashboards", func(t *testing.T) {
 		t.Run("Should return zero file references", func(t *testing.T) {
-			res, err := m.ListPluginDashboardFiles(context.Background(), &ListPluginDashboardFilesArgs{
+			res, err := m.ListPluginDashboardFiles(t.Context(), &ListPluginDashboardFilesArgs{
 				PluginID: "pluginWithoutDashboards",
 			})
 			require.NoError(t, err)
@@ -96,7 +96,7 @@ func TestDashboardFileStore(t *testing.T) {
 		})
 
 		t.Run("Should return file not found error when trying to get non-existing plugin dashboard file content", func(t *testing.T) {
-			res, err := m.GetPluginDashboardFileContents(context.Background(), &GetPluginDashboardFileContentsArgs{
+			res, err := m.GetPluginDashboardFileContents(t.Context(), &GetPluginDashboardFileContentsArgs{
 				PluginID:      "pluginWithoutDashboards",
 				FileReference: "dashboards/dash2.json",
 			})
@@ -108,7 +108,7 @@ func TestDashboardFileStore(t *testing.T) {
 
 	t.Run("Plugin with dashboards", func(t *testing.T) {
 		t.Run("Should return two file references", func(t *testing.T) {
-			res, err := m.ListPluginDashboardFiles(context.Background(), &ListPluginDashboardFilesArgs{
+			res, err := m.ListPluginDashboardFiles(t.Context(), &ListPluginDashboardFilesArgs{
 				PluginID: "pluginWithDashboards",
 			})
 			require.NoError(t, err)
@@ -145,7 +145,7 @@ func TestDashboardFileStore(t *testing.T) {
 			})
 
 			t.Run("Should return file not found error when trying to get non-existing plugin dashboard file content", func(t *testing.T) {
-				res, err := m.GetPluginDashboardFileContents(context.Background(), &GetPluginDashboardFileContentsArgs{
+				res, err := m.GetPluginDashboardFileContents(t.Context(), &GetPluginDashboardFileContentsArgs{
 					PluginID:      "pluginWithDashboards",
 					FileReference: "dashboards/dash3.json",
 				})
@@ -155,7 +155,7 @@ func TestDashboardFileStore(t *testing.T) {
 			})
 
 			t.Run("Should return file content for dashboards/dash1.json", func(t *testing.T) {
-				res, err := m.GetPluginDashboardFileContents(context.Background(), &GetPluginDashboardFileContentsArgs{
+				res, err := m.GetPluginDashboardFileContents(t.Context(), &GetPluginDashboardFileContentsArgs{
 					PluginID:      "pluginWithDashboards",
 					FileReference: "dashboards/dash1.json",
 				})
@@ -165,7 +165,7 @@ func TestDashboardFileStore(t *testing.T) {
 			})
 
 			t.Run("Should return file content for dashboards/dash2.json", func(t *testing.T) {
-				res, err := m.GetPluginDashboardFileContents(context.Background(), &GetPluginDashboardFileContentsArgs{
+				res, err := m.GetPluginDashboardFileContents(t.Context(), &GetPluginDashboardFileContentsArgs{
 					PluginID:      "pluginWithDashboards",
 					FileReference: "dashboards/dash2.json",
 				})
@@ -175,7 +175,7 @@ func TestDashboardFileStore(t *testing.T) {
 			})
 
 			t.Run("Should return error when trying to read relative file", func(t *testing.T) {
-				res, err := m.GetPluginDashboardFileContents(context.Background(), &GetPluginDashboardFileContentsArgs{
+				res, err := m.GetPluginDashboardFileContents(t.Context(), &GetPluginDashboardFileContentsArgs{
 					PluginID:      "pluginWithDashboards",
 					FileReference: "dashboards/../dash2.json",
 				})

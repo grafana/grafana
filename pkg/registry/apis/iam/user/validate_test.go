@@ -272,12 +272,62 @@ func TestValidateOnCreate(t *testing.T) {
 			},
 			expectError: false,
 		},
+		{
+			name: "numeric name is rejected",
+			user: &iamv0alpha1.User{
+				ObjectMeta: metav1.ObjectMeta{Name: "1"},
+				Spec: iamv0alpha1.UserSpec{
+					Login: "chosen-uid",
+					Role:  "Viewer",
+				},
+			},
+			requester: &identity.StaticRequester{
+				Type:           types.TypeUser,
+				IsGrafanaAdmin: true,
+			},
+			searchClient:  &fakeSearchBackend{},
+			expectError:   true,
+			errorContains: "name must not be a number",
+		},
+		{
+			name: "numeric name with leading zeros is rejected",
+			user: &iamv0alpha1.User{
+				ObjectMeta: metav1.ObjectMeta{Name: "01"},
+				Spec: iamv0alpha1.UserSpec{
+					Login: "chosen-uid-01",
+					Role:  "Viewer",
+				},
+			},
+			requester: &identity.StaticRequester{
+				Type:           types.TypeUser,
+				IsGrafanaAdmin: true,
+			},
+			searchClient:  &fakeSearchBackend{},
+			expectError:   true,
+			errorContains: "name must not be a number",
+		},
+		{
+			name: "name that only contains a digit among other characters is allowed",
+			user: &iamv0alpha1.User{
+				ObjectMeta: metav1.ObjectMeta{Name: "user-1"},
+				Spec: iamv0alpha1.UserSpec{
+					Login: "user-1",
+					Role:  "Viewer",
+				},
+			},
+			requester: &identity.StaticRequester{
+				Type:           types.TypeUser,
+				IsGrafanaAdmin: true,
+			},
+			searchClient: &fakeSearchBackend{},
+			expectError:  false,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := identity.WithRequester(
-				context.Background(),
+				t.Context(),
 				tt.requester,
 			)
 
@@ -295,6 +345,64 @@ func TestValidateOnCreate(t *testing.T) {
 	}
 }
 
+// Uniqueness lookups see all users in the namespace, not only the ones the
+// requester can read.
+func TestUniquenessLookupsRunAsServiceIdentity(t *testing.T) {
+	var lookups int
+	backend := &fakeSearchBackend{
+		SearchFunc: func(ctx context.Context, _ SearchQuery) (*iamv0alpha1.GetSearchUsersResponse, error) {
+			lookups++
+			require.True(t, identity.IsServiceIdentity(ctx), "uniqueness lookup must not run as the requester")
+			return iamv0alpha1.NewGetSearchUsersResponse(), nil
+		},
+	}
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
+		Type: types.TypeUser, OrgID: 3, OrgRole: "Admin", IsGrafanaAdmin: true,
+	})
+	oldObj := &iamv0alpha1.User{
+		ObjectMeta: metav1.ObjectMeta{Name: "user-a", Namespace: "org-3"},
+		Spec:       iamv0alpha1.UserSpec{Login: "old", Email: "old@example.com", Role: "Viewer"},
+	}
+	newObj := oldObj.DeepCopy()
+	newObj.Spec.Login, newObj.Spec.Email = "new", "new@example.com"
+
+	require.NoError(t, ValidateOnCreate(ctx, selectorForBackend(backend), oldObj))
+	require.NoError(t, ValidateOnUpdate(ctx, selectorForBackend(backend), oldObj, newObj))
+	require.Equal(t, 4, lookups)
+}
+
+func TestValidateUniqueIdentifierHits(t *testing.T) {
+	hits := func(h ...iamv0alpha1.GetSearchUsersUserHit) *fakeSearchBackend {
+		return &fakeSearchBackend{SearchFunc: func(context.Context, SearchQuery) (*iamv0alpha1.GetSearchUsersResponse, error) {
+			resp := iamv0alpha1.NewGetSearchUsersResponse()
+			resp.Hits, resp.TotalHits = h, int64(len(h))
+			return resp, nil
+		}}
+	}
+	self := iamv0alpha1.GetSearchUsersUserHit{Name: "user-1"}
+
+	t.Run("empty value is not looked up", func(t *testing.T) {
+		backend := &fakeSearchBackend{SearchFunc: func(context.Context, SearchQuery) (*iamv0alpha1.GetSearchUsersResponse, error) {
+			t.Fatal("unexpected lookup for an empty value")
+			return nil, nil
+		}}
+		require.NoError(t, validateEmail(t.Context(), backend, "default", "user-1", ""))
+		require.NoError(t, validateLogin(t.Context(), backend, "default", "user-1", ""))
+	})
+	t.Run("another user after self is a conflict", func(t *testing.T) {
+		backend := hits(self, iamv0alpha1.GetSearchUsersUserHit{Name: "other"})
+		require.ErrorContains(t, validateLogin(t.Context(), backend, "default", "user-1", "taken"), "already taken")
+	})
+	t.Run("more matches than returned hits is a conflict", func(t *testing.T) {
+		backend := &fakeSearchBackend{SearchFunc: func(context.Context, SearchQuery) (*iamv0alpha1.GetSearchUsersResponse, error) {
+			resp := iamv0alpha1.NewGetSearchUsersResponse()
+			resp.Hits, resp.TotalHits = []iamv0alpha1.GetSearchUsersUserHit{self}, 2
+			return resp, nil
+		}}
+		require.ErrorContains(t, validateEmail(t.Context(), backend, "default", "user-1", "taken@example.com"), "already taken")
+	})
+}
+
 func TestValidateEmailFieldValueResults(t *testing.T) {
 	index := &MockClient{MockResponses: []*resourcepb.ResourceSearchResponse{{
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
@@ -303,13 +411,15 @@ func TestValidateEmailFieldValueResults(t *testing.T) {
 			Key: &resourcepb.ResourceKey{Name: "user-1"},
 		}},
 	}}}
-	client := NewUnifiedSearchClient(index, nil)
+	client := NewUnifiedSearchClient(index, nil, nil)
 
 	require.NoError(t, validateEmail(t.Context(), client, "stacks-1", "user-1", "user@example.com"))
 	request := index.LastSearchRequest
 	require.NotNil(t, request)
 	require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, request.ResultFormat)
 	require.Equal(t, []string{resource.SEARCH_FIELD_NAME}, request.Fields)
+	// Limit 0 is a count-only request in unified search, which returns no rows.
+	require.Equal(t, int64(2), request.Limit)
 }
 
 func TestValidateLoginFieldValueResults(t *testing.T) {
@@ -320,7 +430,7 @@ func TestValidateLoginFieldValueResults(t *testing.T) {
 			Key: &resourcepb.ResourceKey{Name: "another-user"},
 		}},
 	}}}
-	client := NewUnifiedSearchClient(index, nil)
+	client := NewUnifiedSearchClient(index, nil, nil)
 
 	err := validateLogin(t.Context(), client, "stacks-1", "user-1", "taken")
 	require.ErrorContains(t, err, "login 'taken' is already taken")
@@ -714,7 +824,7 @@ func TestValidateOnUpdate(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx := identity.WithRequester(
-				context.Background(),
+				t.Context(),
 				tt.requester,
 			)
 

@@ -5,7 +5,7 @@ import { type Key, useEffect, useMemo, useState } from 'react';
 
 import { type GrafanaTheme2, type StandardEditorProps } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
+import { useFlagCanvasPanelNesting } from '@grafana/runtime/internal';
 import { Button, Icon, Stack, useStyles2, useTheme2 } from '@grafana/ui';
 import { AddLayerButton } from 'app/core/components/Layers/AddLayerButton';
 import { type ElementState } from 'app/features/canvas/runtime/element';
@@ -22,7 +22,12 @@ import { getTreeData, onNodeDrop, type TreeElement } from './tree';
 
 let allowSelection = true;
 
+const setAllowSelection = (allow = true) => {
+  allowSelection = allow;
+};
+
 export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, TreeViewEditorProps, Options>) => {
+  const canvasPanelNesting = useFlagCanvasPanelNesting();
   const [treeData, setTreeData] = useState(getTreeData(item?.settings?.scene.root));
   const [autoExpandParent, setAutoExpandParent] = useState(true);
   const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
@@ -34,15 +39,9 @@ export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, Tree
 
   const selectedBgColor = theme.colors.primary.border;
   const { settings } = item;
-  const selection = useMemo(
-    () => (settings?.selected ? settings.selected.map((v) => v?.getName()) : []),
-    [settings?.selected]
-  );
-
-  const selectionByUID = useMemo(
-    () => (settings?.selected ? settings.selected.map((v) => v?.UID) : []),
-    [settings?.selected]
-  );
+  const selected = settings?.selected;
+  const selection = useMemo(() => (selected ? selected.map((v) => v?.getName()) : []), [selected]);
+  const selectionByUID = useMemo(() => (selected ? selected.map((v) => v?.UID) : []), [selected]);
 
   useEffect(() => {
     setTreeData(getTreeData(item?.settings?.scene.root, selection, selectedBgColor));
@@ -113,10 +112,6 @@ export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, Tree
     );
   };
 
-  const setAllowSelection = (allow = true) => {
-    allowSelection = allow;
-  };
-
   const onClearSelection = () => {
     layer.scene.clearCurrentSelection();
   };
@@ -170,7 +165,7 @@ export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, Tree
             <Trans i18nKey="canvas.tree-navigation-editor.clear-selection">Clear selection</Trans>
           </Button>
         )}
-        {selection.length > 1 && config.featureToggles.canvasPanelNesting && (
+        {selection.length > 1 && canvasPanelNesting && (
           <Button size="sm" variant="secondary" onClick={onFrameSelection}>
             <Trans i18nKey="canvas.tree-navigation-editor.frame-selection">Frame selection</Trans>
           </Button>

@@ -1,6 +1,7 @@
 package router
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,32 @@ import (
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
+
+func discoverGroups(ctx context.Context, client *http.Client, baseURL string) ([]metav1.APIGroup, error) {
+	discovered, err := DiscoverGroups(ctx, client, baseURL)
+	if err != nil {
+		return nil, err
+	}
+	groups := make([]metav1.APIGroup, len(discovered))
+	for i, d := range discovered {
+		groups[i] = d.Group
+	}
+	return groups, nil
+}
+
+func newAggregateBackend(targetName string, group metav1.APIGroup, base *url.URL, transport http.RoundTripper) (Backend, error) {
+	return newDiscoveredAggregateBackend(targetName, DiscoveredGroup{Group: group}, base, transport)
+}
+
+// proxyBackend serves group by proxying to rawURL.
+func proxyBackend(t *testing.T, group, rawURL string, transport http.RoundTripper) Backend {
+	t.Helper()
+	base, err := url.Parse(rawURL)
+	require.NoError(t, err)
+	backend, err := newAggregateBackend("test", metav1.APIGroup{Name: group}, base, transport)
+	require.NoError(t, err)
+	return backend
+}
 
 func TestDiscoverGroups(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -89,7 +116,7 @@ func TestDiscoverGroups_NonOKStatus(t *testing.T) {
 
 // TestDiscoverGroups_ClientTimeoutFires proves that a *http.Client with a
 // Timeout set (as rest.HTTPClientFor now produces via rest.Config.Timeout in
-// cloud_router.go) bounds discoverGroups even when the upstream completes
+// buildAggregateTargets) bounds DiscoverGroups even when the upstream completes
 // the handshake and then never responds -- the scenario that previously hung
 // poll() forever because the zero-value rest.Config.Timeout produced a
 // client with no deadline at all.
@@ -177,4 +204,18 @@ func TestAggregateBackend_TrailingSlashBaseDoesNotDoubleSlash(t *testing.T) {
 	// newAggregateBackend must normalize on a copy, leaving the caller's URL
 	// (aggregateTarget.base, shared across every group on that target) alone.
 	require.Equal(t, "/", base.Path)
+}
+
+func TestDiscoveryRejectionSaysWhy(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("WWW-Authenticate", `Bearer error="invalid_token"`)
+		w.WriteHeader(http.StatusUnauthorized)
+		_, _ = w.Write([]byte(`{"message":"token is expired"}`))
+	}))
+	defer srv.Close()
+
+	_, err := discoverGroups(t.Context(), srv.Client(), srv.URL)
+	require.ErrorContains(t, err, "returned status 401")
+	require.ErrorContains(t, err, "invalid_token")
+	require.ErrorContains(t, err, "token is expired")
 }

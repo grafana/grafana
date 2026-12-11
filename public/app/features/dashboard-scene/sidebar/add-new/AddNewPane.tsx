@@ -4,7 +4,6 @@ import SVG from 'react-inlinesvg';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
 import { type SceneComponentProps, sceneGraph, SceneObjectBase } from '@grafana/scenes';
 import { ScrollContainer, Sidebar, useStyles2 } from '@grafana/ui';
 import { useDragAndDrop } from '@grafana/ui/internal';
@@ -21,6 +20,7 @@ import { AddButton } from './AddButton';
 import { AddFilters } from './AddFilters';
 import { AddLink } from './AddLink';
 import { AddNewSection } from './AddNewSection';
+import { AddQuestion } from './AddQuestion';
 import { AddRow } from './AddRow';
 import { AddTab } from './AddTab';
 import { AddVariable } from './AddVariable';
@@ -83,10 +83,12 @@ function AddNewPaneRenderer({ model }: SceneComponentProps<AddNewPane>) {
                           }}
                           aria-label={t('dashboard.sidebar.add.new-panel.title', 'Panel')}
                         >
-                          <SVG
-                            title={t('dashboard.sidebar.add.new-panel.button', 'Add new panel button')}
-                            src={addPanelSvg}
-                          />
+                          <div className={styles.illustration}>
+                            <SVG
+                              title={t('dashboard.sidebar.add.new-panel.button', 'Add new panel button')}
+                              src={addPanelSvg}
+                            />
+                          </div>
                         </div>
                       );
                     }}
@@ -134,10 +136,11 @@ function AddNewPaneRenderer({ model }: SceneComponentProps<AddNewPane>) {
           <AddTab dashboardScene={dashboardScene} selectedElement={selectedObj} />
         </AddNewSection>
         <AddNewSection title={t('dashboard.sidebar.add.dashboard-controls', 'Dashboard controls')}>
-          {config.featureToggles.dashboardUnifiedDrilldownControls && <AddFilters dashboardScene={dashboardScene} />}
+          <AddFilters dashboardScene={dashboardScene} />
           <AddVariable dashboardScene={dashboardScene} selectedElement={selectedObj} />
-          <AddAnnotationQuery dashboardScene={dashboardScene} />
+          <AddAnnotationQuery dashboardScene={dashboardScene} selectedElement={selectedObj} />
           <AddLink dashboardScene={dashboardScene} />
+          <AddQuestion dashboardScene={dashboardScene} selectedElement={selectedObj} />
         </AddNewSection>
       </ScrollContainer>
     </div>
@@ -166,15 +169,19 @@ function getStyles(theme: GrafanaTheme2) {
       '&:hover': {
         opacity: 1,
       },
+    }),
+    illustration: css({
+      // Matches the viewBox of add-panel.svg. react-inlinesvg inserts the svg only once the file has
+      // loaded, so the box must hold its size until then, or the buttons below jump under the pointer.
+      aspectRatio: '482 / 144.6',
+      maxHeight: theme.spacing(9),
+      marginLeft: 'auto',
+      marginRight: 'auto',
       svg: {
         color: theme.colors.accent.main,
         display: 'block',
-        width: 'auto',
-        maxWidth: '100%',
-        height: 'auto',
-        maxHeight: theme.spacing(9),
-        marginLeft: 'auto',
-        marginRight: 'auto',
+        width: '100%',
+        height: '100%',
       },
     }),
     pasteButton: css({

@@ -37,7 +37,7 @@ import {
 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
-import { useFlagLogsTablePanelNG } from '@grafana/runtime/internal';
+import { useFlagGrafanaLogsInfiniteScrollTop } from '@grafana/runtime/internal';
 import { type DataQuery, DataTopic, type TableSortByFieldState } from '@grafana/schema';
 import {
   Button,
@@ -49,7 +49,6 @@ import {
   withTheme2,
 } from '@grafana/ui';
 import { createAndCopyShortLink, getLogsPermalinkRange } from 'app/core/utils/shortLinks';
-import { ControlledLogRows } from 'app/features/logs/components/ControlledLogRows';
 import { LogLineContext } from 'app/features/logs/components/panel/LogLineContext';
 import { LogList, type LogListOptions } from 'app/features/logs/components/panel/LogList';
 import { isDedupStrategy, isLogsSortOrder } from 'app/features/logs/components/panel/LogListContext';
@@ -59,10 +58,11 @@ import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
 import { type Options } from 'app/plugins/panel/logstable/options/types';
 import { type BuildLinkToLogLine } from 'app/plugins/panel/logstable/types';
 import { getState } from 'app/store/store';
-import { type ExploreItemState } from 'app/types/explore';
+import { type ExploreItemState, type LogsResultChangeSource } from 'app/types/explore';
 import { useDispatch } from 'app/types/store';
 
 import { getDefaultFieldSelectorWidth } from '../../logs/components/fieldSelector/FieldSelector';
+import { type InfiniteScrollTimeRange } from '../../logs/components/infiniteScrollUtils';
 import { isLokiQuery } from '../../loki-helpers/queryUtils';
 import { LokiQueryDirection } from '../../loki-helpers/types';
 import {
@@ -77,13 +77,23 @@ import { getUrlStateFromPaneState } from '../hooks/useStateSync/external.utils';
 import { changePanelState } from '../state/explorePane';
 import { changeQueries, runQueries } from '../state/query';
 
+import {
+  AdaptiveLogsIncludeDroppedLogs,
+  type IncludeAdditionalLogs,
+  useRenderedLogsWindow,
+} from './AdaptiveLogsIncludeDroppedLogs';
 import { ExploreLogsTable } from './ExploreLogsTable';
 import { LogsFeedback } from './LogsFeedback';
 import { LogsMetaRow } from './LogsMetaRow';
-import { getLogsTableHeight } from './LogsTableWrap';
 import { LogsVolumePanelList } from './LogsVolumePanelList';
 import { type LogsVisualisationType } from './constants';
-import { LOGS_TABLE_SETTING_KEYS, SETTING_KEY_ROOT, SETTINGS_KEYS, visualisationTypeKey } from './utils/logs';
+import {
+  getLogsTableHeight,
+  LOGS_TABLE_SETTING_KEYS,
+  SETTING_KEY_ROOT,
+  SETTINGS_KEYS,
+  visualisationTypeKey,
+} from './utils/logs';
 import { getDefaultDisplayedFieldsFromExploreState } from './utils/table/columnsMigration';
 import { getDefaultTableSortBy } from './utils/table/logsTable';
 import { getExploreBaseUrl } from './utils/url';
@@ -130,8 +140,10 @@ interface Props extends Themeable2 {
   range: TimeRange;
   onClickFilterString?: (value: string, refId?: string) => void;
   onClickFilterOutString?: (value: string, refId?: string) => void;
-  loadMoreLogs?(range: AbsoluteTimeRange): void;
+  loadMoreLogs?(range: InfiniteScrollTimeRange): void;
   onPinLineCallback?: () => void;
+  includeAdditionalLogs?: IncludeAdditionalLogs;
+  logsResultChangeSource?: LogsResultChangeSource;
 }
 
 const getDefaultVisualisationType = (): LogsVisualisationType => {
@@ -179,12 +191,12 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     loadMoreLogs,
     panelState,
     eventBus,
+    includeAdditionalLogs,
+    logsResultChangeSource,
     onPinLineCallback,
   } = props;
-  const showLabels = store.getBool(SETTINGS_KEYS.showLabels, false);
   const showTime = store.getBool(SETTINGS_KEYS.showTime, true);
   const wrapLogMessage = store.getBool(SETTINGS_KEYS.wrapLogMessage, true);
-  const prettifyLogMessage = store.getBool(SETTINGS_KEYS.prettifyLogMessage, false);
 
   const [dedupStrategy, setDedupStrategy] = useState<LogsDedupStrategy>(LogsDedupStrategy.none);
   const [logsSortOrder, setLogsSortOrder] = useState<LogsSortOrder>(
@@ -214,7 +226,6 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   const [visualisationType, setVisualisationType] = useState<LogsVisualisationType>(
     panelState?.logs?.visualisationType ?? getDefaultVisualisationType()
   );
-  const logsContainerRef = useRef<HTMLDivElement | null>(null);
   const [logListContainerElement, setLogListContainerElement] = useState<HTMLDivElement | null>(null);
   const dispatch = useDispatch();
   const previousLoading = usePrevious(loading);
@@ -223,7 +234,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   const { register, unregister, outlineItems, updateItem } = useContentOutlineContext() ?? {};
   const toggleLegendRef = useRef<(name: string | undefined, mode: SeriesVisibilityChangeMode) => void>(() => {});
   const [filterLevels, setFilterLevels] = useState<LogLevel[] | undefined>(undefined);
-  const enableNewLogsTable = useFlagLogsTablePanelNG();
+  const infiniteScrollTopEnabled = useFlagGrafanaLogsInfiniteScrollTop();
 
   const tableHeight = getLogsTableHeight();
   const setWrapperLineWrapStyles = wrapLogMessage || visualisationType === 'table';
@@ -262,7 +273,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   );
 
   const [displayedFields, setDisplayedFields] = useState<string[]>(() =>
-    getDefaultDisplayedFieldsFromExploreState(panelState?.logs, updatePanelState, enableNewLogsTable)
+    getDefaultDisplayedFieldsFromExploreState(panelState?.logs, updatePanelState)
   );
 
   // Get pinned log lines
@@ -786,6 +797,13 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     [exploreId, loading, props.logsFrames, props.range]
   );
 
+  const { renderedLogsWindow, onRenderedLogsChanged } = useRenderedLogsWindow(
+    visualisationType,
+    logsSortOrder,
+    hasData,
+    loading
+  );
+
   return (
     <>
       {getRowContext && contextRow && (
@@ -802,32 +820,40 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           displayedFields={displayedFields}
         />
       )}
-      <div className={styles.logsVolumePanel}>
-        <PanelChrome
-          title={t('explore.unthemed-logs.title-logs-volume', 'Logs volume')}
-          collapsible
-          loadingState={logsVolumeData?.state}
-          collapsed={!logsVolumeEnabled}
-          onToggleCollapse={onToggleLogsVolumeCollapse}
-        >
-          {logsVolumeEnabled && (
-            <LogsVolumePanelList
-              toggleLegendRef={toggleLegendRef}
-              absoluteRange={absoluteRange}
-              width={width}
-              logsVolumeData={logsVolumeData}
-              onUpdateTimeRange={onChangeTime}
-              timeZone={timeZone}
-              splitOpen={splitOpen}
-              onLoadLogsVolume={loadLogsVolumeData}
-              onDisplayedSeriesChanged={onDisplayedSeriesChanged}
-              eventBus={logsVolumeEventBus}
-              onClose={() => onToggleLogsVolumeCollapse(true)}
-              logs={logRows}
-            />
-          )}
-        </PanelChrome>
-      </div>
+      <PanelChrome
+        title={t('explore.unthemed-logs.title-logs-volume', 'Logs volume')}
+        collapsible
+        loadingState={logsVolumeData?.state}
+        collapsed={!logsVolumeEnabled}
+        onToggleCollapse={onToggleLogsVolumeCollapse}
+      >
+        {logsVolumeEnabled && (
+          <LogsVolumePanelList
+            toggleLegendRef={toggleLegendRef}
+            absoluteRange={absoluteRange}
+            width={width}
+            logsVolumeData={logsVolumeData}
+            onUpdateTimeRange={onChangeTime}
+            timeZone={timeZone}
+            splitOpen={splitOpen}
+            onLoadLogsVolume={loadLogsVolumeData}
+            onDisplayedSeriesChanged={onDisplayedSeriesChanged}
+            eventBus={logsVolumeEventBus}
+            onClose={() => onToggleLogsVolumeCollapse(true)}
+            logs={logRows}
+          />
+        )}
+      </PanelChrome>
+      <AdaptiveLogsIncludeDroppedLogs
+        {...{
+          queries: logsQueries,
+          logs: dedupedRows,
+          includeAdditionalLogs,
+          logsLoadingState: loadingState,
+          queryTimeRange: props.range,
+          renderedLogsWindow,
+        }}
+      />
       <PanelChrome
         titleItems={[
           visualisationType === 'logs' ? null : (
@@ -881,7 +907,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           />
         </div>
         <div className={cx(styles.logsSection, visualisationType === 'table' ? styles.logsTable : undefined)}>
-          {enableNewLogsTable && visualisationType === 'table' && hasData && (
+          {visualisationType === 'table' && hasData && (
             <ExploreLogsTable
               eventBus={eventBus}
               data={panelData}
@@ -893,43 +919,13 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
               height={tableHeight}
               onClickFilterLabel={onClickFilterLabel}
               onClickFilterOutLabel={onClickFilterOutLabel}
+              onClickFilterString={props.onClickFilterString}
+              onClickFilterOutString={props.onClickFilterOutString}
               onOptionsChange={onTableOptionsChange}
               onChangeTimeRange={onChangeTime}
             />
           )}
 
-          {visualisationType === 'table' && !enableNewLogsTable && hasData && (
-            <div className={styles.controlledLogRowsWrapper} data-testid="logRows">
-              <ControlledLogRows
-                ref={logsContainerRef}
-                absoluteRange={props.absoluteRange}
-                datasourceType={props.datasourceType}
-                dedupStrategy={dedupStrategy}
-                displayedFields={displayedFields}
-                exploreId={props.exploreId}
-                filterLevels={filterLevels}
-                logOptionsStorageKey={SETTING_KEY_ROOT}
-                logRows={logRows}
-                logsMeta={logsMeta}
-                logsSortOrder={logsSortOrder}
-                logsTableFrames={props.logsFrames}
-                onClickFilterLabel={onClickFilterLabel}
-                onClickFilterOutLabel={onClickFilterOutLabel}
-                onLogOptionsChange={onLogOptionsChange}
-                panelState={panelState?.logs}
-                prettifyLogMessage={prettifyLogMessage}
-                range={props.range}
-                showLabels={showLabels}
-                showTime={showTime}
-                splitOpen={splitOpen}
-                timeZone={timeZone}
-                updatePanelState={updatePanelState}
-                visualisationType={visualisationType}
-                width={width}
-                wrapLogMessage={wrapLogMessage}
-              />
-            </div>
-          )}
           {visualisationType === 'logs' && (
             <div data-testid="logRows" ref={setLogListContainerElement} className={styles.logRowsWrapper}>
               {logListContainerElement && hasData && (
@@ -941,8 +937,10 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   dedupStrategy={dedupStrategy}
                   displayedFields={displayedFields}
                   filterLevels={filterLevels}
+                  keepScrollOnLogsChange={logsResultChangeSource === 'includeAdditionalLogs'}
                   getFieldLinks={getFieldLinks}
                   getRowContextQuery={getRowContextQuery}
+                  infiniteScrollTop={infiniteScrollTopEnabled}
                   isLabelFilterActive={props.isFilterLabelActive}
                   loadingState={loadingState}
                   loadMore={infiniteScrollAvailable ? loadMoreLogs : undefined}
@@ -961,6 +959,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   onOpenContext={onOpenContext}
                   onPermalinkClick={onPermalinkClick}
                   onPinLine={onPinToContentOutlineClick}
+                  onRenderedLogsChanged={onRenderedLogsChanged}
                   onUnpinLine={onPinToContentOutlineClick}
                   permalinkedLogId={panelState?.logs?.id}
                   pinLineButtonTooltipTitle={pinLineButtonTooltipTitle}
@@ -1071,10 +1070,6 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
       overflowY: 'visible',
       width: '100%',
     }),
-    controlledLogRowsWrapper: css({
-      width: '100%',
-      maxHeight: '80vh',
-    }),
     logRowsWrapper: css({
       width: '100%',
     }),
@@ -1089,9 +1084,6 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
     stickyNavigation: css({
       overflow: 'visible',
       marginBottom: '0px',
-    }),
-    logsVolumePanel: css({
-      marginBottom: theme.spacing(1.5),
     }),
   };
 };

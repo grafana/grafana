@@ -1,7 +1,6 @@
 package database
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -39,7 +38,7 @@ func TestIntegration_Store_AddServiceAccountToken(t *testing.T) {
 				SecondsToLive: tc.secondsToLive,
 			}
 
-			newKey, err := store.AddServiceAccountToken(context.Background(), user.ID, &cmd)
+			newKey, err := store.AddServiceAccountToken(t.Context(), user.ID, &cmd)
 			if tc.secondsToLive < 0 {
 				require.Error(t, err)
 				return
@@ -49,7 +48,7 @@ func TestIntegration_Store_AddServiceAccountToken(t *testing.T) {
 			require.Equal(t, t.Name(), newKey.Name)
 
 			// Verify against DB
-			keys, errT := store.ListTokens(context.Background(), &serviceaccounts.GetSATokensQuery{
+			keys, errT := store.ListTokens(t.Context(), &serviceaccounts.GetSATokensQuery{
 				OrgID:            &user.OrgID,
 				ServiceAccountID: &user.ID,
 			})
@@ -94,7 +93,7 @@ func TestIntegration_Store_AddServiceAccountToken_WrongServiceAccount(t *testing
 		SecondsToLive: 0,
 	}
 
-	_, err = store.AddServiceAccountToken(context.Background(), sa.ID+1, &cmd)
+	_, err = store.AddServiceAccountToken(t.Context(), sa.ID+1, &cmd)
 	require.Error(t, err, "It should not be possible to add token to non-existing service account")
 }
 
@@ -116,15 +115,15 @@ func TestIntegration_Store_RevokeServiceAccountToken(t *testing.T) {
 		SecondsToLive: 0,
 	}
 
-	newKey, err := store.AddServiceAccountToken(context.Background(), sa.ID, &cmd)
+	newKey, err := store.AddServiceAccountToken(t.Context(), sa.ID, &cmd)
 	require.NoError(t, err)
 
 	// Revoke SAT
-	err = store.RevokeServiceAccountToken(context.Background(), sa.OrgID, sa.ID, newKey.ID)
+	err = store.RevokeServiceAccountToken(t.Context(), sa.OrgID, sa.ID, newKey.ID)
 	require.NoError(t, err)
 
 	// Verify against DB
-	keys, errT := store.ListTokens(context.Background(), &serviceaccounts.GetSATokensQuery{
+	keys, errT := store.ListTokens(t.Context(), &serviceaccounts.GetSATokensQuery{
 		OrgID:            &sa.OrgID,
 		ServiceAccountID: &sa.ID,
 	})
@@ -158,22 +157,22 @@ func TestIntegration_Store_DeleteServiceAccountToken(t *testing.T) {
 		SecondsToLive: 0,
 	}
 
-	newKey, err := store.AddServiceAccountToken(context.Background(), sa.ID, &cmd)
+	newKey, err := store.AddServiceAccountToken(t.Context(), sa.ID, &cmd)
 	require.NoError(t, err)
 
 	// Delete key from wrong service account
-	err = store.DeleteServiceAccountToken(context.Background(), sa.OrgID, sa.ID+2, newKey.ID)
+	err = store.DeleteServiceAccountToken(t.Context(), sa.OrgID, sa.ID+2, newKey.ID)
 	require.Error(t, err)
 
 	// Delete key from wrong org
-	err = store.DeleteServiceAccountToken(context.Background(), sa.OrgID+2, sa.ID, newKey.ID)
+	err = store.DeleteServiceAccountToken(t.Context(), sa.OrgID+2, sa.ID, newKey.ID)
 	require.Error(t, err)
 
-	err = store.DeleteServiceAccountToken(context.Background(), sa.OrgID, sa.ID, newKey.ID)
+	err = store.DeleteServiceAccountToken(t.Context(), sa.OrgID, sa.ID, newKey.ID)
 	require.NoError(t, err)
 
 	// Verify against DB
-	keys, errT := store.ListTokens(context.Background(), &serviceaccounts.GetSATokensQuery{
+	keys, errT := store.ListTokens(t.Context(), &serviceaccounts.GetSATokensQuery{
 		OrgID:            &sa.OrgID,
 		ServiceAccountID: &sa.ID,
 	})

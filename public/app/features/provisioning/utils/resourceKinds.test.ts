@@ -1,240 +1,56 @@
-import { type Repository, type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
-import { getIconForKind } from 'app/features/search/service/utils';
+import { HttpResponse, http } from 'msw';
+
+import server from '@grafana/test-utils/server';
+import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
+import { addKinds, CORE_KINDS, findKind } from 'app/core/kinds/coreKinds';
+
+import { pluginKind } from '../mocks/factories';
+import { setupProvisioningMswServer } from '../mocks/server';
 
 import {
-  resourceKindInfos,
-  getAvailableResourceKinds,
-  getKindInfoByGroupKind,
-  getKindInfoByItemType,
-  getKindInfoByResource,
-  getKindInfoByStat,
-  getKindInfoByStatGroup,
+  findGitSyncKind,
   getMigratableKinds,
-  getRepositoryRoute,
   isResourceKindAvailable,
+  listKind,
   readImmediateParent,
 } from './resourceKinds';
 
-describe('resourceKinds registry', () => {
-  it('exposes an info record per kind with consistent identifiers', () => {
-    expect(resourceKindInfos.dashboard).toMatchObject({
-      group: 'dashboard.grafana.app',
-      kind: 'Dashboard',
-      resource: 'dashboards',
-      itemType: 'Dashboard',
-    });
-    expect(resourceKindInfos.folder).toMatchObject({
-      group: 'folder.grafana.app',
-      kind: 'Folder',
-      resource: 'folders',
-      itemType: 'Folder',
-    });
-    expect(resourceKindInfos.playlist).toMatchObject({
-      group: 'playlist.grafana.app',
-      kind: 'Playlist',
-      resource: 'playlists',
-      itemType: 'Playlist',
-    });
-    expect(resourceKindInfos.librarypanel).toMatchObject({
-      group: 'dashboard.grafana.app',
-      kind: 'LibraryPanel',
-      resource: 'librarypanels',
-      itemType: 'LibraryPanel',
-    });
-  });
-
-  it('sources icons from the search package', () => {
-    expect(resourceKindInfos.dashboard.icon).toBe(getIconForKind('dashboard'));
-    expect(resourceKindInfos.folder.icon).toBe(getIconForKind('folder'));
-  });
-  it('gives each entry a `key` equal to its registry key', () => {
-    // The type only requires `key` to be some ResourceKindKey; this guards against an entry pointing
-    // at the wrong key (e.g. the playlist entry carrying `key: 'dashboard'`), which would silently
-    // mislabel commit messages and telemetry.
-    for (const [key, info] of Object.entries(resourceKindInfos)) {
-      expect(info.key).toBe(key);
+describe('Git Sync kinds', () => {
+  it('finds the details of each kind provisioning manages by its registry row', () => {
+    const { folder, dashboard, playlist, librarypanel, repository, connection, datasource } = CORE_KINDS;
+    for (const kind of [folder, dashboard, playlist, librarypanel, repository, connection, datasource]) {
+      expect(findGitSyncKind(kind)).toBeDefined();
     }
+    expect(findGitSyncKind(CORE_KINDS.notebook)).toBeUndefined();
+    expect(findGitSyncKind(pluginKind)).toBeUndefined();
   });
 
-  it('returns a localized singular label for each kind', () => {
-    expect(resourceKindInfos.folder.getLabel()).toBe('folder');
-    expect(resourceKindInfos.dashboard.getLabel()).toBe('dashboard');
-    expect(resourceKindInfos.playlist.getLabel()).toBe('playlist');
-    expect(resourceKindInfos.librarypanel.getLabel()).toBe('library panel');
+  // They are configuration, not content: the Migrate flow must never offer to move them.
+  it('never enumerates provisioning kinds for migration', async () => {
+    expect(await listKind(CORE_KINDS.repository, { dispatch: jest.fn() })).toEqual([]);
+    expect(await listKind(CORE_KINDS.connection, { dispatch: jest.fn() })).toEqual([]);
   });
 
-  it('every kind exposes a translated plural label and a list function', () => {
-    for (const info of Object.values(resourceKindInfos)) {
-      expect(info.pluralLabel()).toBeTruthy();
-      expect(typeof info.list).toBe('function');
-    }
+  it('fails to list a kind provisioning does not manage', async () => {
+    await expect(listKind(pluginKind, { dispatch: jest.fn() })).rejects.toThrow();
+  });
+
+  it('finds the details of a copy of a kind', () => {
+    expect(findGitSyncKind({ ...CORE_KINDS.playlist })).toBe(findGitSyncKind(CORE_KINDS.playlist));
   });
 
   it('carries a list-cache invalidation action only for kinds committed through the shared drawer', () => {
     // Playlists commit via SaveProvisionedResourceDrawer and must refresh their list afterwards;
-    // dashboards/folders use their own forms, so they don't carry an invalidation action. Looked up
-    // via getKindInfoByResource so the widened ResourceKindInfo type exposes the optional field (the
-    // `as const` registry entries narrow it away on kinds that omit it).
-    expect(getKindInfoByResource('playlists')?.invalidateListTags?.()).toMatchObject({ type: expect.any(String) });
-    expect(getKindInfoByResource('folders')?.invalidateListTags).toBeUndefined();
-    expect(getKindInfoByResource('dashboards')?.invalidateListTags).toBeUndefined();
-    expect(getKindInfoByResource('librarypanels')?.invalidateListTags).toBeUndefined();
+    // dashboards/folders use their own forms, so they don't carry an invalidation action.
+    expect(findGitSyncKind(CORE_KINDS.playlist)?.invalidateListTags?.()).toMatchObject({ type: expect.any(String) });
+    expect(findGitSyncKind(CORE_KINDS.folder)?.invalidateListTags).toBeUndefined();
+    expect(findGitSyncKind(CORE_KINDS.dashboard)?.invalidateListTags).toBeUndefined();
+    expect(findGitSyncKind(CORE_KINDS.librarypanel)?.invalidateListTags).toBeUndefined();
   });
 });
 
-describe('getKindInfoByResource', () => {
-  it('resolves by plural resource name', () => {
-    expect(getKindInfoByResource('dashboards')).toBe(resourceKindInfos.dashboard);
-    expect(getKindInfoByResource('folders')).toBe(resourceKindInfos.folder);
-    expect(getKindInfoByResource('playlists')).toBe(resourceKindInfos.playlist);
-    expect(getKindInfoByResource('librarypanels')).toBe(resourceKindInfos.librarypanel);
-  });
-
-  it('returns undefined for unknown or missing resources', () => {
-    expect(getKindInfoByResource('unknown-type')).toBeUndefined();
-    expect(getKindInfoByResource(undefined)).toBeUndefined();
-  });
-});
-
-describe('getKindInfoByItemType', () => {
-  it('resolves by item type', () => {
-    expect(getKindInfoByItemType('Dashboard')).toBe(resourceKindInfos.dashboard);
-    expect(getKindInfoByItemType('Folder')).toBe(resourceKindInfos.folder);
-  });
-
-  it('returns undefined for the non-resource File type', () => {
-    expect(getKindInfoByItemType('File')).toBeUndefined();
-  });
-});
-
-describe('getKindInfoByStatGroup', () => {
-  it('matches the full API group', () => {
-    expect(getKindInfoByStatGroup('dashboard.grafana.app')).toBe(resourceKindInfos.dashboard);
-    expect(getKindInfoByStatGroup('folder.grafana.app')).toBe(resourceKindInfos.folder);
-  });
-
-  it('matches the legacy short plural form', () => {
-    expect(getKindInfoByStatGroup('folders')).toBe(resourceKindInfos.folder);
-  });
-
-  it('returns undefined for unknown groups', () => {
-    expect(getKindInfoByStatGroup('alert.grafana.app')).toBeUndefined();
-  });
-});
-
-describe('getKindInfoByGroupKind', () => {
-  it('resolves a job summary row by group and kind', () => {
-    expect(getKindInfoByGroupKind('dashboard.grafana.app', 'Dashboard')).toBe(resourceKindInfos.dashboard);
-    expect(getKindInfoByGroupKind('folder.grafana.app', 'Folder')).toBe(resourceKindInfos.folder);
-  });
-
-  it('disambiguates kinds that share an API group by the kind', () => {
-    // Dashboards and library panels both live in dashboard.grafana.app.
-    expect(getKindInfoByGroupKind('dashboard.grafana.app', 'LibraryPanel')).toBe(resourceKindInfos.librarypanel);
-    expect(getKindInfoByGroupKind('dashboard.grafana.app', 'Dashboard')).toBe(resourceKindInfos.dashboard);
-  });
-
-  it('resolves on whichever identifier is present', () => {
-    expect(getKindInfoByGroupKind(undefined, 'Playlist')).toBe(resourceKindInfos.playlist);
-    expect(getKindInfoByGroupKind('playlist.grafana.app', undefined)).toBe(resourceKindInfos.playlist);
-  });
-
-  it('returns undefined when nothing matches or both identifiers are missing', () => {
-    expect(getKindInfoByGroupKind('alert.grafana.app', 'AlertRule')).toBeUndefined();
-    expect(getKindInfoByGroupKind(undefined, undefined)).toBeUndefined();
-  });
-});
-
-describe('getKindInfoByStat', () => {
-  it('resolves by the plural resource name', () => {
-    expect(getKindInfoByStat({ group: 'dashboard.grafana.app', resource: 'dashboards' })).toBe(
-      resourceKindInfos.dashboard
-    );
-    expect(getKindInfoByStat({ group: 'playlist.grafana.app', resource: 'playlists' })).toBe(
-      resourceKindInfos.playlist
-    );
-  });
-
-  it('prefers the resource over the group when they point at different kinds', () => {
-    // The resource uniquely identifies the kind, so it wins over a group that
-    // would otherwise resolve to a different kind.
-    expect(getKindInfoByStat({ group: 'dashboard.grafana.app', resource: 'folders' })).toBe(resourceKindInfos.folder);
-    // Dashboards and library panels share dashboard.grafana.app; the resource tells them apart.
-    expect(getKindInfoByStat({ group: 'dashboard.grafana.app', resource: 'librarypanels' })).toBe(
-      resourceKindInfos.librarypanel
-    );
-  });
-
-  it('falls back to a group-only match when the resource is missing or unknown', () => {
-    expect(getKindInfoByStat({ group: 'folder.grafana.app' })).toBe(resourceKindInfos.folder);
-    expect(getKindInfoByStat({ group: 'folders' })).toBe(resourceKindInfos.folder);
-  });
-
-  it('returns undefined when neither resource nor group is known', () => {
-    expect(getKindInfoByStat({ group: 'alert.grafana.app', resource: 'rules' })).toBeUndefined();
-    expect(getKindInfoByStat({})).toBeUndefined();
-  });
-});
-
-describe('getRoute', () => {
-  it('builds in-app routes per kind', () => {
-    expect(resourceKindInfos.dashboard.getRoute('abc')).toBe('/d/abc');
-    expect(resourceKindInfos.folder.getRoute('xyz')).toBe('/dashboards/f/xyz');
-    expect(resourceKindInfos.playlist.getRoute('pl1')).toBe('/playlists/edit/pl1');
-  });
-});
-
-describe('getRepositoryRoute', () => {
-  const makeRepo = (target: 'folder' | 'folderless' | 'instance'): Repository => ({
-    metadata: { name: 'my-repo' },
-    spec: { title: 'My Repo', type: 'github', sync: { target, enabled: true }, workflows: [] },
-  });
-
-  it('routes folder-scoped kinds to the repository folder for folder targets', () => {
-    expect(getRepositoryRoute(resourceKindInfos.folder, makeRepo('folder'))).toBe('/dashboards/f/my-repo');
-    expect(getRepositoryRoute(resourceKindInfos.dashboard, makeRepo('folder'))).toBe('/dashboards/f/my-repo');
-  });
-
-  it('routes folder-scoped kinds to their collection page for non-folder targets', () => {
-    expect(getRepositoryRoute(resourceKindInfos.dashboard, makeRepo('instance'))).toBe('/dashboards');
-    expect(getRepositoryRoute(resourceKindInfos.folder, makeRepo('folderless'))).toBe('/dashboards');
-  });
-
-  it('routes non-folder-scoped kinds to their collection page regardless of target', () => {
-    expect(getRepositoryRoute(resourceKindInfos.playlist, makeRepo('folder'))).toBe('/playlists');
-    expect(getRepositoryRoute(resourceKindInfos.playlist, makeRepo('instance'))).toBe('/playlists');
-  });
-
-  it('routes library panels to their own collection page regardless of target', () => {
-    // Library panels live in folders but aren't browsable in the dashboards folder
-    // view, so they always resolve to /library-panels.
-    expect(getRepositoryRoute(resourceKindInfos.librarypanel, makeRepo('folder'))).toBe('/library-panels');
-    expect(getRepositoryRoute(resourceKindInfos.librarypanel, makeRepo('instance'))).toBe('/library-panels');
-  });
-
-  it('falls back to the collection page when the repository name or spec is missing', () => {
-    // No spec → not a folder target → collection page.
-    expect(getRepositoryRoute(resourceKindInfos.dashboard, {})).toBe('/dashboards');
-    // Folder target but no metadata → no folder to scope to → collection page
-    // (rather than a broken `/dashboards/f/undefined`).
-    const noMetadata: Repository = {
-      spec: { title: 'r', type: 'github', sync: { target: 'folder', enabled: true }, workflows: [] },
-    };
-    expect(getRepositoryRoute(resourceKindInfos.folder, noMetadata)).toBe('/dashboards');
-  });
-});
-
-describe('getAvailableResourceKinds', () => {
-  it('falls back to all known kinds when availableResources is unset', () => {
-    expect(getAvailableResourceKinds(undefined)).toEqual([
-      resourceKindInfos.folder,
-      resourceKindInfos.dashboard,
-      resourceKindInfos.playlist,
-      resourceKindInfos.librarypanel,
-    ]);
-  });
-
-  it('only returns kinds present and not disabled', () => {
+describe('isResourceKindAvailable', () => {
+  it('only reports kinds present and not disabled', () => {
     const available: SupportedResource[] = [
       { group: 'dashboard.grafana.app', kind: 'Dashboard' },
       { group: 'folder.grafana.app', kind: 'Folder', disabled: true },
@@ -242,24 +58,27 @@ describe('getAvailableResourceKinds', () => {
       { group: 'playlist.grafana.app', kind: 'Playlist', disabled: true },
     ];
 
-    const result = getAvailableResourceKinds(available);
-
-    expect(result).toEqual([resourceKindInfos.dashboard]);
-    expect(isResourceKindAvailable(resourceKindInfos.dashboard, available)).toBe(true);
-    expect(isResourceKindAvailable(resourceKindInfos.folder, available)).toBe(false);
-    expect(isResourceKindAvailable(resourceKindInfos.playlist, available)).toBe(false);
+    expect(isResourceKindAvailable(CORE_KINDS.dashboard, available)).toBe(true);
+    expect(isResourceKindAvailable(CORE_KINDS.folder, available)).toBe(false);
+    expect(isResourceKindAvailable(CORE_KINDS.playlist, available)).toBe(false);
   });
 
-  it('returns no kinds when none are declared', () => {
-    expect(getAvailableResourceKinds([])).toEqual([]);
+  it('reports no kind when none are declared', () => {
+    expect(isResourceKindAvailable(CORE_KINDS.dashboard, [])).toBe(false);
   });
 
   it('matches on group/kind, not object identity', () => {
     const available: SupportedResource[] = [{ group: 'dashboard.grafana.app', kind: 'Dashboard' }];
     // A separate object with the same group/kind as the registry entry.
-    const equivalent = { ...resourceKindInfos.dashboard };
+    const equivalent = { ...CORE_KINDS.dashboard };
 
     expect(isResourceKindAvailable(equivalent, available)).toBe(true);
+  });
+
+  it('reports a listed kind that the registry does not have', () => {
+    const gadget = { ...CORE_KINDS.playlist, group: 'gadgets.ext.grafana.app', kind: 'Gadget' };
+
+    expect(isResourceKindAvailable(gadget, [{ group: gadget.group, kind: gadget.kind }])).toBe(true);
   });
 });
 
@@ -312,5 +131,152 @@ describe('getMigratableKinds', () => {
     expect(getMigratableKinds([{ group: 'playlist.grafana.app', kind: 'Playlist' }]).map((k) => k.kind)).toEqual([
       'Playlist',
     ]);
+  });
+});
+
+// Data sources are the one kind whose registry `group` is a storage collection rather than a served
+// group: each plugin serves its own `{plugin}.datasource.grafana.app`, and that is what the backend
+// reports for an individual resource, in availableResources and on a job result row.
+describe('collection groups', () => {
+  const testdata = 'grafana-testdata-datasource.datasource.grafana.app';
+
+  it('is available and migratable when the backend declares any plugin group', () => {
+    const available: SupportedResource[] = [{ group: testdata, kind: 'DataSource' }];
+
+    expect(isResourceKindAvailable(CORE_KINDS.datasource, available)).toBe(true);
+    expect(getMigratableKinds(available).map((k) => k.kind)).toEqual(['DataSource']);
+  });
+
+  it('is unavailable when the declared plugin group is disabled', () => {
+    const available: SupportedResource[] = [{ group: testdata, kind: 'DataSource', disabled: true }];
+
+    expect(isResourceKindAvailable(CORE_KINDS.datasource, available)).toBe(false);
+    expect(getMigratableKinds(available)).toEqual([]);
+  });
+});
+
+describe('listing a collection kind', () => {
+  setupProvisioningMswServer();
+
+  function discovery(groups: Array<{ name: string; version: string; resource: string }>) {
+    return http.get('/apis', () =>
+      HttpResponse.json({
+        items: groups.map(({ name, version, resource }) => ({
+          metadata: { name },
+          versions: [{ version, resources: [{ resource, responseKind: {} }] }],
+        })),
+      })
+    );
+  }
+
+  function datasources(group: string, version: string, names: string[], spec: Record<string, unknown> = {}) {
+    return http.get(`/apis/${group}/${version}/namespaces/:namespace/datasources`, () =>
+      HttpResponse.json({ items: names.map((name) => ({ metadata: { name }, spec: { title: name, ...spec } })) })
+    );
+  }
+
+  const bothServed = () =>
+    server.use(
+      discovery([
+        { name: 'prometheus.datasource.grafana.app', version: 'v0alpha1', resource: 'datasources' },
+        { name: 'loki.datasource.grafana.app', version: 'v1beta1', resource: 'datasources' },
+        // Neither a member of the collection nor, for the second, a server for the kind.
+        { name: 'dashboard.grafana.app', version: 'v1beta1', resource: 'dashboards' },
+        { name: 'other.datasource.grafana.app', version: 'v0alpha1', resource: 'connections' },
+      ]),
+      datasources('prometheus.datasource.grafana.app', 'v0alpha1', ['prom']),
+      datasources('loki.datasource.grafana.app', 'v1beta1', ['logs'])
+    );
+
+  const prom = { uid: 'prom', title: 'prom', managed: false, group: 'prometheus.datasource.grafana.app' };
+  const logs = { uid: 'logs', title: 'logs', managed: false, group: 'loki.datasource.grafana.app' };
+
+  function list(availableResources?: SupportedResource[]) {
+    return listKind(CORE_KINDS.datasource, { dispatch: jest.fn(), availableResources });
+  }
+
+  it('lists the members of every group discovery serves the kind under', async () => {
+    bothServed();
+
+    // Each member carries the group that serves it, which is how a job addresses it.
+    await expect(list([{ group: 'datasource.grafana.app', kind: 'DataSource' }])).resolves.toEqual([prom, logs]);
+  });
+
+  it('lists every served member before settings declare which ones provisioning acts on', async () => {
+    bothServed();
+
+    await expect(list(undefined)).resolves.toEqual([prom, logs]);
+  });
+
+  // A member declared on its own reaches the frontend verbatim: only a wildcard pattern is reported
+  // as its collection. Enumerating a member provisioning does not act on would offer it for
+  // migration and have the job reject the reference.
+  it('lists only the member declared, when the collection itself is not', async () => {
+    bothServed();
+
+    await expect(list([{ group: 'prometheus.datasource.grafana.app', kind: 'DataSource' }])).resolves.toEqual([prom]);
+  });
+
+  it('leaves out a member disabled on its own inside an enabled collection', async () => {
+    bothServed();
+
+    await expect(
+      list([
+        { group: 'datasource.grafana.app', kind: 'DataSource' },
+        { group: 'loki.datasource.grafana.app', kind: 'DataSource', disabled: true },
+      ])
+    ).resolves.toEqual([prom]);
+  });
+
+  it('lists a member enabled on its own inside a disabled collection', async () => {
+    bothServed();
+
+    await expect(
+      list([
+        { group: 'datasource.grafana.app', kind: 'DataSource', disabled: true },
+        { group: 'loki.datasource.grafana.app', kind: 'DataSource' },
+      ])
+    ).resolves.toEqual([logs]);
+  });
+
+  // Classic file provisioning marks a data source read-only and leaves no manager annotation, so
+  // the annotation check alone would offer a resource no write can take over.
+  it('reports a read-only member as managed, keeping it out of migration', async () => {
+    server.use(
+      discovery([{ name: 'prometheus.datasource.grafana.app', version: 'v0alpha1', resource: 'datasources' }]),
+      datasources('prometheus.datasource.grafana.app', 'v0alpha1', ['file-prom'], { readOnly: true })
+    );
+
+    await expect(list([{ group: 'datasource.grafana.app', kind: 'DataSource' }])).resolves.toEqual([
+      { uid: 'file-prom', title: 'file-prom', managed: true, group: 'prometheus.datasource.grafana.app' },
+    ]);
+  });
+
+  it('lists nothing when no group serves the collection', async () => {
+    server.use(discovery([{ name: 'dashboard.grafana.app', version: 'v1beta1', resource: 'dashboards' }]));
+
+    await expect(list([{ group: 'datasource.grafana.app', kind: 'DataSource' }])).resolves.toEqual([]);
+  });
+});
+
+describe('plugin kinds', () => {
+  const { group } = pluginKind;
+
+  beforeAll(() => {
+    addKinds([pluginKind]);
+  });
+
+  it('reports a plugin kind as available once the backend enables it', () => {
+    const thing = findKind(group, 'Thing');
+
+    expect(thing && isResourceKindAvailable(thing, [{ group, kind: 'Thing' }])).toBe(true);
+  });
+
+  it('does not offer a plugin kind for migration', () => {
+    const available = [
+      { group, kind: 'Thing' },
+      { group: 'dashboard.grafana.app', kind: 'Dashboard' },
+    ];
+    expect(getMigratableKinds(available).map((info) => info.kind)).toEqual(['Dashboard']);
   });
 });

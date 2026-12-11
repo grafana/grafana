@@ -1,9 +1,8 @@
-import { fireEvent, render, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { VariableHide } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { config } from '@grafana/runtime';
 import {
   AdHocFiltersVariable,
   ConstantVariable,
@@ -18,6 +17,7 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 import { DashboardScene } from '../../scene/DashboardScene';
 import { SnapshotVariable } from '../../serialization/custom-variables/SnapshotVariable';
 import { partitionVariablesByDisplay } from '../../settings/variables/partitionVariables';
+import { DashboardInteractions } from '../../utils/interactions';
 import { toControlSourceRef } from '../../utils/predefinedVariables';
 import { activateFullSceneTree } from '../../utils/test-utils';
 
@@ -30,8 +30,12 @@ jest.mock('../../settings/variables/VariableTypeSelectionPane', () => ({
 jest.mock('../../utils/interactions', () => ({
   DashboardInteractions: {
     editSessionStarted: jest.fn(),
+    editPeriodStarted: jest.fn(),
+    editPeriodEnded: jest.fn(),
+    editActorFirstChange: jest.fn(),
     addVariableButtonClicked: jest.fn(),
     variableActionButtonClicked: jest.fn(),
+    variablesReordered: jest.fn(),
   },
 }));
 
@@ -246,36 +250,83 @@ describe('<DashboardVariablesList />', () => {
         const aboveNames = Array.from(elements.aboveListItems()).map((item) => item.textContent);
         expect(aboveNames).toEqual(['visibleVar2', 'visibleVar1']);
       });
+
+      describe('reorder tracking', () => {
+        beforeEach(() => {
+          jest.mocked(DashboardInteractions.variablesReordered).mockClear();
+        });
+
+        test('reports one edit pane reorder when a variable is dropped in a new position', async () => {
+          const { visibleVar1, visibleVar2 } = buildTestVariables();
+          const { container, findByText, elements } = renderVariablesList([visibleVar1, visibleVar2]);
+
+          await dragItem(container, findByText, 0, 'down');
+
+          expect(elements.variableSet.state.variables).toEqual([visibleVar2, visibleVar1]);
+          expect(DashboardInteractions.variablesReordered).toHaveBeenCalledTimes(1);
+          expect(DashboardInteractions.variablesReordered).toHaveBeenCalledWith({ source: 'edit_pane' });
+        });
+
+        test('does not report a reorder when the drag is cancelled or dropped where it started', async () => {
+          const { visibleVar1, visibleVar2 } = buildTestVariables();
+          const { container, findByText, elements } = renderVariablesList([visibleVar1, visibleVar2]);
+          await waitFor(() => {
+            expect(container.querySelectorAll('[data-rfd-drag-handle-draggable-id]')).toHaveLength(2);
+          });
+          const handle = container.querySelectorAll<HTMLElement>('[data-rfd-drag-handle-draggable-id]')[0];
+
+          handle.focus();
+          fireEvent.keyDown(handle, { keyCode: 32 });
+          await findByText(/you have lifted an item/i);
+          fireEvent.keyDown(handle, { keyCode: 40 });
+          await findByText(/you have moved the item/i);
+          fireEvent.keyDown(handle, { keyCode: 27 });
+          await findByText(/movement cancelled/i);
+
+          handle.focus();
+          fireEvent.keyDown(handle, { keyCode: 32 });
+          await findByText(/you have lifted an item/i);
+          fireEvent.keyDown(handle, { keyCode: 32 });
+          await findByText(/you have dropped the item/i);
+
+          expect(elements.variableSet.state.variables).toEqual([visibleVar1, visibleVar2]);
+          expect(DashboardInteractions.variablesReordered).not.toHaveBeenCalled();
+        });
+
+        test('does not report the reorder again when it is undone and redone', async () => {
+          const { visibleVar1, visibleVar2 } = buildTestVariables();
+          const { container, findByText, elements } = renderVariablesList([visibleVar1, visibleVar2]);
+          const { sidebar } = elements.dashboardScene.state;
+
+          await dragItem(container, findByText, 0, 'down');
+          act(() => sidebar.undoAction());
+          expect(elements.variableSet.state.variables).toEqual([visibleVar1, visibleVar2]);
+          act(() => sidebar.redoAction());
+          expect(elements.variableSet.state.variables).toEqual([visibleVar2, visibleVar1]);
+
+          expect(DashboardInteractions.variablesReordered).toHaveBeenCalledTimes(1);
+        });
+      });
     });
   });
 
-  describe('when dashboardUnifiedDrilldownControls is enabled', () => {
-    beforeEach(() => {
-      config.featureToggles.dashboardUnifiedDrilldownControls = true;
-    });
+  test('excludes adhoc variables from the rendered list', () => {
+    const { visibleVar1 } = buildTestVariables();
+    const adhocFilter = new AdHocFiltersVariable({ name: 'adhocFilter', type: 'adhoc', hide: VariableHide.dontHide });
+    const { queryByText, elements } = renderVariablesList([visibleVar1, adhocFilter]);
 
-    afterEach(() => {
-      config.featureToggles.dashboardUnifiedDrilldownControls = false;
-    });
+    const aboveNames = Array.from(elements.aboveListItems()).map((item) => item.textContent);
+    expect(aboveNames).toEqual(['visibleVar1']);
+    expect(queryByText('adhocFilter')).not.toBeInTheDocument();
+  });
 
-    test('excludes adhoc variables from the rendered list', () => {
-      const { visibleVar1 } = buildTestVariables();
-      const adhocFilter = new AdHocFiltersVariable({ name: 'adhocFilter', type: 'adhoc', hide: VariableHide.dontHide });
-      const { queryByText, elements } = renderVariablesList([visibleVar1, adhocFilter]);
+  test('includes adhoc variables when includeAdHoc is true', () => {
+    const { visibleVar1 } = buildTestVariables();
+    const adhocFilter = new AdHocFiltersVariable({ name: 'adhocFilter', type: 'adhoc', hide: VariableHide.dontHide });
+    const { elements } = renderVariablesList([visibleVar1, adhocFilter], { includeAdHoc: true });
 
-      const aboveNames = Array.from(elements.aboveListItems()).map((item) => item.textContent);
-      expect(aboveNames).toEqual(['visibleVar1']);
-      expect(queryByText('adhocFilter')).not.toBeInTheDocument();
-    });
-
-    test('includes adhoc variables when includeAdHoc is true', () => {
-      const { visibleVar1 } = buildTestVariables();
-      const adhocFilter = new AdHocFiltersVariable({ name: 'adhocFilter', type: 'adhoc', hide: VariableHide.dontHide });
-      const { elements } = renderVariablesList([visibleVar1, adhocFilter], { includeAdHoc: true });
-
-      const aboveNames = Array.from(elements.aboveListItems()).map((item) => item.textContent);
-      expect(aboveNames).toEqual(['visibleVar1', 'adhocFilter']);
-    });
+    const aboveNames = Array.from(elements.aboveListItems()).map((item) => item.textContent);
+    expect(aboveNames).toEqual(['visibleVar1', 'adhocFilter']);
   });
 });
 
@@ -372,10 +423,6 @@ describe('partitionVariablesByEditability()', () => {
 });
 
 describe('predefined variables in the sidebar list', () => {
-  afterEach(() => {
-    config.featureToggles.dashboardUnifiedDrilldownControls = false;
-  });
-
   test('does not render opted-in variables unless the dashboard options list asks for them', () => {
     const { visibleVar1, predefinedVar1 } = buildTestVariables();
     const { queryByText } = renderVariablesList([visibleVar1, predefinedVar1]);
@@ -405,8 +452,7 @@ describe('predefined variables in the sidebar list', () => {
     expect(await findByText('This variable is defined on the global level')).toBeInTheDocument();
   });
 
-  test('keeps filter and group-by variables out of the variables list when drilldown controls are on', () => {
-    config.featureToggles.dashboardUnifiedDrilldownControls = true;
+  test('keeps filter and group-by variables out of the variables list', () => {
     const { visibleVar1, predefinedVar1, globalFilter, folderGroupBy } = buildTestVariables();
     const { getByText, queryByText } = renderVariablesList([visibleVar1, predefinedVar1, globalFilter, folderGroupBy], {
       showPredefinedGroups: true,

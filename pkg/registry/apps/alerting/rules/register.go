@@ -8,10 +8,12 @@ import (
 	"net/http"
 
 	"github.com/emicklei/go-restful/v3"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 
 	restclient "k8s.io/client-go/rest"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apiserver/pkg/admission"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	apirequest "k8s.io/apiserver/pkg/endpoints/request"
@@ -19,19 +21,21 @@ import (
 	"k8s.io/apiserver/pkg/registry/rest"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	appsdkapiserver "github.com/grafana/grafana-app-sdk/k8s/apiserver"
 	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/grafana/grafana-app-sdk/simple"
 
 	alertingv0alpha1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
+	alertingv1beta1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	rulesManifest "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/manifestdata"
 	rulesApp "github.com/grafana/grafana/apps/alerting/rules/pkg/app"
 	rulesAppConfig "github.com/grafana/grafana/apps/alerting/rules/pkg/app/config"
-	rulesequence_app "github.com/grafana/grafana/apps/alerting/rules/pkg/app/rulesequence"
+	rulesAppUtil "github.com/grafana/grafana/apps/alerting/rules/pkg/app/util"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/registry/apps/alerting/rules/alertrule"
+	"github.com/grafana/grafana/pkg/registry/apps/alerting/rules/common"
 	"github.com/grafana/grafana/pkg/registry/apps/alerting/rules/config"
 	"github.com/grafana/grafana/pkg/registry/apps/alerting/rules/recordingrule"
 	"github.com/grafana/grafana/pkg/registry/apps/alerting/rules/rulesequence"
@@ -45,6 +49,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier"
+	"github.com/grafana/grafana/pkg/services/ngalert/rules/legacy"
 	"github.com/grafana/grafana/pkg/services/ngalert/rulesync"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
@@ -65,6 +70,7 @@ type AppInstaller struct {
 	cfg          *setting.Cfg
 	ng           *ngalert.AlertNG
 	hybridSearch http.HandlerFunc
+	dual         dualwrite.Service
 }
 
 func RegisterAppInstaller(
@@ -72,7 +78,7 @@ func RegisterAppInstaller(
 	ng *ngalert.AlertNG,
 	unifiedClient unifiedresource.ResourceClient,
 	dual dualwrite.Service,
-	_ resource.ClientGenerator, // retained for Wire compatibility; membership resolution now uses a watch-backed index
+	_ resource.ClientGenerator, // unused; kept so the Wire graph does not need regenerating
 ) (*AppInstaller, error) {
 	if ng.IsDisabled() {
 		log.New("app-registry").Info("Skipping Kubernetes Alerting Rules apiserver (rules.alerting.grafana.app): Unified Alerting is disabled")
@@ -83,13 +89,12 @@ func RegisterAppInstaller(
 		cfg:          cfg,
 		ng:           ng,
 		hybridSearch: search.NewHybridHandler(unifiedClient).Search,
+		dual:         dual,
 	}
-
-	membershipIndex := rulesequence_app.NewMembershipIndex()
 
 	// Search routes through a dual-writer-aware client per kind: the legacy
 	// backend (provisioning service) serves modes 0-3, the unified client 4+.
-	legacySearch := search.NewLegacyClient(*ng.Api.AlertRules)
+	legacySearch := search.NewLegacyClient(ng.Api.LegacyRuleService.Searcher())
 	unifiedSearch := search.NewUnifiedClient(unifiedClient)
 	searchHandler := search.NewHandler(
 		dualwrite.NewSelector[search.Backend](dual, alertrule.ResourceInfo.GroupResource(), legacySearch, unifiedSearch),
@@ -101,9 +106,10 @@ func RegisterAppInstaller(
 		BaseEvaluationInterval:           ng.Cfg.UnifiedAlerting.BaseInterval,
 		ReservedLabelKeys:                ngmodels.LabelsUserCannotSpecify,
 		ResolveRuleRef:                   newRuleRefResolver(ng),
-		MembershipResolver:               membershipIndex,
-		NotificationSettingsValidator:    newNotificationSettingsValidator(ng),
+		ResolveSequenceMemberships:       newSequenceMembershipResolver(unifiedClient),
+		AllowDeletingSequenceMembers:     newSequenceMemberDeletionAuthorizer(ng.Api.AccessControl),
 		WatchNamespace:                   watchNamespace(cfg),
+		NotificationSettingsValidator:    newNotificationSettingsValidator(ng),
 		SearchAlertRulesHandler:          search.WithAPIStatusErrorResponse(searchHandler.SearchAlertRules),
 		SearchRecordingRulesHandler:      search.WithAPIStatusErrorResponse(searchHandler.SearchRecordingRules),
 		CheckExternalRulerSyncDatasource: newExternalRulerSyncDatasourceChecker(cfg, ng.DataSourceService, ng.Api.AccessControl),
@@ -202,15 +208,32 @@ func newExternalRulerSyncDatasourceChecker(cfg *setting.Cfg, ds datasources.Data
 }
 
 // watchNamespace returns the namespace the RuleSequence informer should watch.
-// In cloud each instance serves one stack namespace and its storage identity is
-// scoped to it, so an all-namespace watch is rejected as a mismatch; on-prem
-// (no stack ID) returns "" to watch all namespaces.
+// An instance with a stack ID serves only that stack's namespace, and its
+// storage identity is scoped to it, so an all-namespace watch would be rejected.
+// Without a stack ID it returns "" to watch all namespaces.
 func watchNamespace(cfg *setting.Cfg) string {
 	if cfg == nil || cfg.StackID == "" {
 		return ""
 	}
-	// The cloud mapper ignores the org ID and returns the stack namespace.
+	// With a stack ID the mapper ignores the org ID and returns the stack namespace.
 	return reqns.GetNamespaceMapper(cfg)(0)
+}
+
+func newSequenceMemberDeletionAuthorizer(ac accesscontrol.AccessControl) func(context.Context) (bool, error) {
+	return func(ctx context.Context) (bool, error) {
+		info, ok := apirequest.RequestInfoFrom(ctx)
+		if !ok || !info.IsResourceRequest || info.Verb != "deletecollection" || info.APIGroup != alertingv0alpha1.APIGroup || info.Subresource != "" || info.Name != "" {
+			return false, nil
+		}
+		if info.Resource != alertrule.ResourceInfo.GroupResource().Resource && info.Resource != recordingrule.ResourceInfo.GroupResource().Resource {
+			return false, nil
+		}
+		if info.Namespace != apirequest.NamespaceValue(ctx) {
+			return false, errors.New("request namespace mismatch")
+		}
+		// Folder-scoped delete permission is insufficient for tenant cleanup.
+		return common.AuthorizeOrgCleanup(ctx, info.Namespace, ac, accesscontrol.EvalPermission(accesscontrol.ActionAlertingRuleDelete, "*"))
+	}
 }
 
 func resolveOrgID(ctx context.Context) int64 {
@@ -265,16 +288,103 @@ func newRuleRefResolver(ng *ngalert.AlertNG) func(ctx context.Context, uid strin
 			return rulesAppConfig.RuleRef{}, false, err
 		}
 
-		return rulesAppConfig.RuleRef{UID: r.UID, FolderUID: r.NamespaceUID}, true, nil
+		return rulesAppConfig.RuleRef{UID: r.UID, FolderUID: r.NamespaceUID, IsRecording: r.Type() == ngmodels.RuleTypeRecording}, true, nil
 	}
+}
+
+// newSequenceMembershipResolver resolves rule sequence membership through the
+// RuleSequence search index.
+func newSequenceMembershipResolver(client resourcepb.ResourceIndexClient) func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (map[string]string, map[string]string, error) {
+	return func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (map[string]string, map[string]string, error) {
+		// Membership guards must see sequences the caller cannot read; only
+		// the admission decision, not the sequences, is returned to the caller.
+		searchCtx := identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
+		// A search request ANDs its requirements, so each member field needs its own search.
+		recording, err := searchSequenceMembers(searchCtx, client, namespace, "recordingRuleUIDs", recordingRuleUIDs)
+		if err != nil {
+			return nil, nil, err
+		}
+		alerting, err := searchSequenceMembers(searchCtx, client, namespace, "alertRuleUIDs", alertRuleUIDs)
+		if err != nil {
+			return nil, nil, err
+		}
+		return recording, alerting, nil
+	}
+}
+
+// searchSequenceMembers returns, for each of uids that a sequence lists in its
+// field member list, that sequence.
+func searchSequenceMembers(ctx context.Context, client resourcepb.ResourceIndexClient, namespace, field string, uids []string) (map[string]string, error) {
+	out := make(map[string]string, len(uids))
+	if len(uids) == 0 {
+		return out, nil
+	}
+	gr := rulesequence.ResourceInfo.GroupResource()
+	res, err := client.Search(ctx, &resourcepb.ResourceSearchRequest{
+		Options: &resourcepb.ListOptions{
+			Key: &resourcepb.ResourceKey{
+				Namespace: namespace,
+				Group:     gr.Group,
+				Resource:  gr.Resource,
+			},
+			Fields: []*resourcepb.Requirement{{
+				Key:      field,
+				Operator: string(selection.In),
+				Values:   uids,
+			}},
+		},
+		Fields:       []string{field},
+		Limit:        int64(len(uids)),
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("searching rule sequences by %s: %w", field, unifiedresource.StatusErrorFromGRPC(err))
+	}
+	// More matches than requested UIDs means some rule is already in several
+	// sequences, and the cut-off rows could hide an owner. Fail closed.
+	if res.GetTotalHits() > int64(len(res.GetRows())) {
+		return nil, fmt.Errorf("found %d rule sequences sharing %d rules, more than expected", res.GetTotalHits(), len(uids))
+	}
+	wanted := make(map[string]struct{}, len(uids))
+	for _, uid := range uids {
+		wanted[uid] = struct{}{}
+	}
+	for _, row := range res.GetRows() {
+		values, err := unifiedresource.DecodeSearchValues(res.GetFields(), row)
+		if err != nil {
+			return nil, fmt.Errorf("decoding rule sequence search result: %w", err)
+		}
+		members, _ := values[field].([]string)
+		for _, uid := range members {
+			if _, ok := wanted[uid]; !ok {
+				continue
+			}
+			// Reporting just one owner could pick the sequence being
+			// validated and hide the conflict with the other.
+			name := row.GetKey().GetName()
+			if prev, ok := out[uid]; ok && prev != name {
+				return nil, fmt.Errorf("rule %q belongs to more than one rule sequence: %q and %q", uid, prev, name)
+			}
+			out[uid] = name
+		}
+	}
+	return out, nil
 }
 
 // newNotificationSettingsValidator returns a callback that validates notification
 // receiver configuration against the Alertmanager config.
-func newNotificationSettingsValidator(ng *ngalert.AlertNG) func(ctx context.Context, ns alertingv0alpha1.AlertRuleNotificationSettings) error {
-	return func(ctx context.Context, ns alertingv0alpha1.AlertRuleNotificationSettings) error {
+func newNotificationSettingsValidator(ng *ngalert.AlertNG) func(ctx context.Context, ns alertingv1beta1.AlertRuleNotificationSettings) error {
+	return func(ctx context.Context, ns alertingv1beta1.AlertRuleNotificationSettings) error {
 		if err := validateNotificationSettingsFields(ns); err != nil {
 			return err
+		}
+		// The legacy store makes this check on every write, so make it even when the references below can't be checked.
+		settingsModel, err := legacy.ConvertNotificationSettings(&ns)
+		if err != nil {
+			return err
+		}
+		if err := settingsModel.Validate(); err != nil {
+			return rulesAppUtil.StoreRejection("invalid notification settings: %s", err)
 		}
 
 		orgID := resolveOrgID(ctx)
@@ -289,16 +399,11 @@ func newNotificationSettingsValidator(ng *ngalert.AlertNG) func(ctx context.Cont
 			// If we cannot build a validator, don't block admission
 			return nil
 		}
-
-		settingsModel, err := alertrule.ConvertNotificationSettings(&ns)
-		if err != nil {
-			return err
-		}
 		return vd.Validate(settingsModel)
 	}
 }
 
-func validateNotificationSettingsFields(ns alertingv0alpha1.AlertRuleNotificationSettings) error {
+func validateNotificationSettingsFields(ns alertingv1beta1.AlertRuleNotificationSettings) error {
 	if ns.SimplifiedRouting != nil && ns.SimplifiedRouting.Receiver == "" {
 		return errors.New("receiver is empty")
 	}
@@ -315,7 +420,7 @@ func (a *AppInstaller) GetAuthorizer() authorizer.Authorizer {
 	authz := a.ng.Api.AccessControl
 	return authorizer.AuthorizerFunc(
 		func(ctx context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
-			attr = ruleSearchReadAttributes(attr)
+			attr = ruleSearchListAttributes(attr)
 			switch attr.GetResource() {
 			case recordingrule.ResourceInfo.GroupResource().Resource:
 				return recordingrule.Authorize(ctx, authz, attr)
@@ -333,16 +438,27 @@ func (a *AppInstaller) GetAuthorizer() authorizer.Authorizer {
 	)
 }
 
-// ruleSearchReadAttributes restates the compatibility POST as the list it
-// performs. Kubernetes parses /{resource}/searchRules as a create of an object
-// named searchRules, which would otherwise require rule-create permission.
-func ruleSearchReadAttributes(attr authorizer.Attributes) authorizer.Attributes {
-	resourceName := attr.GetResource()
-	isRule := resourceName == alertrule.ResourceInfo.GroupResource().Resource || resourceName == recordingrule.ResourceInfo.GroupResource().Resource
-	if isRule && attr.IsResourceRequest() && attr.GetVerb() == "create" && attr.GetName() == rulesApp.SearchRulesPathSegment && attr.GetSubresource() == "" {
-		return searchauthorizer.AsReadAttributes(attr)
+// The rule kind each search route searches.
+var searchRouteKinds = map[string]string{
+	rulesApp.SearchAlertRulesResource:     alertrule.ResourceInfo.GroupResource().Resource,
+	rulesApp.SearchRecordingRulesResource: recordingrule.ResourceInfo.GroupResource().Resource,
+}
+
+// ruleSearchListAttributes restates a rule search as a list of the rule kind it
+// searches, so it needs exactly the permission listing those rules does.
+// Kubernetes parses each search route as a request on a resource named after
+// the route, which no rule permission would otherwise cover.
+func ruleSearchListAttributes(attr authorizer.Attributes) authorizer.Attributes {
+	kind, ok := searchRouteKinds[attr.GetResource()]
+	if !ok || !attr.IsResourceRequest() {
+		return attr
 	}
-	return attr
+	list, ok := searchauthorizer.AsReadAttributes(attr).(authorizer.AttributesRecord)
+	if !ok {
+		return attr
+	}
+	list.Resource = kind
+	return list
 }
 
 func (a *AppInstaller) AdmissionPlugin() admission.Factory {
@@ -393,16 +509,18 @@ func (a *AppInstaller) GetStorageOptions(gr schema.GroupResource) *apistore.Stor
 	}
 }
 
+// GetLegacyStorage matches on the resource alone: it is requested for every
+// served version, and the legacy store is not tied to one, because the
+// apiserver converts to the hub version before storage is called.
 func (a *AppInstaller) GetLegacyStorage(gvr schema.GroupVersionResource) grafanarest.Storage {
-	namespacer := reqns.GetNamespaceMapper(a.cfg)
-	switch gvr {
-	case recordingrule.ResourceInfo.GroupVersionResource():
-		return recordingrule.NewStorage(*a.ng.Api.AlertRules, namespacer)
-	case alertrule.ResourceInfo.GroupVersionResource():
-		return alertrule.NewStorage(*a.ng.Api.AlertRules, namespacer)
-	case rulesequence.ResourceInfo.GroupVersionResource():
+	switch gvr.GroupResource() {
+	case recordingrule.ResourceInfo.GroupResource():
+		return recordingrule.NewStorage(a.ng.Api.LegacyRuleService.RecordingRules())
+	case alertrule.ResourceInfo.GroupResource():
+		return alertrule.NewStorage(a.ng.Api.LegacyRuleService.AlertRules())
+	case rulesequence.ResourceInfo.GroupResource():
 		return nil
-	case config.ResourceInfo.GroupVersionResource():
+	case config.ResourceInfo.GroupResource():
 		// Config has no legacy backend — returning nil makes the apiserver serve
 		// it directly from unified storage (no dual writer).
 		return nil
@@ -411,17 +529,30 @@ func (a *AppInstaller) GetLegacyStorage(gvr schema.GroupVersionResource) grafana
 	}
 }
 
+// newWritesUnifiedChecker reports whether the resource currently writes to unified
+// storage (modes 1-5). The /status storage is chosen once at startup, so after a
+// runtime cutover to unified it is still the handler: the mirror must keep running or
+// parent reads, now served from unified, would return stale status. Mode 0 has no
+// unified copy. The mode is re-read on every call because it can change at runtime. A
+// lookup error reports false; legacy is the source of truth for status.
+func newWritesUnifiedChecker(dual dualwrite.Service, gr schema.GroupResource) func(ctx context.Context) bool {
+	return func(ctx context.Context) bool {
+		st, err := dual.Status(ctx, gr)
+		return err == nil && st.WriteUnified
+	}
+}
+
 // GetLegacyStatus wires the /status subresource for the legacy-storage-backed rule
 // kinds. Without this, the app-sdk-generated StatusREST is silently dropped for
 // legacy/dual-write parents. The rule status is persisted to alert_rule.k8s_status
-// via the shared rule store.
+// via the shared rule store. Matched on the resource alone, as in GetLegacyStorage.
 func (a *AppInstaller) GetLegacyStatus(gvr schema.GroupVersionResource, unified *appsdkapiserver.StatusREST) rest.Storage {
-	namespacer := reqns.GetNamespaceMapper(a.cfg)
-	switch gvr {
-	case recordingrule.ResourceInfo.GroupVersionResource():
-		return recordingrule.NewStatusStorage(*a.ng.Api.AlertRules, namespacer, a.ng.Api.RuleStore, unified)
-	case alertrule.ResourceInfo.GroupVersionResource():
-		return alertrule.NewStatusStorage(*a.ng.Api.AlertRules, namespacer, a.ng.Api.RuleStore, unified)
+	writesUnified := newWritesUnifiedChecker(a.dual, gvr.GroupResource())
+	switch gvr.GroupResource() {
+	case recordingrule.ResourceInfo.GroupResource():
+		return recordingrule.NewStatusStorage(a.ng.Api.LegacyRuleService.RecordingRules(), unified, writesUnified)
+	case alertrule.ResourceInfo.GroupResource():
+		return alertrule.NewStatusStorage(a.ng.Api.LegacyRuleService.AlertRules(), unified, writesUnified)
 	default:
 		return nil
 	}

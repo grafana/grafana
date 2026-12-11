@@ -1,11 +1,9 @@
 package dashboards
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io/fs"
-	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -23,7 +21,12 @@ import (
 	dashboardV0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashboardV2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
+	"github.com/grafana/grafana/pkg/services/dashboards"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -31,8 +34,28 @@ import (
 )
 
 func TestIntegrationSearchDevDashboards(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchDevDashboards)
+}
+
+func TestIntegrationSearchOwnerReferences(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchOwnerReferences)
+}
+
+func TestIntegrationSearchCreatedBy(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchCreatedBy)
+}
+
+func TestIntegrationSearchManagerAllowEdits(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchManagerAllowEdits)
+}
+
+func TestIntegrationSearchPermissionFiltering(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationSearchPermissionFiltering)
+}
+
+func testIntegrationSearchDevDashboards(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction: true,
@@ -113,11 +136,16 @@ func TestIntegrationSearchDevDashboards(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, json.Unmarshal(raw, &sr))
 
-		// Normalize scores and query cost for snapshot comparison
+		// Relevance scores depend on index-wide statistics (document count, term
+		// frequencies), which differ between environments, so they are not part of
+		// the snapshot. The ranking is still covered by the order of the hits.
+		for i := 1; i < len(sr.Hits); i++ {
+			require.GreaterOrEqual(t, sr.Hits[i-1].Score, sr.Hits[i].Score, "hits must be ordered by descending score")
+		}
 		sr.QueryCost = 0 // this depends on the hardware
-		sr.MaxScore = roundTo(sr.MaxScore, 3)
+		sr.MaxScore = 0
 		for i := range sr.Hits {
-			sr.Hits[i].Score = roundTo(sr.Hits[i].Score, 3) // 0.6250571494814442 -> 0.625
+			sr.Hits[i].Score = 0
 		}
 		return sr
 	}
@@ -225,9 +253,9 @@ func TestIntegrationSearchDevDashboards(t *testing.T) {
 	}
 }
 
-func TestIntegrationSearchOwnerReferences(t *testing.T) {
+func testIntegrationSearchOwnerReferences(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,
@@ -321,9 +349,78 @@ func TestIntegrationSearchOwnerReferences(t *testing.T) {
 	assert.Contains(t, foundHit.OwnerReferences, "iam.grafana.app/User/test-user")
 }
 
-func TestIntegrationSearchCreatedBy(t *testing.T) {
+// A managed hit must tell a manager that does not allow edits apart from an
+// unmanaged resource, so clients can lock it without fetching it.
+func testIntegrationSearchManagerAllowEdits(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
+
+	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+		AppModeProduction:    true,
+		DisableAnonymous:     true,
+		APIServerStorageType: "unified",
+		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+			"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
+			"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+		},
+	})
+	defer helper.Shutdown()
+
+	folders := helper.GetResourceClient(apis.ResourceClientArgs{
+		User: helper.Org1.Admin,
+		GVR:  schema.GroupVersionResource{Group: "folder.grafana.app", Version: "v1beta1", Resource: "folders"},
+	})
+	plugin := string(utils.ManagerKindPlugin)
+	annotations := map[string]map[string]string{
+		"allow-edits-locked":    {utils.AnnoKeyManagerKind: plugin, utils.AnnoKeyManagerIdentity: "test-app"},
+		"allow-edits-editable":  {utils.AnnoKeyManagerKind: plugin, utils.AnnoKeyManagerIdentity: "test-app", utils.AnnoKeyManagerAllowsEdits: "true"},
+		"allow-edits-unmanaged": nil,
+	}
+	for name, anno := range annotations {
+		obj := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"title": name}}}
+		obj.SetName(name)
+		obj.SetAPIVersion("folder.grafana.app/v1beta1")
+		obj.SetKind("Folder")
+		obj.SetAnnotations(anno)
+		_, err := folders.Resource.Create(ctx, obj, metav1.CreateOptions{})
+		require.NoError(t, err)
+	}
+
+	cfg := dynamic.ConfigFor(helper.Org1.Admin.NewRestConfig())
+	cfg.GroupVersion = &dashboardV0.GroupVersion
+	restClient, err := k8srest.RESTClientFor(cfg)
+	require.NoError(t, err)
+
+	req := restClient.Get().AbsPath("apis", "dashboard.grafana.app", "v0alpha1", "namespaces", helper.Org1.Admin.Identity.GetNamespace(), "search").
+		Param("type", "folder").
+		Param("limit", "100")
+	for name := range annotations {
+		req = req.Param("name", name)
+	}
+	var statusCode int
+	res := req.Do(ctx).StatusCode(&statusCode)
+	require.NoError(t, res.Error())
+	require.Equal(t, http.StatusOK, statusCode)
+
+	raw, err := res.Raw()
+	require.NoError(t, err)
+	var sr dashboardV0.SearchResults
+	require.NoError(t, json.Unmarshal(raw, &sr))
+
+	got := map[string]dashboardV0.ManagedBy{}
+	for _, hit := range sr.Hits {
+		got[hit.Name] = hit.ManagedBy
+	}
+	assert.Equal(t, map[string]dashboardV0.ManagedBy{
+		"allow-edits-locked":    {Kind: utils.ManagerKindPlugin, ID: "test-app", AllowEdits: new(false)},
+		"allow-edits-editable":  {Kind: utils.ManagerKindPlugin, ID: "test-app", AllowEdits: new(true)},
+		"allow-edits-unmanaged": {},
+	}, got)
+}
+
+func testIntegrationSearchCreatedBy(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,
@@ -421,7 +518,7 @@ func TestIntegrationSearchCreatedBy(t *testing.T) {
 	}
 }
 
-func TestIntegrationSearchPermissionFiltering(t *testing.T) {
+func testIntegrationSearchPermissionFiltering(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	// Only run for Unified Storage modes that support search (Mode4+)
@@ -433,7 +530,7 @@ func TestIntegrationSearchPermissionFiltering(t *testing.T) {
 
 func runSearchPermissionTest(t *testing.T, mode rest.DualWriterMode) {
 	t.Run(fmt.Sprintf("search permission filtering with dual writer mode %d", mode), func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 			AppModeProduction:    true,
@@ -683,10 +780,55 @@ func setFolderPermissions(t *testing.T, helper *apis.K8sTestHelper, actingUser a
 	require.Equal(t, http.StatusOK, resp.Response.StatusCode, "Failed to set permissions for folder %s", folderUID)
 }
 
-// roundTo rounds a float64 to a specified number of decimal places.
-func roundTo(n float64, decimals uint32) float64 {
-	// Calculate the power of 10 for the desired number of decimals
-	scale := math.Pow(10, float64(decimals))
-	// Multiply, round to the nearest integer, and then divide back
-	return math.Round(n*scale) / scale
+func TestIntegrationSearchCreatePermissionSharedWithMe(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	for _, enabled := range []bool{true, false} {
+		t.Run(fmt.Sprintf("folderPickerCreatePermission=%t", enabled), func(t *testing.T) {
+			opts := testinfra.GrafanaOpts{
+				AppModeProduction:    true,
+				DisableAnonymous:     true,
+				APIServerStorageType: "unified",
+				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+					"dashboards.dashboard.grafana.app": {DualWriterMode: rest.Mode5},
+					"folders.folder.grafana.app":       {DualWriterMode: rest.Mode5},
+				},
+			}
+			if enabled {
+				opts.EnableFeatureToggles = []string{featuremgmt.FlagFolderPickerCreatePermission}
+			}
+			helper := apis.NewK8sTestHelper(t, opts)
+			defer helper.Shutdown()
+
+			createFolder := func(uid, parent string) {
+				body, err := json.Marshal(map[string]string{"uid": uid, "title": uid, "parentUid": parent})
+				require.NoError(t, err)
+				resp := apis.DoRequest(helper, apis.RequestParams{
+					User: helper.Org1.Admin, Method: http.MethodPost, Path: "/api/folders", Body: body, ContentType: "application/json",
+				}, &struct{}{})
+				require.Equal(t, http.StatusOK, resp.Response.StatusCode)
+			}
+			createFolder("create-parent", "")
+			createFolder("create-child", "create-parent")
+
+			// Only dashboards:create on the child: no read on it, and no access to its parent.
+			createOnly := helper.CreateUser("create-only", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
+				Actions:           []string{dashboards.ActionDashboardsCreate},
+				Resource:          "folders",
+				ResourceAttribute: "uid",
+				ResourceID:        "create-child",
+			}})
+
+			path := fmt.Sprintf("/apis/dashboard.grafana.app/v0alpha1/namespaces/%s/search?type=folder&folder=sharedwithme&permission=create", createOnly.Identity.GetNamespace())
+			resp := apis.DoRequest(helper, apis.RequestParams{User: createOnly, Method: http.MethodGet, Path: path}, &dashboardV0.SearchResults{})
+			require.Equal(t, http.StatusOK, resp.Response.StatusCode)
+
+			found := false
+			for _, hit := range resp.Result.Hits {
+				found = found || hit.Name == "create-child"
+			}
+			// With the toggle off, create falls back to edit, which this user does not have.
+			assert.Equal(t, enabled, found)
+		})
+	}
 }

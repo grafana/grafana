@@ -8,8 +8,8 @@ import {
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { useStyles2, useTheme2, type VizLegendItem } from '@grafana/ui';
+import { SanitizedSVG } from '@grafana/ui/unstable';
 import { ColorScale } from 'app/core/components/ColorScale/ColorScale';
-import { SanitizedSVG } from 'app/core/components/SVG/SanitizedSVG';
 import { getThresholdItems } from 'app/core/components/TimelineChart/utils';
 
 import { type StyleConfigState } from '../style/types';
@@ -55,7 +55,8 @@ export function MarkersLegend({ layerName, styleConfig }: MarkersLegendProps) {
 
   if (colorMode.isContinuous && colorMode.getColors) {
     const colors = colorMode.getColors(theme);
-    const colorRange = getMinMaxAndDelta(colorField);
+    // The color dimension sets the range for fields that getMinMaxAndDelta does not handle (e.g. time)
+    const colorRange = colorField.state?.range ?? getMinMaxAndDelta(colorField);
     // TODO: explore showing mean on the gradient scale
     // const stats = reduceField({
     //   field: color.field!,

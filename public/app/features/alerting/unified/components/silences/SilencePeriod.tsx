@@ -46,6 +46,7 @@ export const SilencePeriod = () => {
 
   return (
     <Field
+      noMargin
       className={styles.timeRange}
       label={t('alerting.silence-period.label-silence-start-and-end', 'Silence start and end')}
       error={invalid ? 'To is before or the same as from' : ''}

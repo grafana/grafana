@@ -1,9 +1,22 @@
-import { ConstantVariable, LocalValueVariable, SceneGridLayout, SceneVariableSet, VizPanel } from '@grafana/scenes';
+import { waitFor } from '@testing-library/react';
+
+import {
+  ConstantVariable,
+  CustomVariable,
+  LocalValueVariable,
+  SceneGridLayout,
+  SceneVariableSet,
+  VizPanel,
+} from '@grafana/scenes';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { ShowConfirmModalEvent, ShowModalReactEvent } from 'app/types/events';
 
 import { moveElement } from '../../actions/element/moveElement';
 import { removeElement } from '../../actions/element/removeElement';
+import { ConditionalRenderingVariable } from '../../conditional-rendering/conditions/ConditionalRenderingVariable';
+import { ConditionalRenderingGroup } from '../../conditional-rendering/group/ConditionalRenderingGroup';
+import { activateFullSceneTree } from '../../utils/test-utils';
 import { getLegacySlugForRowOrTab } from '../../utils/utils';
 import { DashboardScene } from '../DashboardScene';
 import { AutoGridLayoutManager } from '../layout-auto-grid/AutoGridLayoutManager';
@@ -11,7 +24,7 @@ import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { DefaultGridLayoutManager } from '../layout-default/DefaultGridLayoutManager';
 import { RowItem } from '../layout-rows/RowItem';
 import { RowsLayoutManager } from '../layout-rows/RowsLayoutManager';
-import { GridLayoutType } from '../layouts-shared/utils';
+import { changeLayoutTo, GridLayoutType } from '../layouts-shared/utils';
 
 import { TabItem } from './TabItem';
 import { getTabsLayoutUrlKeysToTry, TabsLayoutManager } from './TabsLayoutManager';
@@ -54,6 +67,26 @@ function buildTabsLayoutManager(tabs: TabItem[] = []) {
   new DashboardScene({ body: tabsLayoutManager });
   return tabsLayoutManager;
 }
+
+function buildRowWithSectionVariable() {
+  const svc = new CustomVariable({ name: 'svc', query: 's1,s2', value: 's1', text: 's1' });
+  const row = new RowItem({
+    title: 'Prod',
+    $variables: new SceneVariableSet({ variables: [svc] }),
+    conditionalRendering: new ConditionalRenderingGroup({
+      condition: 'and',
+      visibility: 'show',
+      conditions: [
+        new ConditionalRenderingVariable({ variable: 'svc', operator: '=', value: 's1', result: undefined }),
+      ],
+      result: true,
+      renderHidden: false,
+    }),
+  });
+  return { row, svc };
+}
+
+afterEach(() => setTestFlags({}));
 
 describe('TabsLayoutManager', () => {
   describe('URL sync', () => {
@@ -155,6 +188,20 @@ describe('TabsLayoutManager', () => {
   });
 
   describe('addNewTab', () => {
+    it('disables interaction in the inner layout added during review', () => {
+      setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
+      const manager = new TabsLayoutManager({ tabs: [] });
+      new DashboardScene({ body: manager, isEditing: true, mode: 'view' });
+      const layout = AutoGridLayoutManager.createEmpty();
+      expect(layout.state.layout.state.isDraggable).toBe(true);
+
+      manager.addNewTab(new TabItem({ layout }));
+
+      expect(layout.state.layout.state.isDraggable).toBe(false);
+      manager.editModeChanged(true);
+      expect(layout.state.layout.state.isDraggable).toBe(true);
+    });
+
     beforeEach(() => {
       lastUndo = undefined;
     });
@@ -217,7 +264,7 @@ describe('TabsLayoutManager', () => {
       expect(tabsLayoutManager.state.tabs).toHaveLength(0);
     });
 
-    it('should sync edit mode to a new tab inner layout when the dashboard is already editing', () => {
+    it('should sync edit mode to a new tab inner layout when the dashboard is already editing', async () => {
       // New tabs use getDefaultLayout() (clone of preferences.defaultLayoutTemplate). Without a template,
       // TabItem falls back to AutoGridLayoutManager.createEmpty(), which already has isDraggable true, so a
       // missing edit-mode sync would not fail the test. A template with interaction disabled forces the sync.
@@ -247,7 +294,7 @@ describe('TabsLayoutManager', () => {
       expect(layout).toBeInstanceOf(DefaultGridLayoutManager);
 
       const grid = (layout as DefaultGridLayoutManager).state.grid;
-      expect(grid.state.isDraggable).toBe(true);
+      await waitFor(() => expect(grid.state.isDraggable).toBe(true));
       expect(grid.state.isResizable).toBe(true);
     });
   });
@@ -528,6 +575,33 @@ describe('TabsLayoutManager', () => {
       expect(tabsManager.state.tabs).toHaveLength(2);
       expect(tabsManager.state.tabs[0].state.title).toBe('New row');
       expect(tabsManager.state.tabs[1].state.title).toBe('New tab');
+    });
+
+    it('gives each tab its own copy of the row variables and show/hide rules', () => {
+      const { row } = buildRowWithSectionVariable();
+
+      const [tab] = TabsLayoutManager.createFromLayout(new RowsLayoutManager({ rows: [row] })).state.tabs;
+
+      expect(row.state.$variables?.parent === row).toBe(true);
+      expect(row.state.conditionalRendering?.parent === row).toBe(true);
+      expect(tab.state.$variables?.parent === tab).toBe(true);
+      expect(tab.state.$variables?.getByName('svc')?.getValue()).toBe('s1');
+      expect(tab.state.conditionalRendering?.parent === tab).toBe(true);
+      expect(tab.state.conditionalRendering?.serialize().spec.items).toEqual([
+        { kind: 'ConditionalRenderingVariable', spec: { variable: 'svc', operator: 'equals', value: 's1' } },
+      ]);
+    });
+
+    it('keeps row variables driving the row show/hide rules after undoing a switch to tabs', () => {
+      const { row, svc } = buildRowWithSectionVariable();
+      const rowsLayout = new RowsLayoutManager({ rows: [row] });
+      activateFullSceneTree(new DashboardScene({ body: rowsLayout }));
+
+      changeLayoutTo(rowsLayout, TabsLayoutManager.descriptor);
+      lastEditUndo!();
+      svc.changeValueTo('s2');
+
+      expect(row.state.conditionalRendering?.state.result).toBe(false);
     });
   });
 
@@ -961,3 +1035,46 @@ function assertSelectedTab(
   expect(manager.state.currentTabSlug).toBe(slug);
   expect(manager.getCurrentTab()?.state.title).toBe(title);
 }
+
+describe('duplicateTab with questions', () => {
+  it('points the questions on the copy, and on the rows inside it, at the copied panels', () => {
+    const panel = (id: number) =>
+      new DashboardGridItem({ body: new VizPanel({ key: `panel-${id}`, pluginId: 'table' }) });
+    const errors = new RowItem({
+      title: 'Errors',
+      questions: [{ text: 'Why did errors rise?', sources: [{ panelId: 2 }] }],
+      layout: new DefaultGridLayoutManager({ grid: new SceneGridLayout({ children: [panel(2)] }) }),
+    });
+    const overview = new TabItem({
+      title: 'Overview',
+      questions: [{ text: 'What stands out?', sources: [{ panelId: 1 }, { panelId: 2 }] }],
+      layout: new RowsLayoutManager({
+        rows: [
+          new RowItem({
+            title: 'Requests',
+            layout: new DefaultGridLayoutManager({ grid: new SceneGridLayout({ children: [panel(1)] }) }),
+          }),
+          errors,
+        ],
+      }),
+    });
+    const manager = buildTabsLayoutManager([overview]);
+
+    manager.duplicateTab(overview);
+
+    const copy = manager.state.tabs[1];
+    const copiedRows = copy.getLayout();
+    if (!(copiedRows instanceof RowsLayoutManager)) {
+      throw new Error('Expected the copy to hold rows');
+    }
+    expect(
+      copy
+        .getLayout()
+        .getVizPanels()
+        .map((p) => p.state.key)
+    ).toEqual(['panel-3', 'panel-4']);
+    expect(copy.state.questions?.[0].sources).toEqual([{ panelId: 3 }, { panelId: 4 }]);
+    expect(copiedRows.state.rows[1].state.questions?.[0].sources).toEqual([{ panelId: 4 }]);
+    expect(errors.state.questions?.[0].sources).toEqual([{ panelId: 2 }]);
+  });
+});

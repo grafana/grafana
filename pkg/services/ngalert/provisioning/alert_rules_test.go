@@ -26,6 +26,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/folder/foldertest"
 	"github.com/grafana/grafana/pkg/services/ngalert/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
+	ngrulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/ngalert/tests/fakes"
@@ -50,14 +51,14 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 
 	t.Run("group creation should set the right provenance", func(t *testing.T) {
 		group := createDummyGroup("group-test-1", orgID)
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "group-test-1")
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "group-test-1")
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		for _, rule := range readGroup.Rules {
-			_, provenance, err := ruleService.GetAlertRule(context.Background(), u, rule.UID)
+			_, provenance, err := ruleService.GetAlertRule(t.Context(), u, rule.UID)
 			require.NoError(t, err)
 			require.Equal(t, models.ProvenanceAPI, models.ManagerPropertiesToProvenance(provenance))
 		}
@@ -66,15 +67,15 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 	t.Run("alert rule group should be updated correctly", func(t *testing.T) {
 		rule := dummyRule("test#3", orgID)
 		rule.RuleGroup = "a"
-		rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.Equal(t, int64(60), rule.IntervalSeconds)
 
 		var interval int64 = 120
-		err = ruleService.UpdateRuleGroup(context.Background(), u, rule.NamespaceUID, rule.RuleGroup, 120)
+		err = ruleService.UpdateRuleGroup(t.Context(), u, rule.NamespaceUID, rule.RuleGroup, 120)
 		require.NoError(t, err)
 
-		rule, _, err = ruleService.GetAlertRule(context.Background(), u, rule.UID)
+		rule, _, err = ruleService.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		require.Equal(t, interval, rule.IntervalSeconds)
 	})
@@ -84,11 +85,11 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		rule := dummyRule("test#1", orgID)
 		rule.NamespaceUID = "123abc"
 		u := &user.SignedInUser{OrgID: orgID}
-		rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 
 		rule.NamespaceUID = "abc123"
-		_, err = ruleService.UpdateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		_, err = ruleService.UpdateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 	})
 
@@ -97,10 +98,10 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		group := createDummyGroup("namespace-test", orgID)
 		group.Rules[0].NamespaceUID = ""
 
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "namespace-test")
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "namespace-test")
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Equal(t, "my-namespace", readGroup.Rules[0].NamespaceUID)
@@ -110,10 +111,10 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		group := createDummyGroup("group-test-3", orgID)
 		group.Rules[0].RuleGroup = "something different"
 
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "group-test-3")
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "group-test-3")
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		for _, rule := range readGroup.Rules {
@@ -124,16 +125,16 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 	t.Run("alert rule should get interval from existing rule group", func(t *testing.T) {
 		rule := dummyRule("test#4", orgID)
 		rule.RuleGroup = "b"
-		rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 
 		var interval int64 = 120
-		err = ruleService.UpdateRuleGroup(context.Background(), u, rule.NamespaceUID, rule.RuleGroup, 120)
+		err = ruleService.UpdateRuleGroup(t.Context(), u, rule.NamespaceUID, rule.RuleGroup, 120)
 		require.NoError(t, err)
 
 		rule = dummyRule("test#4-1", orgID)
 		rule.RuleGroup = "b"
-		rule, err = ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule, err = ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.Equal(t, interval, rule.IntervalSeconds)
 	})
@@ -151,18 +152,18 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		rule.UID = ruleUID
 		rule.RuleGroup = ruleGroup
 		rule.NamespaceUID = namespaceUID
-		_, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		_, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 
-		rule, _, err = ruleService.GetAlertRule(context.Background(), u, ruleUID)
+		rule, _, err = ruleService.GetAlertRule(t.Context(), u, ruleUID)
 		require.NoError(t, err)
 		require.Equal(t, int64(1), rule.Version)
 		require.Equal(t, int64(60), rule.IntervalSeconds)
 
-		err = ruleService.UpdateRuleGroup(context.Background(), u, namespaceUID, ruleGroup, newInterval)
+		err = ruleService.UpdateRuleGroup(t.Context(), u, namespaceUID, ruleGroup, newInterval)
 		require.NoError(t, err)
 
-		rule, _, err = ruleService.GetAlertRule(context.Background(), u, ruleUID)
+		rule, _, err = ruleService.GetAlertRule(t.Context(), u, ruleUID)
 		require.NoError(t, err)
 		require.Equal(t, int64(2), rule.Version)
 		require.Equal(t, newInterval, rule.IntervalSeconds)
@@ -170,16 +171,16 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 
 	t.Run("updating a group by updating a rule should bump that rule's data and version number", func(t *testing.T) {
 		group := createDummyGroup("group-test-5", orgID)
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
-		updatedGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "group-test-5")
+		updatedGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "group-test-5")
 		require.NoError(t, err)
 
 		updatedGroup.Rules[0].Title = "some-other-title-asdf"
-		err = ruleService.ReplaceRuleGroup(context.Background(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err = ruleService.ReplaceRuleGroup(t.Context(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "group-test-5")
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "group-test-5")
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Len(t, readGroup.Rules, 1)
@@ -199,7 +200,7 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 			},
 		}
 		rule.Metadata = ruleMetadata
-		r, err := ruleService.ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: rule}})
+		r, err := ruleService.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: rule}})
 		require.NoError(t, err)
 		require.Len(t, r, 1)
 
@@ -216,10 +217,10 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 			Rules:     []models.AlertRule{rule},
 		}
 
-		err = ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err = ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, namespaceUID, groupTitle)
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, namespaceUID, groupTitle)
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Len(t, readGroup.Rules, 1)
@@ -243,7 +244,7 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 			},
 		}
 		rule.Metadata = ruleMetadata
-		r, err := ruleService.ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: rule}})
+		r, err := ruleService.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: rule}})
 		require.NoError(t, err)
 		require.Len(t, r, 1)
 
@@ -264,10 +265,10 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 			Rules:     []models.AlertRule{rule},
 		}
 
-		err = ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err = ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, namespaceUID, groupTitle)
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, namespaceUID, groupTitle)
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Len(t, readGroup.Rules, 1)
@@ -290,7 +291,7 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 			},
 		}
 		rule.Metadata = ruleMetadata
-		r, err := ruleService.ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: rule}})
+		r, err := ruleService.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: rule}})
 		require.NoError(t, err)
 		require.Len(t, r, 1)
 
@@ -307,10 +308,10 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 			Rules:     []models.AlertRule{rule},
 		}
 
-		err = ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err = ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, namespaceUID, groupTitle)
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, namespaceUID, groupTitle)
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Len(t, readGroup.Rules, 1)
@@ -327,7 +328,7 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 			},
 		}
 		rule.Metadata = ruleMetadata
-		r, err := ruleService.ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: rule}})
+		r, err := ruleService.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: rule}})
 		require.NoError(t, err)
 		require.Len(t, r, 1)
 
@@ -337,11 +338,11 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		rule.Metadata = models.AlertRuleMetadata{}
 
 		// Update the rule
-		_, err = ruleService.UpdateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceAPI))
+		_, err = ruleService.UpdateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceAPI))
 		require.NoError(t, err)
 
 		// Read the rule and check that the editor settings are preserved
-		readRule, _, err := ruleService.GetAlertRule(context.Background(), u, rule.UID)
+		readRule, _, err := ruleService.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		require.Equal(t, ruleMetadata, readRule.Metadata)
 	})
@@ -357,17 +358,17 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				dummyRule("overlap-test-rule-2", orgID),
 			},
 		}
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
-		updatedGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "overlap-test")
+		updatedGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "overlap-test")
 		require.NoError(t, err)
 
 		updatedGroup.Rules[0].Title = "overlap-test-rule-2"
 		updatedGroup.Rules[1].Title = "overlap-test-rule-3"
-		err = ruleService.ReplaceRuleGroup(context.Background(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err = ruleService.ReplaceRuleGroup(t.Context(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "overlap-test")
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "overlap-test")
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Len(t, readGroup.Rules, 2)
@@ -388,17 +389,17 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				dummyRule("swap-test-rule-2", orgID),
 			},
 		}
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
-		updatedGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "swap-test")
+		updatedGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "swap-test")
 		require.NoError(t, err)
 
 		updatedGroup.Rules[0].Title = "swap-test-rule-2"
 		updatedGroup.Rules[1].Title = "swap-test-rule-1"
-		err = ruleService.ReplaceRuleGroup(context.Background(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err = ruleService.ReplaceRuleGroup(t.Context(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "swap-test")
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "swap-test")
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Len(t, readGroup.Rules, 2)
@@ -420,18 +421,18 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				dummyRule("cycle-test-rule-3", orgID),
 			},
 		}
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
-		updatedGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "cycle-test")
+		updatedGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "cycle-test")
 		require.NoError(t, err)
 
 		updatedGroup.Rules[0].Title = "cycle-test-rule-2"
 		updatedGroup.Rules[1].Title = "cycle-test-rule-3"
 		updatedGroup.Rules[2].Title = "cycle-test-rule-1"
-		err = ruleService.ReplaceRuleGroup(context.Background(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err = ruleService.ReplaceRuleGroup(t.Context(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "cycle-test")
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "cycle-test")
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Len(t, readGroup.Rules, 3)
@@ -458,9 +459,9 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				dummyRule("multi-cycle-test-rule-5", orgID),
 			},
 		}
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
-		updatedGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "multi-cycle-test")
+		updatedGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "multi-cycle-test")
 		require.NoError(t, err)
 
 		updatedGroup.Rules[0].Title = "multi-cycle-test-rule-2"
@@ -470,10 +471,10 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		updatedGroup.Rules[3].Title = "multi-cycle-test-rule-5"
 		updatedGroup.Rules[4].Title = "multi-cycle-test-rule-3"
 
-		err = ruleService.ReplaceRuleGroup(context.Background(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err = ruleService.ReplaceRuleGroup(t.Context(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "multi-cycle-test")
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "multi-cycle-test")
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Len(t, readGroup.Rules, 5)
@@ -499,7 +500,7 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				dummyRule("recreate-test-rule-1", orgID),
 			},
 		}
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 		updatedGroup := models.AlertRuleGroup{
 			Title:     "recreate-test",
@@ -509,10 +510,10 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				dummyRule("recreate-test-rule-1", orgID),
 			},
 		}
-		err = ruleService.ReplaceRuleGroup(context.Background(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err = ruleService.ReplaceRuleGroup(t.Context(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "recreate-test")
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "recreate-test")
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Len(t, readGroup.Rules, 1)
@@ -530,17 +531,17 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				dummyRule("create-overlap-test-rule-1", orgID),
 			},
 		}
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
-		updatedGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "create-overlap-test")
+		updatedGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "create-overlap-test")
 		require.NoError(t, err)
 		updatedGroup.Rules[0].Title = "create-overlap-test-rule-2"
 		updatedGroup.Rules = append(updatedGroup.Rules, dummyRule("create-overlap-test-rule-1", orgID))
 
-		err = ruleService.ReplaceRuleGroup(context.Background(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err = ruleService.ReplaceRuleGroup(t.Context(), u, updatedGroup, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
-		readGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "create-overlap-test")
+		readGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "create-overlap-test")
 		require.NoError(t, err)
 		require.NotEmpty(t, readGroup.Rules)
 		require.Len(t, readGroup.Rules, 2)
@@ -559,9 +560,9 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 			models.PanelIDAnnotation:      strconv.FormatInt(panelId, 10),
 		}
 
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
-		updatedGroup, err := ruleService.GetRuleGroup(context.Background(), u, "my-namespace", "group-test-5")
+		updatedGroup, err := ruleService.GetRuleGroup(t.Context(), u, "my-namespace", "group-test-5")
 		require.NoError(t, err)
 
 		require.NotNil(t, updatedGroup.Rules[0].DashboardUID)
@@ -596,10 +597,10 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				errNil: false,
 			},
 			{
-				name:   "should not be able to update from provenance api to none",
+				name:   "should be able to update from provenance api to none",
 				from:   models.ProvenanceAPI,
 				to:     models.ProvenanceNone,
-				errNil: false,
+				errNil: true,
 			},
 			{
 				name:   "should not be able to update from provenance file to api",
@@ -613,16 +614,31 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				to:     models.ProvenanceNone,
 				errNil: false,
 			},
+			{
+				name:   "should be able to update from provenance 'converted prometheus' to none",
+				from:   models.ProvenanceConvertedPrometheus,
+				to:     models.ProvenanceNone,
+				errNil: true,
+			},
+			{
+				name:   "should not be able to update from provenance api to 'converted prometheus'",
+				from:   models.ProvenanceAPI,
+				to:     models.ProvenanceConvertedPrometheus,
+				errNil: false,
+			},
 		}
 		for _, test := range tests {
 			t.Run(test.name, func(t *testing.T) {
 				rule := dummyRule(t.Name(), orgID)
-				rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(test.from))
+				rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(test.from))
 				require.NoError(t, err)
 
-				_, err = ruleService.UpdateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(test.to))
+				_, err = ruleService.UpdateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(test.to))
 				if test.errNil {
 					require.NoError(t, err)
+					_, stored, err := ruleService.GetAlertRule(t.Context(), u, rule.UID)
+					require.NoError(t, err)
+					require.Equal(t, models.ProvenanceToManagerProperties(test.to), stored)
 				} else {
 					require.Error(t, err)
 					require.True(t, errProvenanceMismatch.Base.Is(err))
@@ -715,11 +731,11 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 			t.Run(test.name, func(t *testing.T) {
 				var orgID int64 = 1
 				group := createDummyGroup(t.Name(), orgID)
-				err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(test.from), "")
+				err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(test.from), "")
 				require.NoError(t, err)
 
 				group.Rules[0].Title = t.Name()
-				err = ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(test.to), "")
+				err = ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(test.to), "")
 				if test.errNil {
 					require.NoError(t, err)
 				} else {
@@ -735,7 +751,7 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		checker.EXPECT().LimitExceeded()
 		ruleService.quotas = checker
 
-		_, err := ruleService.CreateAlertRule(context.Background(), u, dummyRule("test#1", orgID), models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		_, err := ruleService.CreateAlertRule(t.Context(), u, dummyRule("test#1", orgID), models.ProvenanceToManagerProperties(models.ProvenanceNone))
 
 		require.ErrorIs(t, err, models.ErrQuotaReached)
 	})
@@ -747,7 +763,7 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		ruleService.quotas = checker
 
 		group := createDummyGroup("quota-reached", orgID)
-		err := ruleService.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := ruleService.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 
 		require.ErrorIs(t, err, models.ErrQuotaReached)
 	})
@@ -756,15 +772,15 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		rule := createNoGroupRule("test-no-group-rule", orgID, "my-namespace")
 		// This is the way legacy storage creates rules without a group
 		rule.RuleGroup = ""
-		rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.Equal(t, int64(60), rule.IntervalSeconds)
 
-		rule, _, err = ruleService.GetAlertRule(context.Background(), u, rule.UID)
+		rule, _, err = ruleService.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(rule.RuleGroup), "Rule should be considered NoGroup rule")
 
-		ruleGroup, err := ruleService.GetRuleGroup(context.Background(), u, rule.NamespaceUID, rule.RuleGroup)
+		ruleGroup, err := ruleService.GetRuleGroup(t.Context(), u, rule.NamespaceUID, rule.RuleGroup)
 		require.NoError(t, err)
 		require.NotNil(t, ruleGroup)
 		require.True(t, models.IsNoGroupRuleGroup(ruleGroup.Title), "Rule group should be NoGroup rule group")
@@ -775,34 +791,34 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		rule := createNoGroupRule("test-no-group-rule-1", orgID, "my-namespace")
 		// This is the way legacy storage creates rules without a group
 		rule.RuleGroup = ""
-		rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.Equal(t, int64(60), rule.IntervalSeconds)
 
 		rule2 := createNoGroupRule("test-no-group-rule-2", orgID, "my-namespace")
 		// This is the way legacy storage creates rules without a group
 		rule2.RuleGroup = ""
-		rule2, err = ruleService.CreateAlertRule(context.Background(), u, rule2, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule2, err = ruleService.CreateAlertRule(t.Context(), u, rule2, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.Equal(t, int64(60), rule.IntervalSeconds)
 
-		rule, _, err = ruleService.GetAlertRule(context.Background(), u, rule.UID)
+		rule, _, err = ruleService.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(rule.RuleGroup), "Rule should be considered NoGroup rule")
 
-		rule2, _, err = ruleService.GetAlertRule(context.Background(), u, rule2.UID)
+		rule2, _, err = ruleService.GetAlertRule(t.Context(), u, rule2.UID)
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(rule2.RuleGroup), "Rule should be considered NoGroup rule")
 
 		require.NotEqual(t, rule.RuleGroup, rule2.RuleGroup, "Both rules should have different NoGroup rule groups")
 
-		ruleGroup, err := ruleService.GetRuleGroup(context.Background(), u, rule.NamespaceUID, rule.RuleGroup)
+		ruleGroup, err := ruleService.GetRuleGroup(t.Context(), u, rule.NamespaceUID, rule.RuleGroup)
 		require.NoError(t, err)
 		require.NotNil(t, ruleGroup)
 		require.True(t, models.IsNoGroupRuleGroup(ruleGroup.Title), "Rule group should be NoGroup rule group")
 		require.Len(t, ruleGroup.Rules, 1, "Rule group should only contain one NoGroup rule")
 
-		ruleGroup2, err := ruleService.GetRuleGroup(context.Background(), u, rule2.NamespaceUID, rule2.RuleGroup)
+		ruleGroup2, err := ruleService.GetRuleGroup(t.Context(), u, rule2.NamespaceUID, rule2.RuleGroup)
 		require.NoError(t, err)
 		require.NotNil(t, ruleGroup2)
 		require.True(t, models.IsNoGroupRuleGroup(ruleGroup2.Title), "Rule group should be NoGroup rule group")
@@ -815,35 +831,35 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		rule := createNoGroupRule("test-no-group-rule-1", orgID, "my-namespace")
 		// This is the way legacy storage creates rules without a group
 		rule.RuleGroup = ""
-		rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.Equal(t, int64(60), rule.IntervalSeconds)
 
 		rule2 := createNoGroupRule("test-no-group-rule-2", orgID, "my-namespace")
 		// This is the way legacy storage creates rules without a group
 		rule2.RuleGroup = ""
-		rule2, err = ruleService.CreateAlertRule(context.Background(), u, rule2, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule2, err = ruleService.CreateAlertRule(t.Context(), u, rule2, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.Equal(t, int64(60), rule.IntervalSeconds)
 
-		rule, _, err = ruleService.GetAlertRule(context.Background(), u, rule.UID)
+		rule, _, err = ruleService.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(rule.RuleGroup), "Rule should be considered NoGroup rule")
 
-		rule2, _, err = ruleService.GetAlertRule(context.Background(), u, rule2.UID)
+		rule2, _, err = ruleService.GetAlertRule(t.Context(), u, rule2.UID)
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(rule2.RuleGroup), "Rule should be considered NoGroup rule")
 
 		require.NotEqual(t, rule.RuleGroup, rule2.RuleGroup, "Both rules should have different NoGroup rule groups")
 
 		var updatedInterval int64 = 120
-		err = ruleService.UpdateRuleGroup(context.Background(), u, rule.NamespaceUID, rule.RuleGroup, updatedInterval)
+		err = ruleService.UpdateRuleGroup(t.Context(), u, rule.NamespaceUID, rule.RuleGroup, updatedInterval)
 		require.NoError(t, err)
 
-		rule, _, err = ruleService.GetAlertRule(context.Background(), u, rule.UID)
+		rule, _, err = ruleService.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		require.Equal(t, updatedInterval, rule.IntervalSeconds, "Rule should have updated interval")
-		rule2, _, err = ruleService.GetAlertRule(context.Background(), u, rule2.UID)
+		rule2, _, err = ruleService.GetAlertRule(t.Context(), u, rule2.UID)
 		require.NoError(t, err)
 		require.Equal(t, int64(60), rule2.IntervalSeconds, "Rule should not have updated interval")
 		require.NotEqual(t, updatedInterval, rule2.IntervalSeconds, "Both rules should not have updated interval")
@@ -853,19 +869,19 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		rule := createNoGroupRule("test-no-group-rule", orgID, "my-namespace")
 		// This is the way legacy storage creates rules without a group
 		rule.RuleGroup = ""
-		rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.Equal(t, int64(60), rule.IntervalSeconds)
 
 		// get the actual calculated group for use with the api
-		rule, _, err = ruleService.GetAlertRule(context.Background(), u, rule.UID)
+		rule, _, err = ruleService.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(rule.RuleGroup), "Rule should be considered NoGroup rule")
 
-		err = ruleService.UpdateRuleGroup(context.Background(), u, rule.NamespaceUID, rule.RuleGroup, 120)
+		err = ruleService.UpdateRuleGroup(t.Context(), u, rule.NamespaceUID, rule.RuleGroup, 120)
 		require.NoError(t, err)
 
-		rule, _, err = ruleService.GetAlertRule(context.Background(), u, rule.UID)
+		rule, _, err = ruleService.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		require.Equal(t, int64(120), rule.IntervalSeconds)
 	})
@@ -886,7 +902,7 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 		})
 		service.folderService = fs
 
-		err := service.UpdateRuleGroup(context.Background(), u, managedFolderUID, "some-group", 120)
+		err := service.UpdateRuleGroup(t.Context(), u, managedFolderUID, "some-group", 120)
 		require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		require.ErrorContains(t, err, "cannot store rules in folder managed by Git Sync")
 	})
@@ -909,7 +925,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 			orgID: rules,
 		}
 		for _, rule := range rules {
-			require.NoError(t, provenanceStore.SetProvenance(context.Background(), rule, orgID, groupProvenance))
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, groupProvenance))
 		}
 		return service, ruleStore, provenanceStore, ac
 	}
@@ -923,7 +939,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 				return true, nil
 			}
 
-			actualRule, err := service.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceFile))
+			actualRule, err := service.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceFile))
 			require.NoError(t, err)
 
 			require.Len(t, ac.Calls, 1)
@@ -944,7 +960,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 			})
 
 			t.Run("set correct provenance", func(t *testing.T) {
-				p, err := provenanceStore.GetProvenance(context.Background(), &actualRule, orgID)
+				p, err := provenanceStore.GetProvenance(t.Context(), &actualRule, orgID)
 				require.NoError(t, err)
 				require.Equal(t, models.ProvenanceFile, p)
 			})
@@ -957,7 +973,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 				return true, nil
 			}
 
-			actualRule, err := service.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			actualRule, err := service.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 			require.NoError(t, err)
 
 			require.Len(t, ac.Calls, 1)
@@ -978,7 +994,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 			})
 
 			t.Run("set correct provenance", func(t *testing.T) {
-				p, err := provenanceStore.GetProvenance(context.Background(), &actualRule, orgID)
+				p, err := provenanceStore.GetProvenance(t.Context(), &actualRule, orgID)
 				require.NoError(t, err)
 				require.Equal(t, models.ProvenanceNone, p)
 			})
@@ -994,7 +1010,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 		fs.ExpectedError = dashboards.ErrFolderNotFound
 		service.folderService = fs
 
-		_, err := service.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceFile))
+		_, err := service.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceFile))
 		require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		require.ErrorContains(t, err, "folder does not exist")
 	})
@@ -1002,7 +1018,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 		rule := gen.With(gen.WithOrgID(orgID), gen.WithNamespaceUID(folder.GeneralFolderUID)).Generate()
 		service, _, _, _ := initServiceWithData(t)
 
-		_, err := service.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceFile))
+		_, err := service.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceFile))
 		require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		require.ErrorContains(t, err, "folderUID cannot be the root folder")
 	})
@@ -1015,7 +1031,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 				ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
 					return false, nil
 				}
-				ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+				ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 					assert.Equal(t, u, user)
 					assert.Equal(t, rule.GetGroupKey(), change.GroupKey)
 					assert.Len(t, change.New, 1)
@@ -1025,7 +1041,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 					return nil
 				}
 
-				actualRule, err := service.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceFile))
+				actualRule, err := service.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceFile))
 				require.NoError(t, err)
 
 				require.Len(t, ac.Calls, 2)
@@ -1047,7 +1063,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 				})
 
 				t.Run("set correct provenance", func(t *testing.T) {
-					p, err := provenanceStore.GetProvenance(context.Background(), &actualRule, orgID)
+					p, err := provenanceStore.GetProvenance(t.Context(), &actualRule, orgID)
 					require.NoError(t, err)
 					require.Equal(t, models.ProvenanceFile, p)
 				})
@@ -1061,7 +1077,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 				ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
 					return false, nil
 				}
-				ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+				ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 					assert.Equal(t, u, user)
 					assert.Equal(t, rule.GetGroupKey(), change.GroupKey)
 					assert.Contains(t, change.AffectedGroups, change.GroupKey)
@@ -1072,7 +1088,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 					return nil
 				}
 
-				actualRule, err := service.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+				actualRule, err := service.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 				require.NoError(t, err)
 
 				require.Len(t, ac.Calls, 2)
@@ -1094,7 +1110,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 				})
 
 				t.Run("set correct provenance", func(t *testing.T) {
-					p, err := provenanceStore.GetProvenance(context.Background(), &actualRule, orgID)
+					p, err := provenanceStore.GetProvenance(t.Context(), &actualRule, orgID)
 					require.NoError(t, err)
 					require.Equal(t, models.ProvenanceNone, p)
 				})
@@ -1108,11 +1124,11 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 				return false, nil
 			}
 			expectedErr := errors.New("test error")
-			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 				return expectedErr
 			}
 
-			_, err := service.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceFile))
+			_, err := service.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceFile))
 			require.ErrorIs(t, expectedErr, err)
 
 			require.Len(t, ac.Calls, 2)
@@ -1129,16 +1145,16 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 
 	ruleService := createAlertRuleService(t, nil)
 	t.Run("should return the created id", func(t *testing.T) {
-		rule, err := ruleService.CreateAlertRule(context.Background(), u, dummyRule("test#1", orgID), models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		rule, err := ruleService.CreateAlertRule(t.Context(), u, dummyRule("test#1", orgID), models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.NotEqual(t, 0, rule.ID, "expected to get the created id and not the zero value")
 	})
 
 	t.Run("should set the right provenance", func(t *testing.T) {
-		rule, err := ruleService.CreateAlertRule(context.Background(), u, dummyRule("test#2", orgID), models.ProvenanceToManagerProperties(models.ProvenanceAPI))
+		rule, err := ruleService.CreateAlertRule(t.Context(), u, dummyRule("test#2", orgID), models.ProvenanceToManagerProperties(models.ProvenanceAPI))
 		require.NoError(t, err)
 
-		_, provenance, err := ruleService.GetAlertRule(context.Background(), u, rule.UID)
+		_, provenance, err := ruleService.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		require.Equal(t, models.ProvenanceAPI, models.ManagerPropertiesToProvenance(provenance))
 	})
@@ -1147,17 +1163,17 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 		t.Run("return error if it is not valid UID", func(t *testing.T) {
 			rule := dummyRule("test#3", orgID)
 			rule.UID = strings.Repeat("1", util.MaxUIDLength+1)
-			rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 			require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		})
 		t.Run("should create a new rule with this UID", func(t *testing.T) {
 			rule := dummyRule("test#3", orgID)
 			uid := util.GenerateShortUID()
 			rule.UID = uid
-			created, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			created, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 			require.NoError(t, err)
 			require.Equal(t, uid, created.UID)
-			_, _, err = ruleService.GetAlertRule(context.Background(), u, uid)
+			_, _, err = ruleService.GetAlertRule(t.Context(), u, uid)
 			require.NoError(t, err)
 		})
 	})
@@ -1170,7 +1186,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 				models.DashboardUIDAnnotation: dashboardUid,
 				models.PanelIDAnnotation:      strconv.FormatInt(panelId, 10),
 			}
-			rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 			require.NoError(t, err)
 		})
 		t.Run("return 4xx error when missing dashboard uid", func(t *testing.T) {
@@ -1179,7 +1195,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 			rule.Annotations = map[string]string{
 				models.PanelIDAnnotation: strconv.FormatInt(panelId, 10),
 			}
-			rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 			require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		})
 		t.Run("return 4xx error when missing panel id", func(t *testing.T) {
@@ -1188,7 +1204,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 			rule.Annotations = map[string]string{
 				models.DashboardUIDAnnotation: dashboardUid,
 			}
-			rule, err := ruleService.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			rule, err := ruleService.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 			require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		})
 	})
@@ -1196,7 +1212,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 	t.Run("should not allow creating with a NoGroup Rule", func(t *testing.T) {
 		// NoGroup rules are not allowed to be created directly via provisioning, they must be created via new k8s apis
 		ruleWNoGroup := createNoGroupRule("test_No_group_create_disallowed", orgID, "test-no-group-ns")
-		_, err := ruleService.CreateAlertRule(context.Background(), u, ruleWNoGroup, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		_, err := ruleService.CreateAlertRule(t.Context(), u, ruleWNoGroup, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		require.ErrorContains(t, err, "rules must have a valid group")
 	})
@@ -1204,10 +1220,10 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 	t.Run("should allow creating Rule without a group", func(t *testing.T) {
 		ruleWNoGroup := createNoGroupRule("test_No_group_create_allowed", orgID, "test-no-group-ns")
 		ruleWNoGroup.RuleGroup = "" // This is the way legacy storage creates rules without a group
-		_, err := ruleService.CreateAlertRule(context.Background(), u, ruleWNoGroup, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		_, err := ruleService.CreateAlertRule(t.Context(), u, ruleWNoGroup, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		// We should be able to retrieve the rule and see that it is a NoGroup rule
-		retrievedRule, _, err := ruleService.GetAlertRule(context.Background(), u, ruleWNoGroup.UID)
+		retrievedRule, _, err := ruleService.GetAlertRule(t.Context(), u, ruleWNoGroup.UID)
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(retrievedRule.RuleGroup), "Rule should be considered NoGroup rule")
 	})
@@ -1231,7 +1247,7 @@ func TestIntegrationCreateAlertRule(t *testing.T) {
 		rule := dummyRule("test-managed-folder", orgID)
 		rule.NamespaceUID = managedFolderUID
 
-		_, err := service.CreateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		_, err := service.CreateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		require.ErrorContains(t, err, "cannot store rules in folder managed by Git Sync")
 	})
@@ -1252,7 +1268,7 @@ func TestUpdateAlertRule(t *testing.T) {
 			orgID: rules,
 		}
 		for _, rule := range rules {
-			require.NoError(t, provenanceStore.SetProvenance(context.Background(), rule, orgID, groupProvenance))
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, groupProvenance))
 		}
 		return service, ruleStore, provenanceStore, ac
 	}
@@ -1267,7 +1283,7 @@ func TestUpdateAlertRule(t *testing.T) {
 			return true, nil
 		}
 
-		_, err := service.UpdateAlertRule(context.Background(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceAPI))
+		_, err := service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceAPI))
 		require.NoError(t, err)
 
 		require.Len(t, ac.Calls, 1)
@@ -1289,7 +1305,7 @@ func TestUpdateAlertRule(t *testing.T) {
 			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
 				return false, nil
 			}
-			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 				assert.Equal(t, u, user)
 				assert.Equal(t, groupKey, change.GroupKey)
 				assert.Contains(t, change.AffectedGroups, groupKey)
@@ -1300,7 +1316,7 @@ func TestUpdateAlertRule(t *testing.T) {
 				return nil
 			}
 
-			_, err := service.UpdateAlertRule(context.Background(), u, *rule, models.ProvenanceToManagerProperties(groupProvenance))
+			_, err := service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(groupProvenance))
 			require.NoError(t, err)
 
 			require.Len(t, ac.Calls, 2)
@@ -1320,11 +1336,11 @@ func TestUpdateAlertRule(t *testing.T) {
 				return false, nil
 			}
 			expectedErr := errors.New("test error")
-			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 				return expectedErr
 			}
 
-			_, err := service.UpdateAlertRule(context.Background(), u, *rule, models.ProvenanceToManagerProperties(groupProvenance))
+			_, err := service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(groupProvenance))
 			require.ErrorIs(t, expectedErr, err)
 
 			require.Len(t, ac.Calls, 2)
@@ -1345,14 +1361,14 @@ func TestUpdateAlertRule(t *testing.T) {
 
 			rule := models.CopyRule(rules[0])
 
-			_, err := service.ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+			_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
 			require.NoError(t, err)
 
 			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
 				return false, nil
 			}
 
-			_, err = service.UpdateAlertRule(context.Background(), u, *rule, models.ProvenanceToManagerProperties(groupProvenance))
+			_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(groupProvenance))
 			require.NoError(t, err)
 
 			updates := ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
@@ -1361,6 +1377,143 @@ func TestUpdateAlertRule(t *testing.T) {
 			})
 			require.Empty(t, updates)
 		})
+
+		t.Run("when there are no changes but the manager is released it should be written", func(t *testing.T) {
+			service, _, provenanceStore, ac := initServiceWithData(t)
+			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+				return false, nil
+			}
+			var authorizedUpdates []int
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
+				authorizedUpdates = append(authorizedUpdates, len(change.Update))
+				return nil
+			}
+
+			rule := models.CopyRule(rules[0])
+			_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+			require.NoError(t, err)
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceAPI))
+
+			_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			require.NoError(t, err)
+			// The rule is authorized as an update once it is known that the manager changes.
+			require.Equal(t, []int{0, 1}, authorizedUpdates)
+
+			_, stored, err := service.GetAlertRule(t.Context(), u, rule.UID)
+			require.NoError(t, err)
+			require.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceNone), stored)
+		})
+
+		t.Run("when there are no changes and the manager is released from a file it should be refused", func(t *testing.T) {
+			service, ruleStore, provenanceStore, ac := initServiceWithData(t)
+			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+				return false, nil
+			}
+
+			rule := models.CopyRule(rules[0])
+			_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+			require.NoError(t, err)
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceFile))
+
+			_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			require.Error(t, err)
+			require.True(t, errProvenanceMismatch.Base.Is(err))
+
+			_, stored, err := service.GetAlertRule(t.Context(), u, rule.UID)
+			require.NoError(t, err)
+			require.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceFile), stored)
+			require.Empty(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+				a, ok := cmd.([]models.UpdateRule)
+				return a, ok
+			}))
+		})
+
+		for _, storedKind := range []utils.ManagerKind{utils.ManagerKindTerraform, utils.ManagerKindKubectl} {
+			t.Run(fmt.Sprintf("when there are no changes to a rule managed by %s it should be successful", storedKind), func(t *testing.T) {
+				service, ruleStore, provenanceStore, ac := initServiceWithData(t)
+				ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+					return false, nil
+				}
+				// The fake store keeps only the coarse provenance, so return the specific manager directly.
+				provenanceStore.GetManagerPropertiesFunc = func(ctx context.Context, o models.Provisionable, org int64) (utils.ManagerProperties, error) {
+					return utils.ManagerProperties{Kind: storedKind, Identity: "some-identity"}, nil
+				}
+
+				rule := models.CopyRule(rules[0])
+				_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+				require.NoError(t, err)
+
+				// The legacy API sends the coarse classic manager for a rule managed by Terraform or kubectl.
+				_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceAPI))
+				require.NoError(t, err)
+
+				require.Empty(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+					a, ok := cmd.([]models.UpdateRule)
+					return a, ok
+				}))
+				for _, call := range provenanceStore.Calls {
+					require.NotEqual(t, "SetManagerProperties", call.MethodName)
+				}
+			})
+
+			t.Run(fmt.Sprintf("when there are no changes but a rule managed by %s is released it should be written", storedKind), func(t *testing.T) {
+				service, ruleStore, provenanceStore, ac := initServiceWithData(t)
+				ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+					return false, nil
+				}
+				provenanceStore.GetManagerPropertiesFunc = func(ctx context.Context, o models.Provisionable, org int64) (utils.ManagerProperties, error) {
+					return utils.ManagerProperties{Kind: storedKind, Identity: "some-identity"}, nil
+				}
+
+				rule := models.CopyRule(rules[0])
+				_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+				require.NoError(t, err)
+
+				_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+				require.NoError(t, err)
+
+				require.Len(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+					a, ok := cmd.([]models.UpdateRule)
+					return a, ok
+				}), 1)
+				var written []utils.ManagerProperties
+				for _, call := range provenanceStore.Calls {
+					if call.MethodName == "SetManagerProperties" {
+						written = append(written, call.Arguments[3].(utils.ManagerProperties))
+					}
+				}
+				require.Equal(t, []utils.ManagerProperties{{}}, written)
+			})
+		}
+
+		// These managers map to provenance none, the same as a release, so the release must not look unchanged.
+		for _, storedKind := range []utils.ManagerKind{utils.ManagerKindPlugin, utils.ManagerKindGrafana, utils.ManagerKindFileProvisioning, "some-custom-manager"} {
+			t.Run(fmt.Sprintf("when there are no changes and a rule managed by %s is released it should be refused", storedKind), func(t *testing.T) {
+				service, ruleStore, provenanceStore, ac := initServiceWithData(t)
+				ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+					return false, nil
+				}
+				provenanceStore.GetManagerPropertiesFunc = func(ctx context.Context, o models.Provisionable, org int64) (utils.ManagerProperties, error) {
+					return utils.ManagerProperties{Kind: storedKind, Identity: "some-identity"}, nil
+				}
+
+				rule := models.CopyRule(rules[0])
+				_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+				require.NoError(t, err)
+
+				_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+				require.Error(t, err)
+				require.True(t, errProvenanceMismatch.Base.Is(err))
+
+				require.Empty(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+					a, ok := cmd.([]models.UpdateRule)
+					return a, ok
+				}))
+				for _, call := range provenanceStore.Calls {
+					require.NotEqual(t, "SetManagerProperties", call.MethodName)
+				}
+			})
+		}
 	})
 
 	// NoGroup-specific tests for UpdateAlertRule
@@ -1369,9 +1522,9 @@ func TestUpdateAlertRule(t *testing.T) {
 		ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) { return true, nil }
 
 		rule := createNoGroupRule("nogroup-update", orgID, "my-namespace")
-		_, err := ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: rule}})
+		_, err := ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: rule}})
 		require.NoError(t, err)
-		require.NoError(t, provenanceStore.SetProvenance(context.Background(), &rule, orgID, models.ProvenanceNone))
+		require.NoError(t, provenanceStore.SetProvenance(t.Context(), &rule, orgID, models.ProvenanceNone))
 
 		// mutate fields and change interval via UpdateAlertRule
 		rule.Title = "nogroup-update-new"
@@ -1380,7 +1533,7 @@ func TestUpdateAlertRule(t *testing.T) {
 		newInterval := originalInterval + 60
 		rule.IntervalSeconds = newInterval
 
-		updated, err := service.UpdateAlertRule(context.Background(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		updated, err := service.UpdateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(updated.RuleGroup))
 		require.Equal(t, "nogroup-update-new", updated.Title)
@@ -1393,15 +1546,15 @@ func TestUpdateAlertRule(t *testing.T) {
 
 		r1 := createNoGroupRule("nogroup-1", orgID, "my-namespace")
 		r2 := createNoGroupRule("nogroup-2", orgID, "my-namespace")
-		_, err := ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: r1}, {AlertRule: r2}})
+		_, err := ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: r1}, {AlertRule: r2}})
 		require.NoError(t, err)
-		require.NoError(t, provenanceStore.SetProvenance(context.Background(), &r1, orgID, models.ProvenanceNone))
-		require.NoError(t, provenanceStore.SetProvenance(context.Background(), &r2, orgID, models.ProvenanceNone))
+		require.NoError(t, provenanceStore.SetProvenance(t.Context(), &r1, orgID, models.ProvenanceNone))
+		require.NoError(t, provenanceStore.SetProvenance(t.Context(), &r2, orgID, models.ProvenanceNone))
 
 		newInterval := r1.IntervalSeconds + 60
 		r1.IntervalSeconds = newInterval
 
-		updated, err := service.UpdateAlertRule(context.Background(), u, r1, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		updated, err := service.UpdateAlertRule(t.Context(), u, r1, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 		require.Equal(t, newInterval, updated.IntervalSeconds)
 
@@ -1425,7 +1578,7 @@ func TestUpdateAlertRule(t *testing.T) {
 		rule.Title = rule.Title + "_new"
 		rule.IntervalSeconds = groupIntervalSeconds + 60
 
-		updated, err := service.UpdateAlertRule(context.Background(), u, *rule, models.ProvenanceToManagerProperties(groupProvenance))
+		updated, err := service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(groupProvenance))
 		require.NoError(t, err)
 		require.Equal(t, groupIntervalSeconds, updated.IntervalSeconds)
 	})
@@ -1449,16 +1602,60 @@ func TestUpdateAlertRule(t *testing.T) {
 		// Create an existing rule
 		existingRule := dummyRule("test-managed-folder-update", orgID)
 		existingRule.NamespaceUID = managedFolderUID
-		_, err := ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: existingRule}})
+		_, err := ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: existingRule}})
 		require.NoError(t, err)
-		require.NoError(t, provenanceStore.SetProvenance(context.Background(), &existingRule, orgID, models.ProvenanceNone))
+		require.NoError(t, provenanceStore.SetProvenance(t.Context(), &existingRule, orgID, models.ProvenanceNone))
 
 		// Try to update the rule
 		existingRule.Title = "Updated Title"
-		_, err = service.UpdateAlertRule(context.Background(), u, existingRule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		_, err = service.UpdateAlertRule(t.Context(), u, existingRule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		require.ErrorContains(t, err, "cannot store rules in folder managed by Git Sync")
 	})
+}
+
+func TestUpdateAlertRulePauseState(t *testing.T) {
+	for _, tc := range []struct {
+		name             string
+		canWriteAllRules bool
+		initialPaused    bool
+	}{
+		{name: "pause with write-all permissions", canWriteAllRules: true, initialPaused: false},
+		{name: "unpause with write-all permissions", canWriteAllRules: true, initialPaused: true},
+		{name: "pause with granular permissions", canWriteAllRules: false, initialPaused: false},
+		{name: "unpause with granular permissions", canWriteAllRules: false, initialPaused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service, ruleStore, _, ac := initService(t)
+			ac.CanWriteAllRulesFunc = func(context.Context, identity.Requester) (bool, error) {
+				return tc.canWriteAllRules, nil
+			}
+
+			const orgID int64 = 1
+			u := &user.SignedInUser{OrgID: orgID}
+			rule := dummyRule("pause-repro-rule", orgID)
+			rule.ID = 1
+			rule.UID = "pause-repro"
+			rule.IsPaused = tc.initialPaused
+			ruleStore.Rules[orgID] = []*models.AlertRule{models.CopyRule(&rule)}
+
+			rule.IsPaused = !tc.initialPaused
+			updated, err := service.UpdateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			require.NoError(t, err)
+			assert.Equal(t, rule.IsPaused, updated.IsPaused, "the response should reflect the requested pause state")
+
+			updates := ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+				update, ok := cmd.([]models.UpdateRule)
+				return update, ok
+			})
+			require.Len(t, updates, 1, "a successful pause-state change must reach the rule store")
+			batch := updates[0].([]models.UpdateRule)
+			require.Len(t, batch, 1)
+			assert.Equal(t, rule.UID, batch[0].New.UID)
+			assert.Equal(t, tc.initialPaused, batch[0].Existing.IsPaused)
+			assert.Equal(t, rule.IsPaused, batch[0].New.IsPaused, "the stored update should match the requested pause state")
+		})
+	}
 }
 
 func TestDeleteAlertRule(t *testing.T) {
@@ -1476,7 +1673,7 @@ func TestDeleteAlertRule(t *testing.T) {
 			orgID: rules,
 		}
 		for _, rule := range rules {
-			require.NoError(t, provenanceStore.SetProvenance(context.Background(), rule, orgID, groupProvenance))
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, groupProvenance))
 		}
 		return service, ruleStore, provenanceStore, ac
 	}
@@ -1489,7 +1686,7 @@ func TestDeleteAlertRule(t *testing.T) {
 			return true, nil
 		}
 
-		err := service.DeleteAlertRule(context.Background(), u, rule.UID, models.ProvenanceToManagerProperties(groupProvenance))
+		err := service.DeleteAlertRule(t.Context(), u, rule.UID, models.ProvenanceToManagerProperties(groupProvenance))
 		require.NoError(t, err)
 
 		require.Len(t, ac.Calls, 1)
@@ -1509,7 +1706,7 @@ func TestDeleteAlertRule(t *testing.T) {
 			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
 				return false, nil
 			}
-			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 				assert.Equal(t, u, user)
 				assert.Equal(t, groupKey, change.GroupKey)
 				assert.Contains(t, change.AffectedGroups, groupKey)
@@ -1520,7 +1717,7 @@ func TestDeleteAlertRule(t *testing.T) {
 				return nil
 			}
 
-			err := service.DeleteAlertRule(context.Background(), u, rule.UID, models.ProvenanceToManagerProperties(groupProvenance))
+			err := service.DeleteAlertRule(t.Context(), u, rule.UID, models.ProvenanceToManagerProperties(groupProvenance))
 			require.NoError(t, err)
 
 			require.Len(t, ac.Calls, 2)
@@ -1537,11 +1734,11 @@ func TestDeleteAlertRule(t *testing.T) {
 				return false, nil
 			}
 			expectedErr := errors.New("test error")
-			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 				return expectedErr
 			}
 
-			err := service.DeleteAlertRule(context.Background(), u, rule.UID, models.ProvenanceToManagerProperties(groupProvenance))
+			err := service.DeleteAlertRule(t.Context(), u, rule.UID, models.ProvenanceToManagerProperties(groupProvenance))
 			require.ErrorIs(t, err, expectedErr)
 
 			require.Len(t, ac.Calls, 2)
@@ -1558,7 +1755,7 @@ func TestDeleteAlertRule(t *testing.T) {
 				return false, nil
 			}
 
-			err := service.DeleteAlertRule(context.Background(), u, "nonexistent-uid", models.ProvenanceToManagerProperties(groupProvenance))
+			err := service.DeleteAlertRule(t.Context(), u, "nonexistent-uid", models.ProvenanceToManagerProperties(groupProvenance))
 			require.NoError(t, err, "non-admin delete of non-existent rule should be idempotent")
 
 			require.Len(t, ac.Calls, 1)
@@ -1577,12 +1774,12 @@ func TestDeleteAlertRule(t *testing.T) {
 		// create two NoGroup rules in the same namespace (distinct sentinel groups)
 		r1 := createNoGroupRule("nogroup-del-1", orgID, "my-namespace")
 		r2 := createNoGroupRule("nogroup-del-2", orgID, "my-namespace")
-		_, err := ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: r1}, {AlertRule: r2}})
+		_, err := ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: r1}, {AlertRule: r2}})
 		require.NoError(t, err)
-		require.NoError(t, provenanceStore.SetProvenance(context.Background(), &r1, orgID, models.ProvenanceNone))
-		require.NoError(t, provenanceStore.SetProvenance(context.Background(), &r2, orgID, models.ProvenanceNone))
+		require.NoError(t, provenanceStore.SetProvenance(t.Context(), &r1, orgID, models.ProvenanceNone))
+		require.NoError(t, provenanceStore.SetProvenance(t.Context(), &r2, orgID, models.ProvenanceNone))
 
-		err = service.DeleteAlertRule(context.Background(), u, r1.UID, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		err = service.DeleteAlertRule(t.Context(), u, r1.UID, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 
 		deletes := getDeleteQueries(ruleStore)
@@ -1603,11 +1800,11 @@ func TestDeleteAlertRule(t *testing.T) {
 		ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) { return false, nil }
 
 		r := createNoGroupRule("nogroup-del-auth", orgID, "my-namespace")
-		_, err := ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: r}})
+		_, err := ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: r}})
 		require.NoError(t, err)
-		require.NoError(t, provenanceStore.SetProvenance(context.Background(), &r, orgID, models.ProvenanceNone))
+		require.NoError(t, provenanceStore.SetProvenance(t.Context(), &r, orgID, models.ProvenanceNone))
 
-		ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+		ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 			// expect single delete and affected group contains exactly the rule
 			require.Len(t, change.Delete, 1)
 			require.Contains(t, change.AffectedGroups, change.GroupKey)
@@ -1616,7 +1813,7 @@ func TestDeleteAlertRule(t *testing.T) {
 			return nil
 		}
 
-		err = service.DeleteAlertRule(context.Background(), u, r.UID, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+		err = service.DeleteAlertRule(t.Context(), u, r.UID, models.ProvenanceToManagerProperties(models.ProvenanceNone))
 		require.NoError(t, err)
 
 		deletes := getDeleteQueries(ruleStore)
@@ -1678,11 +1875,11 @@ func TestDeleteAlertRule(t *testing.T) {
 				}
 
 				rule := gen.With(gen.WithOrgID(orgID)).GenerateRef()
-				_, err := ruleStore.InsertAlertRules(context.Background(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+				_, err := ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
 				require.NoError(t, err)
-				require.NoError(t, provenanceStore.SetProvenance(context.Background(), rule, orgID, tc.storedProvenance))
+				require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, tc.storedProvenance))
 
-				err = service.DeleteAlertRule(context.Background(), u, rule.UID, models.ProvenanceToManagerProperties(tc.requestProvenance))
+				err = service.DeleteAlertRule(t.Context(), u, rule.UID, models.ProvenanceToManagerProperties(tc.requestProvenance))
 
 				if tc.expectError {
 					require.Error(t, err)
@@ -1709,7 +1906,7 @@ func TestGetAlertRule(t *testing.T) {
 		ruleStore.Rules = map[int64][]*models.AlertRule{
 			orgID: rules,
 		}
-		require.NoError(t, provenanceStore.SetProvenance(context.Background(), rule, orgID, expectedProvenance))
+		require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, expectedProvenance))
 
 		return service, ruleStore, provenanceStore, ac
 	}
@@ -1724,7 +1921,7 @@ func TestGetAlertRule(t *testing.T) {
 			return expected
 		}
 
-		_, _, err := service.GetAlertRule(context.Background(), u, rule.UID)
+		_, _, err := service.GetAlertRule(t.Context(), u, rule.UID)
 		require.Error(t, err)
 		require.Equal(t, expected, err)
 
@@ -1736,7 +1933,7 @@ func TestGetAlertRule(t *testing.T) {
 			return nil
 		}
 
-		actual, provenance, err := service.GetAlertRule(context.Background(), u, rule.UID)
+		actual, provenance, err := service.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		assert.Equal(t, *rule, actual)
 		assert.Equal(t, expectedProvenance, models.ManagerPropertiesToProvenance(provenance))
@@ -1745,7 +1942,7 @@ func TestGetAlertRule(t *testing.T) {
 	t.Run("should return ErrAlertRuleNotFound if rule does not exist", func(t *testing.T) {
 		service, ruleStore, _, ac := initServiceWithData(t)
 
-		_, _, err := service.GetAlertRule(context.Background(), u, "no-rule-uid")
+		_, _, err := service.GetAlertRule(t.Context(), u, "no-rule-uid")
 		require.ErrorIs(t, err, models.ErrAlertRuleNotFound)
 
 		assert.Len(t, ac.Calls, 0)
@@ -1777,7 +1974,7 @@ func TestGetRuleGroup(t *testing.T) {
 			orgID: rules,
 		}
 		for _, rule := range rules {
-			require.NoError(t, provenanceStore.SetProvenance(context.Background(), rule, orgID, expectedProvenance))
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, expectedProvenance))
 		}
 
 		return service, ruleStore, provenanceStore, ac
@@ -1786,7 +1983,7 @@ func TestGetRuleGroup(t *testing.T) {
 	t.Run("return ErrAlertRuleGroupNotFound when rule group does not exist", func(t *testing.T) {
 		service, _, _, ac := initServiceWithData(t)
 
-		_, err := service.GetRuleGroup(context.Background(), u, groupKey.NamespaceUID, "no-rule-group")
+		_, err := service.GetRuleGroup(t.Context(), u, groupKey.NamespaceUID, "no-rule-group")
 		require.ErrorIs(t, err, models.ErrAlertRuleGroupNotFound)
 		require.Empty(t, ac.Calls)
 	})
@@ -1806,7 +2003,7 @@ func TestGetRuleGroup(t *testing.T) {
 				return expectedErr
 			}
 
-			_, err := service.GetRuleGroup(context.Background(), u, groupKey.NamespaceUID, groupKey.RuleGroup)
+			_, err := service.GetRuleGroup(t.Context(), u, groupKey.NamespaceUID, groupKey.RuleGroup)
 			require.Error(t, err)
 			require.Equal(t, expectedErr, err)
 
@@ -1818,7 +2015,7 @@ func TestGetRuleGroup(t *testing.T) {
 				return nil
 			}
 
-			group, err := service.GetRuleGroup(context.Background(), u, groupKey.NamespaceUID, groupKey.RuleGroup)
+			group, err := service.GetRuleGroup(t.Context(), u, groupKey.NamespaceUID, groupKey.RuleGroup)
 			require.NoError(t, err)
 
 			assert.Equal(t, groupKey.RuleGroup, group.Title)
@@ -1837,7 +2034,7 @@ func TestGetRuleGroup(t *testing.T) {
 				return true, nil
 			}
 
-			group, err := service.GetRuleGroup(context.Background(), u, groupKey.NamespaceUID, groupKey.RuleGroup)
+			group, err := service.GetRuleGroup(t.Context(), u, groupKey.NamespaceUID, groupKey.RuleGroup)
 			require.NoError(t, err)
 
 			assert.Len(t, ac.Calls, 1)
@@ -1858,7 +2055,7 @@ func TestGetRuleGroup(t *testing.T) {
 			return false, expectedErr
 		}
 
-		_, err := service.GetRuleGroup(context.Background(), u, groupKey.NamespaceUID, groupKey.RuleGroup)
+		_, err := service.GetRuleGroup(t.Context(), u, groupKey.NamespaceUID, groupKey.RuleGroup)
 		require.Error(t, err)
 		require.Equal(t, expectedErr, err)
 
@@ -1877,7 +2074,7 @@ func TestGetRuleGroup(t *testing.T) {
 			orgID: {&rule},
 		}
 
-		group, err := service.GetRuleGroup(context.Background(), u, rule.NamespaceUID, rule.RuleGroup)
+		group, err := service.GetRuleGroup(t.Context(), u, rule.NamespaceUID, rule.RuleGroup)
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(group.Title))
 		require.Equal(t, rule.NamespaceUID, group.FolderUID)
@@ -1899,727 +2096,17 @@ func TestGetRuleGroup(t *testing.T) {
 			orgID: {&rule1, &rule2},
 		}
 
-		group1, err := service.GetRuleGroup(context.Background(), u, rule1.NamespaceUID, rule1.RuleGroup)
+		group1, err := service.GetRuleGroup(t.Context(), u, rule1.NamespaceUID, rule1.RuleGroup)
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(group1.Title))
 		require.Len(t, group1.Rules, 1)
 		require.Equal(t, rule1.UID, group1.Rules[0].UID)
 
-		group2, err := service.GetRuleGroup(context.Background(), u, rule2.NamespaceUID, rule2.RuleGroup)
+		group2, err := service.GetRuleGroup(t.Context(), u, rule2.NamespaceUID, rule2.RuleGroup)
 		require.NoError(t, err)
 		require.True(t, models.IsNoGroupRuleGroup(group2.Title))
 		require.Len(t, group2.Rules, 1)
 		require.Equal(t, rule2.UID, group2.Rules[0].UID)
-	})
-}
-
-func TestListAlertRules(t *testing.T) {
-	orgID := rand.Int63()
-	u := &user.SignedInUser{OrgID: orgID}
-	groupKey1 := models.GenerateGroupKey(orgID)
-	groupKey2 := models.GenerateGroupKey(orgID)
-	gen := models.RuleGen
-	rules1 := gen.With(gen.WithGroupKey(groupKey1), gen.WithUniqueGroupIndex()).GenerateManyRef(3)
-	models.RulesGroup(rules1).SortByGroupIndex()
-	rules2 := gen.With(gen.WithGroupKey(groupKey2), gen.WithUniqueGroupIndex()).GenerateManyRef(4)
-	models.RulesGroup(rules2).SortByGroupIndex()
-	allRules := append(rules1, rules2...)
-
-	fs := foldertest.NewFakeService()
-	fs.AddFolder(&folder.Folder{
-		OrgID: orgID,
-		UID:   groupKey1.NamespaceUID,
-		Title: "folder1",
-	})
-	fs.AddFolder(&folder.Folder{
-		OrgID: orgID,
-		UID:   groupKey2.NamespaceUID,
-		Title: "folder2",
-	})
-
-	initServiceWithData := func(t *testing.T) (*AlertRuleService, *fakes.RuleStore, *fakes.FakeProvisioningStore, *fakeRuleAccessControlService) {
-		service, ruleStore, provenanceStore, ac := initService(t)
-		service.folderService = fs
-		ruleStore.Rules = map[int64][]*models.AlertRule{
-			orgID: allRules,
-		}
-		ac.HasAccessInFolderFunc = func(ctx context.Context, user identity.Requester, folder models.Namespaced) (bool, error) {
-			return true, nil
-		}
-
-		return service, ruleStore, provenanceStore, ac
-	}
-
-	t.Run("when user can read all rules", func(t *testing.T) {
-		t.Run("should skip AuthorizeRuleGroupRead and return all rules", func(t *testing.T) {
-			service, _, _, ac := initServiceWithData(t)
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-
-			rules, _, token, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{})
-			require.NoError(t, err)
-			// check that rules contain all uids from allRules
-			ruleUIDs := make(map[string]bool)
-			for _, r := range rules {
-				ruleUIDs[r.UID] = true
-			}
-			for _, r := range allRules {
-				assert.True(t, ruleUIDs[r.UID])
-			}
-			require.Len(t, ruleUIDs, len(allRules))
-			require.Empty(t, token)
-
-			assert.Len(t, ac.Calls, 1)
-			assert.Equal(t, "CanReadAllRules", ac.Calls[0].Method)
-		})
-	})
-
-	t.Run("when user cannot read all rules", func(t *testing.T) {
-		t.Run("should return only rules in accessible folders", func(t *testing.T) {
-			service, _, _, ac := initServiceWithData(t)
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return false, nil
-			}
-			ac.HasAccessInFolderFunc = func(ctx context.Context, user identity.Requester, folder models.Namespaced) (bool, error) {
-				return folder.GetNamespaceUID() == groupKey2.NamespaceUID, nil
-			}
-
-			rules, _, token, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{})
-			require.NoError(t, err)
-			// check that rules contain all uids from rules1
-			ruleUIDs := make(map[string]bool)
-			for _, r := range rules {
-				ruleUIDs[r.UID] = true
-			}
-			for _, r := range rules2 {
-				assert.True(t, ruleUIDs[r.UID])
-			}
-			require.Len(t, ruleUIDs, len(rules2))
-			require.Empty(t, token)
-
-			assert.Len(t, ac.Calls, 3)
-			assert.Equal(t, "CanReadAllRules", ac.Calls[0].Method)
-			assert.Equal(t, "HasAccessInFolder", ac.Calls[1].Method)
-			assert.Equal(t, "HasAccessInFolder", ac.Calls[2].Method)
-		})
-	})
-
-	t.Run("GroupFilter", func(t *testing.T) {
-		t.Run("Include should return only rules in the specified groups", func(t *testing.T) {
-			service, _, _, ac := initServiceWithData(t)
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				GroupFilter: ListRuleStringFilter{Include: []string{groupKey1.RuleGroup}},
-			})
-			require.NoError(t, err)
-
-			expected := make([]string, 0, len(rules1))
-			for _, r := range rules1 {
-				expected = append(expected, r.UID)
-			}
-			got := make([]string, 0, len(rules))
-			for _, r := range rules {
-				got = append(got, r.UID)
-			}
-			require.ElementsMatch(t, expected, got)
-		})
-
-		t.Run("Exclude should return rules not in the specified groups", func(t *testing.T) {
-			service, _, _, ac := initServiceWithData(t)
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				GroupFilter: ListRuleStringFilter{Exclude: []string{groupKey1.RuleGroup}},
-			})
-			require.NoError(t, err)
-
-			expected := make([]string, 0, len(rules2))
-			for _, r := range rules2 {
-				expected = append(expected, r.UID)
-			}
-			got := make([]string, 0, len(rules))
-			for _, r := range rules {
-				got = append(got, r.UID)
-			}
-			require.ElementsMatch(t, expected, got)
-		})
-
-		t.Run("Exists true should return rules with a non-empty group", func(t *testing.T) {
-			service, _, _, ac := initServiceWithData(t)
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-
-			trueVal := true
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				GroupFilter: ListRuleStringFilter{Exists: &trueVal},
-			})
-			require.NoError(t, err)
-			// all allRules have a non-empty group
-			require.Len(t, rules, len(allRules))
-		})
-
-		t.Run("Exists false should return rules without a group", func(t *testing.T) {
-			service, _, _, ac := initServiceWithData(t)
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-
-			falseVal := false
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				GroupFilter: ListRuleStringFilter{Exists: &falseVal},
-			})
-			require.NoError(t, err)
-			// all rules have a group, so none should be returned
-			require.Empty(t, rules)
-		})
-	})
-
-	t.Run("FolderFilter", func(t *testing.T) {
-		t.Run("Include when user can read all should filter to requested folders", func(t *testing.T) {
-			service, _, _, ac := initServiceWithData(t)
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				FolderFilter: ListRuleStringFilter{Include: []string{groupKey1.NamespaceUID}},
-			})
-			require.NoError(t, err)
-
-			expected := make([]string, 0, len(rules1))
-			for _, r := range rules1 {
-				expected = append(expected, r.UID)
-			}
-			got := make([]string, 0, len(rules))
-			for _, r := range rules {
-				got = append(got, r.UID)
-			}
-			require.ElementsMatch(t, expected, got)
-		})
-
-		t.Run("Include when user cannot read all should intersect with accessible folders", func(t *testing.T) {
-			service, _, _, ac := initServiceWithData(t)
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return false, nil
-			}
-			// User can only access groupKey2's folder
-			ac.HasAccessInFolderFunc = func(ctx context.Context, user identity.Requester, folder models.Namespaced) (bool, error) {
-				return folder.GetNamespaceUID() == groupKey2.NamespaceUID, nil
-			}
-
-			// Request both folders; intersection should yield only groupKey2
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				FolderFilter: ListRuleStringFilter{Include: []string{groupKey1.NamespaceUID, groupKey2.NamespaceUID}},
-			})
-			require.NoError(t, err)
-
-			expected := make([]string, 0, len(rules2))
-			for _, r := range rules2 {
-				expected = append(expected, r.UID)
-			}
-			got := make([]string, 0, len(rules))
-			for _, r := range rules {
-				got = append(got, r.UID)
-			}
-			require.ElementsMatch(t, expected, got)
-		})
-
-		t.Run("Exclude should return rules not in the specified folders", func(t *testing.T) {
-			service, _, _, ac := initServiceWithData(t)
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				FolderFilter: ListRuleStringFilter{Exclude: []string{groupKey1.NamespaceUID}},
-			})
-			require.NoError(t, err)
-
-			expected := make([]string, 0, len(rules2))
-			for _, r := range rules2 {
-				expected = append(expected, r.UID)
-			}
-			got := make([]string, 0, len(rules))
-			for _, r := range rules {
-				got = append(got, r.UID)
-			}
-			require.ElementsMatch(t, expected, got)
-		})
-	})
-
-	t.Run("TitleFilter", func(t *testing.T) {
-		matchTitle := "exact-match-title"
-		matchRules := gen.With(gen.WithGroupKey(groupKey1), gen.WithUniqueGroupIndex(), gen.WithTitle(matchTitle)).GenerateManyRef(2)
-		otherRules := gen.With(gen.WithGroupKey(groupKey2), gen.WithUniqueGroupIndex()).GenerateManyRef(3)
-
-		initWithTitleData := func(t *testing.T) (*AlertRuleService, *fakeRuleAccessControlService) {
-			service, ruleStore, _, ac := initService(t)
-			service.folderService = fs
-			ruleStore.Rules = map[int64][]*models.AlertRule{orgID: append(matchRules, otherRules...)}
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-			return service, ac
-		}
-
-		t.Run("Include should return only rules with the exact title", func(t *testing.T) {
-			service, _ := initWithTitleData(t)
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				TitleFilter: ListRuleStringFilter{Include: []string{matchTitle}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 2)
-			for _, r := range rules {
-				require.Equal(t, matchTitle, r.Title)
-			}
-		})
-
-		t.Run("Exclude should return only rules whose title differs", func(t *testing.T) {
-			service, _ := initWithTitleData(t)
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				TitleFilter: ListRuleStringFilter{Exclude: []string{matchTitle}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 3)
-			for _, r := range rules {
-				require.NotEqual(t, matchTitle, r.Title)
-			}
-		})
-
-		t.Run("multiple Include values returns an error", func(t *testing.T) {
-			service, _ := initWithTitleData(t)
-			_, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				TitleFilter: ListRuleStringFilter{Include: []string{matchTitle, "another"}},
-			})
-			require.Error(t, err)
-		})
-
-		t.Run("multiple Exclude values returns an error", func(t *testing.T) {
-			service, _ := initWithTitleData(t)
-			_, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				TitleFilter: ListRuleStringFilter{Exclude: []string{matchTitle, "another"}},
-			})
-			require.Error(t, err)
-		})
-	})
-
-	t.Run("PausedFilter", func(t *testing.T) {
-		pausedRules := gen.With(gen.WithGroupKey(groupKey1), gen.WithUniqueGroupIndex(), gen.WithIsPaused(true)).GenerateManyRef(2)
-		activeRules := gen.With(gen.WithGroupKey(groupKey2), gen.WithUniqueGroupIndex(), gen.WithIsPaused(false)).GenerateManyRef(3)
-
-		initWithPausedData := func(t *testing.T) (*AlertRuleService, *fakeRuleAccessControlService) {
-			service, ruleStore, _, ac := initService(t)
-			service.folderService = fs
-			ruleStore.Rules = map[int64][]*models.AlertRule{orgID: append(pausedRules, activeRules...)}
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-			return service, ac
-		}
-
-		t.Run("true should return only paused rules", func(t *testing.T) {
-			service, _ := initWithPausedData(t)
-			trueVal := true
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				PausedFilter: ListRuleBoolFilter{Value: &trueVal},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 2)
-			for _, r := range rules {
-				require.True(t, r.IsPaused)
-			}
-		})
-
-		t.Run("false should return only non-paused rules", func(t *testing.T) {
-			service, _ := initWithPausedData(t)
-			falseVal := false
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				PausedFilter: ListRuleBoolFilter{Value: &falseVal},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 3)
-			for _, r := range rules {
-				require.False(t, r.IsPaused)
-			}
-		})
-	})
-
-	t.Run("DashboardFilter", func(t *testing.T) {
-		dashUID := "dash-abc"
-		otherDashUID := "dash-xyz"
-		dashRules := gen.With(gen.WithGroupKey(groupKey1), gen.WithUniqueGroupIndex(), gen.WithDashboardAndPanel(&dashUID, nil)).GenerateManyRef(2)
-		otherRules := gen.With(gen.WithGroupKey(groupKey2), gen.WithUniqueGroupIndex(), gen.WithDashboardAndPanel(&otherDashUID, nil)).GenerateManyRef(3)
-
-		initWithDashData := func(t *testing.T) (*AlertRuleService, *fakeRuleAccessControlService) {
-			service, ruleStore, _, ac := initService(t)
-			service.folderService = fs
-			ruleStore.Rules = map[int64][]*models.AlertRule{orgID: append(dashRules, otherRules...)}
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-			return service, ac
-		}
-
-		t.Run("Include should return only rules with the exact dashboardUID", func(t *testing.T) {
-			service, _ := initWithDashData(t)
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				DashboardFilter: ListRuleStringFilter{Include: []string{dashUID}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 2)
-			for _, r := range rules {
-				require.Equal(t, dashUID, r.GetDashboardUID())
-			}
-		})
-
-		t.Run("Exclude should return only rules whose dashboardUID differs", func(t *testing.T) {
-			service, _ := initWithDashData(t)
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				DashboardFilter: ListRuleStringFilter{Exclude: []string{dashUID}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 3)
-			for _, r := range rules {
-				require.NotEqual(t, dashUID, r.GetDashboardUID())
-			}
-		})
-	})
-
-	t.Run("PanelIDFilter", func(t *testing.T) {
-		panelID := int64(42)
-		panelIDStr := "42"
-		dashUID := "dash-for-panel"
-		panelRules := gen.With(gen.WithGroupKey(groupKey1), gen.WithUniqueGroupIndex(), gen.WithDashboardAndPanel(&dashUID, &panelID)).GenerateManyRef(2)
-		otherPanelID := int64(99)
-		otherRules := gen.With(gen.WithGroupKey(groupKey2), gen.WithUniqueGroupIndex(), gen.WithDashboardAndPanel(&dashUID, &otherPanelID)).GenerateManyRef(3)
-
-		initWithPanelData := func(t *testing.T) (*AlertRuleService, *fakeRuleAccessControlService) {
-			service, ruleStore, _, ac := initService(t)
-			service.folderService = fs
-			ruleStore.Rules = map[int64][]*models.AlertRule{orgID: append(panelRules, otherRules...)}
-			ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-				return true, nil
-			}
-			return service, ac
-		}
-
-		t.Run("Include should return only rules with the exact panelID", func(t *testing.T) {
-			service, _ := initWithPanelData(t)
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				PanelIDFilter: ListRuleStringFilter{Include: []string{panelIDStr}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 2)
-			for _, r := range rules {
-				require.Equal(t, panelID, r.GetPanelID())
-			}
-		})
-
-		t.Run("Exclude should return only rules whose panelID differs", func(t *testing.T) {
-			service, _ := initWithPanelData(t)
-			rules, _, _, err := service.ListAlertRules(context.Background(), u, ListAlertRulesOptions{
-				PanelIDFilter: ListRuleStringFilter{Exclude: []string{panelIDStr}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 3)
-			for _, r := range rules {
-				require.NotEqual(t, panelID, r.GetPanelID())
-			}
-		})
-	})
-}
-
-// fieldSelectorFilterTestSetup mirrors the closures in TestListAlertRules so each filter test
-// below is self-contained without inflating the parent function's cyclomatic complexity.
-type fieldSelectorFilterTestSetup struct {
-	orgID        int64
-	user         *user.SignedInUser
-	groupKey1    models.AlertRuleGroupKey
-	groupKey2    models.AlertRuleGroupKey
-	gen          *models.AlertRuleGenerator
-	folderSvc    *foldertest.FakeService
-	allowReadAll bool
-}
-
-func newFieldSelectorFilterTestSetup() *fieldSelectorFilterTestSetup {
-	orgID := rand.Int63()
-	groupKey1 := models.GenerateGroupKey(orgID)
-	groupKey2 := models.GenerateGroupKey(orgID)
-	fs := foldertest.NewFakeService()
-	fs.AddFolder(&folder.Folder{OrgID: orgID, UID: groupKey1.NamespaceUID, Title: "folder1"})
-	fs.AddFolder(&folder.Folder{OrgID: orgID, UID: groupKey2.NamespaceUID, Title: "folder2"})
-	return &fieldSelectorFilterTestSetup{
-		orgID:        orgID,
-		user:         &user.SignedInUser{OrgID: orgID},
-		groupKey1:    groupKey1,
-		groupKey2:    groupKey2,
-		gen:          models.RuleGen,
-		folderSvc:    fs,
-		allowReadAll: true,
-	}
-}
-
-func (s *fieldSelectorFilterTestSetup) initService(t *testing.T, rules ...*models.AlertRule) *AlertRuleService {
-	t.Helper()
-	service, ruleStore, _, ac := initService(t)
-	service.folderService = s.folderSvc
-	ruleStore.Rules = map[int64][]*models.AlertRule{s.orgID: rules}
-	ac.CanReadAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
-		return s.allowReadAll, nil
-	}
-	return service
-}
-
-func TestListAlertRulesFieldSelectorFilters(t *testing.T) {
-	t.Run("NotificationTypeFilter", func(t *testing.T) {
-		s := newFieldSelectorFilterTestSetup()
-		simplifiedRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey1),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithContactPointRouting(models.NewDefaultContactPointRouting("recv-a")),
-		).GenerateManyRef(2)
-		policyRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey1),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithPolicyRouting(models.PolicyRouting{Policy: "policy-a"}),
-		).GenerateManyRef(3)
-		noNotifRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey2),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithNoNotificationSettings(),
-		).GenerateManyRef(4)
-		all := append(append(simplifiedRules, policyRules...), noNotifRules...)
-
-		t.Run("Include SimplifiedRouting returns only rules with contact point routing", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				NotificationTypeFilter: ListRuleStringFilter{Include: []string{string(models.NotificationSettingsTypeSimplifiedRouting)}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 2)
-			for _, r := range rules {
-				require.NotNil(t, r.ContactPointRouting())
-			}
-		})
-
-		t.Run("Include NamedRoutingTree returns only rules with policy routing", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				NotificationTypeFilter: ListRuleStringFilter{Include: []string{string(models.NotificationSettingsTypeNamedRoutingTree)}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 3)
-			for _, r := range rules {
-				require.Nil(t, r.ContactPointRouting())
-				require.NotNil(t, r.PolicyRouting())
-			}
-		})
-
-		t.Run("Exclude SimplifiedRouting returns rules without contact point routing", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				NotificationTypeFilter: ListRuleStringFilter{Exclude: []string{string(models.NotificationSettingsTypeSimplifiedRouting)}},
-			})
-			require.NoError(t, err)
-			// 3 policy + 4 no-settings = 7
-			require.Len(t, rules, 7)
-			for _, r := range rules {
-				require.Nil(t, r.ContactPointRouting())
-			}
-		})
-	})
-
-	t.Run("ReceiverFilter", func(t *testing.T) {
-		s := newFieldSelectorFilterTestSetup()
-		matchReceiver := "match-receiver"
-		matchRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey1),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithContactPointRouting(models.NewDefaultContactPointRouting(matchReceiver)),
-		).GenerateManyRef(2)
-		otherRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey2),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithContactPointRouting(models.NewDefaultContactPointRouting("other-receiver")),
-		).GenerateManyRef(3)
-		all := append(matchRules, otherRules...)
-
-		t.Run("Include should return only rules with the exact receiver", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				ReceiverFilter: ListRuleStringFilter{Include: []string{matchReceiver}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 2)
-			for _, r := range rules {
-				cpr := r.ContactPointRouting()
-				require.NotNil(t, cpr)
-				require.Equal(t, matchReceiver, cpr.Receiver)
-			}
-		})
-
-		t.Run("Exclude should return rules whose receiver differs", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				ReceiverFilter: ListRuleStringFilter{Exclude: []string{matchReceiver}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 3)
-			for _, r := range rules {
-				cpr := r.ContactPointRouting()
-				if cpr != nil {
-					require.NotEqual(t, matchReceiver, cpr.Receiver)
-				}
-			}
-		})
-	})
-
-	t.Run("RoutingTreeFilter", func(t *testing.T) {
-		s := newFieldSelectorFilterTestSetup()
-		matchPolicy := "match-policy"
-		matchRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey1),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithPolicyRouting(models.PolicyRouting{Policy: matchPolicy}),
-		).GenerateManyRef(2)
-		otherRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey2),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithPolicyRouting(models.PolicyRouting{Policy: "other-policy"}),
-		).GenerateManyRef(3)
-		all := append(matchRules, otherRules...)
-
-		t.Run("Include should return only rules with the exact routing policy", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				RoutingTreeFilter: ListRuleStringFilter{Include: []string{matchPolicy}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 2)
-			for _, r := range rules {
-				pr := r.PolicyRouting()
-				require.NotNil(t, pr)
-				require.Equal(t, matchPolicy, pr.Policy)
-			}
-		})
-
-		t.Run("Exclude should return rules whose routing policy differs", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				RoutingTreeFilter: ListRuleStringFilter{Exclude: []string{matchPolicy}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 3)
-			for _, r := range rules {
-				pr := r.PolicyRouting()
-				if pr != nil {
-					require.NotEqual(t, matchPolicy, pr.Policy)
-				}
-			}
-		})
-	})
-
-	t.Run("MetricFilter", func(t *testing.T) {
-		s := newFieldSelectorFilterTestSetup()
-		matchMetric := "match_metric"
-		matchRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey1),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithAllRecordingRules(),
-			s.gen.WithMetric(matchMetric),
-		).GenerateManyRef(2)
-		otherRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey2),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithAllRecordingRules(),
-			s.gen.WithMetric("other_metric"),
-		).GenerateManyRef(3)
-		all := append(matchRules, otherRules...)
-
-		t.Run("Include should return only recording rules with the exact metric", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				MetricFilter: ListRuleStringFilter{Include: []string{matchMetric}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 2)
-			for _, r := range rules {
-				require.NotNil(t, r.Record)
-				require.Equal(t, matchMetric, r.Record.Metric)
-			}
-		})
-
-		t.Run("Exclude should return only recording rules whose metric differs", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				MetricFilter: ListRuleStringFilter{Exclude: []string{matchMetric}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 3)
-			for _, r := range rules {
-				require.NotNil(t, r.Record)
-				require.NotEqual(t, matchMetric, r.Record.Metric)
-			}
-		})
-	})
-
-	t.Run("TargetDatasourceUIDFilter", func(t *testing.T) {
-		s := newFieldSelectorFilterTestSetup()
-		matchUID := "match-ds-uid"
-		setTargetUID := func(uid string) models.AlertRuleMutator {
-			return func(rule *models.AlertRule) {
-				if rule.Record == nil {
-					rule.Record = &models.Record{}
-				}
-				rule.Record.TargetDatasourceUID = uid
-			}
-		}
-		matchRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey1),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithAllRecordingRules(),
-			setTargetUID(matchUID),
-		).GenerateManyRef(2)
-		otherRules := s.gen.With(
-			s.gen.WithGroupKey(s.groupKey2),
-			s.gen.WithUniqueGroupIndex(),
-			s.gen.WithAllRecordingRules(),
-			setTargetUID("other-ds-uid"),
-		).GenerateManyRef(3)
-		all := append(matchRules, otherRules...)
-
-		t.Run("Include should return only recording rules with the exact target datasource UID", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				TargetDatasourceUIDFilter: ListRuleStringFilter{Include: []string{matchUID}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 2)
-			for _, r := range rules {
-				require.NotNil(t, r.Record)
-				require.Equal(t, matchUID, r.Record.TargetDatasourceUID)
-			}
-		})
-
-		t.Run("Exclude should return only recording rules whose target datasource UID differs", func(t *testing.T) {
-			service := s.initService(t, all...)
-			rules, _, _, err := service.ListAlertRules(context.Background(), s.user, ListAlertRulesOptions{
-				TargetDatasourceUIDFilter: ListRuleStringFilter{Exclude: []string{matchUID}},
-			})
-			require.NoError(t, err)
-			require.Len(t, rules, 3)
-			for _, r := range rules {
-				require.NotNil(t, r.Record)
-				require.NotEqual(t, matchUID, r.Record.TargetDatasourceUID)
-			}
-		})
 	})
 }
 
@@ -2642,7 +2129,7 @@ func TestGetAlertRules(t *testing.T) {
 			orgID: allRules,
 		}
 		for _, rule := range rules1 {
-			require.NoError(t, provenanceStore.SetProvenance(context.Background(), rule, orgID, expectedProvenance))
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, expectedProvenance))
 		}
 
 		return service, ruleStore, provenanceStore, ac
@@ -2655,7 +2142,7 @@ func TestGetAlertRules(t *testing.T) {
 			return false, expectedErr
 		}
 
-		_, _, err := service.GetAlertRules(context.Background(), u)
+		_, _, err := service.GetAlertRules(t.Context(), u)
 		require.ErrorIs(t, err, expectedErr)
 	})
 
@@ -2666,7 +2153,7 @@ func TestGetAlertRules(t *testing.T) {
 				return true, nil
 			}
 
-			rules, provenance, err := service.GetAlertRules(context.Background(), u)
+			rules, provenance, err := service.GetAlertRules(t.Context(), u)
 			require.NoError(t, err)
 			require.Equal(t, allRules, rules)
 			require.Len(t, provenance, len(rules1))
@@ -2690,7 +2177,7 @@ func TestGetAlertRules(t *testing.T) {
 					return nil
 				}
 
-				rules, provenance, err := service.GetAlertRules(context.Background(), u)
+				rules, provenance, err := service.GetAlertRules(t.Context(), u)
 				require.NoError(t, err)
 
 				assert.Equal(t, rules2, rules)
@@ -2716,7 +2203,7 @@ func TestGetAlertRules(t *testing.T) {
 					return expectedErr
 				}
 
-				_, _, err := service.GetAlertRules(context.Background(), u)
+				_, _, err := service.GetAlertRules(t.Context(), u)
 				require.ErrorIs(t, err, expectedErr)
 			})
 		})
@@ -2738,7 +2225,7 @@ func TestReplaceGroup(t *testing.T) {
 			orgID: rules,
 		}
 		for _, rule := range rules {
-			require.NoError(t, provenanceStore.SetProvenance(context.Background(), rule, orgID, groupProvenance))
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, groupProvenance))
 		}
 		return service, ruleStore, provenanceStore, ac
 	}
@@ -2762,7 +2249,7 @@ func TestReplaceGroup(t *testing.T) {
 			return true, nil
 		}
 
-		err := service.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+		err := service.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 		require.NoError(t, err)
 
 		require.Len(t, ac.Calls, 1)
@@ -2794,11 +2281,11 @@ func TestReplaceGroup(t *testing.T) {
 				return false, nil
 			}
 			expectedErr := errors.New("test error")
-			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 				return expectedErr
 			}
 
-			err := service.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+			err := service.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 			require.ErrorIs(t, err, expectedErr)
 
 			require.Len(t, ac.Calls, 2)
@@ -2817,11 +2304,11 @@ func TestReplaceGroup(t *testing.T) {
 			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
 				return false, nil
 			}
-			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 				return nil
 			}
 
-			err := service.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
+			err := service.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceAPI), "")
 			require.NoError(t, err)
 
 			require.Len(t, ac.Calls, 2)
@@ -2858,14 +2345,14 @@ func TestReplaceGroup(t *testing.T) {
 			Rules:     []models.AlertRule{rule},
 		}
 
-		err := service.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
+		err := service.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
 		require.NoError(t, err)
 
 		rule.Metadata.PrometheusStyleRule.OriginalRuleDefinition = "new"
-		err = service.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
+		err = service.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
 		require.NoError(t, err)
 
-		rule, _, err = service.GetAlertRule(context.Background(), u, rule.UID)
+		rule, _, err = service.GetAlertRule(t.Context(), u, rule.UID)
 		require.NoError(t, err)
 		require.Equal(t, "new", rule.Metadata.PrometheusStyleRule.OriginalRuleDefinition)
 	})
@@ -2881,7 +2368,7 @@ func TestReplaceGroup(t *testing.T) {
 		second.RuleGroup = group.Title
 		group.Rules = append(group.Rules, second)
 
-		err := service.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
+		err := service.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
 		require.Error(t, err)
 		require.ErrorContains(t, err, "cannot be used for rule groups with multiple rules")
 	})
@@ -2895,7 +2382,7 @@ func TestReplaceGroup(t *testing.T) {
 		// change the group name away from the sentinel value
 		groupSeed.Title = "some-other-group" // not the sentinel group name
 
-		err := service.ReplaceRuleGroup(context.Background(), u, groupSeed, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
+		err := service.ReplaceRuleGroup(t.Context(), u, groupSeed, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
 		require.Error(t, err)
 		require.ErrorContains(t, err, "cannot move rule out of this group")
 	})
@@ -2922,7 +2409,7 @@ func TestReplaceGroup(t *testing.T) {
 			Interval:  60,
 		}
 
-		err := service.ReplaceRuleGroup(context.Background(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
+		err := service.ReplaceRuleGroup(t.Context(), u, group, models.ProvenanceToManagerProperties(models.ProvenanceNone), "")
 		require.ErrorIs(t, err, models.ErrAlertRuleFailedValidation)
 		require.ErrorContains(t, err, "cannot store rules in folder managed by Git Sync")
 	})
@@ -2943,7 +2430,7 @@ func TestDeleteRuleGroup(t *testing.T) {
 			orgID: rules,
 		}
 		for _, rule := range rules {
-			require.NoError(t, provenanceStore.SetProvenance(context.Background(), rule, orgID, groupProvenance))
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, groupProvenance))
 		}
 		return service, ruleStore, provenanceStore, ac
 	}
@@ -2955,7 +2442,7 @@ func TestDeleteRuleGroup(t *testing.T) {
 			return true, nil
 		}
 
-		err := service.DeleteRuleGroup(context.Background(), u, groupKey.NamespaceUID, groupKey.RuleGroup, models.ProvenanceToManagerProperties(groupProvenance))
+		err := service.DeleteRuleGroup(t.Context(), u, groupKey.NamespaceUID, groupKey.RuleGroup, models.ProvenanceToManagerProperties(groupProvenance))
 		require.NoError(t, err)
 
 		require.Len(t, ac.Calls, 1)
@@ -2972,11 +2459,11 @@ func TestDeleteRuleGroup(t *testing.T) {
 				return false, nil
 			}
 			expectedErr := errors.New("test error")
-			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 				return expectedErr
 			}
 
-			err := service.DeleteRuleGroup(context.Background(), u, groupKey.NamespaceUID, groupKey.RuleGroup, models.ProvenanceToManagerProperties(groupProvenance))
+			err := service.DeleteRuleGroup(t.Context(), u, groupKey.NamespaceUID, groupKey.RuleGroup, models.ProvenanceToManagerProperties(groupProvenance))
 			require.ErrorIs(t, err, expectedErr)
 
 			require.Len(t, ac.Calls, 2)
@@ -2992,7 +2479,7 @@ func TestDeleteRuleGroup(t *testing.T) {
 			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
 				return false, nil
 			}
-			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 				assert.Equal(t, u, user)
 				assert.Equal(t, groupKey, change.GroupKey)
 				assert.Contains(t, change.AffectedGroups, groupKey)
@@ -3003,7 +2490,7 @@ func TestDeleteRuleGroup(t *testing.T) {
 				return nil
 			}
 
-			err := service.DeleteRuleGroup(context.Background(), u, groupKey.NamespaceUID, groupKey.RuleGroup, models.ProvenanceToManagerProperties(groupProvenance))
+			err := service.DeleteRuleGroup(t.Context(), u, groupKey.NamespaceUID, groupKey.RuleGroup, models.ProvenanceToManagerProperties(groupProvenance))
 			require.NoError(t, err)
 
 			require.Len(t, ac.Calls, 2)
@@ -3062,7 +2549,7 @@ func TestDeleteRuleGroups(t *testing.T) {
 		// Set provenance for all rules
 		for _, rules := range []([]*models.AlertRule){org1Rules, org2Rules} {
 			for _, rule := range rules {
-				err := provenanceStore.SetProvenance(context.Background(), rule, rule.OrgID, models.ProvenanceAPI)
+				err := provenanceStore.SetProvenance(t.Context(), rule, rule.OrgID, models.ProvenanceAPI)
 				require.NoError(t, err)
 			}
 		}
@@ -3089,7 +2576,7 @@ func TestDeleteRuleGroups(t *testing.T) {
 				return true, nil
 			}
 
-			err := service.DeleteRuleGroups(context.Background(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
+			err := service.DeleteRuleGroups(t.Context(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
 			require.NoError(t, err)
 
 			require.Len(t, ac.Calls, 1)
@@ -3109,11 +2596,11 @@ func TestDeleteRuleGroups(t *testing.T) {
 					return false, nil
 				}
 				expectedErr := errors.New("test error")
-				ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+				ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 					return expectedErr
 				}
 
-				err := service.DeleteRuleGroups(context.Background(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
+				err := service.DeleteRuleGroups(t.Context(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
 				require.ErrorIs(t, err, expectedErr)
 
 				require.Len(t, ac.Calls, 2)
@@ -3129,7 +2616,7 @@ func TestDeleteRuleGroups(t *testing.T) {
 				ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
 					return false, nil
 				}
-				ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+				ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 					assert.Equal(t, u, user)
 					assert.Equal(t, groupKey1, change.GroupKey)
 					assert.ElementsMatch(t, rules1, change.AffectedGroups[groupKey1])
@@ -3139,7 +2626,7 @@ func TestDeleteRuleGroups(t *testing.T) {
 					return nil
 				}
 
-				err := service.DeleteRuleGroups(context.Background(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
+				err := service.DeleteRuleGroups(t.Context(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
 				require.NoError(t, err)
 
 				require.Len(t, ac.Calls, 2)
@@ -3165,7 +2652,7 @@ func TestDeleteRuleGroups(t *testing.T) {
 				return true, nil
 			}
 
-			err := service.DeleteRuleGroups(context.Background(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
+			err := service.DeleteRuleGroups(t.Context(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
 			require.NoError(t, err)
 
 			deletes := getDeletedRules(t, ruleStore)
@@ -3191,7 +2678,7 @@ func TestDeleteRuleGroups(t *testing.T) {
 				return true, nil
 			}
 
-			err := service.DeleteRuleGroups(context.Background(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
+			err := service.DeleteRuleGroups(t.Context(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
 			require.ErrorIs(t, err, models.ErrAlertRuleGroupNotFound)
 		})
 
@@ -3212,7 +2699,7 @@ func TestDeleteRuleGroups(t *testing.T) {
 				return true, nil
 			}
 
-			err := service.DeleteRuleGroups(context.Background(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
+			err := service.DeleteRuleGroups(t.Context(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
 			require.NoError(t, err)
 			deletes := getDeletedRules(t, ruleStore)
 			require.Len(t, deletes, 1)
@@ -3231,7 +2718,7 @@ func TestDeleteRuleGroups(t *testing.T) {
 			return true, nil
 		}
 
-		err := service.DeleteRuleGroups(context.Background(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
+		err := service.DeleteRuleGroups(t.Context(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
 		require.ErrorIs(t, err, models.ErrAlertRuleGroupNotFound)
 
 		deletes := getDeletedRules(t, ruleStore)
@@ -3252,7 +2739,7 @@ func TestDeleteRuleGroups(t *testing.T) {
 		checker.EXPECT().LimitExceeded()
 		service.quotas = checker
 
-		err := service.DeleteRuleGroups(context.Background(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
+		err := service.DeleteRuleGroups(t.Context(), u, models.ProvenanceToManagerProperties(models.ProvenanceAPI), filterOpts)
 		require.NoError(t, err)
 	})
 }
@@ -3331,7 +2818,7 @@ func createAlertRuleService(t *testing.T, folderService folder.Service) AlertRul
 	}
 
 	return AlertRuleService{
-		ruleStore:              store,
+		ruleStore:              ngrulesvc.NewService(&store),
 		provenanceStore:        provenanceStore,
 		quotas:                 &quotas,
 		xact:                   sqlStore,
@@ -3536,78 +3023,3 @@ func initService(t *testing.T) (*AlertRuleService, *fakes.RuleStore, *fakes.Fake
 // 		})
 // 	})
 // }
-
-func TestGetAlertRuleVersions(t *testing.T) {
-	orgID := rand.Int63()
-	u := &user.SignedInUser{OrgID: orgID}
-	groupKey := models.GenerateGroupKey(orgID)
-	gen := models.RuleGen
-	rule := gen.With(gen.WithGroupKey(groupKey)).GenerateRef()
-
-	t.Run("returns versions for an authorized rule", func(t *testing.T) {
-		service, ruleStore, _, _ := initService(t)
-		ruleStore.Rules = map[int64][]*models.AlertRule{orgID: {rule}}
-		ruleStore.AppendHistory(rule.GUID, []*models.AlertRule{rule}, "first")
-		ruleStore.AppendHistory(rule.GUID, []*models.AlertRule{rule}, "second")
-
-		versions, err := service.GetAlertRuleVersions(context.Background(), u, rule.UID)
-		require.NoError(t, err)
-		require.Len(t, versions, 2)
-		assert.Equal(t, "first", versions[0].Message)
-		assert.Equal(t, "second", versions[1].Message)
-	})
-
-	t.Run("propagates authorization failure", func(t *testing.T) {
-		service, ruleStore, _, ac := initService(t)
-		ruleStore.Rules = map[int64][]*models.AlertRule{orgID: {rule}}
-		expected := errors.New("denied")
-		ac.AuthorizeAccessInFolderFunc = func(_ context.Context, _ identity.Requester, _ models.Namespaced) error {
-			return expected
-		}
-
-		_, err := service.GetAlertRuleVersions(context.Background(), u, rule.UID)
-		require.ErrorIs(t, err, expected)
-	})
-
-	t.Run("returns ErrAlertRuleNotFound for unknown rule", func(t *testing.T) {
-		service, _, _, _ := initService(t)
-		_, err := service.GetAlertRuleVersions(context.Background(), u, "missing")
-		require.ErrorIs(t, err, models.ErrAlertRuleNotFound)
-	})
-}
-
-func TestGetDeletedAlertRules(t *testing.T) {
-	orgID := rand.Int63()
-	u := &user.SignedInUser{OrgID: orgID}
-	gen := models.RuleGen
-	r1 := gen.With(gen.WithNamespaceUID("folder-a")).GenerateRef()
-	r2 := gen.With(gen.WithNamespaceUID("folder-b")).GenerateRef()
-
-	t.Run("returns all deleted rules when user can read all", func(t *testing.T) {
-		service, ruleStore, _, ac := initService(t)
-		ruleStore.Deleted = map[int64][]*models.AlertRule{orgID: {r1, r2}}
-		ac.CanReadAllRulesFunc = func(_ context.Context, _ identity.Requester) (bool, error) {
-			return true, nil
-		}
-
-		got, err := service.GetDeletedAlertRules(context.Background(), u)
-		require.NoError(t, err)
-		assert.Len(t, got, 2)
-	})
-
-	t.Run("filters to namespaces the user can access", func(t *testing.T) {
-		service, ruleStore, _, ac := initService(t)
-		ruleStore.Deleted = map[int64][]*models.AlertRule{orgID: {r1, r2}}
-		ac.CanReadAllRulesFunc = func(_ context.Context, _ identity.Requester) (bool, error) {
-			return false, nil
-		}
-		ac.HasAccessInFolderFunc = func(_ context.Context, _ identity.Requester, ns models.Namespaced) (bool, error) {
-			return ns.GetNamespaceUID() == "folder-a", nil
-		}
-
-		got, err := service.GetDeletedAlertRules(context.Background(), u)
-		require.NoError(t, err)
-		require.Len(t, got, 1)
-		assert.Equal(t, "folder-a", got[0].NamespaceUID)
-	})
-}

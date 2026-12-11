@@ -321,7 +321,7 @@ func TestCachingMiddleware(t *testing.T) {
 				PluginContext: pluginCtx,
 			}
 
-			resp, err := cdt.MiddlewareHandler.QueryData(context.Background(), qdr)
+			resp, err := cdt.MiddlewareHandler.QueryData(t.Context(), qdr)
 			assert.NoError(t, err)
 			// Cache service is never called
 			cs.AssertCalls(t, "HandleQueryRequest", 0)

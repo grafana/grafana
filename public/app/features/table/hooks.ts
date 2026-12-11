@@ -9,17 +9,15 @@ import {
   type FieldConfigSource,
   type InterpolateFunction,
 } from '@grafana/data';
-import { config } from '@grafana/runtime';
-import {
-  useFlagTableAutoColumnWidths,
-  useFlagTablePaginationPageSize,
-  useFlagTableRefresh,
-  useFlagTableRefreshNewFeatures,
-} from '@grafana/runtime/internal';
+import { useFlagTableRefresh, useFlagTableSharedCrosshair } from '@grafana/runtime/internal';
 import { type TableOptions } from '@grafana/schema';
 import { usePanelContext } from '@grafana/ui';
+import { getSourceFrameIndex, useColumnTransformations } from '@grafana/ui/internal';
 import { getConfig } from 'app/core/config';
 
+import { reportTableColumnInteraction } from './analytics';
+import { TABLE_TRANSFORMATIONS_OWNER } from './constants';
+import { supportsColumnManagement } from './tableCapabilities';
 import { getCellActions } from './utils';
 
 type GetActions = (frame: DataFrame, field: Field, rowIndex: number) => Array<ActionModel<Field>>;
@@ -53,12 +51,9 @@ export function useCellActions(replaceVariables: InterpolateFunction | undefined
  * the panel context to have cursor sync enabled to something other than `Off`.
  */
 export function useTableSharedCrosshair(): boolean {
+  const tableSharedCrosshair = useFlagTableSharedCrosshair();
   const panelContext = usePanelContext();
-  return (
-    Boolean(config.featureToggles.tableSharedCrosshair) &&
-    Boolean(panelContext.sync) &&
-    panelContext.sync!() !== DashboardCursorSync.Off
-  );
+  return tableSharedCrosshair && Boolean(panelContext.sync) && panelContext.sync!() !== DashboardCursorSync.Off;
 }
 
 type CommonTableOptions = Pick<
@@ -74,6 +69,7 @@ type CommonTableOptions = Pick<
   | 'disableKeyboardEvents'
   | 'hoverOverflow'
   | 'zebraStriping'
+  | 'showRowNumbers'
 >;
 
 /**
@@ -82,10 +78,7 @@ type CommonTableOptions = Pick<
  * are left to the caller. Spread the result onto `<TableNG {...props} />`.
  */
 export function useCommonTableProps(options: CommonTableOptions, fieldConfig: FieldConfigSource) {
-  const contentAwareWidthsEnabled = useFlagTableAutoColumnWidths();
-  const paginationPageSizeEnabled = useFlagTablePaginationPageSize();
   const tableRefreshEnabled = useFlagTableRefresh();
-  const refreshNewFeaturesEnabled = useFlagTableRefreshNewFeatures();
 
   return useMemo(
     () => ({
@@ -97,16 +90,16 @@ export function useCommonTableProps(options: CommonTableOptions, fieldConfig: Fi
       frozenColumns: options.frozenColumns?.left,
       enablePagination: options.enablePagination,
       // pageSize is gated behind the feature toggle; when disabled the page size falls back to the panel height
-      pageSize: paginationPageSizeEnabled ? options.pageSize : undefined,
+      pageSize: tableRefreshEnabled ? options.pageSize : undefined,
       cellHeight: options.cellHeight,
       maxRowHeight: options.maxRowHeight,
       disableKeyboardEvents: options.disableKeyboardEvents,
       hoverOverflow: options.hoverOverflow ?? true,
-      zebraStriping: refreshNewFeaturesEnabled && options.zebraStriping,
+      zebraStriping: tableRefreshEnabled && options.zebraStriping,
+      showRowNumbers: tableRefreshEnabled && (options.showRowNumbers ?? false),
+      showRowNumberToggle: tableRefreshEnabled,
       disableSanitizeHtml: getConfig().disableSanitizeHtml,
-      contentAwareWidthsEnabled,
       tableRefreshEnabled,
-      jsonSyntaxHighlightingEnabled: refreshNewFeaturesEnabled,
     }),
     [
       options.showHeader,
@@ -120,11 +113,56 @@ export function useCommonTableProps(options: CommonTableOptions, fieldConfig: Fi
       options.disableKeyboardEvents,
       options.hoverOverflow,
       options.zebraStriping,
+      options.showRowNumbers,
       fieldConfig.defaults.noValue,
-      contentAwareWidthsEnabled,
-      paginationPageSizeEnabled,
       tableRefreshEnabled,
-      refreshNewFeaturesEnabled,
     ]
   );
+}
+
+export const useTableRefresh = useFlagTableRefresh;
+
+/** Returns column state when column controls are supported for the selected frame. */
+export function useAdHocColumnState(
+  frames: DataFrame[],
+  frameIndex: number,
+  enabled: boolean,
+  configuredSourceSeries?: readonly DataFrame[],
+  displaySeries?: readonly DataFrame[]
+) {
+  const api = usePanelContext().adHocTransformations;
+  const sourceSeries = configuredSourceSeries ?? api?.getSourceSeries(TABLE_TRANSFORMATIONS_OWNER);
+  const sourceIndex = getEligibleColumnSourceIndex(frames, frameIndex, sourceSeries, enabled);
+
+  return useColumnTransformations(
+    sourceIndex,
+    api,
+    TABLE_TRANSFORMATIONS_OWNER,
+    enabled,
+    sourceSeries,
+    reportTableColumnInteraction,
+    displaySeries
+  );
+}
+
+function getEligibleColumnSourceIndex(
+  frames: DataFrame[],
+  frameIndex: number,
+  sourceSeries: readonly DataFrame[] | undefined,
+  enabled: boolean
+): number {
+  if (!enabled) {
+    return -1;
+  }
+
+  let sourceIndex = -1;
+  if (sourceSeries && supportsColumnManagement(frames[frameIndex])) {
+    sourceIndex = getSourceFrameIndex(frames, frameIndex, sourceSeries);
+  }
+
+  if (sourceIndex >= 0 && !supportsColumnManagement(sourceSeries?.[sourceIndex])) {
+    return -1;
+  }
+
+  return sourceIndex;
 }

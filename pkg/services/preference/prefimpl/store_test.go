@@ -1,7 +1,6 @@
 package prefimpl
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -28,13 +27,13 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 
 	t.Run("Get with saved org and user home dashboard returns not found", func(t *testing.T) {
 		query := &pref.Preference{OrgID: 1, UserID: 1, TeamID: 2}
-		prefs, err := prefStore.Get(context.Background(), query)
+		prefs, err := prefStore.Get(t.Context(), query)
 		require.EqualError(t, err, pref.ErrPrefNotFound.Error())
 		require.Nil(t, prefs)
 	})
 
 	t.Run("Get with saved org and user home dashboard should return user home dashboard", func(t *testing.T) {
-		_, err := prefStore.Insert(context.Background(),
+		_, err := prefStore.Insert(t.Context(),
 			&pref.Preference{
 				OrgID:            1,
 				UserID:           1,
@@ -47,14 +46,14 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 		require.NoError(t, err)
 
 		query := &pref.Preference{OrgID: 1, UserID: 1, TeamID: 2}
-		prefs, err := prefStore.Get(context.Background(), query)
+		prefs, err := prefStore.Get(t.Context(), query)
 		require.NoError(t, err)
 		require.Equal(t, int64(4), prefs.HomeDashboardID) // nolint:staticcheck
 		require.Equal(t, "test-uid4", prefs.HomeDashboardUID)
 	})
 
 	t.Run("List with saved org and user home dashboard should return user home dashboard", func(t *testing.T) {
-		_, err := prefStore.Insert(context.Background(),
+		_, err := prefStore.Insert(t.Context(),
 			&pref.Preference{
 				OrgID:            1,
 				UserID:           1,
@@ -67,14 +66,14 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 		require.NoError(t, err)
 
 		query := &pref.Preference{OrgID: 1, UserID: 1, Teams: []int64{2}}
-		prefs, err := prefStore.List(context.Background(), query)
+		prefs, err := prefStore.List(t.Context(), query)
 		require.NoError(t, err)
 		require.Equal(t, int64(4), prefs[0].HomeDashboardID) // nolint:staticcheck
 		require.Equal(t, "test-uid4", prefs[0].HomeDashboardUID)
 	})
 
 	t.Run("List with saved org and other user home dashboard should return org home dashboard", func(t *testing.T) {
-		_, err := prefStore.Insert(context.Background(),
+		_, err := prefStore.Insert(t.Context(),
 			&pref.Preference{
 				OrgID:            1,
 				UserID:           2,
@@ -87,7 +86,7 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 		require.NoError(t, err)
 
 		query := &pref.Preference{OrgID: 1, UserID: 1, Teams: []int64{3}}
-		prefs, err := prefStore.List(context.Background(), query)
+		prefs, err := prefStore.List(t.Context(), query)
 		require.NoError(t, err)
 		require.Equal(t, int64(1), prefs[0].HomeDashboardID) // nolint:staticcheck
 		require.Equal(t, int64(1), prefs[1].HomeDashboardID) // nolint:staticcheck
@@ -99,7 +98,7 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 		query := &pref.Preference{
 			OrgID: 1, Teams: []int64{2, 3},
 		}
-		prefs, err := prefStore.List(context.Background(), query)
+		prefs, err := prefStore.List(t.Context(), query)
 		require.NoError(t, err)
 		require.Equal(t, int64(4), prefs[0].HomeDashboardID) // nolint:staticcheck
 		require.Equal(t, int64(1), prefs[1].HomeDashboardID) // nolint:staticcheck
@@ -111,17 +110,17 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 
 	t.Run("List with saved org and other teams home dashboard should return org home dashboard", func(t *testing.T) {
 		// nolint:staticcheck
-		_, err := prefStore.Insert(context.Background(), &pref.Preference{OrgID: 1, HomeDashboardID: 1, HomeDashboardUID: "test-uid1", Created: time.Now(), Updated: time.Now()})
+		_, err := prefStore.Insert(t.Context(), &pref.Preference{OrgID: 1, HomeDashboardID: 1, HomeDashboardUID: "test-uid1", Created: time.Now(), Updated: time.Now()})
 		require.NoError(t, err)
 		// nolint:staticcheck
-		_, err = prefStore.Insert(context.Background(), &pref.Preference{OrgID: 1, TeamID: 2, HomeDashboardID: 2, HomeDashboardUID: "test-uid2", Created: time.Now(), Updated: time.Now()})
+		_, err = prefStore.Insert(t.Context(), &pref.Preference{OrgID: 1, TeamID: 2, HomeDashboardID: 2, HomeDashboardUID: "test-uid2", Created: time.Now(), Updated: time.Now()})
 		require.NoError(t, err)
 		// nolint:staticcheck
-		_, err = prefStore.Insert(context.Background(), &pref.Preference{OrgID: 1, TeamID: 3, HomeDashboardID: 3, HomeDashboardUID: "test-uid3", Created: time.Now(), Updated: time.Now()})
+		_, err = prefStore.Insert(t.Context(), &pref.Preference{OrgID: 1, TeamID: 3, HomeDashboardID: 3, HomeDashboardUID: "test-uid3", Created: time.Now(), Updated: time.Now()})
 		require.NoError(t, err)
 
 		query := &pref.Preference{OrgID: 1}
-		prefs, err := prefStore.List(context.Background(), query)
+		prefs, err := prefStore.List(t.Context(), query)
 		require.NoError(t, err)
 		require.Equal(t, int64(1), prefs[0].HomeDashboardID) // nolint:staticcheck
 		require.Equal(t, "test-uid1", prefs[0].HomeDashboardUID)
@@ -130,7 +129,7 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 	t.Run("Update for a user should only modify a single value", func(t *testing.T) {
 		ss := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		prefStore := fn(ss)
-		id, err := prefStore.Insert(context.Background(), &pref.Preference{
+		id, err := prefStore.Insert(t.Context(), &pref.Preference{
 			UserID:           user.SignedInUser{}.UserID,
 			Theme:            "dark",
 			Timezone:         "browser",
@@ -143,7 +142,7 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 		})
 		require.NoError(t, err)
 
-		err = prefStore.Update(context.Background(), &pref.Preference{
+		err = prefStore.Update(t.Context(), &pref.Preference{
 			ID:               id,
 			Theme:            "dark",
 			HomeDashboardID:  5, // nolint:staticcheck
@@ -156,7 +155,7 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 		})
 		require.NoError(t, err)
 		query := &pref.Preference{}
-		prefs, err := prefStore.List(context.Background(), query)
+		prefs, err := prefStore.List(t.Context(), query)
 		require.NoError(t, err)
 		expected := &pref.Preference{
 			ID:               prefs[0].ID,
@@ -175,7 +174,7 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 		}
 	})
 	t.Run("insert preference that does not exist", func(t *testing.T) {
-		_, err := prefStore.Insert(context.Background(),
+		_, err := prefStore.Insert(t.Context(),
 			&pref.Preference{
 				UserID:   user.SignedInUser{}.UserID,
 				Created:  time.Now(),
@@ -186,10 +185,10 @@ func testIntegrationPreferencesDataAccess(t *testing.T, fn getStore) {
 	})
 	t.Run("delete preference by user", func(t *testing.T) {
 		userId := int64(1)
-		err := prefStore.Delete(context.Background(), &pref.DeleteCommand{UserID: userId})
+		err := prefStore.Delete(t.Context(), &pref.DeleteCommand{UserID: userId})
 		require.NoError(t, err)
 		query := &pref.Preference{OrgID: 0, UserID: userId, TeamID: 0}
-		_, err = prefStore.Get(context.Background(), query)
+		_, err = prefStore.Get(t.Context(), query)
 		require.EqualError(t, err, pref.ErrPrefNotFound.Error())
 	})
 }

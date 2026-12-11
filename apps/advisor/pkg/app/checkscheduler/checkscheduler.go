@@ -18,7 +18,9 @@ import (
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checkregistry"
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checks"
 	"github.com/grafana/grafana/apps/advisor/pkg/app/checktyperegisterer"
+	"github.com/grafana/grafana/pkg/infra/leaderelection"
 	"github.com/grafana/grafana/pkg/services/org"
+	"golang.org/x/time/rate"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/metadata"
@@ -47,6 +49,10 @@ type Runner struct {
 	log                 logging.Logger
 	orgService          org.Service
 	stackID             string
+	leaderElector       leaderelection.Elector
+	// mtNamespaceRate caps how many namespaces per second the MT scheduler
+	// starts work for. Zero means defaultMTNamespaceRate.
+	mtNamespaceRate rate.Limit
 }
 
 // NewRunner creates a new Runner.
@@ -99,6 +105,8 @@ func New(cfg app.Config, log logging.Logger, checkTypeSyncer checktyperegisterer
 		log:                 log.With("runner", "advisor.checkscheduler"),
 		orgService:          orgService,
 		stackID:             specificConfig.StackID,
+		leaderElector:       specificConfig.LeaderElector,
+		mtNamespaceRate:     defaultMTNamespaceRate,
 	}, nil
 }
 
@@ -113,6 +121,9 @@ func (r *Runner) isMT() bool {
 func (r *Runner) Run(ctx context.Context) error {
 	logger := r.log.WithContext(ctx)
 	if r.isMT() {
+		if r.leaderElector != nil {
+			return r.runMTAsLeader(ctx, logger)
+		}
 		return r.runMT(ctx, logger)
 	}
 	return r.runST(ctx, logger)

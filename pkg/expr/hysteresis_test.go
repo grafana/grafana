@@ -1,7 +1,6 @@
 package expr
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -105,7 +104,7 @@ func TestHysteresisExecute(t *testing.T) {
 				LoadedDimensions: tc.loadedDimensions,
 			}
 
-			result, err := cmd.Execute(context.Background(), time.Now(), mathexp.Vars{
+			result, err := cmd.Execute(t.Context(), time.Now(), mathexp.Vars{
 				"A": mathexp.Results{Values: tc.input},
 			}, tracer, nil)
 			if tc.expectedError != nil {

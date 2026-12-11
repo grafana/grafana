@@ -1,7 +1,7 @@
-import { css } from '@emotion/css';
 import { debounce } from 'lodash';
 import {
   useState,
+  useSyncExternalStore,
   useMemo,
   useCallback,
   useRef,
@@ -33,6 +33,8 @@ import { type MatcherScope } from '@grafana/schema';
 import { useStyles2, useTheme2 } from '../../../themes/ThemeContext';
 import { type TableColumnResizeActionCallback } from '../types';
 
+import { useTableFilters, useHeaderFilterState } from './TableFilterContext';
+import { buildCellHeightMeasurers } from './cellHeightMeasurers';
 import {
   CELL_HORIZONTAL_CHROME,
   FIRST_COLUMN_EXTRA_PADDING,
@@ -42,10 +44,10 @@ import {
   SCROLL_SHADOW_THRESHOLD,
   TABLE,
 } from './constants';
-import { getScrollShadowOffsetStyles, getScrollShadowStyles, IS_SAFARI_26 } from './styles';
+import { getColumnMenuOptions } from './menuOptions';
+import { getScrollShadowStyles, IS_SAFARI_26 } from './styles';
+import { transformTableFilters } from './transformations/rowProjection';
 import {
-  type FilterType,
-  type FooterFieldState,
   type GetActionsFunctionLocal,
   type NestedRowEntry,
   type SortByBehavior,
@@ -65,20 +67,18 @@ import {
   computeContentAwareColWidths,
   buildNestedColumnWidthsMap,
   buildHeaderHeightMeasurers,
-  buildCellHeightMeasurers,
-  applyFilter,
   compileFrameToRecords,
-  createTypographyContext,
   extractPixelValue,
+  getTypographyContext,
+  getTypographyContextCacheGeneration,
+  isFieldFilterable,
+  subscribeToTypographyContextCache,
 } from './utils';
 
-export function useFilteredRows(rows: TableRow[], fields: Field[], hasNestedFrames?: boolean) {
-  const [filter, setFilter] = useState<FilterType>({});
-  const filterResult = useMemo(
-    () => applyFilter(rows, filter, fields, hasNestedFrames),
-    [rows, filter, fields, hasNestedFrames]
-  );
-  return { rows: filterResult.filteredRows, filter, setFilter, filterResult };
+export function useFilteredRows(rows: TableRow[], fields: Field[]) {
+  const view = useTableFilters();
+  const filterResult = useMemo(() => transformTableFilters(rows, fields, view?.filters ?? []), [rows, fields, view]);
+  return { rows: filterResult.filteredRows, filterResult };
 }
 
 export interface SortedRowsOptions {
@@ -156,7 +156,9 @@ export function useNotifyDisplayedRowIndices(
   onDisplayedRowIndicesChange?: (rowIndices: number[]) => void
 ) {
   const callbackRef = useRef(onDisplayedRowIndicesChange);
-  callbackRef.current = onDisplayedRowIndicesChange;
+  useLayoutEffect(() => {
+    callbackRef.current = onDisplayedRowIndicesChange;
+  }, [onDisplayedRowIndicesChange]);
   const prevIndicesRef = useRef<number[] | undefined>(undefined);
 
   useEffect(() => {
@@ -190,6 +192,7 @@ export function useNotifyDisplayedRowIndices(
 
 export interface PaginatedRowsOptions {
   tableRefreshEnabled?: boolean;
+  transparent?: boolean;
   height: number;
   width: number;
   rowHeight: NonNullable<CSSProperties['height']> | ((row: TableRow) => number);
@@ -229,6 +232,7 @@ export function usePaginatedRows(
     pageSize,
     noPanelPadding,
     tableRefreshEnabled = false,
+    transparent,
   }: PaginatedRowsOptions
 ): PaginatedRowsResult {
   // TODO: allow persisted page selection via url
@@ -285,7 +289,7 @@ export function usePaginatedRows(
       // ensure at least one row per page so a fractional size in (0, 1) doesn't floor to 0
       rowsPerPage = Math.max(1, Math.floor(pageSize));
     } else {
-      const frameHeight = tableRefreshEnabled && !noPanelPadding ? TABLE.FRAME_BORDER_WIDTH * 2 : 0;
+      const frameHeight = tableRefreshEnabled && (!noPanelPadding || transparent) ? TABLE.FRAME_BORDER_WIDTH * 2 : 0;
       const rowAreaHeight =
         height - headerHeight - footerHeight - getPaginationChromeHeight(noPanelPadding) - frameHeight;
       const heightPerRow = Math.floor(rowAreaHeight / (avgRowHeight || 1));
@@ -318,20 +322,12 @@ export function usePaginatedRows(
     pageSize,
     noPanelPadding,
     tableRefreshEnabled,
+    transparent,
   ]);
 
-  // safeguard against page overflow on panel resize or other factors
-  useLayoutEffect(() => {
-    if (!enabled) {
-      return;
-    }
-
-    // valid page indices are 0..numPages-1, so anything at or past numPages overflows
-    if (page > numPages - 1) {
-      // resets pagination to the last valid page
-      setPage(Math.max(0, numPages - 1));
-    }
-  }, [numPages, enabled, page, setPage]);
+  if (enabled && page > Math.max(0, numPages - 1)) {
+    setPage(Math.max(0, numPages - 1));
+  }
 
   // apply pagination to the sorted rows
   const paginatedRows = useMemo(() => {
@@ -386,9 +382,9 @@ export const useNestedRows = (
   nestedData: DataFrame[] | undefined,
   hasNestedFrames: boolean,
   nestedFramesFieldName: string | undefined,
-  filter: FilterType,
   sortColumns: SortColumn[]
 ): NestedRowEntry[] => {
+  const view = useTableFilters();
   const frameToRecords = useRowCompiler(nestedData?.[0] ?? createDataFrame({ fields: [] }));
 
   return useMemo(() => {
@@ -405,7 +401,7 @@ export const useNestedRows = (
       }
 
       const rawRows = frameToRecords(nestedFrame, parentRow.__index);
-      const filterResult = applyFilter(rawRows, filter, nestedFrame.fields, false, parentRow.__index);
+      const filterResult = transformTableFilters(rawRows, nestedFrame.fields, view?.filters ?? [], parentRow.__index);
       const sortedRows = applySort(
         filterResult.filteredRows,
         nestedFrame.fields,
@@ -416,7 +412,7 @@ export const useNestedRows = (
     }
 
     return result;
-  }, [hasNestedFrames, nestedFramesFieldName, rows, sortColumns, filter, frameToRecords, nestedData]);
+  }, [hasNestedFrames, nestedFramesFieldName, rows, sortColumns, frameToRecords, nestedData, view]);
 };
 
 interface UseHeaderHeightOptions {
@@ -434,8 +430,9 @@ interface UseHeaderHeightOptions {
   showTypeIcons?: boolean;
   noPanelPadding?: boolean;
   tableRefreshEnabled?: boolean;
-  /** Active filters, so a column marked with the refreshed header's filter icon reserves its space. */
-  filter?: FilterType;
+  hasColumnSidebar?: boolean;
+  reorderable?: boolean;
+  filterParentCount?: number;
 }
 
 export function useHeaderHeight({
@@ -446,12 +443,14 @@ export function useHeaderHeight({
   showTypeIcons = false,
   noPanelPadding = false,
   tableRefreshEnabled = false,
-  filter,
   lastColumnExtraPadding = 0,
+  hasColumnSidebar = false,
+  reorderable = false,
   hasAssistantAction = false,
+  filterParentCount,
 }: UseHeaderHeightOptions): number {
   const measurers = useMemo(() => buildHeaderHeightMeasurers(fields, typographyCtx), [fields, typographyCtx]);
-  const filteredKeys = useMemo(() => new Set(Object.values(filter ?? {}).map((f) => f.displayName)), [filter]);
+  const headerFilterState = useHeaderFilterState();
 
   const columnAvailableWidths = useMemo(
     () =>
@@ -461,6 +460,8 @@ export function useHeaderHeight({
         }
 
         const field = fields[idx];
+        const filterState = headerFilterState?.(field, filterParentCount);
+        const filterable = isFieldFilterable(field) && (filterState?.controlVisible ?? true);
         let width = c - CELL_HORIZONTAL_CHROME;
         if (idx === fields.length - 1) {
           width -= lastColumnExtraPadding;
@@ -471,8 +472,16 @@ export function useHeaderHeight({
         width -= getHeaderAffordanceWidth(field, {
           showTypeIcons,
           tableRefreshEnabled,
-          isFiltered: filteredKeys.has(getDisplayName(field)),
-          hasAssistantAction,
+          isFiltered: filterable && (filterState?.filterEnabled ?? false),
+          filterable,
+          reorderable,
+          hasColumnOptions:
+            getColumnMenuOptions({
+              filterable,
+              hideable: field.config.custom?.hideable,
+              hasColumnSidebar,
+              hasAssistantAction,
+            }).length > 0,
         });
         return Math.floor(width);
       }),
@@ -482,8 +491,11 @@ export function useHeaderHeight({
       showTypeIcons,
       noPanelPadding,
       tableRefreshEnabled,
-      filteredKeys,
+      headerFilterState,
+      filterParentCount,
       lastColumnExtraPadding,
+      hasColumnSidebar,
+      reorderable,
       hasAssistantAction,
     ]
   );
@@ -507,46 +519,50 @@ export function useHeaderHeight({
   return headerHeight;
 }
 
-export function useTextWrapFallback(data: DataFrame): TextWrapFallback {
-  // A new result may contain only short values despite having the same schema or value buffers.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const epoch = useMemo(() => ({ disabled: new Set<string>(), pending: new Set<string>() }), [data]);
-  const [version, setVersion] = useState(0);
-
-  // Height callbacks run inside the grid's render, after columns have already been built. Collect
-  // discoveries without updating another component during render, then repair all heights and
-  // column styles together before paint. Finishing the scan batches discoveries across columns.
-  // Check every commit: pagination and expansion can expose new values without changing fields.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => {
-    if (epoch.pending.size > 0) {
-      for (const name of epoch.pending) {
-        epoch.disabled.add(name);
+function createTextWrapFallbackStore(data: DataFrame) {
+  let disabledFields = new Set<string>();
+  const pending = new Set<string>();
+  const listeners = new Set<() => void>();
+  return {
+    data,
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    getSnapshot: () => disabledFields,
+    flush: () => {
+      if (pending.size === 0) {
+        return;
       }
-      epoch.pending.clear();
-      setVersion((value) => value + 1);
-    }
-  });
+      disabledFields = new Set([...disabledFields, ...pending]);
+      pending.clear();
+      listeners.forEach((listener) => listener());
+    },
+    shouldDisable: (field: Field, value: unknown) => {
+      const name = getDisplayName(field);
+      if (disabledFields.has(name) || pending.has(name)) {
+        return true;
+      }
+      if (value != null && String(value).length > TABLE.MAX_WRAP_TEXT_LENGTH) {
+        pending.add(name);
+        return true;
+      }
+      return false;
+    },
+  };
+}
 
-  return useMemo(
-    () => ({
-      disabledFields: new Set(epoch.disabled),
-      shouldDisable: (field: Field, value: unknown) => {
-        const name = getDisplayName(field);
-        if (epoch.disabled.has(name) || epoch.pending.has(name)) {
-          return true;
-        }
-        if (value != null && String(value).length > TABLE.MAX_WRAP_TEXT_LENGTH) {
-          epoch.pending.add(name);
-          return true;
-        }
-        return false;
-      },
-    }),
-    // version publishes discoveries as a new immutable snapshot and invalidates height caches.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [epoch, version]
-  );
+export function useTextWrapFallback(data: DataFrame): TextWrapFallback {
+  // Height callbacks run during child render, so collect discoveries separately from React state
+  // and publish them before paint. New data starts a fresh set of disabled fields.
+  const store = useMemo(() => createTextWrapFallbackStore(data), [data]);
+  const disabledFields = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
+  useLayoutEffect(() => {
+    store.flush();
+  });
+  return useMemo(() => ({ disabledFields, shouldDisable: store.shouldDisable }), [disabledFields, store]);
 }
 
 interface UseRowHeightOptions {
@@ -609,43 +625,17 @@ export function useRowHeight({
   const totalNestedWidth = useMemo(() => nestedColWidths.reduce((acc, width) => acc + width, 0), [nestedColWidths]);
   const nestedHasOverflow = useMemo(() => totalParentWidth < totalNestedWidth, [totalParentWidth, totalNestedWidth]);
 
-  const getNestedRowHeightWithCache = useMemo(() => {
-    if (typeof defaultNestedHeight === 'string') {
-      return () => 0;
-    }
-
-    if ((nestedMeasurers?.length ?? 0) === 0) {
-      return () => defaultNestedHeight;
-    }
-
-    const nestedRowCache: Array<number[] | undefined> = visibleNestedRowCounts.map((count) =>
-      count == null ? undefined : Array(count)
-    );
-
-    return (row: TableRow) => {
-      if (row.__parentIndex == null) {
-        return 0;
-      }
-
-      const nestedRowCacheEntry = nestedRowCache[row.__parentIndex];
-      if (nestedRowCacheEntry == null) {
-        return 0;
-      }
-
-      const trueNestedColWidths = getTrueColWidths(nestedColWidths);
-      let result = nestedRowCacheEntry[row.__index];
-      if (result == null) {
-        result = nestedRowCacheEntry[row.__index] = getRowHeight(
-          nestedFields,
-          row,
-          trueNestedColWidths,
-          defaultNestedHeight,
-          nestedMeasurers
-        );
-      }
-      return result;
-    };
-  }, [nestedFields, nestedColWidths, defaultNestedHeight, nestedMeasurers, visibleNestedRowCounts]);
+  const getNestedRowHeightWithCache = useMemo(
+    () =>
+      createNestedRowHeightCalculator(
+        nestedFields,
+        nestedColWidths,
+        defaultNestedHeight,
+        nestedMeasurers,
+        visibleNestedRowCounts
+      ),
+    [nestedFields, nestedColWidths, defaultNestedHeight, nestedMeasurers, visibleNestedRowCounts]
+  );
 
   const measurers = useMemo(
     () => buildCellHeightMeasurers(fields, typographyCtx, theme, maxHeight, wrapFallback),
@@ -653,25 +643,11 @@ export function useRowHeight({
   );
   const hasWrappedCols = (measurers?.length ?? 0) > 0;
 
-  const getRowHeightWithCache = useMemo(() => {
-    if (typeof defaultHeight === 'string') {
-      return () => 0;
-    }
-
-    if (!hasWrappedCols) {
-      return () => defaultHeight;
-    }
-
-    const trueColWidths = getTrueColWidths(columnWidths, false, lastColumnExtraPadding);
-    const cache: Array<number | undefined> = Array(fields[0].values.length);
-    return (row: TableRow) => {
-      let result = cache[row.__index];
-      if (result == null) {
-        result = cache[row.__index] = getRowHeight(fields, row, trueColWidths, defaultHeight, measurers);
-      }
-      return result;
-    };
-  }, [fields, columnWidths, defaultHeight, measurers, hasWrappedCols, lastColumnExtraPadding]);
+  const getRowHeightWithCache = useMemo(
+    () =>
+      createRowHeightCalculator(fields, columnWidths, defaultHeight, measurers, hasWrappedCols, lastColumnExtraPadding),
+    [fields, columnWidths, defaultHeight, measurers, hasWrappedCols, lastColumnExtraPadding]
+  );
 
   const rowHeight = useMemo(() => {
     // row height is only complicated when there are nested frames or wrapped columns.
@@ -822,17 +798,20 @@ export function useColumnResize(
     };
   });
 
-  const dispatchEvent = useCallback(() => {
-    if (colResizeState.current.columnKey) {
-      onColumnResize(
-        colResizeState.current.columnKey,
-        Math.floor(colResizeState.current.width),
-        colResizeState.current.fieldScope
-      );
-      colResizeState.current = { ...INITIAL_COL_RESIZE_STATE };
-    }
-    window.removeEventListener('click', dispatchEvent, { capture: true });
-  }, [onColumnResize]);
+  const dispatchEvent = useCallback(
+    function dispatchResize() {
+      if (colResizeState.current.columnKey) {
+        onColumnResize(
+          colResizeState.current.columnKey,
+          Math.floor(colResizeState.current.width),
+          colResizeState.current.fieldScope
+        );
+        colResizeState.current = { ...INITIAL_COL_RESIZE_STATE };
+      }
+      window.removeEventListener('click', dispatchResize, { capture: true });
+    },
+    [onColumnResize]
+  );
 
   // this is the callback that gets passed to react-data-grid
   const dataGridResizeHandler = useCallback(
@@ -939,24 +918,37 @@ export function useScrollbarWidth(ref: RefObject<DataGridHandle | null>, height:
  * the table's scrollbar is thin and, on platforms that overlay it, invisible until the user
  * scrolls, so nothing otherwise tells them more rows exist.
  *
- * React state updates only when shadow visibility or horizontal scrollbar height changes.
+ * React state updates only when shadow visibility or geometry changes.
  */
 export function useScrollShadows(
   ref: RefObject<DataGridHandle | null>,
   enabled: boolean,
   { topOffset, bottomOffset }: { topOffset: number; bottomOffset: number }
 ) {
-  const [visibility, setVisibility] = useState({ top: false, bottom: false, scrollbarHeight: 0 });
+  const [visibility, setVisibility] = useState({ top: false, bottom: false, scrollbarHeight: 0, width: 0 });
   const visibilityRef = useRef(visibility);
   const styles = useStyles2(getScrollShadowStyles);
-  const offsetStyles = useStyles2(getScrollShadowOffsetStyles, topOffset, bottomOffset + visibility.scrollbarHeight);
+  // Keep changing geometry out of Emotion's stylesheet cache during resizing.
+  const style: CSSProperties & Record<`--${string}`, string> = {
+    '--table-scroll-shadow-width': `${visibility.width}px`,
+    '--table-scroll-shadow-top': `${topOffset}px`,
+    '--table-scroll-shadow-bottom': `${bottomOffset + visibility.scrollbarHeight}px`,
+    '--table-scroll-shadow-top-opacity': visibility.top ? '1' : '0',
+    '--table-scroll-shadow-bottom-opacity': visibility.bottom ? '1' : '0',
+  };
 
   const sync = useCallback(() => {
     const el = ref.current?.element;
     if (!enabled || !el) {
       return;
     }
-    const { scrollTop, scrollHeight, clientHeight, offsetHeight } = el;
+    const { scrollTop, scrollHeight, clientHeight, offsetHeight, clientWidth } = el;
+    // The grid fills the panel even when its columns don't. Read resolved tracks so resized and
+    // auto-sized columns, including virtualized ones, bound the shadows rather than the panel.
+    const columnWidth = getComputedStyle(el)
+      .gridTemplateColumns.split(' ')
+      .reduce((total, track) => total + (parseFloat(track) || 0), 0);
+    const width = Math.min(columnWidth, clientWidth);
     // A horizontal scrollbar takes its space out of the bottom of the grid's padding box, below
     // both the rows and the sticky footer, so the bottom shadow has to clear it or it sits on the
     // scrollbar instead of on the last visible row. The grid draws no border (see `getGridStyles`),
@@ -968,9 +960,10 @@ export function useScrollShadows(
     if (
       visibilityRef.current.top !== top ||
       visibilityRef.current.bottom !== bottom ||
-      visibilityRef.current.scrollbarHeight !== scrollbarHeight
+      visibilityRef.current.scrollbarHeight !== scrollbarHeight ||
+      visibilityRef.current.width !== width
     ) {
-      const nextVisibility = { top, bottom, scrollbarHeight };
+      const nextVisibility = { top, bottom, scrollbarHeight, width };
       visibilityRef.current = nextVisibility;
       setVisibility(nextVisibility);
     }
@@ -990,18 +983,19 @@ export function useScrollShadows(
     // Panel resizing changes what fits without moving the scroll position.
     const resizeObserver = new ResizeObserver(sync);
     resizeObserver.observe(el);
-    return () => resizeObserver.disconnect();
+    // Column resizing inside react-data-grid changes its tracks without resizing the viewport
+    // or necessarily rendering this hook's owner.
+    const mutationObserver = new MutationObserver(sync);
+    mutationObserver.observe(el, { attributes: true, attributeFilter: ['style'] });
+    return () => {
+      resizeObserver.disconnect();
+      mutationObserver.disconnect();
+    };
   }, [ref, enabled, sync]);
 
   return {
-    className: enabled
-      ? css(
-          styles.scrollShadows,
-          offsetStyles,
-          visibility.top && styles.scrollShadowTop,
-          visibility.bottom && styles.scrollShadowBottom
-        )
-      : '',
+    className: enabled ? styles.scrollShadows : '',
+    style: enabled ? style : undefined,
     top: enabled && visibility.top,
     bottom: enabled && visibility.bottom,
     scrollbarHeight: enabled ? visibility.scrollbarHeight : 0,
@@ -1012,7 +1006,7 @@ export function useScrollShadows(
 /**
  * When present, columns without a configured width are sized to fit their content
  * ({@link computeContentAwareColWidths}) rather than sharing the leftover space evenly. Gated by
- * the `table.autoColumnWidths` feature toggle and threaded down as a prop.
+ * the `table.refresh` feature toggle and threaded down as a prop.
  */
 export interface ContentAwareWidths {
   typographyCtx: TypographyCtx;
@@ -1023,7 +1017,11 @@ export interface ContentAwareWidths {
   hasHeader?: boolean;
   getActions?: GetActionsFunctionLocal;
   tableRefreshEnabled?: boolean;
-  filter?: FilterType;
+  isFiltered?: (field: Field) => boolean;
+  headerFilterState?: (field: Field, parentCount?: number) => { controlVisible: boolean; filterEnabled: boolean };
+  filterParentCount?: number;
+  hasColumnSidebar?: boolean;
+  reorderable?: boolean;
   noPanelPadding?: boolean;
   preventHorizontalOverflow?: boolean;
 }
@@ -1036,14 +1034,22 @@ const pickColWidths = (fields: Field[], availWidth: number, contentAware?: Conte
  * by the flat and nested tables so the memoization lives in one place.
  */
 export function useTypographyCtx(theme: GrafanaTheme2): TypographyCtx {
+  const generation = useSyncExternalStore(
+    subscribeToTypographyContextCache,
+    getTypographyContextCacheGeneration,
+    getTypographyContextCacheGeneration
+  );
+
+  // The generation dependency recomputes measurements after web fonts finish loading.
   return useMemo(
     () =>
-      createTypographyContext(
-        theme.typography.fontSize,
-        theme.typography.fontFamily,
-        extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize
-      ),
-    [theme]
+      getTypographyContext(theme, {
+        fontSize: theme.typography.fontSize,
+        fontFamily: theme.typography.fontFamily,
+        letterSpacing: extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [theme, generation]
   );
 }
 
@@ -1053,15 +1059,23 @@ export function useTypographyCtx(theme: GrafanaTheme2): TypographyCtx {
  * column must be) and the height path (how many lines a wrapped label takes) measure with this one.
  */
 export function useHeaderTypographyCtx(theme: GrafanaTheme2): TypographyCtx {
+  const generation = useSyncExternalStore(
+    subscribeToTypographyContextCache,
+    getTypographyContextCacheGeneration,
+    getTypographyContextCacheGeneration
+  );
+
+  // The generation dependency recomputes measurements after web fonts finish loading.
   return useMemo(
     () =>
-      createTypographyContext(
-        theme.typography.fontSize,
-        theme.typography.fontFamily,
-        extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize,
-        theme.typography.fontWeightMedium
-      ),
-    [theme]
+      getTypographyContext(theme, {
+        fontSize: theme.typography.fontSize,
+        fontFamily: theme.typography.fontFamily,
+        letterSpacing: extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize,
+        fontWeight: theme.typography.fontWeightMedium,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [theme, generation]
   );
 }
 
@@ -1073,9 +1087,11 @@ interface UseContentAwareWidthsOptions {
   hasHeader?: boolean;
   getActions?: GetActionsFunctionLocal;
   tableRefreshEnabled?: boolean;
-  filter?: FilterType;
+  hasColumnSidebar?: boolean;
+  reorderable?: boolean;
   noPanelPadding?: boolean;
   preventHorizontalOverflow?: boolean;
+  filterParentCount?: number;
 }
 
 /**
@@ -1090,11 +1106,14 @@ export function useContentAwareWidths({
   hasHeader = true,
   getActions,
   tableRefreshEnabled = false,
-  filter,
+  hasColumnSidebar = false,
+  reorderable = false,
   noPanelPadding = false,
   preventHorizontalOverflow = false,
   hasAssistantAction = false,
+  filterParentCount,
 }: UseContentAwareWidthsOptions): ContentAwareWidths | undefined {
+  const headerFilterState = useHeaderFilterState();
   const theme = useTheme2();
   const headerTypographyCtx = useHeaderTypographyCtx(theme);
   return useMemo(
@@ -1109,7 +1128,10 @@ export function useContentAwareWidths({
             hasHeader,
             getActions,
             tableRefreshEnabled,
-            filter,
+            headerFilterState,
+            filterParentCount,
+            hasColumnSidebar,
+            reorderable,
             noPanelPadding,
             preventHorizontalOverflow,
           }
@@ -1122,9 +1144,12 @@ export function useContentAwareWidths({
       showTypeIcons,
       hasHeader,
       getActions,
-      filter,
+      headerFilterState,
+      filterParentCount,
       tableRefreshEnabled,
       theme,
+      hasColumnSidebar,
+      reorderable,
       noPanelPadding,
       preventHorizontalOverflow,
     ]
@@ -1281,33 +1306,16 @@ export const useReducerEntries = (
       return [];
     }
 
-    // Create a new state object that matches the original behavior exactly
-    const newState: FooterFieldState = {
-      lastProcessedRowCount: 0,
-      ...(field.state || {}), // Preserve any existing state properties
-    };
-
-    // Assign back to field
-    field.state = newState;
-
-    const currentRowCount = rows.length;
-    const lastRowCount = newState.lastProcessedRowCount;
-
-    // Check if we need to invalidate the cache
-    if (lastRowCount !== currentRowCount) {
-      // Cache should be invalidated as row count has changed
-      if (newState.calcs) {
-        delete newState.calcs;
-      }
-      // Update the row count tracker
-      newState.lastProcessedRowCount = currentRowCount;
-    }
+    // reduce the rows in their original order, so sorting the table does not change
+    // order-sensitive reducers like first, last or diff.
+    const rowsInOriginalOrder = [...rows].sort((a, b) => a.__index - b.__index);
 
     // Calculate all specified reducers
     const results: Record<string, number | null> = reduceField({
       field: {
         ...field,
-        values: rows.map((row) => row[displayName]),
+        values: rowsInOriginalOrder.map((row) => row[displayName]),
+        state: undefined,
       },
       reducers,
     });
@@ -1335,3 +1343,145 @@ export const useReducerEntries = (
     });
   }, [field, rows, displayName, colIdx]);
 };
+
+interface ColumnViewStateOptions {
+  columnOrder?: string[];
+  onColumnOrderChange?: (columnOrder: string[]) => void;
+  hiddenColumns?: ReadonlySet<string>;
+  onHiddenColumnsChange?: (hiddenColumns: ReadonlySet<string>) => void;
+  structureRev?: number;
+}
+
+interface ColumnViewState {
+  columnOrder?: string[];
+  hiddenColumns: ReadonlySet<string>;
+  setColumnOrder: (columnOrder: string[]) => void;
+  setHiddenColumns: (hiddenColumns: ReadonlySet<string>) => void;
+}
+
+const NO_HIDDEN_COLUMNS: ReadonlySet<string> = new Set();
+
+// Change handlers select controlled mode because controlled values may initially be empty.
+export function useColumnViewState({
+  columnOrder,
+  onColumnOrderChange,
+  hiddenColumns,
+  onHiddenColumnsChange,
+  structureRev,
+}: ColumnViewStateOptions): ColumnViewState {
+  const [localColumnOrder, setLocalColumnOrder] = useState<string[]>();
+  const [localHiddenColumns, setLocalHiddenColumns] = useState<ReadonlySet<string>>(NO_HIDDEN_COLUMNS);
+
+  const [previousStructureRev, setPreviousStructureRev] = useState(structureRev);
+  if (previousStructureRev !== structureRev) {
+    setPreviousStructureRev(structureRev);
+    if (!onColumnOrderChange) {
+      setLocalColumnOrder(undefined);
+    }
+    if (!onHiddenColumnsChange) {
+      setLocalHiddenColumns(NO_HIDDEN_COLUMNS);
+    }
+  }
+
+  const setColumnOrder = useCallback(
+    (next: string[]) => (onColumnOrderChange ? onColumnOrderChange(next) : setLocalColumnOrder(next)),
+    [onColumnOrderChange]
+  );
+
+  const setHiddenColumns = useCallback(
+    (next: ReadonlySet<string>) => (onHiddenColumnsChange ? onHiddenColumnsChange(next) : setLocalHiddenColumns(next)),
+    [onHiddenColumnsChange]
+  );
+
+  return {
+    columnOrder: onColumnOrderChange ? columnOrder : localColumnOrder,
+    hiddenColumns: (onHiddenColumnsChange ? hiddenColumns : localHiddenColumns) ?? NO_HIDDEN_COLUMNS,
+    setColumnOrder,
+    setHiddenColumns,
+  };
+}
+
+export function useColumnWidthReset(configuredWidthCount: number) {
+  const [previousCount, setPreviousCount] = useState(configuredWidthCount);
+  const [resetKey, setResetKey] = useState<symbol>();
+  const [columnWidths, setColumnWidths] = useState<ColumnWidths>();
+  if (previousCount !== configuredWidthCount) {
+    setPreviousCount(configuredWidthCount);
+    if (configuredWidthCount < previousCount) {
+      setResetKey(Symbol());
+      setColumnWidths(new Map());
+    }
+  }
+  return { resetKey, columnWidths, setColumnWidths };
+}
+
+function createNestedRowHeightCalculator(
+  nestedFields: Field[],
+  nestedColWidths: number[],
+  defaultNestedHeight: NonNullable<CSSProperties['height']>,
+  nestedMeasurers: ReturnType<typeof buildCellHeightMeasurers>,
+  visibleNestedRowCounts: Array<number | null>
+) {
+  if (typeof defaultNestedHeight === 'string') {
+    return () => 0;
+  }
+
+  if ((nestedMeasurers?.length ?? 0) === 0) {
+    return () => defaultNestedHeight;
+  }
+
+  const nestedRowCache: Array<number[] | undefined> = visibleNestedRowCounts.map((count) =>
+    count == null ? undefined : Array(count)
+  );
+
+  return (row: TableRow) => {
+    if (row.__parentIndex == null) {
+      return 0;
+    }
+
+    const nestedRowCacheEntry = nestedRowCache[row.__parentIndex];
+    if (nestedRowCacheEntry == null) {
+      return 0;
+    }
+
+    const trueNestedColWidths = getTrueColWidths(nestedColWidths);
+    let result = nestedRowCacheEntry[row.__index];
+    if (result == null) {
+      result = nestedRowCacheEntry[row.__index] = getRowHeight(
+        nestedFields,
+        row,
+        trueNestedColWidths,
+        defaultNestedHeight,
+        nestedMeasurers
+      );
+    }
+    return result;
+  };
+}
+
+function createRowHeightCalculator(
+  fields: Field[],
+  columnWidths: number[],
+  defaultHeight: NonNullable<CSSProperties['height']>,
+  measurers: ReturnType<typeof buildCellHeightMeasurers>,
+  hasWrappedCols: boolean,
+  lastColumnExtraPadding: number
+) {
+  if (typeof defaultHeight === 'string') {
+    return () => 0;
+  }
+
+  if (!hasWrappedCols) {
+    return () => defaultHeight;
+  }
+
+  const trueColWidths = getTrueColWidths(columnWidths, false, lastColumnExtraPadding);
+  const cache: Array<number | undefined> = Array(fields[0].values.length);
+  return (row: TableRow) => {
+    let result = cache[row.__index];
+    if (result == null) {
+      result = cache[row.__index] = getRowHeight(fields, row, trueColWidths, defaultHeight, measurers);
+    }
+    return result;
+  };
+}

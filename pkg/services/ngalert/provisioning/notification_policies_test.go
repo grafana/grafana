@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prometheus/alertmanager/config"
+	config "github.com/prometheus/alertmanager/config/common"
 	"github.com/prometheus/alertmanager/pkg/labels"
 	"github.com/prometheus/common/model"
 	"github.com/stretchr/testify/assert"
@@ -41,7 +41,7 @@ func TestGetPolicyTree(t *testing.T) {
 		return models.ProvenanceAPI, nil
 	}
 
-	tree, version, err := sut.GetPolicyTree(context.Background(), orgID)
+	tree, version, err := sut.GetPolicyTree(t.Context(), orgID)
 	require.NoError(t, err)
 
 	assert.Equal(t, notifier.RouteToAPI(&expectedRoute), &tree)
@@ -90,7 +90,7 @@ func TestUpdatePolicyTree(t *testing.T) {
 				"not-existing",
 			},
 		}
-		_, _, err := sut.UpdatePolicyTree(context.Background(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
+		_, _, err := sut.UpdatePolicyTree(t.Context(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
 		require.ErrorIs(t, err, models.ErrRouteInvalidFormat)
 	})
 
@@ -105,7 +105,7 @@ func TestUpdatePolicyTree(t *testing.T) {
 				"not-existing",
 			},
 		}
-		_, _, err := sut.UpdatePolicyTree(context.Background(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
+		_, _, err := sut.UpdatePolicyTree(t.Context(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
 		require.ErrorIs(t, err, models.ErrRouteInvalidFormat)
 	})
 
@@ -118,7 +118,7 @@ func TestUpdatePolicyTree(t *testing.T) {
 		newRoute := definitions.Route{
 			Receiver: "",
 		}
-		_, _, err := sut.UpdatePolicyTree(context.Background(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
+		_, _, err := sut.UpdatePolicyTree(t.Context(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
 		require.ErrorIs(t, err, models.ErrRouteInvalidFormat)
 	})
 
@@ -134,7 +134,7 @@ func TestUpdatePolicyTree(t *testing.T) {
 		newRoute := definitions.Route{
 			Receiver: "unknown",
 		}
-		_, _, err := sut.UpdatePolicyTree(context.Background(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
+		_, _, err := sut.UpdatePolicyTree(t.Context(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
 		require.ErrorIs(t, err, models.ErrRouteInvalidFormat)
 
 		t.Run("including sub-routes", func(t *testing.T) {
@@ -144,7 +144,7 @@ func TestUpdatePolicyTree(t *testing.T) {
 					{Receiver: "unknown"},
 				},
 			}
-			_, _, err := sut.UpdatePolicyTree(context.Background(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
+			_, _, err := sut.UpdatePolicyTree(t.Context(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
 			require.ErrorIs(t, err, models.ErrRouteInvalidFormat)
 		})
 	})
@@ -158,7 +158,7 @@ func TestUpdatePolicyTree(t *testing.T) {
 		newRoute := definitions.Route{
 			Receiver: rev.Config.AlertmanagerConfig.Route.Receiver,
 		}
-		_, _, err := sut.UpdatePolicyTree(context.Background(), orgID, newRoute, models.ProvenanceNone, "wrong-version")
+		_, _, err := sut.UpdatePolicyTree(t.Context(), orgID, newRoute, models.ProvenanceNone, "wrong-version")
 		require.ErrorIs(t, err, ErrVersionConflict)
 	})
 
@@ -173,7 +173,7 @@ func TestUpdatePolicyTree(t *testing.T) {
 		expectedRev := getDefaultConfigRevision()
 		route := newRoute
 		expectedRev.ConcurrencyToken = rev.ConcurrencyToken
-		expectedRev.Config.AlertmanagerConfig.Route = v1.RouteToModel(&route)
+		expectedRev.Config.AlertmanagerConfig.Route = notifier.RouteFromAPI(&route)
 
 		expectedErr := errors.New("test")
 		sut.validator = func(_ context.Context, from, to models.Provenance) error {
@@ -182,7 +182,7 @@ func TestUpdatePolicyTree(t *testing.T) {
 			return expectedErr
 		}
 
-		_, _, err := sut.UpdatePolicyTree(context.Background(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
+		_, _, err := sut.UpdatePolicyTree(t.Context(), orgID, newRoute, models.ProvenanceNone, defaultVersion)
 		require.ErrorIs(t, err, expectedErr)
 
 		assert.Len(t, prov.Calls, 1)
@@ -221,10 +221,10 @@ func TestUpdatePolicyTree(t *testing.T) {
 			return &rev, nil
 		}
 
-		result, version, err := sut.UpdatePolicyTree(context.Background(), orgID, route, models.ProvenanceAPI, defaultVersion)
+		result, version, err := sut.UpdatePolicyTree(t.Context(), orgID, route, models.ProvenanceAPI, defaultVersion)
 		require.NoError(t, err)
 		assert.Equal(t, route, result)
-		assert.Equal(t, calculateRouteFingerprint(*v1.RouteToModel(&route)), version)
+		assert.Equal(t, calculateRouteFingerprint(*notifier.RouteFromAPI(&route)), version)
 	})
 
 	t.Run("updates Route and sets provenance in transaction if route is valid and version matches", func(t *testing.T) {
@@ -235,12 +235,12 @@ func TestUpdatePolicyTree(t *testing.T) {
 		expectedRev := getDefaultConfigRevision()
 		route := newRoute
 		expectedRev.ConcurrencyToken = rev.ConcurrencyToken
-		expectedRev.Config.AlertmanagerConfig.Route = v1.RouteToModel(&route)
+		expectedRev.Config.AlertmanagerConfig.Route = notifier.RouteFromAPI(&route)
 
-		result, version, err := sut.UpdatePolicyTree(context.Background(), orgID, newRoute, models.ProvenanceAPI, defaultVersion)
+		result, version, err := sut.UpdatePolicyTree(t.Context(), orgID, newRoute, models.ProvenanceAPI, defaultVersion)
 		require.NoError(t, err)
 		assert.Equal(t, newRoute, result)
-		assert.Equal(t, calculateRouteFingerprint(*v1.RouteToModel(&newRoute)), version)
+		assert.Equal(t, calculateRouteFingerprint(*notifier.RouteFromAPI(&newRoute)), version)
 
 		assert.Len(t, store.Calls, 2)
 		assert.Equal(t, "Save", store.Calls[1].Method)
@@ -266,13 +266,13 @@ func TestUpdatePolicyTree(t *testing.T) {
 		}
 
 		expectedRev := getDefaultConfigRevision()
-		expectedRev.Config.AlertmanagerConfig.Route = v1.RouteToModel(&newRoute)
+		expectedRev.Config.AlertmanagerConfig.Route = notifier.RouteFromAPI(&newRoute)
 		expectedRev.ConcurrencyToken = rev.ConcurrencyToken
 
-		result, version, err := sut.UpdatePolicyTree(context.Background(), orgID, newRoute, models.ProvenanceAPI, "")
+		result, version, err := sut.UpdatePolicyTree(t.Context(), orgID, newRoute, models.ProvenanceAPI, "")
 		require.NoError(t, err)
 		assert.Equal(t, newRoute, result)
-		assert.Equal(t, calculateRouteFingerprint(*v1.RouteToModel(&newRoute)), version)
+		assert.Equal(t, calculateRouteFingerprint(*notifier.RouteFromAPI(&newRoute)), version)
 
 		assert.Len(t, store.Calls, 2)
 		assert.Equal(t, "Save", store.Calls[1].Method)
@@ -300,7 +300,7 @@ func TestResetPolicyTree(t *testing.T) {
 		v1.TemplateUID(v1.TemplateKindGrafana, "test"): v1.NewTemplateGroup("", "test", "test", v1.TemplateKindGrafana, models.ProvenanceNone),
 	}
 	currentRevision.Config.TimeIntervals = map[v1.ResourceUID]v1.TimeInterval{
-		v1.TimeIntervalUID("test"): v1.NewTimeInterval("test", nil, models.ProvenanceNone),
+		v1.TimeIntervalUID("test"): v1.NewTimeInterval(v1.TimeIntervalUID("test"), "test", nil, models.ProvenanceNone),
 	}
 	currentRevision.Config.Receivers = v1.ReceiversFromSlice([]*v1.PostableApiReceiver{
 		{
@@ -318,7 +318,7 @@ func TestResetPolicyTree(t *testing.T) {
 		sut.settings = setting.UnifiedAlertingSettings{
 			DefaultConfiguration: "{",
 		}
-		_, err := sut.ResetPolicyTree(context.Background(), orgID, models.ProvenanceNone)
+		_, err := sut.ResetPolicyTree(t.Context(), orgID, models.ProvenanceNone)
 		require.ErrorContains(t, err, "failed to parse default alertmanager config")
 	})
 
@@ -335,7 +335,27 @@ func TestResetPolicyTree(t *testing.T) {
 			return expectedErr
 		}
 
-		_, err := sut.ResetPolicyTree(context.Background(), orgID, models.ProvenanceNone)
+		_, err := sut.ResetPolicyTree(t.Context(), orgID, models.ProvenanceNone)
+		require.ErrorIs(t, err, expectedErr)
+	})
+
+	t.Run("Error if saving the config fails", func(t *testing.T) {
+		defaultConfig := getDefaultConfigRevision().Config
+		data, err := legacy_storage.SerializeAlertmanagerConfig(*defaultConfig)
+		require.NoError(t, err)
+
+		sut, store, _ := createNotificationPolicyServiceSut()
+		sut.settings = setting.UnifiedAlertingSettings{DefaultConfiguration: string(data)}
+		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
+			rev := getDefaultConfigRevision()
+			return &rev, nil
+		}
+		expectedErr := errors.New("save failed")
+		store.SaveFn = func(ctx context.Context, revision *legacy_storage.ConfigRevision) error {
+			return expectedErr
+		}
+
+		_, err = sut.ResetPolicyTree(t.Context(), orgID, models.ProvenanceNone)
 		require.ErrorIs(t, err, expectedErr)
 	})
 
@@ -360,12 +380,12 @@ func TestResetPolicyTree(t *testing.T) {
 			}, nil
 		}
 
-		expectedRev, err := store.GetFn(context.Background(), orgID)
+		expectedRev, err := store.GetFn(t.Context(), orgID)
 		require.NoError(t, err)
 		expectedRev.Config.AlertmanagerConfig.Route = getDefaultConfigRevision().Config.AlertmanagerConfig.Route
 		maps.Copy(expectedRev.Config.Receivers, getDefaultConfigRevision().Config.Receivers)
 
-		tree, err := sut.ResetPolicyTree(context.Background(), orgID, models.ProvenanceNone)
+		tree, err := sut.ResetPolicyTree(t.Context(), orgID, models.ProvenanceNone)
 		require.NoError(t, err)
 		assert.Equal(t, *notifier.RouteToAPI(defaultConfig.AlertmanagerConfig.Route), tree)
 
@@ -541,7 +561,7 @@ func getDefaultConfigRevision() legacy_storage.ConfigRevision {
 				},
 			}),
 			TimeIntervals: map[v1.ResourceUID]v1.TimeInterval{
-				v1.TimeIntervalUID("test-mute-interval"): v1.NewTimeInterval("test-mute-interval", nil, models.ProvenanceNone),
+				v1.TimeIntervalUID("test-mute-interval"): v1.NewTimeInterval(v1.TimeIntervalUID("test-mute-interval"), "test-mute-interval", nil, models.ProvenanceNone),
 			},
 		},
 		ConcurrencyToken: util.GenerateShortUID(),

@@ -615,7 +615,7 @@ func TestPostSyncUserWithLDAPAPIEndpoint_WhenUserNotInLDAP(t *testing.T) {
 }
 
 func TestLDAP_AccessControl(t *testing.T) {
-	f, errC := os.CreateTemp("", "ldap.toml")
+	f, errC := os.CreateTemp(t.TempDir(), "ldap.toml")
 	require.NoError(t, errC)
 
 	_, errF := f.WriteString(

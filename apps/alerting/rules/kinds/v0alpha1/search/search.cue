@@ -1,5 +1,6 @@
 // Package search mirrors pkg/apis/search/v0alpha1 for alerting's per-kind
-// /searchRules compatibility routes, including the search.grafana.app envelopes.
+// /searchAlertRules and /searchRecordingRules routes, including the
+// search.grafana.app envelopes.
 // Keep these schemas aligned with the generic contract.
 package search
 
@@ -14,7 +15,9 @@ package search
 }
 
 #SearchFilterLeaf: {
-	field:    string
+	field: string
+	// "In" on every filterable field. "NotIn" on labels, state and health only;
+	// the other fields reject it. "All" is rejected.
 	operator: "In" | "NotIn" | "All"
 	values: [...string]
 }

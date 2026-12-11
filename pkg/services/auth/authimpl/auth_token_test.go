@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"reflect"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 
 	t.Run("When creating token", func(t *testing.T) {
 		createToken := func() *auth.UserToken {
-			userToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:      usr,
 				ClientIP:  net.ParseIP("192.168.10.11"),
 				UserAgent: "some user agent",
@@ -65,7 +66,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		userToken := createToken()
 
 		t.Run("Can count active tokens", func(t *testing.T) {
-			m, err := ctx.tokenService.reportActiveTokenCount(context.Background(), &quota.ScopeParameters{})
+			m, err := ctx.tokenService.reportActiveTokenCount(t.Context(), &quota.ScopeParameters{})
 			require.Nil(t, err)
 			tag, err := quota.NewTag(auth.QuotaTargetSrv, auth.QuotaTarget, quota.GlobalScope)
 			require.NoError(t, err)
@@ -75,7 +76,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		})
 
 		t.Run("When lookup unhashed token should return user auth token", func(t *testing.T) {
-			userToken, err := ctx.tokenService.LookupToken(context.Background(), userToken.UnhashedToken)
+			userToken, err := ctx.tokenService.LookupToken(t.Context(), userToken.UnhashedToken)
 			require.Nil(t, err)
 			require.NotNil(t, userToken)
 			require.Equal(t, usr.ID, userToken.UserId)
@@ -88,13 +89,13 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		})
 
 		t.Run("When lookup hashed token should return user auth token not found error", func(t *testing.T) {
-			userToken, err := ctx.tokenService.LookupToken(context.Background(), userToken.AuthToken)
+			userToken, err := ctx.tokenService.LookupToken(t.Context(), userToken.AuthToken)
 			require.Equal(t, auth.ErrUserTokenNotFound, err)
 			require.Nil(t, userToken)
 		})
 
 		t.Run("soft revoking existing token should not delete it", func(t *testing.T) {
-			err := ctx.tokenService.RevokeToken(context.Background(), userToken, true)
+			err := ctx.tokenService.RevokeToken(t.Context(), userToken, true)
 			require.Nil(t, err)
 
 			model, err := ctx.getAuthTokenByID(userToken.Id)
@@ -104,7 +105,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		})
 
 		t.Run("revoking existing token should delete it", func(t *testing.T) {
-			err := ctx.tokenService.RevokeToken(context.Background(), userToken, false)
+			err := ctx.tokenService.RevokeToken(t.Context(), userToken, false)
 			require.Nil(t, err)
 
 			model, err := ctx.getAuthTokenByID(userToken.Id)
@@ -113,13 +114,13 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		})
 
 		t.Run("revoking nil token should return error", func(t *testing.T) {
-			err := ctx.tokenService.RevokeToken(context.Background(), nil, false)
+			err := ctx.tokenService.RevokeToken(t.Context(), nil, false)
 			require.Equal(t, auth.ErrUserTokenNotFound, err)
 		})
 
 		t.Run("revoking non-existing token should return error", func(t *testing.T) {
 			userToken.Id = 1000
-			err := ctx.tokenService.RevokeToken(context.Background(), userToken, false)
+			err := ctx.tokenService.RevokeToken(t.Context(), userToken, false)
 			require.Equal(t, auth.ErrUserTokenNotFound, err)
 		})
 
@@ -127,7 +128,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		userToken = createToken()
 
 		t.Run("When creating an additional token", func(t *testing.T) {
-			userToken2, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			userToken2, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:      usr,
 				ClientIP:  net.ParseIP("192.168.10.11"),
 				UserAgent: "some user agent",
@@ -136,21 +137,21 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			require.NotNil(t, userToken2)
 
 			t.Run("Can get first user token", func(t *testing.T) {
-				token, err := ctx.tokenService.GetUserToken(context.Background(), usr.ID, userToken.Id)
+				token, err := ctx.tokenService.GetUserToken(t.Context(), usr.ID, userToken.Id)
 				require.Nil(t, err)
 				require.NotNil(t, token)
 				require.Equal(t, userToken.Id, token.Id)
 			})
 
 			t.Run("Can get second user token", func(t *testing.T) {
-				token, err := ctx.tokenService.GetUserToken(context.Background(), usr.ID, userToken2.Id)
+				token, err := ctx.tokenService.GetUserToken(t.Context(), usr.ID, userToken2.Id)
 				require.Nil(t, err)
 				require.NotNil(t, token)
 				require.Equal(t, userToken2.Id, token.Id)
 			})
 
 			t.Run("Can get user tokens", func(t *testing.T) {
-				tokens, err := ctx.tokenService.GetUserTokens(context.Background(), usr.ID)
+				tokens, err := ctx.tokenService.GetUserTokens(t.Context(), usr.ID)
 				require.Nil(t, err)
 				require.Equal(t, 2, len(tokens))
 				require.Equal(t, userToken.Id, tokens[0].Id)
@@ -158,7 +159,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			})
 
 			t.Run("Can revoke all user tokens", func(t *testing.T) {
-				err := ctx.tokenService.RevokeAllUserTokens(context.Background(), usr.ID)
+				err := ctx.tokenService.RevokeAllUserTokens(t.Context(), usr.ID)
 				require.Nil(t, err)
 
 				model, err := ctx.getAuthTokenByID(userToken.Id)
@@ -177,7 +178,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 				for i := range 3 {
 					userId := usr.ID + int64(i+1)
 					userIds = append(userIds, userId)
-					_, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+					_, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 						User:      usr,
 						ClientIP:  net.ParseIP("192.168.10.11"),
 						UserAgent: "some user agent",
@@ -185,11 +186,11 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 					require.Nil(t, err)
 				}
 
-				err := ctx.tokenService.BatchRevokeAllUserTokens(context.Background(), userIds)
+				err := ctx.tokenService.BatchRevokeAllUserTokens(t.Context(), userIds)
 				require.Nil(t, err)
 
 				for _, v := range userIds {
-					tokens, err := ctx.tokenService.GetUserTokens(context.Background(), v)
+					tokens, err := ctx.tokenService.GetUserTokens(t.Context(), v)
 					require.Nil(t, err)
 					require.Equal(t, 0, len(tokens))
 				}
@@ -199,7 +200,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 
 	t.Run("When creating token with external session", func(t *testing.T) {
 		createToken := func() *auth.UserToken {
-			userToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:            usr,
 				ClientIP:        net.ParseIP("192.168.10.11"),
 				UserAgent:       "some user agent",
@@ -214,7 +215,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		userToken := createToken()
 
 		t.Run("soft revoking existing token should remove the associated external session", func(t *testing.T) {
-			err := ctx.tokenService.RevokeToken(context.Background(), userToken, true)
+			err := ctx.tokenService.RevokeToken(t.Context(), userToken, true)
 			require.Nil(t, err)
 
 			model, err := ctx.getAuthTokenByID(userToken.Id)
@@ -228,7 +229,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		})
 
 		t.Run("revoking existing token should also remove the associated external session", func(t *testing.T) {
-			err := ctx.tokenService.RevokeToken(context.Background(), userToken, false)
+			err := ctx.tokenService.RevokeToken(t.Context(), userToken, false)
 			require.Nil(t, err)
 
 			model, err := ctx.getAuthTokenByID(userToken.Id)
@@ -247,7 +248,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 				for i := range 3 {
 					userId := usr.ID + int64(i+1)
 					userIds = append(userIds, userId)
-					token, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+					token, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 						User:            usr,
 						ClientIP:        net.ParseIP("192.168.10.11"),
 						UserAgent:       "some user agent",
@@ -257,11 +258,11 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 					extSessionIds = append(extSessionIds, token.ExternalSessionId)
 				}
 
-				err := ctx.tokenService.BatchRevokeAllUserTokens(context.Background(), userIds)
+				err := ctx.tokenService.BatchRevokeAllUserTokens(t.Context(), userIds)
 				require.Nil(t, err)
 
 				for i := 0; i < len(userIds); i++ {
-					tokens, err := ctx.tokenService.GetUserTokens(context.Background(), userIds[i])
+					tokens, err := ctx.tokenService.GetUserTokens(t.Context(), userIds[i])
 					require.Nil(t, err)
 					require.Equal(t, 0, len(tokens))
 
@@ -275,29 +276,29 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 
 	t.Run("expires correctly", func(t *testing.T) {
 		ctx := createTestContext(t)
-		userToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+		userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 			User:      usr,
 			ClientIP:  net.ParseIP("192.168.10.11"),
 			UserAgent: "some user agent",
 		})
 		require.Nil(t, err)
 
-		userToken, err = ctx.tokenService.LookupToken(context.Background(), userToken.UnhashedToken)
+		userToken, err = ctx.tokenService.LookupToken(t.Context(), userToken.UnhashedToken)
 		require.Nil(t, err)
 
 		getTime = func() time.Time { return now.Add(time.Hour) }
 
-		_, err = ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{
+		_, err = ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{
 			UnHashedToken: userToken.UnhashedToken,
 			IP:            net.ParseIP("192.168.10.11"),
 			UserAgent:     "some user agent",
 		})
 		require.Nil(t, err)
 
-		userToken, err = ctx.tokenService.LookupToken(context.Background(), userToken.UnhashedToken)
+		userToken, err = ctx.tokenService.LookupToken(t.Context(), userToken.UnhashedToken)
 		require.Nil(t, err)
 
-		stillGood, err := ctx.tokenService.LookupToken(context.Background(), userToken.UnhashedToken)
+		stillGood, err := ctx.tokenService.LookupToken(t.Context(), userToken.UnhashedToken)
 		require.Nil(t, err)
 		require.NotNil(t, stillGood)
 
@@ -309,7 +310,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 				return time.Unix(model.RotatedAt, 0).Add(24 * 7 * time.Hour).Add(-time.Second)
 			}
 
-			stillGood, err = ctx.tokenService.LookupToken(context.Background(), stillGood.UnhashedToken)
+			stillGood, err = ctx.tokenService.LookupToken(t.Context(), stillGood.UnhashedToken)
 			require.Nil(t, err)
 			require.NotNil(t, stillGood)
 		})
@@ -319,12 +320,12 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 				return time.Unix(model.RotatedAt, 0).Add(24 * 7 * time.Hour)
 			}
 
-			notGood, err := ctx.tokenService.LookupToken(context.Background(), userToken.UnhashedToken)
+			notGood, err := ctx.tokenService.LookupToken(t.Context(), userToken.UnhashedToken)
 			require.Equal(t, reflect.TypeOf(err), reflect.TypeFor[*auth.TokenExpiredError]())
 			require.Nil(t, notGood)
 
 			t.Run("should not find active token when expired", func(t *testing.T) {
-				m, err := ctx.tokenService.reportActiveTokenCount(context.Background(), &quota.ScopeParameters{})
+				m, err := ctx.tokenService.reportActiveTokenCount(t.Context(), &quota.ScopeParameters{})
 				require.Nil(t, err)
 				tag, err := quota.NewTag(auth.QuotaTargetSrv, auth.QuotaTarget, quota.GlobalScope)
 				require.NoError(t, err)
@@ -343,7 +344,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 				return time.Unix(model.CreatedAt, 0).Add(24 * 30 * time.Hour).Add(-time.Second)
 			}
 
-			stillGood, err = ctx.tokenService.LookupToken(context.Background(), stillGood.UnhashedToken)
+			stillGood, err = ctx.tokenService.LookupToken(t.Context(), stillGood.UnhashedToken)
 			require.Nil(t, err)
 			require.NotNil(t, stillGood)
 		})
@@ -356,7 +357,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 				return time.Unix(model.CreatedAt, 0).Add(24 * 30 * time.Hour)
 			}
 
-			notGood, err := ctx.tokenService.LookupToken(context.Background(), userToken.UnhashedToken)
+			notGood, err := ctx.tokenService.LookupToken(t.Context(), userToken.UnhashedToken)
 			require.Equal(t, reflect.TypeOf(err), reflect.TypeFor[*auth.TokenExpiredError]())
 			require.Nil(t, notGood)
 		})
@@ -365,7 +366,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 	t.Run("can properly rotate tokens", func(t *testing.T) {
 		getTime = func() time.Time { return now }
 		ctx := createTestContext(t)
-		userToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+		userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 			User:      usr,
 			ClientIP:  net.ParseIP("192.168.10.11"),
 			UserAgent: "some user agent",
@@ -381,7 +382,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		model.UnhashedToken = userToken.UnhashedToken
 		getTime = func() time.Time { return now.Add(time.Hour) }
 
-		newToken, err := ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{
+		newToken, err := ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{
 			UnHashedToken: model.UnhashedToken,
 			IP:            net.ParseIP("192.168.10.12"),
 			UserAgent:     "a new user agent",
@@ -401,13 +402,13 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 
 		// ability to auth using an old token
 
-		lookedUpUserToken, err := ctx.tokenService.LookupToken(context.Background(), model.UnhashedToken)
+		lookedUpUserToken, err := ctx.tokenService.LookupToken(t.Context(), model.UnhashedToken)
 		require.Nil(t, err)
 		require.NotNil(t, lookedUpUserToken)
 		require.True(t, lookedUpUserToken.AuthTokenSeen)
 		require.Equal(t, getTime().Unix(), lookedUpUserToken.SeenAt)
 
-		lookedUpUserToken, err = ctx.tokenService.LookupToken(context.Background(), unhashedPrev)
+		lookedUpUserToken, err = ctx.tokenService.LookupToken(t.Context(), unhashedPrev)
 		require.Nil(t, err)
 		require.NotNil(t, lookedUpUserToken)
 		require.Equal(t, model.Id, lookedUpUserToken.Id)
@@ -417,7 +418,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			return now.Add(time.Hour + (2 * time.Minute))
 		}
 
-		lookedUpUserToken, err = ctx.tokenService.LookupToken(context.Background(), unhashedPrev)
+		lookedUpUserToken, err = ctx.tokenService.LookupToken(t.Context(), unhashedPrev)
 		require.Nil(t, err)
 		require.NotNil(t, lookedUpUserToken)
 		require.False(t, lookedUpUserToken.AuthTokenSeen)
@@ -427,7 +428,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		require.NotNil(t, lookedUpModel)
 		require.False(t, lookedUpModel.AuthTokenSeen)
 
-		_, err = ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{
+		_, err = ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{
 			UnHashedToken: userToken.UnhashedToken,
 			IP:            net.ParseIP("192.168.10.12"),
 			UserAgent:     "a new user agent",
@@ -442,7 +443,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 
 	t.Run("keeps prev token valid for 1 minute after it is confirmed", func(t *testing.T) {
 		getTime = func() time.Time { return now }
-		userToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+		userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 			User:      usr,
 			ClientIP:  net.ParseIP("192.168.10.11"),
 			UserAgent: "some user agent",
@@ -450,14 +451,14 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		require.Nil(t, err)
 		require.NotNil(t, userToken)
 
-		lookedUpUserToken, err := ctx.tokenService.LookupToken(context.Background(), userToken.UnhashedToken)
+		lookedUpUserToken, err := ctx.tokenService.LookupToken(t.Context(), userToken.UnhashedToken)
 		require.Nil(t, err)
 		require.NotNil(t, lookedUpUserToken)
 
 		getTime = func() time.Time { return now.Add(10 * time.Minute) }
 
 		prevToken := userToken.UnhashedToken
-		_, err = ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{
+		_, err = ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{
 			UnHashedToken: userToken.UnhashedToken,
 			IP:            net.ParseIP("1.1.1.1"),
 			UserAgent:     "firefox",
@@ -468,17 +469,17 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			return now.Add(20 * time.Minute)
 		}
 
-		currentUserToken, err := ctx.tokenService.LookupToken(context.Background(), userToken.UnhashedToken)
+		currentUserToken, err := ctx.tokenService.LookupToken(t.Context(), userToken.UnhashedToken)
 		require.Nil(t, err)
 		require.NotNil(t, currentUserToken)
 
-		prevUserToken, err := ctx.tokenService.LookupToken(context.Background(), prevToken)
+		prevUserToken, err := ctx.tokenService.LookupToken(t.Context(), prevToken)
 		require.Nil(t, err)
 		require.NotNil(t, prevUserToken)
 	})
 
 	t.Run("will not mark token unseen when prev and current are the same", func(t *testing.T) {
-		userToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+		userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 			User:      usr,
 			ClientIP:  net.ParseIP("192.168.10.11"),
 			UserAgent: "some user agent",
@@ -486,11 +487,11 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		require.Nil(t, err)
 		require.NotNil(t, userToken)
 
-		lookedUpUserToken, err := ctx.tokenService.LookupToken(context.Background(), userToken.UnhashedToken)
+		lookedUpUserToken, err := ctx.tokenService.LookupToken(t.Context(), userToken.UnhashedToken)
 		require.Nil(t, err)
 		require.NotNil(t, lookedUpUserToken)
 
-		lookedUpUserToken, err = ctx.tokenService.LookupToken(context.Background(), userToken.UnhashedToken)
+		lookedUpUserToken, err = ctx.tokenService.LookupToken(t.Context(), userToken.UnhashedToken)
 		require.Nil(t, err)
 		require.NotNil(t, lookedUpUserToken)
 
@@ -509,7 +510,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		}
 
 		var prev string
-		token, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+		token, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 			User:      usr,
 			ClientIP:  nil,
 			UserAgent: "",
@@ -518,7 +519,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		t.Run("should rotate token when called with current auth token", func(t *testing.T) {
 			advanceTime(SkipRotationTime + 1*time.Second)
 			prev = token.UnhashedToken
-			token, err = ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: token.UnhashedToken})
+			token, err = ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: token.UnhashedToken})
 			require.NoError(t, err)
 			assert.True(t, token.UnhashedToken != prev)
 			assert.True(t, token.PrevAuthToken == hashToken("", prev))
@@ -527,14 +528,14 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		t.Run("should rotate token when called with previous", func(t *testing.T) {
 			advanceTime(SkipRotationTime + 1*time.Second)
 			newPrev := token.UnhashedToken
-			token, err = ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: prev})
+			token, err = ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: prev})
 			require.NoError(t, err)
 			assert.True(t, token.PrevAuthToken == hashToken("", newPrev))
 		})
 
 		t.Run("should not rotate token when called with old previous", func(t *testing.T) {
 			advanceTime(SkipRotationTime + 1*time.Second)
-			_, err = ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: prev})
+			_, err = ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: prev})
 			require.ErrorIs(t, err, auth.ErrUserTokenNotFound)
 		})
 
@@ -544,7 +545,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		rotateOnceForReplay := func(t *testing.T) (*auth.UserToken, *auth.UserToken) {
 			t.Helper()
 			advanceTime(SkipRotationTime + 1*time.Second)
-			initial, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			initial, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:      usr,
 				ClientIP:  nil,
 				UserAgent: "",
@@ -552,7 +553,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			require.NoError(t, err)
 
 			advanceTime(SkipRotationTime + 1*time.Second)
-			current, err := ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
+			current, err := ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
 			require.NoError(t, err)
 			require.NotEqual(t, initial.UnhashedToken, current.UnhashedToken)
 			return initial, current
@@ -561,7 +562,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		t.Run("should not rotate token when current token is replayed within SkipRotationTime", func(t *testing.T) {
 			_, current := rotateOnceForReplay(t)
 
-			skipped, err := ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: current.UnhashedToken})
+			skipped, err := ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: current.UnhashedToken})
 			require.NoError(t, err)
 			assert.Equal(t, current.UnhashedToken, skipped.UnhashedToken, "rotation within SkipRotationTime should be skipped, returning the same token")
 		})
@@ -575,7 +576,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			require.NoError(t, err)
 			require.False(t, before.AuthTokenSeen)
 
-			rotated, err := ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
+			rotated, err := ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
 			require.NoError(t, err)
 
 			after, err := ctx.getAuthTokenByID(current.Id)
@@ -590,14 +591,14 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			initial, current := rotateOnceForReplay(t)
 
 			// Mark new token as seen.
-			_, err := ctx.tokenService.LookupToken(context.Background(), current.UnhashedToken)
+			_, err := ctx.tokenService.LookupToken(t.Context(), current.UnhashedToken)
 			require.NoError(t, err)
 
 			before, err := ctx.getAuthTokenByID(current.Id)
 			require.NoError(t, err)
 			require.True(t, before.AuthTokenSeen)
 
-			rotated, err := ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
+			rotated, err := ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
 			require.NoError(t, err)
 
 			after, err := ctx.getAuthTokenByID(current.Id)
@@ -609,14 +610,14 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		t.Run("re-rotates when previous token is replayed and current is seen and grace period is disabled", func(t *testing.T) {
 			initial, current := rotateOnceForReplay(t)
 
-			_, err := ctx.tokenService.LookupToken(context.Background(), current.UnhashedToken)
+			_, err := ctx.tokenService.LookupToken(t.Context(), current.UnhashedToken)
 			require.NoError(t, err)
 
 			before, err := ctx.getAuthTokenByID(current.Id)
 			require.NoError(t, err)
 			require.True(t, before.AuthTokenSeen)
 
-			rotated, err := ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
+			rotated, err := ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
 			require.NoError(t, err)
 
 			after, err := ctx.getAuthTokenByID(current.Id)
@@ -629,7 +630,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			setupOpenFeatureFlag(t, featuremgmt.FlagAuthTokenRotationGracePeriod, true)
 
 			advanceTime(SkipRotationTime + time.Second)
-			initial, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			initial, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:      usr,
 				ClientIP:  nil,
 				UserAgent: "",
@@ -639,14 +640,14 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			advanceTime(SkipRotationTime + time.Second)
 
 			// Tab A wins a race between two tabs that both held the same session cookie.
-			winner, err := ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
+			winner, err := ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
 			require.NoError(t, err)
 			require.NotEqual(t, initial.UnhashedToken, winner.UnhashedToken)
 
 			// Tab B presents the same original cookie moments later, still inside
 			// SkipRotationTime relative to Tab A's rotation (e.g. a second HA replica --
 			// singleflight only dedupes within a single process).
-			loser, err := ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
+			loser, err := ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
 			require.NoError(t, err)
 
 			assert.NotEqual(t, initial.UnhashedToken, loser.UnhashedToken,
@@ -656,59 +657,59 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			// winning tab, Tab B's cookie -- which it was told was fine -- stops working
 			// with no warning and no chance to recover.
 			advanceTime(SkipRotationTime + time.Second)
-			_, err = ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: winner.UnhashedToken})
+			_, err = ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: winner.UnhashedToken})
 			require.NoError(t, err)
 
-			_, err = ctx.tokenService.LookupToken(context.Background(), loser.UnhashedToken)
+			_, err = ctx.tokenService.LookupToken(t.Context(), loser.UnhashedToken)
 			require.NoError(t, err, "Tab B's session should not go silently invalid after being told its rotation succeeded")
 		})
 
 		t.Run("should return error when token is revoked", func(t *testing.T) {
-			revokedToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			revokedToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:      usr,
 				ClientIP:  nil,
 				UserAgent: "",
 			})
 			require.NoError(t, err)
 			// mark token as revoked
-			err = ctx.sqlstore.WithDbSession(context.Background(), func(sess *db.Session) error {
+			err = ctx.sqlstore.WithDbSession(t.Context(), func(sess *db.Session) error {
 				_, err := sess.Exec("UPDATE user_auth_token SET revoked_at = 1 WHERE id = ?", revokedToken.Id)
 				return err
 			})
 			require.NoError(t, err)
 
-			_, err = ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: revokedToken.UnhashedToken})
+			_, err = ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: revokedToken.UnhashedToken})
 			assert.ErrorIs(t, err, auth.ErrInvalidSessionToken)
 		})
 
 		t.Run("should return error when token has expired", func(t *testing.T) {
-			expiredToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			expiredToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:      usr,
 				ClientIP:  nil,
 				UserAgent: "",
 			})
 			require.NoError(t, err)
 			// mark token as expired
-			err = ctx.sqlstore.WithDbSession(context.Background(), func(sess *db.Session) error {
+			err = ctx.sqlstore.WithDbSession(t.Context(), func(sess *db.Session) error {
 				_, err := sess.Exec("UPDATE user_auth_token SET created_at = 1 WHERE id = ?", expiredToken.Id)
 				return err
 			})
 			require.NoError(t, err)
 
-			_, err = ctx.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: expiredToken.UnhashedToken})
+			_, err = ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: expiredToken.UnhashedToken})
 			assert.ErrorIs(t, err, auth.ErrInvalidSessionToken)
 		})
 
 		t.Run("should only delete revoked tokens that are outside on specified window", func(t *testing.T) {
 			usr := &user.User{ID: 100}
-			token1, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			token1, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:      usr,
 				ClientIP:  nil,
 				UserAgent: "",
 			})
 			require.NoError(t, err)
 
-			token2, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			token2, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:      usr,
 				ClientIP:  nil,
 				UserAgent: "",
@@ -719,20 +720,20 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 				return time.Now()
 			}
 			// revoked token1 with time now
-			err = ctx.tokenService.RevokeToken(context.Background(), token1, true)
+			err = ctx.tokenService.RevokeToken(t.Context(), token1, true)
 			require.NoError(t, err)
 
 			getTime = func() time.Time {
 				return time.Now().Add(-25 * time.Hour)
 			}
 			// revoked token1 with time at 25 hours ago
-			err = ctx.tokenService.RevokeToken(context.Background(), token2, true)
+			err = ctx.tokenService.RevokeToken(t.Context(), token2, true)
 			require.NoError(t, err)
 
-			err = ctx.tokenService.DeleteUserRevokedTokens(context.Background(), usr.ID, 24*time.Hour)
+			err = ctx.tokenService.DeleteUserRevokedTokens(t.Context(), usr.ID, 24*time.Hour)
 			require.NoError(t, err)
 
-			revokedTokens, err := ctx.tokenService.GetUserRevokedTokens(context.Background(), usr.ID)
+			revokedTokens, err := ctx.tokenService.GetUserRevokedTokens(t.Context(), usr.ID)
 			require.NoError(t, err)
 			assert.Len(t, revokedTokens, 1)
 
@@ -747,7 +748,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 		setup := func(t *testing.T, c *testContext) (prevUnhashed string, id, rotatedAt int64) {
 			t.Helper()
 			getTime = func() time.Time { return now }
-			initial, err := c.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			initial, err := c.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:      usr,
 				ClientIP:  net.ParseIP("192.168.10.11"),
 				UserAgent: "agent",
@@ -756,11 +757,11 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 
 			// Advance past SkipRotationTime so RotateToken actually rotates instead of skipping
 			getTime = func() time.Time { return now.Add(SkipRotationTime + time.Second) }
-			current, err := c.tokenService.RotateToken(context.Background(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
+			current, err := c.tokenService.RotateToken(t.Context(), auth.RotateCommand{UnHashedToken: initial.UnhashedToken})
 			require.NoError(t, err)
 
 			// Mark the new token as seen
-			_, err = c.tokenService.LookupToken(context.Background(), current.UnhashedToken)
+			_, err = c.tokenService.LookupToken(t.Context(), current.UnhashedToken)
 			require.NoError(t, err)
 
 			return initial.UnhashedToken, current.Id, now.Add(SkipRotationTime + time.Second).Unix()
@@ -772,7 +773,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			rotationInterval := time.Duration(c.cfg.TokenRotationIntervalMinutes) * time.Minute
 			prevUnhashed, id, rotatedAt := setup(t, c)
 
-			got, err := c.tokenService.LookupToken(context.Background(), prevUnhashed)
+			got, err := c.tokenService.LookupToken(t.Context(), prevUnhashed)
 			require.NoError(t, err)
 
 			// Evaluated less than UrgentRotateTime time after the rotation, the token must not need rotation.
@@ -792,7 +793,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			rotationInterval := time.Duration(c.cfg.TokenRotationIntervalMinutes) * time.Minute
 			prevUnhashed, id, rotatedAt := setup(t, c)
 
-			got, err := c.tokenService.LookupToken(context.Background(), prevUnhashed)
+			got, err := c.tokenService.LookupToken(t.Context(), prevUnhashed)
 			require.NoError(t, err)
 
 			// Legacy behaviour: the returned token is backdated and unseen, so it needs
@@ -815,7 +816,7 @@ func TestIntegrationUserAuthToken(t *testing.T) {
 			prevUnhashed, _, rotatedAt := setup(t, c)
 
 			getTime = func() time.Time { return time.Unix(rotatedAt, 0).Add(2 * usertoken.UrgentRotateTime) }
-			got, err := c.tokenService.LookupToken(context.Background(), prevUnhashed)
+			got, err := c.tokenService.LookupToken(t.Context(), prevUnhashed)
 			require.NoError(t, err)
 
 			assert.False(t, got.AuthTokenSeen)
@@ -910,6 +911,71 @@ func setupOpenFeatureFlag(t *testing.T, flag string, value bool) {
 		_ = openfeature.SetProviderAndWait(openfeature.NoopProvider{})
 		openfeatureTestMutex.Unlock()
 	})
+}
+
+func TestIntegrationUserAuthTokenTruncatesUserAgent(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	now := time.Date(2018, 12, 13, 13, 45, 0, 0, time.UTC)
+	defer func() { getTime = time.Now }()
+
+	usr := &user.User{ID: int64(10)}
+	tooLong := strings.Repeat("a", maxUserAgentLength+50)
+	multiByte := strings.Repeat("é", maxUserAgentLength)
+
+	testCases := []struct {
+		name      string
+		userAgent string
+		expected  string
+	}{
+		{name: "fits", userAgent: "some user agent", expected: "some user agent"},
+		{name: "too long", userAgent: tooLong, expected: tooLong[:maxUserAgentLength]},
+		{name: "does not split a multi-byte rune", userAgent: multiByte, expected: strings.Repeat("é", maxUserAgentLength/2)},
+	}
+
+	for _, tc := range testCases {
+		t.Run("CreateToken "+tc.name, func(t *testing.T) {
+			getTime = func() time.Time { return now }
+			ctx := createTestContext(t)
+
+			userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
+				User:      usr,
+				ClientIP:  net.ParseIP("192.168.10.11"),
+				UserAgent: tc.userAgent,
+			})
+			require.NoError(t, err)
+
+			model, err := ctx.getAuthTokenByID(userToken.Id)
+			require.NoError(t, err)
+			require.NotNil(t, model)
+			require.Equal(t, tc.expected, model.UserAgent)
+		})
+
+		t.Run("RotateToken "+tc.name, func(t *testing.T) {
+			getTime = func() time.Time { return now }
+			ctx := createTestContext(t)
+
+			userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
+				User:      usr,
+				ClientIP:  net.ParseIP("192.168.10.11"),
+				UserAgent: "initial user agent",
+			})
+			require.NoError(t, err)
+
+			getTime = func() time.Time { return now.Add(time.Hour) }
+			_, err = ctx.tokenService.RotateToken(t.Context(), auth.RotateCommand{
+				UnHashedToken: userToken.UnhashedToken,
+				IP:            net.ParseIP("192.168.10.12"),
+				UserAgent:     tc.userAgent,
+			})
+			require.NoError(t, err)
+
+			model, err := ctx.getAuthTokenByID(userToken.Id)
+			require.NoError(t, err)
+			require.NotNil(t, model)
+			require.Equal(t, tc.expected, model.UserAgent)
+		})
+	}
 }
 
 func createTestContext(t *testing.T) *testContext {
@@ -1013,7 +1079,7 @@ func TestIntegrationTokenCount(t *testing.T) {
 	user := &user.User{ID: int64(10)}
 
 	createToken := func() *auth.UserToken {
-		userToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+		userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 			User:      user,
 			ClientIP:  net.ParseIP("192.168.10.11"),
 			UserAgent: "some user agent",
@@ -1030,17 +1096,17 @@ func TestIntegrationTokenCount(t *testing.T) {
 	getTime = func() time.Time { return now }
 	defer func() { getTime = time.Now }()
 
-	count, err := ctx.tokenService.ActiveTokenCount(context.Background(), nil)
+	count, err := ctx.tokenService.ActiveTokenCount(t.Context(), nil)
 	require.Nil(t, err)
 	require.Equal(t, int64(1), count)
 
 	var userID int64 = 10
-	count, err = ctx.tokenService.ActiveTokenCount(context.Background(), &userID)
+	count, err = ctx.tokenService.ActiveTokenCount(t.Context(), &userID)
 	require.Nil(t, err)
 	require.Equal(t, int64(1), count)
 
 	userID = 11
-	count, err = ctx.tokenService.ActiveTokenCount(context.Background(), &userID)
+	count, err = ctx.tokenService.ActiveTokenCount(t.Context(), &userID)
 	require.Nil(t, err)
 	require.Equal(t, int64(0), count)
 }
@@ -1062,7 +1128,7 @@ func TestIntegrationRevokeAllUserTokens(t *testing.T) {
 		mockExternalSessionStore.On("DeleteExternalSessionsByUserID", mock.Anything, usr.ID).Return(errors.New("some error"))
 		ctx.tokenService.externalSessionStore = mockExternalSessionStore
 
-		userToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+		userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 			User:            usr,
 			ClientIP:        net.ParseIP("192.168.10.11"),
 			UserAgent:       "some user agent",
@@ -1071,7 +1137,7 @@ func TestIntegrationRevokeAllUserTokens(t *testing.T) {
 		require.Nil(t, err)
 		require.NotNil(t, userToken)
 
-		err = ctx.tokenService.RevokeAllUserTokens(context.Background(), usr.ID)
+		err = ctx.tokenService.RevokeAllUserTokens(t.Context(), usr.ID)
 		require.Nil(t, err)
 
 		model, err := ctx.getAuthTokenByID(userToken.Id)
@@ -1095,7 +1161,7 @@ func TestIntegrationRevokeToken(t *testing.T) {
 		mockExternalSessionStore.On("Delete", mock.Anything, int64(2)).Return(errors.New("some error"))
 		ctx.tokenService.externalSessionStore = mockExternalSessionStore
 
-		userToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+		userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 			User:            usr,
 			ClientIP:        net.ParseIP("192.168.10.11"),
 			UserAgent:       "some user agent",
@@ -1104,7 +1170,7 @@ func TestIntegrationRevokeToken(t *testing.T) {
 		require.Nil(t, err)
 		require.NotNil(t, userToken)
 
-		err = ctx.tokenService.RevokeToken(context.Background(), userToken, false)
+		err = ctx.tokenService.RevokeToken(t.Context(), userToken, false)
 		require.Nil(t, err)
 
 		model, err := ctx.getAuthTokenByID(userToken.Id)
@@ -1133,7 +1199,7 @@ func TestIntegrationBatchRevokeAllUserTokens(t *testing.T) {
 
 		for _, userID := range userIds {
 			usr := &user.User{ID: userID}
-			userToken, err := ctx.tokenService.CreateToken(context.Background(), &auth.CreateTokenCommand{
+			userToken, err := ctx.tokenService.CreateToken(t.Context(), &auth.CreateTokenCommand{
 				User:            usr,
 				ClientIP:        net.ParseIP("192.168.10.11"),
 				UserAgent:       "some user agent",
@@ -1144,12 +1210,12 @@ func TestIntegrationBatchRevokeAllUserTokens(t *testing.T) {
 		}
 
 		// Batch revoke all user tokens
-		err := ctx.tokenService.BatchRevokeAllUserTokens(context.Background(), userIds)
+		err := ctx.tokenService.BatchRevokeAllUserTokens(t.Context(), userIds)
 		require.Nil(t, err)
 
 		// Verify that the tokens have been revoked
 		for _, userID := range userIds {
-			tokens, err := ctx.tokenService.GetUserTokens(context.Background(), userID)
+			tokens, err := ctx.tokenService.GetUserTokens(t.Context(), userID)
 			require.Nil(t, err)
 			require.Equal(t, 0, len(tokens))
 		}

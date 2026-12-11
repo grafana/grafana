@@ -1055,6 +1055,13 @@ func schema_pkg_apis_dashboard_v0alpha1_ManagedBy(ref common.ReferenceCallback) 
 							Format: "",
 						},
 					},
+					"allowEdits": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Whether the manager allows edits outside it (grafana.app/managerAllowsEdits); unset when the search backend did not return it",
+							Type:        []string{"boolean"},
+							Format:      "",
+						},
+					},
 				},
 				Required: []string{"kind"},
 			},
@@ -1209,9 +1216,15 @@ func schema_pkg_apis_dashboard_v0alpha1_SnapshotBlobReference(ref common.Referen
 				Properties: map[string]spec.Schema{
 					"uid": {
 						SchemaProps: spec.SchemaProps{
-							Default: "",
-							Type:    []string{"string"},
-							Format:  "",
+							Type:   []string{"string"},
+							Format: "",
+						},
+					},
+					"data": {
+						SchemaProps: spec.SchemaProps{
+							Description: "Write-only base64-encoded dashboard JSON, replaced by a server-issued reference on write.",
+							Type:        []string{"string"},
+							Format:      "",
 						},
 					},
 					"size": {
@@ -1233,7 +1246,6 @@ func schema_pkg_apis_dashboard_v0alpha1_SnapshotBlobReference(ref common.Referen
 						},
 					},
 				},
-				Required: []string{"uid"},
 			},
 		},
 	}
@@ -1415,6 +1427,13 @@ func schema_pkg_apis_dashboard_v0alpha1_SnapshotSpec(ref common.ReferenceCallbac
 							Format:      "",
 						},
 					},
+					"externalDeleteUrl": {
+						SchemaProps: spec.SchemaProps{
+							Description: "The server-provided URL for deleting the external snapshot",
+							Type:        []string{"string"},
+							Format:      "",
+						},
+					},
 					"originalUrl": {
 						SchemaProps: spec.SchemaProps{
 							Description: "The URL that created the dashboard originally",
@@ -1434,21 +1453,6 @@ func schema_pkg_apis_dashboard_v0alpha1_SnapshotSpec(ref common.ReferenceCallbac
 							Description: "Snapshot delete key",
 							Type:        []string{"string"},
 							Format:      "",
-						},
-					},
-					"dashboard": {
-						SchemaProps: spec.SchemaProps{
-							Description: "The raw dashboard (unstructured for now)",
-							Type:        []string{"object"},
-							AdditionalProperties: &spec.SchemaOrBool{
-								Allows: true,
-								Schema: &spec.Schema{
-									SchemaProps: spec.SchemaProps{
-										Type:   []string{"object"},
-										Format: "",
-									},
-								},
-							},
 						},
 					},
 				},

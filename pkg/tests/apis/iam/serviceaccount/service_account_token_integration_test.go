@@ -54,6 +54,10 @@ type deleteTokenResponse struct {
 }
 
 func TestIntegrationServiceAccountTokens(t *testing.T) {
+	testinfra.RunWithFeatureToggle(t, featuremgmt.FlagAuthzUseLegacyCheck, testIntegrationServiceAccountTokens)
+}
+
+func testIntegrationServiceAccountTokens(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	modes := []rest.DualWriterMode{rest.Mode0, rest.Mode1}
@@ -84,7 +88,7 @@ func TestIntegrationServiceAccountTokens(t *testing.T) {
 // createServiceAccount is a test helper that creates a SA and returns its k8s name (UID).
 func createServiceAccount(t *testing.T, helper *apis.K8sTestHelper, name string) string {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 
 	saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      helper.Org1.Admin,
@@ -114,7 +118,7 @@ func tokenPath(ns, saName, tokenName string) string {
 }
 
 func doServiceAccountTokenCascadeDeleteTests(t *testing.T, helper *apis.K8sTestHelper) {
-	ctx := context.Background()
+	ctx := t.Context()
 	ns := helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID())
 	saClient := helper.GetResourceClient(apis.ResourceClientArgs{
 		User:      helper.Org1.Admin,
@@ -137,7 +141,7 @@ func doServiceAccountTokenCascadeDeleteTests(t *testing.T, helper *apis.K8sTestH
 		createServiceAccountWithCleanup := func(name string) string {
 			saName := createServiceAccount(t, helper, name)
 			t.Cleanup(func() {
-				_ = saClient.Resource.Delete(ctx, saName, metav1.DeleteOptions{})
+				_ = saClient.Resource.Delete(context.WithoutCancel(ctx), saName, metav1.DeleteOptions{})
 			})
 			return saName
 		}

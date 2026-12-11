@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/sync/errgroup"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -13,6 +15,7 @@ import (
 	foldersV1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/folder"
 )
@@ -50,9 +53,12 @@ func (r *subAccessREST) NewConnectOptions() (runtime.Object, bool, string) {
 
 func (r *subAccessREST) Connect(ctx context.Context, name string, opts runtime.Object, responder rest.Responder) (http.Handler, error) {
 	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		ctx, span := tracer.Start(ctx, "folders.subAccessREST.Connect")
+		defer span.End()
+
 		access, err := r.getAccessInfo(ctx, name)
 		if err != nil {
-			responder.Error(err)
+			responder.Error(tracing.Error(span, err))
 		} else {
 			responder.Object(200, access)
 		}
@@ -164,6 +170,11 @@ var folderAccessProbes = []folderProbe{
 	{correlationID: "notebook-write", group: dashboardGroup, resource: "notebooks", verb: utils.VerbUpdate, action: "notebooks:write", inFolder: true},
 	{correlationID: "notebook-delete", group: dashboardGroup, resource: "notebooks", verb: utils.VerbDelete, action: "notebooks:delete", inFolder: true},
 
+	// Comments are a notebook subresource. The comment roles grant them on folders:*, so the legacy
+	// endpoint reports them on every folder.
+	{correlationID: "notebook-comments-read", group: dashboardGroup, resource: "notebooks", subresource: "comments", verb: utils.VerbGet, action: "notebooks.comments:read", inFolder: true},
+	{correlationID: "notebook-comments-write", group: dashboardGroup, resource: "notebooks", subresource: "comments", verb: utils.VerbCreate, action: "notebooks.comments:write", inFolder: true},
+
 	// Alert rules in this folder.
 	{correlationID: "rule-read", group: alertRulesGroup, resource: "alertrules", verb: utils.VerbGet, action: "alert.rules:read", inFolder: true},
 	{correlationID: "rule-create", group: alertRulesGroup, resource: "alertrules", verb: utils.VerbCreate, action: "alert.rules:create", inFolder: true},
@@ -242,16 +253,30 @@ func (r *subAccessREST) checkAccess(ctx context.Context, namespace string, user 
 	g.SetLimit(maxConcurrentProbeBatches)
 	for i, batch := range folderAccessProbeBatches {
 		g.Go(func() error {
+			first := batch.probes[0]
+			batchCtx, span := tracer.Start(gctx, "folders.subAccessREST.checkAccess.BatchCheck", trace.WithAttributes(
+				attribute.String("group", first.group),
+				attribute.String("resource", first.resource),
+				attribute.String("subresource", first.subresource),
+			))
+			defer span.End()
+
 			checks := make([]authlib.BatchCheckItem, len(batch.probes))
 			for j, p := range batch.probes {
 				checks[j] = p.item(name, parent)
 			}
-			resp, err := r.accessClient.BatchCheck(gctx, user, authlib.BatchCheckRequest{
+			resp, err := r.accessClient.BatchCheck(batchCtx, user, authlib.BatchCheckRequest{
 				Namespace: namespace,
 				Checks:    checks,
 			})
 			if err != nil {
-				return err
+				return tracing.Error(span, err)
+			}
+			for _, p := range batch.probes {
+				if err := resp.Results[p.correlationID].Error; err != nil {
+					_ = tracing.Error(span, err)
+					break
+				}
 			}
 			responses[i] = resp
 			return nil

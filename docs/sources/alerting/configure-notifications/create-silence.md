@@ -45,7 +45,7 @@ The following table highlights the key differences between mute timings and sile
 | **Setup**  | Created and then added to notification policies             | Matches alerts using labels to determine whether to silence them |
 | **Period** | Uses time interval definitions that can repeat periodically | Has a fixed start and end time                                   |
 
-[//]: <> ({{< docs/shared lookup="alerts/mute-timings-vs-silences.md" source="grafana" version="<GRAFANA_VERSION>" >}})
+[//]: <> '{{< docs/shared lookup="alerts/mute-timings-vs-silences.md" source="grafana" version="<GRAFANA_VERSION>" >}}'
 
 ## Add silences
 
@@ -110,9 +110,9 @@ Here is an example that shows how to exclude the label `Team`. You can choose be
 
     {{< /collapse >}}
 
-[//]: <> ({{< docs/shared lookup="alerts/how_label_matching_works.md" source="grafana" version="<GRAFANA_VERSION>" >}})
+[//]: <> '{{< docs/shared lookup="alerts/how_label_matching_works.md" source="grafana" version="<GRAFANA_VERSION>" >}}'
 
-Any matching alerts (in the firing state only) display under **Affected alert instances**.
+Any matching alerts (in the firing state only) display under **Affected alert instances**. Grafana evaluates the silence against each instance's current [labels](/docs/grafana/<GRAFANA_VERSION>/alerting/fundamentals/alert-rules/annotation-label/#labels), so if a label value changes, that instance is treated as a new one and might no longer match.
 
 1. In **Comment**, add details about the silence.
 1. Click **Submit**.

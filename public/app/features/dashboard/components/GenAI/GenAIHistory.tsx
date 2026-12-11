@@ -1,16 +1,22 @@
 import { css } from '@emotion/css';
-import { useState, useCallback, useRef } from 'react';
+import { useLayoutEffect, useState, useCallback, useRef } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { Alert, Button, Icon, Input, Stack, Text, TextLink, useStyles2 } from '@grafana/ui';
 
-import { STOP_GENERATION_TEXT } from './GenAIButton';
 import { GenerationHistoryCarousel } from './GenerationHistoryCarousel';
 import { QuickFeedback } from './QuickFeedback';
 import { StreamStatus, useLLMStream } from './hooks';
 import { AutoGenerateItem, type EventTrackingSrc, reportAutoGenerateInteraction } from './tracking';
-import { getFeedbackMessage, type Message, DEFAULT_LLM_MODEL, QuickFeedbackType, sanitizeReply } from './utils';
+import {
+  getFeedbackMessage,
+  type Message,
+  DEFAULT_LLM_MODEL,
+  QuickFeedbackType,
+  sanitizeReply,
+  STOP_GENERATION_TEXT,
+} from './utils';
 
 export interface GenAIHistoryProps {
   history: string[];
@@ -38,7 +44,9 @@ export const GenAIHistory = ({
 
   // Keep ref in sync with messages prop to avoid stale closure issues
   const messagesRef = useRef(messages);
-  messagesRef.current = messages;
+  useLayoutEffect(() => {
+    messagesRef.current = messages;
+  });
 
   const onResponse = useCallback(
     (response: string) => {

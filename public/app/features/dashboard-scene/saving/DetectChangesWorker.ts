@@ -1,7 +1,9 @@
 import { type Dashboard } from '@grafana/schema';
 import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 
-import { jsonDiff } from '../settings/version-history/utils';
+import { jsonDiff, omitRenderedPluginVersionDiffs } from '../settings/version-history/utils';
+
+import { type DashboardChangesRequest } from './shared';
 
 function _debounce<T>(f: (...args: T[]) => void, timeout: number) {
   let timeoutId: NodeJS.Timeout | undefined = undefined;
@@ -15,10 +17,10 @@ function _debounce<T>(f: (...args: T[]) => void, timeout: number) {
 
 // Do not use window.self here, as it will not work in the worker context
 // eslint-disable-next-line no-restricted-globals
-self.onmessage = _debounce((e: MessageEvent<{ initial: Dashboard; changed: Dashboard }>) => {
+self.onmessage = _debounce((e: MessageEvent<DashboardChangesRequest>) => {
   const result = detectDashboardChanges(e.data.initial, e.data.changed);
   // eslint-disable-next-line no-restricted-globals
-  self.postMessage(result);
+  self.postMessage({ ...result, generation: e.data.generation });
 }, 500);
 
 export function detectDashboardChanges(
@@ -26,7 +28,7 @@ export function detectDashboardChanges(
   initialSaveModel: DashboardV2Spec | Dashboard
 ) {
   // Calculate differences using the non-transformed to v2 spec values to be able to compare the initial and changed dashboard values
-  const diff = jsonDiff(initialSaveModel, changedSaveModel);
+  const diff = omitRenderedPluginVersionDiffs(jsonDiff(initialSaveModel, changedSaveModel));
   const diffCount = Object.values(diff).reduce((acc, cur) => acc + cur.length, 0);
   const hasMigratedToV2 = isDashboardV2Spec(changedSaveModel) && !isDashboardV2Spec(initialSaveModel);
 

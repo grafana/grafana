@@ -1,7 +1,6 @@
 package angularpatternsstore
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 	"time"
@@ -21,19 +20,19 @@ func TestAngularPatternsStore(t *testing.T) {
 		svc := ProvideService(kvstore.NewFakeKVStore())
 
 		t.Run("get empty", func(t *testing.T) {
-			_, ok, err := svc.Get(context.Background())
+			_, ok, err := svc.Get(t.Context())
 			require.NoError(t, err)
 			require.False(t, ok)
 		})
 
 		t.Run("set and get", func(t *testing.T) {
-			err := svc.Set(context.Background(), mockPatterns)
+			err := svc.Set(t.Context(), mockPatterns)
 			require.NoError(t, err)
 
 			expV, err := json.Marshal(mockPatterns)
 			require.NoError(t, err)
 
-			dbV, ok, err := svc.Get(context.Background())
+			dbV, ok, err := svc.Get(t.Context())
 			require.NoError(t, err)
 			require.True(t, ok)
 			require.Equal(t, string(expV), dbV)
@@ -45,25 +44,25 @@ func TestAngularPatternsStore(t *testing.T) {
 		svc := ProvideService(underlyingKv)
 
 		t.Run("empty", func(t *testing.T) {
-			lastUpdated, err := svc.GetLastUpdated(context.Background())
+			lastUpdated, err := svc.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			require.Zero(t, lastUpdated)
 		})
 
 		t.Run("not empty", func(t *testing.T) {
-			err := svc.Set(context.Background(), mockPatterns)
+			err := svc.Set(t.Context(), mockPatterns)
 			require.NoError(t, err)
 
-			lastUpdated, err := svc.GetLastUpdated(context.Background())
+			lastUpdated, err := svc.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			require.WithinDuration(t, time.Now(), lastUpdated, time.Second*10)
 		})
 
 		t.Run("invalid timestamp stored", func(t *testing.T) {
-			err := underlyingKv.Set(context.Background(), 0, kvNamespace, "last_updated", "abcd")
+			err := underlyingKv.Set(t.Context(), 0, kvNamespace, "last_updated", "abcd")
 			require.NoError(t, err)
 
-			lastUpdated, err := svc.GetLastUpdated(context.Background())
+			lastUpdated, err := svc.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			require.Zero(t, lastUpdated)
 		})

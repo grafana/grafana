@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { type Field, FieldType } from '@grafana/data';
 
 import { TableCellInspectorMode } from '../../TableCellInspector';
+import { getCellMenuOptions } from '../cellMenuOptions';
 import { FILTER_FOR_OPERATOR, FILTER_OUT_OPERATOR, type TableCellActionsProps } from '../types';
 
 import { TableCellActions } from './TableCellActions';
@@ -15,25 +16,72 @@ function setup(overrides: Partial<TableCellActionsProps> = {}) {
     values: ['a', 'b', 'c'],
     config: {},
   };
-  const props: TableCellActionsProps = {
+  const base = {
     field,
     value: 'hello',
     displayName: 'Field1',
-    cellInspect: true,
-    showFilters: true,
     setInspectCell: jest.fn(),
     onCellFilterAdded: jest.fn(),
-    ...overrides,
   };
+  const props: TableCellActionsProps = overrides.tableRefreshEnabled
+    ? {
+        ...base,
+        ...overrides,
+        tableRefreshEnabled: true,
+        groups:
+          overrides.groups ??
+          getCellMenuOptions({
+            cellInspect: true,
+            showFilters: true,
+            hasAssistantAction: Boolean(overrides.onAddToAssistant),
+          }),
+      }
+    : {
+        ...base,
+        ...overrides,
+        tableRefreshEnabled: false,
+        groups: undefined,
+        cellInspect: overrides.cellInspect ?? true,
+        showFilters: overrides.showFilters ?? true,
+      };
   render(<TableCellActions {...props} />);
   return props;
 }
 
 describe('TableCellActions', () => {
   describe('refreshed menu', () => {
+    it('dismisses on ancestor scroll while allowing scrolling inside the menu', async () => {
+      setup({ tableRefreshEnabled: true });
+      await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
+      expect(screen.getByRole('menu')).toBeVisible();
+
+      fireEvent.scroll(screen.getByRole('menu'));
+      expect(screen.getByRole('menu')).toBeVisible();
+
+      fireEvent.scroll(window);
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    });
+
+    it('renders supplied groups in order and invokes the matching action', async () => {
+      const { onCellFilterAdded } = setup({
+        tableRefreshEnabled: true,
+        groups: [['filterOut', 'inspect'], ['assistant']],
+        onAddToAssistant: jest.fn(),
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
+      expect(Array.from(screen.getByRole('menu').children, (child) => child.textContent)).toEqual([
+        'Filter out value',
+        'Inspect value',
+        '',
+        'Add to Assistant',
+      ]);
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Filter out value' }));
+      expect(onCellFilterAdded).toHaveBeenCalledWith({ key: 'Field1', operator: FILTER_OUT_OPERATOR, value: 'hello' });
+    });
+
     it('invokes Assistant from an Assistant-only menu by keyboard', async () => {
       const onAddToAssistant = jest.fn();
-      setup({ tableRefreshEnabled: true, cellInspect: false, showFilters: false, onAddToAssistant });
+      setup({ tableRefreshEnabled: true, groups: [['assistant']], onAddToAssistant });
       await userEvent.tab();
       await userEvent.keyboard('{Enter}');
       expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Add to Assistant']);
@@ -51,6 +99,25 @@ describe('TableCellActions', () => {
         'Filter out value',
         'Add to Assistant',
       ]);
+      expect(Array.from(screen.getByRole('menu').children, (child) => child.textContent)).toEqual([
+        'Inspect value',
+        '',
+        'Filter for value',
+        'Filter out value',
+        '',
+        'Add to Assistant',
+      ]);
+    });
+
+    it('omits actions without callbacks, including empty groups', async () => {
+      setup({
+        tableRefreshEnabled: true,
+        groups: [['assistant'], ['filterFor', 'filterOut'], ['inspect']],
+        onCellFilterAdded: undefined,
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
+      expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Inspect value']);
+      expect(screen.getByRole('menu').children).toHaveLength(1);
     });
 
     it('preserves inline actions when refresh is disabled even with an Assistant callback', () => {
@@ -59,11 +126,32 @@ describe('TableCellActions', () => {
       expect(screen.queryByText('Add to Assistant')).not.toBeInTheDocument();
     });
 
+    it.each([false, true])('uses JSON detection for inspection only when enabled (%s)', async (enabled) => {
+      const value = '{"count":3}';
+      const { setInspectCell } = setup({
+        tableRefreshEnabled: true,
+        autoDetectJsonEnabled: enabled,
+        field: { name: 'value', type: FieldType.string, values: [value], config: {} },
+        value,
+      });
+      await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Inspect value' }));
+      expect(setInspectCell).toHaveBeenCalledWith(
+        enabled
+          ? { value, mode: TableCellInspectorMode.code, field: expect.anything() }
+          : { value, mode: TableCellInspectorMode.text, field: expect.anything() }
+      );
+    });
+
     it('opens inspection with the cell value and closes the menu', async () => {
       const { setInspectCell } = setup({ tableRefreshEnabled: true });
       await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
       await userEvent.click(screen.getByText('Inspect value'));
-      expect(setInspectCell).toHaveBeenCalledWith({ value: 'hello', mode: TableCellInspectorMode.text });
+      expect(setInspectCell).toHaveBeenCalledWith({
+        value: 'hello',
+        mode: TableCellInspectorMode.text,
+        field: expect.anything(),
+      });
       expect(screen.getByRole('button', { name: 'Cell actions' })).toHaveAttribute('aria-expanded', 'false');
     });
 
@@ -82,7 +170,10 @@ describe('TableCellActions', () => {
       [true, false, ['Inspect value']],
       [false, true, ['Filter for value', 'Filter out value']],
     ])('offers only enabled actions (inspect=%s, filters=%s)', async (cellInspect, showFilters, labels) => {
-      setup({ tableRefreshEnabled: true, cellInspect, showFilters });
+      setup({
+        tableRefreshEnabled: true,
+        groups: getCellMenuOptions({ cellInspect, showFilters, hasAssistantAction: false }),
+      });
       await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
       expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(labels);
     });
@@ -107,18 +198,21 @@ describe('TableCellActions', () => {
         <div onClick={parentClick}>
           <TableCellActions
             tableRefreshEnabled
+            groups={[['inspect']]}
             field={{ name: 'value', type: FieldType.string, values: [], config: {} }}
             value="hello"
             displayName="value"
-            cellInspect
-            showFilters={false}
             setInspectCell={setInspectCell}
           />
         </div>
       );
       await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
       await userEvent.click(screen.getByText('Inspect value'));
-      expect(setInspectCell).toHaveBeenCalledWith({ value: 'hello', mode: TableCellInspectorMode.text });
+      expect(setInspectCell).toHaveBeenCalledWith({
+        value: 'hello',
+        mode: TableCellInspectorMode.text,
+        field: expect.anything(),
+      });
       expect(parentClick).not.toHaveBeenCalled();
     });
   });
@@ -126,6 +220,22 @@ describe('TableCellActions', () => {
   it('renders the inspect button when cellInspect is true', () => {
     setup();
     expect(screen.getByLabelText('Inspect value')).toBeInTheDocument();
+  });
+
+  it('detects JSON through the inline inspect button', async () => {
+    const value = '{"count":3}';
+    const { setInspectCell } = setup({
+      tableRefreshEnabled: false,
+      autoDetectJsonEnabled: true,
+      field: { name: 'value', type: FieldType.string, values: [value], config: {} },
+      value,
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Inspect value' }));
+    expect(setInspectCell).toHaveBeenCalledWith({
+      value,
+      mode: TableCellInspectorMode.code,
+      field: expect.anything(),
+    });
   });
 
   it('does not render the inspect button when cellInspect is false', () => {
@@ -148,7 +258,11 @@ describe('TableCellActions', () => {
   it('calls setInspectCell with the built inspect value when the inspect button is clicked', async () => {
     const { setInspectCell } = setup();
     await userEvent.click(screen.getByLabelText('Inspect value'));
-    expect(setInspectCell).toHaveBeenCalledWith({ value: 'hello', mode: TableCellInspectorMode.text });
+    expect(setInspectCell).toHaveBeenCalledWith({
+      value: 'hello',
+      mode: TableCellInspectorMode.text,
+      field: expect.anything(),
+    });
   });
 
   it('calls onCellFilterAdded with the "filter for" operator', async () => {

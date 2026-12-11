@@ -124,7 +124,7 @@ func writeOpenAPIContext(t *testing.T, args []string) *cli.Context {
 }
 
 func TestWriteOpenAPICommand(t *testing.T) {
-	raw, err := os.ReadFile("../../../registry/apis/appplugin/pluginopenapi/testdata/standalone/app-sdk-manifest.json")
+	raw, err := os.ReadFile("testdata/write-openapi/standalone/app-sdk-manifest.json")
 	require.NoError(t, err)
 	var manifest map[string]any
 	require.NoError(t, json.Unmarshal(raw, &manifest))
@@ -134,12 +134,19 @@ func TestWriteOpenAPICommand(t *testing.T) {
 	for k, v := range versions[0].(map[string]any) {
 		second[k] = v
 	}
+	// The fixture declares v2alpha1 unserved; serve it as a copy of v1alpha1.
 	second["name"] = "v2alpha1"
-	spec["versions"] = append(versions, second)
+	served := []any{versions[0]}
+	for _, v := range versions[1:] {
+		if v.(map[string]any)["name"] != "v2alpha1" {
+			served = append(served, v)
+		}
+	}
+	spec["versions"] = append(served, second)
 	raw, err = json.Marshal(manifest)
 	require.NoError(t, err)
 	path := filepath.Join(t.TempDir(), "manifest.json")
-	require.NoError(t, os.WriteFile(path, raw, 0600)) // #nosec G703 -- fixed filename inside t.TempDir().
+	require.NoError(t, os.WriteFile(path, raw, 0o600)) // #nosec G703 -- fixed filename inside t.TempDir().
 
 	t.Run("all served versions", func(t *testing.T) {
 		out := filepath.Join(t.TempDir(), "specs")
@@ -187,7 +194,7 @@ func TestWriteOpenAPICommand(t *testing.T) {
 	t.Run("no served versions", func(t *testing.T) {
 		unserved := strings.ReplaceAll(string(raw), `"served":true`, `"served":false`)
 		path := filepath.Join(t.TempDir(), "unserved.json")
-		require.NoError(t, os.WriteFile(path, []byte(unserved), 0600)) // #nosec G703 -- fixed filename inside t.TempDir().
+		require.NoError(t, os.WriteFile(path, []byte(unserved), 0o600)) // #nosec G703 -- fixed filename inside t.TempDir().
 		out := filepath.Join(t.TempDir(), "specs")
 		require.ErrorContains(t, writeOpenAPICommand(writeOpenAPIContext(t, []string{path, "-o", out})), "no served versions")
 		_, err := os.Stat(out)

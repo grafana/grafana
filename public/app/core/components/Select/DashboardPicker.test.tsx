@@ -2,11 +2,23 @@ import { render, screen, testWithFeatureToggles, waitFor } from 'test/test-utils
 
 import { config, setBackendSrv } from '@grafana/runtime';
 import { setupMockServer } from '@grafana/test-utils/server';
-import { getFolderFixtures } from '@grafana/test-utils/unstable';
+import { getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import * as dashboardApi from 'app/features/dashboard/api/dashboard_api';
 
 import { DashboardPicker } from './DashboardPicker';
+
+jest.mock('app/features/dashboard/api/dashboard_api', () => ({
+  ...jest.requireActual('app/features/dashboard/api/dashboard_api'),
+  getDashboardAPI: jest.fn(),
+}));
+
+beforeEach(() => {
+  jest
+    .mocked(dashboardApi.getDashboardAPI)
+    .mockReset()
+    .mockImplementation(jest.requireActual('app/features/dashboard/api/dashboard_api').getDashboardAPI);
+});
 
 setBackendSrv(backendSrv);
 setupMockServer();
@@ -27,6 +39,15 @@ const createDeferred = <T,>() => {
 describe('DashboardPicker', () => {
   describe('using app platform', () => {
     const onChange = jest.fn();
+
+    beforeEach(() => {
+      // No-arg getDashboardAPI() follows the flag. The v2 dto mock has a folder uid annotation and no folder title, so the picker labels the value "Dashboards/<title>".
+      setTestFlags({ dashboardNewLayouts: false });
+    });
+
+    afterEach(() => {
+      setTestFlags({});
+    });
 
     testWithFeatureToggles({ enable: [] });
 
@@ -84,8 +105,8 @@ describe('DashboardPicker', () => {
           dashboard: { uid: folderA_dashbdD.item.uid, title: folderA_dashbdD.item.title },
           meta: { folderTitle: folderA.item.title, folderUid: folderA.item.uid },
         });
-      const apiSpy = jest
-        .spyOn(dashboardApi, 'getDashboardAPI')
+      jest
+        .mocked(dashboardApi.getDashboardAPI)
         .mockResolvedValue({ getDashboardDTO } as unknown as Awaited<ReturnType<typeof dashboardApi.getDashboardAPI>>);
 
       const { rerender } = render(<DashboardPicker value={unknownUid} showUnknown />);
@@ -99,19 +120,16 @@ describe('DashboardPicker', () => {
       await waitFor(() => {
         expect(screen.queryByText(`Unknown dashboard (${unknownUid})`)).not.toBeInTheDocument();
       });
-
-      apiSpy.mockRestore();
     });
 
     it('should render a static option for its value without fetching a dashboard', async () => {
-      const apiSpy = jest.spyOn(dashboardApi, 'getDashboardAPI');
+      const apiSpy = jest.mocked(dashboardApi.getDashboardAPI);
       const pinned = { value: { uid: 'pinned', name: 'Pinned' }, label: 'Pinned' };
 
       render(<DashboardPicker value="pinned" staticOptions={[pinned]} />);
 
       expect(await screen.findByText('Pinned')).toBeInTheDocument();
       expect(apiSpy).not.toHaveBeenCalled();
-      apiSpy.mockRestore();
     });
 
     it('should list static options ahead of search results and filter them by input', async () => {
@@ -137,7 +155,14 @@ describe('DashboardPicker', () => {
   });
 
   xdescribe('dashboard v2 (v2beta1 API)', () => {
-    testWithFeatureToggles({ enable: ['dashboardNewLayouts'] });
+    beforeEach(() => {
+      setTestFlags({ dashboardNewLayouts: true });
+    });
+
+    afterEach(() => {
+      setTestFlags({});
+    });
+
     it('renders dashboard correctly', async () => {
       render(<DashboardPicker value="v2-special-case-override" />);
       expect(await screen.findByText('TODO')).toBeInTheDocument();

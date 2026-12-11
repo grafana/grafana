@@ -2,15 +2,16 @@ import { useCallback } from 'react';
 
 import { type SelectableValue } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
 import { sceneGraph, SceneGridLayout } from '@grafana/scenes';
 import { RadioButtonGroup, Select, TextLink } from '@grafana/ui';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneCategoryDescriptor';
 import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 import { RepeatRowSelect2 } from 'app/features/dashboard/components/RepeatRowSelect/RepeatRowSelect';
 
 import { edit } from '../../actions/utils/edit';
-import { useConditionalRenderingEditor } from '../../conditional-rendering/hooks/useConditionalRenderingEditor';
+import { getConditionalRenderingEditor } from '../../conditional-rendering/utils/getConditionalRenderingEditor';
+import { trackPanelSettingChange } from '../../utils/trackPanelSettingChange';
 
 import { type DashboardGridItem } from './DashboardGridItem';
 
@@ -49,13 +50,13 @@ export function getDashboardGridItemOptions(gridItem: DashboardGridItem): Option
         id: `${categoryId}-max-per-row`,
         useShowIf: () => {
           const { variableName, repeatDirection } = gridItem.useState();
-          return Boolean(variableName) && repeatDirection === 'h';
+          return Boolean(variableName) && repeatDirection !== 'v';
         },
         render: (descriptor) => <MaxPerRowOption id={descriptor.props.id} gridItem={gridItem} />,
       })
     );
 
-  const conditionalRenderingCategory = useConditionalRenderingEditor(
+  const conditionalRenderingCategory = getConditionalRenderingEditor(
     undefined,
     <div>
       <Trans i18nKey="dashboard.conditional-rendering.editor.not-supported-for-custom-grid">
@@ -75,7 +76,7 @@ export function getDashboardGridItemOptions(gridItem: DashboardGridItem): Option
 
   const options = [repeatCategory];
 
-  if (config.featureToggles.dashboardNewLayouts) {
+  if (isDashboardNewLayoutsEnabled()) {
     options.push(conditionalRenderingCategory);
   }
 
@@ -106,6 +107,9 @@ function RepeatDirectionOption({ gridItem }: OptionComponentProps) {
           perform: () => gridItem.setRepeatDirection(value),
           undo: () => gridItem.setRepeatDirection(repeatDirection ?? 'h'),
         });
+        if (value !== (repeatDirection ?? 'h')) {
+          trackPanelSettingChange(gridItem.state.body, 'change_panel_repeat_direction');
+        }
       }}
     />
   );
@@ -131,6 +135,9 @@ function MaxPerRowOption({ gridItem, id }: OptionComponentProps & { id?: string 
           perform: () => gridItem.setMaxPerRow(value.value),
           undo: () => gridItem.setMaxPerRow(maxPerRow ?? 4),
         });
+        if (value.value !== (maxPerRow ?? 4)) {
+          trackPanelSettingChange(gridItem.state.body, 'change_panel_max_per_row');
+        }
       }}
     />
   );
@@ -162,6 +169,7 @@ function RepeatByOption({ gridItem, id }: OptionComponentProps & { id?: string }
           perform: () => handleStateChange(value),
           undo: () => handleStateChange(variableName),
         });
+        trackPanelSettingChange(gridItem.state.body, 'change_panel_repeat');
       }
     },
     [gridItem, handleStateChange, variableName]

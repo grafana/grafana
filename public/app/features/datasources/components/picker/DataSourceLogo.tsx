@@ -1,10 +1,10 @@
 import { css } from '@emotion/css';
 
-import { type DataSourceInstanceSettings, type DataSourceJsonData, type GrafanaTheme2 } from '@grafana/data';
+import { type DataSourceInstanceListItem, type GrafanaTheme2 } from '@grafana/data';
 import { useStyles2, useTheme2 } from '@grafana/ui';
 
 export interface DataSourceLogoProps {
-  dataSource: DataSourceInstanceSettings<DataSourceJsonData> | undefined;
+  dataSource: DataSourceInstanceListItem | undefined;
   size?: number;
 }
 
@@ -31,7 +31,7 @@ export function DataSourceLogoPlaceHolder() {
   return <div className={styles.pickerDSLogo}></div>;
 }
 
-function getStyles(theme: GrafanaTheme2, builtIn = false, size = 20) {
+function getStyles(theme: GrafanaTheme2, builtIn = false, size = 16) {
   return {
     pickerDSLogo: css({
       height: size,

@@ -1,7 +1,6 @@
 package alerting
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -39,7 +38,7 @@ const (
 
 func TestConfigReader(t *testing.T) {
 	configReader := newRulesConfigReader(log.NewNopLogger())
-	ctx := context.Background()
+	ctx := t.Context()
 	t.Run("a broken YAML file should error", func(t *testing.T) {
 		_, err := configReader.readConfig(ctx, testFileBrokenYAML)
 		require.Error(t, err)

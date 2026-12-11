@@ -273,10 +273,6 @@ export function trackImportToGMAWizardStarted() {
   reportInteraction('grafana_alerting_import_to_gma_wizard_started');
 }
 
-export function trackImportToGMAWizardCancelled(payload: { cancelledAtStep: string; formDirty: boolean }) {
-  reportInteraction('grafana_alerting_import_to_gma_wizard_cancelled', payload);
-}
-
 export function trackImportToGMAWizardStepSkipped(payload: { step: 'notifications' | 'rules' }) {
   reportInteraction('grafana_alerting_import_to_gma_wizard_step_skipped', payload);
 }
@@ -436,4 +432,12 @@ export function trackViewExperienceToggleConfirmed(
  */
 export function trackRuleListPageView(payload: { view: 'v1' | 'v2' }) {
   reportInteraction('grafana_alerting_rule_list_page_view', payload);
+}
+
+export function trackQualityBannerClick(): void {
+  reportInteraction('grafana_alerting_quality_banner_click');
+}
+
+export function trackQualityBannerDismiss(): void {
+  reportInteraction('grafana_alerting_quality_banner_dismiss');
 }

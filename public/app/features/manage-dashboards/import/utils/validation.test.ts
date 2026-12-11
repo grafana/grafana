@@ -2,6 +2,7 @@ import {
   type Spec as DashboardV2Spec,
   defaultSpec as defaultDashboardV2Spec,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { AnnoKeyFolder, AnnoKeyFolderTitle } from 'app/features/apiserver/types';
 import { setDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
 import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
@@ -41,13 +42,15 @@ const v2Dashboard: DashboardWithAccessInfo<DashboardV2Spec> = {
 };
 
 describe('validateUid', () => {
+  const getUnifiedDashboardDTO = jest.fn().mockResolvedValue(legacyDashboard);
+  const getV2DashboardDTO = jest.fn().mockResolvedValue(v2Dashboard);
+
   beforeAll(() => {
     setDashboardAPI({
       unified: {
-        getDashboardDTO: jest.fn().mockResolvedValue(legacyDashboard),
+        getDashboardDTO: getUnifiedDashboardDTO,
         deleteDashboard: jest.fn(),
         saveDashboard: jest.fn(),
-        listDeletedDashboards: jest.fn(),
         getDeletedDashboard: jest.fn(),
         restoreDashboard: jest.fn(),
         getDashboard: jest.fn(),
@@ -56,10 +59,9 @@ describe('validateUid', () => {
         restoreDashboardVersion: jest.fn(),
       },
       v2: {
-        getDashboardDTO: jest.fn().mockResolvedValue(v2Dashboard),
+        getDashboardDTO: getV2DashboardDTO,
         deleteDashboard: jest.fn(),
         saveDashboard: jest.fn(),
-        listDeletedDashboards: jest.fn(),
         getDeletedDashboard: jest.fn(),
         restoreDashboard: jest.fn(),
         getDashboard: jest.fn(),
@@ -69,7 +71,24 @@ describe('validateUid', () => {
       },
     });
   });
+  it('should not fetch the dashboard when the uid is empty', async () => {
+    getUnifiedDashboardDTO.mockClear();
+    getV2DashboardDTO.mockClear();
+    await expect(validateUid('')).resolves.toBe(true);
+    expect(getUnifiedDashboardDTO).not.toHaveBeenCalled();
+    expect(getV2DashboardDTO).not.toHaveBeenCalled();
+  });
+
   describe('Dashboards API v1', () => {
+    beforeEach(() => {
+      // validateUid calls getDashboardAPI() with no format, so the flag selects the unified mock.
+      setTestFlags({ dashboardNewLayouts: false });
+    });
+
+    afterEach(() => {
+      setTestFlags({});
+    });
+
     it('should return a message with the existing dashboard title and folder title', async () => {
       const result = await validateUid('dashboard-uid');
       expect(result).toBe(`Dashboard named 'Legacy Dashboard' in folder 'Folder title' has the same UID`);

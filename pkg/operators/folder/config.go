@@ -1,117 +1,98 @@
 package folder
 
 import (
-	"crypto/x509"
 	"fmt"
-	"os"
+	"time"
 
-	"github.com/grafana/authlib/authn"
-	"k8s.io/client-go/dynamic"
-	"k8s.io/client-go/rest"
-	"k8s.io/client-go/util/flowcontrol"
+	"github.com/grafana/grafana-app-sdk/logging"
+	"github.com/prometheus/client_golang/prometheus"
+	"go.opentelemetry.io/otel/trace"
 
-	"github.com/grafana/grafana/pkg/clientauth"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
-// buildDynamicClient builds a dynamic client for the folder apiserver from
-// [operator] and [grpc_client_authentication] settings:
+// buildSearchClient connects straight to unified storage, since finding a folder's children needs
+// the search index and there is no global search endpoint yet.
 //
-// [operator]
-// folders_server_url =
-// tls_insecure =
-// tls_cert_file =
-// tls_key_file =
-// tls_ca_file =
+// [unified_storage]
+// allow_insecure =
+// audiences =
 // [grpc_client_authentication]
 // token =
 // token_exchange_url =
-func buildDynamicClient(cfg *setting.Cfg) (dynamic.Interface, error) {
-	operatorSec := cfg.SectionWithEnvOverrides("operator")
-
-	serverURL := operatorSec.Key("folders_server_url").String()
-	if serverURL == "" {
-		return nil, fmt.Errorf("folders_server_url is required in [operator] section")
+// token_namespace =
+func buildSearchClient(cfg *setting.Cfg, logger logging.Logger, tracer trace.Tracer, registry prometheus.Registerer) (resource.ResourceClient, func(), error) {
+	target := searchTarget(cfg, logger)
+	if target.Address == "" {
+		return nil, nil, fmt.Errorf("address is required in the [grafana-apiserver] section")
 	}
 
-	tlsConfig, err := buildTLSConfig(
-		operatorSec.Key("tls_insecure").MustBool(false),
-		operatorSec.Key("tls_cert_file").String(),
-		operatorSec.Key("tls_key_file").String(),
-		operatorSec.Key("tls_ca_file").String(),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed to build TLS configuration: %w", err)
+	sec := cfg.SectionWithEnvOverrides("unified_storage")
+	audiences := sec.Key("audiences").Strings("|")
+	if len(audiences) == 0 {
+		audiences = []string{"resourceStore"}
 	}
-
-	tokenExchangeClient, err := buildTokenExchangeClient(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create token exchange client: %w", err)
-	}
-
-	restConfig := &rest.Config{
-		APIPath: "/apis",
-		Host:    serverURL,
-		WrapTransport: clientauth.NewStaticTokenExchangeTransportWrapper(
-			tokenExchangeClient,
-			folderGVR.Group,
-			clientauth.WildcardNamespace,
-		),
-		TLSClientConfig: tlsConfig,
-		RateLimiter:     flowcontrol.NewFakeAlwaysRateLimiter(),
-	}
-
-	dynClient, err := dynamic.NewForConfig(restConfig)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create dynamic client: %w", err)
-	}
-
-	return dynClient, nil
-}
-
-func buildTLSConfig(insecure bool, certFile, keyFile, caFile string) (rest.TLSClientConfig, error) {
-	tlsConfig := rest.TLSClientConfig{
-		Insecure: insecure,
-	}
-
-	if certFile != "" && keyFile != "" {
-		tlsConfig.CertFile = certFile
-		tlsConfig.KeyFile = keyFile
-	}
-
-	if caFile != "" {
-		// caFile is set in operator.ini file
-		// nolint:gosec
-		caCert, err := os.ReadFile(caFile)
-		if err != nil {
-			return tlsConfig, fmt.Errorf("failed to read CA certificate file: %w", err)
-		}
-
-		caCertPool := x509.NewCertPool()
-		if !caCertPool.AppendCertsFromPEM(caCert) {
-			return tlsConfig, fmt.Errorf("failed to parse CA certificate")
-		}
-
-		tlsConfig.CAData = caCert
-	}
-
-	return tlsConfig, nil
-}
-
-func buildTokenExchangeClient(cfg *setting.Cfg) (*authn.TokenExchangeClient, error) {
 	gRPCAuth := cfg.SectionWithEnvOverrides("grpc_client_authentication")
+	return unified.NewRemoteResourceClient(target, tracer,
+		prometheus.WrapRegistererWith(prometheus.Labels{"component": "storage"}, registry),
+		prometheus.WrapRegistererWith(prometheus.Labels{"component": "index"}, registry),
+		resource.RemoteResourceClientConfig{
+			Token:            gRPCAuth.Key("token").String(),
+			TokenExchangeURL: gRPCAuth.Key("token_exchange_url").String(),
+			Namespace:        gRPCAuth.Key("token_namespace").String(),
+			AllowInsecure:    sec.Key("allow_insecure").MustBool(false),
+			Audiences:        audiences,
+		})
+}
 
-	token := gRPCAuth.Key("token").String()
-	if token == "" {
-		return nil, fmt.Errorf("token is required in [grpc_client_authentication] section")
+// searchTarget reads the storage and search addresses from [grafana-apiserver] like the rest of
+// Grafana. The operator's older [unified_storage] keys still win whenever they're set, so upgrading
+// never moves an operator that set them to another server.
+//
+// [grafana-apiserver]
+// address =
+// search_server_address =
+// grpc_client_keepalive_time =
+// [unified_storage]
+// grpc_address = (deprecated: overrides [grafana-apiserver] address)
+// grpc_index_address = (deprecated: overrides [grafana-apiserver] search_server_address)
+func searchTarget(cfg *setting.Cfg, logger logging.Logger) unified.RemoteResourceTarget {
+	target := unified.RemoteResourceTargetFromConfig(cfg)
+	sec := cfg.SectionWithEnvOverrides("unified_storage")
+	legacy := func(key, replacement string) string {
+		value := sec.Key(key).String()
+		if value != "" {
+			logger.Warn("[unified_storage] "+key+" is deprecated; use [grafana-apiserver] "+replacement, "value", value)
+		}
+		return value
 	}
-	tokenExchangeURL := gRPCAuth.Key("token_exchange_url").String()
-	if tokenExchangeURL == "" {
-		return nil, fmt.Errorf("token_exchange_url is required in [grpc_client_authentication] section")
+	if address := legacy("grpc_address", "address"); address != "" {
+		// Without grpc_index_address, search used to share the grpc_address connection; an
+		// inherited search_server_address must not redirect it.
+		target.Address, target.SearchAddress = address, ""
 	}
+	if address := legacy("grpc_index_address", "search_server_address"); address != "" {
+		target.SearchAddress = address
+	}
+	return target
+}
 
-	return authn.NewTokenExchangeClient(authn.TokenExchangeConfig{
-		TokenExchangeURL: tokenExchangeURL,
-		Token:            token,
-	})
+// legacyDBTimeouts bounds how long a legacy-database call may run, so a shard that accepts queries
+// but never answers cannot hold a cascade worker. A pass lists before it deletes, so the list
+// budget catches an unresponsive shard first. Deleting is unbounded by default because a folder's
+// rules go in one transaction, and a deadline shorter than that would retry forever.
+//
+// These do not bound waiting for a free connection: sqlstore begins the transaction before it
+// attaches this context, so a saturated pool is governed by [legacy_databases] max_open_conn
+// instead. Nor do they bound dialling, which is the driver's own timeout in the connection string.
+//
+// [operator]
+// legacy_db_list_timeout =
+// legacy_db_delete_timeout = (0 disables)
+func legacyDBTimeouts(cfg *setting.Cfg) (list, del time.Duration) {
+	sec := cfg.SectionWithEnvOverrides("operator")
+	return sec.Key("legacy_db_list_timeout").MustDuration(10 * time.Second),
+		sec.Key("legacy_db_delete_timeout").MustDuration(0)
 }

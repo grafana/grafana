@@ -1,13 +1,13 @@
 package sync
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
@@ -26,7 +26,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Empty(t, changes)
 	})
@@ -37,7 +37,7 @@ func TestChanges(t *testing.T) {
 		}
 		target := &provisioning.ResourceList{}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 1)
 		require.Equal(t, ResourceFileChange{
@@ -53,7 +53,7 @@ func TestChanges(t *testing.T) {
 				{Path: "", Resource: "dashboard", Group: "dashboard.grafana.app"},
 			},
 		}
-		_, err := Changes(context.Background(), source, target, true)
+		_, err := Changes(t.Context(), source, target)
 		require.EqualError(t, err, "empty path on a non folder")
 	})
 
@@ -65,7 +65,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Empty(t, changes)
 	})
@@ -77,7 +77,7 @@ func TestChanges(t *testing.T) {
 		}
 
 		target := &provisioning.ResourceList{}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 2)
 
@@ -105,7 +105,7 @@ func TestChanges(t *testing.T) {
 				{Path: "other/", Resource: "folders"},
 			},
 		}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Empty(t, changes)
 	})
@@ -122,7 +122,7 @@ func TestChanges(t *testing.T) {
 				{Path: "alsocommon/", Resource: "folders"},
 			},
 		}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 1)
 		require.Equal(t, ResourceFileChange{
@@ -145,7 +145,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 1)
 		require.Equal(t, ResourceFileChange{
@@ -176,7 +176,7 @@ func TestChanges(t *testing.T) {
 				{Path: "short/file.yml"},
 			},
 		}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 
 		order := make([]string, len(changes))
@@ -208,7 +208,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 1)
 		require.Equal(t, ResourceFileChange{
@@ -233,7 +233,7 @@ func TestChanges(t *testing.T) {
 				{Path: "folder/", Resource: "folders"},
 			},
 		}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Empty(t, changes, "folder should be kept when it contains hidden files")
 	})
@@ -247,7 +247,7 @@ func TestChanges(t *testing.T) {
 				{Path: "folder/", Resource: "folders"},
 			},
 		}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Empty(t, changes, "folder should be kept when it contains invalid hidden paths")
 	})
@@ -261,7 +261,7 @@ func TestChanges(t *testing.T) {
 				{Path: "folder/", Resource: "folders"},
 			},
 		}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Empty(t, changes, "folder should be kept when it contains hidden folders")
 	})
@@ -275,7 +275,7 @@ func TestChanges(t *testing.T) {
 				{Path: "folder/", Resource: "folders"},
 			},
 		}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Empty(t, changes, "hidden file should not be unhidden")
 	})
@@ -291,7 +291,7 @@ func TestChanges(t *testing.T) {
 				Hash:   "xyz",
 			},
 		}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Equal(t, expected, changes)
 	})
@@ -307,7 +307,7 @@ func TestChanges(t *testing.T) {
 				Hash:   "xyz",
 			},
 		}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Equal(t, expected, changes)
 	})
@@ -317,7 +317,7 @@ func TestChanges(t *testing.T) {
 		}
 
 		target := &provisioning.ResourceList{}
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Empty(t, changes)
 	})
@@ -343,7 +343,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Equal(t, expected, changes, "Expected diff to correctly include nested folder contents")
 	})
@@ -358,7 +358,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "empty path on a non folder")
 		require.Nil(t, changes)
@@ -381,7 +381,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 2)
 		require.Equal(t, "root/folder1/subfolder/", changes[0].Path)
@@ -404,7 +404,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Empty(t, changes, "Should handle folder paths with and without trailing slash")
 	})
@@ -419,7 +419,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 3)
 
@@ -441,7 +441,7 @@ func TestChanges(t *testing.T) {
 		}
 		target := &provisioning.ResourceList{}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 3) // Only non-blob entries should create changes
 
@@ -472,7 +472,7 @@ func TestChanges(t *testing.T) {
 		}
 		target := &provisioning.ResourceList{}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		// Only the folder and the dashboard — _folder.json must not appear
 		require.Len(t, changes, 2)
@@ -497,7 +497,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 
 		var folderUpdates []ResourceFileChange
@@ -521,7 +521,7 @@ func TestChanges(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 
 		for _, c := range changes {
@@ -538,7 +538,7 @@ func TestChanges(t *testing.T) {
 		}
 		target := &provisioning.ResourceList{}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 
 		for _, c := range changes {
@@ -557,7 +557,7 @@ func TestChanges(t *testing.T) {
 		}
 		target := &provisioning.ResourceList{}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		// 2 folders and 1 file, so 3 changes in total
 		require.Len(t, changes, 3)
@@ -594,7 +594,7 @@ func TestChanges_DuplicatePaths(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 1, "only the orphan should be deleted, primary untouched")
 		require.Equal(t, repository.FileActionDeleted, changes[0].Action)
@@ -612,7 +612,7 @@ func TestChanges_DuplicatePaths(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 2)
 
@@ -633,7 +633,7 @@ func TestChanges_DuplicatePaths(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 2, "both items should be deleted")
 		for _, c := range changes {
@@ -653,7 +653,7 @@ func TestChanges_DuplicatePaths(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 2, "two orphans should be deleted, primary untouched")
 
@@ -679,7 +679,7 @@ func TestChanges_DuplicatePaths(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		require.Len(t, changes, 1, "only the orphan should be deleted")
 		require.Equal(t, "orphan", changes[0].Existing.Name)
@@ -697,7 +697,7 @@ func TestChanges_DuplicatePaths(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 		for _, c := range changes {
 			require.NotEqual(t, repository.FileActionDeleted, c.Action,
@@ -717,7 +717,7 @@ func TestChanges_DuplicatePaths(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 
 		var deleted []string
@@ -745,7 +745,7 @@ func TestChanges_DuplicatePaths(t *testing.T) {
 			},
 		}
 
-		changes, err := Changes(context.Background(), source, target, true)
+		changes, err := Changes(t.Context(), source, target)
 		require.NoError(t, err)
 
 		var folderUpdate *ResourceFileChange
@@ -767,7 +767,7 @@ func TestChanges_DuplicatePaths(t *testing.T) {
 
 func TestCompare_DuplicateFolderOrphanWithChildren(t *testing.T) {
 	t.Run("reparents orphan folder child before deferred folder cleanup", func(t *testing.T) {
-		repo := repository.NewMockRepository(t)
+		repo := newMockRepositoryWithConfig(t)
 		repoResources := resources.NewMockRepositoryResources(t)
 
 		source := []repository.FileTreeEntry{
@@ -792,7 +792,7 @@ func TestCompare_DuplicateFolderOrphanWithChildren(t *testing.T) {
 				Hash: "current-meta-hash",
 			}, nil)
 
-		changes, missing, invalid, err := Compare(context.Background(), repo, repoResources, "current-ref", true)
+		changes, missing, invalid, err := Compare(t.Context(), repo, repoResources, "current-ref")
 
 		require.NoError(t, err)
 		require.Empty(t, missing)
@@ -817,7 +817,7 @@ func TestCompare_DuplicateFolderOrphanWithChildren(t *testing.T) {
 	})
 
 	t.Run("deletes duplicate orphan child when surviving child already matches source", func(t *testing.T) {
-		repo := repository.NewMockRepository(t)
+		repo := newMockRepositoryWithConfig(t)
 		repoResources := resources.NewMockRepositoryResources(t)
 
 		source := []repository.FileTreeEntry{
@@ -843,7 +843,7 @@ func TestCompare_DuplicateFolderOrphanWithChildren(t *testing.T) {
 				Hash: "current-meta-hash",
 			}, nil)
 
-		changes, missing, invalid, err := Compare(context.Background(), repo, repoResources, "current-ref", true)
+		changes, missing, invalid, err := Compare(t.Context(), repo, repoResources, "current-ref")
 
 		require.NoError(t, err)
 		require.Empty(t, missing)
@@ -869,7 +869,7 @@ func TestCompare_DuplicateFolderOrphanWithChildren(t *testing.T) {
 	})
 
 	t.Run("prefers child under orphan folder UID over stale-hash child under surviving folder", func(t *testing.T) {
-		repo := repository.NewMockRepository(t)
+		repo := newMockRepositoryWithConfig(t)
 		repoResources := resources.NewMockRepositoryResources(t)
 
 		source := []repository.FileTreeEntry{
@@ -895,7 +895,7 @@ func TestCompare_DuplicateFolderOrphanWithChildren(t *testing.T) {
 				Hash: "current-meta-hash",
 			}, nil)
 
-		changes, missing, invalid, err := Compare(context.Background(), repo, repoResources, "current-ref", true)
+		changes, missing, invalid, err := Compare(t.Context(), repo, repoResources, "current-ref")
 
 		require.NoError(t, err)
 		require.Empty(t, missing)
@@ -928,7 +928,7 @@ func TestCompare_DuplicateFolderOrphanWithChildren(t *testing.T) {
 	})
 
 	t.Run("invalid folder metadata suppresses duplicate folder orphan cleanup", func(t *testing.T) {
-		repo := repository.NewMockRepository(t)
+		repo := newMockRepositoryWithConfig(t)
 		repoResources := resources.NewMockRepositoryResources(t)
 
 		source := []repository.FileTreeEntry{
@@ -950,61 +950,12 @@ func TestCompare_DuplicateFolderOrphanWithChildren(t *testing.T) {
 				Hash: "current-meta-hash",
 			}, nil)
 
-		changes, missing, invalid, err := Compare(context.Background(), repo, repoResources, "current-ref", true)
+		changes, missing, invalid, err := Compare(t.Context(), repo, repoResources, "current-ref")
 
 		require.NoError(t, err)
 		require.Empty(t, missing)
 		require.Len(t, invalid, 1)
 		require.Empty(t, changes)
-	})
-}
-
-func TestChanges_FolderMetadataFlagDisabled(t *testing.T) {
-	t.Run("_folder.json is kept but not treated as resource or metadata when flag off", func(t *testing.T) {
-		source := []repository.FileTreeEntry{
-			{Path: "my-folder/", Hash: "abc", Blob: false},
-			{Path: "my-folder/_folder.json", Hash: "def", Blob: true},
-			{Path: "my-folder/dashboard.json", Hash: "ghi", Blob: true},
-		}
-		target := &provisioning.ResourceList{}
-
-		changes, err := Changes(context.Background(), source, target, false)
-		require.NoError(t, err)
-
-		// With flag off, _folder.json is added to keep trie (prevents parent
-		// folder deletion) but NOT emitted as a resource change or metadata update.
-		paths := make([]string, len(changes))
-		for i, c := range changes {
-			paths[i] = c.Path
-		}
-		require.NotContains(t, paths, "my-folder/_folder.json",
-			"_folder.json should not appear as a change when flag is off")
-		require.Contains(t, paths, "my-folder/dashboard.json",
-			"dashboard should still be created")
-		require.Contains(t, paths, "my-folder/",
-			"folder should still be created")
-	})
-
-	t.Run("_folder.json hash change does not emit folder update when flag off", func(t *testing.T) {
-		source := []repository.FileTreeEntry{
-			{Path: "my-folder/", Hash: "abc", Blob: false},
-			{Path: "my-folder/_folder.json", Hash: "new-hash", Blob: true},
-		}
-		target := &provisioning.ResourceList{
-			Items: []provisioning.ResourceListItem{
-				{Path: "my-folder/", Hash: "old-hash", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: "folder-uid"},
-			},
-		}
-
-		changes, err := Changes(context.Background(), source, target, false)
-		require.NoError(t, err)
-
-		// With flag off, no folder update should be emitted from metadata hash comparison.
-		for _, c := range changes {
-			if c.Path == "my-folder/" && c.Action == repository.FileActionUpdated {
-				t.Fatal("folder update should not be emitted when flag is off")
-			}
-		}
 	})
 }
 
@@ -1074,12 +1025,12 @@ func TestCompare(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			repo := repository.NewMockRepository(t)
+			repo := newMockRepositoryWithConfig(t)
 			repoResources := resources.NewMockRepositoryResources(t)
 
 			tt.setupMocks(repo, repoResources)
 
-			changes, missing, invalid, err := Compare(context.Background(), repo, repoResources, "current-ref", true)
+			changes, missing, invalid, err := Compare(t.Context(), repo, repoResources, "current-ref")
 
 			if tt.expectedError != "" {
 				require.EqualError(t, err, tt.expectedError, tt.description)
@@ -1094,41 +1045,6 @@ func TestCompare(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestCompare_FolderMetadataFlagDisabled(t *testing.T) {
-	t.Run("augmentChangesForFolderMetadata skipped when flag off", func(t *testing.T) {
-		repo := repository.NewMockRepository(t)
-		repoResources := resources.NewMockRepositoryResources(t)
-
-		source := []repository.FileTreeEntry{
-			{Path: "my-folder/", Hash: "abc", Blob: false},
-			{Path: "my-folder/_folder.json", Hash: "new-hash", Blob: true},
-		}
-		target := &provisioning.ResourceList{
-			Items: []provisioning.ResourceListItem{
-				{Path: "my-folder/", Hash: "old-hash", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: "old-uid"},
-			},
-		}
-
-		repoResources.On("List", mock.Anything).Return(target, nil)
-		repoResources.On("SetTree", mock.Anything).Return().Maybe()
-		repo.On("ReadTree", mock.Anything, "ref").Return(source, nil)
-		// NOT mocking repo.Read — if augmentChangesForUIDChanges ran,
-		// it would call ReadFolderMetadata which calls repo.Read, and
-		// the mock would panic on unexpected call.
-
-		changes, _, invalid, err := Compare(context.Background(), repo, repoResources, "ref", false)
-		require.NoError(t, err)
-		require.Nil(t, invalid)
-
-		// No folder update should be emitted — the metadata processing is skipped.
-		for _, c := range changes {
-			if c.Path == "my-folder/" && c.Action == repository.FileActionUpdated {
-				t.Fatal("folder update should not be emitted when flag is off")
-			}
-		}
-	})
 }
 
 func TestCompare_InvalidFolderMetadataWarning(t *testing.T) {
@@ -1148,7 +1064,7 @@ func TestCompare_InvalidFolderMetadataWarning(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			repo := repository.NewMockRepository(t)
+			repo := newMockRepositoryWithConfig(t)
 			repoResources := resources.NewMockRepositoryResources(t)
 
 			source := []repository.FileTreeEntry{
@@ -1172,7 +1088,7 @@ func TestCompare_InvalidFolderMetadataWarning(t *testing.T) {
 			repo.On("Read", mock.Anything, "my-folder/_folder.json", "current-ref").
 				Return(&repository.FileInfo{Data: tt.metadataData, Hash: "new-metadata-hash"}, nil)
 
-			changes, missing, invalid, err := Compare(context.Background(), repo, repoResources, "current-ref", true)
+			changes, missing, invalid, err := Compare(t.Context(), repo, repoResources, "current-ref")
 
 			require.NoError(t, err)
 			require.Empty(t, changes)
@@ -1186,7 +1102,7 @@ func TestCompare_InvalidFolderMetadataWarning(t *testing.T) {
 }
 
 func TestCompare_InvalidCreatedFolderMetadataWarningPreservesFolderCreate(t *testing.T) {
-	repo := repository.NewMockRepository(t)
+	repo := newMockRepositoryWithConfig(t)
 	repoResources := resources.NewMockRepositoryResources(t)
 
 	source := []repository.FileTreeEntry{
@@ -1205,7 +1121,7 @@ func TestCompare_InvalidCreatedFolderMetadataWarningPreservesFolderCreate(t *tes
 			Hash: "new-metadata-hash",
 		}, nil)
 
-	changes, missing, invalid, err := Compare(context.Background(), repo, repoResources, "current-ref", true)
+	changes, missing, invalid, err := Compare(t.Context(), repo, repoResources, "current-ref")
 
 	require.NoError(t, err)
 	require.Empty(t, missing)
@@ -1243,7 +1159,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "file.json"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.NoError(t, err)
 		require.Equal(t, input, result)
 	})
@@ -1256,7 +1172,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionDeleted, Path: "file.json"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.NoError(t, err)
 		require.Equal(t, input, result)
 	})
@@ -1271,7 +1187,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "new-folder/"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.NoError(t, err)
 		require.Equal(t, input, result)
 	})
@@ -1287,7 +1203,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "new-folder/"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.NoError(t, err)
 		// DELETE is removed, CREATE becomes UPDATE
 		require.Len(t, result, 1)
@@ -1306,7 +1222,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "new-folder/"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.NoError(t, err)
 		require.Len(t, result, 2)
 
@@ -1328,7 +1244,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "new-folder/"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "read folder metadata for new-folder/")
 		require.Nil(t, result)
@@ -1344,7 +1260,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "new-folder/"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.NoError(t, err)
 		require.Len(t, result, 2)
 	})
@@ -1359,7 +1275,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "new-folder/"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.NoError(t, err)
 		require.Len(t, result, 2)
 
@@ -1384,7 +1300,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "new-folder/"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.NoError(t, err)
 
 		// Only old-folder/ DELETE was merged into new-folder/ UPDATE;
@@ -1415,7 +1331,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "new-b/"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.NoError(t, err)
 		require.Len(t, result, 2)
 
@@ -1443,7 +1359,7 @@ func TestAugmentChangesForFolderMoves(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "a/new-nested/"},
 		}
 
-		result, err := augmentChangesForFolderMoves(context.Background(), repo, "main", input)
+		result, err := augmentChangesForFolderMoves(t.Context(), repo, "main", input)
 		require.NoError(t, err)
 		require.Len(t, result, 2)
 		// SortByDepth(false) = descending depth, deepest first
@@ -1456,7 +1372,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 	// --- UID change subtests ---
 
 	t.Run("emits children for UID change", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 		repo.On("Read", mock.Anything, "my-folder/_folder.json", "main").
 			Return(&repository.FileInfo{
 				Data: []byte(`{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"name":"new-uid"},"spec":{"title":"My Folder"}}`),
@@ -1485,7 +1401,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 			},
 		}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 
 		paths := make(map[string]bool)
@@ -1498,7 +1414,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 	})
 
 	t.Run("skips children for title-only change (UID same)", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 		repo.On("Read", mock.Anything, "my-folder/_folder.json", "main").
 			Return(&repository.FileInfo{
 				Data: []byte(`{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"name":"same-uid"},"spec":{"title":"New Title"}}`),
@@ -1525,14 +1441,14 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 			},
 		}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 		require.Len(t, result, 1, "only the original folder update — no children emitted")
 		require.Equal(t, "my-folder/", result[0].Path)
 	})
 
 	t.Run("only emits direct children not grandchildren for UID change", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 		repo.On("Read", mock.Anything, "parent/_folder.json", "main").
 			Return(&repository.FileInfo{
 				Data: []byte(`{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"name":"new-parent-uid"},"spec":{"title":"Parent"}}`),
@@ -1562,7 +1478,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 			},
 		}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 
 		paths := make(map[string]bool)
@@ -1575,7 +1491,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 	})
 
 	t.Run("does not duplicate already-existing changes for UID change", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 		repo.On("Read", mock.Anything, "my-folder/_folder.json", "main").
 			Return(&repository.FileInfo{
 				Data: []byte(`{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"name":"new-uid"},"spec":{"title":"My Folder"}}`),
@@ -1608,7 +1524,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 			},
 		}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 
 		count := 0
@@ -1621,7 +1537,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 	})
 
 	t.Run("no-op when no folder updates", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 
 		source := []repository.FileTreeEntry{
 			{Path: "my-folder/", Hash: "abc", Blob: false},
@@ -1635,7 +1551,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 			{Action: repository.FileActionCreated, Path: "my-folder/dashboard.json"},
 		}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 		require.Equal(t, changes, result, "should return changes unchanged")
 	})
@@ -1643,7 +1559,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 	// --- Deleted metadata subtests ---
 
 	t.Run("emits folder update with FolderRenamed when _folder.json deleted", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 
 		source := []repository.FileTreeEntry{
 			{Path: "my-folder/", Blob: false},
@@ -1659,18 +1575,19 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 
 		changes := []ResourceFileChange{} // no changes from Changes()
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 
 		require.Len(t, result, 1)
 		require.Equal(t, repository.FileActionUpdated, result[0].Action)
 		require.Equal(t, "my-folder/", result[0].Path)
 		require.True(t, result[0].FolderRenamed, "should mark FolderRenamed")
+		require.Equal(t, provisioning.ReasonFolderMetadataDeleted, result[0].Reason)
 		require.Equal(t, "stable-uid", result[0].Existing.Name)
 	})
 
 	t.Run("emits direct children of affected folder for deleted metadata", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 
 		source := []repository.FileTreeEntry{
 			{Path: "my-folder/", Blob: false},
@@ -1689,7 +1606,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 
 		changes := []ResourceFileChange{} // empty
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 
 		require.Len(t, result, 3, "folder update + dashboard + child folder")
@@ -1704,7 +1621,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 	})
 
 	t.Run("normalizes source and target directory paths before emitting children", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 
 		source := []repository.FileTreeEntry{
 			{Path: "my-folder", Blob: false},
@@ -1721,7 +1638,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 			},
 		}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, nil)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, nil)
 		require.NoError(t, err)
 
 		paths := make(map[string]bool)
@@ -1734,7 +1651,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 	})
 
 	t.Run("no-op when folder never had metadata (Hash empty)", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 
 		source := []repository.FileTreeEntry{
 			{Path: "my-folder/", Blob: false},
@@ -1749,13 +1666,13 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 
 		changes := []ResourceFileChange{}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 		require.Empty(t, result, "no changes expected when folder never had metadata")
 	})
 
 	t.Run("no-op when _folder.json still exists", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 
 		source := []repository.FileTreeEntry{
 			{Path: "my-folder/", Blob: false},
@@ -1771,13 +1688,13 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 
 		changes := []ResourceFileChange{}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 		require.Empty(t, result, "no changes expected when _folder.json still exists")
 	})
 
 	t.Run("no-op when folder directory gone from source", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 
 		source := []repository.FileTreeEntry{
 			// Folder entirely removed from source
@@ -1795,13 +1712,13 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 			}},
 		}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 		require.Equal(t, changes, result, "no additional changes expected when folder is entirely deleted")
 	})
 
 	t.Run("does not duplicate already-existing changes for deleted metadata", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 
 		source := []repository.FileTreeEntry{
 			{Path: "my-folder/", Blob: false},
@@ -1825,7 +1742,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 			},
 		}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 
 		folderCount := 0
@@ -1844,7 +1761,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 	})
 
 	t.Run("only emits direct children not grandchildren for deleted metadata", func(t *testing.T) {
-		repo := repository.NewMockReader(t)
+		repo := newMockReaderWithConfig(t)
 
 		source := []repository.FileTreeEntry{
 			{Path: "parent/", Blob: false},
@@ -1864,7 +1781,7 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 
 		changes := []ResourceFileChange{}
 
-		result, _, err := augmentChangesForFolderMetadata(context.Background(), repo, "main", source, target, changes)
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
 		require.NoError(t, err)
 
 		paths := make(map[string]bool)
@@ -1875,6 +1792,203 @@ func TestAugmentChangesForFolderMetadata(t *testing.T) {
 		require.True(t, paths["parent/child/"], "direct child folder should be emitted")
 		require.False(t, paths["parent/child/gc.json"], "grandchild should NOT be emitted")
 	})
+
+	// --- Deleted metadata with a UID equal to the fallback UID subtests ---
+
+	t.Run("emits plain folder update when deleted metadata UID equals fallback UID", func(t *testing.T) {
+		repo := newMockReaderWithConfig(t)
+		fallbackUID := resources.ParseFolder("team/", "test-repo").ID
+
+		source := []repository.FileTreeEntry{
+			{Path: "team/", Blob: false},
+			{Path: "team/.keep", Hash: "keep", Blob: true},
+			// No _folder.json — it was deleted
+		}
+
+		target := &provisioning.ResourceList{
+			Items: []provisioning.ResourceListItem{
+				{Path: "team/", Hash: "old-hash", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: fallbackUID},
+			},
+		}
+
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, nil)
+		require.NoError(t, err)
+
+		require.Len(t, result, 1)
+		require.Equal(t, repository.FileActionUpdated, result[0].Action)
+		require.Equal(t, "team/", result[0].Path)
+		require.False(t, result[0].FolderRenamed, "folder keeps its UID, so it must not be replaced")
+		require.Empty(t, result[0].Reason)
+		require.Equal(t, fallbackUID, result[0].Existing.Name)
+
+		buckets := categorizeChanges(result)
+		require.Zero(t, buckets.folderRenames)
+		require.Len(t, buckets.folderCreations, 1)
+		require.Empty(t, buckets.orphanFolderCleanups)
+	})
+
+	t.Run("does not emit children when deleted metadata UID equals fallback UID", func(t *testing.T) {
+		repo := newMockReaderWithConfig(t)
+		fallbackUID := resources.ParseFolder("team/", "test-repo").ID
+
+		source := []repository.FileTreeEntry{
+			{Path: "team/", Blob: false},
+			{Path: "team/dashboard.json", Hash: "xyz", Blob: true},
+			{Path: "team/child/", Blob: false},
+			{Path: "team/child/_folder.json", Hash: "child-meta", Blob: true},
+			{Path: "team/child/gc.json", Hash: "ghi", Blob: true},
+			// No _folder.json in team/ — it was deleted
+		}
+
+		target := &provisioning.ResourceList{
+			Items: []provisioning.ResourceListItem{
+				{Path: "team/", Hash: "old-hash", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: fallbackUID},
+				{Path: "team/dashboard.json", Hash: "xyz", Resource: "dashboards", Group: "dashboard.grafana.app", Name: "dash-1", Folder: fallbackUID},
+				{Path: "team/child/", Hash: "child-meta", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: "child-uid", Folder: fallbackUID},
+				{Path: "team/child/gc.json", Hash: "ghi", Resource: "dashboards", Group: "dashboard.grafana.app", Name: "gc-1", Folder: "child-uid"},
+			},
+		}
+
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, nil)
+		require.NoError(t, err)
+
+		require.Len(t, result, 1, "only the folder update — children keep their parent")
+		require.Equal(t, "team/", result[0].Path)
+		require.False(t, result[0].FolderRenamed)
+	})
+
+	t.Run("does not duplicate fallback UID folder update when parent UID changes", func(t *testing.T) {
+		repo := newMockReaderWithConfig(t)
+		repo.On("Read", mock.Anything, "a/_folder.json", "main").
+			Return(&repository.FileInfo{
+				Data: []byte(`{"apiVersion":"folder.grafana.app/v1beta1","kind":"Folder","metadata":{"name":"new-a-uid"},"spec":{"title":"A"}}`),
+			}, nil)
+		teamFallbackUID := resources.ParseFolder("a/team/", "test-repo").ID
+
+		source := []repository.FileTreeEntry{
+			{Path: "a/", Blob: false},
+			{Path: "a/_folder.json", Hash: "new-hash", Blob: true},
+			{Path: "a/team/", Blob: false},
+			{Path: "a/team/dashboard.json", Hash: "xyz", Blob: true},
+			// No _folder.json in a/team/ — it was deleted
+		}
+
+		target := &provisioning.ResourceList{
+			Items: []provisioning.ResourceListItem{
+				{Path: "a/", Hash: "old-hash", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: "old-a-uid"},
+				{Path: "a/team/", Hash: "old-team-hash", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: teamFallbackUID, Folder: "old-a-uid"},
+				{Path: "a/team/dashboard.json", Hash: "xyz", Resource: "dashboards", Group: "dashboard.grafana.app", Name: "dash-1", Folder: teamFallbackUID},
+			},
+		}
+
+		changes := []ResourceFileChange{
+			{
+				Action:   repository.FileActionUpdated,
+				Path:     "a/",
+				Existing: &provisioning.ResourceListItem{Path: "a/", Hash: "old-hash", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: "old-a-uid"},
+			},
+		}
+
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, changes)
+		require.NoError(t, err)
+
+		byPath := changesByPath(result)
+		require.Len(t, byPath["a/"], 1)
+		require.True(t, byPath["a/"][0].FolderRenamed, "parent UID changed in _folder.json")
+		require.Len(t, byPath["a/team/"], 1, "child folder update should not be duplicated by parent re-parenting")
+		require.False(t, byPath["a/team/"][0].FolderRenamed)
+		require.Empty(t, byPath["a/team/dashboard.json"], "child folder keeps its UID, so its children are not re-parented")
+	})
+
+	t.Run("replaces parent but keeps fallback UID child when both lose metadata", func(t *testing.T) {
+		repo := newMockReaderWithConfig(t)
+		teamFallbackUID := resources.ParseFolder("a/team/", "test-repo").ID
+
+		source := []repository.FileTreeEntry{
+			{Path: "a/", Blob: false},
+			{Path: "a/team/", Blob: false},
+			{Path: "a/team/dashboard.json", Hash: "xyz", Blob: true},
+			// No _folder.json in a/ or a/team/ — both were deleted
+		}
+
+		target := &provisioning.ResourceList{
+			Items: []provisioning.ResourceListItem{
+				{Path: "a/", Hash: "old-a-hash", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: "stable-a-uid"},
+				{Path: "a/team/", Hash: "old-team-hash", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: teamFallbackUID, Folder: "stable-a-uid"},
+				{Path: "a/team/dashboard.json", Hash: "xyz", Resource: "dashboards", Group: "dashboard.grafana.app", Name: "dash-1", Folder: teamFallbackUID},
+			},
+		}
+
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, nil)
+		require.NoError(t, err)
+
+		byPath := changesByPath(result)
+		require.Len(t, byPath["a/"], 1)
+		require.True(t, byPath["a/"][0].FolderRenamed, "stable UID differs from fallback UID")
+		require.Equal(t, provisioning.ReasonFolderMetadataDeleted, byPath["a/"][0].Reason)
+		require.Len(t, byPath["a/team/"], 1, "child folder update should not be duplicated by parent re-parenting")
+		require.False(t, byPath["a/team/"][0].FolderRenamed)
+		require.Empty(t, byPath["a/team/dashboard.json"])
+	})
+
+	t.Run("replaces only the non-fallback folder when duplicates share a path", func(t *testing.T) {
+		repo := newMockReaderWithConfig(t)
+		fallbackUID := resources.ParseFolder("team/", "test-repo").ID
+
+		source := []repository.FileTreeEntry{
+			{Path: "team/", Blob: false},
+			{Path: "team/dashboard.json", Hash: "xyz", Blob: true},
+			// No _folder.json — it was deleted
+		}
+
+		target := &provisioning.ResourceList{
+			Items: []provisioning.ResourceListItem{
+				{Path: "team/", Hash: "old-hash-a", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: fallbackUID},
+				{Path: "team/", Hash: "old-hash-b", Resource: resources.FolderResource.Resource, Group: resources.FolderResource.Group, Name: "stable-uid"},
+				{Path: "team/dashboard.json", Hash: "xyz", Resource: "dashboards", Group: "dashboard.grafana.app", Name: "dash-1", Folder: "stable-uid"},
+			},
+		}
+
+		result, _, err := augmentChangesForFolderMetadata(t.Context(), repo, "main", source, target, nil)
+		require.NoError(t, err)
+
+		byPath := changesByPath(result)
+		require.Len(t, byPath["team/"], 2)
+		for _, c := range byPath["team/"] {
+			switch c.Existing.Name {
+			case fallbackUID:
+				require.False(t, c.FolderRenamed, "fallback UID folder must be kept")
+			case "stable-uid":
+				require.True(t, c.FolderRenamed, "non-fallback folder must be replaced")
+				require.Equal(t, provisioning.ReasonFolderMetadataDeleted, c.Reason)
+			default:
+				t.Fatalf("unexpected folder change for %q", c.Existing.Name)
+			}
+		}
+		require.Len(t, byPath["team/dashboard.json"], 1, "dashboard should be re-parented away from the replaced folder")
+		require.Equal(t, "dash-1", byPath["team/dashboard.json"][0].Existing.Name)
+		require.Equal(t, 1, categorizeChanges(result).folderRenames)
+	})
+}
+
+func newMockReaderWithConfig(t *testing.T) *repository.MockReader {
+	repo := repository.NewMockReader(t)
+	repo.On("Config").Return(&provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "test-repo"}}).Maybe()
+	return repo
+}
+
+func newMockRepositoryWithConfig(t *testing.T) *repository.MockRepository {
+	repo := repository.NewMockRepository(t)
+	repo.On("Config").Return(&provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "test-repo"}}).Maybe()
+	return repo
+}
+
+func changesByPath(changes []ResourceFileChange) map[string][]ResourceFileChange {
+	byPath := make(map[string][]ResourceFileChange, len(changes))
+	for _, c := range changes {
+		byPath[c.Path] = append(byPath[c.Path], c)
+	}
+	return byPath
 }
 
 func TestDetectRenames(t *testing.T) {
@@ -2052,14 +2166,14 @@ func unsupportedPaths(changes []ResourceFileChange) []string {
 }
 
 func TestChanges_UnsupportedPaths(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	folder := provisioning.ResourceListItem{Path: "folder/", Resource: "folders"}
 
 	t.Run("a resource file with an unsafe path is kept as an ignored change with a warning", func(t *testing.T) {
 		source := []repository.FileTreeEntry{{Path: "folder/Backend & UI.json", Hash: "h1", Blob: true}}
 		target := &provisioning.ResourceList{Items: []provisioning.ResourceListItem{folder}}
 
-		changes, err := Changes(ctx, source, target, true)
+		changes, err := Changes(ctx, source, target)
 		require.NoError(t, err)
 
 		require.Len(t, changes, 1)
@@ -2074,7 +2188,7 @@ func TestChanges_UnsupportedPaths(t *testing.T) {
 			{Path: "folder/valid.json", Hash: "def", Blob: true},
 			{Path: "folder/three%four.json", Hash: "ghi", Blob: true},
 		}
-		changes, err := Changes(ctx, source, &provisioning.ResourceList{}, true)
+		changes, err := Changes(ctx, source, &provisioning.ResourceList{})
 		require.NoError(t, err)
 
 		require.ElementsMatch(t, []string{"folder/one & two.json", "folder/three%four.json"}, unsupportedPaths(changes))
@@ -2092,7 +2206,7 @@ func TestChanges_UnsupportedPaths(t *testing.T) {
 			{Path: "folder/../evil.json", Hash: "xyz", Blob: true},
 			{Path: "../.secret.json", Hash: "xyz", Blob: true},
 		}
-		changes, err := Changes(ctx, source, &provisioning.ResourceList{}, true)
+		changes, err := Changes(ctx, source, &provisioning.ResourceList{})
 		require.NoError(t, err)
 		require.ElementsMatch(t, []string{"folder/../evil.json", "../.secret.json"}, unsupportedPaths(changes))
 	})
@@ -2106,7 +2220,7 @@ func TestChanges_UnsupportedPaths(t *testing.T) {
 		}
 		target := &provisioning.ResourceList{Items: []provisioning.ResourceListItem{folder}}
 
-		changes, err := Changes(ctx, source, target, true)
+		changes, err := Changes(ctx, source, target)
 		require.NoError(t, err)
 
 		require.Empty(t, unsupportedPaths(changes))
@@ -2117,7 +2231,7 @@ func TestChanges_UnsupportedPaths(t *testing.T) {
 		source := []repository.FileTreeEntry{{Path: "folder/Backend & UI.json", Hash: "h1", Blob: true}}
 		target := &provisioning.ResourceList{Items: []provisioning.ResourceListItem{folder}}
 
-		changes, err := Changes(ctx, source, target, true)
+		changes, err := Changes(ctx, source, target)
 		require.NoError(t, err)
 		for _, c := range changes {
 			require.NotEqual(t, repository.FileActionDeleted, c.Action, "nothing may be deleted: %s", c.Path)
@@ -2127,7 +2241,7 @@ func TestChanges_UnsupportedPaths(t *testing.T) {
 	t.Run("a file under an unsafe folder: the safe part is created, the unsafe path is only reported", func(t *testing.T) {
 		source := []repository.FileTreeEntry{{Path: "parent/bad & dir/dash.json", Hash: "h1", Blob: true}}
 
-		changes, err := Changes(ctx, source, &provisioning.ResourceList{}, true)
+		changes, err := Changes(ctx, source, &provisioning.ResourceList{})
 		require.NoError(t, err)
 
 		var created, reported []string
@@ -2150,7 +2264,7 @@ func TestChanges_UnsupportedPaths(t *testing.T) {
 			{Path: "old-dir/dash.json", Hash: "h1", Resource: "dashboards", Name: "d1"},
 		}}
 
-		changes, err := Changes(ctx, source, target, true)
+		changes, err := Changes(ctx, source, target)
 		require.NoError(t, err)
 		changes = attachUnsupportedPaths(changes)
 

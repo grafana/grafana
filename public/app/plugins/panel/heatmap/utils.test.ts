@@ -254,6 +254,7 @@ describe('prepConfig', () => {
     const dataRef = { current: createMinimalHeatmapData() };
 
     const builder = prepConfig({
+      initialData: dataRef.current,
       dataRef,
       theme,
       timeZone: 'utc',
@@ -286,6 +287,7 @@ describe('prepConfig', () => {
   it('keeps exemplar geometry and hover aligned across pixel ratio changes without rebuilding the config', () => {
     const originalRatio = uPlot.pxRatio;
     const config = prepConfig({
+      initialData: createMinimalHeatmapData(),
       dataRef: { current: createMinimalHeatmapData() },
       theme,
       timeZone: 'utc',
@@ -347,6 +349,7 @@ describe('prepConfig', () => {
       data.heatmap!.meta!.custom = { yOrdinalDisplay: ['0', '1', '2'] };
     }
     const config = prepConfig({
+      initialData: data,
       dataRef: { current: data },
       theme,
       timeZone: 'utc',
@@ -378,6 +381,7 @@ describe('prepConfig', () => {
 
   it.each([2, 10])('centers sparse le heatmap exemplars at their numeric values on a log-%s scale', (log) => {
     const builder = prepConfig({
+      initialData: createSparseHeatmapData({ yLayout: HeatmapCellLayout.le }),
       dataRef: { current: createSparseHeatmapData({ yLayout: HeatmapCellLayout.le }) },
       theme,
       timeZone: 'utc',
@@ -431,6 +435,7 @@ describe('prepConfig', () => {
     };
 
     const builder = prepConfig({
+      initialData: dataRef.current,
       dataRef,
       theme,
       timeZone: 'utc',
@@ -457,7 +462,7 @@ describe('prepConfig', () => {
       xFieldType: FieldType.number,
       isTime: false,
       incrs: [0, 10, 20, 30, 40, 50, 60, 70, 80, 90],
-      hooks: ['init', 'drawClear'],
+      hooks: ['init', 'setData', 'drawClear'],
     },
   ])(
     'a $desc first field gives an isTime=$isTime x scale, x-axis incrs $incrs and hooks $hooks',
@@ -473,6 +478,7 @@ describe('prepConfig', () => {
       const dataRef = { current: { heatmap, xBucketSize: 10 } };
 
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -486,7 +492,7 @@ describe('prepConfig', () => {
       expect(builder.scales.find((s) => s.props.scaleKey === 'x')?.props.isTime).toBe(isTime);
       // Without a time x axis the ticks step by whole x buckets instead of uPlot's time incrs.
       expect(config.axes?.find((a) => a.scale === 'x')?.incrs).toEqual(incrs);
-      // The setData hook only exists to push getTimeRange() back onto a time x scale.
+      // Every heatmap syncs its fill values from setData; time axes also update their range there.
       expect(Object.keys(config.hooks ?? {})).toEqual(hooks);
     }
   );
@@ -510,6 +516,7 @@ describe('prepConfig', () => {
       };
 
       const config = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -567,10 +574,116 @@ describe('prepConfig', () => {
     ]);
   });
 
+  it('keeps committed fill values during a deferred draw', () => {
+    const committedData: DenseHeatmap = [
+      [1000, 1000, 1000],
+      [0, 1, 2],
+      [5, 10, 15],
+    ];
+    const dataRef = {
+      current: createMinimalHeatmapData({
+        heatmapColors: {
+          values: [0, 1, 2],
+          palette: ['#a', '#b', '#c'],
+          minValue: 5,
+          maxValue: 15,
+        },
+      }),
+    };
+    const config = prepConfig({
+      initialData: dataRef.current,
+      dataRef,
+      theme,
+      timeZone: 'utc',
+      getTimeRange: () => timeRange,
+      exemplarColor: 'red',
+      yAxisConfig: { axisPlacement: AxisPlacement.Left },
+    }).getConfig();
+    const drawClear = config.hooks?.drawClear?.[0];
+    const heatmapPaths = config.series?.[1]?.paths;
+    if (!drawClear || !heatmapPaths) {
+      throw new Error('Expected a drawClear hook and a heatmap layer path builder');
+    }
+
+    dataRef.current = createMinimalHeatmapData({
+      heatmapColors: {
+        values: [0, 1],
+        palette: ['#a', '#b', '#c'],
+        minValue: 5,
+        maxValue: 10,
+      },
+    });
+
+    const rect = jest.fn();
+    const mockU = createMockU(committedData);
+    Object.assign(mockU, { series: [{}, {}, {}] });
+    const orientSpy = jest.spyOn(uPlot, 'orient').mockImplementation(createOrientMock(committedData, { rect }));
+
+    drawClear(mockU);
+    heatmapPaths(mockU, 1, 0, committedData[0].length - 1);
+
+    expect(rect).toHaveBeenCalledTimes(3);
+    expect(rect.mock.calls.every(([fillPath]) => fillPath !== undefined)).toBe(true);
+
+    orientSpy.mockRestore();
+  });
+
+  it('draws with the fill values from the latest setData', () => {
+    const data: DenseHeatmap = [
+      [1000, 1000, 1000],
+      [0, 1, 2],
+      [5, 10, 15],
+    ];
+    const palette = ['#a', '#b', '#c'];
+    const dataRef = {
+      current: createMinimalHeatmapData({
+        heatmapColors: { values: [0, 0, 0], palette, minValue: 5, maxValue: 15 },
+      }),
+    };
+    const config = prepConfig({
+      initialData: dataRef.current,
+      dataRef,
+      theme,
+      timeZone: 'utc',
+      getTimeRange: () => timeRange,
+      exemplarColor: 'red',
+      yAxisConfig: { axisPlacement: AxisPlacement.Left },
+    }).getConfig();
+    const setData = config.hooks?.setData?.[0];
+    const drawClear = config.hooks?.drawClear?.[0];
+    const heatmapPaths = config.series?.[1]?.paths;
+    if (!setData || !drawClear || !heatmapPaths) {
+      throw new Error('Expected setData and drawClear hooks and a heatmap layer path builder');
+    }
+
+    dataRef.current = createMinimalHeatmapData({
+      heatmapColors: { values: [0, 1, 2], palette, minValue: 5, maxValue: 15 },
+    });
+
+    const rect = jest.fn();
+    const mockU = createMockU(data);
+    // Matching the time range keeps the setData hook from queueing a setScale.
+    Object.assign(mockU, {
+      series: [{}, {}, {}],
+      scales: { x: { min: timeRange.from.valueOf(), max: timeRange.to.valueOf() } },
+    });
+    const orientSpy = jest.spyOn(uPlot, 'orient').mockImplementation(createOrientMock(data, { rect }));
+
+    setData(mockU);
+    drawClear(mockU);
+    heatmapPaths(mockU, 1, 0, data[0].length - 1);
+
+    // One fill path per palette color: the new fills put each cell in its own path, the stale ones put all three in one.
+    expect(new Set(rect.mock.calls.map(([fillPath]) => fillPath)).size).toBe(3);
+
+    orientSpy.mockRestore();
+  });
+
   describe('x-scale range callback', () => {
     it('returns time range when x-axis is time (isTime=true)', () => {
       const dataRef = { current: createMinimalHeatmapData() };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -609,6 +722,7 @@ describe('prepConfig', () => {
         current: createNonTimeHeatmapData({ xLayout: HeatmapCellLayout.le, xBucketSize: 4 }),
       };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -628,6 +742,7 @@ describe('prepConfig', () => {
         current: createNonTimeHeatmapData({ xLayout: HeatmapCellLayout.ge, xBucketSize: 4 }),
       };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -647,6 +762,7 @@ describe('prepConfig', () => {
         current: createNonTimeHeatmapData({ xLayout: HeatmapCellLayout.unknown, xBucketSize: 4 }),
       };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -673,6 +789,7 @@ describe('prepConfig', () => {
       it('expands dataMax by bucket factor from yMin/yMax and applies explicit min/max', () => {
         const dataRef = { current: createSparseHeatmapData() };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -691,6 +808,7 @@ describe('prepConfig', () => {
       it('uses uPlot.rangeLog for sparse log scale and snaps explicit min/max to magnitude', () => {
         const dataRef = { current: createSparseHeatmapData() };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -712,6 +830,7 @@ describe('prepConfig', () => {
       it('returns positive scaleMax when single-bucket sparse data has yMin = yMax = 0', () => {
         const dataRef = { current: createSparseHeatmapData() };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -732,6 +851,7 @@ describe('prepConfig', () => {
       it('expands linear range by yBucketSize/2 for unknown yLayout', () => {
         const dataRef = { current: createMinimalHeatmapData({ yBucketSize: 2, yLayout: HeatmapCellLayout.unknown }) };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -749,6 +869,7 @@ describe('prepConfig', () => {
       it('expands linear range by full yBucketSize for le yLayout', () => {
         const dataRef = { current: createMinimalHeatmapData({ yBucketSize: 2, yLayout: HeatmapCellLayout.le }) };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -766,6 +887,7 @@ describe('prepConfig', () => {
       it('expands linear range by full yBucketSize for ge yLayout', () => {
         const dataRef = { current: createMinimalHeatmapData({ yBucketSize: 2, yLayout: HeatmapCellLayout.ge }) };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -783,6 +905,7 @@ describe('prepConfig', () => {
       it('applies explicit min/max for linear scale', () => {
         const dataRef = { current: createMinimalHeatmapData({ yBucketSize: 1, yLayout: HeatmapCellLayout.unknown }) };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -800,6 +923,7 @@ describe('prepConfig', () => {
       it('expands log range by sqrt(factor) for unknown yLayout', () => {
         const dataRef = { current: createMinimalHeatmapData({ yLayout: HeatmapCellLayout.unknown }) };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -818,6 +942,7 @@ describe('prepConfig', () => {
       it('expands log range by dividing scaleMin for le yLayout', () => {
         const dataRef = { current: createMinimalHeatmapData({ yLayout: HeatmapCellLayout.le }) };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -836,6 +961,7 @@ describe('prepConfig', () => {
       it('expands log range by multiplying scaleMax for ge yLayout', () => {
         const dataRef = { current: createMinimalHeatmapData({ yLayout: HeatmapCellLayout.ge }) };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -854,6 +980,7 @@ describe('prepConfig', () => {
       it('uses calculateBucketFactor from yValues when yBucketScale is provided', () => {
         const dataRef = { current: createMinimalHeatmapData({ yLayout: HeatmapCellLayout.le }) };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -876,6 +1003,7 @@ describe('prepConfig', () => {
       it('snaps to log magnitude when ySizeDivisor is set and dataMin/dataMax are non-integer log', () => {
         const dataRef = { current: createMinimalHeatmapData({ yLayout: HeatmapCellLayout.unknown }) };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -895,6 +1023,7 @@ describe('prepConfig', () => {
       it('applies explicit min/max for log scale snapping to magnitude', () => {
         const dataRef = { current: createMinimalHeatmapData({ yLayout: HeatmapCellLayout.unknown }) };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -918,6 +1047,7 @@ describe('prepConfig', () => {
           }),
         };
         const builder = prepConfig({
+          initialData: dataRef.current,
           dataRef,
           theme,
           timeZone: 'utc',
@@ -977,6 +1107,7 @@ describe('prepConfig', () => {
         heatmap.meta.custom = { yOrdinalDisplay: ['A', 'B'] };
       }
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -1003,6 +1134,7 @@ describe('prepConfig', () => {
     it('splits returns indices for unknown yLayout', () => {
       const dataRef = { current: createOrdinalHeatmapData({ yLayout: HeatmapCellLayout.unknown }) };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -1026,6 +1158,7 @@ describe('prepConfig', () => {
     it('splits unshifts -1 for le yLayout', () => {
       const dataRef = { current: createOrdinalHeatmapData({ yLayout: HeatmapCellLayout.le }) };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -1051,6 +1184,7 @@ describe('prepConfig', () => {
     it('splits pushes length for ge yLayout', () => {
       const dataRef = { current: createOrdinalHeatmapData({ yLayout: HeatmapCellLayout.ge }) };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -1076,6 +1210,7 @@ describe('prepConfig', () => {
     it('splits returns only first and last when height < 60', () => {
       const dataRef = { current: createOrdinalHeatmapData() };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -1099,6 +1234,7 @@ describe('prepConfig', () => {
     it('splits thins when (height - 15) / splits.length < 10', () => {
       const dataRef = { current: createOrdinalHeatmapData() };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -1123,6 +1259,7 @@ describe('prepConfig', () => {
     it('values maps splits to yOrdinalDisplay labels', () => {
       const dataRef = { current: createOrdinalHeatmapData() };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -1169,6 +1306,7 @@ describe('prepConfig', () => {
         },
       };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -1205,6 +1343,7 @@ describe('prepConfig', () => {
         },
       };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -1261,6 +1400,7 @@ describe('prepConfig', () => {
     function buildCursorConfig(selectionMode?: HeatmapSelectionMode) {
       const dataRef = { current: createHeatmapDataForCursor() };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',
@@ -1283,6 +1423,7 @@ describe('prepConfig', () => {
     function buildCursorWithQuadtree() {
       const dataRef = { current: createHeatmapDataForCursor() };
       const builder = prepConfig({
+        initialData: dataRef.current,
         dataRef,
         theme,
         timeZone: 'utc',

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 	k8scommon "k8s.io/kube-openapi/pkg/common"
 	"k8s.io/kube-openapi/pkg/spec3"
 	"k8s.io/kube-openapi/pkg/validation/spec"
@@ -23,6 +25,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
 	"github.com/grafana/grafana/pkg/services/apiserver/builder"
+	"github.com/grafana/grafana/pkg/services/login"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
@@ -50,24 +53,37 @@ var userAccessControlChecks = []accessControlCheck{
 	{action: "users.roles:read", group: iamv0.GROUP, resource: "rolebindings", verb: utils.VerbList},
 }
 
+// AuthLabelProvider resolves the most recently used auth module per user.
+type AuthLabelProvider interface {
+	GetUsersRecentlyUsedLabel(ctx context.Context, query login.GetUserLabelsQuery) (map[int64]string, error)
+}
+
 type SearchHandler struct {
 	log          log.Logger
 	client       *dualwrite.Selector[SearchBackend]
 	tracer       trace.Tracer
 	accessClient authlib.AccessClient
+	authLabel    AuthLabelProvider
 }
 
-func NewSearchHandler(tracer trace.Tracer, searchClient *dualwrite.Selector[SearchBackend], accessClient authlib.AccessClient) *SearchHandler {
+func NewSearchHandler(tracer trace.Tracer, searchClient *dualwrite.Selector[SearchBackend], accessClient authlib.AccessClient, authLabels AuthLabelProvider) *SearchHandler {
 	return &SearchHandler{
 		client:       searchClient,
 		log:          log.New("grafana-apiserver.users.search"),
 		tracer:       tracer,
 		accessClient: accessClient,
+		authLabel:    authLabels,
 	}
 }
 
-func (s *SearchHandler) GetAPIRoutes(defs map[string]k8scommon.OpenAPIDefinition) *builder.APIRoutes {
-	searchResults := defs["github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1.GetSearchUsers"].Schema
+func (s *SearchHandler) GetAPIRoutes(_ map[string]k8scommon.OpenAPIDefinition) *builder.APIRoutes {
+	// Reference the component schema, as the definitions are built without a ref resolver
+	// and inlining one would drop the nested hit type.
+	searchResults := spec.Schema{
+		SchemaProps: spec.SchemaProps{
+			Ref: spec.MustCreateRef("#/components/schemas/" + iamv0.GetSearchUsersResponse{}.OpenAPIModelName()),
+		},
+	}
 	return &builder.APIRoutes{
 		Namespace: []builder.APIRouteHandler{
 			{
@@ -205,13 +221,15 @@ func (s *SearchHandler) GetAPIRoutes(defs map[string]k8scommon.OpenAPIDefinition
 							},
 							Responses: &spec3.Responses{
 								ResponsesProps: spec3.ResponsesProps{
-									Default: &spec3.Response{
-										ResponseProps: spec3.ResponseProps{
-											Description: "Default OK response",
-											Content: map[string]*spec3.MediaType{
-												"application/json": {
-													MediaTypeProps: spec3.MediaTypeProps{
-														Schema: &searchResults,
+									StatusCodeResponses: map[int]*spec3.Response{
+										200: {
+											ResponseProps: spec3.ResponseProps{
+												Description: "OK",
+												Content: map[string]*spec3.MediaType{
+													"application/json": {
+														MediaTypeProps: spec3.MediaTypeProps{
+															Schema: &searchResults,
+														},
 													},
 												},
 											},
@@ -244,46 +262,25 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	limit := common.DefaultListLimit
-	offset := 0
-	page := 1
-	if queryParams.Has("limit") {
-		limit, _ = strconv.Atoi(queryParams.Get("limit"))
-	}
-	if queryParams.Has("offset") {
-		offset, _ = strconv.Atoi(queryParams.Get("offset"))
-		if offset > 0 && limit > 0 {
-			page = (offset / limit) + 1
-		}
-	} else if queryParams.Has("page") {
-		page, _ = strconv.Atoi(queryParams.Get("page"))
-		offset = (page - 1) * limit
-	}
-
-	if limit > common.MaxListLimit {
-		http.Error(w, fmt.Sprintf("limit parameter exceeds maximum of %d", common.MaxListLimit), http.StatusBadRequest)
+	limit, offset, err := parsePagination(queryParams)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 
-	if limit < 1 {
-		limit = common.DefaultListLimit
-	}
-
 	query := SearchQuery{
-		Namespace: requester.GetNamespace(),
+		Namespace: requestNamespace(ctx, requester),
 		Query:     queryParams.Get("query"),
-		Limit:     int64(limit),
-		Page:      int64(page),
-		Offset:    int64(offset),
+		Limit:     limit,
+		Offset:    offset,
 		Sort:      queryParams["sort"],
 	}
 	if !queryParams.Has("sort") {
 		query.Sort = []string{"login"}
 	}
 
-	span.SetAttributes(attribute.Int("limit", limit),
-		attribute.Int("page", page),
-		attribute.Int("offset", offset),
+	span.SetAttributes(attribute.Int64("limit", limit),
+		attribute.Int64("offset", offset),
 		attribute.String("query", query.Query))
 
 	backend, err := s.client.Resolve(ctx)
@@ -301,6 +298,8 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	s.addAuthLabels(ctx, result.Hits)
+
 	if queryParams.Get("accesscontrol") == "true" && s.accessClient != nil {
 		if err := s.stampAccessControl(ctx, requester, result.Hits); err != nil {
 			span.RecordError(err)
@@ -311,8 +310,53 @@ func (s *SearchHandler) DoSearch(w http.ResponseWriter, r *http.Request) {
 	s.write(w, result)
 }
 
+// parsePagination reads the limit and offset, falling back to defaults for out of range
+// values like the legacy search. Only non-integers are rejected. Offset wins over page.
+func parsePagination(params url.Values) (limit, offset int64, err error) {
+	limit = common.DefaultListLimit
+	if v := params.Get("limit"); v != "" {
+		if limit, err = strconv.ParseInt(v, 10, 64); err != nil {
+			return 0, 0, fmt.Errorf("invalid limit %q", v)
+		}
+	}
+	if limit > common.MaxListLimit {
+		return 0, 0, fmt.Errorf("limit parameter exceeds maximum of %d", common.MaxListLimit)
+	}
+	if limit < 1 {
+		limit = common.DefaultListLimit
+	}
+
+	if v := params.Get("offset"); v != "" {
+		if offset, err = strconv.ParseInt(v, 10, 64); err != nil {
+			return 0, 0, fmt.Errorf("invalid offset %q", v)
+		}
+		return limit, max(offset, 0), nil
+	}
+
+	page := int64(1)
+	if v := params.Get("page"); v != "" {
+		if page, err = strconv.ParseInt(v, 10, 64); err != nil {
+			return 0, 0, fmt.Errorf("invalid page %q", v)
+		}
+	}
+	page = max(page, 1)
+	if page-1 > math.MaxInt64/limit {
+		return 0, 0, fmt.Errorf("page %d is out of range", page)
+	}
+	return limit, (page - 1) * limit, nil
+}
+
+// requestNamespace is the namespace the route is authorized against. Callers whose
+// identity namespace is a wildcard do not carry the tenant's namespace themselves.
+func requestNamespace(ctx context.Context, requester identity.Requester) string {
+	if ns := genericapirequest.NamespaceValue(ctx); ns != "" {
+		return ns
+	}
+	return requester.GetNamespace()
+}
+
 func (s *SearchHandler) stampAccessControl(ctx context.Context, requester identity.Requester, hits []iamv0.GetSearchUsersUserHit) error {
-	namespace := requester.GetNamespace()
+	namespace := requestNamespace(ctx, requester)
 
 	items := func(yield func(accessControlCheck) bool) {
 		for _, hit := range hits {
@@ -353,6 +397,34 @@ func (s *SearchHandler) stampAccessControl(ctx context.Context, requester identi
 	}
 
 	return nil
+}
+
+func (s *SearchHandler) addAuthLabels(ctx context.Context, hits []iamv0.GetSearchUsersUserHit) {
+	if s.authLabel == nil || len(hits) == 0 {
+		return
+	}
+
+	ids := make([]int64, 0, len(hits))
+	for _, hit := range hits {
+		if hit.InternalId > 0 {
+			ids = append(ids, hit.InternalId)
+		}
+	}
+	if len(ids) == 0 {
+		return
+	}
+
+	modules, err := s.authLabel.GetUsersRecentlyUsedLabel(ctx, login.GetUserLabelsQuery{UserIDs: ids})
+	if err != nil {
+		s.log.Warn("failed to get user auth labels", "error", err)
+		return
+	}
+
+	for i := range hits {
+		if module, ok := modules[hits[i].InternalId]; ok {
+			hits[i].AuthLabels = []string{login.GetAuthProviderLabel(module)}
+		}
+	}
 }
 
 func (s *SearchHandler) write(w http.ResponseWriter, obj any) {
