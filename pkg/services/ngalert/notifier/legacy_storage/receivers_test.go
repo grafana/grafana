@@ -368,7 +368,7 @@ func TestGetReceivers(t *testing.T) {
 func TestAssignReceiverManagers(t *testing.T) {
 	terraform := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "workspace"}
 
-	t.Run("should assign the manager of the first integration with a known manager", func(t *testing.T) {
+	t.Run("should assign the manager of the first integration with a provenance", func(t *testing.T) {
 		rev := getConfigRevisionForTest()
 		rev.AssignReceiverManagers(map[string]utils.ManagerProperties{
 			"integration-uid-1": models.ProvenanceToManagerProperties(models.ProvenanceAPI),
@@ -399,6 +399,43 @@ func TestAssignReceiverManagers(t *testing.T) {
 		for _, uid := range []v1.ResourceUID{v1.ReceiverUID("receiver1"), v1.ReceiverUID("dupe-receiver")} {
 			assert.Equal(t, utils.ManagerProperties{}, rev.Config.Receivers[uid].Manager)
 			assert.Equal(t, models.ProvenanceNone, rev.Config.Receivers[uid].Provenance())
+		}
+	})
+
+	t.Run("an integration with a provenance wins over managers that map to none", func(t *testing.T) {
+		plugin := utils.ManagerProperties{Kind: utils.ManagerKindPlugin, Identity: "my-plugin"}
+		grafana := utils.ManagerProperties{Kind: utils.ManagerKindGrafana, Identity: "grafana"}
+		classicFile := models.ProvenanceToManagerProperties(models.ProvenanceFile)
+		fileProvisioning := utils.ManagerProperties{Kind: utils.ManagerKindFileProvisioning, Identity: "bootstrap"}
+
+		// dupe-receiver has integration-uid-2 followed by integration-uid-3.
+		testCases := []struct {
+			name           string
+			first, second  utils.ManagerProperties
+			wantManager    utils.ManagerProperties
+			wantProvenance models.Provenance
+		}{
+			{"plugin then classic file", plugin, classicFile, classicFile, models.ProvenanceFile},
+			{"plugin then file-provisioning", plugin, fileProvisioning, fileProvisioning, models.ProvenanceFile},
+			{"grafana then file-provisioning", grafana, fileProvisioning, fileProvisioning, models.ProvenanceFile},
+			{"plugin then terraform", plugin, terraform, terraform, models.ProvenanceAPI},
+			{"file-provisioning then plugin", fileProvisioning, plugin, fileProvisioning, models.ProvenanceFile},
+			{"only managers without a provenance keeps the first", plugin, grafana, plugin, models.ProvenanceNone},
+			{"unknown then plugin", utils.ManagerProperties{}, plugin, plugin, models.ProvenanceNone},
+		}
+		for _, tc := range testCases {
+			t.Run(tc.name, func(t *testing.T) {
+				rev := getConfigRevisionForTest()
+				rev.AssignReceiverManagers(map[string]utils.ManagerProperties{
+					"integration-uid-2": tc.first,
+					"integration-uid-3": tc.second,
+				})
+
+				r, err := rev.GetReceiver(string(v1.ReceiverUID("dupe-receiver")))
+				require.NoError(t, err)
+				assert.Equal(t, tc.wantManager, r.Manager)
+				assert.Equal(t, tc.wantProvenance, r.Provenance())
+			})
 		}
 	})
 

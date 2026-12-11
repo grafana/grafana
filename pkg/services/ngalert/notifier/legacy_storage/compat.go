@@ -81,15 +81,25 @@ func GetReceiverManager(storedManagers map[string]utils.ManagerProperties, r *v1
 	if origin == models.ResourceOriginImported {
 		return models.ProvenanceToManagerProperties(models.ProvenanceConvertedPrometheus)
 	}
-	// Provisioning works on the integration level. All integrations in a receiver should have the same manager,
-	// but we don't want to rely on this assumption in case the first one is unknown and a later one is not. To
-	// this end, we return the first known manager we find.
+	// Provisioning works on the integration level, and integrations of one receiver can have different managers,
+	// e.g. when file provisioning adds an integration to a receiver created through the k8s API. The receiver's
+	// provenance gates who may edit all of its integrations, so an integration with a provenance must win over
+	// managers that map to none (plugin, grafana, ...); otherwise a provisioned integration becomes editable
+	// without provisioning permissions. This keeps the receiver's provenance what it was before managers existed.
+	var firstKnown utils.ManagerProperties
 	for _, integration := range r.GrafanaManagedReceivers {
-		if m, exists := storedManagers[integration.UID]; exists && m.Kind != utils.ManagerKindUnknown {
+		m, exists := storedManagers[integration.UID]
+		if !exists || m.Kind == utils.ManagerKindUnknown {
+			continue
+		}
+		if models.ManagerPropertiesToProvenance(m) != models.ProvenanceNone {
 			return m
 		}
+		if firstKnown.Kind == utils.ManagerKindUnknown {
+			firstKnown = m
+		}
 	}
-	return utils.ManagerProperties{}
+	return firstKnown
 }
 
 func PostableGrafanaReceiversToIntegrations(postables []*v1.PostableGrafanaReceiver) ([]*models.Integration, error) {

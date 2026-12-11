@@ -2178,6 +2178,56 @@ func TestReceiverService_Manager(t *testing.T) {
 	assert.Equal(t, terraform, list[0].Manager)
 }
 
+func TestReceiverService_ProvisionedIntegrationGatesReceiver(t *testing.T) {
+	writer := &user.SignedInUser{OrgID: 1, Permissions: map[int64]map[string][]string{
+		1: {
+			accesscontrol.ActionAlertingNotificationsWrite: nil,
+			accesscontrol.ActionAlertingNotificationsRead:  nil,
+		},
+	}}
+	plugin := utils.ManagerProperties{Kind: utils.ManagerKindPlugin, Identity: "my-plugin"}
+
+	for _, provisioned := range []utils.ManagerProperties{
+		models.ProvenanceToManagerProperties(models.ProvenanceFile),
+		{Kind: utils.ManagerKindFileProvisioning, Identity: "bootstrap"},
+	} {
+		t.Run(string(provisioned.Kind), func(t *testing.T) {
+			sut := createReceiverServiceSut(t, fake_secrets.NewFakeSecretsService())
+			stored := map[string]utils.ManagerProperties{}
+			provStore := sut.provisioningStore.(*fakes.FakeProvisioningStore)
+			provStore.SetManagerPropertiesFunc = func(_ context.Context, o models.Provisionable, _ int64, m utils.ManagerProperties) error {
+				stored[o.ResourceID()] = m
+				return nil
+			}
+			provStore.GetAllManagerPropertiesFunc = func(_ context.Context, _ int64, _ string) (map[string]utils.ManagerProperties, error) {
+				return stored, nil
+			}
+
+			slack := models.IntegrationGen(models.IntegrationMuts.WithName("mixed"), models.IntegrationMuts.WithValidConfig("slack"))()
+			email := models.IntegrationGen(models.IntegrationMuts.WithName("mixed"), models.IntegrationMuts.WithValidConfig("email"))()
+			receiver := models.ReceiverGen(models.ReceiverMuts.WithName("mixed"), models.ReceiverMuts.WithIntegrations(slack, email))()
+			receiver.Manager = plugin
+			created, err := sut.CreateReceiver(t.Context(), &receiver, writer.GetOrgID(), writer)
+			require.NoError(t, err)
+
+			// File provisioning takes over the second integration of the plugin-managed receiver.
+			stored[email.UID] = provisioned
+
+			got, err := sut.GetReceiver(t.Context(), created.UID, false, writer)
+			require.NoError(t, err)
+			assert.Equal(t, provisioned, got.Manager)
+			assert.Equal(t, models.ProvenanceFile, got.Provenance())
+
+			// An update that keeps the plugin manager would drop the provisioning of the second integration.
+			update := got.Clone()
+			update.Manager = plugin
+			_, err = sut.UpdateReceiver(t.Context(), &update, nil, writer.GetOrgID(), writer)
+			require.ErrorIs(t, err, validation.ErrProvenanceChangeNotAllowed.Base)
+			assert.Equal(t, map[string]utils.ManagerProperties{slack.UID: plugin, email.UID: provisioned}, stored)
+		})
+	}
+}
+
 func createReceiverServiceSut(t *testing.T, encryptSvc secretService, opts ...createReceiverServiceSutOpt) *ReceiverService {
 	cfg := createEncryptedConfig(t, encryptSvc, getExtraConfig())
 	store := fakes.NewFakeAlertmanagerConfigStore(cfg)

@@ -38,6 +38,9 @@ func SetAnnotations(obj Object, manager utils.ManagerProperties) ngmodels.Proven
 // the provenance annotation, so they win when present, but an explicit provenance annotation must
 // agree with them. Objects without manager annotations get a manager derived from their provenance
 // annotation.
+//
+// AllowsEdits and Suspended are accepted but not persisted: the legacy provenance store only keeps the
+// manager kind and identity. They take effect once these resources move to unified storage.
 func FromAnnotations(obj Object) (utils.ManagerProperties, error) {
 	meta, err := utils.MetaAccessor(obj)
 	if err != nil {
