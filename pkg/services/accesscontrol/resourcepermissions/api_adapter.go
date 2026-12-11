@@ -641,7 +641,10 @@ func (a *api) setResourcePermissionsToK8s(c *contextmodel.ReqContext, namespace 
 			})
 			if change.permission == "" {
 				if idx >= 0 {
-					k8sPermissions = slices.Delete(k8sPermissions, idx, idx+1)
+					// Remove every entry of the subject, not only the first: a leftover one would keep the access.
+					k8sPermissions = slices.DeleteFunc(k8sPermissions, func(existing iamv0.ResourcePermissionspecPermission) bool {
+						return existing.Kind == change.kind && existing.Name == change.name
+					})
 					changed = true
 				}
 				continue
