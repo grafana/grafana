@@ -608,19 +608,25 @@ function createSnapshotVariable(variable: TypedVariableModelV2): SceneVariable {
 
 // The frontend keys panels by `spec.id`, so two elements with the same id would both save as the
 // first one and drop the other. Keep the first element's id and give each later one the next free id.
+// Specs from the API aren't validated, and save reads the id back from the panel key with parseInt,
+// so 2, "2" and "02" are one panel: any id that isn't an integer gets a new id too.
 export function withUniqueElementIds(dashboard: DashboardV2Spec): DashboardV2Spec {
   const elements = Object.entries(dashboard.elements ?? {});
-  // Specs from the API aren't validated, so an id can be a string or missing. Panel keys stringify the
-  // id, which makes 2 and "2" the same panel.
-  let nextId = Math.max(0, ...elements.map(([, element]) => Number(element.spec.id)).filter(Number.isFinite)) + 1;
-  const seen = new Set<string>();
+  const names = new Set(elements.map(([name]) => name));
+  const ids = elements.map(([, element]) => element.spec.id).filter(Number.isSafeInteger);
+  let nextId = Math.max(0, ...ids) + 1;
+  const seen = new Set<number>();
   let changed: DashboardV2Spec['elements'] | undefined;
 
   for (const [name, element] of elements) {
-    const key = String(element.spec.id);
-    if (!seen.has(key)) {
-      seen.add(key);
+    const id = element.spec.id;
+    if (Number.isSafeInteger(id) && !seen.has(id)) {
+      seen.add(id);
       continue;
+    }
+    // Save names a library panel `panel-<id>`, so skip ids whose name another element already has.
+    while (names.has(`panel-${nextId}`) && `panel-${nextId}` !== name) {
+      nextId++;
     }
     changed ??= { ...dashboard.elements };
     const renumbered = cloneDeep(element);

@@ -1256,17 +1256,31 @@ describe('elements that share a spec.id', () => {
     expect(spec.elements['panel-2'].spec.id).toBe(2);
   });
 
-  it('does not give a renumbered element an id that another element holds as a string', () => {
+  it('gives a new id to an element whose id is not an integer', () => {
     const dashboard = cloneDeep(defaultDashboard);
-    getLibraryPanelElement(dashboard.spec, 'panel-2')!.spec.id = 1;
     const copy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
-    // @ts-expect-error a spec from the API may hold the id as a string
-    copy.spec.id = '2';
+    // @ts-expect-error a spec from the API may hold the id as a string, which save parses back to 2
+    copy.spec.id = '02';
     dashboard.spec.elements['panel-string-id'] = copy;
 
     const spec = withUniqueElementIds(dashboard.spec);
 
-    expect(spec.elements['panel-2'].spec.id).toBe(3);
+    expect(spec.elements['panel-2'].spec.id).toBe(2);
+    expect(spec.elements['panel-string-id'].spec.id).toBe(3);
+  });
+
+  it('does not give a library panel an id whose element name another element has', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    const libraryCopy = cloneDeep(getLibraryPanelElement(dashboard.spec, 'panel-2')!);
+    libraryCopy.spec.id = 1;
+    dashboard.spec.elements['library-copy'] = libraryCopy;
+    const panelCopy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
+    panelCopy.spec.id = 9;
+    dashboard.spec.elements['panel-10'] = panelCopy;
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['library-copy'].spec.id).toBe(11);
   });
 
   it('returns the same spec when every id is unique', () => {
