@@ -12,6 +12,7 @@ export const plugin = new PanelPlugin(TracesPanel)
     // Migrate old span filters to new adhoc filters format
     if (panel.options?.spanFilters) {
       return {
+        ...panel.options,
         spanFilters: migrateToAdhocFilters(panel.options.spanFilters),
       };
     }
@@ -31,6 +32,16 @@ export const plugin = new PanelPlugin(TracesPanel)
 
     // Find
     builder
+      .addBooleanSwitch({
+        path: 'clockSkewAdjustmentEnabled',
+        name: t('traces.name-adjust-clock-skew', 'Adjust causal clock skew'),
+        description: t(
+          'traces.description-adjust-clock-skew',
+          'Best-effort display correction from trace relationships. Exported and linked timestamps remain unchanged.'
+        ),
+        defaultValue: false,
+        category: [t('traces.category-display', 'Display')],
+      })
       .addBooleanSwitch({
         path: 'spanFilters.matchesOnly',
         name: t('traces.name-show-matches-only', 'Show matches only'),

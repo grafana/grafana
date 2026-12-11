@@ -38,6 +38,7 @@ import { Icon, useStyles2, useTheme2 } from '@grafana/ui';
 import { pyroscopeProfileIdTagKey } from '../../../createSpanLink';
 import LabeledList from '../../common/LabeledList';
 import { KIND, LIBRARY_NAME, LIBRARY_VERSION, STATUS, STATUS_MESSAGE, TRACE_STATE } from '../../constants/span';
+import { formatClockSkewAdjustment, getSourceSpanStartTime } from '../../model/adjust-clock-skew';
 import { type SpanLinkFunc } from '../../types/links';
 import { type TraceProcess, type TraceSpan, type TraceSpanReference } from '../../types/trace';
 import { formatDuration } from '../../utils/date';
@@ -388,6 +389,16 @@ export default function SpanDetail(props: SpanDetailProps) {
       value: formatDuration(relativeStartTime) + getAbsoluteTime(startTime, timeZone),
       icon: startIcon,
     },
+    ...(span.clockSkew
+      ? [
+          {
+            key: 'clock_skew',
+            label: t('explore.span-detail.clock-skew', 'Causal correction:'),
+            value: formatClockSkewAdjustment(span.clockSkew.adjustment),
+            icon: startIcon,
+          },
+        ]
+      : []),
     ...(isSummarySpan
       ? [
           {
@@ -463,7 +474,7 @@ export default function SpanDetail(props: SpanDetailProps) {
     timeRange,
     traceID,
     spanID,
-    spanStartTime: startTime,
+    spanStartTime: getSourceSpanStartTime(span),
   });
   const promoAttributeKeys = useMemo(
     () => [...tags.map((tag) => tag.key), ...(process.tags ?? []).map((tag) => tag.key)],

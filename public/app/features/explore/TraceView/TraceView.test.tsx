@@ -1,6 +1,6 @@
 import { act, render, prettyDOM, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { createRef } from 'react';
+import { type ComponentProps, createRef } from 'react';
 import { Provider } from 'react-redux';
 
 import { type DataFrame, MutableDataFrame, type TraceSearchProps } from '@grafana/data';
@@ -20,7 +20,7 @@ import { makeExplorePaneState } from '../state/utils';
 
 import { TraceView } from './TraceView';
 import { SPAN_NAME } from './components/constants/span';
-import { type TraceData, type TraceSpanData } from './components/types/trace';
+import { type TraceData, type TraceSpan, type TraceSpanData } from './components/types/trace';
 import { transformDataFrames } from './utils/transform';
 
 jest.mock('@grafana/runtime', () => ({
@@ -52,7 +52,8 @@ function getTraceView(
   spanFilters?: TraceSearchProps,
   spanId?: string,
   expandSpan?: boolean,
-  storeOverride?: ReturnType<typeof configureStore>
+  storeOverride?: ReturnType<typeof configureStore>,
+  overrides?: Partial<ComponentProps<typeof TraceView>>
 ) {
   const store = configureStore({
     explore: {
@@ -75,6 +76,7 @@ function getTraceView(
         topOfViewRef={topOfViewRef}
         timeRange={mockTimeRange()}
         spanFilters={spanFilters}
+        {...overrides}
       />
     </Provider>
   );
@@ -119,6 +121,208 @@ describe('TraceView', () => {
     const { timeline, header } = renderTraceView();
     expect(timeline).toBeDefined();
     expect(header).toBeDefined();
+  });
+
+  it('applies clock-skew only to the display trace and passes source timestamps to links', async () => {
+    const traceID = 'clock-skew-trace';
+    const clientStart = 1_000;
+    const serverSourceStart = 900;
+    const skewedTrace = {
+      traceID,
+      processes: {
+        client: { serviceName: 'client-service', tags: [] },
+        server: { serviceName: 'server-service', tags: [] },
+      },
+      spans: [
+        {
+          traceID,
+          spanID: 'client-span',
+          processID: 'client',
+          operationName: 'client',
+          startTime: clientStart,
+          duration: 200,
+          logs: [],
+          tags: [],
+          kind: 'client',
+          references: [],
+          flags: 0,
+        },
+        {
+          traceID,
+          spanID: 'server-span',
+          processID: 'server',
+          operationName: 'server',
+          startTime: serverSourceStart,
+          duration: 100,
+          logs: [],
+          tags: [],
+          kind: 'server',
+          references: [{ refType: 'CHILD_OF', traceID, spanID: 'client-span' }],
+          flags: 0,
+        },
+      ],
+    };
+    const frame = new MutableDataFrame({
+      fields: [{ name: 'trace', values: [skewedTrace] }],
+    });
+    const createSpanLink = jest.fn((_span: TraceSpan) => []);
+
+    render(getTraceView([frame], undefined, undefined, undefined, undefined, { createSpanLink }));
+
+    const toggle = screen.getByRole('switch', { name: 'Adjust clock skew' });
+    const showAllSpans = screen.getByRole('switch', { name: 'Show all spans' });
+    expect(toggle).not.toBeChecked();
+    expect(toggle.parentElement?.parentElement?.parentElement).toBe(
+      showAllSpans.parentElement?.parentElement?.parentElement
+    );
+    expect(screen.queryByLabelText('Causal display time corrected')).not.toBeInTheDocument();
+
+    await userEvent.click(toggle);
+
+    expect(await screen.findByLabelText('Causal display time corrected')).toBeInTheDocument();
+    expect(skewedTrace.spans[1].startTime).toBe(serverSourceStart);
+    const serverLinkSpan = createSpanLink.mock.calls
+      .map(([span]) => span)
+      .find((span) => span.spanID === 'server-span');
+    expect(serverLinkSpan?.startTime).toBe(serverSourceStart);
+    expect(serverLinkSpan?.clockSkew).toBeUndefined();
+  });
+
+  it('hides the clock-skew switch when no span would be adjusted', () => {
+    const traceID = 'causally-valid-trace';
+    const frame = new MutableDataFrame({
+      fields: [
+        {
+          name: 'trace',
+          values: [
+            {
+              traceID,
+              processes: {
+                client: { serviceName: 'client-service', tags: [] },
+                server: { serviceName: 'server-service', tags: [] },
+              },
+              spans: [
+                {
+                  traceID,
+                  spanID: 'client-span',
+                  processID: 'client',
+                  operationName: 'client',
+                  startTime: 1_000,
+                  duration: 200,
+                  logs: [],
+                  tags: [],
+                  kind: 'client',
+                  references: [],
+                  flags: 0,
+                },
+                {
+                  traceID,
+                  spanID: 'server-span',
+                  processID: 'server',
+                  operationName: 'server already contained',
+                  startTime: 1_020,
+                  duration: 100,
+                  logs: [],
+                  tags: [],
+                  kind: 'server',
+                  references: [{ refType: 'CHILD_OF', traceID, spanID: 'client-span' }],
+                  flags: 0,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    render(getTraceView([frame]));
+
+    expect(screen.queryByRole('switch', { name: 'Adjust clock skew' })).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Show all spans' })).toBeInTheDocument();
+  });
+
+  it('preserves the switch state while it is hidden on a trace with no correctable spans', async () => {
+    const correctable = new MutableDataFrame({
+      fields: [
+        {
+          name: 'trace',
+          values: [
+            {
+              traceID: 'correctable',
+              processes: {
+                client: { serviceName: 'client', tags: [] },
+                server: { serviceName: 'server', tags: [] },
+              },
+              spans: [
+                {
+                  traceID: 'correctable',
+                  spanID: 'client',
+                  processID: 'client',
+                  operationName: 'client',
+                  startTime: 100,
+                  duration: 200,
+                  logs: [],
+                  tags: [],
+                  kind: 'client',
+                  references: [],
+                  flags: 0,
+                },
+                {
+                  traceID: 'correctable',
+                  spanID: 'server',
+                  processID: 'server',
+                  operationName: 'server',
+                  startTime: 80,
+                  duration: 100,
+                  logs: [],
+                  tags: [],
+                  kind: 'server',
+                  references: [{ refType: 'CHILD_OF', traceID: 'correctable', spanID: 'client' }],
+                  flags: 0,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    const noCorrection = new MutableDataFrame({
+      fields: [
+        {
+          name: 'trace',
+          values: [
+            {
+              traceID: 'valid',
+              processes: { root: { serviceName: 'root', tags: [] } },
+              spans: [
+                {
+                  traceID: 'valid',
+                  spanID: 'root',
+                  processID: 'root',
+                  operationName: 'root',
+                  startTime: 100,
+                  duration: 100,
+                  logs: [],
+                  tags: [],
+                  kind: 'internal',
+                  references: [],
+                  flags: 0,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const { rerender } = render(getTraceView([correctable]));
+    await userEvent.click(screen.getByRole('switch', { name: 'Adjust clock skew' }));
+
+    rerender(getTraceView([noCorrection]));
+    expect(screen.queryByRole('switch', { name: 'Adjust clock skew' })).not.toBeInTheDocument();
+
+    rerender(getTraceView([correctable]));
+    expect(screen.getByRole('switch', { name: 'Adjust clock skew' })).toBeChecked();
   });
 
   it('renders TraceTimelineViewer with new format', () => {

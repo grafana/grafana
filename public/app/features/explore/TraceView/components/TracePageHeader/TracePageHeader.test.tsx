@@ -97,7 +97,14 @@ const setup = (
   hideHeaderDetails = false,
   logsLinkModel?: LinkModel,
   traceOverride = trace,
-  overrides: { search?: TraceSearchProps; spanFilterMatches?: Set<string> } = {}
+  overrides: {
+    search?: TraceSearchProps;
+    spanFilterMatches?: Set<string>;
+    clockSkewAdjustmentEnabled?: boolean;
+    clockSkewAdjustmentAvailable?: boolean;
+    onClockSkewAdjustmentChange?: (enabled: boolean) => void;
+    sourceTrace?: typeof trace;
+  } = {}
 ) => {
   const mockUsePluginLinks = usePluginLinks as jest.MockedFunction<typeof usePluginLinks>;
   mockUsePluginLinks.mockReturnValue(pluginLinks);
@@ -109,6 +116,7 @@ const setup = (
   const defaultProps = {
     app: CoreApp.Unknown,
     trace: traceOverride,
+    sourceTrace: overrides.sourceTrace,
     timeZone: '',
     search: overrides.search ?? DEFAULT_SPAN_FILTERS,
     setSearch: jest.fn(),
@@ -127,6 +135,9 @@ const setup = (
     viewRange: { time: { current: viewRangeTime } },
     hideHeaderDetails,
     logsLinkModel,
+    clockSkewAdjustmentEnabled: overrides.clockSkewAdjustmentEnabled,
+    clockSkewAdjustmentAvailable: overrides.clockSkewAdjustmentAvailable,
+    onClockSkewAdjustmentChange: overrides.onClockSkewAdjustmentChange,
   };
 
   return {
@@ -144,6 +155,20 @@ describe('TracePageHeader test', () => {
     jest.clearAllMocks();
     mockWindowOpen.mockClear();
     config.feedbackLinksEnabled = false; // Default to false to avoid interference with tests
+  });
+
+  it('provides an accessible switch for opting into clock-skew adjustment', async () => {
+    const onChange = jest.fn();
+    setup({ links: [], isLoading: false }, false, undefined, trace, {
+      onClockSkewAdjustmentChange: onChange,
+      clockSkewAdjustmentAvailable: true,
+    });
+
+    const toggle = screen.getByRole('switch', { name: 'Adjust clock skew' });
+    expect(toggle).not.toBeChecked();
+
+    await userEvent.click(toggle);
+    expect(onChange).toHaveBeenCalledWith(true);
   });
 
   it('shortens a long trace id in the middle and copies the full id', async () => {
@@ -762,6 +787,17 @@ describe('TracePageHeader test', () => {
         name: 'test-datasource',
         uid: 'test-datasource-uid',
         type: 'tempo',
+      });
+    });
+
+    it('uses source trace timestamps for header extension links', () => {
+      const displayTrace = { ...trace, startTime: trace.startTime + 1_000 };
+      const { mockUsePluginLinks } = setup({ links: [], isLoading: false }, false, undefined, displayTrace, {
+        sourceTrace: trace,
+      });
+
+      expect(mockUsePluginLinks.mock.calls[0][0].context).toMatchObject({
+        startTime: trace.startTime,
       });
     });
 
