@@ -361,14 +361,13 @@ export function TextNGEditor({
           <div
             ref={previewPaneRef}
             style={split ? { ...secondaryProps.style, minWidth: 0 } : undefined}
-            className={cx(
-              styles.pane,
-              styles.previewPane,
-              !transparent && styles.previewPaneOpaque,
-              !isCode && styles.htmlPreviewPane
-            )}
+            className={cx(styles.pane, styles.previewPane, !transparent && styles.previewPaneOpaque)}
           >
-            {renderOutput(PREVIEW_TEST_ID)}
+            {isCode ? (
+              renderOutput(PREVIEW_TEST_ID)
+            ) : (
+              <div className={cx(styles.fullHeight, styles.htmlPreviewPane)}>{renderOutput(PREVIEW_TEST_ID)}</div>
+            )}
           </div>
         )}
       </div>
