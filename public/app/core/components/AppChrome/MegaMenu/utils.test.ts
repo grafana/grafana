@@ -6,18 +6,19 @@ import { type StarredNavItem } from 'app/core/navtree/constants';
 import { ContextSrv, setContextSrv } from 'app/core/services/context_srv';
 
 import {
-  getEnrichedHelpItem,
-  getActiveItem,
-  getPinnedEntries,
-  moveItem,
-  reorderSections,
-  orderTopLevelSections,
-  isHideable,
-  removeHiddenItems,
-  removeEmptySavedSections,
-  hideItem,
-  revealItem,
   enrichWithInteractionTracking,
+  getActiveItem,
+  getEnrichedHelpItem,
+  getPinnedEntries,
+  hideItem,
+  isHideable,
+  mergeStarredIntoBookmarks,
+  moveItem,
+  orderTopLevelSections,
+  removeEmptySavedSections,
+  removeHiddenItems,
+  reorderSections,
+  revealItem,
 } from './utils';
 
 const starredDashboardUid = 'foo';
@@ -493,5 +494,35 @@ describe('removeEmptySavedSections', () => {
       'starred',
       'bookmarks',
     ]);
+  });
+});
+
+describe('mergeStarredIntoBookmarks', () => {
+  const bookmarks = {
+    id: 'bookmarks',
+    text: 'Bookmarks',
+    children: [{ id: 'explore', text: 'Explore', url: '/explore' }],
+  };
+  const starred = {
+    id: 'starred',
+    text: 'Starred',
+    children: [
+      { id: 'starred/dashboard/a', text: 'A', url: '/d/a', icon: 'apps' as const },
+      { id: 'starred/dashboard/x', text: 'Explore again', url: '/explore' },
+    ],
+  };
+
+  it('shows starred items after bookmarked pages in one Bookmarks section', () => {
+    const merged = mergeStarredIntoBookmarks([starred, bookmarks, { id: 'home', text: 'Home' }]);
+
+    expect(merged.map((item) => item.id)).toEqual(['bookmarks', 'home']);
+    expect(merged[0].children?.map((child) => child.url)).toEqual(['/explore', '/d/a']);
+    expect(merged[0].children?.[1]).toMatchObject({ icon: 'apps', parentItem: { id: 'bookmarks', text: 'Bookmarks' } });
+  });
+
+  it('leaves the menu as it is without a Bookmarks section', () => {
+    const items = [starred, { id: 'home', text: 'Home' }];
+
+    expect(mergeStarredIntoBookmarks(items)).toBe(items);
   });
 });

@@ -26,7 +26,7 @@ export function getNavTitle(navId: string | undefined) {
     case 'bookmarks':
       return t('nav.bookmarks.title', 'Bookmarks');
     case 'bookmarks-empty':
-      return t('nav.bookmarks-empty.title', 'Bookmark pages for them to appear here');
+      return t('nav.bookmarks-empty.title', 'Bookmark pages or star dashboards for them to appear here');
     case 'starred':
       return t('nav.starred.title', 'Starred');
     case 'starred-empty':
