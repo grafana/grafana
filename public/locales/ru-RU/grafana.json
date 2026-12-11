@@ -173,8 +173,7 @@
       "external-sync-label": "Внешняя синхронизация",
       "next-sync-label": "Следующая запланированная синхронизация",
       "not-enabled": "Не включена",
-      "sync-button": "Синхронизация пользователя",
-      "title": "Синхронизация LDAP"
+      "sync-button": "Синхронизация пользователя"
     },
     "ldap-sync-info": {
       "title": "Синхронизация LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Лицензия Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Управление настройками для индивидуального пользователя."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "Адрес электронной почты",
       "label-name": "Имя",
       "label-password": "Пароль",
       "label-username": "Имя пользователя"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Изменить роль",
       "external-user-tooltip": "Встроенную роль этого пользователя нельзя редактировать, поскольку она синхронизируется с провайдером аутентификации. Подробнее — в <1>документации по аутентификации Grafana</1>.",
       "remove-button": "Удалить из организации",
-      "role-not-editable": "Роль этого пользователя нельзя редактировать, поскольку она синхронизируется с провайдером аутентификации. Подробнее — в <1>документации по аутентификации Grafana</1>.",
-      "title": "Организации"
+      "role-not-editable": "Роль этого пользователя нельзя редактировать, поскольку она синхронизируется с провайдером аутентификации. Подробнее — в <1>документации по аутентификации Grafana</1>."
     },
     "user-orgs-modal": {
       "add-button": "Добавить в организацию",
       "cancel-button": "Отмена"
     },
-    "user-permissions": {
-      "change-button": "Изменить",
-      "confirmText-change": "Изменить",
-      "grafana-admin-key": "Администратор Grafana",
-      "grafana-admin-no": "Нет",
-      "grafana-admin-yes": "Да",
-      "title": "Разрешения"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Действительно удалить этого пользователя?",
@@ -304,17 +333,10 @@
       "disable-button": "Отключить пользователя",
       "edit-button": "Редактировать",
       "enable-button": "Включить пользователя",
-      "label-email": "Адрес электронной почты",
-      "label-name": "Имя",
       "label-numerical-identifier": "Числовой идентификатор",
       "label-password": "Пароль",
-      "label-username": "Имя пользователя",
-      "title": "Информация о пользователе",
       "title-delete-user": "Удаление пользователя",
       "title-disable-user": "Отключение пользователя"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Сохранить"
     },
     "user-sessions": {
       "browser-column": "Браузер и ОС",
@@ -323,8 +345,7 @@
       "ip-column": "IP-адрес",
       "last-seen-column": "Время последнего просмотра",
       "logged-on-column": "Время входа",
-      "now": "Текущий момент",
-      "title": "Сеансы"
+      "now": "Текущий момент"
     },
     "users-create": {
       "create-button": "Создать пользователя"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Администратор Grafana",
-        "title-edit-user": "Редактирование пользователя"
+        "title-view-user": ""
       },
       "edit-aria-label": "Редактировать пользователя: {{name}}",
       "edit-tooltip": "Редактировать пользователя",
@@ -506,6 +527,11 @@
         "text3": "Этот параметр определяет, сколько последовательных интервалов оценки должно пройти без данных, прежде чем экземпляр оповещения будет считаться просроченным. По умолчанию 2, если отсутствует значение.",
         "title": "Просроченные экземпляры оповещения"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -1004,7 +1030,6 @@
       "placeholder-search": "Поиск"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "добавить точку контакта",
       "aria-label-export-all": "экспортировать все",
       "export-all": "Экспортировать всё",
       "text-loading": "Загрузка…",
@@ -4072,8 +4097,6 @@
       "refresh": "Обновить"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "шаблоны",
       "tooltip-copy-template-group": "Копировать группу шаблонов",
       "tooltip-delete-template-group": "Удалить группу шаблонов",
       "tooltip-edit-template-group": "Редактировать группу шаблонов",
@@ -4104,10 +4127,7 @@
         "intro": "Шаблоны уведомления используют язык шаблонов Go для создания сообщений уведомления.\n\nВ Grafana группа шаблонов может задать несколько шаблонов уведомления с помощью {{ define \"<NAME>\" }}.\nЭти шаблоны можно использовать в точках контакта и других шаблонах уведомления путем вызова {{ template \"<NAME>\" }}.\nПодробную информацию о шаблонах уведомлений см. в нашей документации."
       },
       "legacy-badge-text": "Устаревший",
-      "legacy-badge-tooltip": "Этот шаблон был импортирован из Mimir Alertmanager и использует устаревший формат.",
-      "misconfigured-badge-text": "Неправильно настроенный",
-      "misconfigured-warning": "Неправильно настроенный шаблон.",
-      "misconfigured-warning-details": "Шаблоны должны задаваться в разделах <2></2> и <5></5> конфигурации вашего обработчика оповещений."
+      "legacy-badge-tooltip": "Этот шаблон был импортирован из Mimir Alertmanager и использует устаревший формат."
     },
     "templates-page": {
       "add-template": "Новый шаблон уведомления",
@@ -4389,11 +4409,6 @@
     },
     "viz-wrapper": {
       "table": "Таблица"
-    },
-    "watchers-banner": {
-      "description": "Создайте откалиброванного проактивного агента, который будет проверять телеметрию по расписанию и сообщать вам о потенциальных проблемах.",
-      "open-button": "Создать Watcher",
-      "title": "Инструменты Watcher в Assistant теперь общедоступны"
     },
     "welcome-header": {
       "description-alert-activity": "Просматривайте текущие оповещения и архивные данные, чтобы анализировать актуальные или прошлые проблемы.",
@@ -7143,6 +7158,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7164,7 +7180,9 @@
           "picked-count_many": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -8142,8 +8160,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Черновик",
-      "breadcrumb-pending-changes": "Ожидающие изменения",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Добавлено",
       "change-badge-parts": "Изменено: {{parts}}",
       "change-edited": "Отредактировано",
@@ -8161,25 +8179,23 @@
       "compare-json": "Сравнение JSON",
       "compare-latest": "Последняя версия",
       "compare-loading": "Загрузка изменений…",
-      "compare-title": "Ожидающие изменения в «{{title}}»",
+      "compare-title": "",
       "discard": "Отменить",
       "discard-draft-body": "Изменения не были сохранены, поэтому больше ничего не изменится.",
-      "discard-draft-failed": "Не удалось сбросить черновик. Повторите попытку.",
-      "discard-draft-title": "Сбросить черновик?",
       "discard-pending-body": "«{{title}}» не изменится.",
       "discard-pending-failed": "Не удалось отменить изменения. Повторите попытку.",
-      "discard-pending-title": "Отменить ожидающие изменения?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Предпросмотр нового дашборда. Пока вы его не сохраните, его можете видеть только вы.",
-      "draft-discarded": "",
-      "draft-title": "Черновик",
       "edited-dashboard": "",
-      "pending-body": "Предпросмотр ожидающих изменений. Их можете видеть только вы.",
-      "pending-body-source": "Предпросмотр ожидающих изменений в {{source}}. Их можете видеть только вы.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Вы просматриваете сохраненный дашборд. В нём есть ожидающие изменения, которые можете видеть только вы.",
+      "pending-hint": "",
       "pending-stale": "Дашборд был обновлен после внесения вами изменений",
-      "pending-title": "Ожидающие изменения",
+      "pending-title": "",
       "preview-changes": "Предпросмотр изменений",
       "record-pending-change-failed": "",
       "save": "Сохранить",
@@ -8189,6 +8205,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Показать исходный дашборд",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_few": "",
       "save-pending-title_many": "",
@@ -8503,6 +8521,7 @@
     "save-button": {
       "save": "Сохранить",
       "save-and-overwrite": "Сохранить и перезаписать",
+      "save-as-draft": "",
       "saving": "Сохранение..."
     },
     "save-dashboard-as-form": {
@@ -9000,6 +9019,9 @@
       "description-mixed": "Используйте несколько источников данных."
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Источники данных не найдены",
       "results-found_one": "Найден {{count}} источник данных",
       "results-found_few": "Найдено {{count}} источника данных",
@@ -9684,10 +9706,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Копировать ссылку в строку журнала",
-        "copy-to-clipboard": "Копировать в буфер обмена",
-        "inspect-value": "Проверить значение",
-        "show-details": "Показать сведения",
-        "view-log-line": "Просмотр строки журнала"
+        "show-details": "Показать сведения"
       },
       "error-attribute": {
         "error-fields-label": "С полями ошибок",
@@ -9705,11 +9724,6 @@
       "reset": "Сброс",
       "selected-fields": "Выбранные поля",
       "suggested-fields": "Рекомендуемые"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Выбрать запрос по имени",
-      "label-select-query": "Выбрать запрос",
-      "tooltip-select-query-visualize-table": "Выберите запрос для визуализации в таблице"
     },
     "logs-volume-panel": {
       "content-streaming": "Потоковая передача",
@@ -9778,6 +9792,9 @@
       "services": "Службы: {{services}}",
       "services-span-filter-matches": "Службы: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Добавить источник данных"
@@ -9785,7 +9802,8 @@
       "footer": {
         "learn-more": "Подробнее",
         "pro-tip-define-sources-through-configuration-files": "Совет. Источники данных можно также задавать в файлах конфигурации. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Загрузка…"
@@ -11190,6 +11208,8 @@
             "name-clock-ms": "время (мс)",
             "name-clock-s": "время (с)",
             "name-days": "дни (д)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "продолжительность (д чч:мм:сс)",
             "name-duration-hms": "продолжительность (чч:мм:сс)",
             "name-duration-ms": "продолжительность (мс)",
@@ -13978,6 +13998,9 @@
       "subtitle": "Создавайте PDF-отчеты для рассылки по электронной почте и управляйте ими",
       "title": "Создание отчетов"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Запросы, которые можно повторно использовать в Grafana",
       "title": "Сохраненные запросы"
@@ -14146,6 +14169,9 @@
       "open": "Главное меню",
       "pin-error": "Не удалось обновить закрепленные элементы меню",
       "pinned-list-label": "Закрепленные элементы",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Открепить меню"
     },
@@ -14336,6 +14362,11 @@
         "remove-lock": "Снять блокировку времени",
         "tooltip-default": "Закрепить временной диапазон панели"
       }
+    },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
     },
     "errors": {
       "entity": "Блокнот",
@@ -15208,6 +15239,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Отключено"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

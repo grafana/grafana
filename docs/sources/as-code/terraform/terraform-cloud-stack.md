@@ -237,5 +237,5 @@ After Terraform applies the configuration, verify the following:
 You created a Grafana Cloud stack, and added a data source, a folder, and a dashboard to it using Terraform. To continue:
 
 - Manage dashboards from a Git repository with CI/CD. Refer to [Create and manage dashboards using Terraform and GitHub Actions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/grafana-resources/dashboards-github-action/).
-- Configure other Grafana Cloud products. Refer to [Manage other Grafana Cloud products with Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/cloud-products/).
+- Configure other Grafana Cloud products. Refer to [Manage other Grafana Cloud products with Terraform](https://grafana.com/docs/grafana-cloud/learn-and-build/as-code/terraform/cloud-products/).
 - Explore all available resources in the [Grafana provider documentation](https://registry.terraform.io/providers/grafana/grafana/latest/docs).

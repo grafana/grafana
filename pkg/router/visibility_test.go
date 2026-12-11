@@ -361,12 +361,12 @@ func TestVisibilityCountsHiddenRequests(t *testing.T) {
 	require.Equal(t, http.StatusNotFound, serve("/openapi/v3/apis/"+installedGroup+"/v1"))
 	require.Equal(t, uint64(1), requestCount(t, svc, installedGroup, "get", routeHidden, "404"))
 	require.Equal(t, http.StatusNotFound, serve(manifestDiscoveryGroups+internalGroup))
-	require.Equal(t, uint64(1), requestCount(t, svc, "", "get", routeHidden, "404"))
+	require.Equal(t, uint64(1), requestCount(t, svc, noGroupLabel, "get", routeHidden, "404"))
 
 	// For a caller who may see it, a group without a manifest is still a
 	// discovery request. The discovery tree counts under no group.
 	require.Equal(t, http.StatusNotFound, serveAs(manifestDiscoveryGroups+"missing.ext.grafana.app", userWithoutNS))
-	require.Equal(t, uint64(1), requestCount(t, svc, "", "get", routeDiscovery, "404"))
+	require.Equal(t, uint64(1), requestCount(t, svc, noGroupLabel, "get", routeDiscovery, "404"))
 }
 
 func TestVisibilityFiltersByThePathNamespace(t *testing.T) {

@@ -10,6 +10,26 @@ describe('sanitizeTextPanelContent', () => {
     );
   });
 
+  it('should keep a scroll container around a table wider than the panel', () => {
+    const html =
+      '<div style="width:100%;overflow-x:auto;"><table style="width:100%;min-width:1440px;table-layout:fixed;">' +
+      '<tbody><tr><td style="white-space:nowrap;">1300</td><td>End of wide table</td></tr></tbody></table></div>';
+    expect(sanitizeTextPanelContent(html)).toBe(
+      '<div style="width:100%; overflow-x:auto;"><table style="width:100%; min-width:1440px; table-layout:fixed;">' +
+        '<tbody><tr><td style="white-space:nowrap;">1300</td><td>End of wide table</td></tr></tbody></table></div>'
+    );
+  });
+
+  it('should allow overflow and overflow-y', () => {
+    expect(sanitizeTextPanelContent('<div style="overflow:auto; overflow-y:scroll;"></div>')).toBe(
+      '<div style="overflow:auto; overflow-y:scroll;"></div>'
+    );
+  });
+
+  it('should still drop unsafe values on the newly allowed properties', () => {
+    expect(sanitizeTextPanelContent('<div style="overflow-x:expression(alert(1));"></div>')).toBe('<div style></div>');
+  });
+
   it('should escape xss payload', () => {
     const html = '<script>alert(1)</script>';
     const str = sanitizeTextPanelContent(html);

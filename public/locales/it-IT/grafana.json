@@ -173,8 +173,7 @@
       "external-sync-label": "Sincronizzazione esterna",
       "next-sync-label": "Prossima sincronizzazione pianificata",
       "not-enabled": "Non abilitato",
-      "sync-button": "Sincronizza utente",
-      "title": "Sincronizzazione LDAP"
+      "sync-button": "Sincronizza utente"
     },
     "ldap-sync-info": {
       "title": "Sincronizzazione LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Licenza Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Gestisci le impostazioni per un singolo utente."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "E-mail",
       "label-name": "Nome",
       "label-password": "Password",
       "label-username": "Nome utente"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Cambia ruolo",
       "external-user-tooltip": "Il ruolo integrato di questo utente non è modificabile perché viene sincronizzato dal tuo provider di autenticazione. Per ulteriori dettagli, consulta la <1>documentazione sull'autenticazione di Grafana</1>.",
       "remove-button": "Rimuovi dall'organizzazione",
-      "role-not-editable": "Il ruolo di questo utente non è modificabile perché è sincronizzato dal provider di autenticazione. Fai riferimento ai <1>documenti di autenticazione Grafana</1> per i dettagli.",
-      "title": "Organizzazioni"
+      "role-not-editable": "Il ruolo di questo utente non è modificabile perché è sincronizzato dal provider di autenticazione. Fai riferimento ai <1>documenti di autenticazione Grafana</1> per i dettagli."
     },
     "user-orgs-modal": {
       "add-button": "Aggiungi all'organizzazione",
       "cancel-button": "Annulla"
     },
-    "user-permissions": {
-      "change-button": "Modifica",
-      "confirmText-change": "Modifica",
-      "grafana-admin-key": "Amministratore Grafana",
-      "grafana-admin-no": "No",
-      "grafana-admin-yes": "Sì",
-      "title": "Autorizzazioni"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Vuoi davvero eliminare questo utente?",
@@ -304,17 +333,10 @@
       "disable-button": "Disabilita utente",
       "edit-button": "Modifica",
       "enable-button": "Abilita utente",
-      "label-email": "E-mail",
-      "label-name": "Nome",
       "label-numerical-identifier": "Identificatore numerico",
       "label-password": "Password",
-      "label-username": "Nome utente",
-      "title": "Informazioni utente",
       "title-delete-user": "Elimina utente",
       "title-disable-user": "Disabilita utente"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Salva"
     },
     "user-sessions": {
       "browser-column": "Browser e sistema operativo",
@@ -323,8 +345,7 @@
       "ip-column": "Indirizzo IP",
       "last-seen-column": "Ultima visualizzazione",
       "logged-on-column": "Accesso effettuato",
-      "now": "Adesso",
-      "title": "Sessioni"
+      "now": "Adesso"
     },
     "users-create": {
       "create-button": "Crea utente"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Amministratore Grafana",
-        "title-edit-user": "Modifica utente"
+        "title-view-user": ""
       },
       "edit-aria-label": "Modifica utente: {{name}}",
       "edit-tooltip": "Modifica utente",
@@ -496,6 +517,11 @@
         "text3": "Questa impostazione definisce quanti intervalli di valutazione consecutivi devono passare senza dati prima che un'istanza di avviso venga considerata obsoleta. Se vuoto, l'impostazione predefinita è 2.",
         "title": "Istanze di avviso obsolete"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -990,7 +1016,6 @@
       "placeholder-search": "Cerca"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "aggiungi punto di contatto",
       "aria-label-export-all": "esporta tutto",
       "export-all": "Esporta tutto",
       "text-loading": "Caricamento in corso...",
@@ -3988,8 +4013,6 @@
       "refresh": "Aggiorna"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "modelli",
       "tooltip-copy-template-group": "Copia gruppo di modelli",
       "tooltip-delete-template-group": "Elimina gruppo di modelli",
       "tooltip-edit-template-group": "Modifica gruppo di modelli",
@@ -4020,10 +4043,7 @@
         "intro": "I modelli di notifica utilizzano il linguaggio di modellazione Go per creare messaggi di notifica.\n\nIn Grafana, un gruppo di modelli può definire più modelli di notifica utilizzando {{ define \"<NAME>\" }}.\nQuesti modelli possono quindi essere utilizzati nei punti di contatto e all'interno di altri modelli di notifica richiamando {{ template \"<NAME>\" }}.\nPer informazioni dettagliate sui modelli di notifica, consulta la nostra documentazione."
       },
       "legacy-badge-text": "Obsoleto",
-      "legacy-badge-tooltip": "Questo modello è stato importato da un Alertmanager Mimir e utilizza un formato obsoleto.",
-      "misconfigured-badge-text": "Configurazione errata",
-      "misconfigured-warning": "Questo modello non è configurato correttamente.",
-      "misconfigured-warning-details": "I modelli devono essere definiti in entrambe le sezioni <2></2> e <5></5> della configurazione di Alertmanager."
+      "legacy-badge-tooltip": "Questo modello è stato importato da un Alertmanager Mimir e utilizza un formato obsoleto."
     },
     "templates-page": {
       "add-template": "Nuovo modello di notifica",
@@ -4299,11 +4319,6 @@
     },
     "viz-wrapper": {
       "table": "Tabella"
-    },
-    "watchers-banner": {
-      "description": "",
-      "open-button": "",
-      "title": ""
     },
     "welcome-header": {
       "description-alert-activity": "Visualizza gli avvisi correnti ed esplora i dati storici per indagare sui problemi correnti o passati.",
@@ -7025,6 +7040,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7042,7 +7058,9 @@
           "picked-count_one": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -8014,8 +8032,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "",
       "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "",
       "change-badge-parts": "",
       "change-edited": "",
@@ -8036,14 +8054,12 @@
       "compare-title": "",
       "discard": "",
       "discard-draft-body": "",
-      "discard-draft-failed": "",
-      "discard-draft-title": "",
       "discard-pending-body": "",
       "discard-pending-failed": "",
       "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "",
-      "draft-discarded": "",
-      "draft-title": "",
       "edited-dashboard": "",
       "pending-body": "",
       "pending-body-source": "",
@@ -8061,6 +8077,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_other": ""
     },
@@ -8357,6 +8375,7 @@
     "save-button": {
       "save": "Salva",
       "save-and-overwrite": "Salva e sovrascrivi",
+      "save-as-draft": "",
       "saving": "Salvataggio in corso..."
     },
     "save-dashboard-as-form": {
@@ -8850,6 +8869,9 @@
       "description-mixed": "Utilizza più origini dati"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Nessuna origine dati trovata",
       "results-found_one": "{{count}} origine dati trovata",
       "results-found_other": "{{count}} origini dati trovate"
@@ -9532,10 +9554,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Copia il link alla riga del registro",
-        "copy-to-clipboard": "Copia negli appunti",
-        "inspect-value": "Ispeziona valore",
-        "show-details": "Mostra dettagli",
-        "view-log-line": "Visualizza riga di registro"
+        "show-details": "Mostra dettagli"
       },
       "error-attribute": {
         "error-fields-label": "",
@@ -9553,11 +9572,6 @@
       "reset": "Ripristino",
       "selected-fields": "Campi selezionati",
       "suggested-fields": "Suggeriti"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Seleziona query per nome",
-      "label-select-query": "Seleziona query",
-      "tooltip-select-query-visualize-table": "Seleziona una query da visualizzare nella tabella"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -9622,6 +9636,9 @@
       "services": "Servizi: {{services}}",
       "services-span-filter-matches": "Servizi: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Aggiungi origine dei dati"
@@ -9629,7 +9646,8 @@
       "footer": {
         "learn-more": "Scopri di più",
         "pro-tip-define-sources-through-configuration-files": " Suggerimento: è inoltre possibile definire le origini dei dati tramite i file di configurazione. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Caricamento in corso..."
@@ -11004,6 +11022,8 @@
             "name-clock-ms": "clock (ms)",
             "name-clock-s": "clock (s)",
             "name-days": "giorni (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "durata (d hh:mm:ss)",
             "name-duration-hms": "durata (hh:mm:ss)",
             "name-duration-ms": "durata (ms)",
@@ -13744,6 +13764,9 @@
       "subtitle": "Crea e gestisci report PDF distribuiti via e-mail",
       "title": "Segnalazione"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Query riutilizzabili in Grafana",
       "title": "Query salvate"
@@ -13912,6 +13935,9 @@
       "open": "Menu principale",
       "pin-error": "Impossibile aggiornare le voci di menu fissate",
       "pinned-list-label": "Elementi fissati",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Disancora menu"
     },
@@ -14092,6 +14118,11 @@
         "remove-lock": "",
         "tooltip-default": "Blocca intervallo di tempo del pannello"
       }
+    },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
     },
     "errors": {
       "entity": "Blocco appunti",
@@ -14962,6 +14993,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Disabilitato"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

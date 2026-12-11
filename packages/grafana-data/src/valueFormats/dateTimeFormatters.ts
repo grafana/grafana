@@ -260,6 +260,10 @@ export function toClock(size: number, decimals?: DecimalCount): FormattedValue {
     return { text: '' };
   }
 
+  if (size < 0) {
+    return { ...toClock(-size, decimals), suffix: ' ago' };
+  }
+
   // < 1 second
   if (size < 1000) {
     return {
@@ -322,7 +326,7 @@ const COMPACT_UNIT_LABELS: Record<Interval, string> = {
   [Interval.Millisecond]: 'ms',
 };
 
-export function toCompactDuration(size: number, decimals: DecimalCount, timeScale: Interval): FormattedValue {
+function toCompactDuration(size: number, decimals: DecimalCount, timeScale: Interval): FormattedValue {
   if (size === null) {
     return { text: '' };
   }

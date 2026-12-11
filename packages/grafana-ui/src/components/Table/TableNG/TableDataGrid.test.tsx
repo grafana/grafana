@@ -144,7 +144,7 @@ describe('TableDataGrid', () => {
           />
         );
 
-        expect(screen.getByTestId(editor)).toHaveTextContent('{"a":1}');
+        expect(screen.getByTestId(editor)).toHaveTextContent('{ "a": 1 }');
         expect(screen.queryByTestId(other)).not.toBeInTheDocument();
       }
     );

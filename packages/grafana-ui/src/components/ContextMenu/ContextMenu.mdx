@@ -62,3 +62,5 @@ import { IconButton, MenuItem, WithContextMenu } from '@grafana/ui';
 ### WithContextMenu
 
 <ArgTypes of={WithContextMenu} />
+
+When a menu originates from an element, pass it as `contextElement` so scrolling its ancestors dismisses the menu. `WithContextMenu` supplies this automatically for element and event triggers. Scrolling inside the menu does not dismiss it.
