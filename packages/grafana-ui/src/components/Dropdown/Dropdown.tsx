@@ -138,12 +138,7 @@ export const Dropdown = React.memo(
                   timeout={{ appear: animationDuration, exit: 0, enter: 0 }}
                   classNames={animationStyles}
                 >
-                  <div
-                    ref={transitionRef}
-                    // The menu grows from the edge it is attached to: one above its trigger rises from below, and one
-                    // beside it opens sideways
-                    style={{ transformOrigin: ATTACHED_EDGE[side] }}
-                  >
+                  <div ref={transitionRef} style={{ transformOrigin: ATTACHED_EDGE[side] }}>
                     {renderOrCallToRender(overlay, {})}
                   </div>
                 </CSSTransition>
