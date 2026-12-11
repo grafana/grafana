@@ -448,6 +448,93 @@ describe('saving', () => {
     }
   );
 
+  it('does not save an undone Composer time change or the view-only range it restored', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    scene.state.$timeRange.setState({ from: 'now-1h' });
+    const { spec, revision } = await session.readSpec();
+    await expect(
+      session.applySpec(
+        { ...spec, timeSettings: { ...spec.timeSettings, from: 'now-2h' } },
+        { signal: live(), baseRevision: revision }
+      )
+    ).resolves.toMatchObject({ status: 'applied' });
+
+    expect(scene.editHistory.undo()).toBe(true);
+    expect(scene.state.$timeRange.state.from).toBe('now-1h');
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'unchanged' } });
+    expect(updateNotebook).not.toHaveBeenCalled();
+  });
+
+  it('restores the authored time range on redo after more view-only changes', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    const { spec, revision } = await session.readSpec();
+    await session.applySpec(
+      { ...spec, timeSettings: { ...spec.timeSettings, from: 'now-2h' } },
+      { signal: live(), baseRevision: revision }
+    );
+
+    scene.state.$timeRange.setState({ from: 'now-45m' });
+    expect(scene.editHistory.undo()).toBe(true);
+    scene.state.$timeRange.setState({ from: 'now-30m' });
+    expect(scene.editHistory.redo()).toBe(true);
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(updateNotebook).mock.calls[0][1].timeSettings.from).toBe('now-2h');
+  });
+
+  it('keeps the previous authored time range when Undo runs while that range is being saved', async () => {
+    const scene = onRoute();
+    const firstSave = createDeferred<Awaited<ReturnType<typeof updateNotebook>>>();
+    jest.mocked(updateNotebook).mockReturnValueOnce(firstSave.promise);
+    scene.onEnterEditMode();
+    scene.state.$timeRange.setState({ from: 'now-4h' });
+    scene.autosave.flush();
+
+    const session = enterNotebookComposer(scene);
+    scene.state.$timeRange.setState({ from: 'now-1h' });
+    const { spec, revision } = await session.readSpec();
+    await session.applySpec(
+      { ...spec, timeSettings: { ...spec.timeSettings, from: 'now-2h' } },
+      { signal: live(), baseRevision: revision }
+    );
+    expect(scene.editHistory.undo()).toBe(true);
+
+    firstSave.resolve({ generation: 2, resourceVersion: '2' });
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(updateNotebook).mock.calls[0][1].timeSettings.from).toBe('now-4h');
+  });
+
+  it('keeps the applied panel settings when a failed Composer save is retried after entering Edit', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    const { spec, revision } = await session.readSpec();
+    const panel = spec.elements['latency-panel'];
+    if (panel.kind !== 'Panel') {
+      throw new Error('Expected the fixture to contain a panel');
+    }
+    panel.spec.vizConfig.spec.fieldConfig.defaults.unit = 'bytes';
+    panel.spec.data.spec.queryOptions = { timeFrom: 'now-2h', timeTo: 'now' };
+    await expect(session.applySpec(spec, { signal: live(), baseRevision: revision })).resolves.toMatchObject({
+      status: 'applied',
+    });
+    jest.mocked(updateNotebook).mockRejectedValueOnce(new Error('The server is down'));
+    await expect(session.exit()).resolves.toMatchObject({ save: { status: 'save_failed' } });
+
+    scene.onEnterEditMode();
+    await expect(session.retrySave?.()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(2);
+    expect(jest.mocked(updateNotebook).mock.calls[1][1].elements['latency-panel']).toMatchObject({
+      spec: {
+        data: { spec: { queryOptions: { timeFrom: 'now-2h', timeTo: 'now' } } },
+        vizConfig: { spec: { fieldConfig: { defaults: { unit: 'bytes' } } } },
+      },
+    });
+  });
+
   it('holds a queued save back when the earlier edit-mode write finishes during Composer', async () => {
     const scene = onRoute();
     const firstSave = createDeferred<Awaited<ReturnType<typeof updateNotebook>>>();

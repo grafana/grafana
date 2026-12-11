@@ -5,7 +5,7 @@ import { sceneUtils } from '@grafana/scenes';
 import { NOTEBOOK_EDIT_SESSION_SOURCE } from '../analytics/types';
 import { notebookResourceFor } from '../api/notebookResource';
 import { NOTEBOOK_EDIT_KIND } from '../scene/NotebookEditHistory';
-import { type NotebookScene } from '../scene/NotebookScene';
+import { type NotebookScene, type NotebookSceneState } from '../scene/NotebookScene';
 import { isEmptyMarkdown } from '../scene/layout-notebook/cellEmptiness';
 import { validateNotebookSpec } from '../schema/notebookSpecSchema';
 import { type Spec as NotebookSpec } from '../types';
@@ -96,10 +96,11 @@ export async function applyNotebookSpec<Refusal = never>(
   }
 
   // Both are loaded before the scene changes, so a failed import cannot leave it changed but unsaved.
-  const [{ transformNotebookToScene }, { transformNotebookSceneToSaveModel }] = await Promise.all([
-    import(/* webpackChunkName: "notebook-serialization" */ '../serialization/transformNotebookToScene'),
-    import(/* webpackChunkName: "notebook-serialization" */ '../serialization/transformNotebookSceneToSaveModel'),
-  ]);
+  const [{ transformNotebookToScene }, { buildNotebookTimeSettings, transformNotebookSceneToSaveModel }] =
+    await Promise.all([
+      import(/* webpackChunkName: "notebook-serialization" */ '../serialization/transformNotebookToScene'),
+      import(/* webpackChunkName: "notebook-serialization" */ '../serialization/transformNotebookSceneToSaveModel'),
+    ]);
 
   // Panel cells in the incoming spec are built synchronously by the transform below.
   await getPanelPluginMetasMap();
@@ -129,6 +130,16 @@ export async function applyNotebookSpec<Refusal = never>(
     ...sceneUtils.cloneSceneObjectState(rebuilt.state, { key: scene.state.key }),
     overlay: undefined,
   };
+  // Composer's authoring range can differ from the range the reader sees. Put both on the undo step
+  // so another reader change between the apply, undo and redo cannot become part of the save.
+  const previousTimeSettings = enterEditMode ? undefined : scene.autosave.readTimeSettingsForSave();
+  const appliedTimeSettings = enterEditMode ? undefined : buildNotebookTimeSettings(rebuilt);
+  const swap = (state: NotebookSceneState, timeSettings?: NotebookSpec['timeSettings']) => {
+    scene.setState({ ...state, ...currentMode(scene) });
+    if (timeSettings && (scene.state.isEditing || scene.state.isComposing)) {
+      scene.autosave.markDocumentChange(timeSettings);
+    }
+  };
 
   scene.editHistory.execute({
     label: t('notebook.mutation-api.apply-spec.undo-label', 'Assistant edit'),
@@ -141,8 +152,8 @@ export async function applyNotebookSpec<Refusal = never>(
     kind: NOTEBOOK_EDIT_KIND.EDIT,
     // The mode is the scene's at the time, not the document's: undoing a Composer edit later, in edit mode,
     // must not reopen Composer or leave editing.
-    perform: () => scene.setState({ ...newState, ...currentMode(scene) }),
-    undo: () => scene.setState({ ...previousState, ...currentMode(scene) }),
+    perform: () => swap(newState, appliedTimeSettings),
+    undo: () => swap(previousState, previousTimeSettings),
   });
 
   let appliedNotebook: NotebookSpec | undefined;

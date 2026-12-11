@@ -32,7 +32,10 @@ import {
   type StoredCell,
   updateNotebook,
 } from '../api/notebookResource';
-import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
+import {
+  buildNotebookTimeSettings,
+  transformNotebookSceneToSaveModel,
+} from '../serialization/transformNotebookSceneToSaveModel';
 import { type NotebookElement, type PanelKind, type Spec as NotebookSpec } from '../types';
 
 import { type NotebookScene } from './NotebookScene';
@@ -141,7 +144,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
    * is mid-write from a reader's, and a blanket "not while saving" would skip the restore for the whole
    * visit — nothing runs it again when the request lands.
    */
-  private inFlightTimeSettingsEdited = false;
+  private inFlightTimeSettings?: NotebookSpec['timeSettings'];
   private inFlightCellTimeRangesEdited: ReadonlySet<NotebookCellItem> = new Set();
   /** Set while `write` adopts a freshly created uid, so that is not mistaken for someone's edit. */
   private adoptingUid = false;
@@ -304,6 +307,14 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     }
     this.editedByWriter = true;
     this.schedule(true);
+  }
+
+  /** The time settings a save would write, including any authored changes still waiting to save. */
+  public readTimeSettingsForSave(): NotebookSpec['timeSettings'] {
+    return this.timeSettingsForSave(
+      this.pendingTimeSettings ?? this.inFlightTimeSettings,
+      buildNotebookTimeSettings(this.scene)
+    );
   }
 
   /**
@@ -577,7 +588,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     // Gated apart from the cell ranges below: an unsaved notebook range is the writer's own (debounced,
     // in flight, or back on the flag after a failed save) and says nothing about what a reader did to a
     // cell.
-    if (!this.pendingTimeSettings && !this.inFlightTimeSettingsEdited) {
+    if (!this.pendingTimeSettings && !this.inFlightTimeSettings) {
       // Rebuilt, not patched, so `value` is re-evaluated with the rest.
       this.scene.setState({ $timeRange: buildSceneTimeRange(saved) });
 
@@ -843,19 +854,21 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     cellTimeRangesEdited = this.cellTimeRangesEdited
   ): NotebookSpec {
     const spec = transformNotebookSceneToSaveModel(this.scene);
-    const timeSettings =
-      pendingTimeSettings === 'live'
-        ? spec.timeSettings
-        : (pendingTimeSettings ?? this.savedTimeSettings ?? spec.timeSettings);
-
     return {
       ...spec,
-      timeSettings,
+      timeSettings: this.timeSettingsForSave(pendingTimeSettings, spec.timeSettings),
       elements: this.withSavedCellTimeRanges(
         this.withSavedVizConfigs(spec.elements, vizConfigsEdited),
         cellTimeRangesEdited
       ),
     };
+  }
+
+  private timeSettingsForSave(
+    pending: typeof this.pendingTimeSettings,
+    live: NotebookSpec['timeSettings']
+  ): NotebookSpec['timeSettings'] {
+    return pending === 'live' ? live : (pending ?? this.savedTimeSettings ?? live);
   }
 
   private withSavedCellTimeRanges(
@@ -1040,7 +1053,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     // request fails, its snapshot is merged back below so none of those earlier edits are lost.
     this.clearPendingEditOwnership();
     this.inFlight = true;
-    this.inFlightTimeSettingsEdited = pendingTimeSettings !== undefined;
+    this.inFlightTimeSettings = pendingTimeSettings !== undefined ? spec.timeSettings : undefined;
     this.inFlightCellTimeRangesEdited = cellTimeRangesEdited;
     this.setState({ status: 'saving', errorMessage: undefined, isConflict: false });
 
@@ -1170,7 +1183,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
         this.inFlight = false;
         // A write that landed is in `savedTimeSettings` now, and one that failed put the flags back, so
         // either way these have nothing left to say.
-        this.inFlightTimeSettingsEdited = false;
+        this.inFlightTimeSettings = undefined;
         this.inFlightCellTimeRangesEdited = new Set();
         // Cleared before the queued save runs, so that save can record its own request here.
         this.inFlightSave = undefined;

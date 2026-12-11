@@ -6,6 +6,17 @@ import { buildCellTimeRangeSpec, withQueryOptionsTimeRange } from '../scene/layo
 import { serializeFrozenAnnotations } from '../scene/layout-notebook/frozenAnnotations';
 import { type NotebookElement, type Spec as NotebookSpec } from '../types';
 
+export function buildNotebookTimeSettings(scene: NotebookScene): NotebookSpec['timeSettings'] {
+  const { timePicker, refreshPicker } = scene.state;
+  const timeSettings = buildTimeSettingsSpec(scene.state.$timeRange, {
+    timePicker,
+    refreshPicker,
+  });
+
+  // The notebook schema requires fiscalYearStartMonth, including for scenes built from scratch.
+  return { ...timeSettings, fiscalYearStartMonth: timeSettings.fiscalYearStartMonth ?? 0 };
+}
+
 /**
  * Element names come off NotebookCellItem.state.elementName (recorded by the deserializer), so
  * names round-trip without a generation scheme.
@@ -24,25 +35,12 @@ import { type NotebookElement, type Spec as NotebookSpec } from '../types';
  * specifically two cells sharing a name with *different* content, where one would silently win here.
  */
 export function transformNotebookSceneToSaveModel(scene: NotebookScene): NotebookSpec {
-  const { title, description, tags, body, timePicker, refreshPicker } = scene.state;
-
-  const timeSettings = buildTimeSettingsSpec(scene.state.$timeRange, {
-    timePicker,
-    refreshPicker,
-  });
-
+  const { title, description, tags, body } = scene.state;
   return {
     title,
     ...(description !== undefined ? { description } : {}),
     tags: tags ?? [],
-    // TimeSettingsSpec is structurally identical across the two schemas, so no cast is needed.
-    // The shared builder leaves fiscalYearStartMonth absent when the scene doesn't carry it (so
-    // dashboard save-model diffs stay clean); the notebook spec requires it, and a loaded notebook
-    // always provides it, so this default only covers scenes built from scratch.
-    timeSettings: {
-      ...timeSettings,
-      fiscalYearStartMonth: timeSettings.fiscalYearStartMonth ?? 0,
-    },
+    timeSettings: buildNotebookTimeSettings(scene),
     elements: getElements(scene),
     layout: body.serialize(),
   };
