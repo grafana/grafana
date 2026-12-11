@@ -257,7 +257,8 @@
       "metadata": {
         "name": "alerting.ruleQualityTeamPolicies",
         "resourceVersion": "1794592743390",
-        "creationTimestamp": "2026-11-13T17:59:03Z"
+        "creationTimestamp": "2026-11-13T17:59:03Z",
+        "deletionTimestamp": "2026-12-08T19:05:15Z"
       },
       "spec": {
         "description": "Enable team-scoped alert rule quality policies, one per team, alongside the org policy.",
