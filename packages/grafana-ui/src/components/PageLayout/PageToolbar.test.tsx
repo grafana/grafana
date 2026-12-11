@@ -1,4 +1,5 @@
 import { render, screen } from '@testing-library/react';
+import { createRef } from 'react';
 
 import { PageToolbar } from './PageToolbar';
 
@@ -14,6 +15,18 @@ describe('PageToolbar', () => {
     render(<PageToolbar leftItems={[<div key="left-item">{leftItemContent}</div>]} />);
 
     expect(screen.getByText(leftItemContent)).toBeInTheDocument();
+  });
+
+  it('exposes the button row container through buttonRowRef', () => {
+    const buttonRowRef = createRef<HTMLDivElement>();
+    render(
+      <PageToolbar buttonRowRef={buttonRowRef}>
+        <div>Action</div>
+      </PageToolbar>
+    );
+
+    expect(buttonRowRef.current).toBeInstanceOf(HTMLDivElement);
+    expect(buttonRowRef.current).toContainElement(screen.getByText('Action'));
   });
 
   describe('On small screens', () => {

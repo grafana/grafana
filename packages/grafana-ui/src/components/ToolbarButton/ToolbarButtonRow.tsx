@@ -2,7 +2,16 @@ import { css, cx } from '@emotion/css';
 import { useDialog } from '@react-aria/dialog';
 import { FocusScope } from '@react-aria/focus';
 import { useOverlay } from '@react-aria/overlays';
-import { Children, forwardRef, type HTMLAttributes, useState, useRef, useLayoutEffect, createRef } from 'react';
+import {
+  Children,
+  forwardRef,
+  type HTMLAttributes,
+  useState,
+  useRef,
+  useLayoutEffect,
+  useCallback,
+  createRef,
+} from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -28,6 +37,17 @@ export const ToolbarButtonRow = forwardRef<HTMLDivElement, Props>(
     const childrenWithoutNull = Children.toArray(children).filter((child) => child != null);
     const [childVisibility, setChildVisibility] = useState<boolean[]>(Array(childrenWithoutNull.length).fill(false));
     const containerRef = useRef<HTMLDivElement>(null);
+    const setContainerRef = useCallback(
+      (element: HTMLDivElement | null) => {
+        containerRef.current = element;
+        if (typeof ref === 'function') {
+          ref(element);
+        } else if (ref) {
+          ref.current = element;
+        }
+      },
+      [ref]
+    );
     const [showOverflowItems, setShowOverflowItems] = useState(false);
     const overflowRef = useRef<HTMLDivElement>(null);
     const overflowItemsRef = createRef<HTMLDivElement>();
@@ -82,7 +102,7 @@ export const ToolbarButtonRow = forwardRef<HTMLDivElement, Props>(
     }, [children]);
 
     return (
-      <div ref={containerRef} className={cx(styles.container, className)} {...rest}>
+      <div ref={setContainerRef} className={cx(styles.container, className)} {...rest}>
         {childrenWithoutNull.map((child, index) => (
           <div
             key={index}
