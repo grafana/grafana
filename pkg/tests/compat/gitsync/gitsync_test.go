@@ -95,6 +95,127 @@ func TestCompatVerify(t *testing.T) {
 	deleteArchive(t, e, archive)
 }
 
+// setupRepository creates a local repository, with the workers on because it only
+// becomes healthy once they have looked at it.
+func setupRepository(t *testing.T, path string) {
+	t.Helper()
+	e := server(t, path, true)
+	version := e.preferred(t, repositories)
+	_, err := e.client(repositories, version).Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": repositories.WithVersion(version).GroupVersion().String(),
+		"kind":       e.served[repositories].Kind,
+		"metadata":   map[string]any{"name": repo},
+		"spec": map[string]any{
+			"title":       "Original",
+			"description": "Local dashboards",
+			"type":        string(provisioning.LocalRepositoryType),
+			"workflows":   []any{"write"},
+			"sync":        map[string]any{"enabled": false, "target": "folder", "intervalSeconds": int64(3600)},
+			"local":       map[string]any{"path": path},
+		},
+	}}, metav1.CreateOptions{})
+	require.NoError(t, err)
+	e.WaitForHealthyRepository(t, repo)
+	readRepository(t, e, "Original")
+}
+
+// setupQueuedJob queues a pull job without workers, so the other version finds it unprocessed.
+// The job is queued the way the Sync action does it, through the jobs of the repository, which
+// also marks the sync of the repository as pending.
+func setupQueuedJob(t *testing.T, dir, path string) {
+	t.Helper()
+	e := server(t, path, false)
+	e.WriteToProvisioningPath(t, file, common.DashboardJSON(dashboard, "Git dashboard", 1))
+	version := e.preferred(t, repositories)
+	rsp := apis.DoRequest(e.K8sTestHelper, apis.RequestParams{
+		User: e.Org1.Admin, Method: http.MethodPost, ContentType: "application/json",
+		Path: fmt.Sprintf("/apis/%s/namespaces/%s/repositories/%s/jobs", repositories.WithVersion(version).GroupVersion(), e.Namespace, repo),
+		// The option is not the zero value, so a version that drops it cannot pass by returning the default.
+		Body: common.AsJSON(map[string]any{"action": string(provisioning.JobActionPull), "repository": repo, "pull": map[string]any{"incremental": true}}),
+	}, &json.RawMessage{})
+	require.Equal(t, http.StatusAccepted, rsp.Response.StatusCode, "%s", rsp.Body)
+	var job unstructured.Unstructured
+	require.NoError(t, job.UnmarshalJSON(rsp.Body))
+
+	annotations := job.GetAnnotations()
+	id := jobIdentity{
+		Name: job.GetName(), UID: string(job.GetUID()), Creator: annotations[utils.AnnoKeyCreatedBy],
+		AuthorID: annotations[appjobs.AnnoAuthorID], AuthorOrigin: annotations[appjobs.AnnoAuthorOrigin],
+		Author: annotations[appjobs.AnnoAuthor], AuthorEmail: annotations[appjobs.AnnoAuthorEmail],
+	}
+	require.NotEmpty(t, id.Name)
+	require.NotEmpty(t, id.UID)
+	require.True(t, strings.HasPrefix(id.Creator, "user:"), "job creator %q", id.Creator)
+	require.NotEmpty(t, id.AuthorID, "author of the job")
+	require.NotEmpty(t, id.AuthorOrigin, "origin of the author of the job")
+	require.NotEmpty(t, id.Author+id.AuthorEmail, "the name or the email of the author of the job")
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git-job.json"), common.AsJSON(id), 0o600))
+	checkQueued(t, e, id)
+	recordVersions(t, e)
+}
+
+// readRepositoryData checks the repository and the queued job before any worker touched them.
+func readRepositoryData(t *testing.T, e *env, dir, title string) *queuedJob {
+	t.Helper()
+	readRepository(t, e, title)
+	id := readIdentity(t, dir)
+	return &queuedJob{identity: id, object: checkQueued(t, e, id)}
+}
+
+// processAndUpdate lets the workers process the queued job, checks what it archived and
+// provisioned, and changes the repository through the preferred version.
+func processAndUpdate(t *testing.T, dir, path string, queued *queuedJob) {
+	t.Helper()
+	e := server(t, path, true)
+	history := e.AwaitJob(t, queued.object)
+	// A failed pull archives its error, which is the first thing to show.
+	checkArchivedPull(t, queued.identity, history, "the archive of the job", nil)
+	// The worker stores the sync status of the repository around when it archived the job.
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		repository, err := e.client(repositories, e.preferred(t, repositories)).Get(t.Context(), repo, metav1.GetOptions{})
+		if assert.NoError(c, err) {
+			assert.Equal(c, "success", common.MustNestedString(repository.Object, "status", "sync", "state"))
+		}
+	}, common.WaitTimeoutDefault, common.WaitIntervalDefault)
+	times := recordSyncTimes(t, e, dir, history)
+	checkSync(t, e, queued.identity, times)
+	checkArchive(t, e, queued.identity, string(history.GetUID()), times)
+	checkProvisioned(t, e)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "git-archive-uid"), []byte(history.GetUID()), 0o600))
+
+	_, err := e.client(repositories, e.preferred(t, repositories)).Patch(t.Context(), repo, types.MergePatchType,
+		[]byte(`{"spec":{"title":"Updated"}}`), metav1.PatchOptions{})
+	require.NoError(t, err)
+	readRepository(t, e, "Updated")
+	checkSync(t, e, queued.identity, times)
+	recordVersions(t, e)
+}
+
+// verifyArchive reads the repository and the archived job the other version left, and returns
+// the name of the archive.
+func verifyArchive(t *testing.T, e *env, dir string) string {
+	t.Helper()
+	readRepository(t, e, "Updated")
+	times := readSyncTimes(t, dir)
+	checkSync(t, e, readIdentity(t, dir), times)
+	uid, err := os.ReadFile(filepath.Join(dir, "git-archive-uid")) // #nosec G304 -- file in the compat data directory
+	require.NoError(t, err)
+	archive := checkArchive(t, e, readIdentity(t, dir), string(uid), times)
+	checkProvisioned(t, e)
+	return archive
+}
+
+// deleteArchive removes the archive the sync left, which the cleanup of the repository does not
+// remove, and checks that no served version still finds it.
+func deleteArchive(t *testing.T, e *env, name string) {
+	t.Helper()
+	require.NoError(t, e.client(historicJobs, e.preferred(t, historicJobs)).Delete(t.Context(), name, metav1.DeleteOptions{}))
+	for _, version := range e.served[historicJobs].Versions {
+		_, err := e.client(historicJobs, version).Get(t.Context(), name, metav1.GetOptions{})
+		require.True(t, apierrors.IsNotFound(err), "archive %s through %s: %v", name, version, err)
+	}
+}
+
 // env is a running server with the discovery of what it serves, which does not change while
 // it runs, so each phase fetches it once.
 type env struct {
@@ -224,127 +345,6 @@ type jobIdentity struct {
 type queuedJob struct {
 	identity jobIdentity
 	object   *unstructured.Unstructured
-}
-
-// setupRepository creates a local repository, with the workers on because it only
-// becomes healthy once they have looked at it.
-func setupRepository(t *testing.T, path string) {
-	t.Helper()
-	e := server(t, path, true)
-	version := e.preferred(t, repositories)
-	_, err := e.client(repositories, version).Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": repositories.WithVersion(version).GroupVersion().String(),
-		"kind":       e.served[repositories].Kind,
-		"metadata":   map[string]any{"name": repo},
-		"spec": map[string]any{
-			"title":       "Original",
-			"description": "Local dashboards",
-			"type":        string(provisioning.LocalRepositoryType),
-			"workflows":   []any{"write"},
-			"sync":        map[string]any{"enabled": false, "target": "folder", "intervalSeconds": int64(3600)},
-			"local":       map[string]any{"path": path},
-		},
-	}}, metav1.CreateOptions{})
-	require.NoError(t, err)
-	e.WaitForHealthyRepository(t, repo)
-	readRepository(t, e, "Original")
-}
-
-// setupQueuedJob queues a pull job without workers, so the other version finds it unprocessed.
-// The job is queued the way the Sync action does it, through the jobs of the repository, which
-// also marks the sync of the repository as pending.
-func setupQueuedJob(t *testing.T, dir, path string) {
-	t.Helper()
-	e := server(t, path, false)
-	e.WriteToProvisioningPath(t, file, common.DashboardJSON(dashboard, "Git dashboard", 1))
-	version := e.preferred(t, repositories)
-	rsp := apis.DoRequest(e.K8sTestHelper, apis.RequestParams{
-		User: e.Org1.Admin, Method: http.MethodPost, ContentType: "application/json",
-		Path: fmt.Sprintf("/apis/%s/namespaces/%s/repositories/%s/jobs", repositories.WithVersion(version).GroupVersion(), e.Namespace, repo),
-		// The option is not the zero value, so a version that drops it cannot pass by returning the default.
-		Body: common.AsJSON(map[string]any{"action": string(provisioning.JobActionPull), "repository": repo, "pull": map[string]any{"incremental": true}}),
-	}, &json.RawMessage{})
-	require.Equal(t, http.StatusAccepted, rsp.Response.StatusCode, "%s", rsp.Body)
-	var job unstructured.Unstructured
-	require.NoError(t, job.UnmarshalJSON(rsp.Body))
-
-	annotations := job.GetAnnotations()
-	id := jobIdentity{
-		Name: job.GetName(), UID: string(job.GetUID()), Creator: annotations[utils.AnnoKeyCreatedBy],
-		AuthorID: annotations[appjobs.AnnoAuthorID], AuthorOrigin: annotations[appjobs.AnnoAuthorOrigin],
-		Author: annotations[appjobs.AnnoAuthor], AuthorEmail: annotations[appjobs.AnnoAuthorEmail],
-	}
-	require.NotEmpty(t, id.Name)
-	require.NotEmpty(t, id.UID)
-	require.True(t, strings.HasPrefix(id.Creator, "user:"), "job creator %q", id.Creator)
-	require.NotEmpty(t, id.AuthorID, "author of the job")
-	require.NotEmpty(t, id.AuthorOrigin, "origin of the author of the job")
-	require.NotEmpty(t, id.Author+id.AuthorEmail, "the name or the email of the author of the job")
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "git-job.json"), common.AsJSON(id), 0o600))
-	checkQueued(t, e, id)
-	recordVersions(t, e)
-}
-
-// readRepositoryData checks the repository and the queued job before any worker touched them.
-func readRepositoryData(t *testing.T, e *env, dir, title string) *queuedJob {
-	t.Helper()
-	readRepository(t, e, title)
-	id := readIdentity(t, dir)
-	return &queuedJob{identity: id, object: checkQueued(t, e, id)}
-}
-
-// processAndUpdate lets the workers process the queued job, checks what it archived and
-// provisioned, and changes the repository through the preferred version.
-func processAndUpdate(t *testing.T, dir, path string, queued *queuedJob) {
-	t.Helper()
-	e := server(t, path, true)
-	history := e.AwaitJob(t, queued.object)
-	// A failed pull archives its error, which is the first thing to show.
-	checkArchivedPull(t, queued.identity, history, "the archive of the job", nil)
-	// The worker stores the sync status of the repository around when it archived the job.
-	require.EventuallyWithT(t, func(c *assert.CollectT) {
-		repository, err := e.client(repositories, e.preferred(t, repositories)).Get(t.Context(), repo, metav1.GetOptions{})
-		if assert.NoError(c, err) {
-			assert.Equal(c, "success", common.MustNestedString(repository.Object, "status", "sync", "state"))
-		}
-	}, common.WaitTimeoutDefault, common.WaitIntervalDefault)
-	times := recordSyncTimes(t, e, dir, history)
-	checkSync(t, e, queued.identity, times)
-	checkArchive(t, e, queued.identity, string(history.GetUID()), times)
-	checkProvisioned(t, e)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "git-archive-uid"), []byte(history.GetUID()), 0o600))
-
-	_, err := e.client(repositories, e.preferred(t, repositories)).Patch(t.Context(), repo, types.MergePatchType,
-		[]byte(`{"spec":{"title":"Updated"}}`), metav1.PatchOptions{})
-	require.NoError(t, err)
-	readRepository(t, e, "Updated")
-	checkSync(t, e, queued.identity, times)
-	recordVersions(t, e)
-}
-
-// verifyArchive reads the repository and the archived job the other version left, and returns
-// the name of the archive.
-func verifyArchive(t *testing.T, e *env, dir string) string {
-	t.Helper()
-	readRepository(t, e, "Updated")
-	times := readSyncTimes(t, dir)
-	checkSync(t, e, readIdentity(t, dir), times)
-	uid, err := os.ReadFile(filepath.Join(dir, "git-archive-uid")) // #nosec G304 -- file in the compat data directory
-	require.NoError(t, err)
-	archive := checkArchive(t, e, readIdentity(t, dir), string(uid), times)
-	checkProvisioned(t, e)
-	return archive
-}
-
-// deleteArchive removes the archive the sync left, which the cleanup of the repository does not
-// remove, and checks that no served version still finds it.
-func deleteArchive(t *testing.T, e *env, name string) {
-	t.Helper()
-	require.NoError(t, e.client(historicJobs, e.preferred(t, historicJobs)).Delete(t.Context(), name, metav1.DeleteOptions{}))
-	for _, version := range e.served[historicJobs].Versions {
-		_, err := e.client(historicJobs, version).Get(t.Context(), name, metav1.GetOptions{})
-		require.True(t, apierrors.IsNotFound(err), "archive %s through %s: %v", name, version, err)
-	}
 }
 
 func readIdentity(t *testing.T, dir string) jobIdentity {

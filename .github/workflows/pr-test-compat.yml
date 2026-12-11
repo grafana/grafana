@@ -26,6 +26,7 @@ on:
       - pkg/operators/inprocess/**
       - pkg/operators/provisioning/**
       - pkg/operators/runner/**
+      - pkg/operators/supervision/**
       - pkg/components/simplejson/**
       - pkg/registry/apis/**
       - pkg/registry/apps/**
