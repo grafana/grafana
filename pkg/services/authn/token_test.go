@@ -178,6 +178,8 @@ func TestGrafanaTokenAuthenticator(t *testing.T) {
 		{name: "service account editor", typ: types.TypeServiceAccount, role: org.RoleEditor, wantRole: org.RoleEditor},
 		{name: "nested user admin", typ: types.TypeUser, role: org.RoleAdmin, nested: true, wantRole: org.RoleAdmin},
 		{name: "nested service account viewer", typ: types.TypeServiceAccount, role: org.RoleViewer, nested: true, wantRole: org.RoleViewer},
+		{name: "render admin", typ: types.TypeRenderService, role: org.RoleAdmin, wantRole: org.RoleAdmin},
+		{name: "anonymous viewer", typ: types.TypeAnonymous, role: org.RoleViewer, wantRole: org.RoleViewer},
 		{name: "missing innermost role", typ: types.TypeUser, nested: true, wantRole: org.RoleNone},
 		{name: "explicit none", typ: types.TypeUser, role: org.RoleNone, wantRole: org.RoleNone},
 		{name: "access policy role ignored", typ: types.TypeAccessPolicy, role: org.RoleAdmin, wantRole: org.RoleNone},
