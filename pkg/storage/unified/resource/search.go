@@ -35,6 +35,7 @@ import (
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
+	"github.com/grafana/dskit/backoff"
 
 	dashboardv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
@@ -1141,17 +1142,19 @@ func (s *searchServer) startExternalIndexMaintenance(ctx context.Context, backen
 }
 
 func retryExternalIndexPreparation[T any](ctx context.Context, prepare func() (T, error)) (T, error) {
-	for attempt := 1; ; attempt++ {
-		result, err := prepare()
-		if err == nil || attempt == 3 {
-			return result, err
-		}
-		select {
-		case <-ctx.Done():
-			return result, ctx.Err()
-		case <-time.After(time.Second):
+	retry := backoff.New(ctx, backoff.Config{MinBackoff: time.Second, MaxBackoff: time.Second, MaxRetries: 3})
+	var result T
+	var err error
+	for ; retry.Ongoing(); retry.Wait() {
+		result, err = prepare()
+		if err == nil {
+			return result, nil
 		}
 	}
+	if ctx.Err() != nil {
+		return result, ctx.Err()
+	}
+	return result, err
 }
 
 // searchIndex searches the index for nsr, with the indexes req federates.
