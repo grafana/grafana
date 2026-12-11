@@ -76,27 +76,57 @@ func ExampleRequireFlagMiddleware_object() {
 	// 200 exporting
 }
 
-func ExampleFlagEquals() {
-	isOn := features.FlagEquals(true)
-	fmt.Println(isOn(true), isOn(false))
+func ExampleRequireFlagMiddleware_variants() {
+	err := openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
+		"searchBackend": {State: memprovider.Enabled, DefaultVariant: "hybrid", Variants: map[string]any{"hybrid": "hybrid"}},
+	}))
+	if err != nil {
+		panic(err)
+	}
 
-	isEU := features.FlagEquals(map[string]any{"region": "eu"})
-	fmt.Println(isEU(map[string]any{"region": "eu"}), isEU(map[string]any{"region": "us"}))
+	hello := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, "hello")
+	})
+
+	mux := http.NewServeMux()
+	mux.Handle("/search/v2", features.RequireFlagMiddleware("searchBackend", "legacy", features.FlagOneOf("unified", "hybrid"))(hello))
+	mux.Handle("/search/v1", features.RequireFlagMiddleware("searchBackend", "legacy", features.FlagEquals("legacy"))(hello))
+
+	for _, path := range []string{"/search/v2", "/search/v1"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil))
+		fmt.Println(path, rec.Code)
+	}
 	// Output:
-	// true false
-	// true false
+	// /search/v2 200
+	// /search/v1 404
 }
 
-func ExampleFlagOneOf() {
-	allow := features.FlagOneOf("unified", "hybrid")
-	fmt.Println(allow("unified"), allow("hybrid"), allow("legacy"))
-	// Output:
-	// true true false
-}
+func ExampleRequireFlagMiddleware_number() {
+	err := openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(map[string]memprovider.InMemoryFlag{
+		"rolloutPhase": {State: memprovider.Enabled, DefaultVariant: "two", Variants: map[string]any{"two": int64(2)}},
+	}))
+	if err != nil {
+		panic(err)
+	}
 
-func ExampleFlagAtLeast() {
-	allow := features.FlagAtLeast(int64(3))
-	fmt.Println(allow(2), allow(3), allow(4))
+	hello := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprint(w, "hello")
+	})
+
+	// Integer flags evaluate as int64, so the default and the predicate use int64.
+	mux := http.NewServeMux()
+	mux.Handle("/phase1", features.RequireFlagMiddleware("rolloutPhase", int64(0), features.FlagAtLeast(int64(1)))(hello))
+	mux.Handle("/phase3", features.RequireFlagMiddleware("rolloutPhase", int64(0), features.FlagAtLeast(int64(3)))(hello))
+	mux.Handle("/even", features.RequireFlagMiddleware("rolloutPhase", int64(0), func(phase int64) bool { return phase%2 == 0 })(hello))
+
+	for _, path := range []string{"/phase1", "/phase3", "/even"} {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil))
+		fmt.Println(path, rec.Code)
+	}
 	// Output:
-	// false true true
+	// /phase1 200
+	// /phase3 404
+	// /even 200
 }
