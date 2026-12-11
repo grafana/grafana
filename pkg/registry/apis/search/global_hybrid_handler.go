@@ -18,18 +18,11 @@ import (
 // search path. A delegate that returns true owns authorization and the response.
 type GlobalHybridSearchDelegate func(http.ResponseWriter, *http.Request, searchv0.HybridSearchQuery, string) bool
 
-// WithGlobalHybridSearchDelegate configures dispatch for explicitly selected targets.
-func (h *HybridHandler) WithGlobalHybridSearchDelegate(delegate GlobalHybridSearchDelegate) *HybridHandler {
-	handler := *h
-	handler.globalSearchDelegate = delegate
-	return &handler
-}
-
 // GlobalHybridSearchFor retains known API authorization policies while the
 // backend checks manifest opt-in, collection enrollment, and result access.
 // kinds names the results. targets only names types kinds lacks, because it
 // holds the versions this process serves, and the name must not depend on that.
-func (h *HybridHandler) GlobalHybridSearchFor(targets map[schema.GroupResource]schema.GroupVersionKind, kinds map[schema.GroupResource]string, auth authorizer.Authorizer, defaultResources []searchv0.HybridSearchResource) http.HandlerFunc {
+func (h *HybridHandler) GlobalHybridSearchFor(targets map[schema.GroupResource]schema.GroupVersionKind, kinds map[schema.GroupResource]string, auth authorizer.Authorizer, defaultResources []searchv0.HybridSearchResource, delegate GlobalHybridSearchDelegate) http.HandlerFunc {
 	names := make(map[schema.GroupResource]string, len(kinds)+len(targets))
 	for gr, gvk := range targets {
 		names[gr] = gvk.Kind
@@ -48,7 +41,7 @@ func (h *HybridHandler) GlobalHybridSearchFor(targets map[schema.GroupResource]s
 			errhttp.Write(ctx, apierrors.NewInvalid(schema.GroupKind{Group: searchv0.GROUP, Kind: searchv0.KindHybridSearchQuery}, "", errs), w)
 			return
 		}
-		if explicit && h.globalSearchDelegate != nil && h.globalSearchDelegate(w, r, *q.DeepCopy(), namespace) {
+		if explicit && delegate != nil && delegate(w, r, *q.DeepCopy(), namespace) {
 			return
 		}
 		user, _ := request.UserFrom(ctx)

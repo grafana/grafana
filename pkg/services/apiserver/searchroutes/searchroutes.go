@@ -255,9 +255,9 @@ func BuildGlobalHybridSearchWithDelegate(
 		group, resourceName, _ := strings.Cut(pair, "/")
 		defaultResources = append(defaultResources, searchv0.HybridSearchResource{Group: group, Resource: resourceName})
 	}
-	handler := searchapi.NewHybridHandler(index, tracer).WithGlobalHybridSearchDelegate(delegate)
+	handler := searchapi.NewHybridHandler(index, tracer)
 	gv := schema.GroupVersion{Group: searchv0.GROUP, Version: searchv0.VERSION}
-	return toGroupVersionRoutes(map[schema.GroupVersion][]searchapi.Route{gv: {handler.GlobalHybridSearchRoute(targets, globalHybridSearchKinds(manifests), auth, defaultResources)}})
+	return toGroupVersionRoutes(map[schema.GroupVersion][]searchapi.Route{gv: {handler.GlobalHybridSearchRoute(targets, globalHybridSearchKinds(manifests), auth, defaultResources, delegate)}})
 }
 
 // globalHybridSearchKinds names the results from every version, so a process

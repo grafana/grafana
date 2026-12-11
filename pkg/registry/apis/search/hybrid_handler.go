@@ -28,9 +28,8 @@ type HybridSearchClient interface {
 }
 
 type HybridHandler struct {
-	client               HybridSearchClient
-	tracer               trace.Tracer
-	globalSearchDelegate GlobalHybridSearchDelegate
+	client HybridSearchClient
+	tracer trace.Tracer
 }
 
 func NewHybridHandler(client HybridSearchClient, tracer trace.Tracer) *HybridHandler {
