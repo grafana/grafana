@@ -6,11 +6,11 @@ import * as React from 'react';
 import { type DataFrame, type CSVConfig, readCSV, type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 
+import { Icon } from '../../components/Icon/Icon';
+import { TextArea } from '../../components/TextArea/TextArea';
 import { withTheme2 } from '../../themes/ThemeContext';
 import { stylesFactory } from '../../themes/stylesFactory';
 import { type Themeable2 } from '../../types/theme';
-import { Icon } from '../../components/Icon/Icon';
-import { TextArea } from '../../components/TextArea/TextArea';
 
 interface Props extends Themeable2 {
   config?: CSVConfig;

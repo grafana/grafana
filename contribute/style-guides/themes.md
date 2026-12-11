@@ -22,10 +22,11 @@ The following section describes how to use Grafana themes in React components.
 The `useStyles2` hook memoizes the function and provides access to the theme.
 
 ```tsx
+import { css } from '@emotion/css';
 import { FC } from 'react';
+
 import { GrafanaTheme2 } from '@grafana/data';
 import { useStyles2 } from '@grafana/ui';
-import { css } from '@emotion/css';
 
 function Foo(props: FooProps) {
   const styles = useStyles2(getStyles);
@@ -44,6 +45,7 @@ Use code similar to the following to give your component access to the theme var
 
 ```tsx
 import { FC } from 'react';
+
 import { useTheme2 } from '@grafana/ui';
 
 const Foo: FC<FooProps> = () => {

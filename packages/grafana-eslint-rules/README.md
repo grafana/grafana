@@ -214,24 +214,23 @@ The rule is applied to specific plugins by configuring the `files` pattern in th
 #### Examples
 
 ```tsx
+// Good ✅ - Importing from external packages
+import React from 'react';
+
+import { Button } from '@grafana/ui';
+
+// Bad ❌ - Importing from Grafana core
+import { something } from '../../../features/dashboard/state';
+// Bad ❌ - Importing from outside plugin directory
+import { other } from '../some-other-folder/utils';
 // Bad ❌ - Importing from sibling plugin
 import { getDataLinks } from '../status-history/utils';
 import { isTooltipScrollable } from '../timeseries/utils';
 
-// Bad ❌ - Importing from Grafana core
-import { something } from '../../../features/dashboard/state';
-
-// Bad ❌ - Importing from outside plugin directory
-import { other } from '../some-other-folder/utils';
-
-// Good ✅ - Importing from same plugin
-import { someUtil } from './utils';
 import { Component } from './Component';
 import { helper } from './subfolder/helper';
-
-// Good ✅ - Importing from external packages
-import React from 'react';
-import { Button } from '@grafana/ui';
+// Good ✅ - Importing from same plugin
+import { someUtil } from './utils';
 ```
 
 #### Error Message
@@ -263,11 +262,10 @@ import { z } from 'zod';
 import z from 'zod';
 import * as zod from 'zod';
 import type { ZodType } from 'zod';
-import * as z from 'zod/v4';
-
 // Good ✅
 import * as z from 'zod/mini';
 import type * as z from 'zod/mini';
+import * as z from 'zod/v4';
 ```
 
 ### `define-feature-events`

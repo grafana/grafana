@@ -1,9 +1,9 @@
+import { PanelPlugin } from '@grafana/data';
 import { initPluginTranslations, t } from '@grafana/i18n';
 
-import { PanelPlugin } from '@grafana/data';
-import { SimpleOptions } from './types';
 import { SimplePanel } from './components/SimplePanel';
 import pluginJson from './plugin.json';
+import { SimpleOptions } from './types';
 
 await initPluginTranslations(pluginJson.id);
 

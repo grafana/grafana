@@ -1,9 +1,10 @@
 import { AppPlugin, PluginExtensionPanelContext, PluginExtensionPoints } from '@grafana/data';
+import { initPluginTranslations } from '@grafana/i18n';
+
 import { App } from './components/App';
 import { QueryModal } from './components/QueryModal';
-import { selectQuery } from './utils/utils';
 import pluginJson from './plugin.json';
-import { initPluginTranslations } from '@grafana/i18n';
+import { selectQuery } from './utils/utils';
 
 await initPluginTranslations(pluginJson.id);
 

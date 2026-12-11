@@ -1,6 +1,7 @@
 import { test } from '@grafana/plugin-e2e';
 
 import pluginJson from '../plugin.json';
+
 import { assertEnableDisableRoundtrip, restoreAppPluginEnabled } from './utils';
 
 // Mutates the shared plugin's enabled state — keep one test per file and stress-test with --workers=1.

@@ -55,8 +55,8 @@ export const plugin = new AppPlugin().addLink<PluginExtensionPanelContext>({
 When you have a scene reference (e.g. inside a custom `SceneObject` method), pass it explicitly. This works for non-`DashboardScene` roots too — embedded panels, drill-downs, custom scene apps.
 
 ```ts
-import { SceneObjectBase } from '@grafana/scenes';
 import { getPanelScreenshotService } from '@grafana/runtime';
+import { SceneObjectBase } from '@grafana/scenes';
 
 class ExportButton extends SceneObjectBase<MyState> {
   async exportPanel(panel: VizPanel): Promise<void> {
