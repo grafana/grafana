@@ -75,7 +75,9 @@ type Controller struct {
 // waiting for the event source to report it. It sets the reconciler's OnSubfolderTerminating.
 func WithSubfolderWake() ControllerOption {
 	return func(c *Controller) {
-		c.reconciler.OnSubfolderTerminating = c.Wake
+		c.reconciler.OnSubfolderTerminating = func(namespace, name string) {
+			c.queue.Add(namespace + "/" + name)
+		}
 	}
 }
 

@@ -3,6 +3,7 @@ package orphanedfolder
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -14,6 +15,7 @@ import (
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 )
@@ -65,7 +67,6 @@ func TestIntegrationProvisioning_AsyncCascadeDeletesOrphanedManagedFolders(t *te
 		}
 	})
 
-	forceDelete := metav1.DeleteOptions{GracePeriodSeconds: new(int64)}
 	// The nested folder goes first: deleting the root wakes the in-process controller, which marks the
 	// nested folder terminating and would conflict with a delete of it that is in flight.
 	for _, tc := range []struct{ name, folder string }{
@@ -74,17 +75,20 @@ func TestIntegrationProvisioning_AsyncCascadeDeletesOrphanedManagedFolders(t *te
 	} {
 		name, folder := tc.name, tc.folder
 		t.Run(name+" can be deleted", func(t *testing.T) {
-			require.NoError(t, helper.Folders.Resource.Delete(t.Context(), folder, forceDelete))
-
-			// The controller may already have removed the folder; otherwise it is terminating.
-			got, err := helper.Folders.Resource.Get(t.Context(), folder, metav1.GetOptions{})
-			if !apierrors.IsNotFound(err) {
-				require.NoError(t, err)
-				require.NotNil(t, got.GetDeletionTimestamp(), "the folder should be terminating")
-				_, found, err := unstructured.NestedMap(got.Object, "status", "cascadeDelete", "requester")
-				require.NoError(t, err)
-				require.True(t, found, "the requester is recorded with the delete")
-			}
+			// The response is the folder as the delete wrote it, which the in-process controller may
+			// remove before a later read could see it.
+			rsp := apis.DoRequest(helper.K8sTestHelper, apis.RequestParams{
+				Method:      http.MethodDelete,
+				Path:        "/apis/folder.grafana.app/v1/namespaces/default/folders/" + folder,
+				Body:        []byte(`{"kind":"DeleteOptions","apiVersion":"v1","gracePeriodSeconds":0}`),
+				ContentType: "application/json",
+				User:        helper.Org1.Admin,
+			}, &unstructured.Unstructured{})
+			require.Equal(t, http.StatusAccepted, rsp.Response.StatusCode, string(rsp.Body))
+			require.NotNil(t, rsp.Result.GetDeletionTimestamp(), "the folder should be terminating")
+			_, found, err := unstructured.NestedMap(rsp.Result.Object, "status", "cascadeDelete", "requester")
+			require.NoError(t, err)
+			require.True(t, found, "the requester is recorded with the delete")
 		})
 	}
 }

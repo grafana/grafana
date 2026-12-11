@@ -145,8 +145,8 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		deadline := time.Now().Add(9 * time.Second)
 		for _, root := range []string{"deep-1", "flat"} {
 			require.NoError(t, e.folders.Delete(e.ctx, root, metav1.DeleteOptions{GracePeriodSeconds: &zero}))
-			require.Eventually(t, func() bool { return e.getFolder(root) == nil }, time.Until(deadline), 50*time.Millisecond,
-				"folder %s should be gone before a re-list would have seen its delete", root)
+			pollUntil(t, deadline, "folder "+root+" should be gone before a re-list would have seen its delete",
+				func() bool { return e.getFolder(root) == nil })
 		}
 
 		for _, name := range []string{"deep-2", "deep-3", "deep-4"} {
