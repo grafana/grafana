@@ -1,4 +1,5 @@
 import { type SavedSearch } from '../../components/saved-searches/savedSearchesSchema';
+import { addSavedSearches } from '../../components/saved-searches/savedSearchesStorage';
 import {
   type SavedSearchesConfig,
   type UseGenericSavedSearchesResult,
@@ -18,6 +19,10 @@ const CONFIGS: Record<RuleKind, SavedSearchesConfig> = {
 /** The page calls this once and hands the result to the toolbar control and the indicator, so both see each change. */
 export function useRuleListSavedSearches(kind: RuleKind): UseGenericSavedSearchesResult {
   return useGenericSavedSearches(CONFIGS[kind]);
+}
+
+export function addRuleListSavedSearches(kind: RuleKind, searches: SavedSearch[]): Promise<void> {
+  return addSavedSearches(CONFIGS[kind], searches);
 }
 
 export function loadDefaultSavedSearch(kind: RuleKind): Promise<SavedSearch | null> {
