@@ -28,6 +28,8 @@ import {
   setEmbeddedDashboard,
   setAppEvents,
   setReturnToPreviousHook,
+  setExposedComponentDescriptorHook,
+  setExposedComponentDescriptorsHook,
   setPluginComponentHook,
   setPluginComponentsHook,
   setCurrentUser,
@@ -127,6 +129,10 @@ import {
   getObservablePluginFunctions,
   getObservablePluginLinks,
 } from './features/plugins/extensions/getPluginExtensions';
+import {
+  useExposedComponentDescriptor,
+  useExposedComponentDescriptors,
+} from './features/plugins/extensions/useExposedComponentDescriptors';
 import { usePluginComponent } from './features/plugins/extensions/usePluginComponent';
 import { usePluginComponents } from './features/plugins/extensions/usePluginComponents';
 import { usePluginFunctions } from './features/plugins/extensions/usePluginFunctions';
@@ -390,6 +396,8 @@ export class GrafanaApp {
 
       setHelpNavItemHook(useHelpNode);
       setPluginLinksHook(usePluginLinks);
+      setExposedComponentDescriptorHook(useExposedComponentDescriptor);
+      setExposedComponentDescriptorsHook(useExposedComponentDescriptors);
       setPluginComponentHook(usePluginComponent);
       setPluginComponentsHook(usePluginComponents);
       setPluginFunctionsHook(usePluginFunctions);

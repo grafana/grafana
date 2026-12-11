@@ -57,3 +57,11 @@ export {
 export { setCurrentUser } from './user';
 export { RuntimeDataSource } from './RuntimeDataSource';
 export { ScopesContext, type ScopesContextValueState, type ScopesContextValue, useScopes } from './ScopesContext';
+export {
+  setExposedComponentDescriptorHook,
+  useExposedComponentDescriptor,
+} from './pluginExtensions/useExposedComponentDescriptor';
+export {
+  setExposedComponentDescriptorsHook,
+  useExposedComponentDescriptors,
+} from './pluginExtensions/useExposedComponentDescriptors';

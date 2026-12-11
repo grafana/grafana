@@ -5,6 +5,10 @@ import { type AddedFunctionsRegistry } from 'app/features/plugins/extensions/reg
 import { type AddedLinksRegistry } from 'app/features/plugins/extensions/registry/AddedLinksRegistry';
 import { type ExposedComponentsRegistry } from 'app/features/plugins/extensions/registry/ExposedComponentsRegistry';
 
+import {
+  ExposedComponentDescriptorsContext,
+  useExposedComponentDescriptorsState,
+} from './ExposedComponentDescriptorsContext';
 import { type PluginExtensionRegistries } from './registry/types';
 
 export interface ExtensionRegistriesContextType {
@@ -53,6 +57,7 @@ export const ExtensionRegistriesProvider = ({
   registries,
   children,
 }: PropsWithChildren<ExtensionRegistriesContextType>) => {
+  const descriptorState = useExposedComponentDescriptorsState();
   if (!registries) {
     return null;
   }
@@ -62,7 +67,9 @@ export const ExtensionRegistriesProvider = ({
       <AddedComponentsRegistryContext.Provider value={registries.addedComponentsRegistry}>
         <AddedFunctionsRegistryContext.Provider value={registries.addedFunctionsRegistry}>
           <ExposedComponentsRegistryContext.Provider value={registries.exposedComponentsRegistry}>
-            {children}
+            <ExposedComponentDescriptorsContext.Provider value={descriptorState}>
+              {children}
+            </ExposedComponentDescriptorsContext.Provider>
           </ExposedComponentsRegistryContext.Provider>
         </AddedFunctionsRegistryContext.Provider>
       </AddedComponentsRegistryContext.Provider>
