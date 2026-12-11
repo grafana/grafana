@@ -207,7 +207,8 @@ export interface PinnedLine {
  * listing the section's own children.
  */
 export type PinnedEntry =
-  { url: string; line: PinnedLine; section?: undefined } | { url: string; section: NavModelItem; line?: undefined };
+  | { url: string; line: PinnedLine; section?: undefined }
+  | { url: string; section: NavModelItem; line?: undefined };
 
 /**
  * Resolve the pinned urls (in their stored order) into entries for the pinned box. A normal url

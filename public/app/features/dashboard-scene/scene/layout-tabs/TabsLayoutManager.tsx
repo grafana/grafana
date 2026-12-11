@@ -656,11 +656,6 @@ export class TabsLayoutManager
           continue;
         }
 
-        const conditionalRendering = row.state.conditionalRendering;
-        conditionalRendering?.clearParent();
-        // We need to clear the target since we don't want to point the original row anymore (if it was set)
-        conditionalRendering?.setTarget(undefined);
-
         const newTitle =
           row.state.title || generateUniqueTitle(t('dashboard.tabs-layout.tab.new', 'New tab'), existingNames);
         existingNames.add(newTitle);
@@ -669,9 +664,9 @@ export class TabsLayoutManager
           new TabItem({
             layout: row.state.layout.clone(),
             title: newTitle,
-            conditionalRendering,
+            conditionalRendering: row.state.conditionalRendering?.clone(),
             repeatByVariable: row.state.repeatByVariable,
-            $variables: row.state.$variables,
+            $variables: row.state.$variables?.clone(),
           })
         );
       }

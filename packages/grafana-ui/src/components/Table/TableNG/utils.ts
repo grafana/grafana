@@ -160,7 +160,8 @@ export function rendersAsJson(field: Field, cellType = getCellOptions(field).typ
 
 /**
  * @internal creates a typography context based on a font size and family. used to measure text
- * and estimate size of text in cells.
+ * and estimate size of text in cells. Production code should use {@link getTypographyContext} so
+ * equivalent contexts are shared across panels.
  */
 export function createTypographyContext(
   fontSize: number,
@@ -209,6 +210,111 @@ export function createTypographyContext(
     measureHeight: getTextHeightMeasurerFromUwrapCount(uwrap.count),
     measureWidth: createFitWidthMeasurer(ctx, uwrap),
   };
+}
+
+/**
+ * Typography settings that must match before a cached context can be shared.
+ *
+ * @internal
+ */
+export interface TypographyContextSettings {
+  fontSize: number;
+  fontFamily: string;
+  letterSpacing: number;
+  fontWeight?: number;
+}
+
+let typographyContextCache = new WeakMap<GrafanaTheme2, Map<string, TypographyCtx>>();
+let typographyContextGeneration = 0;
+const typographyContextListeners = new Set<() => void>();
+let fontLoadListenerTarget: FontFaceSet | undefined;
+
+function clearTypographyContextCache() {
+  typographyContextCache = new WeakMap();
+  typographyContextGeneration++;
+  for (const listener of typographyContextListeners) {
+    listener();
+  }
+}
+
+/** @internal Subscribe to typography cache invalidations. */
+export function subscribeToTypographyContextCache(listener: () => void) {
+  typographyContextListeners.add(listener);
+  return () => {
+    typographyContextListeners.delete(listener);
+  };
+}
+
+/** @internal Snapshot used by typography consumers to recompute after font loads. */
+export function getTypographyContextCacheGeneration() {
+  return typographyContextGeneration;
+}
+
+function ensureFontLoadListener() {
+  if (typeof document === 'undefined' || !document.fonts?.addEventListener) {
+    return;
+  }
+
+  const fonts = document.fonts;
+  if (fontLoadListenerTarget === fonts) {
+    return;
+  }
+
+  fontLoadListenerTarget?.removeEventListener?.('loadingdone', clearTypographyContextCache);
+  fontLoadListenerTarget = fonts;
+  fonts.addEventListener('loadingdone', clearTypographyContextCache);
+}
+
+/** @internal Test-only: drops contexts whose canvas measurements were captured under a mock. */
+export const __resetTypographyContextCacheForTests = () => {
+  clearTypographyContextCache();
+  fontLoadListenerTarget?.removeEventListener?.('loadingdone', clearTypographyContextCache);
+  fontLoadListenerTarget = undefined;
+};
+
+/**
+ * @internal returns a typography context shared by every consumer that uses the same theme object
+ * and equivalent font settings.
+ *
+ * The cache is weak in the theme so replacing a theme makes its contexts eligible for garbage
+ * collection. Font settings are part of the key because body, header, and pill text can have
+ * different sizes or weights. Measurements taken while web fonts are loading are not cached, and
+ * the cache is dropped when font loading completes so fallback metrics are not reused.
+ * Consumers must not mutate the returned `ctx`; its canvas state is shared with every panel using
+ * the same theme and settings.
+ */
+export function getTypographyContext(theme: GrafanaTheme2, settings: TypographyContextSettings): TypographyCtx {
+  ensureFontLoadListener();
+
+  if (typeof document !== 'undefined' && document.fonts?.status === 'loading') {
+    return createTypographyContext(settings.fontSize, settings.fontFamily, settings.letterSpacing, settings.fontWeight);
+  }
+
+  let contexts = typographyContextCache.get(theme);
+  if (contexts == null) {
+    contexts = new Map();
+    typographyContextCache.set(theme, contexts);
+  }
+
+  const cacheKey = JSON.stringify([
+    settings.fontWeight ?? null,
+    settings.fontSize,
+    settings.fontFamily,
+    settings.letterSpacing,
+  ]);
+
+  let context = contexts.get(cacheKey);
+  if (context == null) {
+    context = createTypographyContext(
+      settings.fontSize,
+      settings.fontFamily,
+      settings.letterSpacing,
+      settings.fontWeight
+    );
+    contexts.set(cacheKey, context);
+  }
+
+  return context;
 }
 
 /**
@@ -923,7 +1029,9 @@ export function getComparator(sortColumnType: FieldType): Comparator {
 }
 
 type TableCellGaugeDisplayModes =
-  TableCellDisplayMode.BasicGauge | TableCellDisplayMode.GradientGauge | TableCellDisplayMode.LcdGauge;
+  | TableCellDisplayMode.BasicGauge
+  | TableCellDisplayMode.GradientGauge
+  | TableCellDisplayMode.LcdGauge;
 const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisplayModes, BarGaugeDisplayMode> = {
   [TableCellDisplayMode.BasicGauge]: BarGaugeDisplayMode.Basic,
   [TableCellDisplayMode.GradientGauge]: BarGaugeDisplayMode.Gradient,
@@ -931,7 +1039,8 @@ const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisp
 };
 
 type TableCellColorBackgroundDisplayModes =
-  TableCellDisplayMode.ColorBackground | TableCellDisplayMode.ColorBackgroundSolid;
+  | TableCellDisplayMode.ColorBackground
+  | TableCellDisplayMode.ColorBackgroundSolid;
 const TABLE_CELL_COLOR_BACKGROUND_DISPLAY_MODES_TO_DISPLAY_MODES: Record<
   TableCellColorBackgroundDisplayModes,
   TableCellBackgroundDisplayMode
@@ -1414,7 +1523,11 @@ const measureImageColWidth: MeasureColWidth = () => COLUMN.IMAGE_WIDTH;
 
 const measurePillColWidth: MeasureColWidth = (field, sampleSize, { typographyCtx, theme }) => {
   const { fontSize, spacing, gap } = getPillMetrics(theme);
-  const pillTypographyCtx = createTypographyContext(fontSize, typographyCtx.fontFamily, typographyCtx.letterSpacing);
+  const pillTypographyCtx = getTypographyContext(theme!, {
+    fontSize,
+    fontFamily: typographyCtx.fontFamily,
+    letterSpacing: typographyCtx.letterSpacing,
+  });
   return (
     measureInlineRunWidth(
       sampleIndices(field.values.length, sampleSize),

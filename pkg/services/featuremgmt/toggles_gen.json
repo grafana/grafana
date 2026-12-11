@@ -1747,11 +1747,14 @@
     {
       "metadata": {
         "name": "cujTracking",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-07-01T14:26:10Z"
+        "resourceVersion": "1796936592860",
+        "creationTimestamp": "2026-07-01T14:26:10Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-10 21:03:12.860836 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Enables Critical User Journey (CUJ) tracking",
+        "description": "Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking",
         "stage": "experimental",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
@@ -3251,6 +3254,20 @@
         "description": "Route any calls to legacy correlations endpoints to call through to app platform",
         "stage": "experimental",
         "codeowner": "@grafana/dataviz-squad",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "grafana.cujTracking",
+        "resourceVersion": "1796936592860",
+        "creationTimestamp": "2026-12-10T21:03:12Z"
+      },
+      "spec": {
+        "description": "Enables Critical User Journey (CUJ) tracking",
+        "stage": "experimental",
+        "codeowner": "@grafana/dashboards-squad",
+        "frontend": true,
         "expression": "false"
       }
     },
