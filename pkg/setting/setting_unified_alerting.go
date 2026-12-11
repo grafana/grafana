@@ -170,6 +170,9 @@ type UnifiedAlertingSettings struct {
 	// AlertmanagerMaxTemplateOutputSize specifies the maximum allowed size for rendered template output in bytes.
 	AlertmanagerMaxTemplateOutputSize int64
 
+	// AlertmanagerMaxConfigSize specifies the maximum allowed size of the stored Alertmanager configuration in bytes. 0 means no limit. Only applied when [remote.alertmanager] is enabled.
+	AlertmanagerMaxConfigSize int64
+
 	BacktestingMaxEvaluations int
 
 	IgnorePendingForNoDataAndError bool
@@ -222,6 +225,7 @@ const DefaultMaxTrackedSeries = 1_000_000
 // RemoteAlertmanagerSettings contains the configuration needed
 // to disable the internal Alertmanager and use an external one instead.
 type RemoteAlertmanagerSettings struct {
+	Enabled  bool
 	URL      string
 	TenantID string
 	Password string
@@ -554,6 +558,7 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 
 	remoteAlertmanager := iniFile.Section("remote.alertmanager")
 	uaCfgRemoteAM := RemoteAlertmanagerSettings{
+		Enabled:  remoteAlertmanager.Key("enabled").MustBool(false),
 		URL:      remoteAlertmanager.Key("url").MustString(""),
 		TenantID: remoteAlertmanager.Key("tenant").MustString(""),
 		Password: remoteAlertmanager.Key("password").MustString(""),
@@ -711,6 +716,14 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 	uaCfg.AlertmanagerMaxTemplateOutputSize = ua.Key("alertmanager_max_template_output_bytes").MustInt64(10485760)
 	if uaCfg.AlertmanagerMaxTemplateOutputSize < 0 {
 		return fmt.Errorf("setting 'alertmanager_max_template_output_bytes' is invalid, only 0 or a positive integer are allowed")
+	}
+
+	uaCfg.AlertmanagerMaxConfigSize = ua.Key("alertmanager_max_config_size_bytes").MustInt64(0)
+	if uaCfg.AlertmanagerMaxConfigSize < 0 {
+		return fmt.Errorf("setting 'alertmanager_max_config_size_bytes' is invalid, only 0 or a positive integer are allowed")
+	}
+	if !uaCfg.RemoteAlertmanager.Enabled {
+		uaCfg.AlertmanagerMaxConfigSize = 0
 	}
 
 	uaCfg.BacktestingMaxEvaluations = ua.Key("backtesting_max_evaluations").MustInt(100)

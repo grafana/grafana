@@ -104,11 +104,7 @@ export const WithActionAndRemoveButton: StoryFn<typeof Alert> = (args) => {
 WithActionAndRemoveButton.args = {
   title: 'Multiple actions',
   severity: 'info',
-  action: (
-    <Button variant="primary" onClick={action('Action button clicked')}>
-      View docs
-    </Button>
-  ),
+  action: <Button onClick={action('Action button clicked')}>View docs</Button>,
   onRemove: action('Remove button clicked'),
   buttonContent: 'Dismiss',
 };

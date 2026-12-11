@@ -5,12 +5,6 @@ import { flows } from '../helpers';
 
 import { importVariableTestDashboard, saveAndGotoDashboardUrl } from './helpers/flows';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
 async function mockPrometheusLabels(page: Page) {
   // Keep persistence coverage independent of a running Prometheus server in CI and local dev.
   await page.route(/\/gdev-prometheus\/resources\/api\/v1\/labels(?:\?|$)/, async (route) => {

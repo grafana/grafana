@@ -19,6 +19,20 @@ const withRefresh = (theme: GrafanaTheme2) => {
 const renderWithTheme = (theme: GrafanaTheme2, ui: React.ReactElement) =>
   render(<ThemeContext.Provider value={theme}>{ui}</ThemeContext.Provider>);
 
+// The theme that ThemeContext provides when a test doesn't set one.
+const defaultTheme = createTheme();
+
+// jsdom doesn't compute relative colors or apply :hover, so this reads a value from the button's own CSS rules.
+const ruleStyle = (button: HTMLElement, pseudo = '') =>
+  Array.from(document.styleSheets)
+    .flatMap((sheet) => Array.from(sheet.cssRules))
+    .find(
+      (rule): rule is CSSStyleRule =>
+        rule instanceof CSSStyleRule &&
+        button.classList.contains(rule.selectorText.replace(/^\./, '').replace(pseudo, '')) &&
+        rule.selectorText.endsWith(pseudo || button.classList[0])
+    )?.style;
+
 describe('Banner', () => {
   describe('variant', () => {
     it.each([
@@ -79,6 +93,19 @@ describe('Banner', () => {
         marginBottom: '0px',
         marginTop: '0px',
       });
+    });
+
+    it('names its dismiss X icon Close banner', () => {
+      render(<Banner title="Try the new editor" icon="rocket" onRemove={jest.fn()} />);
+      expect(screen.getByRole('button', { name: 'Close banner' })).toBeInTheDocument();
+    });
+
+    // The check is the @ts-expect-error, which fails type checking if Banner takes closeLabel again. At runtime a
+    // closeLabel still reaches AbstractBanner, as Alert's does.
+    it('takes no closeLabel, which only Alert has', () => {
+      // @ts-expect-error closeLabel is Alert's, not Banner's.
+      render(<Banner title="Labelled" variant="info" onRemove={jest.fn()} closeLabel="Close" />);
+      expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
     });
 
     it('shows the icon passed in', () => {
@@ -171,12 +198,11 @@ describe('Banner', () => {
       render(
         <>
           <Banner title="Quota exceeded" variant="warning" action={<Button variant="primary">Request</Button>} />
-          <BannerActionButton severity="warning">Reference</BannerActionButton>
         </>
       );
-      expect(screen.getByRole('button', { name: 'Request' })).toHaveClass(
-        screen.getByRole('button', { name: 'Reference' }).className
-      );
+      expect(screen.getByRole('button', { name: 'Request' })).toHaveStyle({
+        background: defaultTheme.colors.warning.text,
+      });
     });
 
     it('renders a LinkButton inside a Stack as a BannerActionButton link, keeping its href', () => {
@@ -191,14 +217,11 @@ describe('Banner', () => {
               </Stack>
             }
           />
-          <BannerActionButton as="a" href="/reference" severity="info">
-            Reference
-          </BannerActionButton>
         </>
       );
       const link = screen.getByRole('link', { name: 'Read docs' });
       expect(link).toHaveAttribute('href', '/docs');
-      expect(link).toHaveClass(screen.getByRole('link', { name: 'Reference' }).className);
+      expect(link).toHaveStyle({ background: defaultTheme.colors.info.text });
     });
 
     it('keeps a destructive Button and LinkButton destructive, at the default size and fill, beside a restyled Button', () => {
@@ -224,7 +247,6 @@ describe('Banner', () => {
           <LinkButton variant="destructive" href="/reference">
             Link reference
           </LinkButton>
-          <BannerActionButton severity="warning">Action reference</BannerActionButton>
         </>
       );
 
@@ -239,9 +261,9 @@ describe('Banner', () => {
       expect(removeLink).toHaveAttribute('href', '/remove');
       expect(removeLink).toHaveClass(screen.getByRole('link', { name: 'Link reference' }).className, { exact: true });
 
-      expect(screen.getByRole('button', { name: 'Convert to local' })).toHaveClass(
-        screen.getByRole('button', { name: 'Action reference' }).className
-      );
+      expect(screen.getByRole('button', { name: 'Convert to local' })).toHaveStyle({
+        background: defaultTheme.colors.warning.text,
+      });
     });
 
     // Tooltip needs its one child as an element, not as an array, so the restyling keeps a single child single.
@@ -257,37 +279,90 @@ describe('Banner', () => {
               </Tooltip>
             }
           />
-          <BannerActionButton severity="warning" disabled>
-            Reference
-          </BannerActionButton>
         </>
       );
-      expect(await screen.findByRole('button', { name: 'Save' })).toHaveClass(
-        screen.getByRole('button', { name: 'Reference' }).className
-      );
+      // A disabled BannerActionButton has a transparent background and the weak border, which a disabled solid Button
+      // doesn't, so this shows the button was restyled.
+      expect(await screen.findByRole('button', { name: 'Save' })).toHaveStyle({
+        background: 'transparent',
+        border: `1px solid ${defaultTheme.colors.border.weak}`,
+      });
     });
 
-    it("renders a neutral banner's Button action in the theme color's icon color", () => {
+    it("fills a neutral banner's Button action with the theme color's icon color", () => {
       const theme = withRefresh(
         createTheme({ components: { banner: { neutral: { tertiary: { icon: 'rgb(32, 33, 34)' } } } } })
       );
       renderWithTheme(theme, <Banner title="Try it" themeColor="tertiary" action={<Button>Try it now</Button>} />);
-      expect(screen.getByRole('button', { name: 'Try it now' })).toHaveStyle({ color: 'rgb(32, 33, 34)' });
+      expect(screen.getByRole('button', { name: 'Try it now' })).toHaveStyle({ background: 'rgb(32, 33, 34)' });
     });
 
-    // jsdom doesn't apply :hover, so this reads the background of each button's :hover rule. A prominent banner's
-    // background is saturated, so its action's hover darkens or lightens it instead of tinting it with the label color,
-    // which would lower the label's contrast. BannerActionButton.test.tsx checks the overlay itself.
-    it("gives a prominent banner's action the saturated hover, and a neutral banner's the tinted hover", () => {
-      const hoverBackground = (button: HTMLElement) =>
-        Array.from(document.styleSheets)
-          .flatMap((sheet) => Array.from(sheet.cssRules))
-          .find(
-            (r): r is CSSStyleRule =>
-              r instanceof CSSStyleRule &&
-              r.selectorText.endsWith(':hover') &&
-              button.classList.contains(r.selectorText.replace(/^\./, '').replace(/:hover$/, ''))
-          )?.style.background;
+    // The classic themes' banner backgrounds are translucent, so the label takes an opaque version of the background.
+    // The button's own hover moves the fill away from its label, which would leave a prominent banner's white fill
+    // white, so a prominent banner's action tints the fill towards the banner's background and moves the label, which
+    // is that background, away from the fill. A neutral banner's action keeps the button's own hover.
+    it("tints a prominent banner's action towards its background on hover, and moves the label away", () => {
+      const theme = withRefresh(
+        createTheme({
+          components: { banner: { prominent: { error: { background: 'rgb(41, 42, 43)', text: '#ffffff' } } } },
+        })
+      );
+      renderWithTheme(
+        theme,
+        <>
+          <Banner title="Overdue" variant="error" prominent action={<Button>Pay now</Button>} />
+          <Banner title="Try it" themeColor="tertiary" action={<Button>Try it now</Button>} />
+        </>
+      );
+      const prominent = ruleStyle(screen.getByRole('button', { name: 'Pay now' }), ':hover');
+      expect(prominent?.background).toMatch(/^color-mix\(in srgb, #ffffff, rgb\(from rgb\(41, 42, 43\) .*\) 15%\)$/);
+      expect(prominent?.color).toMatch(
+        /^color-mix\(in oklab, rgb\(from rgb\(41, 42, 43\) .*\), oklch\(from #ffffff calc\(1 - clamp\(0, \(l - 0\.7937\) \* 1000000, 1\)\) 0 0 \/ 1\) 25%\)$/
+      );
+      // A neutral banner's action moves its fill away from its banner-colored label instead.
+      const neutral = ruleStyle(screen.getByRole('button', { name: 'Try it now' }), ':hover');
+      expect(neutral?.background).toMatch(/^color-mix\(in oklab, \S+, oklch\(from rgb\(from .*\) 15%\)$/);
+    });
+
+    // In light themes with the visual refresh, a prominent banner's text is black, so its action takes the severity's
+    // own colors instead of a black fill: a fill halfway between its text and emphasized text colors, and the pale
+    // subtle background as the label. Its label isn't the banner's background, so it keeps the button's own hover.
+    it("fills a refresh light prominent banner's action with its severity's colors, and keeps the button's hover", () => {
+      const theme = withRefresh(createTheme({ colors: { mode: 'light' } }));
+      renderWithTheme(theme, <Banner title="Overdue" variant="error" prominent action={<Button>Pay now</Button>} />);
+      const button = screen.getByRole('button', { name: 'Pay now' });
+      const fill = `color-mix(in oklab, ${theme.colors.error.text}, ${theme.colors.error.textEmphasis})`;
+      const label = ruleStyle(button)?.color;
+      expect(ruleStyle(button)?.background).toBe(fill);
+      expect(label).toMatch(
+        new RegExp(`^rgb\\(from ${theme.colors.error.subtleBackground.replace(/[()]/g, '\\$&')} .* / 1\\)$`)
+      );
+      const hover = ruleStyle(button, ':hover');
+      expect(hover?.background).toBe(
+        `color-mix(in oklab, ${fill}, oklch(from ${label} calc(1 - clamp(0, (l - 0.7937) * 1000000, 1)) 0 0 / 1) 15%)`
+      );
+      expect(hover?.color).toBe(label);
+    });
+
+    it("labels an action with the banner's background, made opaque", () => {
+      render(
+        <Banner
+          title="Try the new editor"
+          backgroundColor="rgba(50, 51, 52, 0.5)"
+          borderColor="rgb(53, 54, 55)"
+          iconColor="rgb(56, 57, 58)"
+          textColor="rgb(59, 60, 61)"
+          action={<Button>Try it now</Button>}
+        />
+      );
+      const label = ruleStyle(screen.getByRole('button', { name: 'Try it now' }))?.color;
+      expect(label).toMatch(/^rgb\(from rgba\(50, 51, 52, 0\.5\) .* \/ 1\)$/);
+    });
+
+    // A prominent banner's background is saturated, so the text dismiss button's hover darkens or lightens it instead
+    // of tinting it with the label color, which would lower the label's contrast. BannerDismissButton.test.tsx checks
+    // the overlay itself.
+    it("gives a prominent banner's text dismiss button the saturated hover, and a neutral one's the tinted hover", () => {
       const theme = withRefresh(
         createTheme({
           components: {
@@ -301,14 +376,14 @@ describe('Banner', () => {
       renderWithTheme(
         theme,
         <>
-          <Banner title="Overdue" variant="error" prominent action={<Button>Pay now</Button>} />
-          <Banner title="Try it" themeColor="tertiary" action={<Button>Try it now</Button>} />
+          <Banner title="Overdue" variant="error" prominent buttonContent="Not now" onRemove={jest.fn()} />
+          <Banner title="Try it" themeColor="tertiary" buttonContent="Later" onRemove={jest.fn()} />
         </>
       );
-      expect(hoverBackground(screen.getByRole('button', { name: 'Pay now' }))).toBe(
+      expect(ruleStyle(screen.getByRole('button', { name: 'Not now' }), ':hover')?.background).toBe(
         'oklch(from rgb(41, 42, 43) calc(1 - clamp(0, (l - 0.7937) * 1000000, 1)) 0 0 / 0.15)'
       );
-      expect(hoverBackground(screen.getByRole('button', { name: 'Try it now' }))).toBe(
+      expect(ruleStyle(screen.getByRole('button', { name: 'Later' }), ':hover')?.background).toBe(
         'color-mix(in srgb, rgb(44, 45, 46) 15%, transparent)'
       );
     });
@@ -333,8 +408,8 @@ describe('Banner', () => {
           />
         </>
       );
-      expect(screen.getByRole('button', { name: 'Own color' })).toHaveStyle({ color: 'rgb(38, 39, 40)' });
-      expect(screen.getByRole('button', { name: 'Replaced color' })).toHaveStyle({ color: 'rgb(35, 36, 37)' });
+      expect(screen.getByRole('button', { name: 'Own color' })).toHaveStyle({ background: 'rgb(38, 39, 40)' });
+      expect(screen.getByRole('button', { name: 'Replaced color' })).toHaveStyle({ background: 'rgb(35, 36, 37)' });
     });
   });
 
@@ -353,7 +428,7 @@ describe('Banner', () => {
           </p>
         </Banner>
       );
-      expect(screen.getByRole('button', { name: 'Details' })).toHaveStyle({ color: 'rgb(56, 57, 58)' });
+      expect(screen.getByRole('button', { name: 'Details' })).toHaveStyle({ background: 'rgb(56, 57, 58)' });
     });
 
     // Like Trans with interpolation values, this component takes children that React can't render on its own: an

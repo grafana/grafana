@@ -159,6 +159,10 @@ const (
 	// Enable finalizer-driven asynchronous cascade deletion of folder.grafana.app folders: deleting a folder marks it terminating and a controller removes its descendants, reporting progress in status.cascadeDelete
 	FlagFolderAsyncCascadeDeleteThroughController = "folder.asyncCascadeDeleteThroughController"
 
+	// FlagGrafanaAnnotationsProxyAPIVersion
+	// The annotation.grafana.app API version used by the legacy API migration proxy.
+	FlagGrafanaAnnotationsProxyAPIVersion = "grafana.annotationsProxyAPIVersion"
+
 	// FlagKubernetesCorrelations
 	// Adds support for Kubernetes correlations
 	FlagKubernetesCorrelations = "kubernetesCorrelations"
@@ -348,7 +352,7 @@ const (
 	FlagDashboardLibrary = "dashboardLibrary"
 
 	// FlagSuggestedDashboards
-	// Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+	// Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
 	FlagSuggestedDashboards = "suggestedDashboards"
 
 	// FlagDashboardValidatorApp
@@ -366,10 +370,6 @@ const (
 	// FlagGrafanaSmtpSettingsPage
 	// Enables the SMTP settings admin page, which edits a stack's SMTP config through the settings service
 	FlagGrafanaSmtpSettingsPage = "grafana.smtpSettingsPage"
-
-	// FlagAlertingNavigationV2
-	// Enables the new Alerting navigation structure with improved menu grouping
-	FlagAlertingNavigationV2 = "alertingNavigationV2"
 
 	// FlagAlertingDisableSendAlertsExternal
 	// Disables the ability to send alerts to an external Alertmanager datasource.
@@ -390,6 +390,10 @@ const (
 	// FlagAuthzLegacyUserPermissionsSearch
 	// Route user permission searches through embedded AuthZ.
 	FlagAuthzLegacyUserPermissionsSearch = "authz.legacyUserPermissionsSearch"
+
+	// FlagAuthzLegacyUserPermissionsSearchShadow
+	// Compare local user permission searches with embedded AuthZ when authz.legacyUserPermissionsSearch is enabled.
+	FlagAuthzLegacyUserPermissionsSearchShadow = "authz.legacyUserPermissionsSearchShadow"
 
 	// FlagAuthzLegacyUserPermissionsShadow
 	// Compare local permissions with embedded AuthZ in the background when authz.legacyUserPermissions is enabled.
@@ -942,10 +946,6 @@ const (
 	// Controls the Meticulous AI session recorder. One of "off", "on-prod-env" (recorder enabled, production-environment behaviour), or "on-dev-env" (recorder enabled, high-volume/development behaviour).
 	FlagGrafanaMeticulousAIMode = "grafana.meticulousAIMode"
 
-	// FlagDatasourcesUseNewStackInfoToSettingsCache
-	// Use the new cache for datasource.StackInfoToSettings, backend flag
-	FlagDatasourcesUseNewStackInfoToSettingsCache = "datasources.useNewStackInfoToSettingsCache"
-
 	// FlagPluginsMarketplaceLicensing
 	// Enables marketplace plugin licensing
 	FlagPluginsMarketplaceLicensing = "plugins.marketplaceLicensing"
@@ -1093,4 +1093,8 @@ const (
 	// FlagGrafanaBootdataAnalytics
 	// Enable tracking of bootdata property access
 	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
+
+	// FlagDatasourcesJsonQueryDataFormat
+	// Requests the JSON data frame wire format from backend plugins for unary QueryData
+	FlagDatasourcesJsonQueryDataFormat = "datasources.jsonQueryDataFormat"
 )

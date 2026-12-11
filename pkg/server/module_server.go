@@ -333,10 +333,19 @@ func (s *ModuleServer) initRouterModule() (services.Service, error) {
 	if err != nil {
 		return nil, fmt.Errorf("creating routes loader: %w", err)
 	}
-	r, err := grafanarouter.ProvideGrafanaRouter(s.cfg)
+	admission, err := InitializeRouterAdmission(s.cfg)
+	if err != nil {
+		return nil, fmt.Errorf("creating router admission: %w", err)
+	}
+	r, err := grafanarouter.ProvideGrafanaRouter(s.cfg, admission)
 	if err != nil {
 		return nil, err
 	}
+	tokenAuthentication, err := InitializeRouterTokenAuthentication(s.cfg)
+	if err != nil {
+		return nil, fmt.Errorf("creating router token authentication: %w", err)
+	}
+	r.WrapTokenAuthenticator(tokenAuthentication)
 	routerSvc, err := grafanarouter.ProvideService(s.cfg, s.features, loader, s.registerer, r)
 	if err != nil {
 		return nil, err

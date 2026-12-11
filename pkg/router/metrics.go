@@ -20,6 +20,11 @@ import (
 // client paths cannot create new series.
 const unknownGroupLabel = "unknown"
 
+// noGroupLabel is the group of requests that name no API group, such as root
+// discovery (/apis) and the OpenAPI index (/openapi/v3), so the group label is
+// never empty. Their route label tells them apart.
+const noGroupLabel = "none"
+
 // routerMetrics is the router's request and event instrumentation. Like the
 // Kubernetes apiserver, it counts every request, but keeps long-running
 // requests (watches) out of the duration histogram and the in-flight gauge,
@@ -57,7 +62,7 @@ func newRouterMetrics(reg prometheus.Registerer) *routerMetrics {
 			Namespace: "grafana",
 			Subsystem: "router",
 			Name:      "http_requests_total",
-			Help:      "Requests served by the router, watches included, by group, verb, route (backend, fallback, discovery, not_found, invalid, unauthenticated or forbidden) and status code.",
+			Help:      "Requests served by the router, watches included, by group, verb, route (backend, fallback, discovery, openapi, not_found, invalid, unauthenticated, forbidden or not_admitted) and status code.",
 		}, []string{"group", "verb", "route", "status_code"}),
 		// No status code, as in Kubernetes: it would multiply the histogram's
 		// series, and grafana_router_http_requests_total carries it.
@@ -65,7 +70,7 @@ func newRouterMetrics(reg prometheus.Registerer) *routerMetrics {
 			Namespace:                       "grafana",
 			Subsystem:                       "router",
 			Name:                            "http_request_duration_seconds",
-			Help:                            "Latency of requests, other than watches, served by the router, by group, verb and route (backend, fallback, discovery, not_found, invalid, unauthenticated or forbidden).",
+			Help:                            "Latency of requests, other than watches, served by the router, by group, verb and route (backend, fallback, discovery, openapi, not_found, invalid, unauthenticated, forbidden or not_admitted).",
 			NativeHistogramBucketFactor:     1.1,
 			NativeHistogramMaxBucketNumber:  160,
 			NativeHistogramMinResetDuration: time.Hour,
@@ -150,7 +155,7 @@ func (m *routerMetrics) forgetGroups(groups []string) {
 // newPluginGRPCRequestDuration returns the histogram of gRPC calls to plugin
 // deployments, registered with reg unless it is nil. Local plugins are
 // measured by the plugin client's grafana_plugin_request_* metrics instead.
-// The source const label lets the plugin manifests sources register on one registry.
+// The source const label lets each RemotePlugins register on one registry.
 func newPluginGRPCRequestDuration(reg prometheus.Registerer, source string) *prometheus.HistogramVec {
 	h := prometheus.NewHistogramVec(prometheus.HistogramOpts{
 		ConstLabels:                     prometheus.Labels{"source": source},
@@ -170,8 +175,8 @@ func newPluginGRPCRequestDuration(reg prometheus.Registerer, source string) *pro
 
 // newPluginGRPCRequestRetries returns the counter of retried unary gRPC calls
 // to plugin deployments, registered with reg unless it is nil. Like the
-// request duration, the source const label lets the plugin manifests sources
-// register on one registry.
+// request duration, the source const label lets each RemotePlugins register
+// on one registry.
 func newPluginGRPCRequestRetries(reg prometheus.Registerer, source string) *prometheus.CounterVec {
 	c := prometheus.NewCounterVec(prometheus.CounterOpts{
 		ConstLabels: prometheus.Labels{"source": source},
@@ -208,7 +213,7 @@ func requestGroup(path, group string) string {
 	if isDiscoveryPath(path) {
 		return ""
 	}
-	if group, _, ok := parseOpenAPIGroupVersionPath(path); ok {
+	if group, _, ok := ParseOpenAPIGroupVersionPath(path); ok {
 		if group == discoveryGroup {
 			return ""
 		}
@@ -220,9 +225,9 @@ func requestGroup(path, group string) string {
 // namesGroup reports whether path has a non-empty segment after /apis/,
 // outside the discovery tree, even when that segment is not a valid group or
 // the path is not canonical. Its metrics then count under unknownGroupLabel,
-// not the root's empty group.
+// not under noGroupLabel.
 func namesGroup(path string) bool {
-	rest, ok := strings.CutPrefix(path, apisPrefix+"/")
+	rest, ok := strings.CutPrefix(path, APIsPrefix+"/")
 	segment, _, _ := strings.Cut(rest, "/")
 	return ok && segment != "" && !isDiscoveryPath(path)
 }
@@ -286,6 +291,9 @@ func (m *routerMetrics) instrument(gr *GrafanaRouter, w http.ResponseWriter, req
 		// again, for good. The router swaps its routes before deleting.
 		if metricGroup != "" && metricGroup == group && !gr.KnownGroup(group) {
 			return unknownGroupLabel
+		}
+		if metricGroup == "" {
+			return noGroupLabel
 		}
 		return metricGroup
 	}
@@ -388,7 +396,7 @@ func newRouterCollector(router *GrafanaRouter) *routerCollector {
 		breaker: prometheus.NewDesc(name("breaker_state"),
 			"Circuit breaker state of each group: 1 for its current state (closed, half-open or open), 0 for the others.", []string{"group", "state"}, nil),
 		shadowed: prometheus.NewDesc(name("shadowed_groups"),
-			"Number of API groups a source other than the single-tenant fallback offered that a higher-priority source serves instead, in the latest load.", []string{"source"}, nil),
+			"Number of API groups a source other than the loader's fallback offered that a higher-priority source serves instead, in the latest load.", []string{"source"}, nil),
 		skipped: prometheus.NewDesc(name("skipped_backends"),
 			"Number of backends a route source skipped in its latest successful load or poll. Each skip is logged with its error.", []string{"source"}, nil),
 		lastSuccess: prometheus.NewDesc(name("source_last_success_timestamp_seconds"),
@@ -503,7 +511,7 @@ func (c *routerCollector) Collect(ch chan<- prometheus.Metric) {
 	}
 	ch <- prometheus.MustNewConstMetric(c.reconciles, prometheus.CounterValue, float64(c.router.reconciles.Load()))
 	ch <- prometheus.MustNewConstMetric(c.reconcileErrors, prometheus.CounterValue, float64(c.router.reconcileErrors.Load()))
-	reconciles := c.router.reconcileDuration.snapshot()
+	reconciles := c.router.reconcileDuration.Snapshot()
 	ch <- prometheus.MustNewConstHistogram(c.reconcileDuration, reconciles.count, reconciles.sum, reconciles.buckets)
 	ch <- prometheus.MustNewConstMetric(c.discoveryOverdue, prometheus.GaugeValue, float64(c.router.discoveryCache.overdue()))
 

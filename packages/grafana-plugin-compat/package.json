@@ -2,7 +2,7 @@
   "author": "Grafana Labs",
   "license": "Apache-2.0",
   "name": "@grafana/plugin-compat",
-  "version": "0.13.2",
+  "version": "0.13.3",
   "description": "Compatibility shims that let Grafana plugins adopt new Grafana host APIs across a range of host versions",
   "keywords": [
     "grafana",
@@ -18,6 +18,7 @@
   },
   "main": "./dist/cjs/datasources.cjs",
   "module": "./dist/esm/datasources.mjs",
+  "types": "./dist/cjs/datasources.d.cts",
   "exports": {
     "./package.json": "./package.json",
     "./datasources": {
@@ -66,12 +67,12 @@
     "@grafana/schema": "workspace:*",
     "@testing-library/dom": "10.4.1",
     "@testing-library/react": "16.3.0",
-    "@types/react": "19.2.18",
+    "@types/react": "19.3.3",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "rimraf": "^6.0.1",
-    "rolldown": "1.3.4",
+    "rolldown": "1.4.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   },
   "peerDependencies": {

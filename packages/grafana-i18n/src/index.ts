@@ -22,6 +22,6 @@ export {
   PSEUDO_LOCALE,
   DEFAULT_LANGUAGE,
 } from './constants';
-export { initPluginTranslations, t, Trans } from './i18n';
+export { getResolvedLanguage, initPluginTranslations, t, Trans } from './i18n';
 export type { ResourceLoader, Resources, TFunction, TransProps } from './types';
 export { formatDate, formatDuration, formatDateRange, formatRelativeTime } from './dates';

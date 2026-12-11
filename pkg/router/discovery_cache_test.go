@@ -221,7 +221,7 @@ func TestAggregateBackendKeepsPolledResources(t *testing.T) {
 	base, err := url.Parse(upstream.URL)
 	require.NoError(t, err)
 
-	discovered, err := discoverGroupResources(t.Context(), upstream.Client(), upstream.URL)
+	discovered, err := DiscoverGroups(t.Context(), upstream.Client(), upstream.URL)
 	require.NoError(t, err)
 	require.Len(t, discovered, 1)
 	backend, err := newDiscoveredAggregateBackend("target", discovered[0], base, http.DefaultTransport)
@@ -232,15 +232,15 @@ func TestAggregateBackendKeepsPolledResources(t *testing.T) {
 
 	// Resources are part of the key, so a change on the target republishes discovery.
 	changed := discovered[0]
-	changedDiscovery := *changed.discovery
+	changedDiscovery := *changed.Discovery
 	changedDiscovery.Versions = nil
-	changed.discovery = &changedDiscovery
+	changed.Discovery = &changedDiscovery
 	other, err := newDiscoveredAggregateBackend("target", changed, base, http.DefaultTransport)
 	require.NoError(t, err)
 	require.NotEqual(t, backend.Key(), other.Key())
 
 	// Without resources, the group is a different backend, with no polled discovery.
-	classic, err := newAggregateBackend("target", discovered[0].group, base, http.DefaultTransport)
+	classic, err := newAggregateBackend("target", discovered[0].Group, base, http.DefaultTransport)
 	require.NoError(t, err)
 	require.NotEqual(t, backend.Key(), classic.Key())
 	_, ok = classic.(DiscoveryProvider).Discovery()

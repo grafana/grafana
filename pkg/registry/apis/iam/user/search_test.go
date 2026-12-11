@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 
 	iamapis "github.com/grafana/grafana/apps/iam/pkg/apis"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
@@ -62,8 +63,8 @@ func TestSearchFallback(t *testing.T) {
 			dual := dualwrite.ProvideServiceForTests(cfg)
 
 			searchClient := dualwrite.NewSelector[SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
-				NewUserLegacySearchClient(legacyService, tracing.NewNoopTracerService(), cfg),
-				NewUnifiedSearchClient(mockClient, cfg))
+				NewUserLegacySearchClient(legacyService, tracing.NewNoopTracerService(), cfg, nil),
+				NewUnifiedSearchClient(mockClient, cfg, nil))
 			searchHandler := NewSearchHandler(tracing.NewNoopTracerService(), searchClient, nil, nil)
 
 			rr := httptest.NewRecorder()
@@ -327,7 +328,7 @@ func TestSearchSort(t *testing.T) {
 			mockClient := mockClientWithHits()
 			searchHandler := NewSearchHandler(
 				tracing.NewNoopTracerService(),
-				selectorForBackend(NewUnifiedSearchClient(mockClient, &setting.Cfg{})),
+				selectorForBackend(NewUnifiedSearchClient(mockClient, &setting.Cfg{}, nil)),
 				authlib.FixedAccessClient(true),
 				nil,
 			)
@@ -517,7 +518,7 @@ func TestAccessControl(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			searchHandler := NewSearchHandler(
 				tracing.NewNoopTracerService(),
-				selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{})),
+				selectorForBackend(NewUnifiedSearchClient(mockClientWithHits(), &setting.Cfg{}, nil)),
 				tc.client,
 				nil,
 			)
@@ -709,4 +710,42 @@ func TestParseResults(t *testing.T) {
 		})
 		require.ErrorContains(t, err, "field index 0 is out of range")
 	})
+}
+
+func TestRequestNamespace(t *testing.T) {
+	requester := &legacyuser.SignedInUser{Namespace: "requester-ns"}
+
+	t.Run("uses the request namespace when set", func(t *testing.T) {
+		ctx := genericapirequest.WithNamespace(t.Context(), "org-1")
+		require.Equal(t, "org-1", requestNamespace(ctx, requester))
+	})
+
+	t.Run("falls back to the requester namespace", func(t *testing.T) {
+		require.Equal(t, "requester-ns", requestNamespace(t.Context(), requester))
+	})
+}
+
+func TestSearchUsesRequestNamespace(t *testing.T) {
+	var got string
+	backend := searchBackendFunc(func(_ context.Context, q SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+		got = q.Namespace
+		return iamv0.NewGetSearchUsersResponse(), nil
+	})
+	handler := NewSearchHandler(tracing.NewNoopTracerService(), selectorForBackend(backend), nil, nil)
+
+	ctx := genericapirequest.WithNamespace(t.Context(), "org-1")
+	ctx = identity.WithRequester(ctx, &legacyuser.SignedInUser{})
+	req := httptest.NewRequest("GET", "/searchUsers", nil).WithContext(ctx)
+	rr := httptest.NewRecorder()
+
+	handler.DoSearch(rr, req)
+
+	require.Equal(t, 200, rr.Code)
+	require.Equal(t, "org-1", got)
+}
+
+type searchBackendFunc func(context.Context, SearchQuery) (*iamv0.GetSearchUsersResponse, error)
+
+func (f searchBackendFunc) Search(ctx context.Context, q SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
+	return f(ctx, q)
 }

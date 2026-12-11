@@ -124,6 +124,11 @@ interface BaseTableProps {
   resizable?: boolean;
   /** Whether all columns can be reordered from the header or sidebar. */
   reorderable?: boolean;
+  /**
+   * @deprecated Use `sortBy` instead. Applied like `sortBy` with `sortByBehavior="initial"`, and ignored when
+   * `sortBy` is set.
+   */
+  initialSortBy?: TableSortByFieldState[];
   sortBy?: TableSortByFieldState[];
   sortByBehavior?: SortByBehavior;
   onColumnResize?: TableColumnResizeActionCallback;
@@ -188,6 +193,8 @@ interface BaseTableProps {
   tableRefreshEnabled?: boolean;
   /** Overrides JSON syntax highlighting; defaults to tableRefreshEnabled. */
   jsonSyntaxHighlightingEnabled?: boolean;
+  /** Auto-detect JSON strings when inspecting cell values; defaults to tableRefreshEnabled. */
+  autoDetectJsonEnabled?: boolean;
   /** Overrides numeric and date range filter editors; defaults to tableRefreshEnabled. */
   rangeFiltersEnabled?: boolean;
   // alternates the background color of every other row (table.refresh)
@@ -235,12 +242,14 @@ export interface TableCellRendererProps {
 
 export type InspectCellProps = {
   rowIdx?: number;
-  value: string;
+  /** may be string, object, array, etc - the different inspect tabs will format as needed */
+  value: unknown;
+  field?: Field;
   mode?: TableCellInspectorMode.code | TableCellInspectorMode.text;
-  preformatted?: boolean;
 };
 
 interface TableCellActionsBaseProps {
+  autoDetectJsonEnabled?: boolean;
   onAddToAssistant?: () => void;
   field: Field;
   value: TableCellValue;

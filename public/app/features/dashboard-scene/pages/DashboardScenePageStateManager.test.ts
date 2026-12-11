@@ -14,6 +14,7 @@ import { setTestFlags, testWithFlags } from '@grafana/test-utils/unstable';
 import { provisioningAPIv0alpha1 } from 'app/api/clients/provisioning/v0alpha1';
 import { markAsUrlRewrite } from 'app/core/navigation/urlRewrite';
 import { contextSrv } from 'app/core/services/context_srv';
+import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { getDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
 import { DashboardVersionError, type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 import { consumeDashboardFetchTiming } from 'app/features/dashboard/services/DashboardFetchTiming';
@@ -24,7 +25,6 @@ import {
 } from 'app/features/dashboard/services/DashboardLoaderSrv';
 import { initializeReportRenderReadinessObserver } from 'app/features/dashboard/services/ReportRenderReadinessObserver';
 import { getDashboardSnapshotSrv } from 'app/features/dashboard/services/SnapshotSrv';
-import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 import { DASHBOARD_FROM_LS_KEY, type DashboardDataDTO, type DashboardDTO, DashboardRoutes } from 'app/types/dashboard';
 
@@ -982,6 +982,27 @@ describe('DashboardScenePageStateManager v2', () => {
         expect(mockFetchPredefinedVariables).toHaveBeenCalledWith(undefined);
         const names = loader.state.dashboard?.state.$variables?.state.variables.map((v) => v.state.name);
         expect(names).toContain('injectedGlobalVar');
+      });
+
+      it('should load the value this dashboard saved for a predefined variable', async () => {
+        mockFetchPredefinedVariables.mockResolvedValueOnce([predefinedVariable]);
+        setupDashboardAPI(
+          v2Response({
+            'grafana.app/useCrossDashboardVariables': JSON.stringify({
+              global: 'all',
+              folder: 'all',
+              values: { injectedGlobalVar: { origin: 'global', text: 'c', value: 'c' } },
+            }),
+          }),
+          jest.fn()
+        );
+
+        const loader = new DashboardScenePageStateManagerV2({});
+        await loader.loadDashboard({ uid: 'fake-dash', route: DashboardRoutes.Normal });
+
+        const variable = loader.state.dashboard?.state.$variables?.getByName('injectedGlobalVar');
+        expect(variable?.getValue()).toBe('c');
+        expect(variable?.state.origin).toMatchObject({ type: 'global', defaultCurrent: { text: 'a', value: 'a' } });
       });
 
       it('should not fetch predefined variables when the denylist annotation is absent', async () => {
