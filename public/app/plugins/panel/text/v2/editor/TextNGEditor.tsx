@@ -26,6 +26,7 @@ import { TextNGFeedbackButton } from './TextNGFeedbackButton';
 import { TextNGFormatToolbar } from './TextNGFormatToolbar';
 import { displayCompletion } from './displayCompletion';
 import { getEditorLayoutStyles } from './editorLayout';
+import { getThemeVariableSuggestions } from './themeVariableSuggestions';
 import { reducerCompletion, variableCompletionOptions } from './variableCompletion';
 import { type ViewMode } from './viewMode';
 
@@ -115,6 +116,7 @@ export function TextNGEditor({
   consent,
 }: TextNGEditorProps) {
   const theme = useTheme2();
+  const themeSuggestions = useMemo(() => getThemeVariableSuggestions(theme), [theme]);
   const styles = useStyles2(getStyles);
   // Measured on a wrapper the pane sizes, which the frame cannot resize, so the fill cannot feed back.
   const [previewFillRef, { height: previewFillHeight }] = useMeasure<HTMLDivElement>();
@@ -388,6 +390,8 @@ export function TextNGEditor({
                 value={customCSS ?? ''}
                 onChange={(value) => onCssChange?.(value)}
                 extensions={cssExtensions}
+                variableSuggestions={themeSuggestions}
+                variableCompletionOptions={variableCompletionOptions}
                 height="100%"
                 lineWrapping
                 aria-label={t('textng.editor.css-file', 'CSS')}

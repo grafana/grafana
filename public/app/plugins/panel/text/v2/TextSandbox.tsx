@@ -19,7 +19,7 @@ import { getSandboxCss } from './sandboxStyles';
 export interface TextSandboxProps {
   html: string;
   customCSS?: string;
-  /** Any dataframe, even with zero rows, enables protection; omit restrictions only for no-data legacy content. */
+  /** Any dataframe, even with zero rows, enables protection; custom CSS also enables protection. */
   hasData?: boolean;
   testId?: string;
   className?: string;
@@ -37,6 +37,7 @@ export function TextSandbox({
   minHeight,
   consent,
 }: TextSandboxProps) {
+  const protectedContent = hasData || Boolean(customCSS);
   const theme = useTheme2();
   const host = useRef<HTMLDivElement>(null);
   const consentKey = useId();
@@ -44,7 +45,10 @@ export function TextSandbox({
   const origins = useAllowedOrigins(dashboardUid, panelId);
   const [globalCss, setGlobalCss] = useState<string>();
   // Height and consent updates must not repeat HTML sanitization when content is unchanged.
-  const sanitizedHtml = useMemo(() => (hasData ? textUtil.sanitizeTextPanelContent(html) : html), [html, hasData]);
+  const sanitizedHtml = useMemo(
+    () => (protectedContent ? textUtil.sanitizeTextPanelContent(html) : html),
+    [html, protectedContent]
+  );
   const mermaid = useMemo(() => getMermaidConfig(theme), [theme]);
   const fontRoot = `${window.__grafana_public_path__ || 'public/'}fonts/`;
 
@@ -87,8 +91,8 @@ export function TextSandbox({
           <SandboxFrame
             html={sanitizedHtml}
             globalCss={globalCss}
-            customCSS={hasData ? customCSS?.slice(0, 100_000) : undefined}
-            policy={hasData ? textSandboxPolicy(origins, fontRoot) : undefined}
+            customCSS={customCSS?.slice(0, 100_000)}
+            policy={protectedContent ? textSandboxPolicy(origins, fontRoot) : undefined}
             mermaid={mermaid}
             diagramError={t('textng.sandbox.diagram-error', 'Diagram could not be rendered')}
             title={t('textng.sandbox.title', 'Text panel content')}
