@@ -1256,6 +1256,19 @@ describe('elements that share a spec.id', () => {
     expect(spec.elements['panel-2'].spec.id).toBe(2);
   });
 
+  it('does not give a renumbered element an id that another element holds as a string', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    getLibraryPanelElement(dashboard.spec, 'panel-2')!.spec.id = 1;
+    const copy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
+    // @ts-expect-error a spec from the API may hold the id as a string
+    copy.spec.id = '2';
+    dashboard.spec.elements['panel-string-id'] = copy;
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['panel-2'].spec.id).toBe(3);
+  });
+
   it('returns the same spec when every id is unique', () => {
     expect(withUniqueElementIds(defaultDashboard.spec)).toBe(defaultDashboard.spec);
   });

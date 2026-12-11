@@ -610,13 +610,16 @@ function createSnapshotVariable(variable: TypedVariableModelV2): SceneVariable {
 // first one and drop the other. Keep the first element's id and give each later one the next free id.
 export function withUniqueElementIds(dashboard: DashboardV2Spec): DashboardV2Spec {
   const elements = Object.entries(dashboard.elements ?? {});
-  let nextId = Math.max(0, ...elements.map(([, element]) => element.spec.id).filter(Number.isFinite)) + 1;
-  const seen = new Set<number>();
+  // Specs from the API aren't validated, so an id can be a string or missing. Panel keys stringify the
+  // id, which makes 2 and "2" the same panel.
+  let nextId = Math.max(0, ...elements.map(([, element]) => Number(element.spec.id)).filter(Number.isFinite)) + 1;
+  const seen = new Set<string>();
   let changed: DashboardV2Spec['elements'] | undefined;
 
   for (const [name, element] of elements) {
-    if (!seen.has(element.spec.id)) {
-      seen.add(element.spec.id);
+    const key = String(element.spec.id);
+    if (!seen.has(key)) {
+      seen.add(key);
       continue;
     }
     changed ??= { ...dashboard.elements };
