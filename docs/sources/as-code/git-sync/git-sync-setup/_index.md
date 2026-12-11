@@ -141,11 +141,17 @@ Select **Configure repository** to set up your provisioning folder.
 
 ### Configure with GitLab
 
-If you want to configure Git Sync for GitLab, you need a GitLab Personal Access Token or an [OAuth App](#connect-with-an-oauth-app). To create a token, [sign in to GitLab](https://gitlab.com/users/sign_in) and create a token with these permissions:
+If you want to configure Git Sync for GitLab, you need a fine-grained GitLab personal access token or an [OAuth App](#connect-with-an-oauth-app). To create a token, [sign in to GitLab](https://gitlab.com/users/sign_in) and open [personal access tokens](https://gitlab.com/-/user_settings/personal_access_tokens). From **Generate token**, select **Fine-grained token**.
 
-- **Repository**: Read and write permission
-- **User**: Read only permission
-- **API**: Read and write permission
+Under **Group and project access**, include the project you're connecting. Under **Add resource permissions**, grant these permissions:
+
+- **Code**: Select Download and Push so Git Sync can clone and push the repository.
+- **Project**: Select Read so Git Sync can resolve the project's numeric ID.
+- **Webhook**: Select Create, Read, Update, and Delete so Git Sync can manage webhooks.
+- **Repository**: Select Read so Git Sync can find the merge base for merge request previews.
+- **Work Item**: Select Create so Git Sync can comment on merge request previews.
+
+A legacy personal access token, project access token, or group access token uses scopes instead. Create those tokens with the `api`, `read_user`, and `write_repository` scopes.
 
 If you're using a token from a **service account**, you need to add the service account to the GitLab project as a member to avoid authentication issues.
 
