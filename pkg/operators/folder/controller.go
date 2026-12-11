@@ -118,6 +118,13 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 		)
 	}
 
+	// Deleting as the requester needs the operator's access policy to hold grafana-id-token:sign,
+	// so it stays off until a deployment has granted it.
+	if rt.Cfg.SectionWithEnvOverrides("operator").Key("delete_as_requester").MustBool(false) {
+		controllerOptions = append(controllerOptions, cascadedelete.WithActAsRequester())
+		rt.Logger.Info("folder contents are deleted on behalf of the user who requested the delete")
+	}
+
 	if in != nil {
 		// Without a watch, a subfolder just deleted would wait for the next re-list.
 		controllerOptions = append(controllerOptions, cascadedelete.WithSubfolderWake())

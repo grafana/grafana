@@ -3,6 +3,7 @@ package cascadedelete
 import (
 	"context"
 	"fmt"
+	authnlib "github.com/grafana/authlib/authn"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -32,11 +33,13 @@ func (f *fakeRules) ListAlertRuleUIDsInFolder(ctx context.Context, orgID int64, 
 type fakeContents struct {
 	ns, folder, queryName string
 	authorized            error
+	user                  identity.Requester
 }
 
 func (f *fakeContents) DeleteInFolder(ctx context.Context, namespace, folderUID string, user identity.Requester) error {
 	f.ns, f.folder = namespace, folderUID
 	f.queryName = sqldriver.QueryName(ctx)
+	f.user = user
 	f.authorized = folder.RequireUncheckedDeleteAuthorized(ctx, 1, user, []string{folderUID})
 	return nil
 }
@@ -72,6 +75,36 @@ func TestAlertRuleHandler_DeletesThroughTheUncheckedCleaner(t *testing.T) {
 	require.Equal(t, "a", contents.folder)
 	require.Equal(t, "folder.cascade.alert_rules.delete", contents.queryName)
 	require.NoError(t, contents.authorized, "the delete is marked as authorized for this folder")
+}
+
+func TestAlertRuleHandler_CreditsTheRequesterWhenTheReconcileHasOne(t *testing.T) {
+	t.Run("the requester", func(t *testing.T) {
+		contents := &fakeContents{}
+		h := NewAlertRuleHandler(&fakeRules{}, contents)
+		subject := &authnlib.TokenExchangeSubject{Sub: "user:42", Identifier: "user-uid", Type: "user", Namespace: "stacks-1"}
+
+		_, err := h.Deleter.Delete(WithRequesterSubject(t.Context(), subject), "stacks-1", "a", Child{Kind: ChildAlertRule, Name: "a"})
+		require.NoError(t, err)
+		require.Equal(t, "user-uid", contents.user.GetIdentifier())
+		require.Equal(t, int64(42), mustUserID(t, contents.user))
+		require.NoError(t, contents.authorized, "the authorization marker names the same identity")
+	})
+
+	t.Run("the service without one", func(t *testing.T) {
+		contents := &fakeContents{}
+		h := NewAlertRuleHandler(&fakeRules{}, contents)
+
+		_, err := h.Deleter.Delete(t.Context(), "stacks-1", "a", Child{Kind: ChildAlertRule, Name: "a"})
+		require.NoError(t, err)
+		require.Equal(t, "service", contents.user.GetIdentifier())
+	})
+}
+
+func mustUserID(t *testing.T, user identity.Requester) int64 {
+	t.Helper()
+	id, err := user.GetInternalID()
+	require.NoError(t, err)
+	return id
 }
 
 func TestAlertRuleHandler_RejectsAnInvalidNamespace(t *testing.T) {

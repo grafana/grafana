@@ -56,6 +56,8 @@ type Controller struct {
 	queue          workqueue.TypedRateLimitingInterface[string]
 	pending        PendingStore
 	pendingMetrics *pendingMetrics
+	// actAsRequester deletes a folder's contents as the user who asked for the delete, when it records one.
+	actAsRequester bool
 	// pendingDown is set while the last recovery scan failed.
 	// captureResumeAt (unix nanos) is the end of a capture backoff.
 	pendingDown     atomic.Bool
@@ -307,6 +309,11 @@ func (c *Controller) processNext(ctx context.Context) bool {
 		logger.Warn("Folder pending deletion timestamp capture failed", "error", err)
 	}
 	c.setWaiting(key, cascadePending(f))
+	if c.actAsRequester {
+		if subject, ok := RequesterFrom(f); ok {
+			ctx = WithRequesterSubject(ctx, subject)
+		}
+	}
 	res, err := c.reconciler.Reconcile(ctx, f)
 	switch {
 	case errors.Is(err, ErrChildrenStillListed):
