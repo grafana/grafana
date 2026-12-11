@@ -53,4 +53,20 @@ describe('scrollToNotebookEntry', () => {
     expect((line as HTMLElement).style.scrollMarginTop).toBe('120px');
     view.destroy();
   });
+
+  it('leaves the part of the sticky chrome the window already reserves to its scroll padding', () => {
+    // In the body, so afterEach removes it even when an assertion fails.
+    const padding = document.createElement('style');
+    padding.textContent = 'html { scroll-padding-top: 48px; }';
+    document.body.append(padding);
+    jest.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+    const frame = document.createElement('div');
+    frame.setAttribute(NOTEBOOK_CELL_KEY_ATTRIBUTE, 'chart');
+    document.body.append(frame);
+
+    scrollToNotebookEntry({ id: 'chart', cellKey: 'chart', kind: 'panel', label: 'Chart', depth: 0 }, 120);
+
+    // Scroll padding and scroll margin add up, so the top bar's 48px must not be counted twice.
+    expect(frame.style.scrollMarginTop).toBe('72px');
+  });
 });
