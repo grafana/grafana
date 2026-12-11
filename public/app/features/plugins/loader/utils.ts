@@ -13,7 +13,10 @@ export function buildImportMap(importMap: Record<string, System.Module>) {
     // expose dependency to loaders
     addPreload(module_name, importMap[key]);
 
-    sandboxPluginDependencies.set(key, importMap[key]);
+    // ECharts exposes a global chart registry that bypasses sandbox DOM isolation.
+    if (!/^echarts(?:\/|$)/.test(key)) {
+      sandboxPluginDependencies.set(key, importMap[key]);
+    }
 
     acc[key] = module_name;
     return acc;

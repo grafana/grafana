@@ -43,6 +43,13 @@ export default (env: Env = {}) => {
         chunks: isAppChunk,
         minChunks: 1,
         cacheGroups: {
+          echarts: {
+            test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/,
+            chunks: isAppChunk,
+            name: 'echarts',
+            priority: 30,
+            enforce: true,
+          },
           moment: {
             test: /[\\/]node_modules[\\/]moment[\\/].*[jt]sx?$/,
             chunks: isInitialAppChunk,
