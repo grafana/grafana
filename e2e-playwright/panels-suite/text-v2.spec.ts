@@ -56,10 +56,9 @@ test.describe('Panels test: Text v2', { tag: ['@panels'] }, () => {
   });
 
   test('starts and resets Split view with equally wide panes', async ({ gotoDashboardPage, page }) => {
-    await gotoDashboardPage({
-      uid: DASHBOARD_UID,
-      queryParams: new URLSearchParams({ editPanel: MARKDOWN_PANEL }),
-    });
+    const dashboard = await gotoDashboardPage({ uid: DASHBOARD_UID });
+    await dashboard.getPanelByTitle('Markdown (with variables)').locator.hover();
+    await page.keyboard.press('e');
     const divider = page.getByTestId('TextNGEditor').getByRole('separator');
     await expect(divider).toBeVisible();
     const widthDifference = () =>
