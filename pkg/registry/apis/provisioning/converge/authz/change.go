@@ -41,6 +41,9 @@ type Location struct {
 	// with this destination is a move even when Folder is its current folder.
 	// It needs ProvenanceResolved.
 	Ancestor bool
+	// PathFolders are the stored folders on the path a LocationResolver
+	// resolved, top first, without the root. The write rule does not read them.
+	PathFolders []PathFolder
 }
 
 // Change is one change to one resource. A move is an update whose From and To
@@ -69,19 +72,27 @@ func (c Change) isMove() bool {
 	return c.Action == ActionUpdate && (c.To.Ancestor || c.From.Folder != c.To.Folder)
 }
 
-// clone copies the locations and references, so that the copy does not share
-// them with c.
+// clone copies the locations, with their path folders, and the references, so
+// that the copy does not share them with c.
 func (c Change) clone() Change {
 	if c.Refs != nil {
 		c.Refs = append([]string(nil), c.Refs...)
 	}
 	if c.From != nil {
-		from := *c.From
+		from := c.From.clone()
 		c.From = &from
 	}
 	if c.To != nil {
-		to := *c.To
+		to := c.To.clone()
 		c.To = &to
 	}
 	return c
+}
+
+// clone copies l with its own PathFolders.
+func (l Location) clone() Location {
+	if l.PathFolders != nil {
+		l.PathFolders = append([]PathFolder(nil), l.PathFolders...)
+	}
+	return l
 }
