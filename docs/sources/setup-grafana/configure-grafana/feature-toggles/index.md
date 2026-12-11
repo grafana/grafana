@@ -107,6 +107,7 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `dataviz.tabularNums`                 | Enables tabular numerals for visualization legend values                                                                                                 |
 | `grafana.dynamicTraceToLogs`          | Check for the existence of logs when linking from the Trace View                                                                                         |
 | `grafana.dashboardsAutoHeightPanels`  | Enables the auto-height feature for dashboard panels                                                                                                     |
+| `grafana.panelOptionInterpolation`    | Enables setting panel field config options from dashboard variable expressions on v2 dashboards                                                          |
 | `datasources.jsonQueryDataFormat`     | Requests the JSON data frame wire format from backend plugins for unary QueryData                                                                        |
 
 ## Development feature toggles

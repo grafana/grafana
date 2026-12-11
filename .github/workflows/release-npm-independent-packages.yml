@@ -143,6 +143,10 @@ jobs:
           echo "::endgroup::"
           jq -r 'to_entries[] | "\(.key)=\(.value)"' "$RUNNER_TEMP/prepare.json" >> "$GITHUB_OUTPUT"
 
+      - name: Format the changelogs
+        if: steps.prepare.outputs.changed == 'true'
+        run: pnpm exec oxfmt "packages/*/CHANGELOG.md"
+
       - name: Describe the dry run
         if: env.DRY_RUN == 'true' && steps.prepare.outputs.changed == 'true'
         run: |
