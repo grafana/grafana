@@ -146,3 +146,32 @@ func TestNamespacedSettingsStore_WritesToTheNamespaceAndRejectsEnabledChanges(t 
 	require.Len(t, stack1.updates, 1)
 	require.True(t, stack1.ps.Enabled)
 }
+
+func TestNamespacedSettingsStore_CreatesOnlyEnabledSettings(t *testing.T) {
+	stack := &namespaceService{}
+	resolve, _ := newNamespaces(map[string]*namespaceService{"stacks-1": stack})
+	storage := NewNamespacedSettingsStore("test-app", resolve).(rest.Updater)
+	ctx := namespacedRequest(t, "stacks-1", "stacks-1")
+
+	update := func(enabled bool) error {
+		obj := &apppluginV0.Settings{
+			ObjectMeta: metav1.ObjectMeta{Name: apppluginV0.INSTANCE_NAME, Namespace: "stacks-1"},
+			Spec:       apppluginV0.SettingsSpec{Enabled: enabled, JsonData: common.Unstructured{Object: map[string]any{"k": "v"}}},
+		}
+		_, _, err := storage.Update(ctx, apppluginV0.INSTANCE_NAME, rest.DefaultUpdatedObjectInfo(obj), nil, nil, false, &metav1.UpdateOptions{})
+		return err
+	}
+
+	err := update(false)
+	require.True(t, apierrors.IsBadRequest(err), "%v", err)
+	require.Empty(t, stack.updates)
+	require.Nil(t, stack.ps)
+
+	require.NoError(t, update(true))
+	require.Len(t, stack.updates, 1)
+	require.True(t, stack.updates[0].Enabled)
+
+	err = update(false)
+	require.True(t, apierrors.IsBadRequest(err), "%v", err)
+	require.Len(t, stack.updates, 1)
+}

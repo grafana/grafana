@@ -90,7 +90,8 @@ type settingsStorage struct {
 	// pluginSettings also implements legacySettingsWriter unless the store is read-only.
 	pluginSettings LegacySettingsReader // TODO we may need a caching version
 	resourceInfo   *utils.ResourceInfo
-	// rejectEnabledChanges fails writes that change spec.enabled.
+	// rejectEnabledChanges fails writes that change the stored spec.enabled,
+	// and writes that create disabled settings.
 	rejectEnabledChanges bool
 }
 
@@ -286,6 +287,32 @@ func (s *settingsStorage) writer() (legacySettingsWriter, error) {
 	return nil, apierrors.NewMethodNotSupported(s.resourceInfo.GroupResource(), "update")
 }
 
+// checkEnabled accepts enabled when it matches the stored settings, or when
+// no settings are stored and enabled is true.
+func (s *settingsStorage) checkEnabled(ctx context.Context, orgID int64, enabled bool) error {
+	ps, err := s.pluginSettings.GetPluginSettingByPluginID(ctx, &pluginsettings.GetByPluginIDArgs{
+		PluginID: s.pluginID,
+		OrgID:    orgID,
+	})
+	if err != nil && !errors.Is(err, pluginsettings.ErrPluginSettingNotFound) {
+		// The apiserver reads status only from an unwrapped APIStatus error.
+		if _, ok := err.(apierrors.APIStatus); ok {
+			return err
+		}
+		return fmt.Errorf("failed to get plugin settings: %w", err)
+	}
+	if ps == nil {
+		if !enabled {
+			return apierrors.NewBadRequest("new settings must set spec.enabled to true")
+		}
+		return nil
+	}
+	if ps.Enabled != enabled {
+		return apierrors.NewBadRequest("spec.enabled cannot be changed through this API")
+	}
+	return nil
+}
+
 func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun bool) (*apppluginV0.Settings, error) {
 	p, ok := obj.(*apppluginV0.Settings)
 	if !ok {
@@ -303,12 +330,8 @@ func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun
 	}
 
 	if s.rejectEnabledChanges {
-		current, err := s.get(ctx)
-		if err != nil {
+		if err := s.checkEnabled(ctx, nsInfo.OrgID, p.Spec.Enabled); err != nil {
 			return nil, err
-		}
-		if current.Spec.Enabled != p.Spec.Enabled {
-			return nil, apierrors.NewBadRequest("spec.enabled cannot be changed through this API")
 		}
 	}
 
