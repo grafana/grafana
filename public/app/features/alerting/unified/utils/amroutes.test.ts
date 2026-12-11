@@ -4,7 +4,7 @@ import { MatcherOperator, type RouteWithID } from 'app/plugins/datasource/alertm
 
 import { type FormAmRoute } from '../types/amroutes';
 
-import { amRouteToFormAmRoute, emptyRoute, formAmRouteToAmRoute } from './amroutes';
+import { amRouteToFormAmRoute, emptyRoute, formAmRouteToAmRoute, groupByChoices } from './amroutes';
 import { GRAFANA_RULES_SOURCE_NAME } from './constants';
 
 const emptyAmRoute: RouteWithID = {
@@ -219,6 +219,37 @@ describe('amRouteToFormAmRoute', () => {
       { name: 'foo\\slash', operator: MatcherOperator.equal, value: 'bar' },
       { name: 'foo"quote', operator: MatcherOperator.equal, value: 'bar' },
       { name: 'fo\\o', operator: MatcherOperator.equal, value: 'ba\\r' },
+    ]);
+  });
+});
+
+describe('groupByChoices', () => {
+  it('offers the common choices, then the label catalog, then labels typed in, each once', () => {
+    const catalog = [
+      { label: 'team', value: 'team', description: 'From Label management' },
+      { label: 'alertname', value: 'alertname', description: 'From Label management' },
+    ];
+    const typed = [
+      { label: 'team', value: 'team' },
+      { label: 'region', value: 'region' },
+    ];
+
+    expect(groupByChoices(catalog, typed).map((option) => option.value)).toEqual([
+      'grafana_folder',
+      'alertname',
+      '...',
+      'team',
+      'region',
+    ]);
+    expect(groupByChoices(catalog, typed)[3]).toHaveProperty('description', 'From Label management');
+  });
+
+  it('offers only the common choices and labels typed in without a catalog', () => {
+    expect(groupByChoices([], [{ label: 'region', value: 'region' }]).map((option) => option.value)).toEqual([
+      'grafana_folder',
+      'alertname',
+      '...',
+      'region',
     ]);
   });
 });

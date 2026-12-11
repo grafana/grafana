@@ -8,12 +8,13 @@ import { Trans, t } from '@grafana/i18n';
 import { Field, FieldValidationMessage, InlineField, MultiSelect, Stack, Switch, Text, useStyles2 } from '@grafana/ui';
 import { type RuleFormValues } from 'app/features/alerting/unified/types/rule-form';
 import {
-  commonGroupByOptions,
+  groupByChoices,
   mapMultiSelectValueToStrings,
   stringToSelectableValue,
   stringsToSelectableValues,
 } from 'app/features/alerting/unified/utils/amroutes';
 
+import { useLabelCatalogOptions } from '../../../../MatcherLabelPicker';
 import { getFormStyles } from '../../../../notification-policies/formStyles';
 import { TIMING_OPTIONS_DEFAULTS } from '../../../../notification-policies/timingOptions';
 
@@ -37,6 +38,7 @@ export const RoutingSettings = ({ alertManager }: RoutingSettingsProps) => {
     formState: { errors },
   } = useFormContext<RuleFormValues>();
   const [groupByOptions, setGroupByOptions] = useState(stringsToSelectableValues([]));
+  const { keyOptions: catalogKeyOptions } = useLabelCatalogOptions();
   const { groupIntervalValue, groupWaitValue, repeatIntervalValue } = DEFAULTS_TIMINGS;
   const overrideGrouping = useWatch({ control, name: `contactPoints.${alertManager}.overrideGrouping` });
   const overrideTimings = useWatch({ control, name: `contactPoints.${alertManager}.overrideTimings` });
@@ -108,7 +110,7 @@ export const RoutingSettings = ({ alertManager }: RoutingSettingsProps) => {
                         newValues.includes(DISABLE_GROUPING) && !currentValues.includes(DISABLE_GROUPING);
                       onChange(nextGroupBy(newValues, pickedDisable ? DISABLE_GROUPING : undefined));
                     }}
-                    options={[...commonGroupByOptions, ...groupByOptions]}
+                    options={groupByChoices(catalogKeyOptions, groupByOptions)}
                   />
                   <Text variant="bodySmall" color="secondary">
                     <Trans i18nKey="alerting.routing-settings.group-by-hint">

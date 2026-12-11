@@ -23,6 +23,7 @@ const ui = {
   groupIntervalInput: byRole('textbox', { name: /Group interval/ }),
   repeatIntervalInput: byRole('textbox', { name: /Repeat interval/ }),
   routeNameInput: byRole('textbox', { name: /Name/ }),
+  groupBySelect: byRole('combobox', { name: 'Group by' }),
 };
 setupMswServer();
 // TODO Default and Notification policy form should be unified so we don't need to maintain two almost identical forms
@@ -143,7 +144,7 @@ describe('EditDefaultPolicyForm', function () {
         true
       );
 
-      expect(ui.routeNameInput.get()).toHaveValue('custom policy name');
+      expect(await ui.routeNameInput.find()).toHaveValue('custom policy name');
     });
     it('should not render policy name in form inputs if showNameField omitted', async function () {
       renderRouteForm({
@@ -151,6 +152,7 @@ describe('EditDefaultPolicyForm', function () {
         name: 'custom policy name',
       });
 
+      expect(await ui.groupBySelect.find()).toBeInTheDocument();
       expect(ui.routeNameInput.query()).not.toBeInTheDocument();
     });
     it('should show inline error when name matches an existing policy', async function () {

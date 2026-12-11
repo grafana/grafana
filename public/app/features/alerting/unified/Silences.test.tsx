@@ -107,6 +107,8 @@ const enterSilenceLabel = async (index: number, name: string, matcher: MatcherOp
   await user.type(ui.editor.matcherOperatorSelect.getAll()[index], matcher);
   await user.tab();
   await user.type(ui.editor.matcherValue.getAll()[index], value);
+  // The label picker keeps typed text when focus leaves it.
+  await user.tab();
 };
 
 const addAdditionalMatcher = async () => {

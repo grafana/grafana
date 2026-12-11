@@ -12,7 +12,7 @@ import { useAlertmanager } from '../../state/AlertmanagerContext';
 import { type FormAmRoute } from '../../types/amroutes';
 import {
   amRouteToFormAmRoute,
-  commonGroupByOptions,
+  groupByChoices,
   mapMultiSelectValueToStrings,
   promDurationValidator,
   repeatIntervalValidator,
@@ -21,6 +21,7 @@ import {
 } from '../../utils/amroutes';
 import { validateRbacEntityName } from '../../utils/k8s/utils';
 import { makeAMLink } from '../../utils/misc';
+import { useLabelCatalogOptions } from '../MatcherLabelPicker';
 
 import { PromDurationInput } from './PromDurationInput';
 import { getFormStyles } from './formStyles';
@@ -49,6 +50,7 @@ export const AmRootRouteForm = ({
   const [isTimingOptionsExpanded, setIsTimingOptionsExpanded] = useState(false);
   const { isGrafanaAlertmanager } = useAlertmanager();
   const [groupByOptions, setGroupByOptions] = useState(stringsToSelectableValues(route.group_by));
+  const { keyOptions: catalogKeyOptions } = useLabelCatalogOptions();
 
   const defaultValues = amRouteToFormAmRoute(route);
   const {
@@ -168,7 +170,7 @@ export const AmRootRouteForm = ({
                   setValue('groupBy', [...(field.value || []), opt]);
                 }}
                 onChange={(value) => onChange(mapMultiSelectValueToStrings(value))}
-                options={[...commonGroupByOptions, ...groupByOptions]}
+                options={groupByChoices(catalogKeyOptions, groupByOptions)}
               />
             )}
             control={control}
