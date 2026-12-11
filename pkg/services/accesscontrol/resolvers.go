@@ -58,6 +58,22 @@ func (f ScopeAttributeResolverFunc) Resolve(ctx context.Context, orgID int64, sc
 	return f(ctx, orgID, scope)
 }
 
+// CacheableScopeAttributeResolverFunc opts into AuthZ's cross-request cache.
+// Results must depend only on the namespace, organization and scope, never on
+// subject permissions or request context. Resource changes must invalidate the registry.
+type CacheableScopeAttributeResolverFunc ScopeAttributeResolverFunc
+
+func (f CacheableScopeAttributeResolverFunc) Resolve(ctx context.Context, orgID int64, scope string) ([]string, error) {
+	return f(ctx, orgID, scope)
+}
+
+func (f CacheableScopeAttributeResolverFunc) CacheScopeResults() bool { return true }
+
+// ScopeResolverCachePolicy declares whether a resolver supports cross-request reuse.
+type ScopeResolverCachePolicy interface {
+	CacheScopeResults() bool
+}
+
 type ScopeAttributeMutator func(context.Context, string) ([]string, error)
 
 const (
@@ -123,6 +139,7 @@ func getScopeCacheKey(orgID int64, scope string) string {
 
 // InvalidateCache removes a scope resolution from the cache
 func (s *Resolvers) InvalidateCache(orgID int64, scope string) {
+	s.attributeResolvers.Invalidate()
 	key := getScopeCacheKey(orgID, scope)
 	s.cache.Delete(key)
 	s.log.Debug("Invalidated scope cache", "scope", scope, "orgID", orgID)

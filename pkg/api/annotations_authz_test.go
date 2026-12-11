@@ -190,7 +190,9 @@ func annotationScopeTestServer(t *testing.T, repo annotations.Repository, permis
 // Exercise the complete RPC path before the production feature toggle is wired.
 func annotationLegacyAccessControl(t *testing.T, ac *acimpl.AccessControl, permissions []accesscontrol.Permission) accesscontrol.AccessControl {
 	t.Helper()
-	service := rbac.NewTestService("u-1", permissions, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	service, scopeResolverErr := rbac.NewTestService("u-1", permissions, nil).WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 		Claims: jwt.Claims{Subject: "service-account:test"},
 		Rest:   authn.AccessTokenClaims{Namespace: types.OrgNamespaceFormatter(1)},
