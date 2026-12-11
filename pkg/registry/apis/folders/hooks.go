@@ -132,7 +132,7 @@ func (b *FolderAPIBuilder) deleteDashboardPreferencesAfterDelete(namespace, fold
 	log := logging.DefaultLogger
 	client, err := b.dashboardPreferencesClient(ctx)
 	if err != nil {
-		log.Error("failed to get dashboard preferences client", "error", err)
+		log.Error("failed to get dashboard preferences client", "namespace", namespace, "folder", folderUID, "error", err)
 		return
 	}
 	if client == nil {
