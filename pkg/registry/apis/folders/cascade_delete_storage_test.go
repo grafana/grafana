@@ -2169,6 +2169,103 @@ func TestCascadeDelete_FinalizerFolderChecksContentsAccess(t *testing.T) {
 		require.NotEmpty(t, access.checks)
 	})
 
+	// requesterCtx is the user recorded as the requester of the parent's cascade, deleting through OBO.
+	requesterCtx := func() context.Context {
+		return identity.WithRequester(apirequest.WithNamespace(t.Context(), "default"),
+			&identity.StaticRequester{Type: authlib.TypeUser, UserID: 42, UserUID: "u-42", Namespace: "default"})
+	}
+	recordRequester := func(store *fakeFolderStorage, sub, uid string) {
+		store.existing["parent"].Status.CascadeDelete = &foldersv1.FolderCascadeDeleteStatus{Requester: &foldersv1.FolderCascadeDeleteRequester{
+			Sub: sub, Identifier: uid, Type: foldersv1.FolderCascadeDeleteRequesterTypeUser,
+		}}
+	}
+
+	t.Run("the requester deleting a subfolder of their terminating folder is not checked", func(t *testing.T) {
+		for _, async := range []bool{true, false} {
+			setCascadeToggles(t, false, async)
+			store := subfolderOf(true)
+			store.existing["child"].Finalizers = nil
+			recordRequester(store, "user:42", "u-42")
+			access := &recordingAccessClient{allow: func(authlib.CheckRequest, string) bool { return false }}
+			s := &cascadeDeleteStorage{Storage: store, accessClient: access}
+
+			_, _, err := s.Delete(requesterCtx(), "child", nil, forceDelete())
+			require.NoError(t, err, "async=%v", async)
+			require.Equal(t, []string{"child"}, store.deleted)
+			require.Empty(t, access.checks)
+			require.Equal(t, []string{foldersv1.CascadeDeleteFinalizer}, store.finalizersAtDelete["child"], "it is handed to the controller, async=%v", async)
+		}
+	})
+
+	t.Run("the requester's subfolder delete is pinned to the version it was read at", func(t *testing.T) {
+		setCascadeToggles(t, false, true)
+		newStore := func() *fakeFolderStorage {
+			store := subfolderOf(true)
+			store.existing["child"].UID, store.existing["child"].ResourceVersion = "uid-c", "7"
+			recordRequester(store, "user:42", "u-42")
+			return store
+		}
+
+		replaced := newStore()
+		replaced.beforeDelete = func() { replaced.existing["child"].ResourceVersion = "8" }
+		s := &cascadeDeleteStorage{Storage: replaced, accessClient: &recordingAccessClient{}}
+		_, _, err := s.Delete(requesterCtx(), "child", nil, &metav1.DeleteOptions{})
+		require.True(t, apierrors.IsConflict(err), "got %v", err)
+		require.Empty(t, replaced.deleted)
+
+		kept := newStore()
+		s = &cascadeDeleteStorage{Storage: kept, accessClient: &recordingAccessClient{}}
+		opts := &metav1.DeleteOptions{Preconditions: &metav1.Preconditions{ResourceVersion: ptr.To("7")}}
+		_, _, err = s.Delete(requesterCtx(), "child", nil, opts)
+		require.NoError(t, err)
+		require.Equal(t, []string{"child"}, kept.deleted)
+		require.Equal(t, apitypes.UID("uid-c"), *kept.deleteOptions.Preconditions.UID, "the UID is pinned too")
+		require.Nil(t, opts.Preconditions.UID, "the caller's options are not modified")
+		//nolint:staticcheck // SA1019: the field the handler reads to answer 202.
+		require.False(t, ptr.Deref(opts.OrphanDependents, true), "the caller's options still get the 202 marker")
+	})
+
+	t.Run("a user who may not read the parent is checked, not refused", func(t *testing.T) {
+		// A grant scoped to the folder being deleted says nothing about its parent.
+		setCascadeToggles(t, false, true)
+		store := subfolderOf(false)
+		store.getErr = map[string]error{"parent": apierrors.NewForbidden(foldersv1.FolderResourceInfo.GroupResource(), "parent", errors.New("denied"))}
+		access := &recordingAccessClient{}
+		s := &cascadeDeleteStorage{Storage: store, accessClient: access}
+
+		_, _, err := s.Delete(requesterCtx(), "child", nil, forceDelete())
+		require.NoError(t, err)
+		require.Equal(t, []string{"child"}, store.deleted)
+		require.NotEmpty(t, access.checks, "not exempt, so the contents are checked")
+	})
+
+	t.Run("a recorded requester does not exempt another user", func(t *testing.T) {
+		// The caller is user:42 / u-42; a match on only one of the two fields is another identity.
+		for _, recorded := range [][2]string{{"user:7", "u-7"}, {"user:42", "u-7"}, {"user:7", "u-42"}} {
+			setCascadeToggles(t, false, true)
+			store := subfolderOf(true)
+			recordRequester(store, recorded[0], recorded[1])
+			access := &recordingAccessClient{allow: func(authlib.CheckRequest, string) bool { return false }}
+			s := &cascadeDeleteStorage{Storage: store, accessClient: access}
+
+			_, _, err := s.Delete(requesterCtx(), "child", nil, forceDelete())
+			require.True(t, apierrors.IsForbidden(err), "recorded %v: got %v", recorded, err)
+			require.Empty(t, store.deleted)
+		}
+	})
+
+	t.Run("the requester is not exempt when the parent is not terminating", func(t *testing.T) {
+		setCascadeToggles(t, false, true)
+		store := subfolderOf(false)
+		recordRequester(store, "user:42", "u-42")
+		access := &recordingAccessClient{allow: func(authlib.CheckRequest, string) bool { return false }}
+		s := &cascadeDeleteStorage{Storage: store, accessClient: access}
+
+		_, _, err := s.Delete(requesterCtx(), "child", nil, forceDelete())
+		require.True(t, apierrors.IsForbidden(err), "got %v", err)
+		require.Empty(t, store.deleted)
+	})
+
 	t.Run("a failure reading the parent is returned, not reported as a permission failure", func(t *testing.T) {
 		setCascadeToggles(t, false, false)
 		store := subfolderOf(true)
