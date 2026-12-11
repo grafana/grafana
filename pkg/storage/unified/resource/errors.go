@@ -323,3 +323,39 @@ func grpcCodeFromReason(reason metav1.StatusReason) (grpccodes.Code, bool) {
 		return grpccodes.Unknown, false
 	}
 }
+
+// indexFailureError reports a failed index build or update to clients with a
+// generic message, because the cause can expose internal details such as SQL
+// errors. Its message is generic even when the error is wrapped or joined with a
+// cancellation; Unwrap keeps the cause for errors.Is.
+type indexFailureError struct {
+	message string
+	cause   error
+}
+
+func (e *indexFailureError) Error() string { return e.message }
+
+func (e *indexFailureError) Unwrap() error { return e.cause }
+
+func (e *indexFailureError) Status() metav1.Status {
+	return metav1.Status{
+		Status:  metav1.StatusFailure,
+		Code:    http.StatusInternalServerError,
+		Reason:  metav1.StatusReasonInternalError,
+		Message: e.message,
+	}
+}
+
+// asIndexFailure replaces err with message for clients, unless err already
+// carries a result for clients or is only a cancellation. It reports whether it
+// replaced err, so the caller can log and trace the cause.
+func asIndexFailure(err error, message string) (error, bool) {
+	var apiStatus apierrors.APIStatus
+	if st, ok := status.FromError(err); ok && !hidesFailure(st.Code(), err) {
+		return err, false
+	}
+	if errors.As(err, &apiStatus) || resourceutil.OnlyCancellationErrors(err) {
+		return err, false
+	}
+	return &indexFailureError{message: message, cause: err}, true
+}
