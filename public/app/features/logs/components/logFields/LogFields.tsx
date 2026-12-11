@@ -14,8 +14,8 @@ interface LogFieldsProps {
   collapse(): void;
   fields: FieldWithStats[];
   logLevelActive?: boolean;
-  onRemoveField(field: string): void;
   onResetFields(): void;
+  onToggleField(field: string): void;
   suggestedFields: FieldWithStats[];
   toggleLevel?: () => void;
 }
@@ -25,8 +25,8 @@ export const LogFields = ({
   collapse,
   fields,
   logLevelActive,
-  onRemoveField,
   onResetFields,
+  onToggleField,
   suggestedFields,
   toggleLevel,
 }: LogFieldsProps) => {
@@ -48,9 +48,15 @@ export const LogFields = ({
         view={view}
       />
       {activeFields.length > 0 && (
-        <DisplayedFields fields={activeFields} onRemove={onRemoveField} onReset={onResetFields} />
+        <DisplayedFields fields={activeFields} onRemove={onToggleField} onReset={onResetFields} />
       )}
-      <LogFieldGroups groups={groups} />
+      <LogFieldGroups
+        activeFields={activeFields}
+        groups={groups}
+        levelActive={Boolean(logLevelActive)}
+        onToggleField={onToggleField}
+        onToggleLevel={toggleLevel}
+      />
     </Stack>
   );
 };
