@@ -2,7 +2,7 @@
   "author": "Grafana Labs",
   "license": "Apache-2.0",
   "name": "@grafana/ui",
-  "version": "100.0.0",
+  "version": "100.0.1",
   "description": "Grafana Components Library",
   "keywords": [
     "grafana",
