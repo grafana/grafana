@@ -1,0 +1,78 @@
+import { useAssistant } from '@grafana/assistant';
+import { t } from '@grafana/i18n';
+import { useFlagDashboardNotebookCreatePage } from '@grafana/runtime/internal';
+import { Dropdown, Menu, Sidebar } from '@grafana/ui';
+import { useAppNotification } from 'app/core/copy/appNotification';
+
+import { NotebookAnalytics } from '../analytics/main';
+import { NOTEBOOK_EXPORT_DESTINATION, NOTEBOOK_EXPORT_SOURCE } from '../analytics/types';
+import { type Spec as NotebookSpec } from '../types';
+
+import { PagesIcon } from './PagesIcon';
+import { type NotebookPageKind, notebookPageAssistantProps } from './openNotebookAsPage';
+
+interface Props {
+  uid: string;
+  getSpec: () => Promise<NotebookSpec>;
+  /** Saves edits still on autosave's debounce: the Skill reads the notebook back from the server. */
+  flushPendingChanges: () => Promise<void>;
+}
+
+/**
+ * "Create page with Assistant" in the notebook's right-hand sidebar, opening a menu with one entry
+ * per kind of Page. Offered from the notebook page only, not the list's row menu. Must render
+ * inside a Sidebar.Toolbar.
+ */
+export function NotebookCreatePageButton({ uid, getSpec, flushPendingChanges }: Props) {
+  const notifyApp = useAppNotification();
+  const createPageEnabled = useFlagDashboardNotebookCreatePage();
+  const { isAvailable: assistantAvailable, openAssistant } = useAssistant();
+
+  if (!createPageEnabled || !assistantAvailable || !openAssistant) {
+    return null;
+  }
+
+  const onCreatePage = async (kind: NotebookPageKind) => {
+    // Its own handling: a failed save is not a failed export, and the reader needs to know their latest
+    // edits are not in the notebook the Skill would read.
+    try {
+      await flushPendingChanges();
+    } catch (error) {
+      notifyApp.error(
+        t('notebooks.export.save-error', 'Your latest changes could not be saved, so the export was cancelled')
+      );
+      return;
+    }
+
+    try {
+      const spec = await getSpec();
+      openAssistant(notebookPageAssistantProps(uid, spec, kind));
+      NotebookAnalytics.exported(uid, NOTEBOOK_EXPORT_DESTINATION.PAGE, NOTEBOOK_EXPORT_SOURCE.NOTEBOOK_TOOLBAR);
+    } catch (error) {
+      notifyApp.error(t('notebooks.export.error', 'Failed to export notebook'));
+    }
+  };
+
+  const menu = (
+    <Menu>
+      <Menu.Item
+        label={t('notebooks.create-page.presentation', 'Create page as a presentation')}
+        onClick={() => onCreatePage('presentation')}
+      />
+      <Menu.Item
+        label={t('notebooks.create-page.exec-summary', 'Create page as an executive summary')}
+        onClick={() => onCreatePage('exec-summary')}
+      />
+    </Menu>
+  );
+
+  return (
+    <Dropdown overlay={menu} placement="left-start">
+      <Sidebar.Button
+        icon={<PagesIcon />}
+        title={t('notebooks.create-page.title', 'Page')}
+        tooltip={t('notebooks.create-page.menu', 'Create page with Assistant')}
+      />
+    </Dropdown>
+  );
+}
