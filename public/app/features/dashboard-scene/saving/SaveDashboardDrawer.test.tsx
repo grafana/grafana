@@ -5,9 +5,10 @@ import { TestProvider } from 'test/helpers/TestProvider';
 import { byTestId, byText } from 'testing-library-selector';
 
 import { selectors } from '@grafana/e2e-selectors';
-import { config, type FetchError, reportInteraction } from '@grafana/runtime';
+import { config, type FetchError, locationService, reportInteraction } from '@grafana/runtime';
 import { ConstantVariable, sceneGraph, SceneRefreshPicker, VizPanel } from '@grafana/scenes';
 import { defaultSpec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { type CorsWorker } from 'app/core/utils/CorsWorker';
 import {
@@ -865,6 +866,108 @@ describe('SaveDashboardDrawer', () => {
       expect(dashboard.isDraft()).toBe(true);
     });
 
+    describe('draft published event', () => {
+      const draftPublishedCalls = () =>
+        jest.mocked(reportInteraction).mock.calls.filter(([name]) => name === 'dashboards_draft_published');
+
+      beforeEach(() => {
+        jest.mocked(reportInteraction).mockClear();
+      });
+
+      it('reports the publish once after Save and publish succeeds', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+        await waitFor(() => expect(draftPublishedCalls()).toHaveLength(1));
+        expect(draftPublishedCalls()[0][1]).toEqual(
+          expect.objectContaining({ dashboardUid: 'my-uid-from-resp', publishedFrom: 'save_drawer' })
+        );
+      });
+
+      it('reports the publish once when Save and publish succeeds after overwriting', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard({ saveError: 'version-mismatch' });
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+        expect(await screen.findByText('Someone else has updated this dashboard')).toBeInTheDocument();
+        expect(draftPublishedCalls()).toHaveLength(0);
+
+        mockSaveDashboard();
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and overwrite' }));
+
+        await waitFor(() => expect(draftPublishedCalls()).toHaveLength(1));
+        expect(draftPublishedCalls()[0][1]).toEqual(expect.objectContaining({ publishedFrom: 'save_drawer' }));
+      });
+
+      it('closes the drawer after Save and publish succeeds even if reporting throws', async () => {
+        registerDraftMode(true);
+        jest.mocked(reportInteraction).mockImplementation((name) => {
+          if (name === 'dashboards_draft_published') {
+            throw new Error('tracking failed');
+          }
+        });
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+        await waitFor(() => expect(dashboard.state.overlay).toBeUndefined());
+        expect(draftPublishedCalls()).toHaveLength(1);
+        expect(dashboard.isDraft()).toBe(false);
+        jest.mocked(reportInteraction).mockReset();
+      });
+
+      it('does not report a publish when Save and publish fails', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard({ saveError: 'version-mismatch' });
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save and publish' }));
+
+        expect(await screen.findByText('Someone else has updated this dashboard')).toBeInTheDocument();
+        expect(draftPublishedCalls()).toHaveLength(0);
+        expect(dashboard.isDraft()).toBe(true);
+      });
+
+      it('does not report a publish when a draft is saved as a draft', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup({ meta: draftMeta });
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByRole('button', { name: 'Save as draft' }));
+
+        await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+        expect(draftPublishedCalls()).toHaveLength(0);
+      });
+
+      it('does not report a publish when a published dashboard is saved', async () => {
+        registerDraftMode(true);
+        const { dashboard, openAndRender } = setup();
+        dashboard.setState({ title: 'New title' });
+        await openAndRender();
+        mockSaveDashboard();
+
+        await userEvent.click(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+
+        await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+        expect(draftPublishedCalls()).toHaveLength(0);
+      });
+    });
+
     it('does not offer Save and publish for a published dashboard', async () => {
       registerDraftMode(true);
       const { dashboard, openAndRender } = setup();
@@ -903,6 +1006,70 @@ describe('SaveDashboardDrawer', () => {
     });
   });
 
+  describe('createdFrom for a new dashboard', () => {
+    afterEach(() => {
+      setTestFlags({});
+      act(() => locationService.push('/'));
+    });
+
+    const saveNewDashboard = async (location: string, { pendingChanges = true } = {}) => {
+      locationService.push(location);
+      const { dashboard, openAndRender } = setup();
+      dashboard.setState({
+        uid: '',
+        title: 'New dashboard',
+        meta: { ...dashboard.state.meta, k8s: undefined, newDashboardUid: pendingChanges ? 'new-uid' : undefined },
+      });
+      await openAndRender();
+      const user = userEvent.setup();
+      await user.clear(await screen.findByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveAsTitleInput));
+      await user.type(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveAsTitleInput), 'Saved');
+      mockSaveDashboard();
+
+      await waitFor(() =>
+        expect(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton)).toBeEnabled()
+      );
+      await user.click(screen.getByTestId(selectors.components.Drawer.DashboardSaveDrawer.saveButton));
+      await waitFor(() => expect(saveDashboardMutationMock).toHaveBeenCalledTimes(1));
+      return saveDashboardMutationMock.mock.calls[0][0];
+    };
+
+    it('reports a pending-changes save of a custom template as template', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
+
+      const dataSent = await saveNewDashboard('/d/new-uid?pendingChanges=chat-1&dashboardTemplateUid=tpl-42');
+
+      expect(dataSent.create).toBe(true);
+      expect(dataSent.createdFrom).toBe('template');
+    });
+
+    it('reports a pending-changes save without a template as pending_changes', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
+
+      const dataSent = await saveNewDashboard('/d/new-uid?pendingChanges=chat-1');
+
+      expect(dataSent.create).toBe(true);
+      expect(dataSent.createdFrom).toBe('pending_changes');
+    });
+
+    it('reports a save on the custom template route as template', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
+
+      const dataSent = await saveNewDashboard('/dashboard/template?dashboardTemplateUid=tpl-42', {
+        pendingChanges: false,
+      });
+
+      expect(dataSent.createdFrom).toBe('template');
+    });
+
+    it('reports a plain new dashboard save as new_dashboard', async () => {
+      const dataSent = await saveNewDashboard('/dashboard/new', { pendingChanges: false });
+
+      expect(dataSent.create).toBeUndefined();
+      expect(dataSent.createdFrom).toBe('new_dashboard');
+    });
+  });
+
   describe('Save as copy', () => {
     it('Should show save as form', async () => {
       const { openAndRender } = setup();
@@ -917,6 +1084,7 @@ describe('SaveDashboardDrawer', () => {
       const dataSent = saveDashboardMutationMock.mock.calls[0][0];
       expect(dataSent.dashboard.uid).toEqual('');
       expect(dataSent.k8s).toBeUndefined();
+      expect(dataSent.createdFrom).toBe('save_as_copy');
     });
 
     it('Shows the server message rather than a blank alert when the copy cannot be saved', async () => {
