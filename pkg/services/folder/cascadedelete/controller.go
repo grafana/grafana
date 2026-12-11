@@ -94,26 +94,6 @@ func (c *Controller) Wake(namespace, name string) {
 	c.queue.Add(key)
 }
 
-// forget ends a folder's retries, and queues it again if a wake was left to them.
-func (c *Controller) forget(key string) {
-	c.mu.Lock()
-	c.queue.Forget(key)
-	_, woken := c.woken[key]
-	delete(c.woken, key)
-	c.mu.Unlock()
-	if woken {
-		c.queue.Add(key)
-	}
-}
-
-// retry schedules a folder's next attempt, which also serves any wake left to it.
-func (c *Controller) retry(key string) {
-	c.mu.Lock()
-	delete(c.woken, key)
-	c.mu.Unlock()
-	c.queue.AddRateLimited(key)
-}
-
 // NewController builds a controller. A nil limiter uses DefaultRateLimiter. The queue starts its
 // own goroutine at once, so a controller must be Run, and Run only once: it shuts the queue down
 // when its context ends.
@@ -365,4 +345,24 @@ func (c *Controller) processNext(ctx context.Context) bool {
 		c.forget(key)
 	}
 	return true
+}
+
+// forget ends a folder's retries, and queues it again if a wake was left to them.
+func (c *Controller) forget(key string) {
+	c.mu.Lock()
+	c.queue.Forget(key)
+	_, woken := c.woken[key]
+	delete(c.woken, key)
+	c.mu.Unlock()
+	if woken {
+		c.queue.Add(key)
+	}
+}
+
+// retry schedules a folder's next attempt, which also serves any wake left to it.
+func (c *Controller) retry(key string) {
+	c.mu.Lock()
+	delete(c.woken, key)
+	c.mu.Unlock()
+	c.queue.AddRateLimited(key)
 }
