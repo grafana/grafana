@@ -38,8 +38,8 @@ export type Props = {
   resourceId: ResourceId;
   canSetPermissions: boolean;
   permissionTooltip?: string;
-  /** Lets the lists be sorted by name and permission. */
-  sortable?: boolean;
+  /** Shows the lists as InteractiveTables, sortable by name and permission. */
+  interactiveTable?: boolean;
   /** Links users to their user page. */
   linkUsers?: boolean;
   getWarnings?: (items: ResourcePermission[]) => ResourcePermission[];
@@ -54,7 +54,7 @@ export const Permissions = ({
   resourceId,
   canSetPermissions,
   permissionTooltip,
-  sortable,
+  interactiveTable,
   linkUsers,
   addPermissionTitle,
   getWarnings,
@@ -192,7 +192,7 @@ export const Permissions = ({
           onRemove={onRemove}
           canSet={canSetPermissions}
           permissionTooltip={permissionTooltip}
-          sortable={sortable}
+          interactiveTable={interactiveTable}
           linkUsers={linkUsers}
         />
         <PermissionList
@@ -204,7 +204,7 @@ export const Permissions = ({
           onRemove={onRemove}
           canSet={canSetPermissions}
           permissionTooltip={permissionTooltip}
-          sortable={sortable}
+          interactiveTable={interactiveTable}
           linkUsers={linkUsers}
         />
         <PermissionList
@@ -216,7 +216,7 @@ export const Permissions = ({
           onRemove={onRemove}
           canSet={canSetPermissions}
           permissionTooltip={permissionTooltip}
-          sortable={sortable}
+          interactiveTable={interactiveTable}
           linkUsers={linkUsers}
         />
         <PermissionList
@@ -228,7 +228,7 @@ export const Permissions = ({
           onRemove={onRemove}
           canSet={canSetPermissions}
           permissionTooltip={permissionTooltip}
-          sortable={sortable}
+          interactiveTable={interactiveTable}
           linkUsers={linkUsers}
         />
         {canSetPermissions && (

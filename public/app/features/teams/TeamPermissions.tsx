@@ -27,7 +27,7 @@ const TeamPermissions = (props: TeamPermissionsProps) => {
       resource="teams"
       resourceId={props.team.id}
       canSetPermissions={canSetPermissions}
-      sortable
+      interactiveTable
       linkUsers
       permissionTooltip={t(
         'teams.team-permissions.permission-tooltip',

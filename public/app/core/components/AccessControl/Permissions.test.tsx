@@ -96,7 +96,7 @@ describe('Permissions', () => {
     expect(screen.queryByRole('combobox', { name: 'Built-in role picker' })).not.toBeInTheDocument();
   });
 
-  it('sorts by name and by permission level when sortable', async () => {
+  it('sorts by name and by permission level in the interactive table', async () => {
     const member = (id: number, userLogin: string, permission: string) => ({
       id,
       isManaged: true,
@@ -116,7 +116,7 @@ describe('Permissions', () => {
         HttpResponse.json([member(1, 'carol', 'Member'), member(2, 'alice', 'Admin'), member(3, 'bob', 'Member')])
       )
     );
-    const { user } = render(<Permissions resource="teams" resourceId={7} canSetPermissions={false} sortable />);
+    const { user } = render(<Permissions resource="teams" resourceId={7} canSetPermissions={false} interactiveTable />);
     const names = () =>
       screen
         .getAllByRole('row')
@@ -128,18 +128,53 @@ describe('Permissions', () => {
         );
 
     await screen.findByText('alice');
-    await user.click(screen.getByRole('button', { name: 'User' }));
+    await user.click(screen.getByRole('button', { name: 'Sort column User' }));
     expect(names()).toEqual(['alice', 'bob', 'carol']);
-    expect(screen.getByRole('columnheader', { name: 'User' })).toHaveAttribute('aria-sort', 'ascending');
 
-    await user.click(screen.getByRole('button', { name: 'User' }));
+    await user.click(screen.getByRole('button', { name: 'Sort column User' }));
     expect(names()).toEqual(['carol', 'bob', 'alice']);
 
-    await user.click(screen.getByRole('button', { name: 'Permission' }));
+    await user.click(screen.getByRole('button', { name: 'Sort column Permission' }));
     expect(names()).toEqual(['bob', 'carol', 'alice']);
 
-    await user.click(screen.getByRole('button', { name: 'Permission' }));
+    await user.click(screen.getByRole('button', { name: 'Sort column Permission' }));
     expect(names()).toEqual(['alice', 'carol', 'bob']);
+  });
+
+  it('explains the permission column of the interactive table when a tooltip is provided', async () => {
+    server.use(
+      http.get('/api/access-control/teams/description', () =>
+        HttpResponse.json({ permissions: ['Member', 'Admin'], assignments: { ...description.assignments } })
+      ),
+      http.get('/api/access-control/teams/7', () =>
+        HttpResponse.json([
+          {
+            id: 1,
+            isManaged: true,
+            isInherited: false,
+            isServiceAccount: false,
+            userId: 1,
+            userUid: 'user-1',
+            userLogin: 'alice',
+            actions: [],
+            permission: 'Admin',
+          },
+        ])
+      )
+    );
+    const { user } = render(
+      <Permissions
+        resource="teams"
+        resourceId={7}
+        canSetPermissions={false}
+        interactiveTable
+        permissionTooltip="Controls whether this member can manage the team."
+      />
+    );
+
+    await user.hover(await screen.findByTestId('header-tooltip-icon'));
+
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Controls whether this member can manage the team.');
   });
 
   describe('linking users', () => {
