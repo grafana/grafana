@@ -1,4 +1,7 @@
+import { renderHook, waitFor } from '@testing-library/react';
+
 import { DEFAULT_ROUTING_TREE_NAME_ALIAS, USER_DEFINED_TREE_NAME } from '@grafana/alerting';
+import { useDataSourceInstanceList } from '@grafana/runtime';
 import { setupDataSources } from 'app/features/alerting/unified/testSetup/datasources';
 
 import { PromAlertingRuleState } from '../../../../types/unified-alerting-dto';
@@ -20,7 +23,22 @@ import { Annotation } from '../utils/constants';
 import { parsePromQLStyleMatcherLooseSafe } from '../utils/matchers';
 import { getFilter } from '../utils/search';
 
-import { filterRules } from './useFilteredRules';
+import { filterRules, useFilteredRules } from './useFilteredRules';
+
+jest.mock('@grafana/runtime', () => {
+  const actual = jest.requireActual('@grafana/runtime');
+  return {
+    ...actual,
+    useDataSourceInstanceList: jest.fn(actual.useDataSourceInstanceList),
+  };
+});
+
+const runtime = jest.requireActual('@grafana/runtime');
+const useDataSourceInstanceListMock = jest.mocked(useDataSourceInstanceList);
+
+afterEach(() => {
+  useDataSourceInstanceListMock.mockImplementation(runtime.useDataSourceInstanceList);
+});
 
 const dataSources = {
   prometheus: mockDataSource({ uid: 'prom-1', name: 'prometheus' }),
@@ -172,7 +190,11 @@ describe('filterRules', function () {
       'Prometheus-ds'
     );
 
-    const filtered = filterRules([ns, cloudNs], getFilter({ dataSourceNames: ['loki', 'Prometheus-ds'] }));
+    const filtered = filterRules(
+      [ns, cloudNs],
+      getFilter({ dataSourceNames: ['loki', 'Prometheus-ds'] }),
+      new Set([dataSources.loki.uid])
+    );
 
     expect(filtered[0].groups[0].rules).toHaveLength(2);
     expect(filtered[0].groups[0].rules[0].name).toBe('Memory too low');
@@ -277,12 +299,12 @@ describe('filterRules', function () {
     const groupQuery = 'some|group';
     const freeForm = '.+';
 
-    expect(() =>
+    expect(
       filterRules(
         [ns],
         getFilter({ groupName: groupQuery, ruleName: ruleQuery, namespace: namespaceQuery, freeFormWords: [freeForm] })
       )
-    ).not.toThrow();
+    ).toEqual(expect.any(Array));
   });
 
   // these test may same to be the same as the one above but it tests different edge-cases
@@ -294,7 +316,7 @@ describe('filterRules', function () {
       groups: [mockCombinedRuleGroup('group', rules)],
     });
 
-    expect(() => filterRules([ns], getFilter({ freeFormWords: ['.+'] }))).not.toThrow();
+    expect(filterRules([ns], getFilter({ freeFormWords: ['.+'] }))).toEqual(expect.any(Array));
   });
 
   it.each(['[square-bracket]', '[5m]', '(bracket-test)', 'aste-risk*', 'with+ plus'])(
@@ -380,4 +402,51 @@ describe('filterRules — default policy recognition', () => {
       expect(names).not.toContain('Named policy rule');
     }
   );
+});
+
+describe('useFilteredRules', () => {
+  it('matches rules using current and legacy Expression UIDs when Expression is selected', async () => {
+    setupDataSources(dataSources.prometheus);
+    const rules = [
+      { name: 'Expression rule', datasourceUid: '__expr__' },
+      { name: 'Legacy expression rule', datasourceUid: '-100' },
+      { name: 'Prometheus rule', datasourceUid: dataSources.prometheus.uid },
+    ].map(({ name, datasourceUid }) =>
+      mockCombinedRule({
+        name,
+        rulerRule: mockRulerGrafanaRule(undefined, { data: [mockAlertQuery({ datasourceUid })] }),
+      })
+    );
+    const namespaces = [mockCombinedRuleNamespace({ groups: [mockCombinedRuleGroup('g', rules)] })];
+    const filter = getFilter({ dataSourceNames: ['Expression'] });
+
+    const { result } = renderHook(() => useFilteredRules(namespaces, filter));
+
+    expect(result.current.isLoading).toBe(true);
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.filteredRules[0]?.groups[0]?.rules.map((rule) => rule.name)).toEqual([
+      'Expression rule',
+      'Legacy expression rule',
+    ]);
+  });
+
+  it('exposes the data source error when a data source filter is active', () => {
+    const error = new Error('data source list failed');
+    useDataSourceInstanceListMock.mockReturnValue({ items: [], isLoading: false, error });
+
+    const { result } = renderHook(() => useFilteredRules([], getFilter({ dataSourceNames: ['loki'] })));
+
+    expect(result.current.error).toBe(error);
+    expect(result.current.isLoading).toBe(false);
+  });
+
+  it('ignores data source list errors when no data source filter is active', () => {
+    const error = new Error('data source list failed');
+    useDataSourceInstanceListMock.mockReturnValue({ items: [], isLoading: false, error });
+
+    const { result } = renderHook(() => useFilteredRules([], getFilter({ dataSourceNames: [] })));
+
+    expect(result.current.error).toBeUndefined();
+    expect(result.current.isLoading).toBe(false);
+  });
 });
