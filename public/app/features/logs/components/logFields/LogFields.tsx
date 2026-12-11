@@ -1,6 +1,7 @@
+import { css } from '@emotion/css';
 import { useMemo, useState } from 'react';
 
-import { Stack } from '@grafana/ui';
+import { Stack, useStyles2 } from '@grafana/ui';
 
 import { type FieldWithStats } from '../fieldSelector/FieldSelector';
 
@@ -32,6 +33,7 @@ export const LogFields = ({
   suggestedFields,
   toggleLevel,
 }: LogFieldsProps) => {
+  const styles = useStyles2(getStyles);
   const [searchValue, setSearchValue] = useState('');
   const [view, setView] = useState<LogFieldsView>('all');
   // Same condition as the level checkbox in the current field selector
@@ -39,7 +41,7 @@ export const LogFields = ({
   const groups = useMemo(() => groupLogFields(fields, suggestedFields, hasLevel), [fields, hasLevel, suggestedFields]);
 
   return (
-    <Stack direction="column" gap={1}>
+    <Stack direction="column" gap={1} height="100%">
       <LogFieldsHeader
         allCount={fields.length}
         displayedCount={activeFields.length}
@@ -49,21 +51,37 @@ export const LogFields = ({
         searchValue={searchValue}
         view={view}
       />
-      {activeFields.length > 0 && (
-        <DisplayedFields
-          fields={activeFields}
-          onRemove={onToggleField}
-          onReorder={onReorderFields}
-          onReset={onResetFields}
-        />
-      )}
-      <LogFieldGroups
-        activeFields={activeFields}
-        groups={groups}
-        levelActive={Boolean(logLevelActive)}
-        onToggleField={onToggleField}
-        onToggleLevel={toggleLevel}
-      />
+      <div className={styles.scroll}>
+        <Stack direction="column" gap={1}>
+          {activeFields.length > 0 && (
+            <DisplayedFields
+              fields={activeFields}
+              onRemove={onToggleField}
+              onReorder={onReorderFields}
+              onReset={onResetFields}
+            />
+          )}
+          <LogFieldGroups
+            activeFields={activeFields}
+            groups={groups}
+            levelActive={Boolean(logLevelActive)}
+            onToggleField={onToggleField}
+            onToggleLevel={toggleLevel}
+          />
+        </Stack>
+      </div>
     </Stack>
   );
 };
+
+function getStyles() {
+  return {
+    // minHeight lets the flex item shrink below its content, so the overflow scrolls
+    scroll: css({
+      flex: 1,
+      minHeight: 0,
+      overflowY: 'auto',
+      scrollbarWidth: 'thin',
+    }),
+  };
+}
