@@ -8,6 +8,7 @@ import {
   type DashboardTrackingInfo,
   type DynamicDashboardsTrackingInformation,
 } from '../serialization/DashboardSceneSerializer';
+import { type DashboardPageKind } from '../sidebar/create-page/types';
 
 import { type GlobalVariablesMode, type PredefinedVariableScope } from './crossDashboardVariablesSelection';
 import {
@@ -113,6 +114,13 @@ export const DashboardInteractions = {
   // when a user opens the outline view
   dashboardOutlineClicked: () => {
     reportDashboardInteraction('outline_clicked');
+  },
+
+  // grafana_dashboards_create_page_clicked
+  // when a user asks Grafana Assistant for a Page made from the dashboard. Whether a Page gets built is up to the
+  // conversation that follows, which the Assistant reports on its own.
+  createPageClicked: (properties: { kind: DashboardPageKind }) => {
+    reportDashboardInteraction('create_page_clicked', properties);
   },
 
   // grafana_dashboards_outline_item_clicked

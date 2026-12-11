@@ -108,6 +108,8 @@ export const FlagKeys = {
   CreateAlertRuleFromPanel: "createAlertRuleFromPanel",
   /** Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking */
   CujTracking: "cujTracking",
+  /** Adds a Page menu to the dashboard sidebar that asks Grafana Assistant to build a presentation or an executive summary Page from the dashboard */
+  DashboardCreatePage: "dashboard.createPage",
   /** Copies the annotations a dashboard panel shows into a notebook when the panel is added to it */
   DashboardNotebookAnnotations: "dashboard.notebookAnnotations",
   /** Enables commenting on Notebook cells */
@@ -963,6 +965,17 @@ export const useFlagCreateAlertRuleFromPanel = (options?: ReactFlagEvaluationOpt
  */
 export const useFlagCujTracking = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("cujTracking", false, options).value;
+};
+
+/**
+ * Adds a Page menu to the dashboard sidebar that asks Grafana Assistant to build a presentation or an executive summary Page from the dashboard
+ *
+ * **Details:**
+ * - flag key: `dashboard.createPage`
+ * - default value: `false`
+ */
+export const useFlagDashboardCreatePage = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("dashboard.createPage", false, options).value;
 };
 
 /**
