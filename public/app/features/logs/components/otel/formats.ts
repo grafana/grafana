@@ -1,7 +1,8 @@
 import { type LogRowModel } from '@grafana/data';
 
+import { NEWLINES_REGEX } from '../../utils';
 import { LOG_LINE_BODY_FIELD_NAME, OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME } from '../fieldSelector/logFields';
-import { type LogListModel, NEWLINES_REGEX } from '../panel/processing';
+import { type LogListModel } from '../panel/processing';
 
 /**
  * The presence of this field along log fields determines OTel origin.

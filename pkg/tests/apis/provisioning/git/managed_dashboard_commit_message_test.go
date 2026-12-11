@@ -73,6 +73,10 @@ func TestIntegrationGit_ManagedDashboardUpdate_CommitMessage(t *testing.T) {
 		require.NoError(t, err)
 
 		require.Equal(t, msg, common.LatestCommitSubject(t, local, "main"))
+
+		saved, err := helper.DashboardsV1.Resource.Get(t.Context(), dashboardUID, metav1.GetOptions{})
+		require.NoError(t, err)
+		require.Equal(t, msg, saved.GetAnnotations()[utils.AnnoKeyMessage], "the dashboard version keeps the message")
 	})
 }
 

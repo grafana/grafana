@@ -106,7 +106,7 @@ export const FlagKeys = {
   CrashDetection: "crashDetection",
   /** Enables creating alert rules from a panel using a drawer UI */
   CreateAlertRuleFromPanel: "createAlertRuleFromPanel",
-  /** Enables Critical User Journey (CUJ) tracking */
+  /** Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking */
   CujTracking: "cujTracking",
   /** Copies the annotations a dashboard panel shows into a notebook when the panel is added to it */
   DashboardNotebookAnnotations: "dashboard.notebookAnnotations",
@@ -198,6 +198,8 @@ export const FlagKeys = {
   GrafanaCmdkHybridSearchSkipRerank: "grafana.cmdkHybridSearchSkipRerank",
   /** Enables using the Config From Query Results transformation's Dynamic Field Name option */
   GrafanaConfigFromQueryDynamicName: "grafana.configFromQueryDynamicName",
+  /** Enables Critical User Journey (CUJ) tracking */
+  GrafanaCujTracking: "grafana.cujTracking",
   /** Enables custom dashboard templates for enterprise */
   GrafanaCustomDashboardTemplates: "grafana.customDashboardTemplates",
   /** Allows users to customise the mega menu by hiding top-level navigation items they are not interested in */
@@ -426,7 +428,7 @@ export const FlagKeys = {
   SqlExpressionsColumnAutoComplete: "sqlExpressionsColumnAutoComplete",
   /** Enables option to position series names above bars in the state timeline panel */
   StateTimelineNameAboveBars: "stateTimeline.nameAboveBars",
-  /** Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page */
+  /** Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page */
   SuggestedDashboards: "suggestedDashboards",
   /** Enables the 'Customize with Assistant' button on suggested dashboard cards */
   SuggestedDashboardsAssistantButton: "suggestedDashboardsAssistantButton",
@@ -955,7 +957,7 @@ export const useFlagCreateAlertRuleFromPanel = (options?: ReactFlagEvaluationOpt
 };
 
 /**
- * Enables Critical User Journey (CUJ) tracking
+ * Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking
  *
  * **Details:**
  * - flag key: `cujTracking`
@@ -1458,6 +1460,17 @@ export const useFlagGrafanaCmdkHybridSearchSkipRerank = (options?: ReactFlagEval
  */
 export const useFlagGrafanaConfigFromQueryDynamicName = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.configFromQueryDynamicName", false, options).value;
+};
+
+/**
+ * Enables Critical User Journey (CUJ) tracking
+ *
+ * **Details:**
+ * - flag key: `grafana.cujTracking`
+ * - default value: `false`
+ */
+export const useFlagGrafanaCujTracking = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.cujTracking", false, options).value;
 };
 
 /**
@@ -2715,7 +2728,7 @@ export const useFlagStateTimelineNameAboveBars = (options?: ReactFlagEvaluationO
 };
 
 /**
- * Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+ * Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
  *
  * **Details:**
  * - flag key: `suggestedDashboards`
