@@ -1,4 +1,4 @@
-import { dashboardAPIv2beta1 } from 'app/api/clients/dashboard/v2beta1';
+import { dashboardAPIv2 } from 'app/api/clients/dashboard/v2';
 import { clearDashboardScenesCache, clearPredefinedVariablesCache } from 'app/features/dashboard-scene/utils/cache';
 import { dispatch } from 'app/store/store';
 
@@ -14,7 +14,7 @@ export function invalidatePredefinedVariableCaches() {
 }
 
 export function invalidateAfterVariableMutation() {
-  dispatch(dashboardAPIv2beta1.util.invalidateTags([variableListTag]));
+  dispatch(dashboardAPIv2.util.invalidateTags([variableListTag]));
   invalidatePredefinedVariableCaches();
 }
 
@@ -24,5 +24,5 @@ export function invalidateAfterVariableMutation() {
  * in the deleted folder are gone, and remaining scenes do not use those folder variables.
  */
 export function invalidateVariablesAfterFolderDelete() {
-  dispatch(dashboardAPIv2beta1.util.invalidateTags([variableListTag]));
+  dispatch(dashboardAPIv2.util.invalidateTags([variableListTag]));
 }

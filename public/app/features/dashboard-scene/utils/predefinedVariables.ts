@@ -1,8 +1,8 @@
-import { BASE_URL } from '@grafana/api-clients/rtkq/dashboard/v2beta1';
+import { BASE_URL } from '@grafana/api-clients/rtkq/dashboard/v2';
 import { getBackendSrv } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type ControlSourceRef, type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
-import { type Variable, type VariableList } from 'app/api/clients/dashboard/v2beta1';
+import { type Variable, type VariableList } from 'app/api/clients/dashboard/v2';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { getVariableKind, getVariableSpecName } from 'app/features/variables-management/utils';
 
@@ -10,7 +10,7 @@ import { predefinedVariablesCache } from './cache';
 
 /**
  * Predefined variables are org-wide (global) and folder-scoped Variable resources
- * (`dashboard.grafana.app/v2beta1`) that are injected into every V2 dashboard at load
+ * (`dashboard.grafana.app/v2`) that are injected into every V2 dashboard at load
  * time. They are runtime-only: tagging them with an `origin` keeps them out of the
  * persisted dashboard spec and out of the editable variables list.
  */

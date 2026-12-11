@@ -5,7 +5,7 @@ import { waitFor } from 'test/test-utils';
 
 import { setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { dashboardAPIv2beta1 } from 'app/api/clients/dashboard/v2beta1';
+import { dashboardAPIv2 } from 'app/api/clients/dashboard/v2';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { getDashboardScenePageStateManager } from 'app/features/dashboard-scene/pages/DashboardScenePageStateManager';
 import * as dashboardSceneCaches from 'app/features/dashboard-scene/utils/cache';
@@ -23,9 +23,9 @@ describe('invalidateVariablesAfterFolderDelete', () => {
   it('refetches the Variable LIST cache without clearing dashboard scenes', async () => {
     const store = configureStore({
       reducer: {
-        [dashboardAPIv2beta1.reducerPath]: dashboardAPIv2beta1.reducer,
+        [dashboardAPIv2.reducerPath]: dashboardAPIv2.reducer,
       },
-      middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(dashboardAPIv2beta1.middleware),
+      middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(dashboardAPIv2.middleware),
     });
     setStore(store as unknown as Store);
 
@@ -35,7 +35,7 @@ describe('invalidateVariablesAfterFolderDelete', () => {
 
     try {
       server.use(
-        http.get('/apis/dashboard.grafana.app/v2beta1/namespaces/:namespace/variables', () => {
+        http.get('/apis/dashboard.grafana.app/v2/namespaces/:namespace/variables', () => {
           listSpy();
           return HttpResponse.json({ items: [{ metadata: { name: 'region' } }] });
         })

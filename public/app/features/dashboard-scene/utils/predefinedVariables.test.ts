@@ -1,6 +1,6 @@
 import { defaultCustomVariableSpec, type VariableKind } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { setTestFlags } from '@grafana/test-utils/unstable';
-import { type Variable } from 'app/api/clients/dashboard/v2beta1';
+import { type Variable } from 'app/api/clients/dashboard/v2';
 import { buildVariableResource } from 'app/features/variables-management/utils';
 
 import { clearPredefinedVariablesCache } from './cache';

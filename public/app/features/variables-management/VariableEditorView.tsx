@@ -21,7 +21,7 @@ import {
   useDeleteVariableMutation,
   useUpdateVariableMutation,
   type Variable,
-} from 'app/api/clients/dashboard/v2beta1';
+} from 'app/api/clients/dashboard/v2';
 import { useGetCombinedFolderQuery } from 'app/api/clients/folder/v1beta1/hooks';
 import { FolderPicker } from 'app/core/components/Select/FolderPicker';
 import { createSuccessNotification } from 'app/core/copy/appNotification';

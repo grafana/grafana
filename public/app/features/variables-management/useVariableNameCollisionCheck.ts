@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useDebounce } from 'react-use';
 
 import { t } from '@grafana/i18n';
-import { useGetVariableQuery } from 'app/api/clients/dashboard/v2beta1';
+import { useGetVariableQuery } from 'app/api/clients/dashboard/v2';
 
 import { deriveVariableMetadataName } from './utils';
 
