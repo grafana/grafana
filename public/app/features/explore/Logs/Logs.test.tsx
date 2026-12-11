@@ -495,6 +495,49 @@ describe('Logs', () => {
       });
     });
 
+    it('passes the permalinked log id to LogList while loading', async () => {
+      const panelState: Partial<ExplorePanelsState> = { logs: { id: '1' } };
+
+      setup({ loading: true, panelState });
+
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
+      );
+    });
+
+    it('clears the permalinked log id when the query changes', async () => {
+      const panelState: Partial<ExplorePanelsState> = { logs: { id: '1' } };
+      const query = { refId: 'A', expr: '{app="a"}' };
+
+      const { rerender, store } = setup({ loading: false, panelState, logsQueries: [query] });
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
+      );
+
+      logListMock.mockClear();
+      rerender(
+        <Provider store={store}>
+          {getComponent({ loading: false, panelState, logsQueries: [{ refId: 'A', expr: '{app="b"}' }] })}
+        </Provider>
+      );
+
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: undefined }))
+      );
+    });
+
+    it('adopts a new permalink id arriving after mount', async () => {
+      const { rerender, store } = setup({ loading: false, panelState: { logs: {} } });
+
+      rerender(
+        <Provider store={store}>{getComponent({ loading: false, panelState: { logs: { id: '2' } } })}</Provider>
+      );
+
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '2' }))
+      );
+    });
+
     it('initializes sort order without nesting the logs panel state', () => {
       const panelState: Partial<ExplorePanelsState> = {
         logs: { id: '1', visualisationType: 'logs', displayedFields: ['field'] },
