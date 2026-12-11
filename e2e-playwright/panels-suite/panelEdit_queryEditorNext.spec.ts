@@ -504,7 +504,7 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
   test('can edit max data points', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await page.getByRole('button', { name: /Edit Max data points/i }).click();
+    await page.getByRole('button', { name: /^Max data points/ }).click();
 
     const maxDataPointsInput = page.getByRole('spinbutton', { name: 'Max data points' });
     await expect(maxDataPointsInput).toBeVisible();
@@ -512,13 +512,13 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
     await maxDataPointsInput.fill('500');
     await maxDataPointsInput.press('Tab');
 
-    await expect(page.getByRole('button', { name: /Edit Max data points/i })).toContainText('500');
+    await expect(page.getByRole('button', { name: 'Max data points 500' })).toBeVisible();
   });
 
   test('can set relative time override', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({ uid: DASHBOARD_UID, queryParams: editPanelUrl() });
 
-    await page.getByRole('button', { name: /Edit Relative time/i }).click();
+    await page.getByRole('button', { name: /^Relative time/ }).click();
 
     const relativeTimeInput = page.getByRole('textbox', { name: 'Relative time' });
     await expect(relativeTimeInput).toBeVisible();
@@ -526,7 +526,7 @@ test.describe('Query Editor Next: Query Options', { tag: ['@panels', '@queryEdit
     await relativeTimeInput.fill('1h');
     await relativeTimeInput.press('Tab');
 
-    await expect(page.getByRole('button', { name: /Edit Relative time/i })).toContainText('1h');
+    await expect(page.getByRole('button', { name: 'Relative time 1h' })).toBeVisible();
   });
 
   test('clicking outside closes the query options sidebar', async ({ gotoDashboardPage, page, selectors }) => {
