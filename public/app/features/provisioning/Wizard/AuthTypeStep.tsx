@@ -1,12 +1,18 @@
 import { css } from '@emotion/css';
-import { useEffect, useMemo, useState } from 'react';
+import { skipToken } from '@reduxjs/toolkit/query';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useFormContext } from 'react-hook-form';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { Alert, Field, RadioButtonGroup, Stack, TextLink, useStyles2 } from '@grafana/ui';
-import { type ConnectionSpec, useGetFrontendSettingsQuery } from 'app/api/clients/provisioning/v0alpha1';
+import {
+  type Connection,
+  type ConnectionSpec,
+  useGetFrontendSettingsQuery,
+} from 'app/api/clients/provisioning/v0alpha1';
 
+import { useConnectionList } from '../hooks/useConnectionList';
 import { useConnectionStatus } from '../hooks/useConnectionStatus';
 import { toConnectionType } from '../utils/connectionData';
 import { isGitHubBased, isGitProvider } from '../utils/repositoryTypes';
@@ -114,9 +120,32 @@ export function AuthTypeStep({ onGitHubAppSubmit }: AuthTypeStepProps) {
     }
   }, [authTypeOptions, selectedAuthTypeAvailable, setValue, settingsLoading]);
 
-  const { isConnected: isSelectedConnectionReady } = useConnectionStatus(
-    githubAuthType !== 'pat' ? githubAppConnectionName : undefined
-  );
+  const selectedConnectionName = githubAuthType !== 'pat' ? githubAppConnectionName : undefined;
+  const { isConnected: isSelectedConnectionReady, connection: statusConnection } =
+    useConnectionStatus(selectedConnectionName);
+  // The list is already loaded when a connection is picked from it, so it usually knows the
+  // selected connection before its status query does.
+  const [connections] = useConnectionList(githubAuthType !== 'pat' ? {} : skipToken);
+  const connectionWebhookDisabled = getConnectionWebhookDisabled(selectedConnectionName, [
+    statusConnection,
+    ...(connections ?? []),
+  ]);
+
+  // The repository is first saved when leaving this step, and the backend rejects it when the
+  // connection has webhooks disabled but the repository doesn't. Until the selected connection
+  // has loaded, treat webhooks as disabled: the backend accepts that for any connection, and the
+  // finish step saves the user's final choice. Only undo a value this effect set, so switching
+  // to PAT or a connection that allows webhooks doesn't silently keep them off.
+  const webhookForcedByConnection = useRef(false);
+  useEffect(() => {
+    if (connectionWebhookDisabled !== false) {
+      setValue('repository.webhook.disabled', true);
+      webhookForcedByConnection.current = true;
+    } else if (webhookForcedByConnection.current) {
+      setValue('repository.webhook.disabled', false);
+      webhookForcedByConnection.current = false;
+    }
+  }, [connectionWebhookDisabled, setValue]);
 
   const isGit = repoType === 'git';
 
@@ -205,6 +234,22 @@ export function AuthTypeStep({ onGitHubAppSubmit }: AuthTypeStepProps) {
         ))}
     </Stack>
   );
+}
+
+/**
+ * Whether the selected connection has webhooks disabled, or undefined while it hasn't loaded.
+ * Queries keep returning their previous result while skipped or refetching, so only a
+ * connection whose name matches the selection counts.
+ */
+function getConnectionWebhookDisabled(
+  selectedConnectionName: string | undefined,
+  candidates: Array<Connection | undefined>
+): boolean | undefined {
+  if (!selectedConnectionName) {
+    return false;
+  }
+  const connection = candidates.find((candidate) => candidate?.metadata?.name === selectedConnectionName);
+  return connection ? Boolean(connection.spec?.webhook?.disabled) : undefined;
 }
 
 const getStyles = (_theme: GrafanaTheme2) => ({
