@@ -162,9 +162,6 @@ func (p *IndexProvider) HandleRequest(writer http.ResponseWriter, request *http.
 	ofClient := openfeature.NewDefaultClient()
 	renderBindingSupported, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagReportRenderBinding, false, openfeature.TransactionContext(ctx))
 	liveDisabled, _ := ofClient.BooleanValue(ctx, featuremgmt.FlagFrontendDisableGrafanaLive, false, openfeature.TransactionContext(ctx))
-	meticulousAIMode, _ := ofClient.StringValue(ctx, featuremgmt.FlagGrafanaMeticulousAIMode, "off", openfeature.TransactionContext(ctx))
-	meticulousAIEnabled := meticulousAIMode == "on-prod-env" || meticulousAIMode == "on-dev-env"
-	meticulousAIProductionEnvironmentFlag := meticulousAIMode == "on-prod-env"
 	reduceBootdataAPI := requestConfig.FullFrontendSettings != nil
 	legacyAPIMode, _ := ofClient.StringValue(ctx, featuremgmt.FlagGrafanaFrontendLegacyAPIHandling, "off", openfeature.TransactionContext(ctx))
 	legacyFeatureToggleMode, _ := ofClient.StringValue(ctx, featuremgmt.FlagGrafanaFrontendLegacyFeatureToggleHandling, "off", openfeature.TransactionContext(ctx))
@@ -184,9 +181,9 @@ func (p *IndexProvider) HandleRequest(writer http.ResponseWriter, request *http.
 		RenderBindingSupported:                renderBindingSupported,
 		LiveDisabled:                          liveDisabled,
 		AssetSriChecksEnabled:                 p.config.AssetSriChecksEnabled,
-		MeticulousAIEnabled:                   meticulousAIEnabled,
-		MeticulousAIRecordingToken:            p.config.MeticulousAIRecordingToken,
-		MeticulousAIProductionEnvironmentFlag: meticulousAIProductionEnvironmentFlag,
+		MeticulousAIEnabled:                   requestConfig.Meticulous.Enabled && requestConfig.Meticulous.RecordingToken != "",
+		MeticulousAIRecordingToken:            requestConfig.Meticulous.RecordingToken,
+		MeticulousAIProductionEnvironmentFlag: requestConfig.Meticulous.Production,
 		ReduceBootdataAPI:                     reduceBootdataAPI,
 		BootScript:                            p.bootScript,
 		LegacyAPIMode:                         legacyAPIMode,
