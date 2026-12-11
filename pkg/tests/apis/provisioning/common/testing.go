@@ -2146,6 +2146,8 @@ func (h *ProvisioningTestHelper) cleanupAllResources(ctx context.Context) error 
 //
 // job that creates a folder is running at the same time as the finalizer.
 //  3. the remaining non-repo managed dashboards and folders.
+//  4. the jobs still in the queue. This runs last because the finalizers above enqueue and wait for their own jobs.
+//     Packages that disable the controllers never process jobs, so nothing else removes them.
 func (h *ProvisioningTestHelper) deleteAllResources(ctx context.Context) error {
 	type step struct {
 		name       string
@@ -2181,6 +2183,7 @@ func (h *ProvisioningTestHelper) deleteAllResources(ctx context.Context) error {
 		// there may be a delay in the search index seeing these as deleted
 		// Therefore we forceDelete folders
 		step{"folders", h.Folders.Resource, waitTimeoutFolderCleanup, forceDelete},
+		step{"jobs", h.Jobs.Resource, waitTimeoutCleanup, metav1.DeleteOptions{}},
 	)
 }
 

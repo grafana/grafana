@@ -1449,6 +1449,7 @@ spec:
 										Summary:     "Pull (incremental)",
 										Description: "look for changes since the last sync",
 										Value: provisioning.JobSpec{
+											Action: provisioning.JobActionPull,
 											Pull: &provisioning.SyncJobOptions{
 												Incremental: true,
 											},
@@ -1460,6 +1461,7 @@ spec:
 										Summary:     "Pull from repository",
 										Description: "pull all files",
 										Value: provisioning.JobSpec{
+											Action: provisioning.JobActionPull,
 											Pull: &provisioning.SyncJobOptions{
 												Incremental: false,
 											},
