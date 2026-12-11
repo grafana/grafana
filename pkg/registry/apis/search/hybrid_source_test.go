@@ -52,7 +52,7 @@ func TestHybridSearchHandlerForwardsCallerMarkerOverGRPC(t *testing.T) {
 	t.Cleanup(func() { _ = conn.Close() })
 	h := NewHybridHandler(resourcepb.NewResourceIndexClient(conn), noop.NewTracerProvider().Tracer("test"))
 
-	for _, marker := range []string{"grafana-assistant-app", "gcx", "", "💡"} {
+	for _, marker := range []string{"grafana-assistant-app", "gcx", "pages", "", "💡"} {
 		r := httptest.NewRequest(http.MethodPost, "/search/hybrid", strings.NewReader(hybridBody(t, hybridQuery())))
 		if marker != "" {
 			r.Header.Set("X-Grafana-Caller-Id", marker)
@@ -65,7 +65,7 @@ func TestHybridSearchHandlerForwardsCallerMarkerOverGRPC(t *testing.T) {
 		h.HybridSearchFor(testKind)(w, r.WithContext(ctx))
 		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
 	}
-	require.Equal(t, [][]string{{"grafana-assistant-app"}, {"gcx"}, nil, nil}, remote.markers)
+	require.Equal(t, [][]string{{"grafana-assistant-app"}, {"gcx"}, {"pages"}, nil, nil}, remote.markers)
 }
 
 func (c *hybridMetadataClient) HybridSearch(ctx context.Context, _ *resourcepb.HybridSearchRequest, _ ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {

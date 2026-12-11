@@ -124,6 +124,11 @@ interface BaseTableProps {
   resizable?: boolean;
   /** Whether all columns can be reordered from the header or sidebar. */
   reorderable?: boolean;
+  /**
+   * @deprecated Use `sortBy` instead. Applied like `sortBy` with `sortByBehavior="initial"`, and ignored when
+   * `sortBy` is set.
+   */
+  initialSortBy?: TableSortByFieldState[];
   sortBy?: TableSortByFieldState[];
   sortByBehavior?: SortByBehavior;
   onColumnResize?: TableColumnResizeActionCallback;

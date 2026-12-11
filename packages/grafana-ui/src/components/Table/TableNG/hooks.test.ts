@@ -20,6 +20,7 @@ import {
   useManagedSort,
   useNestedRows,
   useColWidths,
+  useColumnWidthReset,
   useRowCompiler,
   useScrollShadows,
   useScrollbarWidth,
@@ -2477,5 +2478,29 @@ describe('useScrollShadows', () => {
     element.scrollTop = 0;
     rerender({ enabled: true });
     expect(result.current).toMatchObject({ top: false, bottom: true });
+  });
+});
+
+describe('useColumnWidthReset', () => {
+  it('clears overrides when their count drops and accepts subsequent resize measurements', () => {
+    const { result, rerender } = renderHook(({ count }) => useColumnWidthReset(count), {
+      initialProps: { count: 2 },
+    });
+    expect(result.current.columnWidths).toBeUndefined();
+
+    rerender({ count: 1 });
+    expect(result.current.columnWidths).toEqual(new Map());
+    const resetKey = result.current.resetKey;
+
+    act(() => result.current.setColumnWidths(new Map([['value', { type: 'resized', width: 240 }]])));
+    rerender({ count: 1 });
+    expect(result.current.columnWidths).toEqual(new Map([['value', { type: 'resized', width: 240 }]]));
+    expect(result.current.resetKey).toBe(resetKey);
+
+    rerender({ count: 2 });
+    expect(result.current.columnWidths).toEqual(new Map([['value', { type: 'resized', width: 240 }]]));
+    rerender({ count: 0 });
+    expect(result.current.columnWidths).toEqual(new Map());
+    expect(result.current.resetKey).not.toBe(resetKey);
   });
 });

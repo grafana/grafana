@@ -90,7 +90,11 @@ export function VisualizationSuggestionCard({ data, suggestion, width, className
     );
   }
 
-  return <Tooltip content={suggestion.description ?? suggestion.name}>{content}</Tooltip>;
+  return (
+    <Tooltip content={suggestion.description ?? suggestion.name} dismissOnScroll>
+      {content}
+    </Tooltip>
+  );
 }
 
 const getStyles = (theme: GrafanaTheme2) => {

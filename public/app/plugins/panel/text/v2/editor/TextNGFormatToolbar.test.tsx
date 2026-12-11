@@ -4,9 +4,6 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef } from 'react';
 
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
-
 import { TextMode } from '../../panelcfg.gen';
 
 import { TextNGFormatToolbar } from './TextNGFormatToolbar';
@@ -46,13 +43,8 @@ const setup = (mode: TextMode, doc = '', selection?: { anchor: number; head?: nu
 
 const clickButton = (name: string) => userEvent.click(screen.getByRole('button', { name }));
 
-beforeEach(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-});
-
 afterEach(() => {
   view = undefined;
-  setTestFlags({});
 });
 
 describe('TextNGFormatToolbar', () => {
@@ -75,15 +67,6 @@ describe('TextNGFormatToolbar', () => {
       // Line-based list toggles have no HTML equivalent worth a one-click insert.
       expect(screen.queryByRole('button', { name: 'Bullet list' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Checklist' })).not.toBeInTheDocument();
-    });
-
-    it('hides the diagram action when the grafana.newTextPanel flag is off', () => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-
-      setup(TextMode.Markdown);
-
-      expect(screen.getByRole('button', { name: 'Bold' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Mermaid diagram' })).not.toBeInTheDocument();
     });
 
     it('renders nothing in code mode', () => {

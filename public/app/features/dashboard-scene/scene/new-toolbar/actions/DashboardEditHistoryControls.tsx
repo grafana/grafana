@@ -1,6 +1,5 @@
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
-import { useFlagDashboardUndoRedo } from '@grafana/runtime/internal';
 import { ButtonGroup, ToolbarButton } from '@grafana/ui';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
@@ -14,13 +13,11 @@ export function DashboardEditHistoryControls({ dashboard }: ToolbarActionProps) 
   const dashboardState = dashboard.useState();
   const { chrome } = useGrafana();
   const { kioskMode } = chrome.useState();
-  const dashboardUndoRedo = useFlagDashboardUndoRedo();
 
   // The edit history is driven by the edit sidebar, which only exists with new layouts, is not part of
   // panel edit, and is not rendered on a full kiosk display. Pending changes step through their plugin's
   // history in Agent editing too, where Undo is the way back to the saved version.
   const isVisible =
-    dashboardUndoRedo &&
     isDashboardNewLayoutsEnabled() &&
     (isFullDashboardEditing(dashboardState) || dashboardState.sidebar.stepsPendingChangesHistory()) &&
     !dashboardState.editPanel &&

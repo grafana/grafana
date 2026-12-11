@@ -1,7 +1,8 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Point } from 'ol/geom';
 import { fromLonLat } from 'ol/proj';
+import { useState } from 'react';
 import * as uwrap from 'uwrap';
 
 import {
@@ -26,6 +27,7 @@ import { TableCellDisplayMode } from '../types';
 
 import { TableNG } from './TableNG';
 import { FIRST_COLUMN_CLASS, LAST_COLUMN_CLASS, NESTED_LAST_ROW_CLASS, OVERFLOW_CELL_CLASS, TABLE } from './constants';
+import { type TableSortByFieldState } from './types';
 
 jest.mock('uwrap', () => ({
   varPreLine: jest.fn(),
@@ -778,6 +780,117 @@ describe('TableNG', () => {
 
       expect(screen.getByTitle('Column B')).toBeVisible();
       expect(screen.getByTestId('icon-arrow-up')).toBeVisible();
+    });
+
+    describe('legacy initialSortBy', () => {
+      const nameDesc: TableSortByFieldState[] = [{ displayName: 'Name', desc: true }];
+      const namesDesc = ['John', 'Jane', 'Charlie', 'Bob', 'Alice'];
+      const namesByCategory = ['John', 'Bob', 'Charlie', 'Jane', 'Alice'];
+
+      const renderedNames = () =>
+        screen
+          .getAllByRole('row')
+          .slice(1)
+          .map((row) => within(row).getAllByRole('gridcell')[2].textContent);
+
+      it.each([
+        { desc: true, expected: namesDesc },
+        { desc: false, expected: ['Alice', 'Bob', 'Charlie', 'Jane', 'John'] },
+      ])('sorts rows by initialSortBy on mount (desc=$desc)', ({ desc, expected }) => {
+        render(
+          <TableNG
+            data={createSortingTestDataFrame()}
+            width={800}
+            height={600}
+            initialSortBy={[{ displayName: 'Name', desc }]}
+          />
+        );
+
+        expect(renderedNames()).toEqual(expected);
+      });
+
+      it('sorts nested table parent rows by initialSortBy', () => {
+        render(
+          <TableNG
+            data={createNestedDataFrame()}
+            width={800}
+            height={600}
+            initialSortBy={[{ displayName: 'Column B', desc: true }]}
+          />
+        );
+
+        expect(screen.getAllByText(/^A[12]$/).map((cell) => cell.textContent)).toEqual(['A2', 'A1']);
+      });
+
+      it.each(['initial', 'managed'] as const)(
+        'uses sortBy instead of initialSortBy when both are set (sortByBehavior=%s)',
+        (sortByBehavior) => {
+          render(
+            <TableNG
+              data={createSortingTestDataFrame()}
+              width={800}
+              height={600}
+              initialSortBy={nameDesc}
+              sortBy={[{ displayName: 'Category' }]}
+              sortByBehavior={sortByBehavior}
+            />
+          );
+
+          expect(renderedNames()).toEqual(namesByCategory);
+        }
+      );
+
+      it.each([undefined, 'managed'] as const)(
+        'keeps the mount sort when initialSortBy changes later (sortByBehavior=%s)',
+        (sortByBehavior) => {
+          const data = createSortingTestDataFrame();
+          const { rerender } = render(
+            <TableNG data={data} width={800} height={600} initialSortBy={nameDesc} sortByBehavior={sortByBehavior} />
+          );
+
+          rerender(
+            <TableNG
+              data={data}
+              width={800}
+              height={600}
+              initialSortBy={[{ displayName: 'Category' }]}
+              sortByBehavior={sortByBehavior}
+            />
+          );
+
+          expect(renderedNames()).toEqual(namesDesc);
+        }
+      );
+
+      it('keeps a header sort that the consumer stores and passes back as initialSortBy across data refreshes', async () => {
+        const onSortByChange = jest.fn();
+        const LegacyConsumer = ({ data }: { data: DataFrame }) => {
+          const [sortBy, setSortBy] = useState(nameDesc);
+          return (
+            <TableNG
+              data={data}
+              width={800}
+              height={600}
+              initialSortBy={sortBy}
+              onSortByChange={(next) => {
+                onSortByChange(next);
+                setSortBy(next);
+              }}
+            />
+          );
+        };
+        const { rerender } = render(<LegacyConsumer data={createSortingTestDataFrame()} />);
+        expect(renderedNames()).toEqual(namesDesc);
+
+        await user.click(screen.getByTitle('Category'));
+
+        expect(onSortByChange).toHaveBeenCalledWith([{ displayName: 'Category', desc: false }]);
+        expect(renderedNames()).toEqual(namesByCategory);
+
+        rerender(<LegacyConsumer data={createSortingTestDataFrame()} />);
+
+        expect(renderedNames()).toEqual(namesByCategory);
+      });
     });
   });
 
@@ -3686,6 +3799,27 @@ describe('TableNG', () => {
       await userEvent.click(cell.parentElement!);
 
       expect(screen.queryByTestId(selectors.components.DataLinksActionsTooltip.tooltipWrapper)).not.toBeInTheDocument();
+    });
+
+    it('dismisses a data-link menu opened from a nested-table parent cell on scroll', async () => {
+      const data = createBasicDataFrame();
+      data.fields[0].config.links = [
+        { url: 'http://example.com/first', title: 'First' },
+        { url: 'http://example.com/second', title: 'Second' },
+      ];
+      data.fields[0].getLinks = () => data.fields[0].config.links!.map(toLinkModel);
+      data.fields.push({
+        name: '__nestedFrames',
+        type: FieldType.nestedFrames,
+        values: Array.from({ length: data.length }, () => [createBasicDataFrame()]),
+        config: {},
+      });
+      render(<TableNG data={data} width={800} height={600} />);
+      const link = screen.getByText('A1');
+      await user.pointer({ target: link, keys: '[MouseLeft]', coords: { clientX: 125, clientY: 210 } });
+      expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument();
+      fireEvent.scroll(window);
+      expect(screen.queryByRole('menuitem', { name: 'First' })).not.toBeInTheDocument();
     });
 
     it('uses the correct row nested frame fields for data links', async () => {

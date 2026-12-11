@@ -11,20 +11,25 @@ export type BannerDismissButtonProps = Omit<
   AbstractButtonElementProps,
   'as' | 'disabled' | 'className' | 'iconSize' | 'iconClassName' | 'contentClassName'
 > & {
-  /** Background of the button. The hover background is derived from it. */
-  backgroundColor: string;
-  /** Color of the button's text and icon. */
-  textColor: string;
+  /** Color of the button's outline, text and icon. The hover colors are derived from it. */
+  color: string;
+  /**
+   * The banner's background is saturated, such as a prominent banner's: on hover the background darkens behind a light
+   * color and lightens behind a dark one, instead of taking a tint of the color.
+   */
+  saturated?: boolean;
 };
 
 /**
- * The text dismiss button of a Banner. It is styled like a medium, solid primary Button, but takes its background and
- * text colors as props and has no other appearance options. Its styles are its own, so that they can change without
- * affecting Button.
+ * The text dismiss button of a Banner. It is styled like a medium outline Button, beside the banner's solid action
+ * button, but takes its color as a prop and has no other appearance options. Its styles are its own, so that they can
+ * change without affecting Button.
+ *
+ * @internal
  */
-export const BannerDismissButton = ({ backgroundColor, textColor, ...props }: BannerDismissButtonProps) => {
+export const BannerDismissButton = ({ color, saturated, ...props }: BannerDismissButtonProps) => {
   const theme = useTheme2();
-  const styles = getStyles(theme, backgroundColor, textColor, !props.children);
+  const styles = getStyles(theme, color, saturated, !props.children);
 
   return (
     <AbstractButton

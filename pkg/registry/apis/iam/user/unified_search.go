@@ -31,10 +31,13 @@ var _ SearchBackend = (*unifiedSearchClient)(nil)
 type unifiedSearchClient struct {
 	client resourcepb.ResourceIndexClient
 	cfg    *setting.Cfg
+	hidden HiddenUsersFunc
 }
 
-func NewUnifiedSearchClient(client resourcepb.ResourceIndexClient, cfg *setting.Cfg) SearchBackend {
-	return &unifiedSearchClient{client: client, cfg: cfg}
+// NewUnifiedSearchClient builds the index-backed search. hidden resolves the hidden
+// logins per tenant; when nil, cfg.HiddenUsers is used.
+func NewUnifiedSearchClient(client resourcepb.ResourceIndexClient, cfg *setting.Cfg, hidden HiddenUsersFunc) SearchBackend {
+	return &unifiedSearchClient{client: client, cfg: cfg, hidden: hidden}
 }
 
 func (c *unifiedSearchClient) Search(ctx context.Context, query SearchQuery) (*iamv0.GetSearchUsersResponse, error) {
@@ -50,7 +53,6 @@ func (c *unifiedSearchClient) Search(ctx context.Context, query SearchQuery) (*i
 		Fields:       []string{resource.SEARCH_FIELD_TITLE, fieldEmail, fieldLogin, fieldLastSeenAt, fieldRole, fieldDisabled, fieldProvisioned, fieldExternalAuthModules, resource.SEARCH_FIELD_CREATED, legacyIDField},
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 		Limit:        query.Limit,
-		Page:         query.Page,
 		Offset:       query.Offset,
 	}
 
@@ -79,8 +81,12 @@ func (c *unifiedSearchClient) Search(ctx context.Context, query SearchQuery) (*i
 			return nil, err
 		}
 		if !requester.GetIsGrafanaAdmin() {
+			hiddenLogins, err := hiddenUsersFor(ctx, c.hidden, c.cfg)
+			if err != nil {
+				return nil, err
+			}
 			hiddenUsers := []string{}
-			for login := range c.cfg.HiddenUsers {
+			for login := range hiddenLogins {
 				if login != requester.GetUsername() {
 					hiddenUsers = append(hiddenUsers, login)
 				}

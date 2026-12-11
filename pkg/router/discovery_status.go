@@ -39,8 +39,7 @@ type routerStatusDoc struct {
 	// namespace each; their names are never listed.
 	CustomAPIs *customAPIHandlerStats `json:"customAPIs,omitempty"`
 	// Counters are the loader's counters with a status field, by that field.
-	// Each is written as a field of the document (MarshalJSON), such as the
-	// single-tenant fallback's stackLookups.
+	// Each is written as a field of the document (MarshalJSON).
 	Counters map[string]map[string]uint64 `json:"-"`
 }
 
@@ -126,8 +125,8 @@ type groupStatusDoc struct {
 // group's backend was loaded, and reset when the breaker changes state.
 type breakerStatusDoc struct {
 	// Scope is what the breaker counts: proxied requests, the plugin's client
-	// calls, or nothing here: per-destination when the single-tenant fallback
-	// keeps a breaker per destination instead, and none when the group has no
+	// calls, or nothing here: per-destination when the backend keeps a breaker
+	// per destination instead (PerDestinationBreakers), and none when the group has no
 	// breaker, as the embedded API server's groups don't.
 	Scope               string `json:"scope"`
 	State               string `json:"state,omitempty"`

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -33,10 +32,7 @@ type ruleAccessControlService interface {
 	HasAccessInFolder(ctx context.Context, user identity.Requester, folder models.Namespaced) (bool, error)
 }
 
-var errProvenanceMismatch = errutil.NewBase(errutil.StatusConflict, "alerting.provenanceMismatch").MustTemplate(
-	"cannot {{ .Public.Operation }} with provided provenance '{{ .Public.ProvidedProvenance }}', needs '{{ .Public.StoredProvenance }}'",
-	errutil.WithPublic("cannot {{ .Public.Operation }} with provided provenance '{{ .Public.ProvidedProvenance }}', needs '{{ .Public.StoredProvenance }}'"),
-)
+var errProvenanceMismatch = validation.ErrRuleProvenanceMismatch
 
 type NotificationSettingsValidatorProvider interface {
 	Validator(ctx context.Context, orgID int64) (notifier.NotificationSettingsValidator, error)
@@ -615,13 +611,7 @@ func (service *AlertRuleService) persistDelta(ctx context.Context, user identity
 					return err
 				}
 				if !validation.CanUpdateManagerInRuleGroup(stored, manager) {
-					return errProvenanceMismatch.Build(errutil.TemplateData{
-						Public: map[string]any{
-							"ProvidedProvenance": manager.Kind,
-							"StoredProvenance":   stored.Kind,
-							"Operation":          "delete",
-						},
-					})
+					return validation.MakeErrRuleProvenanceMismatch("delete", stored, manager)
 				}
 			}
 			if err := service.deleteRules(ctx, user, delta.Delete...); err != nil {
@@ -637,13 +627,7 @@ func (service *AlertRuleService) persistDelta(ctx context.Context, user identity
 					return err
 				}
 				if !validation.CanUpdateManagerInRuleGroup(stored, manager) {
-					return errProvenanceMismatch.Build(errutil.TemplateData{
-						Public: map[string]any{
-							"ProvidedProvenance": manager.Kind,
-							"StoredProvenance":   stored.Kind,
-							"Operation":          "update",
-						},
-					})
+					return validation.MakeErrRuleProvenanceMismatch("update", stored, manager)
 				}
 				if models.IsNoGroupRuleGroup(update.Existing.RuleGroup) && !models.IsNoGroupRuleGroup(update.New.RuleGroup) {
 					return fmt.Errorf("%w: cannot move rule out of this group", models.ErrAlertRuleFailedValidation)
@@ -738,13 +722,7 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 		return models.AlertRule{}, err
 	}
 	if storedManager.Kind != manager.Kind && storedManager.Kind != utils.ManagerKindUnknown {
-		return models.AlertRule{}, errProvenanceMismatch.Build(errutil.TemplateData{
-			Public: map[string]any{
-				"ProvidedProvenance": models.ManagerPropertiesToProvenance(manager),
-				"StoredProvenance":   models.ManagerPropertiesToProvenance(storedManager),
-				"Operation":          "update",
-			},
-		})
+		return models.AlertRule{}, validation.MakeErrRuleProvenanceMismatch("update", storedManager, manager)
 	}
 	if rule.NotificationSettings != nil {
 		// The receivers are authorized, and then validated, against the same configuration. In that order so that who
@@ -812,13 +790,7 @@ func (service *AlertRuleService) DeleteAlertRule(ctx context.Context, user ident
 		return err
 	}
 	if !validation.CanUpdateManagerInRuleGroup(storedManager, manager) {
-		return errProvenanceMismatch.Build(errutil.TemplateData{
-			Public: map[string]any{
-				"ProvidedProvenance": manager.Kind,
-				"StoredProvenance":   storedManager.Kind,
-				"Operation":          "delete",
-			},
-		})
+		return validation.MakeErrRuleProvenanceMismatch("delete", storedManager, manager)
 	}
 
 	can, err := service.authz.CanWriteAllRules(ctx, user)
