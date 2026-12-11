@@ -43,5 +43,13 @@
     "packages/mapbox-jsonlint-lines-primitives/lib/formatter.js",
     "packages/mapbox-jsonlint-lines-primitives/LICENSE",
     "public/mockServiceWorker.js"
+  ],
+  "overrides": [
+    {
+      "files": ["**/*.md", "**/*.mdx"],
+      "options": {
+        "sortImports": false
+      }
+    }
   ]
 }
