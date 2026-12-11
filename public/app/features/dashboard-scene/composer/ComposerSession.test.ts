@@ -1,7 +1,7 @@
 import { act } from '@testing-library/react';
 
 import { locationService } from '@grafana/runtime';
-import { AdHocFiltersVariable, sceneGraph } from '@grafana/scenes';
+import { AdHocFiltersVariable, sceneGraph, StateCommittedEvent } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import {
   getEffectiveExtensionSidebarPresentation,
@@ -14,7 +14,8 @@ import { applyDashboardSpec } from '../actions/dashboard/applyDashboardSpec';
 import { DashboardMutationClient } from '../mutation-api/DashboardMutationClient';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { canManuallyEditDashboard, getDashboardMode, getPickerMode } from '../scene/dashboardModes';
-import { isFullDashboardEditing } from '../scene/types/dashboard';
+import { type DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
+import { canArrangeLayout, isFullDashboardEditing } from '../scene/types/dashboard';
 import { transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import { transformSceneToSaveModel } from '../serialization/transformSceneToSaveModel';
 import { getDashboardResourceText } from '../sidebar/codePaneUtils';
@@ -130,6 +131,66 @@ describe('entering and leaving Composer', () => {
     expect(canEnterComposer(scene)).toEqual({ ok: false, reason: 'unsupported' });
   });
 
+  it('takes layout moves by hand over Editing, and nothing else', () => {
+    const scene = setup();
+    enter(scene);
+
+    expect(scene.prepareEditAction({ actionId: 'panel.reorder' })).toBe(true);
+    expect(scene.prepareEditAction({ actionId: 'panel.move' })).toBe(true);
+    expect(scene.prepareEditAction({ actionId: 'row.reorder' })).toBe(true);
+    expect(scene.prepareEditAction({ actionId: 'tab.move' })).toBe(true);
+    expect(scene.prepareEditAction({ actionId: 'panel.remove' })).toBe(false);
+    expect(scene.prepareEditAction({ actionId: 'row.changeTitle' })).toBe(false);
+  });
+
+  it('switches Viewing to Editing with a user edit session for a layout move by hand, and for nothing else', () => {
+    const scene = setup();
+    const sessionStarted = jest.spyOn(DashboardInteractions, 'editSessionStarted');
+    try {
+      enter(scene, 'view');
+      expect(canArrangeLayout(scene.state)).toBe(true);
+
+      expect(scene.prepareEditAction({ actionId: 'panel.remove' })).toBe(false);
+      expect(getPickerMode(scene.state)).toBe('view');
+      expect(sessionStarted).not.toHaveBeenCalled();
+
+      expect(scene.prepareEditAction({ actionId: 'row.reorder' })).toBe(true);
+      expect(getDashboardMode(scene.state)).toBe('composer');
+      expect(getPickerMode(scene.state)).toBe('edit');
+      expect(scene.state.isEditing).toBe(true);
+      expect(sessionStarted).toHaveBeenCalledWith(expect.objectContaining({ source: 'user' }));
+    } finally {
+      sessionStarted.mockRestore();
+    }
+  });
+
+  it('discards a panel dragged over Viewing with the edit session the drag started', () => {
+    const scene = setup();
+    enter(scene, 'view');
+    const gridPos = () => (scene.state.body as DefaultGridLayoutManager).state.grid.state.children[0].state;
+    const moveTo = (x: number) =>
+      (scene.state.body as DefaultGridLayoutManager).state.grid.state.children[0].setState({ x });
+
+    // The grid moves the panel itself, then reports the change with a way to take it back.
+    moveTo(12);
+    scene.publishEvent(
+      new StateCommittedEvent({
+        source: scene,
+        description: 'Move panel',
+        replay: () => moveTo(12),
+        revert: () => moveTo(0),
+      }),
+      true
+    );
+
+    expect(getPickerMode(scene.state)).toBe('edit');
+    expect(gridPos().x).toBe(12);
+
+    scene.exitEditMode({ skipConfirm: true, restoreInitialState: true });
+
+    expect(gridPos().x).toBe(0);
+  });
+
   it.each([
     ['the Composer flag is off', { ...COMPOSER_FLAGS, 'grafana.dashboardComposer': false }],
     ['modes are off', { ...COMPOSER_FLAGS, 'grafana.dashboardPreviewMode': false }],
@@ -141,10 +202,11 @@ describe('entering and leaving Composer', () => {
     expect(getDashboardMode(scene.state)).toBe('view');
   });
 
-  it('tells a consumer that presses reach the dashboard while no pick is pending', () => {
+  it('tells a consumer that presses reach the dashboard while no pick is pending, over Viewing too', () => {
     const session = enter(setup());
 
     expect(session.passthrough).toBe(true);
+    expect(session.arrangesOverViewing).toBe(true);
   });
 
   it('requires edit permission and an active dashboard', () => {

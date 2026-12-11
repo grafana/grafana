@@ -210,6 +210,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     return true;
   }
 
+  /**
+   * The layout can be arranged by hand over Viewing too, and the first move switches to Editing, so a consumer
+   * can offer its pointer mode over Viewing. A core without it arranges over Editing only.
+   */
+  public get arrangesOverViewing(): true {
+    return true;
+  }
+
   public get tool(): ComposerTool {
     return this.overlayState.tool;
   }
