@@ -1,0 +1,52 @@
+name: Dashboards feature backlog review checks
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'pkg/services/featuremgmt/registry.go'
+      - 'pkg/services/featuremgmt/toggles_gen.json'
+      - '.github/workflows/feature-backlog-review*.yml'
+      - '.github/workflows/scripts/feature-backlog-review*'
+  # A complete registry revert disappears from the PR diff, but remains in the push diff.
+  push:
+    branches-ignore: [main, 'release-*']
+    paths:
+      - 'pkg/services/featuremgmt/registry.go'
+      - 'pkg/services/featuremgmt/toggles_gen.json'
+      - '.github/workflows/feature-backlog-review*.yml'
+      - '.github/workflows/scripts/feature-backlog-review*'
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.head.repo.full_name || github.repository }}-${{ github.head_ref || github.ref_name }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Test and preview feature backlog review
+    if: >-
+      github.repository == 'grafana/grafana' &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-arm64-small
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Test detection rules
+        uses: actions/github-script@v8
+        with:
+          script: |
+            await exec.exec(process.execPath, ['--test', '.github/workflows/scripts/feature-backlog-review.test.cjs']);
+      - name: Preview feature backlog review detection
+        if: github.event_name == 'pull_request'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const { run } = require('./.github/workflows/scripts/feature-backlog-review.cjs');
+            await run({ github, context, core, sendMessage: false });
