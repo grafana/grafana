@@ -57,7 +57,10 @@ describe('quickAddPanelToNotebook', () => {
       [{ kind: 'panel', panel, isLibraryPanel: true }],
       'dashboard_panel',
       'user',
-      false
+      false,
+      false,
+      undefined,
+      'recent_notebook'
     );
     expect(setRecentNotebook).toHaveBeenCalledWith('nb1', 'Renamed investigation');
     expect(openPicker).not.toHaveBeenCalled();
@@ -91,7 +94,10 @@ describe('quickAddPanelToNotebook', () => {
       [{ kind: 'panel', panel, isLibraryPanel: false }],
       'dashboard_panel',
       'user',
-      false
+      false,
+      false,
+      undefined,
+      'recent_notebook'
     );
     expect(setRecentNotebook).not.toHaveBeenCalled();
   });
@@ -109,7 +115,10 @@ describe('quickAddPanelToNotebook', () => {
       [{ kind: 'panel', panel: lockedPanel, isLibraryPanel: false }],
       'explore',
       'user',
-      true
+      true,
+      false,
+      undefined,
+      'recent_notebook'
     );
   });
 

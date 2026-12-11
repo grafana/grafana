@@ -25,7 +25,7 @@ import { dispatch } from 'app/store/store';
 
 import { NotebookTagsField } from '../NotebookTagsField';
 import { NotebookAnalytics } from '../analytics/main';
-import { NOTEBOOK_ADD_TARGET, type NotebookEntryPoint } from '../analytics/types';
+import { NOTEBOOK_ADD_TARGET, NOTEBOOK_ADD_VIA, type NotebookEntryPoint } from '../analytics/types';
 import { canCreateNotebooks, canEditNotebooks } from '../permissions';
 import { type PanelAnnotations, withFrozenPanelAnnotations } from '../scene/layout-notebook/frozenAnnotations';
 import { type PanelElement } from '../types';
@@ -263,7 +263,8 @@ export function AddPanelToNotebookModalBody(props: Props) {
               source,
               values.lockTimeRange,
               hasText,
-              originPluginId
+              originPluginId,
+              NOTEBOOK_ADD_VIA.PICKER
             )
           : await createNotebookWithContent(
               { title },

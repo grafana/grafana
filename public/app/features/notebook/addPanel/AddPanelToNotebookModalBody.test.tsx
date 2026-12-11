@@ -331,7 +331,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'user',
           false,
           false,
-          undefined
+          undefined,
+          'picker'
         )
       );
       // Built on submit, so a panel edited while the modal was open is the one that lands.
@@ -356,7 +357,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'user',
           false,
           false,
-          undefined
+          undefined,
+          'picker'
         )
       );
     });
@@ -647,7 +649,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'user',
           true,
           false,
-          undefined
+          undefined,
+          'picker'
         )
       );
     });
@@ -668,7 +671,8 @@ describe('AddPanelToNotebookModalBody', () => {
           'user',
           false,
           false,
-          undefined
+          undefined,
+          'picker'
         )
       );
     });

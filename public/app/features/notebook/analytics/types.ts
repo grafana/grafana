@@ -367,6 +367,8 @@ export interface NotebookCellAddedFromAddToNotebookProperties extends EventPrope
   cellType: NotebookAddedCellType;
   /** Which surface the panel was sent from. */
   source: NotebookEntryPoint;
+  /** Which control completed the add, when known. */
+  via?: NotebookAddVia;
   /** Where the panel landed, counting from 0. Doubles as the notebook's size before the add. */
   position: number;
   /** Always `existing`: a cell added to a notebook that was just created is counted on `created`. */
@@ -416,6 +418,13 @@ export const NOTEBOOK_ADD_TARGET = {
 } as const;
 
 export type NotebookAddTarget = (typeof NOTEBOOK_ADD_TARGET)[keyof typeof NOTEBOOK_ADD_TARGET];
+
+export const NOTEBOOK_ADD_VIA = {
+  PICKER: 'picker',
+  RECENT_NOTEBOOK: 'recent_notebook',
+} as const;
+
+export type NotebookAddVia = (typeof NOTEBOOK_ADD_VIA)[keyof typeof NOTEBOOK_ADD_VIA];
 
 /**
  * Why an "Add to notebook" attempt failed.

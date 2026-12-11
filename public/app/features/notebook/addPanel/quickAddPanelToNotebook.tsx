@@ -5,7 +5,7 @@ import { notifyApp } from 'app/core/reducers/appNotification';
 import { dispatch } from 'app/store/store';
 
 import { NotebookAnalytics } from '../analytics/main';
-import { NOTEBOOK_ADD_TARGET, type NotebookEntryPoint } from '../analytics/types';
+import { NOTEBOOK_ADD_TARGET, NOTEBOOK_ADD_VIA, type NotebookEntryPoint } from '../analytics/types';
 import { NotebookUnavailableError } from '../api/notebookResource';
 import { type PanelElement } from '../types';
 import { loadSourceForEntryPoint, notebookEditHref } from '../urls';
@@ -84,7 +84,10 @@ export async function quickAddPanelToNotebook(
         [{ kind: 'panel', panel, isLibraryPanel }],
         entryPoint,
         'user',
-        lockTimeRange
+        lockTimeRange,
+        false,
+        undefined,
+        NOTEBOOK_ADD_VIA.RECENT_NOTEBOOK
       )
     );
     if (!added) {
