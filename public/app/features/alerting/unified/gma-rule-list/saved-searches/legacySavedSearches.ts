@@ -94,11 +94,22 @@ function withConvertedQuery<Filter extends SharedRuleFilter, Key extends string>
         const ruleToken = toRuleToken(schema, filter.ruleName);
         const values = toFilterValues(ruleToken ? { ...filter, ruleName: undefined } : filter);
         const query = [ruleToken, toPageQuery(schema, values)].filter(Boolean).join(' ');
-        return { ...search, query };
+        return { ...search, query, isDefault: search.isDefault && !hasLabelRegex(schema, query) };
       })
       // With no filter left, a copy would list every rule under a name that says otherwise.
       .filter(({ query }) => query !== '')
   );
+}
+
+/**
+ * The rule search accepts a narrower regex syntax than the old list, without `\d` or `(?:)` for example, and only the
+ * server can tell. A default with a refused regex would open the page on an error on every visit.
+ */
+function hasLabelRegex<Filter extends SharedRuleFilter, Key extends string>(
+  schema: RuleSearchSchema<Filter, Key>,
+  query: string
+): boolean {
+  return parse(query, schema).filter.labels.some(({ operator }) => operator === 'regex' || operator === 'notRegex');
 }
 
 /**

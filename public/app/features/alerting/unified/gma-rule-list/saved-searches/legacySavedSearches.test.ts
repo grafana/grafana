@@ -77,4 +77,14 @@ describe('convertLegacySearches', () => {
   ])('leaves out a search for %s', async (_, query) => {
     expect(await convert(query)).toEqual({ alert: [], recording: [] });
   });
+
+  it.each([
+    ['label:shard=~prod\\d+', false],
+    ['label:env!~dev', false],
+    ['type:recording label:shard=~prod\\d+', false],
+    ['label:team=api', true],
+  ])('copies the default %s as default: %s', async (query, isDefault) => {
+    const { alert, recording } = await convertLegacySearches([{ id: 'id', name: 'name', query, isDefault: true }]);
+    expect([...alert, ...recording].map((search) => search.isDefault)).toEqual([isDefault]);
+  });
 });
