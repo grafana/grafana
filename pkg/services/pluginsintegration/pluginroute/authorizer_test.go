@@ -183,8 +183,7 @@ func TestGetAuthorizerRequiresIdentity(t *testing.T) {
 }
 
 // Status is written by the services that reconcile it, never by users. An
-// access policy writes it with update on the parent, since a grant cannot name
-// a subresource.
+// access policy needs an explicit status grant or a group-wide grant.
 func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 	b := &manifestBuilder{
 		pluginID:      "test-app",
@@ -197,7 +196,8 @@ func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 
 	for _, service := range []*identity.StaticRequester{
 		{Type: claims.TypeServiceAccount, UserUID: "svc", OrgID: 1},
-		accessPolicy(testGroup + "/testkinds:update"),
+		accessPolicy(testGroup + "/testkinds/status:update"),
+		accessPolicy(testGroup + ":update"),
 	} {
 		for _, verb := range []string{"update", "patch"} {
 			decision, reason := authorize(t, b, service, status(verb))
@@ -205,9 +205,9 @@ func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 		}
 	}
 
-	decision, reason := authorize(t, b, accessPolicy(testGroup+"/testkinds/status:update"), status("update"))
+	decision, reason := authorize(t, b, accessPolicy(testGroup+"/testkinds:update"), status("update"))
 	require.Equal(t, authorizer.DecisionDeny, decision)
-	require.Equal(t, "access policy does not grant example.ext.grafana.app/testkinds:update", reason)
+	require.Equal(t, "access policy does not grant example.ext.grafana.app/testkinds/status:update", reason)
 }
 
 // Storage is called with a token this server substitutes or exchanges, so an

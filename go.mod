@@ -135,7 +135,7 @@ require (
 	github.com/gorilla/websocket v1.5.4-0.20250319132907-e064f32e3674 // @grafana/grafana-app-platform-squad
 	github.com/grafana/alerting v0.0.0-20261209201650-7cb12b0f06f9 // @grafana/alerting-backend
 	github.com/grafana/alerting/apps/historian v0.0.0-20261124162315-60774c99f9aa // @grafana/alerting-backend
-	github.com/grafana/authlib v0.0.0-20261207032310-3013ee7e3f94 // @grafana/identity-access-team
+	github.com/grafana/authlib v0.0.0-20261210155606-48d8a41c5768 // @grafana/identity-access-team
 	github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94 // @grafana/identity-access-team
 	github.com/grafana/dataplane/examples v0.0.1 // @grafana/observability-metrics
 	github.com/grafana/dataplane/sdata v0.0.10 // @grafana/observability-metrics

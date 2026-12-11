@@ -45,7 +45,7 @@ func TestIntegrationDatasourceTokenBoundary(t *testing.T) {
 		{"direct service checks only its token", "loki.datasource.grafana.app", "loki.datasource.grafana.app", "ds-2", true, true, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			grant := tc.grant + "/datasources:create"
+			grant := tc.grant + "/datasources/query:create"
 			access := authn.Claims[authn.AccessTokenClaims]{
 				Claims: jwt.Claims{Subject: "service:test"},
 				Rest:   authn.AccessTokenClaims{Namespace: namespace, Permissions: []string{grant}, DelegatedPermissions: []string{grant}},

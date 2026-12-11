@@ -232,13 +232,22 @@ func TestTeamLBACRuleAuthorizer(t *testing.T) {
 		require.Equal(t, authorizer.DecisionAllow, decision)
 	})
 
-	t.Run("allows an MT service with TeamLBACRule read permission", func(t *testing.T) {
+	t.Run("allows an MT service with for-subject read permission", func(t *testing.T) {
+		authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+			Rest: authn.AccessTokenClaims{Permissions: []string{"iam.grafana.app/teamlbacrules/for-subject:get"}},
+		})
+		decision, _, err := authz.Authorize(types.WithAuthInfo(t.Context(), authInfo), forSubject)
+		require.NoError(t, err)
+		require.Equal(t, authorizer.DecisionAllow, decision)
+	})
+
+	t.Run("denies a service with only parent read permission", func(t *testing.T) {
 		authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{Permissions: []string{"iam.grafana.app/teamlbacrules:get"}},
 		})
 		decision, _, err := authz.Authorize(types.WithAuthInfo(t.Context(), authInfo), forSubject)
 		require.NoError(t, err)
-		require.Equal(t, authorizer.DecisionAllow, decision)
+		require.Equal(t, authorizer.DecisionDeny, decision)
 	})
 
 	t.Run("denies a service without TeamLBACRule read permission", func(t *testing.T) {
@@ -248,13 +257,13 @@ func TestTeamLBACRuleAuthorizer(t *testing.T) {
 		decision, reason, err := authz.Authorize(types.WithAuthInfo(t.Context(), authInfo), forSubject)
 		require.NoError(t, err)
 		require.Equal(t, authorizer.DecisionDeny, decision)
-		require.Equal(t, "calling service lacks TeamLBACRule read permission", reason)
+		require.Equal(t, "calling service lacks TeamLBACRule for-subject read permission", reason)
 	})
 
-	t.Run("denies a user even with delegated TeamLBACRule read permission", func(t *testing.T) {
+	t.Run("denies a user even with delegated for-subject read permission", func(t *testing.T) {
 		authInfo := authn.NewIDTokenAuthInfo(
 			authn.Claims[authn.AccessTokenClaims]{
-				Rest: authn.AccessTokenClaims{DelegatedPermissions: []string{"iam.grafana.app/teamlbacrules:get"}},
+				Rest: authn.AccessTokenClaims{DelegatedPermissions: []string{"iam.grafana.app/teamlbacrules/for-subject:get"}},
 			},
 			&authn.Claims[authn.IDTokenClaims]{Rest: authn.IDTokenClaims{Type: types.TypeUser}},
 		)

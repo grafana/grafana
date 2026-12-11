@@ -20,7 +20,7 @@ replace github.com/grafana/grafana/pkg/plugins => ../../pkg/plugins
 
 require (
 	github.com/emicklei/go-restful/v3 v3.14.0
-	github.com/grafana/authlib v0.0.0-20261207032310-3013ee7e3f94
+	github.com/grafana/authlib v0.0.0-20261210155606-48d8a41c5768
 	github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94
 	github.com/grafana/grafana v0.0.0-00010101000000-000000000000
 	github.com/grafana/grafana-app-sdk v0.65.0

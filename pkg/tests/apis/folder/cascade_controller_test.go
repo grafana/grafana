@@ -340,6 +340,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 			Namespace: ns,
 			Permissions: []string{
 				"folder.grafana.app/folders:*", "dashboard.grafana.app/dashboards:*",
+				"folder.grafana.app/folders/status:patch",
 				"dashboard.grafana.app/librarypanels:get", "dashboard.grafana.app/librarypanels:delete",
 			},
 		},

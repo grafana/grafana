@@ -34,11 +34,16 @@ func NewAppAccessCheckerWithClient(client types.AccessClient) AppAccessChecker {
 		// the app-access check only, as in ST: the calling service's delegated
 		// permissions do not narrow it.
 		if types.IsIdentityType(user.GetIdentityType(), types.TypeAccessPolicy) {
-			verb := "get"
+			verb, subresource := "get", ""
 			if info, ok := request.RequestInfoFrom(ctx); ok {
 				verb = info.Verb
+				// For settings requests, authorize the actual subresource. When used
+				// as another API's app-access gate, the target remains the app itself.
+				if info.APIGroup == id && info.Resource == appv0.APP_RESOURCE_NAME {
+					subresource = info.Subresource
+				}
 			}
-			if !authzlib.CheckServicePermissions(user, id, appv0.APP_RESOURCE_NAME, verb).Allowed {
+			if !authzlib.CheckServicePermissions(user, id, appv0.APP_RESOURCE_NAME, subresource, verb).Allowed {
 				return authorizer.DecisionDeny, "token does not allow this app operation", nil
 			}
 			return authorizer.DecisionAllow, "", nil

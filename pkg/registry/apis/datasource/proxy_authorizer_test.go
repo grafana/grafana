@@ -89,7 +89,10 @@ func TestProxyRouteDelegatedActions(t *testing.T) {
 				authn.Claims[authn.AccessTokenClaims]{
 					Claims: jwt.Claims{Subject: "service"},
 					Rest: authn.AccessTokenClaims{Namespace: "stacks-11", DelegatedPermissions: []string{
-						"*.datasource.grafana.app/datasources:" + grantedVerb,
+						"*.datasource.grafana.app/datasources/query:" + grantedVerb,
+						"*.datasource.grafana.app/datasources/alertrules:" + grantedVerb,
+						"*.datasource.grafana.app/datasources/alertinstances:" + grantedVerb,
+						"*.datasource.grafana.app/datasources/alertnotifications:" + grantedVerb,
 					}},
 				},
 				&authn.Claims[authn.IDTokenClaims]{
@@ -98,9 +101,9 @@ func TestProxyRouteDelegatedActions(t *testing.T) {
 				},
 			)
 			check := proxyRouteAccessChecker(proxyAccessClient{check: func(_ context.Context, _ authlib.AuthInfo, req authlib.CheckRequest, _ string) (authlib.CheckResponse, error) {
-				// Authlib checks service delegation at the resource/verb level; user checks
-				// must still distinguish the alerting subresources and datasource UID.
-				result := authz.CheckServicePermissions(caller, req.Group, req.Resource, req.Verb)
+				// Service delegation checks the subresource and verb; user checks
+				// must still restrict access to the datasource UID.
+				result := authz.CheckServicePermissions(caller, req.Group, req.Resource, req.Subresource, req.Verb)
 				require.False(t, result.ServiceCall, "user permissions must still be checked")
 				return authlib.CheckResponse{Allowed: result.Allowed}, nil
 			}})

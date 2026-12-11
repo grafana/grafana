@@ -158,7 +158,7 @@ func (s *embeddedServer) authorizeSearchNamespace(ctx context.Context, namespace
 	if !ok || authInfo == nil {
 		return types.NamespaceInfo{}, status.Error(codes.Unauthenticated, "authentication is required")
 	}
-	permission := authzlib.CheckServicePermissions(authInfo, "authz.grafana.app", "legacyuserpermissions", "search")
+	permission := authzlib.CheckServicePermissions(authInfo, "authz.grafana.app", "legacyuserpermissions", "", "search")
 	if !permission.ServiceCall || !permission.Allowed {
 		return types.NamespaceInfo{}, status.Error(codes.PermissionDenied, "legacy search request denied")
 	}
