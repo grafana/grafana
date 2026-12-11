@@ -221,7 +221,7 @@ func ProvideService(cfg *setting.Cfg, routeRegister routing.RouteRegister, plugC
 
 	originPatterns := g.Cfg.LiveAllowedOrigins
 	originGlobs, _ := setting.GetAllowedOriginGlobs(originPatterns) // error already checked on config load.
-	checkOrigin := liveserver.CheckOriginFunc(appURL, originPatterns, originGlobs)
+	checkOrigin := liveserver.CheckOriginFunc(appURL, originPatterns, originGlobs, g.Cfg.LiveCSRFAdditionalHeaders)
 
 	wsCfg := centrifuge.WebsocketConfig{
 		ReadBufferSize:   1024,
