@@ -13,6 +13,7 @@ import {
   useFlagGrafanaMegaMenuPeekAndDock,
   useFlagGrafanaScopesDashboardsMegaMenu,
   useFlagGrafanaVisualDesignRefresh,
+  isSignedInOrAnonymous,
 } from '@grafana/runtime/internal';
 import { ErrorBoundaryAlert, floatingUtils, getDragStyles, LinkButton, useStyles2 } from '@grafana/ui';
 import { DRAWER_INSIDE_ATTRIBUTE } from '@grafana/ui/internal';
@@ -35,6 +36,7 @@ import { LazyFeatureControlFloating } from './FeatureControl/LazyFeatureControl'
 import { MegaMenu } from './MegaMenu/MegaMenu';
 import { MENU_WIDTH, SCOPES_PANEL_WIDTH } from './MegaMenu/menuWidth';
 import { useApplyMegaMenuWidth } from './MegaMenu/useApplyMegaMenuWidth';
+import { useNavFlagExposures } from './MegaMenu/useNavFlagExposures';
 import { useMegaMenuFocusHelper } from './MegaMenu/utils';
 import { PageAreaEndsAboveDockContext } from './PageAreaEnd';
 import { isPageCovered, PAGE_CANVAS_PANE_ID, PageCanvasFrame } from './PageCanvas/PageCanvasFrame';
@@ -79,10 +81,13 @@ export function AppChrome({ children }: Props) {
   // Floating, the sidebar sits above drawers, so an open drawer must not hide it from keyboard and screen reader users.
   const floatingSidebarAttributes = isExtensionSidebarFloating ? { [DRAWER_INSIDE_ATTRIBUTE]: '' } : {};
   const state = chrome.useState();
+  useNavFlagExposures(!state.chromeless);
   const scopes = useScopes();
   const isSplashScreenEnabled = useBooleanFlagValue('splashScreen', false);
   const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
-  const { canvas: pageCanvas, pane: pageCanvasPane } = usePageCanvas(pageCanvasEnabled && !state.chromeless, state);
+  // A signed-out user gets no canvas
+  const shouldShowCanvas = pageCanvasEnabled && !state.chromeless && isSignedInOrAnonymous();
+  const { canvas: pageCanvas, pane: pageCanvasPane } = usePageCanvas(shouldShowCanvas, state);
   // With a canvas, its tab strip stays above the page, so the page scrolls inside the page area as it does beside the
   // docked sidebar.
   const pageAreaContained = !state.chromeless && (isExtensionSidebarOpen || pageCanvas !== null);

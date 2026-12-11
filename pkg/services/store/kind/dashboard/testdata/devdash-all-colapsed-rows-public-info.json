@@ -3,8 +3,7 @@
   "tags": null,
   "datasource": [
     {
-      "uid": "default.uid",
-      "type": "default.type"
+      "type": "grafana-testdata-datasource"
     }
   ],
   "panels": [
@@ -14,8 +13,7 @@
       "type": "timeseries",
       "datasource": [
         {
-          "uid": "default.uid",
-          "type": "default.type"
+          "type": "grafana-testdata-datasource"
         }
       ]
     }

@@ -114,11 +114,11 @@ func (h *HybridHandler) hybridSearchRoute(group, version, resourceName, kindName
 	}
 }
 
-func (h *HybridHandler) GlobalHybridSearchRoute(targets map[schema.GroupResource]schema.GroupVersionKind, kinds map[schema.GroupResource]string, auth authorizer.Authorizer, defaultResources []searchv0.HybridSearchResource) Route {
+func (h *HybridHandler) GlobalHybridSearchRoute(targets map[schema.GroupResource]schema.GroupVersionKind, kinds map[schema.GroupResource]string, auth authorizer.Authorizer, defaultResources []searchv0.HybridSearchResource, delegate GlobalHybridSearchDelegate) Route {
 	return Route{
 		Path:    resource.GlobalSearchResource + "/" + searchPathSegment + "/" + searchv0.HybridSearchPathSegment,
 		Spec:    globalHybridSearchRouteSpec(),
-		Handler: h.GlobalHybridSearchFor(targets, kinds, auth, defaultResources),
+		Handler: h.GlobalHybridSearchFor(targets, kinds, auth, defaultResources, delegate),
 		Schemas: envelopeSchemas(hybridSearchQueryGoName, hybridSearchResultsGoName),
 	}
 }
