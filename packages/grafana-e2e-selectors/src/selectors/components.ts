@@ -1003,6 +1003,12 @@ export const versionedComponents = {
       variableNameInput: {
         '12.0.0': 'data-testid variable name input',
       },
+      variableScope: {
+        '13.4.0': 'data-testid variable scope',
+      },
+      createScopedVariableButton: {
+        '13.4.0': 'data-testid create scoped variable button',
+      },
       variableLabelInput: {
         '12.0.0': 'data-testid variable label input',
       },
