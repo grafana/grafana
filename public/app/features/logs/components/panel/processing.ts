@@ -30,7 +30,6 @@ import { generateLogGrammar, generateTextMatchGrammar } from './grammar';
 import { type LogLineVirtualization } from './virtualization';
 
 const TRUNCATION_DEFAULT_LENGTH = 50000;
-export const NEWLINES_REGEX = /(\r\n|\n|\r)/g;
 
 export class LogListModel implements LogRowModel {
   collapsed: boolean | undefined = undefined;
