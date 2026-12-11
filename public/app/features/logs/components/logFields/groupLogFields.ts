@@ -8,10 +8,16 @@ interface NamedField {
   name: string;
 }
 
+interface FieldWithPercent extends NamedField {
+  stats: { percentOfLinesWithLabel: number };
+}
+
 /**
  * The log level is a logs panel setting, not a field, so it has no name.
  */
-export type LogFieldItem = { label: string; type: 'level' } | { label: string; name: string; type: 'field' };
+export type LogFieldItem =
+  | { label: string; type: 'level' }
+  | { label: string; name: string; percentOfLines?: number; type: 'field' };
 
 export interface LogFieldGroup {
   fields: LogFieldItem[];
@@ -20,9 +26,20 @@ export interface LogFieldGroup {
   label: string;
 }
 
-const toItem = ({ name }: NamedField): LogFieldItem => ({ label: name, name, type: 'field' });
+const toLogFieldItem = ({ name, stats }: FieldWithPercent): LogFieldItem => ({
+  label: name,
+  name,
+  percentOfLines: stats.percentOfLinesWithLabel,
+  type: 'field',
+});
 
-function getLogGroup(suggestedFields: NamedField[], hasLevel: boolean): LogFieldGroup {
+function getLogGroup(
+  fields: FieldWithPercent[],
+  suggestedFields: FieldWithPercent[],
+  hasLevel: boolean
+): LogFieldGroup {
+  // Suggested fields carry placeholder stats, so prefer the measured ones
+  const measured = new Map(fields.map((field) => [field.name, field]));
   const bodyItem: LogFieldItem = {
     label: t('logs.log-fields.log-line-body', 'Log line body'),
     name: LOG_LINE_BODY_FIELD_NAME,
@@ -36,7 +53,9 @@ function getLogGroup(suggestedFields: NamedField[], hasLevel: boolean): LogField
     fields: [
       ...levelItems,
       bodyItem,
-      ...suggestedFields.filter((field) => field.name !== LOG_LINE_BODY_FIELD_NAME).map(toItem),
+      ...suggestedFields
+        .filter((field) => field.name !== LOG_LINE_BODY_FIELD_NAME)
+        .map((field) => toLogFieldItem(measured.get(field.name) ?? field)),
     ],
     icon: 'file-alt',
     id: 'log',
@@ -50,13 +69,13 @@ function getLogGroup(suggestedFields: NamedField[], hasLevel: boolean): LogField
  * Any other logs get them in a single group.
  */
 export function groupLogFields(
-  fields: NamedField[],
-  suggestedFields: NamedField[],
+  fields: FieldWithPercent[],
+  suggestedFields: FieldWithPercent[],
   hasLevel: boolean
 ): LogFieldGroup[] {
   const suggested = new Set(suggestedFields.map((field) => field.name));
   const remaining = fields.filter((field) => !suggested.has(field.name));
-  const groups = [getLogGroup(suggestedFields, hasLevel)];
+  const groups = [getLogGroup(fields, suggestedFields, hasLevel)];
 
   if (!remaining.length) {
     return groups;
@@ -65,7 +84,7 @@ export function groupLogFields(
   const isOTel = fields.some((field) => field.name === OTEL_PROBE_FIELD);
   if (!isOTel) {
     groups.push({
-      fields: remaining.map(toItem),
+      fields: remaining.map(toLogFieldItem),
       icon: 'list-ul',
       id: 'fields',
       label: t('logs.log-fields.group-fields', 'Fields'),
@@ -75,7 +94,7 @@ export function groupLogFields(
 
   groupOTelAttributes(remaining, (field) => field.name).forEach(({ category, items }) => {
     groups.push({
-      fields: items.map(toItem),
+      fields: items.map(toLogFieldItem),
       icon: category.icon,
       id: category.id,
       label: t(category.labelKey, category.defaultLabel),
