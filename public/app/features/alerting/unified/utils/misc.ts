@@ -1,4 +1,4 @@
-import { isString, sortBy } from 'lodash';
+import { sortBy } from 'lodash';
 
 import { type Labels, type UrlQueryMap } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -32,9 +32,11 @@ import {
 
 import { ALERTMANAGER_NAME_QUERY_KEY } from './constants';
 import {
+  getErrorCode,
   getErrorMessageFromApiMachineryErrorResponse,
   getErrorMessageFromCode,
   isApiMachineryError,
+  isErrorLike,
 } from './k8s/errors';
 import { getMatcherQueryParams } from './matchers';
 import { rulesNav } from './navigation';
