@@ -41,7 +41,7 @@ describe('readFreshItem', () => {
     localStorage.setItem(`alerting:${USER_UID}:marker`, 'true');
     server.use(http.get(RECORD_URL, () => HttpResponse.json({}, { status: 500 })));
 
-    await expect(readFreshItem(new UserStorage('alerting'), 'marker')).rejects.toBeDefined();
+    await expect(readFreshItem(new UserStorage('alerting'), 'marker')).rejects.toMatchObject({ status: 500 });
   });
 });
 

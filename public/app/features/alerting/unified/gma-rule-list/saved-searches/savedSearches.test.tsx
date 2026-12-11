@@ -24,16 +24,16 @@ const ui = {
 };
 
 // Spelled out rather than imported: renaming a key would orphan every search users have saved under it.
-const STORAGE_KEYS: Record<RuleKind | 'old', string> = {
+const STORAGE_KEYS: Record<RuleKind | 'legacy', string> = {
   alert: 'alertRulesSavedSearches',
   recording: 'recordingRulesSavedSearches',
-  old: 'savedSearches',
+  legacy: 'savedSearches',
 };
 
 const BUSY_CPUS: SavedSearch = { id: 'cpu', name: 'Busy CPUs', query: 'cpu', isDefault: true };
 const FULL_DISKS: SavedSearch = { id: 'disk', name: 'Full disks', query: 'disk', isDefault: false };
 
-function saveCollection(collection: RuleKind | 'old', searches: SavedSearch[]) {
+function saveCollection(collection: RuleKind | 'legacy', searches: SavedSearch[]) {
   return new UserStorage('alerting').setItem(STORAGE_KEYS[collection], JSON.stringify(searches));
 }
 
@@ -178,13 +178,13 @@ describe('GMA rule list saved searches', () => {
 });
 
 describe('GMA rule list saved searches copied from the old rule list', () => {
-  const OLD_SEARCHES: SavedSearch[] = [
+  const LEGACY_SEARCHES: SavedSearch[] = [
     { id: 'old-cpu', name: 'Old CPUs', query: 'namespace:"Team Alerts" state:inactive cpu', isDefault: true },
     { id: 'old-ratios', name: 'Ratios', query: 'type:recording state:firing ratio', isDefault: false },
   ];
 
   it('copies each old search to its page in the new syntax, with its default', async () => {
-    await saveCollection('old', OLD_SEARCHES);
+    await saveCollection('legacy', LEGACY_SEARCHES);
 
     const { unmount } = renderPage('alert', '/?view=list');
 
@@ -200,16 +200,16 @@ describe('GMA rule list saved searches copied from the old rule list', () => {
   });
 
   it("leaves the old rule list's searches unchanged", async () => {
-    await saveCollection('old', OLD_SEARCHES);
+    await saveCollection('legacy', LEGACY_SEARCHES);
 
     renderPage('alert', '/?view=list');
     await ui.searchInput.find();
 
-    expect(JSON.parse((await new UserStorage('alerting').getItem(STORAGE_KEYS.old)) ?? '')).toEqual(OLD_SEARCHES);
+    expect(JSON.parse((await new UserStorage('alerting').getItem(STORAGE_KEYS.legacy)) ?? '')).toEqual(LEGACY_SEARCHES);
   });
 
   it('keeps the searches and default the user already has on the new page', async () => {
-    await saveCollection('old', OLD_SEARCHES);
+    await saveCollection('legacy', LEGACY_SEARCHES);
     await saveCollection('alert', [{ ...FULL_DISKS, isDefault: true }]);
 
     renderPage('alert', '/?view=list');
@@ -220,7 +220,7 @@ describe('GMA rule list saved searches copied from the old rule list', () => {
   });
 
   it('copies only once, so a deleted copy does not come back', async () => {
-    await saveCollection('old', OLD_SEARCHES);
+    await saveCollection('legacy', LEGACY_SEARCHES);
     const { unmount } = renderPage('alert', '/?view=list');
     await ui.searchInput.find();
     unmount();
@@ -233,7 +233,7 @@ describe('GMA rule list saved searches copied from the old rule list', () => {
   });
 
   it('finishes the copy when the old searches are not JSON, so it is not retried on every visit', async () => {
-    await new UserStorage('alerting').setItem(STORAGE_KEYS.old, '{not json');
+    await new UserStorage('alerting').setItem(STORAGE_KEYS.legacy, '{not json');
 
     renderPage('alert', '/?view=list');
     await ui.searchInput.find();
@@ -244,7 +244,7 @@ describe('GMA rule list saved searches copied from the old rule list', () => {
   });
 
   it('retries a failed copy on the next visit without duplicating searches', async () => {
-    await saveCollection('old', OLD_SEARCHES);
+    await saveCollection('legacy', LEGACY_SEARCHES);
     const updateItem = UserStorage.prototype.updateItem;
     const failingWrite = jest.spyOn(UserStorage.prototype, 'updateItem').mockImplementation(function (
       this: UserStorage,
