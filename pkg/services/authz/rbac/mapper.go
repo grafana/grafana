@@ -746,6 +746,7 @@ func NewMapperRegistry() MapperRegistry {
 				},
 				skipScopeOnVerb: map[string]bool{utils.VerbCreate: true},
 			},
+			"reportsettings": newUnscopedTranslation("reportsettings", "reports.settings:read", "reports.settings:write", "reports.settings:write"),
 		},
 		"dashboard.grafana.app": {
 			"dashboards":    newDashboardTranslation(),
