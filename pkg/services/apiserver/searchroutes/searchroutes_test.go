@@ -890,6 +890,7 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 		{name: "declined target denied locally", body: tenantQuery, status: http.StatusForbidden, deny: true, wantDelegate: true, wantAuthorize: true},
 		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantAuthorize: true, wantLocalQuery: true},
 		{name: "missing query", body: envelope + `"resources":[` + cluster + `]}`, status: http.StatusUnprocessableEntity},
+		{name: "duplicate targets", body: envelope + `"query":"network","resources":[` + cluster + `,` + cluster + `]}`, status: http.StatusUnprocessableEntity},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &hybridRequestRecorder{}
