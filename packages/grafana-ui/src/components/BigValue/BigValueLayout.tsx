@@ -92,6 +92,7 @@ export abstract class BigValueLayout {
       fontWeight: VALUE_FONT_WEIGHT,
       lineHeight: LINE_HEIGHT,
       position: 'relative',
+      whiteSpace: 'nowrap',
       zIndex: 1,
     };
 
