@@ -459,6 +459,22 @@ This is enabled by default on SSL-enabled connections.
 
 Only the MySQL driver supports isolation levels in Grafana. In case the value is empty, the driver's default isolation level is applied. Available options are "READ-UNCOMMITTED", "READ-COMMITTED", "REPEATABLE-READ" or "SERIALIZABLE".
 
+#### `mysql_interpolate_params`
+
+Only applicable for the `mysql` database.
+Set to `true` to send each parameterized query as a single statement instead of preparing, executing, and closing a statement, which halves the round trips to the database.
+The default is `false`.
+If the database [`url`](#url) sets `interpolateParams`, the URL value takes precedence.
+
+#### `mysql_max_allowed_packet`
+
+Only applicable for the `mysql` database.
+The packet size limit, in bytes, that the MySQL driver uses.
+Set to `0` to read `max_allowed_packet` from the server on each new connection.
+If empty, the driver default of 64 MiB is used, except that `0` is used when `mysql_interpolate_params` is what turns on interpolation.
+If the database [`url`](#url) sets `interpolateParams` or `maxAllowedPacket`, the URL values take precedence, and the implicit `0` is not added.
+With `mysql_interpolate_params` enabled, keep this value at or below the server's `max_allowed_packet`; `0` matches the server limit automatically.
+
 #### `ca_cert_path`
 
 The path to the CA certificate to use. On many Linux systems, certs can be found in `/etc/ssl/certs`.
@@ -3155,6 +3171,15 @@ When enabled, preinstalled plugins without a pinned version are automatically up
 The default is `true`.
 
 To prevent automatic updates for specific plugins, pin them to a specific version using the format `plugin_id@version` in the `preinstall` setting.
+
+#### `arrow_query_data_plugins`
+
+Enter a comma-separated list of plugin identifiers that keep the Arrow data frame wire format for query responses.
+
+By default, Grafana asks backend plugins to encode query responses as Arrow data frames.
+When you enable the `datasources.jsonQueryDataFormat` [feature toggle](#feature_toggles), Grafana asks backend plugins for JSON data frames instead.
+JSON uses less memory than Arrow for responses that hold many small frames.
+Grafana always asks plugins in this list for Arrow, which encodes string-heavy responses with fewer allocations.
 
 <hr>
 

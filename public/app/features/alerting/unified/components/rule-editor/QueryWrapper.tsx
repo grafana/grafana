@@ -1,13 +1,14 @@
 import { css } from '@emotion/css';
 import { cloneDeep } from 'lodash';
 import * as React from 'react';
-import { type ChangeEvent, useState } from 'react';
+import { useState } from 'react';
 import { useFormContext } from 'react-hook-form';
 import Skeleton from 'react-loading-skeleton';
 
 import {
   CoreApp,
   type DataSourceApi,
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   type GrafanaTheme2,
   LoadingState,
@@ -18,9 +19,9 @@ import {
   getDefaultRelativeTimeRange,
   rangeUtil,
 } from '@grafana/data';
-import { Trans, t } from '@grafana/i18n';
+import { Trans } from '@grafana/i18n';
 import { type DataQuery } from '@grafana/schema';
-import { Field, type GraphThresholdsStyleMode, Icon, Input, Stack, Tooltip, useStyles2 } from '@grafana/ui';
+import { type GraphThresholdsStyleMode, Icon, Stack, Tooltip, useStyles2 } from '@grafana/ui';
 import { logInfo } from 'app/features/alerting/unified/Analytics';
 import { QueryEditorRow } from 'app/features/query/components/QueryEditorRow';
 import { type AlertDataQuery, type AlertQuery } from 'app/types/unified-alerting-dto';
@@ -34,8 +35,6 @@ import { AlertingRuleQueryExtensionPoint } from '../extensions/AlertingRuleQuery
 import { QueryOptions } from './QueryOptions';
 import { VizWrapper } from './VizWrapper';
 
-const DEFAULT_MAX_DATA_POINTS = 43200;
-const DEFAULT_MIN_INTERVAL = '1s';
 // Loads faster than this show nothing, so a cached data source does not flash a loading indicator.
 export const QUERY_ROW_LOADING_INDICATOR_DELAY_MS = 300;
 
@@ -50,7 +49,7 @@ interface Props {
   query: AlertQuery;
   queries: AlertQuery[];
   dsSettings: DataSourceInstanceSettings;
-  onChangeDataSource: (settings: DataSourceInstanceSettings, index: number) => void;
+  onChangeDataSource: (settings: DataSourceInstanceListItem, index: number) => void;
   onChangeQuery: (query: DataQuery, index: number) => void;
   onChangeTimeRange?: (timeRange: RelativeTimeRange, index: number) => void;
   onRemoveQuery: (query: DataQuery) => void;
@@ -245,63 +244,6 @@ export function QueryRowSkeleton() {
       <Skeleton width={200} height={24} />
       <Skeleton height={64} />
     </div>
-  );
-}
-
-export function MaxDataPointsOption({ value, onChange }: { value: string; onChange: (value: string) => void }) {
-  return (
-    <Field
-      label={t('alerting.max-data-points-option.label-max-data-points', 'Max data points')}
-      description={t(
-        'alerting.max-data-points-option.tooltip-max-data-points',
-        'Per series, used directly by some data sources and to calculate auto interval'
-      )}
-      noMargin
-    >
-      <Input
-        type="number"
-        width={10}
-        placeholder={DEFAULT_MAX_DATA_POINTS.toString()}
-        spellCheck={false}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
-        value={value}
-      />
-    </Field>
-  );
-}
-
-export function MinIntervalOption({
-  value,
-  onChange,
-  invalid,
-  error,
-}: {
-  value: string;
-  onChange: (value: string) => void;
-  invalid?: boolean;
-  error?: string;
-}) {
-  return (
-    <Field
-      label={t('alerting.min-interval-option.label-interval', 'Interval')}
-      description={
-        <Trans i18nKey="alerting.min-interval-option.tooltip-interval">
-          Recommended to be set to write frequency, for example <code>1m</code> if your data is written every minute.
-        </Trans>
-      }
-      invalid={invalid}
-      error={error}
-      noMargin
-    >
-      <Input
-        type="text"
-        width={10}
-        placeholder={DEFAULT_MIN_INTERVAL}
-        spellCheck={false}
-        onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
-        value={value}
-      />
-    </Field>
   );
 }
 

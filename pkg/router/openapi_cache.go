@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"k8s.io/apiserver/pkg/endpoints/request"
+
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
@@ -45,7 +47,7 @@ func (c openapiCacheEntry) matches(key, accept, encoding string) bool {
 	return c.key == key && c.accept == accept && c.encoding == encoding
 }
 
-func cacheableOpenAPIResponse(header http.Header) bool {
+func CacheableOpenAPIResponse(header http.Header) bool {
 	for _, value := range header.Values("Cache-Control") {
 		for directive := range strings.SplitSeq(value, ",") {
 			name, _, _ := strings.Cut(strings.TrimSpace(directive), "=")
@@ -67,7 +69,7 @@ func cacheableOpenAPIResponse(header http.Header) bool {
 	return len(header.Values("Set-Cookie")) == 0
 }
 
-func openAPICacheHeaders(header http.Header) http.Header {
+func OpenAPICacheHeaders(header http.Header) http.Header {
 	result := make(http.Header)
 	// Keep representation metadata without replaying per-request headers such as Audit-Id.
 	for _, name := range []string{"Content-Type", "Content-Encoding", "Vary", "Cache-Control", "Last-Modified"} {
@@ -78,18 +80,18 @@ func openAPICacheHeaders(header http.Header) http.Header {
 	return result
 }
 
-// stripConditionalHeaders removes conditional-GET headers before a cache-miss
+// StripConditionalHeaders removes conditional-GET headers before a cache-miss
 // proxy. Otherwise the client's ETag could match the backend's unrelated one
 // and produce a bodyless 304 with nothing to cache.
-func stripConditionalHeaders(req *http.Request) {
+func StripConditionalHeaders(req *http.Request) {
 	req.Header.Del("If-None-Match")
 	req.Header.Del("If-Modified-Since")
 }
 
-// stripHashQueryParam removes our "hash" cache-busting parameter before
+// StripHashQueryParam removes our "hash" cache-busting parameter before
 // proxying. kube-openapi treats "hash" as a claim about its own content and
 // redirects on a mismatch, which rejectBackendRedirects turns into a 502.
-func stripHashQueryParam(req *http.Request) {
+func StripHashQueryParam(req *http.Request) {
 	q := req.URL.Query()
 	if !q.Has("hash") {
 		return
@@ -98,7 +100,7 @@ func stripHashQueryParam(req *http.Request) {
 	req.URL.RawQuery = q.Encode()
 }
 
-// Bounds on what captureWriter buffers. The documents are served whole from
+// Bounds on what CaptureWriter buffers. The documents are served whole from
 // memory, so a backend must not be able to grow one without limit. Variables
 // so that tests can lower them.
 var (
@@ -106,7 +108,7 @@ var (
 	maxDiscoveryDocBytes     = 16 << 20
 )
 
-// captureWriter records a proxied response (status + body) so it can be
+// CaptureWriter records a proxied response (status + body) so it can be
 // cached on success before being relayed to the real client, without letting
 // the backend write directly to the real ResponseWriter first.
 //
@@ -114,7 +116,7 @@ var (
 // response streams to it from then on; without one, the rest is discarded.
 // Either way overflowed is set. Writes never fail, since ReverseProxy aborts
 // the handler with a panic on a failed write.
-type captureWriter struct {
+type CaptureWriter struct {
 	header     http.Header
 	statusCode int
 	body       bytes.Buffer
@@ -124,14 +126,23 @@ type captureWriter struct {
 	overflowed  bool
 }
 
-func newCaptureWriter(limit int, passthrough http.ResponseWriter) *captureWriter {
-	return &captureWriter{header: make(http.Header), statusCode: http.StatusOK, limit: limit, passthrough: passthrough}
+func NewCaptureWriter(limit int, passthrough http.ResponseWriter) *CaptureWriter {
+	return &CaptureWriter{header: make(http.Header), statusCode: http.StatusOK, limit: limit, passthrough: passthrough}
 }
 
-func (c *captureWriter) Header() http.Header  { return c.header }
-func (c *captureWriter) WriteHeader(code int) { c.statusCode = code }
+// StatusCode is the status written, 200 when none was.
+func (c *CaptureWriter) StatusCode() int { return c.statusCode }
 
-func (c *captureWriter) Write(p []byte) (int, error) {
+// Body is the buffered body; empty once the response overflowed.
+func (c *CaptureWriter) Body() []byte { return c.body.Bytes() }
+
+// Overflowed reports whether the body was larger than the limit.
+func (c *CaptureWriter) Overflowed() bool { return c.overflowed }
+
+func (c *CaptureWriter) Header() http.Header  { return c.header }
+func (c *CaptureWriter) WriteHeader(code int) { c.statusCode = code }
+
+func (c *CaptureWriter) Write(p []byte) (int, error) {
 	if !c.overflowed && c.body.Len()+len(p) <= c.limit {
 		return c.body.Write(p)
 	}
@@ -153,7 +164,7 @@ func (c *captureWriter) Write(p []byte) (int, error) {
 // Flush flushes a response that streams to passthrough. Otherwise it is a
 // no-op: the body is buffered and copied out after ServeHTTP returns, but
 // ReverseProxy still expects a Flusher.
-func (c *captureWriter) Flush() {
+func (c *CaptureWriter) Flush() {
 	if f, ok := c.passthrough.(http.Flusher); ok && c.overflowed {
 		f.Flush()
 	}
@@ -167,20 +178,34 @@ func (r *GrafanaRouter) handleOpenAPIv3(w http.ResponseWriter, req *http.Request
 		http.Error(w, "non-canonical API path", http.StatusBadRequest)
 		return
 	}
-	if req = r.authenticate(w, req); req == nil {
+	req, authInfo := r.authenticate(w, req)
+	if req == nil {
 		return
 	}
-	r.serveOpenAPIV3(w, req)
+	group, version, _ := ParseOpenAPIGroupVersionPath(req.URL.Path)
+	if !r.visibleRequest(req.Context(), nil, group) {
+		serveHidden(w, req)
+		return
+	}
+	if r.admission == nil {
+		r.serveOpenAPIV3(w, req)
+		return
+	}
+	info := &request.RequestInfo{
+		Path: req.URL.Path, Verb: utils.LowerMethod(req.Method),
+		APIGroup: group, APIVersion: version,
+	}
+	r.serveAdmitted(w, req, info, authInfo, r.serveOpenAPIV3)
 }
 
 // serveOpenAPIV3 serves the /openapi/v3 index and per-group-version documents.
 func (r *GrafanaRouter) serveOpenAPIV3(w http.ResponseWriter, req *http.Request) {
-	if req.URL.Path == openapiV3Prefix || req.URL.Path == openapiV3Prefix+"/" {
-		setRoute(req, routeDiscovery)
+	if req.URL.Path == OpenAPIV3Prefix || req.URL.Path == OpenAPIV3Prefix+"/" {
+		setRoute(req, routeOpenAPI)
 		r.serveOpenAPIIndex(w, req)
 		return
 	}
-	group, version, ok := parseOpenAPIGroupVersionPath(req.URL.Path)
+	group, version, ok := ParseOpenAPIGroupVersionPath(req.URL.Path)
 	if !ok {
 		serveNotFound(w, req)
 		return
@@ -197,10 +222,6 @@ func (r *GrafanaRouter) serveOpenAPIV3(w http.ResponseWriter, req *http.Request)
 func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *http.Request, group, version string) {
 	if namespace, ok := r.customAPI(group); ok {
 		r.serveCustomAPIOpenAPI(w, req, group, namespace)
-		return
-	}
-	if !r.visible(req.Context(), r.viewFor(req.Context(), nil), group) {
-		serveHidden(w, req)
 		return
 	}
 	handlers := *r.snapshot.Load()
@@ -224,7 +245,7 @@ func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *htt
 	if c, ok := r.cachedOpenAPIDoc(cacheKey, entry.key, accept, encoding); ok && cacheableRequest {
 		maps.Copy(w.Header(), c.header.Clone()) // a copy: Header().Add must not reach the cached slices
 		w.Header().Set("ETag", c.etag)
-		if etagMatches(req, c.etag) {
+		if ETagMatches(req, c.etag) {
 			w.WriteHeader(http.StatusNotModified)
 			return
 		}
@@ -239,10 +260,10 @@ func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *htt
 	// them, as a caller-scoped backend's own cache does.
 	proxyReq := req.Clone(req.Context())
 	if cacheableRequest {
-		stripConditionalHeaders(proxyReq)
+		StripConditionalHeaders(proxyReq)
 	}
-	stripHashQueryParam(proxyReq)
-	rec := newCaptureWriter(maxCachedOpenAPIDocBytes, w)
+	StripHashQueryParam(proxyReq)
+	rec := NewCaptureWriter(maxCachedOpenAPIDocBytes, w)
 	entry.serve(group, rec, proxyReq)
 	if rec.overflowed {
 		return // too large to cache; already streamed to the client
@@ -251,10 +272,10 @@ func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *htt
 	maps.Copy(w.Header(), rec.header)
 	// Private schemas pass through authorization on every request. Honor their
 	// private/no-cache responses instead of bypassing that check on a cache hit.
-	if rec.statusCode == http.StatusOK && cacheableRequest && cacheableOpenAPIResponse(rec.header) {
-		etag := quoteETag(hashHexBytes([]byte(entry.key), []byte{0}, rec.body.Bytes()))
+	if rec.statusCode == http.StatusOK && cacheableRequest && CacheableOpenAPIResponse(rec.header) {
+		etag := QuoteETag(HashHexBytes([]byte(entry.key), []byte{0}, rec.body.Bytes()))
 		r.storeOpenAPIDoc(group, cacheKey, openapiCacheEntry{
-			key: entry.key, etag: etag, body: rec.body.Bytes(), header: openAPICacheHeaders(rec.header),
+			key: entry.key, etag: etag, body: rec.body.Bytes(), header: OpenAPICacheHeaders(rec.header),
 			accept: accept, encoding: encoding,
 		})
 		w.Header().Set("ETag", etag)
@@ -263,13 +284,13 @@ func (r *GrafanaRouter) serveOpenAPIGroupVersion(w http.ResponseWriter, req *htt
 	_, _ = w.Write(rec.body.Bytes())
 }
 
-// parseOpenAPIGroupVersionPath extracts group and version from a path of the
+// ParseOpenAPIGroupVersionPath extracts group and version from a path of the
 // exact shape "/openapi/v3/apis/<group>/<version>". ok is false for the root
 // "/openapi/v3" doc itself, a trailing slash, a missing version, extra
 // segments, or the k8s "api/<version>" core-group shape (not applicable here
 // — this router has no core group).
-func parseOpenAPIGroupVersionPath(path string) (group, version string, ok bool) {
-	rest, hasPrefix := strings.CutPrefix(path, openapiV3Prefix+"/")
+func ParseOpenAPIGroupVersionPath(path string) (group, version string, ok bool) {
+	rest, hasPrefix := strings.CutPrefix(path, OpenAPIV3Prefix+"/")
 	if !hasPrefix || rest == "" {
 		return "", "", false
 	}

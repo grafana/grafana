@@ -4,7 +4,7 @@ import * as React from 'react';
 
 import {
   type AnnotationQuery,
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   getDataSourceRef,
   type GrafanaTheme2,
   type SelectableValue,
@@ -134,7 +134,7 @@ export const AnnotationSettingsEdit = ({ annotation, editIndex, panels, onUpdate
     );
   };
 
-  const onDataSourceChange = (ds: DataSourceInstanceSettings) => {
+  const onDataSourceChange = (ds: DataSourceInstanceListItem) => {
     const dsRef = getDataSourceRef(ds);
 
     if (annotation.datasource?.type !== dsRef.type) {

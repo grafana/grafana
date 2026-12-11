@@ -1,7 +1,9 @@
 import {
   defaultCustomVariableSpec,
   defaultDatasourceVariableSpec,
+  defaultIntervalVariableSpec,
   defaultQueryVariableSpec,
+  defaultTextVariableSpec,
   type VariableKind,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types';
@@ -549,5 +551,151 @@ describe('countPredefinedVariableOrigins', () => {
       folder_count: 0,
       total_count: 0,
     });
+  });
+});
+
+describe('saved predefined variable values', () => {
+  const globalProd = { origin: 'global' as const, text: 'prod', value: 'prod' };
+  const folderProd = { origin: 'folder' as const, folderUid: 'folder-1', text: 'prod', value: 'prod' };
+
+  function annotation(value: unknown) {
+    return { [AnnoKeyUseCrossDashboardVariables]: JSON.stringify(value) };
+  }
+
+  function withCurrent(variable: VariableKind, value: string): VariableKind {
+    if (variable.kind !== 'CustomVariable') {
+      throw new Error('expected a custom variable');
+    }
+    return { ...variable, spec: { ...variable.spec, current: { text: value, value } } };
+  }
+
+  it('parses values and drops malformed entries without dropping the opt-in', () => {
+    const parsed = parseUseCrossDashboardVariables(
+      annotation({
+        global: 'all',
+        folder: 'none',
+        values: {
+          env: globalProd,
+          missingFolderUid: { origin: 'folder', text: 'a', value: 'a' },
+          badValue: { origin: 'global', text: 'a', value: 1 },
+          unknownOrigin: { origin: 'org', text: 'a', value: 'a' },
+        },
+      })
+    );
+
+    expect(parsed).toEqual({ global: 'all', folder: 'none', values: { env: globalProd } });
+  });
+
+  it('serializes values sorted by name and only for selected variables', () => {
+    const serialized = serializeUseCrossDashboardVariables({
+      global: ['region', 'env'],
+      folder: 'none',
+      values: {
+        region: { value: 'eu', text: 'eu', origin: 'global' },
+        env: globalProd,
+        dropped: { origin: 'global', text: 'x', value: 'x' },
+      },
+    });
+
+    expect(serialized).toBe(
+      '{"global":["env","region"],"folder":"none","values":{"env":{"origin":"global","text":"prod","value":"prod"},"region":{"origin":"global","text":"eu","value":"eu"}}}'
+    );
+  });
+
+  it('omits values when none are left', () => {
+    expect(serializeUseCrossDashboardVariables({ global: 'all', folder: 'none', values: {} })).toBe(
+      '{"global":"all","folder":"none"}'
+    );
+  });
+
+  it('keeps values for remaining names when one is unchecked', () => {
+    const next = toggleSelectionName(
+      {
+        global: ['env', 'region'],
+        folder: 'none',
+        values: { env: globalProd, region: { ...globalProd, value: 'eu' } },
+      },
+      'global',
+      'env',
+      false,
+      ['env', 'region']
+    );
+
+    expect(next).toEqual({ global: ['region'], folder: 'none', values: { region: { ...globalProd, value: 'eu' } } });
+  });
+
+  it('keeps values when the shown names are unchecked from a list', () => {
+    const next = setShownScopeNames(
+      { global: ['env', 'region'], folder: 'none', values: { env: globalProd } },
+      'global',
+      ['region'],
+      ['env', 'region'],
+      false
+    );
+
+    expect(next).toEqual({ global: ['env'], folder: 'none', values: { env: globalProd } });
+  });
+
+  it('applies a saved value and records the definition default on the origin', () => {
+    const [variable] = resolvePredefinedVariablesForDashboard([withCurrent(makeVar('env', 'global'), 'dev')], {
+      annotations: annotation({ global: 'all', folder: 'none', values: { env: globalProd } }),
+    });
+
+    expect(variable.spec).toMatchObject({
+      current: { text: 'prod', value: 'prod' },
+      origin: { type: 'global', defaultCurrent: { text: 'dev', value: 'dev' } },
+    });
+  });
+
+  it('records the query as the default of a Text variable with an empty current', () => {
+    const text: VariableKind = {
+      kind: 'TextVariable',
+      spec: { ...defaultTextVariableSpec(), name: 'host', query: 'web-1', origin: makeOrigin('global') },
+    };
+    const [variable] = resolvePredefinedVariablesForDashboard([text], {
+      annotations: annotation({ global: 'all', folder: 'none' }),
+    });
+
+    expect(variable.spec.origin).toMatchObject({ defaultCurrent: { text: 'web-1', value: 'web-1' } });
+  });
+
+  it('records the first interval as the default of an Interval variable with an empty current', () => {
+    const interval: VariableKind = {
+      kind: 'IntervalVariable',
+      spec: { ...defaultIntervalVariableSpec(), name: 'step', query: '5m,1h', origin: makeOrigin('global') },
+    };
+    const [variable] = resolvePredefinedVariablesForDashboard([interval], {
+      annotations: annotation({ global: 'all', folder: 'none' }),
+    });
+
+    expect(variable.spec.origin).toMatchObject({ defaultCurrent: { text: '5m', value: '5m' } });
+  });
+
+  it('ignores a value saved for the global variable once a folder variable shadows it', () => {
+    const [variable] = resolvePredefinedVariablesForDashboard([withCurrent(makeVar('env', 'folder'), 'dev')], {
+      annotations: annotation({ global: 'all', folder: 'all', values: { env: globalProd } }),
+    });
+
+    expect(variable.spec).toMatchObject({ current: { text: 'dev', value: 'dev' } });
+  });
+
+  it('ignores a folder value saved in another folder', () => {
+    const [variable] = resolvePredefinedVariablesForDashboard([withCurrent(makeVar('env', 'folder'), 'dev')], {
+      annotations: annotation({
+        global: 'none',
+        folder: 'all',
+        values: { env: { ...folderProd, folderUid: 'other-folder' } },
+      }),
+    });
+
+    expect(variable.spec).toMatchObject({ current: { text: 'dev', value: 'dev' } });
+  });
+
+  it('applies a folder value saved in the same folder', () => {
+    const [variable] = resolvePredefinedVariablesForDashboard([withCurrent(makeVar('env', 'folder'), 'dev')], {
+      annotations: annotation({ global: 'none', folder: 'all', values: { env: folderProd } }),
+    });
+
+    expect(variable.spec).toMatchObject({ current: { text: 'prod', value: 'prod' } });
   });
 });

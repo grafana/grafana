@@ -12,5 +12,5 @@ VALUES (
     TRUE,
     'tenant'
 )
-ON CONFLICT ("group_name", "resource") DO NOTHING
+ON CONFLICT DO NOTHING
 ;

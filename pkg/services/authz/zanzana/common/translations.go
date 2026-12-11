@@ -89,6 +89,17 @@ var (
 const annotationsSubresource = "annotations"
 
 var resourceTranslations = map[string]resourceTranslation{
+	"reports": {
+		typ:      TypeResource,
+		group:    "reporting.grafana.app",
+		resource: "reports",
+		mapping: map[string]actionMapping{
+			"reports:read":   newMapping(RelationGet, ""),
+			"reports:write":  newMapping(RelationUpdate, ""),
+			"reports:delete": newMapping(RelationDelete, ""),
+			"reports:create": newUnscopedMapping(RelationCreate),
+		},
+	},
 	"secret.securevalues": {
 		typ:      TypeResource,
 		group:    "secret.grafana.app",
@@ -224,6 +235,15 @@ var resourceTranslations = map[string]resourceTranslation{
 			"snapshots:read":   newUnscopedMapping(RelationGet),
 			"snapshots:create": newUnscopedMapping(RelationCreate),
 			"snapshots:delete": newUnscopedMapping(RelationDelete),
+		},
+	},
+	"reportsettings": {
+		typ:      TypeResource,
+		group:    "reporting.grafana.app",
+		resource: "reportsettings",
+		mapping: map[string]actionMapping{
+			"reports.settings:read":  newUnscopedMapping(RelationGet),
+			"reports.settings:write": newUnscopedMapping(RelationUpdate),
 		},
 	},
 	KindServiceAccounts: {
