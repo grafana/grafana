@@ -13,14 +13,12 @@ import {
 } from 'app/api/clients/iam/v0alpha1';
 import {
   type TeamDto,
-  type UpdateTeamCommand,
   useDeleteTeamByIdMutation,
   useGetTeamByIdQuery,
   useLazyGetTeamByIdQuery as useLazyGetTeamByIdQueryLegacy,
   useLazySearchTeamsQuery as useLazySearchTeamsQueryLegacy,
   useSearchTeamsQuery as useLegacySearchTeamsQuery,
   useListTeamsRolesQuery,
-  useUpdateTeamMutation,
 } from 'app/api/clients/legacy';
 import { updateNavIndex } from 'app/core/reducers/navModel';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -102,24 +100,6 @@ export const useGetTeam = ({ uid }: { uid: string }) => {
   }, [response.data, dispatch]);
 
   return response;
-};
-
-/**
- * Update a team by UID
- */
-export const useUpdateTeam = () => {
-  const [updateTeam, response] = useUpdateTeamMutation();
-
-  const trigger = async ({ uid, team }: { uid: string; team: UpdateTeamCommand }) => {
-    const mutationResult = await updateTeam({
-      teamId: uid,
-      updateTeamCommand: team,
-    });
-
-    return mutationResult;
-  };
-
-  return [trigger, response] as const;
 };
 
 /**

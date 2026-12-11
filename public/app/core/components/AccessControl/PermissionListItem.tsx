@@ -43,7 +43,7 @@ export const PermissionListItem = ({ item, permissionLevels, canSet, onRemove, o
   );
 };
 
-export const PermissionAvatar = ({ item }: { item: ResourcePermission }) => {
+const PermissionAvatar = ({ item }: { item: ResourcePermission }) => {
   if (item.teamId) {
     return <img className="filter-table__avatar" src={item.teamAvatarUrl} alt={`Avatar for team ${item.teamId}`} />;
   } else if (item.userId) {
