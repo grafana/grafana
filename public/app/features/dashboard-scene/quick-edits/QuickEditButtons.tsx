@@ -12,7 +12,7 @@ import { DashboardInteractions } from '../utils/interactions';
 import { getPanelIdForVizPanel } from '../utils/utils-panels';
 
 import { QuickEditCard } from './QuickEditCard';
-import { type QuickEdits, type ResolvedQuickEdit } from './useQuickEdits';
+import { getQuickEditsMode, type QuickEdits, type ResolvedQuickEdit } from './useQuickEdits';
 
 interface Props {
   panel: VizPanel;
@@ -65,6 +65,7 @@ export function QuickEditButtons({
         quick_edit: next,
         panel_type: panel.state.pluginId,
         panel_id: getPanelIdForVizPanel(panel),
+        mode: getQuickEditsMode(panel),
       });
     }
   };
