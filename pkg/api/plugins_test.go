@@ -38,6 +38,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	"github.com/grafana/grafana/pkg/services/authn"
 	"github.com/grafana/grafana/pkg/services/authn/authntest"
+	"github.com/grafana/grafana/pkg/services/contexthandler"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -240,6 +241,59 @@ func Test_GetPluginAssetCDNRedirect(t *testing.T) {
 			},
 		)
 	})
+}
+
+func Test_GetPluginAssetCDNRedirect_PluginWithCDNToken(t *testing.T) {
+	const pluginID = "private-panel"
+	registry := &pluginfakes.FakePluginRegistry{
+		Store: map[string]*plugins.Plugin{
+			pluginID: {JSONData: plugins.JSONData{ID: pluginID, Info: plugins.Info{Version: "1.0.0"}}},
+		},
+	}
+	cfg := setting.NewCfg()
+	cfg.PluginsCDNURLTemplate = "https://cdn.example.com"
+	cfg.PluginSettings = map[string]map[string]string{
+		pluginID: {"cdn": "true", "cdn_token": "hg-1.1767225600.abc123"},
+	}
+
+	for _, tc := range []struct {
+		desc        string
+		anonymous   bool
+		expCode     int
+		expLocation string
+	}{
+		{
+			desc:        "anonymous",
+			anonymous:   true,
+			expCode:     http.StatusTemporaryRedirect,
+			expLocation: "https://cdn.example.com/_s/hg-1.1767225600.abc123/private-panel/1.0.0/public/plugins/private-panel/module.js",
+		},
+		{
+			desc:    "logged out",
+			expCode: http.StatusNotFound,
+		},
+	} {
+		pluginAssetScenario(
+			t,
+			fmt.Sprintf("When calling GET %s for a plugin with a CDN token on", tc.desc),
+			fmt.Sprintf("/public/plugins/%s/module.js", pluginID),
+			"/public/plugins/:pluginId/*",
+			cfg, registry, func(sc *scenarioContext) {
+				// The test context handler signs requests in as anonymous.
+				sc.m.UseMiddleware(func(next http.Handler) http.Handler {
+					return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+						contexthandler.FromContext(r.Context()).IsAnonymous = tc.anonymous
+						next.ServeHTTP(w, r)
+					})
+				})
+
+				callGetPluginAsset(sc)
+
+				require.Equal(t, tc.expCode, sc.resp.Code)
+				require.Equal(t, tc.expLocation, sc.resp.Header().Get("Location"))
+			},
+		)
+	}
 }
 
 func Test_GetPluginAssets(t *testing.T) {

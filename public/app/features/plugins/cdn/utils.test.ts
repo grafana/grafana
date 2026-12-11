@@ -1,4 +1,4 @@
-import { transformPluginSourceForCDN } from './utils';
+import { redactCDNToken, transformPluginSourceForCDN } from './utils';
 
 describe('Plugin CDN Utils', () => {
   const url = 'http://my-host.com/grafana-worldmap-panel/0.3.3/public/plugins/grafana-worldmap-panel/module.js';
@@ -96,6 +96,20 @@ describe('Plugin CDN Utils', () => {
       expect(translatedLoad).toBe(
         'http://my-host.com/_s/dev.1767225600.abc123/grafana-worldmap-panel/0.3.3/public/plugins/grafana-worldmap-panel/template.html'
       );
+    });
+  });
+
+  describe('redactCDNToken', () => {
+    it('should not change public CDN URLs', () => {
+      expect(redactCDNToken(url)).toBe(url);
+    });
+
+    it('should redact the token of private CDN URLs', () => {
+      expect(
+        redactCDNToken(
+          'Error loading http://my-host.com/_s/hg-1.1767225600.abc123/my-panel/1.2.3+dabeef/public/plugins/my-panel/module.js'
+        )
+      ).toBe('Error loading http://my-host.com/_s/REDACTED/my-panel/1.2.3+dabeef/public/plugins/my-panel/module.js');
     });
   });
 });

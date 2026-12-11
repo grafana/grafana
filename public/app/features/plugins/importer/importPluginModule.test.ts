@@ -5,6 +5,12 @@ import * as sandboxRegistry from '../sandbox/sandboxPluginLoaderRegistry';
 
 import { importPluginModule } from './importPluginModule';
 
+const mockLogError = jest.fn();
+jest.mock('@grafana/runtime/unstable', () => ({
+  ...jest.requireActual('@grafana/runtime/unstable'),
+  getLogger: () => ({ logError: mockLogError }),
+}));
+
 jest.mock('../sandbox/sandboxPluginLoaderRegistry', () => ({
   shouldLoadPluginInFrontendSandbox: jest.fn().mockResolvedValue(false),
 }));
@@ -48,6 +54,27 @@ describe('importPluginModule integrity registration', () => {
     await expect(importPluginModule({ ...baseInfo, moduleHash: 'sha256-abc' })).resolves.toEqual({ plugin: 'loaded' });
 
     expect(addImportMap).not.toHaveBeenCalled();
+  });
+
+  it('does not log the access token of a private CDN plugin that fails to load', async () => {
+    const path =
+      'http://cdn.example.com/_s/hg-1.1767225600.abc123/test-plugin/1.0.0/public/plugins/test-plugin/module.js';
+    const message = `Error loading ${path}`;
+    jest.spyOn(SystemJS, 'import').mockRejectedValue({ originalErr: { message, stack: message } });
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    await expect(importPluginModule({ ...baseInfo, path })).rejects.toThrow('Could not load plugin');
+
+    const redactedPath = 'http://cdn.example.com/_s/REDACTED/test-plugin/1.0.0/public/plugins/test-plugin/module.js';
+    expect(mockLogError).toHaveBeenCalledWith(
+      expect.any(Error),
+      expect.objectContaining({
+        path: redactedPath,
+        originalErrorMessage: `Error loading ${redactedPath}`,
+        originalErrorStack: `Error loading ${redactedPath}`,
+        systemJSOriginalErr: `Error loading ${redactedPath}`,
+      })
+    );
   });
 
   it('does not register anything when there is no module hash', async () => {

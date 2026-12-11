@@ -3,6 +3,7 @@ import { getResolvedLanguage } from '@grafana/i18n/internal';
 import { getLogger } from '@grafana/runtime/unstable';
 
 import builtInPlugins, { isBuiltinPluginPath } from '../built_in_plugins';
+import { redactCDNToken } from '../cdn/utils';
 import { registerPluginInfoInCache } from '../loader/pluginInfoCache';
 import { SystemJS } from '../loader/systemjs';
 import { resolveModulePath } from '../loader/utils';
@@ -76,15 +77,16 @@ export async function importPluginModule({
     }
     let error = new Error(errorMessage, { cause: e });
     console.error(error);
+    // Private CDN plugin URLs carry an access token, which must not end up in the collected logs.
     getLogger('features.plugins').logError(error, {
-      path,
+      path: redactCDNToken(path),
       pluginId,
       pluginVersion: version ?? '',
       expectedHash: moduleHash ?? '',
       loadingStrategy: loadingStrategy.toString(),
-      originalErrorMessage: e.originalErr?.message || '',
-      originalErrorStack: e.originalErr?.stack || '',
-      systemJSOriginalErr: e.originalErr?.message || '',
+      originalErrorMessage: redactCDNToken(e.originalErr?.message || ''),
+      originalErrorStack: redactCDNToken(e.originalErr?.stack || ''),
+      systemJSOriginalErr: redactCDNToken(e.originalErr?.message || ''),
     });
     throw error;
   });
