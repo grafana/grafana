@@ -114,9 +114,13 @@ export function AuthTypeStep({ onGitHubAppSubmit }: AuthTypeStepProps) {
     }
   }, [authTypeOptions, selectedAuthTypeAvailable, setValue, settingsLoading]);
 
-  const { isConnected: isSelectedConnectionReady, connection: selectedConnection } = useConnectionStatus(
-    githubAuthType !== 'pat' ? githubAppConnectionName : undefined
-  );
+  const selectedConnectionName = githubAuthType !== 'pat' ? githubAppConnectionName : undefined;
+  const { isConnected: isSelectedConnectionReady, connection: lastConnection } =
+    useConnectionStatus(selectedConnectionName);
+  // RTK Query keeps returning the last connection while the query is skipped (PAT) or while
+  // another connection loads, so only use it when it is the one currently selected.
+  const selectedConnection =
+    selectedConnectionName && lastConnection?.metadata?.name === selectedConnectionName ? lastConnection : undefined;
   const connectionWebhookDisabled = Boolean(selectedConnection?.spec?.webhook?.disabled);
 
   // The repository is first saved when leaving this step, so the connection's webhook setting
