@@ -129,7 +129,7 @@ type grpcIndexWithWriteContext struct {
 }
 
 func (i grpcIndexWithWriteContext) BulkIndex(req *resource.BulkIndexRequest) error {
-	return i.grpcSearchIndex.bulkIndex(i.ctx, req)
+	return i.bulkIndex(i.ctx, req)
 }
 
 func (i *grpcSearchIndex) BulkIndex(req *resource.BulkIndexRequest) error {
