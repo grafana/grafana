@@ -1747,11 +1747,14 @@
     {
       "metadata": {
         "name": "cujTracking",
-        "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-07-01T14:26:10Z"
+        "resourceVersion": "1796936592860",
+        "creationTimestamp": "2026-07-01T14:26:10Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-10 21:03:12.860836 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Enables Critical User Journey (CUJ) tracking",
+        "description": "Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking",
         "stage": "experimental",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
@@ -3256,6 +3259,20 @@
     },
     {
       "metadata": {
+        "name": "grafana.cujTracking",
+        "resourceVersion": "1796936592860",
+        "creationTimestamp": "2026-12-10T21:03:12Z"
+      },
+      "spec": {
+        "description": "Enables Critical User Journey (CUJ) tracking",
+        "stage": "experimental",
+        "codeowner": "@grafana/dashboards-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.customDashboardTemplates",
         "resourceVersion": "1794931415420",
         "creationTimestamp": "2026-06-24T18:36:50Z",
@@ -3990,15 +4007,15 @@
     {
       "metadata": {
         "name": "grafana.panelOptionInterpolation",
-        "resourceVersion": "1793617385996",
+        "resourceVersion": "1797007669132",
         "creationTimestamp": "2026-10-21T11:10:06Z",
         "annotations": {
-          "grafana.app/updatedTimestamp": "2026-11-02 11:03:05.996802 +0000 UTC"
+          "grafana.app/updatedTimestamp": "2026-12-11 16:47:49.132786 +0000 UTC"
         }
       },
       "spec": {
         "description": "Enables setting panel field config options from dashboard variable expressions on v2 dashboards",
-        "stage": "experimental",
+        "stage": "preview",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
         "expression": "false"

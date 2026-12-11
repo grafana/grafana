@@ -1153,7 +1153,7 @@ export interface FeatureToggles {
   */
   ['alerting.syncExternalAlertmanager']?: boolean;
   /**
-  * Enables Critical User Journey (CUJ) tracking
+  * Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking
   * @default false
   */
   cujTracking?: boolean;

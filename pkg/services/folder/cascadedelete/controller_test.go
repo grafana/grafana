@@ -1488,6 +1488,90 @@ func TestController_SubfolderWakeCascadesNestedFoldersWithoutEvents(t *testing.T
 	})
 }
 
+func TestController_WakeReconcilesWithoutEvents(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m, c, stop := startQuietNestedController(t)
+		defer stop()
+
+		m.userDelete("a")
+		c.Wake(testNamespace, "a")
+		synctest.Wait()
+
+		// Without subfolder wake a pass only reaches the first level.
+		m.mu.Lock()
+		require.NotContains(t, m.dashboards, "a1")
+		m.mu.Unlock()
+		require.NotNil(t, m.get("b").DeletionTimestamp, "the pass marks the subfolder terminating")
+	})
+}
+
+func TestController_WakeLeavesAPendingRetryAlone(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newMemStore()
+		m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer)
+		m.addDashboards("a", "d1")
+		m.failDelete["d1"] = errors.New("boom")
+		c := NewController(m, newTestReconciler(m, 100), nil)
+		stop := run(c)
+		defer stop()
+
+		m.userDelete("a")
+		c.Wake(testNamespace, "a")
+		synctest.Wait()
+		before := m.getCount("a")
+		require.Positive(t, before)
+
+		// The clock does not move, so only a wake could run the folder again before its retry.
+		for range 10 {
+			c.Wake(testNamespace, "a")
+		}
+		synctest.Wait()
+		require.Equal(t, before, m.getCount("a"))
+	})
+}
+
+// retryingGetter fails the first read, and runs afterRetryRead once the retry has read the folder.
+type retryingGetter struct {
+	*memStore
+	reads          int
+	afterRetryRead func()
+}
+
+func (g *retryingGetter) Get(ctx context.Context, namespace, name string) (*foldersv1.Folder, error) {
+	g.reads++
+	if g.reads == 1 {
+		return nil, errors.New("transient")
+	}
+	f, err := g.memStore.Get(ctx, namespace, name)
+	if g.reads == 2 {
+		g.afterRetryRead()
+	}
+	return f, err
+}
+
+func TestController_WakeDuringARetryIsNotLost(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newMemStore()
+		m.addFolder("a", "", foldersv1.CascadeDeleteFinalizer)
+		m.addDashboards("a", "a1")
+		var c *Controller
+		// The delete lands after the retry read the folder, so that pass finds nothing to do.
+		getter := &retryingGetter{memStore: m, afterRetryRead: func() {
+			m.userDelete("a")
+			c.Wake(testNamespace, "a")
+		}}
+		c = NewController(getter, newTestReconciler(m, 100), nil)
+		stop := run(c)
+		defer stop()
+
+		c.Wake(testNamespace, "a")
+		synctest.Wait()
+		time.Sleep(time.Second)
+		synctest.Wait()
+		require.False(t, m.exists("a"), "the wake that came during the retry must still run")
+	})
+}
+
 func TestController_WithoutSubfolderWakeNeedsAnEventPerLevel(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m, c, stop := startQuietNestedController(t)
