@@ -1502,6 +1502,73 @@ func TestStartupStillReportsPerResourceBuildErrors(t *testing.T) {
 	require.ErrorIs(t, server.init(t.Context()), failure)
 }
 
+func TestGetOrCreateIndexFailureMessage(t *testing.T) {
+	sqlErr := errors.New("SQL logic error: no such table: data_source")
+	for _, tc := range []struct {
+		name        string
+		buildErr    error
+		updateErr   error
+		wantCode    int32
+		wantMessage string
+	}{
+		{
+			name:        "build failures are not shown to clients",
+			buildErr:    sqlErr,
+			wantCode:    http.StatusInternalServerError,
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "build failures joined with a cancellation are not shown to clients",
+			buildErr:    errors.Join(sqlErr, context.Canceled),
+			wantCode:    http.StatusInternalServerError,
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "update failures are not shown to clients",
+			updateErr:   sqlErr,
+			wantCode:    http.StatusInternalServerError,
+			wantMessage: "failed to update search index",
+		},
+		{
+			name:        "failures meant for clients keep their message",
+			buildErr:    StatusError(NewServiceUnavailableError("try later")),
+			wantCode:    http.StatusServiceUnavailable,
+			wantMessage: "try later",
+		},
+		{
+			name:        "cancellations stay cancellations",
+			buildErr:    context.Canceled,
+			wantCode:    499,
+			wantMessage: "error building search index, context canceled",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := &initialBuildTestBackend{beforeBuild: func(context.Context, NamespacedResource, BuildIndexOptions) error {
+				return tc.buildErr
+			}}
+			if tc.updateErr != nil {
+				backend.reusedIndex = &MockResourceIndex{updateIndexError: tc.updateErr}
+			}
+			server, err := newSearchServer(SearchOptions{
+				Backend:   backend,
+				Resources: &TestDocumentBuilderSupplier{GroupsResources: map[string]string{"dashboard.grafana.app": "dashboards"}},
+			}, &mockStorageBackend{}, nil, nil, nil, nil, nil, nil, nil, nil)
+			require.NoError(t, err)
+
+			_, err = server.getOrCreateIndex(t.Context(), NewSearchStats("test"), dashboardType("ns"), "test")
+			if tc.buildErr != nil {
+				require.ErrorIs(t, err, tc.buildErr)
+			} else {
+				require.ErrorIs(t, err, tc.updateErr)
+			}
+
+			res := AsErrorResult(StatusErrorFromGRPC(rpcErrorFrom(err)))
+			require.Equal(t, tc.wantCode, res.Code)
+			require.Equal(t, tc.wantMessage, res.Message)
+		})
+	}
+}
+
 type manifestSearchBackend struct {
 	mockSearchBackend
 
@@ -3038,7 +3105,7 @@ func TestSearchUsesRequestScopedFolderIndex(t *testing.T) {
 			rsp, err := s.searchIndex(t.Context(), NewSearchStats("test"), req, tc.primary, nil)
 			if tc.refreshError {
 				require.Nil(t, rsp)
-				require.Contains(t, rpcErrorResult(t, err).Message, "folder refresh failed")
+				require.Equal(t, "failed to update search index", rpcErrorResult(t, err).Message)
 				require.Nil(t, primary.req, "a failed folder refresh must prevent searching")
 				return
 			}

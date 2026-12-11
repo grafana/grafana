@@ -2576,7 +2576,7 @@ func (s *searchServer) getOrCreateIndexFrom(ctx context.Context, stats *SearchSt
 
 			idx, err = s.buildWithBackend(ctx, backend, key, unknownBuildSize, reason, false, lastImportTime, BuildIndexOptions{})
 			if err != nil {
-				return nil, fmt.Errorf("error building search index, %w", err)
+				return nil, s.hideIndexFailure(ctx, span, key, reason, fmt.Errorf("error building search index, %w", err), "failed to build search index")
 			}
 			if idx == nil {
 				return nil, fmt.Errorf("nil index after build")
@@ -2611,7 +2611,8 @@ func (s *searchServer) getOrCreateIndexFrom(ctx context.Context, stats *SearchSt
 	start := time.Now()
 	rv, err := idx.UpdateIndex(ctx)
 	if err != nil {
-		return nil, tracing.Error(span, fmt.Errorf("failed to update index to guarantee strong consistency: %w", err))
+		err = s.hideIndexFailure(ctx, span, key, reason, fmt.Errorf("failed to update index to guarantee strong consistency: %w", err), "failed to update search index")
+		return nil, tracing.Error(span, err)
 	}
 	elapsed := time.Since(start)
 	stats.AddIndexUpdateTime(elapsed)
@@ -2620,6 +2621,18 @@ func (s *searchServer) getOrCreateIndexFrom(ctx context.Context, stats *SearchSt
 	span.AddEvent("Index updated")
 
 	return idx, nil
+}
+
+// hideIndexFailure returns err with a generic message for clients when its cause
+// could expose internal details, and logs and records the cause instead.
+func (s *searchServer) hideIndexFailure(ctx context.Context, span trace.Span, key NamespacedResource, reason string, err error, message string) error {
+	hidden, ok := asIndexFailure(err, message)
+	if !ok {
+		return err
+	}
+	s.log.FromContext(ctx).Error(message, "namespace", key.Namespace, "group", key.Group, "resource", key.Resource, "reason", reason, "error", err)
+	span.RecordError(err)
+	return hidden
 }
 
 // globalIndexBuildWaitChan fires when a search has waited long enough for a
