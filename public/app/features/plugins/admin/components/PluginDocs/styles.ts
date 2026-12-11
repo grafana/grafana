@@ -3,6 +3,8 @@ import { css } from '@emotion/css';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { getFocusStyles } from '@grafana/ui/internal';
 
+const DOCS_CONTENT_MAX_WIDTH = 800;
+
 export function getDocsStyles(theme: GrafanaTheme2) {
   return {
     layout: css({
@@ -63,11 +65,11 @@ export function getDocsStyles(theme: GrafanaTheme2) {
     }),
     content: css({
       minWidth: 0,
-      maxWidth: '100ch',
+      maxWidth: DOCS_CONTENT_MAX_WIDTH,
       // doubled so the cap outranks the global `.markdown-html img` rule
       '&& img, && video': {
         display: 'block',
-        maxWidth: 'min(100%, 800px)',
+        maxWidth: '100%',
       },
       'h3, h4, h5, h6': {
         marginTop: theme.spacing(3),

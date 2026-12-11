@@ -71,7 +71,7 @@ func (h *LoginConfigHandler) GetAPIRoutes(_ map[string]common.OpenAPIDefinition)
 func (h *LoginConfigHandler) handle(w http.ResponseWriter, req *http.Request) {
 	dto, err := h.build(req.Context())
 	if err != nil {
-		errhttp.Write(req.Context(), err, w)
+		errhttp.Write(req.Context(), backendError(req.Context(), err), w)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

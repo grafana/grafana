@@ -12,8 +12,8 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/search/enginepb"
 )
 
-// The embedded backend handles startup and maintenance without depending on
-// the adapter. Only eligible searches open and update a remote index.
+// The embedded backend handles local index maintenance. The external reader
+// and publisher coordinate through KV rather than through local index state.
 type routedSearchBackend struct {
 	resource.SearchBackend
 	engine      enginepb.SearchEngineClient
@@ -37,15 +37,12 @@ func (b *routedSearchBackend) RemoteBackendForSearch(ctx context.Context, store 
 		if err != nil {
 			return nil, fmt.Errorf("read active external search index: %w", err)
 		}
-		if state != nil {
-			if state.Active == nil {
-				// Use Bleve while the first shared generation is being built.
-				return nil, nil
-			}
-			return openPublishedGRPCSearchBackend(b.engine, key, *state.Active, b.registry, b.postRank, b.metrics)
+		if state == nil || state.Active == nil {
+			return nil, resource.ErrExternalSearchIndexPending
 		}
+		return openPublishedGRPCSearchBackend(b.engine, key, *state.Active, b.registry, b.postRank, b.metrics)
 	}
-	// A resource without shared index state still uses a per-process index.
+	// A backend without shared KV can still use a per-process index.
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if remote := b.remotes[key]; remote != nil {

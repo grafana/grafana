@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -388,15 +389,15 @@ func TestSubQueryConnectChunkedPreStreamErrors(t *testing.T) {
 	})
 }
 
-func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
-	writeOneFrame := func(t *testing.T, ctx context.Context, w backend.ChunkedDataWriter) {
-		t.Helper()
-		raw, ok := w.(chunked.RawChunkReceiver)
-		require.True(t, ok)
-		sdkWriter := backend.NewChunkedDataWriter(backend.DataFrameFormat_JSON, raw.OnChunk)
-		require.NoError(t, sdkWriter.WriteFrame(ctx, "A", "1", data.NewFrame("result", data.NewField("v", nil, []int64{1}))))
-	}
+func writeOneFrame(t *testing.T, ctx context.Context, w backend.ChunkedDataWriter) {
+	t.Helper()
+	raw, ok := w.(chunked.RawChunkReceiver)
+	require.True(t, ok)
+	sdkWriter := backend.NewChunkedDataWriter(backend.DataFrameFormat_JSON, raw.OnChunk)
+	require.NoError(t, sdkWriter.WriteFrame(ctx, "A", "1", data.NewFrame("result", data.NewField("v", nil, []int64{1}))))
+}
 
+func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
 	for _, tc := range []struct {
 		name           string
 		makeCtx        func(t *testing.T) (context.Context, context.CancelFunc)
@@ -533,6 +534,94 @@ func TestSubQueryConnectChunkedMidStreamStatusLine(t *testing.T) {
 			require.ErrorContains(t, accErr, tc.wantMsgContain)
 		})
 	}
+}
+
+func TestWithChunkedTimeoutMargin(t *testing.T) {
+	t.Run("no deadline keeps the context", func(t *testing.T) {
+		ctx, cancel := withChunkedTimeoutMargin(t.Context())
+		defer cancel()
+		_, ok := ctx.Deadline()
+		require.False(t, ok)
+	})
+
+	for _, tc := range []struct {
+		name       string
+		remaining  time.Duration
+		wantMargin time.Duration
+	}{
+		{name: "long deadline stops 500ms early", remaining: time.Minute, wantMargin: 500 * time.Millisecond},
+		{name: "short deadline stops a tenth early", remaining: 2 * time.Second, wantMargin: 200 * time.Millisecond},
+		{name: "expired deadline is not changed", remaining: -time.Second, wantMargin: 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				outer, cancelOuter := context.WithTimeout(t.Context(), tc.remaining)
+				defer cancelOuter()
+				outerDeadline, _ := outer.Deadline()
+
+				ctx, cancel := withChunkedTimeoutMargin(outer)
+				defer cancel()
+				deadline, ok := ctx.Deadline()
+				require.True(t, ok)
+				require.Equal(t, outerDeadline.Add(-tc.wantMargin), deadline)
+			})
+		})
+	}
+}
+
+func TestSubQueryConnectChunkedRequestDeadline(t *testing.T) {
+	// The plugin streams one frame and then waits until its context ends, like a gRPC plugin
+	// client that returns when the call deadline passes.
+	streamUntilDone := func(t *testing.T) func(context.Context, *backend.QueryChunkedDataRequest, backend.ChunkedDataWriter) error {
+		return func(ctx context.Context, _ *backend.QueryChunkedDataRequest, w backend.ChunkedDataWriter) error {
+			writeOneFrame(t, ctx, w)
+			<-ctx.Done()
+			return handleChunkedClientError(ctx, ctx.Err())
+		}
+	}
+
+	requireStatusLine := func(t *testing.T, recorder *httptest.ResponseRecorder, wantCode int32, wantReason metav1.StatusReason) {
+		t.Helper()
+		lines := strings.Split(strings.TrimSuffix(recorder.Body.String(), "\n"), "\n")
+		require.Len(t, lines, 2, "expected one frame line and one Status line")
+		var status metav1.Status
+		require.NoError(t, json.Unmarshal([]byte(lines[1]), &status))
+		require.Equal(t, metav1.StatusFailure, status.Status)
+		require.Equal(t, wantCode, status.Code)
+		require.Equal(t, wantReason, status.Reason)
+	}
+
+	t.Run("mid-stream request deadline writes a 504 Timeout Status line before the deadline", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			requestDeadline, _ := ctx.Deadline()
+
+			recorder, responder := executeChunkedSubQueryWithContext(t, ctx, true, streamUntilDone(t))
+
+			require.Equal(t, requestDeadline.Add(-chunkedTimeoutMargin), time.Now(), "the Status line must be written before the timeout filter fires")
+			require.NoError(t, responder.err)
+			require.Equal(t, http.StatusOK, recorder.Code)
+			requireStatusLine(t, recorder, http.StatusGatewayTimeout, metav1.StatusReasonTimeout)
+		})
+	})
+
+	t.Run("mid-stream client cancellation before the deadline still writes a 499 Status line", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
+			defer cancel()
+			go func() {
+				time.Sleep(time.Second)
+				cancel()
+			}()
+
+			recorder, responder := executeChunkedSubQueryWithContext(t, ctx, true, streamUntilDone(t))
+
+			require.NoError(t, responder.err)
+			require.Equal(t, http.StatusOK, recorder.Code)
+			requireStatusLine(t, recorder, 499, "")
+		})
+	})
 }
 
 func (m mockClient) CallResource(ctx context.Context, req *backend.CallResourceRequest, sender backend.CallResourceResponseSender) error {

@@ -227,7 +227,8 @@ func (h *ProvisioningTestHelper) Cleanup(t *testing.T) {
 	}
 }
 
-func (h *ProvisioningTestHelper) SyncAndWait(t *testing.T, repo string, options *provisioning.SyncJobOptions) {
+// SyncAndWait runs a pull for repo and returns the finished job.
+func (h *ProvisioningTestHelper) SyncAndWait(t *testing.T, repo string, options *provisioning.SyncJobOptions) *unstructured.Unstructured {
 	t.Helper()
 
 	if options == nil {
@@ -284,6 +285,7 @@ func (h *ProvisioningTestHelper) SyncAndWait(t *testing.T, repo string, options 
 		errs := MustNestedStringSlice(job.Object, "status", "errors")
 		t.Fatalf("sync job %q for repo %q ended in error state; errors: %v", name, repo, errs)
 	}
+	return job
 }
 
 func (h *ProvisioningTestHelper) TriggerJobAndWaitForSuccess(t *testing.T, repo string, spec provisioning.JobSpec) {

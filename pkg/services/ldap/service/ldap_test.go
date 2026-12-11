@@ -5,7 +5,9 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/services/ldap"
+	"github.com/grafana/grafana/pkg/services/ssosettings"
 	"github.com/grafana/grafana/pkg/services/ssosettings/models"
 	"github.com/stretchr/testify/require"
 )
@@ -549,8 +551,10 @@ func TestValidate(t *testing.T) {
 			if tt.isValid {
 				require.NoError(t, err)
 			} else {
-				require.Error(t, err)
-				require.ErrorContains(t, err, tt.containsError)
+				require.ErrorIs(t, err, ssosettings.ErrInvalidSettings)
+				var gErr errutil.Error
+				require.ErrorAs(t, err, &gErr)
+				require.Contains(t, gErr.Public().Message, tt.containsError)
 			}
 		})
 	}
