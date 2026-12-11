@@ -15,9 +15,10 @@ type Props = {
 export function ToolbarExtensionPointMenu({ extensions, onSelect }: Props): ReactElement | null {
   const { categorised, uncategorised } = useExtensionLinksByCategory(extensions);
   const showDivider = uncategorised.length > 0 && Object.keys(categorised).length > 0;
+  const hasRecentNotebook = extensions.some(({ id }) => id === RECENT_NOTEBOOK_EXTENSION_ID);
 
   return (
-    <Menu>
+    <Menu style={hasRecentNotebook ? { maxWidth: 'min(260px, calc(100vw - 32px))' } : undefined}>
       <>
         {Object.keys(categorised).map((category) => (
           <Menu.Group key={category} label={truncateTitle(category, 25)}>

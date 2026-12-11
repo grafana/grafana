@@ -166,6 +166,8 @@ test.describe('Add panel to notebook from Explore', () => {
     const shortcut = page.getByRole('menuitem', { name: `Add to "${notebookTitle}"` });
     await openAddMenu();
     await expectStableQuickAddLabel(page, shortcut, notebookTitle);
+    const addMenuWidth = await page.getByRole('menu').evaluate((menu) => menu.getBoundingClientRect().width);
+    expect(addMenuWidth).toBeLessThanOrEqual(260);
     await expectStaleShortcutToOpenPicker(page, shortcut);
     await expectPersistedPanels(request, createdUid!, 1);
     await openAddMenu();
