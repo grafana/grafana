@@ -20,6 +20,7 @@ import (
 
 	"github.com/grafana/alerting/models"
 
+	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
@@ -1028,6 +1029,148 @@ func TestNewState(t *testing.T) {
 		for key, expected := range result.Instance {
 			assert.Equal(t, expected, state.Annotations["rule-"+key])
 		}
+	})
+	t.Run("rule annotations should be able to be expanded with rule labels", func(t *testing.T) {
+		result := eval.Result{
+			Instance: data.Labels{
+				"instance":    "server-01",
+				"environment": "staging",
+			},
+		}
+
+		rule := generateRule()
+		rule.Labels = map[string]string{
+			// Static rule label (the reported bug): must be visible in annotations.
+			"environment": "production",
+			"team":        "platform",
+			// Rule label that is itself a template: it is expanded first, and the
+			// annotation must see the expanded value, not the template string.
+			"owner": "{{ $labels.instance }}",
+		}
+		rule.Annotations = map[string]string{
+			"description": "Alert from {{ index .Labels \"environment\" }} environment owned by {{ index .Labels \"team\" }} on {{ index .Labels \"owner\" }}",
+			"allLabels":   "{{ $labels }}",
+		}
+
+		state := newState(context.Background(), l, rule, result, nil, url, 0, nil)
+
+		// Rule labels take precedence over result labels with the same key.
+		assert.Equal(t, "Alert from production environment owned by platform on server-01", state.Annotations["description"])
+		assert.Contains(t, state.Annotations["allLabels"], "environment=production")
+		assert.Equal(t, "production", state.Labels["environment"])
+		assert.Equal(t, "server-01", state.Labels["owner"])
+	})
+	t.Run("rule annotations in NoData state expand with rule labels and keep $values and $value", func(t *testing.T) {
+		value := 42.0
+		result := eval.Result{
+			State: eval.NoData,
+			Instance: data.Labels{
+				"instance":       "server-01",
+				"ref_id":         "A",
+				"datasource_uid": "datasource_uid_1",
+			},
+			Values: map[string]eval.NumberValueCapture{
+				"A": {
+					Var:              "A",
+					IsDatasourceNode: true,
+					Labels:           data.Labels{"instance": "server-01"},
+					Value:            &value,
+				},
+			},
+			EvaluationString: "A=42",
+			EvaluatedAt:      time.Now(),
+		}
+
+		rule := generateRule()
+		rule.Labels = map[string]string{
+			"environment": "production",
+			"owner":       "{{ $labels.instance }}",
+		}
+		rule.Annotations = map[string]string{
+			"description": "Alert from {{ index .Labels \"environment\" }} environment owned by {{ index .Labels \"owner\" }}",
+			"source":      "ref {{ $labels.ref_id }} ds {{ $labels.datasource_uid }}",
+			"value":       "{{ $value }}",
+			"valuesA":     "{{ $values.A.Value }}",
+		}
+
+		state := newState(context.Background(), l, rule, result, nil, url, 0, nil)
+
+		assert.Equal(t, "Alert from production environment owned by server-01", state.Annotations["description"])
+		// ref_id and datasource_uid here are the instance labels of the
+		// NoData result, not error labels, so annotation templates
+		// referencing them must still expand instead of [no value].
+		assert.Equal(t, "ref A ds datasource_uid_1", state.Annotations["source"])
+		assert.Equal(t, "A", state.Labels["ref_id"])
+		assert.Equal(t, "datasource_uid_1", state.Labels["datasource_uid"])
+		// $values and $value come from the result and are unaffected by the
+		// two-phase label expansion.
+		assert.Equal(t, "42", state.Annotations["value"])
+		assert.Equal(t, "42", state.Annotations["valuesA"])
+	})
+	t.Run("rule annotations in Error state exclude reserved labels from $labels and keep $values and $value", func(t *testing.T) {
+		value := 42.0
+		result := eval.Result{
+			State: eval.Error,
+			Instance: data.Labels{
+				"instance": "server-01",
+			},
+			Error: expr.MakeQueryError("A", "datasource_uid_1", errors.New("this is an error")),
+			Values: map[string]eval.NumberValueCapture{
+				"A": {
+					Var:              "A",
+					IsDatasourceNode: true,
+					Labels:           data.Labels{"instance": "server-01"},
+					Value:            &value,
+				},
+			},
+			EvaluationString: "A=42",
+			EvaluatedAt:      time.Now(),
+		}
+
+		rule := generateRule()
+		rule.ExecErrState = ngmodels.ErrorErrState
+		rule.Data = []ngmodels.AlertQuery{{RefID: "A", DatasourceUID: "datasource_uid_1"}}
+		rule.Labels = map[string]string{
+			"environment": "production",
+			"owner":       "{{ $labels.instance }}",
+		}
+		rule.Annotations = map[string]string{
+			"description": "Alert from {{ index .Labels \"environment\" }} environment owned by {{ index .Labels \"owner\" }}",
+			"allLabels":   "{{ $labels }}",
+			"value":       "{{ $value }}",
+			"valuesA":     "{{ $values.A.Value }}",
+		}
+		extraLabels := data.Labels{
+			"alertname":                    "my-rule",
+			"grafana_folder":               "my-folder",
+			"__alert_rule_uid__":           "rule-uid",
+			"__alert_rule_namespace_uid__": "namespace-uid",
+			"team":                         "platform",
+		}
+
+		state := newState(context.Background(), l, rule, result, extraLabels, url, 0, nil)
+
+		// The reserved and built-in labels are part of the state's labels...
+		assert.Equal(t, "A", state.Labels["ref_id"])
+		assert.Equal(t, "datasource_uid_1", state.Labels["datasource_uid"])
+		assert.Equal(t, "my-rule", state.Labels["alertname"])
+		assert.Equal(t, "my-folder", state.Labels["grafana_folder"])
+		assert.Equal(t, "rule-uid", state.Labels["__alert_rule_uid__"])
+		assert.Equal(t, "namespace-uid", state.Labels["__alert_rule_namespace_uid__"])
+		// ...but they are excluded from $labels inside annotations.
+		assert.NotContains(t, state.Annotations["allLabels"], "alertname=")
+		assert.NotContains(t, state.Annotations["allLabels"], "grafana_folder=")
+		assert.NotContains(t, state.Annotations["allLabels"], "__alert_rule_uid__=")
+		assert.NotContains(t, state.Annotations["allLabels"], "__alert_rule_namespace_uid__=")
+		assert.NotContains(t, state.Annotations["allLabels"], "ref_id=")
+		assert.NotContains(t, state.Annotations["allLabels"], "datasource_uid=")
+		assert.Contains(t, state.Annotations["allLabels"], "instance=server-01")
+		assert.Contains(t, state.Annotations["allLabels"], "environment=production")
+		assert.Contains(t, state.Annotations["allLabels"], "owner=server-01")
+		assert.Contains(t, state.Annotations["allLabels"], "team=platform")
+		assert.Equal(t, "Alert from production environment owned by server-01", state.Annotations["description"])
+		assert.Equal(t, "42", state.Annotations["value"])
+		assert.Equal(t, "42", state.Annotations["valuesA"])
 	})
 	t.Run("when result labels collide with system labels from LabelsUserCannotSpecify", func(t *testing.T) {
 		result := eval.Result{
