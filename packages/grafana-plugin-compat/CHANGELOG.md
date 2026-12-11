@@ -1,3 +1,9 @@
+## 0.13.3 (2026-12-10)
+
+### 🚀 Features
+
+- **plugin-compat:** add API discovery entry point ([#138770](https://github.com/grafana/grafana/pull/138770))
+
 ## 0.13.2 (2026-12-07)
 
 ### 🚀 Features
