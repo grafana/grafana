@@ -26,6 +26,7 @@ export interface RenderCommand {
   html: string;
   interactionRows?: string[];
   inputScope?: string;
+  customCSS?: string;
   /** Required for the first render; omitted on updates to retain the document's stylesheet. */
   globalCss?: string;
   mermaid?: MermaidConfig;
@@ -41,7 +42,7 @@ export interface MermaidCommand {
 }
 
 /**
- * Updates application-owned CSS without replacing panel content or advancing its render revision.
+ * Updates frame stylesheets without replacing panel content or advancing its render revision.
  * Content revisions invalidate pending content work; font/style updates must let that work (such as Mermaid) finish.
  * A separate styleRevision rejects superseded style updates and font completions without cancelling content work.
  */
@@ -51,7 +52,8 @@ export interface StylesCommand {
   type: 'styles';
   revision: number;
   styleRevision: number;
-  globalCss: string;
+  globalCss?: string;
+  customCSS?: string;
 }
 
 export interface InteractionCommand {

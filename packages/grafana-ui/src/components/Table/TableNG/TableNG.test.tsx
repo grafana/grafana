@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Point } from 'ol/geom';
 import { fromLonLat } from 'ol/proj';
@@ -3799,6 +3799,27 @@ describe('TableNG', () => {
       await userEvent.click(cell.parentElement!);
 
       expect(screen.queryByTestId(selectors.components.DataLinksActionsTooltip.tooltipWrapper)).not.toBeInTheDocument();
+    });
+
+    it('dismisses a data-link menu opened from a nested-table parent cell on scroll', async () => {
+      const data = createBasicDataFrame();
+      data.fields[0].config.links = [
+        { url: 'http://example.com/first', title: 'First' },
+        { url: 'http://example.com/second', title: 'Second' },
+      ];
+      data.fields[0].getLinks = () => data.fields[0].config.links!.map(toLinkModel);
+      data.fields.push({
+        name: '__nestedFrames',
+        type: FieldType.nestedFrames,
+        values: Array.from({ length: data.length }, () => [createBasicDataFrame()]),
+        config: {},
+      });
+      render(<TableNG data={data} width={800} height={600} />);
+      const link = screen.getByText('A1');
+      await user.pointer({ target: link, keys: '[MouseLeft]', coords: { clientX: 125, clientY: 210 } });
+      expect(screen.getByRole('menuitem', { name: 'First' })).toBeInTheDocument();
+      fireEvent.scroll(window);
+      expect(screen.queryByRole('menuitem', { name: 'First' })).not.toBeInTheDocument();
     });
 
     it('uses the correct row nested frame fields for data links', async () => {

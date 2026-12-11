@@ -173,8 +173,7 @@
       "external-sync-label": "External sync",
       "next-sync-label": "Next scheduled synchronization",
       "not-enabled": "Not enabled",
-      "sync-button": "Sync user",
-      "title": "LDAP Synchronisation"
+      "sync-button": "Sync user"
     },
     "ldap-sync-info": {
       "title": "LDAP Synchronization"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Enterprise license"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Manage settings for an individual user."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "Email",
       "label-name": "Name",
       "label-password": "Password",
       "label-username": "Username"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Change role",
       "external-user-tooltip": "This user's built-in role is not editable because it is synchronized from your auth provider. Refer to the <1>Grafana authentication docs</1> for details.",
       "remove-button": "Remove from organization",
-      "role-not-editable": "This user's role is not editable because it is synchronized from your auth provider. Refer to the <1>Grafana authentication docs</1> for details.",
-      "title": "Organizations"
+      "role-not-editable": "This user's role is not editable because it is synchronized from your auth provider. Refer to the <1>Grafana authentication docs</1> for details."
     },
     "user-orgs-modal": {
       "add-button": "Add to organization",
       "cancel-button": "Cancel"
     },
-    "user-permissions": {
-      "change-button": "Change",
-      "confirmText-change": "Change",
-      "grafana-admin-key": "Grafana Admin",
-      "grafana-admin-no": "No",
-      "grafana-admin-yes": "Yes",
-      "title": "Permissions"
+    "user-overview": {
+      "action-error": "Unable to complete the request. Please try again.",
+      "assignment": "Assignment type",
+      "authentication": "Authentication",
+      "basic": "Basic role",
+      "cancel": "Cancel",
+      "created": "Created",
+      "default": "Default basic role",
+      "details": "User details",
+      "direct": "Directly assigned",
+      "disabled": "Disabled",
+      "done": "Done",
+      "edit-field": "Edit {{field}}",
+      "edit-roles": "Edit roles",
+      "email": "Email",
+      "enabled": "Enabled",
+      "external-group-mapping": "External group mapping",
+      "forbidden": "You do not have permission to view this information",
+      "grafana-admin": "Grafana admin",
+      "inherited": "Inherited from team",
+      "last-active": "Last active",
+      "load-error": "Unable to load this information. Please try again.",
+      "loading": "Loading…",
+      "local": "Grafana",
+      "login": "Login",
+      "managed-externally": "Managed externally",
+      "mapped": "Externally mapped",
+      "name": "Name",
+      "never": "Never",
+      "no": "No",
+      "no-basic-role": "No basic role",
+      "no-teams": "This user does not belong to any teams in the current organization.",
+      "not-found": "This information is not available",
+      "not-member": "This user is not a member of the current organization.",
+      "organizations": "Organizations",
+      "origin": "Origin",
+      "provisioned": "Provisioned",
+      "role": "Role",
+      "role-options-error": "Unable to load available roles",
+      "roles": "Roles",
+      "save": "Save",
+      "sessions": "Sessions",
+      "source": "Source",
+      "status": "Status",
+      "team-name": "Team name",
+      "teams": "Teams",
+      "title": "User",
+      "yes": "Yes"
     },
     "user-profile": {
       "body-delete": "Are you sure you want to delete this user?",
@@ -304,17 +333,10 @@
       "disable-button": "Disable user",
       "edit-button": "Edit",
       "enable-button": "Enable user",
-      "label-email": "Email",
-      "label-name": "Name",
       "label-numerical-identifier": "Numerical identifier",
       "label-password": "Password",
-      "label-username": "Username",
-      "title": "User information",
       "title-delete-user": "Delete user",
       "title-disable-user": "Disable user"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Save"
     },
     "user-sessions": {
       "browser-column": "Browser and OS",
@@ -323,8 +345,7 @@
       "ip-column": "IP address",
       "last-seen-column": "Last seen",
       "logged-on-column": "Logged on",
-      "now": "Now",
-      "title": "Sessions"
+      "now": "Now"
     },
     "users-create": {
       "create-button": "Create user"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Grafana Admin",
-        "title-edit-user": "Edit user"
+        "title-view-user": "View user"
       },
       "edit-aria-label": "Edit user: {{name}}",
       "edit-tooltip": "Edit user",
@@ -995,7 +1016,6 @@
       "placeholder-search": "Search"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "add contact point",
       "aria-label-export-all": "export all",
       "export-all": "Export all",
       "text-loading": "Loading...",
@@ -7020,6 +7040,7 @@
         "question-title": "Title",
         "question-title-description": "Viewers see it on the dashboard instead of the question. Leave it empty to show the question.",
         "question-title-placeholder": "What changed?",
+        "show-in-controls-menu": "Show in controls menu",
         "sources": {
           "collapse": "Collapse {{name}}",
           "description-dashboard": "With none picked, the question is answered from every panel on this dashboard.",
@@ -7037,7 +7058,9 @@
           "untitled-row": "Untitled row",
           "untitled-tab": "Untitled tab"
         },
-        "title": "Questions"
+        "title": "Questions",
+        "title-above-dashboard": "Above dashboard",
+        "title-controls-menu": "Controls menu"
       },
       "row": {
         "header": {
@@ -7494,6 +7517,14 @@
     "no-options": "No dashboards found",
     "placeholder": "Select dashboard",
     "unknown-dashboard": "Unknown dashboard ({{uid}})"
+  },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "Failed to clear dashboard preferences",
+      "delete-success": "Dashboard preferences cleared",
+      "save-error": "Failed to save dashboard preferences",
+      "save-success": "Dashboard preferences saved"
+    }
   },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
@@ -9531,10 +9562,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Copy link to log line",
-        "copy-to-clipboard": "Copy to Clipboard",
-        "inspect-value": "Inspect value",
-        "show-details": "Show details",
-        "view-log-line": "View log line"
+        "show-details": "Show details"
       },
       "error-attribute": {
         "error-fields-label": "Has error fields",
@@ -9552,11 +9580,6 @@
       "reset": "Reset",
       "selected-fields": "Selected fields",
       "suggested-fields": "Suggested"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Select query by name",
-      "label-select-query": "Select query",
-      "tooltip-select-query-visualize-table": "Select a query to visualize in the table"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -13822,7 +13845,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Optimize performance with k6 and Synthetic Monitoring insights",
-      "title": "Testing & synthetics"
+      "title": "Testing and Synthetics"
     },
     "upgrading": {
       "title": "Stats and license"
@@ -16558,6 +16581,7 @@
       "min-interval": "Min interval",
       "min-interval-tooltip": "A lower limit for the interval. Recommended to be set to write frequency, for example 1m if your data is written every minute.",
       "no-limit": "No limit",
+      "region-label": "Query options",
       "relative-time": "Relative time",
       "relative-time-tooltip": "Overrides the relative time range for individual panels. For example, to configure the Last 5 minutes use now-5m.",
       "time-range-max-data-points": "Time range / max data points",
@@ -16625,6 +16649,14 @@
       "card-click": "Select card {{id}}",
       "card-multi-select": "Include card {{id}} in bulk selection",
       "data": "Data",
+      "drag-announce-cancel": "Reordering cancelled. {{item}} returned to position {{position}} of {{total}}.",
+      "drag-announce-drop": "Dropped {{item}} at position {{position}} of {{total}}.",
+      "drag-announce-move": "Moved {{item}} to position {{position}} of {{total}}.",
+      "drag-announce-outside": "{{item}} is outside the list.",
+      "drag-announce-start": "Picked up {{item}} at position {{position}} of {{total}}.",
+      "drag-handle-instructions": "Press Space to pick up. While dragging, use the arrow keys to move, Space to drop, or Escape to cancel.",
+      "drag-handle-label": "Reorder {{item}}",
+      "drag-item-label": "{{type}} {{name}}",
       "footer-items_one": "{{count}} items",
       "footer-items_other": "{{count}} items",
       "footer-items-alert_one": "{{count}} alerts",
@@ -17963,13 +17995,13 @@
     },
     "editor": {
       "after-render-file": "After render TS/JS",
+      "edit-file": "Edit file",
+      "file-picker-label": "File",
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
       "before-render-file": "Before render TS/JS",
       "css-file": "CSS",
-      "edit-file": "Edit file",
       "feedback": "Give feedback",
-      "file-picker-label": "File",
       "footer-line-numbers": "Line numbers",
       "formatting-actions": "Formatting actions",
       "format-bold": "B",

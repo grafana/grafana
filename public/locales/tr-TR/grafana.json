@@ -173,8 +173,7 @@
       "external-sync-label": "Haricî eşitleme",
       "next-sync-label": "Planlanmış sonraki eşitleme",
       "not-enabled": "Devre dışı",
-      "sync-button": "Kullanıcıyı eşitle",
-      "title": "LDAP Eşitlemesi"
+      "sync-button": "Kullanıcıyı eşitle"
     },
     "ldap-sync-info": {
       "title": "LDAP Eşitlemesi"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Enterprise lisansı"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Bireysel bir kullanıcının ayarlarını yönetin."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "E-posta",
       "label-name": "Ad",
       "label-password": "Parola",
       "label-username": "Kullanıcı adı"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Rolü değiştir",
       "external-user-tooltip": "Bu kullanıcının yerleşik rolü, yetkilendirme sağlayıcınızdan senkronize edildiği için düzenlenemez. Ayrıntılar için <1>Grafana kimlik doğrulama belgelerine</1> başvurun.",
       "remove-button": "Kuruluştan kaldır",
-      "role-not-editable": "Bu kullanıcının rolü, yetkilendirme sağlayıcınızdan senkronize edildiği için düzenlenemez. Ayrıntılar için <1>Grafana kimlik doğrulama belgelerine</1> başvurun.",
-      "title": "Kuruluşlar"
+      "role-not-editable": "Bu kullanıcının rolü, yetkilendirme sağlayıcınızdan senkronize edildiği için düzenlenemez. Ayrıntılar için <1>Grafana kimlik doğrulama belgelerine</1> başvurun."
     },
     "user-orgs-modal": {
       "add-button": "Kuruluşa ekle",
       "cancel-button": "İptal"
     },
-    "user-permissions": {
-      "change-button": "Değiştir",
-      "confirmText-change": "Değiştir",
-      "grafana-admin-key": "Grafana Yöneticisi",
-      "grafana-admin-no": "Hayır",
-      "grafana-admin-yes": "Evet",
-      "title": "İzinler"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Bu kullanıcıyı silmek istediğinizden emin misiniz?",
@@ -304,17 +333,10 @@
       "disable-button": "Kullanıcıyı devre dışı bırak",
       "edit-button": "Düzenle",
       "enable-button": "Kullanıcıyı etkinleştir",
-      "label-email": "E-posta",
-      "label-name": "Ad",
       "label-numerical-identifier": "Sayısal tanımlayıcı",
       "label-password": "Parola",
-      "label-username": "Kullanıcı adı",
-      "title": "Kullanıcı bilgileri",
       "title-delete-user": "Kullanıcıyı sil",
       "title-disable-user": "Kullanıcıyı devre dışı bırak"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Kaydet"
     },
     "user-sessions": {
       "browser-column": "Tarayıcı ve işletim sistemi",
@@ -323,8 +345,7 @@
       "ip-column": "IP adresi",
       "last-seen-column": "Son görülme",
       "logged-on-column": "Giriş yapıldı",
-      "now": "Şimdi",
-      "title": "Oturumlar"
+      "now": "Şimdi"
     },
     "users-create": {
       "create-button": "Kullanıcı oluştur"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Grafana Yöneticisi",
-        "title-edit-user": "Kullanıcıyı düzenle"
+        "title-view-user": ""
       },
       "edit-aria-label": "Kullanıcıyı düzenle: {{name}}",
       "edit-tooltip": "Kullanıcıyı düzenle",
@@ -496,6 +517,11 @@
         "text3": "Bu ayar, bir uyarı durumu eski kabul edilmeden önce, veri alınmadan geçmesi gereken ardışık değerlendirme aralığı sayısını tanımlar. Boşsa varsayılan olarak 2'dir.",
         "title": "Eski uyarı örnekleri"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -990,7 +1016,6 @@
       "placeholder-search": "Ara"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "iletişim noktası ekle",
       "aria-label-export-all": "tümünü dışa aktar",
       "export-all": "Tümünü dışa aktar",
       "text-loading": "Yükleniyor...",
@@ -3988,8 +4013,6 @@
       "refresh": "Yenile"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "şablonlar",
       "tooltip-copy-template-group": "Şablon grubunu kopyala",
       "tooltip-delete-template-group": "Şablon grubunu sil",
       "tooltip-edit-template-group": "Şablon grubunu düzenle",
@@ -4020,10 +4043,7 @@
         "intro": "Bildirim şablonları, bildirim mesajları oluşturmak için Go şablon dilini kullanır.\n\nGrafana'da bir şablon grubu, {{ define \"<NAME>\" }} kullanarak birden fazla bildirim şablonu tanımlayabilir.Bu şablonlar daha sonra iletişim noktalarında ve diğer bildirim şablonları içinde {{ template \"<NAME>\" }} çağrılarak kullanılabilir.Bildirim şablonları hakkında ayrıntılı bilgi için belgelerimize bakın."
       },
       "legacy-badge-text": "Eski",
-      "legacy-badge-tooltip": "Bu şablon bir Mimir Alertmanager'dan içe aktarıldı ve eski bir biçim kullanıyor.",
-      "misconfigured-badge-text": "Yanlış yapılandırılmış",
-      "misconfigured-warning": "Bu şablon yanlış yapılandırılmış.",
-      "misconfigured-warning-details": "Şablonlar alertmanager yapılandırmanızın hem <2></2> hem de <5></5> bölümlerinde tanımlanmalıdır."
+      "legacy-badge-tooltip": "Bu şablon bir Mimir Alertmanager'dan içe aktarıldı ve eski bir biçim kullanıyor."
     },
     "templates-page": {
       "add-template": "Yeni bildirim şablonu",
@@ -7020,6 +7040,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7037,7 +7058,9 @@
           "picked-count_one": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -9531,10 +9554,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Bağlantıyı günlük kaydı satırına kopyala",
-        "copy-to-clipboard": "Panoya kopyala",
-        "inspect-value": "Değeri incele",
-        "show-details": "Ayrıntıları göster",
-        "view-log-line": "Günlük kaydı satırını göster"
+        "show-details": "Ayrıntıları göster"
       },
       "error-attribute": {
         "error-fields-label": "Hata alanları var",
@@ -9552,11 +9572,6 @@
       "reset": "Sıfırla",
       "selected-fields": "Seçilen alanlar",
       "suggested-fields": "Önerilen"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Sorguyu ada göre seç",
-      "label-select-query": "Sorgu seç",
-      "tooltip-select-query-visualize-table": "Tabloda görselleştirmek için bir sorgu seçin"
     },
     "logs-volume-panel": {
       "content-streaming": "Akış",
@@ -14104,6 +14119,11 @@
         "tooltip-default": "Panel zaman aralığını kilitle"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Not defteri",
       "failed-to-load": "Not defteri yüklenemedi",
@@ -14973,6 +14993,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Devre dışı"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

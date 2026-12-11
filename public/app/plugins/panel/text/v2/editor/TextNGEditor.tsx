@@ -47,10 +47,14 @@ export interface TextNGEditorChange {
   showLineNumbers?: boolean;
 }
 
+export type EditorFile = 'template' | ScriptFile;
+
 export interface TextNGEditorProps {
   guestPreview?: RenderedContent;
   beforeRender?: string;
   afterRender?: string;
+  initialFile?: EditorFile;
+  onSelectFile?: (file: EditorFile) => void;
   customCSS?: string;
   renderedCSS?: string;
   onFileChange?: (file: ScriptFile, value: string) => void;
@@ -98,6 +102,8 @@ export function TextNGEditor({
   guestPreview,
   beforeRender,
   afterRender,
+  initialFile = 'template',
+  onSelectFile,
   customCSS,
   renderedCSS,
   onFileChange,
@@ -120,7 +126,7 @@ export function TextNGEditor({
   hasTitle,
   consent,
 }: TextNGEditorProps) {
-  const [selectedFile, setSelectedFile] = useState<ScriptFile | 'template'>('template');
+  const [selectedFile, setSelectedFile] = useState<EditorFile>(initialFile);
   const supportsFiles = Boolean(guestPreview) && mode === TextMode.HTML;
   const [panelHost] = useState(() => document.createElement('div'));
   const toolbarPanel = useMemo(() => showPanel.of(() => ({ dom: panelHost, top: true })), [panelHost]);
@@ -323,7 +329,7 @@ export function TextNGEditor({
 
   return (
     <div className={styles.wrapper} data-testid="TextNGEditor">
-      <div className={cx(!hasTitle && styles.toolbarRowGuard)}>
+      <div className={cx(styles.toolbar, !hasTitle && styles.toolbarRowGuard)}>
         <Stack gap={1} alignItems="center" wrap="wrap" minHeight={theme.components.height.md}>
           <RadioButtonGroup options={viewOptions} value={view} onChange={onViewChange} size="sm" />
           <div className={styles.pickers}>
@@ -371,7 +377,10 @@ export function TextNGEditor({
                                 role="menuitemradio"
                                 ariaChecked={file === option.value}
                                 active={file === option.value}
-                                onClick={() => setSelectedFile(option.value)}
+                                onClick={() => {
+                                  setSelectedFile(option.value);
+                                  onSelectFile?.(option.value);
+                                }}
                               />
                             ))}
                           </Menu>
@@ -470,6 +479,12 @@ function ToolbarPicker({
 
 const getStyles = (theme: GrafanaTheme2) => ({
   ...getEditorLayoutStyles(theme),
+  // On short panels, scroll wrapped controls so they cannot crowd out the editor and preview.
+  toolbar: css({
+    maxHeight: '40%',
+    minHeight: theme.components.height.md,
+    overflowY: 'auto',
+  }),
   // Clears PanelChrome's floating drag/menu widget, shown here when the panel has no title.
   toolbarRowGuard: css({
     paddingRight: theme.spacing(12),

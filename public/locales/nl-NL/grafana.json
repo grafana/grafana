@@ -173,8 +173,7 @@
       "external-sync-label": "Externe sync",
       "next-sync-label": "Volgende geplande synchronisatie",
       "not-enabled": "Niet ingeschakeld",
-      "sync-button": "Gebruiker synchroniseren",
-      "title": "LDAP-synchronisatie"
+      "sync-button": "Gebruiker synchroniseren"
     },
     "ldap-sync-info": {
       "title": "LDAP-synchronisatie"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Enterprise-licentie"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Instellingen voor een individuele gebruiker beheren."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "E-mailadres",
       "label-name": "Naam",
       "label-password": "Wachtwoord",
       "label-username": "Gebruikersnaam"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Rol wijzigen",
       "external-user-tooltip": "De ingebouwde rol van deze gebruiker kan niet worden bewerkt omdat deze is gesynchroniseerd met je authenticatieprovider. Raadpleeg de <1>Grafana-authenticatiedocumenten</1> voor meer informatie.",
       "remove-button": "Verwijderen uit organisatie",
-      "role-not-editable": "De rol van deze gebruiker kan niet worden bewerkt omdat deze is gesynchroniseerd met je authenticatieprovider. Raadpleeg de <1>Grafana-authenticatiedocumenten</1> voor meer informatie.",
-      "title": "Organisaties"
+      "role-not-editable": "De rol van deze gebruiker kan niet worden bewerkt omdat deze is gesynchroniseerd met je authenticatieprovider. Raadpleeg de <1>Grafana-authenticatiedocumenten</1> voor meer informatie."
     },
     "user-orgs-modal": {
       "add-button": "Toevoegen aan organisatie",
       "cancel-button": "Annuleren"
     },
-    "user-permissions": {
-      "change-button": "Wijzigen",
-      "confirmText-change": "Wijzigen",
-      "grafana-admin-key": "Grafana-beheerder",
-      "grafana-admin-no": "Nee",
-      "grafana-admin-yes": "Ja",
-      "title": "Toestemmingen"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Weet je zeker dat je deze gebruiker wilt verwijderen?",
@@ -304,17 +333,10 @@
       "disable-button": "Gebruiker uitschakelen",
       "edit-button": "Bewerken",
       "enable-button": "Gebruiker inschakelen",
-      "label-email": "E-mailadres",
-      "label-name": "Naam",
       "label-numerical-identifier": "Numerieke id",
       "label-password": "Wachtwoord",
-      "label-username": "Gebruikersnaam",
-      "title": "Gebruikersinformatie",
       "title-delete-user": "Gebruiker verwijderen",
       "title-disable-user": "Gebruiker uitschakelen"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Opslaan"
     },
     "user-sessions": {
       "browser-column": "Browser en besturingssysteem",
@@ -323,8 +345,7 @@
       "ip-column": "IP-adres",
       "last-seen-column": "Voor het laatst gezien",
       "logged-on-column": "Aangemeld",
-      "now": "Nu",
-      "title": "Sessies"
+      "now": "Nu"
     },
     "users-create": {
       "create-button": "Gebruiker aanmaken"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Grafana-beheerder",
-        "title-edit-user": "Gebruiker bewerken"
+        "title-view-user": ""
       },
       "edit-aria-label": "Gebruiker bewerken: {{name}}",
       "edit-tooltip": "Gebruiker bewerken",
@@ -496,6 +517,11 @@
         "text3": "Deze instelling definieert hoeveel opeenvolgende evaluatie-intervallen zonder gegevens moeten verstrijken voordat een waarschuwingsinstantie als verouderd wordt beschouwd. Standaard op 2 wanneer leeg.",
         "title": "Verouderde waarschuwingsinstanties"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -990,7 +1016,6 @@
       "placeholder-search": "Zoeken"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "contactpunt toevoegen",
       "aria-label-export-all": "alles exporteren",
       "export-all": "Alles exporteren",
       "text-loading": "Bezig met laden ...",
@@ -3988,8 +4013,6 @@
       "refresh": "Vernieuwen"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "sjablonen",
       "tooltip-copy-template-group": "Sjabloongroep kopiëren",
       "tooltip-delete-template-group": "Sjabloongroep verwijderen",
       "tooltip-edit-template-group": "Sjabloongroep bewerken",
@@ -4020,10 +4043,7 @@
         "intro": "Meldingsjablonen gebruiken Go-templatetaal om meldingsberichten te maken.\n\nIn Grafana kan een sjabloongroep meerdere meldingssjablonen definiëren met behulp van {{ define \"<NAME>\" }}.\nDeze sjablonen kunnen vervolgens worden gebruikt in contactpunten en binnen andere meldingssjablonen door {{ template \"<NAME>\" }} te gebruiken.\nRaadpleeg onze documentatie voor gedetailleerde informatie over meldingssjablonen."
       },
       "legacy-badge-text": "Legacy",
-      "legacy-badge-tooltip": "Dit sjabloon is geïmporteerd vanuit een Mimir Alertmanager en maakt gebruik van een verouderde indeling.",
-      "misconfigured-badge-text": "Verkeerd geconfigureerd",
-      "misconfigured-warning": "Dit sjabloon is verkeerd geconfigureerd.",
-      "misconfigured-warning-details": "Sjablonen moeten worden gedefinieerd in zowel de sectie <2></2> als <5></5> van je waarschuwingsmanager-configuratie."
+      "legacy-badge-tooltip": "Dit sjabloon is geïmporteerd vanuit een Mimir Alertmanager en maakt gebruik van een verouderde indeling."
     },
     "templates-page": {
       "add-template": "Nieuw meldingssjabloon",
@@ -7020,6 +7040,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7037,7 +7058,9 @@
           "picked-count_one": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -9531,10 +9554,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Link naar logboekregel kopiëren",
-        "copy-to-clipboard": "Naar klembord kopiëren",
-        "inspect-value": "Waarde inspecteren",
-        "show-details": "Details weergeven",
-        "view-log-line": "Logregel bekijken"
+        "show-details": "Details weergeven"
       },
       "error-attribute": {
         "error-fields-label": "Bevat foutvelden",
@@ -9552,11 +9572,6 @@
       "reset": "Resetten",
       "selected-fields": "Geselecteerde velden",
       "suggested-fields": "Voorgesteld"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Query selecteren op naam",
-      "label-select-query": "Query selecteren",
-      "tooltip-select-query-visualize-table": "Selecteer een query om te visualiseren in de tabel"
     },
     "logs-volume-panel": {
       "content-streaming": "Streamen",
@@ -14104,6 +14119,11 @@
         "tooltip-default": "Tijdsbereik van paneel vergrendelen"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Notitieboek",
       "failed-to-load": "Kan notitieboek niet laden",
@@ -14973,6 +14993,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Uitgeschakeld"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

@@ -43,6 +43,14 @@ it('protects guest content with a zero-row frame and when frames disappear', asy
   expect(mount.mock.calls.at(-1)![0].html).toBe('<p>Panel content</p>');
 });
 
+it('applies panel CSS only inside the protected frame', () => {
+  const customCSS = 'p { color: red; }';
+  const { rerender } = render(<TextSandbox html="<p>Hello</p>" customCSS={customCSS} />);
+  expect(mount.mock.calls.at(-1)![0].customCSS).toBe(customCSS);
+  rerender(<TextSandbox html="<p>Hello</p>" customCSS={customCSS} hasData={false} />);
+  expect(mount.mock.calls.at(-1)![0].customCSS).toBeUndefined();
+});
+
 it('sanitizes protected HTML before handing it to the frame', () => {
   render(<TextSandbox html='<img src="https://example.com/image" onerror="alert(1)">' />);
   expect(mount.mock.calls[0][0].html).toBe('<img src="https://example.com/image">');

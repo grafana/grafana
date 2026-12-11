@@ -30,7 +30,7 @@ import { TextNGHtmlView } from './TextNGHtmlView';
 import { TextNGTruncationNotice } from './TextNGTruncationNotice';
 import { type TextSandboxProps } from './TextSandbox';
 import { TextSandboxConsentNotice } from './TextSandboxConsentNotice';
-import { type TextNGEditorChange } from './editor/TextNGEditor';
+import { type EditorFile, type TextNGEditorChange } from './editor/TextNGEditor';
 import { getEditorLayoutStyles } from './editor/editorLayout';
 import { useTextEditorChangeReporter } from './editor/useTextEditorChangeReporter';
 import { DEFAULT_VIEW_MODE, type ViewMode } from './editor/viewMode';
@@ -53,6 +53,8 @@ const TextNGEditor = lazy(() => import('./editor/TextNGEditor').then((m) => ({ d
 // So keep it here until that is fixed in scenes, keyed on the event bus: the only handle in
 // PanelProps unique to a panel instance, as ids repeat across dashboards.
 const viewModeByPanel = new WeakMap<EventBus, ViewMode>();
+
+const editorFileByPanel = new WeakMap<EventBus, EditorFile>();
 
 export interface Props extends PanelProps<Options> {}
 
@@ -90,6 +92,7 @@ export function TextNGPanel(props: Props) {
   useEffect(() => {
     if (!isEditing) {
       viewModeByPanel.delete(eventBus);
+      editorFileByPanel.delete(eventBus);
     }
   }, [isEditing, eventBus]);
 
@@ -220,6 +223,8 @@ export function TextNGPanel(props: Props) {
         guestPreview={output}
         beforeRender={options.beforeRender}
         afterRender={options.afterRender}
+        initialFile={editorFileByPanel.get(eventBus)}
+        onSelectFile={(file) => editorFileByPanel.set(eventBus, file)}
         customCSS={options.customCSS}
         renderedCSS={customCSS}
         onFileChange={(file, value) => onOptionsChange({ ...options, [file]: value })}

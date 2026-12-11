@@ -173,8 +173,7 @@
       "external-sync-label": "Extern synkronisering",
       "next-sync-label": "Nästa schemalagda synkronisering",
       "not-enabled": "Ej aktiverat",
-      "sync-button": "Synkronisera användare",
-      "title": "LDAP-synkronisering"
+      "sync-button": "Synkronisera användare"
     },
     "ldap-sync-info": {
       "title": "LDAP-synkronisering"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Företagslicens"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Hantera inställningar för en enskild användare."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "E-post",
       "label-name": "Namn",
       "label-password": "Lösenord",
       "label-username": "Användarnamn"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Byt roll",
       "external-user-tooltip": "Denna användares inbyggda roll kan inte redigeras eftersom den synkroniseras från din autentiseringsleverantör. Se <1>Grafanas autentiseringsdokumentation</1> för mer information.",
       "remove-button": "Ta bort från organisationen",
-      "role-not-editable": "Denna användares roll kan inte redigeras eftersom den synkroniseras från din autentiseringsleverantör. Se <1>Grafanas autentiseringsdokumentation</1> för mer information.",
-      "title": "Organisationer"
+      "role-not-editable": "Denna användares roll kan inte redigeras eftersom den synkroniseras från din autentiseringsleverantör. Se <1>Grafanas autentiseringsdokumentation</1> för mer information."
     },
     "user-orgs-modal": {
       "add-button": "Lägg till i organisationen",
       "cancel-button": "Avbryt"
     },
-    "user-permissions": {
-      "change-button": "Ändra",
-      "confirmText-change": "Ändra",
-      "grafana-admin-key": "Grafana Admin",
-      "grafana-admin-no": "Nej",
-      "grafana-admin-yes": "Ja",
-      "title": "Behörigheter"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Är du säker på att du vill radera denna användare?",
@@ -304,17 +333,10 @@
       "disable-button": "Inaktivera användare",
       "edit-button": "Redigera",
       "enable-button": "Aktivera användare",
-      "label-email": "E-post",
-      "label-name": "Namn",
       "label-numerical-identifier": "Numerisk identifierare",
       "label-password": "Lösenord",
-      "label-username": "Användarnamn",
-      "title": "Användarinformation",
       "title-delete-user": "Radera användare",
       "title-disable-user": "Inaktivera användare"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Spara"
     },
     "user-sessions": {
       "browser-column": "Webbläsare och operativsystem",
@@ -323,8 +345,7 @@
       "ip-column": "IP-adress",
       "last-seen-column": "Sågs senast",
       "logged-on-column": "Inloggad",
-      "now": "Nu",
-      "title": "Sessioner"
+      "now": "Nu"
     },
     "users-create": {
       "create-button": "Skapa användare"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Grafana Admin",
-        "title-edit-user": "Redigera användare"
+        "title-view-user": ""
       },
       "edit-aria-label": "Ändra användare: {{name}}",
       "edit-tooltip": "Redigera användare",
@@ -496,6 +517,11 @@
         "text3": "Den här inställningen definierar hur många på varandra följande utvärderingsintervall som måste passera utan data innan en aviseringsinstans anses vara inaktuell. Standardvärdet är 2 om det är tomt.",
         "title": "Inaktuella larminstanser"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -990,7 +1016,6 @@
       "placeholder-search": "Sök"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "lägg till kontaktpunkt",
       "aria-label-export-all": "exportera alla",
       "export-all": "Exportera alla",
       "text-loading": "Laddar …",
@@ -3988,8 +4013,6 @@
       "refresh": "Uppdatera"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "mallar",
       "tooltip-copy-template-group": "Kopiera mallgrupp",
       "tooltip-delete-template-group": "Radera mallgrupp",
       "tooltip-edit-template-group": "Redigera mallgrupp",
@@ -4020,10 +4043,7 @@
         "intro": "Aviseringsmallar använder Go-mallspråk för att skapa aviseringsmeddelanden.\n\nI Grafana kan en mallgrupp definiera flera aviseringsmallar med {{ define \"<NAME>\" }}.\nDessa mallar kan sedan användas i kontaktpunkter och i andra aviseringsmallar genom att anropa {{ template \"<NAME>\" }}.\nFör detaljerad information om aviseringsmallar, se vår dokumentation."
       },
       "legacy-badge-text": "Föråldrat",
-      "legacy-badge-tooltip": "Den här mallen importerades från en Mimir Alertmanager och använder ett föråldrat format.",
-      "misconfigured-badge-text": "Felkonfigurerad",
-      "misconfigured-warning": "Den här mallen är felkonfigurerad.",
-      "misconfigured-warning-details": "Mallar måste definieras i både avsnitten <2></2> och <5></5> i Alertmanager-konfigurationen."
+      "legacy-badge-tooltip": "Den här mallen importerades från en Mimir Alertmanager och använder ett föråldrat format."
     },
     "templates-page": {
       "add-template": "Ny aviseringsmall",
@@ -7020,6 +7040,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7037,7 +7058,9 @@
           "picked-count_one": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -9531,10 +9554,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Kopiera länk till loggrad",
-        "copy-to-clipboard": "Kopiera till klippbordet",
-        "inspect-value": "Inspektera värde",
-        "show-details": "Visa information",
-        "view-log-line": "Visa loggrad"
+        "show-details": "Visa information"
       },
       "error-attribute": {
         "error-fields-label": "Innehåller felfält",
@@ -9552,11 +9572,6 @@
       "reset": "Återställ",
       "selected-fields": "Markerade fält",
       "suggested-fields": "Föreslaget"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Välj fråga efter namn",
-      "label-select-query": "Välj fråga",
-      "tooltip-select-query-visualize-table": "Välj en fråga att visualisera i tabellen"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -14104,6 +14119,11 @@
         "tooltip-default": "Låspanelens tidsintervall"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Anteckningsbok",
       "failed-to-load": "Det gick inte att ladda anteckningsboken",
@@ -14973,6 +14993,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Inaktiverad"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

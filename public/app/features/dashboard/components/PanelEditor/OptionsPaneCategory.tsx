@@ -91,6 +91,16 @@ export const OptionsPaneCategory = React.memo(
       }
     }, [disabledText, isExpanded]);
 
+    // A category collapsed only for having no items opens when its first item arrives, such as one dropped onto its
+    // header, which would otherwise be hidden. One saved as collapsed stays collapsed.
+    const previousItemsCount = useRef(itemsCount);
+    useEffect(() => {
+      if (previousItemsCount.current === 0 && itemsCount && isSavedAsExpanded && !disabledText) {
+        setIsExpanded(true);
+      }
+      previousItemsCount.current = itemsCount;
+    }, [itemsCount, isSavedAsExpanded, disabledText]);
+
     // remove effect when feature flag grafana.dashboardSettingsRedesign is removed
     useEffect(() => {
       if (!isHighlightedFromUrl) {
