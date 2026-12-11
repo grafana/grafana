@@ -10,6 +10,7 @@ import { useFlagGrafanaPanelActionsPopover } from '@grafana/runtime/internal';
 import { type VizPanel, type VizPanelMenu } from '@grafana/scenes';
 import { Dropdown, ElementSelectionContext, Icon, IconButton, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
 import { getFocusStyles, PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
+import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
@@ -26,7 +27,7 @@ import {
 } from '../dashboardModes';
 import { useSelectionCountFor } from '../layouts-shared/useIsMultiSelection';
 import { PanelGroupByPicker } from '../panel-actions/PanelGroupByAction/PanelGroupByAction';
-import { isDashboardSceneLike, isFullDashboardEditing } from '../types/dashboard';
+import { isDashboardScene, isFullDashboardEditing } from '../types/dashboard';
 
 import { DeleteActionButton, DuplicateActionButton, getActionStyles } from './EditActions';
 import { useEditActionsLayout } from './EditActionsLayoutContext';
@@ -76,11 +77,6 @@ export function hasPanelActionsPopover(panel: VizPanel): boolean {
 function getDashboardScene(panel: VizPanel): DashboardScene | undefined {
   const root = panel.getRoot();
   return isDashboardScene(root) ? root : undefined;
-}
-
-/** Only DashboardScene sets the isDashboardScene marker. */
-function isDashboardScene(obj: unknown): obj is DashboardScene {
-  return isDashboardSceneLike(obj);
 }
 
 function PanelActionsPopoverWrapper({
@@ -192,8 +188,11 @@ function PanelActions({
     dashboard.canEditDashboard() &&
     Boolean(editable) &&
     !isEditEntryBlocked;
-  // Offered wherever Edit is: in view mode the first quick edit switches the dashboard to edit mode.
-  const offersQuickEdits = useOffersQuickEdits(panel) && (isEditing || canEdit);
+  const { isPlaying } = playlistSrv.useState();
+  // Offered wherever Edit is: in view mode the first quick edit switches the dashboard to edit mode. Not while a
+  // playlist plays, which hides the toolbar's Edit, or while a plan is previewed, which can't be left for edit mode.
+  const offersQuickEdits =
+    useOffersQuickEdits(panel) && (isEditing || (canEdit && !isPlaying && !dashboardState.planning));
   // Repeated panels still show Edit and the layout actions, disabled, so their tooltips explain why.
   const showsLayoutActions = Boolean(isEditing);
   const panelId = getPanelIdForVizPanel(panel);

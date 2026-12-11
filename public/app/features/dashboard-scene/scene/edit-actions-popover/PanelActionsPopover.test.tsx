@@ -3,17 +3,26 @@ import { createPortal } from 'react-dom';
 import { Subscription } from 'rxjs';
 import { act, render, screen, userEvent, waitFor, within } from 'test/test-utils';
 
-import { presetsQuickEdit } from '@grafana/data';
+import {
+  getDefaultTimeRange,
+  LoadingState,
+  type PanelPluginVisualizationSuggestion,
+  presetsQuickEdit,
+  rangeQuickEdit,
+  thresholdsQuickEdit,
+  toDataFrame,
+} from '@grafana/data';
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors } from '@grafana/e2e-selectors';
 import { locationService, setPluginImportUtils } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
-import { AdHocFiltersVariable, SceneVariableSet, VizPanel, VizPanelMenu } from '@grafana/scenes';
+import { AdHocFiltersVariable, SceneDataNode, SceneVariableSet, VizPanel, VizPanelMenu } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { Dropdown, ElementSelectionContext, IconButton, Menu } from '@grafana/ui';
 import { PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
 import { appEvents } from 'app/core/app_events';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
+import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { transformSceneToSaveModel } from '../../serialization/transformSceneToSaveModel';
@@ -51,6 +60,25 @@ jest.mock('@grafana/runtime', () => ({
 const mockLocationServicePartial = jest.mocked(locationService.partial);
 
 // jsdom has no hover media features, which would turn off the edit actions used when the flag is off.
+// The preset cards render panel previews, which need the full plugin rendering pipeline, so each is a plain button.
+jest.mock('app/features/panel/components/VizTypePicker/VisualizationCardGrid', () => ({
+  VisualizationCardGrid: ({
+    items,
+    onItemClick,
+  }: {
+    items: PanelPluginVisualizationSuggestion[];
+    onItemClick: (item: PanelPluginVisualizationSuggestion, index: number) => void;
+  }) => (
+    <div>
+      {items.map((item, index) => (
+        <button key={item.hash} onClick={() => onItemClick(item, index)}>
+          {item.name}
+        </button>
+      ))}
+    </div>
+  ),
+}));
+
 jest.mock('./EditActionsPopover', () => ({
   ...jest.requireActual('./EditActionsPopover'),
   useHoverPopoverSupported: () => true,
@@ -834,6 +862,7 @@ describe('<PanelActionsWrapper />', () => {
     describe('with quick edits', () => {
       // Lets a test make the plugin stop offering the Legend quick edit, as a plugin can as the panel changes.
       let offersLegend = true;
+      let presets: PanelPluginVisualizationSuggestion[] = [];
       const withQuickEdits = getPanelPlugin({ id: 'with-quick-edits' })
         .setPanelOptions((builder) =>
           builder.addBooleanSwitch({
@@ -843,7 +872,8 @@ describe('<PanelActionsWrapper />', () => {
             defaultValue: true,
           })
         )
-        .setPresetsSupplier(() => [])
+        .useFieldConfig()
+        .setPresetsSupplier(() => presets)
         .setQuickEdits(() => [
           ...(offersLegend
             ? [
@@ -859,6 +889,8 @@ describe('<PanelActionsWrapper />', () => {
               ]
             : []),
           presetsQuickEdit(),
+          thresholdsQuickEdit(),
+          rangeQuickEdit(),
         ]);
       let deactivate: (() => void) | undefined;
 
@@ -878,16 +910,32 @@ describe('<PanelActionsWrapper />', () => {
       });
 
       afterEach(() => {
-        deactivate?.();
+        // Deactivating ends a plan preview, and the popover is still rendered.
+        act(() => {
+          deactivate?.();
+          playlistSrv.setState({ isPlaying: false });
+        });
         deactivate = undefined;
         offersLegend = true;
+        presets = [];
       });
 
       async function renderWithQuickEdits({
         isEditing,
         ...state
       }: { isEditing: boolean } & Partial<ConstructorParameters<typeof DashboardScene>[0]>) {
-        const panel = createPanel({ pluginId: 'with-quick-edits', options: { legend: { showLegend: true } } });
+        const panel = createPanel({
+          pluginId: 'with-quick-edits',
+          options: { legend: { showLegend: true } },
+          // Presets are only offered for a panel with data.
+          $data: new SceneDataNode({
+            data: {
+              state: LoadingState.Done,
+              series: [toDataFrame({ fields: [{ name: 'value', values: [1, 2] }] })],
+              timeRange: getDefaultTimeRange(),
+            },
+          }),
+        });
         const dashboard = createDashboard(panel, { isEditing, ...state });
         dashboard.setInitialSaveModel(transformSceneToSaveModel(dashboard));
         deactivate = activateFullSceneTree(dashboard);
@@ -940,7 +988,7 @@ describe('<PanelActionsWrapper />', () => {
             setTestFlags({
               [FlagKeys.GrafanaPanelActionsPopover]: true,
               [FlagKeys.GrafanaPanelQuickEdits]: true,
-              dashboardNewLayouts: modes,
+              dashboardNewLayouts: true,
               [FlagKeys.GrafanaDashboardPreviewMode]: modes,
             });
           });
@@ -963,6 +1011,89 @@ describe('<PanelActionsWrapper />', () => {
           await waitFor(() => expect(dashboard.state.isDirty).toBe(true));
         }
       );
+
+      test("in view mode, Quick edits is not shown while a playlist plays, like the toolbar's Edit", async () => {
+        playlistSrv.setState({ isPlaying: true });
+        await renderWithQuickEdits({ isEditing: false });
+
+        expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+      });
+
+      test('in view mode, Quick edits is not shown while a plan is previewed, which edit mode would leave', async () => {
+        const { dashboard } = await renderWithQuickEdits({ isEditing: false });
+        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toBeInTheDocument();
+
+        await act(async () => {
+          dashboard.setState({
+            planning: {
+              phase: 'preview',
+              planId: 'plan-1',
+              planTitle: 'Plan',
+              onBuild: jest.fn(),
+              onDismiss: jest.fn(),
+            },
+          });
+        });
+
+        expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+      });
+
+      test('in view mode, a field config quick edit switches the dashboard to edit mode as an undoable edit', async () => {
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Min / Max: Auto' }));
+        const card = screen.getByRole('dialog', { name: 'Min / Max' });
+        await user.type(within(card).getByRole('spinbutton', { name: /^Min/ }), '10');
+        await user.tab();
+
+        expect(panel.state.fieldConfig.defaults.min).toBe(10);
+        expect(dashboard.state.isEditing).toBe(true);
+        expect(dashboard.state.sidebar.state.undoStack.map(({ description }) => description)).toEqual([
+          'Standard options: Min',
+        ]);
+      });
+
+      test('in view mode, applying a preset switches the dashboard to edit mode as an undoable edit', async () => {
+        presets = [
+          {
+            pluginId: 'with-quick-edits',
+            name: 'Hidden legend',
+            hash: 'hidden-legend',
+            options: { legend: { showLegend: false } },
+          },
+        ];
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Style' }));
+        await user.click(
+          within(screen.getByRole('dialog', { name: 'Style' })).getByRole('button', { name: 'Hidden legend' })
+        );
+
+        expect(panel.state.options).toEqual({ legend: { showLegend: false } });
+        expect(dashboard.state.isEditing).toBe(true);
+        expect(dashboard.state.sidebar.state.undoStack.map(({ description }) => description)).toEqual([
+          'Apply panel preset',
+        ]);
+      });
+
+      test("in view mode, a control that emits the panel's current value leaves the dashboard in view mode", async () => {
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+        const thresholds = panel.state.fieldConfig.defaults.thresholds;
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: /^Thresholds/ }));
+        const card = screen.getByRole('dialog', { name: 'Thresholds' });
+        await user.click(within(card).getByDisplayValue('80'));
+        await user.tab();
+
+        expect(within(card).getByDisplayValue('80')).toBeInTheDocument();
+        expect(panel.state.fieldConfig.defaults.thresholds).toEqual(thresholds);
+        expect(dashboard.state.isEditing).toBe(false);
+      });
 
       test.each([
         { mode: 'view', isEditing: false },
