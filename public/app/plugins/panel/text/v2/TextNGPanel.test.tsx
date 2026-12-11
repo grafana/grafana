@@ -277,8 +277,20 @@ describe('TextNGPanel', () => {
       setup(props, CoreApp.PanelEditor);
 
       expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
-      expect(screen.getByRole('textbox')).toHaveValue('# Hello');
+      expect(await screen.findByRole('textbox')).toHaveTextContent('# Hello');
+      expect(screen.getByRole('radio', { name: 'Markdown' })).toBeChecked();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
+    });
+
+    it.each([
+      ['source', 'x'.repeat(100_001), 'short'],
+      ['expanded', '$style', 'x'.repeat(100_001)],
+    ])('warns when the %s stylesheet exceeds the limit', async (_, customCSS, expanded) => {
+      const props = createProps((value) => (value === customCSS.slice(0, 100_000) ? expanded : value), {
+        options: { mode: TextMode.HTML, customCSS },
+      });
+      renderPanel(props, CoreApp.PanelEditor);
+      expect(await screen.findByText(/Only the first 100,000 characters of CSS/)).toBeVisible();
     });
 
     describe('view mode', () => {
@@ -299,6 +311,15 @@ describe('TextNGPanel', () => {
 
         renderPanel(props, CoreApp.PanelEditor);
         expect(await screen.findByRole('radio', { name: 'Write' })).toBeChecked();
+      });
+
+      it('restores the CSS file across editor remounts', async () => {
+        const props = createProps(replaceVariablesMock, { options: { content: 'hello', mode: TextMode.HTML } });
+        const { unmount } = renderPanel(props, CoreApp.PanelEditor);
+        await userEvent.click(await screen.findByRole('radio', { name: 'CSS' }));
+        unmount();
+        renderPanel(props, CoreApp.PanelEditor);
+        expect(await screen.findByRole('radio', { name: 'CSS' })).toBeChecked();
       });
 
       it('resets to the split view once the panel is actually shown outside edit mode', async () => {

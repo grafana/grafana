@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
 import { type InterpolateFunction, toDataFrame, VariableOrigin } from '@grafana/data';
+import { type InternalCodeMirrorEditorProps } from '@grafana/ui/internal';
 import { type CodeMirrorEditorProps } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
@@ -20,12 +21,33 @@ jest.mock('../SandboxFrame');
 
 // The real CodeMirrorEditor pulls in a heavy, lazily-loaded CodeMirror bundle;
 // stub it with a plain textarea so these tests stay fast and deterministic.
-let mockEditorProps: CodeMirrorEditorProps | undefined;
+let mockEditorProps: InternalCodeMirrorEditorProps | undefined;
+jest.mock('@grafana/ui/internal', () => ({
+  ...jest.requireActual('@grafana/ui/internal'),
+  InternalCodeMirrorEditor: (props: InternalCodeMirrorEditorProps) => {
+    mockEditorProps = props;
+    const { CodeMirrorEditor } = jest.requireMock('@grafana/ui/unstable');
+    const { EditorState } = jest.requireActual('@codemirror/state');
+    const { showPanel } = jest.requireActual('@codemirror/view');
+    const panels = EditorState.create({ extensions: props.extensions }).facet(showPanel);
+    return (
+      <>
+        <div
+          ref={(node) => {
+            if (node) {
+              node.replaceChildren(...panels.map((panel: () => { dom: HTMLElement }) => panel().dom));
+            }
+          }}
+        />
+        <CodeMirrorEditor {...props} />
+      </>
+    );
+  },
+}));
 jest.mock('@grafana/ui/unstable', () => ({
   ...jest.requireActual('@grafana/ui/unstable'),
   __esModule: true,
   CodeMirrorEditor: (props: CodeMirrorEditorProps) => {
-    mockEditorProps = props;
     const { value, onChange, basicSetup, 'aria-label': ariaLabel } = props;
     return (
       <textarea
@@ -362,6 +384,16 @@ describe('TextNGEditor', () => {
     });
   });
 
+  it('keeps the stylesheet accessible after switching from HTML to Markdown', async () => {
+    setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    await userEvent.click(screen.getByRole('radio', { name: 'CSS' }));
+    await selectMode('Markdown');
+    expect(screen.getByRole('textbox', { name: 'CSS' })).toBeVisible();
+    await userEvent.click(screen.getByRole('radio', { name: 'Markdown' }));
+    expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveValue('hello');
+  });
+
   describe('formatting toolbar', () => {
     it('renders alongside the editor in Write view', async () => {
       setup('hello', TextMode.Markdown);
@@ -683,6 +715,6 @@ describe('TextNGEditor variable completion', () => {
 
     expect(mockEditorProps?.variableSuggestions).toBe(suggestions);
     expect(mockEditorProps?.variableCompletionOptions).toBe(variableCompletionOptions);
-    expect(mockEditorProps?.completionSources).toEqual([reducerCompletion, expect.any(Function)]);
+    expect(mockEditorProps?.publicCompletionSources).toEqual([reducerCompletion, expect.any(Function)]);
   });
 });

@@ -40,7 +40,8 @@ composableKinds: PanelCfg: {
 					renderMode?: RenderMode & (*"once" | _)
 					code?:       CodeOptions
 					// Rows per page once a per-row render pages its content. Unset fits the page to the panel height.
-					pageSize?: number
+					pageSize?:  number
+					customCSS?: string
 					content: string | *"""
 						# Title
 

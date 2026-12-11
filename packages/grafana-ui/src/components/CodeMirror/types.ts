@@ -337,6 +337,7 @@ export interface InternalCodeMirrorEditorProps extends Omit<
 > {
   /** Extensions layered on top of the editor's defaults. */
   extensions?: CodeMirrorExtension[];
+  publicCompletionSources?: readonly CodeMirrorCompletionSource[];
   /** Style overrides merged into Grafana's theme, or a theme extension that replaces it. */
   theme?: CodeMirrorThemeOverrides | CodeMirrorExtension;
   basicSetup?: boolean | BasicSetupOptions;
@@ -345,6 +346,5 @@ export interface InternalCodeMirrorEditorProps extends Omit<
 }
 
 export interface BaseCodeEditorProps extends Omit<InternalCodeMirrorEditorProps, 'loadingFallback'> {
-  publicCompletionSources?: readonly CodeMirrorCompletionSource[];
   publicSignatureHelp?: SignatureHelpProvider;
 }
