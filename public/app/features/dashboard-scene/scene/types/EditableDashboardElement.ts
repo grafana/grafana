@@ -8,7 +8,7 @@ import { type OptionsPaneCategoryDescriptor } from 'app/features/dashboard/compo
  * Where an edit action was triggered from, so tracking can tell the sidebar apart from the
  * hover popover shown on the canvas.
  */
-export type EditActionSource = 'edit_pane' | 'edit_popover';
+export type EditActionSource = 'edit_pane' | 'edit_popover' | 'actions_popover';
 
 /**
  * Interface for elements that have options
