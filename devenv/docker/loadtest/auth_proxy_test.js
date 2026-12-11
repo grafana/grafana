@@ -1,5 +1,4 @@
 import { sleep, check, group } from 'k6';
-
 import { createBasicAuthClient } from './modules/client.js';
 
 export let options = {

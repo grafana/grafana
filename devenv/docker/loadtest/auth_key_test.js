@@ -1,5 +1,4 @@
 import { sleep, check, group } from 'k6';
-
 import { createClient, createBasicAuthClient, createBearerAuthClient } from './modules/client.js';
 import { createTestOrgIfNotExists, createTestdataDatasourceIfNotExists } from './modules/util.js';
 

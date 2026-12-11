@@ -46,7 +46,7 @@
   ],
   "overrides": [
     {
-      "files": ["**/*.md", "**/*.mdx"],
+      "files": ["**/*.md", "**/*.mdx", "devenv/**"],
       "options": {
         "sortImports": false
       }
