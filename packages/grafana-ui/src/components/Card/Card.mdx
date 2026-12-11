@@ -33,11 +33,11 @@ Every card has one behavior. Never mix them.
 ### Fill the slots
 
 - **`Card.Heading`** holds the title only. Keep links and buttons out of it.
-- **`Card.Meta`** holds short details, such as a folder name or an owner. It holds no buttons.
+- **`Card.Meta`** holds short details, such as a folder name or an owner. Keep links and buttons out of it.
 - **`Card.Description`** holds a short explanation of about two lines. Put longer text on a detail page.
 - **`Card.Tags`** holds a `Badge` for system status, such as Enabled, Failed or Paused. It holds a `Tag` only for a user-defined or editable value, such as a label.
 - **`Card.Figure`** holds an icon, logo, avatar or number. Don't change its width.
-- **`Card.Actions`** holds the card's buttons, and `Card.SecondaryActions` holds its secondary controls. Use them on static cards only.
+- **`Card.Actions`** holds up to two buttons, and `Card.SecondaryActions` holds the overflow menu. Use them on static cards only.
 
 Place the `Card` subcomponents directly inside `Card` so it can lay them out.
 
@@ -86,7 +86,7 @@ import { Card } from '@grafana/ui';
 
 ### Actions
 
-`onClick` makes the heading a button. Clicking within `Card.Meta` does not trigger the card's default action.
+`onClick` makes the heading a button. A static card holds up to two buttons plus an overflow menu.
 
 <Canvas of={CardStories.AsAButton} />
 
@@ -122,7 +122,15 @@ Set `separator` on `Card.Meta` to change the separator between items.
 
 ### Tags
 
+Use `Tag` for user-defined values, such as labels.
+
 <Canvas of={CardStories.Tags} />
+
+### Status
+
+Use `Badge` for system status.
+
+<Canvas of={CardStories.Status} />
 
 ### Lists
 
