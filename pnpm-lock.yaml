@@ -541,8 +541,8 @@ importers:
         specifier: ^4.1.1
         version: 4.3.4
       marked:
-        specifier: 18.4.0
-        version: 18.4.0
+        specifier: 18.4.1
+        version: 18.4.1
       memoize-one:
         specifier: 7.0.0
         version: 7.0.0
@@ -1553,10 +1553,10 @@ importers:
         version: 4.18.1
       marked:
         specifier: ^18.0.0
-        version: 18.4.0
+        version: 18.4.1
       marked-mangle:
         specifier: ^1.1.12
-        version: 1.1.14(marked@18.4.0)
+        version: 1.1.14(marked@18.4.1)
       ol:
         specifier: ^10.10.0
         version: 10.11.0
@@ -11926,8 +11926,8 @@ packages:
     engines: {node: '>= 20'}
     hasBin: true
 
-  marked@18.4.0:
-    resolution: {integrity: sha512-evbvoaiBPFO2lk2kSkIbrwjPMuX/HjKyefPdZbtwccsJWY91xlLF/SzB5hRsAOwStztmKC09i+IGsUcTYMt//A==}
+  marked@18.4.1:
+    resolution: {integrity: sha512-t0LCLuEv9HH38OZDnLhwUQZ/bwCeg0tK8eY3ssZHKEtiYW0nS5CKWqwETSt/pP6OC46Zwa26S1m5bwbjKTJgPA==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -26422,9 +26422,9 @@ snapshots:
 
   markdown-table@3.1.0: {}
 
-  marked-mangle@1.1.14(marked@18.4.0):
+  marked-mangle@1.1.14(marked@18.4.1):
     dependencies:
-      marked: 18.4.0
+      marked: 18.4.1
 
   marked-terminal@7.3.0(marked@9.1.6):
     dependencies:
@@ -26439,7 +26439,7 @@ snapshots:
 
   marked@16.3.0: {}
 
-  marked@18.4.0: {}
+  marked@18.4.1: {}
 
   marked@9.1.6: {}
 
