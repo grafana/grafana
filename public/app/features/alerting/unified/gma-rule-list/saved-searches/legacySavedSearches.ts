@@ -49,7 +49,7 @@ export async function copyLegacySavedSearches(): Promise<void> {
 export async function convertLegacySearches(searches: SavedSearch[]): Promise<Record<RuleKind, SavedSearch[]>> {
   const dataSourceUids = await getQueryDataSourceUidsByName();
   const grafanaRuleSearches = searches
-    .map((search) => ({ search, filter: getSearchFilterFromQuery(search.query) }))
+    .map((search) => ({ search, filter: withoutTitleWildcards(getSearchFilterFromQuery(search.query)) }))
     .filter(({ filter }) => filter.ruleSource !== RuleSource.DataSource);
   const [recording, alert] = partition(grafanaRuleSearches, ({ filter }) => filter.ruleType === PromRuleType.Recording);
   return {
@@ -64,6 +64,16 @@ export async function convertLegacySearches(searches: SavedSearch[]): Promise<Re
 async function getQueryDataSourceUidsByName(): Promise<Map<string, string>> {
   const dataSources = await getDataSourceInstanceList({ alerting: true });
   return new Map(dataSources.map(({ name, uid }) => [name, uid]));
+}
+
+/** The page refuses `*` and `%` in title text, reading them as wildcards, so they go and the rest of the word stays. */
+function withoutTitleWildcards(filter: RulesFilter): RulesFilter {
+  const strip = (text: string) => text.replace(/[*%]/g, '');
+  return {
+    ...filter,
+    freeFormWords: filter.freeFormWords.map(strip),
+    ruleName: filter.ruleName && strip(filter.ruleName),
+  };
 }
 
 interface ParsedLegacySearch {
@@ -93,7 +103,7 @@ function withConvertedQuery<Filter extends SharedRuleFilter, Key extends string>
 
 /**
  * Keeps `rule:` as the user wrote it, since the page writes the rule name as plain words. A name that wouldn't read
- * back as itself, or that the page refuses, such as `cpu*`, stays in the title words, where refused words are dropped.
+ * back as itself stays in the title words.
  */
 function toRuleToken<Filter extends SharedRuleFilter, Key extends string>(
   schema: RuleSearchSchema<Filter, Key>,
@@ -108,7 +118,7 @@ function toRuleToken<Filter extends SharedRuleFilter, Key extends string>(
 }
 
 /**
- * The old list accepts values the page refuses, such as `policy:default` or `*` in title text, and a refused search
+ * The old list accepts values the page refuses, such as `policy:default` or `*` in `dashboard:`, and a refused search
  * sends no request, so a copied default would open on an error. Each value is checked with the page's own parser and
  * a refused one is left out, keeping the other values of that filter.
  */

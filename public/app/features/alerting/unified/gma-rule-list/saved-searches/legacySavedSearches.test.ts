@@ -44,11 +44,18 @@ describe('convertLegacySearches', () => {
     ['policy:user-defined cpu', 'cpu'],
     ['contactPoint:"on*" cpu', 'cpu'],
     ['dashboard:ab* cpu', 'cpu'],
-    ['cpu* label:team=api', 'label:team=api'],
-    ['cpu* high', 'high'],
     ['label:team=api label:env=prod*', 'label:team=api'],
-    ['rule:cpu* high', 'high'],
   ])('removes only the values the Alert rules page refuses from %s', async (query, expected) => {
+    expect(await convert(query)).toEqual({ alert: [expected], recording: [] });
+  });
+
+  it.each([
+    ['cpu* label:team=api', 'cpu label:team=api'],
+    ['"high load*" cpu', 'high load cpu'],
+    ['rule:cpu* high', 'rule:cpu high'],
+    ['rule:"cpu* high" disk', 'rule:"cpu high" disk'],
+    ['disk 90%', 'disk 90'],
+  ])('removes the wildcards the Alert rules page refuses from the title text of %s', async (query, expected) => {
     expect(await convert(query)).toEqual({ alert: [expected], recording: [] });
   });
 
@@ -65,7 +72,8 @@ describe('convertLegacySearches', () => {
   it.each([
     ['data-source-managed rules', 'source:datasource state:firing'],
     ['no filter left after conversion', 'group:infra'],
-    ['nothing left once refused filters are removed', 'cpu*'],
+    ['nothing left once refused filters are removed', 'policy:default'],
+    ['nothing left once wildcards are removed', '*'],
   ])('leaves out a search for %s', async (_, query) => {
     expect(await convert(query)).toEqual({ alert: [], recording: [] });
   });
