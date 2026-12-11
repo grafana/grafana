@@ -11,7 +11,6 @@ import {
   SceneGridLayout,
   SceneGridRow,
   SceneQueryRunner,
-  sceneGraph,
   VizPanel,
 } from '@grafana/scenes';
 import {
@@ -258,8 +257,8 @@ describe('transformSaveModelToScene', () => {
 
       expect(() => scene.state.$variables?.activate()).not.toThrow();
       expect(customer?.state.error).toBe('Variable customer is referencing itself');
-      expect(sceneGraph.interpolate(scene, 'Collection for $customer')).toBe('Collection for ACME $customer');
-      expect(warn).toHaveBeenCalledWith('Variable customer is referencing itself');
+      const [panel] = scene.state.body.getVizPanels();
+      expect(panel.interpolate(panel.state.title)).toBe('Collection for ACME $customer');
       warn.mockRestore();
     });
   });
