@@ -213,13 +213,15 @@ To sort series in a legend formatted as a list, follow these steps:
 1. Click the menu and select **Edit**.
 1. Scroll to the **Legend** section of the panel edit pane.
 1. Under **Mode**, select **List**.
-1. Optional: Under **Values**, select the value or calculation that you want to sort by.
+1. (Optional) Under **Values**, select the value or calculation that you want to sort by.
 1. Under **Sort by**, select **Name** or the calculation you added.
-1. Optional: Under **Sort direction**, select **Descending**. The default is **Ascending**.
+1. (Optional) Under **Sort direction**, select **Descending**. The default is **Ascending**.
 
 If you set a **Limit**, the legend shows the first series after sorting.
 
-The **Sort by** option is available for the following visualizations: bar chart, bar gauge, candlestick, histogram, time series, trend, and XY chart.
+{{< admonition type="note" >}}
+This feature is only supported for the following visualizations: bar chart, bar gauge, candlestick, histogram, time series, trend, and XY chart.
+{{< /admonition >}}
 
 ### Sort a table legend
 

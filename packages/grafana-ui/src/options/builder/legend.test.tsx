@@ -146,8 +146,28 @@ describe('addLegendOptions', () => {
       expect(showIf(item, legend({ sortBy: 'Mean', displayMode: LegendDisplayMode.Table }))).toBe(false);
     });
 
-    it('defaults sort direction to ascending', () => {
-      expect(getItem('legend.sortDesc').defaultValue).toBe(false);
+    it('has no sort direction default, so existing panels are not changed when opened', () => {
+      expect(getItem('legend.sortDesc').defaultValue).toBeUndefined();
+    });
+
+    function renderSortDirectionEditor(value: boolean | undefined) {
+      const item = getItem('legend.sortDesc');
+      const onChange = jest.fn();
+      const Editor = item.editor;
+      render(<Editor value={value} onChange={onChange} item={item} context={{ data: [] }} />);
+      return { onChange };
+    }
+
+    it('shows Ascending when no sort direction is stored', () => {
+      renderSortDirectionEditor(undefined);
+      expect(screen.getByRole('radio', { name: 'Ascending' })).toBeChecked();
+      expect(screen.getByRole('radio', { name: 'Descending' })).not.toBeChecked();
+    });
+
+    it('stores the chosen sort direction', async () => {
+      const { onChange } = renderSortDirectionEditor(undefined);
+      await userEvent.click(screen.getByRole('radio', { name: 'Descending' }));
+      expect(onChange).toHaveBeenCalledWith(true);
     });
 
     it('is not registered when legend calcs are excluded', () => {

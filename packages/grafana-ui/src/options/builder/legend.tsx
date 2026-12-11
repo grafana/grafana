@@ -12,6 +12,7 @@ import { LegendDisplayMode, type OptionsWithLegend } from '@grafana/schema';
 
 import { Combobox } from '../../components/Combobox/Combobox';
 import { type ComboboxOption } from '../../components/Combobox/types';
+import { RadioButtonGroup } from '../../components/Forms/RadioButtonGroup/RadioButtonGroup';
 import { Input } from '../../components/Input/Input';
 import { shouldShowLegend, LEGEND_SORT_BY_NAME } from '../../components/VizLegend/utils';
 
@@ -166,24 +167,30 @@ export function addLegendOptions<T extends OptionsWithLegend>(
         },
         showIf: (c) => c.legend.showLegend && c.legend.displayMode === LegendDisplayMode.List,
       })
-      .addRadio({
+      .addCustomEditor<void, boolean | undefined>({
+        id: 'legend.sortDesc',
         path: 'legend.sortDesc',
         name: t('grafana-ui.builder.legend.name-sort-direction', 'Sort direction'),
         category,
         description: '',
-        defaultValue: false,
-        settings: {
-          options: [
-            {
-              value: false,
-              label: t('grafana-ui.builder.legend.sort-direction-options.label-ascending', 'Ascending'),
-            },
-            {
-              value: true,
-              label: t('grafana-ui.builder.legend.sort-direction-options.label-descending', 'Descending'),
-            },
-          ],
-        },
+        // No defaultValue: it would be written into existing panels and mark their dashboards as changed.
+        // A missing value sorts ascending, so the editor shows Ascending for it.
+        editor: ({ value, onChange }) => (
+          <RadioButtonGroup
+            value={value ?? false}
+            options={[
+              {
+                value: false,
+                label: t('grafana-ui.builder.legend.sort-direction-options.label-ascending', 'Ascending'),
+              },
+              {
+                value: true,
+                label: t('grafana-ui.builder.legend.sort-direction-options.label-descending', 'Descending'),
+              },
+            ]}
+            onChange={onChange}
+          />
+        ),
         showIf: (c) =>
           c.legend.showLegend && c.legend.displayMode === LegendDisplayMode.List && Boolean(c.legend.sortBy),
       });
