@@ -19,6 +19,7 @@ import {
   checkLogsFromTimeMachine,
   checkLogsSampled,
   escapeUnescapedString,
+  NEWLINES_REGEX,
   sortLogRows,
 } from '../../utils';
 import { LOG_LINE_BODY_FIELD_NAME, OTEL_LOG_LINE_ATTRIBUTES_FIELD_NAME } from '../fieldSelector/logFields';
