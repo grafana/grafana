@@ -2,7 +2,7 @@
   "author": "Grafana Labs",
   "license": "AGPL-3.0-only",
   "name": "@grafana/o11y-ds-frontend",
-  "version": "13.4.0-pre",
+  "version": "13.5.0-pre",
   "description": "Shared UI components and utilities for observability datasource plugins in Grafana.",
   "sideEffects": false,
   "repository": {
