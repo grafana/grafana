@@ -1,5 +1,8 @@
 import { HttpResponse, http } from 'msw';
 
+import { OrgRole } from '@grafana/data';
+import { config, invalidateAPIDiscovery } from '@grafana/runtime';
+import { setAPIDiscoveryForTesting } from '@grafana/runtime/internal';
 import server from '@grafana/test-utils/server';
 import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
 import { addKinds, CORE_KINDS, findKind } from 'app/core/kinds/coreKinds';
@@ -158,14 +161,49 @@ describe('collection groups', () => {
 describe('listing a collection kind', () => {
   setupProvisioningMswServer();
 
-  function discovery(groups: Array<{ name: string; version: string; resource: string }>) {
+  // Discovery asks the server only when there is a user session.
+  const originalUser = config.bootData.user;
+  beforeEach(() => {
+    config.bootData.user = { ...originalUser, isSignedIn: true, orgRole: OrgRole.Viewer };
+  });
+  afterEach(() => {
+    config.bootData.user = originalUser;
+  });
+
+  interface ServedGroup {
+    name: string;
+    /** In the order the server prefers them. */
+    versions: string[];
+    preferredVersion?: string;
+    /** The resources of each version, in the order the aggregated list names the versions. */
+    resources: Array<{ version: string; resource: string }>;
+  }
+
+  // Groups answer from setAPIDiscoveryForTesting(); the aggregated `/apis` list answers the resources.
+  function servedGroups(groups: ServedGroup[]) {
+    setAPIDiscoveryForTesting(
+      groups.map(({ name, versions, preferredVersion }) => ({
+        group: name,
+        versions,
+        preferredVersion: preferredVersion ?? versions[0],
+      }))
+    );
     return http.get('/apis', () =>
       HttpResponse.json({
-        items: groups.map(({ name, version, resource }) => ({
+        items: groups.map(({ name, resources }) => ({
           metadata: { name },
-          versions: [{ version, resources: [{ resource, responseKind: {} }] }],
+          versions: resources.map(({ version, resource }) => ({
+            version,
+            resources: [{ resource, responseKind: {}, scope: 'Namespaced', verbs: ['list'] }],
+          })),
         })),
       })
+    );
+  }
+
+  function discovery(groups: Array<{ name: string; version: string; resource: string }>) {
+    return servedGroups(
+      groups.map(({ name, version, resource }) => ({ name, versions: [version], resources: [{ version, resource }] }))
     );
   }
 
@@ -256,6 +294,102 @@ describe('listing a collection kind', () => {
     server.use(discovery([{ name: 'dashboard.grafana.app', version: 'v1beta1', resource: 'dashboards' }]));
 
     await expect(list([{ group: 'datasource.grafana.app', kind: 'DataSource' }])).resolves.toEqual([]);
+  });
+
+  it('lists each member through its preferred version, or the first version that serves the kind', async () => {
+    server.use(
+      servedGroups([
+        {
+          name: 'prometheus.datasource.grafana.app',
+          versions: ['v1', 'v0alpha1'],
+          resources: [
+            { version: 'v1', resource: 'datasources' },
+            { version: 'v0alpha1', resource: 'datasources' },
+          ],
+        },
+        {
+          name: 'loki.datasource.grafana.app',
+          versions: ['v1beta1', 'v0alpha1'],
+          resources: [
+            { version: 'v1beta1', resource: 'connections' },
+            { version: 'v0alpha1', resource: 'datasources' },
+          ],
+        },
+      ]),
+      datasources('prometheus.datasource.grafana.app', 'v1', ['prom']),
+      datasources('loki.datasource.grafana.app', 'v0alpha1', ['logs'])
+    );
+
+    await expect(list([{ group: 'datasource.grafana.app', kind: 'DataSource' }])).resolves.toEqual([prom, logs]);
+  });
+
+  // The aggregated list does not promise any order, so the group's own answer decides.
+  it('picks the version from the group, not from the order of the resource list', async () => {
+    server.use(
+      servedGroups([
+        {
+          name: 'prometheus.datasource.grafana.app',
+          versions: ['v0alpha1', 'v1'],
+          preferredVersion: 'v1',
+          resources: [
+            { version: 'v0alpha1', resource: 'datasources' },
+            { version: 'v1', resource: 'datasources' },
+          ],
+        },
+        {
+          name: 'loki.datasource.grafana.app',
+          versions: ['v1beta1', 'v0alpha2', 'v0alpha1'],
+          resources: [
+            { version: 'v0alpha1', resource: 'datasources' },
+            { version: 'v0alpha2', resource: 'datasources' },
+          ],
+        },
+      ]),
+      datasources('prometheus.datasource.grafana.app', 'v1', ['prom']),
+      datasources('loki.datasource.grafana.app', 'v0alpha2', ['logs'])
+    );
+
+    await expect(list([{ group: 'datasource.grafana.app', kind: 'DataSource' }])).resolves.toEqual([prom, logs]);
+  });
+
+  it('lists a member through the version the resource list names when its group is unknown', async () => {
+    server.use(
+      discovery([{ name: 'prometheus.datasource.grafana.app', version: 'v0alpha1', resource: 'datasources' }]),
+      datasources('prometheus.datasource.grafana.app', 'v0alpha1', ['prom'])
+    );
+    setAPIDiscoveryForTesting([]);
+
+    await expect(list([{ group: 'datasource.grafana.app', kind: 'DataSource' }])).resolves.toEqual([prom]);
+  });
+
+  it('skips a member provisioning does not act on, without listing it', async () => {
+    const listedGroups: string[] = [];
+    server.use(
+      discovery([
+        { name: 'prometheus.datasource.grafana.app', version: 'v0alpha1', resource: 'datasources' },
+        { name: 'loki.datasource.grafana.app', version: 'v1beta1', resource: 'datasources' },
+      ]),
+      http.get('/apis/:group/:version/namespaces/:namespace/datasources', ({ params }) => {
+        listedGroups.push(String(params.group));
+        return HttpResponse.json({ items: [{ metadata: { name: 'prom' }, spec: { title: 'prom' } }] });
+      })
+    );
+
+    await expect(
+      list([
+        { group: 'datasource.grafana.app', kind: 'DataSource' },
+        { group: 'loki.datasource.grafana.app', kind: 'DataSource', disabled: true },
+      ])
+    ).resolves.toEqual([prom]);
+    expect(listedGroups).toEqual(['prometheus.datasource.grafana.app']);
+  });
+
+  // A rejection reports the kind as failed to list, so the Migrate table doesn't look complete without it.
+  it('fails when discovery cannot answer', async () => {
+    invalidateAPIDiscovery();
+    server.use(http.get('/apis', () => HttpResponse.json({ message: 'unavailable' }, { status: 503 })));
+
+    await expect(list([{ group: 'datasource.grafana.app', kind: 'DataSource' }])).rejects.toThrow();
   });
 });
 
