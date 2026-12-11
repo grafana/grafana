@@ -299,7 +299,13 @@ export function updateDataSource(dataSource: DataSourceSettings) {
     ) => DataSourceSettings
   ) => {
     try {
-      if (config.featureToggles.grafanaAPIServerWithExperimentalAPIs) {
+      // The new CRUD APIs resolve their own version and never read this one, and an unknown answer isn't
+      // cached, so asking here too would double the wait when discovery is down.
+      const savesThroughCRUDAPIs = getFeatureFlagClient().getBooleanValue(
+        FlagKeys.DatasourcesConfigUiUseNewDatasourceCRUDAPIs,
+        false
+      );
+      if (config.featureToggles.grafanaAPIServerWithExperimentalAPIs && !savesThroughCRUDAPIs) {
         dataSource.apiVersion = await resolveDataSourceAPIVersion(dataSource.type);
       }
       await api.updateDataSource(dataSource);

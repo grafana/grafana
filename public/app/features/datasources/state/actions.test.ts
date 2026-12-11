@@ -18,7 +18,8 @@ import {
   invalidateAPIDiscovery,
   setBackendSrv,
 } from '@grafana/runtime';
-import { setAPIDiscoveryForTesting, setDatasourcePluginMetas } from '@grafana/runtime/internal';
+import { FlagKeys, setAPIDiscoveryForTesting, setDatasourcePluginMetas } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { type getBackendSrv } from 'app/core/services/backend_srv';
 import { type ThunkResult, type ThunkDispatch } from 'app/types/store';
@@ -576,6 +577,7 @@ describe('updateDataSource', () => {
     config.featureToggles.grafanaAPIServerWithExperimentalAPIs = originalToggle;
     config.bootData.user = originalUser;
     invalidateAPIDiscovery();
+    setTestFlags({});
   });
 
   it('saves in the version the plugin group prefers', async () => {
@@ -613,6 +615,13 @@ describe('updateDataSource', () => {
 
     expect(await savedAPIVersion(getMockDataSource({ type: 'cloudwatch' }))).toBeUndefined();
     expect(api.updateDataSource).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the version to the API layer when the new CRUD APIs save', async () => {
+    setTestFlags({ [FlagKeys.DatasourcesConfigUiUseNewDatasourceCRUDAPIs]: true });
+    setAPIDiscoveryForTesting([served('cloudwatch.datasource.grafana.app', ['v1'])]);
+
+    expect(await savedAPIVersion(getMockDataSource({ type: 'cloudwatch' }))).toBeUndefined();
   });
 
   it('leaves the API version alone when the experimental APIs are off', async () => {
