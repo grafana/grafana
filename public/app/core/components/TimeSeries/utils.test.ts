@@ -724,14 +724,16 @@ describe('IEC unit y-axis ticks', () => {
     const yAxisValues = jest.fn((_u: uPlot, splits: number[]) => splits.map(String));
     config.axes![1].values = yAxisValues;
 
-    const u = new uPlot(
-      { ...config, width: 600, height: 300 },
-      [[1000, 2000, 3000], values],
-      document.createElement('div')
-    );
-    // uPlot draws on a microtask after construction
-    await Promise.resolve();
-    u.destroy();
+    let u: uPlot | undefined;
+    // `ready` fires once uPlot has done its first draw
+    await new Promise<void>((resolve) => {
+      u = new uPlot(
+        { ...config, width: 600, height: 300, hooks: { ...config.hooks, ready: [() => resolve()] } },
+        [[1000, 2000, 3000], values],
+        document.createElement('div')
+      );
+    });
+    u?.destroy();
 
     expect(yAxisValues).toHaveBeenCalled();
     expect(yAxisValues.mock.calls[0][1].length).toBeGreaterThan(1);
