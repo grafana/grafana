@@ -93,6 +93,7 @@ export const FieldSelector = ({
         collapse={collapse}
         fields={fields}
         logLevelActive={logLevelActive}
+        onReorderFields={reorder}
         onResetFields={clear}
         onToggleField={toggle}
         suggestedFields={suggestedFields}
