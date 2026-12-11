@@ -35,7 +35,7 @@ import { type QueryGroupOptions } from 'app/types/query';
 import { PanelQueryRunner } from '../../query/state/PanelQueryRunner';
 import { createDefaultQuery } from '../../query/state/queryDefaults';
 
-import { getPanelPluginToMigrateTo } from './getPanelPluginToMigrateTo';
+import { autoMigrateAngular, getPanelPluginToMigrateTo } from './getPanelPluginToMigrateTo';
 
 export interface GridPos {
   x: number;
