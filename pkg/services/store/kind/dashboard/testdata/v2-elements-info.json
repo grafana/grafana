@@ -30,25 +30,13 @@
     {
       "id": 0,
       "title": "Library panel instance",
-      "libraryPanel": "lib-uid-123",
-      "datasource": [
-        {
-          "uid": "default.uid",
-          "type": "default.type"
-        }
-      ]
+      "libraryPanel": "lib-uid-123"
     },
     {
       "id": 0,
       "title": "Legacy v2alpha1 panel",
       "description": "A v2alpha1 panel carrying the plugin id in kind",
-      "type": "table",
-      "datasource": [
-        {
-          "uid": "default.uid",
-          "type": "default.type"
-        }
-      ]
+      "type": "table"
     }
   ],
   "schemaVersion": 0,

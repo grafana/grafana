@@ -4,24 +4,22 @@ import "encoding/json/jsontext"
 
 type targetInfo struct {
 	lookup DatasourceLookup
-	uids   map[string]*DataSourceRef
+	refs   map[DataSourceRef]DataSourceRef
 }
 
 func newTargetInfo(lookup DatasourceLookup) targetInfo {
 	return targetInfo{
 		lookup: lookup,
-		uids:   make(map[string]*DataSourceRef),
+		refs:   make(map[DataSourceRef]DataSourceRef),
 	}
 }
 
 func (s *targetInfo) GetDatasourceInfo() []DataSourceRef {
-	keys := make([]DataSourceRef, len(s.uids))
-	i := 0
-	for _, v := range s.uids {
-		keys[i] = *v
-		i++
+	refs := make([]DataSourceRef, 0, len(s.refs))
+	for _, ref := range s.refs {
+		refs = append(refs, ref)
 	}
-	return keys
+	return refs
 }
 
 // the node will either be string (name|uid) OR ref
@@ -32,29 +30,16 @@ func (s *targetInfo) addDatasource(iter *dashboardJSONReader, lc map[string]any)
 
 	switch iter.kind() {
 	case jsontext.KindString:
-		key := iter.string()
-
-		dsRef := &DataSourceRef{UID: key}
-		if !isVariableRef(dsRef.UID) && !isSpecialDatasource(dsRef.UID) {
-			ds := s.lookup.ByRef(dsRef)
-			s.addRef(ds)
-		} else {
-			s.addRef(dsRef)
-		}
+		s.addRef(&DataSourceRef{UID: iter.string()})
 
 	case jsontext.KindNull:
-		s.addRef(s.lookup.ByRef(nil))
+		s.addRef(nil)
 		iter.skip()
 
 	case jsontext.KindBeginObject:
 		ref := &DataSourceRef{}
 		iter.unmarshal(ref)
-
-		if !isVariableRef(ref.UID) && !isSpecialDatasource(ref.UID) {
-			s.addRef(s.lookup.ByRef(ref))
-		} else {
-			s.addRef(ref)
-		}
+		s.addRef(ref)
 
 	default:
 		iter.skip()
@@ -62,9 +47,28 @@ func (s *targetInfo) addDatasource(iter *dashboardJSONReader, lc map[string]any)
 }
 
 func (s *targetInfo) addRef(ref *DataSourceRef) {
-	if ref != nil && ref.UID != "" {
-		s.uids[ref.UID] = ref
+	// Keep the v1 fallback to the org default when no UID is present.
+	if ref != nil && ref.UID == "" {
+		ref = nil
 	}
+	if ref := s.resolveRef(ref); ref != nil && ref.UID != "" {
+		s.storeRef(*ref)
+	}
+}
+
+func (s *targetInfo) resolveRef(ref *DataSourceRef) *DataSourceRef {
+	if ref != nil && (isVariableRef(ref.UID) || isSpecialDatasource(ref.UID)) {
+		return ref
+	}
+	return s.lookup.ByRef(ref)
+}
+
+func (s *targetInfo) storeRef(ref DataSourceRef) {
+	key := ref
+	if key.UID != "" {
+		key.Type = ""
+	}
+	s.refs[key] = ref
 }
 
 func (s *targetInfo) addTarget(iter *dashboardJSONReader, lc map[string]any) {
@@ -87,9 +91,9 @@ func (s *targetInfo) addTarget(iter *dashboardJSONReader, lc map[string]any) {
 }
 
 func (s *targetInfo) addPanel(panel PanelSummaryInfo) {
-	for idx, v := range panel.Datasource {
-		if v.UID != "" {
-			s.uids[v.UID] = &panel.Datasource[idx]
+	for _, ref := range panel.Datasource {
+		if ref.UID != "" || ref.Type != "" {
+			s.storeRef(ref)
 		}
 	}
 }

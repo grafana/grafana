@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/pkg/infra/log
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/go-kit/log v0.2.1
