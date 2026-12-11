@@ -2,13 +2,17 @@ package rbac
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/go-jose/go-jose/v4/jwt"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/authlib/authn"
@@ -19,9 +23,12 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
+	"github.com/grafana/grafana/pkg/registry/apis/iam/legacy"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/team"
+	"github.com/grafana/grafana/pkg/services/user"
 )
 
 func TestService_checkPermission(t *testing.T) {
@@ -1277,6 +1284,132 @@ func TestService_getUserPermissions(t *testing.T) {
 			}
 		})
 	}
+}
+
+type blockingPermissionStore struct {
+	store.PermissionStore
+	release chan struct{}
+	calls   int
+}
+
+func (s *blockingPermissionStore) GetUserPermissions(ctx context.Context, ns types.NamespaceInfo, query store.PermissionsQuery) ([]accesscontrol.Permission, error) {
+	s.calls++
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-s.release:
+		return s.PermissionStore.GetUserPermissions(ctx, ns, query)
+	}
+}
+
+func TestService_sharedPermissionLookupCancellation(t *testing.T) {
+	const action = "datasources:query"
+	const scope = "datasources:uid:example"
+	for _, identityType := range []types.IdentityType{types.TypeUser, types.TypeAnonymous} {
+		t.Run(string(identityType), func(t *testing.T) {
+			s := NewTestService("alice", []accesscontrol.Permission{{Action: action, Scope: scope}}, nil)
+			synctest.Test(t, func(t *testing.T) {
+				backend := &blockingPermissionStore{PermissionStore: s.permissionStore, release: make(chan struct{})}
+				s.permissionStore = backend
+				ns := types.NamespaceInfo{Value: "stacks-12", OrgID: 1, StackID: 12}
+				ctx := request.WithNamespace(t.Context(), ns.Value)
+
+				type result struct {
+					permissions map[string]bool
+					err         error
+				}
+				lookup := func(ctx context.Context) <-chan result {
+					done := make(chan result, 1)
+					go func() {
+						permissions, err := s.getIdentityPermissions(ctx, ns, identityType, "alice", action, nil)
+						done <- result{permissions, err}
+					}()
+					return done
+				}
+
+				firstCtx, cancel := context.WithCancel(ctx)
+				defer cancel()
+				first := lookup(firstCtx)
+				synctest.Wait()
+				second := lookup(ctx)
+				synctest.Wait()
+
+				cancel()
+				synctest.Wait()
+				select {
+				case r := <-first:
+					assert.ErrorIs(t, r.err, context.Canceled)
+				default:
+					t.Error("canceled caller is still waiting for the store")
+				}
+				close(backend.release)
+				r := <-second
+				require.NoError(t, r.err)
+				require.Equal(t, map[string]bool{scope: true}, r.permissions)
+				require.Equal(t, 1, backend.calls)
+			})
+		})
+	}
+}
+
+func TestService_sharedPermissionLookupDeadline(t *testing.T) {
+	s := setupService()
+	driverErr := errors.New("driver canceled the statement")
+	synctest.Test(t, func(t *testing.T) {
+		_, err := s.sharedPermissionLookup(t.Context(), "key", func(ctx context.Context) (map[string]bool, error) {
+			<-ctx.Done()
+			return nil, driverErr
+		})
+		require.Equal(t, codes.DeadlineExceeded, status.Code(err))
+		require.ErrorContains(t, err, driverErr.Error())
+	})
+
+	_, err := s.sharedPermissionLookup(t.Context(), "key", func(context.Context) (map[string]bool, error) {
+		return nil, driverErr
+	})
+	require.ErrorIs(t, err, driverErr)
+}
+
+type delayedUserList struct {
+	*fakeIdentityStore
+}
+
+func (s delayedUserList) ListUsers(ctx context.Context, _ types.NamespaceInfo, _ legacy.ListUserQuery) (*legacy.ListUserResult, error) {
+	<-ctx.Done()
+	return nil, errors.New("driver canceled the user list")
+}
+
+func TestService_CheckScopeResolutionDeadline(t *testing.T) {
+	req := &authzv1.CheckRequest{
+		Namespace: "org-12", Subject: "user:alice",
+		Group: "iam.grafana.app", Resource: "users", Verb: "get", Name: "bob",
+	}
+	s := NewTestService("alice", []accesscontrol.Permission{
+		{Action: "org.users:read", Scope: "users:id:2", Kind: "users", Attribute: "id", Identifier: "2"},
+	}, nil)
+	identities := &fakeIdentityStore{users: []common.UserWithRole{{User: user.User{ID: 2, UID: "bob"}}}}
+	s.identityStore = delayedUserList{identities}
+	sets := actionSetsForVerb(t, req.Group, req.Resource, req.Subresource, req.Verb)
+	key := userPermCacheKey(req.Namespace, "alice", "org.users:read", sets)
+
+	synctest.Test(t, func(t *testing.T) {
+		ctx := types.WithAuthInfo(t.Context(), authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
+			Rest: authn.AccessTokenClaims{Namespace: req.Namespace},
+		}))
+		_, err := s.Check(ctx, req)
+		require.Equal(t, codes.DeadlineExceeded, status.Code(err))
+		require.ErrorContains(t, err, "driver canceled the user list")
+		_, hit := s.permCache.Get(ctx, key)
+		require.False(t, hit, "timed-out resolution cached incomplete permissions")
+
+		s.identityStore = identities
+		resp, err := s.Check(ctx, req)
+		require.NoError(t, err)
+		require.True(t, resp.GetAllowed())
+		perms, hit := s.permCache.Get(ctx, key)
+		require.True(t, hit)
+		require.Equal(t, map[string]bool{"users:uid:bob": true}, perms)
+	})
 }
 
 func TestService_listPermission(t *testing.T) {
