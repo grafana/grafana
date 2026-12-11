@@ -79,6 +79,9 @@ type NonCompliantRuleList struct {
 	// Number of rules checked, across all pages.
 	Total int64 `json:"total"`
 
+	// Number of Non-compliant rules matching the current filters, across all pages.
+	Matched int64 `json:"matched"`
+
 	// ComplianceScore is the share of Compliant rules on a 0 to 10 scale, absent when the policy requires nothing.
 	ComplianceScore *float64 `json:"complianceScore,omitempty"`
 }
