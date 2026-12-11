@@ -92,9 +92,9 @@ func TestSequenceMemberCollectionDeletion(t *testing.T) {
 					resolved := false
 					cfg := appconfig.RuntimeConfig{
 						AllowDeletingSequenceMembers: newSequenceMemberDeletionAuthorizer(cleanupAccessControl{scopes: tc.scopes, FakeAccessControl: actest.FakeAccessControl{ExpectedErr: tc.authErr}}),
-						ResolveSequenceMemberships: func(context.Context, string, []string, []string) (map[string]appconfig.RuleSequenceMembership, map[string]appconfig.RuleSequenceMembership, error) {
+						ResolveSequenceMemberships: func(context.Context, string, []string, []string) (map[string]string, map[string]string, error) {
 							resolved = true
-							stale := map[string]appconfig.RuleSequenceMembership{"member": {Found: true, SequenceUID: "stale-sequence"}}
+							stale := map[string]string{"member": "stale-sequence"}
 							return stale, stale, tc.membershipErr
 						},
 					}
