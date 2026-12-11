@@ -77,14 +77,18 @@ func (ss *xormStore) Create(ctx context.Context, cmd *team.CreateTeamCommand) (t
 	}
 
 	err = dbHelper.DB.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
-		if isNameTaken, err := isTeamNameTaken(dbHelper, cmd.OrgID, cmd.Name, 0, sess); err != nil {
-			return err
-		} else if isNameTaken {
-			return team.ErrTeamNameTaken
-		}
-
+		// The unique index on (org_id, name) is the source of truth for name
+		// uniqueness. Checking the name first and then inserting leaves a window in
+		// which a concurrent request creates the same name, so rely on the index and
+		// translate its violation into the typed error instead.
 		_, err := sess.Table(dbHelper.Table("team")).Insert(&t)
-		return err
+		if err != nil {
+			if dbHelper.DB.GetDialect().IsUniqueConstraintViolation(err) {
+				return team.ErrTeamNameTaken
+			}
+			return err
+		}
+		return nil
 	})
 	return t, err
 }
@@ -114,6 +118,11 @@ func (ss *xormStore) Update(ctx context.Context, cmd *team.UpdateTeamCommand) er
 		affectedRows, err := sess.Table(dbHelper.Table("team")).ID(cmd.ID).Update(&t)
 
 		if err != nil {
+			// The name check above does not protect against another team being renamed
+			// to the same name between the check and this update.
+			if dbHelper.DB.GetDialect().IsUniqueConstraintViolation(err) {
+				return team.ErrTeamNameTaken
+			}
 			return err
 		}
 
@@ -259,7 +268,7 @@ func isTeamNameTaken(dbHelper *legacysql.LegacyDatabaseHelper, orgId int64, name
 	var team team.Team
 	exists, err := sess.Table(dbHelper.Table("team")).Where("org_id=? and name=?", orgId, name).Get(&team)
 	if err != nil {
-		return false, nil
+		return false, err
 	}
 
 	if exists && existingId != team.ID {
