@@ -278,8 +278,19 @@ describe('TextNGPanel', () => {
 
       expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
       expect(await screen.findByRole('textbox')).toHaveTextContent('# Hello');
-      expect(screen.queryByRole('radiogroup', { name: 'Edit file' })).toBeNull();
+      expect(screen.getByRole('radio', { name: 'Markdown' })).toBeChecked();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
+    });
+
+    it.each([
+      ['source', 'x'.repeat(100_001), 'short'],
+      ['expanded', '$style', 'x'.repeat(100_001)],
+    ])('warns when the %s stylesheet exceeds the limit', async (_, customCSS, expanded) => {
+      const props = createProps((value) => (value === customCSS.slice(0, 100_000) ? expanded : value), {
+        options: { mode: TextMode.HTML, customCSS },
+      });
+      renderPanel(props, CoreApp.PanelEditor);
+      expect(await screen.findByText(/Only the first 100,000 characters of CSS/)).toBeVisible();
     });
 
     describe('view mode', () => {

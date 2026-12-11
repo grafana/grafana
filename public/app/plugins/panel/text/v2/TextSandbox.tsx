@@ -12,6 +12,7 @@ import {
 } from 'app/features/dashboard-scene/scene/sandbox-consent/sandboxConsent';
 
 import { SandboxFrame } from './SandboxFrame';
+import { MAX_CSS_CHARS } from './renderContent';
 import { getPreparedSandboxFonts, inlineSandboxFonts } from './sandboxFonts';
 import { textSandboxPolicy, type TextSandboxState } from './sandboxPolicy';
 import { getSandboxCss } from './sandboxStyles';
@@ -91,7 +92,7 @@ export function TextSandbox({
           <SandboxFrame
             html={sanitizedHtml}
             globalCss={globalCss}
-            customCSS={customCSS?.slice(0, 100_000)}
+            customCSS={customCSS?.slice(0, MAX_CSS_CHARS)}
             policy={protectedContent ? textSandboxPolicy(origins, fontRoot) : undefined}
             mermaid={mermaid}
             diagramError={t('textng.sandbox.diagram-error', 'Diagram could not be rendered')}

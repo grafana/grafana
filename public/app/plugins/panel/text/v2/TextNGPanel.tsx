@@ -45,7 +45,13 @@ import { getEditorLayoutStyles } from './editor/editorLayout';
 import { useTextEditorChangeReporter } from './editor/useTextEditorChangeReporter';
 import { DEFAULT_VIEW_MODE, type ViewMode } from './editor/viewMode';
 import { usePagination } from './pagination';
-import { catchTemplateError, renderContent, type RenderedContent, type RowWindow } from './renderContent';
+import {
+  catchTemplateError,
+  MAX_CSS_CHARS,
+  renderContent,
+  type RenderedContent,
+  type RowWindow,
+} from './renderContent';
 import { useTextPanelHeight } from './useTextPanelHeight';
 import { useThemedReplaceVariables } from './useThemedReplaceVariables';
 import { EMPTY_CONTENT, getCurrentFrameIndex, getInterpolateFormat } from './utils';
@@ -90,7 +96,9 @@ export function TextNGPanel(props: Props) {
     () => ({ panelId: data.request?.panelId ?? id, panelTitle: title, dashboardUid: data.request?.dashboardUID }),
     [data.request?.panelId, data.request?.dashboardUID, id, title]
   );
-  const renderedCSS = options.customCSS ? replaceVariables(options.customCSS.slice(0, 100_000), {}, 'raw') : undefined;
+  const renderedCSS = options.customCSS
+    ? replaceVariables(options.customCSS.slice(0, MAX_CSS_CHARS), {}, 'raw')
+    : undefined;
   const content = options.content ?? defaultOptions.content ?? '';
   const renderMode = options.renderMode;
 

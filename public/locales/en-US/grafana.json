@@ -17984,6 +17984,7 @@
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
       "css-file": "CSS",
+      "css-size-warning": "Only the first 100,000 characters of CSS are applied. This limit also applies after variable expansion.",
       "edit-file": "Edit file",
       "feedback": "Give feedback",
       "footer-line-numbers": "Line numbers",

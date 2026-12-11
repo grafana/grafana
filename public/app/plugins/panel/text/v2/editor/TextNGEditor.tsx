@@ -18,7 +18,7 @@ import { TextNGHtmlView } from '../TextNGHtmlView';
 import { TextNGTruncationNotice } from '../TextNGTruncationNotice';
 import { type TextSandboxProps } from '../TextSandbox';
 import { getFieldNames } from '../handlebars';
-import { catchTemplateError, interpolateTemplate, type RowWindow } from '../renderContent';
+import { catchTemplateError, interpolateTemplate, MAX_CSS_CHARS, type RowWindow } from '../renderContent';
 import { getInterpolateFormat, transformContent, getCodeMirrorLanguage, TRANSPARENT_EDITOR_THEME } from '../utils';
 
 import { TextNGEditorFooter } from './TextNGEditorFooter';
@@ -127,10 +127,16 @@ export function TextNGEditor({
   const templateExtensions = useMemo(() => (mode === TextMode.Code ? [] : [toolbarPanel]), [mode, toolbarPanel]);
   const cssExtensions = useMemo(() => [toolbarPanel, cssExtension], [toolbarPanel]);
   const files = [
-    { value: 'template', label: t('textng.editor.mode-html', 'HTML') },
+    {
+      value: 'template',
+      label:
+        mode === TextMode.Markdown
+          ? t('textng.editor.mode-markdown', 'Markdown')
+          : t('textng.editor.mode-html', 'HTML'),
+    },
     { value: 'css', label: t('textng.editor.css-file', 'CSS') },
   ] satisfies Array<{ value: EditorFile; label: string }>;
-  const editingCss = file === 'css' && mode === TextMode.HTML;
+  const editingCss = file === 'css' && mode !== TextMode.Code;
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
   const draftRef = useRef(content);
@@ -337,6 +343,15 @@ export function TextNGEditor({
         </Stack>
       </div>
 
+      {!isCode && Math.max(customCSS?.length ?? 0, renderedCSS?.length ?? 0) > MAX_CSS_CHARS && (
+        <Alert
+          severity="warning"
+          title={t(
+            'textng.editor.css-size-warning',
+            'Only the first 100,000 characters of CSS are applied. This limit also applies after variable expansion.'
+          )}
+        />
+      )}
       <div className={cx(styles.body, view === 'split' && styles.splitBody)}>
         {showEditor && (
           // Outside interactions (Save, Apply, Back) blur the editor on mousedown,
@@ -354,20 +369,18 @@ export function TextNGEditor({
               createPortal(
                 <div className={styles.editorToolbar}>
                   {!editingCss && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
-                  {mode === TextMode.HTML && (
-                    <div className={styles.filePicker}>
-                      <RadioButtonGroup
-                        options={files}
-                        value={file}
-                        onChange={(next: EditorFile) => {
-                          setFile(next);
-                          onFileChange?.(next);
-                        }}
-                        aria-label={t('textng.editor.edit-file', 'Edit file')}
-                        size="sm"
-                      />
-                    </div>
-                  )}
+                  <div className={styles.filePicker}>
+                    <RadioButtonGroup
+                      options={files}
+                      value={file}
+                      onChange={(next: EditorFile) => {
+                        setFile(next);
+                        onFileChange?.(next);
+                      }}
+                      aria-label={t('textng.editor.edit-file', 'Edit file')}
+                      size="sm"
+                    />
+                  </div>
                 </div>,
                 panelHost
               )}
