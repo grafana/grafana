@@ -173,8 +173,7 @@
       "external-sync-label": "Externe sync",
       "next-sync-label": "Volgende geplande synchronisatie",
       "not-enabled": "Niet ingeschakeld",
-      "sync-button": "Gebruiker synchroniseren",
-      "title": "LDAP-synchronisatie"
+      "sync-button": "Gebruiker synchroniseren"
     },
     "ldap-sync-info": {
       "title": "LDAP-synchronisatie"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Enterprise-licentie"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Instellingen voor een individuele gebruiker beheren."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "E-mailadres",
       "label-name": "Naam",
       "label-password": "Wachtwoord",
       "label-username": "Gebruikersnaam"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Rol wijzigen",
       "external-user-tooltip": "De ingebouwde rol van deze gebruiker kan niet worden bewerkt omdat deze is gesynchroniseerd met je authenticatieprovider. Raadpleeg de <1>Grafana-authenticatiedocumenten</1> voor meer informatie.",
       "remove-button": "Verwijderen uit organisatie",
-      "role-not-editable": "De rol van deze gebruiker kan niet worden bewerkt omdat deze is gesynchroniseerd met je authenticatieprovider. Raadpleeg de <1>Grafana-authenticatiedocumenten</1> voor meer informatie.",
-      "title": "Organisaties"
+      "role-not-editable": "De rol van deze gebruiker kan niet worden bewerkt omdat deze is gesynchroniseerd met je authenticatieprovider. Raadpleeg de <1>Grafana-authenticatiedocumenten</1> voor meer informatie."
     },
     "user-orgs-modal": {
       "add-button": "Toevoegen aan organisatie",
       "cancel-button": "Annuleren"
     },
-    "user-permissions": {
-      "change-button": "Wijzigen",
-      "confirmText-change": "Wijzigen",
-      "grafana-admin-key": "Grafana-beheerder",
-      "grafana-admin-no": "Nee",
-      "grafana-admin-yes": "Ja",
-      "title": "Toestemmingen"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Weet je zeker dat je deze gebruiker wilt verwijderen?",
@@ -304,17 +333,10 @@
       "disable-button": "Gebruiker uitschakelen",
       "edit-button": "Bewerken",
       "enable-button": "Gebruiker inschakelen",
-      "label-email": "E-mailadres",
-      "label-name": "Naam",
       "label-numerical-identifier": "Numerieke id",
       "label-password": "Wachtwoord",
-      "label-username": "Gebruikersnaam",
-      "title": "Gebruikersinformatie",
       "title-delete-user": "Gebruiker verwijderen",
       "title-disable-user": "Gebruiker uitschakelen"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Opslaan"
     },
     "user-sessions": {
       "browser-column": "Browser en besturingssysteem",
@@ -323,8 +345,7 @@
       "ip-column": "IP-adres",
       "last-seen-column": "Voor het laatst gezien",
       "logged-on-column": "Aangemeld",
-      "now": "Nu",
-      "title": "Sessies"
+      "now": "Nu"
     },
     "users-create": {
       "create-button": "Gebruiker aanmaken"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Grafana-beheerder",
-        "title-edit-user": "Gebruiker bewerken"
+        "title-view-user": ""
       },
       "edit-aria-label": "Gebruiker bewerken: {{name}}",
       "edit-tooltip": "Gebruiker bewerken",
@@ -995,7 +1016,6 @@
       "placeholder-search": "Zoeken"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "contactpunt toevoegen",
       "aria-label-export-all": "alles exporteren",
       "export-all": "Alles exporteren",
       "text-loading": "Bezig met laden ...",
@@ -7020,6 +7040,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7037,7 +7058,9 @@
           "picked-count_one": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {

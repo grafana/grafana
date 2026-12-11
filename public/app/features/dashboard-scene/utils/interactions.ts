@@ -233,29 +233,16 @@ export const DashboardInteractions = {
   },
 
   panelActionClicked(
-    item:
-      | 'configure'
-      | 'configure_dropdown'
-      | 'edit'
-      | 'settings'
-      | 'copy'
-      | 'duplicate'
-      | 'delete'
-      | 'view'
-      | 'restore'
-      | 'explore'
-      | 'more_actions'
-      | 'use_library_panel'
-      | 'save_library_panel'
-      | 'unlink_library_panel'
-      | 'replace_library_panel'
-      | 'new_library_panel'
-      | 'rename_library_panel',
+    item: PanelActionClickedItem,
     id: number,
-    source: 'panel' | 'edit_pane' | 'edit_popover' | 'actions_popover' | 'keyboard' | 'panel_editor',
-    panelType: string
+    // actions_popover_menu: the panel menu, opened from "More actions" in the panel actions popover.
+    source:
+      'panel' | 'edit_pane' | 'edit_popover' | 'actions_popover' | 'actions_popover_menu' | 'keyboard' | 'panel_editor',
+    panelType: string,
+    // Set by the panel actions popover and its menu, which show in every dashboard mode.
+    mode?: DashboardMode
   ) {
-    reportDashboardInteraction('panel_action_clicked', { item, id, source, panelType });
+    reportDashboardInteraction('panel_action_clicked', { item, id, source, panelType, ...(mode && { mode }) });
   },
 
   // Panel styles copy/paste interactions
@@ -274,10 +261,10 @@ export const DashboardInteractions = {
   ) {
     reportDashboardInteraction('edit_action_clicked', { item: 'add_panel', source, target, action });
   },
-  trackGroupRowClick(source: 'canvas' | 'edit_pane' | 'edit_popover') {
+  trackGroupRowClick(source: 'canvas' | 'edit_pane' | 'edit_popover' | 'actions_popover') {
     reportDashboardInteraction('edit_action_clicked', { item: 'group_row', source });
   },
-  trackGroupTabClick(source: 'canvas' | 'edit_pane' | 'edit_popover') {
+  trackGroupTabClick(source: 'canvas' | 'edit_pane' | 'edit_popover' | 'actions_popover') {
     reportDashboardInteraction('edit_action_clicked', { item: 'group_tab', source });
   },
   trackUngroupClick() {
@@ -290,7 +277,7 @@ export const DashboardInteractions = {
   ) {
     reportDashboardInteraction('edit_action_clicked', { item: 'paste_panel', source, target, action });
   },
-  trackDeleteDashboardElement(elementType: string, source: 'edit_pane' | 'edit_popover') {
+  trackDeleteDashboardElement(elementType: string, source: 'edit_pane' | 'edit_popover' | 'actions_popover') {
     reportDashboardInteraction('edit_action_clicked', { item: `remove_${elementType.toLowerCase()}`, source });
   },
   trackDashboardSectionAction(
@@ -593,6 +580,26 @@ export type AutoLayoutScope = 'dashboard' | 'row' | 'tab';
 
 /** Where a question is saved: on the dashboard, or on a row or tab. */
 export type QuestionScope = 'dashboard' | 'row' | 'tab';
+
+export type PanelActionClickedItem =
+  | 'configure'
+  | 'configure_dropdown'
+  | 'edit'
+  | 'settings'
+  | 'copy'
+  | 'duplicate'
+  | 'delete'
+  | 'view'
+  | 'restore'
+  | 'explore'
+  | 'more_actions'
+  | 'group_by'
+  | 'use_library_panel'
+  | 'save_library_panel'
+  | 'unlink_library_panel'
+  | 'replace_library_panel'
+  | 'new_library_panel'
+  | 'rename_library_panel';
 
 export type PanelSettingItem =
   | 'change_panel_title'

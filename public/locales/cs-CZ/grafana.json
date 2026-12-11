@@ -173,8 +173,7 @@
       "external-sync-label": "Externí synchronizace",
       "next-sync-label": "Další naplánovaná synchronizace",
       "not-enabled": "Není povoleno",
-      "sync-button": "Synchronizovat uživatele",
-      "title": "Synchronizace LDAP"
+      "sync-button": "Synchronizovat uživatele"
     },
     "ldap-sync-info": {
       "title": "Synchronizace LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Licence Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Spravujte nastavení pro jednotlivé uživatele."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "E-mail",
       "label-name": "Název",
       "label-password": "Heslo",
       "label-username": "Uživatelské jméno"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Změnit roli",
       "external-user-tooltip": "Tuto vestavěnou uživatelskou roli nelze upravovat, protože je synchronizována s vaším poskytovatelem ověření. Podrobnosti najdete v <1>dokumentaci k ověření Grafana</1>.",
       "remove-button": "Odebrat z organizace",
-      "role-not-editable": "Tuto uživatelskou roli nelze upravovat, protože je synchronizována s vaším poskytovatelem ověření. Podrobnosti najdete v <1>dokumentaci k ověření Grafana</1>.",
-      "title": "Organizace"
+      "role-not-editable": "Tuto uživatelskou roli nelze upravovat, protože je synchronizována s vaším poskytovatelem ověření. Podrobnosti najdete v <1>dokumentaci k ověření Grafana</1>."
     },
     "user-orgs-modal": {
       "add-button": "Přidat do organizace",
       "cancel-button": "Zrušit"
     },
-    "user-permissions": {
-      "change-button": "Změnit",
-      "confirmText-change": "Změnit",
-      "grafana-admin-key": "Správce Grafana",
-      "grafana-admin-no": "Ne",
-      "grafana-admin-yes": "Ano",
-      "title": "Oprávnění"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Opravdu chcete odstranit tohoto uživatele?",
@@ -304,17 +333,10 @@
       "disable-button": "Deaktivovat uživatele",
       "edit-button": "Upravit",
       "enable-button": "Aktivovat uživatele",
-      "label-email": "E-mail",
-      "label-name": "Název",
       "label-numerical-identifier": "Číselný identifikátor",
       "label-password": "Heslo",
-      "label-username": "Uživatelské jméno",
-      "title": "Údaje o uživateli",
       "title-delete-user": "Odstranit uživatele",
       "title-disable-user": "Zakázat uživatele"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Uložit"
     },
     "user-sessions": {
       "browser-column": "Prohlížeč a operační systém",
@@ -323,8 +345,7 @@
       "ip-column": "IP adresa",
       "last-seen-column": "Naposledy zobrazeno",
       "logged-on-column": "Přihlášen/a",
-      "now": "Nyní",
-      "title": "Relace"
+      "now": "Nyní"
     },
     "users-create": {
       "create-button": "Vytvořit uživatele"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Správce Grafana",
-        "title-edit-user": "Upravit uživatele"
+        "title-view-user": ""
       },
       "edit-aria-label": "Upravit uživatele: {{name}}",
       "edit-tooltip": "Upravit uživatele",
@@ -1009,7 +1030,6 @@
       "placeholder-search": "Hledat"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "přidat kontaktní bod",
       "aria-label-export-all": "exportovat vše",
       "export-all": "Exportovat vše",
       "text-loading": "Načítání…",
@@ -7138,6 +7158,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7159,7 +7180,9 @@
           "picked-count_many": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
