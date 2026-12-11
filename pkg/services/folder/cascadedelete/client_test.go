@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	authnlib "github.com/grafana/authlib/authn"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
@@ -273,6 +274,73 @@ func patchActions(dyn *dynamicfake.FakeDynamicClient) []k8stesting.PatchActionIm
 		}
 	}
 	return out
+}
+
+// ctxRecorder keeps the context of the last Get and Delete, which the dynamic fake drops.
+type ctxRecorder struct {
+	dynamic.Interface
+	getCtx, deleteCtx context.Context
+}
+
+type recordingResource struct {
+	dynamic.NamespaceableResourceInterface
+	rec *ctxRecorder
+}
+
+type recordingNamespaced struct {
+	dynamic.ResourceInterface
+	rec *ctxRecorder
+}
+
+func (r *ctxRecorder) Resource(gvr schema.GroupVersionResource) dynamic.NamespaceableResourceInterface {
+	return &recordingResource{NamespaceableResourceInterface: r.Interface.Resource(gvr), rec: r}
+}
+
+func (r *recordingResource) Namespace(ns string) dynamic.ResourceInterface {
+	return &recordingNamespaced{ResourceInterface: r.NamespaceableResourceInterface.Namespace(ns), rec: r.rec}
+}
+
+func (r *recordingNamespaced) Get(ctx context.Context, name string, opts metav1.GetOptions, sub ...string) (*unstructured.Unstructured, error) {
+	r.rec.getCtx = ctx
+	return r.ResourceInterface.Get(ctx, name, opts, sub...)
+}
+
+func (r *recordingNamespaced) Delete(ctx context.Context, name string, opts metav1.DeleteOptions, sub ...string) error {
+	r.rec.deleteCtx = ctx
+	return r.ResourceInterface.Delete(ctx, name, opts, sub...)
+}
+
+func TestDynamicClients_DeleteActsAsTheRequester(t *testing.T) {
+	subject := &authnlib.TokenExchangeSubject{Sub: "user:42", Identifier: "user-uid", Type: "user", Namespace: testNamespace}
+	child := Child{Kind: ChildDashboard, Name: "d1"}
+
+	t.Run("only the delete is made as the requester", func(t *testing.T) {
+		rec := &ctxRecorder{Interface: newFake(unstructuredDashboard("d1", false))}
+		ctx := withRequester(t.Context(), subject, (&taggingActAs{}).actAs)
+
+		_, err := NewDynamicClients(rec).Delete(ctx, testNamespace, testParent, child)
+		require.NoError(t, err)
+		require.Equal(t, "user:42", actorOf(rec.deleteCtx))
+		require.Empty(t, actorOf(rec.getCtx), "reading the child back stays the controller's own call")
+	})
+
+	t.Run("a failure to act as the requester leaves the child alone", func(t *testing.T) {
+		dyn := newFake(unstructuredDashboard("d1", false))
+		boom := errors.New("user not found")
+		ctx := withRequester(t.Context(), subject, (&taggingActAs{err: boom}).actAs)
+
+		_, err := NewDynamicClients(dyn).Delete(ctx, testNamespace, testParent, child)
+		require.ErrorIs(t, err, boom)
+		require.Empty(t, deleteActions(dyn))
+	})
+
+	t.Run("without a requester the delete is the service's own", func(t *testing.T) {
+		rec := &ctxRecorder{Interface: newFake(unstructuredDashboard("d1", false))}
+
+		_, err := NewDynamicClients(rec).Delete(t.Context(), testNamespace, testParent, child)
+		require.NoError(t, err)
+		require.Empty(t, actorOf(rec.deleteCtx))
+	})
 }
 
 func TestDynamicClients_UpdateCascadeStatus(t *testing.T) {

@@ -131,6 +131,11 @@ func (h *libraryPanels) ListChildren(ctx context.Context, ns, folder string, kin
 }
 
 func (h *libraryPanels) Delete(ctx context.Context, ns, folder string, child Child) (DeleteOutcome, error) {
+	// Legacy and dual-write panels are deleted in the database, so a requester who cannot be acted as
+	// must fail here like the kinds deleted through the apiservers.
+	if _, err := asRequester(ctx); err != nil {
+		return 0, err
+	}
 	ctx, _, org, err := tenantContext(ctx, ns)
 	if err != nil {
 		return 0, err

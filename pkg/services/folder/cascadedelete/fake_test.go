@@ -48,6 +48,8 @@ type memStore struct {
 	failDelete map[string]error
 
 	deleteCalls []string
+	// deletedAs records, per deleted child, the requester the delete was made as ("" for the service).
+	deletedAs map[string]string
 	// noIdentity counts calls made without the service identity, which the remote storage client refuses.
 	noIdentity   int
 	statusWrites int
@@ -59,7 +61,7 @@ type memStore struct {
 }
 
 func newMemStore() *memStore {
-	return &memStore{folders: map[string]*memFolder{}, dashboards: map[string]string{}, rules: map[string]string{}, failDelete: map[string]error{}, gets: map[string]int{}, rvs: map[string]int{}}
+	return &memStore{folders: map[string]*memFolder{}, dashboards: map[string]string{}, rules: map[string]string{}, failDelete: map[string]error{}, deletedAs: map[string]string{}, gets: map[string]int{}, rvs: map[string]int{}}
 }
 
 // notify delivers a folder change to the handler. The caller holds m.mu.
@@ -241,6 +243,11 @@ func (m *memStore) Delete(ctx context.Context, _, parentUID string, c Child) (De
 	if err := m.failDelete[c.Name]; err != nil {
 		return 0, err
 	}
+	deleteCtx, err := asRequester(ctx)
+	if err != nil {
+		return 0, err
+	}
+	m.deletedAs[c.Name] = actorOf(deleteCtx)
 	switch c.Kind {
 	case ChildLibraryPanel:
 		return DeleteOutcomeGone, nil

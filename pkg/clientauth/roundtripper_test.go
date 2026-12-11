@@ -3,8 +3,10 @@ package clientauth
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/grafana/authlib/authn"
@@ -283,4 +285,81 @@ func TestTokenExchangeRoundTripperWithStrategies(t *testing.T) {
 			require.Equal(t, tt.expectedNamespace, exchanger.gotReq.Namespace)
 		})
 	}
+}
+
+func TestOnBehalfOfTransport(t *testing.T) {
+	send := func(t *testing.T, ctx context.Context, exchanger *fakeExchanger) (*http.Request, error) {
+		t.Helper()
+		var sent *http.Request
+		rt := NewOnBehalfOfTransportWrapper(exchanger, "folder.grafana.app", "*")(roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+			sent = r
+			return httptest.NewRecorder().Result(), nil
+		}))
+		req, err := http.NewRequestWithContext(ctx, http.MethodDelete, "http://example.org/x", nil)
+		require.NoError(t, err)
+		resp, err := rt.RoundTrip(req)
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		require.Empty(t, req.Header.Get("X-Access-Token"), "the caller's request must not be mutated")
+		return sent, err
+	}
+
+	t.Run("asserts the subject in the subject's namespace instead of the static one", func(t *testing.T) {
+		exchanger := &fakeExchanger{resp: &authn.TokenExchangeResponse{Token: "tok"}}
+		subject := &authn.TokenExchangeSubject{Sub: "user:42", Identifier: "user-uid", Type: "user", Namespace: "stacks-1"}
+
+		sent, err := send(t, WithOnBehalfOf(t.Context(), subject), exchanger)
+		require.NoError(t, err)
+		require.Equal(t, subject, exchanger.gotReq.Subject)
+		require.Equal(t, "stacks-1", exchanger.gotReq.Namespace)
+		require.Equal(t, []string{"folder.grafana.app"}, exchanger.gotReq.Audiences)
+		require.Equal(t, "Bearer tok", sent.Header.Get("X-Access-Token"))
+	})
+
+	t.Run("without a subject the exchange is the service's own", func(t *testing.T) {
+		exchanger := &fakeExchanger{resp: &authn.TokenExchangeResponse{Token: "tok"}}
+
+		sent, err := send(t, t.Context(), exchanger)
+		require.NoError(t, err)
+		require.Nil(t, exchanger.gotReq.Subject)
+		require.Equal(t, "*", exchanger.gotReq.Namespace)
+		require.Equal(t, "Bearer tok", sent.Header.Get("X-Access-Token"))
+	})
+
+	t.Run("a failed exchange closes the request body", func(t *testing.T) {
+		body := &closeRecorder{Reader: strings.NewReader("{}")}
+		rt := NewOnBehalfOfTransportWrapper(&fakeExchanger{err: errors.New("signer refused")}, "folder.grafana.app", "*")(roundTripperFunc(func(*http.Request) (*http.Response, error) {
+			t.Fatal("the request must not be sent")
+			return nil, nil
+		}))
+		req, err := http.NewRequestWithContext(WithOnBehalfOf(t.Context(), &authn.TokenExchangeSubject{Sub: "user:42", Namespace: "stacks-1"}), http.MethodDelete, "http://example.org/x", body)
+		require.NoError(t, err)
+		resp, err := rt.RoundTrip(req)
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
+		require.Error(t, err)
+		require.True(t, body.closed, "a RoundTripper must close the body even when it fails")
+	})
+
+	t.Run("a failed exchange fails the request instead of sending the service token", func(t *testing.T) {
+		boom := errors.New("signer refused")
+		exchanger := &fakeExchanger{err: boom}
+		subject := &authn.TokenExchangeSubject{Sub: "user:42", Namespace: "stacks-1"}
+
+		sent, err := send(t, WithOnBehalfOf(t.Context(), subject), exchanger)
+		require.ErrorIs(t, err, boom)
+		require.Nil(t, sent)
+	})
+}
+
+type closeRecorder struct {
+	io.Reader
+	closed bool
+}
+
+func (c *closeRecorder) Close() error {
+	c.closed = true
+	return nil
 }
