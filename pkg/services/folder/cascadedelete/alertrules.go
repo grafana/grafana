@@ -67,6 +67,7 @@ func (h alertRules) Delete(ctx context.Context, namespace, parentUID string, _ C
 		return DeleteOutcomeDeleted, err
 	}
 	ctx = sqldriver.WithQueryName(ctx, "folder.cascade.alert_rules.delete")
+	user = attributedUser(ctx, orgID, user)
 	ctx = folder.WithUncheckedDeleteAuthorized(ctx, orgID, user, []string{parentUID}, true)
 	return DeleteOutcomeDeleted, h.contents.DeleteInFolder(ctx, namespace, parentUID, user)
 }

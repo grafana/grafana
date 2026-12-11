@@ -14,6 +14,7 @@ import (
 
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/clientauth"
 )
 
 // DynamicClients deletes children and writes folder state through the apiservers, so hooks and
@@ -90,7 +91,11 @@ func (d *DynamicClients) deleteChild(ctx context.Context, client dynamic.Resourc
 
 	uid, rv := existing.GetUID(), existing.GetResourceVersion()
 	zero := int64(0)
-	err = client.Delete(ctx, name, metav1.DeleteOptions{
+	deleteCtx := ctx
+	if subject, ok := requesterSubjectFrom(ctx); ok {
+		deleteCtx = clientauth.WithOnBehalfOf(ctx, subject)
+	}
+	err = client.Delete(deleteCtx, name, metav1.DeleteOptions{
 		GracePeriodSeconds: &zero,
 		Preconditions:      &metav1.Preconditions{UID: &uid, ResourceVersion: &rv},
 	})
