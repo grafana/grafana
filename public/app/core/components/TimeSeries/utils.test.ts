@@ -713,17 +713,33 @@ describe('show values', () => {
 
   describe('on bars', () => {
     // Values stay off the y-axis ticks, so that the only text matching a value is its label.
-    function makeBarsFrame(barAlignment: BarAlignment, series: number[][], stacked = false): DataFrame {
-      const custom = {
+    function makeBarsFrame(
+      barAlignment: BarAlignment,
+      series: number[][],
+      stacked = false,
+      times?: number[],
+      showValues?: boolean[]
+    ): DataFrame {
+      const custom = (i: number) => ({
         drawStyle: GraphDrawStyle.Bars,
         barAlignment,
-        showValues: true,
+        showValues: showValues?.[i] ?? true,
         stacking: stacked ? { mode: StackingMode.Normal, group: 'A' } : undefined,
-      };
+      });
       const frame = createDataFrame({
         fields: [
-          { name: 'Time', type: FieldType.time, config: {}, values: series[0].map((_, i) => (i + 1) * 1000) },
-          ...series.map((values, i) => ({ name: `S${i}`, type: FieldType.number, config: { custom }, values })),
+          {
+            name: 'Time',
+            type: FieldType.time,
+            config: {},
+            values: times ?? series[0].map((_, i) => (i + 1) * 1000),
+          },
+          ...series.map((values, i) => ({
+            name: `S${i}`,
+            type: FieldType.number,
+            config: { custom: custom(i) },
+            values,
+          })),
         ],
       });
 
@@ -749,7 +765,12 @@ describe('show values', () => {
       // uPlot commits its first draw in a microtask
       await Promise.resolve();
 
-      const labels = fillText.mock.calls.filter(([text]) => labelTexts.includes(text)).map(([, x]) => x);
+      const plotLeft = plot.bbox.left;
+      const plotRight = plotLeft + plot.bbox.width;
+      // labels inside the plot area only, so a y-axis tick that reads the same as a value is left out
+      const labels = fillText.mock.calls
+        .filter(([text, x]) => labelTexts.includes(text) && x >= plotLeft && x <= plotRight)
+        .map(([, x]) => x);
       // the remaining rect is the clip of the whole plotting area
       const barCenters = rect.mock.calls.filter(([, , w]) => w < plot.bbox.width).map(([x, , w]) => x + w / 2);
 
@@ -757,7 +778,7 @@ describe('show values', () => {
       rect.mockRestore();
       fillText.mockRestore();
 
-      return { labels, barCenters };
+      return { labels, barCenters, plotLeft, plotRight };
     }
 
     it.each([
@@ -805,6 +826,38 @@ describe('show values', () => {
       expect(labels.slice(0, 2)).toEqual(barCenters);
       expect(labels[2]).toBeCloseTo(barCenters[0], 0);
       expect(labels[3]).toBeCloseTo(barCenters[1], 0);
+    });
+
+    it('keeps the label of a bar that is clipped at the edge of the axis inside the plot', async () => {
+      // the first point sits at the left end of the time range, so its Before bar falls past the frame
+      const frame = makeBarsFrame(BarAlignment.Before, [[11, 23, 37]], false, [0, 1000, 2000]);
+      const { labels, barCenters, plotLeft, plotRight } = await drawBars(frame, ['11', '23', '37']);
+
+      expect(barCenters[0]).toBeLessThan(plotLeft);
+      expect(labels[0]).toBeGreaterThanOrEqual(plotLeft);
+      expect(labels[0]).toBeLessThanOrEqual(plotRight);
+      expect(labels[0]).toBeGreaterThan(barCenters[0]);
+      expect(labels.slice(1)).toEqual(barCenters.slice(1));
+    });
+
+    it('takes the bar offset of a stacked series from a sibling that draws no values', async () => {
+      // the second series draws its values but no bar of its own, the first draws bars and no values
+      const frame = makeBarsFrame(
+        BarAlignment.After,
+        [
+          [11, 23],
+          [0, 0],
+        ],
+        true,
+        undefined,
+        [false, true]
+      );
+      const { labels, barCenters } = await drawBars(frame, ['11', '23']);
+
+      expect(barCenters).toHaveLength(2);
+      expect(labels).toHaveLength(2);
+      expect(labels[0]).toBeCloseTo(barCenters[0], 0);
+      expect(labels[1]).toBeCloseTo(barCenters[1], 0);
     });
   });
 });
