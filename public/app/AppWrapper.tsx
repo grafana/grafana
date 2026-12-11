@@ -133,7 +133,7 @@ export function AppWrapper({ context }: AppWrapperProps) {
   const ExtensionsSidebarProvider = isSignedInOrAnonymous() ? ExtensionSidebarContextProvider : PassThroughProvider;
 
   return (
-    <StrictMode>
+    <>
       <Provider store={store}>
         <ErrorBoundaryAlert boundaryName="app-wrapper" style="page">
           <OpenFeatureProvider client={getFeatureFlagClient()}>
@@ -169,6 +169,6 @@ export function AppWrapper({ context }: AppWrapperProps) {
           </OpenFeatureProvider>
         </ErrorBoundaryAlert>
       </Provider>
-    </StrictMode>
+    </>
   );
 }
