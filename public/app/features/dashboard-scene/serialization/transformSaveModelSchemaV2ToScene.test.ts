@@ -1243,6 +1243,19 @@ describe('elements that share a spec.id', () => {
     expect(spec.elements['panel-2'].spec.id).toBe(2);
   });
 
+  it('picks the next id from the numeric ids when an element has no id', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    getLibraryPanelElement(dashboard.spec, 'panel-2')!.spec.id = 1;
+    const copy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
+    // @ts-expect-error a spec from the API may omit the id
+    delete copy.spec.id;
+    dashboard.spec.elements['panel-no-id'] = copy;
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['panel-2'].spec.id).toBe(2);
+  });
+
   it('returns the same spec when every id is unique', () => {
     expect(withUniqueElementIds(defaultDashboard.spec)).toBe(defaultDashboard.spec);
   });

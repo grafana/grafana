@@ -610,7 +610,7 @@ function createSnapshotVariable(variable: TypedVariableModelV2): SceneVariable {
 // first one and drop the other. Keep the first element's id and give each later one the next free id.
 export function withUniqueElementIds(dashboard: DashboardV2Spec): DashboardV2Spec {
   const elements = Object.entries(dashboard.elements ?? {});
-  let nextId = Math.max(0, ...elements.map(([, element]) => element.spec.id)) + 1;
+  let nextId = Math.max(0, ...elements.map(([, element]) => element.spec.id).filter(Number.isFinite)) + 1;
   const seen = new Set<number>();
   let changed: DashboardV2Spec['elements'] | undefined;
 
