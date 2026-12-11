@@ -121,9 +121,9 @@ export function TextNGEditor({
 
   const [file, setFile] = useState(initialFile);
   const [panelHost] = useState(() => document.createElement('div'));
-  const filePanel = useMemo(() => showPanel.of(() => ({ dom: panelHost, top: true })), [panelHost]);
-  const templateExtensions = useMemo(() => (mode === TextMode.HTML ? [filePanel] : []), [mode, filePanel]);
-  const cssExtensions = useMemo(() => [filePanel, cssExtension], [filePanel]);
+  const toolbarPanel = useMemo(() => showPanel.of(() => ({ dom: panelHost, top: true })), [panelHost]);
+  const templateExtensions = useMemo(() => (mode === TextMode.Code ? [] : [toolbarPanel]), [mode, toolbarPanel]);
+  const cssExtensions = useMemo(() => [toolbarPanel, cssExtension], [toolbarPanel]);
   const files = [
     { value: 'template', label: t('textng.editor.template-file', 'Template') },
     { value: 'css', label: t('textng.editor.css-file', 'CSS') },
@@ -316,7 +316,6 @@ export function TextNGEditor({
       <div className={cx(styles.toolbar, !hasTitle && styles.toolbarRowGuard)}>
         <Stack gap={1} alignItems="center" wrap="wrap" minHeight={theme.components.height.md}>
           <RadioButtonGroup options={viewOptions} value={view} onChange={onViewChange} size="sm" />
-          {showEditor && !editingCss && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
           <Dropdown placement="bottom-end" overlay={renderModeMenu}>
             <Button
               className={styles.modePicker}
@@ -349,32 +348,35 @@ export function TextNGEditor({
             onBlur={commitDraft}
             onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
           >
-            {mode === TextMode.HTML &&
+            {mode !== TextMode.Code &&
               createPortal(
-                <div className={styles.fileToolbar}>
-                  <ToolbarPicker
-                    label={t('textng.editor.file-picker-label', 'File')}
-                    value={file === 'css' ? files[1].label : files[0].label}
-                    ariaLabel={t('textng.editor.edit-file', 'Edit file')}
-                    menu={() => (
-                      <Menu>
-                        {files.map((option) => (
-                          <Menu.Item
-                            key={option.value}
-                            label={option.label}
-                            className={styles.pickerMenuItem}
-                            role="menuitemradio"
-                            ariaChecked={file === option.value}
-                            active={file === option.value}
-                            onClick={() => {
-                              setFile(option.value);
-                              onFileChange?.(option.value);
-                            }}
-                          />
-                        ))}
-                      </Menu>
-                    )}
-                  />
+                <div className={styles.editorToolbar}>
+                  {mode === TextMode.HTML && (
+                    <ToolbarPicker
+                      label={t('textng.editor.file-picker-label', 'File')}
+                      value={file === 'css' ? files[1].label : files[0].label}
+                      ariaLabel={t('textng.editor.edit-file', 'Edit file')}
+                      menu={() => (
+                        <Menu>
+                          {files.map((option) => (
+                            <Menu.Item
+                              key={option.value}
+                              label={option.label}
+                              className={styles.pickerMenuItem}
+                              role="menuitemradio"
+                              ariaChecked={file === option.value}
+                              active={file === option.value}
+                              onClick={() => {
+                                setFile(option.value);
+                                onFileChange?.(option.value);
+                              }}
+                            />
+                          ))}
+                        </Menu>
+                      )}
+                    />
+                  )}
+                  {!editingCss && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
                 </div>,
                 panelHost
               )}
@@ -472,7 +474,13 @@ const getStyles = (theme: GrafanaTheme2) => ({
   toolbarRowGuard: css({
     paddingRight: theme.spacing(12),
   }),
-  fileToolbar: css({ padding: theme.spacing(0.5, 1) }),
+  editorToolbar: css({
+    display: 'flex',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: theme.spacing(0.5),
+    padding: theme.spacing(0.5, 1),
+  }),
   modePicker: css({
     marginLeft: 'auto',
   }),
