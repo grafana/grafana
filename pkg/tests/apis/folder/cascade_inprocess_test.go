@@ -156,6 +156,65 @@ func TestIntegrationFolderCascadeControllerInProcess(t *testing.T) {
 		require.False(t, e.dashboardExists("flat-dash"))
 	})
 
+	t.Run("with delete_as_requester the contents are deleted as the user who deleted the folder", func(t *testing.T) {
+		t.Setenv("GF_OPERATOR_DELETE_AS_REQUESTER", "true")
+		e, helper := newEnvWithHelper(t, testinfra.GrafanaOpts{
+			EnableFeatureToggles: []string{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+			UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{"librarypanels.dashboard.grafana.app": {DualWriterMode: grafanarest.Mode5}},
+		})
+		orgID := helper.Org1.Admin.Identity.GetOrgID()
+		rf := newRuleFixture(e.ctx, helper.GetEnv().SQLStore, orgID)
+		admin, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+		require.NoError(t, err)
+		panels := admin.Resource(dashv0.LibraryPanelResourceInfo.GroupVersionResource()).Namespace(e.ns)
+
+		e.createFolder("attr-top", "")
+		e.createFolder("attr-sub", "attr-top")
+		e.createDashboards("attr-top", "attr-top-dash")
+		e.createDashboards("attr-sub", "attr-sub-dash")
+		_, err = panels.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": dashv0.LibraryPanelResourceInfo.GroupVersion().String(), "kind": "LibraryPanel",
+			"metadata": map[string]any{"name": "attr-sub-panel", "annotations": map[string]any{utils.AnnoKeyFolder: "attr-sub"}},
+			"spec":     map[string]any{"title": "attr-sub-panel", "type": "text"},
+		}}, metav1.CreateOptions{})
+		require.NoError(t, err)
+		rf.insert(t, "attr-sub", "attr-sub-rule")
+		e.waitIndexed("attr-top", 2)
+		e.waitIndexed("attr-sub", 2)
+
+		u := helper.Org1.Editor
+		user, err := dynamic.NewForConfig(u.NewRestConfig())
+		require.NoError(t, err)
+
+		zero := int64(0)
+		require.NoError(t, user.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(e.ns).
+			Delete(t.Context(), "attr-top", metav1.DeleteOptions{GracePeriodSeconds: &zero}))
+		poll(t, func() bool { return e.getFolder("attr-top") == nil })
+
+		deletedBy := e.dashboardsDeletedBy()
+		want := u.Identity.GetUID()
+		require.Equal(t, want, deletedBy["attr-top-dash"], "a dashboard in the folder")
+		require.Equal(t, want, deletedBy["attr-sub-dash"], "a dashboard in a subfolder, deleted through the subfolder's own cascade")
+
+		panelTrash, err := panels.List(t.Context(), metav1.ListOptions{LabelSelector: utils.LabelKeyGetTrash + "=true"})
+		require.NoError(t, err)
+		panelDeletedBy := map[string]string{}
+		for _, item := range panelTrash.Items {
+			panelDeletedBy[item.GetName()] = item.GetAnnotations()[utils.AnnoKeyUpdatedBy]
+		}
+		require.Equal(t, want, panelDeletedBy["attr-sub-panel"], "a library panel")
+
+		recovered, err := rf.store.ListDeletedRules(rf.ctx, orgID)
+		require.NoError(t, err)
+		ruleDeletedBy := map[string]string{}
+		for _, r := range recovered {
+			if r.UpdatedBy != nil {
+				ruleDeletedBy[r.Title] = string(*r.UpdatedBy)
+			}
+		}
+		require.Equal(t, u.Identity.GetIdentifier(), ruleDeletedBy["attr-sub-rule"], "an alert rule's recovery copy")
+	})
+
 	// The in-process controller deletes as the server's own identity, so the requester's access to
 	// the contents is checked by the folders API when the delete is requested, before the controller
 	// sees the folder.

@@ -26,6 +26,14 @@ func WithActAsRequester(actAs ActAs) ControllerOption {
 	}
 }
 
+// DelegatedActions are the actions the deletes made as the requester need, in the Grafana form an
+// in-process controller narrows the requester's permission list to.
+var DelegatedActions = []string{
+	"folders:read", "folders:delete",
+	"dashboards:read", "dashboards:delete",
+	"library.panels:read", "library.panels:delete",
+}
+
 // RequesterFrom returns the subject to act as when deleting the contents of f, only while f is
 // terminating with the cascade finalizer.
 func RequesterFrom(f *foldersv1.Folder) (*authnlib.TokenExchangeSubject, bool) {

@@ -81,6 +81,8 @@ type InProcessDeps struct {
 	// delete does not wait for the next re-list. It is not used when NATS is enabled. The controller
 	// unregisters before it stops.
 	RegisterWake func(wake func(namespace, name string)) (unregister func())
+	// ActAs makes a delete as the requester of a folder's cascade, when delete_as_requester is on.
+	ActAs cascadedelete.ActAs
 }
 
 // openLegacyDB hands out the server's database, which the server owns and closes.
@@ -112,8 +114,11 @@ func deleteAsRequesterEnabled(cfg *setting.Cfg) bool {
 // deployment has granted that. The transport exchanges again for each delete; the exchange up front
 // catches a refusal before alert rules, which are deleted in the database, go as the requester.
 func requesterActAs(cfg *setting.Cfg, in *InProcessDeps, exchanger authnlib.TokenExchanger) cascadedelete.ActAs {
-	if !deleteAsRequesterEnabled(cfg) || in != nil {
+	if !deleteAsRequesterEnabled(cfg) {
 		return nil
+	}
+	if in != nil {
+		return in.ActAs
 	}
 	return func(ctx context.Context, subject *authnlib.TokenExchangeSubject) (func(context.Context) context.Context, error) {
 		if _, err := exchanger.Exchange(ctx, authnlib.TokenExchangeRequest{
@@ -164,7 +169,7 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 		rt.Logger.Info("folder contents are deleted as the user who requested the delete")
 	} else if deleteAsRequesterEnabled(rt.Cfg) {
 		// Deleting only some kinds as the user would attribute the cascade partly to the service.
-		rt.Logger.Warn("delete_as_requester is not supported in-process yet; deleting folder contents as the service")
+		rt.Logger.Warn("delete_as_requester is on, but the server gave the controller no way to act as the requester; deleting folder contents as the service")
 	}
 
 	if in != nil {
