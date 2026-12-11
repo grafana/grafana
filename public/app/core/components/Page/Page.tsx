@@ -21,6 +21,7 @@ export const Page: PageType = ({
   navId,
   navModel: oldNavProp,
   pageNav,
+  browserTitle,
   renderTitle,
   onEditTitle,
   actions,
@@ -42,7 +43,7 @@ export const Page: PageType = ({
   const navModel = usePageNav(navId, oldNavProp);
   const { chrome } = useGrafana();
 
-  usePageTitle(navModel, pageNav);
+  usePageTitle(navModel, pageNav && browserTitle ? { ...pageNav, text: browserTitle } : pageNav);
 
   const pageHeaderNav = pageNav ?? navModel?.node;
 
