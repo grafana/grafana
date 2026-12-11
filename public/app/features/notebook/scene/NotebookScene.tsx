@@ -206,9 +206,9 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
 
       const onPageHide = () => this.endEditSession(NOTEBOOK_EDIT_SESSION_END_REASON.PAGE_HIDE);
       // A page the browser kept for Back comes back still in edit mode, with the session `pagehide`
-      // ended. Starting one again keeps every end paired with a start.
+      // ended. Composer owns Pointer editing and leaves the normal edit session inactive.
       const onPageShow = (event: PageTransitionEvent) => {
-        if (event.persisted && this.state.isEditing && !this.editSession.isActive) {
+        if (event.persisted && this.state.isEditing && !this.composer && !this.editSession.isActive) {
           this.beginEditSession(NOTEBOOK_EDIT_SESSION_SOURCE.PAGE_RESTORE);
         }
       };

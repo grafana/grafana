@@ -261,6 +261,19 @@ describe('notebook Composer overlay', () => {
 });
 
 describe('notebook rendering in Composer', () => {
+  it('keeps Pointer editing in Composer when the browser restores the notebook', () => {
+    const scene = buildNotebook();
+    const session = enterNotebookComposer(scene);
+    session.setPointerEditing?.(true);
+
+    window.dispatchEvent(new Event('pagehide'));
+    window.dispatchEvent(Object.assign(new Event('pageshow'), { persisted: true }));
+
+    expect(scene.state.isEditing).toBe(true);
+    expect(scene.getComposerSession()).toBe(session);
+    expect(scene.editSession.isActive).toBe(false);
+  });
+
   it('shows the normal notebook editor in Pointer and restores selection without closing Composer', async () => {
     const scene = buildNotebook();
     const session = enterNotebookComposer(scene);
