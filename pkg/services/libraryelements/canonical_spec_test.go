@@ -149,3 +149,24 @@ func TestLibraryPanelVersionConversionsKeepLegacyGraph(t *testing.T) {
 	require.NoError(t, err)
 	require.JSONEq(t, string(before), string(model))
 }
+
+func TestCanonicalLibraryPanelSpecNormalizesClearedQueryOptions(t *testing.T) {
+	flat, status, err := LegacyModelToLibraryPanel("Library title", json.RawMessage(`{
+		"type":"text","maxDataPoints":null,"interval":null,"cacheTimeout":null,"queryCachingTTL":null,
+		"hideTimeOverride":false,"options":{"maxDataPoints":null}
+	}`))
+	require.NoError(t, err)
+	alpha := &dashv0.LibraryPanel{Spec: flat, Status: status}
+
+	beta, err := LibraryPanelToV1Beta1(alpha)
+	require.NoError(t, err)
+	body, err := json.Marshal(beta.Spec)
+	require.NoError(t, err)
+	require.NoError(t, dashv1.ValidateLibraryPanelSpec(body))
+	for _, key := range []string{"maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL"} {
+		require.NotContains(t, beta.Spec.Panel, key)
+		require.Contains(t, alpha.Status.Missing.Object, key, "alpha retains the original setting")
+	}
+	require.Equal(t, map[string]any{"maxDataPoints": nil}, beta.Spec.Panel["options"])
+	require.Equal(t, false, beta.Spec.Panel["hideTimeOverride"])
+}

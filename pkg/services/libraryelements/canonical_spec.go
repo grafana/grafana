@@ -37,7 +37,9 @@ func ToCanonicalLibraryPanelSpec(panel *dashv0.LibraryPanel) (CanonicalLibraryPa
 	if config, ok := spec.Panel["fieldConfig"].(map[string]any); ok && len(config) == 0 {
 		delete(spec.Panel, "fieldConfig")
 	}
-	for _, key := range []string{"timeFrom", "timeShift"} {
+	// Legacy panels can encode cleared query and time overrides as null.
+	// Leave plugin data alone; a null there may have meaning.
+	for _, key := range []string{"timeFrom", "timeShift", "maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL"} {
 		if spec.Panel[key] == nil {
 			delete(spec.Panel, key)
 		}

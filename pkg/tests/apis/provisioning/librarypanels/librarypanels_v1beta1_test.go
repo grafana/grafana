@@ -77,7 +77,8 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 		"status":{"missing":{
 			"aliasColors":{"series":"red"},
 			"transformations":[{"id":"reduce","options":{}}],
-			"maxDataPoints":100,"timeFrom":null,"timeShift":null,"hideTimeOverride":false,
+			"maxDataPoints":null,"interval":null,"cacheTimeout":null,"queryCachingTTL":null,
+			"timeFrom":null,"timeShift":null,"hideTimeOverride":false,
 			"futureCounter":9007199254740993,
 			"repeat":"host","repeatDirection":"h","maxPerRow":3
 		}}
@@ -109,6 +110,12 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 		return saved
 	}
 	saved := readFile("panel.json")
+	savedPanel, found, err := unstructured.NestedMap(saved.Object, "spec", "panel")
+	require.NoError(t, err)
+	require.True(t, found)
+	for _, key := range []string{"maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL"} {
+		require.NotContains(t, savedPanel, key)
+	}
 	colors, found, err = unstructured.NestedMap(saved.Object, "spec", "panel", "aliasColors")
 	require.NoError(t, err)
 	require.True(t, found)

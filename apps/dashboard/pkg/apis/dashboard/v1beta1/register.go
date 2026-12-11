@@ -102,6 +102,7 @@ func init() {
 	schemaDashboard = resource.NewSimpleSchema(GROUP, VERSION, k.ZeroValue(), k.ZeroListValue(),
 		resource.WithKind(k.Kind()), resource.WithPlural(k.Plural()), resource.WithScope(k.Scope()))
 	kindDashboard = resource.Kind{Codecs: k.Codecs, Schema: schemaDashboard}
+	kindLibraryPanel.Codecs[resource.KindEncodingJSON] = &libraryPanelClientCodec{}
 	localSchemeBuilder.Register(addKnownTypes)
 }
 
