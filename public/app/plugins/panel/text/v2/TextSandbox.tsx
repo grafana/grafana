@@ -18,6 +18,7 @@ import { getSandboxCss } from './sandboxStyles';
 
 export interface TextSandboxProps {
   html: string;
+  customCSS?: string;
   /** Any dataframe, even with zero rows, enables protection; omit restrictions only for no-data legacy content. */
   hasData?: boolean;
   testId?: string;
@@ -27,7 +28,15 @@ export interface TextSandboxProps {
   consent?: { panelId?: number; panelTitle: string; dashboardUid?: string };
 }
 
-export function TextSandbox({ html, hasData = true, testId, className, minHeight, consent }: TextSandboxProps) {
+export function TextSandbox({
+  html,
+  customCSS,
+  hasData = true,
+  testId,
+  className,
+  minHeight,
+  consent,
+}: TextSandboxProps) {
   const theme = useTheme2();
   const host = useRef<HTMLDivElement>(null);
   const consentKey = useId();
@@ -78,6 +87,7 @@ export function TextSandbox({ html, hasData = true, testId, className, minHeight
           <SandboxFrame
             html={sanitizedHtml}
             globalCss={globalCss}
+            customCSS={hasData ? customCSS?.slice(0, 100_000) : undefined}
             policy={hasData ? textSandboxPolicy(origins, fontRoot) : undefined}
             mermaid={mermaid}
             diagramError={t('textng.sandbox.diagram-error', 'Diagram could not be rendered')}

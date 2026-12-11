@@ -17981,10 +17981,14 @@
       "text": "Formatted value without its unit, or the text of the value mapping that matched"
     },
     "editor": {
+      "edit-file": "Edit file",
+      "file-picker-label": "File",
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
+      "css-file": "CSS",
       "feedback": "Give feedback",
       "footer-line-numbers": "Line numbers",
+      "formatting-actions": "Formatting actions",
       "format-bold": "B",
       "format-heading": "H",
       "format-italic": "I",
@@ -17993,6 +17997,7 @@
       "mode-html": "HTML",
       "mode-markdown": "Markdown",
       "mode-picker-label": "Mode",
+      "template-file": "Template",
       "tooltip-bold": "Bold",
       "tooltip-bullet-list": "Bullet list",
       "tooltip-checklist": "Checklist",

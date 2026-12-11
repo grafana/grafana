@@ -258,6 +258,7 @@
     "zod": "^4.3.0"
   },
   "dependencies": {
+    "@codemirror/lang-css": "6.3.1",
     "@codemirror/lang-markdown": "6.5.3",
     "@codemirror/language": "6.13.1",
     "@codemirror/lint": "^6.8.0",

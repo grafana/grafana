@@ -71,6 +71,21 @@ test.describe('Panels test: Text v2', { tag: ['@panels'] }, () => {
     await expect(content).toContainText('text = temp');
   });
 
+  test('keeps typed Markdown visible when the toolbar wraps in Split view', async ({ gotoDashboardPage, page }) => {
+    const dashboard = await gotoDashboardPage({ uid: DASHBOARD_UID });
+    const panel = dashboard.getPanelByTitle('Markdown (with variables)');
+    await panel.locator.hover();
+    await page.keyboard.press('e');
+    const editor = page.getByRole('textbox', { name: 'Text content' });
+    await expect(editor).toBeVisible();
+    await page.setViewportSize({ width: 900, height: 600 });
+    await editor.fill('# Template checkpoint\n\nBody copy from the *template* editor.\n');
+    const preview = renderedContent(page.getByTestId('TextNGEditor-preview'));
+    await expect(preview.getByRole('heading', { name: 'Template checkpoint' })).toBeVisible();
+    await expect(editor.locator('.cm-line').filter({ hasText: '# Template checkpoint' })).toBeInViewport();
+    await expect(editor.locator('.cm-line').filter({ hasText: 'Body copy' })).toBeInViewport();
+  });
+
   test('html mode renders content correctly', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({
       uid: DASHBOARD_UID,
