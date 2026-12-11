@@ -43,6 +43,12 @@ export interface CommentsAnchor {
    * (Not named `ref`: the React Compiler lint takes any object with a `ref` property for a ref.)
    */
   setElement: (element: HTMLElement | null) => void;
+  /**
+   * Optionally, as a ref callback: the part of the parent that is the thing itself, when the parent also
+   * holds space around it (a gutter, padding). A click there is then a click away, not one on the thing.
+   * Without it the whole parent is the thing.
+   */
+  setContent: (element: HTMLElement | null) => void;
   /** Whether the user may add comments; without it they can only read what is there. */
   canWrite: boolean;
   /**
