@@ -1,3 +1,5 @@
+import { cloneDeep } from 'lodash';
+
 import { config } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import {
@@ -116,7 +118,8 @@ export function transformSaveModelSchemaV2ToScene(
   dto: DashboardWithLoadInfo<DashboardV2Spec>,
   options?: LoadDashboardOptions
 ): DashboardScene {
-  const { spec: dashboard, metadata, apiVersion } = dto;
+  const { metadata, apiVersion } = dto;
+  const dashboard = withUniqueElementIds(dto.spec);
 
   const isSnapshot = Boolean(metadata.annotations?.[AnnoKeyDashboardIsSnapshot]);
 
@@ -273,7 +276,7 @@ export function transformSaveModelSchemaV2ToScene(
     'v2'
   );
 
-  dashboardScene.setInitialSaveModel(dto.spec, dto.metadata, apiVersion);
+  dashboardScene.setInitialSaveModel(dashboard, dto.metadata, apiVersion);
 
   // Enable panel profiling for this dashboard using the composed SceneRenderProfiler
   enablePanelProfilingForDashboard(dashboardScene, metadata.name);
@@ -601,6 +604,44 @@ function createSnapshotVariable(variable: TypedVariableModelV2): SceneVariable {
     hide: transformVariableHideToEnumV1(variable.spec.hide),
   });
   return snapshotVariable;
+}
+
+// The frontend keys panels by `spec.id`, so two elements with the same id would both save as the
+// first one and drop the other. Keep the first element's id and give each later one the next free id.
+// Specs from the API aren't validated, and save reads the id back from the panel key with parseInt,
+// so compare ids the way save will write them: "5" is 5, and "2abc" is 2.
+export function withUniqueElementIds(dashboard: DashboardV2Spec): DashboardV2Spec {
+  const elements = Object.entries(dashboard.elements ?? {});
+  const names = new Set(elements.map(([name]) => name));
+  const savedIds = elements.map(([, element]) => parseInt(String(element.spec.id), 10));
+  let nextId = Math.max(0, ...savedIds.filter(Number.isSafeInteger)) + 1;
+  const seen = new Set<number>();
+  let changed: DashboardV2Spec['elements'] | undefined;
+
+  // Save names a library panel `panel-<id>`, so it can't use an id whose name another element has.
+  const nameTaken = (id: number, name: string) => names.has(`panel-${id}`) && `panel-${id}` !== name;
+
+  elements.forEach(([name, element], index) => {
+    let id = savedIds[index];
+    const free = Number.isSafeInteger(id) && !seen.has(id);
+    if (free && !(element.kind === 'LibraryPanel' && nameTaken(id, name))) {
+      seen.add(id);
+      if (id === element.spec.id) {
+        return;
+      }
+    } else {
+      while (nameTaken(nextId, name)) {
+        nextId++;
+      }
+      id = nextId++;
+    }
+    changed ??= { ...dashboard.elements };
+    const renumbered = cloneDeep(element);
+    renumbered.spec.id = id;
+    changed[name] = renumbered;
+  });
+
+  return changed ? { ...dashboard, elements: changed } : dashboard;
 }
 
 export function getPanelElement(dashboard: DashboardV2Spec, elementName: string): PanelKind | undefined {

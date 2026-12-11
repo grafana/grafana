@@ -60,7 +60,9 @@ import {
   getLibraryPanelElement,
   getPanelElement,
   transformSaveModelSchemaV2ToScene,
+  withUniqueElementIds,
 } from './transformSaveModelSchemaV2ToScene';
+import { transformSceneToSaveModelSchemaV2 } from './transformSceneToSaveModelSchemaV2';
 import { transformCursorSynctoEnum } from './transformToV2TypesUtils';
 
 export const defaultDashboard: DashboardWithAccessInfo<DashboardV2Spec> = {
@@ -1184,5 +1186,130 @@ describe('transformSaveModelSchemaV2ToScene', () => {
         step: '1m',
       });
     });
+  });
+});
+
+describe('elements that share a spec.id', () => {
+  function withSharedIds(): DashboardWithAccessInfo<DashboardV2Spec> {
+    const dashboard = cloneDeep(defaultDashboard);
+    const copy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
+    copy.spec.title = 'Copy';
+    dashboard.spec.elements['panel-copy'] = copy;
+    const layout = dashboard.spec.layout;
+    if (layout.kind !== 'GridLayout') {
+      throw new Error('expected a grid layout');
+    }
+    delete layout.spec.items[0].spec.repeat;
+    layout.spec.items.push({
+      kind: 'GridLayoutItem',
+      spec: { element: { kind: 'ElementReference', name: 'panel-copy' }, height: 10, width: 10, x: 10, y: 0 },
+    });
+    return dashboard;
+  }
+
+  it('keeps both panels when the dashboard is saved', () => {
+    const scene = transformSaveModelSchemaV2ToScene(withSharedIds());
+
+    const keys = scene.state.body.getVizPanels().map((panel) => panel.state.key);
+    expect(new Set(keys).size).toBe(keys.length);
+
+    const saved = transformSceneToSaveModelSchemaV2(scene);
+    expect(Object.keys(saved.elements).sort()).toEqual(['panel-1', 'panel-2', 'panel-copy']);
+    expect(saved.elements['panel-1'].spec.title).toBe(defaultDashboard.spec.elements['panel-1'].spec.title);
+    expect(saved.elements['panel-copy'].spec.title).toBe('Copy');
+    expect(saved.elements['panel-copy'].spec.id).toBe(3);
+  });
+
+  it('keeps both panels when the scene is given the stored spec again, as a reload does', () => {
+    const dashboard = withSharedIds();
+    const scene = transformSaveModelSchemaV2ToScene(cloneDeep(dashboard));
+
+    scene.setInitialSaveModel(dashboard.spec, dashboard.metadata);
+
+    const saved = transformSceneToSaveModelSchemaV2(scene);
+    expect(Object.keys(saved.elements).sort()).toEqual(['panel-1', 'panel-2', 'panel-copy']);
+    expect(saved.elements['panel-copy'].spec.title).toBe('Copy');
+    const baseline = scene.serializer.initialSaveModel;
+    expect(baseline && 'elements' in baseline && baseline.elements['panel-copy'].spec.id).toBe(3);
+  });
+
+  it('gives a library panel a new id when it shares one with a panel', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    getLibraryPanelElement(dashboard.spec, 'panel-2')!.spec.id = 1;
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['panel-1'].spec.id).toBe(1);
+    expect(spec.elements['panel-2'].spec.id).toBe(2);
+  });
+
+  it('picks the next id from the numeric ids when an element has no id', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    getLibraryPanelElement(dashboard.spec, 'panel-2')!.spec.id = 1;
+    const copy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
+    // @ts-expect-error a spec from the API may omit the id
+    delete copy.spec.id;
+    dashboard.spec.elements['panel-no-id'] = copy;
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['panel-2'].spec.id).toBe(2);
+  });
+
+  it('gives a new id to an element whose id save would parse to a taken id', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    const copy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
+    // @ts-expect-error a spec from the API may hold the id as a string, which save parses back to 2
+    copy.spec.id = '02';
+    dashboard.spec.elements['panel-string-id'] = copy;
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['panel-2'].spec.id).toBe(2);
+    expect(spec.elements['panel-string-id'].spec.id).toBe(3);
+  });
+
+  it('keeps the id that save would write for an id that is not a number', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    // @ts-expect-error a spec from the API may hold the id as a string
+    getPanelElement(dashboard.spec, 'panel-1')!.spec.id = '2';
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['panel-1'].spec.id).toBe(2);
+    expect(spec.elements['panel-2'].spec.id).toBe(3);
+  });
+
+  it('does not give a library panel an id whose element name another element has', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    const libraryCopy = cloneDeep(getLibraryPanelElement(dashboard.spec, 'panel-2')!);
+    libraryCopy.spec.id = 1;
+    dashboard.spec.elements['library-copy'] = libraryCopy;
+    const panelCopy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
+    panelCopy.spec.id = 9;
+    dashboard.spec.elements['panel-10'] = panelCopy;
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['library-copy'].spec.id).toBe(11);
+  });
+
+  it('gives a library panel a new id when its saved name belongs to another element', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    const libraryCopy = cloneDeep(getLibraryPanelElement(dashboard.spec, 'panel-2')!);
+    libraryCopy.spec.id = 7;
+    dashboard.spec.elements['library-copy'] = libraryCopy;
+    const panelCopy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
+    panelCopy.spec.id = 9;
+    dashboard.spec.elements['panel-7'] = panelCopy;
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['library-copy'].spec.id).toBe(10);
+    expect(spec.elements['panel-7'].spec.id).toBe(9);
+  });
+
+  it('returns the same spec when every id is unique', () => {
+    expect(withUniqueElementIds(defaultDashboard.spec)).toBe(defaultDashboard.spec);
   });
 });
