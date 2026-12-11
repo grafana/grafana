@@ -23,10 +23,26 @@ import { type CatalogPlugin } from '../types';
 
 import { PluginInsights } from './PluginInsights';
 
-type Props = { pluginExtentionsInfo: PageInfoItem[]; plugin: CatalogPlugin; width?: string };
+export type DocsTabLink = {
+  url: string;
+  active: boolean;
+  /** False when the tab only points to a newer version's docs */
+  hasInAppDocs: boolean;
+};
+
+type Props = {
+  pluginExtentionsInfo: PageInfoItem[];
+  plugin: CatalogPlugin;
+  width?: string;
+  /** The plugin's Documentation tab, when it has one */
+  docsTab?: DocsTabLink;
+};
 
 export function PluginDetailsPanel(props: Props): React.ReactElement | null {
-  const { pluginExtentionsInfo, plugin, width = '250px' } = props;
+  const { pluginExtentionsInfo, plugin, width = '250px', docsTab } = props;
+  const docsTabUrl = docsTab && !docsTab.active ? docsTab.url : undefined;
+  // the in-app docs replace the developer's external documentation link
+  const documentationUrl = docsTab?.hasInAppDocs ? undefined : plugin.details?.documentationUrl;
   const [reportAbuseModalOpen, setReportAbuseModalOpen] = useState(false);
   const isPluginInsightsEnabled = useFlagPluginInsights();
 
@@ -45,9 +61,10 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
     return customLinksFiltered;
   });
   const shouldRenderLinks =
+    docsTabUrl ||
     plugin.details?.repositoryUrl ||
     plugin.details?.licenseUrl ||
-    plugin.details?.documentationUrl ||
+    documentationUrl ||
     plugin.details?.raiseAnIssueUrl ||
     plugin.details?.sponsorshipUrl;
 
@@ -111,6 +128,17 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
               data-testid="plugin-details-regular-links"
             >
               <Stack direction="column" gap={2}>
+                {docsTabUrl && (
+                  <LinkButton
+                    href={docsTabUrl}
+                    variant="secondary"
+                    fill="solid"
+                    icon="book"
+                    data-testid="plugin-details-docs-tab-link"
+                  >
+                    <Trans i18nKey="plugins.details.labels.documentation">Documentation</Trans>
+                  </LinkButton>
+                )}
                 {plugin.details?.repositoryUrl && (
                   <LinkButton
                     href={plugin.details?.repositoryUrl}
@@ -147,9 +175,9 @@ export function PluginDetailsPanel(props: Props): React.ReactElement | null {
                     <Trans i18nKey="plugins.details.labels.license">License</Trans>
                   </LinkButton>
                 )}
-                {plugin.details?.documentationUrl && (
+                {documentationUrl && (
                   <LinkButton
-                    href={plugin.details?.documentationUrl}
+                    href={documentationUrl}
                     variant="secondary"
                     fill="solid"
                     icon={'list-ui-alt'}
