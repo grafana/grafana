@@ -2,6 +2,7 @@ import {
   createTheme,
   dateTime,
   FieldType,
+  NullValueMode,
   getFieldDisplayValues,
   getDefaultTimeRange,
   MappingType,
@@ -14,18 +15,23 @@ import { getComparisonInput } from './getComparisonInput';
 
 const theme = createTheme();
 
-function displayValue(values: Array<number | null>, unit?: string, mappings?: ValueMapping[]): FieldDisplay {
+function displayValue(
+  values: Array<number | null>,
+  unit?: string,
+  mappings?: ValueMapping[],
+  nullValueMode?: NullValueMode
+): FieldDisplay {
   const frame = toDataFrame({
     fields: [
       { name: 'time', type: FieldType.time, values: values.map((_, i) => i + 1) },
-      { name: 'value', type: FieldType.number, values, config: { ...(unit ? { unit } : {}), mappings } },
+      { name: 'value', type: FieldType.number, values, config: { ...(unit ? { unit } : {}), mappings, nullValueMode } },
     ],
   });
 
   return getFieldDisplayValues({
     data: [frame],
     reduceOptions: { calcs: ['lastNotNull'], values: false },
-    fieldConfig: { defaults: { ...(unit ? { unit } : {}), mappings }, overrides: [] },
+    fieldConfig: { defaults: { ...(unit ? { unit } : {}), mappings, nullValueMode }, overrides: [] },
     replaceVariables: (v: string) => v,
     percentChange: true,
     theme,
@@ -106,6 +112,28 @@ describe('getComparisonInput', () => {
   it('formats the change with the unit of the field', () => {
     const input = getComparisonInput(displayValue([20, 25], 'percent'), theme, 'utc', undefined)!;
     expect(input.absoluteText).toBe('5%');
+  });
+
+  it('compares a single value with the null that is treated as zero', () => {
+    const input = getComparisonInput(
+      displayValue([null, 5], undefined, undefined, NullValueMode.AsZero),
+      theme,
+      'utc',
+      undefined
+    );
+
+    expect(input?.absoluteChange).toBe(5);
+    expect(input?.absoluteText).toBe('5');
+  });
+
+  it('shows the change of a boolean field as a number, not as a state', () => {
+    const input = getComparisonInput(displayValue([0, 1], 'bool'), theme, 'utc', undefined)!;
+    expect(input.absoluteText).toBe('1');
+  });
+
+  it('shows the change of a date field as a duration, not as a timestamp', () => {
+    const input = getComparisonInput(displayValue([0, 120000], 'dateTimeAsIso'), theme, 'utc', undefined)!;
+    expect(input.absoluteText).toBe('2 minutes');
   });
 
   it('returns undefined when there is no percent change', () => {
