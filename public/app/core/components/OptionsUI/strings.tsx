@@ -3,13 +3,33 @@ import { memo, useState, useCallback } from 'react';
 import * as React from 'react';
 
 import { type StandardEditorProps, type StringFieldConfigSettings, type GrafanaTheme2 } from '@grafana/data';
-import { Button, Icon, Input, useStyles2 } from '@grafana/ui';
+import { t } from '@grafana/i18n';
+import { Button, Icon, IconButton, Input, useStyles2 } from '@grafana/ui';
 
 type Props = StandardEditorProps<string[], StringFieldConfigSettings>;
 
 export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
   const [showAdd, setShowAdd] = useState(false);
+  // Rows are keyed by value so removals remount the uncontrolled inputs, but a row edited here keeps
+  // its key so the remount does not drop focus from its remove button after Tab.
+  const [editedRow, setEditedRow] = useState<{ index: number; value: string; key: string }>();
+  // Bumped when the edited row no longer matches the value, so every row remounts with the current text
+  // instead of reusing a preserved key that a later value could collide with.
+  const [keyGeneration, setKeyGeneration] = useState(0);
   const styles = useStyles2(getStyles);
+
+  if (editedRow && value[editedRow.index] !== editedRow.value) {
+    setEditedRow(undefined);
+    setKeyGeneration(keyGeneration + 1);
+  }
+
+  const getRowKey = useCallback(
+    (v: string, index: number) =>
+      editedRow && editedRow.index === index && editedRow.value === v
+        ? editedRow.key
+        : `${keyGeneration}/${index}/${v}`,
+    [editedRow, keyGeneration]
+  );
 
   const onRemoveString = useCallback(
     (index: number) => {
@@ -43,11 +63,13 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
         return onRemoveString(idx);
       }
 
+      e.currentTarget.value = v;
       const copy = [...value];
       copy[idx] = v;
+      setEditedRow({ index: idx, value: v, key: getRowKey(value[idx], idx) });
       onChange(copy);
     },
-    [value, onChange, onRemoveString]
+    [value, onChange, onRemoveString, getRowKey]
   );
 
   const placeholder = item.settings?.placeholder || 'Add text';
@@ -58,11 +80,24 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
         return (
           <Input
             className={styles.textInput}
-            key={`${index}/${v}`}
+            key={getRowKey(v, index)}
             defaultValue={v || ''}
             onBlur={(e) => onValueChange(e, index)}
             onKeyDown={(e) => onValueChange(e, index)}
-            suffix={<Icon className={styles.trashIcon} name="trash-alt" onClick={() => onRemoveString(index)} />}
+            suffix={
+              <IconButton
+                name="trash-alt"
+                aria-label={
+                  v
+                    ? t('options-ui.strings.remove-aria-label', 'Remove {{value}}', {
+                        value: v,
+                        interpolation: { escapeValue: false },
+                      })
+                    : t('options-ui.strings.remove-item-aria-label', 'Remove item {{index}}', { index: index + 1 })
+                }
+                onClick={() => onRemoveString(index)}
+              />
+            }
           />
         );
       })}
@@ -94,14 +129,6 @@ const getStyles = (theme: GrafanaTheme2) => {
       marginBottom: '5px',
       '&:hover': {
         border: `1px solid ${theme.components.input.borderHover}`,
-      },
-    }),
-    trashIcon: css({
-      color: theme.colors.text.secondary,
-      cursor: 'pointer',
-
-      '&:hover': {
-        color: theme.colors.text.primary,
       },
     }),
   };
