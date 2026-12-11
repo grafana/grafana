@@ -111,7 +111,7 @@ This file provides context for AI agents when working on the Grafana Alerting co
 
 - API slices in `api/` directory
 - Custom base query in `api/alertingApi.ts`
-- Automatic caching with 2-minute polling: `RULE_LIST_POLL_INTERVAL_MS`
+- Automatic caching with 30-second polling: `RULE_LIST_POLL_INTERVAL_MS`
 - Key APIs: `alertRuleApi`, `alertmanagerApi`, `prometheusApi`, `receiversApi`
 
 **For new features**: Always use RTK Query hooks for data fetching:
@@ -439,7 +439,7 @@ locationService.push('/alerting/list'); // ✅ Correct - no createRelativeUrl
 locationService.push(createRelativeUrl('/alerting/list')); // ❌ Wrong - double prefix!
 ```
 
-2. **TextLink component** - Automatically adds prefix:
+2. **TextLink component** - Automatically adds prefix, unless `external` is set:
 
 ```typescript
 import { TextLink } from '@grafana/ui';
@@ -447,6 +447,9 @@ import { TextLink } from '@grafana/ui';
 // TextLink uses react-router Link - prefix added automatically
 <TextLink href="/alerting/list">View Rules</TextLink> // ✅ Correct
 <TextLink href={createRelativeUrl('/alerting/list')}>View Rules</TextLink> // ❌ Wrong
+
+// With `external`, TextLink renders a native <a> tag - no prefix is added
+<TextLink external href={createRelativeUrl('/alerting/list')}>View Rules</TextLink> // ✅ Correct
 ```
 
 #### Summary
@@ -457,9 +460,10 @@ import { TextLink } from '@grafana/ui';
 | `Button` with `href` | ✅ YES                   | Renders `<a>` tag when href provided    |
 | `locationService`    | ❌ NO                    | Uses react-router history (auto-prefix) |
 | `TextLink`           | ❌ NO                    | Uses react-router Link (auto-prefix)    |
+| `TextLink external`  | ✅ YES                   | Renders `<a>` tag (native HTML)         |
 | React Router `Link`  | ❌ NO                    | React Router component (auto-prefix)    |
 
-**Rule of thumb**: If it renders a native HTML `<a>` tag, use `createRelativeUrl`. If it uses React Router, don't.
+**Rule of thumb**: If it renders a native HTML `<a>` tag, use `createRelativeUrl`. If it uses React Router, don't. `TextLink` renders a native `<a>` tag when `external` is set.
 
 ## Key Libraries
 
