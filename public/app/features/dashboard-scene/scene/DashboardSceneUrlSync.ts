@@ -26,6 +26,8 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
   private _heldEditPanelId?: string;
   private _editPanelRequest?: Promise<void>;
   private _libPanelSub?: Unsubscribable;
+  /** Panel id of the editor request that deactivating the scene cancelled while its chunk was loading. */
+  private _suspendedEditPanelId?: string;
 
   constructor(private _scene: DashboardScene) {}
 
@@ -54,6 +56,24 @@ export class DashboardSceneUrlSync implements SceneObjectUrlSyncHandler {
   public retainEditPanelAcrossRebuild(panelId: string) {
     this._editPanelRequest = undefined;
     this._heldEditPanelId = panelId;
+  }
+
+  /** Remember the editor that is still loading when the scene deactivates and cancels it. */
+  public suspendEditPanel() {
+    this._suspendedEditPanelId = this._editPanelRequest ? this._heldEditPanelId : undefined;
+  }
+
+  /**
+   * Request the editor again when the scene activates after cancelling it. URL sync handles the link before
+   * the scene activates, and StrictMode deactivates and activates it again in development, so nothing else would
+   * ask for the editor again. A newer URL has released the hold, which leaves nothing to resume.
+   */
+  public resumeEditPanel() {
+    const panelId = this._suspendedEditPanelId;
+    this._suspendedEditPanelId = undefined;
+    if (panelId !== undefined && this._heldEditPanelId === panelId && !this._scene.state.editPanel) {
+      this.updateFromUrl({ editPanel: panelId });
+    }
   }
 
   private _releaseEditPanel() {

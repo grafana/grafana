@@ -582,6 +582,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   private _activationHandler() {
     this._modePickerShown = false;
     this._modePickerOpened = false;
+    this._urlSync.resumeEditPanel();
     let prevSceneContext = window.__grafanaSceneContext;
     const { pathname } = locationService.getLocation();
     const isNew = pathname === '/dashboard/new';
@@ -693,6 +694,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       promoteAdHocChangesSubscription.unsubscribe();
       window.removeEventListener('pagehide', onPageHide);
       this.endEditPeriod('abandoned');
+      this._urlSync.suspendEditPanel();
       this.cancelPendingViews();
       // A plan preview that's still showing when the scene deactivates (navigated away, tab
       // closed) never got a Build or Dismiss decision — report that honestly as 'closed' rather

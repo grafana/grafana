@@ -624,6 +624,89 @@ describe('DashboardSceneUrlSync', () => {
       }
     });
 
+    describe('deactivation while the editor chunk loads', () => {
+      const holdEditorLoad = () => {
+        const chunk = createDeferred<void>();
+        const original = dashboardViews.editPanel;
+        const spy = jest.spyOn(dashboardViews, 'editPanel').mockImplementation((...args) => {
+          const view = original(...args);
+          return {
+            ...view,
+            load: async (signal) => {
+              await chunk.promise;
+              return view.load(signal);
+            },
+          };
+        });
+        return { chunk, spy };
+      };
+
+      it('opens the deep-linked editor when the scene activates again', async () => {
+        // StrictMode does this in development right after url sync handled the editor link
+        const scene = buildTestScene();
+        const { chunk, spy } = holdEditorLoad();
+        const openEditor = jest.mocked(panelEditor.openPanelEditor).mockClear();
+        let deactivate = () => {};
+        try {
+          scene.urlSync?.updateFromUrl({ editPanel: 'panel-1' });
+          scene.activate()();
+          deactivate = scene.activate();
+          chunk.resolve();
+          await Promise.all(openEditor.mock.results.map((result) => result.value));
+
+          expect(scene.state.editPanel?.getUrlKey()).toBe('1');
+          expect(scene.state.loadingView).toBeUndefined();
+          expect(scene.urlSync?.getUrlState().editPanel).toBe('1');
+        } finally {
+          deactivate();
+          chunk.resolve();
+          openEditor.mockClear();
+          spy.mockRestore();
+        }
+      });
+
+      it('does not open the editor of a link the scene left while it loads', async () => {
+        const scene = buildTestScene();
+        const { chunk, spy } = holdEditorLoad();
+        const openEditor = jest.mocked(panelEditor.openPanelEditor).mockClear();
+        try {
+          scene.urlSync?.updateFromUrl({ editPanel: 'panel-1' });
+          scene.activate()();
+          chunk.resolve();
+          await Promise.all(openEditor.mock.results.map((result) => result.value));
+          scene.activate()();
+
+          expect(scene.state.editPanel).toBeUndefined();
+          expect(scene.state.loadingView).toBeUndefined();
+        } finally {
+          chunk.resolve();
+          openEditor.mockClear();
+          spy.mockRestore();
+        }
+      });
+
+      it('does not open an editor that the URL has since closed', async () => {
+        const scene = buildTestScene();
+        const { chunk, spy } = holdEditorLoad();
+        const openEditor = jest.mocked(panelEditor.openPanelEditor).mockClear();
+        try {
+          scene.urlSync?.updateFromUrl({ editPanel: 'panel-1' });
+          scene.activate()();
+          scene.urlSync?.updateFromUrl({ editPanel: null });
+          const deactivate = scene.activate();
+          chunk.resolve();
+          await Promise.all(openEditor.mock.results.map((result) => result.value));
+          deactivate();
+
+          expect(scene.state.editPanel).toBeUndefined();
+        } finally {
+          chunk.resolve();
+          openEditor.mockClear();
+          spy.mockRestore();
+        }
+      });
+    });
+
     it('preserves a deep-linked panel editor while entering dashboard edit mode', async () => {
       locationService.push('/d/test/test?editPanel=1');
       const scene = buildTestScene();
