@@ -41,7 +41,7 @@ func getTestHelper(t *testing.T) *apis.K8sTestHelper {
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -207,7 +207,7 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
@@ -438,7 +438,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 func TestIntegrationProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
@@ -511,7 +511,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 		unprov, err := writerClient.Create(ctx, newTemplate("update-unprov"), resource.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = provisionerClient.Delete(ctx, unprov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+			_ = provisionerClient.Delete(context.WithoutCancel(ctx), unprov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		})
 
 		provTmpl := newTemplate("update-prov")
@@ -519,7 +519,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 		prov, err := provisionerClient.Create(ctx, provTmpl, resource.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = provisionerClient.Delete(ctx, prov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+			_ = provisionerClient.Delete(context.WithoutCancel(ctx), prov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		})
 
 		t.Run("writer can update resource without provenance", func(t *testing.T) {
@@ -587,7 +587,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 			created, err := provisionerClient.Create(ctx, tmpl, resource.CreateOptions{})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = provisionerClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+				_ = provisionerClient.Delete(context.WithoutCancel(ctx), created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 			})
 			err = writerClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 			require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
@@ -607,7 +607,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 func TestIntegrationOptimisticConcurrency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
@@ -692,7 +692,7 @@ func TestIntegrationOptimisticConcurrency(t *testing.T) {
 func TestIntegrationPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
@@ -752,7 +752,7 @@ func TestIntegrationPatch(t *testing.T) {
 func TestIntegrationListSelector(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -796,7 +796,6 @@ func TestIntegrationListSelector(t *testing.T) {
 	require.Len(t, tmpls.Items, 3) // Includes default template.
 
 	t.Run("should filter by template name", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it") // TODO revisit when custom field selectors are supported
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{"spec.title=" + template1.Spec.Title},
 		})
@@ -815,7 +814,6 @@ func TestIntegrationListSelector(t *testing.T) {
 	})
 
 	t.Run("should filter by multiple filters", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it") // TODO revisit when custom field selectors are supported
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{fmt.Sprintf("metadata.name=%s,spec.title=%s", template2.Name, template2.Spec.Title)},
 		})
@@ -832,8 +830,14 @@ func TestIntegrationListSelector(t *testing.T) {
 		require.Empty(t, list.Items)
 	})
 
+	t.Run("should reject unsupported field", func(t *testing.T) {
+		_, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+			FieldSelectors: []string{"spec.unknown=value"},
+		})
+		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %v", err)
+	})
+
 	t.Run("should filter by default template name", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it") // TODO revisit when custom field selectors are supported
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{"spec.title=" + v1beta1.DefaultTemplateTitle},
 		})
@@ -855,7 +859,7 @@ func TestIntegrationListSelector(t *testing.T) {
 func TestIntegrationKinds(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)

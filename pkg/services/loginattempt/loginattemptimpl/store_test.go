@@ -1,7 +1,6 @@
 package loginattemptimpl
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -58,27 +57,27 @@ func TestIntegrationLoginAttemptsQuery(t *testing.T) {
 			now: func() time.Time { return mockTime },
 		}
 
-		_, err := s.CreateLoginAttempt(context.Background(), CreateLoginAttemptCommand{
+		_, err := s.CreateLoginAttempt(t.Context(), CreateLoginAttemptCommand{
 			Username:  user,
 			IPAddress: "192.168.0.1",
 		})
 		require.Nil(t, err)
 
 		mockTime = timePlusOneMinute
-		_, err = s.CreateLoginAttempt(context.Background(), CreateLoginAttemptCommand{
+		_, err = s.CreateLoginAttempt(t.Context(), CreateLoginAttemptCommand{
 			Username:  user,
 			IPAddress: "192.168.0.1",
 		})
 		require.Nil(t, err)
 
 		mockTime = timePlusTwoMinutes
-		_, err = s.CreateLoginAttempt(context.Background(), CreateLoginAttemptCommand{
+		_, err = s.CreateLoginAttempt(t.Context(), CreateLoginAttemptCommand{
 			Username:  user,
 			IPAddress: "192.168.0.1",
 		})
 		require.Nil(t, err)
 
-		count, err := s.GetUserLoginAttemptCount(context.Background(), test.Query)
+		count, err := s.GetUserLoginAttemptCount(t.Context(), test.Query)
 		require.Equal(t, test.Err, err, test.Name)
 		require.Equal(t, test.Result, count, test.Name)
 	}
@@ -122,27 +121,27 @@ func TestIntegrationLoginAttemptsDelete(t *testing.T) {
 			now: func() time.Time { return mockTime },
 		}
 
-		_, err := s.CreateLoginAttempt(context.Background(), CreateLoginAttemptCommand{
+		_, err := s.CreateLoginAttempt(t.Context(), CreateLoginAttemptCommand{
 			Username:  user,
 			IPAddress: "192.168.0.1",
 		})
 		require.Nil(t, err)
 
 		mockTime = timePlusOneMinute
-		_, err = s.CreateLoginAttempt(context.Background(), CreateLoginAttemptCommand{
+		_, err = s.CreateLoginAttempt(t.Context(), CreateLoginAttemptCommand{
 			Username:  user,
 			IPAddress: "192.168.0.1",
 		})
 		require.Nil(t, err)
 
 		mockTime = timePlusTwoMinutes
-		_, err = s.CreateLoginAttempt(context.Background(), CreateLoginAttemptCommand{
+		_, err = s.CreateLoginAttempt(t.Context(), CreateLoginAttemptCommand{
 			Username:  user,
 			IPAddress: "192.168.0.1",
 		})
 		require.Nil(t, err)
 
-		deletedRows, err := s.DeleteOldLoginAttempts(context.Background(), test.Cmd)
+		deletedRows, err := s.DeleteOldLoginAttempts(t.Context(), test.Cmd)
 		require.Equal(t, test.Err, err, test.Name)
 		require.Equal(t, test.DeletedRows, deletedRows, test.Name)
 	}

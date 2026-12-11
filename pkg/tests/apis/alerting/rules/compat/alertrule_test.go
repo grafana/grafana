@@ -1,7 +1,6 @@
 package compat
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"testing"
@@ -23,7 +22,7 @@ import (
 func TestIntegrationAlertRuleCompatCreateViaK8s(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	k8sClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
@@ -149,7 +148,7 @@ func TestIntegrationAlertRuleCompatCreateViaK8s(t *testing.T) {
 func TestIntegrationAlertRuleCompatCreateViaProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	k8sClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
@@ -300,7 +299,7 @@ func TestIntegrationAlertRuleCompatCreateViaProvisioning(t *testing.T) {
 func TestIntegrationAlertRuleManagerPropertiesRoundTrip(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	k8sClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
@@ -439,7 +438,7 @@ func TestIntegrationAlertRuleManagerPropertiesRoundTrip(t *testing.T) {
 func TestIntegrationAlertRuleCompatCreateViaProvisioningChangeGroupInK8s(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	k8sClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
@@ -571,7 +570,7 @@ func TestIntegrationAlertRuleCompatCreateViaProvisioningChangeGroupInK8s(t *test
 func TestIntegrationAlertRuleCompatListWithGroupLabelSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	k8sClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
 	legacyClient := alerting.NewAlertingLegacyAPIClient(helper.GetListenerAddress(), "admin", "admin")

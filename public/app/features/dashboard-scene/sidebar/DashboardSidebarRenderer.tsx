@@ -17,9 +17,9 @@ import {
   type VizPanel,
 } from '@grafana/scenes';
 import { Sidebar, useStyles2, useSidebarContext } from '@grafana/ui';
+import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
 import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
-import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
 
 import { DashboardLoadingBar } from '../scene/DashboardLoadingBar';
 import { type DashboardScene } from '../scene/DashboardScene';
@@ -127,7 +127,13 @@ export function DashboardSidebarRenderer({ dashboard }: Props) {
             />
             <Sidebar.Button
               icon="cog"
-              onClick={() => sidebar.selectObject(dashboard)}
+              onClick={() => {
+                if (selectedObject === dashboard && openPane?.getId() === 'element') {
+                  sidebar.closePane();
+                } else {
+                  sidebar.openElementSettings(dashboard);
+                }
+              }}
               title={t('dashboard.sidebar.dashboard-options.title', 'Options')}
               tooltip={t('dashboard.sidebar.dashboard-options.tooltip', 'Dashboard options')}
               data-testid={selectors.pages.Dashboard.Sidebar.optionsButton}

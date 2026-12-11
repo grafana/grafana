@@ -247,6 +247,22 @@ func TestToFolderLegacyCounts(t *testing.T) {
 			want: folder.DescendantCounts{"alertrules": 3},
 		},
 		{
+			name: "unified library panels are ignored while legacy reports library_elements",
+			input: counts(
+				stat("dashboard.grafana.app", "librarypanels", 5),
+				stat("sql-fallback", "library_elements", 3),
+			),
+			want: folder.DescendantCounts{"library_elements": 3},
+		},
+		{
+			name: "unified library panels are kept when legacy reports nothing for them",
+			input: counts(
+				stat("dashboard.grafana.app", "librarypanels", 5),
+				stat("sql-fallback", "alertrules", 0),
+			),
+			want: folder.DescendantCounts{"librarypanels": 5, "alertrules": 0},
+		},
+		{
 			name: "empty folder stays empty",
 			input: counts(
 				stat("dashboard.grafana.app", "dashboards", 0),
@@ -275,7 +291,7 @@ func TestGetParents(t *testing.T) {
 		tracer:      tracer,
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	orgID := int64(1)
 
 	t.Run("should return list of parent folders of a given folder uid", func(t *testing.T) {
@@ -439,7 +455,7 @@ func TestStoreFolderNotFound(t *testing.T) {
 				tracer:    noop.NewTracerProvider().Tracer("TestStoreFolderNotFound"),
 			}
 
-			err := tc.call(context.Background(), store)
+			err := tc.call(t.Context(), store)
 			require.ErrorIs(t, err, folder.ErrFolderNotFound)
 			require.ErrorIs(t, err, dashboards.ErrFolderNotFound)
 			require.NotErrorIs(t, err, accesscontrol.ErrInternal)
@@ -465,7 +481,7 @@ func TestGetChildren(t *testing.T) {
 		tracer:      tracer,
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	orgID := int64(2)
 
 	t.Run("should be able to find children folders, and set defaults for pages", func(t *testing.T) {
@@ -797,7 +813,7 @@ func TestGetFolders(t *testing.T) {
 		{
 			name: "should return all folders from k8s",
 			args: args{
-				ctx: context.Background(),
+				ctx: t.Context(),
 				q: folder.GetFoldersFromStoreQuery{
 					GetFoldersQuery: folder.GetFoldersQuery{
 						OrgID: orgID,
@@ -852,7 +868,7 @@ func TestGetFolders(t *testing.T) {
 		{
 			name: "should return folders from k8s by uid",
 			args: args{
-				ctx: context.Background(),
+				ctx: t.Context(),
 				q: folder.GetFoldersFromStoreQuery{
 					GetFoldersQuery: folder.GetFoldersQuery{
 						OrgID: orgID,
@@ -919,7 +935,7 @@ func TestGetFolders(t *testing.T) {
 		{
 			name: "should return error if k8s returns error",
 			args: args{
-				ctx: context.Background(),
+				ctx: t.Context(),
 				q: folder.GetFoldersFromStoreQuery{
 					GetFoldersQuery: folder.GetFoldersQuery{
 						OrgID: orgID,
@@ -1011,7 +1027,7 @@ func expectGetFolder(mockCli *client.MockK8sHandler, uid string, orgID int64) {
 
 func TestGetDescendants(t *testing.T) {
 	orgID := int64(1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("returns full subtree via level-by-level search", func(t *testing.T) {
 		mockCli := new(client.MockK8sHandler)
@@ -1173,7 +1189,7 @@ func TestGetDescendants(t *testing.T) {
 
 func TestSearchChildren(t *testing.T) {
 	orgID := int64(1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("does not validate parent existence and applies no visibility filters", func(t *testing.T) {
 		mockCli := new(client.MockK8sHandler)
@@ -1548,7 +1564,7 @@ func TestList(t *testing.T) {
 		{
 			name: "should return all folders",
 			args: args{
-				ctx:   context.Background(),
+				ctx:   t.Context(),
 				orgID: orgID,
 				opts: metav1.ListOptions{
 					Limit:    0,
@@ -1616,7 +1632,7 @@ func TestList(t *testing.T) {
 		{
 			name: "should return folders with limit",
 			args: args{
-				ctx:   context.Background(),
+				ctx:   t.Context(),
 				orgID: orgID,
 				opts: metav1.ListOptions{
 					Limit:    1,
@@ -1674,7 +1690,7 @@ func TestList(t *testing.T) {
 		{
 			name: "should return folders with continue token",
 			args: args{
-				ctx:   context.Background(),
+				ctx:   t.Context(),
 				orgID: orgID,
 				opts: metav1.ListOptions{
 					Limit:    1,
@@ -1726,7 +1742,7 @@ func TestList(t *testing.T) {
 		{
 			name: "should return error if k8s returns error",
 			args: args{
-				ctx:   context.Background(),
+				ctx:   t.Context(),
 				orgID: orgID,
 				opts: metav1.ListOptions{
 					Limit:    0,
@@ -2350,7 +2366,7 @@ func TestGetFoldersMetadataTargeted(t *testing.T) {
 func TestGetFoldersMetadata(t *testing.T) {
 	tracer := noop.NewTracerProvider().Tracer("TestGetFoldersMetadata")
 	orgID := int64(1)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// A -> B -> C tree; getFoldersMetadata must build full paths from the search
 	// hits alone, never reading a full folder object (no List/BatchGet/Get).

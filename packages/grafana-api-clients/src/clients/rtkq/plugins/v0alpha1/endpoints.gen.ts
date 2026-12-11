@@ -365,10 +365,8 @@ export type ListPluginApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreatePluginApiResponse = /** status 200 OK */
-  | Plugin
-  | /** status 201 Created */ Plugin
-  | /** status 202 Accepted */ Plugin;
+export type CreatePluginApiResponse =
+  /** status 200 OK */ Plugin | /** status 201 Created */ Plugin | /** status 202 Accepted */ Plugin;
 export type CreatePluginApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;

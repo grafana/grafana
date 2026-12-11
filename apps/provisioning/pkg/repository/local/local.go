@@ -355,18 +355,18 @@ func (r *localRepository) Create(ctx context.Context, filepath string, ref strin
 			return apierrors.NewBadRequest("data cannot be provided for a directory")
 		}
 
-		if err := os.MkdirAll(fpath, 0700); err != nil {
+		if err := os.MkdirAll(fpath, 0o700); err != nil {
 			return apierrors.NewInternalError(fmt.Errorf("failed to create path: %w", err))
 		}
 
 		return nil
 	}
 
-	if err := os.MkdirAll(path.Dir(fpath), 0700); err != nil {
+	if err := os.MkdirAll(path.Dir(fpath), 0o700); err != nil {
 		return apierrors.NewInternalError(fmt.Errorf("failed to create path: %w", err))
 	}
 
-	return os.WriteFile(fpath, data, 0600)
+	return os.WriteFile(fpath, data, 0o600)
 }
 
 func (r *localRepository) Update(ctx context.Context, path string, ref string, data []byte, comment string) (err error) {
@@ -393,7 +393,7 @@ func (r *localRepository) Update(ctx context.Context, path string, ref string, d
 		return apierrors.NewBadRequest("path exists but it is a directory")
 	}
 
-	return os.WriteFile(path, data, 0600)
+	return os.WriteFile(path, data, 0o600)
 }
 
 func (r *localRepository) Write(ctx context.Context, fpath, ref string, data []byte, comment string) (err error) {
@@ -409,14 +409,14 @@ func (r *localRepository) Write(ctx context.Context, fpath, ref string, data []b
 		return err
 	}
 	if safepath.IsDir(fpath) {
-		return os.MkdirAll(fpath, 0700)
+		return os.MkdirAll(fpath, 0o700)
 	}
 
-	if err := os.MkdirAll(path.Dir(fpath), 0700); err != nil {
+	if err := os.MkdirAll(path.Dir(fpath), 0o700); err != nil {
 		return apierrors.NewInternalError(fmt.Errorf("failed to create path: %w", err))
 	}
 
-	return os.WriteFile(fpath, data, 0600)
+	return os.WriteFile(fpath, data, 0o600)
 }
 
 func (r *localRepository) Delete(ctx context.Context, path string, ref string, comment string) (err error) {
@@ -493,7 +493,7 @@ func (r *localRepository) Move(ctx context.Context, oldPath, newPath, ref, comme
 	if !sourceIsDir {
 		// For file moves, create the directory containing the file
 		destParent := path.Dir(newFullPath)
-		if err := os.MkdirAll(destParent, 0700); err != nil {
+		if err := os.MkdirAll(destParent, 0o700); err != nil {
 			return fmt.Errorf("create destination directory: %w", err)
 		}
 	} else {
@@ -503,7 +503,7 @@ func (r *localRepository) Move(ctx context.Context, oldPath, newPath, ref, comme
 		cleanNewPath := strings.TrimSuffix(newFullPath, "/")
 		destParent := path.Dir(cleanNewPath)
 		if destParent != "." && destParent != "/" && destParent != r.path {
-			if err := os.MkdirAll(destParent, 0700); err != nil {
+			if err := os.MkdirAll(destParent, 0o700); err != nil {
 				return fmt.Errorf("create destination parent directory: %w", err)
 			}
 		}

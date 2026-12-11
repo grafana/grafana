@@ -1,7 +1,6 @@
 package authchecks
 
 import (
-	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -25,7 +24,7 @@ func TestListFormatValidation_Methods(t *testing.T) {
 
 func TestListFormatValidation_Run(t *testing.T) {
 	validator := &listFormatValidation{}
-	ctx := context.Background()
+	ctx := t.Context()
 	spec := &advisor.CheckSpec{}
 	provider := "generic_oauth"
 	providerLabel := login.GetAuthProviderLabel(provider)

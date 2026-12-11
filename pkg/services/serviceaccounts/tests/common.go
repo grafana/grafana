@@ -1,7 +1,6 @@
 package tests
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -47,7 +46,7 @@ func SetupUserServiceAccount(t *testing.T, db db.DB, cfg *setting.Cfg, testUser 
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(db), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(db), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(db), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := userimpl.ProvideService(
@@ -56,12 +55,12 @@ func SetupUserServiceAccount(t *testing.T, db db.DB, cfg *setting.Cfg, testUser 
 	)
 	require.NoError(t, err)
 
-	org, err := orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{
+	org, err := orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{
 		Name: "test org",
 	})
 	require.NoError(t, err)
 
-	u1, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+	u1, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 		Login:            testUser.Login,
 		IsServiceAccount: testUser.IsServiceAccount,
 		DefaultOrgRole:   role,
@@ -94,11 +93,11 @@ func SetupApiKey(t *testing.T, store db.DB, cfg *setting.Cfg, testKey TestApiKey
 	quotaService := quotatest.New(false, nil)
 	apiKeyService, err := apikeyimpl.ProvideService(legacysql.NewDatabaseProvider(store), cfg, quotaService)
 	require.NoError(t, err)
-	key, err := apiKeyService.AddAPIKey(context.Background(), addKeyCmd)
+	key, err := apiKeyService.AddAPIKey(t.Context(), addKeyCmd)
 	require.NoError(t, err)
 
 	if testKey.IsExpired {
-		err := store.WithTransactionalDbSession(context.Background(), func(sess *db.Session) error {
+		err := store.WithTransactionalDbSession(t.Context(), func(sess *db.Session) error {
 			// Force setting expires to time before now to make key expired
 			var expires int64 = 1
 			expiringKey := apikey.APIKey{Expires: &expires}
@@ -128,7 +127,7 @@ func SetupUsersServiceAccounts(t *testing.T, sqlStore db.DB, cfg *setting.Cfg, t
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := userimpl.ProvideService(
@@ -137,7 +136,7 @@ func SetupUsersServiceAccounts(t *testing.T, sqlStore db.DB, cfg *setting.Cfg, t
 	)
 	require.NoError(t, err)
 
-	org, err := orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{
+	org, err := orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{
 		Name: "test org",
 	})
 	require.NoError(t, err)
@@ -147,7 +146,7 @@ func SetupUsersServiceAccounts(t *testing.T, sqlStore db.DB, cfg *setting.Cfg, t
 
 	users = make([]user.User, len(testUsers))
 	for i := range testUsers {
-		newUser, err := usrSvc.Create(context.Background(), &user.CreateUserCommand{
+		newUser, err := usrSvc.Create(t.Context(), &user.CreateUserCommand{
 			Login:            testUsers[i].Login,
 			IsServiceAccount: testUsers[i].IsServiceAccount,
 			DefaultOrgRole:   role,

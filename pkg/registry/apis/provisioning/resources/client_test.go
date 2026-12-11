@@ -3,8 +3,10 @@ package resources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -19,6 +21,7 @@ import (
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/rest"
 
+	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/apiserver/client"
 )
@@ -33,7 +36,7 @@ var (
 
 func TestResourceClients_SupportedResources(t *testing.T) {
 	t.Run("falls back to the static base set when none is configured", func(t *testing.T) {
-		clients, err := NewClientFactory(nil).Clients(context.Background(), "default")
+		clients, err := NewClientFactory(nil, NewSupportedResourceProvider(nil)).Clients(t.Context(), "default")
 		require.NoError(t, err)
 
 		assert.Equal(t, SupportedProvisioningResources, clients.SupportedResources())
@@ -43,12 +46,28 @@ func TestResourceClients_SupportedResources(t *testing.T) {
 		active := SupportedResource{GroupKind: DashboardKind.GroupKind(), Capabilities: sets.New(CapabilityFolder)}
 		disabled := SupportedResource{GroupKind: playlistKind, Capabilities: sets.New(CapabilityDisabled)}
 
-		clients, err := NewClientFactory(nil, active, disabled).Clients(context.Background(), "default")
+		clients, err := NewClientFactory(nil, NewSupportedResourceProvider([]SupportedResource{active, disabled})).Clients(t.Context(), "default")
 		require.NoError(t, err)
 
 		// Disabled resources are not acted on, so they are excluded from the active set.
 		assert.Equal(t, []SupportedResource{active}, clients.SupportedResources())
 	})
+}
+
+func TestMultiClientFactory_AnyGroup(t *testing.T) {
+	widget := schema.GroupVersionKind{Group: "example.ext.grafana.app", Version: "v1", Kind: "Widget"}
+	providers := map[string]apiserver.RestConfigProvider{DashboardResource.Group: apiserver.WithoutRestConfig}
+
+	clients, err := NewClientFactoryForMultipleAPIServers(providers, NewSupportedResourceProvider(nil)).Clients(t.Context(), "default")
+	require.NoError(t, err)
+	_, _, err = clients.ForKind(t.Context(), widget)
+	require.ErrorContains(t, err, "no clients provider for group example.ext.grafana.app")
+
+	providers[AnyGroup] = apiserver.WithoutRestConfig
+	clients, err = NewClientFactoryForMultipleAPIServers(providers, NewSupportedResourceProvider(nil)).Clients(t.Context(), "default")
+	require.NoError(t, err)
+	_, _, err = clients.ForKind(t.Context(), widget)
+	require.ErrorContains(t, err, "rest config will not be available")
 }
 
 func TestSupportedResourceCapabilities(t *testing.T) {
@@ -173,13 +192,13 @@ func TestSingleAPIClients_PropagatesTraceContext(t *testing.T) {
 	})
 
 	clients := newSingleAPIClients(provider)
-	dyn, _, err := clients.GetClientsForResource(context.Background(), schema.GroupVersionResource{})
+	dyn, _, err := clients.GetClientsForResource(t.Context(), schema.GroupVersionResource{})
 	require.NoError(t, err)
 
 	// Start a sampled span so there is an active SpanContext for the propagator to inject.
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSampler(sdktrace.AlwaysSample()))
-	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
-	ctx, span := tp.Tracer("test").Start(context.Background(), "outbound")
+	t.Cleanup(func() { _ = tp.Shutdown(context.WithoutCancel(t.Context())) })
+	ctx, span := tp.Tracer("test").Start(t.Context(), "outbound")
 
 	gvr := schema.GroupVersionResource{Group: "playlist.grafana.app", Version: "v0alpha1", Resource: "playlists"}
 	_, err = dyn.Resource(gvr).Namespace("default").List(ctx, metav1.ListOptions{})
@@ -454,7 +473,7 @@ func TestClientFactorySupportedResourcesRetriesAfterFailure(t *testing.T) {
 	require.NoError(t, err)
 
 	provider := &flakyClientsProvider{err: errors.New("apis unreachable")}
-	factory := &clientFactory{clientsProvider: provider, configuredResources: configured}
+	factory := &clientFactory{clientsProvider: provider, supportedResourceProvider: NewSupportedResourceProvider(configured)}
 
 	_, err = factory.supportedResources(t.Context())
 	require.ErrorContains(t, err, "apis unreachable")
@@ -507,8 +526,8 @@ func TestClientFactorySupportedResourcesDropsDisabledMembers(t *testing.T) {
 	require.NoError(t, err)
 
 	factory := &clientFactory{
-		clientsProvider:     &flakyClientsProvider{discovery: servedDiscoveryClient{}},
-		configuredResources: configured,
+		clientsProvider:           &flakyClientsProvider{discovery: servedDiscoveryClient{}},
+		supportedResourceProvider: NewSupportedResourceProvider(configured),
 	}
 
 	supported, err := factory.supportedResources(t.Context())
@@ -574,9 +593,9 @@ func TestClientFactoryPerServerExpansion(t *testing.T) {
 
 	factoryFor := func(api string, discovery client.DiscoveryClient) *clientFactory {
 		return &clientFactory{
-			clientsProvider:     &flakyClientsProvider{discovery: discovery},
-			configuredResources: configured,
-			storageGroup:        api,
+			clientsProvider:           &flakyClientsProvider{discovery: discovery},
+			supportedResourceProvider: NewSupportedResourceProvider(configured),
+			storageGroup:              api,
 		}
 	}
 
@@ -603,4 +622,187 @@ func TestClientFactoryPerServerExpansion(t *testing.T) {
 		require.False(t, supported[1].IsFolderScoped(), "the explicit declaration keeps its own capabilities")
 		require.Equal(t, "datasource.grafana.app", supported[1].Collection)
 	})
+}
+
+func TestSupportedResourceProvider(t *testing.T) {
+	folder := SupportedResource{GroupKind: schema.GroupKind{Group: "folder.grafana.app", Kind: "Folder"}, Capabilities: sets.New(CapabilityFolder)}
+	widget := SupportedResource{GroupKind: schema.GroupKind{Group: testManifestGroup, Kind: "Widget"}, Capabilities: sets.New(CapabilityFolder), manifestVersions: []string{"v1"}}
+	gadget := SupportedResource{GroupKind: schema.GroupKind{Group: testManifestGroup, Kind: "Gadget"}, Capabilities: sets.New[string](), manifestVersions: []string{"v1"}}
+
+	t.Run("returns the configured set before an update", func(t *testing.T) {
+		require.Equal(t, []SupportedResource{folder}, NewSupportedResourceProvider([]SupportedResource{folder}).Get())
+	})
+
+	t.Run("adds the kinds of an update, one time each", func(t *testing.T) {
+		supportedResourceProvider := NewSupportedResourceProvider([]SupportedResource{folder})
+
+		supportedResourceProvider.Update(testManifests(widget, gadget, widget))
+
+		require.Equal(t, []SupportedResource{folder, widget, gadget}, supportedResourceProvider.Get())
+	})
+
+	t.Run("follows the updates", func(t *testing.T) {
+		supportedResourceProvider := NewSupportedResourceProvider([]SupportedResource{folder})
+
+		supportedResourceProvider.Update(testManifests(widget, gadget))
+		supportedResourceProvider.Update(testManifests(widget))
+
+		require.Equal(t, []SupportedResource{folder, widget}, supportedResourceProvider.Get())
+	})
+
+	t.Run("keeps a configured resource over the same kind of an update", func(t *testing.T) {
+		configured := SupportedResource{GroupKind: widget.GroupKind, Capabilities: sets.New(CapabilityDisabled)}
+		supportedResourceProvider := NewSupportedResourceProvider([]SupportedResource{configured})
+
+		supportedResourceProvider.Update(testManifests(widget))
+
+		require.Equal(t, []SupportedResource{configured}, supportedResourceProvider.Get())
+	})
+
+	t.Run("keeps a configured collection over a kind that it covers", func(t *testing.T) {
+		collection := SupportedResource{GroupKind: schema.GroupKind{Group: "*.ext.grafana.app", Kind: "Widget"}, Capabilities: sets.New(CapabilityDisabled)}
+		supportedResourceProvider := NewSupportedResourceProvider([]SupportedResource{collection})
+
+		supportedResourceProvider.Update(testManifests(widget))
+
+		require.Equal(t, []SupportedResource{collection}, supportedResourceProvider.Get())
+	})
+
+	t.Run("keeps the default set when none is configured", func(t *testing.T) {
+		supportedResourceProvider := NewSupportedResourceProvider(nil)
+
+		supportedResourceProvider.Update(testManifests(widget))
+
+		require.Equal(t, slices.Concat(SupportedProvisioningResources, []SupportedResource{widget}), supportedResourceProvider.Get())
+	})
+
+	t.Run("includes kinds by default and skips cluster-scoped or opted-out kinds", func(t *testing.T) {
+		supportedResourceProvider := NewSupportedResourceProvider([]SupportedResource{folder})
+		manifests := testManifests(widget, gadget, SupportedResource{GroupKind: schema.GroupKind{Group: testManifestGroup, Kind: "Other"}})
+		kinds := manifests[0].Versions[0].Kinds
+		kinds[0].Extensions = nil
+		kinds[1].Scope = "Cluster"
+		kinds[2].Extensions.Provisioning.Enabled = new(false)
+
+		supportedResourceProvider.Update(manifests)
+
+		require.Equal(t, []SupportedResource{folder, widget}, supportedResourceProvider.Get())
+	})
+
+	t.Run("skips the kinds of a version that is not served", func(t *testing.T) {
+		supportedResourceProvider := NewSupportedResourceProvider([]SupportedResource{folder})
+		manifests := testManifests(widget)
+		manifests[0].Versions[0].Served = false
+
+		supportedResourceProvider.Update(manifests)
+
+		require.Equal(t, []SupportedResource{folder}, supportedResourceProvider.Get())
+	})
+
+	t.Run("adds the kinds to the clients of a factory", func(t *testing.T) {
+		supportedResourceProvider := NewSupportedResourceProvider([]SupportedResource{folder})
+		factory := NewClientFactory(nil, supportedResourceProvider)
+
+		supportedResourceProvider.Update(testManifests(widget))
+
+		clients, err := factory.Clients(t.Context(), "default")
+		require.NoError(t, err)
+		require.Equal(t, []SupportedResource{folder, widget}, clients.SupportedResources())
+	})
+}
+
+func TestClientFactoryUsesProvisionableManifestVersion(t *testing.T) {
+	const group = testManifestGroup
+	gk := schema.GroupKind{Group: group, Kind: "Widget"}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api":
+			_, _ = fmt.Fprint(w, `{"kind":"APIVersions","apiVersion":"v1","versions":["v1"]}`)
+		case "/api/v1":
+			_, _ = fmt.Fprint(w, `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"v1","resources":[]}`)
+		case "/apis":
+			_, _ = fmt.Fprintf(w, `{"kind":"APIGroupList","apiVersion":"v1","groups":[{
+				"name":"%[1]s",
+				"versions":[{"groupVersion":"%[1]s/v1","version":"v1"},{"groupVersion":"%[1]s/v1beta1","version":"v1beta1"}],
+				"preferredVersion":{"groupVersion":"%[1]s/v1","version":"v1"}
+			}]}`, group)
+		case "/apis/" + group + "/v1", "/apis/" + group + "/v1beta1":
+			version := "v1"
+			if r.URL.Path == "/apis/"+group+"/v1beta1" {
+				version = "v1beta1"
+			}
+			_, _ = fmt.Fprintf(w, `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":%q,
+				"resources":[{"name":"widgets","namespaced":true,"kind":"Widget","verbs":["list"]}]
+			}`, group+"/"+version)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	configProvider := apiserver.RestConfigProviderFunc(func(context.Context) (*rest.Config, error) {
+		return &rest.Config{Host: srv.URL}, nil
+	})
+	for _, tt := range []struct {
+		name             string
+		preferredEnabled bool
+		configured       []SupportedResource
+		wantVersion      string
+	}{
+		{name: "preferred version opted out", wantVersion: "v1beta1"},
+		{name: "both versions eligible", preferredEnabled: true, wantVersion: "v1"},
+		{name: "configured kind takes precedence", configured: []SupportedResource{{GroupKind: gk}}, wantVersion: "v1"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			provider := NewSupportedResourceProvider(tt.configured)
+			manifests := testManifests(SupportedResource{GroupKind: gk})
+			stable := manifests[0].Versions[0]
+			stable.Kinds[0].Extensions.Provisioning.Enabled = &tt.preferredEnabled
+			beta := stable.Kinds[0]
+			beta.Extensions = nil
+			manifests[0].Versions = []app.ManifestVersion{
+				{Name: "v1beta1", Served: true, Kinds: []app.ManifestVersionKind{beta}},
+				stable,
+			}
+			provider.Update(manifests)
+
+			clients, err := NewClientFactory(configProvider, provider).Clients(t.Context(), "default")
+			require.NoError(t, err)
+			_, gvr, err := clients.ForKind(t.Context(), gk.WithVersion(""))
+			require.NoError(t, err)
+			require.Equal(t, tt.wantVersion, gvr.Version)
+
+			// Git Sync uses the file's declared version when parsing and the
+			// old resource's version when deleting it after a replacement.
+			_, declared, err := clients.ForKind(t.Context(), gk.WithVersion("v1"))
+			require.NoError(t, err)
+			require.Equal(t, "v1", declared.Version)
+			_, gvk, err := clients.ForResource(t.Context(), declared)
+			require.NoError(t, err)
+			require.Equal(t, "v1", gvk.Version)
+
+			// Delete and release jobs resolve an existing resource by plural name.
+			_, gvk, err = clients.ForResource(t.Context(), declared.GroupResource().WithVersion(""))
+			require.NoError(t, err)
+			require.Equal(t, "v1", gvk.Version)
+		})
+	}
+}
+
+const testManifestGroup = "example.ext.grafana.app"
+
+// testManifests returns one app manifest that opts each resource in to provisioning.
+func testManifests(resources ...SupportedResource) []*app.ManifestData {
+	enabled := true
+	version := app.ManifestVersion{Name: "v1", Served: true}
+	for _, r := range resources {
+		folderScoped := r.Capabilities.Has(CapabilityFolder)
+		version.Kinds = append(version.Kinds, app.ManifestVersionKind{
+			Kind:         r.Kind,
+			Scope:        "Namespaced",
+			FolderScoped: &folderScoped,
+			Extensions:   &app.ManifestVersionKindExtensions{Provisioning: &app.ManifestVersionKindProvisioning{Enabled: &enabled}},
+		})
+	}
+	return []*app.ManifestData{{Group: testManifestGroup, Versions: []app.ManifestVersion{version}}}
 }

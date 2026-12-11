@@ -1,12 +1,14 @@
 import { css, cx } from '@emotion/css';
 import { Draggable } from '@hello-pangea/dnd';
-import { type KeyboardEvent, useEffect, useRef } from 'react';
+import { type KeyboardEvent, useEffect, useRef, useSyncExternalStore } from 'react';
 
-import { type GrafanaTheme2 } from '@grafana/data';
+import { colorManipulator, type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { type VizPanel } from '@grafana/scenes';
 import { Icon, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
 
+import { useCommentsAnchor } from '../../../../comments/CommentsExtension';
 import { type NotebookCellItem } from '../NotebookCellItem';
 import { NotebookCellRenderer } from '../NotebookCellRenderer';
 import { resolveScrollAlign } from '../cells/focusExtension';
@@ -14,7 +16,8 @@ import { resolveScrollAlign } from '../cells/focusExtension';
 import { type NotebookBlockType } from './NotebookBlockTypeMenu';
 import { NotebookCellActions } from './NotebookCellActions';
 import { NotebookCellAddButton } from './NotebookCellAddButton';
-import { NOTEBOOK_CELL_CONTROLS_CLASS, NOTEBOOK_CELL_FRAME_CLASS } from './cellClassNames';
+import { NotebookCellComments } from './NotebookCellComments';
+import { NOTEBOOK_CELL_CONTROLS_CLASS, NOTEBOOK_CELL_FRAME_CLASS, NOTEBOOK_CELL_KEY_ATTRIBUTE } from './cellClassNames';
 
 /** Hand-written for the same reason as the class above. */
 export const NOTEBOOK_CELL_CONTENT_CLASS = 'notebook-cell-content';
@@ -87,6 +90,12 @@ interface Props {
    * own to ask.
    */
   onNavigate?: (direction: 'up' | 'down') => void;
+  /**
+   * Backspace on an empty editor. The editor decides whether its document is empty (it knows the
+   * live caret and text before the next React render); the layout decides which cell gets the caret
+   * once the empty one is gone.
+   */
+  onBackspace?: () => void;
 }
 
 /**
@@ -94,6 +103,26 @@ interface Props {
  * gutter, both revealed by hovering (or focusing into) the cell. The cell renderer itself stays a pure
  * content dispatcher, so everything about editing lives here.
  */
+/**
+ * The cell's own state doesn't change when its panel is renamed, so reading `body.state.title` during
+ * render would leave the label stale. Not `body.useState()`: markdown and code cells have no body, and
+ * a hook can't be called conditionally.
+ */
+function usePanelTitle(body: VizPanel | undefined): string | undefined {
+  return useSyncExternalStore(
+    (onChange) => {
+      const subscription = body?.subscribeToState((next, previous) => {
+        if (next.title !== previous.title) {
+          onChange();
+        }
+      });
+
+      return () => subscription?.unsubscribe();
+    },
+    () => body?.state.title
+  );
+}
+
 export function NotebookCellFrame({
   cell,
   index,
@@ -111,17 +140,56 @@ export function NotebookCellFrame({
   onAdvance,
   onFocusRequest,
   onNavigate,
+  onBackspace,
 }: Props) {
   const styles = useStyles2(getStyles);
-  const { collapsed, body, content, elementName } = cell.useState();
+  // Every cell with comments shows its box, so the cell says which comments are its own: lightly while it
+  // has some, strongly while its box is the one the user is on. Going into the cell, by click or focus,
+  // makes its box the active one; going into one without comments lets go of whichever was.
+  const comments = useCommentsAnchor(cell.state.elementName);
+  const commentCount = comments?.count ?? 0;
+  const hasComments = commentCount > 0;
+  const activateComments = comments?.activate;
+  const releaseComments = comments?.release;
+  const contentRef = useRef<HTMLDivElement>(null);
+
+  // Native listeners rather than handlers on the div: the content is not itself interactive, and what it
+  // listens for is only a mouse or focus arriving somewhere inside it, which the keyboard does by focus.
+  // A panel or collapsed cell has the frame itself take that focus (see focusFrame), which `focusin` on the
+  // content never hears: `focus` on the frame does, and unlike `focusin` it is not heard for the controls
+  // inside it, such as the comment button, which does its own activating.
+  useEffect(() => {
+    const node = contentRef.current;
+    const frame = frameRef.current;
+    if (!node || !frame || !activateComments || !releaseComments) {
+      return;
+    }
+    const goIntoCell = hasComments ? activateComments : releaseComments;
+    node.addEventListener('click', goIntoCell);
+    node.addEventListener('focusin', goIntoCell);
+    frame.addEventListener('focus', goIntoCell);
+    return () => {
+      node.removeEventListener('click', goIntoCell);
+      node.removeEventListener('focusin', goIntoCell);
+      frame.removeEventListener('focus', goIntoCell);
+    };
+  }, [hasComments, activateComments, releaseComments]);
+
+  const { collapsed, body, content } = cell.useState();
   // Markdown/Code hand a focus grant to their own editor's caret (via useFocusExtension) and detect
   // an ArrowUp/Down boundary themselves. A Panel or Collapsed cell has no caret to do either with, so
   // the frame itself stands in for both below.
   const isEditorCell = !collapsed && !body && (content?.kind === 'Markdown' || content?.kind === 'Code');
 
+  // Not elementName: it ends in a random suffix, which a screen reader would spell out.
+  const panelTitle = usePanelTitle(body);
   const frameLabel = collapsed
-    ? t('notebook.cell.frame.aria-label-collapsed', 'Collapsed block: {{name}}', { name: elementName })
-    : t('notebook.cell.frame.aria-label-panel', 'Visualization block: {{name}}', { name: elementName });
+    ? panelTitle
+      ? t('notebook.cell.frame.aria-label-collapsed-titled', 'Collapsed block: {{title}}', { title: panelTitle })
+      : t('notebook.cell.frame.aria-label-collapsed-untitled', 'Collapsed block')
+    : panelTitle
+      ? t('notebook.cell.frame.aria-label-panel-titled', 'Visualization block: {{title}}', { title: panelTitle })
+      : t('notebook.cell.frame.aria-label-panel-untitled', 'Visualization block');
   const dragHandleLabel = t('notebook.cell.drag-handle', 'Drag to reorder');
 
   const frameRef = useRef<HTMLDivElement>(null);
@@ -183,6 +251,7 @@ export function NotebookCellFrame({
             frameRef.current = node;
           }}
           {...dragProvided.draggableProps}
+          {...{ [NOTEBOOK_CELL_KEY_ATTRIBUTE]: cell.state.key }}
           tabIndex={isEditing && !isEditorCell ? 0 : undefined}
           onKeyDown={!isEditorCell ? onFrameKeyDown : undefined}
           role={!isEditorCell ? 'group' : undefined}
@@ -191,6 +260,7 @@ export function NotebookCellFrame({
             NOTEBOOK_CELL_FRAME_CLASS,
             styles.frame,
             isEditing && styles.frameEditing,
+            commentCount > 0 && styles.frameCommented,
             !isEditorCell && styles.frameFocusable,
             dragSnapshot.isDragging && styles.dragging,
             (dragSnapshot.isDragging || isDragActive) && styles.controlsHidden,
@@ -227,10 +297,14 @@ export function NotebookCellFrame({
             />
           )}
 
+          <NotebookCellComments cell={cell} />
+
           <div
+            ref={contentRef}
             className={cx(
               NOTEBOOK_CELL_CONTENT_CLASS,
-              isEditing && onDuplicate && onDelete && (!body || collapsed) && styles.contentWithActions
+              isEditing && onDuplicate && onDelete && (!body || collapsed) && styles.contentWithActions,
+              commentCount > 0 && (comments?.isActive ? styles.commentsActive : styles.commentsPresent)
             )}
           >
             <NotebookCellRenderer
@@ -243,6 +317,7 @@ export function NotebookCellFrame({
               onAdvance={onAdvance}
               onFocusRequest={onFocusRequest}
               onNavigate={onNavigate}
+              onBackspace={onBackspace}
               onDuplicate={onDuplicate}
               onDelete={onDelete}
             />
@@ -273,6 +348,11 @@ const getStyles = (theme: GrafanaTheme2) => ({
     position: 'relative',
     scrollMarginTop: theme.spacing(14),
     scrollMarginBottom: theme.spacing(4),
+    // On the frame, not only while editing: the comment button is a control a reader gets too.
+    [`&:hover > .${NOTEBOOK_CELL_CONTROLS_CLASS}, &:focus-within > .${NOTEBOOK_CELL_CONTROLS_CLASS}`]: {
+      opacity: 1,
+      pointerEvents: 'auto',
+    },
   }),
   frameEditing: css({
     // Wide enough for the drag handle and the add-cell button side by side.
@@ -283,9 +363,22 @@ const getStyles = (theme: GrafanaTheme2) => ({
       paddingLeft: theme.spacing(10),
       marginLeft: theme.spacing(-10),
     },
-    [`&:hover > .${NOTEBOOK_CELL_CONTROLS_CLASS}, &:focus-within > .${NOTEBOOK_CELL_CONTROLS_CLASS}`]: {
-      opacity: 1,
-      pointerEvents: 'auto',
+  }),
+  // The outline that marks a cell with comments stands off the cell, so two such cells in a row would run
+  // into each other without room for both.
+  frameCommented: css({
+    paddingBottom: theme.spacing(1.5),
+    // The focus outline of a panel or collapsed cell gives way to the comments' (see commentsPresent), so the
+    // ring is drawn as a shadow, inside it.
+    [`&:focus > .${NOTEBOOK_CELL_CONTENT_CLASS}`]: {
+      boxShadow: `0 0 0 1px ${theme.colors.accent.main}`,
+    },
+    // Forced colors strips shadows and paints every outline in one colour, so focus is told apart by dashing
+    // the comments' outline, which needs the same specificity as theirs to win.
+    [`&&&&:focus > .${NOTEBOOK_CELL_CONTENT_CLASS}`]: {
+      '@media (forced-colors: active)': {
+        outlineStyle: 'dashed',
+      },
     },
   }),
   frameFocusable: css({
@@ -328,6 +421,22 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   contentWithActions: css({
     paddingRight: theme.spacing(4),
+  }),
+  // `&&&&`: a focused panel or collapsed cell paints its own dashed outline on this node (see frameFocusable),
+  // which would otherwise replace these, the active one included.
+  commentsPresent: css({
+    '&&&&': {
+      outline: `2px solid ${colorManipulator.alpha(theme.colors.warning.border, 0.35)}`,
+      outlineOffset: theme.spacing(0.5),
+      borderRadius: theme.shape.radius.default,
+    },
+  }),
+  commentsActive: css({
+    '&&&&': {
+      outline: `2px solid ${theme.colors.warning.border}`,
+      outlineOffset: theme.spacing(0.5),
+      borderRadius: theme.shape.radius.default,
+    },
   }),
   dragging: css({
     opacity: 0.9,

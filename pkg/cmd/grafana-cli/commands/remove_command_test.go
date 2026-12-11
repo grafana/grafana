@@ -18,7 +18,7 @@ func TestRemoveCommand_StaticFS_FailsWithImmutableError(t *testing.T) {
 		pluginID := "test-plugin"
 		pluginDir := filepath.Join(tmpDir, pluginID)
 
-		err := os.MkdirAll(pluginDir, 0750)
+		err := os.MkdirAll(pluginDir, 0o750)
 		require.NoError(t, err)
 
 		pluginJSON := `{
@@ -29,7 +29,7 @@ func TestRemoveCommand_StaticFS_FailsWithImmutableError(t *testing.T) {
 				"version": "1.0.0"
 			}
 		}`
-		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0644)
+		err = os.WriteFile(filepath.Join(pluginDir, "plugin.json"), []byte(pluginJSON), 0o644)
 		require.NoError(t, err)
 
 		cmdLine := createCliContextWithArgs(t, []string{pluginID}, "pluginsDir", tmpDir)

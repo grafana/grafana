@@ -712,7 +712,7 @@ func TestUnifiedStorageQueries(t *testing.T) {
 						Namespace:      "ns",
 						Group:          "group",
 						Resource:       "res",
-						LastImportTime: time.Date(2025, 10, 07, 22, 30, 05, 0, time.UTC),
+						LastImportTime: time.Date(2025, 10, 7, 22, 30, 5, 0, time.UTC),
 					},
 				},
 			},
@@ -729,7 +729,7 @@ func TestUnifiedStorageQueries(t *testing.T) {
 					Name: "delete",
 					Data: &sqlResourceLastImportTimeDeleteRequest{
 						SQLTemplate: mocks.NewTestingSQLTemplate(),
-						Threshold:   time.Date(2025, 10, 15, 14, 30, 05, 0, time.UTC),
+						Threshold:   time.Date(2025, 10, 15, 14, 30, 5, 0, time.UTC),
 					},
 				},
 			},

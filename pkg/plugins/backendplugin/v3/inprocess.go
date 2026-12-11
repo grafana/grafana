@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 
+	"github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/hashicorp/go-plugin"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
@@ -25,13 +26,19 @@ var inProcessLogger = log.New("plugins.v3.inprocess")
 // returns the client for them with the function that stops the server. A
 // server held for the life of the process need not be stopped.
 //
-// Requests go through a gRPC connection held in memory, and the services are
-// the SDK's own, so they authenticate each request as a plugin process does:
-// opts.Authenticator verifies the access token the host's client adds, and the
-// app's kube client then acts as that caller. Without an Authenticator, or
-// opts.InsecureSkipAuthentication, every request is rejected.
+// Requests go through an in-memory gRPC connection. The plugin SDK's
+// interceptors use opts.Authenticator to verify the access token so the app's
+// kube client can act as the caller. The server requires an authenticator
+// unless opts.InsecureSkipAuthentication is set for local development.
 func NewInProcessClient(opts appgrpcplugin.ServeOpts) (clientv3.Client, func(), error) {
-	server := grpc.NewServer()
+	authenticator := auth.NewRequestAuthenticator(auth.Settings{
+		Authenticator:              opts.Authenticator,
+		InsecureSkipAuthentication: opts.InsecureSkipAuthentication,
+	})
+	server := grpc.NewServer(
+		grpc.UnaryInterceptor(authenticator.UnaryServerInterceptor()),
+		grpc.StreamInterceptor(authenticator.StreamServerInterceptor()),
+	)
 	for key, p := range opts.PluginSet() {
 		gp, ok := p.(plugin.GRPCPlugin)
 		if !ok {

@@ -3,29 +3,69 @@ package rbac
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/fullstorydev/grpchan/inprocgrpc"
 	"github.com/grafana/authlib/types"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
+	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"github.com/grafana/grafana/pkg/services/org"
 )
 
 type embeddedLegacyCheckServer struct {
 	authzv1.UnimplementedLegacyAuthzServiceServer
-	service *Service
+	service     *Service
+	shadowCache *legacyShadowCache
 }
 
 // RegisterEmbeddedLegacyCheckServer permits internal identity assertions only on
 // an in-process channel. Ordinary Service registration rejects these assertions.
-func RegisterEmbeddedLegacyCheckServer(channel *inprocgrpc.Channel, service *Service) {
-	authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedLegacyCheckServer{service: service})
+func RegisterEmbeddedLegacyCheckServer(channel *inprocgrpc.Channel, service *Service) error {
+	shadowCache, err := newLegacyShadowCache()
+	if err != nil {
+		return err
+	}
+
+	authzv1.RegisterLegacyAuthzServiceServer(channel, &embeddedLegacyCheckServer{
+		service:     service,
+		shadowCache: shadowCache,
+	})
+	return nil
 }
 
 func (s *embeddedLegacyCheckServer) LegacyCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (*authzv1.LegacyCheckResponse, error) {
+	if shadow.IsShadow(inprocgrpc.ClientContext(ctx)) {
+		ctx = shadow.WithContext(ctx)
+		return s.service.withLegacyCheckInstrumentation(ctx, req, s.legacyShadowCheck)
+	}
+
 	return s.service.withLegacyCheckInstrumentation(ctx, req, s.service.legacyCheck)
+}
+
+func (s *embeddedLegacyCheckServer) legacyShadowCheck(ctx context.Context, req *authzv1.LegacyCheckRequest) (response *authzv1.LegacyCheckResponse, err error) {
+	// In-process RPC handlers run in a separate goroutine from the shadow runner.
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = fmt.Errorf("legacy check shadow panicked: %v", recovered)
+		}
+	}()
+
+	// Shadow reads must not warm or refresh primary caches. Metadata can be reused
+	// briefly between comparisons using the embedded server's private cache.
+	comparison := *s.service
+	comparison.idCache = newCacheWrap[store.UserIdentifiers](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
+	comparison.permCache = &noopCache[map[string]bool]{}
+	comparison.permDenialCache = &noopCache[bool]{}
+	comparison.userTeamCache = newCacheWrap[[]int64](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
+	comparison.basicRoleCache = newCacheWrap[store.BasicRole](s.shadowCache, comparison.logger, comparison.tracer, legacyShadowCacheTTL)
+	comparison.folderCache = &noopCache[folderTree]{}
+	comparison.teamIDCache = &noopCache[map[int64]string]{}
+
+	return comparison.legacyCheck(ctx, req)
 }
 
 func (s *Service) prepareLegacyInternalEvaluation(
