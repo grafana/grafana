@@ -73,6 +73,7 @@ To link a component’s stories with an MDX file you have to do this:
 // In TabsBar.story.tsx
 
 import { TabsBar } from './TabsBar';
+
 // Import the MDX file
 import mdx from './TabsBar.mdx';
 
@@ -110,7 +111,6 @@ Use `ArgTypes` to generate the props table:
 
 ```jsx
 import { ArgTypes } from '@storybook/addon-docs/blocks';
-
 import { MyComponent } from './MyComponent';
 
 <ArgTypes of={MyComponent} />;

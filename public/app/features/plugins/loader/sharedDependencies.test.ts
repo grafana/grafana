@@ -4,9 +4,10 @@ import { QueryField, makeValue } from '@grafana/ui';
 
 import { sandboxPluginDependencies } from '../sandbox/pluginDependencies';
 
-// eslint-disable-next-line import/order
-import { sharedDependenciesMap } from './sharedDependencies';
+// SystemJS has to be imported before the sharedDependenciesMap
+// oxfmt-ignore
 import { SystemJS } from './systemjs';
+import { sharedDependenciesMap } from './sharedDependencies';
 import { buildImportMap } from './utils';
 
 describe('shared Grafana UI', () => {

@@ -35,7 +35,6 @@ The package declares these peer dependencies: `@grafana/data`, `@grafana/runtime
 ## Usage
 
 ```ts
-import { callAppPluginProxy, getAppPluginHealth, getPluginSettings } from '@grafana/plugin-compat/apps';
 import {
   callDataSourcePluginProxy,
   getDataSourceInstance,
@@ -46,6 +45,7 @@ import {
   useDataSourceInstanceListItem,
   useDefaultDataSourceInstanceListItem,
 } from '@grafana/plugin-compat/datasources';
+import { callAppPluginProxy, getAppPluginHealth, getPluginSettings } from '@grafana/plugin-compat/apps';
 
 const ds = await getDataSourceInstance({ uid: 'my-uid' });
 const settings = await getPluginSettings('my-plugin-id');
