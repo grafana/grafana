@@ -224,6 +224,9 @@ From the **Saved queries** dialog box, you can:
 
 You can apply all the same search, filter, and sort options in the **Starred queries** filter view.
 
+To edit the query itself, close the dialog box, go to **Dashboards** > **Saved queries**, open the query, and click **Edit**.
+This option requires access to the [Saved queries page](#saved-queries-page-and-inline-previews).
+
 {{< admonition type="tip">}}
 When you select a query with a Loki, Mimir, Tempo, or Pyroscope data source, the **Saved queries** dialog box displays a **Drilldown** button.
 Click the button to open the associated Drilldown app, while maintaining the context of the query.
@@ -234,7 +237,6 @@ Learn more about these apps in the [Drilldown documentation](https://grafana.com
 
 The **Saved queries** page lets you create, edit, and preview queries without leaving Saved queries.
 This experimental experience requires the `grafana.savedQueriesPage` feature toggle.
-The same toggle enables inline editing and previews in the **Saved queries** dialog box.
 If you don't have access to this experience, you can still use the existing dialog box and open queries in Explore.
 For information about feature availability, refer to [Feature toggles](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/setup-grafana/configure-grafana/feature-toggles/).
 
@@ -245,7 +247,7 @@ For details, refer to [Roles, permissions, and RBAC](#roles-permissions-and-rbac
 
 Use the Saved queries page to compose a new query or update a query you've already saved:
 
-1. Open **Saved queries** from the navigation menu.
+1. In the navigation menu, go to **Dashboards** > **Saved queries**.
 1. Click **New query**, or open an existing query and click **Edit**.
 1. Choose a data source and enter your query in its query editor.
    For a new query, you can choose any available data source.
@@ -260,6 +262,7 @@ Running a query doesn't save your edits, and **Cancel** on an in-flight run stop
 If you leave an editor with unsaved changes, Grafana asks you to confirm that you want to discard them.
 Saving an edit updates the stored query for everyone who can access it.
 To keep the original query unchanged, duplicate it before editing.
+For saved queries with multiple targets, the editor shows the first target and leaves the others unchanged.
 
 If **Add from recent queries** is available, click it and choose **Save query** on a history entry to use that entry as the starting point for a new saved query.
 Review the query, data source, and description, then click **Save**.
@@ -268,28 +271,15 @@ This option also requires the `queryHistory.recentQueriesUI` feature toggle.
 You can continue to use **New query in Explore** or **Edit in Explore** when you prefer the Explore workflow.
 If a data source doesn't provide an embedded query editor, use Explore to edit its query.
 
-#### Edit and reuse a query in the dialog box
-
-You can also edit the query itself, not just its metadata, from the [Saved queries dialog box](#saved-queries-dialog-box):
-
-1. Select a saved query from the list.
-1. Optionally, click **Run query** to preview its results before using it.
-1. To change the saved query, click **Edit**, update the query or metadata, then click **Save**.
-   The editor expands to use the dialog box, and **Back to saved queries** returns you to the list and details view.
-1. Click **Select query** to use the query in the editor that opened the dialog box.
-
-If you open the dialog box from the command palette, click **Open in Explore** instead of **Select query**.
-Selecting or previewing a query doesn't save changes to the original query.
-
 #### Preview query results
 
-Open a saved query's detail page, or select a query in the dialog box, then click **Run query**.
+Open a saved query's detail page and click **Run query**.
 Grafana chooses a visualization for the returned data.
 After results load, you can choose another visualization, change the relative time range, or hide the results preview.
 On narrow surfaces, the visualization and time range controls appear as icon buttons.
 
 Visualization, time range, and preview visibility changes don't update the saved query.
-Changing a template variable override affects the preview and the query you select for reuse, not the original saved query.
+Changing a template variable override in the preview doesn't change the saved query.
 If the query fails, the preview displays the error.
 If it returns no data, try another time range or edit the query.
 
