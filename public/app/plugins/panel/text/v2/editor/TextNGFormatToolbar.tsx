@@ -174,6 +174,7 @@ export function TextNGFormatToolbar({ mode, editorContainerRef }: TextNGFormatTo
     <div className={toolbarContainer} data-testid={FORMAT_TOOLBAR_TEST_ID}>
       <div className={compact}>
         <Dropdown
+          placement="bottom-start"
           overlay={() => (
             <Menu>
               {actions.map((action) => (
