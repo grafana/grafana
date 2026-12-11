@@ -11662,6 +11662,24 @@
           },
           {
             "element": "input",
+            "inputType": "number",
+            "label": "Message Thread ID",
+            "description": "ID of the message thread where to send notifications",
+            "placeholder": "",
+            "propertyName": "message_thread_id",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
             "inputType": "text",
             "label": "Message",
             "description": "Message template",
