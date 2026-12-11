@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -466,18 +467,25 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	t.Run("deleting the series keeps the alert instances of the row", func(t *testing.T) {
 		mixed := alerting.GetKeyWithGroup()
 		require.NoError(t, seriesStore.FullSyncWithSeries(ctx,
-			[]models.AlertInstance{instance(alerting, "h4")},
+			[]models.AlertInstance{instance(alerting, "h4"), instance(alerting, "h5")},
 			map[models.AlertRuleKey][]models.RecordingSeries{alerting.GetKey(): series},
 			0, nil))
-
-		require.NoError(t, seriesStore.DeleteRecordingSeriesForRule(ctx, mixed))
-
-		got, err := seriesStore.ListRecordingSeries(ctx, alerting.OrgID)
+		query := &models.ListAlertInstancesQuery{RuleOrgID: alerting.OrgID, RuleUID: alerting.UID}
+		before, err := ng.InstanceStore.ListAlertInstances(ctx, query)
 		require.NoError(t, err)
-		require.Empty(t, got)
-		instances, err := ng.InstanceStore.ListAlertInstances(ctx, &models.ListAlertInstancesQuery{RuleOrgID: alerting.OrgID, RuleUID: alerting.UID})
-		require.NoError(t, err)
-		require.Len(t, instances, 1)
+		require.Len(t, before, 2)
+
+		for range 2 { // The second delete is a no-op on an alert-only row.
+			require.NoError(t, seriesStore.DeleteRecordingSeriesForRule(ctx, mixed))
+
+			got, err := seriesStore.ListRecordingSeries(ctx, alerting.OrgID)
+			require.NoError(t, err)
+			require.Empty(t, got)
+			after, err := ng.InstanceStore.ListAlertInstances(ctx, query)
+			require.NoError(t, err)
+			require.ElementsMatch(t, before, after)
+			require.EqualValues(t, 1, rowCount(t, alerting))
+		}
 	})
 
 	t.Run("a full sync with only empty series sets leaves the table alone", func(t *testing.T) {
@@ -509,7 +517,118 @@ func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 		require.NoError(t, seriesStore.SaveRecordingSeriesForRule(ctx, recording.GetKeyWithGroup(), series))
 		require.EqualValues(t, 1, rowCount(t, recording))
 
-		require.NoError(t, seriesStore.DeleteRecordingSeriesForRule(ctx, recording.GetKeyWithGroup()))
-		require.EqualValues(t, 0, rowCount(t, recording))
+		for range 2 { // The second delete must not recreate the absent row.
+			require.NoError(t, seriesStore.DeleteRecordingSeriesForRule(ctx, recording.GetKeyWithGroup()))
+			require.EqualValues(t, 0, rowCount(t, recording))
+		}
+	})
+}
+
+// A duplicate-key upsert can lock the supremum and block unrelated writes in MySQL.
+// Neither the write-through save nor the mixed-row delete should need that lock for an existing row.
+func TestIntegration_RecordingSeriesSaves_DoNotBlockOnOtherRulesMySQL(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	if !db.IsTestDbMySQL() {
+		t.Skip("lock behaviour is specific to MySQL")
+	}
+
+	ctx := t.Context()
+	ng, dbstore, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
+	seriesStore, ok := ng.InstanceStore.(state.RecordingSeriesStore)
+	require.True(t, ok)
+
+	rule1 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	rule2 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	series := []models.RecordingSeries{{TargetDatasourceUID: "ds", Metric: "m", Labels: map[string]string{"a": "b"}, LastUpdate: time.Unix(1000, 0).UTC()}}
+	instances := []models.AlertInstance{
+		*models.AlertInstanceGen(
+			models.InstanceMuts.WithOrgID(rule2.OrgID),
+			models.InstanceMuts.WithRuleUID(rule2.UID),
+			models.InstanceMuts.WithLabelsHash("hash"),
+			models.InstanceMuts.WithLabels(models.InstanceLabels{"instance": "subject"}),
+			models.InstanceMuts.WithAnnotations(models.InstanceAnnotations{"summary": "kept"}),
+			models.InstanceMuts.WithState(models.InstanceStateFiring),
+		),
+	}
+	require.NoError(t, seriesStore.FullSyncWithSeries(ctx, instances, map[models.AlertRuleKey][]models.RecordingSeries{
+		rule1.GetKey(): series,
+		rule2.GetKey(): series,
+	}, 0, nil))
+	query := &models.ListAlertInstancesQuery{RuleOrgID: rule2.OrgID, RuleUID: rule2.UID}
+	before, err := ng.InstanceStore.ListAlertInstances(ctx, query)
+	require.NoError(t, err)
+	require.Len(t, before, 1)
+
+	holderHasLock := make(chan int64, 1)
+	releaseHolder := make(chan struct{})
+	holderDone := make(chan error, 1)
+	go func() {
+		defer close(holderDone)
+		// The transaction stays open until cleanup, after the test context is canceled.
+		holderDone <- dbstore.SQLStore.WithTransactionalDbSession(context.WithoutCancel(ctx), func(sess *db.Session) error {
+			result, err := sess.Exec(
+				"INSERT INTO alert_rule_state (org_id, rule_uid, data, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = VALUES(updated_at)",
+				1, rule1.UID, []byte("held"), time.Now(),
+			)
+			if err != nil {
+				return err
+			}
+			affected, err := result.RowsAffected()
+			if err != nil {
+				return err
+			}
+			holderHasLock <- affected
+			<-releaseHolder
+			return nil
+		})
+	}()
+	t.Cleanup(func() {
+		close(releaseHolder)
+		require.NoError(t, <-holderDone)
+	})
+	select {
+	case affected := <-holderHasLock:
+		require.EqualValues(t, 2, affected, "the holder must update an existing row, not insert one")
+	case err := <-holderDone:
+		t.Fatalf("holder exited before acquiring the lock: %v", err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("holder did not acquire the lock")
+	}
+
+	finishes := func(t *testing.T, name string, fn func() error) {
+		t.Helper()
+		done := make(chan error, 1)
+		go func() { done <- fn() }()
+		select {
+		case err := <-done:
+			require.NoError(t, err)
+		case <-time.After(10 * time.Second):
+			require.Fail(t, name+" is blocked by an open write of another rule")
+		}
+	}
+
+	if !t.Run("deleting series of a rule that has alert state", func(t *testing.T) {
+		finishes(t, "deleting series", func() error { return seriesStore.DeleteRecordingSeriesForRule(ctx, rule2.GetKeyWithGroup()) })
+
+		got, err := seriesStore.ListRecordingSeries(ctx, rule2.OrgID)
+		require.NoError(t, err)
+		require.NotContains(t, got, rule2.UID)
+		require.Equal(t, series, got[rule1.UID], "the unrelated rule keeps its series")
+		after, err := ng.InstanceStore.ListAlertInstances(ctx, query)
+		require.NoError(t, err)
+		require.Equal(t, before, after)
+	}) {
+		return // A blocked delete can still hold the row lock; don't misreport that as a save failure.
+	}
+	t.Run("saving series", func(t *testing.T) {
+		finishes(t, "saving series", func() error { return seriesStore.SaveRecordingSeriesForRule(ctx, rule2.GetKeyWithGroup(), series) })
+	})
+	t.Run("saving the same series again", func(t *testing.T) {
+		for range 3 {
+			finishes(t, "saving the same series", func() error { return seriesStore.SaveRecordingSeriesForRule(ctx, rule2.GetKeyWithGroup(), series) })
+		}
+		got, err := seriesStore.ListRecordingSeries(ctx, rule2.OrgID)
+		require.NoError(t, err)
+		require.Equal(t, series, got[rule2.UID])
 	})
 }
