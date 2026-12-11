@@ -26,11 +26,6 @@ export interface IrmCardConfiguration {
   titleIcon?: IconName;
 }
 
-export enum ConfigurationStepsEnum {
-  CONNECT_DATASOURCE,
-  ESSENTIALS,
-}
-
 export interface DataSourceConfigurationData {
   dataSourceCompatibleWithAlerting: boolean;
 }
