@@ -303,7 +303,7 @@ export function TextNGEditor({
 
   return (
     <div className={styles.wrapper} data-testid="TextNGEditor">
-      <div className={cx(!hasTitle && styles.toolbarRowGuard)}>
+      <div className={cx(styles.toolbar, !hasTitle && styles.toolbarRowGuard)}>
         <Stack gap={1} alignItems="center" wrap="wrap" minHeight={theme.components.height.md}>
           <RadioButtonGroup options={viewOptions} value={view} onChange={onViewChange} size="sm" />
           {showEditor && mode !== TextMode.Code && (
@@ -410,6 +410,12 @@ export function TextNGEditor({
 
 const getStyles = (theme: GrafanaTheme2) => ({
   ...getEditorLayoutStyles(theme),
+  // On short panels, scroll wrapped controls so they cannot crowd out the editor and preview.
+  toolbar: css({
+    maxHeight: '40%',
+    minHeight: theme.components.height.md,
+    overflowY: 'auto',
+  }),
   // Clears PanelChrome's floating drag/menu widget, shown here when the panel has no title.
   toolbarRowGuard: css({
     paddingRight: theme.spacing(12),

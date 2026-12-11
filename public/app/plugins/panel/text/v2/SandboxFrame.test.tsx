@@ -885,6 +885,23 @@ it('recreates legacy documents on content changes to discard script side effects
   expect(await frame()).not.toBe(element);
 });
 
+it('rechecks late blocked reports against the latest panel stylesheet and HTML', async () => {
+  const options = props();
+  const { rerender } = render(<SandboxFrame {...options} customCSS="p { background: url(https://old.test/bg); }" />);
+  const old = await frame();
+  notify(old, 'ready');
+  rerender(<SandboxFrame {...options} />);
+  expect(await frame()).toBe(old);
+  notify(old, 'blocked', { resources: [{ directive: 'img-src', origin: 'https://old.test' }] });
+  const fresh = await frame();
+  expect(fresh).not.toBe(old);
+  expect(options.onState).toHaveBeenLastCalledWith({ status: 'loading', resources: [] });
+  notify(fresh, 'ready');
+  const resources = [{ directive: 'font-src', origin: 'https://current.test' }];
+  notify(fresh, 'blocked', { resources });
+  expect(options.onState).toHaveBeenLastCalledWith({ status: 'loading', resources });
+});
+
 it('clears stale consent reports when a panel stylesheet is removed', async () => {
   const options = props();
   const { rerender } = render(

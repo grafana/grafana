@@ -179,6 +179,7 @@ function useFrameRuntime({
       nonce,
       protectedFrame,
       renderCommand: latestCommand.current,
+      onRecreate,
       onReset: () => setSandboxState({ status: 'loading', resources: [] }),
       onStatus: (status) =>
         setSandboxState((current) => (current.status === status ? current : { ...current, status })),
@@ -197,7 +198,7 @@ function useFrameRuntime({
       controllerRef.current = null;
       controller.dispose();
     };
-  }, [channel, nonce, policy, protectedFrame]);
+  }, [channel, nonce, policy, protectedFrame, onRecreate]);
 
   return { iframeRef, sandboxState, dimensions, protectedFrame };
 }
@@ -208,6 +209,7 @@ interface FrameControllerOptions {
   nonce: string;
   protectedFrame: boolean;
   renderCommand: FullRenderCommand;
+  onRecreate: () => void;
   onReset: () => void;
   onStatus: (status: TextSandboxState['status']) => void;
   onResize: (dimensions: { height: number; contentHeight: number }) => void;
@@ -220,6 +222,7 @@ function createFrameController({
   nonce,
   protectedFrame,
   renderCommand,
+  onRecreate,
   onReset,
   onStatus,
   onResize,
@@ -231,6 +234,7 @@ function createFrameController({
   let styleRevision = 0;
   let hasFailed = false;
   let hasBlocked = false;
+  let panelStylesChangedSinceRender = false;
   let mermaidRequested = false;
   let disposed = false;
   const expectedOrigin = protectedFrame ? 'null' : window.location.origin;
@@ -306,6 +310,7 @@ function createFrameController({
     } else if (hasFailed) {
       return;
     }
+    panelStylesChangedSinceRender = false;
     renderedDocument = documentId;
     iframe.contentWindow?.postMessage({ ...renderCommand, revision }, targetOrigin);
   }
@@ -356,6 +361,12 @@ function createFrameController({
 
   function recordBlockedResources(resources: BlockedResource[]) {
     if (renderedDocument !== undefined) {
+      // CSP reports can arrive after a stylesheet is replaced. A fresh document reports
+      // only resources still blocked by the current HTML and styles.
+      if (panelStylesChangedSinceRender) {
+        onRecreate();
+        return;
+      }
       hasBlocked = true;
       onBlocked(resources);
     }
@@ -391,6 +402,7 @@ function createFrameController({
     if (!contentChanged) {
       // Fonts can finish after content or diagrams start rendering. Keep their revision and reports intact.
       if (renderedDocument !== undefined) {
+        panelStylesChangedSinceRender ||= panelCssChanged;
         const styles: StylesCommand = {
           protocol: TEXT_FRAME_PROTOCOL,
           channel: renderCommand.channel,
@@ -405,6 +417,7 @@ function createFrameController({
       return true;
     }
     revision++;
+    panelStylesChangedSinceRender = false;
     hasFailed = false;
     mermaidRequested = false;
     onReset();
