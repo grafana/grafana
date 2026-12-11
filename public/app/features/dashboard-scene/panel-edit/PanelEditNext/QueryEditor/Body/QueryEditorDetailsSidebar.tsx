@@ -1,10 +1,11 @@
 import { css } from '@emotion/css';
-import { type FocusEvent, useCallback, useRef } from 'react';
+import { type FocusEvent, type KeyboardEvent, useCallback, useEffect, useRef } from 'react';
 
 import { type GrafanaTheme2, rangeUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { ClickOutsideWrapper, Stack, Switch, useStyles2 } from '@grafana/ui';
 
+import { QUERY_OPTIONS_SIDEBAR_ID } from '../../constants';
 import {
   useActionsContext,
   useDatasourceContext,
@@ -30,9 +31,17 @@ export function QueryEditorDetailsSidebar() {
   const { data } = useQueryRunnerContext();
   const { queryOptions } = useQueryEditorUIContext();
   const { onQueryOptionsChange } = useActionsContext();
-  const { options, closeSidebar, focusedField } = queryOptions;
+  const { options, closeSidebar, focusedField, isQueryOptionsOpen } = queryOptions;
 
   const sidebarRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    // Without a field to focus (the read-only Interval option), focus would stay behind in the header.
+    // Closing also clears the field, so skip it then: the sidebar stays mounted for its exit transition.
+    if (isQueryOptionsOpen && !focusedField) {
+      sidebarRef.current?.focus();
+    }
+  }, [isQueryOptionsOpen, focusedField]);
 
   const realMaxDataPoints = data?.request?.maxDataPoints;
   const realInterval = data?.request?.interval;
@@ -48,6 +57,17 @@ export function QueryEditorDetailsSidebar() {
     }
     closeSidebar();
   }, [closeSidebar]);
+
+  const handleKeyDown = useCallback(
+    (event: KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'Escape') {
+        // The global Escape binding would otherwise blur the field or exit panel edit instead.
+        event.stopPropagation();
+        handleCloseSidebar();
+      }
+    },
+    [handleCloseSidebar]
+  );
 
   const handleBlur = useCallback(
     (event: FocusEvent<HTMLInputElement>, field: QueryOptionField) => {
@@ -111,8 +131,19 @@ export function QueryEditorDetailsSidebar() {
   const inputProps = { onBlur: handleBlur, focusedField };
 
   return (
-    <ClickOutsideWrapper onClick={handleCloseSidebar}>
-      <div ref={sidebarRef} className={styles.container}>
+    // Keyboard events don't count as outside: Enter on a header trigger opens the sidebar on keydown,
+    // and its keyup would then close it straight away. Escape closes it instead.
+    <ClickOutsideWrapper onClick={handleCloseSidebar} includeButtonPress={false}>
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- only catches Escape bubbling up from the fields */}
+      <div
+        ref={sidebarRef}
+        id={QUERY_OPTIONS_SIDEBAR_ID}
+        role="region"
+        tabIndex={-1}
+        aria-label={t('query-editor-next.details-sidebar.region-label', 'Query options')}
+        className={styles.container}
+        onKeyDown={handleKeyDown}
+      >
         <div className={styles.content}>
           <Stack direction="column" gap={0.5}>
             <OptionField

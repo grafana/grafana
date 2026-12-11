@@ -352,7 +352,7 @@ const (
 	FlagDashboardLibrary = "dashboardLibrary"
 
 	// FlagSuggestedDashboards
-	// Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+	// Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
 	FlagSuggestedDashboards = "suggestedDashboards"
 
 	// FlagDashboardValidatorApp
@@ -1093,4 +1093,8 @@ const (
 	// FlagGrafanaBootdataAnalytics
 	// Enable tracking of bootdata property access
 	FlagGrafanaBootdataAnalytics = "grafana.bootdataAnalytics"
+
+	// FlagDatasourcesJsonQueryDataFormat
+	// Requests the JSON data frame wire format from backend plugins for unary QueryData
+	FlagDatasourcesJsonQueryDataFormat = "datasources.jsonQueryDataFormat"
 )

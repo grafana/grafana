@@ -32,6 +32,53 @@ func hybridKey() *resourcepb.ResourceKey {
 	return &resourcepb.ResourceKey{Namespace: "ns", Group: "g", Resource: "r"}
 }
 
+func TestHybridSearch_DashboardLifecycleFiltersBothLegs(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		filters  []*resourcepb.Requirement
+		want     vector.DashboardLifecycle
+		operator string
+	}{
+		{name: "omitted", want: vector.DashboardPublished, operator: "notin"},
+		{name: "draft", filters: []*resourcepb.Requirement{{Key: "lifecycle", Values: []string{"draft"}}}, want: vector.DashboardDraft, operator: "in"},
+		{name: "all", filters: []*resourcepb.Requirement{{Key: "lifecycle", Values: []string{"all"}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			backend := &fakeVectorBackend{}
+			s, index, _ := newHybridTestServer(lexFieldValueResponse(), backend)
+			s.collectionAllowlist = vector.NewCollectionAllowlist([]string{"dashboard.grafana.app/dashboards"}, nil)
+			_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Namespace: "ns", Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: "dashboard.grafana.app", Resource: "dashboards"}}, Query: "cpu", Filters: tc.filters})
+			require.NoError(t, err)
+			if tc.want == "" {
+				require.Empty(t, backend.gotFilters)
+				require.Empty(t, index.gotReq.Options.Labels)
+			} else {
+				require.Equal(t, []vector.SearchFilter{{DashboardLifecycle: tc.want}}, backend.gotFilters)
+				require.Len(t, index.gotReq.Options.Labels, 1)
+				require.Equal(t, "grafana.app/lifecycle", index.gotReq.Options.Labels[0].Key)
+				require.Equal(t, tc.operator, index.gotReq.Options.Labels[0].Operator)
+			}
+		})
+	}
+}
+
+func TestHybridSearch_RejectsInvalidDashboardLifecycle(t *testing.T) {
+	for _, filters := range [][]*resourcepb.Requirement{
+		{{Key: "lifecycle", Values: []string{"published"}}},
+		{{Key: "lifecycle", Values: []string{"draft", "all"}}},
+		{{Key: "lifecycle", Operator: "notin", Values: []string{"draft"}}},
+		{{Key: "lifecycle", Values: []string{"draft"}}, {Key: "lifecycle", Values: []string{"all"}}},
+	} {
+		backend := &fakeVectorBackend{}
+		s, _, provider := newHybridTestServer(lexFieldValueResponse(), backend)
+		s.collectionAllowlist = vector.NewCollectionAllowlist([]string{"dashboard.grafana.app/dashboards"}, nil)
+		_, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Namespace: "ns", Resources: []*resourcepb.HybridSearchRequest_Resource{{Group: "dashboard.grafana.app", Resource: "dashboards"}}, Query: "cpu", Filters: filters})
+		require.Equal(t, codes.InvalidArgument, status.Code(err))
+		require.Empty(t, backend.gotFilters)
+		require.Empty(t, provider.gotIn.Texts)
+	}
+}
+
 func TestFuseRRF_OverlapRanksHighest(t *testing.T) {
 	lex := []lexicalHit{
 		{uid: "a", title: "A", folder: "f1", managerKind: "repo", managerID: "m1"},
