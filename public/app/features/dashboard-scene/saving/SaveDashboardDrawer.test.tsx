@@ -1012,13 +1012,13 @@ describe('SaveDashboardDrawer', () => {
       act(() => locationService.push('/'));
     });
 
-    const saveNewDashboard = async (location: string) => {
+    const saveNewDashboard = async (location: string, { pendingChanges = true } = {}) => {
       locationService.push(location);
       const { dashboard, openAndRender } = setup();
       dashboard.setState({
         uid: '',
         title: 'New dashboard',
-        meta: { ...dashboard.state.meta, k8s: undefined, newDashboardUid: 'new-uid' },
+        meta: { ...dashboard.state.meta, k8s: undefined, newDashboardUid: pendingChanges ? 'new-uid' : undefined },
       });
       await openAndRender();
       const user = userEvent.setup();
@@ -1050,6 +1050,23 @@ describe('SaveDashboardDrawer', () => {
 
       expect(dataSent.create).toBe(true);
       expect(dataSent.createdFrom).toBe('pending_changes');
+    });
+
+    it('reports a save on the custom template route as template', async () => {
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
+
+      const dataSent = await saveNewDashboard('/dashboard/template?dashboardTemplateUid=tpl-42', {
+        pendingChanges: false,
+      });
+
+      expect(dataSent.createdFrom).toBe('template');
+    });
+
+    it('reports a plain new dashboard save as new_dashboard', async () => {
+      const dataSent = await saveNewDashboard('/dashboard/new', { pendingChanges: false });
+
+      expect(dataSent.create).toBeUndefined();
+      expect(dataSent.createdFrom).toBe('new_dashboard');
     });
   });
 
