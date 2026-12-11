@@ -50,6 +50,14 @@ func TestValidateRuleMutations(t *testing.T) {
 		assert.Equal(t, [][]string{{"CPU high", "Memory high"}}, validator.batches)
 	})
 
+	t.Run("a marked context skips the validator", func(t *testing.T) {
+		validator := &recordingRuleMutationValidator{err: errors.New("rejected")}
+		service := &AlertRuleService{ruleValidator: validator}
+
+		require.NoError(t, service.validateRuleMutations(WithSkippedRuleMutationValidation(t.Context()), rules, utils.ManagerProperties{}))
+		assert.Empty(t, validator.batches)
+	})
+
 	t.Run("nil rules are dropped", func(t *testing.T) {
 		validator := &recordingRuleMutationValidator{}
 		service := &AlertRuleService{ruleValidator: validator}

@@ -29,10 +29,20 @@ func ProvideRuleMutationValidator() RuleMutationValidator {
 	return NoopRuleMutationValidator{}
 }
 
+type skipRuleMutationValidationKey struct{}
+
+// WithSkippedRuleMutationValidation marks ctx so rule writes made with it bypass the validator.
+func WithSkippedRuleMutationValidation(ctx context.Context) context.Context {
+	return context.WithValue(ctx, skipRuleMutationValidationKey{}, true)
+}
+
 // A nil validator is tolerated so an AlertRuleService built as a struct literal, as some
 // tests do, does not panic.
 func (service *AlertRuleService) validateRuleMutations(ctx context.Context, rules []*models.AlertRule, manager utils.ManagerProperties) error {
 	if service.ruleValidator == nil {
+		return nil
+	}
+	if skipped, _ := ctx.Value(skipRuleMutationValidationKey{}).(bool); skipped {
 		return nil
 	}
 	mutated := make([]*models.AlertRule, 0, len(rules))
