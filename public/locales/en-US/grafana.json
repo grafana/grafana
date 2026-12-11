@@ -3460,6 +3460,13 @@
       "title-grafanamanaged-alert": "This rule is not a Grafana-managed alert rule",
       "title-unknown-error": "Unknown error"
     },
+    "rule-quality-rejection": {
+      "folder-link": "Open folder",
+      "group": "in group {{group}}",
+      "required-by": "required by {{policies}}",
+      "settings-link": "View rule quality policy settings",
+      "title": "The rule does not meet the alert rule quality policy"
+    },
     "rule-state": {
       "creating": "Creating",
       "deleting": "Deleting",
