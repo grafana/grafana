@@ -39,12 +39,14 @@ describe('getCreateRoute', () => {
   beforeEach(() => {
     setTestFlags({ [FlagKeys.DashboardNotebooks]: true, [FlagKeys.PlaylistsRBAC]: true });
     config.provisioningEnabled = true;
+    contextSrv.canCreateNotebookInGeneral = true;
     contextSrv.user.permissions = {};
   });
 
   afterEach(() => {
     setTestFlags({});
     config.provisioningEnabled = provisioningEnabled;
+    contextSrv.canCreateNotebookInGeneral = false;
     contextSrv.user.permissions = permissions;
     contextSrv.isEditor = isEditor;
   });

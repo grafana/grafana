@@ -182,6 +182,7 @@ function setTags(tags: string[]) {
 describe('NotebooksListPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    contextSrv.canCreateNotebookInGeneral = true;
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- partial RTK Query result is all the page reads
     mockUseGetDisplayMappingQuery.mockReturnValue({
@@ -195,6 +196,7 @@ describe('NotebooksListPage', () => {
   });
 
   afterEach(async () => {
+    contextSrv.canCreateNotebookInGeneral = false;
     // Wrap in act() because setTestFlags fires OpenFeature events that trigger React state
     // updates while the component is still mounted.
     await act(async () => {
@@ -639,9 +641,9 @@ describe('NotebooksListPage', () => {
     });
   });
 
-  it('hides the create button without notebooks:create', async () => {
+  it('hides the create button when only a team folder allows creation', async () => {
     setTestFlags({ [NOTEBOOKS_FLAG]: true });
-    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(false);
+    contextSrv.canCreateNotebookInGeneral = false;
     setNotebooks([makeHit('nb1', 'Checkout error spike')]);
 
     render(<NotebooksListPage />);

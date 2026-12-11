@@ -13,10 +13,12 @@ function grant(...actions: AccessControlAction[]) {
 
 describe('notebook mutation command permissions', () => {
   beforeEach(() => {
+    contextSrv.canCreateNotebookInGeneral = true;
     setTestFlags({ [NOTEBOOKS_FLAG]: true });
   });
 
   afterEach(() => {
+    contextSrv.canCreateNotebookInGeneral = false;
     setTestFlags({});
     jest.restoreAllMocks();
   });

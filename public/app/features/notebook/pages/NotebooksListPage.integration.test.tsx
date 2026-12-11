@@ -102,6 +102,7 @@ describe('NotebooksListPage (integration)', () => {
   const originalPermissions = contextSrv.user.permissions;
 
   beforeEach(() => {
+    contextSrv.canCreateNotebookInGeneral = true;
     setTestFlags({ [NOTEBOOKS_FLAG]: true });
     contextSrv.user.permissions = {
       [AccessControlAction.NotebooksWrite]: true,
@@ -110,6 +111,7 @@ describe('NotebooksListPage (integration)', () => {
   });
 
   afterEach(async () => {
+    contextSrv.canCreateNotebookInGeneral = false;
     contextSrv.user.permissions = originalPermissions;
     await act(async () => {
       setTestFlags({});

@@ -118,6 +118,7 @@ import { getTimeSrv } from './features/dashboard/services/TimeSrv';
 import { RuntimeDataSourcePickerShim } from './features/datasources/components/picker/RuntimeDataSourcePickerShim';
 import { dataSource as expressionDatasource } from './features/expressions/ExpressionDatasource';
 import { initGrafanaLive } from './features/live';
+import { loadNotebookCreatePermission } from './features/notebook/permissions';
 import { PanelScreenshotServiceImpl } from './features/panel-screenshot/PanelScreenshotServiceImpl';
 import { LazyPanelDataErrorView } from './features/panel/components/LazyPanelDataErrorView';
 import { PanelRenderer } from './features/panel/components/PanelRenderer';
@@ -155,6 +156,7 @@ import { createSystemVariableAdapter } from './features/variables/system/adapter
 import { createTextBoxVariableAdapter } from './features/variables/textbox/adapter';
 import { configureStore } from './store/configureStore';
 import { dispatch, getState } from './store/store';
+import { AccessControlAction } from './types/accessControl';
 
 // Mini does not initialize the English validation messages that Classic provided.
 // TODO: Can we lazily pull in other Zod locales to match the user's chosen language?
@@ -288,11 +290,18 @@ export class GrafanaApp {
       if (isPluginNavAvailable()) {
         bootTasks.push(getAppPluginMetas().catch((err) => (appPluginMetasError = err)));
       }
-      if (
+      const fetchUserPermissions =
         isFrontendService() &&
-        getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaMultiTenantUserPermissions, false)
-      ) {
+        getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaMultiTenantUserPermissions, false);
+      if (fetchUserPermissions) {
         bootTasks.push(contextSrv.fetchUserPermissions());
+      }
+      if (
+        contextSrv.isSignedIn &&
+        getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false) &&
+        (fetchUserPermissions || contextSrv.hasPermission(AccessControlAction.NotebooksCreate))
+      ) {
+        bootTasks.push(loadNotebookCreatePermission());
       }
       await Promise.all(bootTasks);
       loadManifestKinds().catch((error) =>

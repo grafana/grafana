@@ -1,4 +1,7 @@
+import { getFolderAPIBaseURL, type FolderAccessInfo } from '@grafana/api-clients/rtkq/folder/v1beta1';
+import { getBackendSrv, logError } from '@grafana/runtime';
 import { contextSrv } from 'app/core/services/context_srv';
+import { GENERAL_FOLDER_UID } from 'app/features/search/constants';
 import { AccessControlAction } from 'app/types/accessControl';
 
 /**
@@ -23,12 +26,25 @@ export function canReadNotebooks(): boolean {
   return contextSrv.hasPermission(AccessControlAction.NotebooksRead);
 }
 
-/**
- * `notebooks:create` is granted on `folders:*` rather than `notebooks:*`, the create verb resolving
- * root to the general folder. It still answers here, because hasPermission ignores scope.
- */
+// Creation always targets General. Boot permissions only tell us the user can create in some folder.
+export async function loadNotebookCreatePermission(): Promise<void> {
+  contextSrv.canCreateNotebookInGeneral = false;
+  try {
+    const baseURL = await getFolderAPIBaseURL();
+    const access = await getBackendSrv().get<FolderAccessInfo>(
+      `${baseURL}/folders/${GENERAL_FOLDER_UID}/access`,
+      undefined,
+      undefined,
+      { showErrorAlert: false }
+    );
+    contextSrv.canCreateNotebookInGeneral = access.accessControl?.[AccessControlAction.NotebooksCreate] === true;
+  } catch (error) {
+    logError(new Error('Failed to check notebook creation permission in General', { cause: error }));
+  }
+}
+
 export function canCreateNotebooks(): boolean {
-  return contextSrv.hasPermission(AccessControlAction.NotebooksCreate);
+  return contextSrv.canCreateNotebookInGeneral && contextSrv.hasPermission(AccessControlAction.NotebooksCreate);
 }
 
 /** Separate from write: editing a notebook does not imply being allowed to remove it. */

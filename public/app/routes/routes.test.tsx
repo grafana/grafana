@@ -70,6 +70,7 @@ describe('notebooks route guards', () => {
 
   afterEach(() => {
     contextSrv.user.permissions = previousPermissions;
+    contextSrv.canCreateNotebookInGeneral = false;
   });
 
   function getRouteRolesGuard(path: string) {
@@ -103,10 +104,17 @@ describe('notebooks route guards', () => {
 
   // The route creates a notebook, which the apiserver authorizes with its own action — write alone
   // would admit a user whose save is then denied.
-  it('allows /notebooks/new with notebooks:create', () => {
+  it('allows /notebooks/new with notebooks:create in General', () => {
     contextSrv.user.permissions = { [AccessControlAction.NotebooksCreate]: true };
+    contextSrv.canCreateNotebookInGeneral = true;
 
     expect(getRouteRolesGuard('/notebooks/new')()).toEqual([]);
+  });
+
+  it('rejects /notebooks/new when only a team folder allows creation', () => {
+    contextSrv.user.permissions = { [AccessControlAction.NotebooksCreate]: true };
+
+    expect(getRouteRolesGuard('/notebooks/new')()).toEqual(['Reject']);
   });
 
   it('rejects /notebooks/new for a writer who cannot create', () => {
@@ -228,11 +236,13 @@ describe('create routes of the core kinds', () => {
 
   // A user who can create every kind, so each kind gives its path
   beforeEach(() => {
+    contextSrv.canCreateNotebookInGeneral = true;
     setTestFlags({ [FlagKeys.DashboardNotebooks]: true, [FlagKeys.PlaylistsRBAC]: true });
     hasPermission = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
   });
 
   afterEach(() => {
+    contextSrv.canCreateNotebookInGeneral = false;
     setTestFlags({});
     hasPermission.mockRestore();
   });

@@ -4,6 +4,7 @@ import { type AppPluginConfig, type NavModelItem } from '@grafana/data';
 import { config } from '@grafana/runtime';
 import { getAppPluginMetasSync } from '@grafana/runtime/internal';
 import { alertingNavEntry } from 'app/features/alerting/unified/navigation/alerting.navEntry';
+import { canCreateNotebooks } from 'app/features/notebook/permissions';
 
 import { applyPluginNav } from './buildPluginNav';
 import { applyNavTweaks } from './navTweaks';
@@ -25,6 +26,7 @@ import {
   isClientNavTreeEnabled,
   type NavEntryBuilder,
   pruneEmptyNavSections,
+  removeNavById,
   sortNavTree,
 } from './utils';
 
@@ -48,7 +50,8 @@ export function getInitialNavTree(): NavModelItem[] {
     // Clone so callers get an owned tree: the flag-off path returns the shared
     // bootData reference, which the redux slices would otherwise mutate. The
     // flag-on path below already returns freshly built objects.
-    return applyNavTweaks(cloneDeep(config.bootData?.navTree ?? []));
+    const tree = cloneDeep(config.bootData?.navTree ?? []);
+    return applyNavTweaks(canCreateNotebooks() ? tree : removeNavById(tree, 'notebooks/new'));
   }
 
   // The tweaks go last, on a finished tree, which is what lets the one list
