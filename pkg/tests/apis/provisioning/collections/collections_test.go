@@ -115,11 +115,10 @@ func TestIntegrationProvisioning_JobValidationCollectionGroup(t *testing.T) {
 
 			_, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
 			if tt.wantAccepted {
-				// Authorization runs after validation, and this suite disables the export flag, so
-				// the job is refused there. That refusal means the job passed validation, which is
-				// what this test checks. Rejected jobs are Invalid instead.
+				// This suite disables the export flag, so admission refuses the job after it
+				// validates the spec. Only the flag error means that the spec passed validation.
 				if err != nil {
-					require.True(t, apierrors.IsBadRequest(err), "job naming a member of the collection should pass validation, got: %v", err)
+					require.True(t, apierrors.IsInvalid(err), "job naming a member of the collection should pass validation, got: %v", err)
 					require.Contains(t, err.Error(), "provisioningExport feature flag")
 					return
 				}
