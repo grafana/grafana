@@ -1,0 +1,50 @@
+import { VizOrientation } from '@grafana/data';
+
+import { type StatLayoutFormat, type StatSize } from '../types';
+
+import { type ChartPlacement } from './StatLayout';
+import { getTypeSpec } from './typeSpec';
+
+export interface SeriesLayout {
+  orientation: VizOrientation;
+  format: StatLayoutFormat;
+  chartPlacement?: ChartPlacement;
+  minWidth?: number;
+  minHeight?: number;
+  wrap?: boolean;
+}
+
+const MIN_COLUMN_WIDTH = 176;
+const COLUMN_HEIGHT: Record<StatSize, number> = { small: 88, medium: 128, large: 208 };
+
+const BADGE_MARGIN = 4;
+const LAYOUT_PADDING = 16;
+
+export function getMinBandHeight(size: StatSize): number {
+  const spec = getTypeSpec(size);
+  const statLineHeight = spec.statFontSize * 1.1;
+  return Math.ceil(2 * LAYOUT_PADDING + spec.labelLineHeight + statLineHeight + BADGE_MARGIN + spec.badgeHeight);
+}
+
+export function getSeriesLayout(size: StatSize, format: StatLayoutFormat, count: number): SeriesLayout {
+  if (count <= 1) {
+    return { orientation: VizOrientation.Vertical, format };
+  }
+
+  if (format === 'tall') {
+    return {
+      orientation: VizOrientation.Horizontal,
+      format: 'wide',
+      chartPlacement: 'beside',
+      minHeight: getMinBandHeight(size),
+    };
+  }
+
+  return {
+    orientation: VizOrientation.Vertical,
+    format: size === 'large' ? 'tall' : 'wide',
+    minWidth: MIN_COLUMN_WIDTH,
+    minHeight: COLUMN_HEIGHT[size],
+    wrap: true,
+  };
+}
