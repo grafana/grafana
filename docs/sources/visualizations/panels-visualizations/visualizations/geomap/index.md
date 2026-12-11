@@ -88,6 +88,7 @@ The supported location formats are:
 - Latitude and longitude
 - Geohash
 - Lookup codes: country, US states, or airports
+- GeoJSON geometry, for example the output of the PostGIS `ST_AsGeoJSON()` function
 
 To learn more, refer to [Location mode](#location-mode).
 
@@ -141,6 +142,17 @@ If the field is named `lookup`, the visualization automatically detects it and d
 The other location types&mdash; airport codes or US state codes&mdash;aren't automatically detected.
 
 If you want to use other codes or give the field a custom name, you can follow the steps in the [Location mode](#location-mode) section.
+
+### Example - GeoJSON geometry
+
+If your query returns shapes such as polygons or lines, the dataset must contain a string field (or column) with a GeoJSON geometry object in each row. Coordinates must use longitude and latitude (EPSG:4326).
+
+| Name     | geojson                                                                        | area |
+| -------- | ------------------------------------------------------------------------------ | ---- |
+| Parcel A | `{"type":"Polygon","coordinates":[[[10,50],[10,51],[11,51],[11,50],[10,50]]]}` | 12   |
+| Parcel B | `{"type":"Point","coordinates":[13.4,52.5]}`                                   | 3    |
+
+GeoJSON fields aren't detected automatically. Select the **GeoJSON** location mode and the field, as explained in the [Location mode](#location-mode) section. Rows that don't contain valid GeoJSON aren't drawn.
 
 ## Configuration options
 
@@ -265,7 +277,7 @@ Geomaps need a source of geographical data gathered from a data source query whi
 
 #### Location Mode
 
-There are four options to map the data returned by the selected query:
+There are five options to map the data returned by the selected query:
 
 - **Auto** automatically searches for location data. Use this option when your query is based on one of the following names for data fields.
   - geohash: “geohash”
@@ -275,6 +287,7 @@ There are four options to map the data returned by the selected query:
 - **Coords** specifies that your query holds coordinate data. You will get prompted to select numeric data fields for latitude and longitude from your database query.
 - **Geohash** specifies that your query holds geohash data. You will be prompted to select a string data field for the geohash from your database query.
 - **Lookup** specifies that your query holds location name data that needs to be mapped to a value. You will be prompted to select the lookup field from your database query and a gazetteer. The gazetteer is the directory that is used to map your queried data to a geographical point.
+- **GeoJSON** specifies that your query holds GeoJSON geometry, such as points, lines, or polygons. You're prompted to select a string data field from your database query. The markers layer draws lines and polygons with the **Color**, **Fill opacity**, **Stroke color**, and **Stroke width** options.
 
 #### Markers layer
 
@@ -293,6 +306,8 @@ The markers layer allows you to display data points as different marker shapes s
 | Symbol horizontal align | Configures the horizontal alignment of the symbol relative to the data point. Note that the symbol's rotation angle is applied first around the data point, then the horizontal alignment is applied relative to the rotation of the symbol. |
 | Color | Configures the color of the markers. The default `Fixed color` sets all markers to a specific color. There is also an option to have conditional colors depending on the selected field data point values and the color scheme set in the `Standard options` section. |
 | Fill opacity | Configures the transparency of each marker. |
+| Stroke color | Configures the outline color of lines and polygons. If not set, the marker color is used. Like **Color**, it can be fixed or based on the values of a selected field. |
+| Stroke width | Configures the outline width of lines and polygons. |
 | Rotation angle | Configures the rotation angle of each marker in degrees. The default is `Fixed value`, which makes all markers rotate to the same angle regardless of the data; however, there is also an option to set the rotation of the markers based on data corresponding to a selected field. |
 | Text label | Configures a text label for each marker. |
 | Show legend | Allows you to toggle the legend for the layer. |

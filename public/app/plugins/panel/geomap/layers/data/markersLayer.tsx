@@ -19,7 +19,7 @@ import { getLocationMatchers } from 'app/features/geo/utils/location';
 import { MarkersLegend, type MarkersLegendProps } from '../../components/MarkersLegend';
 import { ObservablePropsWrapper } from '../../components/ObservablePropsWrapper';
 import { StyleEditor } from '../../editor/StyleEditor';
-import { getDisplacement, getWebGLStyle, textMarker } from '../../style/markers';
+import { getDisplacement, getWebGLStyle, polyStyle, textMarker } from '../../style/markers';
 import { DEFAULT_SIZE, defaultStyleConfig, type StyleConfig, type StyleConfigValues } from '../../style/types';
 import { getRGBValues, getStyleConfigState, styleUsesText } from '../../style/utils';
 import { getStyleDimension } from '../../utils/utils';
@@ -115,8 +115,7 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
 
           source.update(frame);
 
-          // Track if we find any line strings during feature processing
-          let hasLineString = false;
+          let hasVectorGeometry = false;
           // Track coordinates to avoid rendering duplicate markers at the same location
           const processedMarkers = new Set<string>();
 
@@ -129,10 +128,13 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
 
           source.forEachFeature((feature) => {
             const geometry = feature.getGeometry();
-            const isLineString = geometry?.getType() === 'LineString';
+            const geometryType = geometry?.getType();
+            const isPoint = geometryType === 'Point' || geometryType === 'MultiPoint';
+            // WebGLPointsLayer can only draw points, so lines and polygons go on the vector layer
+            const isVectorGeometry = geometry != null && !isPoint;
 
-            if (isLineString) {
-              hasLineString = true;
+            if (isVectorGeometry) {
+              hasVectorGeometry = true;
             }
 
             const idx: number = feature.get('rowIndex');
@@ -141,6 +143,9 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
 
             if (dims?.color) {
               values.color = dims.color.get(idx);
+            }
+            if (dims?.lineColor) {
+              values.lineColor = dims.lineColor.get(idx);
             }
             if (dims?.size) {
               values.size = dims.size.get(idx);
@@ -170,10 +175,8 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
               processedMarkers.add(markerKey);
             }
 
-            // Set style to be used by LineString
-            if (isLineString) {
-              const lineStringStyle = style.maker(values);
-              feature.setStyle(lineStringStyle);
+            if (isVectorGeometry) {
+              feature.setStyle(polyStyle(values));
             } else {
               const colorString = tinycolor(theme.visualization.getColorByName(values.color)).toString();
               const colorValues = getRGBValues(colorString);
@@ -193,14 +196,15 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
             }
 
             // Set style to be used by VectorLayer (text only)
-            if (hasText) {
+            // polyStyle already draws the label for lines and polygons; replacing it would drop fill and stroke
+            if (hasText && !isVectorGeometry) {
               const textStyle = textMarker(values);
               feature.setStyle(textStyle);
             }
           });
 
           // Update hasVector state after processing all features
-          hasVector = hasText || hasLineString;
+          hasVector = hasText || hasVectorGeometry;
 
           // Update layer visibility based on current hasVector state
           const layersArray = layers.getLayers();
@@ -225,6 +229,7 @@ export const markersLayer: MapLayerRegistryItem<MarkersConfig> = {
             editor: StyleEditor,
             settings: {
               displayRotation: true,
+              displayStroke: true,
             },
             defaultValue: defaultOptions.style,
           })

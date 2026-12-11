@@ -211,6 +211,21 @@ describe('polyStyle', () => {
     // opacity 0.5 is folded into the fill color via tinycolor
     expect(String(fill?.getColor())).toMatch(/rgba\(.*0\.5\)/);
   });
+
+  it('uses lineColor for the stroke and color for the fill', () => {
+    const style = polyStyle({ color: '#ff0000', lineColor: '#0000ff', opacity: 1, lineWidth: 2 });
+
+    expect(style.getStroke()?.getColor()).toBe('#0000ff');
+    expect(style.getStroke()?.getWidth()).toBe(2);
+    expect(style.getFill()?.getColor()).toBe('#ff0000');
+  });
+
+  it('falls back to color for the stroke when lineColor is not set', () => {
+    const style = polyStyle({ color: '#ff0000', opacity: 1 });
+
+    expect(style.getStroke()?.getColor()).toBe('#ff0000');
+    expect(style.getFill()?.getColor()).toBe('#ff0000');
+  });
 });
 
 describe('routeStyle', () => {

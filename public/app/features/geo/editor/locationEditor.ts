@@ -69,5 +69,17 @@ export function addLocationFields<TOptions>(
           name: t('geo.location-editor.name-gazetteer', 'Gazetteer'),
           editor: GazetteerPathEditor,
         });
+      break;
+
+    case FrameGeometrySourceMode.GeoJSON:
+      builder.addFieldNamePicker({
+        path: `${prefix}geojson`,
+        name: t('geo.location-editor.name-geojson-field', 'GeoJSON field'),
+        settings: {
+          filter: (f: Field) => f.type === FieldType.string,
+          noFieldsMessage: t('geo.location-editor.geojson-field.no-fields-message', 'No string fields found'),
+        },
+      });
+      break;
   }
 }
