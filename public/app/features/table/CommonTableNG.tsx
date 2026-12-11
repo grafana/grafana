@@ -8,6 +8,7 @@ export type CommonTableNGProps = Omit<
   | 'tableRefreshEnabled'
   | 'contentAwareWidthsEnabled'
   | 'jsonSyntaxHighlightingEnabled'
+  | 'autoDetectJsonEnabled'
   | 'rangeFiltersEnabled'
   | 'timeZone'
 > & { timeZone: string };
@@ -21,5 +22,6 @@ export type CommonTableNGProps = Omit<
 export function CommonTableNG(props: CommonTableNGProps) {
   const tableRefreshEnabled = useFlagTableRefresh();
 
+  // Every refresh feature is gated by table.refresh now; TableNG defaults the rest from it.
   return <TableNG {...props} tableRefreshEnabled={tableRefreshEnabled} />;
 }
