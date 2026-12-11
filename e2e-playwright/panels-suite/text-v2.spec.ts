@@ -55,6 +55,35 @@ test.describe('Panels test: Text v2', { tag: ['@panels'] }, () => {
     await expect(errorInfo, 'no errors in any panel').toBeHidden();
   });
 
+  test('starts and resets Split view with equally wide panes', async ({ gotoDashboardPage, page }) => {
+    await gotoDashboardPage({
+      uid: DASHBOARD_UID,
+      queryParams: new URLSearchParams({ editPanel: MARKDOWN_PANEL }),
+    });
+    const divider = page.getByTestId('TextNGEditor').getByRole('separator');
+    await expect(divider).toBeVisible();
+    const widthDifference = () =>
+      divider.evaluate(
+        (handle) =>
+          handle.previousElementSibling!.getBoundingClientRect().width -
+          handle.nextElementSibling!.getBoundingClientRect().width
+      );
+    await expect.poll(async () => Math.abs(await widthDifference())).toBeLessThanOrEqual(1);
+    const box = await divider.boundingBox();
+    if (!box) {
+      throw new Error('Split divider has no bounding box');
+    }
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 60, y);
+    await page.mouse.up();
+    await expect.poll(widthDifference).toBeGreaterThan(40);
+    await divider.dblclick();
+    await expect.poll(async () => Math.abs(await widthDifference())).toBeLessThanOrEqual(1);
+  });
+
   test('markdown mode renders and interpolates variables', async ({ gotoDashboardPage, page }) => {
     await gotoDashboardPage({
       uid: DASHBOARD_UID,
