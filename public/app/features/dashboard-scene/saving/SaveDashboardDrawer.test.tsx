@@ -431,15 +431,16 @@ describe('SaveDashboardDrawer', () => {
     });
 
     it('When variable has error show save variables warning', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
       const { dashboard, openAndRender } = setup();
 
+      // Scenes reports a constant that references itself as a variable error
       sceneGraph.getVariables(dashboard).setState({
         variables: [
           new ConstantVariable({
             name: 'constant',
             type: 'constant',
-            value: 'new value',
-            error: new Error('Some error'),
+            value: 'new value $constant',
           }),
         ],
       });
@@ -457,6 +458,7 @@ describe('SaveDashboardDrawer', () => {
       // unchecking the save variables checkbox should hide the alert
       await userEvent.click(ui.saveVariablesCheckbox.get());
       expect(ui.variablesWarningAlert.query()).not.toBeInTheDocument();
+      warn.mockRestore();
     });
 
     it('Should update diff when including time range is', async () => {
