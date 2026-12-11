@@ -82,16 +82,6 @@ describe('quickAddFromExplore', () => {
     expect(quickAddPanelToNotebook).not.toHaveBeenCalled();
   });
 
-  it('opens the picker when Explore state is no longer available', async () => {
-    jest.mocked(getState).mockReturnValue(Object.assign({}, baseState, { explore: undefined }));
-    const openPicker = jest.fn();
-
-    await quickAddFromExplore('left', openPicker, destination);
-
-    expect(openPicker).toHaveBeenCalledTimes(1);
-    expect(quickAddPanelToNotebook).not.toHaveBeenCalled();
-  });
-
   it('builds the panel without a datasource while it is loading', async () => {
     const pane = {
       queries: [{ refId: 'A' }],

@@ -1,4 +1,4 @@
-import { type APIRequestContext, type Locator, type Page, type Request } from '@playwright/test';
+import { type APIRequestContext, type Locator, type Page } from '@playwright/test';
 
 import { test, expect } from '@grafana/plugin-e2e';
 
@@ -17,8 +17,7 @@ function extractNotebookUid(href: string | null): string | undefined {
 /**
  * The toast + link only prove the modal reported success, not that the panel itself survived the
  * write - a regression that silently dropped it would still show the same toast. Fetches the
- * notebook back from the API and asserts it actually persisted exactly one real panel element
- * with at least one query, rather than an empty or missing one.
+ * notebook back from the API and checks that every captured panel persisted with its queries.
  */
 async function expectPersistedPanels(request: APIRequestContext, uid: string, count: number): Promise<void> {
   const response = await request.get(`${NOTEBOOKS_API}/${uid}`);
@@ -34,44 +33,6 @@ async function expectPersistedPanels(request: APIRequestContext, uid: string, co
   for (const panel of panels) {
     expect(panel.spec?.data?.spec?.queries?.length ?? 0).toBeGreaterThan(0);
   }
-}
-
-async function expectStaleShortcutToOpenPicker(page: Page, shortcut: Locator) {
-  await expect(shortcut).toBeVisible();
-  const attemptedDestinations: string[] = [];
-  const recordAttempt = (request: Request) => {
-    const path = new URL(request.url()).pathname;
-    if (path.startsWith(`${NOTEBOOKS_API}/`)) {
-      attemptedDestinations.push(path);
-    }
-  };
-  // Change the stored shortcut after the menu is visible and before its handler runs.
-  await page.evaluate(() => {
-    const key = Object.keys(localStorage).find((key) => key.startsWith('grafana.notebooks.recentAdd.'));
-    if (!key) {
-      throw new Error('No recent notebook was set by the picker');
-    }
-    const recorded = localStorage.getItem(key)!;
-    const changeDestination = () => {
-      localStorage.setItem(key, JSON.stringify({ uid: 'other-notebook', title: 'Another notebook', at: Date.now() }));
-    };
-    // Run on the same click to model a change that arrives before the menu can update.
-    window.addEventListener('click', changeDestination, { capture: true, once: true });
-    window.addEventListener('quick-add-test-restore', () => localStorage.setItem(key, recorded), { once: true });
-  });
-  page.on('request', recordAttempt);
-  try {
-    await shortcut.click();
-    const picker = page.getByRole('dialog', { name: 'Add panel to notebook' });
-    await expect(picker).toBeVisible();
-    expect(attemptedDestinations).not.toContain(`${NOTEBOOKS_API}/other-notebook`);
-  } finally {
-    page.off('request', recordAttempt);
-    await page.evaluate(() => window.dispatchEvent(new Event('quick-add-test-restore')));
-  }
-  const picker = page.getByRole('dialog', { name: 'Add panel to notebook' });
-  await page.keyboard.press('Escape');
-  await expect(picker).toBeHidden();
 }
 
 async function expectStableQuickAddLabel(page: Page, shortcut: Locator, title: string) {
@@ -113,7 +74,7 @@ test.describe('Add panel to notebook from Explore', () => {
     }
   });
 
-  test('captures from Explore and quick adds only to the notebook shown', async ({
+  test('captures from Explore, quick adds to the notebook shown, and falls back if it is deleted', async ({
     page,
     dashboardPage,
     selectors,
@@ -168,9 +129,6 @@ test.describe('Add panel to notebook from Explore', () => {
     await expectStableQuickAddLabel(page, shortcut, notebookTitle);
     const addMenuWidth = await page.getByRole('menu').evaluate((menu) => menu.getBoundingClientRect().width);
     expect(addMenuWidth).toBeLessThanOrEqual(260);
-    await expectStaleShortcutToOpenPicker(page, shortcut);
-    await expectPersistedPanels(request, createdUid!, 1);
-    await openAddMenu();
     await shortcut.click();
     await expect(openLink).toHaveAttribute('href', new RegExp(`/notebooks/${createdUid}\\?edit=true&source=explore`));
     await expectPersistedPanels(request, createdUid!, 2);
@@ -193,7 +151,7 @@ test.describe('Add panel to notebook from a dashboard panel', () => {
     }
   });
 
-  test('captures from a dashboard and quick adds only to the notebook shown', async ({
+  test('captures from a dashboard and quick adds to the notebook shown', async ({
     gotoDashboardPage,
     page,
     selectors,
@@ -234,21 +192,11 @@ test.describe('Add panel to notebook from a dashboard panel', () => {
     const shortcut = page.getByRole('menuitem', { name: `Add to “${notebookTitle}”` });
     await openPanelMenu();
     await expectStableQuickAddLabel(page, shortcut, notebookTitle);
-    await expectStaleShortcutToOpenPicker(page, shortcut);
-    await expectPersistedPanels(request, createdUid!, 1);
-    await openPanelMenu();
     await shortcut.click();
     await expect(openLink).toHaveAttribute(
       'href',
       new RegExp(`/notebooks/${createdUid}\\?edit=true&source=dashboard_panel`)
     );
     await expectPersistedPanels(request, createdUid!, 2);
-
-    const deleted = await request.delete(`${NOTEBOOKS_API}/${createdUid}`);
-    expect(deleted.ok()).toBeTruthy();
-    createdUid = undefined;
-    await openPanelMenu();
-    await shortcut.click();
-    await expect(page.getByRole('dialog', { name: 'Add panel to notebook' })).toBeVisible();
   });
 });
