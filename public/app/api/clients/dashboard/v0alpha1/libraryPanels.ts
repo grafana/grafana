@@ -1,12 +1,11 @@
 import { lastValueFrom } from 'rxjs';
 
 import { type LibraryPanelSpec, type LibraryPanelStatus } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
-import { type FetchError, getBackendSrv } from '@grafana/runtime';
+import { type FetchError, getAPIResources, getBackendSrv } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { type LibraryElementDTOMetaUser, type LibraryPanel } from '@grafana/schema';
 import { getAPIBaseURL } from 'app/api/utils';
 import { ScopedResourceClient } from 'app/features/apiserver/client';
-import { discoveryResources, getAPIGroupDiscoveryList } from 'app/features/apiserver/discovery';
 import {
   AnnoKeyCreatedBy,
   AnnoKeyFolder,
@@ -49,36 +48,10 @@ function folderClient(): ScopedResourceClient<{ title: string }> {
   });
 }
 
-// Resolved once per page load, mirroring isAnnotationApiAvailable: the set of
-// registered API groups is static for the apiserver process lifetime. Failures are
-// not cached so a transient outage can be retried by the next caller.
-let apiAvailable: Promise<boolean> | undefined;
-
-function isLibraryPanelApiAvailable(): Promise<boolean> {
-  if (apiAvailable) {
-    return apiAvailable;
-  }
-
-  const pending = getAPIGroupDiscoveryList().then((apis) =>
-    discoveryResources(apis).some(
-      (resource) =>
-        resource.responseKind.group === DASHBOARD_API_GROUP &&
-        resource.responseKind.version === DASHBOARD_API_VERSION &&
-        resource.resource === LIBRARY_PANELS_RESOURCE &&
-        REQUIRED_RESOURCE_VERBS.every((verb) => resource.verbs.includes(verb))
-    )
-  );
-
-  const result = pending.catch(() => false);
-  apiAvailable = result;
-
-  pending.catch(() => {
-    if (apiAvailable === result) {
-      apiAvailable = undefined;
-    }
-  });
-
-  return result;
+async function isLibraryPanelApiAvailable(): Promise<boolean> {
+  const resources = await getAPIResources(DASHBOARD_API_GROUP, DASHBOARD_API_VERSION);
+  const libraryPanels = resources?.find((resource) => resource.resource === LIBRARY_PANELS_RESOURCE);
+  return libraryPanels !== undefined && REQUIRED_RESOURCE_VERBS.every((verb) => libraryPanels.verbs.includes(verb));
 }
 
 /**
