@@ -15,6 +15,39 @@ export function isSummarySpan(span: SpanWithAggregation): boolean {
   return span.aggregation?.isSummary === true;
 }
 
+export interface UnpruneTarget {
+  summarySpanId: string;
+  summaryName: string;
+  spanCount?: number;
+  parentSpanId: string;
+  parentService: string;
+  parentOperation: string;
+}
+
+/**
+ * Nearest non-summary ancestor, whose span ID is used to query storage for the spans a summary replaced.
+ * Summary spans are synthetic, so a summary parent's own ID is not queryable and is skipped.
+ */
+export function getUnpruneParent(span: TraceSpan): TraceSpan | undefined {
+  if (!isSummarySpan(span)) {
+    return undefined;
+  }
+  const visited = new Set<string>();
+  let current = span;
+  while (true) {
+    const ref = current.references?.find((r) => r.refType === 'CHILD_OF');
+    if (!ref?.span || visited.has(ref.spanID)) {
+      return undefined;
+    }
+    visited.add(ref.spanID);
+    if (isSummarySpan(ref.span)) {
+      current = ref.span;
+      continue;
+    }
+    return /^[0-9a-fA-F]+$/.test(ref.span.spanID) ? ref.span : undefined;
+  }
+}
+
 /** Number of summary spans in a list; used to attribute trace-view interactions to summary presence. */
 export function countSummarySpans(spans: SpanWithAggregation[]): number {
   return spans.reduce((count, span) => (isSummarySpan(span) ? count + 1 : count), 0);

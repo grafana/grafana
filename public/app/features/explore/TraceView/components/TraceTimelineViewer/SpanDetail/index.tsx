@@ -33,7 +33,7 @@ import { t } from '@grafana/i18n';
 import { type TraceToProfilesOptions } from '@grafana/o11y-ds-frontend';
 import { usePluginLinks } from '@grafana/runtime';
 import { type TimeZone } from '@grafana/schema';
-import { Icon, useStyles2, useTheme2 } from '@grafana/ui';
+import { Button, Icon, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { pyroscopeProfileIdTagKey } from '../../../createSpanLink';
 import LabeledList from '../../common/LabeledList';
@@ -42,7 +42,13 @@ import { type SpanLinkFunc } from '../../types/links';
 import { type TraceProcess, type TraceSpan, type TraceSpanReference } from '../../types/trace';
 import { formatDuration } from '../../utils/date';
 import { getServiceDisplayName } from '../../utils/service-name';
-import { getSummaryCountBadgeStyle, getSummaryDurationStats, partitionAggregationTags } from '../../utils/summary-span';
+import {
+  getSummaryCountBadgeStyle,
+  getSummaryDurationStats,
+  getUnpruneParent,
+  partitionAggregationTags,
+  type UnpruneTarget,
+} from '../../utils/summary-span';
 
 import AccordionCategorizedKeyValues from './AccordionCategorizedKeyValues';
 import AccordionKeyValues from './AccordionKeyValues';
@@ -204,6 +210,11 @@ const getStyles = (theme: GrafanaTheme2) => {
       getSummaryCountBadgeStyle(theme),
       css({ label: 'SpanDetailSummaryCountBadge', marginInline: '0.25rem' })
     ),
+    unpruneButton: css({
+      label: 'SpanDetailUnpruneButton',
+      flexShrink: 0,
+      marginLeft: theme.spacing(1),
+    }),
     summaryLabel: css({
       label: 'SpanDetailSummaryLabel',
       color: theme.colors.text.secondary,
@@ -291,6 +302,7 @@ export type SpanDetailProps = {
   createSpanLink?: SpanLinkFunc;
   focusedSpanId?: string;
   createFocusSpanLink: (traceId: string, spanId: string) => LinkModel;
+  onUnprune?: (target: UnpruneTarget) => void;
   datasourceType: string;
   datasourceUid: string;
   traceFlameGraphs: TraceFlameGraphs;
@@ -319,6 +331,7 @@ export default function SpanDetail(props: SpanDetailProps) {
     referenceItemToggle,
     createSpanLink,
     createFocusSpanLink,
+    onUnprune,
     datasourceType,
     datasourceUid,
     traceFlameGraphs,
@@ -361,6 +374,8 @@ export default function SpanDetail(props: SpanDetailProps) {
   // single figure and surface the group's end time.
   const isSummarySpan = span.aggregation?.isSummary === true;
   const summaryDurationStats = isSummarySpan && span.aggregation ? getSummaryDurationStats(span.aggregation) : null;
+  const unpruneSpanCount = span.aggregation?.spanCount;
+  const unpruneParent = isSummarySpan && onUnprune ? getUnpruneParent(span) : undefined;
   // On summary spans, present the raw `aggregation.*` tags in their own accordion rather
   // than mixed into the regular span attributes.
   const { aggregationTags, otherTags } = isSummarySpan
@@ -630,6 +645,38 @@ export default function SpanDetail(props: SpanDetailProps) {
               )}
               <span className={styles.summaryLabel}>{t('explore.span-detail.summary-label', '(summary)')}</span>
             </span>
+          )}
+          {isSummarySpan && onUnprune && unpruneParent && (
+            <Button
+              className={styles.unpruneButton}
+              size="sm"
+              icon="eye"
+              variant="secondary"
+              fill="outline"
+              tooltip={t(
+                'explore.span-detail.unprune-tooltip',
+                'Show the individual "{{name}}" spans that were grouped into this summary, in a drawer',
+                { name: span.operationName }
+              )}
+              onClick={() =>
+                onUnprune({
+                  summarySpanId: span.spanID,
+                  summaryName: span.operationName,
+                  spanCount: span.aggregation?.spanCount,
+                  parentSpanId: unpruneParent.spanID,
+                  parentService: unpruneParent.process.serviceName,
+                  parentOperation: unpruneParent.operationName,
+                })
+              }
+            >
+              {unpruneSpanCount !== undefined && unpruneSpanCount > 0
+                ? t('explore.span-detail.unprune-button', '', {
+                    count: unpruneSpanCount,
+                    defaultValue_one: 'Show {{count}} span',
+                    defaultValue_other: 'Show {{count}} spans',
+                  })
+                : t('explore.span-detail.unprune-button-no-count', 'Show spans')}
+            </Button>
           )}
           <SpanDetailLinkButtons
             span={span}

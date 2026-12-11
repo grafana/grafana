@@ -33,7 +33,7 @@ import { type SpanLinkFunc } from '../types/links';
 import { type TraceSpan, type Trace, type TraceSpanReference, type CriticalPathSection } from '../types/trace';
 import { getColorByKey } from '../utils/color-generator';
 import { getServiceColorKey, getServiceDisplayName } from '../utils/service-name';
-import { countSummarySpans } from '../utils/summary-span';
+import { countSummarySpans, type UnpruneTarget } from '../utils/summary-span';
 
 import ListView from './ListView';
 import { SpanBarRow } from './SpanBarRow';
@@ -97,6 +97,7 @@ type TVirtualizedTraceViewOwnProps = {
   focusedSpanForSearch?: { spanID: string };
   showSpanFilterMatchesOnly: boolean;
   createFocusSpanLink: (traceId: string, spanId: string) => LinkModel;
+  onUnprune?: (target: UnpruneTarget) => void;
   topOfViewRef?: RefObject<HTMLDivElement | null>;
   datasourceType: string;
   datasourceUid: string;
@@ -483,6 +484,7 @@ const VirtualizedTraceView = memo(function VirtualizedTraceView(props: Virtualiz
       removeHoverIndentGuideId,
       createSpanLink,
       createFocusSpanLink,
+      onUnprune,
       datasourceType,
       datasourceUid,
       traceFlameGraphs,
@@ -525,6 +527,7 @@ const VirtualizedTraceView = memo(function VirtualizedTraceView(props: Virtualiz
           createSpanLink={createSpanLink}
           focusedSpanId={focusedSpanId}
           createFocusSpanLink={createFocusSpanLink}
+          onUnprune={onUnprune}
           datasourceType={datasourceType}
           datasourceUid={datasourceUid}
           visibleSpanIds={visibleSpanIds}

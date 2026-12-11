@@ -120,6 +120,10 @@ The collapsed section shows a summary of the current values.
 **Max Parent Depth**
 : How many ancestor levels above the aggregated leaf spans can also be aggregated. Use `0` to aggregate only leaves, `-1` for unlimited depth, or `n` for a bounded depth. Default value is `1`.
 
+To see the spans behind a pruned span, select it in the trace view and select **Show N spans**, where N is the number of spans it replaces.
+A drawer opens with the individual spans.
+The button isn't shown if the trace was already pruned before it reached Tempo, because Tempo never stored the original spans.
+
 #### Filter options
 
 Filter options reduce the returned trace to the spans that match a TraceQL filter.

@@ -22,6 +22,7 @@ import { stylesFactory, useStyles2 } from '@grafana/ui';
 
 import { type SpanLinkFunc } from '../types/links';
 import { type TraceSpan, type TraceSpanReference } from '../types/trace';
+import { type UnpruneTarget } from '../utils/summary-span';
 
 import SpanDetail, { type TraceFlameGraphs } from './SpanDetail';
 import type DetailState from './SpanDetail/DetailState';
@@ -113,6 +114,7 @@ export type SpanDetailRowProps = {
   createSpanLink?: SpanLinkFunc;
   focusedSpanId?: string;
   createFocusSpanLink: (traceId: string, spanId: string) => LinkModel;
+  onUnprune?: (target: UnpruneTarget) => void;
   datasourceType: string;
   datasourceUid: string;
   visibleSpanIds: string[];
@@ -145,6 +147,7 @@ const UnthemedSpanDetailRow = React.memo<SpanDetailRowProps>((props) => {
     createSpanLink,
     focusedSpanId,
     createFocusSpanLink,
+    onUnprune,
     datasourceType,
     datasourceUid,
     traceFlameGraphs,
@@ -197,6 +200,7 @@ const UnthemedSpanDetailRow = React.memo<SpanDetailRowProps>((props) => {
               createSpanLink={createSpanLink}
               focusedSpanId={focusedSpanId}
               createFocusSpanLink={createFocusSpanLink}
+              onUnprune={onUnprune}
               datasourceType={datasourceType}
               datasourceUid={datasourceUid}
               traceFlameGraphs={traceFlameGraphs}
