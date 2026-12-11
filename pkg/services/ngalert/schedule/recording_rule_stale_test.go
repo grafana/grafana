@@ -194,6 +194,28 @@ func TestRecordingRuleStaleMarkers(t *testing.T) {
 		require.Len(t, h.stale, 1, "an already staled series is not staled again")
 	})
 
+	t.Run("markers omit rule origin but keep query origin", func(t *testing.T) {
+		h := newStaleHarness(t)
+		const ruleOrigin = "plugin/rule"
+		const queryOrigin = "plugin/query"
+		h.model.Labels[models.PluginGrafanaOriginLabel] = ruleOrigin
+
+		resp := seriesResponse(a, map[string]string{"instance": "b", models.PluginGrafanaOriginLabel: queryOrigin})
+		h.ev.resp = resp
+		h.tick()
+		require.Equal(t, 1, h.writes)
+		require.Empty(t, h.stale)
+
+		h.ev.resp = &backend.QueryDataResponse{Responses: backend.Responses{"A": {}}}
+		h.tick()
+		require.Len(t, h.stale, 1)
+		expectedB := withRuleLabels(b)
+		expectedB[models.PluginGrafanaOriginLabel] = queryOrigin
+		require.ElementsMatch(t, []map[string]string{withRuleLabels(a), expectedB}, h.staleSeries(0))
+		require.Equal(t, ruleOrigin, h.model.Labels[models.PluginGrafanaOriginLabel])
+		require.Equal(t, data.Labels{"instance": "b", models.PluginGrafanaOriginLabel: queryOrigin}, resp.Responses["A"].Frames[1].Fields[0].Labels)
+	})
+
 	t.Run("series that comes back is not staled", func(t *testing.T) {
 		h := newStaleHarness(t)
 		h.ev.resp = seriesResponse(a, b)
