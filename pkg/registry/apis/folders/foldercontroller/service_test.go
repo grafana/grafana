@@ -50,7 +50,7 @@ func TestProvideService_IsDisabled(t *testing.T) {
 			cfg := setting.NewCfg()
 			cfg.DisableControllers = tc.disableControllers
 			folderAPI := folders.NewAPIService(nil, nil, featuremgmt.WithFeatures(), nil, nil, nil, nil, 4, nil)
-			svc := foldercontroller.ProvideService(cfg, folderAPI, tc.restConfig, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, nil)
+			svc := foldercontroller.ProvideService(cfg, folderAPI, tc.restConfig, nil, prometheus.NewRegistry(), tracing.NewNoopTracerService(), nil, nil, nil)
 
 			require.Equal(t, tc.wantDisabled, svc.IsDisabled())
 		})

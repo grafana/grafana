@@ -27,6 +27,15 @@ func WithActAsRequester(actAs ActAs) ControllerOption {
 	}
 }
 
+// CascadeActions are the Grafana actions the deletes made as the requester need, which an in-process
+// controller narrows the requester's permission list to. Marking a subfolder terminating is a folder
+// update, hence folders:write.
+var CascadeActions = []string{
+	"folders:read", "folders:write", "folders:delete",
+	"dashboards:read", "dashboards:delete",
+	"library.panels:read", "library.panels:delete",
+}
+
 // RequesterFrom returns the subject to act as when deleting the contents of f, only while f is
 // terminating with the cascade finalizer.
 func RequesterFrom(f *foldersv1.Folder) (*authnlib.TokenExchangeSubject, bool) {

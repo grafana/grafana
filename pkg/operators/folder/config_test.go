@@ -184,7 +184,20 @@ func TestRequesterActAs(t *testing.T) {
 		require.ErrorIs(t, err, boom)
 	})
 
-	t.Run("in-process is not supported yet", func(t *testing.T) {
-		require.Nil(t, requesterActAs(enabled(), &InProcessDeps{}, signer))
+	t.Run("in-process deletes as the requester with the server's own hook", func(t *testing.T) {
+		called := false
+		in := &InProcessDeps{ActAs: func(context.Context, *authnlib.TokenExchangeSubject) (func(context.Context) context.Context, error) {
+			called = true
+			return nil, nil
+		}}
+		actAs := requesterActAs(enabled(), in, nil)
+		require.NotNil(t, actAs)
+		_, _ = actAs(t.Context(), subject)
+		require.True(t, called)
+		require.Nil(t, requesterActAs(setting.NewCfg(), in, nil), "the setting still applies")
+	})
+
+	t.Run("in-process without a hook stays the service's", func(t *testing.T) {
+		require.Nil(t, requesterActAs(enabled(), &InProcessDeps{}, nil))
 	})
 }
