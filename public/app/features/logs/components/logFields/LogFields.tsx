@@ -14,6 +14,7 @@ interface LogFieldsProps {
   collapse(): void;
   fields: FieldWithStats[];
   logLevelActive?: boolean;
+  onReorderFields(fields: string[]): void;
   onResetFields(): void;
   onToggleField(field: string): void;
   suggestedFields: FieldWithStats[];
@@ -25,6 +26,7 @@ export const LogFields = ({
   collapse,
   fields,
   logLevelActive,
+  onReorderFields,
   onResetFields,
   onToggleField,
   suggestedFields,
@@ -48,7 +50,12 @@ export const LogFields = ({
         view={view}
       />
       {activeFields.length > 0 && (
-        <DisplayedFields fields={activeFields} onRemove={onToggleField} onReset={onResetFields} />
+        <DisplayedFields
+          fields={activeFields}
+          onRemove={onToggleField}
+          onReorder={onReorderFields}
+          onReset={onResetFields}
+        />
       )}
       <LogFieldGroups
         activeFields={activeFields}
