@@ -126,7 +126,9 @@ func createOAuthConfig(info *social.OAuthInfo, cfg *setting.Cfg, defaultName str
 	switch info.ClientAuthentication {
 	case "client_secret_post":
 		clientSecret = info.ClientSecret
-	case "managed_identity":
+	case "managed_identity", "workload_identity":
+		// Authentication is the client assertion; a leftover secret would be
+		// sent alongside it.
 		clientSecret = ""
 	default:
 		clientSecret = info.ClientSecret

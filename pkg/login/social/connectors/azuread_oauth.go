@@ -218,6 +218,19 @@ func (s *SocialAzureAD) Exchange(ctx context.Context, code string, authOptions .
 			oauth2.SetAuthURLParam("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"),
 		)
 
+	case social.WorkloadIdentity:
+		// The projected service account token is itself the client assertion
+		clientAssertion, err := readWorkloadIdentityToken(s.info.WorkloadIdentityTokenFile)
+		if err != nil {
+			return nil, err
+		}
+
+		// Set client assertion parameters
+		authOptions = append(authOptions,
+			oauth2.SetAuthURLParam("client_assertion", clientAssertion),
+			oauth2.SetAuthURLParam("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"),
+		)
+
 	case social.ClientSecretPost:
 		// Default behavior for ClientSecretPost, no additional setup needed
 	default:
@@ -276,6 +289,17 @@ type azureADManagedIdentityTokenSource struct {
 	federatedCredentialAudience string
 }
 
+// readWorkloadIdentityToken reads the projected service account token that the
+// Azure workload identity webhook mounts into the pod.
+func readWorkloadIdentityToken(tokenFile string) (string, error) {
+	federatedToken, err := os.ReadFile(tokenFile)
+	if err != nil {
+		return "", fmt.Errorf("failed to read workload identity token file: %w", err)
+	}
+
+	return strings.TrimSpace(string(federatedToken)), nil
+}
+
 func (s *azureADTokenSource) Token() (*oauth2.Token, error) {
 	logger := s.log.FromContext(s.ctx)
 	logger.Debug("Fetching Token with AzureAD Token Source and Workload Identity")
@@ -289,9 +313,9 @@ func (s *azureADTokenSource) Token() (*oauth2.Token, error) {
 	}
 
 	// refresh the expired token using the refresh token
-	federatedToken, err := os.ReadFile(s.workloadIdentityTokenFile)
+	federatedToken, err := readWorkloadIdentityToken(s.workloadIdentityTokenFile)
 	if err != nil {
-		return nil, fmt.Errorf("failed to read workload identity token file: %w", err)
+		return nil, err
 	}
 
 	v := url.Values{}
@@ -299,7 +323,7 @@ func (s *azureADTokenSource) Token() (*oauth2.Token, error) {
 	v.Set("grant_type", "refresh_token")
 	v.Set("refresh_token", s.token.RefreshToken)
 	v.Set("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer")
-	v.Set("client_assertion", strings.TrimSpace(string(federatedToken)))
+	v.Set("client_assertion", federatedToken)
 
 	token, err := fetchAzureADToken(s.ctx, s.log, s.conf.Endpoint.TokenURL, v)
 	if err != nil {
