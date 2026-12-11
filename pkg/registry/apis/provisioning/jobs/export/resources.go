@@ -28,6 +28,8 @@ import (
 // The response status indicates the original stored version, so we can then request it in an un-converted form
 type conversionShim = func(ctx context.Context, item *unstructured.Unstructured) (*unstructured.Unstructured, error)
 
+var errAlphaLibraryPanelStatusOnly = errors.New("alpha returned panel settings only in status, without spec.additionalProperties; retry when v1beta1 is available to export without losing settings")
+
 func clientForExport(ctx context.Context, clients resources.ResourceClients, kind schema.GroupKind) (dynamic.ResourceInterface, schema.GroupVersionResource, error) {
 	client, gvr, err := clients.ForKind(ctx, kind.WithVersion(""))
 	beta := dashv1beta1.LibraryPanelResourceInfo
@@ -62,7 +64,22 @@ func preserveAlphaLibraryPanelSettings(_ context.Context, item *unstructured.Uns
 	if !ok {
 		return nil, fmt.Errorf("library panel %q status.missing must be an object", item.GetName())
 	}
-	// The writer strips status. Preserve settings-only data in the alpha spec.
+	mirrored, _, err := unstructured.NestedFieldNoCopy(item.Object, "spec", "additionalProperties")
+	if err != nil {
+		return nil, err
+	}
+	if mirrored == nil {
+		if len(missing) == 0 {
+			return item, nil
+		}
+		// Old alpha servers omit this field and reject it on strict import.
+		// Absent evidence of support, don't synthesize it or let the writer drop the settings.
+		return nil, errAlphaLibraryPanelStatusOnly
+	}
+	if _, ok := mirrored.(map[string]any); !ok {
+		return nil, fmt.Errorf("library panel %q spec.additionalProperties must be an object", item.GetName())
+	}
+	// Only refresh the field when the alpha response already carries it.
 	copy := item.DeepCopy()
 	if err := unstructured.SetNestedMap(copy.Object, missing, "spec", "additionalProperties"); err != nil {
 		return nil, err
@@ -309,6 +326,10 @@ func exportItem(ctx context.Context,
 
 	if shim != nil {
 		item, err = shim(ctx, item)
+	}
+	if errors.Is(err, errAlphaLibraryPanelStatusOnly) {
+		progress.Record(ctx, resultBuilder.AsSkipped().WithWarning(err).Build())
+		return nil
 	}
 
 	if err == nil && generateNewUIDs {

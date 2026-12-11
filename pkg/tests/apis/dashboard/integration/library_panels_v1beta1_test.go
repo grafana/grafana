@@ -162,6 +162,57 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 	}
 }
 
+func TestIntegrationLibraryPanelBetaGridStrictRoundTrip(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	for _, mode := range []grafanarest.DualWriterMode{grafanarest.Mode0, grafanarest.Mode1, grafanarest.Mode5} {
+		t.Run(fmt.Sprintf("mode %d", mode), func(t *testing.T) {
+			helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+				UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+					setting.LibraryPanelResource: {DualWriterMode: mode},
+				},
+			})
+			beta := helper.GetResourceClient(apis.ResourceClientArgs{
+				User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
+			})
+			for _, tc := range []struct {
+				name, grid    string
+				height, width int64
+			}{
+				{"omitted-height", `{"w":10,"x":1,"y":0}`, 9, 10},
+				{"omitted-width", `{"h":6,"x":0,"y":2}`, 6, 12},
+				{"empty-grid", `{}`, 9, 12},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					var panel unstructured.Unstructured
+					require.NoError(t, json.Unmarshal([]byte(`{
+						"apiVersion":"dashboard.grafana.app/v1beta1","kind":"LibraryPanel",
+						"spec":{"title":"Panel","panel":{"type":"text","gridPos":`+tc.grid+`}}
+					}`), &panel))
+					panel.SetName(tc.name)
+					_, err := beta.Resource.Create(t.Context(), &panel, metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict})
+					require.NoError(t, err)
+
+					got, err := beta.Resource.Get(t.Context(), tc.name, metav1.GetOptions{})
+					require.NoError(t, err)
+					require.NoError(t, unstructured.SetNestedField(got.Object, "Updated panel", "spec", "title"))
+					updated, err := beta.Resource.Update(t.Context(), got, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
+					require.NoError(t, err, "a panel accepted by a strict create must allow a second strict write")
+					for key, want := range map[string]int64{"h": tc.height, "w": tc.width} {
+						dimension, found, err := unstructured.NestedInt64(updated.Object, "spec", "panel", "gridPos", key)
+						require.NoError(t, err)
+						require.True(t, found)
+						require.Equal(t, want, dimension)
+					}
+
+					require.NoError(t, unstructured.SetNestedField(updated.Object, int64(0), "spec", "panel", "gridPos", "h"))
+					_, err = beta.Resource.Update(t.Context(), updated, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
+					require.True(t, apierrors.IsInvalid(err), "an explicit zero height must still be invalid: %v", err)
+				})
+			}
+		})
+	}
+}
+
 func TestIntegrationLibraryPanelBetaRejectsInvalidStorageFields(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{

@@ -12,6 +12,8 @@ import (
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
+	kjson "sigs.k8s.io/json"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
@@ -65,7 +67,7 @@ func TestAlphaLibraryPanelExportKeepsSettingsWithoutStatus(t *testing.T) {
 	require.NoError(t, json.Unmarshal([]byte(`{
 		"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"LibraryPanel",
 		"metadata":{"name":"panel"},
-		"spec":{"title":"Panel","type":"text"},
+		"spec":{"title":"Panel","type":"text","additionalProperties":{"maxDataPoints":100}},
 		"status":{"missing":{"maxDataPoints":200,"aliasColors":{"series":"red"}}}
 	}`), &alpha))
 	shim := conversionForExport(dashv0.LibraryPanelResourceInfo.GroupVersionResource(), nil)
@@ -80,14 +82,121 @@ func TestAlphaLibraryPanelExportKeepsSettingsWithoutStatus(t *testing.T) {
 		"metadata":{"name":"panel"},
 		"spec":{"title":"Panel","type":"text","additionalProperties":{"maxDataPoints":200,"aliasColors":{"series":"red"}}}
 	}`, string(file))
-	_, found, err := unstructured.NestedMap(alpha.Object, "spec", "additionalProperties")
+	original, found, err := unstructured.NestedMap(alpha.Object, "spec", "additionalProperties")
 	require.NoError(t, err)
-	require.False(t, found, "the source object must not change")
+	require.True(t, found)
+	require.Equal(t, map[string]any{"maxDataPoints": int64(100)}, original, "the source object must not change")
+
+	require.NoError(t, unstructured.SetNestedMap(alpha.Object, map[string]any{}, "status", "missing"))
+	cleared, err := shim(t.Context(), &alpha)
+	require.NoError(t, err)
+	settings, found, err := unstructured.NestedMap(cleared.Object, "spec", "additionalProperties")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Empty(t, settings, "an explicit status clear must not export stale settings")
 
 	require.NoError(t, unstructured.SetNestedField(alpha.Object, nil, "status", "missing"))
 	unchanged, err := shim(t.Context(), &alpha)
 	require.NoError(t, err)
 	require.Same(t, &alpha, unchanged)
+}
+
+func TestLibraryPanelExportOldAlphaContract(t *testing.T) {
+	alpha, beta := dashv0.LibraryPanelResourceInfo, dashv1beta1.LibraryPanelResourceInfo
+	var legacy unstructured.Unstructured
+	require.NoError(t, json.Unmarshal([]byte(`{
+		"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"LibraryPanel",
+		"metadata":{"name":"legacy-panel"},
+		"spec":{"title":"Panel","type":"text"},
+		"status":{"missing":{"maxDataPoints":200}}
+	}`), &legacy))
+	plain := legacy.DeepCopy()
+	plain.SetName("plain-panel")
+	require.NoError(t, unstructured.SetNestedMap(plain.Object, map[string]any{}, "status", "missing"))
+	dash := createDashboardObject("other-dashboard")
+
+	// This is the old server's typed contract for the fields in the fixture.
+	// In particular, its Strict decoder does not accept spec.additionalProperties.
+	validateOldAlpha := func(t *testing.T, data []byte) []error {
+		t.Helper()
+		var old struct {
+			APIVersion string            `json:"apiVersion"`
+			Kind       string            `json:"kind"`
+			Metadata   map[string]string `json:"metadata"`
+			Spec       struct {
+				Title string `json:"title"`
+				Type  string `json:"type"`
+			} `json:"spec"`
+		}
+		strictErrors, err := kjson.UnmarshalStrict(data, &old)
+		require.NoError(t, err)
+		return strictErrors
+	}
+	strictErrors := validateOldAlpha(t, []byte(`{"spec":{"title":"Panel","type":"text","additionalProperties":{"maxDataPoints":200}}}`))
+	require.Len(t, strictErrors, 1)
+	require.ErrorContains(t, strictErrors[0], "spec.additionalProperties")
+
+	for _, selective := range []bool{false, true} {
+		t.Run(fmt.Sprintf("selective=%v", selective), func(t *testing.T) {
+			clients := resources.NewMockResourceClients(t)
+			var alphaClient dynamic.ResourceInterface = &mockDynamicInterface{items: []unstructured.Unstructured{legacy, *plain}}
+			if selective {
+				alphaClient = &mockGetByName{items: map[string]*unstructured.Unstructured{legacy.GetName(): &legacy, plain.GetName(): plain}}
+			}
+			clients.EXPECT().ForKind(t.Context(), alpha.GroupVersionKind().GroupKind().WithVersion("")).Return(
+				alphaClient, alpha.GroupVersionResource(), nil).Once()
+			clients.EXPECT().ForKind(t.Context(), beta.GroupVersionKind()).Return(nil, schema.GroupVersionResource{},
+				&meta.NoKindMatchError{GroupKind: beta.GroupVersionKind().GroupKind(), SearchedVersions: []string{dashv1beta1.VERSION}}).Once()
+			clients.EXPECT().ForKind(t.Context(), dashboardGVK()).Return(&mockDynamicInterface{items: []unstructured.Unstructured{dash}}, resources.DashboardResource, nil).Once()
+
+			repo := resources.NewMockRepositoryResources(t)
+			files := map[string][]byte{}
+			repo.On("WriteResourceFileFromObject", mock.Anything, mock.Anything, resources.WriteOptions{}).
+				Run(func(args mock.Arguments) {
+					obj := args.Get(1).(*unstructured.Unstructured)
+					parsed := resources.ParsedResource{Obj: obj, Info: &repository.FileInfo{Path: obj.GetName() + ".json"}}
+					data, err := parsed.ToSaveBytes()
+					require.NoError(t, err)
+					files[obj.GetName()] = data
+				}).Return("exported.json", 0, nil)
+
+			progress := jobs.NewMockJobProgressRecorder(t)
+			progress.On("SetMessage", mock.Anything, mock.Anything).Return()
+			results := map[string]jobs.JobResourceResult{}
+			progress.On("Record", mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+				r := args.Get(1).(jobs.JobResourceResult)
+				results[r.Name()] = r
+			}).Return()
+			progress.On("TooManyErrors").Return(nil).Maybe()
+
+			if selective {
+				options := provisioningV0.ExportJobOptions{Resources: []provisioningV0.ResourceRef{
+					{Name: legacy.GetName(), Kind: legacy.GetKind(), Group: alpha.GroupVersionKind().Group},
+					{Name: plain.GetName(), Kind: plain.GetKind(), Group: alpha.GroupVersionKind().Group},
+					{Name: dash.GetName(), Kind: dash.GetKind(), Group: resources.DashboardResource.Group},
+				}}
+				require.NoError(t, ExportSpecificResources(t.Context(), options, emptyFolderClient(), clients, repo, progress, false))
+			} else {
+				clients.EXPECT().SupportedResources().Return([]resources.SupportedResource{
+					{GroupKind: alpha.GroupVersionKind().GroupKind()},
+					{GroupKind: dashboardGVK().GroupKind()},
+				}).Once()
+				require.NoError(t, ExportResources(t.Context(), provisioningV0.ExportJobOptions{}, clients, repo, progress, false))
+			}
+
+			require.Contains(t, files, plain.GetName())
+			require.Contains(t, files, dash.GetName(), "the incompatible panel must not block other resource kinds")
+			for name, data := range files {
+				if name != dash.GetName() {
+					require.Empty(t, validateOldAlpha(t, data), "file %q must re-import under the old strict contract", name)
+				}
+			}
+			require.NotContains(t, files, legacy.GetName(), "do not silently lose status-only settings")
+			skipped := results[legacy.GetName()]
+			require.Equal(t, repository.FileActionIgnored, skipped.Action())
+			require.ErrorContains(t, skipped.Warning(), "spec.additionalProperties")
+		})
+	}
 }
 
 // Helper function to create dashboard objects

@@ -2,6 +2,7 @@ package libraryelements
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -10,6 +11,7 @@ import (
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration/conversion"
+	"github.com/grafana/grafana/pkg/kinds/dashboard"
 )
 
 // CanonicalLibraryPanelSpec is the proposed nested API shape. Keep panel data
@@ -51,7 +53,26 @@ func ToCanonicalLibraryPanelSpec(panel *dashv0.LibraryPanel) (CanonicalLibraryPa
 // ToV0Alpha1 returns a converted copy with the existing flat spec and legacy
 // settings fallback, leaving identity and status warnings intact.
 func (spec CanonicalLibraryPanelSpec) ToV0Alpha1(original *dashv0.LibraryPanel) (*dashv0.LibraryPanel, error) {
-	body, err := json.Marshal(spec.Panel)
+	panel := spec.Panel
+	if grid, ok := panel["gridPos"].(map[string]any); ok && grid != nil {
+		_, hasHeight := grid["h"]
+		_, hasWidth := grid["w"]
+		if !hasHeight || !hasWidth {
+			// CUE validates against defaults but does not write them back.
+			// The flat alpha fields would otherwise store omitted dimensions as zero.
+			defaults := dashboard.NewGridPos()
+			grid = maps.Clone(grid)
+			if !hasHeight {
+				grid["h"] = int64(defaults.H)
+			}
+			if !hasWidth {
+				grid["w"] = int64(defaults.W)
+			}
+			panel = maps.Clone(panel)
+			panel["gridPos"] = grid
+		}
+	}
+	body, err := json.Marshal(panel)
 	if err != nil {
 		return nil, err
 	}
