@@ -1,8 +1,8 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvents from '@testing-library/user-event';
-import { act } from 'react';
+import { act, type ReactElement } from 'react';
 
-import { createDataFrame, FieldType } from '@grafana/data';
+import { createDataFrame, createTheme, FieldType, ThemeContext } from '@grafana/data';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 
 import { FlameGraphDataContainer } from '../FlameGraph/dataTransform';
@@ -16,6 +16,11 @@ import FlameGraphTopTableContainer, { buildFilteredTable } from './FlameGraphTop
 // from the client box - jsdom reports 0 for both.
 function mockTableSize({ width, height }: { width: number; height: number } = { width: 500, height: 500 }) {
   mockBoundingClientRect({ width, height });
+}
+
+function renderWithFreshTheme(ui: ReactElement) {
+  const theme = createTheme();
+  return render(<ThemeContext.Provider value={theme}>{ui}</ThemeContext.Provider>);
 }
 
 describe('FlameGraphTopTableContainer', () => {
@@ -544,7 +549,7 @@ describe('FlameGraphTopTableContainer column widths with useTableNG', () => {
       mockTextMeasurement();
 
       const container = new FlameGraphDataContainer(createDataFrame(data), { collapsing: true });
-      render(
+      renderWithFreshTheme(
         <FlameGraphTopTableContainer
           data={container}
           onSymbolClick={jest.fn()}

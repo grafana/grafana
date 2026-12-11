@@ -15,8 +15,8 @@ import {
   useSceneObjectState,
 } from '@grafana/scenes';
 import { useElementSelection, useStyles2 } from '@grafana/ui';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 
 import { duplicateVariable } from '../actions/variable/duplicateVariable';
 import { removeVariable } from '../actions/variable/removeVariable';
