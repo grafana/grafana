@@ -4659,7 +4659,7 @@ func TestRootFolderInheritance(t *testing.T) {
 }
 
 func TestRootFolderPermissionMapping(t *testing.T) {
-	for _, resource := range []string{"variables", "librarypanels", "dashboards"} {
+	for _, resource := range []string{"variables", "librarypanels", "notebooks", "dashboards"} {
 		for _, parent := range []string{"", "general"} {
 			for _, verb := range []string{utils.VerbGet, utils.VerbUpdate, utils.VerbDelete} {
 				for _, scope := range []string{"general", "other-folder"} {
@@ -4684,6 +4684,8 @@ func TestRootFolderPermissionMapping(t *testing.T) {
 				switch resource {
 				case "librarypanels":
 					action = "library.panels:read"
+				case "notebooks":
+					action = "notebooks:read"
 				case "dashboards":
 					action = "dashboards:read"
 				}

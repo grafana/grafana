@@ -449,6 +449,17 @@ func newVariableCascade(store grafanarest.Storage, searcher resourcepb.ResourceI
 	return s, dyn
 }
 
+func newNotebookCascade(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, objs ...runtime.Object) (*cascadeDeleteStorage, *dynamicfake.FakeDynamicClient) {
+	gvr := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+	dyn := dynamicfake.NewSimpleDynamicClientWithCustomListKinds(runtime.NewScheme(),
+		map[schema.GroupVersionResource]string{gvr: "NotebookList"}, objs...)
+	s := &cascadeDeleteStorage{Storage: store, searcher: searcher, notebookClient: func(context.Context) (*dynamic.NamespaceableResourceInterface, error) {
+		c := dyn.Resource(gvr)
+		return &c, nil
+	}, dashboardClient: nilDashboardClient, variableClient: nilVariableClient}
+	return s, dyn
+}
+
 // newDashboardPreferencesCascade wires a cascade storage to a fake dashboard preferences apiserver
 // client holding tiers in namespace default.
 func newDashboardPreferencesCascade(t *testing.T, store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, tiers ...string) (*cascadeDeleteStorage, *dynamicfake.FakeDynamicClient) {
@@ -825,6 +836,7 @@ type fakeCascadeSearcher struct {
 	childrenByParent   map[string][]string
 	dashboardsByFolder map[string][]string
 	variablesByFolder  map[string][]string
+	notebooksByFolder  map[string][]string
 	// errByResource fails searches for a resource with a nil response, as a unified storage server does.
 	errByResource map[string]error
 	searchCtx     context.Context
@@ -846,6 +858,8 @@ func (s *fakeCascadeSearcher) Search(ctx context.Context, req *resourcepb.Resour
 			names = append(names, s.dashboardsByFolder[uid]...)
 		case dashv2beta1.VariableResourceInfo.GroupVersionResource().Resource:
 			names = append(names, s.variablesByFolder[uid]...)
+		case dashv2beta1.NotebookResourceInfo.GroupVersionResource().Resource:
+			names = append(names, s.notebooksByFolder[uid]...)
 		}
 	}
 	rows := make([]*resourcepb.ResourceSearchRow, 0, len(names))
@@ -1308,6 +1322,29 @@ func TestCascadeDelete_DeletesAllVariablesInFolder(t *testing.T) {
 	}
 }
 
+func TestCascadeDelete_DeletesAllNotebooksInFolder(t *testing.T) {
+	setKubernetesFolderCascadeDeleteToggle(t, true)
+	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+	searcher := &fakeCascadeSearcher{notebooksByFolder: map[string][]string{"root": {"nb-1", "nb-2"}}}
+	notebook := func(name string) *unstructured.Unstructured {
+		u := &unstructured.Unstructured{}
+		u.SetGroupVersionKind(dashv2beta1.NotebookResourceInfo.GroupVersionKind())
+		u.SetNamespace("default")
+		u.SetName(name)
+		return u
+	}
+	s, dyn := newNotebookCascade(store, searcher, notebook("nb-1"), notebook("nb-2"))
+
+	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+	require.NoError(t, err)
+
+	gvr := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+	for _, name := range []string{"nb-1", "nb-2"} {
+		_, err := dyn.Resource(gvr).Namespace("default").Get(ctxWithNamespace(), name, metav1.GetOptions{})
+		require.True(t, apierrors.IsNotFound(err), "notebook %s should be deleted", name)
+	}
+}
+
 // recordingContentsDeleter records the folders whose contents were requested for deletion, the
 // requester each deletion was attributed to, and the ctx each call received. Every call returns err.
 type recordingContentsDeleter struct {
@@ -1662,7 +1699,7 @@ func TestCascadeDelete_ForwardsOptionalInterfaces(t *testing.T) {
 	setKubernetesFolderCascadeDeleteToggle(t, false)
 
 	inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{}}}
-	s := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil)
+	s := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil)
 
 	watcher, ok := s.(rest.Watcher)
 	require.True(t, ok, "watch must be exposed when the wrapped store supports it")
@@ -1684,7 +1721,7 @@ func TestCascadeDelete_RejectsForcedCollectionDelete(t *testing.T) {
 			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagKubernetesFolderCascadeDelete: enabled, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 
 			inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{}}}
-			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
+			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
 
 			_, err := deleter.DeleteCollection(ctxWithNamespace(), nil, forceDelete(), nil)
 			require.True(t, apierrors.IsBadRequest(err))
@@ -1703,7 +1740,7 @@ func TestCascadeDelete_CollectionDeleteNotSupportedWithAsyncCascade(t *testing.T
 		t.Run(name, func(t *testing.T) {
 			setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: true})
 			inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"a": newFolder("a")}}}
-			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
+			deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
 
 			_, err := deleter.DeleteCollection(ctxWithNamespace(), nil, opts, nil)
 			require.True(t, apierrors.IsMethodNotSupported(err), "got %v", err)
@@ -1714,7 +1751,7 @@ func TestCascadeDelete_CollectionDeleteNotSupportedWithAsyncCascade(t *testing.T
 	t.Run("flag off still forwards", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagFolderAsyncCascadeDeleteThroughController: false})
 		inner := &watchableFolderStorage{fakeFolderStorage: &fakeFolderStorage{existing: map[string]*foldersv1.Folder{}}}
-		deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
+		deleter := newCascadeDeleteStorage(inner, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
 		_, err := deleter.DeleteCollection(ctxWithNamespace(), nil, &metav1.DeleteOptions{}, nil)
 		require.NoError(t, err)
 		require.True(t, inner.deletedCollection)
@@ -1742,7 +1779,7 @@ func TestCascadeDelete_RejectsCollectionDeleteOfFinalizerFolders(t *testing.T) {
 	}
 	deleter := func(t *testing.T, store *watchableFolderStorage) rest.CollectionDeleter {
 		setAsyncCascadeDeleteOff(t)
-		return newCascadeDeleteStorage(store, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
+		return newCascadeDeleteStorage(store, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil).(rest.CollectionDeleter)
 	}
 
 	t.Run("a selection with a finalizer folder is rejected before anything is deleted", func(t *testing.T) {
@@ -1891,7 +1928,7 @@ func (failingLister) List(context.Context, *metainternalversion.ListOptions) (ru
 
 func TestCascadeDelete_OptionalInterfacesNotExposedWhenUnsupported(t *testing.T) {
 	// Wrapped store lacks Watcher/CollectionDeleter: the wrapper must not advertise those verbs.
-	s := newCascadeDeleteStorage(&fakeFolderStorage{}, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nil, nil, nil, nil)
+	s := newCascadeDeleteStorage(&fakeFolderStorage{}, &fakeCascadeSearcher{}, nilDashboardClient, nilVariableClient, nilVariableClient, nil, nil, nil, nil)
 
 	_, isWatcher := s.(rest.Watcher)
 	require.False(t, isWatcher)
@@ -2432,6 +2469,36 @@ func TestCheckFolderContentsAccess(t *testing.T) {
 			folderDeleteCheck,
 			{authlib.CheckRequest{Namespace: "default", Verb: utils.VerbDelete, Group: varGVR.Group, Resource: varGVR.Resource}, "folder"},
 		}, ac.checks)
+	})
+
+	t.Run("with notebooks enabled, also checks notebooks:delete on the folder", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		ac := &recordingAccessClient{}
+		s := &cascadeDeleteStorage{accessClient: ac}
+		require.NoError(t, s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent"))
+		nbGVR := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+		require.Equal(t, contentsAccessCheck{authlib.CheckRequest{Namespace: "default", Verb: utils.VerbDelete, Group: nbGVR.Group, Resource: nbGVR.Resource}, "folder"}, ac.checks[len(ac.checks)-1])
+	})
+
+	t.Run("denies when notebooks:delete is not allowed", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		nbGVR := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+		ac := &recordingAccessClient{allow: func(req authlib.CheckRequest, _ string) bool {
+			return req.Resource != nbGVR.Resource
+		}}
+		s := &cascadeDeleteStorage{accessClient: ac}
+		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
+		require.True(t, apierrors.IsForbidden(err), "got %v", err)
+	})
+
+	t.Run("does not check notebooks:delete while notebooks are disabled, so roles without it are not refused", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: false})
+		nbGVR := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+		ac := &recordingAccessClient{allow: func(req authlib.CheckRequest, _ string) bool {
+			return req.Resource != nbGVR.Resource
+		}}
+		s := &cascadeDeleteStorage{accessClient: ac}
+		require.NoError(t, s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent"))
 	})
 
 	t.Run("root folder uses General as the folders:write parent, folder UID for variables", func(t *testing.T) {

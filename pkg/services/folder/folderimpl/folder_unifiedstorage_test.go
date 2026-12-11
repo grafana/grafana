@@ -1185,7 +1185,7 @@ func searchFolderDeletionResources(ctx context.Context, cli *folderDeletionSearc
 }
 
 func TestFolderDeletionSearchFields(t *testing.T) {
-	for _, resourceName := range []string{"dashboards", "variables"} {
+	for _, resourceName := range []string{"dashboards", "variables", "notebooks"} {
 		for _, tc := range []struct {
 			name           string
 			count          int
@@ -1233,6 +1233,33 @@ func TestDeleteVariablesInFoldersServiceIdentity(t *testing.T) {
 	_, serviceIdentity := identity.WithServiceIdentity(t.Context(), 1)
 	require.Equal(t, serviceIdentity, cli.requester)
 	require.Equal(t, []string{resource.SEARCH_FIELD_NAME}, cli.fields)
+}
+
+func TestDeleteNotebooksInFoldersServiceIdentity(t *testing.T) {
+	cli := newFolderDeletionSearchClient(t, "notebooks", 6, search.PostRankAuthzConfig{})
+	service := &Service{notebookK8sClient: cli, tracer: noop.NewTracerProvider().Tracer("test")}
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{OrgID: 1})
+	require.NoError(t, service.deleteNotebooksInFolders(ctx, 1, []string{"allowed"}))
+	require.Equal(t, []string{"resource-00000", "resource-00002", "resource-00004"}, cli.deleted)
+	_, serviceIdentity := identity.WithServiceIdentity(t.Context(), 1)
+	require.Equal(t, serviceIdentity, cli.requester)
+	require.Equal(t, []string{resource.SEARCH_FIELD_NAME}, cli.fields)
+}
+
+func TestDeleteNotebooksInFoldersSearchErrors(t *testing.T) {
+	for _, tc := range folderStorageFailures(t) {
+		t.Run(tc.name, func(t *testing.T) {
+			cli := new(client.MockK8sHandler)
+			cli.On("Search", mock.Anything, int64(1), mock.MatchedBy(func(req *resourcepb.ResourceSearchRequest) bool {
+				return slices.Equal(req.Fields, []string{resource.SEARCH_FIELD_NAME})
+			})).Return(nil, tc.err).Once()
+			service := &Service{notebookK8sClient: cli, tracer: noop.NewTracerProvider().Tracer("test")}
+			err := service.deleteNotebooksInFolders(t.Context(), 1, []string{"allowed"})
+			require.ErrorContains(t, err, tc.err.Error())
+			require.ErrorIs(t, err, tc.err)
+			cli.AssertExpectations(t)
+		})
+	}
 }
 
 func TestDeleteVariablesInFoldersSearchErrors(t *testing.T) {
@@ -1592,6 +1619,34 @@ func waitForResult(t *testing.T, done <-chan error) error {
 	default:
 		t.Fatal("delete did not finish")
 		return nil
+	}
+}
+
+func TestDeleteFolderDeletesNotebooksOnlyWhenEnabled(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		enabled bool
+		want    []string
+	}{
+		{"deletes the folder's notebooks", true, []string{"nb-1", "nb-2"}},
+		// The notebook apiserver refuses every request with the feature off, so asking would fail the delete.
+		{"leaves notebooks alone when the feature is off", false, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			svc, _, cmd, ctx := newDashboardDeleteService(t, 0)
+			notebooks := &dashboardDeleteClient{uids: []string{"nb-1", "nb-2"}}
+			svc.notebookK8sClient = notebooks
+			if tc.enabled {
+				svc.features = featuremgmt.WithFeatures(featuremgmt.FlagDashboardNotebooks)
+			} else {
+				svc.features = featuremgmt.WithFeatures()
+			}
+
+			require.NoError(t, svc.Delete(ctx, cmd))
+
+			require.Equal(t, tc.want, notebooks.calls)
+			require.True(t, svc.unifiedStore.(*dashboardDeleteStore).deleted)
+		})
 	}
 }
 

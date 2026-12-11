@@ -636,7 +636,7 @@ func validateOnDelete(ctx context.Context,
 		return publicErr
 	}
 
-	allowedResourceTypes := []string{"alertrules", "recordingrules", "dashboards", "library_elements", "librarypanels", "folders", "variables"}
+	allowedResourceTypes := []string{"alertrules", "recordingrules", "dashboards", "library_elements", "librarypanels", "folders", "variables", "notebooks"}
 
 	// Sorted so the refusal and its blocking_kind label don't depend on the response order.
 	stats := slices.Clone(resp.GetStats())
