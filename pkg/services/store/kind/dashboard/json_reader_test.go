@@ -199,7 +199,6 @@ func TestReadDashboardProjectedFields(t *testing.T) {
 		{UID: "sqlite-1", Type: "sqlite-datasource"},
 		{Type: "ignored"},
 		{UID: "sqlite-2"},
-		{},
 	}, dash.Panels[1].Datasource)
 }
 

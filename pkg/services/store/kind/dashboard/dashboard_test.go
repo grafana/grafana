@@ -201,6 +201,11 @@ func TestReadV2PanelDatasources(t *testing.T) {
 			want:    []DataSourceRef{{UID: "custom-uid", Type: "prometheus"}, {UID: "default.uid", Type: "default.type"}},
 		},
 		{
+			name:    "missing queries do not use the default",
+			queries: named + `,{"kind":"PanelQuery"},{"kind":"PanelQuery","spec":null},{"kind":"PanelQuery","spec":{"query":null}}`,
+			want:    []DataSourceRef{{UID: "custom-uid", Type: "prometheus"}},
+		},
+		{
 			name:    "datasource name resolves to UID",
 			queries: `{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"cloudwatch","datasource":{"name":"cloudwatch-name"},"spec":{}}}}`,
 			want:    []DataSourceRef{{UID: "P8045C56BDA891CB2", Type: "cloudwatch"}},
@@ -236,6 +241,27 @@ func TestReadV2PanelDatasources(t *testing.T) {
 		require.Len(t, dash.Panels, 1)
 		assert.ElementsMatch(t, []DataSourceRef{{UID: "custom-uid", Type: "prometheus"}, {}, {Type: "prometheus"}}, dash.Panels[0].Datasource)
 	})
+}
+
+func TestReadV2PanelSpecBeforeKind(t *testing.T) {
+	input := `{"spec":{"elements":{
+		"p":{"spec":{
+			"title":"Timeseries",
+			"vizConfig":{"kind":"VizConfig","group":"timeseries","spec":{}},
+			"data":{"kind":"QueryGroup","spec":{"queries":[
+				{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"","spec":{}}}}
+			]}}
+		},"kind":"Panel"},
+		"lib":{"spec":{"title":"Shared","libraryPanel":{"uid":"lib-uid"}},"kind":"LibraryPanel"}
+	}}}`
+	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+	require.NoError(t, err)
+	require.Len(t, dash.Panels, 2)
+	assert.Equal(t, "timeseries", dash.Panels[0].Type)
+	assert.Equal(t, []DataSourceRef{{UID: "default.uid", Type: "default.type"}}, dash.Panels[0].Datasource)
+	assert.Equal(t, "Shared", dash.Panels[1].Title)
+	assert.Equal(t, "lib-uid", dash.Panels[1].LibraryPanel)
+	assert.Empty(t, dash.Panels[1].Datasource)
 }
 
 func TestReadV2TextPanelDoesNotUseDefaultDatasource(t *testing.T) {
@@ -285,6 +311,17 @@ func TestReadV2DatasourceVariables(t *testing.T) {
 			assert.ElementsMatch(t, tc.want, dash.Datasource)
 		})
 	}
+}
+
+func TestReadV1DatasourceVariableKeepsSelectionWhenCurrentOmitsValue(t *testing.T) {
+	input := `{
+		"templating":{"list":[{"name":"ds","type":"datasource","query":"sqlite-datasource",
+			"current":{"value":"sqlite-1"},"current":{"text":"SQLite"}}]},
+		"panels":[{"targets":[{"datasource":{"uid":"${ds}"}}]}]
+	}`
+	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+	require.NoError(t, err)
+	assert.Equal(t, []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}}, dash.Datasource)
 }
 
 func TestReadV1PanelDatasourceWithoutUID(t *testing.T) {
