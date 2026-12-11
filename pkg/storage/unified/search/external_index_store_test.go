@@ -295,8 +295,10 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("the writer did not receive the write during its build")
 	}
+	store.skipNextBody.Store(true)
 	close(resumeBuild)
-	wait(queuedWrite, "queued write")
+	wait(queuedWrite, "queued write after a transient read failure")
+	require.False(t, store.skipNextBody.Load(), "catch-up must have retried the missing body")
 	state, err = readExternalIndexState(ctx, store, key)
 	require.NoError(t, err)
 	require.Nil(t, state.Active, "publication must wait for the queued write to finish")
@@ -383,6 +385,20 @@ func TestExternalIndexFollowsWritesThroughNATS(t *testing.T) {
 	count := 0
 	engine.generations.Range(func(_, _ any) bool { count++; return true })
 	require.Equal(t, 1, count)
+}
+
+func TestExternalIndexCatchUpBoundsRetries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		pending := map[string]struct{}{"unreadable": {}}
+		var attempts int
+		err := retryExternalIndexCatchUp(t.Context(), pending, func(_ context.Context, names []string) error {
+			require.Equal(t, []string{"unreadable"}, names)
+			attempts++
+			return nil
+		})
+		require.ErrorContains(t, err, "could not apply all buffered resource updates")
+		require.Equal(t, 2, attempts)
+	})
 }
 
 func TestExternalIndexSelectionDoesNotClaimWriter(t *testing.T) {
