@@ -38,16 +38,22 @@ type Service struct {
 }
 
 func ProvideEncryptionService(
+	ctx context.Context,
 	tracer tracing.Tracer,
 	provider encryption.Provider,
 	usageMetrics usagestats.Service,
 	cfg *setting.Cfg,
 ) (*Service, error) {
+	ciphers, err := provider.ProvideCiphers(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("provide encryption ciphers: %w", err)
+	}
+
 	s := &Service{
 		tracer: tracer,
 		log:    log.New("encryption"),
 
-		ciphers:   provider.ProvideCiphers(),
+		ciphers:   ciphers,
 		deciphers: provider.ProvideDeciphers(),
 
 		usageMetrics: usageMetrics,
