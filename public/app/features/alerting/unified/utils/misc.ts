@@ -270,10 +270,6 @@ export function sortAlerts(sortOrder: SortOrder, alerts: Alert[]): Alert[] {
   return result;
 }
 
-function isErrorLike(error: unknown): error is Error {
-  return Boolean(error && typeof error === 'object' && 'message' in error);
-}
-
 export const isClientFetchError = (error: unknown): error is FetchError =>
   isFetchError(error) && error.status >= 400 && error.status < 500;
 
@@ -292,18 +288,6 @@ function hasMessage(value: unknown): value is { message: string } {
   }
   const desc = Object.getOwnPropertyDescriptor(value, 'message');
   return typeof desc?.value === 'string';
-}
-
-export function getErrorCode(error: unknown): string | undefined {
-  if (isApiMachineryError(error) && error.data.details) {
-    return error.data.details.uid;
-  }
-
-  if (isErrorLike(error) && isString(error.cause)) {
-    return error.cause;
-  }
-
-  return;
 }
 
 export function stringifyErrorLike(error: unknown): string {
