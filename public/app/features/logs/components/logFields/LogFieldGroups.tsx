@@ -2,6 +2,7 @@ import { css } from '@emotion/css';
 
 import { Box, Checkbox, Icon, Stack, Text, useStyles2 } from '@grafana/ui';
 
+import { LOG_LINE_BODY_FIELD_NAME } from '../fieldSelector/logFields';
 import { ServiceHexagonIcon } from '../otel/ServiceHexagonIcon';
 import { SERVICE_HEXAGON_CATEGORY_ICON } from '../otel/details';
 
@@ -52,7 +53,7 @@ export const LogFieldGroups = ({
                     key={field.name}
                     label={field.label}
                     onChange={() => onToggleField(field.name)}
-                    value={activeFields.includes(field.name)}
+                    value={isFieldActive(field.name, activeFields)}
                   />
                 )
               )}
@@ -63,6 +64,11 @@ export const LogFieldGroups = ({
     </Stack>
   );
 };
+
+// The log line body is what the logs panel shows when no fields are displayed
+function isFieldActive(name: string, activeFields: string[]) {
+  return activeFields.includes(name) || (name === LOG_LINE_BODY_FIELD_NAME && activeFields.length === 0);
+}
 
 function getStyles() {
   return {
