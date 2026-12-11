@@ -58,9 +58,10 @@ func ProvideService(
 		return restConfigProvider.GetRestConfig(ctx)
 	}
 	op := folder.NewInProcess(folder.InProcessDeps{
-		Search:   unified,
-		Keys:     keysapi.NewGRPCLister(unified, foldersv1.FolderResourceInfo.GroupVersionResource()),
-		LegacyDB: legacysql.NewDatabaseProvider(sqlStore),
+		Search:       unified,
+		Keys:         keysapi.NewGRPCLister(unified, foldersv1.FolderResourceInfo.GroupVersionResource()),
+		LegacyDB:     legacysql.NewDatabaseProvider(sqlStore),
+		RegisterWake: folderAPI.CascadeWaker().Register,
 	})
 	op.Name = ServiceName
 	return &Service{Service: inprocess.New(op, cfg, registry, awaitStart, opts)}
