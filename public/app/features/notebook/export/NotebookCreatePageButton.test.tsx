@@ -64,7 +64,7 @@ function setup(flushPendingChanges: () => Promise<void> = async () => {}) {
   );
 }
 
-const trigger = () => screen.getByRole('button', { name: 'Create page' });
+const trigger = () => screen.getByRole('button', { name: 'Page' });
 
 // Inside an async act so the click's handler, which awaits, settles before the assertions.
 async function choose(user: ReturnType<typeof setup>['user'], name: string) {
@@ -100,7 +100,7 @@ describe('NotebookCreatePageButton', () => {
     mockUseCreatePageFlag.mockReturnValue(false);
     setup();
 
-    expect(screen.queryByRole('button', { name: 'Create page' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Page' })).not.toBeInTheDocument();
   });
 
   it('stays hidden when the Assistant is unavailable', () => {
@@ -113,7 +113,7 @@ describe('NotebookCreatePageButton', () => {
     });
     setup();
 
-    expect(screen.queryByRole('button', { name: 'Create page' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Page' })).not.toBeInTheDocument();
   });
 
   it('opens the Assistant with the notebook and a presentation prompt, after saving pending edits', async () => {
@@ -164,7 +164,9 @@ describe('NotebookCreatePageButton', () => {
 
     await choose(user, 'Create page as a presentation');
 
-    expect(await screen.findByText('Failed to export notebook')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Your latest changes could not be saved, so the export was cancelled')
+    ).toBeInTheDocument();
     expect(mockOpenAssistant).not.toHaveBeenCalled();
     expect(mockExported).not.toHaveBeenCalled();
   });

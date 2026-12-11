@@ -14239,7 +14239,7 @@
       "exec-summary": "Create page as an executive summary",
       "menu": "Create page with Assistant",
       "presentation": "Create page as a presentation",
-      "title": "Create page"
+      "title": "Page"
     },
     "delete": {
       "body": "Are you sure you want to delete \"{{title}}\"?",
@@ -14256,7 +14256,8 @@
       "error": "Failed to export notebook",
       "label": "Export",
       "pdf": "Export as PDF",
-      "pdf-popup-blocked": "Your browser blocked the PDF export tab"
+      "pdf-popup-blocked": "Your browser blocked the PDF export tab",
+      "save-error": "Your latest changes could not be saved, so the export was cancelled"
     },
     "history": {
       "add-block": "Add block",
