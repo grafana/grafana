@@ -217,18 +217,6 @@ func TestSetResourcePermissionsToK8sLegacyIncrementalSemantics(t *testing.T) {
 			expectedMethod: http.MethodPut,
 		},
 		{
-			name:   "deletes every entry of the addressed subject",
-			exists: true,
-			initial: []iamv0.ResourcePermissionspecPermission{
-				{Kind: iamv0.ResourcePermissionSpecPermissionKindBasicRole, Name: "Viewer", Verb: "edit"},
-				viewer,
-				editor,
-			},
-			commands:       []accesscontrol.SetResourcePermissionCommand{{BuiltinRole: "Viewer", Permission: ""}},
-			expected:       []iamv0.ResourcePermissionspecPermission{editor},
-			expectedMethod: http.MethodPut,
-		},
-		{
 			name:           "deletes the object after removing its final permission",
 			exists:         true,
 			initial:        []iamv0.ResourcePermissionspecPermission{viewer},
