@@ -1370,6 +1370,11 @@ export const versionedComponents = {
             '9.1.2': 'root Gazetteer field property editor',
           },
         },
+        geojson: {
+          option: {
+            '13.4.0': 'data-testid GeoJSON location option',
+          },
+        },
       },
     },
     searchInput: {

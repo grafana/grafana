@@ -12,7 +12,12 @@ import {
 import { t } from '@grafana/i18n';
 import { type FrameGeometrySource, FrameGeometrySourceMode } from '@grafana/schema';
 
-import { getGeoFieldFromGazetteer, pointFieldFromGeohash, pointFieldFromLonLat } from '../format/utils';
+import {
+  geometryFieldFromGeoJSON,
+  getGeoFieldFromGazetteer,
+  pointFieldFromGeohash,
+  pointFieldFromLonLat,
+} from '../format/utils';
 import { getGazetteer, type Gazetteer } from '../gazetteer/gazetteer';
 
 type FieldFinder = (frame: DataFrame) => Field | undefined;
@@ -52,6 +57,7 @@ export interface LocationFieldMatchers {
   longitude: FieldFinder;
   h3: FieldFinder;
   wkt: FieldFinder;
+  geojson: FieldFinder;
   lookup: FieldFinder;
   geo: FieldFinder;
   gazetteer?: Gazetteer;
@@ -64,6 +70,7 @@ const defaultMatchers: LocationFieldMatchers = {
   longitude: matchLowerNames(new Set(['longitude', 'lon', 'lng'])),
   h3: matchLowerNames(new Set(['h3'])),
   wkt: matchLowerNames(new Set(['wkt'])),
+  geojson: matchLowerNames(new Set(['geojson'])),
   lookup: matchLowerNames(new Set(['lookup'])),
   geo: (frame: DataFrame) => frame.fields.find((f) => f.type === FieldType.geo),
 };
@@ -110,6 +117,13 @@ export async function getLocationMatchers(src?: FrameGeometrySource): Promise<Lo
         info.longitude = () => undefined; // In manual mode, don't automatically find field
       }
       break;
+    case FrameGeometrySourceMode.GeoJSON:
+      if (src?.geojson) {
+        info.geojson = getFieldFinder(getFieldMatcher({ id: FieldMatcherID.byName, options: src.geojson }));
+      } else {
+        info.geojson = () => undefined; // In manual mode, don't automatically find field
+      }
+      break;
   }
   return info;
 }
@@ -122,6 +136,7 @@ export interface LocationFields {
   longitude?: Field;
   h3?: Field;
   wkt?: Field;
+  geojson?: Field;
   lookup?: Field;
   geo?: Field<Geometry | undefined>;
 }
@@ -166,6 +181,9 @@ export function getLocationFields(frame: DataFrame, location: LocationFieldMatch
       break;
     case FrameGeometrySourceMode.Lookup:
       fields.lookup = location.lookup(frame);
+      break;
+    case FrameGeometrySourceMode.GeoJSON:
+      fields.geojson = location.geojson(frame);
       break;
   }
 
@@ -231,6 +249,18 @@ export function getGeometryField(frame: DataFrame, location: LocationFieldMatche
       }
       return {
         warning: t('geo.get-geometry-field.warning-select-lookup', 'Select lookup field'),
+      };
+
+    case FrameGeometrySourceMode.GeoJSON:
+      if (fields.geojson) {
+        return {
+          field: geometryFieldFromGeoJSON(fields.geojson),
+          derived: true,
+          description: `${fields.mode}: ${fields.geojson.name}`,
+        };
+      }
+      return {
+        warning: t('geo.get-geometry-field.warning-select-geojson', 'Select GeoJSON field'),
       };
   }
 
