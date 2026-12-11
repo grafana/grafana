@@ -923,6 +923,17 @@ describe('DataSourceWithBackend', () => {
       );
     });
 
+    test.each([{ oauthPassThru: true }, { oauthPassThru: true, azureCredentials: { authType: 'currentuser' } }])(
+      'uses the new URL for a data source with oauth pass-thru when the oauth passthrough flag is on: %j',
+      (jsonData) => {
+        mockGetBooleanValue.mockReturnValueOnce(true);
+        const { ds } = createMockDatasource({ jsonData: jsonData as DataSourceJsonData });
+        expect(ds.buildResourcesDatasourceUrl('api/v1/labels')).toBe(
+          '/apis/dummy.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc/resources/api/v1/labels'
+        );
+      }
+    );
+
     test('uses the legacy URL when the resources list is empty', () => {
       mockGetObjectValue.mockReturnValue({ resources: [] });
       const url = createMockDatasource().ds.buildResourcesDatasourceUrl('api/v1/labels');
