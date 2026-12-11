@@ -106,7 +106,7 @@
     "@grafana/eslint-config": "10.0.3",
     "@grafana/eslint-plugin": "workspace:*",
     "@grafana/levitate": "0.18.1",
-    "@grafana/plugin-e2e": "^3.12.0",
+    "@grafana/plugin-e2e": "^4.0.0",
     "@grafana/test-utils": "workspace:*",
     "@manypkg/get-packages": "^3.0.0",
     "@nx/devkit": "24.1.1",
@@ -167,8 +167,8 @@
     "@types/trusted-types": "^2.0.7",
     "@types/webpack-env": "^1.18.4",
     "@types/yargs": "^17.0.35",
-    "@typescript-eslint/eslint-plugin": "8.74.0",
-    "@typescript-eslint/parser": "8.74.0",
+    "@typescript-eslint/eslint-plugin": "8.75.0",
+    "@typescript-eslint/parser": "8.75.0",
     "@typescript/native": "npm:typescript@^7.0.2",
     "axe-core": "^4.11.1",
     "blob-polyfill": "9.0.20240710",
@@ -349,7 +349,7 @@
     "js-yaml": "^5.0.0",
     "json-schema-library": "^9.3.5",
     "json-source-map": "0.6.1",
-    "kbar": "1.0.0",
+    "kbar": "1.1.0",
     "lodash": "^4.17.23",
     "logfmt": "^1.3.2",
     "lossless-json": "^4.1.1",
@@ -415,7 +415,7 @@
   "engines": {
     "node": ">= 22 <27"
   },
-  "packageManager": "pnpm@12.27.0",
+  "packageManager": "pnpm@12.28.0",
   "msw": {
     "workerDirectory": [
       "public"
