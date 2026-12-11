@@ -29,4 +29,6 @@ export const ALLOWED_DATASOURCE_EXTENSION_PLUGINS = [
   'grafana-monitoring-app',
   'grafana-troubleshooting-app',
   'grafana-assistant-app',
+  // Links Grafana Cloud's own Logs and Traces data sources to where they're configured.
+  'grafana-dbcfg-app',
 ];
