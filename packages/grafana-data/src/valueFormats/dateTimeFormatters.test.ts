@@ -19,6 +19,7 @@ import {
   toCompactDurationInSeconds,
   toDurationInHoursMinutesSeconds,
   toDurationInDaysHoursMinutesSeconds,
+  toMinutes,
   toNanoSeconds,
   toSeconds,
 } from './dateTimeFormatters';
@@ -483,5 +484,19 @@ describe('seconds', () => {
     const zeroSeconds = toSeconds(0);
     expect(zeroSeconds.text).toBe('0');
     expect(zeroSeconds.suffix).toBe(' s');
+  });
+});
+
+describe('minutes', () => {
+  it('should show less than a year as weeks', () => {
+    const fiftyWeeks = toMinutes(504000);
+    expect(fiftyWeeks.text).toBe('50');
+    expect(fiftyWeeks.suffix).toBe(' weeks');
+  });
+
+  it('should show a year or more as years', () => {
+    const fiftyFiveWeeks = toMinutes(554400);
+    expect(fiftyFiveWeeks.text).toBe('1.05');
+    expect(fiftyFiveWeeks.suffix).toBe(' years');
   });
 });

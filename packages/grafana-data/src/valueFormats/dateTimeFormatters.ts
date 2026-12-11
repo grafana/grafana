@@ -157,7 +157,7 @@ export function toMinutes(size: number, decimals?: DecimalCount): FormattedValue
     return toFixedScaled(size / 60, decimals, ' hour');
   } else if (Math.abs(size) < 10080) {
     return toFixedScaled(size / 1440, decimals, ' day');
-  } else if (Math.abs(size) < 604800) {
+  } else if (Math.abs(size) < 525600) {
     return toFixedScaled(size / 10080, decimals, ' week');
   } else {
     return toFixedScaled(size / 5.25948e5, decimals, ' year');
