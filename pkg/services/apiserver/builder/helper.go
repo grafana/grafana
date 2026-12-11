@@ -407,6 +407,7 @@ func installAPIGroupsForBuilder(g *genericapiserver.APIGroupInfo, group string, 
 		MetricsRegister:     reg,
 		StorageOptsRegister: optsregister,
 		StorageOpts:         storageOpts,
+		StorageStatus:       dualWriteService,
 	}); err != nil {
 		return err
 	}
