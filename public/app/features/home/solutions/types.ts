@@ -69,3 +69,15 @@ export type Solution = SolutionIdentity & {
   alert: () => Promise<SolutionAlert | null>;
   offer: () => Promise<SolutionOffer | null>;
 };
+
+/** Ids of the Overview cards the Knowledge Graph fills in. */
+export type KnowledgeGraphCardId = 'slo' | 'application-observability' | 'database-observability' | 'service-center';
+
+/**
+ * An Overview card the Knowledge Graph fills in. Not a homepage solution: only the Overview places
+ * it, which reads no signal.
+ */
+export type KnowledgeGraphSolution = Omit<Solution, 'id' | 'signal'> & { id: KnowledgeGraphCardId };
+
+/** What the Overview places: a homepage solution, or a card the Knowledge Graph fills in. */
+export type OverviewSolution = Omit<Solution, 'signal'> | KnowledgeGraphSolution;

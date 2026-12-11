@@ -1,10 +1,11 @@
 import { memoize } from 'micro-memoize';
 
-import { formattedValueToString, getValueFormat, locationUtil } from '@grafana/data';
+import { locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { SYNTHETIC_MONITORING_APP_ID, SYNTHETIC_MONITORING_CHECKS_WRITE } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 
+import { formatCount } from './formatCount';
 import { accessibleAppPage, exploreFallbackCta, openAppLabel } from './pluginPages';
 import { datasourceFact } from './probeUtils';
 import { noMatchStats, scopeFor } from './solutionFilter';
@@ -18,8 +19,6 @@ import {
 } from './syntheticsData';
 import { type SyntheticsFilter } from './syntheticsFilter';
 import { type Solution } from './types';
-
-const formatUsageNumber = getValueFormat('short');
 
 /** Shared Synthetics detection; solutions recreated for a new filter reuse it so the datasource is never re-resolved. */
 export function syntheticsDetection(): () => Promise<SignalDetection> {
@@ -104,13 +103,17 @@ export function syntheticsSolution(
         return null;
       }
       if (usage.checks <= 0) {
-        return noMatchStats(filter, datasource, t('home.solutions.synthetics.filter.no-match', 'All checks ignored'));
+        const ds = await datasource();
+        return noMatchStats(
+          ds !== null && scopeFor(filter, ds) !== null,
+          t('home.solutions.synthetics.filter.no-match', 'All checks ignored')
+        );
       }
       const checkCount = Math.ceil(usage.checks);
       return {
         primary: t('home.solutions.synthetics.checks', '', {
           count: checkCount,
-          value: formattedValueToString(formatUsageNumber(checkCount)),
+          value: formatCount(checkCount),
           defaultValue_one: '{{value}} check',
           defaultValue_other: '{{value}} checks',
         }),

@@ -14,6 +14,7 @@ import { SupportedPlugin } from 'app/features/alerting/unified/types/pluginBridg
 import { configureStore } from 'app/store/configureStore';
 
 import { ctaClicked } from '../analytics/main';
+import { TEAM_SCOPE_OFF } from '../teamScope/teamScope';
 
 import { IncidentsCard } from './IncidentsCard';
 import { QUERY_PREVIEWS_PATH, mockIncidents } from './mockIncidentsApi';
@@ -65,7 +66,7 @@ afterEach(() => {
 });
 
 function IncidentsCardWithData() {
-  const data = useIncidents();
+  const data = useIncidents('', TEAM_SCOPE_OFF);
   return <IncidentsCard data={data} />;
 }
 

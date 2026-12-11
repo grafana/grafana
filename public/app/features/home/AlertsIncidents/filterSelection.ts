@@ -42,14 +42,40 @@ export function formatFilterLabel({ key, value }: FilterLabel): string {
 }
 
 /**
- * The scope a homepage filter selection names: '' is the default ("your teams" for team members,
- * everything otherwise), ALL_SCOPE an explicit org-wide pick, and `key:value` one picked label
- * (e.g. `team:platform`, `severity:critical`).
- * A stored value that names no label, e.g. one edited by hand, falls back to the default.
+ * What a list holds while no label is picked, and whether there is a wider pick:
+ * - `everything`: every alert or incident; the unfiltered default already means all.
+ * - `your-teams`: those of the viewer's teams by default, with everything as an explicit pick.
+ * - `your-teams-only`: only those of the viewer's teams; there is nothing wider to pick.
+ * - `nothing-owned`: only those of the viewer's teams, and nothing tells theirs apart, so the list is empty.
  */
-export function resolveFilterScope(selection: FilterSelection): FilterScope {
+export type ListScope = 'everything' | 'your-teams' | 'your-teams-only' | 'nothing-owned';
+
+/**
+ * The scope of a list, given whether it holds only what is the viewer's teams' own (`exclusive`)
+ * and whether anything tells theirs apart (`hasOwn`).
+ */
+export function listScopeOf(exclusive: boolean, hasOwn: boolean): ListScope {
+  if (exclusive) {
+    return hasOwn ? 'your-teams-only' : 'nothing-owned';
+  }
+  return hasOwn ? 'your-teams' : 'everything';
+}
+
+/** Whether everything can be picked on a list of `scope`. A scope not known yet rules nothing out. */
+export function offersAll(scope: ListScope | undefined): boolean {
+  return scope !== 'your-teams-only' && scope !== 'nothing-owned';
+}
+
+/**
+ * The scope a homepage filter selection names on a list of `listScope`: '' is the default ("your
+ * teams" where the list has such a scope, everything otherwise), ALL_SCOPE an explicit org-wide
+ * pick, and `key:value` one picked label (e.g. `team:platform`, `severity:critical`).
+ * A stored value that names no label, e.g. one edited by hand, falls back to the default. So does
+ * a stored pick of everything on a list that has nothing wider than its default.
+ */
+export function resolveFilterScope(selection: FilterSelection, listScope: ListScope | undefined): FilterScope {
   if (selection === ALL_SCOPE) {
-    return { kind: 'all' };
+    return offersAll(listScope) ? { kind: 'all' } : { kind: 'default' };
   }
   const separatorIndex = selection.indexOf(FILTER_SEPARATOR);
   if (separatorIndex <= 0) {
