@@ -351,32 +351,34 @@ export function TextNGEditor({
             {mode !== TextMode.Code &&
               createPortal(
                 <div className={styles.editorToolbar}>
-                  {mode === TextMode.HTML && (
-                    <ToolbarPicker
-                      label={t('textng.editor.file-picker-label', 'File')}
-                      value={file === 'css' ? files[1].label : files[0].label}
-                      ariaLabel={t('textng.editor.edit-file', 'Edit file')}
-                      menu={() => (
-                        <Menu>
-                          {files.map((option) => (
-                            <Menu.Item
-                              key={option.value}
-                              label={option.label}
-                              className={styles.pickerMenuItem}
-                              role="menuitemradio"
-                              ariaChecked={file === option.value}
-                              active={file === option.value}
-                              onClick={() => {
-                                setFile(option.value);
-                                onFileChange?.(option.value);
-                              }}
-                            />
-                          ))}
-                        </Menu>
-                      )}
-                    />
-                  )}
                   {!editingCss && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
+                  {mode === TextMode.HTML && (
+                    <div className={styles.filePicker}>
+                      <ToolbarPicker
+                        label={t('textng.editor.file-picker-label', 'File')}
+                        value={file === 'css' ? files[1].label : files[0].label}
+                        ariaLabel={t('textng.editor.edit-file', 'Edit file')}
+                        menu={() => (
+                          <Menu>
+                            {files.map((option) => (
+                              <Menu.Item
+                                key={option.value}
+                                label={option.label}
+                                className={styles.pickerMenuItem}
+                                role="menuitemradio"
+                                ariaChecked={file === option.value}
+                                active={file === option.value}
+                                onClick={() => {
+                                  setFile(option.value);
+                                  onFileChange?.(option.value);
+                                }}
+                              />
+                            ))}
+                          </Menu>
+                        )}
+                      />
+                    </div>
+                  )}
                 </div>,
                 panelHost
               )}
@@ -474,10 +476,10 @@ const getStyles = (theme: GrafanaTheme2) => ({
   toolbarRowGuard: css({
     paddingRight: theme.spacing(12),
   }),
+  filePicker: css({ marginInlineStart: 'auto' }),
   editorToolbar: css({
     display: 'flex',
     alignItems: 'center',
-    flexWrap: 'wrap',
     gap: theme.spacing(0.5),
     padding: theme.spacing(0.5, 1),
   }),
