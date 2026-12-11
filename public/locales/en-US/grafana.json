@@ -12891,6 +12891,7 @@
       "group-log": "Log",
       "log-level": "Log level",
       "log-line-body": "Log line body",
+      "no-displayed-fields": "No fields are displayed",
       "remove-field": "Remove {{field}}",
       "reset": "Reset",
       "search-placeholder": "Search field names and values",

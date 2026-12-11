@@ -1,7 +1,8 @@
 import { css } from '@emotion/css';
 import { useMemo, useState } from 'react';
 
-import { Stack, useStyles2 } from '@grafana/ui';
+import { t } from '@grafana/i18n';
+import { Stack, Text, useStyles2 } from '@grafana/ui';
 
 import { type FieldWithStats } from '../fieldSelector/FieldSelector';
 
@@ -36,9 +37,26 @@ export const LogFields = ({
   const styles = useStyles2(getStyles);
   const [searchValue, setSearchValue] = useState('');
   const [view, setView] = useState<LogFieldsView>('all');
+  // The Displayed view is disabled without displayed fields, so leave it when the last one is removed
+  if (view === 'displayed' && activeFields.length === 0) {
+    setView('all');
+  }
   // Same condition as the level checkbox in the current field selector
   const hasLevel = logLevelActive !== undefined && toggleLevel !== undefined;
-  const groups = useMemo(() => groupLogFields(fields, suggestedFields, hasLevel), [fields, hasLevel, suggestedFields]);
+  const groups = useMemo(() => {
+    const allGroups = groupLogFields(fields, suggestedFields, hasLevel);
+    if (view === 'all') {
+      return allGroups;
+    }
+    return allGroups
+      .map((group) => ({
+        ...group,
+        fields: group.fields.filter((field) =>
+          field.type === 'level' ? logLevelActive : activeFields.includes(field.name)
+        ),
+      }))
+      .filter((group) => group.fields.length > 0);
+  }, [activeFields, fields, hasLevel, logLevelActive, suggestedFields, view]);
 
   return (
     <Stack direction="column" gap={1} height="100%">
@@ -60,6 +78,9 @@ export const LogFields = ({
               onReorder={onReorderFields}
               onReset={onResetFields}
             />
+          )}
+          {groups.length === 0 && (
+            <Text color="secondary">{t('logs.log-fields.no-displayed-fields', 'No fields are displayed')}</Text>
           )}
           <LogFieldGroups
             activeFields={activeFields}
