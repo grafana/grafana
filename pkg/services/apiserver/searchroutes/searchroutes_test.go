@@ -868,17 +868,27 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 	const path = "/apis/search.grafana.app/v0alpha1/namespaces/stacks-42/global/search/hybrid"
 	const envelope = `{"apiVersion":"search.grafana.app/v0alpha1","kind":"HybridSearchQuery",`
 	const cluster = `{"group":"example.ext.grafana.app","resource":"widgets"}`
-	const tenant = `{"group":"dashboard.grafana.app","resource":"dashboards"}`
+	const tenant = `{"group":"example.grafana.app","resource":"widgets"}`
+	const tenantQuery = envelope + `"query":"network","resources":[` + tenant + `],"filters":[{"field":"uid","values":["original"]}]}`
+	gv := schema.GroupVersion{Group: "example.grafana.app", Version: "v1"}
+	b := &manifestBuilder{
+		resourceBuilder: &resourceBuilder{fakeBuilder: &fakeBuilder{gvs: []schema.GroupVersion{gv}}},
+		manifest:        hybridManifest(gv),
+	}
 
 	for _, tc := range []struct {
 		name, body     string
 		status         int
+		deny           bool
 		wantDelegate   bool
+		wantAuthorize  bool
 		wantLocalQuery bool
+		wantUID        string
 	}{
 		{name: "delegated target", body: envelope + `"query":"network","resources":[` + cluster + `]}`, status: http.StatusTooManyRequests, wantDelegate: true},
-		{name: "declined target", body: envelope + `"query":"network","resources":[` + tenant + `]}`, status: http.StatusOK, wantDelegate: true, wantLocalQuery: true},
-		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantLocalQuery: true},
+		{name: "declined target preserves UID", body: tenantQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original"},
+		{name: "declined target denied locally", body: tenantQuery, status: http.StatusForbidden, deny: true, wantDelegate: true, wantAuthorize: true},
+		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantAuthorize: true, wantLocalQuery: true},
 		{name: "missing query", body: envelope + `"resources":[` + cluster + `]}`, status: http.StatusUnprocessableEntity},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -887,16 +897,33 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 			delegate := func(w http.ResponseWriter, _ *http.Request, q searchv0.HybridSearchQuery, ns string) bool {
 				called = true
 				assert.Equal(t, namespace, ns)
-				if len(q.Resources) != 1 || q.Resources[0].Resource != "widgets" {
+				require.Len(t, q.Resources, 1)
+				if q.Resources[0].Group == gv.Group {
+					require.Len(t, q.Filters, 1)
+					require.Equal(t, []string{"original"}, q.Filters[0].Values)
+					q.Filters[0].Values[0] = "delegate-uid"
 					return false
 				}
+				assert.Equal(t, "widgets", q.Resources[0].Resource)
 				assert.Equal(t, "network", q.Query)
 				assert.Equal(t, "example.ext.grafana.app", q.Resources[0].Group)
 				w.Header().Set("Retry-After", "12")
 				w.WriteHeader(http.StatusTooManyRequests)
 				return true
 			}
-			routes := BuildGlobalHybridSearchWithDelegate(tracing.NewNoopTracerService(), client, nil, nil, nil, delegate, "dashboard.grafana.app/dashboards")
+			authorized := false
+			auth := authorizer.AuthorizerFunc(func(_ context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
+				authorized = true
+				assert.Equal(t, gv.Group, attr.GetAPIGroup())
+				assert.Equal(t, "widgets", attr.GetResource())
+				assert.Equal(t, "list", attr.GetVerb())
+				assert.Equal(t, namespace, attr.GetNamespace())
+				if tc.deny {
+					return authorizer.DecisionDeny, "", nil
+				}
+				return authorizer.DecisionAllow, "", nil
+			})
+			routes := BuildGlobalHybridSearchWithDelegate(tracing.NewNoopTracerService(), client, []builder.APIGroupBuilder{b}, nil, auth, delegate, "example.grafana.app/widgets")
 			require.Len(t, routes, 1)
 			require.Len(t, routes[0].Routes.Namespace, 1)
 			r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(tc.body))
@@ -904,10 +931,15 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 			routes[0].Routes.Namespace[0].Handler(w, r.WithContext(request.WithNamespace(r.Context(), namespace)))
 			assert.Equal(t, tc.status, w.Code, w.Body.String())
 			assert.Equal(t, tc.wantDelegate, called)
+			assert.Equal(t, tc.wantAuthorize, authorized)
 			if tc.wantLocalQuery {
 				require.NotNil(t, client.request)
 				assert.Equal(t, namespace, client.request.GetNamespace())
 				assert.Equal(t, "network", client.request.GetQuery())
+				if tc.wantUID != "" {
+					require.Len(t, client.request.GetFilters(), 1)
+					assert.Equal(t, []string{tc.wantUID}, client.request.GetFilters()[0].GetValues())
+				}
 			} else {
 				assert.Nil(t, client.request)
 			}

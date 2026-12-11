@@ -48,7 +48,7 @@ func (h *HybridHandler) GlobalHybridSearchFor(targets map[schema.GroupResource]s
 			errhttp.Write(ctx, apierrors.NewInvalid(schema.GroupKind{Group: searchv0.GROUP, Kind: searchv0.KindHybridSearchQuery}, "", errs), w)
 			return
 		}
-		if explicit && h.globalSearchDelegate != nil && h.globalSearchDelegate(w, r, *q, namespace) {
+		if explicit && h.globalSearchDelegate != nil && h.globalSearchDelegate(w, r, *q.DeepCopy(), namespace) {
 			return
 		}
 		user, _ := request.UserFrom(ctx)
