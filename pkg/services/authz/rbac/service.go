@@ -775,6 +775,17 @@ func (s *Service) getUserPermissions(ctx context.Context, ns types.NamespaceInfo
 			IsServerAdmin: basicRoles.IsAdmin,
 		}
 
+		hasWildcard, err := s.hasWildcardPermission(ctx, ns, userPermQuery)
+		if err != nil {
+			return nil, err
+		}
+		span.SetAttributes(attribute.Bool("wildcard_probe_hit", hasWildcard))
+		if hasWildcard {
+			scopeMap := map[string]bool{"*": true}
+			s.permCache.Set(ctx, userPermKey, scopeMap)
+			return scopeMap, nil
+		}
+
 		permissions, err := s.permissionStore.GetUserPermissions(ctx, ns, userPermQuery)
 		if err != nil {
 			return nil, err
@@ -797,6 +808,44 @@ func (s *Service) getUserPermissions(ctx context.Context, ns types.NamespaceInfo
 	}
 
 	return res.(map[string]bool), nil
+}
+
+// hasWildcardPermission reports whether the query matches a permission with a
+// wildcard scope from wildcardScopes. getScopeMap collapses the full permission
+// list to {"*": true} when it contains such a row, so a hit gives the same
+// result as the full fetch without loading every row. Identities with one
+// managed grant per resource can have more than 100k rows for one action.
+func (s *Service) hasWildcardPermission(ctx context.Context, ns types.NamespaceInfo, query store.PermissionsQuery) (bool, error) {
+	scopes := wildcardScopes(query.Action)
+	if len(scopes) == 0 {
+		return false, nil
+	}
+	query.Scopes = scopes
+	return s.permissionStore.HasUserPermissions(ctx, ns, query)
+}
+
+// wildcardScopes returns wildcard scopes that getScopeMap collapses to "*"
+// for the kind of the action and for folders, which grant access to the
+// resources they contain. The list does not need to be complete: a scope
+// that is not in the list only causes the full fetch.
+func wildcardScopes(action string) []string {
+	kind, _, ok := strings.Cut(action, ":")
+	if !ok || kind == "" {
+		return nil
+	}
+	kinds := []string{kind}
+	if kind != "folders" {
+		kinds = append(kinds, "folders")
+	}
+	scopes := []string{"*"}
+	for _, k := range kinds {
+		scopes = append(scopes, k+":*")
+		// getScopeMap maps settings:<section>:* to one section, not to "*".
+		if k != "settings" {
+			scopes = append(scopes, k+":uid:*", k+":id:*")
+		}
+	}
+	return scopes
 }
 
 func (s *Service) getAnonymousPermissions(ctx context.Context, ns types.NamespaceInfo, action string, actionSets []string) (map[string]bool, error) {
