@@ -25,23 +25,20 @@ import (
 // It checks permissions only: whether the repository is in a valid state for the job is
 // validated by repositoryStateValidator.
 type jobAuthorizer struct {
-	repoGetter         RepoGetter
-	access             auth.AccessChecker
-	clients            resources.ClientFactory
-	perfTestingEnabled func(ctx context.Context) bool
+	repoGetter RepoGetter
+	access     auth.AccessChecker
+	clients    resources.ClientFactory
 }
 
 func NewJobAuthorizer(
 	repoGetter RepoGetter,
 	access auth.AccessChecker,
 	clients resources.ClientFactory,
-	perfTestingEnabled func(ctx context.Context) bool,
 ) *jobAuthorizer {
 	return &jobAuthorizer{
-		repoGetter:         repoGetter,
-		access:             access,
-		clients:            clients,
-		perfTestingEnabled: perfTestingEnabled,
+		repoGetter: repoGetter,
+		access:     access,
+		clients:    clients,
 	}
 }
 
@@ -134,10 +131,6 @@ func (a *jobAuthorizer) validateWriteAccess(cfg *provisioning.Repository, spec p
 
 // authorizeJob dispatches pre-flight validation and authorization checks based on the job action.
 func (a *jobAuthorizer) authorizeJob(ctx context.Context, repo repository.Repository, cfg *provisioning.Repository, spec provisioning.JobSpec) error {
-	if spec.Action == provisioning.JobActionTest && (a.perfTestingEnabled == nil || !a.perfTestingEnabled(ctx)) {
-		return apierrors.NewBadRequest("test jobs require the provisioning.performance feature flag")
-	}
-
 	switch spec.Action {
 	case provisioning.JobActionPush:
 		return a.authorizePushJob(ctx, repo, cfg)
