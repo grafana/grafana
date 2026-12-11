@@ -68,6 +68,7 @@ export const LogFieldsHeader = ({
           ]}
           size="sm"
           fullWidth
+          disabledOptions={displayedCount === 0 ? ['displayed'] : undefined}
           value={view}
         />
       </Box>
