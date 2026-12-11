@@ -1,6 +1,6 @@
-import { autocompletion, type CompletionSource } from '@codemirror/autocomplete';
+import { autocompletion } from '@codemirror/autocomplete';
 import { EditorState, type Extension } from '@codemirror/state';
-import { EditorView, tooltips } from '@codemirror/view';
+import { Decoration, type DecorationSet, EditorView, tooltips, ViewPlugin, type ViewUpdate } from '@codemirror/view';
 import { css, cx } from '@emotion/css';
 import { memo, useMemo } from 'react';
 
@@ -10,25 +10,17 @@ import { useStyles2, useTheme2 } from '../../../themes/ThemeContext';
 import { getFocusStyles } from '../../../themes/mixins';
 import { getInputStyles } from '../../Input/Input';
 import { BaseCodeEditor } from '../BaseCodeEditor';
-import { type CodeMirrorExtension } from '../types';
+import { type CodeMirrorEditorProps } from '../types';
+import { useShallowStable } from '../useStableProps';
+import { createVariableCompletionSource } from '../variableCompletion';
 
-export interface CodeMirrorInlineInputProps {
-  value: string;
-  onChange: (value: string) => void;
-  /** Placeholder shown when the input is empty. */
-  placeholder?: string;
-  /**
-   * Completion sources, e.g. for variable suggestions.
-   * Memoize this — a new array each render reconfigures the editor.
-   */
-  completionSources?: readonly CompletionSource[];
-  /**
-   * Extra extensions layered on top, e.g. syntax highlighting or token theming.
-   * Memoize this — a new array each render reconfigures the editor.
-   */
-  extensions?: CodeMirrorExtension[];
-  'aria-label'?: string;
-  'aria-labelledby'?: string;
+export interface CodeMirrorInlineInputProps
+  extends Pick<
+    CodeMirrorEditorProps,
+    'value' | 'onChange' | 'placeholder' | 'variableCompletionOptions' | 'aria-label' | 'aria-labelledby'
+  > {
+  /** Complete variable references are highlighted when a suggestions list is supplied, even if it is empty. */
+  variableSuggestions?: CodeMirrorEditorProps['variableSuggestions'];
   /**
    * DOM id applied to the wrapping element. The editable element is rendered as
    * a descendant, so selectors like `#your-id [contenteditable="true"]` resolve
@@ -42,6 +34,33 @@ export interface CodeMirrorInlineInputProps {
    */
   monospace?: boolean;
 }
+
+const VARIABLE_PATTERN = /\$\{[^}]+\}/g;
+const VARIABLE_CLASS = 'cm-variable';
+const variableMark = Decoration.mark({ class: VARIABLE_CLASS });
+
+const variableHighlighter = ViewPlugin.fromClass(
+  class {
+    decorations: DecorationSet;
+
+    constructor(view: EditorView) {
+      this.decorations = this.highlightVariables(view);
+    }
+
+    update(update: ViewUpdate) {
+      if (update.docChanged || update.viewportChanged) {
+        this.decorations = this.highlightVariables(update.view);
+      }
+    }
+
+    private highlightVariables(view: EditorView): DecorationSet {
+      const matches = view.state.doc.toString().matchAll(VARIABLE_PATTERN);
+      const ranges = Array.from(matches, (match) => variableMark.range(match.index, match.index + match[0].length));
+      return Decoration.set(ranges);
+    }
+  },
+  { decorations: (plugin) => plugin.decorations }
+);
 
 /**
  * Keeps the editor to a single line: any transaction that would produce more
@@ -114,6 +133,10 @@ function createInlineInputTheme(theme: GrafanaTheme2, monospace: boolean): Exten
     },
     '.cm-line': {
       padding: 0,
+    },
+    [`.${VARIABLE_CLASS}`]: {
+      color: theme.colors.success.text,
+      fontWeight: `${theme.typography.fontWeightMedium}`,
     },
     // The popup is parented to `document.body` (see `tooltips` extension) so it
     // escapes the modal's clipping/stacking context; lift it above the modal.
@@ -217,16 +240,14 @@ const getStyles = (theme: GrafanaTheme2, monospace: boolean) => ({
 });
 
 /**
- * A single-line text input built on `CodeMirrorEditor`, styled to read as a
- * standard Grafana text field. Supports placeholder text and completion
- * sources; layer syntax highlighting or token theming via `extensions`.
+ * A single-line text input with optional Grafana variable highlighting and suggestions.
  */
 export const CodeMirrorInlineInput = memo(function CodeMirrorInlineInput({
   value,
   onChange,
   placeholder,
-  completionSources,
-  extensions: extraExtensions,
+  variableSuggestions: variableSuggestionsProp,
+  variableCompletionOptions: variableCompletionOptionsProp,
   'aria-label': ariaLabel,
   'aria-labelledby': ariaLabelledby,
   id,
@@ -234,6 +255,8 @@ export const CodeMirrorInlineInput = memo(function CodeMirrorInlineInput({
 }: CodeMirrorInlineInputProps) {
   const theme = useTheme2();
   const styles = useStyles2(getStyles, monospace);
+  const variableSuggestions = useShallowStable(variableSuggestionsProp);
+  const variableCompletionOptions = useShallowStable(variableCompletionOptionsProp);
 
   const editorTheme = useMemo(() => createInlineInputTheme(theme, monospace), [theme, monospace]);
 
@@ -251,14 +274,18 @@ export const CodeMirrorInlineInput = memo(function CodeMirrorInlineInput({
       // The visible placeholder is an overlay (see render); expose it to
       // assistive tech via `aria-placeholder` on the editable element.
       ...(placeholder ? [EditorView.contentAttributes.of({ 'aria-placeholder': placeholder })] : []),
-      // Configure autocompletion directly (rather than via the base's
-      // `completionSources` prop) so `interactionDelay` can be disabled: Enter
-      // has no other purpose in a single-line input, so it should accept the
-      // selected completion immediately, matching the previous behavior.
-      ...(completionSources?.length ? [autocompletion({ override: [...completionSources], interactionDelay: 0 })] : []),
-      ...(extraExtensions ?? []),
+      // Enter should accept the selected suggestion as soon as it appears.
+      ...(variableSuggestions?.length
+        ? [
+            autocompletion({
+              override: [createVariableCompletionSource(variableSuggestions, variableCompletionOptions)],
+              interactionDelay: 0,
+            }),
+          ]
+        : []),
+      ...(variableSuggestions !== undefined ? [variableHighlighter] : []),
     ],
-    [placeholder, completionSources, extraExtensions]
+    [placeholder, variableSuggestions, variableCompletionOptions]
   );
 
   return (

@@ -3,7 +3,9 @@ import { EditorView } from '@codemirror/view';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { createTheme } from '@grafana/data';
+import { createTheme, VariableOrigin } from '@grafana/data';
+
+import { CodeMirrorInlineInput as PublicCodeMirrorInlineInput } from '../../../index';
 
 import { CodeMirrorInlineInput, singleLineFilter, stripNewlinesOnPaste } from './InlineInput';
 
@@ -96,9 +98,67 @@ describe('stripNewlinesOnPaste', () => {
 describe('CodeMirrorInlineInput', () => {
   const theme = createTheme();
 
-  it('renders an editable textbox', async () => {
-    render(<CodeMirrorInlineInput value="" onChange={jest.fn()} />);
-    expect(await screen.findByRole('textbox')).toBeInTheDocument();
+  it('renders the supplied value and accessible name through the public export', async () => {
+    render(<PublicCodeMirrorInlineInput value="https://example.com" onChange={jest.fn()} aria-label="URL" />);
+    expect(await screen.findByRole('textbox', { name: 'URL' })).toHaveTextContent('https://example.com');
+  });
+
+  it('accepts a variable completion after rerendering with equivalent props', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    const suggestion = { value: 'region', label: 'Region', origin: VariableOrigin.Template };
+    const options = { separators: ['='], getInsertText: () => '${region:queryparam}' };
+    const { rerender } = render(
+      <PublicCodeMirrorInlineInput
+        value="tag="
+        onChange={onChange}
+        variableSuggestions={[suggestion]}
+        variableCompletionOptions={options}
+      />
+    );
+
+    await user.click(await screen.findByRole('textbox'));
+    await user.keyboard('{End}{Control>} {/Control}');
+    await screen.findByRole('option', { name: /Region/, selected: true });
+
+    rerender(
+      <PublicCodeMirrorInlineInput
+        value="tag="
+        onChange={onChange}
+        variableSuggestions={[suggestion]}
+        variableCompletionOptions={{ ...options }}
+      />
+    );
+    await user.keyboard('{Enter}');
+
+    expect(onChange.mock.lastCall?.[0]).toBe('tag=${region:queryparam}');
+  });
+
+  it('highlights complete variable references even when there are no suggestions', async () => {
+    const onChange = jest.fn();
+    const variableSuggestions = [] as const;
+    const { rerender } = render(
+      <PublicCodeMirrorInlineInput
+        value="${region} ${job} ${incomplete"
+        onChange={onChange}
+        variableSuggestions={variableSuggestions}
+      />
+    );
+    const textbox = await screen.findByRole('textbox');
+    const tokens = Array.from(textbox.querySelectorAll('.cm-variable'));
+    expect(tokens.map((token) => token.textContent)).toEqual(['${region}', '${job}']);
+    expect(tokens[0]).toHaveStyle({
+      color: theme.colors.success.text,
+      fontWeight: String(theme.typography.fontWeightMedium),
+    });
+
+    rerender(
+      <PublicCodeMirrorInlineInput value="${server}" onChange={onChange} variableSuggestions={variableSuggestions} />
+    );
+    expect(textbox.querySelector('.cm-variable')).toHaveTextContent('${server}');
+
+    rerender(<PublicCodeMirrorInlineInput value="${server}" onChange={onChange} />);
+    expect(textbox.querySelector('.cm-variable')).toBeNull();
   });
 
   it('applies the placeholder as aria-placeholder', async () => {
