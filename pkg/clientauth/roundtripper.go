@@ -19,6 +19,8 @@ type tokenExchangeRoundTripper struct {
 	namespaceProvider NamespaceProvider
 	audienceProvider  AudienceProvider
 	header            string
+	// onBehalfOf makes a request carrying WithOnBehalfOf exchange for a token as its subject.
+	onBehalfOf bool
 }
 
 var _ http.RoundTripper = (*tokenExchangeRoundTripper)(nil)
@@ -44,11 +46,23 @@ func newTokenExchangeRoundTripperWithStrategies(
 func (t *tokenExchangeRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
 	ctx := req.Context()
 
-	tokenResponse, err := t.exchanger.Exchange(ctx, authnlib.TokenExchangeRequest{
+	exchange := authnlib.TokenExchangeRequest{
 		Audiences: t.audienceProvider.GetAudiences(req),
 		Namespace: t.namespaceProvider.GetNamespace(ctx),
-	})
+	}
+	if subject := OnBehalfOfFrom(ctx); t.onBehalfOf && subject != nil {
+		// The signer scopes a token for a subject to the subject's namespace and rejects a wildcard.
+		exchange.Subject, exchange.Namespace = subject, subject.Namespace
+	}
+	tokenResponse, err := t.exchanger.Exchange(ctx, exchange)
 	if err != nil {
+		// A RoundTripper must close the body even when it does not send the request.
+		if req.Body != nil {
+			_ = req.Body.Close()
+		}
+		if exchange.Subject != nil {
+			return nil, fmt.Errorf("failed to exchange token on behalf of %s: %w", exchange.Subject.Sub, err)
+		}
 		return nil, fmt.Errorf("failed to exchange token: %w", err)
 	}
 

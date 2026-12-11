@@ -988,6 +988,29 @@ func TestController_ResumedCascadeDeletesAsTheRequester(t *testing.T) {
 		})
 	})
 
+	t.Run("an invalid recorded requester fails the deletes instead of falling back to the service", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			m := newMemStore()
+			m.folders["a"] = &memFolder{finalizers: []string{foldersv1.CascadeDeleteFinalizer}, terminating: true,
+				status: &foldersv1.FolderCascadeDeleteStatus{Requester: &foldersv1.FolderCascadeDeleteRequester{Sub: "user:not-a-number", Identifier: "u-42", Type: foldersv1.FolderCascadeDeleteRequesterTypeUser}}}
+			m.addDashboards("a", "a1")
+			c := NewController(m, newTestReconciler(m, 100), nil, WithActAsRequester((&taggingActAs{}).actAs))
+			m.handler = c.Handler()
+			stop := run(c)
+			defer stop()
+			m.mu.Lock()
+			m.notify("a", false)
+			m.mu.Unlock()
+			synctest.Wait()
+
+			require.True(t, m.exists("a"), "the folder is kept")
+			require.Empty(t, m.deletedAs, "nothing is deleted as the service")
+			st := m.get("a").Status.CascadeDelete
+			require.NotNil(t, st)
+			require.Contains(t, strings.Join(st.Errors, " "), "requester")
+		})
+	})
+
 	t.Run("a folder with no recorded requester is emptied as the service", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			m := resume(t, nil)

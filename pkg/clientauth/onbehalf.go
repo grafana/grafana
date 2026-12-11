@@ -2,18 +2,17 @@ package clientauth
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	authnlib "github.com/grafana/authlib/authn"
-	utilnet "k8s.io/apimachinery/pkg/util/net"
 	"k8s.io/client-go/transport"
 )
 
 type onBehalfOfKey struct{}
 
 // WithOnBehalfOf marks the requests made with ctx to be made as subject, through a transport from
-// NewOnBehalfOfTransportWrapper.
+// NewOnBehalfOfTransportWrapper. Every runner operator's REST clients use that transport, so a context
+// carrying a subject must stay with the call that should act as them.
 func WithOnBehalfOf(ctx context.Context, subject *authnlib.TokenExchangeSubject) context.Context {
 	return context.WithValue(ctx, onBehalfOfKey{}, subject)
 }
@@ -25,39 +24,11 @@ func OnBehalfOfFrom(ctx context.Context) *authnlib.TokenExchangeSubject {
 }
 
 // NewOnBehalfOfTransportWrapper behaves as NewStaticTokenExchangeTransportWrapper, except that a request
-// made with WithOnBehalfOf exchanges for a token that authenticates as its subject. The signer scopes
-// such a token to the subject's namespace and rejects a wildcard, so that namespace replaces the static one.
+// made with WithOnBehalfOf exchanges for a token that authenticates as its subject.
 func NewOnBehalfOfTransportWrapper(exchanger authnlib.TokenExchanger, audience, namespace string) transport.WrapperFunc {
-	static := NewStaticTokenExchangeTransportWrapper(exchanger, audience, namespace)
-	return func(next http.RoundTripper) http.RoundTripper {
-		return &onBehalfOfRoundTripper{exchanger: exchanger, next: next, static: static(next), audience: audience}
+	return func(rt http.RoundTripper) http.RoundTripper {
+		t := newTokenExchangeRoundTripperWithStrategies(exchanger, rt, NewStaticNamespaceProvider(namespace), NewStaticAudienceProvider(audience))
+		t.onBehalfOf = true
+		return t
 	}
-}
-
-type onBehalfOfRoundTripper struct {
-	exchanger authnlib.TokenExchanger
-	next      http.RoundTripper
-	static    http.RoundTripper
-	audience  string
-}
-
-func (t *onBehalfOfRoundTripper) RoundTrip(req *http.Request) (*http.Response, error) {
-	subject := OnBehalfOfFrom(req.Context())
-	if subject == nil {
-		return t.static.RoundTrip(req)
-	}
-
-	resp, err := t.exchanger.Exchange(req.Context(), authnlib.TokenExchangeRequest{
-		Audiences: []string{t.audience},
-		Namespace: subject.Namespace,
-		Subject:   subject,
-	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to exchange token on behalf of %s: %w", subject.Sub, err)
-	}
-
-	// RoundTrippers must not mutate the request they are given.
-	req = utilnet.CloneRequest(req)
-	req.Header.Set("X-Access-Token", "Bearer "+resp.Token)
-	return t.next.RoundTrip(req)
 }
