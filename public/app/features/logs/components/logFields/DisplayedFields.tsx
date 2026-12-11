@@ -4,7 +4,7 @@ import { useCallback } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Button, Icon, IconButton, Stack, Text, useStyles2 } from '@grafana/ui';
+import { Box, Button, Icon, IconButton, Stack, Text, useStyles2 } from '@grafana/ui';
 
 import { getNormalizedFieldName } from '../panel/processing';
 
@@ -32,63 +32,70 @@ export const DisplayedFields = ({ fields, onRemove, onReorder, onReset }: Displa
   );
 
   return (
-    <Stack direction="column" gap={1}>
-      <Stack alignItems="center" justifyContent="space-between">
-        <Stack alignItems="center" gap={1}>
-          <Text color="secondary">
-            <Icon name="eye" />
-          </Text>
-          <Text weight="medium">{t('logs.log-fields.displayed-fields', 'Displayed fields')}</Text>
-          <Text color="secondary">{fields.length}</Text>
+    <div className={styles.container}>
+      <Box paddingBottom={1}>
+        <Stack direction="column" gap={1}>
+          <Stack alignItems="center" justifyContent="space-between">
+            <Stack alignItems="center" gap={1}>
+              <Text color="secondary">
+                <Icon name="eye" />
+              </Text>
+              <Text weight="medium">{t('logs.log-fields.displayed-fields', 'Displayed fields')}</Text>
+              <Text color="secondary">{fields.length}</Text>
+            </Stack>
+            <Button fill="text" onClick={onReset} size="sm" variant="secondary">
+              {t('logs.log-fields.reset', 'Reset')}
+            </Button>
+          </Stack>
+          <DragDropContext onDragEnd={onDragEnd}>
+            <Droppable droppableId="displayed-fields">
+              {(provided, snapshot) => (
+                <div
+                  className={cx(styles.list, snapshot.isDraggingOver && styles.listDraggingOver)}
+                  ref={provided.innerRef}
+                  role="list"
+                  {...provided.droppableProps}
+                >
+                  {fields.map((field, index) => (
+                    <Draggable draggableId={field} index={index} key={field}>
+                      {(draggable, draggableSnapshot) => (
+                        <div
+                          className={cx(styles.row, draggableSnapshot.isDragging && styles.rowDragging)}
+                          ref={draggable.innerRef}
+                          role="listitem"
+                          {...draggable.draggableProps}
+                          {...draggable.dragHandleProps}
+                        >
+                          <Icon className={styles.dragIcon} name="draggabledots" />
+                          <span className={styles.name}>{getNormalizedFieldName(field)}</span>
+                          <IconButton
+                            aria-label={t('logs.log-fields.remove-field', 'Remove {{field}}', {
+                              field: getNormalizedFieldName(field),
+                            })}
+                            name="times"
+                            onClick={() => onRemove(field)}
+                            size="sm"
+                          />
+                        </div>
+                      )}
+                    </Draggable>
+                  ))}
+                  {provided.placeholder}
+                </div>
+              )}
+            </Droppable>
+          </DragDropContext>
         </Stack>
-        <Button fill="text" onClick={onReset} size="sm" variant="secondary">
-          {t('logs.log-fields.reset', 'Reset')}
-        </Button>
-      </Stack>
-      <DragDropContext onDragEnd={onDragEnd}>
-        <Droppable droppableId="displayed-fields">
-          {(provided, snapshot) => (
-            <div
-              className={cx(styles.list, snapshot.isDraggingOver && styles.listDraggingOver)}
-              ref={provided.innerRef}
-              role="list"
-              {...provided.droppableProps}
-            >
-              {fields.map((field, index) => (
-                <Draggable draggableId={field} index={index} key={field}>
-                  {(draggable, draggableSnapshot) => (
-                    <div
-                      className={cx(styles.row, draggableSnapshot.isDragging && styles.rowDragging)}
-                      ref={draggable.innerRef}
-                      role="listitem"
-                      {...draggable.draggableProps}
-                      {...draggable.dragHandleProps}
-                    >
-                      <Icon className={styles.dragIcon} name="draggabledots" />
-                      <span className={styles.name}>{getNormalizedFieldName(field)}</span>
-                      <IconButton
-                        aria-label={t('logs.log-fields.remove-field', 'Remove {{field}}', {
-                          field: getNormalizedFieldName(field),
-                        })}
-                        name="times"
-                        onClick={() => onRemove(field)}
-                        size="sm"
-                      />
-                    </div>
-                  )}
-                </Draggable>
-              ))}
-              {provided.placeholder}
-            </div>
-          )}
-        </Droppable>
-      </DragDropContext>
-    </Stack>
+      </Box>
+    </div>
   );
 };
 
 function getStyles(theme: GrafanaTheme2) {
   return {
+    container: css({
+      borderBottom: `1px solid ${theme.colors.border.weak}`,
+    }),
     list: css({
       borderRadius: theme.shape.radius.default,
     }),
