@@ -94,6 +94,52 @@ describe('Permissions', () => {
     expect(screen.queryByRole('combobox', { name: 'Built-in role picker' })).not.toBeInTheDocument();
   });
 
+  it('sorts by name and by permission level when sortable', async () => {
+    const member = (id: number, userLogin: string, permission: string) => ({
+      id,
+      isManaged: true,
+      isInherited: false,
+      isServiceAccount: false,
+      userId: id,
+      userUid: `user-${id}`,
+      userLogin,
+      actions: [],
+      permission,
+    });
+    server.use(
+      http.get('/api/access-control/teams/description', () =>
+        HttpResponse.json({ permissions: ['Member', 'Admin'], assignments: { ...description.assignments } })
+      ),
+      http.get('/api/access-control/teams/7', () =>
+        HttpResponse.json([member(1, 'carol', 'Member'), member(2, 'alice', 'Admin'), member(3, 'bob', 'Member')])
+      )
+    );
+    const { user } = render(<Permissions resource="teams" resourceId={7} canSetPermissions={false} sortable />);
+    const names = () =>
+      screen
+        .getAllByRole('row')
+        .slice(1)
+        .map((row) =>
+          within(row)
+            .getByText(/^(alice|bob|carol)$/)
+            .textContent?.trim()
+        );
+
+    await screen.findByText('alice');
+    await user.click(screen.getByRole('button', { name: 'User' }));
+    expect(names()).toEqual(['alice', 'bob', 'carol']);
+    expect(screen.getByRole('columnheader', { name: 'User' })).toHaveAttribute('aria-sort', 'ascending');
+
+    await user.click(screen.getByRole('button', { name: 'User' }));
+    expect(names()).toEqual(['carol', 'bob', 'alice']);
+
+    await user.click(screen.getByRole('button', { name: 'Permission' }));
+    expect(names()).toEqual(['bob', 'carol', 'alice']);
+
+    await user.click(screen.getByRole('button', { name: 'Permission' }));
+    expect(names()).toEqual(['alice', 'carol', 'bob']);
+  });
+
   it('explains the permission column when a tooltip is provided', async () => {
     server.use(
       http.get('/api/access-control/teams/description', () =>

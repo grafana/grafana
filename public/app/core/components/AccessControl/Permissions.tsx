@@ -38,6 +38,8 @@ export type Props = {
   resourceId: ResourceId;
   canSetPermissions: boolean;
   permissionTooltip?: string;
+  /** Lets the lists be sorted by name and permission. */
+  sortable?: boolean;
   getWarnings?: (items: ResourcePermission[]) => ResourcePermission[];
   epilogue?: (items: ResourcePermission[]) => React.ReactNode;
   queryParams?: Record<string, string>;
@@ -50,6 +52,7 @@ export const Permissions = ({
   resourceId,
   canSetPermissions,
   permissionTooltip,
+  sortable,
   addPermissionTitle,
   getWarnings,
   epilogue,
@@ -186,6 +189,7 @@ export const Permissions = ({
           onRemove={onRemove}
           canSet={canSetPermissions}
           permissionTooltip={permissionTooltip}
+          sortable={sortable}
         />
         <PermissionList
           title={titleUser}
@@ -196,6 +200,7 @@ export const Permissions = ({
           onRemove={onRemove}
           canSet={canSetPermissions}
           permissionTooltip={permissionTooltip}
+          sortable={sortable}
         />
         <PermissionList
           title={titleServiceAccount}
@@ -206,6 +211,7 @@ export const Permissions = ({
           onRemove={onRemove}
           canSet={canSetPermissions}
           permissionTooltip={permissionTooltip}
+          sortable={sortable}
         />
         <PermissionList
           title={titleTeam}
@@ -216,6 +222,7 @@ export const Permissions = ({
           onRemove={onRemove}
           canSet={canSetPermissions}
           permissionTooltip={permissionTooltip}
+          sortable={sortable}
         />
         {canSetPermissions && (
           <>

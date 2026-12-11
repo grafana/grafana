@@ -27,6 +27,7 @@ const TeamPermissions = (props: TeamPermissionsProps) => {
       resource="teams"
       resourceId={props.team.id}
       canSetPermissions={canSetPermissions}
+      sortable
       permissionTooltip={t(
         'teams.team-permissions.permission-tooltip',
         'Controls whether this member can manage the team. Admins can edit and delete the team and manage its members; Members can only view it. Both inherit the roles assigned to the team.'
