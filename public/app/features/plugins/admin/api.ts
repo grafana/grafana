@@ -12,7 +12,7 @@ import { accessControlQueryParam } from 'app/core/utils/accessControl';
 import { isVersionGtOrEq } from 'app/core/utils/version';
 
 import { API_ROOT, GCOM_API_ROOT, INSTANCE_API_ROOT } from './constants';
-import { isLocalPluginVisibleByConfig, isRemotePluginVisibleByConfig } from './helpers';
+import { isLocalPluginVisibleByConfig, isRemotePluginVisibleByConfig, resolveReadmeLinks } from './helpers';
 import {
   type LocalPlugin,
   type RemotePlugin,
@@ -53,15 +53,19 @@ export async function getPluginDetails(id: string): Promise<CatalogPluginDetails
     }
   }
 
+  const links = local?.info.links || remote?.json?.info.links || [];
+  const readme = localReadme || remote?.readme;
+  const changelog = remote?.changelog || localChangelog;
+
   return {
     grafanaDependency: dependencies?.grafanaDependency ?? dependencies?.grafanaVersion ?? '',
     pluginDependencies: dependencies?.plugins || [],
-    links: local?.info.links || remote?.json?.info.links || [],
-    readme: localReadme || remote?.readme,
+    links,
+    readme: readme && resolveReadmeLinks(readme, { id, hasChangelog: Boolean(changelog), links }),
     versions,
     statusContext: remote?.statusContext ?? '',
     iam: remote?.json?.iam,
-    changelog: remote?.changelog || localChangelog,
+    changelog,
     licenseUrl: remote?.licenseUrl,
     documentationUrl: remote?.documentationUrl,
     sponsorshipUrl: remote?.sponsorshipUrl,

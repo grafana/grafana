@@ -15,6 +15,7 @@ import {
   isNonAngularVersion,
   isDisabledAngularPlugin,
   formatGrafanaDependency,
+  resolveReadmeLinks,
 } from './helpers';
 import { getLocalPluginMock, getRemotePluginMock, getCatalogPluginMock } from './mocks/mockHelpers';
 import {
@@ -1103,6 +1104,63 @@ describe('Plugins/Helpers', () => {
 
     it('falls back to raw string on parse error', () => {
       expect(formatGrafanaDependency('not-a-range')).toBe('not-a-range');
+    });
+  });
+
+  describe('resolveReadmeLinks', () => {
+    const plugin = {
+      id: 'grafana-synthetic-monitoring-app',
+      hasChangelog: true,
+      links: [{ name: 'License', url: 'https://github.com/grafana/synthetic-monitoring-app/blob/main/LICENSE' }],
+    };
+    const resolve = (html: string, overrides: Partial<typeof plugin> = {}) =>
+      new DOMParser().parseFromString(resolveReadmeLinks(html, { ...plugin, ...overrides }), 'text/html').body;
+
+    it('points a link to the CHANGELOG at the plugin’s Changelog tab', () => {
+      const body = resolve('<p>See <a href="CHANGELOG.md">the changelog</a> and <a href="./CHANGELOG.md">it</a>.</p>');
+
+      body
+        .querySelectorAll('a')
+        .forEach((link) =>
+          expect(link.getAttribute('href')).toBe('/plugins/grafana-synthetic-monitoring-app?page=changelog')
+        );
+    });
+
+    it('points a link to the LICENSE at the license link the plugin declares', () => {
+      expect(resolve('<a href="LICENSE">Apache 2.0</a>').querySelector('a')?.getAttribute('href')).toBe(
+        'https://github.com/grafana/synthetic-monitoring-app/blob/main/LICENSE'
+      );
+    });
+
+    it('leaves other relative links as text, which would open Page not found', () => {
+      const body = resolve(
+        '<p>Read <a href="./CONTRIBUTING.md">CONTRIBUTING</a> and <a href="docs/setup.md">setup</a>.</p>'
+      );
+
+      expect(body.querySelector('a')).toBeNull();
+      expect(body.textContent).toBe('Read CONTRIBUTING and setup.');
+    });
+
+    it('leaves a CHANGELOG or LICENSE link as text when the catalog has nothing to open', () => {
+      const body = resolve('<a href="CHANGELOG.md">changes</a> <a href="LICENSE">license</a>', {
+        hasChangelog: false,
+        links: [],
+      });
+
+      expect(body.querySelector('a')).toBeNull();
+      expect(body.textContent).toBe('changes license');
+    });
+
+    it('keeps links that already open somewhere', () => {
+      const html =
+        '<a href="https://grafana.com/docs/">docs</a><a href="#install">install</a><a href="/connections">connections</a><a href="mailto:a@example.com">mail</a>';
+
+      expect(Array.from(resolve(html).querySelectorAll('a')).map((link) => link.getAttribute('href'))).toEqual([
+        'https://grafana.com/docs/',
+        '#install',
+        '/connections',
+        'mailto:a@example.com',
+      ]);
     });
   });
 });

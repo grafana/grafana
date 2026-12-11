@@ -11,6 +11,7 @@ import {
   type CatalogPlugin,
   type InstancePlugin,
   type LocalPlugin,
+  PluginTabIds,
   PluginUpdateStrategy,
   type ProvisionedPlugin,
   type RemotePlugin,
@@ -552,4 +553,42 @@ function mergeCloudState(
     isUninstallingFromInstance: hasLocal && !instanceMap.has(catalogPlugin.id),
     isProvisioned: isProvisioned,
   };
+}
+
+const NOT_RELATIVE_HREF = /^([a-z][a-z0-9+.-]*:|\/|#|\?)/i;
+const CHANGELOG_FILE = /^changelog(\.md)?$/i;
+const LICENSE_FILE = /^licen[cs]e(\.(md|txt))?$/i;
+
+/**
+ * Grafana renders a plugin's README under <base href="/">, so a link relative to the plugin's repository, such as
+ * CHANGELOG.md or docs/setup.md, opens /CHANGELOG.md, which is Page not found. Points the links the catalog can
+ * resolve at their page, CHANGELOG at the plugin's Changelog tab and LICENSE at the license link the plugin
+ * declares, and leaves the others as text instead of a link that leads nowhere.
+ */
+export function resolveReadmeLinks(
+  html: string,
+  plugin: { id: string; hasChangelog: boolean; links?: Array<{ name: string; url: string }> }
+): string {
+  if (!html.includes('href')) {
+    return html;
+  }
+  const licenseUrl = plugin.links?.find((link) => /^licen[cs]e$/i.test(link.name) && /^https?:/i.test(link.url))?.url;
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+
+  for (const anchor of Array.from(doc.body.querySelectorAll('a[href]'))) {
+    const href = anchor.getAttribute('href') ?? '';
+    if (NOT_RELATIVE_HREF.test(href)) {
+      continue;
+    }
+    const file = href.replace(/^\.\//, '').split(/[?#]/)[0];
+    if (CHANGELOG_FILE.test(file) && plugin.hasChangelog) {
+      anchor.setAttribute('href', `${config.appSubUrl}/plugins/${plugin.id}?page=${PluginTabIds.CHANGELOG}`);
+    } else if (LICENSE_FILE.test(file) && licenseUrl) {
+      anchor.setAttribute('href', licenseUrl);
+    } else {
+      anchor.replaceWith(...Array.from(anchor.childNodes));
+    }
+  }
+
+  return doc.body.innerHTML;
 }
