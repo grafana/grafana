@@ -17,7 +17,12 @@ export { default as momentCompat } from './datetime/luxon_moment_compat/moment';
 // TableNG is published through @grafana/ui/unstable and cannot import source-only APIs.
 export { cacheFieldUniqueIds, getFieldUniqueId } from './field/fieldState';
 export { getFieldColorPalette } from './field/fieldColor';
-export { getRowIdentity } from './transformations/frameIdentity';
+export {
+  createFieldReferenceIndex,
+  getFieldReferences,
+  getRowIdentity,
+  type FieldReference,
+} from './transformations/frameIdentity';
 export { getPillElements } from './transformations/matchers/pillElements';
 export {
   getValueSetCandidates,
@@ -31,5 +36,5 @@ export {
   type FilterByValueConfig,
 } from './transformations/transformers/filterByValue';
 export { createOrderFieldsComparer } from './transformations/transformers/order';
-export { type OrganizeFieldsTransformerOptions } from './transformations/transformers/organize';
+export { renameReferencedKeys, type OrganizeFieldsTransformerOptions } from './transformations/transformers/organize';
 export { getValueMappingResult, isNumeric } from './utils/valueMappings';
