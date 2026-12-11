@@ -376,15 +376,15 @@ function createFrameController({
   /** Returns false when the content change needs a fresh document. */
   function update(next: FullRenderCommand): boolean {
     const contentChanged =
-      next.customCSS !== renderCommand.customCSS ||
       next.html !== renderCommand.html ||
       next.mermaid !== renderCommand.mermaid ||
       next.diagramError !== renderCommand.diagramError;
     const cssChanged = next.globalCss !== renderCommand.globalCss;
-    if (!contentChanged && !cssChanged) {
+    const panelCssChanged = next.customCSS !== renderCommand.customCSS;
+    if (!contentChanged && !cssChanged && !panelCssChanged) {
       return true;
     }
-    if (contentChanged && (hasFailed || hasBlocked)) {
+    if ((contentChanged || panelCssChanged) && (hasFailed || hasBlocked)) {
       return false;
     }
     renderCommand = next;
@@ -397,7 +397,8 @@ function createFrameController({
           type: 'styles',
           revision,
           styleRevision: ++styleRevision,
-          globalCss: renderCommand.globalCss,
+          globalCss: cssChanged ? renderCommand.globalCss : undefined,
+          customCSS: renderCommand.customCSS,
         };
         iframe.contentWindow?.postMessage(styles, targetOrigin);
       }

@@ -809,6 +809,27 @@ it('reuses protected documents for content updates and rejects replies from earl
   );
 });
 
+it('sends panel CSS edits and removal without advancing the content revision', async () => {
+  const options = props();
+  const { rerender } = render(<SandboxFrame {...options} />);
+  const element = await frame();
+  const postMessage = jest.spyOn(element.contentWindow!, 'postMessage').mockImplementation(() => {});
+  notify(element, 'ready');
+  for (const [index, customCSS] of ['p{color:blue}', undefined].entries()) {
+    rerender(<SandboxFrame {...options} customCSS={customCSS} />);
+    expect(postMessage).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        type: 'styles',
+        revision: 0,
+        styleRevision: index + 1,
+        customCSS,
+        globalCss: undefined,
+      }),
+      '*'
+    );
+  }
+});
+
 it('preserves blocked reports and pending Mermaid loading when styles change', async () => {
   let finish!: (source: string) => void;
   jest.mocked(loadSandboxMermaid).mockReturnValueOnce(

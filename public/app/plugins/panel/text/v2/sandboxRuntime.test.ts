@@ -373,6 +373,24 @@ describe('sandbox runtime', () => {
     expect(panel.isConnected).toBe(false);
   });
 
+  test('keeps disclosure state while editing and clearing panel CSS', async () => {
+    initialize(policy);
+    violation(CSP_CHECK_URL);
+    await flush();
+    message({ ...command, html: '<details><summary>Details</summary></details>' });
+    await flush();
+    const details = document.querySelector('details')!;
+    details.open = true;
+    const styles = { ...command, type: 'styles', globalCss: undefined, styleRevision: 1 };
+    message({ ...styles, customCSS: 'summary { color: green; }' });
+    const panelStyle = document.head.querySelectorAll('style')[1];
+    expect(panelStyle.textContent).toBe('summary { color: green; }');
+    message({ ...styles, styleRevision: 2 });
+    expect(panelStyle.isConnected).toBe(false);
+    expect(document.querySelector('details')).toBe(details);
+    expect(details.open).toBe(true);
+  });
+
   test('requires initial CSS but accepts an explicit empty stylesheet on updates', async () => {
     initialize(policy);
     violation(CSP_CHECK_URL);
@@ -483,11 +501,11 @@ describe('sandbox runtime', () => {
     expect(renderer).toHaveBeenCalledTimes(1);
     const cancelled = renderer.mock.calls[0][2];
     expect(cancelled()).toBe(false);
-    message({ ...command, type: 'styles', revision: 1, styleRevision: 1, globalCss: 'p{color:blue}' });
+    message({ ...command, type: 'styles', revision: 1, styleRevision: 1, customCSS: 'p{color:blue}' });
     await flush();
     expect(cancelled()).toBe(false);
     expect(renderer).toHaveBeenCalledTimes(1);
-    expect(document.head.querySelector('style')).toHaveTextContent('p{color:blue}');
+    expect(document.head.querySelectorAll('style')[1]).toHaveTextContent('p{color:blue}');
 
     message({ ...command, revision: 2, html: '<p>No diagram</p>' });
     await flush();

@@ -235,8 +235,26 @@ function applyStyles(css: string) {
   }
 }
 
+function applyPanelStyles(customCSS?: string) {
+  if (customCSS && policy !== undefined) {
+    if (!panelStyle) {
+      panelStyle = document.createElement('style');
+      style!.after(panelStyle);
+    }
+    if (panelStyle.textContent !== customCSS) {
+      panelStyle.textContent = customCSS;
+    }
+  } else {
+    panelStyle?.remove();
+    panelStyle = undefined;
+  }
+}
+
 async function updateStyles(command: StylesCommand) {
-  applyStyles(command.globalCss);
+  if (command.globalCss !== undefined) {
+    applyStyles(command.globalCss);
+  }
+  applyPanelStyles(command.customCSS);
   await document.fonts.ready;
   if (!disposed && revision === command.revision && styleRevision === command.styleRevision) {
     measure();
@@ -248,18 +266,7 @@ async function render(command: RenderCommand) {
   if (command.globalCss !== undefined) {
     applyStyles(command.globalCss);
   }
-  if (command.customCSS && policy !== undefined) {
-    if (!panelStyle) {
-      panelStyle = document.createElement('style');
-      style!.after(panelStyle);
-    }
-    if (panelStyle.textContent !== command.customCSS) {
-      panelStyle.textContent = command.customCSS;
-    }
-  } else {
-    panelStyle?.remove();
-    panelStyle = undefined;
-  }
+  applyPanelStyles(command.customCSS);
   content?.remove();
   content = document.createElement('div');
   content.className = 'markdown-html';
@@ -317,7 +324,8 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
       command.revision !== revision ||
       !Number.isSafeInteger(command.styleRevision) ||
       command.styleRevision <= styleRevision ||
-      typeof command.globalCss !== 'string'
+      (command.globalCss !== undefined && typeof command.globalCss !== 'string') ||
+      (command.customCSS !== undefined && typeof command.customCSS !== 'string')
     ) {
       return;
     }
