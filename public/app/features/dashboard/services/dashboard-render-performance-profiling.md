@@ -103,7 +103,7 @@ const payload = {
   jsHeapSizeLimit: e.jsHeapSizeLimit,
   longFramesCount: e.longFramesCount,
   longFramesTotalTime: e.longFramesTotalTime,
-  timeSinceBoot: performance.measure('time_since_boot', 'frontend_boot_js_done_time_seconds').duration,
+  timeSinceBoot: getTimeSinceBoot(),
 };
 
 reportInteraction('dashboard_render', {
@@ -317,6 +317,7 @@ Creates Chrome DevTools performance marks and measurements for debugging:
 - Creates performance measurements for timing visualization
 - Provides console logging for real-time debugging
 - Integrates with Chrome DevTools Performance timeline
+- Clears each mark and measure from the browser's performance buffer right after creating it, so entries don't accumulate across refreshes. They still show up in a DevTools Performance recording and in live `PerformanceObserver`s, but not in `performance.getEntriesByType()`
 
 ### Chrome DevTools Integration
 
