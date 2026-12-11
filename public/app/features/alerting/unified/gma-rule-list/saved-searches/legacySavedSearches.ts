@@ -47,11 +47,16 @@ export async function copyLegacySavedSearches(): Promise<void> {
 }
 
 export async function convertLegacySearches(searches: SavedSearch[]): Promise<Record<RuleKind, SavedSearch[]>> {
-  const dataSourceUids = await getQueryDataSourceUidsByName();
   const grafanaRuleSearches = searches
     .map((search) => ({ search, filter: withoutTitleWildcards(getSearchFilterFromQuery(search.query)) }))
     .filter(({ filter }) => filter.ruleSource !== RuleSource.DataSource);
+
+  const needsDataSources = grafanaRuleSearches.some(({ filter }) => filter.dataSourceNames.length > 0);
+  // The lookup can wait on a request, which would delay or fail the copy for searches that don't need it.
+  const dataSourceUids = needsDataSources ? await getQueryDataSourceUidsByName() : new Map<string, string>();
+
   const [recording, alert] = partition(grafanaRuleSearches, ({ filter }) => filter.ruleType === PromRuleType.Recording);
+
   return {
     alert: withConvertedQuery(alert, alertRuleSearchSchema, (filter) => alertRulesFilterValues(filter, dataSourceUids)),
     recording: withConvertedQuery(recording, recordingRuleSearchSchema, (filter) =>

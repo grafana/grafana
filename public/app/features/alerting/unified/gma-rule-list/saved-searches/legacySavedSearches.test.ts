@@ -1,7 +1,14 @@
+import { getDataSourceInstanceList } from '@grafana/runtime';
+
 import { setupDataSources } from '../../testSetup/datasources';
 import { mockDataSource } from '../../testSetup/mockDataSource';
 
 import { convertLegacySearches } from './legacySavedSearches';
+
+jest.mock('@grafana/runtime', () => {
+  const actual = jest.requireActual('@grafana/runtime');
+  return { ...actual, getDataSourceInstanceList: jest.fn(actual.getDataSourceInstanceList) };
+});
 
 beforeEach(() => {
   setupDataSources(
@@ -86,5 +93,11 @@ describe('convertLegacySearches', () => {
   ])('copies the default %s as default: %s', async (query, isDefault) => {
     const { alert, recording } = await convertLegacySearches([{ id: 'id', name: 'name', query, isDefault: true }]);
     expect([...alert, ...recording].map((search) => search.isDefault)).toEqual([isDefault]);
+  });
+
+  it('copies searches without a data source filter when the data source list fails', async () => {
+    jest.mocked(getDataSourceInstanceList).mockRejectedValueOnce(new Error('lookup failed'));
+
+    expect(await convert('state:firing cpu')).toEqual({ alert: ['cpu state:firing'], recording: [] });
   });
 });
