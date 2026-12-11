@@ -1,4 +1,6 @@
-import { Box, Checkbox, Icon, Stack, Text } from '@grafana/ui';
+import { css } from '@emotion/css';
+
+import { Box, Checkbox, Icon, Stack, Text, useStyles2 } from '@grafana/ui';
 
 import { ServiceHexagonIcon } from '../otel/ServiceHexagonIcon';
 import { SERVICE_HEXAGON_CATEGORY_ICON } from '../otel/details';
@@ -19,34 +21,61 @@ export const LogFieldGroups = ({
   levelActive,
   onToggleField,
   onToggleLevel,
-}: LogFieldGroupsProps) => (
-  <Stack direction="column" gap={2}>
-    {groups.map((group) => (
-      <Stack direction="column" gap={0.5} key={group.id}>
-        <Stack alignItems="center" gap={1}>
-          <Text color="secondary">
-            {group.icon === SERVICE_HEXAGON_CATEGORY_ICON ? <ServiceHexagonIcon /> : <Icon name={group.icon} />}
-          </Text>
-          <Text weight="medium">{group.label}</Text>
-          <Text color="secondary">{group.fields.length}</Text>
-        </Stack>
-        <Box paddingLeft={3}>
-          <Stack alignItems="flex-start" direction="column" gap={0.5}>
-            {group.fields.map((field) =>
-              field.type === 'level' ? (
-                <Checkbox key={field.type} label={field.label} onChange={onToggleLevel} value={levelActive} />
-              ) : (
-                <Checkbox
-                  key={field.name}
-                  label={field.label}
-                  onChange={() => onToggleField(field.name)}
-                  value={activeFields.includes(field.name)}
-                />
-              )
-            )}
+}: LogFieldGroupsProps) => {
+  const styles = useStyles2(getStyles);
+
+  return (
+    <Stack direction="column" gap={2}>
+      {groups.map((group) => (
+        <Stack direction="column" gap={0.5} key={group.id}>
+          <Stack alignItems="center" gap={1}>
+            <Text color="secondary">
+              {group.icon === SERVICE_HEXAGON_CATEGORY_ICON ? <ServiceHexagonIcon /> : <Icon name={group.icon} />}
+            </Text>
+            <Text weight="medium">{group.label}</Text>
+            <Text color="secondary">{group.fields.length}</Text>
           </Stack>
-        </Box>
-      </Stack>
-    ))}
-  </Stack>
-);
+          <Box paddingLeft={3}>
+            <Stack alignItems="flex-start" direction="column" gap={0.5}>
+              {group.fields.map((field) =>
+                field.type === 'level' ? (
+                  <Checkbox
+                    className={styles.checkbox}
+                    key={field.type}
+                    label={field.label}
+                    onChange={onToggleLevel}
+                    value={levelActive}
+                  />
+                ) : (
+                  <Checkbox
+                    className={styles.checkbox}
+                    key={field.name}
+                    label={field.label}
+                    onChange={() => onToggleField(field.name)}
+                    value={activeFields.includes(field.name)}
+                  />
+                )
+              )}
+            </Stack>
+          </Box>
+        </Stack>
+      ))}
+    </Stack>
+  );
+};
+
+function getStyles() {
+  return {
+    // Selects the label text inside the Checkbox, so this is a bit fragile
+    checkbox: css({
+      maxWidth: '100%',
+      '> span': {
+        display: 'block',
+        maxWidth: '100%',
+        overflow: 'hidden',
+        textOverflow: 'ellipsis',
+        whiteSpace: 'nowrap',
+      },
+    }),
+  };
+}
