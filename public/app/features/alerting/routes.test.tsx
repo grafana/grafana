@@ -199,6 +199,8 @@ describe('GMA-only Alert rules route', () => {
 
     expect(routesOff.map((route) => route.path)).not.toContain('/alerting/rules/alert');
     expect(routesOff.map((route) => route.path)).not.toContain('/alerting/rules/recording');
+    // The flag toggles the component at /alerting/list and /alerting/recently-deleted/ in place
+    // (so the legacy route doesn't shadow the redirect), and adds the two new GMA routes.
     expect(routesOn.map((route) => route.path)).toEqual([
       ...routesOff.map((route) => route.path),
       '/alerting/rules/alert',
@@ -226,5 +228,18 @@ describe('GMA-only Alert rules route', () => {
 
     contextSrv.user.permissions = { [AccessControlAction.AlertingRuleRead]: true };
     expect(guard?.()).toEqual([]);
+  });
+
+  it('tightens /alerting/list to Grafana-managed read with the flag on, matching the redirect target', () => {
+    const guardOff = getRoutes(false).find((route) => route.path === '/alerting/list')?.roles;
+    const guardOn = getRoutes(true).find((route) => route.path === '/alerting/list')?.roles;
+
+    contextSrv.user.permissions = { [AccessControlAction.AlertingRuleExternalRead]: true };
+    expect(guardOff?.()).toEqual([]);
+    expect(guardOn?.()).toEqual(['Reject']);
+
+    contextSrv.user.permissions = { [AccessControlAction.AlertingRuleRead]: true };
+    expect(guardOff?.()).toEqual([]);
+    expect(guardOn?.()).toEqual([]);
   });
 });
