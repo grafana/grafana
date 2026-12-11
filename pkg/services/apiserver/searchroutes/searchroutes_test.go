@@ -902,6 +902,7 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 		{name: "declined targets preserve order", body: multiTargetQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original", wantTargets: []searchv0.HybridSearchResource{widgetsTarget, {Group: gv.Group, Resource: "reports"}}},
 		{name: "declined target denied locally", body: tenantQuery, status: http.StatusForbidden, deny: true, wantDelegate: true, wantAuthorize: true, wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
 		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantAuthorize: true, wantLocalQuery: true, wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
+		{name: "empty targets use local defaults", body: envelope + `"query":"network","resources":[]}`, status: http.StatusOK, wantAuthorize: true, wantLocalQuery: true, wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
 		{name: "missing query", body: envelope + `"resources":[` + cluster + `]}`, status: http.StatusUnprocessableEntity},
 		{name: "duplicate targets", body: envelope + `"query":"network","resources":[` + cluster + `,` + cluster + `]}`, status: http.StatusUnprocessableEntity},
 	} {
