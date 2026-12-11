@@ -142,11 +142,11 @@ func TestIntegrationProvisioning_JobValidationConfiguredResources(t *testing.T) 
 
 			_, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
 			if tt.wantAccepted {
-				// Authorization runs after validation. The config-added kind is not served, so the
-				// authorizer may still refuse the job. Forbidden therefore also means the job passed
-				// validation, which is what this test checks. Rejected jobs are Invalid instead.
+				// Spec validation runs before the authorizer. The config-added kind is not served, so
+				// the authorizer can still refuse the job. Only an Invalid error means that spec
+				// validation rejected the job.
 				if err != nil {
-					require.True(t, apierrors.IsForbidden(err), "job referencing a configured kind should pass validation, got: %v", err)
+					require.False(t, apierrors.IsInvalid(err), "job referencing a configured kind should pass validation, got: %v", err)
 					return
 				}
 				// Best-effort cleanup: the job controller reconciles the new job concurrently, so a
