@@ -1024,6 +1024,92 @@ describe('InfiniteScroll onRenderedLogsChanged', () => {
   });
 });
 
+describe('InfiniteScroll keepScrollOnLogsChange', () => {
+  function ui(
+    currentLogs: LogListModel[],
+    element: ReturnType<typeof getMockElement>['element'],
+    keepScrollOnLogsChange: boolean,
+    setInitialScrollPosition: jest.Mock
+  ) {
+    return (
+      <LogListContextProvider {...logListContextDefaultProps}>
+        <InfiniteScroll
+          {...defaultProps}
+          logs={currentLogs}
+          keepScrollOnLogsChange={keepScrollOnLogsChange}
+          scrollElement={element as unknown as HTMLDivElement}
+          setInitialScrollPosition={setInitialScrollPosition}
+        >
+          {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+            <VariableSizeList
+              height={100}
+              itemCount={itemCount}
+              itemData={itemData}
+              itemSize={() => virtualization.getLineHeight()}
+              itemKey={getItemKey}
+              layout="vertical"
+              onItemsRendered={onItemsRendered}
+              style={{ overflow: 'scroll' }}
+              width="100%"
+            >
+              {Log}
+            </VariableSizeList>
+          )}
+        </InfiniteScroll>
+      </LogListContextProvider>
+    );
+  }
+
+  test('keeps the scroll position when keepScrollOnLogsChange is set for the logs change', async () => {
+    const setInitialScrollPosition = jest.fn();
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    const { rerender } = render(ui(logs, element, false, setInitialScrollPosition));
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+    setInitialScrollPosition.mockClear();
+
+    const merged = [...logs, createLogLine({ entry: 'merged log', uid: 'merged-1' })];
+    act(() => {
+      rerender(ui(merged, element, true, setInitialScrollPosition));
+    });
+
+    // Not treated as a fresh query, so no reset.
+    expect(setInitialScrollPosition).not.toHaveBeenCalled();
+  });
+
+  test('does not touch scroll position on the first render even if keepScrollOnLogsChange already starts true', async () => {
+    const setInitialScrollPosition = jest.fn();
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    render(ui(logs, element, true, setInitialScrollPosition));
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+
+    expect(setInitialScrollPosition).not.toHaveBeenCalled();
+  });
+
+  test('resets the scroll position when the logs change without keepScrollOnLogsChange', async () => {
+    const setInitialScrollPosition = jest.fn();
+    const { element } = getMockElement(0);
+    const logs = createLogs(absoluteRange.from, absoluteRange.to);
+
+    const { rerender } = render(ui(logs, element, false, setInitialScrollPosition));
+    expect(await screen.findByText('log line 1')).toBeInTheDocument();
+    setInitialScrollPosition.mockClear();
+
+    const newLogs = [
+      createLogLine({ entry: 'new log line 1', uid: 'new-log-1' }),
+      createLogLine({ entry: 'new log line 2', uid: 'new-log-2' }),
+    ];
+    act(() => {
+      rerender(ui(newLogs, element, false, setInitialScrollPosition));
+    });
+
+    await waitFor(() => expect(setInitialScrollPosition).toHaveBeenCalledWith(undefined));
+  });
+});
+
 function createLogs(from: number, to: number) {
   const rows = [
     createLogLine({ entry: 'log line 1', uid: 'log-1' }),

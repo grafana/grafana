@@ -258,6 +258,16 @@ describe('Logs', () => {
     expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ infiniteScrollTop: flag }));
   });
 
+  it('threads includeAdditionalLogs through to the include-dropped-logs component', async () => {
+    includeDroppedLogsMock.mockClear();
+    const includeAdditionalLogs = jest.fn();
+
+    setup({ includeAdditionalLogs });
+
+    expect(await screen.findByText('log message 3')).toBeInTheDocument();
+    expect(includeDroppedLogsMock).toHaveBeenLastCalledWith(expect.objectContaining({ includeAdditionalLogs }));
+  });
+
   it('should render logs', async () => {
     setup();
     const logsSection = screen.getByTestId('logRows');
@@ -616,6 +626,20 @@ describe('Logs', () => {
       })
     );
   });
+
+  it.each([
+    { source: 'includeAdditionalLogs' as const, keepScrollOnLogsChange: true },
+    { source: 'loadMore' as const, keepScrollOnLogsChange: false },
+    { source: 'query' as const, keepScrollOnLogsChange: false },
+  ])(
+    'passes keepScrollOnLogsChange=$keepScrollOnLogsChange to the log list when the logs came from $source',
+    async ({ source, keepScrollOnLogsChange }) => {
+      setup({ logsResultChangeSource: source });
+      await screen.findByText('log message 3');
+
+      expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ keepScrollOnLogsChange }));
+    }
+  );
 
   it('should render an actionable message when frames have rows but no time field', () => {
     const frameWithoutTime = createDataFrame({
