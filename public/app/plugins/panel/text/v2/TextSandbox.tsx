@@ -38,7 +38,7 @@ export function TextSandbox({
   minHeight,
   consent,
 }: TextSandboxProps) {
-  const protectedContent = hasData || Boolean(customCSS);
+  const protectedContent = hasData || customCSS !== undefined;
   const theme = useTheme2();
   const host = useRef<HTMLDivElement>(null);
   const consentKey = useId();

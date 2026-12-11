@@ -48,9 +48,19 @@ it('keeps CSS protected when frames disappear and restores legacy rendering when
   rerender(<TextSandbox html="<p>Hello</p>" customCSS={customCSS} hasData={false} />);
   expect(mount.mock.calls.at(-1)![0].customCSS).toBe(customCSS);
   expect(mount.mock.calls.at(-1)![0].policy).toContain("default-src 'none'");
-  rerender(<TextSandbox html="<p>Hello</p>" customCSS="" hasData={false} />);
-  expect(mount.mock.calls.at(-1)![0].customCSS).toBe('');
+  rerender(<TextSandbox html="<p>Hello</p>" hasData={false} />);
+  expect(mount.mock.calls.at(-1)![0].customCSS).toBeUndefined();
   expect(mount.mock.calls.at(-1)![0].policy).toBeUndefined();
+});
+
+it('keeps a no-query panel protected when configured CSS interpolates to an empty string', () => {
+  const props = createProps((value) => (value === '$style' ? '' : value), {
+    options: { mode: TextMode.HTML, content: '<p>Hello</p>', customCSS: '$style' },
+    data: createData([]),
+  });
+  render(<TextNGPanel {...props} />);
+  expect(mount.mock.calls.at(-1)![0].customCSS).toBe('');
+  expect(mount.mock.calls.at(-1)![0].policy).toContain("default-src 'none'");
 });
 
 it('protects and styles a saved HTML panel with no query frames', () => {
