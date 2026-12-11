@@ -170,6 +170,29 @@ Adjust the sizes of the stat text.
 - **Value** - Enter a numeric value for the stat value size.
 - **Percent change** - Enter a numeric value for the percent change size when **Show percent change** is enabled.
 
+### Stat panel refresh
+
+{{< admonition type="note" >}}
+The stat panel refresh is experimental and available behind the `dataviz.statRefresh` feature toggle. When the toggle is on, the stat visualization replaces the options in the [Stat styles](#stat-styles) section with the options in this section. Dashboards saved with the previous options keep working, and Grafana maps them to the matching new option when it opens the panel.
+{{< /admonition >}}
+
+<!-- prettier-ignore-start -->
+| Option | Description |
+| ------ | ----------- |
+| Show label | Show the name above the value. Enabled by default. |
+| Label text | Replace the name from the data with custom text. Supports variables. Leave empty to use the name from the data. |
+| Size | Select the size of the stat. Choose from **Small**, **Medium**, or **Large**. New panels are **Medium**. Panels saved before this option existed are **Small**. |
+| Layout | Select **Wide** to put the text and the chart side by side, or **Tall** to put the chart below the text. **Tall** is available for **Medium** and **Large** sizes. |
+| Color style | Select how color is applied. Choose from: <ul><li>**Default background** - The panel background, with no color applied to it.</li><li>**Solid** - A solid background in the value color.</li><li>**Gradient** - A background gradient in the value color.</li><li>**Text color and wash** - The value color on the text, over a faint wash.</li><li>**Fixed color** - A solid background in a color you choose.</li></ul> To make the panel background transparent, use the panel's **Transparent background** option. |
+| Color palette | Select **Standard** or **Categorical Next** for the red, green, and orange threshold colors. This option is only shown when the `dataviz.experimentalColorSchemes` feature toggle is enabled. |
+| Graph mode | Select **None**, **Line**, or **Area**. The graph requires that your query returns a time column. |
+| Comparison | Show a badge that compares the value to the start of the time range. Choose **Off**, **Short** for the badge only, or **Full** for the badge and the comparison period. |
+| Comparison value | Choose whether the badge shows the **Percent** change, the **Absolute** change, or **Both**. |
+| Percent change color mode | Choose from **Standard**, **Inverted**, or **Same as Value**. |
+<!-- prettier-ignore-end -->
+
+When the panel shows more than one series, a **Wide** layout puts the series in columns and a **Tall** layout stacks them as bands. Each series has its own chart and color. If the series don't fit, the panel scrolls.
+
 ### Standard options
 
 {{< docs/shared lookup="visualizations/standard-options.md" source="grafana" version="<GRAFANA_VERSION>" >}}
