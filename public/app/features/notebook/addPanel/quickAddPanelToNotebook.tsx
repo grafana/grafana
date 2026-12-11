@@ -14,10 +14,14 @@ import { addPanelErrorMessage, addPanelFailureReason, addToExistingNotebook } fr
 import { clearRecentNotebook, getRecentNotebook, type RecentNotebook, setRecentNotebook } from './recentNotebook';
 
 const inFlightAdds = new Set<string>();
-const pendingWrites = new Map<string, { settled: Promise<void>; unavailable: boolean }>();
+interface NotebookWriteQueue {
+  settled: Promise<void>;
+  unavailable: boolean;
+  activeAdds: number;
+}
+const pendingWrites = new Map<string, NotebookWriteQueue>();
 
-function enqueueNotebookWrite<T>(uid: string, write: () => Promise<T>): Promise<T | undefined> {
-  const queue = pendingWrites.get(uid) ?? { settled: Promise.resolve(), unavailable: false };
+function enqueueNotebookWrite<T>(queue: NotebookWriteQueue, write: () => Promise<T>): Promise<T | undefined> {
   const result = queue.settled.then(async () => {
     if (queue.unavailable) {
       return undefined;
@@ -32,17 +36,10 @@ function enqueueNotebookWrite<T>(uid: string, write: () => Promise<T>): Promise<
       throw error;
     }
   });
-  const settled = result.then(
+  queue.settled = result.then(
     () => {},
     () => {}
   );
-  queue.settled = settled;
-  pendingWrites.set(uid, queue);
-  void settled.then(() => {
-    if (pendingWrites.get(uid)?.settled === settled) {
-      pendingWrites.delete(uid);
-    }
-  });
   return result;
 }
 
@@ -69,6 +66,10 @@ export async function quickAddPanelToNotebook(
   }
 
   inFlightAdds.add(inFlightKey);
+  // Keep an unavailable destination marked for other adds that are still building their panels.
+  const queue = pendingWrites.get(destination.uid) ?? { settled: Promise.resolve(), unavailable: false, activeAdds: 0 };
+  queue.activeAdds++;
+  pendingWrites.set(destination.uid, queue);
   let panelWasBuilt = false;
   let lockTimeRange = false;
 
@@ -78,7 +79,7 @@ export async function quickAddPanelToNotebook(
     lockTimeRange =
       panel.kind === 'Panel' &&
       Boolean(panel.spec.data.spec.queryOptions.timeFrom && panel.spec.data.spec.queryOptions.timeTo);
-    const added = await enqueueNotebookWrite(destination.uid, () =>
+    const added = await enqueueNotebookWrite(queue, () =>
       addToExistingNotebook(
         destination.uid,
         [{ kind: 'panel', panel, isLibraryPanel }],
@@ -122,6 +123,9 @@ export async function quickAddPanelToNotebook(
     );
 
     if (error instanceof NotebookUnavailableError) {
+      if (queue.unavailable && pendingWrites.get(destination.uid) === queue) {
+        pendingWrites.delete(destination.uid);
+      }
       if (matchesDestination()) {
         clearRecentNotebook();
       }
@@ -131,5 +135,8 @@ export async function quickAddPanelToNotebook(
     }
   } finally {
     inFlightAdds.delete(inFlightKey);
+    if (--queue.activeAdds === 0 && pendingWrites.get(destination.uid) === queue) {
+      pendingWrites.delete(destination.uid);
+    }
   }
 }

@@ -286,6 +286,59 @@ describe('quickAddPanelToNotebook', () => {
     expect(setRecentNotebook).not.toHaveBeenCalled();
   });
 
+  it('opens the picker only once when the notebook becomes unavailable while another panel is still building', async () => {
+    addToExisting.mockRejectedValueOnce(new NotebookUnavailableError('Forbidden'));
+    let finishBuild: (value: PanelElement) => void = () => {};
+    const slowPanel = new Promise<PanelElement>((resolve) => {
+      finishBuild = resolve;
+    });
+
+    const slowAdd = quickAddPanelToNotebook(
+      () => slowPanel,
+      'dashboard_panel',
+      false,
+      openPicker,
+      'panel-1',
+      destination
+    );
+    await quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-2', destination);
+    expect(openPicker).toHaveBeenCalledTimes(1);
+
+    finishBuild(panel);
+    await slowAdd;
+
+    expect(addToExisting).toHaveBeenCalledTimes(1);
+    expect(openPicker).toHaveBeenCalledTimes(1);
+    expect(setRecentNotebook).not.toHaveBeenCalled();
+  });
+
+  it('allows a fresh add after the user picks the notebook again while an old panel is still building', async () => {
+    addToExisting.mockRejectedValueOnce(new NotebookUnavailableError('Forbidden'));
+    let finishBuild: (value: PanelElement) => void = () => {};
+    const slowPanel = new Promise<PanelElement>((resolve) => {
+      finishBuild = resolve;
+    });
+    const slowAdd = quickAddPanelToNotebook(
+      () => slowPanel,
+      'dashboard_panel',
+      false,
+      openPicker,
+      'panel-1',
+      destination
+    );
+    await quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-2', destination);
+
+    const pickedAgain = { ...destination, at: 200 };
+    getRecent.mockReturnValue(pickedAgain);
+    await quickAddPanelToNotebook(async () => panel, 'dashboard_panel', false, openPicker, 'panel-3', pickedAgain);
+    expect(addToExisting).toHaveBeenCalledTimes(2);
+    expect(setRecentNotebook).toHaveBeenCalledWith('nb1', 'Renamed investigation');
+
+    finishBuild(panel);
+    await slowAdd;
+    expect(addToExisting).toHaveBeenCalledTimes(2);
+  });
+
   it('does not forget a destination or reopen the picker on a transient write failure', async () => {
     addToExisting.mockRejectedValue(new Error('Temporary failure'));
 
