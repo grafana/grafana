@@ -1,20 +1,20 @@
 import { ArgTypes, Meta } from '@storybook/addon-docs/blocks';
-import { CodeEditor } from './CodeEditor';
+import { CodeMirrorEditor } from './CodeEditorLazy';
 
-<Meta title="MDX|CodeMirrorEditor" component={CodeEditor} />
+<Meta title="MDX|CodeMirrorEditor" component={CodeMirrorEditor} />
 
 # CodeMirrorEditor
 
-A code editor component using CodeMirror.
+A code editor with syntax highlighting and autocompletion for supported languages.
 
 ### Usage
 
 ```tsx
 import { CodeMirrorEditor } from '@grafana/ui/unstable';
 
-<CodeMirrorEditor value="SELECT 1" onChange={() => {}} />;
+<CodeMirrorEditor value={query} onChange={setQuery} language="sql" />;
 ```
 
 ## Props
 
-<ArgTypes of={CodeEditor} />
+<ArgTypes of={CodeMirrorEditor} />

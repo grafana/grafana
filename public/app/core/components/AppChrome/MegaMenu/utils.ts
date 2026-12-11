@@ -6,7 +6,7 @@ import { type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, reportInteraction } from '@grafana/runtime';
 import { MEGA_MENU_TOGGLE_ID } from 'app/core/constants';
-import { DASHBOARDS_TAB_NAV_IDS, STARRED_ID_PREFIX } from 'app/core/navtree/constants';
+import { DASHBOARDS_TAB_NAV_IDS, isStarredNavItem, NavID } from 'app/core/navtree/constants';
 import { HOME_NAV_ID } from 'app/core/reducers/navModel';
 
 import { ShowModalReactEvent } from '../../../../types/events';
@@ -61,13 +61,14 @@ export const enrichWithInteractionTracking = (
   }
 
   newItem.onClick = () => {
-    const itemIsStarred = newItem?.parentItem?.id === 'starred';
+    // Only the leaves of the Starred section carry a kind, and they have no parentItem to tell them by
+    const itemKind = isStarredNavItem(newItem) ? newItem.starredKind : undefined;
     reportInteraction('grafana_navigation_item_clicked', {
       path: newItem.url ?? newItem.id,
       menuIsDocked: megaMenuDockedState,
       itemIsBookmarked: newItem?.parentItem?.id === 'bookmarks',
-      itemIsStarred,
-      itemKind: itemIsStarred ? (newItem.url?.includes('/dashboards/f/') ? 'folder' : 'dashboard') : undefined,
+      itemIsStarred: itemKind !== undefined,
+      itemKind,
       isNew,
     });
     onClick?.();
@@ -165,84 +166,6 @@ function getEditionAndUpdateLinks(): NavModelItem[] {
 }
 
 /**
- * Whether an item can be pinned. "Create" actions are shortcuts, Home is excluded, and individual
- * starred dashboards (the `starred/` id prefix) aren't pinnable — only the Starred section is.
- * This also makes Starred a pinning "leaf" (no pinnable children), so it pins/unpins as a whole
- * regardless of its dynamic children.
- */
-const isPinnable = (item: NavModelItem): boolean =>
-  Boolean(item.url) && !item.isCreateAction && item.id !== 'home' && !item.id?.startsWith(STARRED_ID_PREFIX);
-
-// Children that participate in pinning.
-const pinnableChildren = (item: NavModelItem): NavModelItem[] => (item.children ?? []).filter(isPinnable);
-
-/** The chain of nodes from a root item down to (and including) the first item matching `match`. */
-function findPath(items: NavModelItem[], match: (item: NavModelItem) => boolean): NavModelItem[] | null {
-  for (const item of items) {
-    if (match(item)) {
-      return [item];
-    }
-    const childPath = item.children ? findPath(item.children, match) : null;
-    if (childPath) {
-      return [item, ...childPath];
-    }
-  }
-  return null;
-}
-
-/** One breadcrumb line in the pinned box: the nav item it links to, its ancestor text labels, and
- * the icon of its top-level parent section (shown as the row's leading icon). */
-export interface PinnedLine {
-  item: NavModelItem;
-  ancestors: string[];
-  icon?: string;
-}
-
-/**
- * A pinned entry (one pinned url). Either a normal pin — rendered as a single breadcrumb `line` — or a
- * whole-section pin (Starred), which carries the `section` node and renders as a collapsible section
- * listing the section's own children.
- */
-export type PinnedEntry =
-  | { url: string; line: PinnedLine; section?: undefined }
-  | { url: string; section: NavModelItem; line?: undefined };
-
-/**
- * Resolve the pinned urls (in their stored order) into entries for the pinned box. A normal url
- * becomes one entry with a single breadcrumb line (its ancestor path + itself). A whole-section pin
- * whose children aren't individually pinnable — i.e. Starred — is flagged with `section` (its node)
- * so the box renders it as a collapsible section listing its children. Urls matching no nav item are
- * skipped.
- */
-export function getPinnedEntries(items: NavModelItem[], pinnedUrls: string[]): PinnedEntry[] {
-  const entries: PinnedEntry[] = [];
-  for (const url of pinnedUrls) {
-    const path = findPath(items, (item) => item.url === url);
-    if (!path) {
-      continue;
-    }
-    const node = path[path.length - 1];
-    const children = (node.children ?? []).filter((child) => !child.isCreateAction);
-    // Starred is always a whole-section pin (its children are dynamic and none are individually
-    // pinnable) even before its children have loaded — so it keeps the collapsible section layout and
-    // its own empty/loading/error state instead of briefly rendering as a plain breadcrumb and then
-    // reflowing once children arrive. Any other node is a section only when it currently has children,
-    // none of which are individually pinnable.
-    const isSection = node.id === 'starred' || (children.length > 0 && pinnableChildren(node).length === 0);
-    if (isSection) {
-      entries.push({ url, section: node });
-    } else {
-      const ancestors = path.slice(0, -1).map((item) => item.text);
-      // The leading icon comes from the top-level parent section (path[0]) — its own icon for a
-      // top-level pin, or the ancestor section's icon for a nested one.
-      const icon = path[0].icon;
-      entries.push({ url, line: { item: node, ancestors, icon } });
-    }
-  }
-  return entries;
-}
-
-/**
  * Items the mega menu never lists directly (surfaced elsewhere in the chrome). Home is reached via
  * the logo, so it isn't repeated as a menu item.
  */
@@ -315,6 +238,14 @@ export function removeEmptySavedSections(
     }
     return true;
   });
+}
+
+/**
+ * Folds the Administration section into a single row: its destinations stay in the nav tree for the
+ * section nav, breadcrumbs and routing, and only the mega menu stops listing them.
+ */
+export function foldAdministration(items: NavModelItem[]): NavModelItem[] {
+  return items.map((item) => (item.id === NavID.cfg ? { ...item, children: undefined } : item));
 }
 
 /** The mega menu over the page, as opposed to the docked one. */

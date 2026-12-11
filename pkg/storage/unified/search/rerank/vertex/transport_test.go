@@ -35,7 +35,7 @@ func newTestClient(t *testing.T, service discoveryenginepb.RankServiceServer) Cl
 	conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = conn.Close() })
-	client, err := NewClient(context.Background(), "p", "global", option.WithGRPCConn(conn), option.WithoutAuthentication())
+	client, err := NewClient(t.Context(), "p", "global", option.WithGRPCConn(conn), option.WithoutAuthentication())
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = client.(*rankClient).Close() })
 	return client
@@ -53,7 +53,7 @@ func (s *localRankService) Rank(ctx context.Context, _ *discoveryenginepb.RankRe
 func TestRealSDKHedgeCancelsSlowRequest(t *testing.T) {
 	service := &localRankService{cancelled: make(chan struct{})}
 	client := newTestClient(t, service)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	scores, err := NewRerankerWithHedgeDelay(client, "m", 20*time.Millisecond).Score(ctx, "q", []string{"a"})
 	require.NoError(t, err)
@@ -91,7 +91,7 @@ func TestRealSDKCertificateFailureDoesNotRetry(t *testing.T) {
 		message: "connection failed: x509: certificate signed by unknown authority",
 	}
 	client := newTestClient(t, service)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	_, err := NewReranker(client, "m").Score(ctx, "q", []string{"a"})
 	require.ErrorContains(t, err, "x509: certificate signed by unknown authority")
@@ -101,7 +101,7 @@ func TestRealSDKCertificateFailureDoesNotRetry(t *testing.T) {
 func TestRealSDKUnavailableStopsAfterTwoAttemptsWithoutHedge(t *testing.T) {
 	service := &failingRankService{code: codes.Unavailable}
 	client := newTestClient(t, service)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	_, err := NewRerankerWithHedgeDelay(client, "m", 0).Score(ctx, "q", []string{"a"})
 	require.Error(t, err)
@@ -111,7 +111,7 @@ func TestRealSDKUnavailableStopsAfterTwoAttemptsWithoutHedge(t *testing.T) {
 func TestRealSDKUnavailableRetriesAfterBackoffWithoutDuplicate(t *testing.T) {
 	service := &failingRankService{code: codes.Unavailable, succeedAfterFailure: true}
 	client := newTestClient(t, service)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	scores, err := NewRerankerWithHedgeDelay(client, "m", 500*time.Millisecond).Score(ctx, "q", []string{"a"})
 	require.NoError(t, err)
@@ -122,7 +122,7 @@ func TestRealSDKUnavailableRetriesAfterBackoffWithoutDuplicate(t *testing.T) {
 func TestRealSDKResourceExhaustedDoesNotRetry(t *testing.T) {
 	service := &failingRankService{code: codes.ResourceExhausted}
 	client := newTestClient(t, service)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	_, err := NewRerankerWithHedgeDelay(client, "m", 500*time.Millisecond).Score(ctx, "q", []string{"a"})
 	require.Error(t, err)
@@ -147,7 +147,7 @@ func (s *slowFailingRankService) Rank(ctx context.Context, _ *discoveryenginepb.
 func TestRealSDKHedgedCallsEachStopAfterOneRetry(t *testing.T) {
 	service := &slowFailingRankService{}
 	client := newTestClient(t, service)
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
 	_, err := NewRerankerWithHedgeDelay(client, "m", 20*time.Millisecond).Score(ctx, "q", []string{"a"})
 	require.Error(t, err)
@@ -157,7 +157,7 @@ func TestRealSDKHedgedCallsEachStopAfterOneRetry(t *testing.T) {
 func TestRealSDKInvalidArgumentDoesNotRetry(t *testing.T) {
 	service := &failingRankService{code: codes.InvalidArgument}
 	client := newTestClient(t, service)
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	_, err := NewReranker(client, "m").Score(ctx, "q", []string{"a"})
 	require.Error(t, err)
@@ -190,7 +190,7 @@ func TestRealSharedSDKClientKeepsOverlappingPayloadsIndependent(t *testing.T) {
 	service := &sharedRankService{requests: make(map[string][]string)}
 	client := newTestClient(t, service)
 	scorer := NewRerankerWithHedgeDelay(client, "m", 20*time.Millisecond)
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
 	type result struct {
 		query  string
@@ -261,7 +261,7 @@ func TestRealSharedSDKClientRetriesOverlappingSearchesIndependently(t *testing.T
 	service := &concurrentRetryRankService{requests: make(map[string]int), firstPair: make(chan struct{})}
 	client := newTestClient(t, service)
 	scorer := NewRerankerWithHedgeDelay(client, "m", 500*time.Millisecond)
-	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
 	defer cancel()
 	type result struct {
 		query  string

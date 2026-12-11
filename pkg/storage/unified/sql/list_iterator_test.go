@@ -84,7 +84,7 @@ func TestListIterKeysOnlyContinueToken(t *testing.T) {
 func TestIntegrationListIter(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	grafanaDB := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 

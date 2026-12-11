@@ -13,7 +13,6 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiserver/pkg/endpoints/request"
@@ -43,7 +42,7 @@ func TestMigrate(t *testing.T) {
 	Initialize(dsProvider, leProvider, DefaultCacheTTL)
 
 	t.Run("minimum version check", func(t *testing.T) {
-		err := Migrate(context.Background(), map[string]interface{}{
+		err := Migrate(t.Context(), map[string]interface{}{
 			"schemaVersion": schemaversion.MIN_VERSION - 1,
 		}, schemaversion.LATEST_VERSION)
 
@@ -160,7 +159,7 @@ func testMigrationUnified(t *testing.T, dash map[string]interface{}, inputFileNa
 	require.Equal(t, inputVersion, actualInputVersion, "input version mismatch for %s", inputFileName)
 
 	// 2. Run migration to target version
-	require.NoError(t, Migrate(context.Background(), dash, targetVersion), "migration from v%d to v%d failed", inputVersion, targetVersion)
+	require.NoError(t, Migrate(t.Context(), dash, targetVersion), "migration from v%d to v%d failed", inputVersion, targetVersion)
 
 	// 3. Verify final schema version
 	finalVersion := getSchemaVersion(t, dash)
@@ -176,10 +175,10 @@ func testMigrationUnified(t *testing.T, dash map[string]interface{}, inputFileNa
 
 	outDir := filepath.Dir(outPath)
 	//nolint:gosec
-	err = os.MkdirAll(outDir, 0755)
+	err = os.MkdirAll(outDir, 0o755)
 	require.NoError(t, err, "failed to create output directory %s", outDir)
 
-	err = os.WriteFile(outPath, outBytes, 0644)
+	err = os.WriteFile(outPath, outBytes, 0o644)
 	require.NoError(t, err, "failed to write output file %s", outPath)
 
 	key, err := migrationtestutil.ChecksumKey("testdata", outPath)
@@ -214,93 +213,6 @@ func loadDashboard(t *testing.T, path string) map[string]interface{} {
 	var dash map[string]interface{}
 	require.NoError(t, json.Unmarshal(inputBytes, &dash), "failed to unmarshal dashboard JSON")
 	return dash
-}
-
-// TestSchemaMigrationMetrics tests that schema migration metrics are recorded correctly
-func TestSchemaMigrationMetrics(t *testing.T) {
-	// Initialize migration with test providers
-	dsProvider := migrationtestutil.NewDataSourceProvider(migrationtestutil.StandardTestConfig)
-	leProvider := migrationtestutil.NewLibraryElementProvider()
-	Initialize(dsProvider, leProvider, DefaultCacheTTL)
-
-	// Create a test registry for metrics
-	registry := prometheus.NewRegistry()
-	RegisterMetrics(registry)
-
-	tests := []struct {
-		name           string
-		dashboard      map[string]interface{}
-		targetVersion  int
-		expectSuccess  bool
-		expectMetrics  bool
-		expectedLabels map[string]string
-	}{
-		{
-			name: "successful migration v14 to latest",
-			dashboard: map[string]interface{}{
-				"schemaVersion": 14,
-				"title":         "test dashboard",
-			},
-			targetVersion: schemaversion.LATEST_VERSION,
-			expectSuccess: true,
-			expectMetrics: true,
-			expectedLabels: map[string]string{
-				"source_schema_version": "14",
-				"target_schema_version": fmt.Sprintf("%d", schemaversion.LATEST_VERSION),
-			},
-		},
-		{
-			name: "successful migration same version",
-			dashboard: map[string]interface{}{
-				"schemaVersion": schemaversion.LATEST_VERSION,
-				"title":         "test dashboard",
-			},
-			targetVersion: schemaversion.LATEST_VERSION,
-			expectSuccess: true,
-			expectMetrics: true,
-			expectedLabels: map[string]string{
-				"source_schema_version": fmt.Sprintf("%d", schemaversion.LATEST_VERSION),
-				"target_schema_version": fmt.Sprintf("%d", schemaversion.LATEST_VERSION),
-			},
-		},
-		{
-			name: "minimum version error",
-			dashboard: map[string]interface{}{
-				"schemaVersion": schemaversion.MIN_VERSION - 1,
-				"title":         "old dashboard",
-			},
-			targetVersion: schemaversion.LATEST_VERSION,
-			expectSuccess: false,
-			expectMetrics: true,
-			expectedLabels: map[string]string{
-				"source_schema_version": fmt.Sprintf("%d", schemaversion.MIN_VERSION-1),
-				"target_schema_version": fmt.Sprintf("%d", schemaversion.LATEST_VERSION),
-				"error_type":            "schema_minimum_version_error",
-			},
-		},
-		{
-			name:           "nil dashboard error",
-			dashboard:      nil,
-			targetVersion:  schemaversion.LATEST_VERSION,
-			expectSuccess:  false,
-			expectMetrics:  false,               // No metrics reported for nil dashboard
-			expectedLabels: map[string]string{}, // No labels expected
-		},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// Execute migration
-			err := Migrate(context.Background(), tt.dashboard, tt.targetVersion)
-
-			// Check error expectation
-			if tt.expectSuccess {
-				require.NoError(t, err, "expected successful migration")
-			} else {
-				require.Error(t, err, "expected migration to fail")
-			}
-		})
-	}
 }
 
 // TestSchemaMigrationLogging tests that schema migration logging works correctly
@@ -363,7 +275,7 @@ func TestSchemaMigrationLogging(t *testing.T) {
 			// and check that the migration behaves correctly (logs are called internally)
 
 			// Execute migration
-			err := Migrate(context.Background(), tt.dashboard, tt.targetVersion)
+			err := Migrate(t.Context(), tt.dashboard, tt.targetVersion)
 
 			// Check error expectation
 			if tt.expectSuccess {
@@ -395,7 +307,7 @@ func TestLogMessageStructure(t *testing.T) {
 		}
 
 		// Successful migration - should trigger debug log
-		err := Migrate(context.Background(), dashboard, schemaversion.LATEST_VERSION)
+		err := Migrate(t.Context(), dashboard, schemaversion.LATEST_VERSION)
 		require.NoError(t, err, "migration should succeed")
 
 		// Failed migration - should trigger error log
@@ -403,7 +315,7 @@ func TestLogMessageStructure(t *testing.T) {
 			"schemaVersion": schemaversion.MIN_VERSION - 1,
 			"title":         "old dashboard",
 		}
-		err = Migrate(context.Background(), oldDashboard, schemaversion.LATEST_VERSION)
+		err = Migrate(t.Context(), oldDashboard, schemaversion.LATEST_VERSION)
 		require.Error(t, err, "migration should fail")
 
 		// Both cases above execute the logging code in reportMigrationMetrics
@@ -526,7 +438,7 @@ func TestMigrateWithCache(t *testing.T) {
 		// Verify initial call count is zero
 		assert.Equal(t, dsProvider.GetCallCount(), int64(0))
 		// Create a context with namespace (required for caching)
-		ctx := request.WithNamespace(context.Background(), "default")
+		ctx := request.WithNamespace(t.Context(), "default")
 
 		// First migration - should invoke the provider once to build the cache
 		dash1 := deepCopyDashboard(dashboard1)
@@ -582,8 +494,8 @@ func TestMigrateWithCache(t *testing.T) {
 		leProvider := newCountingLibraryProvider(nil)
 		Initialize(dsProvider, leProvider, DefaultCacheTTL)
 		// Create contexts for different orgs with proper namespace format (org-ID)
-		ctx1 := request.WithNamespace(context.Background(), "default")  // org 1
-		ctx2 := request.WithNamespace(context.Background(), "stacks-2") // stack 2
+		ctx1 := request.WithNamespace(t.Context(), "default")  // org 1
+		ctx2 := request.WithNamespace(t.Context(), "stacks-2") // stack 2
 
 		// Migrate for org 1
 		err := Migrate(ctx1, deepCopyDashboard(dashboard1), schemaversion.LATEST_VERSION)

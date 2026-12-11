@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -138,7 +138,7 @@ func TestIntegrationResourcePermissions(t *testing.T) {
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	// Test with admin user for basic functionality
@@ -220,7 +220,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 func TestIntegrationCRUD(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	adminClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
@@ -482,7 +482,7 @@ func TestIntegrationCRUD(t *testing.T) {
 func TestIntegrationPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 
 	adminClient := common.NewAlertRuleClient(t, helper.Org1.Admin)
@@ -559,7 +559,7 @@ func TestIntegrationPatch(t *testing.T) {
 func TestIntegrationBasicAPI(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -581,7 +581,7 @@ func TestIntegrationBasicAPI(t *testing.T) {
 func TestIntegrationFolderLabelSyncAndValidation(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -720,13 +720,21 @@ func TestIntegrationFolderLabelSyncAndValidation(t *testing.T) {
 		created, err := client.Create(ctx, alertRule, v1.CreateOptions{})
 		require.Error(t, err)
 		require.Nil(t, created)
+
+		t.Run("unless the write opts in with the annotation", func(t *testing.T) {
+			alertRule.Annotations[v0alpha1.AllowGroupWritesAnnotationKey] = "true"
+			created, err := client.Create(ctx, alertRule, v1.CreateOptions{})
+			require.NoError(t, err)
+			require.Equal(t, "some-group", created.Labels[v0alpha1.GroupLabelKey])
+			require.Equal(t, "0", created.Labels[v0alpha1.GroupIndexLabelKey])
+		})
 	})
 }
 
 func TestIntegrationNotificationSettings(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -1026,7 +1034,7 @@ func TestIntegrationNotificationSettings(t *testing.T) {
 func TestIntegrationList(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 	viewerClient := common.NewAlertRuleClient(t, helper.Org1.Viewer)
@@ -1093,10 +1101,10 @@ func TestIntegrationList(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Cleanup(func() {
-		_ = client.Delete(ctx, alpha1.Name, v1.DeleteOptions{})
-		_ = client.Delete(ctx, alpha2.Name, v1.DeleteOptions{})
-		_ = client.Delete(ctx, beta1.Name, v1.DeleteOptions{})
-		_ = client.Delete(ctx, beta2.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), alpha1.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), alpha2.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), beta1.Name, v1.DeleteOptions{})
+		_ = client.Delete(context.WithoutCancel(ctx), beta2.Name, v1.DeleteOptions{})
 	})
 
 	t.Run("filter by folder label include", func(t *testing.T) {
@@ -1136,7 +1144,7 @@ func TestIntegrationList(t *testing.T) {
 func TestIntegrationDeleteCollection(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 	viewerClient := common.NewAlertRuleClient(t, helper.Org1.Viewer)
@@ -1188,7 +1196,7 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		for _, name := range []string{alpha1.Name, alpha2.Name, beta1.Name} {
-			_ = client.Delete(ctx, name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), name, v1.DeleteOptions{})
 		}
 	})
 
@@ -1226,7 +1234,7 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 		},
 	}, v1.CreateOptions{})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = recordingClient.Delete(ctx, recording.Name, v1.DeleteOptions{}) })
+	t.Cleanup(func() { _ = recordingClient.Delete(context.WithoutCancel(ctx), recording.Name, v1.DeleteOptions{}) })
 
 	alphaSelector := v1.ListOptions{LabelSelector: "grafana.app/folder=dc-folder-alpha"}
 	betaSelector := v1.ListOptions{LabelSelector: "grafana.app/folder=dc-folder-beta"}
@@ -1240,9 +1248,9 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 		require.Len(t, list.Items, 2)
 	})
 
-	t.Run("dry-run is rejected and deletes nothing", func(t *testing.T) {
+	t.Run("dry-run deletes nothing", func(t *testing.T) {
 		err := client.Client.DeleteCollection(ctx, v1.DeleteOptions{DryRun: []string{v1.DryRunAll}}, alphaSelector)
-		require.True(t, k8serrors.IsBadRequest(err), "got %v", err)
+		require.NoError(t, err)
 
 		list, err := client.List(ctx, alphaSelector)
 		require.NoError(t, err)
@@ -1257,7 +1265,7 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 		for range 3 {
 			created, err := client.Create(ctx, makeRule("dc-folder-gamma"), v1.CreateOptions{})
 			require.NoError(t, err)
-			t.Cleanup(func() { _ = client.Delete(ctx, created.Name, v1.DeleteOptions{}) })
+			t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), created.Name, v1.DeleteOptions{}) })
 		}
 		selector := v1.ListOptions{LabelSelector: "grafana.app/folder=dc-folder-gamma"}
 
@@ -1297,7 +1305,7 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 func TestIntegrationListWithFieldSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -1351,8 +1359,8 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		created2, err := client.Create(ctx, r2, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, created1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, created2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), created1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), created2.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -1394,10 +1402,10 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		ca2, err := client.Create(ctx, active2, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, cp1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, cp2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, ca1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, ca2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), cp1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), cp2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), ca1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), ca2.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("true returns only paused rules", func(t *testing.T) {
@@ -1442,9 +1450,9 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -1487,9 +1495,9 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -1543,9 +1551,9 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only rules with the matching receiver", func(t *testing.T) {
@@ -1600,9 +1608,9 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only rules with simplified routing", func(t *testing.T) {
@@ -1639,7 +1647,7 @@ func TestIntegrationListWithFieldSelectors(t *testing.T) {
 func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{})
 	client := common.NewAlertRuleClient(t, helper.Org1.Admin)
 
@@ -1670,8 +1678,8 @@ func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 	_, err = routingTreeClient.Create(ctx, otherTree, resource.CreateOptions{})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_ = routingTreeClient.Delete(ctx, matchTree.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
-		_ = routingTreeClient.Delete(ctx, otherTree.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+		_ = routingTreeClient.Delete(context.WithoutCancel(ctx), matchTree.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+		_ = routingTreeClient.Delete(context.WithoutCancel(ctx), otherTree.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 	})
 
 	baseRule := func(folder string) *v0alpha1.AlertRule {
@@ -1741,9 +1749,9 @@ func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		t.Run("equals returns only matching rules", func(t *testing.T) {
@@ -1795,9 +1803,9 @@ func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 		c3, err := client.Create(ctx, r3, v1.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = client.Delete(ctx, c1.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c2.Name, v1.DeleteOptions{})
-			_ = client.Delete(ctx, c3.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c1.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c2.Name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), c3.Name, v1.DeleteOptions{})
 		})
 
 		list, err := client.List(ctx, v1.ListOptions{
@@ -1819,7 +1827,7 @@ func TestIntegrationListWithNamedRoutingTreeFieldSelectors(t *testing.T) {
 func TestIntegrationAlertRuleStatusSubresource(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client, err := v0alpha1.NewAlertRuleClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -1863,7 +1871,9 @@ func TestIntegrationAlertRuleStatusSubresource(t *testing.T) {
 
 	created, err := client.Create(ctx, ruleResource, resource.CreateOptions{})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = client.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{}) })
+	t.Cleanup(func() {
+		_ = client.Delete(context.WithoutCancel(ctx), created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+	})
 
 	evalTime := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 

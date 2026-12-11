@@ -92,7 +92,7 @@ func TestHealthCheck(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc := newTestHealthService(t)
 			tt.setup(svc)
-			res, err := svc.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{Service: tt.query})
+			res, err := svc.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{Service: tt.query})
 			if tt.wantCode != codes.OK {
 				require.Error(t, err)
 				assert.Equal(t, tt.wantCode, status.Code(err))
@@ -148,7 +148,7 @@ func TestHealthWatch(t *testing.T) {
 	t.Run("returns error when context cancelled", func(t *testing.T) {
 		svc := newTestHealthService(t)
 
-		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), 50*time.Millisecond)
 		defer cancel()
 		stream := newFakeHealthWatchServer(ctx)
 		err := svc.Watch(&grpc_health_v1.HealthCheckRequest{}, stream)
@@ -183,7 +183,7 @@ func TestHealthList(t *testing.T) {
 	svc.setServingStatus("storage", grpc_health_v1.HealthCheckResponse_SERVING)
 	svc.setServingStatus("search", grpc_health_v1.HealthCheckResponse_NOT_SERVING)
 
-	res, err := svc.List(context.Background(), &grpc_health_v1.HealthListRequest{})
+	res, err := svc.List(t.Context(), &grpc_health_v1.HealthListRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, grpc_health_v1.HealthCheckResponse_SERVING, res.Statuses["storage"].Status)
 	assert.Equal(t, grpc_health_v1.HealthCheckResponse_NOT_SERVING, res.Statuses["search"].Status)
@@ -192,7 +192,7 @@ func TestHealthList(t *testing.T) {
 // requireStatus is a test helper that checks the serving status for a service.
 func requireStatus(t *testing.T, hs *HealthService, service string, want grpc_health_v1.HealthCheckResponse_ServingStatus) {
 	t.Helper()
-	res, err := hs.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{Service: service})
+	res, err := hs.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{Service: service})
 	require.NoError(t, err)
 	assert.Equal(t, want, res.Status, "service %q", service)
 }
@@ -265,7 +265,7 @@ func TestHealthService_Probes(t *testing.T) {
 		defer hs.Shutdown()
 		// Poll loop runs on a 1s ticker at startup; wait for first tick.
 		require.Eventually(t, func() bool {
-			res, err := hs.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{Service: "svc-a"})
+			res, err := hs.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{Service: "svc-a"})
 			return err == nil && res.Status == serving
 		}, 3*time.Second, 100*time.Millisecond)
 	})

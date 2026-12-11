@@ -2,12 +2,12 @@ import { cloneDeep } from 'lodash';
 
 import { type NavModelItem } from '@grafana/data';
 import { config, reportInteraction } from '@grafana/runtime';
+import { type StarredNavItem } from 'app/core/navtree/constants';
 import { ContextSrv, setContextSrv } from 'app/core/services/context_srv';
 
 import {
   getEnrichedHelpItem,
   getActiveItem,
-  getPinnedEntries,
   removeHiddenItems,
   removeEmptySavedSections,
   enrichWithInteractionTracking,
@@ -145,35 +145,19 @@ describe('enrichWithInteractionTracking', () => {
     jest.mocked(reportInteraction).mockClear();
   });
 
-  it('reports a starred folder click with itemKind folder', () => {
-    const item: NavModelItem = {
-      text: 'Folder 1',
-      id: 'starred/f1',
-      url: '/dashboards/f/f1/',
-      parentItem: { text: 'Starred', id: 'starred' },
+  it('reports the kind a starred leaf carries', () => {
+    const item: StarredNavItem = {
+      text: 'Thing 1',
+      id: 'starred/t1',
+      url: '/a/test-things-app/things/t1',
+      starredKind: 'things.ext.grafana.app/Thing',
     };
 
     enrichWithInteractionTracking(item, false).onClick?.();
 
     expect(reportInteraction).toHaveBeenCalledWith(
       'grafana_navigation_item_clicked',
-      expect.objectContaining({ itemIsStarred: true, itemKind: 'folder' })
-    );
-  });
-
-  it('reports a starred dashboard click with itemKind dashboard', () => {
-    const item: NavModelItem = {
-      text: 'Dashboard 1',
-      id: 'starred/d1',
-      url: '/d/d1',
-      parentItem: { text: 'Starred', id: 'starred' },
-    };
-
-    enrichWithInteractionTracking(item, false).onClick?.();
-
-    expect(reportInteraction).toHaveBeenCalledWith(
-      'grafana_navigation_item_clicked',
-      expect.objectContaining({ itemIsStarred: true, itemKind: 'dashboard' })
+      expect.objectContaining({ itemIsStarred: true, itemKind: 'things.ext.grafana.app/Thing' })
     );
   });
 
@@ -233,102 +217,6 @@ describe('getActiveItem', () => {
       id: 'not-home',
     };
     expect(getActiveItem(mockNavTree, mockPage, '/')?.id).toEqual('home');
-  });
-});
-
-describe('pinning helpers', () => {
-  const tree: NavModelItem[] = [
-    { text: 'Home', id: 'home', url: '/' },
-    { text: 'Explore', id: 'explore', url: '/explore' },
-    {
-      text: 'Dashboards',
-      id: 'dashboards',
-      url: '/dashboards',
-      children: [
-        { text: 'New', id: 'dashboards/new', url: '/dashboard/new', isCreateAction: true },
-        { text: 'Playlists', id: 'dashboards/playlists', url: '/playlists' },
-        { text: 'Snapshots', id: 'dashboards/snapshots', url: '/snapshots' },
-      ],
-    },
-    {
-      text: 'Administration',
-      id: 'cfg',
-      url: '/admin',
-      children: [{ text: 'Settings', id: 'cfg/settings', url: '/admin/settings' }],
-    },
-  ];
-
-  describe('getPinnedEntries (the pinned box breadcrumbs)', () => {
-    const withStarred: NavModelItem[] = [
-      ...tree,
-      {
-        text: 'Starred',
-        id: 'starred',
-        url: '/dashboards?starred',
-        children: [
-          { text: 'First', id: 'starred/a', url: '/d/a' },
-          { text: 'Second', id: 'starred/b', url: '/d/b' },
-        ],
-      },
-    ];
-
-    it('is empty when nothing is pinned', () => {
-      expect(getPinnedEntries(tree, [])).toHaveLength(0);
-    });
-
-    it('resolves a leaf to one line with no ancestors', () => {
-      const entries = getPinnedEntries(tree, ['/explore']);
-      expect(entries).toHaveLength(1);
-      expect(entries[0].url).toBe('/explore');
-      expect(entries[0].section).toBeUndefined();
-      expect(entries[0].line?.item.text).toBe('Explore');
-      expect(entries[0].line?.ancestors).toEqual([]);
-    });
-
-    it('resolves a nested child to a single line carrying its ancestor path', () => {
-      const entries = getPinnedEntries(tree, ['/playlists']);
-      expect(entries[0].line?.item.text).toBe('Playlists');
-      expect(entries[0].line?.ancestors).toEqual(['Dashboards']);
-    });
-
-    it('resolves a top-level parent section to a quick-link breadcrumb, not an expandable section', () => {
-      // A parent's children are individually pinnable, so pinning the parent is a plain quick-link
-      // (only Starred, whose children aren't pinnable, renders as an expandable section).
-      const entries = getPinnedEntries(tree, ['/dashboards']);
-      expect(entries).toHaveLength(1);
-      expect(entries[0].section).toBeUndefined();
-      expect(entries[0].line?.item.text).toBe('Dashboards');
-      expect(entries[0].line?.ancestors).toEqual([]);
-    });
-
-    it('keeps the stored order and skips urls that match no nav item', () => {
-      const entries = getPinnedEntries(tree, ['/admin/settings', '/nope', '/explore']);
-      expect(entries.map((e) => e.url)).toEqual(['/admin/settings', '/explore']);
-    });
-
-    it('flags a whole-section pin (Starred) with its section node and no breadcrumb line', () => {
-      const entries = getPinnedEntries(withStarred, ['/dashboards?starred']);
-      expect(entries).toHaveLength(1);
-      expect(entries[0].url).toBe('/dashboards?starred');
-      // The section node is carried (its children render the list); there's no single breadcrumb line.
-      expect(entries[0].line).toBeUndefined();
-      expect(entries[0].section?.text).toBe('Starred');
-      expect(entries[0].section?.children?.map((c) => c.text)).toEqual(['First', 'Second']);
-    });
-
-    it('treats an empty Starred section as a section, not a breadcrumb', () => {
-      // The backend serves Starred with no children until the stars have loaded. It must still be a
-      // section so it keeps its layout + empty/loading state instead of flipping from breadcrumb to
-      // section once children arrive.
-      const emptyStarred: NavModelItem[] = [
-        ...tree,
-        { text: 'Starred', id: 'starred', url: '/dashboards?starred', children: [] },
-      ];
-      const entries = getPinnedEntries(emptyStarred, ['/dashboards?starred']);
-      expect(entries).toHaveLength(1);
-      expect(entries[0].section?.text).toBe('Starred');
-      expect(entries[0].line).toBeUndefined();
-    });
   });
 });
 

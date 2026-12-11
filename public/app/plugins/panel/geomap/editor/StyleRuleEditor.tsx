@@ -11,7 +11,6 @@ import { Button, InlineField, InlineFieldRow, Select, useStyles2 } from '@grafan
 import { comparisonOperationOptions } from '@grafana/ui/internal';
 import { NumberInput } from 'app/core/components/OptionsUI/NumberInput';
 
-import { DEFAULT_STYLE_RULE } from '../layers/data/geojsonLayer';
 import { defaultStyleConfig, type StyleConfig } from '../style/types';
 import { type FeatureStyleConfig } from '../types';
 import { getUniqueFeatureValues, type LayerContentInfo } from '../utils/getFeatures';
@@ -23,6 +22,15 @@ export interface StyleRuleEditorSettings {
   features: Observable<FeatureLike[]>;
   layerInfo: Observable<LayerContentInfo>;
 }
+
+export const DEFAULT_STYLE_RULE: FeatureStyleConfig = {
+  style: defaultStyleConfig,
+  check: {
+    property: '',
+    operation: ComparisonOperation.EQ,
+    value: '',
+  },
+};
 
 type EditorProps = StandardEditorProps<FeatureStyleConfig, StyleRuleEditorSettings, unknown>;
 type Props = Omit<EditorProps, 'item'> & {

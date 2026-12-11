@@ -65,7 +65,7 @@ func TestRBACSync_SyncPermission(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := setupTestEnv(t)
 
-			err := s.SyncPermissionsHook(context.Background(), tt.identity, &authn.Request{})
+			err := s.SyncPermissionsHook(t.Context(), tt.identity, &authn.Request{})
 			require.NoError(t, err)
 
 			require.Equal(t, len(tt.expectedPermissions), len(tt.identity.Permissions[tt.identity.OrgID]))
@@ -263,7 +263,7 @@ func TestRBACSync_FetchPermissions(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			s := setupTestEnv(t)
 
-			err := s.SyncPermissionsHook(context.Background(), tt.identity, &authn.Request{})
+			err := s.SyncPermissionsHook(t.Context(), tt.identity, &authn.Request{})
 			require.NoError(t, err)
 
 			require.Equal(t, len(tt.expectedPermissions), len(tt.identity.Permissions[tt.identity.OrgID]))
@@ -272,6 +272,41 @@ func TestRBACSync_FetchPermissions(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Plugin app platform actions are named like K8s permissions but have no
+// mapping; a token delegating one must keep it when the identity holds it.
+func TestRBACSync_FetchPermissions_PluginAppPlatformRestriction(t *testing.T) {
+	const pagesCreate = "assistant.ext.grafana.app/pages:create"
+	acMock := &acmock.Mock{
+		GetUserPermissionsFunc: func(ctx context.Context, siu identity.Requester, o accesscontrol.Options) ([]accesscontrol.Permission, error) {
+			return []accesscontrol.Permission{
+				{Action: pagesCreate},
+				{Action: "assistant.ext.grafana.app/pages:delete"},
+				{Action: "dashboards:read", Scope: "dashboards:uid:*"},
+			}, nil
+		},
+	}
+	s := &RBACSync{
+		ac:           acMock,
+		log:          log.NewNopLogger(),
+		tracer:       tracing.InitializeTracerForTest(),
+		permRegistry: permreg.ProvidePermissionRegistry(t),
+		mapper:       rbac.NewMapperRegistry(),
+	}
+	ident := &authn.Identity{
+		ID: "2", Type: claims.TypeServiceAccount, OrgID: 1,
+		ClientParams: authn.ClientParams{
+			SyncPermissions: true,
+			FetchPermissionsParams: authn.FetchPermissionsParams{
+				// pages:delete is held but not delegated; workflows is delegated but not held.
+				K8sRestrictedActions: []string{pagesCreate, "workflows.ext.grafana.app/definitions:get"},
+			},
+		},
+	}
+
+	require.NoError(t, s.SyncPermissionsHook(t.Context(), ident, &authn.Request{}))
+	require.Equal(t, map[string][]string{pagesCreate: {""}}, ident.Permissions[ident.OrgID])
 }
 
 func TestRBACSync_FetchPermissions_AccessPolicyNoTokenPermissions(t *testing.T) {
@@ -297,7 +332,7 @@ func TestRBACSync_FetchPermissions_AccessPolicyNoTokenPermissions(t *testing.T) 
 		},
 	}
 
-	err := s.SyncPermissionsHook(context.Background(), ident, &authn.Request{})
+	err := s.SyncPermissionsHook(t.Context(), ident, &authn.Request{})
 	require.NoError(t, err)
 	require.Empty(t, ident.Permissions[ident.OrgID])
 }
@@ -440,7 +475,7 @@ func TestRBACSync_SyncCloudRoles(t *testing.T) {
 			req := &authn.Request{}
 			req.SetMeta(authn.MetaKeyAuthModule, tt.module)
 
-			err := s.SyncCloudRoles(context.Background(), tt.identity, req)
+			err := s.SyncCloudRoles(t.Context(), tt.identity, req)
 			assert.ErrorIs(t, tt.expectedErr, err)
 			assert.Equal(t, tt.expectedCalled, called)
 		})
@@ -612,7 +647,7 @@ func TestRBACSync_cloudRolesToAddAndRemove(t *testing.T) {
 			setCloudRBACRolesFlag(t, tt.includeSupportTicketRoles)
 			s := &RBACSync{}
 
-			rolesToAdd, rolesToRemove, err := s.cloudRolesToAddAndRemove(context.Background(), tt.identity)
+			rolesToAdd, rolesToRemove, err := s.cloudRolesToAddAndRemove(t.Context(), tt.identity)
 			assert.ErrorIs(t, tt.expectedErr, err)
 			assert.ElementsMatch(t, tt.expectedRolesToAdd, rolesToAdd)
 			assert.ElementsMatch(t, tt.expectedRolesToRemove, rolesToRemove)
@@ -669,7 +704,7 @@ func TestRBACSync_ClearUserPermissionCacheHook(t *testing.T) {
 			}
 			req := &authn.Request{}
 
-			s.ClearUserPermissionCacheHook(context.Background(), identity, req, tt.loginErr)
+			s.ClearUserPermissionCacheHook(t.Context(), identity, req, tt.loginErr)
 			assert.Equal(t, tt.expectedCalled, called)
 		})
 	}
@@ -688,7 +723,7 @@ func TestRBACSync_ClearUserPermissionCacheHook_NilIdentity(t *testing.T) {
 	}
 
 	require.NotPanics(t, func() {
-		s.ClearUserPermissionCacheHook(context.Background(), nil, &authn.Request{}, nil)
+		s.ClearUserPermissionCacheHook(t.Context(), nil, &authn.Request{}, nil)
 	})
 	assert.False(t, called)
 }
@@ -805,6 +840,30 @@ func TestRBACSync_translateK8sPermissions(t *testing.T) {
 			expectedError: nil,
 		},
 		{
+			name: "should translate APIs that check unscoped RBAC actions",
+			k8sPerms: []string{
+				"notifications.alerting.grafana.app/templategroups:list",
+				"notifications.alerting.grafana.app/timeintervals:get",
+				"alertenrichment.grafana.app/alert-enrichments:list",
+				"queries.grafana.app/queries:create",
+			},
+			expectedPerms: []accesscontrol.Permission{
+				{Action: "alert.notifications.templates:read"},
+				{Action: "alert.notifications.time-intervals:read"},
+				{Action: "alert.enrichments:read"},
+				{Action: "queries:write"},
+			},
+		},
+		{
+			name: "should translate inhibition rules to their uid scoped actions",
+			k8sPerms: []string{
+				"notifications.alerting.grafana.app/inhibitionrules:get",
+			},
+			expectedPerms: []accesscontrol.Permission{
+				{Action: "alert.notifications.inhibition-rules:read", Scope: "inhibition-rules:uid:*"},
+			},
+		},
+		{
 			name: "should skip invalid permissions group/resource/additional/part:verb",
 			k8sPerms: []string{
 				"folder.grafana.app/folder/fold1/subresource:get",
@@ -816,7 +875,7 @@ func TestRBACSync_translateK8sPermissions(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := setupTestEnv(t)
-			perms := s.translateK8sPermissions(context.Background(), tt.k8sPerms)
+			perms := s.translateK8sPermissions(t.Context(), tt.k8sPerms)
 			assert.ElementsMatch(t, tt.expectedPerms, perms)
 		})
 	}
@@ -869,6 +928,10 @@ func setupTestEnv(t *testing.T) *RBACSync {
 	require.NoError(t, permRegistry.RegisterPermission("dashboards:create", "folders:uid:"))
 	require.NoError(t, permRegistry.RegisterPermission("dashboards:delete", "dashboards:uid:"))
 	require.NoError(t, permRegistry.RegisterPermission("dashboards:delete", "folders:uid:"))
+	for _, action := range []string{"alert.notifications.templates:read", "alert.notifications.time-intervals:read", "alert.enrichments:read", "queries:write"} {
+		require.NoError(t, permRegistry.RegisterPermission(action, ""))
+	}
+	require.NoError(t, permRegistry.RegisterPermission("alert.notifications.inhibition-rules:read", "inhibition-rules:uid:"))
 
 	s := &RBACSync{
 		ac:           acMock,
@@ -927,7 +990,7 @@ func TestRBACSync_DatasourceTokenPermissions(t *testing.T) {
 					ID: "datasource-token", Type: claims.TypeAccessPolicy, OrgID: 1,
 					ClientParams: authn.ClientParams{SyncPermissions: true, FetchPermissionsParams: params},
 				}
-				require.NoError(t, s.SyncPermissionsHook(context.Background(), ident, &authn.Request{}))
+				require.NoError(t, s.SyncPermissionsHook(t.Context(), ident, &authn.Request{}))
 				expected := map[string][]string{}
 				for _, action := range tc.actions {
 					scope := "datasources:uid:*"
@@ -1002,7 +1065,7 @@ func TestRBACSync_DatasourceGroupWithCustomResource(t *testing.T) {
 					FetchPermissionsParams: authn.FetchPermissionsParams{K8s: []string{tc.grant}},
 				},
 			}
-			require.NoError(t, s.SyncPermissionsHook(context.Background(), ident, &authn.Request{}))
+			require.NoError(t, s.SyncPermissionsHook(t.Context(), ident, &authn.Request{}))
 			assert.Equal(t, tc.expected, ident.Permissions[1])
 		})
 	}

@@ -21,6 +21,7 @@ import {
   type TimeRange,
 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
+import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
 import { ConfirmModal, Icon, type PopoverContent, useStyles2, useTheme2 } from '@grafana/ui';
 import { PopoverMenu } from 'app/features/explore/Logs/PopoverMenu';
 import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
@@ -57,6 +58,8 @@ export interface Props {
   getRowContextQuery?: GetRowContextQueryFn;
   grammar?: Grammar;
   infiniteScrollMode?: InfiniteScrollMode;
+  /** Allows loading more logs when scrolling to the top of the list. Always enabled when infiniteScrollMode is "unlimited". */
+  infiniteScrollTop?: boolean;
   initialScrollPosition?: 'top' | 'bottom';
   isLabelFilterActive?: (key: string, value: string, refId?: string) => Promise<boolean>;
   loadingState?: LoadingState;
@@ -140,6 +143,7 @@ export const LogList = ({
   getRowContextQuery,
   grammar,
   infiniteScrollMode,
+  infiniteScrollTop,
   initialScrollPosition = 'top',
   isLabelFilterActive,
   loadingState,
@@ -244,6 +248,7 @@ export const LogList = ({
             grammar={grammar}
             initialScrollPosition={initialScrollPosition}
             infiniteScrollMode={infiniteScrollMode}
+            infiniteScrollTop={infiniteScrollTop}
             loadingState={loadingState}
             loadMore={loadMore}
             logs={logs}
@@ -266,6 +271,7 @@ const LogListComponent = ({
   grammar,
   initialScrollPosition = 'top',
   infiniteScrollMode = 'interval',
+  infiniteScrollTop,
   loadingState,
   loadMore,
   logs,
@@ -281,6 +287,7 @@ const LogListComponent = ({
     filterLevels,
     fontSize,
     forceEscape,
+    hasLogsFromTimeMachine,
     hasLogsWithErrors,
     hasLogsWithErrorAttributes,
     hasSampledLogs,
@@ -330,6 +337,7 @@ const LogListComponent = ({
   );
   const styles = useStyles2(getStyles, dimensions, displayedFields, { unwrappedColumns }, listHeight);
   const otelLogsFormattingEnabled = useBooleanFlagValue('otelLogsFormatting', false);
+  const timeMachineLogsEnabled = useFlagAdaptivelogsEnableTimeMachine();
   const widthContainer = wrapperRef.current ?? containerElement;
   const {
     closePopoverMenu,
@@ -384,6 +392,7 @@ const LogListComponent = ({
       preProcessLogs(
         logs,
         {
+          timeMachineLogsEnabled,
           getFieldLinks,
           escape: forceEscape ?? false,
           otelLogsFormattingEnabled,
@@ -398,6 +407,7 @@ const LogListComponent = ({
     );
     listRef.current?.resetAfterIndex(0);
   }, [
+    timeMachineLogsEnabled,
     forceEscape,
     getFieldLinks,
     grammar,
@@ -414,7 +424,16 @@ const LogListComponent = ({
   useEffect(() => {
     virtualization.resetLogLineSizes();
     listRef.current?.resetAfterIndex(0);
-  }, [forceEscape, otelLogsFormattingEnabled, prettifyJSON, sortOrder, timeZone, virtualization, wrapLogMessage]);
+  }, [
+    timeMachineLogsEnabled,
+    forceEscape,
+    otelLogsFormattingEnabled,
+    prettifyJSON,
+    sortOrder,
+    timeZone,
+    virtualization,
+    wrapLogMessage,
+  ]);
 
   // Cached height is only safe to carry over to a new `logs` array when it is the same underlying result set.
   const prevDataFramesRef = useRef(dataFrames);
@@ -473,15 +492,15 @@ const LogListComponent = ({
     (log?: LogListModel) => {
       const scrollToUID = log ? log.uid : permalinkedLogId;
       if (scrollToUID) {
-        const index = processedLogs.findIndex((log) => log.uid === scrollToUID);
+        const index = filteredLogs.findIndex((log) => log.uid === scrollToUID);
         if (index >= 0) {
           listRef.current?.scrollToItem(index, 'start');
           return;
         }
       }
-      listRef.current?.scrollToItem(initialScrollPosition === 'top' ? 0 : processedLogs.length - 1);
+      listRef.current?.scrollToItem(initialScrollPosition === 'top' ? 0 : filteredLogs.length - 1);
     },
-    [initialScrollPosition, permalinkedLogId, processedLogs]
+    [filteredLogs, initialScrollPosition, permalinkedLogId]
   );
 
   const handleLogLineClick = useCallback(
@@ -540,7 +559,8 @@ const LogListComponent = ({
         {popoverState.selection && popoverState.selectedRow && (
           <PopoverMenu
             close={closePopoverMenu}
-            row={popoverState.selectedRow}
+            refId={popoverState.selectedRow.dataFrame.refId}
+            datasourceType={popoverState.selectedRow.datasourceType}
             selection={popoverState.selection}
             {...popoverState.popoverMenuCoordinates}
             onClickFilterString={onClickFilterString}
@@ -575,6 +595,7 @@ const LogListComponent = ({
           displayedFields={displayedFields}
           handleOverflow={handleOverflow}
           infiniteScrollMode={infiniteScrollMode}
+          infiniteScrollTop={infiniteScrollTop}
           loadingState={loadingState}
           logs={filteredLogs}
           loadMore={loadMore}
@@ -595,6 +616,7 @@ const LogListComponent = ({
               itemCount={itemCount}
               itemData={itemData}
               itemSize={getLogLineSize.bind(null, virtualization, filteredLogs, widthContainer, displayedFields, {
+                hasLogsFromTimeMachine,
                 hasLogsWithErrors,
                 hasLogsWithErrorAttributes,
                 hasSampledLogs,

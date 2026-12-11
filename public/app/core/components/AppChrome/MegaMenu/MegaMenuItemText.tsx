@@ -17,8 +17,6 @@ export interface Props {
   url: string;
   onPin: (id?: string) => void;
   isPinned?: boolean;
-  showPin?: boolean;
-  pinnedNavigationEnabled?: boolean;
   itemName: string;
   disabled?: boolean;
 }
@@ -31,8 +29,6 @@ export function MegaMenuItemText({
   url,
   onPin,
   isPinned,
-  showPin = true,
-  pinnedNavigationEnabled,
   itemName,
   disabled,
 }: Props) {
@@ -41,12 +37,8 @@ export function MegaMenuItemText({
   const styles = getStyles(theme, isActive, visualRefreshEnabled);
   const LinkComponent = !target && url.startsWith('/') ? Link : 'a';
   const interpolation = { itemName, interpolation: { escapeValue: false } };
-  const pinTooltip = pinnedNavigationEnabled
-    ? isPinned
-      ? t('navigation.item.unpin.tooltip', 'Unpin {{itemName}}', interpolation)
-      : t('navigation.item.pin.tooltip', 'Pin {{itemName}}', interpolation)
-    : t('navigation.item.bookmark.tooltip', 'Bookmark {{itemName}}', interpolation);
-  const showPinControl = showPin && contextSrv.isSignedIn && Boolean(url) && url !== '/bookmarks';
+  const pinTooltip = t('navigation.item.bookmark.tooltip', 'Bookmark {{itemName}}', interpolation);
+  const showPinControl = contextSrv.isSignedIn && Boolean(url) && url !== '/bookmarks';
 
   return (
     <div className={cx(styles.wrapper, !isActive && styles.hoverable, isActive && styles.wrapperActive)}>
@@ -66,7 +58,7 @@ export function MegaMenuItemText({
       {showPinControl && (
         <span className={styles.controlSlot}>
           <IconButton
-            name={pinnedNavigationEnabled ? (isPinned ? 'gf-pin-filled' : 'gf-pin-unfilled') : 'bookmark'}
+            name="bookmark"
             className="pin-icon"
             iconType={isPinned ? 'solid' : 'default'}
             onClick={() => onPin(url)}
@@ -109,16 +101,17 @@ const getStyles = (theme: GrafanaTheme2, isActive: Props['isActive'], visualRefr
   }),
   wrapperActive: visualRefreshEnabled
     ? css({
-        backgroundColor: theme.colors.accent.subtleBackground,
+        backgroundColor: theme.components.navmenu.activeItemBackground,
+        color: theme.components.navmenu.activeItemText,
         position: 'relative',
         borderRadius: theme.shape.radius.default,
       })
     : css({
-        backgroundColor: theme.colors.action.selected,
+        backgroundColor: theme.components.navmenu.activeItemBackground,
         borderTopRightRadius: theme.shape.radius.default,
         borderBottomRightRadius: theme.shape.radius.default,
         position: 'relative',
-        color: theme.colors.text.primary,
+        color: theme.components.navmenu.activeItemText,
         '&::before': {
           backgroundImage: theme.colors.gradients.brandVertical,
           borderRadius: theme.shape.radius.default,

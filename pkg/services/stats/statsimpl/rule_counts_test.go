@@ -30,12 +30,12 @@ func TestIntegrationStatsRuleCounts(t *testing.T) {
 	require.False(t, service.IsUnifiedAlertingEnabled())
 
 	t.Run("zero rules", func(t *testing.T) {
-		system, err := service.GetSystemStats(context.Background(), &stats.GetSystemStatsQuery{})
+		system, err := service.GetSystemStats(t.Context(), &stats.GetSystemStatsQuery{})
 		require.NoError(t, err)
 		assert.Zero(t, system.AlertRules)
 		assert.Zero(t, system.RuleGroups)
 
-		admin, err := service.GetAdminStats(context.Background(), &stats.GetAdminStatsQuery{})
+		admin, err := service.GetAdminStats(t.Context(), &stats.GetAdminStatsQuery{})
 		require.NoError(t, err)
 		assert.Zero(t, admin.Alerts)
 	})
@@ -55,12 +55,12 @@ func TestIntegrationStatsRuleCounts(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			service.cfg.UnifiedAlerting.Enabled = &enabled
-			system, err := service.GetSystemStats(context.Background(), &stats.GetSystemStatsQuery{})
+			system, err := service.GetSystemStats(t.Context(), &stats.GetSystemStatsQuery{})
 			require.NoError(t, err)
 			assert.Equal(t, int64(5), system.AlertRules)
 			assert.Equal(t, int64(3), system.RuleGroups)
 
-			admin, err := service.GetAdminStats(context.Background(), &stats.GetAdminStatsQuery{})
+			admin, err := service.GetAdminStats(t.Context(), &stats.GetAdminStatsQuery{})
 			require.NoError(t, err)
 			assert.Equal(t, int64(5), admin.Alerts)
 		})
@@ -86,7 +86,7 @@ func TestIntegrationStatsRuleCountFailures(t *testing.T) {
 		{
 			name: "system alert rule count failure",
 			call: func(service *sqlStatsService) error {
-				_, err := service.GetSystemStats(context.Background(), &stats.GetSystemStatsQuery{})
+				_, err := service.GetSystemStats(t.Context(), &stats.GetSystemStatsQuery{})
 				return err
 			},
 			countErr:       wantErr,
@@ -96,7 +96,7 @@ func TestIntegrationStatsRuleCountFailures(t *testing.T) {
 		{
 			name: "system rule group count failure",
 			call: func(service *sqlStatsService) error {
-				_, err := service.GetSystemStats(context.Background(), &stats.GetSystemStatsQuery{})
+				_, err := service.GetSystemStats(t.Context(), &stats.GetSystemStatsQuery{})
 				return err
 			},
 			groupCountErr:  wantErr,
@@ -107,7 +107,7 @@ func TestIntegrationStatsRuleCountFailures(t *testing.T) {
 		{
 			name: "admin alert rule count failure",
 			call: func(service *sqlStatsService) error {
-				_, err := service.GetAdminStats(context.Background(), &stats.GetAdminStatsQuery{})
+				_, err := service.GetAdminStats(t.Context(), &stats.GetAdminStatsQuery{})
 				return err
 			},
 			countErr:       wantErr,
@@ -167,7 +167,7 @@ func insertAlertRules(t *testing.T, store *rules.RuleStore, alertRules []models.
 		toInsert[i] = models.InsertRule{AlertRule: rule}
 	}
 
-	_, err := store.InsertAlertRules(context.Background(), nil, toInsert)
+	_, err := store.InsertAlertRules(t.Context(), nil, toInsert)
 	require.NoError(t, err)
 }
 

@@ -319,7 +319,7 @@ const SearchFieldInput = React.forwardRef<HTMLInputElement, SearchFieldInputProp
 );
 SearchFieldInput.displayName = 'SearchFieldInput';
 
-export const getStyles = (theme: GrafanaTheme2) => ({
+const getStyles = (theme: GrafanaTheme2) => ({
   fullSize: css({
     minWidth: '100%',
     height: '100%',

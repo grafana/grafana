@@ -115,7 +115,7 @@ func TestIntegrationAccessControlStore_SaveExternalServiceRole(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			s := &AccessControlStore{
 				sql: db.InitTestDB(t), //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 			}
@@ -190,7 +190,7 @@ func TestIntegrationAccessControlStore_DeleteExternalServiceRole(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			s := &AccessControlStore{
 				sql: db.InitTestDB(t), //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 			}

@@ -21,15 +21,15 @@ import {
   useCallback,
   useEffect,
   useId,
-  useRef,
   useState,
   useSyncExternalStore,
 } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Icon, type IconName, Menu, ToolbarButton, Tooltip, getPortalContainer, useStyles2 } from '@grafana/ui';
-import { getFocusStyles } from '@grafana/ui/internal';
+import { reportInteraction } from '@grafana/runtime';
+import { type IconName, Menu, ToolbarButton, getPortalContainer, useStyles2 } from '@grafana/ui';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 import { getModKey } from 'app/core/utils/browser';
@@ -39,6 +39,7 @@ import {
   canPlaceExtensionSidebar,
   canPopOutExtensionSidebar,
   type ExtensionSidebarPlacement,
+  type ExtensionSidebarPlacementSource,
   getExtensionSidebarPlacement,
   isExtensionSidebarPoppedOut,
   popInExtensionSidebar,
@@ -46,8 +47,6 @@ import {
   setExtensionSidebarPlacement,
   subscribeToExtensionSidebarPresentation,
 } from '../ExtensionSidebar/extensionSidebarLayout';
-
-import { ASSISTANT_PLUGIN_ID } from './assistantWorkspaceRoute';
 
 /** Long enough that the pointer crossing the button on its way elsewhere does not open the menu. */
 const MENU_OPEN_DELAY_MS = 300;
@@ -61,26 +60,24 @@ type AssistantLayout = ExtensionSidebarPlacement;
  */
 type ArrangePreset = 'with-navigation' | 'without-navigation' | 'page-only';
 
-/** A part of the window, as a preset's tile draws it. */
-type Pane = 'navigation' | 'page' | 'assistant';
+/** A preset as `grafana_assistant_window_arranged` reports it, in snake_case like the event's other values. */
+const PRESET_ANALYTICS_NAMES: Record<ArrangePreset, string> = {
+  'with-navigation': 'with_navigation',
+  'without-navigation': 'without_navigation',
+  'page-only': 'page_only',
+};
+
+/** Where a layout or preset was chosen: the menu, or one of the keyboard shortcuts. */
+type ChoiceSource = Extract<ExtensionSidebarPlacementSource, 'chat_menu' | 'shortcut'>;
 
 /**
- * What a preset's tile draws: the panes side by side, left to right, and whether the Assistant floats over them or
- * runs below the page, past the nav.
- */
-interface PresetDrawing {
-  panes: readonly Pane[];
-  assistantFloating?: boolean;
-  assistantBelow?: boolean;
-}
-
-/**
- * The digit after ⌘⌥ (Ctrl+Alt elsewhere) that moves the Assistant, in the menu's order; Pop up follows on 5. The
+ * The digit after ⌘⌥ (Ctrl+Alt elsewhere) that moves the Assistant, in the menu's order; Pop out follows on 5. Pressed
+ * while the Assistant already shows there, a shortcut hides it, and the next press shows it there again. The
  * browser's own ⌘1-9 switches tabs, so the shortcuts add ⌥.
  */
 const LAYOUT_SHORTCUT_DIGITS: Record<AssistantLayout, number> = { left: 1, right: 2, bottom: 3, floating: 4 };
-const POP_UP_SHORTCUT_DIGIT = 5;
-/** The digit after ⌘⌥⇧ that arranges the window, in the order of the tiles. Fixed, so it means the same everywhere. */
+const POP_OUT_SHORTCUT_DIGIT = 5;
+/** The digit after ⌘⌥⇧ that arranges the window, in the menu's order. Fixed, so it means the same everywhere. */
 const PRESET_SHORTCUT_DIGITS: Record<ArrangePreset, number> = {
   'with-navigation': 1,
   'without-navigation': 2,
@@ -98,10 +95,6 @@ const isApplePlatform = () => getModKey() === '⌘';
 /** As a macOS menu writes it, `⌘⌥1`, to keep the hint short; spelled out elsewhere. */
 function formatLayoutShortcut({ digit, shift }: LayoutShortcut): string {
   return isApplePlatform() ? `⌘⌥${shift ? '⇧' : ''}${digit}` : `Ctrl+Alt+${shift ? 'Shift+' : ''}${digit}`;
-}
-
-function getLayoutShortcutAria({ digit, shift }: LayoutShortcut): string {
-  return `${isApplePlatform() ? 'Meta' : 'Control'}+Alt+${shift ? 'Shift+' : ''}${digit}`;
 }
 
 const isTextEntry = (target: EventTarget | null) =>
@@ -139,7 +132,7 @@ interface Props {
  * floating's flag are on, hovering the button, or pressing Down arrow on it, opens a menu that moves the Assistant to the left,
  * right or bottom of the page, floats it, or, while the Assistant can, opens it in a new window, and presets that
  * arrange the nav and the Assistant together. Choosing a layout, or a preset that shows the Assistant, shows it if it
- * is hidden.
+ * is hidden. A layout's shortcut, pressed while the Assistant already shows in that layout, hides it instead.
  */
 export function AssistantChatButton({ assistantComponentId, isOpen, icon, className }: Props) {
   const styles = useStyles2(getStyles);
@@ -154,8 +147,6 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
   const canChangeLayout = canPlaceExtensionSidebar();
   const [menuOpenedBy, setMenuOpenedBy] = useState<MenuOpenedBy | undefined>(undefined);
   const menuOpen = menuOpenedBy !== undefined;
-  // The menu's own setter for the item it focuses, so moving along the presets keeps its place in step.
-  const focusMenuItem = useRef<((index: number) => void) | undefined>(undefined);
   // After a click the menu stays shut until the pointer leaves, so it does not cover the Assistant it showed.
   const [hoverPaused, setHoverPaused] = useState(false);
   // The button controls the menu itself, not the wrapper that positions it.
@@ -187,12 +178,18 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
     }
   };
 
-  const moveTo = (next: AssistantLayout) => {
+  // Closed as the Chat button closes it, its own window included.
+  const hide = () => {
+    setMenuOpenedBy(undefined);
+    setDockedComponentId(undefined);
+  };
+
+  const moveTo = (next: AssistantLayout, source: ChoiceSource) => {
     setMenuOpenedBy(undefined);
     if (poppedOut) {
       popInExtensionSidebar();
     }
-    setExtensionSidebarPlacement(next);
+    setExtensionSidebarPlacement(next, source);
     show();
   };
 
@@ -205,8 +202,9 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
     popOutExtensionSidebar();
   };
 
-  const arrange = (preset: ArrangePreset) => {
+  const arrange = (preset: ArrangePreset, source: ChoiceSource) => {
     setMenuOpenedBy(undefined);
+    reportInteraction('grafana_assistant_window_arranged', { preset: PRESET_ANALYTICS_NAMES[preset], source });
     const withNavigation = preset === 'with-navigation';
     // Docked first, so opening it persists; undocked first, as the nav's own dock button does.
     chrome.setMegaMenuDocked(withNavigation);
@@ -224,19 +222,25 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
     show();
   };
   const preset = getArrangePreset(isOpen, megaMenuDocked && megaMenuOpen);
+  // A layout reads as current only while the Assistant shows in it; closed, or in its own window, none does.
+  const isLayoutShown = isOpen && !poppedOut;
 
   /** Whether the shortcut does anything, so a key it ignores keeps its own meaning. */
   const onShortcut = ({ digit, shift }: LayoutShortcut): boolean => {
     if (shift) {
-      const shortcutPreset = getArrangeOptions(canDockNavigation, layout).find(
+      const shortcutPreset = getArrangeOptions(canDockNavigation).find(
         (option) => PRESET_SHORTCUT_DIGITS[option.value] === digit
       );
       if (shortcutPreset) {
-        arrange(shortcutPreset.value);
+        arrange(shortcutPreset.value, 'shortcut');
       }
       return shortcutPreset !== undefined;
     }
-    if (digit === POP_UP_SHORTCUT_DIGIT) {
+    if (digit === POP_OUT_SHORTCUT_DIGIT) {
+      if (poppedOut && isOpen) {
+        hide();
+        return true;
+      }
       if (!canPopOutExtensionSidebar()) {
         return false;
       }
@@ -244,41 +248,22 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
       return true;
     }
     const shortcutLayout = getLayoutOptions().find((option) => LAYOUT_SHORTCUT_DIGITS[option.value] === digit);
-    if (shortcutLayout) {
-      moveTo(shortcutLayout.value);
+    if (!shortcutLayout) {
+      return false;
     }
-    return shortcutLayout !== undefined;
+    // In its own window the Assistant is in none of the page's layouts, so its layout's shortcut brings it back.
+    if (isLayoutShown && layout === shortcutLayout.value) {
+      hide();
+    } else {
+      moveTo(shortcutLayout.value, 'shortcut');
+    }
+    return true;
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === 'ArrowDown' && canChangeLayout) {
       event.preventDefault();
       setMenuOpenedBy('keyboard');
-    }
-  };
-
-  // Left and Right arrows move along the row of presets; the menu's own Left arrow would take focus off its items.
-  const moveAlongPresets = (event: KeyboardEvent<HTMLDivElement>) => {
-    const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
-    if (step === 0) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    const row = event.currentTarget;
-    const tiles = Array.from(row.querySelectorAll<HTMLElement>('[data-role="menuitem"]'));
-    const next = tiles[tiles.findIndex((tile) => tile === event.target) + step];
-    const items = row.closest('[role="menu"]')?.querySelectorAll('[data-role="menuitem"]:not([data-disabled])');
-    if (next && items) {
-      focusMenuItem.current?.(Array.from(items).indexOf(next));
-    }
-  };
-
-  // Ahead of a focused preset's Tooltip, which would take Escape to close only itself; stopped as `useDismiss` does.
-  const closeOnEscape = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'Escape') {
-      event.stopPropagation();
-      setMenuOpenedBy(undefined);
     }
   };
 
@@ -329,8 +314,7 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
         {t('navigation.extension-sidebar.assistant-label', 'Chat')}
       </ToolbarButton>
       {menuOpen && (
-        // FloatingPortal keeps the menu in the tab order right after the button. Rendered where Grafana renders its
-        // overlays, so the tooltips its preset tiles open there stack above it.
+        // FloatingPortal keeps the menu in the tab order right after the button, where Grafana renders its overlays.
         <FloatingPortal root={getPortalContainer()}>
           {/* Closing with focus inside, e.g. via Escape, returns focus to the button. Hover closes don't move focus. */}
           <FloatingFocusManager context={context} modal={false} initialFocus={-1} returnFocus>
@@ -342,7 +326,6 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
               {...getFloatingProps({
                 role: 'presentation',
                 'aria-labelledby': undefined,
-                onKeyDownCapture: closeOnEscape,
               })}
             >
               <Menu
@@ -353,7 +336,6 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
                 // Tab and Shift+Tab close it, as they close Grafana's other menus, and focus goes back to the button.
                 onClose={() => setMenuOpenedBy(undefined)}
                 onOpen={(focusOnItem) => {
-                  focusMenuItem.current = focusOnItem;
                   if (menuOpenedBy === 'hover') {
                     // The menu focuses its first item when it opens; -1 focuses none.
                     focusOnItem(-1);
@@ -368,42 +350,44 @@ export function AssistantChatButton({ assistantComponentId, isOpen, icon, classN
                       ariaLabel={option.label}
                       icon={option.icon}
                       role="menuitemradio"
-                      ariaChecked={!poppedOut && layout === option.value}
+                      ariaChecked={isLayoutShown && layout === option.value}
                       className={cx(
                         styles.item,
                         option.iconTurned && styles.itemIconTurned,
-                        !poppedOut && layout === option.value && styles.itemSelected
+                        isLayoutShown && layout === option.value && styles.itemSelected
                       )}
-                      component={getShortcutHint(LAYOUT_SHORTCUT_DIGITS[option.value])}
-                      onClick={() => moveTo(option.value)}
+                      component={getShortcutHint({ digit: LAYOUT_SHORTCUT_DIGITS[option.value], shift: false })}
+                      onClick={() => moveTo(option.value, 'chat_menu')}
                     />
                   ))}
                   {(poppedOut || canPopOutExtensionSidebar()) && (
                     <Menu.Item
-                      label={t('navigation.assistant-toolbar-button.pop-up', 'Pop up')}
-                      ariaLabel={t('navigation.assistant-toolbar-button.pop-up', 'Pop up')}
+                      label={t('navigation.assistant-toolbar-button.pop-out', 'Pop out')}
+                      ariaLabel={t('navigation.assistant-toolbar-button.pop-out', 'Pop out')}
                       icon="external-link-alt"
                       role="menuitemradio"
                       ariaChecked={poppedOut}
                       className={cx(styles.item, poppedOut && styles.itemSelected)}
-                      component={getShortcutHint(POP_UP_SHORTCUT_DIGIT)}
+                      component={getShortcutHint({ digit: POP_OUT_SHORTCUT_DIGIT, shift: false })}
                       onClick={openInNewWindow}
                     />
                   )}
                 </Menu.Group>
+                {/* Listed as Move Assistant lists its layouts, each named, so the presets read as choices too. */}
                 <Menu.Group label={t('navigation.assistant-toolbar-button.arrange-window', 'Arrange window')}>
-                  {/* One row of tiles, each drawing its layout, as a window-tiling menu shows its arrangements. */}
-                  {/* Only lays the tiles out, so it takes no role; their Tooltip owns each tile's own key handler. */}
-                  <div role="presentation" className={styles.presets} onKeyDown={moveAlongPresets}>
-                    {getArrangeOptions(canDockNavigation, layout).map((option) => (
-                      <PresetTile
-                        key={option.value}
-                        option={option}
-                        checked={preset === option.value}
-                        onClick={() => arrange(option.value)}
-                      />
-                    ))}
-                  </div>
+                  {getArrangeOptions(canDockNavigation).map((option) => (
+                    <Menu.Item
+                      key={option.value}
+                      label={option.label}
+                      ariaLabel={option.label}
+                      icon={option.icon}
+                      role="menuitemradio"
+                      ariaChecked={preset === option.value}
+                      className={cx(styles.presetItem, preset === option.value && styles.itemSelected)}
+                      component={getShortcutHint({ digit: PRESET_SHORTCUT_DIGITS[option.value], shift: true })}
+                      onClick={() => arrange(option.value, 'chat_menu')}
+                    />
+                  ))}
                 </Menu.Group>
               </Menu>
             </div>
@@ -463,87 +447,37 @@ function getLayoutOptions(): LayoutOption[] {
 
 interface ArrangeOption {
   value: ArrangePreset;
-  /** Names what the window shows, left to right, as the tile draws it. */
+  /** Names what the window shows, left to right. */
   label: string;
-  drawing: PresetDrawing;
+  icon: IconName;
 }
 
-/** The presets, drawn and named for where the Assistant shows, without the nav one where the nav cannot stay docked. */
-function getArrangeOptions(canDockNavigation: boolean, layout: AssistantLayout): ArrangeOption[] {
-  const [withNavigation, withoutNavigation] = getAssistantPresets(layout);
+/**
+ * The presets, without the nav one where the nav cannot stay docked. Each keeps one name and icon wherever the
+ * Assistant shows: the two that show it leave it where Move Assistant put it.
+ */
+function getArrangeOptions(canDockNavigation: boolean): ArrangeOption[] {
   return [
-    ...(canDockNavigation ? [withNavigation] : []),
-    withoutNavigation,
+    ...(canDockNavigation
+      ? [
+          {
+            value: 'with-navigation' as const,
+            label: t('navigation.assistant-toolbar-button.navigation-assistant-page', 'Navigation, Assistant and page'),
+            icon: 'window-grid' as const,
+          },
+        ]
+      : []),
+    {
+      value: 'without-navigation',
+      label: t('navigation.assistant-toolbar-button.assistant-page', 'Assistant and page'),
+      icon: 'columns',
+    },
     {
       value: 'page-only',
       label: t('navigation.assistant-toolbar-button.page-only', 'Page only'),
-      drawing: { panes: ['page'] },
+      icon: 'square-shape',
     },
   ];
-}
-
-/** The two presets that show the Assistant, as they look where it shows; docked on the left, it follows the nav. */
-function getAssistantPresets(layout: AssistantLayout): [ArrangeOption, ArrangeOption] {
-  switch (layout) {
-    case 'left':
-      return [
-        {
-          value: 'with-navigation',
-          label: t('navigation.assistant-toolbar-button.navigation-assistant-page', 'Navigation, Assistant and page'),
-          drawing: { panes: ['navigation', 'assistant', 'page'] },
-        },
-        {
-          value: 'without-navigation',
-          label: t('navigation.assistant-toolbar-button.assistant-page', 'Assistant and page'),
-          drawing: { panes: ['assistant', 'page'] },
-        },
-      ];
-    case 'right':
-      return [
-        {
-          value: 'with-navigation',
-          label: t('navigation.assistant-toolbar-button.navigation-page-assistant', 'Navigation, page and Assistant'),
-          drawing: { panes: ['navigation', 'page', 'assistant'] },
-        },
-        {
-          value: 'without-navigation',
-          label: t('navigation.assistant-toolbar-button.page-assistant', 'Page and Assistant'),
-          drawing: { panes: ['page', 'assistant'] },
-        },
-      ];
-    case 'bottom':
-      return [
-        {
-          value: 'with-navigation',
-          label: t(
-            'navigation.assistant-toolbar-button.navigation-page-assistant-below',
-            'Navigation and page with Assistant below'
-          ),
-          drawing: { panes: ['navigation', 'page'], assistantBelow: true },
-        },
-        {
-          value: 'without-navigation',
-          label: t('navigation.assistant-toolbar-button.page-assistant-below', 'Page with Assistant below'),
-          drawing: { panes: ['page'], assistantBelow: true },
-        },
-      ];
-    case 'floating':
-      return [
-        {
-          value: 'with-navigation',
-          label: t(
-            'navigation.assistant-toolbar-button.navigation-page-floating-assistant',
-            'Navigation and page with floating Assistant'
-          ),
-          drawing: { panes: ['navigation', 'page'], assistantFloating: true },
-        },
-        {
-          value: 'without-navigation',
-          label: t('navigation.assistant-toolbar-button.page-floating-assistant', 'Page with floating Assistant'),
-          drawing: { panes: ['page'], assistantFloating: true },
-        },
-      ];
-  }
 }
 
 /**
@@ -557,92 +491,33 @@ function getArrangePreset(assistantShown: boolean, navigationDocked: boolean): A
   return navigationDocked ? 'with-navigation' : 'without-navigation';
 }
 
-interface PresetTileProps {
-  option: ArrangeOption;
-  checked: boolean;
-  onClick: () => void;
-}
-
-/** A preset as a tile that draws the window it arranges, named by its tooltip, with a check while it is current. */
-function PresetTile({ option, checked, onClick }: PresetTileProps) {
-  const styles = useStyles2(getStyles);
-  const shortcut: LayoutShortcut = { digit: PRESET_SHORTCUT_DIGITS[option.value], shift: true };
-  return (
-    <Tooltip
-      content={
-        <>
-          {option.label} <span className={styles.shortcutHint}>{formatLayoutShortcut(shortcut)}</span>
-        </>
-      }
-      placement="bottom"
-    >
-      <button
-        type="button"
-        role="menuitemradio"
-        aria-checked={checked}
-        aria-label={option.label}
-        aria-keyshortcuts={getLayoutShortcutAria(shortcut)}
-        // How the menu finds its items for arrow keys, as `Menu.Item` marks its own; it sets their tab order too.
-        data-role="menuitem"
-        className={cx(styles.tile, checked && styles.tileChecked)}
-        onClick={onClick}
-      >
-        {option.drawing.panes.map((pane) =>
-          // Below the page: a column of the page over the Assistant, beside the nav's full height.
-          pane === 'page' && option.drawing.assistantBelow ? (
-            <span key={pane} className={styles.paneColumn}>
-              <span className={cx(styles.pane, styles.panes.page)} />
-              <span className={cx(styles.pane, styles.assistantBelow)}>
-                <Icon name="ai-sparkle" size="xs" />
-              </span>
-            </span>
-          ) : (
-            <span key={pane} className={cx(styles.pane, styles.panes[pane])}>
-              {pane === 'assistant' && <Icon name="ai-sparkle" size="xs" />}
-            </span>
-          )
-        )}
-        {option.drawing.assistantFloating && (
-          <span className={cx(styles.pane, styles.floatingAssistant)}>
-            <Icon name="ai-sparkle" size="xs" />
-          </span>
-        )}
-        {checked && (
-          <span className={styles.tileCheck}>
-            <Icon name="check" size="xs" />
-          </span>
-        )}
-      </button>
-    </Tooltip>
-  );
-}
-
 /** The layout the Assistant shows in, or, while it is hidden, the one it opens in. */
 function useAssistantLayout(): AssistantLayout {
   return useSyncExternalStore(subscribeToExtensionSidebarPresentation, () =>
-    getExtensionSidebarPlacement(ASSISTANT_PLUGIN_ID)
+    getExtensionSidebarPlacement(ASSISTANT_APP_ID)
   );
 }
 
 /** An item's shortcut at its end, small and dimmed, lined up down the menu. */
-function ShortcutHint({ digit }: { digit: number }) {
+function ShortcutHint({ shortcut }: { shortcut: LayoutShortcut }) {
   const styles = useStyles2(getStyles);
   return (
     <span className={cx(styles.itemEnd, styles.shortcutHint)} aria-hidden>
-      {formatLayoutShortcut({ digit, shift: false })}
+      {formatLayoutShortcut(shortcut)}
     </span>
   );
 }
 
 // `Menu.Item` renders its `component` without props, so each hint is a component of its own, made once.
-const shortcutHints = new Map<number, ComponentType>();
-function getShortcutHint(digit: number): ComponentType {
-  let Hint = shortcutHints.get(digit);
+const shortcutHints = new Map<string, ComponentType>();
+function getShortcutHint(shortcut: LayoutShortcut): ComponentType {
+  const key = `${shortcut.shift ? 'shift+' : ''}${shortcut.digit}`;
+  let Hint = shortcutHints.get(key);
   if (!Hint) {
     Hint = function LayoutShortcutHint() {
-      return <ShortcutHint digit={digit} />;
+      return <ShortcutHint shortcut={shortcut} />;
     };
-    shortcutHints.set(digit, Hint);
+    shortcutHints.set(key, Hint);
   }
   return Hint;
 }
@@ -655,10 +530,20 @@ const getStyles = (theme: GrafanaTheme2) => ({
   item: css({
     paddingRight: theme.spacing(7),
   }),
-  // The current layout, as the nav marks the current page; it stays marked under the pointer.
+  // More room for a preset's shortcut, which adds ⇧, or Shift spelled out.
+  presetItem: css({
+    paddingRight: theme.spacing(isApplePlatform() ? 8 : 15),
+  }),
+  // The current layout, marked as the nav marks the current page: its active-item background, label and icon colours,
+  // and a medium label. It stays marked under the pointer.
   itemSelected: css({
     '&, &:hover, &:focus-visible': {
-      background: theme.flags.visualDesignRefresh ? theme.colors.accent.subtleBackground : theme.colors.action.selected,
+      background: theme.components.navmenu.activeItemBackground,
+      color: theme.components.navmenu.activeItemText,
+      fontWeight: theme.typography.fontWeightMedium,
+      svg: {
+        color: theme.components.navmenu.activeItemText,
+      },
     },
     '@media (forced-colors: active)': {
       outline: '1px solid Highlight',
@@ -680,87 +565,5 @@ const getStyles = (theme: GrafanaTheme2) => ({
     ...theme.typography.bodySmall,
     color: theme.colors.text.disabled,
     marginLeft: theme.spacing(0.5),
-  }),
-  presets: css({
-    display: 'flex',
-    gap: theme.spacing(1),
-    padding: theme.spacing(0.5, 1, 1),
-  }),
-  // A window in miniature: as wide as eight grid units and as tall as five.
-  tile: css({
-    position: 'relative',
-    display: 'flex',
-    gap: theme.spacing(0.25),
-    width: theme.spacing(8),
-    height: theme.spacing(5),
-    padding: theme.spacing(0.5),
-    background: 'none',
-    border: `1px solid ${theme.colors.border.medium}`,
-    borderRadius: theme.shape.radius.default,
-    color: theme.colors.text.secondary,
-    cursor: 'pointer',
-    '&:hover': {
-      background: theme.colors.action.hover,
-      borderColor: theme.colors.border.strong,
-    },
-    '&:focus-visible': getFocusStyles(theme),
-  }),
-  tileChecked: css({
-    borderColor: theme.colors.primary.border,
-    '&:hover': {
-      borderColor: theme.colors.primary.border,
-    },
-  }),
-  // The check marks the current preset by shape, not only by the border's colour.
-  tileCheck: css({
-    position: 'absolute',
-    top: theme.spacing(-0.75),
-    right: theme.spacing(-0.75),
-    display: 'flex',
-    padding: theme.spacing(0.25),
-    borderRadius: theme.shape.radius.circle,
-    background: theme.colors.primary.main,
-    color: theme.colors.primary.contrastText,
-  }),
-  pane: css({
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: theme.shape.radius.sm,
-  }),
-  panes: {
-    navigation: css({
-      flex: '0 0 18%',
-      background: theme.colors.border.medium,
-    }),
-    page: css({
-      flex: 1,
-      border: `1px solid ${theme.colors.border.medium}`,
-    }),
-    assistant: css({
-      flex: '0 0 32%',
-      background: theme.colors.border.medium,
-    }),
-  },
-  // The page over the Assistant docked below it, as wide as the page.
-  paneColumn: css({
-    flex: 1,
-    display: 'flex',
-    flexDirection: 'column',
-    gap: theme.spacing(0.25),
-  }),
-  assistantBelow: css({
-    flex: '0 0 40%',
-    background: theme.colors.border.medium,
-  }),
-  // Over the page, inside its bottom corner.
-  floatingAssistant: css({
-    position: 'absolute',
-    right: theme.spacing(1),
-    bottom: theme.spacing(1),
-    width: '32%',
-    height: '50%',
-    background: theme.colors.border.medium,
-    boxShadow: theme.shadows.z1,
   }),
 });

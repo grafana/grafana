@@ -11,8 +11,10 @@ import { removePanel, removePanels } from '../../actions/layout/removePanels';
 import { getRenderedInstanceCount, isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { getPanelIdForVizPanel } from '../../utils/utils-panels';
+import { getDashboardMode } from '../dashboardModes';
 import { useGroupSelection } from '../layouts-shared/GroupSelectedActions';
 import { useSelectedPanelsFor, useSelectionCountFor } from '../layouts-shared/useIsMultiSelection';
+import { type EditActionSource } from '../types/EditableDashboardElement';
 import { getDashboardSceneLike } from '../types/dashboard';
 
 import {
@@ -26,6 +28,7 @@ import {
 } from './EditActions';
 import { useEditActionsLayout } from './EditActionsLayoutContext';
 import { EditActionsPopover, useHoverPopoverSupported } from './EditActionsPopover';
+import { PanelActionsWithQuickEdits, useOffersQuickEdits } from './PanelQuickEditActions';
 
 export function PanelEditActionsWrapper({ panel, children }: { panel: VizPanel; children: JSX.Element }) {
   const theme = useTheme2();
@@ -59,27 +62,33 @@ export function PanelEditActionsWrapper({ panel, children }: { panel: VizPanel; 
 export function PanelEditActionsSingle({ panel }: { panel: VizPanel }) {
   const styles = useStyles2(getActionStyles);
   const isRepeated = isRepeatCloneOrChildOf(panel);
+  const offersQuickEdits = useOffersQuickEdits(panel);
 
   const onClickEdit = () => {
-    DashboardInteractions.panelActionClicked('settings', getPanelIdForVizPanel(panel), 'edit_popover');
+    DashboardInteractions.panelActionClicked(
+      'settings',
+      getPanelIdForVizPanel(panel),
+      'edit_popover',
+      panel.state.pluginId
+    );
     getDashboardSceneLike(panel).state.sidebar.openElementSettings(panel);
   };
 
   const onClickEditVisualization = () => {
     const panelId = getPanelIdForVizPanel(panel);
-    DashboardInteractions.panelActionClicked('configure', panelId, 'edit_popover');
+    DashboardInteractions.panelActionClicked('configure', panelId, 'edit_popover', panel.state.pluginId);
     locationService.partial({ editPanel: panelId });
   };
 
   const onClickCopy = () => {
     const panelId = getPanelIdForVizPanel(panel);
-    DashboardInteractions.panelActionClicked('copy', panelId, 'edit_popover');
+    DashboardInteractions.panelActionClicked('copy', panelId, 'edit_popover', panel.state.pluginId);
     getDashboardSceneLike(panel).copyPanel(panel);
   };
 
   const onClickDuplicate = () => {
     const panelId = getPanelIdForVizPanel(panel);
-    DashboardInteractions.panelActionClicked('duplicate', panelId, 'edit_popover');
+    DashboardInteractions.panelActionClicked('duplicate', panelId, 'edit_popover', panel.state.pluginId);
     duplicatePanel(panel);
   };
 
@@ -89,7 +98,7 @@ export function PanelEditActionsSingle({ panel }: { panel: VizPanel }) {
     DashboardInteractions.trackDeleteDashboardElement('panel', 'edit_popover');
   };
 
-  return (
+  const actions = (
     <>
       <EditActionButton
         onClick={onClickEditVisualization}
@@ -132,17 +141,35 @@ export function PanelEditActionsSingle({ panel }: { panel: VizPanel }) {
       />
     </>
   );
+
+  if (!offersQuickEdits) {
+    return actions;
+  }
+  return <PanelActionsWithQuickEdits panel={panel}>{actions}</PanelActionsWithQuickEdits>;
 }
 
-export function PanelEditActionsBulk({ panel }: { panel: VizPanel }) {
+export function PanelEditActionsBulk({
+  panel,
+  source = 'edit_popover',
+}: {
+  panel: VizPanel;
+  source?: EditActionSource;
+}) {
   const styles = useStyles2(getActionStyles);
 
   const panels = useSelectedPanelsFor(panel);
   const panelCount = panels.reduce((total, panel) => total + getRenderedInstanceCount(panel), 0);
-  const { rowGrouping, tabGrouping, group } = useGroupSelection(panels, 'edit_popover');
+  const { rowGrouping, tabGrouping, group } = useGroupSelection(panels, source);
 
   const onClickDelete = () => {
-    removePanels(getDashboardSceneLike(panel), panels, 'edit_popover');
+    const dashboard = getDashboardSceneLike(panel);
+    // The panel actions popover shows in every dashboard mode, so its clicks report the mode they were made in.
+    removePanels(
+      dashboard,
+      panels,
+      source,
+      source === 'actions_popover' ? getDashboardMode(dashboard.state) : undefined
+    );
   };
 
   return (

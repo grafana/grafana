@@ -222,7 +222,7 @@ func TestTestReceiver(t *testing.T) {
 			handler := New(fake)
 
 			testUser := &user.SignedInUser{OrgID: 1, UserID: 1}
-			_, err := handler.TestReceiver(context.Background(), testUser, tc.receiverUID, tc.body)
+			_, err := handler.TestReceiver(t.Context(), testUser, tc.receiverUID, tc.body)
 
 			if tc.expectError {
 				require.Error(t, err)

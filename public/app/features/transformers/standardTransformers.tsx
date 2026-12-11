@@ -10,7 +10,6 @@ import {
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
-
 // Direct source import - standardTransformers was removed from @grafana/data's public API
 // to keep it out of the plugin-facing shared chunk.
 

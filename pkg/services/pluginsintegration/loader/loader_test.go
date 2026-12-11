@@ -482,13 +482,13 @@ func TestLoader_Load(t *testing.T) {
 		l := newLoader(t, tt.cfg, reg, procMgr, procPrvdr, errTracker, pluginassets.NewLocalProvider())
 
 		t.Run(tt.name, func(t *testing.T) {
-			got, err := l.Load(context.Background(), sources.NewLocalSource(tt.class, tt.pluginPaths))
+			got, err := l.Load(t.Context(), sources.NewLocalSource(tt.class, tt.pluginPaths))
 			require.NoError(t, err)
 			if !cmp.Equal(got, tt.want, compareOpts...) {
 				t.Fatalf("Result mismatch (-want +got):\n%s", cmp.Diff(got, tt.want, compareOpts...))
 			}
 
-			pluginErrs := errTracker.Errors(context.Background())
+			pluginErrs := errTracker.Errors(t.Context())
 			require.Equal(t, len(tt.pluginErrors), len(pluginErrs))
 			for _, pluginErr := range pluginErrs {
 				require.Equal(t, tt.pluginErrors[pluginErr.PluginID], pluginErr)
@@ -582,7 +582,7 @@ func TestLoader_Load_ExternalRegistration(t *testing.T) {
 			},
 			backendFactoryProvider: backendFactoryProvider,
 		})
-		got, err := l.Load(context.Background(), &pluginfakes.FakePluginSource{
+		got, err := l.Load(t.Context(), &pluginfakes.FakePluginSource{
 			PluginClassFunc: func(ctx context.Context) plugins.Class {
 				return plugins.ClassExternal
 			},
@@ -685,7 +685,7 @@ func TestLoader_Load_MultiplePlugins(t *testing.T) {
 
 			l := newLoader(t, tt.cfg, reg, procMgr, procPrvdr, errTracker, pluginassets.NewLocalProvider())
 			t.Run(tt.name, func(t *testing.T) {
-				got, err := l.Load(context.Background(), &pluginfakes.FakePluginSource{
+				got, err := l.Load(t.Context(), &pluginfakes.FakePluginSource{
 					PluginClassFunc: func(ctx context.Context) plugins.Class {
 						return plugins.ClassExternal
 					},
@@ -698,7 +698,7 @@ func TestLoader_Load_MultiplePlugins(t *testing.T) {
 				if !cmp.Equal(got, tt.want, compareOpts...) {
 					t.Fatalf("Result mismatch (-want +got):\n%s", cmp.Diff(got, tt.want, compareOpts...))
 				}
-				pluginErrs := errTracker.Errors(context.Background())
+				pluginErrs := errTracker.Errors(t.Context())
 				require.Equal(t, len(tt.pluginErrors), len(pluginErrs))
 				for _, pluginErr := range pluginErrs {
 					require.Equal(t, tt.pluginErrors[pluginErr.PluginID], pluginErr)
@@ -798,7 +798,7 @@ func TestLoader_Load_RBACReady(t *testing.T) {
 		procMgr := pluginfakes.NewFakeProcessManager()
 		l := newLoader(t, tt.cfg, reg, procMgr, procPrvdr, pluginfakes.NewFakeErrorTracker(), pluginassets.NewLocalProvider())
 
-		got, err := l.Load(context.Background(), &pluginfakes.FakePluginSource{
+		got, err := l.Load(t.Context(), &pluginfakes.FakePluginSource{
 			PluginClassFunc: func(ctx context.Context) plugins.Class {
 				return plugins.ClassExternal
 			},
@@ -866,7 +866,7 @@ func TestLoader_Load_Signature_RootURL(t *testing.T) {
 		procMgr := pluginfakes.NewFakeProcessManager()
 		cfg := &config.PluginManagementCfg{GrafanaAppURL: defaultAppURL}
 		l := newLoader(t, cfg, reg, procMgr, procPrvdr, pluginfakes.NewFakeErrorTracker(), pluginassets.NewLocalProvider())
-		got, err := l.Load(context.Background(), &pluginfakes.FakePluginSource{
+		got, err := l.Load(t.Context(), &pluginfakes.FakePluginSource{
 			PluginClassFunc: func(ctx context.Context) plugins.Class {
 				return plugins.ClassExternal
 			},
@@ -955,7 +955,7 @@ func TestLoader_Load_DuplicatePlugins(t *testing.T) {
 		procMgr := pluginfakes.NewFakeProcessManager()
 		cfg := &config.PluginManagementCfg{}
 		l := newLoader(t, cfg, reg, procMgr, procPrvdr, pluginfakes.NewFakeErrorTracker(), pluginassets.NewLocalProvider())
-		got, err := l.Load(context.Background(), &pluginfakes.FakePluginSource{
+		got, err := l.Load(t.Context(), &pluginfakes.FakePluginSource{
 			PluginClassFunc: func(ctx context.Context) plugins.Class {
 				return plugins.ClassExternal
 			},
@@ -1057,7 +1057,7 @@ func TestLoader_Load_SkipUninitializedPlugins(t *testing.T) {
 		procMgr := pluginfakes.NewFakeProcessManager()
 		cfg := &config.PluginManagementCfg{}
 		l := newLoader(t, cfg, reg, procMgr, procPrvdr, pluginfakes.NewFakeErrorTracker(), pluginassets.NewLocalProvider())
-		got, err := l.Load(context.Background(), &pluginfakes.FakePluginSource{
+		got, err := l.Load(t.Context(), &pluginfakes.FakePluginSource{
 			PluginClassFunc: func(ctx context.Context) plugins.Class {
 				return plugins.ClassExternal
 			},
@@ -1106,7 +1106,7 @@ func TestLoader_AngularClass(t *testing.T) {
 			l := newLoaderWithOpts(t, &config.PluginManagementCfg{}, loaderDepOpts{
 				angularInspector: angularinspector.AlwaysAngularFakeInspector,
 			})
-			p, err := l.Load(context.Background(), fakePluginSource)
+			p, err := l.Load(t.Context(), fakePluginSource)
 			require.NoError(t, err)
 			if tc.expAngularDetectionRun {
 				require.Empty(t, p, "plugin shouldn't have been loaded")
@@ -1147,7 +1147,7 @@ func TestLoader_Load_Angular(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			l := newLoaderWithOpts(t, cfg, loaderDepOpts{angularInspector: tc.angularInspector})
-			p, err := l.Load(context.Background(), fakePluginSource)
+			p, err := l.Load(t.Context(), fakePluginSource)
 			require.NoError(t, err)
 			if tc.shouldLoad {
 				require.Len(t, p, 1, "plugin should have been loaded")
@@ -1262,7 +1262,7 @@ func TestLoader_Load_NestedPlugins(t *testing.T) {
 		cfg := &config.PluginManagementCfg{}
 		l := newLoader(t, cfg, reg, procMgr, procPrvdr, pluginfakes.NewFakeErrorTracker(), pluginassets.NewLocalProvider())
 
-		got, err := l.Load(context.Background(), &pluginfakes.FakePluginSource{
+		got, err := l.Load(t.Context(), &pluginfakes.FakePluginSource{
 			PluginClassFunc: func(ctx context.Context) plugins.Class {
 				return plugins.ClassExternal
 			},
@@ -1283,7 +1283,7 @@ func TestLoader_Load_NestedPlugins(t *testing.T) {
 		verifyState(t, expected, reg, procPrvdr, procMgr)
 
 		t.Run("Load will exclude plugins that already exist", func(t *testing.T) {
-			got, err := l.Load(context.Background(), &pluginfakes.FakePluginSource{
+			got, err := l.Load(t.Context(), &pluginfakes.FakePluginSource{
 				PluginClassFunc: func(ctx context.Context) plugins.Class {
 					return plugins.ClassExternal
 				},
@@ -1466,7 +1466,7 @@ func TestLoader_Load_NestedPlugins(t *testing.T) {
 		procMgr := pluginfakes.NewFakeProcessManager()
 		cfg := &config.PluginManagementCfg{}
 		l := newLoader(t, cfg, reg, procMgr, procPrvdr, pluginfakes.NewFakeErrorTracker(), pluginassets.NewLocalProvider())
-		got, err := l.Load(context.Background(), &pluginfakes.FakePluginSource{
+		got, err := l.Load(t.Context(), &pluginfakes.FakePluginSource{
 			PluginClassFunc: func(ctx context.Context) plugins.Class {
 				return plugins.ClassExternal
 			},
@@ -1544,7 +1544,7 @@ func verifyState(t *testing.T, ps []*plugins.Plugin, reg registry.Service,
 	t.Helper()
 
 	for _, p := range ps {
-		regP, exists := reg.Plugin(context.Background(), p.ID, p.Info.Version)
+		regP, exists := reg.Plugin(t.Context(), p.ID, p.Info.Version)
 		require.True(t, exists)
 		if !cmp.Equal(p, regP, compareOpts...) {
 			t.Fatalf("Result mismatch (-want +got):\n%s", cmp.Diff(p, regP, compareOpts...))

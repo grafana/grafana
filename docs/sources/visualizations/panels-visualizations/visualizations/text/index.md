@@ -26,7 +26,7 @@ weight: 100
 The new text panel is currently in public preview.
 Grafana Labs offers limited support, and breaking changes might occur prior to the feature being made generally available.
 
-To use this feature, enable the `grafana.newTextPanel` and `text.newFeatures` feature toggles in your Grafana configuration file or contact Support.
+To use this feature, enable the `grafana.newTextPanel` feature toggle in your Grafana configuration file or contact Support.
 
 For information about the generally available experience, refer to the [latest OSS documentation](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/text/).
 {{< /admonition >}}
@@ -116,6 +116,53 @@ Choose what data to display, repeat content for each row with `{{#each}}`, and a
 
 ![Text visualization with Handlebars support](/media/docs/grafana/panels-visualizations/screenshot-text-handlebars-v13.3.png)
 
+### Use field display values in templates
+
+In a Handlebars template, each row holds the raw value of every field under the field's name, and the formatted value under `fmt`.
+Use the `display` helper to read the rest of what Grafana resolves for a value: the value mapping text, the unit, and the color that the value mappings and thresholds give it.
+The helper uses the field configuration of the panel, including field overrides, so you don't repeat those rules in the template.
+
+The helper takes a field name and an optional property:
+
+- **`{{display "<FIELD_NAME>"}}`**: Shows the formatted value, the same as `{{fmt.<FIELD_NAME>}}`.
+- **`{{display "<FIELD_NAME>" "<PROPERTY>"}}`**: Shows one property of the display value.
+- **`{{#display "<FIELD_NAME>"}}...{{/display}}`**: Renders the block with the display value as its context, so you can read several properties at once.
+
+Replace _`<FIELD_NAME>`_ with the name of a field, as you use it to read the raw value, and _`<PROPERTY>`_ with one of the following properties:
+
+| Property  | Description                                                                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `text`    | The formatted value without its unit. When a value mapping matches, it's the text of that mapping.                                                                                               |
+| `prefix`  | The part of the unit shown before the value, such as `$`.                                                                                                                                        |
+| `suffix`  | The part of the unit shown after the value, such as `%`.                                                                                                                                         |
+| `numeric` | The value as a number. Use it in comparisons.                                                                                                                                                    |
+| `color`   | The color of the value mapping that matched. Without one, it's the color of the threshold the value falls in.                                                                                    |
+| `percent` | The position of the value from 0 to 1, between the lowest and highest values across all numeric fields. If the query results set a minimum or maximum for the field, that limit applies instead. |
+| `icon`    | The icon of the value mapping that matched.                                                                                                                                                      |
+
+For example, the following template shows one line for each service.
+The status uses the text and color of its value mapping, and the CPU value uses its unit and threshold color:
+
+```html
+{{#each data}}
+<div>
+  <strong>{{service}}</strong>
+  <span style="color: {{display 'status' 'color'}}">{{display 'status' 'text'}}</span>
+  {{#display 'cpu'}}
+  <span style="color: {{color}}">{{text}}<small>{{suffix}}</small></span>
+  {{/display}}
+</div>
+{{/each}}
+```
+
+The helper reads the row that the template is in.
+That's each row inside `{{#each data}}`, or the current row when you set **Render mode** to **Per row**.
+To read another row, or to read a row inside a block that changes the context, pass it in the `row` argument, for example `{{display "cpu" "color" row=data.[0]}}`.
+
+Raw values stay available for comparisons, for example `{{#if (gt cpu 80)}}`.
+Grafana escapes display values like any other value, and sanitizes the rendered content.
+The editor suggests field names and properties as you type the helper.
+
 ## Style content with theme colors
 
 Use the [`$__theme` variable](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/variables/built-in-variables/#__theme) in inline styles to match the current Grafana theme.
@@ -134,6 +181,19 @@ For example, the following HTML shows a card with the theme's background, border
 
 The variable works in Markdown and HTML modes, and in the output of Handlebars templates.
 For example, use `{{#if}}` to choose a success or error color for each row.
+
+## Content size limits
+
+To keep dashboards responsive, a text visualization renders at most 100,000 characters and 1,000 rows of query data.
+The character limit applies to Markdown and HTML modes, after Grafana replaces variables and runs Handlebars templates.
+When content goes over a limit, Grafana cuts off the rest and shows a **Content truncated** notice in the panel footer.
+To show more rows, set **Render mode** to **Per row** and use [pagination](#page-size).
+
+The character limit includes base64-encoded `data:` images, so a large embedded image can push the content over the limit and fail to display.
+To show a larger image, either:
+
+- **Compress it**: Convert it to JPEG or WebP, or reduce its dimensions.
+- **Host it**: Reference the image by URL. When the visualization has query data, you must [allow the image source](#review-blocked-resources) before it loads.
 
 ## Security and external content
 
@@ -196,7 +256,7 @@ Only allow websites that you trust with the data on the dashboard.
 
 ### Panel options
 
-{{< docs/shared lookup="visualizations/panel-options.md" source="grafana" version="<GRAFANA_VERSION>" >}}
+{{< docs/shared lookup="visualizations/panel-options-2.md" source="grafana" version="<GRAFANA_VERSION>" >}}
 
 ### Data options
 

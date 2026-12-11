@@ -3,7 +3,9 @@ package cascadedelete
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -36,8 +38,8 @@ func DefaultRateLimiter() workqueue.TypedRateLimiter[string] {
 
 // Controller drives Reconcile from folder events. A folder is requeued right after a pass that
 // issued deletes, and a folder whose cascade is released wakes its parent, so a parent waiting on
-// its subfolders does no work until one of them finishes. Nothing polls: workers block on the
-// queue, and only errors are retried after a delay.
+// its subfolders does no work until one of them finishes. Workers block on the queue, and only
+// errors are retried after a delay.
 //
 // Event sources deliver only a folder's namespace and name, so the handler enqueues every folder
 // event and the worker reads the folder before reconciling it.
@@ -46,42 +48,84 @@ func DefaultRateLimiter() workqueue.TypedRateLimiter[string] {
 // after that disappears later with no event naming its parent, so that parent is picked up again
 // only by the event source's periodic resync.
 //
-// The initial list is not a source of work: a folder that was terminating when the controller
-// started, such as after a restart mid-cascade, waits for its next change. This is temporary; see
-// Handler.
+// The folder initial list is not a source of work. When pending recovery is enabled,
+// a separate startup and periodic scan supplies interrupted deletions.
 type Controller struct {
-	folders    FolderGetter
-	reconciler *Reconciler
-	queue      workqueue.TypedRateLimitingInterface[string]
+	folders        FolderGetter
+	reconciler     *Reconciler
+	queue          workqueue.TypedRateLimitingInterface[string]
+	pending        PendingStore
+	pendingMetrics *pendingMetrics
+	// pendingDown is set while the last recovery scan failed.
+	// captureResumeAt (unix nanos) is the end of a capture backoff.
+	pendingDown     atomic.Bool
+	captureResumeAt atomic.Int64
 
 	mu sync.Mutex
 	// seen lets a resync that repeats a folder's last version be dropped without reading it.
 	seen map[string]string
 	// waiting is the terminating folders a resync must retry: nothing names them when a subfolder goes.
 	waiting map[string]struct{}
+	// woken is the folders a wake left to their pending retry. If that retry's pass ends without
+	// scheduling another, the folder is queued again: it may have read the folder before the change.
+	woken map[string]struct{}
+}
+
+// WithSubfolderWake reconciles a subfolder as soon as a pass leaves it terminating, instead of
+// waiting for the event source to report it. It sets the reconciler's OnSubfolderTerminating.
+func WithSubfolderWake() ControllerOption {
+	return func(c *Controller) {
+		c.reconciler.OnSubfolderTerminating = func(namespace, name string) {
+			c.queue.Add(namespace + "/" + name)
+		}
+	}
+}
+
+// Wake reconciles a folder now instead of when the event source reports it. A folder with a retry
+// pending is left to that retry, so repeated wakes cannot cut a failing folder's backoff short.
+func (c *Controller) Wake(namespace, name string) {
+	key := namespace + "/" + name
+	// Held across the check so a pass cannot forget the folder between it and recording the wake.
+	c.mu.Lock()
+	if c.queue.NumRequeues(key) > 0 {
+		c.woken[key] = struct{}{}
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	c.queue.Add(key)
 }
 
 // NewController builds a controller. A nil limiter uses DefaultRateLimiter. The queue starts its
 // own goroutine at once, so a controller must be Run, and Run only once: it shuts the queue down
 // when its context ends.
-func NewController(folders FolderGetter, r *Reconciler, limiter workqueue.TypedRateLimiter[string]) *Controller {
+func NewController(folders FolderGetter, r *Reconciler, limiter workqueue.TypedRateLimiter[string], opts ...ControllerOption) *Controller {
 	if limiter == nil {
 		limiter = DefaultRateLimiter()
 	}
-	return &Controller{
+	c := &Controller{
 		folders:    folders,
 		reconciler: r,
 		seen:       map[string]string{},
 		waiting:    map[string]struct{}{},
+		woken:      map[string]struct{}{},
 		queue: workqueue.NewTypedRateLimitingQueueWithConfig(limiter, workqueue.TypedRateLimitingQueueConfig[string]{
 			Name: "folder_cascade_delete",
 		}),
 	}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 // NewDefaultController assembles the controller every entry point runs, so they cannot drift. It
-// deletes subfolders and dashboards, then whatever the extra handlers cover.
+// deletes subfolders and dashboards, then runs the supplied handlers in order.
 func NewDefaultController(dyn dynamic.Interface, searcher resourcepb.ResourceIndexClient, extra ...KindHandler) *Controller {
+	return NewDefaultControllerWithOptions(dyn, searcher, nil, extra...)
+}
+
+func NewDefaultControllerWithOptions(dyn dynamic.Interface, searcher resourcepb.ResourceIndexClient, opts []ControllerOption, extra ...KindHandler) *Controller {
 	clients := NewDynamicClients(dyn)
 	children := NewSearchChildLister(searcher)
 	handlers := make([]KindHandler, 0, 2+len(extra))
@@ -90,7 +134,7 @@ func NewDefaultController(dyn dynamic.Interface, searcher resourcepb.ResourceInd
 		KindHandler{Kind: ChildDashboard, Lister: children, Deleter: clients},
 	)
 	r := &Reconciler{Handlers: append(handlers, extra...), Folders: clients}
-	return NewController(clients, r, nil)
+	return NewController(clients, r, nil, opts...)
 }
 
 // Handler enqueues the folder behind each event, except a resync repeating a folder's last version
@@ -100,8 +144,7 @@ func NewDefaultController(dyn dynamic.Interface, searcher resourcepb.ResourceInd
 // but not which are terminating, so a cascade interrupted by a restart is not resumed until the
 // folder changes again, and resyncs drop it because its version is unchanged.
 //
-// TODO(filewalkwithme): resume such folders, for example with a startup pass over recently changed
-// folders or a slow sweep.
+// Pending recovery supplies this work without reading unrelated folders.
 func (c *Controller) Handler() cache.ResourceEventHandler {
 	return handler{c}
 }
@@ -212,6 +255,9 @@ func (c *Controller) ShutDown() {
 // Run processes the queue with the given number of workers until ctx is done.
 func (c *Controller) Run(ctx context.Context, workers int) {
 	var wg sync.WaitGroup
+	if c.pending != nil {
+		wg.Go(func() { c.runPendingScan(ctx) })
+	}
 	for range max(workers, 1) {
 		wg.Go(func() {
 			defer utilruntime.HandleCrash()
@@ -220,7 +266,7 @@ func (c *Controller) Run(ctx context.Context, workers int) {
 		})
 	}
 	<-ctx.Done()
-	c.queue.ShutDown()
+	c.ShutDown()
 	wg.Wait()
 }
 
@@ -236,6 +282,15 @@ func (c *Controller) processNext(ctx context.Context) bool {
 	}
 
 	logger := logging.FromContext(ctx).With("key", key)
+	if strings.HasPrefix(key, pendingQueuePrefix) {
+		if err := c.reconcilePending(ctx, key); err != nil {
+			logger.Warn("Folder pending deletion reconciliation failed", "error", err)
+			c.queue.AddRateLimited(key)
+		} else {
+			c.queue.Forget(key)
+		}
+		return true
+	}
 	namespace, name, err := cache.SplitMetaNamespaceKey(key)
 	if err != nil {
 		logger.Warn("Folder cascade delete: invalid key", "error", err)
@@ -258,35 +313,58 @@ func (c *Controller) processNext(ctx context.Context) bool {
 	f, err := c.folders.Get(ctx, namespace, name)
 	if apierrors.IsNotFound(err) {
 		c.setWaiting(key, false)
-		c.queue.Forget(key)
+		c.forget(key)
 		return true
 	}
 	if err != nil {
 		logger.Warn("Folder cascade delete: get folder", "error", err)
-		c.queue.AddRateLimited(key)
+		c.retry(key)
 		return true
 	}
 
+	if err := c.capturePending(ctx, f); err != nil {
+		logger.Warn("Folder pending deletion timestamp capture failed", "error", err)
+	}
 	c.setWaiting(key, cascadePending(f))
 	res, err := c.reconciler.Reconcile(ctx, f)
 	switch {
 	case errors.Is(err, ErrChildrenStillListed):
 		logger.Debug("Folder cascade delete: waiting for search to drop deleted children")
-		c.queue.AddRateLimited(key)
+		c.retry(key)
 	case err != nil:
 		logger.Warn("Folder cascade delete pass failed", "error", err)
-		c.queue.AddRateLimited(key)
+		c.retry(key)
 	case res.Requeue:
-		c.queue.Forget(key)
+		c.forget(key)
 		c.queue.Add(key)
 	case res.Released:
 		c.setWaiting(key, false)
-		c.queue.Forget(key)
+		c.forget(key)
 		if parent := f.Annotations[utils.AnnoKeyFolder]; parent != "" {
 			c.queue.Add(namespace + "/" + parent)
 		}
 	default:
-		c.queue.Forget(key)
+		c.forget(key)
 	}
 	return true
+}
+
+// forget ends a folder's retries, and queues it again if a wake was left to them.
+func (c *Controller) forget(key string) {
+	c.mu.Lock()
+	c.queue.Forget(key)
+	_, woken := c.woken[key]
+	delete(c.woken, key)
+	c.mu.Unlock()
+	if woken {
+		c.queue.Add(key)
+	}
+}
+
+// retry schedules a folder's next attempt, which also serves any wake left to it.
+func (c *Controller) retry(key string) {
+	c.mu.Lock()
+	delete(c.woken, key)
+	c.mu.Unlock()
+	c.queue.AddRateLimited(key)
 }

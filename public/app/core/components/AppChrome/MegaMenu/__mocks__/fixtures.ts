@@ -27,7 +27,7 @@ export const nestedNavTree: NavModelItem[] = [
 ];
 
 /** The full tree the customisation tests render: pinnable sections, Starred, and the Bookmarks section. */
-export const customisableNavTree: NavModelItem[] = [
+export const navTree: NavModelItem[] = [
   { text: 'Home', id: 'home', url: '/' },
   { text: 'Explore', id: 'explore', url: '/explore' },
   { text: 'Alerting', id: 'alerting', url: '/alerting' },

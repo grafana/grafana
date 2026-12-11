@@ -110,36 +110,6 @@ func (_m *FakeDashboardProvisioning) GetProvisionedDashboardDataByDashboardID(ct
 	return r0, r1
 }
 
-// GetProvisionedDashboardDataByDashboardUID provides a mock function with given fields: ctx, orgID, dashboardUID
-func (_m *FakeDashboardProvisioning) GetProvisionedDashboardDataByDashboardUID(ctx context.Context, orgID int64, dashboardUID string) (*DashboardProvisioning, error) {
-	ret := _m.Called(ctx, orgID, dashboardUID)
-
-	if len(ret) == 0 {
-		panic("no return value specified for GetProvisionedDashboardDataByDashboardUID")
-	}
-
-	var r0 *DashboardProvisioning
-	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, int64, string) (*DashboardProvisioning, error)); ok {
-		return rf(ctx, orgID, dashboardUID)
-	}
-	if rf, ok := ret.Get(0).(func(context.Context, int64, string) *DashboardProvisioning); ok {
-		r0 = rf(ctx, orgID, dashboardUID)
-	} else {
-		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*DashboardProvisioning)
-		}
-	}
-
-	if rf, ok := ret.Get(1).(func(context.Context, int64, string) error); ok {
-		r1 = rf(ctx, orgID, dashboardUID)
-	} else {
-		r1 = ret.Error(1)
-	}
-
-	return r0, r1
-}
-
 // SaveFolderForProvisionedDashboards provides a mock function with given fields: ctx, cmd, readerName
 func (_m *FakeDashboardProvisioning) SaveFolderForProvisionedDashboards(ctx context.Context, cmd *folder.CreateFolderCommand, readerName string) (*folder.Folder, error) {
 	ret := _m.Called(ctx, cmd, readerName)

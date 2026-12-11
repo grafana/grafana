@@ -6,7 +6,10 @@ import { useListPreferencesQuery, useUpdatePreferencesMutation } from '@grafana/
 import { type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config, reportInteraction } from '@grafana/runtime';
-import { useFlagGrafanaCustomizableMegaMenu, useFlagGrafanaNavigationInfoArchRefresh } from '@grafana/runtime/internal';
+import {
+  useFlagGrafanaNavigationAdminSubNav,
+  useFlagGrafanaNavigationInfoArchRefresh,
+} from '@grafana/runtime/internal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useAppNotification } from 'app/core/copy/appNotification';
 import { useNavTree } from 'app/core/navtree/useNavTree';
@@ -19,8 +22,8 @@ import { contextSrv } from '../../../services/context_srv';
 
 import {
   enrichWithInteractionTracking,
+  foldAdministration,
   getActiveItem,
-  getPinnedEntries,
   HIDDEN_NAV_ITEMS,
   NON_MENU_NAV_IDS,
   removeEmptySavedSections,
@@ -47,9 +50,10 @@ const usePinning = () => {
   const pending = useRef(false);
   const [isSaving, setIsSaving] = useState(false);
   const [pinnedUrls, setPinnedUrls] = useState(pinnedItems);
-  const lastSyncedPinnedUrls = useRef(pinnedItems.join('\n'));
-  if (lastSyncedPinnedUrls.current !== pinnedItems.join('\n')) {
-    lastSyncedPinnedUrls.current = pinnedItems.join('\n');
+  const pinnedItemsKey = pinnedItems.join('\n');
+  const [lastSyncedPinnedUrls, setLastSyncedPinnedUrls] = useState(pinnedItemsKey);
+  if (lastSyncedPinnedUrls !== pinnedItemsKey) {
+    setLastSyncedPinnedUrls(pinnedItemsKey);
     setPinnedUrls(pinnedItems);
   }
 
@@ -90,7 +94,7 @@ export const useMegaMenuNavigation = () => {
   const { chrome } = useGrafana();
   const state = chrome.useState();
   const navigationInfoArchRefresh = useFlagGrafanaNavigationInfoArchRefresh();
-  const pinnedNavigationEnabled = useFlagGrafanaCustomizableMegaMenu();
+  const navigationAdminSubNav = useFlagGrafanaNavigationAdminSubNav();
   const { pinnedUrls, isLoading, isSaving, isPinned, onPinItem } = usePinning();
   // Re-search on each open to pick up renames and deletes from other tabs.
   const { loading: starredItemsLoading, error: starredItemsError } = useStarredSearch({
@@ -102,35 +106,24 @@ export const useMegaMenuNavigation = () => {
       key.startsWith('/') ? `${config.appSubUrl}${key}` : key
     )
   );
-  const baseItems = removeHiddenItems(navTree, hiddenNavItems).filter(
-    (item) => !(pinnedNavigationEnabled && item.id === 'bookmarks')
-  );
-  const pinnedEntries = (pinnedNavigationEnabled ? getPinnedEntries(baseItems, pinnedUrls) : []).map((entry) =>
-    entry.section
-      ? { ...entry, section: enrichWithInteractionTracking(entry.section, state.megaMenuDocked) }
-      : {
-          ...entry,
-          line: { ...entry.line, item: enrichWithInteractionTracking(entry.line.item, state.megaMenuDocked) },
-        }
-  );
+  const unfoldedItems = removeHiddenItems(navTree, hiddenNavItems);
+  const baseItems = navigationAdminSubNav ? foldAdministration(unfoldedItems) : unfoldedItems;
   const enrichedNavItems = baseItems.map((item) => enrichWithInteractionTracking(item, state.megaMenuDocked));
 
-  if (!pinnedNavigationEnabled) {
-    const bookmarksItem = enrichedNavItems.find((item) => item.id === 'bookmarks');
-    if (bookmarksItem) {
-      bookmarksItem.children = pinnedUrls.reduce<NavModelItem[]>((acc, url) => {
-        const item = findNavByUrl(enrichedNavItems, (itemUrl) => itemUrl === url);
-        if (item) {
-          acc.push(
-            enrichWithInteractionTracking(
-              { id: item.id, text: item.text, url: item.url, parentItem: { id: 'bookmarks', text: 'Bookmarks' } },
-              state.megaMenuDocked
-            )
-          );
-        }
-        return acc;
-      }, []);
-    }
+  const bookmarksItem = enrichedNavItems.find((item) => item.id === 'bookmarks');
+  if (bookmarksItem) {
+    bookmarksItem.children = pinnedUrls.reduce<NavModelItem[]>((acc, url) => {
+      const item = findNavByUrl(enrichedNavItems, (itemUrl) => itemUrl === url);
+      if (item) {
+        acc.push(
+          enrichWithInteractionTracking(
+            { id: item.id, text: item.text, url: item.url, parentItem: { id: 'bookmarks', text: 'Bookmarks' } },
+            state.megaMenuDocked
+          )
+        );
+      }
+      return acc;
+    }, []);
   }
 
   const navItems = navigationInfoArchRefresh
@@ -140,19 +133,13 @@ export const useMegaMenuNavigation = () => {
       })
     : enrichedNavItems;
 
-  const pinnedLeafItems = pinnedEntries.flatMap((entry) =>
-    entry.section ? [entry.section, ...(entry.section.children ?? [])] : [entry.line.item]
-  );
-  const activeItem = getActiveItem([...navItems, ...pinnedLeafItems], state.sectionNav.node, location.pathname);
+  const activeItem = getActiveItem(navItems, state.sectionNav.node, location.pathname);
 
   return {
-    pinnedNavigationEnabled,
     isSaving,
-    isLoading: pinnedNavigationEnabled && isLoading,
     navItems,
     starredItemsLoading,
     starredItemsError,
-    pinnedEntries,
     activeItem,
     isPinned,
     onPinItem,

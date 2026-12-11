@@ -89,7 +89,7 @@ func TestDeletionService_APIThenSQL(t *testing.T) {
 					return &rest.Config{Host: server.URL}, nil
 				}), log.NewNopLogger()),
 			}
-			ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{
+			ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{
 				OrgID:       1,
 				Permissions: map[int64]map[string][]string{1: {accesscontrol.ActionOrgsDelete: {"*"}}},
 			})
@@ -150,7 +150,7 @@ func TestDeletionService_Delete(t *testing.T) {
 	dashSvc.On("DeleteAllDashboards", mock.MatchedBy(func(ctx context.Context) bool {
 		return identity.IsServiceIdentity(ctx)
 	}), int64(2)).Return(nil).Once()
-	ctx := context.Background()
+	ctx := t.Context()
 	ctx = identity.WithRequester(ctx, requester)
 	err := svc.Delete(ctx, &org.DeleteOrgCommand{ID: 2})
 	require.NoError(t, err)
@@ -164,7 +164,7 @@ func TestDeletionService_Delete(t *testing.T) {
 	dashSvc.On("DeleteAllDashboards", mock.MatchedBy(func(ctx context.Context) bool {
 		return identity.IsServiceIdentity(ctx)
 	}), int64(3)).Return(nil).Once()
-	ctx = context.Background()
+	ctx = t.Context()
 	ctx = identity.WithRequester(ctx, requester)
 	err = svc.Delete(ctx, &org.DeleteOrgCommand{ID: 3})
 	require.Error(t, err)
@@ -184,7 +184,7 @@ func TestDeletionService_Delete(t *testing.T) {
 			},
 		},
 	}
-	ctx = context.Background()
+	ctx = t.Context()
 	ctx = identity.WithRequester(ctx, requester)
 	err = svc.Delete(ctx, &org.DeleteOrgCommand{ID: 2})
 	require.Error(t, err)

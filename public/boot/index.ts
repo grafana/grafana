@@ -284,12 +284,10 @@ async function initBootDataFromLegacy() {
   cssLink.rel = 'stylesheet';
 
   const theme = window.grafanaBootData.user.theme;
-  if (theme === 'system') {
-    const darkQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    window.grafanaBootData.user.lightTheme = !darkQuery.matches;
-  }
-
-  const isLightTheme = window.grafanaBootData.user.lightTheme;
+  // hardcoded instead of getThemeById, which would pull all of @grafana/data into this inlined script.
+  const lightThemes = ['light', 'deut_prot_light', 'tritanopia_light', 'desertbloom', 'zen'];
+  const isLightTheme =
+    theme === 'system' ? !window.matchMedia('(prefers-color-scheme: dark)').matches : lightThemes.includes(theme);
   document.body.classList.add(isLightTheme ? 'theme-light' : 'theme-dark');
 
   const lang = window.grafanaBootData.user.language;
@@ -312,6 +310,10 @@ async function initBootDataFromMT() {
       id: display.internalId ?? 0,
       uid: display.identity?.name ?? '',
       name: display.displayName,
+      email: display.email ?? '',
+      login: display.username ?? '',
+      authenticatedBy: display.authenticatedBy ?? '',
+      orgId: 1,
       gravatarUrl: display.avatarURL ?? '',
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       orgRole: (display.role as OrgRole) ?? '',

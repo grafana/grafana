@@ -1,7 +1,9 @@
 import { config } from '@grafana/runtime';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { contextSrv } from 'app/core/services/context_srv';
-import { type ResourceRef } from 'app/features/provisioning/types/job';
+import { type ResourceRef, toResourceRef } from 'app/features/provisioning/types/job';
 import { STARRED_FOLDERS_UID, TEAM_FOLDERS_UID } from 'app/features/search/constants';
+import { type DashboardQueryResult, type QueryResponse } from 'app/features/search/service/types';
 
 import { type DashboardTreeSelection, type DashboardViewItemWithUIItems } from '../types';
 
@@ -118,12 +120,25 @@ export function getSelectedItemRefs(
   );
 }
 
-const RESOURCE_REF = {
-  folder: { group: 'folder.grafana.app', kind: 'Folder' },
-  dashboard: { group: 'dashboard.grafana.app', kind: 'Dashboard' },
-} as const;
+type SelectedSearchRow = SelectedItemRef & Pick<DashboardQueryResult, 'managedBy'>;
+
+/** The loaded search rows of the selected folders and dashboards. */
+export function getSelectedSearchRows(
+  view: QueryResponse['view'],
+  selectedItems: Pick<DashboardTreeSelection, 'folder' | 'dashboard'>
+): SelectedSearchRow[] {
+  const rows: SelectedSearchRow[] = [];
+  for (let i = 0; i < view.length; i++) {
+    // The view reuses one row object, so read it straight away
+    const { kind, uid, managedBy } = view.get(i);
+    if ((kind === 'folder' || kind === 'dashboard') && selectedItems[kind][uid]) {
+      rows.push({ kind, uid, managedBy });
+    }
+  }
+  return rows;
+}
 
 /** Selected folders and dashboards as k8s resource refs for bulk provisioning jobs. */
 export function collectSelectedItems(selectedItems: Omit<DashboardTreeSelection, 'panel' | '$all'>): ResourceRef[] {
-  return getSelectedItemRefs(selectedItems).map(({ kind, uid }) => ({ name: uid, ...RESOURCE_REF[kind] }));
+  return getSelectedItemRefs(selectedItems).map(({ kind, uid }) => toResourceRef(CORE_KINDS[kind], uid));
 }

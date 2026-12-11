@@ -63,7 +63,7 @@ func TestEnsureNamespace_GlobalRoleFetchFailureDoesNotMutateStore(t *testing.T) 
 			r.server = srv
 			r.cfg.CRDs = nil
 
-			require.ErrorIs(t, r.EnsureNamespace(context.Background(), "test-ns"), fetchErr)
+			require.ErrorIs(t, r.EnsureNamespace(t.Context(), "test-ns"), fetchErr)
 			require.Zero(t, srv.writes)
 			require.Zero(t, srv.deleteStoreCalls.Load(), "a missing GlobalRole API is not a deleted namespace")
 			require.False(t, state.has("test-ns"))
@@ -78,7 +78,7 @@ func TestEnsureNamespace_EmptyGlobalRoleSnapshot(t *testing.T) {
 	srv := &stubServer{getStoreResults: []*zanzana.StoreInfo{store, store, store}}
 	r := newReconcilerWithState(srv, fakeAnonClientFactory{dyn: newGlobalRoleTestClient()}, newFakeStateStore())
 	r.cfg.CRDs = nil
-	require.NoError(t, r.EnsureNamespace(context.Background(), "test-ns"))
+	require.NoError(t, r.EnsureNamespace(t.Context(), "test-ns"))
 }
 
 func TestQueueAllNamespaces_GlobalRoleFetchFailurePreservesSnapshot(t *testing.T) {
@@ -113,7 +113,7 @@ func TestQueueAllNamespaces_GlobalRoleFetchFailurePreservesSnapshot(t *testing.T
 			r.workQueue = make(chan string, 1)
 			r.setGlobalRolePerms(tc.perms)
 
-			r.queueAllNamespaces(context.Background())
+			r.queueAllNamespaces(t.Context())
 
 			require.Equal(t, tc.perms, r.getGlobalRolePerms())
 			if tc.perms == nil {
@@ -122,7 +122,7 @@ func TestQueueAllNamespaces_GlobalRoleFetchFailurePreservesSnapshot(t *testing.T
 				return
 			}
 			require.Len(t, r.workQueue, 1)
-			r.runNamespaceReconciliation(context.Background(), <-r.workQueue, 0)
+			r.runNamespaceReconciliation(t.Context(), <-r.workQueue, 0)
 			require.Equal(t, 1, srv.writes)
 			require.Empty(t, srv.added)
 			require.Equal(t, []*openfgav1.TupleKeyWithoutCondition{{User: revoked.User, Relation: revoked.Relation, Object: revoked.Object}}, srv.deleted)
@@ -166,7 +166,7 @@ func TestEnsureNamespace_FollowerPreservesGlobalRolePermissions(t *testing.T) {
 			r.server = srv
 			r.cfg.CRDs = []schema.GroupVersionResource{iamv0.RoleInfo.GroupVersionResource()}
 
-			require.NoError(t, r.EnsureNamespace(context.Background(), "test-ns"))
+			require.NoError(t, r.EnsureNamespace(t.Context(), "test-ns"))
 			require.Zero(t, srv.writes, "a follower must preserve existing GlobalRole-derived tuples")
 			require.Equal(t, "store-1", state.state(t, "test-ns").StoreID)
 		})

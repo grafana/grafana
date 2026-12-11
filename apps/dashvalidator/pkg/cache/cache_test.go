@@ -66,7 +66,7 @@ func TestMetricsCache_CacheMiss_FetchesFromProvider(t *testing.T) {
 	}
 	cache := setupTest(mockProv)
 
-	metrics, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	metrics, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 
 	require.NoError(t, err)
 	require.ElementsMatch(t, []string{"metric_a", "metric_b"}, metrics)
@@ -81,12 +81,12 @@ func TestMetricsCache_CacheHit_DoesNotFetchAgain(t *testing.T) {
 	cache := setupTest(mockProv)
 
 	// First call - cache miss
-	metrics1, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	metrics1, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 1, mockProv.getCallCount())
 
 	// Second call - cache hit
-	metrics2, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	metrics2, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.ElementsMatch(t, metrics1, metrics2)
 	require.Equal(t, 1, mockProv.getCallCount()) // Still 1, no new call
@@ -100,17 +100,17 @@ func TestMetricsCache_DifferentDatasources_SeparateCacheEntries(t *testing.T) {
 	cache := setupTest(mockProv)
 
 	// First datasource
-	_, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom1:9090", nil)
+	_, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom1:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 1, mockProv.getCallCount())
 
 	// Second datasource - separate cache entry
-	_, err = cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-2", "http://prom2:9090", nil)
+	_, err = cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-2", "http://prom2:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 2, mockProv.getCallCount())
 
 	// First datasource again - cache hit
-	_, err = cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom1:9090", nil)
+	_, err = cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom1:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 2, mockProv.getCallCount()) // Still 2
 }
@@ -127,7 +127,7 @@ func TestMetricsCache_ExpiredEntry_FetchesAgain(t *testing.T) {
 	cache := setupTest(mockProv)
 
 	// First call
-	_, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	_, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 1, mockProv.getCallCount())
 
@@ -135,7 +135,7 @@ func TestMetricsCache_ExpiredEntry_FetchesAgain(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 
 	// Second call after expiration
-	_, err = cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	_, err = cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 2, mockProv.getCallCount()) // New call made
 }
@@ -148,12 +148,12 @@ func TestMetricsCache_ZeroTTL_DoesNotCache(t *testing.T) {
 	cache := setupTest(mockProv)
 
 	// First call
-	_, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	_, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 1, mockProv.getCallCount())
 
 	// Second call - should fetch again since zero TTL means no caching
-	_, err = cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	_, err = cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 2, mockProv.getCallCount())
 }
@@ -169,7 +169,7 @@ func TestMetricsCache_ProviderError_ReturnsError(t *testing.T) {
 	}
 	cache := setupTest(mockProv)
 
-	metrics, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	metrics, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, providerErr)
@@ -185,7 +185,7 @@ func TestMetricsCache_ProviderError_DoesNotCache(t *testing.T) {
 	cache := setupTest(mockProv)
 
 	// First call - error
-	_, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	_, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.Error(t, err)
 	require.Equal(t, 1, mockProv.getCallCount())
 
@@ -197,7 +197,7 @@ func TestMetricsCache_ProviderError_DoesNotCache(t *testing.T) {
 	mockProv.mu.Unlock()
 
 	// Second call - should fetch again (error not cached)
-	metrics, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	metrics, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.NotNil(t, metrics)
 	require.Equal(t, 2, mockProv.getCallCount())
@@ -227,7 +227,7 @@ func TestMetricsCache_ConcurrentAccess_ThreadSafe(t *testing.T) {
 			if idx%2 == 0 {
 				uid = "ds-uid-2"
 			}
-			metrics, err := cache.GetMetrics(context.Background(), int64(1), "test", uid, "http://prom:9090", nil)
+			metrics, err := cache.GetMetrics(t.Context(), int64(1), "test", uid, "http://prom:9090", nil)
 			if err != nil {
 				errCount.Add(1)
 				return
@@ -261,7 +261,7 @@ func TestMetricsCache_CleanupRemovesExpiredEntries(t *testing.T) {
 	cache := setupTest(mockProv)
 
 	// Populate cache
-	_, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	_, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 1, mockProv.getCallCount())
 
@@ -291,7 +291,7 @@ func TestMetricsCache_RunStopsOnContextCancel(t *testing.T) {
 	}
 	cache := setupTest(mockProv)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 
 	// Run in goroutine
 	done := make(chan error)
@@ -342,7 +342,7 @@ func TestMetricsCache_GetMetricsSet_CacheMiss_ReturnsSet(t *testing.T) {
 	}
 	cache := setupTest(mockProv)
 
-	set, err := cache.GetMetricsSet(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	set, err := cache.GetMetricsSet(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 
 	require.NoError(t, err)
 	require.Len(t, set, 2)
@@ -360,12 +360,12 @@ func TestMetricsCache_GetMetricsSet_CacheHit_ReturnsCachedSet(t *testing.T) {
 	cache := setupTest(mockProv)
 
 	// First call - cache miss
-	set1, err := cache.GetMetricsSet(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	set1, err := cache.GetMetricsSet(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 1, mockProv.getCallCount())
 
 	// Second call - cache hit
-	set2, err := cache.GetMetricsSet(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	set2, err := cache.GetMetricsSet(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 1, mockProv.getCallCount()) // Still 1, no new call
 	require.Equal(t, set1, set2)
@@ -380,7 +380,7 @@ func TestMetricsCache_GetMetricsSet_ZeroTTL_BuildsSetOnTheFly(t *testing.T) {
 
 	// First call - provider returns TTL=0, so GetMetrics skips caching.
 	// GetMetricsSet falls through to toMetricsSet() on the returned slice.
-	set, err := cache.GetMetricsSet(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	set, err := cache.GetMetricsSet(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Len(t, set, 2)
 	require.True(t, set["metric_a"])
@@ -388,7 +388,7 @@ func TestMetricsCache_GetMetricsSet_ZeroTTL_BuildsSetOnTheFly(t *testing.T) {
 	require.Equal(t, 1, mockProv.getCallCount())
 
 	// Second call - no cache entry exists, so provider is called again
-	set2, err := cache.GetMetricsSet(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	set2, err := cache.GetMetricsSet(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Len(t, set2, 2)
 	require.True(t, set2["metric_a"])
@@ -402,7 +402,7 @@ func TestMetricsCache_GetMetricsSet_ProviderError_ReturnsError(t *testing.T) {
 	}
 	cache := setupTest(mockProv)
 
-	set, err := cache.GetMetricsSet(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	set, err := cache.GetMetricsSet(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 
 	require.Error(t, err)
 	require.ErrorIs(t, err, providerErr)
@@ -417,7 +417,7 @@ func TestMetricsCache_GetMetricsSet_ExpiredEntry_FetchesAgain(t *testing.T) {
 	cache := setupTest(mockProv)
 
 	// First call
-	set1, err := cache.GetMetricsSet(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	set1, err := cache.GetMetricsSet(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.True(t, set1["metric_a"])
 	require.Equal(t, 1, mockProv.getCallCount())
@@ -426,7 +426,7 @@ func TestMetricsCache_GetMetricsSet_ExpiredEntry_FetchesAgain(t *testing.T) {
 	time.Sleep(20 * time.Millisecond)
 
 	// Second call after expiration
-	set2, err := cache.GetMetricsSet(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	set2, err := cache.GetMetricsSet(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.True(t, set2["metric_a"])
 	require.Equal(t, 2, mockProv.getCallCount())
@@ -440,12 +440,12 @@ func TestMetricsCache_GetMetricsSet_AfterGetMetrics_UsesCachedSet(t *testing.T) 
 	cache := setupTest(mockProv)
 
 	// Populate cache via GetMetrics (builds metricsSet eagerly)
-	_, err := cache.GetMetrics(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	_, err := cache.GetMetrics(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Equal(t, 1, mockProv.getCallCount())
 
 	// GetMetricsSet should return the pre-built set without calling the provider
-	set, err := cache.GetMetricsSet(context.Background(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
+	set, err := cache.GetMetricsSet(t.Context(), int64(1), "test", "ds-uid-1", "http://prom:9090", nil)
 	require.NoError(t, err)
 	require.Len(t, set, 2)
 	require.True(t, set["metric_a"])
@@ -491,12 +491,12 @@ func TestMetricsCache_CrossTenantIsolation(t *testing.T) {
 	cache := NewMetricsCache()
 	cache.RegisterProvider("test", prov)
 
-	got1, err := cache.GetMetrics(context.Background(), int64(1), "test", sharedUID, "http://org1-prom:9090", nil)
+	got1, err := cache.GetMetrics(t.Context(), int64(1), "test", sharedUID, "http://org1-prom:9090", nil)
 	require.NoError(t, err)
 	require.ElementsMatch(t, org1Metrics, got1)
 	require.Equal(t, 1, prov.getCallCount())
 
-	got2, err := cache.GetMetrics(context.Background(), int64(2), "test", sharedUID, "http://org2-prom:9090", nil)
+	got2, err := cache.GetMetrics(t.Context(), int64(2), "test", sharedUID, "http://org2-prom:9090", nil)
 	require.NoError(t, err)
 	require.ElementsMatch(t, org2Metrics, got2)
 	require.Equal(t, 2, prov.getCallCount())
@@ -532,7 +532,7 @@ func TestMetricsCache_GetMetricsSet_ConcurrentAccess_ThreadSafe(t *testing.T) {
 			if idx%2 == 0 {
 				uid = "ds-uid-2"
 			}
-			set, err := cache.GetMetricsSet(context.Background(), int64(1), "test", uid, "http://prom:9090", nil)
+			set, err := cache.GetMetricsSet(t.Context(), int64(1), "test", uid, "http://prom:9090", nil)
 			if err != nil {
 				errCount.Add(1)
 				return

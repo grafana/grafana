@@ -95,7 +95,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:       start.Add(time.Second * time.Duration(numTransitions+1)).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -115,7 +115,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:       start.Add(time.Second * time.Duration(numTransitions+1)).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -140,7 +140,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:          start.Add(time.Second * time.Duration(numTransitions+1)).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -163,7 +163,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				Type:  "annotation",
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -188,7 +188,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:          start.Add(-1 * time.Second).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -217,7 +217,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:          start.Add(1 * time.Second).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -245,7 +245,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				To:           start.Add(time.Second * time.Duration(numTransitions+1)).UnixMilli(),
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -278,7 +278,7 @@ func TestIntegrationAlertStateHistoryStore(t *testing.T) {
 				Tags:  []string{"tag1"},
 			}
 			res, err := store.Get(
-				context.Background(),
+				t.Context(),
 				query,
 				&annotation_ac.AccessResources{
 					Dashboards: map[string]int64{
@@ -613,9 +613,9 @@ func createAlertRule(t *testing.T, sql *sqlstore.SQLStore, title string, generat
 	rule.PanelID = nil
 
 	ruleStore := rulestore.SetupStoreForTesting(t, sql)
-	ids, err := ruleStore.InsertAlertRules(context.Background(), nil, []ngmodels.InsertRule{{AlertRule: rule}})
+	ids, err := ruleStore.InsertAlertRules(t.Context(), nil, []ngmodels.InsertRule{{AlertRule: rule}})
 	require.NoError(t, err)
-	result, err := ruleStore.GetAlertRuleByUID(context.Background(), &ngmodels.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: ids[0].UID})
+	result, err := ruleStore.GetAlertRuleByUID(t.Context(), &ngmodels.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: ids[0].UID})
 	require.NoError(t, err)
 	return result
 }
@@ -645,9 +645,9 @@ func createAlertRuleFromDashboard(t *testing.T, sql *sqlstore.SQLStore, title st
 		rule.PanelID = panelID
 	}
 	ruleStore := rulestore.SetupStoreForTesting(t, sql)
-	ids, err := ruleStore.InsertAlertRules(context.Background(), nil, []ngmodels.InsertRule{{AlertRule: rule}})
+	ids, err := ruleStore.InsertAlertRules(t.Context(), nil, []ngmodels.InsertRule{{AlertRule: rule}})
 	require.NoError(t, err)
-	result, err := ruleStore.GetAlertRuleByUID(context.Background(), &ngmodels.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: ids[0].UID})
+	result, err := ruleStore.GetAlertRuleByUID(t.Context(), &ngmodels.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: ids[0].UID})
 	require.NoError(t, err)
 	return result
 }

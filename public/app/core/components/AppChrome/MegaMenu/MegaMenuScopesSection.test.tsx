@@ -2,14 +2,14 @@ import { act, render, screen } from 'test/test-utils';
 
 import { setBackendSrv, useScopes } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { setMockUserPreferences, setTestFlags } from '@grafana/test-utils/unstable';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 import { useScopesServices } from 'app/features/scopes/ScopesContextProvider';
 import { getGrafanaSearcher } from 'app/features/search/service/searcher';
 
 import { MegaMenu } from './MegaMenu';
-import { customisableNavTree } from './__mocks__/fixtures';
+import { navTree } from './__mocks__/fixtures';
 
 // The org switcher fetches user orgs on mount when signed in, which is irrelevant here.
 jest.mock('../OrganizationSwitcher/OrganizationSwitcher', () => ({
@@ -33,7 +33,6 @@ const mockUseScopes = jest.mocked(useScopes);
 const mockUseScopesServices = jest.mocked(useScopesServices);
 
 const FLAG = 'grafana.scopesDashboardsMegaMenu';
-const PINNED_FLAG = 'grafana.customizableMegaMenu';
 
 interface MockDashboardsServiceState {
   loading: boolean;
@@ -79,7 +78,7 @@ setupMockServer();
 
 const renderMegaMenu = (onClose: () => void = () => {}) => {
   window.localStorage.clear();
-  return render(<MegaMenu onClose={onClose} />, { preloadedState: { navBarTree: customisableNavTree } });
+  return render(<MegaMenu onClose={onClose} />, { preloadedState: { navBarTree: navTree } });
 };
 
 describe('MegaMenu scopes dashboards section', () => {
@@ -121,25 +120,7 @@ describe('MegaMenu scopes dashboards section', () => {
     expect(screen.queryByText('Suggested dashboards')).not.toBeInTheDocument();
   });
 
-  it('renders between the pinned box and the nav list with the pinned presentation enabled', async () => {
-    setTestFlags({ [FLAG]: true, [PINNED_FLAG]: true });
-    contextSrv.isSignedIn = true;
-    contextSrv.user.isSignedIn = true;
-    setMockUserPreferences({ navbar: { bookmarkUrls: ['/explore'] } });
-    mockUseScopes.mockReturnValue({ state: { enabled: true } } as ReturnType<typeof useScopes>);
-    mockUseScopesServices.mockReturnValue(makeScopesServices());
-
-    renderMegaMenu();
-
-    const pinnedBox = await screen.findByRole('list', { name: 'Pinned items' });
-    const scopesHeading = await screen.findByText('Suggested dashboards');
-    const navList = screen.getByRole('list', { name: 'Navigation' });
-
-    expect(pinnedBox.compareDocumentPosition(scopesHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(scopesHeading.compareDocumentPosition(navList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-  });
-
-  it('renders above the nav list without the pinned presentation', async () => {
+  it('renders above the nav list', async () => {
     setTestFlags({ [FLAG]: true });
     mockUseScopes.mockReturnValue({ state: { enabled: true } } as ReturnType<typeof useScopes>);
     mockUseScopesServices.mockReturnValue(makeScopesServices());

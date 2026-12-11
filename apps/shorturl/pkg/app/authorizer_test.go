@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 
@@ -13,14 +14,14 @@ import (
 func TestGetAuthorizer(t *testing.T) {
 	auth := GetAuthorizer()
 
-	newContext := func(role identity.RoleType) context.Context {
-		return identity.WithRequester(context.Background(), &identity.StaticRequester{OrgRole: role})
+	newContext := func(role authlib.RoleType) context.Context {
+		return identity.WithRequester(t.Context(), &identity.StaticRequester{OrgRole: role})
 	}
 
-	allRoles := []identity.RoleType{identity.RoleNone, identity.RoleViewer, identity.RoleEditor, identity.RoleAdmin}
+	allRoles := []authlib.RoleType{authlib.RoleNone, authlib.RoleViewer, authlib.RoleEditor, authlib.RoleAdmin}
 
 	t.Run("non-resource requests get no opinion", func(t *testing.T) {
-		decision, _, err := auth.Authorize(context.Background(), authorizer.AttributesRecord{
+		decision, _, err := auth.Authorize(t.Context(), authorizer.AttributesRecord{
 			ResourceRequest: false,
 		})
 		require.NoError(t, err)
@@ -28,7 +29,7 @@ func TestGetAuthorizer(t *testing.T) {
 	})
 
 	t.Run("missing requester is denied", func(t *testing.T) {
-		decision, _, err := auth.Authorize(context.Background(), authorizer.AttributesRecord{
+		decision, _, err := auth.Authorize(t.Context(), authorizer.AttributesRecord{
 			ResourceRequest: true,
 			Verb:            "list",
 		})
@@ -74,7 +75,7 @@ func TestGetAuthorizer(t *testing.T) {
 			name += "/" + tc.subresource
 		}
 		t.Run(name+" is denied for None, Viewer and Editor", func(t *testing.T) {
-			for _, role := range []identity.RoleType{identity.RoleNone, identity.RoleViewer, identity.RoleEditor} {
+			for _, role := range []authlib.RoleType{authlib.RoleNone, authlib.RoleViewer, authlib.RoleEditor} {
 				decision, _, err := auth.Authorize(newContext(role), authorizer.AttributesRecord{
 					ResourceRequest: true,
 					Verb:            tc.verb,
@@ -86,7 +87,7 @@ func TestGetAuthorizer(t *testing.T) {
 		})
 
 		t.Run(name+" is allowed for Admin", func(t *testing.T) {
-			decision, _, err := auth.Authorize(newContext(identity.RoleAdmin), authorizer.AttributesRecord{
+			decision, _, err := auth.Authorize(newContext(authlib.RoleAdmin), authorizer.AttributesRecord{
 				ResourceRequest: true,
 				Verb:            tc.verb,
 				Subresource:     tc.subresource,
@@ -100,7 +101,7 @@ func TestGetAuthorizer(t *testing.T) {
 		// The background cleanup job lists and deletes stale short URLs via the
 		// k8s API using a service identity (org role Admin), which must keep
 		// working.
-		ctx, _ := identity.WithServiceIdentity(context.Background(), 1)
+		ctx, _ := identity.WithServiceIdentity(t.Context(), 1)
 		for _, verb := range []string{"list", "delete"} {
 			decision, _, err := auth.Authorize(ctx, authorizer.AttributesRecord{
 				ResourceRequest: true,

@@ -174,7 +174,7 @@ func readFeatureList(t *testing.T) map[string]featuretoggleapi.Feature {
 	out, err := json.MarshalIndent(current, "", "  ")
 	require.NoError(t, err)
 
-	err = os.WriteFile(featuresFile, out, 0644)
+	err = os.WriteFile(featuresFile, out, 0o644)
 	require.NoError(t, err, "error writing file")
 
 	return all
@@ -286,7 +286,7 @@ func verifyAndGenerateFile(t *testing.T, fpath string, gen string) {
 }
 
 func generateFile(t *testing.T, fpath string, gen string) {
-	e2 := os.WriteFile(fpath, []byte(gen), 0644)
+	e2 := os.WriteFile(fpath, []byte(gen), 0o644)
 	if e2 != nil {
 		t.Errorf("error writing file: %s", e2.Error())
 	}

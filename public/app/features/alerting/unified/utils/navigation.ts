@@ -11,14 +11,6 @@ import { stringifyIdentifier } from './rule-id';
 import { type RelativeUrl, createAbsoluteUrl, createRelativeUrl } from './url';
 
 /**
- * Tab values for contact points page - duplicated here to avoid circular dependency
- * with ContactPoints.tsx which has a heavy import chain
- */
-const ContactPointsTab = {
-  NotificationTemplates: 'templates',
-} as const;
-
-/**
  * Navigation IDs used for Alerting pages
  */
 export const NAV_IDS = {
@@ -42,30 +34,6 @@ export const ALERTING_PATHS: Record<string, RelativeUrl> = {
   IMPORT_TO_GMA: '/alerting/admin/import',
   IMPORT_DATASOURCE_MANAGED_RULES: '/alerting/import-datasource-managed-rules',
 };
-
-/**
- * Returns the parent URL for template pages based on navigation mode.
- * V2 nav uses the dedicated templates page, legacy nav uses contact points with tab parameter.
- */
-export function getTemplateParentUrl(useV2Nav: boolean | undefined): string {
-  return useV2Nav
-    ? ALERTING_PATHS.TEMPLATES
-    : createRelativeUrl(ALERTING_PATHS.NOTIFICATIONS, {
-        tab: ContactPointsTab.NotificationTemplates,
-      });
-}
-
-/**
- * Returns the parent URL for time interval pages based on navigation mode.
- * V2 nav uses the dedicated time intervals page, legacy nav uses routes with tab parameter.
- */
-export function getTimeIntervalParentUrl(useV2Nav: boolean | undefined): string {
-  return useV2Nav
-    ? ALERTING_PATHS.TIME_INTERVALS
-    : createRelativeUrl(ALERTING_PATHS.ROUTES, {
-        tab: 'time_intervals',
-      });
-}
 
 type QueryParams = ConstructorParameters<typeof URLSearchParams>[0];
 
@@ -166,6 +134,9 @@ export const grafanaRulesNav = {
   newAlertRuleLink: () => createRelativeUrl('/alerting/new/alerting', { returnTo: createReturnTo() }),
   newRecordingRuleLink: () => createRelativeUrl('/alerting/new/grafana-recording', { returnTo: createReturnTo() }),
   designForProvisioningLink: () => createRelativeUrl('/alerting/export-new-rule', { returnTo: createReturnTo() }),
+  /** The GMA-only Alert or Recording rules page with these URL parameters, such as `search` and `view`. */
+  ruleListLink: (kind: 'alert' | 'recording', params: Record<string, string> | URLSearchParams) =>
+    createRelativeUrl(`/alerting/rules/${kind}`, params),
 };
 
 export const notificationPolicies = {

@@ -2,7 +2,6 @@ package dashboards
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -465,12 +464,12 @@ providers:
   allowUiUpdates: false
   options:
    path: %s`, provDashboardsDir)
-	err := os.WriteFile(provDashboardsCfg, blob, 0644)
+	err := os.WriteFile(provDashboardsCfg, blob, 0o644)
 	require.NoError(t, err)
 	input, err := os.ReadFile(filepath.Join("./home.json"))
 	require.NoError(t, err)
 	provDashboardFile := filepath.Join(provDashboardsDir, "home.json")
-	err = os.WriteFile(provDashboardFile, input, 0644) // #nosec G703 -- test writes to caller-provided temp dir
+	err = os.WriteFile(provDashboardFile, input, 0o644) // #nosec G703 -- test writes to caller-provided temp dir
 	require.NoError(t, err)
 	grafanaListedAddr, _ := testinfra.StartGrafanaEnv(t, dir, path)
 
@@ -1610,7 +1609,7 @@ func createDashboardMoveUser(
 
 	store := resourcepermissions.NewStore(env.Cfg, env.SQLStore, featuremgmt.WithFeatures())
 	for _, grant := range grants {
-		_, err := store.SetUserResourcePermission(context.Background(), orgID, accesscontrol.User{ID: userID}, grant, nil)
+		_, err := store.SetUserResourcePermission(t.Context(), orgID, accesscontrol.User{ID: userID}, grant, nil)
 		require.NoError(t, err)
 	}
 }

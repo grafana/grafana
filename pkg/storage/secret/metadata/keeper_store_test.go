@@ -1,7 +1,6 @@
 package metadata_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -42,7 +41,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 			t.Run("get the system keeper config", func(t *testing.T) {
 				t.Parallel()
 
-				ctx := context.Background()
+				ctx := t.Context()
 				keeperMetadataStorage := testutils.Setup(t, tc.opts...).KeeperMetadataStorage
 
 				// get system keeper config
@@ -54,7 +53,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 			t.Run("get test keeper config", func(t *testing.T) {
 				t.Parallel()
 
-				ctx := context.Background()
+				ctx := t.Context()
 				keeperMetadataStorage := testutils.Setup(t, tc.opts...).KeeperMetadataStorage
 
 				//
@@ -70,7 +69,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 			t.Run("get test keeper config when listing", func(t *testing.T) {
 				t.Parallel()
 
-				ctx := context.Background()
+				ctx := t.Context()
 				keeperMetadataStorage := testutils.Setup(t, tc.opts...).KeeperMetadataStorage
 
 				//
@@ -91,7 +90,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 			t.Run("create a keeper and then delete it", func(t *testing.T) {
 				t.Parallel()
 
-				ctx := context.Background()
+				ctx := t.Context()
 				keeperMetadataStorage := testutils.Setup(t, tc.opts...).KeeperMetadataStorage
 
 				keeperTest := "kp-test2"
@@ -128,7 +127,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 			t.Run("create, update and validate keeper", func(t *testing.T) {
 				t.Parallel()
 
-				ctx := context.Background()
+				ctx := t.Context()
 				keeperMetadataStorage := testutils.Setup(t, tc.opts...).KeeperMetadataStorage
 
 				keeperTest := "kp-test3"
@@ -182,7 +181,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 			t.Run("update keeper with different AWS configuration", func(t *testing.T) {
 				t.Parallel()
 
-				ctx := context.Background()
+				ctx := t.Context()
 				keeperMetadataStorage := testutils.Setup(t, tc.opts...).KeeperMetadataStorage
 
 				keeperTest := "kp-test4"
@@ -246,7 +245,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 			t.Run("list keepers in empty namespace", func(t *testing.T) {
 				t.Parallel()
 
-				ctx := context.Background()
+				ctx := t.Context()
 				keeperMetadataStorage := testutils.Setup(t, tc.opts...).KeeperMetadataStorage
 
 				keeperList, err := keeperMetadataStorage.List(ctx, "")
@@ -257,7 +256,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 			t.Run("read non-existent keeper", func(t *testing.T) {
 				t.Parallel()
 
-				ctx := context.Background()
+				ctx := t.Context()
 				keeperMetadataStorage := testutils.Setup(t, tc.opts...).KeeperMetadataStorage
 
 				_, err := keeperMetadataStorage.Read(ctx, "ns", "non-existent", contracts.ReadOpts{})
@@ -268,7 +267,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 			t.Run("update keeper with different namespace", func(t *testing.T) {
 				t.Parallel()
 
-				ctx := context.Background()
+				ctx := t.Context()
 				keeperMetadataStorage := testutils.Setup(t, tc.opts...).KeeperMetadataStorage
 
 				keeperTest := "kp-test5"
@@ -313,7 +312,7 @@ func Test_KeeperMetadataStorage_GetKeeperConfig(t *testing.T) {
 			t.Run("update non-existent keeper", func(t *testing.T) {
 				t.Parallel()
 
-				ctx := context.Background()
+				ctx := t.Context()
 				keeperMetadataStorage := testutils.Setup(t, tc.opts...).KeeperMetadataStorage
 
 				nonExistentKeeper := &secretv1beta1.Keeper{

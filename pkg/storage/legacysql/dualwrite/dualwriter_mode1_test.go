@@ -82,7 +82,7 @@ func TestMode1_Create(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode1, ls, us)
 			require.NoError(t, err)
 
-			obj, err := dw.Create(context.Background(), tt.input, func(context.Context, runtime.Object) error { return nil }, &metav1.CreateOptions{})
+			obj, err := dw.Create(t.Context(), tt.input, func(context.Context, runtime.Object) error { return nil }, &metav1.CreateOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -160,7 +160,7 @@ func TestMode1_Get(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode1, ls, us)
 			require.NoError(t, err)
 
-			obj, err := dw.Get(context.Background(), "foo", &metav1.GetOptions{})
+			obj, err := dw.Get(t.Context(), "foo", &metav1.GetOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -218,7 +218,7 @@ func TestMode1_List(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode1, ls, us)
 			require.NoError(t, err)
 
-			_, err = dw.List(context.Background(), &metainternalversion.ListOptions{})
+			_, err = dw.List(t.Context(), &metainternalversion.ListOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -282,7 +282,7 @@ func TestMode1_Delete(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode1, ls, us)
 			require.NoError(t, err)
 
-			obj, _, err := dw.Delete(context.Background(), "foo", func(ctx context.Context, obj runtime.Object) error { return nil }, &metav1.DeleteOptions{})
+			obj, _, err := dw.Delete(t.Context(), "foo", func(ctx context.Context, obj runtime.Object) error { return nil }, &metav1.DeleteOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -349,7 +349,7 @@ func TestMode1_Update(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode1, ls, us)
 			require.NoError(t, err)
 
-			obj, _, err := dw.Update(context.Background(), "foo", updatedObjInfoObj{}, func(ctx context.Context, obj runtime.Object) error { return nil }, func(ctx context.Context, obj, old runtime.Object) error { return nil }, false, &metav1.UpdateOptions{})
+			obj, _, err := dw.Update(t.Context(), "foo", updatedObjInfoObj{}, func(ctx context.Context, obj runtime.Object) error { return nil }, func(ctx context.Context, obj, old runtime.Object) error { return nil }, false, &metav1.UpdateOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -373,7 +373,7 @@ func TestUpdateMarksOnlyUnifiedReplayAsMirrored(t *testing.T) {
 		getMode: func(context.Context) (bool, bool) { return false, false },
 	}
 
-	_, _, err := dw.Update(context.Background(), "foo", updatedObjInfoObj{}, nil, nil, false, &metav1.UpdateOptions{})
+	_, _, err := dw.Update(t.Context(), "foo", updatedObjInfoObj{}, nil, nil, false, &metav1.UpdateOptions{})
 	require.NoError(t, err)
 	require.Len(t, legacy.updateCalls, 1)
 	require.Len(t, unified.updateCalls, 1)

@@ -1,5 +1,4 @@
 import '@grafana/react-data-grid/lib/styles.css';
-
 import { clsx } from 'clsx';
 import { type Dispatch, type RefObject, type SetStateAction, useEffect, useMemo, useState } from 'react';
 
@@ -286,7 +285,6 @@ export function TableDataGrid({
           actions={tooltipState.actions}
           coords={tooltipState.coords}
           onTooltipClose={onTooltipClose}
-          tableRefreshEnabled={tableRefreshEnabled}
         />
       )}
 

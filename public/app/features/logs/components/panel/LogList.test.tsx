@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
@@ -299,6 +299,58 @@ describe('LogList', () => {
     });
   });
 
+  describe('Time Machine log lines', () => {
+    test('Shows the Time Machine icon and tooltip when the flag is enabled', async () => {
+      setBooleanFlags({ 'adaptivelogs.enableTimeMachine': true });
+      const user = userEvent.setup();
+      const timeMachineLogs = [createLogRow({ uid: '1', labels: { __time_machine__: 'true' } })];
+
+      render(<LogList {...defaultProps} logs={timeMachineLogs} />);
+      const icon = screen.getByLabelText('Dropped log, temporarily available');
+
+      await user.hover(icon);
+
+      expect(
+        await screen.findByText('This log line was dropped by Adaptive Logs but remains available for a limited time')
+      ).toBeInTheDocument();
+    });
+
+    test('Hides the Time Machine icon when the flag is disabled, even if the log has the marker', () => {
+      setBooleanFlags({ 'adaptivelogs.enableTimeMachine': false });
+      const timeMachineLogs = [createLogRow({ uid: '1', labels: { __time_machine__: 'true' } })];
+
+      render(<LogList {...defaultProps} logs={timeMachineLogs} />);
+
+      expect(screen.getByText('log message 1')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Dropped log, temporarily available')).not.toBeInTheDocument();
+    });
+
+    // A log line shouldn't have both markers in practice: Time Machine only returns lines that
+    // Adaptive Logs dropped, while the sampled marker is on lines that were kept. Both icons share
+    // one width-reserved slot, though, so rendering both would overflow it.
+    const bothMarkersLogs = [
+      createLogRow({ uid: '1', labels: { __time_machine__: 'true', __adaptive_logs_sampled__: '10' } }),
+    ];
+
+    test('Shows only the Time Machine icon when a log has both the Time Machine and sampled markers', () => {
+      setBooleanFlags({ 'adaptivelogs.enableTimeMachine': true });
+
+      render(<LogList {...defaultProps} logs={bothMarkersLogs} />);
+
+      expect(screen.getByLabelText('Dropped log, temporarily available')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Is sampled')).not.toBeInTheDocument();
+    });
+
+    test('Shows the sampled icon for a log with both markers when the flag is disabled', () => {
+      setBooleanFlags({ 'adaptivelogs.enableTimeMachine': false });
+
+      render(<LogList {...defaultProps} logs={bothMarkersLogs} />);
+
+      expect(screen.getByLabelText('Is sampled')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Dropped log, temporarily available')).not.toBeInTheDocument();
+    });
+  });
+
   describe('Popover menu', () => {
     function setup(overrides: Partial<Props> = {}) {
       return render(
@@ -337,6 +389,48 @@ describe('LogList', () => {
       await userEvent.click(screen.getByText('Disable menu'));
       await userEvent.click(screen.getByText('Confirm'));
       expect(disablePopoverMenu).toHaveBeenCalledTimes(1);
+    });
+    // A Document Picture-in-Picture window (the Grafana Assistant pop-out) is another realm, as an iframe is: text
+    // selected there is that window's selection.
+    it('Appears after selecting text in another window, and closes on Escape or a press outside the list there', () => {
+      const iframe = document.createElement('iframe');
+      document.body.appendChild(iframe);
+      const otherDocument = iframe.contentDocument!;
+      const container = otherDocument.body.appendChild(otherDocument.createElement('div'));
+      const outside = otherDocument.body.appendChild(otherDocument.createElement('div'));
+      // nothing is selected in this window
+      const tabGetSelection = document.getSelection;
+      document.getSelection = () => null;
+      jest.spyOn(otherDocument, 'getSelection').mockReturnValue({
+        toString: () => 'selected log line',
+        removeAllRanges: () => {},
+        addRange: (range: Range) => {},
+      } as Selection);
+      const { unmount } = render(
+        <LogList {...defaultProps} onClickFilterString={jest.fn()} onClickFilterOutString={jest.fn()} />,
+        { container }
+      );
+
+      try {
+        // user-event drives pointer input through this window's document, so fire the other window's event directly
+        fireEvent.click(within(otherDocument.body).getByText('log message 1'));
+        expect(within(otherDocument.body).getByText('Copy selection')).toBeInTheDocument();
+
+        // Escape pressed in that window closes it
+        fireEvent.keyUp(otherDocument, { key: 'Escape' });
+        expect(within(otherDocument.body).queryByText('Copy selection')).not.toBeInTheDocument();
+
+        // so does a press outside the list there, while the text stays selected
+        fireEvent.click(within(otherDocument.body).getByText('log message 1'));
+        expect(within(otherDocument.body).getByText('Copy selection')).toBeInTheDocument();
+        fireEvent.contextMenu(outside);
+        expect(within(otherDocument.body).queryByText('Copy selection')).not.toBeInTheDocument();
+      } finally {
+        // Unmount before the iframe goes, or React cannot remove the list from it.
+        unmount();
+        iframe.remove();
+        document.getSelection = tabGetSelection;
+      }
     });
     it('Does not appear when disabled', async () => {
       jest.mocked(isPopoverMenuDisabled).mockReturnValue(true);

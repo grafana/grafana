@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -160,7 +159,7 @@ func TestDuplicatePluginIDValidation(t *testing.T) {
 			r := registry.NewInMemory()
 			s := NewDuplicatePluginIDFilterStep(r)
 
-			ctx := context.Background()
+			ctx := t.Context()
 			for _, pluginID := range tc.registeredPlugins {
 				err := r.Add(ctx, &plugins.Plugin{
 					JSONData: plugins.JSONData{

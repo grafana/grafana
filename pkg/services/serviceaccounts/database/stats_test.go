@@ -1,7 +1,6 @@
 package database
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -34,17 +33,17 @@ func TestIntegrationStore_UsageStats(t *testing.T) {
 		SecondsToLive: 0,
 	}
 
-	_, err = store.AddServiceAccountToken(context.Background(), sa.ID, &cmd)
+	_, err = store.AddServiceAccountToken(t.Context(), sa.ID, &cmd)
 	require.NoError(t, err)
 
 	role := org.RoleNone
 	form := serviceaccounts.UpdateServiceAccountForm{
 		Role: &role,
 	}
-	_, err = store.UpdateServiceAccount(context.Background(), sa.OrgID, sa.ID, &form)
+	_, err = store.UpdateServiceAccount(t.Context(), sa.OrgID, sa.ID, &form)
 	require.NoError(t, err)
 
-	stats, err := store.GetUsageMetrics(context.Background())
+	stats, err := store.GetUsageMetrics(t.Context())
 	require.NoError(t, err)
 
 	assert.Equal(t, int64(1), stats.ServiceAccounts)

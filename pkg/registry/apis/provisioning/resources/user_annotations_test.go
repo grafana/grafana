@@ -1,0 +1,179 @@
+package resources
+
+import (
+	"testing"
+
+	"github.com/stretchr/testify/require"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
+)
+
+func TestOmitAnnotationFromFile(t *testing.T) {
+	omitted := []string{
+		utils.AnnoKeyCreatedBy,
+		utils.AnnoKeyUpdatedBy,
+		utils.AnnoKeyUpdatedTimestamp,
+		utils.AnnoKeyFolder,
+		utils.AnnoKeyBlob,
+		utils.AnnoKeyMessage,
+		utils.AnnoKeyGrantPermissions,
+		utils.AnnoKeyManagerKind,
+		utils.AnnoKeyManagerIdentity,
+		utils.AnnoKeyManagerAllowsEdits,
+		utils.AnnoKeyManagerSuspended,
+		utils.AnnoKeySourcePath,
+		utils.AnnoKeySourceChecksum,
+		utils.AnnoKeySourceTimestamp,
+		utils.AnnoKeyKubectlLastAppliedConfig,
+		"grafana.app/repoPath",      // legacy source key
+		"grafana.app/folderTitle",   // frontend shim
+		"grafana.app/saved-from-ui", // frontend audit stamp
+		"grafana.com/updatedBy",     // app-sdk common metadata
+		"alerting.grafana.app/x",
+		"cloud.grafana.com/x",
+		"GRAFANA.APP/x",
+		"grafana.app/a/b",
+		"grafana.app.thisShouldBeIgnored",
+		"grafana.app/alsoThisOne",
+		"grafana.app",
+		"grafana.app.user.example/foo",
+		"notgrafana.app/x",
+		"example.com/grafana.app",
+		"grafana.app/usecrossdashboardvariables", // the allowlist is an exact match
+	}
+	for _, key := range omitted {
+		t.Run(key, func(t *testing.T) {
+			require.True(t, omitAnnotationFromFile(key))
+		})
+	}
+
+	user := []string{
+		AnnoKeyUseCrossDashboardVariables,
+		"team",
+		"/foo",
+		"",
+		"example.com/owner",
+		"kubernetes.io/change-cause",
+		"k8s.io/x",
+	}
+	for _, key := range user {
+		t.Run("user "+key, func(t *testing.T) {
+			require.False(t, omitAnnotationFromFile(key))
+		})
+	}
+}
+
+func TestUserAnnotationsUnderGrafanaDomain(t *testing.T) {
+	require.NotEmpty(t, userAnnotationsUnderGrafanaDomain)
+	for key := range userAnnotationsUnderGrafanaDomain {
+		t.Run(key, func(t *testing.T) {
+			require.Contains(t, key, "grafana.app", "only grafana.app keys need an exception")
+			require.False(t, omitAnnotationFromFile(key))
+
+			obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{key: "value"}}}
+			annotations, dropped := annotationsForGrafana("dash.json", obj)
+			require.Zero(t, dropped)
+			require.Equal(t, map[string]string{key: "value"}, annotations)
+		})
+	}
+}
+
+func TestInvalidAnnotationsError(t *testing.T) {
+	require.EqualError(t, &InvalidAnnotationsError{count: 1},
+		"Git Sync ignores 1 annotation whose value is not a string. Quote its value in the file to keep it.")
+	require.EqualError(t, &InvalidAnnotationsError{count: 2},
+		"Git Sync ignores 2 annotations whose values are not strings. Quote their values in the file to keep them.")
+}
+
+func TestAnnotationsForGrafana(t *testing.T) {
+	obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+		"example.com/owner":                   "team-a",
+		"example.com/empty":                   nil,
+		AnnoKeyUseCrossDashboardVariables:     `{"global":"all"}`,
+		"example.com/flag":                    true,
+		"example.com/count":                   int64(3),
+		"example.com/ratio":                   1.5,
+		"example.com/map":                     map[string]any{"global": "all"},
+		"example.com/list":                    []any{"a"},
+		utils.AnnoKeyManagerKind:              "plugin",
+		"grafana.app/enabled":                 true, // ignored for its key, so not reported
+		"grafana.com/updatedBy":               "x",
+		utils.AnnoKeyKubectlLastAppliedConfig: "{}",
+	}}}
+
+	before := len(rawAnnotations(obj))
+
+	annotations, dropped := annotationsForGrafana("dash.json", obj)
+	require.Equal(t, 5, dropped, "count, flag, list, map and ratio")
+	require.Equal(t, map[string]string{
+		"example.com/owner":               "team-a",
+		"example.com/empty":               "",
+		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
+	}, annotations)
+	require.Len(t, rawAnnotations(obj), before, "the object is left unchanged")
+
+	annotations, dropped = annotationsForGrafana("dash.json", map[string]any{"metadata": map[string]any{"name": "dash"}})
+	require.Empty(t, annotations)
+	require.Zero(t, dropped)
+
+	annotations, dropped = annotationsForGrafana("team/_folder.json", obj)
+	require.Nil(t, annotations, "folder manifests hold no annotations")
+	require.Zero(t, dropped, "so nothing is reported for them")
+
+	t.Run("keeps the write inputs for the Grafana write", func(t *testing.T) {
+		obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+			utils.AnnoKeyMessage:          "Save from API",
+			utils.AnnoKeyGrantPermissions: true, // not a string, so not kept, and ignored like its key
+			utils.AnnoKeyCreatedBy:        "user:1",
+		}}}
+		annotations, dropped := annotationsForGrafana("dash.json", obj)
+		require.Zero(t, dropped)
+		require.Equal(t, map[string]string{utils.AnnoKeyMessage: "Save from API"}, annotations)
+	})
+}
+
+func TestAnnotationsForFile(t *testing.T) {
+	obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+		"example.com/owner":               "team-a",
+		"example.com/empty":               nil,
+		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
+		"example.com/flag":                true,
+		utils.AnnoKeyMessage:              "Save from API",
+		utils.AnnoKeyGrantPermissions:     utils.AnnoGrantPermissionsDefault,
+		utils.AnnoKeyCreatedBy:            "user:1",
+	}}}
+	before := len(rawAnnotations(obj))
+
+	require.Equal(t, map[string]string{
+		"example.com/owner":               "team-a",
+		"example.com/empty":               "",
+		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
+	}, annotationsForFile("dash.json", obj), "write inputs and Grafana metadata never reach the file")
+	require.Len(t, rawAnnotations(obj), before, "the object is left unchanged")
+	require.Empty(t, annotationsForFile("dash.json", map[string]any{"metadata": map[string]any{"name": "dash"}}))
+	require.Nil(t, annotationsForFile("team/_folder.json", obj), "folder manifests hold no annotations")
+}
+
+func TestHasRemovedAnnotations(t *testing.T) {
+	withAnnotations := func(annotations map[string]any) *unstructured.Unstructured {
+		return &unstructured.Unstructured{Object: map[string]any{"metadata": map[string]any{"name": "x", "annotations": annotations}}}
+	}
+	kept := withAnnotations(map[string]any{"example.com/kept": "v"})
+	for _, tt := range []struct {
+		name     string
+		path     string
+		original map[string]any
+		want     bool
+	}{
+		{name: "user annotation removed from a dashboard", path: "dash.json", original: map[string]any{"example.com/owner": "team-a"}},
+		{name: "Grafana-owned annotation removed from a dashboard", path: "dash.json", original: map[string]any{"grafana.app/createdBy": "user:1"}, want: true},
+		{name: "user annotation removed from a folder manifest", path: "team/_folder.json", original: map[string]any{"example.com/owner": "team-a"}, want: true},
+		{name: "folder manifest keeps a non-string annotation", path: "team/_folder.json", original: map[string]any{"example.com/kept": true}},
+		{name: "nothing removed", path: "team/_folder.json", original: map[string]any{"example.com/kept": "v"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			require.Equal(t, tt.want, HasRemovedAnnotations(tt.path, withAnnotations(tt.original), kept))
+		})
+	}
+}

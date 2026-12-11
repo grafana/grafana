@@ -20,36 +20,32 @@ describe('MegaMenuItemText', () => {
     contextSrv.isSignedIn = false;
   });
 
-  it.each([
-    { pinnedNavigationEnabled: false, isPinned: false, label: 'Bookmark Explore & Test', icon: 'bookmark' },
-    { pinnedNavigationEnabled: true, isPinned: false, label: 'Pin Explore & Test', icon: 'gf-pin-unfilled' },
-    { pinnedNavigationEnabled: true, isPinned: true, label: 'Unpin Explore & Test', icon: 'gf-pin-filled' },
-  ])('uses $label with unescaped tooltip text and the $icon icon', async ({ label, icon, ...props }) => {
+  it('uses an unescaped bookmark tooltip and the bookmark icon', async () => {
     const onPin = jest.fn();
-    const { user } = renderItemText({ ...props, onPin });
-    const button = screen.getByLabelText(label);
-    expect(screen.getByTestId(`icon-${icon}`)).toBeInTheDocument();
+    const { user } = renderItemText({ onPin });
+    const button = screen.getByLabelText('Bookmark Explore & Test');
+    expect(screen.getByTestId('icon-bookmark')).toBeInTheDocument();
     await user.hover(button);
-    expect(await screen.findByRole('tooltip')).toHaveTextContent(label);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Bookmark Explore & Test');
     await user.click(button);
     expect(onPin).toHaveBeenCalledWith('/explore');
   });
 
   it('keeps the pin control reachable from the link by keyboard', async () => {
     const onPin = jest.fn();
-    const { user } = renderItemText({ pinnedNavigationEnabled: true, onPin });
+    const { user } = renderItemText({ onPin });
     await user.tab();
     expect(screen.getByRole('link')).toHaveFocus();
     await user.tab();
-    expect(screen.getByLabelText('Pin Explore & Test')).toHaveFocus();
+    expect(screen.getByLabelText('Bookmark Explore & Test')).toHaveFocus();
     await user.keyboard('{Enter}');
     expect(onPin).toHaveBeenCalledWith('/explore');
   });
 
   it('keeps anonymous navigation available without pin controls', () => {
     contextSrv.isSignedIn = false;
-    renderItemText({ pinnedNavigationEnabled: true });
+    renderItemText();
     expect(screen.getByRole('link')).toHaveAttribute('href', '/explore');
-    expect(screen.queryByLabelText('Pin Explore & Test')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Bookmark Explore & Test')).not.toBeInTheDocument();
   });
 });

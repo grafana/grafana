@@ -154,7 +154,7 @@ func configWildcardPermission(actions ...string) resourcepermissions.SetResource
 func TestIntegrationConfigAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	org1 := helper.Org1
 
@@ -253,7 +253,7 @@ func TestIntegrationConfigAccessControl(t *testing.T) {
 // does not yet exist.
 func TestIntegrationConfigCreate(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("POST create is forbidden for humans", func(t *testing.T) {
 		helper := getTestHelper(t)
@@ -280,7 +280,7 @@ func TestIntegrationConfigCreate(t *testing.T) {
 func TestIntegrationConfigValidator(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	adminClient := newConfigClient(t, helper.Org1.Admin)
 
