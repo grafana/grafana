@@ -5,6 +5,8 @@ import { render, screen, within } from 'test/test-utils';
 import { setBackendSrv } from '@grafana/runtime';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { backendSrv } from 'app/core/services/backend_srv';
+import { contextSrv } from 'app/core/services/context_srv';
+import { AccessControlAction } from 'app/types/accessControl';
 
 import { Permissions } from './Permissions';
 
@@ -138,6 +140,65 @@ describe('Permissions', () => {
 
     await user.click(screen.getByRole('button', { name: 'Permission' }));
     expect(names()).toEqual(['alice', 'carol', 'bob']);
+  });
+
+  describe('linking users', () => {
+    beforeEach(() => {
+      server.use(
+        http.get('/api/access-control/teams/description', () =>
+          HttpResponse.json({ permissions: ['Member', 'Admin'], assignments: { ...description.assignments } })
+        ),
+        http.get('/api/access-control/teams/7', () =>
+          HttpResponse.json([
+            {
+              id: 1,
+              isManaged: true,
+              isInherited: false,
+              isServiceAccount: false,
+              userId: 1,
+              userUid: 'alice-uid',
+              userLogin: 'alice',
+              actions: [],
+              permission: 'Member',
+            },
+            {
+              id: 2,
+              isManaged: true,
+              isInherited: false,
+              isServiceAccount: true,
+              userId: 2,
+              userUid: 'sa-uid',
+              userLogin: 'sa-bot',
+              actions: [],
+              permission: 'Member',
+            },
+          ])
+        )
+      );
+    });
+
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it('links users, but not service accounts, to the user page', async () => {
+      jest
+        .spyOn(contextSrv, 'hasPermission')
+        .mockImplementation((action) => action === AccessControlAction.OrgUsersRead);
+      render(<Permissions resource="teams" resourceId={7} canSetPermissions={false} linkUsers />);
+
+      expect(await screen.findByRole('link', { name: 'alice' })).toHaveAttribute('href', '/admin/users/edit/alice-uid');
+      expect(screen.getByText('sa-bot')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'sa-bot' })).not.toBeInTheDocument();
+    });
+
+    it('shows plain names when the viewer cannot open the user page', async () => {
+      jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(false);
+      render(<Permissions resource="teams" resourceId={7} canSetPermissions={false} linkUsers />);
+
+      expect(await screen.findByText('alice')).toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: 'alice' })).not.toBeInTheDocument();
+    });
   });
 
   it('explains the permission column when a tooltip is provided', async () => {

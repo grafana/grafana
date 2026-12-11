@@ -13,6 +13,8 @@ interface Props {
   permissionTooltip?: string;
   /** Lets the name and permission columns be sorted by clicking their headers. */
   sortable?: boolean;
+  /** Links users to their user page. */
+  linkUsers?: boolean;
   compareKey: 'builtInRole' | 'userLogin' | 'team';
   items: ResourcePermission[];
   permissionLevels: string[];
@@ -25,6 +27,7 @@ export const PermissionList = ({
   title,
   permissionTooltip,
   sortable,
+  linkUsers,
   items,
   compareKey,
   permissionLevels,
@@ -130,6 +133,7 @@ export const PermissionList = ({
               canSet={canSet}
               key={item[compareKey]}
               permissionLevels={permissionLevels}
+              linkUsers={linkUsers}
             />
           ))}
         </tbody>

@@ -2,7 +2,9 @@ import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Box, Button, Icon, Select, Tooltip, useStyles2 } from '@grafana/ui';
+import { Box, Button, Icon, Select, TextLink, Tooltip, useStyles2 } from '@grafana/ui';
+import { contextSrv } from 'app/core/services/context_srv';
+import { AccessControlAction } from 'app/types/accessControl';
 
 import { type ResourcePermission } from './types';
 
@@ -12,15 +14,17 @@ interface Props {
   canSet: boolean;
   onRemove: (item: ResourcePermission) => void;
   onChange: (item: ResourcePermission, permission: string) => void;
+  /** Links users to their user page when the viewer can open it. */
+  linkUsers?: boolean;
 }
 
-export const PermissionListItem = ({ item, permissionLevels, canSet, onRemove, onChange }: Props) => {
+export const PermissionListItem = ({ item, permissionLevels, canSet, onRemove, onChange, linkUsers }: Props) => {
   const styles = useStyles2(getStyles);
 
   return (
     <tr>
       <td>{getAvatar(item)}</td>
-      <td>{getDescription(item)}</td>
+      <td>{getDescription(item, linkUsers)}</td>
       <td>
         {item.isInherited && (
           <em className={styles.inherited}>
@@ -105,7 +109,18 @@ const getName = (item: ResourcePermission) => {
   return item.builtInRole;
 };
 
-const getDescription = (item: ResourcePermission) => {
+// Mirrors the access check of the user page route.
+const canOpenUserPage = () =>
+  contextSrv.hasPermission(AccessControlAction.OrgUsersRead) || contextSrv.hasPermission(AccessControlAction.UsersRead);
+
+const getDescription = (item: ResourcePermission, linkUsers?: boolean) => {
+  if (item.userId && linkUsers && item.userUid && !item.isServiceAccount && canOpenUserPage()) {
+    return (
+      <TextLink key="name" color="primary" inline={false} href={`/admin/users/edit/${item.userUid}`}>
+        {item.userLogin ?? ''}
+      </TextLink>
+    );
+  }
   if (item.userId) {
     return <span key="name">{item.userLogin} </span>;
   } else if (item.teamId) {
