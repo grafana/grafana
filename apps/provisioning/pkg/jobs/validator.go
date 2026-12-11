@@ -434,6 +434,11 @@ func (v *AdmissionValidator) Validate(ctx context.Context, a admission.Attribute
 		)
 	}
 
+	// The spec is validated first, so users see spec errors before the gates below.
+	if err := ValidateJob(job, v.supportedResources()); err != nil {
+		return err
+	}
+
 	// Service identities create the jobs that users cannot, such as pull request jobs from webhooks.
 	if a.GetOperation() == admission.Create && !identity.IsServiceIdentity(ctx) {
 		invalidAction := func(msg string) error {
@@ -454,7 +459,7 @@ func (v *AdmissionValidator) Validate(ctx context.Context, a admission.Attribute
 		}
 	}
 
-	return ValidateJob(job, v.supportedResources())
+	return nil
 }
 
 func validateAuthor(ctx context.Context, a admission.Attributes, job *provisioning.Job) error {
