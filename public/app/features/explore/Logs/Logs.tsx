@@ -218,11 +218,40 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     panelState?.logs?.visualisationType ?? getDefaultVisualisationType()
   );
   const [permalinkedLogId, setPermalinkedLogId] = useState<string | undefined>(panelState?.logs?.id);
-  const [panelPermalinkId, setPanelPermalinkId] = useState<string | undefined>(panelState?.logs?.id);
-  if (panelState?.logs?.id && panelState.logs.id !== panelPermalinkId) {
-    setPanelPermalinkId(panelState.logs.id);
-    setPermalinkedLogId(panelState.logs.id);
-  }
+
+  // Adopt a newly linked log id into local state in an effect, not during
+  // render: calling setState in the render body is bad React practice and can
+  // trigger extra renders. The id is kept locally for highlighting/scrolling
+  // while the panel-state copy is cleared by the effect below, so the URL
+  // does not stay permanently linked. The ref remembers the last adopted id
+  // so a query change (which clears the local id) cannot re-adopt the same
+  // id; it resets once panel state itself drops the id, so reopening the
+  // same permalink still highlights it.
+  const adoptedPermalinkIdRef = useRef<string | undefined>(panelState?.logs?.id);
+  useEffect(() => {
+    const id = panelState?.logs?.id;
+    if (!id) {
+      adoptedPermalinkIdRef.current = undefined;
+      return;
+    }
+    if (id !== adoptedPermalinkIdRef.current) {
+      adoptedPermalinkIdRef.current = id;
+      setPermalinkedLogId(id);
+    }
+  }, [panelState?.logs?.id]);
+
+  // Clear the highlight when the query changes: the linked row belongs to the
+  // previous result and must not persist into the new one. The key is derived
+  // from the query contents (not object identity) so re-renders with the same
+  // query do not clear it, and the ref skips the initial mount.
+  const queryKey = useMemo(() => JSON.stringify(logsQueries ?? []), [logsQueries]);
+  const prevQueryKeyRef = useRef(queryKey);
+  useEffect(() => {
+    if (prevQueryKeyRef.current !== queryKey) {
+      prevQueryKeyRef.current = queryKey;
+      setPermalinkedLogId(undefined);
+    }
+  }, [queryKey]);
   const [logListContainerElement, setLogListContainerElement] = useState<HTMLDivElement | null>(null);
   const dispatch = useDispatch();
 
