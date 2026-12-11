@@ -514,6 +514,42 @@ describe('Logs', () => {
         expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
       );
 
+      // Once the id was adopted, the panel-state copy is cleared; only then
+      // does a query change clear the local highlight.
+      rerender(
+        <Provider store={store}>
+          {getComponent({ loading: false, panelState: { logs: {} }, logsQueries: [query] })}
+        </Provider>
+      );
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
+      );
+
+      logListMock.mockClear();
+      rerender(
+        <Provider store={store}>
+          {getComponent({
+            loading: false,
+            panelState: { logs: {} },
+            logsQueries: [{ refId: 'A', expr: '{app="b"}' }],
+          })}
+        </Provider>
+      );
+
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: undefined }))
+      );
+    });
+
+    it('keeps the permalinked log id when the query changes while the id is still in panel state', async () => {
+      const panelState: Partial<ExplorePanelsState> = { logs: { id: '1' } };
+      const query = { refId: 'A', expr: '{app="a"}' };
+
+      const { rerender, store } = setup({ loading: false, panelState, logsQueries: [query] });
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
+      );
+
       logListMock.mockClear();
       rerender(
         <Provider store={store}>
@@ -521,8 +557,10 @@ describe('Logs', () => {
         </Provider>
       );
 
+      // The query change is the permalink's own results arriving, not the
+      // user editing the query, so the highlight must stay.
       await waitFor(() =>
-        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: undefined }))
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
       );
     });
 
