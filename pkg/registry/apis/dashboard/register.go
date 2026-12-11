@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -1580,14 +1581,14 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 				continue
 			}
 			for _, kind := range version.Kinds {
-				pkgPrefix := fmt.Sprintf("github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/%s", version.Name)
+				pkgPrefix := fmt.Sprintf("com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.%s", version.Name)
 				oapi, err := kind.Schema.AsKubeOpenAPI(schema.GroupVersionKind{
 					Group:   md.Group,
 					Version: version.Name,
 					Kind:    kind.Kind,
 				}, ref, pkgPrefix)
 				if err != nil {
-					logging.DefaultLogger.Error("unable to generate openAPI for kind %s: %w", kind.Kind, err)
+					logging.DefaultLogger.Error("unable to generate openAPI for kind", "version", version.Name, "kind", kind.Kind, "err", err)
 					continue
 				}
 				maps.Copy(defs, oapi)
@@ -1600,9 +1601,9 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 		// For some reason this issue occurs with both the kubernetes-generated openAPI sourced from go, _and_ the OpenAPI from the AppManifest
 		// TODO: @IfSentient this should really be addressed in the app-sdk's generation, or work out what about this particular CUE value is broken
 		for _, defKey := range []string{
-			"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2alpha1.DashboardAnnotationQuerySpec",
-			"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1.DashboardAnnotationQuerySpec",
-			"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2.DashboardAnnotationQuerySpec",
+			dashv2alpha1.DashboardAnnotationQuerySpec{}.OpenAPIModelName(),
+			dashv2beta1.DashboardAnnotationQuerySpec{}.OpenAPIModelName(),
+			dashv2.DashboardAnnotationQuerySpec{}.OpenAPIModelName(),
 		} {
 			if def, ok := defs[defKey]; ok {
 				if legacyOptions, ok := def.Schema.Properties["legacyOptions"]; ok {
@@ -1613,6 +1614,31 @@ func (b *DashboardsAPIBuilder) GetOpenAPIDefinitions() common.GetOpenAPIDefiniti
 					defs[defKey] = def
 				}
 			}
+		}
+
+		// VariableSpec inlines DashboardVariableKind, but the manifest describes a spec that is a CUE disjunction as an
+		// empty object, so give it the union's schema.
+		for _, specKey := range []string{dashv2beta1.VariableSpec{}.OpenAPIModelName(), dashv2.VariableSpec{}.OpenAPIModelName()} {
+			if union, ok := defs[strings.TrimSuffix(specKey, "VariableSpec")+"DashboardVariableKind"]; ok {
+				defs[specKey] = union
+			}
+		}
+
+		// The manifest emits a CUE alias such as DashboardControlSourceRef as a definition that is only a $ref. The type
+		// converter skips those, so every field of that type fails the managedFields conversion. Inline the target.
+		for key, def := range defs {
+			for range 5 {
+				ref := def.Schema.Ref.String()
+				if ref == "" || len(def.Schema.Type) > 0 || len(def.Schema.Properties) > 0 {
+					break
+				}
+				target, ok := defs[ref[strings.LastIndex(ref, "/")+1:]]
+				if !ok {
+					break
+				}
+				def = target
+			}
+			defs[key] = def
 		}
 
 		return defs

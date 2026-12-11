@@ -3,10 +3,14 @@ package dashboard
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"reflect"
 	"testing"
 	"testing/synctest"
@@ -27,14 +31,18 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/runtime/serializer"
+	"k8s.io/apimachinery/pkg/util/managedfields"
 	"k8s.io/apiserver/pkg/admission"
+	openapinamer "k8s.io/apiserver/pkg/endpoints/openapi"
 	k8srequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/generic"
 	"k8s.io/apiserver/pkg/registry/rest"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	"k8s.io/apiserver/pkg/storage/storagebackend"
 	"k8s.io/client-go/dynamic"
+	openapibuilder3 "k8s.io/kube-openapi/pkg/builder3"
 	kubecommon "k8s.io/kube-openapi/pkg/common"
+	"k8s.io/kube-openapi/pkg/validation/spec"
 
 	"github.com/grafana/grafana/apps/dashboard/pkg/apis"
 	dashinternal "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard"
@@ -1257,6 +1265,93 @@ func (c *stalledPermissionClient) Delete(ctx context.Context, _ string, _ metav1
 		return ctx.Err()
 	case <-time.After(time.Hour):
 		return nil
+	}
+}
+
+// The apiserver builds its managedFields type converter from these definitions. When a v2 schema stops
+// matching the JSON on the wire (the {kind, spec} unions), every write logs "failed to update
+// managedFields" and the object is stored without them.
+func TestOpenAPIDefinitionsMatchV2DashboardJSON(t *testing.T) {
+	migration.ResetForTesting()
+	migration.Initialize(testutil.NewDataSourceProvider(testutil.StandardTestConfig), testutil.NewLibraryElementProvider(), migration.DefaultCacheTTL)
+
+	scheme := runtime.NewScheme()
+	b := &DashboardsAPIBuilder{}
+	require.NoError(t, b.InstallSchema(scheme))
+
+	oas, err := openapibuilder3.BuildOpenAPIDefinitionsForResources(&kubecommon.OpenAPIV3Config{
+		Info:              &spec.Info{InfoProps: spec.InfoProps{Title: "dashboard", Version: "test"}},
+		GetDefinitions:    apiserverbuilder.GetOpenAPIDefinitions([]apiserverbuilder.APIGroupBuilder{b}),
+		GetDefinitionName: openapinamer.NewDefinitionNamer(scheme).GetDefinitionName,
+	}, dashv2alpha1.Dashboard{}.OpenAPIModelName(), dashv2beta1.Dashboard{}.OpenAPIModelName(), dashv2.Dashboard{}.OpenAPIModelName(), dashv2beta1.Notebook{}.OpenAPIModelName(),
+		dashv2beta1.Variable{}.OpenAPIModelName(), dashv2.Variable{}.OpenAPIModelName())
+	require.NoError(t, err)
+	converter, err := managedfields.NewTypeConverter(oas, false)
+	require.NoError(t, err)
+
+	checked := map[string]int{}
+	fixtures := os.DirFS("../../../../apps/dashboard/pkg/migration/conversion/testdata/input")
+	err = fs.WalkDir(fixtures, ".", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || filepath.Ext(path) != ".json" {
+			return err
+		}
+		raw, err := fs.ReadFile(fixtures, path)
+		require.NoError(t, err)
+		var typeMeta metav1.TypeMeta
+		require.NoError(t, json.Unmarshal(raw, &typeMeta))
+
+		var obj runtime.Object
+		switch typeMeta.APIVersion {
+		case dashv2alpha1.APIVERSION:
+			obj = &dashv2alpha1.Dashboard{}
+		case dashv2beta1.APIVERSION:
+			obj = &dashv2beta1.Dashboard{}
+		default:
+			return nil
+		}
+		if typeMeta.Kind != "Dashboard" {
+			return nil
+		}
+		require.NoError(t, json.Unmarshal(raw, obj))
+
+		converted := &dashv2.Dashboard{}
+		require.NoError(t, scheme.Convert(obj, converted, nil))
+		converted.APIVersion = dashv2.APIVERSION
+
+		for _, o := range []runtime.Object{obj, converted} {
+			_, err := converter.ObjectToTyped(o)
+			require.NoError(t, err, "%s as %s", filepath.Base(path), o.GetObjectKind().GroupVersionKind().Version)
+			checked[o.GetObjectKind().GroupVersionKind().Version]++
+		}
+		return nil
+	})
+	require.NoError(t, err)
+	require.NotZero(t, checked[dashv2alpha1.VERSION])
+	require.NotZero(t, checked[dashv2beta1.VERSION])
+	require.NotZero(t, checked[dashv2.VERSION])
+
+	notebook := &dashv2beta1.Notebook{}
+	require.NoError(t, json.Unmarshal([]byte(`{"apiVersion":"dashboard.grafana.app/v2beta1","kind":"Notebook","metadata":{"name":"n"},"spec":{"title":"t","tags":[],"timeSettings":{"from":"now-1h","to":"now"},"elements":{"a":{"kind":"Cell","spec":{"content":{"kind":"Markdown","spec":{"text":"x"}}}}},"layout":{"kind":"NotebookLayout","spec":{"cells":[{"kind":"NotebookLayoutItem","spec":{"element":{"kind":"ElementReference","name":"a"},"source":"user"}}]}}}}`), notebook))
+	_, err = converter.ObjectToTyped(notebook)
+	require.NoError(t, err, "notebook")
+
+	// The origin of links and variables has a definition that is only a $ref, which the converter cannot resolve.
+	origin := `"origin":{"type":"datasource","group":"prometheus"}`
+	for apiVersion, dashboard := range map[string]runtime.Object{dashv2beta1.APIVERSION: &dashv2beta1.Dashboard{}, dashv2.APIVERSION: &dashv2.Dashboard{}} {
+		body := fmt.Sprintf(`{"apiVersion":%q,"kind":"Dashboard","metadata":{"name":"d"},"spec":{"title":"t","elements":{},"layout":{"kind":"GridLayout","spec":{"items":[]}},"links":[{"title":"l","type":"link","icon":"external link","tooltip":"","tags":[],"asDropdown":false,"targetBlank":false,"includeVars":false,"keepTime":false,%s}]}}`, apiVersion, origin)
+		require.NoError(t, json.Unmarshal([]byte(body), dashboard))
+		_, err = converter.ObjectToTyped(dashboard)
+		require.NoError(t, err, "dashboard link origin in %s", apiVersion)
+	}
+
+	for apiVersion, variable := range map[string]runtime.Object{dashv2beta1.APIVERSION: &dashv2beta1.Variable{}, dashv2.APIVERSION: &dashv2.Variable{}} {
+		body := fmt.Sprintf(`{"apiVersion":%q,"kind":"Variable","metadata":{"name":"v"},"spec":{"kind":"TextVariable","spec":{"name":"v","current":{"text":"x","value":"x"},"query":"x","hide":"dontHide","skipUrlSync":false,%s}}}`, apiVersion, origin)
+		require.NoError(t, json.Unmarshal([]byte(body), variable))
+		_, err = converter.ObjectToTyped(variable)
+		require.NoError(t, err, apiVersion)
+	}
+	for _, specKey := range []string{dashv2beta1.VariableSpec{}.OpenAPIModelName(), dashv2.VariableSpec{}.OpenAPIModelName()} {
+		require.NotEmpty(t, oas[specKey].OneOf, specKey)
 	}
 }
 
