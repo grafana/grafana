@@ -5,8 +5,8 @@ import { FlagKeys } from '@grafana/runtime/internal';
 import { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
-import { setDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
 import { getDashboardScenePageStateManager } from 'app/features/dashboard-scene/pages/DashboardScenePageStateManager';
+import { setDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
 
 import { enterEditMode, updateMyVar, updateScopes, updateTimeRange } from './utils/actions';
 import { renderDashboard, resetScenes } from './utils/render';

@@ -173,8 +173,7 @@
       "external-sync-label": "Synchronisation externe",
       "next-sync-label": "Prochaine synchronisation planifiée",
       "not-enabled": "Non activé",
-      "sync-button": "Synchroniser l'utilisateur",
-      "title": "Synchronisation LDAP"
+      "sync-button": "Synchroniser l'utilisateur"
     },
     "ldap-sync-info": {
       "title": "Synchronisation LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Licence Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Gérez les paramètres pour un utilisateur individuel."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "Adresse e-mail",
       "label-name": "Nom",
       "label-password": "Mot de passe",
       "label-username": "Nom d’utilisateur"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Changer de rôle",
       "external-user-tooltip": "Le rôle intégré de cet utilisateur n’est pas modifiable, car il est synchronisé à partir de votre fournisseur d’authentification. Pour en savoir plus, consultez la <1>Documentation d’authentification de Grafana</1>.",
       "remove-button": "Supprimer de l'organisation",
-      "role-not-editable": "Le rôle de cet utilisateur n’est pas modifiable, car il est synchronisé à partir de votre fournisseur d’authentification. Pour en savoir plus, consultez la <1>Documentation d’authentification de Grafana</1>.",
-      "title": "Organisations"
+      "role-not-editable": "Le rôle de cet utilisateur n’est pas modifiable, car il est synchronisé à partir de votre fournisseur d’authentification. Pour en savoir plus, consultez la <1>Documentation d’authentification de Grafana</1>."
     },
     "user-orgs-modal": {
       "add-button": "Ajouter à l'organisation",
       "cancel-button": "Annuler"
     },
-    "user-permissions": {
-      "change-button": "Changer",
-      "confirmText-change": "Modifier",
-      "grafana-admin-key": "Administrateur Grafana",
-      "grafana-admin-no": "Non",
-      "grafana-admin-yes": "Oui",
-      "title": "Autorisations"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Voulez-vous vraiment supprimer cet utilisateur ?",
@@ -304,17 +333,10 @@
       "disable-button": "Désactiver l'utilisateur",
       "edit-button": "Modifier",
       "enable-button": "Activer l'utilisateur",
-      "label-email": "Adresse e-mail",
-      "label-name": "Nom",
       "label-numerical-identifier": "Identificateur numérique",
       "label-password": "Mot de passe",
-      "label-username": "Nom d’utilisateur",
-      "title": "Informations sur l'utilisateur",
       "title-delete-user": "Supprimer l'utilisateur",
       "title-disable-user": "Désactiver l’utilisateur"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Enregistrer"
     },
     "user-sessions": {
       "browser-column": "Navigateur et système d'exploitation",
@@ -323,8 +345,7 @@
       "ip-column": "Adresse IP",
       "last-seen-column": "Dernière consultation",
       "logged-on-column": "Connecté",
-      "now": "Maintenant",
-      "title": "Sessions"
+      "now": "Maintenant"
     },
     "users-create": {
       "create-button": "Créer un utilisateur"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Administrateur Grafana",
-        "title-edit-user": "Modifier l’utilisateur"
+        "title-view-user": ""
       },
       "edit-aria-label": "Modifier l’utilisateur : {{name}}",
       "edit-tooltip": "Modifier l’utilisateur",
@@ -496,6 +517,11 @@
         "text3": "Ce paramètre définit le nombre d’intervalles d’évaluation consécutifs qui doivent s’écouler sans données avant qu’une instance d’alerte ne soit considérée comme obsolète. La valeur par défaut est 2 si vide.",
         "title": "Instances d’alerte obsolètes"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -990,7 +1016,6 @@
       "placeholder-search": "Rechercher"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "ajouter un point de contact",
       "aria-label-export-all": "exporter tout",
       "export-all": "Tout exporter",
       "text-loading": "Chargement en cours...",
@@ -3988,8 +4013,6 @@
       "refresh": "Actualiser"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "modèles",
       "tooltip-copy-template-group": "Copier le groupe de modèles",
       "tooltip-delete-template-group": "Supprimer le groupe de modèles",
       "tooltip-edit-template-group": "Modifier le groupe de modèles",
@@ -4020,10 +4043,7 @@
         "intro": "Les modèles de notification utilisent le langage de modélisation Go pour créer des messages de notification.\n\nDans Grafana, un groupe de modèles peut définir plusieurs modèles de notification en utilisant {{ définir « <NAME> » }}.\nCes modèles peuvent ensuite être utilisés dans les points de contact et dans d'autres modèles de notification en appelant {{ modèle « <NAME> » }}.\nPour en savoir plus sur les modèles de notification, reportez-vous à notre documentation."
       },
       "legacy-badge-text": "Hérité",
-      "legacy-badge-tooltip": "Ce modèle a été importé depuis un Mimir Alertmanager et utilise un format hérité.",
-      "misconfigured-badge-text": "Mal configuré",
-      "misconfigured-warning": "Ce modèle est mal configuré.",
-      "misconfigured-warning-details": "Les modèles doivent être définis dans les sections <2></2> et <5></5> de la configuration de votre Alertmanager."
+      "legacy-badge-tooltip": "Ce modèle a été importé depuis un Mimir Alertmanager et utilise un format hérité."
     },
     "templates-page": {
       "add-template": "Nouveau modèle de notification",
@@ -7020,6 +7040,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7037,7 +7058,9 @@
           "picked-count_one": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -9531,10 +9554,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Copier le lien vers la ligne de journal",
-        "copy-to-clipboard": "Copier dans le presse-papier",
-        "inspect-value": "Inspecter la valeur",
-        "show-details": "Afficher les détails",
-        "view-log-line": "Afficher la ligne de journal"
+        "show-details": "Afficher les détails"
       },
       "error-attribute": {
         "error-fields-label": "Contient des champs d’erreur",
@@ -9552,11 +9572,6 @@
       "reset": "Réinitialiser",
       "selected-fields": "Champs sélectionnés",
       "suggested-fields": "Suggéré"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Sélectionner la requête par son nom",
-      "label-select-query": "Sélectionner la requête",
-      "tooltip-select-query-visualize-table": "Sélectionner une requête à visualiser dans le tableau"
     },
     "logs-volume-panel": {
       "content-streaming": "Diffusion",
@@ -14104,6 +14119,11 @@
         "tooltip-default": "Verrouiller la plage de temps du panneau"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Notebook",
       "failed-to-load": "Échec du chargement du notebook",
@@ -14973,6 +14993,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Désactivé"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

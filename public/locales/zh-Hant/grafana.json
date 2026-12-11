@@ -173,8 +173,7 @@
       "external-sync-label": "外部同步",
       "next-sync-label": "下一次排程的同步處理",
       "not-enabled": "未啟用",
-      "sync-button": "同步使用者",
-      "title": "LDAP 同步處理"
+      "sync-button": "同步使用者"
     },
     "ldap-sync-info": {
       "title": "LDAP 同步處理"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "企業版授權"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "管理個別使用者的設定。"
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "電子郵件",
       "label-name": "名稱",
       "label-password": "密碼",
       "label-username": "使用者名稱"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "變更角色",
       "external-user-tooltip": "此使用者的內建角色無法編輯，因其同步自身分驗證提供者。詳情請參閱 <1>Grafana 身分驗證文件</1>。",
       "remove-button": "從組織中移除",
-      "role-not-editable": "此使用者的角色無法編輯，因其同步自身分驗證提供者。詳情請參閱 <1>Grafana 身分驗證文件</1>。",
-      "title": "組織"
+      "role-not-editable": "此使用者的角色無法編輯，因其同步自身分驗證提供者。詳情請參閱 <1>Grafana 身分驗證文件</1>。"
     },
     "user-orgs-modal": {
       "add-button": "新增至組織",
       "cancel-button": "取消"
     },
-    "user-permissions": {
-      "change-button": "變更",
-      "confirmText-change": "變更",
-      "grafana-admin-key": "Grafana 管理員",
-      "grafana-admin-no": "否",
-      "grafana-admin-yes": "是",
-      "title": "權限"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "確定要刪除此使用者嗎？",
@@ -304,17 +333,10 @@
       "disable-button": "停用使用者",
       "edit-button": "編輯",
       "enable-button": "啟用使用者",
-      "label-email": "電子郵件",
-      "label-name": "名稱",
       "label-numerical-identifier": "數字識別碼",
       "label-password": "密碼",
-      "label-username": "使用者名稱",
-      "title": "使用者資訊",
       "title-delete-user": "刪除使用者",
       "title-disable-user": "停用使用者"
-    },
-    "user-profile-row": {
-      "confirmText-save": "儲存"
     },
     "user-sessions": {
       "browser-column": "瀏覽器和作業系統",
@@ -323,8 +345,7 @@
       "ip-column": "IP 位址",
       "last-seen-column": "上次看到",
       "logged-on-column": "已登入",
-      "now": "現在",
-      "title": "工作階段"
+      "now": "現在"
     },
     "users-create": {
       "create-button": "建立使用者"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Grafana 管理員",
-        "title-edit-user": "編輯使用者"
+        "title-view-user": ""
       },
       "edit-aria-label": "編輯使用者：{{name}}",
       "edit-tooltip": "編輯使用者",
@@ -491,6 +512,11 @@
         "text3": "此設定定義在警示執行個體被認定為已過期前，必須經過多少個連續且沒有資料的評估間隔。若為空白，則預設為 2。",
         "title": "過期的警示執行個體"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -983,7 +1009,6 @@
       "placeholder-search": "搜尋"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "新增聯絡點",
       "aria-label-export-all": "匯出全部",
       "export-all": "匯出全部",
       "text-loading": "正在載入…",
@@ -3946,8 +3971,6 @@
       "refresh": "更新"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "範本",
       "tooltip-copy-template-group": "複製範本群組",
       "tooltip-delete-template-group": "刪除範本群組",
       "tooltip-edit-template-group": "編輯範本群組",
@@ -3978,10 +4001,7 @@
         "intro": "通知範本使用 Go 範本語言來建立通知訊息。\n\n在 Grafana 中，範本群組可以使用 {{ define \"<NAME>\" }} 定義多個通知範本。\n然後，可以透過呼叫 {{ template \"<NAME>\" }} 在聯絡點和其他通知範本中使用這些範本。\n有關通知範本的詳細資訊，請參閱我們的文件。"
       },
       "legacy-badge-text": "舊版",
-      "legacy-badge-tooltip": "此範本匯入自 Mimir Alertmanager，使用舊版格式。",
-      "misconfigured-badge-text": "設定錯誤",
-      "misconfigured-warning": "此範本設定錯誤。",
-      "misconfigured-warning-details": "必須在警示管理設定的<2></2>和<5></5>兩個區段中定義範本。"
+      "legacy-badge-tooltip": "此範本匯入自 Mimir Alertmanager，使用舊版格式。"
     },
     "templates-page": {
       "add-template": "新通知範本",
@@ -6961,6 +6981,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -6976,7 +6997,9 @@
           "panel-count_other": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -9455,10 +9478,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "將連結複製到日誌行",
-        "copy-to-clipboard": "複製到剪貼簿",
-        "inspect-value": "檢查值",
-        "show-details": "顯示詳細資訊",
-        "view-log-line": "檢視記錄行"
+        "show-details": "顯示詳細資訊"
       },
       "error-attribute": {
         "error-fields-label": "有錯誤欄位",
@@ -9476,11 +9496,6 @@
       "reset": "重設",
       "selected-fields": "選取的欄位",
       "suggested-fields": "建議"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "按名稱選取查詢項目",
-      "label-select-query": "選取查詢項目",
-      "tooltip-select-query-visualize-table": "選擇要在表格中視覺化呈現的查詢項目"
     },
     "logs-volume-panel": {
       "content-streaming": "串流",
@@ -13982,6 +13997,11 @@
         "tooltip-default": "鎖定面板時間範圍"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "筆記本",
       "failed-to-load": "無法載入筆記本",
@@ -14850,6 +14870,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "已停用"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "企業版",
