@@ -1,10 +1,17 @@
-import { assertPluginIdFormat, assertApiVersion, getApiVersion, assertUIDFormat } from './pluginUtils';
+import { assertPluginIdFormat, assertApiVersion, getApiVersion, assertUIDFormat, getCacheKey } from './pluginUtils';
 
 describe('getApiVersion', () => {
   it('should resolve the current API version', async () => {
     const url = await getApiVersion();
 
     expect(url).toBe('v0alpha1');
+  });
+});
+
+describe('getCacheKey', () => {
+  it('keys app plugin settings by plugin and API version', () => {
+    expect(getCacheKey('myorg-test-app', 'v0alpha1')).not.toBe(getCacheKey('myorg-test-app', 'v1'));
+    expect(getCacheKey('myorg-test-app', 'v0alpha1')).not.toBe(getCacheKey('other-app', 'v0alpha1'));
   });
 });
 

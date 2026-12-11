@@ -15,6 +15,8 @@ import { getPluginMetaFromCache, refetchPluginMeta } from '../pluginMeta/plugins
 import { clockPanelMetaOnPrem, myOrgTestAppMeta, v0alpha1Response } from '../pluginMeta/test-fixtures/v0alpha1Response';
 import { getCacheKey } from '../pluginUtils';
 
+import { getPluginSettings } from './getPluginSettings';
+import { failAPIDiscoveryRequests, serveAppPluginAPIs, signInViewer } from './test-fixtures/apiDiscovery';
 import { legacyMyOrgTestAppSettings } from './test-fixtures/legacy.settings';
 import { clockPanelOnPremPluginMeta, myOrgTestAppSettings, testdataPluginMeta } from './test-fixtures/v0alpha1Response';
 import { type Settings as v0alpha1Settings } from './types';
@@ -61,6 +63,11 @@ describe('settings', () => {
       logWarning: jest.fn(),
     };
     setLogger('grafana/runtime.plugins.settings', logger);
+    setLogger('grafana/runtime.apis.discovery', logger);
+  });
+
+  afterEach(() => {
+    invalidateAPIDiscovery();
   });
 
   describe('when plugins.useMTPluginSettings flag is enabled', () => {
@@ -76,6 +83,7 @@ describe('settings', () => {
       getPluginMetaFromCacheMock.mockResolvedValue(myOrgTestAppMeta);
       refetchPluginMetaMock.mockResolvedValue(myOrgTestAppMeta);
       backendSrv.get = jest.fn().mockResolvedValue(myOrgTestAppSettings);
+      serveAppPluginAPIs('myorg-test-app');
     });
 
     describe('updateAppPluginSettings', () => {
@@ -267,7 +275,7 @@ describe('settings', () => {
           },
         });
 
-        const before = await getCachedPromise(async () => {}, { cacheKey: 'getAppPluginSettings-myorg-test-app' });
+        const before = await getCachedPromise(async () => {}, { cacheKey: getCacheKey('myorg-test-app', 'v0alpha1') });
         const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
           enabled: false,
           pinned: false,
@@ -276,7 +284,7 @@ describe('settings', () => {
           secureJsonFields: { apiKey: true, password: false },
         });
         const cached = await getCachedPromise(async () => ({}) as v0alpha1Settings, {
-          cacheKey: getCacheKey('myorg-test-app'),
+          cacheKey: getCacheKey('myorg-test-app', 'v0alpha1'),
         });
 
         expect(before).not.toBe(cached);
@@ -337,6 +345,63 @@ describe('settings', () => {
 
         expect(backendSrv.get).not.toHaveBeenCalled();
         expect(getPluginMetaFromCacheMock).not.toHaveBeenCalled();
+      });
+      it('should update through the legacy api when the plugin API group is not served', async () => {
+        serveAppPluginAPIs('other-app');
+        backendSrv.post = jest.fn().mockResolvedValue(undefined);
+        backendSrv.get = jest.fn().mockResolvedValue(legacyMyOrgTestAppSettings);
+
+        const response = await updateAppPluginSettings(legacyMyOrgTestAppSettings.id, { enabled: true });
+
+        expect(response).toEqual(legacyMyOrgTestAppSettings);
+        expect(backendSrv.patch).not.toHaveBeenCalled();
+        expect(backendSrv.post).toHaveBeenCalledWith(
+          '/api/plugins/myorg-test-app/settings',
+          { enabled: true },
+          { validatePath: true }
+        );
+      });
+
+      it('should update through the legacy api when discovery cannot answer', async () => {
+        invalidateAPIDiscovery();
+        const session = signInViewer();
+        backendSrv.post = jest.fn().mockResolvedValue(undefined);
+        backendSrv.get = jest.fn().mockResolvedValue(legacyMyOrgTestAppSettings);
+        failAPIDiscoveryRequests(backendSrv);
+
+        try {
+          const response = await updateAppPluginSettings(legacyMyOrgTestAppSettings.id, { enabled: true });
+          expect(response).toEqual(legacyMyOrgTestAppSettings);
+        } finally {
+          session.restore();
+        }
+
+        expect(backendSrv.patch).not.toHaveBeenCalled();
+        expect(backendSrv.post).toHaveBeenCalledWith(
+          '/api/plugins/myorg-test-app/settings',
+          { enabled: true },
+          { validatePath: true }
+        );
+      });
+
+      it('should not serve settings cached from new apis after a legacy update', async () => {
+        await getPluginSettings(legacyMyOrgTestAppSettings.id);
+        serveAppPluginAPIs('other-app');
+        backendSrv.post = jest.fn().mockResolvedValue(undefined);
+        backendSrv.get = jest.fn().mockResolvedValue(legacyMyOrgTestAppSettings);
+        await updateAppPluginSettings(legacyMyOrgTestAppSettings.id, { enabled: true });
+
+        serveAppPluginAPIs('myorg-test-app');
+        backendSrv.get = jest.fn().mockResolvedValue(myOrgTestAppSettings);
+        await getPluginSettings(legacyMyOrgTestAppSettings.id);
+
+        expect(backendSrv.get).toHaveBeenCalledTimes(1);
+        expect(backendSrv.get).toHaveBeenCalledWith(
+          '/apis/myorg-test-app/v0alpha1/namespaces/default/app/instance',
+          undefined,
+          undefined,
+          { showErrorAlert: false, validatePath: true }
+        );
       });
     });
   });

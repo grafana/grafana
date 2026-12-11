@@ -2,6 +2,8 @@ import { config } from '../config';
 
 import { isAPIVersion } from './apiDiscovery/versions';
 
+export const SUPPORTED_APP_PLUGIN_API_VERSIONS: readonly string[] = ['v0alpha1'];
+
 export async function getApiVersion(): Promise<string> {
   return 'v0alpha1';
 }
@@ -22,8 +24,9 @@ export function getLegacyCacheKey(pluginId: string, _showErrorAlert = false) {
   return `getLegacySettings-${pluginId}`;
 }
 
-export function getCacheKey(pluginId: string, _showErrorAlert = false) {
-  return `getAppPluginSettings-${pluginId}`;
+// Keyed by version, so settings fetched in one version are never served after discovery resolves another.
+export function getCacheKey(pluginId: string, apiVersion: string) {
+  return `getAppPluginSettings-${pluginId}-${apiVersion}`;
 }
 
 const pluginIdFormatPattern = /^[a-zA-Z0-9_-]+$/;

@@ -9,6 +9,7 @@ import { type BackendSrv, type FetchResponse, setBackendSrv } from '../backendSr
 import { initializeLoggersRegistry, setLogger } from '../logging/registry';
 import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { v0alpha1Response } from '../pluginMeta/test-fixtures/v0alpha1Response';
+import { signInViewer } from '../pluginSettings/test-fixtures/apiDiscovery';
 
 import { callDataSourcePluginProxy } from './callDataSourcePluginProxy';
 
@@ -243,6 +244,25 @@ describe('datasource plugin proxy', () => {
           {
             pluginId: 'grafana-testdata-datasource',
           }
+        );
+      });
+
+      it('should call the legacy proxy without a discovery request', async () => {
+        const session = signInViewer();
+
+        try {
+          await callDataSourcePluginProxy({
+            pluginId: 'grafana-testdata-datasource',
+            uid: 'tempo-dev',
+            routePath: 'some/route',
+          });
+        } finally {
+          session.restore();
+        }
+
+        expect(backendSrv.fetch).toHaveBeenCalledTimes(1);
+        expect(backendSrv.fetch).toHaveBeenCalledWith(
+          expect.objectContaining({ url: '/api/datasources/proxy/uid/tempo-dev/some/route' })
         );
       });
 

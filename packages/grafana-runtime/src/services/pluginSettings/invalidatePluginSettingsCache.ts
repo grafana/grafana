@@ -1,7 +1,12 @@
-import { getFeatureFlagClient } from '../../internal/openFeature';
-import { FlagKeys } from '../../internal/openFeature/openfeature.gen';
 import { invalidateCachedPromise } from '../../utils/getCachedPromise';
-import { getLegacyCacheKey, getCacheKey } from '../pluginUtils';
+import { getLegacyCacheKey, getCacheKey, SUPPORTED_APP_PLUGIN_API_VERSIONS } from '../pluginUtils';
+
+function getSettingsCacheKeys(pluginId: string): string[] {
+  return [
+    getLegacyCacheKey(pluginId),
+    ...SUPPORTED_APP_PLUGIN_API_VERSIONS.map((apiVersion) => getCacheKey(pluginId, apiVersion)),
+  ];
+}
 
 /**
  * Invalidate the cached plugin settings for a plugin so the next call to
@@ -10,10 +15,17 @@ import { getLegacyCacheKey, getCacheKey } from '../pluginUtils';
  * @param pluginId - The id of the plugin.
  */
 export function invalidatePluginSettingsCache(pluginId: string): void {
-  if (!getFeatureFlagClient().getBooleanValue(FlagKeys.PluginsUseMTPluginSettings, false)) {
-    invalidateCachedPromise(getLegacyCacheKey(pluginId));
-    return;
+  // The MT path also falls back to the legacy cache, so drop every key the settings may sit under.
+  for (const key of getSettingsCacheKeys(pluginId)) {
+    invalidateCachedPromise(key);
   }
+}
 
-  invalidateCachedPromise(getCacheKey(pluginId));
+/** Drops the plugin settings cached under every key except `keptKey`. */
+export function invalidateOtherPluginSettingsCaches(pluginId: string, keptKey: string): void {
+  for (const key of getSettingsCacheKeys(pluginId)) {
+    if (key !== keptKey) {
+      invalidateCachedPromise(key);
+    }
+  }
 }

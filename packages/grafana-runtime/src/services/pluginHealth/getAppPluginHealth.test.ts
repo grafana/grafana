@@ -4,10 +4,16 @@ import { FlagKeys } from '../../internal';
 import { type HealthCheckResult, HealthStatus } from '../../utils/DataSourceWithBackend';
 import { TracedError } from '../../utils/TracedError';
 import { type MonitoringLogger } from '../../utils/logging';
+import { invalidateAPIDiscovery } from '../apiDiscovery/discovery';
 import { type BackendSrv, setBackendSrv } from '../backendSrv';
 import { initializeLoggersRegistry, setLogger } from '../logging/registry';
 import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { v0alpha1Response } from '../pluginMeta/test-fixtures/v0alpha1Response';
+import {
+  failAPIDiscoveryRequests,
+  serveAppPluginAPIs,
+  signInViewer,
+} from '../pluginSettings/test-fixtures/apiDiscovery';
 
 import { getAppPluginHealth } from './getAppPluginHealth';
 
@@ -51,8 +57,19 @@ describe('health', () => {
       logWarning: jest.fn(),
     };
     setLogger('grafana/runtime.plugins.settings', logger);
+    setLogger('grafana/runtime.apis.discovery', {
+      logDebug: jest.fn(),
+      logError: jest.fn(),
+      logInfo: jest.fn(),
+      logMeasurement: jest.fn(),
+      logWarning: jest.fn(),
+    });
     getPluginMetaFromCacheMock.mockResolvedValue(app);
     backendSrv.get = jest.fn().mockResolvedValue(result);
+  });
+
+  afterEach(() => {
+    invalidateAPIDiscovery();
   });
 
   describe('when plugins.useMTPluginSettings flag is enabled', () => {
@@ -62,6 +79,10 @@ describe('health', () => {
 
     afterAll(() => {
       setTestFlags({});
+    });
+
+    beforeEach(() => {
+      serveAppPluginAPIs('grafana-exploretraces-app');
     });
 
     describe('getAppPluginHealth', () => {
@@ -267,6 +288,61 @@ describe('health', () => {
         expect(backendSrv.get).not.toHaveBeenCalled();
         expect(getPluginMetaFromCacheMock).not.toHaveBeenCalled();
       });
+      describe('when discovery resolves no version', () => {
+        it('should fall back to the legacy api when the plugin API group is not served', async () => {
+          serveAppPluginAPIs('other-app');
+
+          await getAppPluginHealth('grafana-exploretraces-app');
+
+          expect(backendSrv.get).toHaveBeenCalledTimes(1);
+          expect(backendSrv.get).toHaveBeenCalledWith(
+            '/api/plugins/grafana-exploretraces-app/health',
+            undefined,
+            undefined,
+            { showErrorAlert: false, validatePath: true }
+          );
+        });
+
+        it('should fall back to the legacy api when discovery cannot answer', async () => {
+          invalidateAPIDiscovery();
+          const session = signInViewer();
+          failAPIDiscoveryRequests(backendSrv);
+
+          try {
+            await getAppPluginHealth('grafana-exploretraces-app');
+          } finally {
+            session.restore();
+          }
+
+          expect(backendSrv.fetch).toHaveBeenCalledWith(expect.objectContaining({ url: '/apis' }));
+          expect(backendSrv.get).toHaveBeenLastCalledWith(
+            '/api/plugins/grafana-exploretraces-app/health',
+            undefined,
+            undefined,
+            { showErrorAlert: false, validatePath: true }
+          );
+        });
+      });
+
+      it('should use a supplied apiVersion without a discovery request', async () => {
+        invalidateAPIDiscovery();
+        const session = signInViewer();
+
+        try {
+          await getAppPluginHealth('grafana-exploretraces-app', undefined, 'v1alpha1');
+        } finally {
+          session.restore();
+        }
+
+        expect(backendSrv.fetch).not.toHaveBeenCalled();
+        expect(backendSrv.get).toHaveBeenCalledTimes(1);
+        expect(backendSrv.get).toHaveBeenCalledWith(
+          '/apis/grafana-exploretraces-app/v1alpha1/namespaces/default/app/instance/health',
+          undefined,
+          undefined,
+          { showErrorAlert: false, validatePath: true }
+        );
+      });
     });
   });
 
@@ -280,6 +356,25 @@ describe('health', () => {
     });
 
     describe('getAppPluginHealth', () => {
+      it('should not send a discovery request', async () => {
+        const session = signInViewer();
+
+        try {
+          await getAppPluginHealth('grafana-exploretraces-app');
+        } finally {
+          session.restore();
+        }
+
+        expect(backendSrv.fetch).not.toHaveBeenCalled();
+        expect(backendSrv.get).toHaveBeenCalledTimes(1);
+        expect(backendSrv.get).toHaveBeenCalledWith(
+          '/api/plugins/grafana-exploretraces-app/health',
+          undefined,
+          undefined,
+          { showErrorAlert: false, validatePath: true }
+        );
+      });
+
       it('should return an unhealthy health result with details', async () => {
         backendSrv.get = jest.fn().mockRejectedValue({
           status: 400,
