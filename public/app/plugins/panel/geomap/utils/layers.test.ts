@@ -2,10 +2,12 @@
 // layer registry (and everything it transitively imports) can still load.
 jest.mock('ol-mapbox-style', () => ({}));
 
+import { VectorImage } from 'ol/layer';
 import type BaseLayer from 'ol/layer/Base';
 import LayerGroup from 'ol/layer/Group';
 import TileLayer from 'ol/layer/Tile';
 import { type Attribution } from 'ol/source/Source';
+import VectorSource from 'ol/source/Vector';
 import XYZ from 'ol/source/XYZ';
 
 import {
@@ -247,6 +249,39 @@ describe('initLayer', () => {
 
     expect(getIfExists).toHaveBeenCalledWith(DEFAULT_BASEMAP_CONFIG.type);
     config.geomapDisableCustomBaseLayer = original;
+  });
+
+  describe('layer groups', () => {
+    const initGroup = async (group: LayerGroup) => {
+      getIfExists.mockReturnValue({
+        id: 'markers',
+        name: 'Markers',
+        create: jest.fn().mockResolvedValue(makeHandler(group)),
+      });
+      return initLayer(createPanel(), {} as never, { type: 'markers', name: 'x' }, false);
+    };
+
+    it('registers the state for every child of the group, including vector layers', async () => {
+      const vectorChild = new VectorImage({ source: new VectorSource() });
+      const otherChild = new VectorImage({ source: new VectorSource() });
+      const group = new LayerGroup({ layers: [vectorChild, otherChild] });
+
+      const state = await initGroup(group);
+
+      expect(getMapLayerState(group)).toBe(state);
+      expect(getMapLayerState(vectorChild)).toBe(state);
+      expect(getMapLayerState(otherChild)).toBe(state);
+    });
+
+    it('registers the state for children added to the group after it was initialized', async () => {
+      const group = new LayerGroup({ layers: [] });
+
+      const state = await initGroup(group);
+      const lateChild = new VectorImage({ source: new VectorSource() });
+      group.getLayers().push(lateChild);
+
+      expect(getMapLayerState(lateChild)).toBe(state);
+    });
   });
 
   describe('attribution', () => {

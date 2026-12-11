@@ -37,6 +37,9 @@ export function getStyleDimension(
   const dims: StyleDimensions = {};
   if (customStyleConfig && Object.keys(customStyleConfig).length) {
     dims.color = getColorDimension(frame, customStyleConfig.color ?? defaultStyleConfig.color, theme);
+    if (customStyleConfig.lineColor) {
+      dims.lineColor = getColorDimension(frame, customStyleConfig.lineColor, theme);
+    }
     dims.size = getScaledDimension(frame, customStyleConfig.size ?? defaultStyleConfig.size);
     dims.rotation = getScalarDimension(frame, customStyleConfig.rotation ?? defaultStyleConfig.rotation);
     if (customStyleConfig.text && (customStyleConfig.text.field || customStyleConfig.text.fixed)) {
@@ -46,6 +49,9 @@ export function getStyleDimension(
     if (style.fields) {
       if (style.fields.color) {
         dims.color = getColorDimension(frame, style.config.color ?? defaultStyleConfig.color, theme);
+      }
+      if (style.fields.lineColor && style.config.lineColor) {
+        dims.lineColor = getColorDimension(frame, style.config.lineColor, theme);
       }
       if (style.fields.size) {
         dims.size = getScaledDimension(frame, style.config.size ?? defaultStyleConfig.size);

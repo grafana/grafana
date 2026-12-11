@@ -1,7 +1,6 @@
 import type OpenLayersMap from 'ol/Map';
 import type BaseLayer from 'ol/layer/Base';
 import LayerGroup from 'ol/layer/Group';
-import WebGLPointsLayer from 'ol/layer/WebGLPoints';
 
 import { getFrameMatchers, type MapLayerHandler, type MapLayerOptions, type PanelData, textUtil } from '@grafana/data';
 import { config } from '@grafana/runtime';
@@ -157,23 +156,11 @@ export async function initLayer(
   };
 
   panel.byName.set(UID, state);
-  layerStateMap.set(state.layer, state);
+  registerLayerState(state.layer, state);
   // Must run before the attribution is captured so the recorded value is the filtered one
   guardLayerAttribution(layer);
   captureLayerAttribution(layer);
   updateAttributionVisibility([state], panel.props.options.controls);
-
-  // Pass state into WebGLPointsLayers contained in a LayerGroup
-  if (layer instanceof LayerGroup) {
-    layer
-      .getLayers()
-      .getArray()
-      .forEach((layer: BaseLayer) => {
-        if (layer instanceof WebGLPointsLayer) {
-          layerStateMap.set(layer, state);
-        }
-      });
-  }
 
   applyLayerFilter(handler, options, panel.props.data);
 
@@ -223,6 +210,25 @@ async function rebuildLayers(panel: GeomapPanel): Promise<void> {
 
   panel.layers = layers;
   panel.setState({ legends: panel.getLegends() });
+}
+
+/**
+ * Register a layer's state for getMapLayerState. Hover hit-testing reports the
+ * child layer of a LayerGroup, so every child must resolve to the group's state
+ * or no tooltip opens.
+ */
+function registerLayerState(layer: BaseLayer, state: MapLayerState): void {
+  layerStateMap.set(layer, state);
+  if (layer instanceof LayerGroup) {
+    const collection = layer.getLayers();
+    collection.getArray().forEach((child: BaseLayer) => {
+      layerStateMap.set(child, state);
+    });
+    // The markers layer adds its vector child only once data arrives
+    collection.on('add', (e: { element: BaseLayer }) => {
+      layerStateMap.set(e.element, state);
+    });
+  }
 }
 
 export const getMapLayerState = (l: BaseLayer | undefined): MapLayerState | undefined => {

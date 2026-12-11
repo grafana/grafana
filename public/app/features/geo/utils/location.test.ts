@@ -182,6 +182,38 @@ describe('handle location parsing', () => {
     const geo = getGeometryField(frame, matchers).field!;
     expect(geo.values.map((p) => toLonLat((p as Point).getCoordinates()))).toEqual(EXPECTED_WGS84_FROM_GEOHASH_FIELDS);
   });
+
+  it('geojson mode parses a geojson string field into geometry', async () => {
+    const frame = toDataFrame({
+      name: 'simple',
+      fields: [
+        { name: 'name', type: FieldType.string, values: ['A'] },
+        { name: 'geojson', type: FieldType.string, values: ['{"type":"Point","coordinates":[10,0]}'] },
+      ],
+    });
+
+    const matchers = await getLocationMatchers({ mode: FrameGeometrySourceMode.GeoJSON, geojson: 'geojson' });
+    const fields = getLocationFields(frame, matchers);
+    expect(fields.mode).toEqual(FrameGeometrySourceMode.GeoJSON);
+    expect(fields.geojson?.name).toEqual('geojson');
+
+    const info = getGeometryField(frame, matchers);
+    expect(info.field!.type).toBe(FieldType.geo);
+    // lon 10° reprojected to EPSG:3857 is ~1113194.9 m
+    expect((info.field!.values[0] as Point).getCoordinates()[0]).toBeCloseTo(1113194.9, 0);
+  });
+
+  it('geojson mode warns when no geojson field is selected', async () => {
+    const frame = toDataFrame({
+      name: 'simple',
+      fields: [{ name: 'name', type: FieldType.string, values: ['A'] }],
+    });
+
+    const matchers = await getLocationMatchers({ mode: FrameGeometrySourceMode.GeoJSON });
+    const info = getGeometryField(frame, matchers);
+    expect(info.field).toBeUndefined();
+    expect(info.warning).toBeDefined();
+  });
 });
 
 describe('getDefaultLocationMatchers', () => {

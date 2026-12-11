@@ -10295,6 +10295,7 @@
       "warning-gazetteer-not-found": "Gazetteer not found",
       "warning-no-geometry": "unable to find geometry",
       "warning-select-geohash": "Select geohash field",
+      "warning-select-geojson": "Select GeoJSON field",
       "warning-select-lat-long": "Select latitude/longitude fields",
       "warning-select-lookup": "Select lookup field",
       "warning-unable-to-find": "Unable to find location fields"
@@ -10302,6 +10303,9 @@
     "location-editor": {
       "geohash-field": {
         "no-fields-message": "No strings fields found"
+      },
+      "geojson-field": {
+        "no-fields-message": "No string fields found"
       },
       "latitude-field": {
         "no-fields-message": "No numeric fields found"
@@ -10314,6 +10318,7 @@
       },
       "name-gazetteer": "Gazetteer",
       "name-geohash-field": "Geohash field",
+      "name-geojson-field": "GeoJSON field",
       "name-latitude-field": "Latitude field",
       "name-location-mode": "Location Mode",
       "name-longitude-field": "Longitude field",
@@ -10325,10 +10330,12 @@
         "description-auto": "Automatically identify location data based on default field names",
         "description-coords": "Specify latitude and longitude fields",
         "description-geohash": "Specify geohash field",
+        "description-geojson": "Specify a field containing GeoJSON geometry",
         "description-lookup": "Specify Gazetteer and lookup field",
         "label-auto": "Auto",
         "label-coords": "Coords",
         "label-geohash": "Geohash",
+        "label-geojson": "GeoJSON",
         "label-lookup": "Lookup"
       }
     }
@@ -10441,6 +10448,8 @@
       "label-opacity": "Opacity",
       "label-rotation-angle": "Rotation angle",
       "label-size": "Size",
+      "label-stroke-color": "Stroke color",
+      "label-stroke-width": "Stroke width",
       "label-symbol": "Symbol",
       "label-symbol-horizontal-align": "Symbol horizontal align",
       "label-symbol-vertical-align": "Symbol vertical align",

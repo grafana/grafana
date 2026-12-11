@@ -164,6 +164,7 @@ export interface MapLayerOptions {
 export enum FrameGeometrySourceMode {
   Auto = 'auto',
   Coords = 'coords',
+  GeoJSON = 'geojson',
   Geohash = 'geohash',
   Lookup = 'lookup',
 }
@@ -952,6 +953,10 @@ export interface FrameGeometrySource {
    * Field mappings
    */
   geohash?: string;
+  /**
+   * Field containing GeoJSON geometry (e.g. PostGIS ST_AsGeoJSON output)
+   */
+  geojson?: string;
   latitude?: string;
   longitude?: string;
   lookup?: string;

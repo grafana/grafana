@@ -4,6 +4,7 @@ import { type Observable, of } from 'rxjs';
 
 import {
   type FieldConfigPropertyItem,
+  type SliderFieldConfigSettings,
   type StandardEditorProps,
   type StandardEditorsRegistryItem,
   type FrameMatcher,
@@ -17,7 +18,16 @@ import {
   type TextDimensionConfig,
   type ScalarDimensionConfig,
 } from '@grafana/schema';
-import { ColorPicker, Field, Stack, InlineField, InlineFieldRow, InlineLabel, RadioButtonGroup } from '@grafana/ui';
+import {
+  Box,
+  ColorPicker,
+  Field,
+  Stack,
+  InlineField,
+  InlineFieldRow,
+  InlineLabel,
+  RadioButtonGroup,
+} from '@grafana/ui';
 import { NumberValueEditor } from 'app/core/components/OptionsUI/number';
 import { SliderValueEditor } from 'app/core/components/OptionsUI/slider';
 import { ColorDimensionEditor } from 'app/features/dimensions/editors/ColorDimensionEditor';
@@ -25,7 +35,12 @@ import { ResourceDimensionEditor } from 'app/features/dimensions/editors/Resourc
 import { ScalarDimensionEditor } from 'app/features/dimensions/editors/ScalarDimensionEditor';
 import { ScaleDimensionEditor } from 'app/features/dimensions/editors/ScaleDimensionEditor';
 import { TextDimensionEditor } from 'app/features/dimensions/editors/TextDimensionEditor';
-import { ResourceFolderName, defaultTextConfig, MediaType } from 'app/features/dimensions/types';
+import {
+  type ColorDimensionOptions,
+  ResourceFolderName,
+  defaultTextConfig,
+  MediaType,
+} from 'app/features/dimensions/types';
 
 import {
   HorizontalAlign,
@@ -43,6 +58,7 @@ interface StyleEditorOptions {
   layerInfo?: Observable<LayerContentInfo>;
   simpleFixedValues?: boolean;
   displayRotation?: boolean;
+  displayStroke?: boolean;
   hideSymbol?: boolean;
   frameMatcher?: FrameMatcher;
 }
@@ -50,6 +66,19 @@ interface StyleEditorOptions {
 type EditorProps = StandardEditorProps<StyleConfig, StyleEditorOptions>;
 type Props = Omit<EditorProps, 'item'> & {
   item: Pick<EditorProps['item'], 'settings'>;
+};
+
+const strokeColorItem: StandardEditorsRegistryItem<ColorDimensionConfig, ColorDimensionOptions> = {
+  id: 'lineColor',
+  name: 'Stroke color',
+  editor: ColorDimensionEditor,
+};
+
+const strokeWidthItem: StandardEditorsRegistryItem<number, SliderFieldConfigSettings> = {
+  id: 'lineWidth',
+  name: 'Stroke width',
+  editor: SliderValueEditor,
+  settings: { min: 0, max: 20, step: 0.5 },
 };
 
 export const StyleEditor = (props: Props) => {
@@ -78,6 +107,14 @@ export const StyleEditor = (props: Props) => {
 
   const onOpacityChange = (opacityValue: number | undefined) => {
     onChange({ ...value, opacity: opacityValue });
+  };
+
+  const onLineColorChange = (lineColorValue: ColorDimensionConfig | undefined) => {
+    onChange({ ...value, lineColor: lineColorValue });
+  };
+
+  const onLineWidthChange = (lineWidth: number | undefined) => {
+    onChange({ ...value, lineWidth });
   };
 
   const onRotationChange = (rotationValue: ScalarDimensionConfig | undefined) => {
@@ -130,6 +167,8 @@ export const StyleEditor = (props: Props) => {
   const symbolVertId = useId();
   const color1Id = useId();
   const fillOpacityId = useId();
+  const strokeColorId = useId();
+  const strokeWidthId = useId();
   const rotationAngle1Id = useId();
   const textId = useId();
   const fontSizeId = useId();
@@ -334,6 +373,30 @@ export const StyleEditor = (props: Props) => {
           }
         />
       </Field>
+      {settings?.displayStroke && (
+        <Box marginBottom={2}>
+          <Stack direction="column" gap={2}>
+            <Field noMargin label={t('geomap.style-editor.label-stroke-color', 'Stroke color')}>
+              <ColorDimensionEditor
+                id={strokeColorId}
+                value={value?.lineColor ?? value?.color ?? defaultStyleConfig.color}
+                context={context}
+                onChange={onLineColorChange}
+                item={strokeColorItem}
+              />
+            </Field>
+            <Field noMargin label={t('geomap.style-editor.label-stroke-width', 'Stroke width')}>
+              <SliderValueEditor
+                id={strokeWidthId}
+                value={value?.lineWidth ?? 1}
+                context={context}
+                onChange={onLineWidthChange}
+                item={strokeWidthItem}
+              />
+            </Field>
+          </Stack>
+        </Box>
+      )}
       {settings?.displayRotation && (
         <Field label={t('geomap.style-editor.label-rotation-angle', 'Rotation angle')}>
           <ScalarDimensionEditor
