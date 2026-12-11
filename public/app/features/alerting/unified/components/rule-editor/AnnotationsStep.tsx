@@ -15,7 +15,7 @@ import { isGrafanaManagedRuleByType } from '../../utils/rules';
 
 import AnnotationHeaderField from './AnnotationHeaderField';
 import DashboardAnnotationField from './DashboardAnnotationField';
-import { DashboardPicker, type PanelDTO, getVisualPanels } from './DashboardPicker';
+import { DashboardPicker, type PanelDTO, getDashboardUid, getVisualPanels } from './DashboardPicker';
 import { NeedHelpInfo } from './NeedHelpInfo';
 import { RuleEditorSection } from './RuleEditorSection';
 import { type DashboardResponse, useDashboardQuery } from './useDashboardQuery';
@@ -43,7 +43,8 @@ const AnnotationsStep = () => {
   const { dashboard, isFetching: isDashboardFetching } = useDashboardQuery(selectedDashboardUid);
 
   useEffect(() => {
-    if (isDashboardFetching || !dashboard) {
+    // useDashboardQuery keeps the previous dashboard until the new one has loaded
+    if (isDashboardFetching || !dashboard || getDashboardUid(dashboard) !== selectedDashboardUid) {
       return;
     }
 
@@ -52,7 +53,7 @@ const AnnotationsStep = () => {
     const allPanels = getVisualPanels(dashboard);
     const currentPanel = allPanels.find((panel) => panel.id === selectedPanelId);
     setSelectedPanel(currentPanel);
-  }, [selectedPanelId, dashboard, isDashboardFetching]);
+  }, [selectedDashboardUid, selectedPanelId, dashboard, isDashboardFetching]);
 
   const setSelectedDashboardAndPanelId = (dashboardUid: string, panelId: number) => {
     const updatedAnnotations = produce(annotations, (draft) => {
