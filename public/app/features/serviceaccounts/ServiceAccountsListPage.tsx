@@ -4,6 +4,7 @@ import { connect, type ConnectedProps } from 'react-redux';
 
 import { type GrafanaTheme2, type OrgRole } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
+import { useAppPluginInstalled } from '@grafana/runtime';
 import {
   ConfirmModal,
   FilterInput,
@@ -16,6 +17,7 @@ import {
   useStyles2,
   TextLink,
 } from '@grafana/ui';
+import { AUTH_APP_ID } from 'app/core/appPluginIds';
 import { Page } from 'app/core/components/Page/Page';
 import config from 'app/core/config';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -174,6 +176,7 @@ export const ServiceAccountsListPageUnconnected = ({
     setCurrentServiceAccount(null);
   };
 
+  const { value: hasCloudAccessPolicies } = useAppPluginInstalled(AUTH_APP_ID);
   const subTitle = (
     <span>
       <Trans i18nKey="serviceaccounts.service-accounts-list-page-unconnected.sub-title">
@@ -182,6 +185,16 @@ export const ServiceAccountsListPageUnconnected = ({
           documentation.
         </TextLink>
       </Trans>
+      {/* Cloud access policies already points here for Grafana resources; point back for telemetry. */}
+      {hasCloudAccessPolicies && (
+        <>
+          {' '}
+          <Trans i18nKey="serviceaccounts.service-accounts-list-page-unconnected.sub-title-cloud-access-policies">
+            To send metrics, logs, traces or profiles to Grafana Cloud, use{' '}
+            <TextLink href={`/a/${AUTH_APP_ID}`}>Cloud access policies</TextLink> instead.
+          </Trans>
+        </>
+      )}
     </span>
   );
 
