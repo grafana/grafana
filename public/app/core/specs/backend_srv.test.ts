@@ -1362,6 +1362,56 @@ describe('backendSrv', () => {
       });
     });
 
+    describe('when request is cancelled by requestId', () => {
+      const setup = () => {
+        const url = '/api/chunked-data';
+        const { backendSrv, fromFetchMock } = getTestContext({ url });
+        const mockReader = { read: jest.fn(() => new Promise(() => {})), cancel: jest.fn() };
+        fromFetchMock.mockReturnValue(
+          of({
+            ok: true,
+            status: 200,
+            statusText: 'OK',
+            headers: [],
+            body: { getReader: jest.fn().mockReturnValue(mockReader) },
+            url,
+            type: 'basic',
+            redirected: false,
+          })
+        );
+        const errors: unknown[] = [];
+        backendSrv.chunked({ url, method: 'GET', requestId: 'A' }).subscribe({ error: (e) => errors.push(e) });
+        return { backendSrv, mockReader, errors };
+      };
+
+      it('then a new request with the same requestId cancels it', () => {
+        const { backendSrv, mockReader, errors } = setup();
+
+        backendSrv.resolveCancelerIfExists('A');
+
+        expect(mockReader.cancel).toHaveBeenCalled();
+        expect(errors).toEqual([expect.objectContaining({ cancelled: true, type: DataQueryErrorType.Cancelled })]);
+      });
+
+      it('then cancelAllInFlightRequests cancels it', () => {
+        const { backendSrv, mockReader, errors } = setup();
+
+        backendSrv.cancelAllInFlightRequests();
+
+        expect(mockReader.cancel).toHaveBeenCalled();
+        expect(errors).toEqual([expect.objectContaining({ cancelled: true })]);
+      });
+
+      it('then another requestId does not cancel it', () => {
+        const { backendSrv, mockReader, errors } = setup();
+
+        backendSrv.resolveCancelerIfExists('B');
+
+        expect(mockReader.cancel).not.toHaveBeenCalled();
+        expect(errors).toEqual([]);
+      });
+    });
+
     describe('when request throws an error', () => {
       it('then it should complete immediately', async () => {
         const url = '/api/chunked-data';
