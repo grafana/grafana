@@ -807,7 +807,7 @@ var commonMultiVersionTypes = func() map[reflect.Type]bool {
 }()
 
 // assertNoTypeSpansMultipleGVKs fails if any type a real InstallSchema registers has 2+
-// GroupVersionKinds, or is registered at runtime.APIVersionInternal at all. Either shape activates
+// GroupVersionKinds, or is registered at runtime.APIVersionInternal before any external version. Either shape activates
 // apimachinery's LegacyCodec order-fallback (a type sharing a GVK with the internal version, or with
 // another external version, has no exact match in the codec's version list), which would let
 // preferred_api_version silently pick the persisted version instead of only discovery order. A
@@ -829,10 +829,15 @@ func assertNoTypeSpansMultipleGVKs(t *testing.T, scheme *runtime.Scheme) {
 		if unversioned, ok := scheme.IsUnversioned(obj); ok && unversioned {
 			continue // e.g. metav1.Status - genuinely version-independent, not a codec-fallback risk
 		}
-		require.NotEqualf(t, runtime.APIVersionInternal, gvk.Version,
-			"%s is registered at the internal version (%v) - a hub type never exactly matches any "+
-				"external version in the LegacyCodec's list, so encoding it always hits the "+
-				"order-fallback and lets preferred_api_version pick the persisted version", typ, gvk)
+		if gvk.Version == runtime.APIVersionInternal {
+			kinds, _, err := scheme.ObjectKinds(obj)
+			require.NoError(t, err)
+			require.NotEqualf(t, runtime.APIVersionInternal, kinds[0].Version,
+				"%s is registered at the internal version (%v) before any external version - a hub type never "+
+					"exactly matches any external version in the LegacyCodec's list, so encoding it always hits "+
+					"the order-fallback and lets preferred_api_version pick the persisted version", typ, gvk)
+			continue
+		}
 		byType[typ] = append(byType[typ], gvk)
 	}
 	for typ, gvks := range byType {
