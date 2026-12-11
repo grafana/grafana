@@ -3,7 +3,6 @@ package jobs
 import (
 	"context"
 	"errors"
-	"fmt"
 	"maps"
 	"strconv"
 	"time"
@@ -38,7 +37,7 @@ const (
 	// RenewLease and Complete verify the claim in the store is still the one we placed.
 	LabelJobClaimOwner = "provisioning.grafana.app/claim-owner"
 	// LabelRepository contains the repository name as a label. This allows for label selectors to find the archived version of a job.
-	LabelRepository = "provisioning.grafana.app/repository"
+	LabelRepository = appjobs.LabelRepository
 	// LabelJobOriginalUID contains the Job's original uid as a label. This allows for label selectors to find the archived version of a job.
 	LabelJobOriginalUID = "provisioning.grafana.app/original-uid"
 )
@@ -561,34 +560,27 @@ func (s *persistentStore) Insert(ctx context.Context, namespace string, spec pro
 	// establish the provisioning identity themselves before calling Insert.
 	job := &provisioning.Job{
 		ObjectMeta: metav1.ObjectMeta{
-			Namespace: namespace,
-			Labels: map[string]string{
-				LabelRepository: spec.Repository,
-			},
+			Namespace:   namespace,
 			Annotations: webhookAttributionFromContext(ctx),
 		},
 		Spec: spec,
 	}
-	if err := mutateJobAction(job); err != nil {
-		span.RecordError(err)
-		return nil, err
-	}
-	generateJobName(job) // Side-effect: updates the job's name.
 
-	logger = logger.With("job", job.GetName())
-	span.SetAttributes(attribute.String("job.name", job.GetName()))
-
+	// Do not add any mutations or validations here -
+	// Modify the jobs mutator so both endpoints:
+	// /jobs and /repositories/repo/jobs can share the logic
 	created, err := s.client.Jobs(namespace).Create(ctx, job, metav1.CreateOptions{})
-	if apierrors.IsAlreadyExists(err) {
-		span.RecordError(err)
-		return nil, apifmt.Errorf("job '%s' in '%s' already exists: %w", job.GetName(), job.GetNamespace(), err)
-	}
 	if err != nil {
 		span.RecordError(err)
-		return nil, apifmt.Errorf("failed to create job '%s' in '%s': %w", job.GetName(), job.GetNamespace(), err)
+		var status apierrors.APIStatus
+		if errors.As(err, &status) {
+			return nil, err
+		}
+		return nil, apifmt.Errorf("failed to create '%s' job for repository '%s' in '%s': %w", spec.Action, spec.Repository, namespace, err)
 	}
 
-	logger.Info("insert job complete")
+	span.SetAttributes(attribute.String("job.name", created.GetName()))
+	logger.Info("insert job complete", "job", created.GetName())
 	return created, nil
 }
 
@@ -779,54 +771,6 @@ func (s *persistentStore) deleteUnclaimedJob(ctx context.Context, logger logging
 
 	logger.Warn("leaving job in queue after repeated delete conflicts", "job", name)
 	return false, nil
-}
-
-// generateJobName creates and updates the job's name to one that fits it.
-func generateJobName(job *provisioning.Job) {
-	switch job.Spec.Action {
-	case provisioning.JobActionMigrate, provisioning.JobActionPull:
-		// Pull and migrate jobs should never run at the same time. Hence, the name encapsulates them both (and the spec differentiates them).
-		job.Name = job.Spec.Repository + "-sync"
-	case provisioning.JobActionPullRequest:
-		var pr int
-		if job.Spec.PullRequest != nil {
-			pr = job.Spec.PullRequest.PR
-		}
-		// There may be multiple pull requests at the same time. They need different names.
-		job.Name = fmt.Sprintf("%s-pr-%d", job.Spec.Repository, pr)
-	case provisioning.JobActionTest:
-		// Test jobs exist to generate concurrent load, so many must be queued
-		// against the same repository at once. A unique suffix avoids the
-		// already-exists collision a deterministic name would cause.
-		job.Name = fmt.Sprintf("%s-test-%s", job.Spec.Repository, util.GenerateShortUID())
-	default:
-		job.Name = fmt.Sprintf("%s-%s", job.Spec.Repository, job.Spec.Action)
-	}
-}
-
-func mutateJobAction(job *provisioning.Job) error {
-	kinds := map[provisioning.JobAction]any{}
-	spec := job.Spec
-	if spec.Migrate != nil {
-		job.Spec.Action = provisioning.JobActionMigrate
-		kinds[provisioning.JobActionMigrate] = spec.Migrate
-	}
-	if spec.Pull != nil {
-		job.Spec.Action = provisioning.JobActionPull
-		kinds[provisioning.JobActionPull] = spec.Pull
-	}
-	if spec.Push != nil {
-		job.Spec.Action = provisioning.JobActionPush
-		kinds[provisioning.JobActionPush] = spec.Push
-	}
-	if spec.PullRequest != nil {
-		job.Spec.Action = provisioning.JobActionPullRequest
-		kinds[provisioning.JobActionPullRequest] = spec.PullRequest
-	}
-	if len(kinds) > 1 {
-		return apierrors.NewBadRequest("multiple job types found")
-	}
-	return nil
 }
 
 type webhookAttributionCtxKey struct{}

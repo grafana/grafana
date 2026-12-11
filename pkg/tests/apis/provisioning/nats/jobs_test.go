@@ -23,7 +23,11 @@ func TestIntegrationProvisioningNATS_JobProcessedOverNATS(t *testing.T) {
 	helper := sharedHelper(t)
 
 	helper.CreateLocalRepo(t, common.TestRepo{Name: "nats-job-repo", SkipSync: true})
-	job := helper.CreatePullJob(t, "nats-job-direct", "nats-job-repo")
+	job := helper.CreateJob(t, provisioning.JobSpec{
+		Action:     provisioning.JobActionPull,
+		Repository: "nats-job-repo",
+		Pull:       &provisioning.SyncJobOptions{},
+	})
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
 		got, err := helper.Jobs.Resource.Get(t.Context(), job.GetName(), metav1.GetOptions{})
