@@ -55,6 +55,7 @@ export interface ComposerDocument<Spec, Session = unknown> {
   /** Runs once the session has closed, whoever closed it. */
   finish(): Promise<ComposerExitResult>;
   retrySave?(): Promise<ComposerExitResult>;
+  setPointerEditing?(editing: boolean): void;
 
   readSpec(): { spec: Spec; revision: number };
   /** `isOpen` is the session's own state, checked by the write gate together with the document's. */

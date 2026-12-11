@@ -261,6 +261,30 @@ describe('notebook Composer overlay', () => {
 });
 
 describe('notebook rendering in Composer', () => {
+  it('shows the normal notebook editor in Pointer and restores selection without closing Composer', async () => {
+    const scene = buildNotebook();
+    const session = enterNotebookComposer(scene);
+    render(<scene.Component model={scene} />);
+
+    const editor = () => screen.queryAllByRole('textbox', { name: 'Markdown' });
+    expect(editor()).toHaveLength(0);
+
+    await act(async () => session.setPointerEditing?.(true));
+
+    const editors = await screen.findAllByRole('textbox', { name: 'Markdown' });
+    expect(editors[0]).toHaveTextContent('Checkout is slow');
+    expect(screen.queryByRole('button', { name: 'Comment on Checkout is slow' })).not.toBeInTheDocument();
+
+    act(() => {
+      session.setPointerEditing?.(false);
+      session.pickElement(live());
+    });
+
+    expect(editor()).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Comment on Checkout is slow' })).toBeInTheDocument();
+    expect(session.signal.aborted).toBe(false);
+  });
+
   it.each(['{Enter}', ' '])('picks the focused cell with %s', async (key) => {
     const user = userEvent.setup();
     const scene = buildNotebook();

@@ -292,14 +292,14 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
    * `NotebookAutosave.saveDocumentChange` treats them, and an add leaves them out of what it saves.
    */
   public enterEditModeForDocumentWrite(source: NotebookEditSessionSource): void {
-    if (this.state.isEditing || !canEditNotebooks()) {
+    if ((this.state.isEditing && !this.composer) || !canEditNotebooks()) {
       return;
     }
     this.startEditing(source);
   }
 
   private startEditing(source: NotebookEditSessionSource): void {
-    const wasEditing = this.state.isEditing;
+    const wasEditing = this.state.isEditing && !this.composer;
 
     // Before the state change, because entering edit mode is itself a state change and autosave decides
     // what to write the moment it sees one.
@@ -533,10 +533,9 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
   }
 
   /**
-   * Opens the Composer slot for `session`. Composer is a mode of its own, not editing: the edit chrome
-   * (cell controls, undo, the title editor) stays hidden, and only the session writes, each apply one step
-   * on `editHistory`. Autosave is paused until `exitComposer`, so the session's edits stay unsaved and are
-   * written once when it ends. Leaves edit mode first, which saves what was typed there.
+   * Opens the Composer slot for `session`. Pointer can show the normal edit controls without starting
+   * a separate editing session. Autosave holds both manual and Assistant edits until `exitComposer`.
+   * Leaves normal edit mode first, which saves what was typed there.
    */
   public enterComposer(session: NotebookComposerSession): boolean {
     if (this.composer || !this.isActive || !canEditNotebooks() || !this.state.uid || this.state.isDraft) {
@@ -551,12 +550,25 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
     return true;
   }
 
+  public setComposerPointerEditing(session: NotebookComposerSession, editing: boolean): void {
+    if (this.composer !== session || Boolean(this.state.isEditing) === editing || (editing && !canEditNotebooks())) {
+      return;
+    }
+    if (!editing) {
+      this.state.body.commitPendingEdits();
+      this.commitTitleEdit();
+    }
+    // Normal Editing would close Composer and flush its pending save.
+    this.setState({ isEditing: editing });
+  }
+
   /** Closes the Composer slot. The session then resumes autosave, which writes what it held back. */
   public exitComposer(): void {
     const session = this.composer;
     if (!session) {
       return;
     }
+    this.setComposerPointerEditing(session, false);
     this.composer = undefined;
     this.setState({ isComposing: false });
     session.close();

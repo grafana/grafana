@@ -111,7 +111,16 @@ class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec,
     return { save: await this.scene.autosave.retrySave() };
   }
 
+  public setPointerEditing(editing: boolean): void {
+    if (this.session && (!editing || notebookComposerEnabled())) {
+      this.scene.setComposerPointerEditing(this.session, editing);
+    }
+  }
+
   public readSpec(): { spec: ComposerNotebookSpec; revision: number } {
+    // Further typing must get a new revision even if it follows this snapshot within the undo coalescing window.
+    this.scene.state.body.commitPendingEdits();
+    this.scene.commitTitleEdit();
     return { spec: transformNotebookSceneToSaveModel(this.scene), revision: this.scene.editHistory.revision };
   }
 

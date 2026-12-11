@@ -127,6 +127,7 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
   public readonly closed: Promise<ComposerExitResult>;
   /** Notebooks only: see `ComposerSessionAPI.retrySave`. Before the session ends it waits for the end. */
   public readonly retrySave?: () => Promise<ComposerExitResult>;
+  public readonly setPointerEditing?: (editing: boolean) => void;
 
   private readonly controller = new AbortController();
   private exitReason?: ComposerExitReason;
@@ -177,6 +178,14 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
     const retry = document.retrySave?.bind(document);
     if (retry) {
       this.retrySave = () => (this.ended ? retry() : this.closed);
+    }
+    const setPointerEditing = document.setPointerEditing?.bind(document);
+    if (setPointerEditing) {
+      this.setPointerEditing = (editing) => {
+        if (!this.ended) {
+          setPointerEditing(editing);
+        }
+      };
     }
   }
 

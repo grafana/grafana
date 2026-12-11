@@ -28,6 +28,7 @@ import { NotebookMutationClient } from '../mutation-api/NotebookMutationClient';
 import { NOTEBOOKS_FLAG, notebookSpec } from '../mutation-api/test-utils';
 import { needsConfirmBeforeLeaving } from '../scene/NotebookPrompt';
 import { type NotebookScene } from '../scene/NotebookScene';
+import { NotebookSceneUrlSync } from '../scene/NotebookSceneUrlSync';
 import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
 import { transformNotebookToScene } from '../serialization/transformNotebookToScene';
 
@@ -263,6 +264,58 @@ describe('the extension sidebar', () => {
 });
 
 describe('writing', () => {
+  it('saves Pointer edits and Assistant edits together on exit with shared Undo and Redo', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    const urlSync = new NotebookSceneUrlSync(scene);
+    const body = scene.state.body;
+    const cell = body.contentCells()[0];
+    const name = cell.state.elementName;
+
+    session.setPointerEditing?.(true);
+    expect(urlSync.getUrlState().edit).toBeUndefined();
+    body.setCellContent(cell, { kind: 'Markdown', spec: { text: 'Manual note' } });
+    session.setPointerEditing?.(false);
+    expect(scene.getComposerSession()).toBe(session);
+    await expect(retitle(session, 'Assistant title')).resolves.toMatchObject({ status: 'applied' });
+
+    session.setPointerEditing?.(true);
+    scene.editHistory.undo();
+    scene.editHistory.undo();
+    expect(scene.state.title).not.toBe('Assistant title');
+    expect(scene.state.body.contentCells()[0].state.content).not.toMatchObject({ spec: { text: 'Manual note' } });
+    scene.editHistory.redo();
+    scene.editHistory.redo();
+    scene.state.$timeRange.setState({ from: 'now-3h' });
+    expect(updateNotebook).not.toHaveBeenCalled();
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(updateNotebook).mock.calls[0][1]).toMatchObject({
+      title: 'Assistant title',
+      timeSettings: { from: 'now-3h' },
+      elements: { [name]: { spec: { content: { spec: { text: 'Manual note' } } } } },
+    });
+    expect(scene.state.isEditing).toBe(false);
+  });
+
+  it('refuses an Assistant write when the user kept typing after the snapshot', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    session.setPointerEditing?.(true);
+    const body = scene.state.body;
+    const cell = body.contentCells()[0];
+    body.setCellContent(cell, { kind: 'Markdown', spec: { text: 'Manual' } });
+    const { spec, revision } = await session.readSpec();
+
+    body.setCellContent(cell, { kind: 'Markdown', spec: { text: 'Manual edit' } });
+
+    await expect(session.applySpec(spec, { signal: live(), baseRevision: revision })).resolves.toMatchObject({
+      status: 'stale',
+    });
+    expect(cell.state.content).toMatchObject({ spec: { text: 'Manual edit' } });
+  });
+
   it('applies a whole spec as one native undo step per turn', async () => {
     const scene = onRoute();
     const original = scene.state.title;
@@ -825,14 +878,16 @@ describe('saving', () => {
     expect(updateNotebook).toHaveBeenCalledTimes(1);
   });
 
-  it('saves a held-back edit when entering edit mode by hand ends the session', async () => {
+  it.each([false, true])('saves a held-back edit when switching to Editing (Pointer on: %s)', async (pointer) => {
     const scene = onRoute();
     const session = enterNotebookComposer(scene);
     await retitle(session, 'Then by hand');
+    session.setPointerEditing?.(pointer);
 
     scene.onEnterEditMode();
 
     expect(scene.state.isEditing).toBe(true);
+    expect(scene.state.isComposing).toBe(false);
     await expect(session.closed).resolves.toEqual({ save: { status: 'saved' } });
   });
 });

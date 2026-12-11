@@ -406,4 +406,6 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
    * here (overwriting is the notebook's own conflict prompt), so it resolves with 'conflict' again.
    */
   retrySave?(): Promise<ComposerExitResult>;
+  /** Show the document's normal editor while Pointer is active, without leaving Composer. */
+  setPointerEditing?(editing: boolean): void;
 }
