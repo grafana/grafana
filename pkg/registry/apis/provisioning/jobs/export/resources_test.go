@@ -1,6 +1,7 @@
 package export
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,7 +14,6 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
-	kjson "sigs.k8s.io/json"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
@@ -117,8 +117,7 @@ func TestLibraryPanelExportOldAlphaContract(t *testing.T) {
 
 	// This is the old server's typed contract for the fields in the fixture.
 	// In particular, its Strict decoder does not accept spec.additionalProperties.
-	validateOldAlpha := func(t *testing.T, data []byte) []error {
-		t.Helper()
+	validateOldAlpha := func(data []byte) error {
 		var old struct {
 			APIVersion string            `json:"apiVersion"`
 			Kind       string            `json:"kind"`
@@ -128,13 +127,11 @@ func TestLibraryPanelExportOldAlphaContract(t *testing.T) {
 				Type  string `json:"type"`
 			} `json:"spec"`
 		}
-		strictErrors, err := kjson.UnmarshalStrict(data, &old)
-		require.NoError(t, err)
-		return strictErrors
+		decoder := json.NewDecoder(bytes.NewReader(data))
+		decoder.DisallowUnknownFields()
+		return decoder.Decode(&old)
 	}
-	strictErrors := validateOldAlpha(t, []byte(`{"spec":{"title":"Panel","type":"text","additionalProperties":{"maxDataPoints":200}}}`))
-	require.Len(t, strictErrors, 1)
-	require.ErrorContains(t, strictErrors[0], "spec.additionalProperties")
+	require.ErrorContains(t, validateOldAlpha([]byte(`{"spec":{"title":"Panel","type":"text","additionalProperties":{"maxDataPoints":200}}}`)), `unknown field "additionalProperties"`)
 
 	for _, selective := range []bool{false, true} {
 		t.Run(fmt.Sprintf("selective=%v", selective), func(t *testing.T) {
@@ -188,7 +185,7 @@ func TestLibraryPanelExportOldAlphaContract(t *testing.T) {
 			require.Contains(t, files, dash.GetName(), "the incompatible panel must not block other resource kinds")
 			for name, data := range files {
 				if name != dash.GetName() {
-					require.Empty(t, validateOldAlpha(t, data), "file %q must re-import under the old strict contract", name)
+					require.NoError(t, validateOldAlpha(data), "file %q must re-import under the old strict contract", name)
 				}
 			}
 			require.NotContains(t, files, legacy.GetName(), "do not silently lose status-only settings")
