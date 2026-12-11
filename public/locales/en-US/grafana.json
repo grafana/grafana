@@ -13926,6 +13926,7 @@
       "tv-alert": "Press ESC to exit kiosk mode"
     },
     "megamenu": {
+      "admin": "Admin",
       "click-to-dock": "Click to dock",
       "close": "Close menu",
       "customise": "Customise navigation",
@@ -13935,8 +13936,11 @@
       "customise-saving": "Saving…",
       "dialog-label": "Navigation",
       "dock": "Dock menu",
-      "header-title": "Navigation",
+      "interactive-learning": "Interactive Learning",
+      "knowledge-base": "Knowledge Base",
+      "learn": "Learn",
       "list-label": "Navigation",
+      "my-learning": "My Learning",
       "open": "Main menu",
       "pin-error": "Failed to update pinned menu items",
       "pinned-list-label": "Pinned items",
@@ -13958,7 +13962,9 @@
       "aria-label": "Change organization"
     },
     "profile": {
-      "aria-label": "Profile"
+      "aria-label": "Profile",
+      "switch-organization": "Switch organization",
+      "tooltip": "Profile: {{name}}"
     },
     "quick-add": {
       "aria-label": "New",

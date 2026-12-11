@@ -9,6 +9,7 @@ import { t, Trans } from '@grafana/i18n';
 import {
   useFlagGrafanaMegaMenuPeekAndDock,
   useFlagGrafanaMegaMenuResizable,
+  useFlagGrafanaMoveTopNavToMegaMenu,
   useFlagGrafanaScopesDashboardsMegaMenu,
   useFlagGrafanaVisualDesignRefresh,
 } from '@grafana/runtime/internal';
@@ -25,6 +26,7 @@ import { MegaMenuPinnedItem } from './MegaMenuPinnedItem';
 import { MegaMenuResizeHandle } from './MegaMenuResizeHandle';
 import { useMegaMenuSectionExtension } from './MegaMenuSectionExtensionPoint';
 import { MegaMenuSkeleton } from './MegaMenuSkeleton';
+import { MegaMenuUtilityFooter } from './MegaMenuUtilityFooter';
 import { useNavCustomization } from './hooks';
 import { MENU_WIDTH } from './menuWidth';
 import { useMegaMenuSectionCollapsed, useMegaMenuSectionSplitter } from './useMegaMenuSectionSplitter';
@@ -80,6 +82,8 @@ export const MegaMenu = memo(
     const peekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
     const resizable = useFlagGrafanaMegaMenuResizable();
     const navId = useId();
+    const moveTopNavToMegaMenu = useFlagGrafanaMoveTopNavToMegaMenu();
+    const showUtilityRows = moveTopNavToMegaMenu && !editMode;
     const showFooter = editMode || (canCustomise && !isLoading) || !peekAndDock;
 
     const handleDockedMenu = () => {
@@ -315,17 +319,23 @@ export const MegaMenu = memo(
               </>
             )}
           </div>
-          {/* Below a plugin section, as the navigation's end then sits above the section, out of sight. The divider
-              marks where the section, which scrolls, ends. */}
+          {showUtilityRows && (
+            <>
+              <hr className={styles.dividerLine} />
+              <MegaMenuUtilityFooter />
+            </>
+          )}
           {sectionShown && (
             <div className={styles.menuAction}>
-              <hr className={cx(styles.dividerLine, styles.menuActionDivider)} />
+              {/* The rows above already end in space, so no divider between them and the action */}
+              {!showUtilityRows && <hr className={cx(styles.dividerLine, styles.menuActionDivider)} />}
               <div>
                 <MegaMenuExtensionPoint />
               </div>
             </div>
           )}
-          {showFooter && <hr className={styles.dividerLine} />}
+          {/* The rows above already end in a divider */}
+          {showFooter && !showUtilityRows && <hr className={styles.dividerLine} />}
           {showFooter && (
             <div className={cx(styles.footer, editMode && styles.footerEditMode)}>
               {editMode && (
