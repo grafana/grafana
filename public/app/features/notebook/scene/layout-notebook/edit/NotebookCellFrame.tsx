@@ -434,14 +434,14 @@ const getStyles = (theme: GrafanaTheme2) => ({
   // which would otherwise replace these, the active one included.
   commentsPresent: css({
     '&&&&': {
-      outline: `2px solid ${colorManipulator.alpha(theme.colors.warning.border, 0.35)}`,
+      outline: `2px solid ${colorManipulator.alpha(theme.colors.accent.border, 0.35)}`,
       outlineOffset: theme.spacing(0.5),
       borderRadius: theme.shape.radius.default,
     },
   }),
   commentsActive: css({
     '&&&&': {
-      outline: `2px solid ${theme.colors.warning.border}`,
+      outline: `2px solid ${theme.colors.accent.border}`,
       outlineOffset: theme.spacing(0.5),
       borderRadius: theme.shape.radius.default,
     },
