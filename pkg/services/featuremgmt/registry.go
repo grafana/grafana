@@ -3524,6 +3524,15 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:         "grafana.moveTopNavToMegaMenu",
+			Description:  "Moves the Administration, Help and Profile menus, and the organization switcher, into a footer in the mega menu, and removes them from the top bar",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaFrontendNavigation,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:        "grafana.megaMenuResizable",
 			Description: "Lets users resize the mega menu by dragging a handle on its edge",
 			Stage:       FeatureStageExperimental,

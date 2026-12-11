@@ -204,6 +204,7 @@ declare module "@openfeature/core" {
     | "grafana.extensionSidebarFloating"
     | "grafana.extensionSidebarPlacements"
     | "grafana.megaMenuPeekAndDock"
+    | "grafana.moveTopNavToMegaMenu"
     | "grafana.megaMenuResizable"
     | "grafana.assistantPageCanvas"
     | "grafana.otelLogDetails"
