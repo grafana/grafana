@@ -13908,18 +13908,6 @@
     "item": {
       "bookmark": {
         "tooltip": "Bookmark {{itemName}}"
-      },
-      "hide": {
-        "tooltip": "Hide {{itemName}}"
-      },
-      "pin": {
-        "tooltip": "Pin {{itemName}}"
-      },
-      "show": {
-        "tooltip": "Show {{itemName}}"
-      },
-      "unpin": {
-        "tooltip": "Unpin {{itemName}}"
       }
     },
     "kiosk": {
@@ -13928,18 +13916,12 @@
     "megamenu": {
       "click-to-dock": "Click to dock",
       "close": "Close menu",
-      "customise": "Customise navigation",
-      "customise-cancel": "Cancel",
-      "customise-done": "Done",
-      "customise-reset": "Reset navigation - show all items, unpin all and reset order",
-      "customise-saving": "Saving…",
       "dialog-label": "Navigation",
       "dock": "Dock menu",
       "header-title": "Navigation",
       "list-label": "Navigation",
       "open": "Main menu",
       "pin-error": "Failed to update pinned menu items",
-      "pinned-list-label": "Pinned items",
       "resize": "Resize menu",
       "resize-hint": "Use the left and right arrow keys to resize. Hold Shift for larger steps. Press Home to reset.",
       "resize-value": "{{width}} pixels wide",
@@ -13951,8 +13933,7 @@
       "children-partial-error": "Failed to load some items",
       "collapse-aria-label": "Collapse section: {{sectionName}}",
       "expand-aria-label": "Expand section: {{sectionName}}",
-      "loading-aria-label": "Loading {{sectionName}}",
-      "reorder-aria-label": "Reorder {{itemName}}"
+      "loading-aria-label": "Loading {{sectionName}}"
     },
     "org-switcher": {
       "aria-label": "Change organization"
