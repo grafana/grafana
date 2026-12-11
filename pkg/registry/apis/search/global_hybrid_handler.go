@@ -16,8 +16,10 @@ import (
 
 // GlobalHybridSearchDelegate handles a validated explicit target before the local
 // search path. A delegate that returns true owns authorization and the response.
-// The route has already consumed the request body. When forwarding over HTTP,
-// encode the query argument into a fresh request body.
+// The route has already read the query from the request body. When forwarding
+// over HTTP, encode the query argument into a fresh body. For a per-resource
+// route, use the selected target to build the URL and set Resources to nil
+// before encoding the query.
 type GlobalHybridSearchDelegate func(http.ResponseWriter, *http.Request, searchv0.HybridSearchQuery, string) bool
 
 // GlobalHybridSearchFor retains known API authorization policies while the
