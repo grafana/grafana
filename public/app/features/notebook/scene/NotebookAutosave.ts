@@ -149,6 +149,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
   private adoptingIds = false;
   /** Set by `overwriteConflict` for exactly the one write it forces through. Consumed in `write`. */
   private overwriteNextSave = false;
+  private activeConflictPrompt?: symbol;
   /** The save now running, so a caller that reports an outcome can wait for the write to land. */
   private inFlightSave?: Promise<void>;
   private saveAgainWhenIdle = false;
@@ -721,6 +722,9 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
    * current content, whatever it now is, simply wins.
    */
   public overwriteConflict(): void {
+    if (!this.state.isConflict || this.stopped || this.abandoned) {
+      return;
+    }
     this.overwriteNextSave = true;
     this.retry();
   }
@@ -973,6 +977,8 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
   private discardNoopSave(): void {
     this.scheduleSave.cancel();
     this.changePending = false;
+    this.activeConflictPrompt = undefined;
+    this.overwriteNextSave = false;
     this.clearPendingEditOwnership();
     this.failedAttempts = 0;
     const status = this.restingStatus();
@@ -1129,6 +1135,8 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
         // question to the person after they answered it.
         if (isConflict && !this.stopped && !this.overwriteNextSave) {
           const notebookUid = this.scene.state.uid ?? '';
+          const prompt = Symbol();
+          this.activeConflictPrompt = prompt;
           appEvents.publish(
             new ShowConfirmModalEvent({
               title: t('notebooks.autosave.conflict-title', 'Someone else has updated this notebook'),
@@ -1137,6 +1145,10 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
               yesButtonVariant: 'destructive',
               noText: t('notebooks.autosave.conflict-cancel', 'Cancel'),
               onConfirm: () => {
+                if (this.activeConflictPrompt !== prompt || !this.state.isConflict || this.stopped || this.abandoned) {
+                  return;
+                }
+                this.activeConflictPrompt = undefined;
                 NotebookAnalytics.autosaveConflictResolved(
                   notebookUid,
                   NOTEBOOK_AUTOSAVE_CONFLICT_RESOLUTION.OVERWRITE
@@ -1144,6 +1156,10 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
                 this.overwriteConflict();
               },
               onDismiss: () => {
+                if (this.activeConflictPrompt !== prompt) {
+                  return;
+                }
+                this.activeConflictPrompt = undefined;
                 NotebookAnalytics.autosaveConflictResolved(notebookUid, NOTEBOOK_AUTOSAVE_CONFLICT_RESOLUTION.CANCEL);
               },
             })

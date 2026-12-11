@@ -90,10 +90,13 @@ function firstLine(text: string): string | undefined {
 
 const getStyles = (theme: GrafanaTheme2) => ({
   action: css({
-    position: 'absolute',
+    // The standard icon button sets its own position and stacking order.
+    '&&': {
+      position: 'absolute',
+      zIndex: 1,
+    },
     insetBlockStart: theme.spacing(1),
     insetInlineEnd: theme.spacing(1),
-    zIndex: 1,
     scrollMarginBlockStart: theme.spacing(14),
     opacity: 0,
     pointerEvents: 'none',

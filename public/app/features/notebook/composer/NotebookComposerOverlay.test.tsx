@@ -308,6 +308,12 @@ describe('notebook rendering in Composer', () => {
 
     expect(screen.getByRole('button', { name: 'Comment on Checkout is slow' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Comment on Text' })).not.toBeInTheDocument();
+    expect(
+      document.querySelector(`${session.elementSelector}[data-notebook-cell-key="cell-summary"]`)
+    ).toBeInTheDocument();
+    expect(
+      document.querySelector(`${session.elementSelector}[data-notebook-cell-key="${placeholder.state.key}"]`)
+    ).not.toBeInTheDocument();
     expect(session.resolveElementPick(placeholder.state.key!, { x: 0.5, y: 0.5 })).toBeNull();
   });
 

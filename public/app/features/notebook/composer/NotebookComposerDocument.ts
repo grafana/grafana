@@ -22,13 +22,16 @@ import { applyNotebookSpec } from '../actions/applyNotebookSpec';
 import { canEditNotebooks } from '../permissions';
 import { type NotebookScene } from '../scene/NotebookScene';
 import { type NotebookCellItem } from '../scene/layout-notebook/NotebookCellItem';
-import { NOTEBOOK_CELL_KEY_ATTRIBUTE } from '../scene/layout-notebook/edit/cellClassNames';
+import {
+  NOTEBOOK_CELL_KEY_ATTRIBUTE,
+  NOTEBOOK_COMPOSER_EXCLUDED_ATTRIBUTE,
+} from '../scene/layout-notebook/edit/cellClassNames';
 import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
 
 import { getNotebookComposerCellLabel } from './NotebookComposerCellButton';
 import { canEnterNotebookComposer, getRouteNotebook, notebookComposerEnabled } from './notebookComposerAccess';
 
-const CELL_SELECTOR = `[${NOTEBOOK_CELL_KEY_ATTRIBUTE}]`;
+const CELL_SELECTOR = `[${NOTEBOOK_CELL_KEY_ATTRIBUTE}]:not([${NOTEBOOK_COMPOSER_EXCLUDED_ATTRIBUTE}])`;
 const MAX_INTERSECTS = 20;
 
 type NotebookSession = ComposerSession<ComposerNotebookSpec>;
