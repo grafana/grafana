@@ -275,6 +275,7 @@ export const availableIconsIndex = {
   'stopwatch-slash': true,
   sync: true,
   'sync-slash': true,
+  synthetics: true,
   table: true,
   'table-collapse-all': true,
   'table-expand-all': true,
