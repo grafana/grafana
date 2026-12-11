@@ -1,11 +1,11 @@
 import { isNumber } from 'lodash';
+import FlowLine from 'ol-ext/style/FlowLine';
 import Feature, { type FeatureLike } from 'ol/Feature';
 import { LineString, Point, SimpleGeometry } from 'ol/geom';
 import { Group as LayerGroup } from 'ol/layer';
 import VectorImage from 'ol/layer/VectorImage';
 import VectorSource from 'ol/source/Vector';
 import { Fill, Stroke, Style, Circle } from 'ol/style';
-import FlowLine from 'ol-ext/style/FlowLine';
 import { Subscription, throttleTime } from 'rxjs';
 import tinycolor from 'tinycolor2';
 

@@ -3,6 +3,13 @@
   "trailingComma": "es5",
   "singleQuote": true,
   "printWidth": 120,
+  "sortImports": {
+    "groups": [["builtin", "external"], "internal", "parent", "sibling", "index", "unknown"],
+    "internalPattern": ["@grafana", "app/", "img/"],
+    "newlinesBetween": true,
+    "order": "asc",
+    "ignoreCase": false
+  },
   "sortPackageJson": false,
   "ignorePatterns": [
     ".github",
@@ -36,5 +43,13 @@
     "packages/mapbox-jsonlint-lines-primitives/lib/formatter.js",
     "packages/mapbox-jsonlint-lines-primitives/LICENSE",
     "public/mockServiceWorker.js"
+  ],
+  "overrides": [
+    {
+      "files": ["**/*.md", "**/*.mdx", "devenv/**", "e2e-playwright/test-plugins/**"],
+      "options": {
+        "sortImports": false
+      }
+    }
   ]
 }
