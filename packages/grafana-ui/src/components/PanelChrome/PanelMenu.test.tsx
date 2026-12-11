@@ -16,7 +16,7 @@ it('keeps a long panel menu label accessible and actionable', async () => {
       title="TestData random walk"
       menu={
         <Menu>
-          <Menu.Item label={label} onClick={onClick} />
+          <Menu.Item label={label} onClick={onClick} showLabelTooltipOnOverflow />
         </Menu>
       }
     />
@@ -26,6 +26,7 @@ it('keeps a long panel menu label accessible and actionable', async () => {
   const menuItem = screen.getByRole('menuitem', { name: label });
   menuItem.focus();
   expect(menuItem).toHaveFocus();
+  expect(menuItem.querySelector('[data-role="menuitem-label"]')).toHaveAttribute('tabindex', '-1');
   await user.click(menuItem);
   expect(onClick).toHaveBeenCalledTimes(1);
 });

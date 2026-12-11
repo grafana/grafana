@@ -1,23 +1,35 @@
+import userEvent from '@testing-library/user-event';
 import { render, screen } from 'test/test-utils';
 
 import { PluginExtensionTypes } from '@grafana/data';
 
 import { ToolbarExtensionPointMenu } from './ToolbarExtensionPointMenu';
+import { RECENT_NOTEBOOK_EXTENSION_ID } from './getExploreExtensionConfigs';
 
 describe('ToolbarExtensionPointMenu', () => {
-  it('shows the full notebook title in the menu option', () => {
+  it('reveals only the recent notebook label when it overflows', async () => {
+    const user = userEvent.setup();
     const title =
       'Add to "Incident investigation: intermittent checkout latency across us-east, eu-west, and ap-south clusters"';
+    const otherTitle = 'A long action from an installed plugin that is otherwise unrelated to notebook capture';
 
     render(
       <ToolbarExtensionPointMenu
         extensions={[
           {
-            id: 'notebook-quick-add',
+            id: RECENT_NOTEBOOK_EXTENSION_ID,
             pluginId: 'grafana',
             type: PluginExtensionTypes.link,
             title,
             description: 'Add to the recent notebook',
+            onClick: jest.fn(),
+          },
+          {
+            id: 'external-action',
+            pluginId: 'external-app',
+            type: PluginExtensionTypes.link,
+            title: otherTitle,
+            description: 'An external action',
             onClick: jest.fn(),
           },
         ]}
@@ -25,7 +37,13 @@ describe('ToolbarExtensionPointMenu', () => {
       />
     );
 
-    const item = screen.getByRole('menuitem', { name: title });
-    expect(item).toHaveTextContent(title);
+    for (const label of [title, otherTitle]) {
+      Object.defineProperty(screen.getByText(label), 'scrollWidth', { value: 300 });
+    }
+    await user.hover(screen.getByRole('menuitem', { name: title }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(title);
+
+    await user.hover(screen.getByRole('menuitem', { name: otherTitle }));
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 });

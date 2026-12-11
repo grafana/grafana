@@ -12,12 +12,20 @@ import { dispatch } from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { log } from '../../plugins/extensions/logs/log';
-import { createAddedLinkConfig } from '../../plugins/extensions/utils';
+import { createAddedLinkConfig, generateExtensionId } from '../../plugins/extensions/utils';
 import { changeCorrelationEditorDetails } from '../state/main';
 import { runQueries } from '../state/query';
 
 import { getAddToDashboardTitle } from './AddToDashboard/getAddToDashboardTitle';
 import { type PluginExtensionExploreContext } from './ToolbarExtensionPoint';
+
+// eslint-disable-next-line @grafana/i18n/no-untranslated-strings
+const RECENT_NOTEBOOK_EXTENSION_TITLE = 'Add to recent notebook';
+export const RECENT_NOTEBOOK_EXTENSION_ID = generateExtensionId(
+  'grafana',
+  PluginExtensionPoints.ExploreToolbarAction,
+  RECENT_NOTEBOOK_EXTENSION_TITLE
+);
 
 const ExploreToDashboardPanel = lazy(() =>
   import('./AddToDashboard/ExploreToDashboardPanel').then((module) => ({ default: module.ExploreToDashboardPanel }))
@@ -119,8 +127,7 @@ export function getExploreExtensionConfigs(): PluginExtensionAddedLinkConfig[] {
         },
       }),
       createAddedLinkConfig<PluginExtensionExploreContext>({
-        // eslint-disable-next-line @grafana/i18n/no-untranslated-strings
-        title: 'Add to recent notebook',
+        title: RECENT_NOTEBOOK_EXTENSION_TITLE,
         // eslint-disable-next-line @grafana/i18n/no-untranslated-strings
         description: 'Add the query and panel from explore to the last notebook you added to',
         targets: [PluginExtensionPoints.ExploreToolbarAction],

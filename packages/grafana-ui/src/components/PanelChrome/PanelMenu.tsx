@@ -1,13 +1,11 @@
-import { css, cx } from '@emotion/css';
+import { cx } from '@emotion/css';
 import { type ReactElement, useCallback } from 'react';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 
-import { useStyles2 } from '../../themes/ThemeContext';
 import { Button } from '../Button/Button';
 import { Dropdown } from '../Dropdown/Dropdown';
-import { MenuLabelTooltipContext } from '../Menu/MenuLabelTooltipContext';
 import { type TooltipPlacement } from '../Tooltip/types';
 
 interface PanelMenuProps {
@@ -29,7 +27,6 @@ export function PanelMenu({
   menuButtonClass,
   onOpenMenu,
 }: PanelMenuProps) {
-  const styles = useStyles2(getStyles);
   const testId = title ? selectors.components.Panels.Panel.menu(title) : `panel-menu-button`;
 
   const handleVisibility = useCallback(
@@ -43,11 +40,7 @@ export function PanelMenu({
 
   const overlay = () => {
     const menuContent = typeof menu === 'function' ? menu() : menu;
-    return (
-      <MenuLabelTooltipContext.Provider value={true}>
-        <div className={cx(dragClassCancel, styles.menuContainer)}>{menuContent}</div>
-      </MenuLabelTooltipContext.Provider>
-    );
+    return <div className={dragClassCancel}>{menuContent}</div>;
   };
 
   return (
@@ -64,11 +57,3 @@ export function PanelMenu({
     </Dropdown>
   );
 }
-
-const getStyles = () => ({
-  menuContainer: css({
-    '& > [role="menu"]': {
-      maxWidth: 'min(260px, calc(100vw - 32px))',
-    },
-  }),
-});

@@ -49,6 +49,7 @@ import { getEditPanelUrl, tryGetExploreUrlForPanel } from '../utils/urlBuilders'
 import { getDashboardSceneFor, isLibraryPanel } from '../utils/utils';
 import { getPanelIdForVizPanel } from '../utils/utils-panels';
 
+import { DashboardPanelMenu, type DashboardPanelMenuItem } from './DashboardPanelMenu';
 import { DashboardScene } from './DashboardScene';
 import { VizPanelLinks, type VizPanelLinksMenu } from './PanelLinks';
 import { UnlinkLibraryPanelModal } from './UnlinkLibraryPanelModal';
@@ -61,6 +62,10 @@ import {
 } from './dashboardModes';
 import { PanelTimeRangeDrawer } from './panel-timerange/PanelTimeRangeDrawer';
 
+export function createDashboardPanelMenu() {
+  return new DashboardPanelMenu({ $behaviors: [panelMenuBehavior] });
+}
+
 /**
  * Behavior is called when VizPanelMenu is activated (ie when it's opened).
  */
@@ -71,7 +76,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
     const panel = menu.parent as VizPanel;
     const plugin = panel.getPlugin();
 
-    const items: PanelMenuItem[] = [];
+    const items: DashboardPanelMenuItem[] = [];
     const moreSubMenu: PanelMenuItem[] = [];
     const dashboard = getDashboardSceneFor(panel);
     const { isEmbedded } = dashboard.state.meta;
@@ -467,6 +472,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
         items.push({
           text: t('panel.header-menu.add-to-recent-notebook', 'Add to "{{title}}"', { title: recent.title }),
           iconClassName: 'gf-notebook',
+          showLabelTooltipOnOverflow: true,
           onClick: async () => {
             const modal = new AddPanelToNotebookScene({ panelRef: panel.getRef() });
             const capturedTimeRange = modal.getCapturedTimeRange();

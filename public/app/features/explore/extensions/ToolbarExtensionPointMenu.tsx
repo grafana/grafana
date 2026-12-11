@@ -5,6 +5,8 @@ import { selectors } from '@grafana/e2e-selectors';
 import { Menu } from '@grafana/ui';
 import { truncateTitle } from 'app/features/plugins/extensions/utils';
 
+import { RECENT_NOTEBOOK_EXTENSION_ID } from './getExploreExtensionConfigs';
+
 type Props = {
   extensions: PluginExtensionLink[];
   onSelect: (extension: PluginExtensionLink) => void;
@@ -15,7 +17,7 @@ export function ToolbarExtensionPointMenu({ extensions, onSelect }: Props): Reac
   const showDivider = uncategorised.length > 0 && Object.keys(categorised).length > 0;
 
   return (
-    <Menu showLabelTooltipOnOverflow style={{ maxWidth: 'min(260px, calc(100vw - 32px))' }}>
+    <Menu>
       <>
         {Object.keys(categorised).map((category) => (
           <Menu.Group key={category} label={truncateTitle(category, 25)}>
@@ -39,6 +41,7 @@ function renderItems(extensions: PluginExtensionLink[], onSelect: (link: PluginE
         icon={extension?.icon || 'plug'}
         key={extension.id}
         label={extension.title}
+        showLabelTooltipOnOverflow={extension.id === RECENT_NOTEBOOK_EXTENSION_ID}
         onClick={(event) => {
           if (extension.path) {
             return onSelect(extension);

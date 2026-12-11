@@ -1,3 +1,6 @@
-import { createContext } from 'react';
+import { createContext, type MouseEventHandler } from 'react';
 
-export const MenuLabelTooltipContext = createContext(false);
+// For menu renderers that forward action callbacks but cannot forward item props.
+export const MenuLabelTooltipContext = createContext<ReadonlySet<MouseEventHandler<HTMLElement>> | undefined>(
+  undefined
+);

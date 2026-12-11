@@ -1,7 +1,6 @@
 import { css, cx } from '@emotion/css';
 import {
   type ReactElement,
-  useCallback,
   useContext,
   useState,
   useRef,
@@ -63,6 +62,8 @@ export interface MenuItemProps<T = unknown> {
   tabIndex?: number;
   /** List of menu items for the subMenu */
   childItems?: Array<ReactElement<MenuItemProps>>;
+  /** Show the full label in a tooltip when a leaf item’s label is clipped. */
+  showLabelTooltipOnOverflow?: boolean;
   /** Custom style for SubMenu */
   customSubMenuContainerStyles?: CSSProperties;
   /** Shortcut key combination */
@@ -96,6 +97,7 @@ export const MenuItem = React.memo(
       disabled,
       destructive,
       childItems,
+      showLabelTooltipOnOverflow,
       role,
       tabIndex = -1,
       customSubMenuContainerStyles,
@@ -110,16 +112,18 @@ export const MenuItem = React.memo(
     const resolvedIconColor = iconColor && !destructive && !disabled ? iconColor : undefined;
     const [isActive, setIsActive] = useState(active);
     const [isSubMenuOpen, setIsSubMenuOpen] = useState(false);
-    const labelsUseTooltips = useContext(MenuLabelTooltipContext);
+    const tooltipActions = useContext(MenuLabelTooltipContext);
+    const hasSubMenu = Boolean(childItems?.length);
+    const useLabelTooltip = !hasSubMenu && (showLabelTooltipOnOverflow ?? (onClick && tooltipActions?.has(onClick)));
     const labelRef = useRef<HTMLSpanElement>(null);
     const [showLabelTooltip, setShowLabelTooltip] = useState(false);
-    const revealClippedLabel = useCallback(() => {
+    const revealClippedLabel = () => {
       const label = labelRef.current;
-      if (labelsUseTooltips && label) {
+      if (useLabelTooltip && label) {
         setShowLabelTooltip(label.scrollWidth > label.clientWidth);
       }
-    }, [labelsUseTooltips]);
-    const onMouseEnter = useCallback(() => {
+    };
+    const onMouseEnter = () => {
       if (disabled) {
         return;
       }
@@ -127,8 +131,8 @@ export const MenuItem = React.memo(
       setIsSubMenuOpen(true);
       setIsActive(true);
       revealClippedLabel();
-    }, [disabled, revealClippedLabel]);
-    const onMouseLeave = useCallback(() => {
+    };
+    const onMouseLeave = () => {
       if (disabled) {
         return;
       }
@@ -136,12 +140,11 @@ export const MenuItem = React.memo(
       setIsSubMenuOpen(false);
       setIsActive(false);
       setShowLabelTooltip(false);
-    }, [disabled]);
+    };
 
     // Menu items are often built by spreading item objects, so only forward data attributes to the DOM.
     const dataAttributes = Object.fromEntries(Object.entries(rest).filter(([key]) => key.startsWith('data-')));
 
-    const hasSubMenu = childItems && childItems.length > 0;
     const ItemElement = hasSubMenu ? 'div' : url === undefined ? 'button' : 'a';
     const itemStyle = cx(
       {
@@ -214,11 +217,7 @@ export const MenuItem = React.memo(
 
     const hasShortcut = Boolean(shortcut && shortcut.length > 0);
     const labelElement = (
-      <span
-        className={cx(styles.ellipsis, styles.label)}
-        data-role="menuitem-label"
-        tabIndex={labelsUseTooltips ? -1 : undefined}
-      >
+      <span className={cx(styles.ellipsis, styles.label)} data-role="menuitem-label">
         {label}
       </span>
     );
@@ -238,8 +237,8 @@ export const MenuItem = React.memo(
         }}
         onMouseEnter={onMouseEnter}
         onMouseLeave={onMouseLeave}
-        onFocus={labelsUseTooltips && !disabled ? revealClippedLabel : undefined}
-        onBlur={labelsUseTooltips ? () => setShowLabelTooltip(false) : undefined}
+        onFocus={useLabelTooltip && !disabled ? revealClippedLabel : undefined}
+        onBlur={useLabelTooltip ? () => setShowLabelTooltip(false) : undefined}
         onKeyDown={handleKeys}
         // Default to menuitem for all items (links and buttons) so screen readers announce
         // position correctly (e.g. "X of Y") and the menu has proper ARIA semantics.
@@ -267,9 +266,9 @@ export const MenuItem = React.memo(
               aria-hidden
             />
           )}
-          {labelsUseTooltips ? (
+          {useLabelTooltip ? (
             <Tooltip content={label} placement="right" show={showLabelTooltip} ref={labelRef}>
-              {labelElement}
+              <OverflowLabel className={cx(styles.ellipsis, styles.label, styles.overflowLabel)}>{label}</OverflowLabel>
             </Tooltip>
           ) : (
             labelElement
@@ -309,6 +308,11 @@ export const MenuItem = React.memo(
 
 MenuItem.displayName = 'MenuItem';
 
+function OverflowLabel(props: React.ComponentPropsWithRef<'span'>) {
+  // The menu item owns roving focus; its tooltip anchor must not become a second tab stop.
+  return <span {...props} data-role="menuitem-label" tabIndex={-1} />;
+}
+
 const getStyles = (theme: GrafanaTheme2, size: 'sm' | 'md' | undefined) => {
   const visualRefreshEnabled = theme.flags.visualDesignRefresh;
   const menuPadding = theme.components.menu.padding * theme.spacing.gridSize;
@@ -344,6 +348,7 @@ const getStyles = (theme: GrafanaTheme2, size: 'sm' | 'md' | undefined) => {
 
       '&:focus-visible': getFocusStyles(theme),
     }),
+    overflowLabel: css({ maxWidth: 'min(212px, calc(100vw - 112px))' }),
     label: css(
       !visualRefreshEnabled && {
         color: theme.colors.text.primary,

@@ -81,24 +81,6 @@ describe('Tooltip', () => {
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
-  it('does not add a tab stop to a trigger with an explicit negative tab index', async () => {
-    render(
-      <>
-        <button>First</button>
-        <Tooltip content="Full label">
-          <span tabIndex={-1}>Managed label</span>
-        </Tooltip>
-        <button>Next</button>
-      </>
-    );
-
-    await userEvent.tab();
-    expect(screen.getByRole('button', { name: 'First' })).toHaveFocus();
-    await userEvent.tab();
-    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus();
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-  });
-
   it('forwards the function ref', () => {
     const refFn = jest.fn();
 
