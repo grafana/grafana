@@ -2,7 +2,9 @@ package dashboard
 
 import (
 	"context"
+	"slices"
 
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apiserver/pkg/registry/rest"
 
@@ -19,6 +21,7 @@ import (
 // fields that version cannot hold.
 type dashboardUpdateStrategy struct {
 	rest.RESTUpdateStrategy
+	apiVersion string
 }
 
 func (s dashboardUpdateStrategy) PrepareForUpdate(ctx context.Context, obj, old runtime.Object) {
@@ -28,6 +31,9 @@ func (s dashboardUpdateStrategy) PrepareForUpdate(ctx context.Context, obj, old 
 	if err != nil {
 		return
 	}
+	meta.SetManagedFields(slices.DeleteFunc(slices.Clone(meta.GetManagedFields()), func(entry metav1.ManagedFieldsEntry) bool {
+		return entry.APIVersion != s.apiVersion
+	}))
 	empty := obj.DeepCopyObject()
 	if err := runtime.SetZeroValue(empty); err != nil {
 		return
