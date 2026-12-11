@@ -17,7 +17,6 @@ import {
   type ResourceClient,
   type ObjectMeta,
   type WatchOptions,
-  type K8sAPIGroupList,
   AnnoKeySavedFromUI,
   type ResourceEvent,
   type ResourceClientRequestOptions,
@@ -292,26 +291,6 @@ function setSavedFromUIAnnotation(meta: Partial<ObjectMeta>) {
     meta.annotations = {};
   }
   meta.annotations[AnnoKeySavedFromUI] = config.buildInfo.versionString;
-}
-
-export class DatasourceAPIVersions {
-  private apiVersions?: { [pluginID: string]: string };
-
-  async get(pluginID: string): Promise<string | undefined> {
-    if (this.apiVersions) {
-      return this.apiVersions[pluginID];
-    }
-    const apis = await getBackendSrv().get<K8sAPIGroupList>('/apis');
-    const apiVersions: { [pluginID: string]: string } = {};
-    apis.groups.forEach((group) => {
-      if (group.name.includes('datasource.grafana.app')) {
-        const id = group.name.split('.')[0];
-        apiVersions[id] = group.preferredVersion.version;
-      }
-    });
-    this.apiVersions = apiVersions;
-    return apiVersions[pluginID];
-  }
 }
 
 const parseListOptionsSelector = (selector: ListOptionsLabelSelector | ListOptionsFieldSelector | undefined) => {
