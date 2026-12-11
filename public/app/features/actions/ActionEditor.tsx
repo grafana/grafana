@@ -17,6 +17,7 @@ import { t } from '@grafana/i18n';
 import {
   ColorPicker,
   Field,
+  FieldSet,
   InlineField,
   InlineFieldRow,
   JSONFormatter,
@@ -266,30 +267,27 @@ export const ActionEditor = memo(({ index, value, onChange, suggestions, showOne
         </InlineFieldRow>
       </div>
 
-      <Field
-        label={t('grafana-ui.action-editor.modal.action-variables', 'Variables')}
-        className={styles.fieldGap}
-        noMargin
-      >
+      <FieldSet className={styles.fieldGap}>
+        <legend className={styles.legend}>{t('grafana-ui.action-editor.modal.action-variables', 'Variables')}</legend>
         <ActionVariablesEditor onChange={onVariablesChange} value={value.variables ?? []} />
-      </Field>
+      </FieldSet>
 
-      <Field
-        label={t('grafana-ui.action-editor.modal.action-query-params', 'Query parameters')}
-        className={styles.fieldGap}
-        noMargin
-      >
+      <FieldSet className={styles.fieldGap}>
+        <legend className={styles.legend}>
+          {t('grafana-ui.action-editor.modal.action-query-params', 'Query parameters')}
+        </legend>
         <ParamsEditor value={actionConfig.queryParams ?? []} onChange={onQueryParamsChange} suggestions={suggestions} />
-      </Field>
+      </FieldSet>
 
-      <Field label={t('actions.action-editor.label-headers', 'Headers')} noMargin>
+      <FieldSet className={styles.fieldSet}>
+        <legend className={styles.legend}>{t('actions.action-editor.label-headers', 'Headers')}</legend>
         <ParamsEditor
           value={actionConfig.headers ?? []}
           onChange={onHeadersChange}
           suggestions={suggestions}
           contentTypeHeader={true}
         />
-      </Field>
+      </FieldSet>
 
       {actionConfig.method !== HttpRequestMethod.GET && (
         <Field label={t('grafana-ui.action-editor.modal.action-body', 'Body')} className={styles.inputField} noMargin>
@@ -338,6 +336,20 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   fieldGap: css({
     marginTop: theme.spacing(2),
+    marginBottom: 0,
+    minWidth: 0,
+  }),
+  fieldSet: css({
+    marginBottom: 0,
+    minWidth: 0,
+  }),
+  legend: css({
+    fontSize: theme.typography.size.sm,
+    fontWeight: theme.typography.fontWeightMedium,
+    lineHeight: 1.25,
+    marginBottom: theme.spacing(0.5),
+    padding: 0,
+    color: theme.colors.text.primary,
   }),
   inputField: css({
     marginRight: 4,

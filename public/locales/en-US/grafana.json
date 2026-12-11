@@ -55,6 +55,7 @@
     "params-editor": {
       "aria-label-add": "Add",
       "aria-label-delete": "Delete",
+      "label-content-type": "Content-Type",
       "placeholder-key": "Key",
       "placeholder-name": "Name",
       "placeholder-value": "Value"
