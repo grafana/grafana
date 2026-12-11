@@ -2122,11 +2122,6 @@
       "count": 4
     }
   },
-  "public/app/features/explore/Explore.tsx": {
-    "react-prefer-function-component/react-prefer-function-component": {
-      "count": 1
-    }
-  },
   "public/app/features/explore/Graph/ExploreGraph.tsx": {
     "react-hooks/refs": {
       "count": 1
