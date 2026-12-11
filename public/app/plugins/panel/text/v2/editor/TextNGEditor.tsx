@@ -477,6 +477,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   filePicker: css({ marginInlineStart: 'auto' }),
   editorToolbar: css({
     display: 'flex',
+    minHeight: theme.spacing(theme.components.height.md + 1),
     alignItems: 'center',
     gap: theme.spacing(0.5),
     padding: theme.spacing(0.5, 1),
