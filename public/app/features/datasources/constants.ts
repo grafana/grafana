@@ -1,3 +1,10 @@
+import {
+  ASSISTANT_APP_ID,
+  HOSTED_TRACES_APP_ID,
+  LOGS_DRILLDOWN_APP_ID,
+  METRICS_DRILLDOWN_APP_ID,
+} from 'app/core/appPluginIds';
+
 import { type DataSourcesRoutes } from './types';
 
 /**
@@ -22,11 +29,11 @@ export const DATASOURCES_ROUTES: DataSourcesRoutes = {
  * allowlist from the EditDataSource component.
  */
 export const ALLOWED_DATASOURCE_EXTENSION_PLUGINS = [
-  'grafana-lokiexplore-app',
-  'grafana-exploretraces-app',
-  'grafana-metricsdrilldown-app',
+  LOGS_DRILLDOWN_APP_ID,
+  HOSTED_TRACES_APP_ID,
+  METRICS_DRILLDOWN_APP_ID,
   'grafana-pyroscope-app',
   'grafana-monitoring-app',
   'grafana-troubleshooting-app',
-  'grafana-assistant-app',
+  ASSISTANT_APP_ID,
 ];

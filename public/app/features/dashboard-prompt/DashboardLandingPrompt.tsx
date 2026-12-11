@@ -6,8 +6,9 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { usePluginComponent } from '@grafana/runtime';
 import { Spinner, useStyles2 } from '@grafana/ui';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
-export const STANDALONE_PROMPT_COMPONENT_ID = 'grafana-assistant-app/standalone-prompt/v1';
+export const STANDALONE_PROMPT_COMPONENT_ID = `${ASSISTANT_APP_ID}/standalone-prompt/v1`;
 
 /**
  * keep in sync with grafana-assistant-app `StandaloneAssistantPromptProps`

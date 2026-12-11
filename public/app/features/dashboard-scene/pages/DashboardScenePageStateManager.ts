@@ -12,6 +12,7 @@ import {
   type GetRepositoryFilesWithPathApiResponse,
   provisioningAPIv0alpha1,
 } from 'app/api/clients/provisioning/v0alpha1';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { markAsUrlRewrite } from 'app/core/navigation/urlRewrite';
 import { StateManagerBase } from 'app/core/services/StateManagerBase';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -349,7 +350,7 @@ abstract class DashboardScenePageStateManagerBase<T>
     base64EncodedKey: string
   ): Promise<{ dashboard: DashboardDataDTO | DashboardV2Spec; meta: DashboardDTO['meta'] }> {
     const decodedKey = atob(decodeURIComponent(base64EncodedKey));
-    const userStorage = new UserStorage('grafana-assistant-app');
+    const userStorage = new UserStorage(ASSISTANT_APP_ID);
     const dashboard = await userStorage.getItem(decodeURIComponent(decodedKey));
     if (!dashboard) {
       throw new Error('Dashboard not found');

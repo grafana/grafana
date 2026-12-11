@@ -18,6 +18,12 @@ import {
   useFlagGrafanaExtensionSidebarFloating,
   useFlagGrafanaExtensionSidebarPlacements,
 } from '@grafana/runtime/internal';
+import {
+  ASSISTANT_APP_ID,
+  ASSISTANT_ONBOARDING_APP_ID,
+  DOCS_PLUGIN_APP_ID,
+  PATHFINDER_APP_ID,
+} from 'app/core/appPluginIds';
 import { type ExtensionPointPluginMeta } from 'app/features/plugins/extensions/appUtils';
 import { getExtensionPointPluginMeta } from 'app/features/plugins/extensions/utils';
 import { CloseExtensionSidebarEvent, OpenExtensionSidebarEvent, ToggleExtensionSidebarEvent } from 'app/types/events';
@@ -60,13 +66,13 @@ const EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY = 'grafana.navigation.extension
 const FLOATING_EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarFloatingWidth';
 const FLOATING_EXTENSION_SIDEBAR_HEIGHT_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarFloatingHeight';
 const PERMITTED_EXTENSION_SIDEBAR_PLUGINS = [
-  'grafana-assistant-app',
-  'grafana-assistantonboarding-app',
+  ASSISTANT_APP_ID,
+  ASSISTANT_ONBOARDING_APP_ID,
   'grafana-dash-app',
   // The docs plugin ID is transitioning from grafana-grafanadocsplugin-app to grafana-pathfinder-app.
   // Support both until that migration is complete.
-  'grafana-grafanadocsplugin-app',
-  'grafana-pathfinder-app',
+  DOCS_PLUGIN_APP_ID,
+  PATHFINDER_APP_ID,
   'grafana-grotfood-app',
 ];
 
@@ -458,12 +464,12 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
 // Support both until that migration is complete.
 // Prioritize the new plugin ID (grafana-pathfinder-app).
 export function getInteractiveLearningPluginId(availableComponents: ExtensionPointPluginMeta): string | undefined {
-  if (availableComponents.has('grafana-pathfinder-app')) {
-    return 'grafana-pathfinder-app';
+  if (availableComponents.has(PATHFINDER_APP_ID)) {
+    return PATHFINDER_APP_ID;
   }
 
-  if (availableComponents.has('grafana-grafanadocsplugin-app')) {
-    return 'grafana-grafanadocsplugin-app';
+  if (availableComponents.has(DOCS_PLUGIN_APP_ID)) {
+    return DOCS_PLUGIN_APP_ID;
   }
 
   return undefined;

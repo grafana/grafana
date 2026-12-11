@@ -1,5 +1,6 @@
 import { t } from '@grafana/i18n';
 import { type IconName } from '@grafana/ui';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
 import assistantHeroImage from './images/assistant-hero.png';
 import dynamicDashboardsImage from './images/dynamic-dashboards.png';
@@ -54,7 +55,7 @@ export function getSplashScreenConfig(): SplashScreenConfig {
         ],
         cta: {
           text: t('splash-screen.assistant.cta', 'Show me'),
-          url: `${window.location.origin}/plugins/grafana-assistant-app/?${UTM}`,
+          url: `${window.location.origin}/plugins/${ASSISTANT_APP_ID}/?${UTM}`,
         },
         heroImageUrl: assistantHeroImage,
       },
