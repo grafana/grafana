@@ -74,13 +74,14 @@ func (a *jobAuthorizer) AuthorizeJobCreate(ctx context.Context, job *provisionin
 		return validateOrphanCleanupTarget(spec, repo, err)
 	}
 
-	adminChecked := false
-	switch spec.Action {
-	case provisioning.JobActionPull, provisioning.JobActionTest, provisioning.JobActionPush, provisioning.JobActionMigrate:
+	adminChecked := spec.Action == provisioning.JobActionPull ||
+		spec.Action == provisioning.JobActionTest ||
+		spec.Action == provisioning.JobActionPush ||
+		spec.Action == provisioning.JobActionMigrate
+	if adminChecked {
 		if err := adminOnly(); err != nil {
 			return err
 		}
-		adminChecked = true
 	}
 
 	repo, err := a.repoGetter.GetRepository(ctx, spec.Repository)
