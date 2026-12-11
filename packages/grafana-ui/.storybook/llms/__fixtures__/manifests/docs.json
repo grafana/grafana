@@ -1,0 +1,21 @@
+{
+  "v": 0,
+  "docs": {
+    "docs-overview-intro--docs": {
+      "id": "docs-overview-intro--docs",
+      "name": "Docs",
+      "path": "./src/Intro.mdx",
+      "title": "Docs Overview/Intro",
+      "content": "import { Meta } from '@storybook/addon-docs/blocks';\n\n<Meta title=\"Docs Overview/Intro\" parameters={{ options: { isToolshown: false }, id: 1 }} />\n\n# Grafana React Components\n\nWith @grafana/ui, we want to democratize development. This library of reusable [Grafana](https://github.com/grafana/grafana) components and guidelines will help you with contribution and plugin development.\n\n## Our vision\n\nGrafana Labs started @grafana/ui to make contributing to Grafana as easy as possible for Grafanistas and community members of all fields. We want to create a component library that results in:\n\n- Understanding of how each component works and how you can use it to create a great user experience.\n- Short development times and consistent code quality.\n- A beautiful, visually consistent Grafana experience.\n- Transparency about how we work and what we do.\n\n### How to get involved\n\nWhen we notice that we need to change something, we determine together what the change should be, then we put the change in place and communicate it publicly. Developers and designers create and improve @grafana/ui together. Throughout the process, we strive to involve you and meet your needs. We are looking forward to discussing your design and improvement ideas, find out how you can help in the [Contribution Guidelines](https://github.com/grafana/grafana/blob/HEAD/CONTRIBUTING.md).\n\n## Get started\n\n- **Explore UI components**\n  Click on any of the components in the sidebar to see how they look, and how to configure them. Each component contains documentation of its properties, as well as code examples for how to use it.\n- **Try them out**\n  - Experiment with different properties, by clicking on each component story.\n  - Change the properties under **Controls** in the side panel.\n- **Use them**\n  Once you've found the right component for your use case, click the **Code** tab to see the code implementation, or look at examples under **Docs**.\n\n  For more details, refer to the [package source](https://github.com/grafana/grafana/tree/main/packages/grafana-ui).\n\n## Installation\n\n`pnpm add @grafana/ui`\n\n`npm install @grafana/ui`\n\n## Related links\n\n- [Build a panel plugin tutorial](https://grafana.com/developers/plugin-tools/tutorials/build-a-panel-plugin)\n- [Plugin developer guide](https://grafana.com/developers/plugin-tools/)\n- [Grafana Tutorials](https://grafana.com/tutorials/)\n",
+      "summary": "# Grafana React Components With @grafana/ui, we want to democratize development. This libr..."
+    },
+    "alerting-intro--docs": {
+      "id": "alerting-intro--docs",
+      "name": "Docs",
+      "path": "../grafana-alerting/src/Intro.mdx",
+      "title": "Alerting/Intro",
+      "content": "# @grafana/alerting\n\nThis is the alerting package for Grafana. It provides components and utilities for creating and managing alerts within Grafana.\n\nIt is designed to be used in conjunction with Grafana's alerting system, allowing developers to create custom alerting solutions.\n\n## Installation\n\nTo install the package:\n\n```bash\nnpm install @grafana/alerting\n```\n",
+      "summary": "# @grafana/alerting This is the alerting package for Grafana. It provides components and u..."
+    }
+  }
+}
