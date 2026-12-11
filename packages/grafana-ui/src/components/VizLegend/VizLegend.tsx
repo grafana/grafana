@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useMemo } from 'react';
 import * as React from 'react';
 
 import { DataHoverClearEvent, DataHoverEvent } from '@grafana/data';
@@ -9,7 +9,7 @@ import { SeriesVisibilityChangeMode, usePanelContext } from '../PanelChrome';
 import { VizLegendList } from './VizLegendList';
 import { VizLegendTable } from './VizLegendTable';
 import { type LegendProps, SeriesVisibilityChangeBehavior, type VizLegendItem } from './types';
-import { mapMouseEventToMode } from './utils';
+import { mapMouseEventToMode, sortLegendItems } from './utils';
 
 /**
  * @public
@@ -110,12 +110,14 @@ export function VizLegend<T>({
     [className, placement, onMouseOver, onMouseOut, onLegendLabelClick, itemRenderer, readonly, limit, filterAction]
   );
 
+  const sortedItems = useMemo(() => sortLegendItems(items, sortKey, sortDesc), [items, sortKey, sortDesc]);
+
   switch (displayMode) {
     case LegendDisplayMode.Table:
       return (
         <VizLegendTable<T>
           className={className}
-          items={items}
+          items={sortedItems}
           placement={placement}
           sortBy={sortKey}
           sortDesc={sortDesc}
@@ -139,7 +141,7 @@ export function VizLegend<T>({
           {/* render items when single series and there is no thresholds and no value mappings
            * render items when multi series and there is no thresholds
            */}
-          {!isThresholdsEnabled && (!isValueMappingEnabled || items.length > 1) && makeVizLegendList(items)}
+          {!isThresholdsEnabled && (!isValueMappingEnabled || items.length > 1) && makeVizLegendList(sortedItems)}
           {/* render threshold colors if From thresholds scheme selected */}
           {isThresholdsEnabled && makeVizLegendList(thresholdItems)}
           {/* render value mapping colors */}
