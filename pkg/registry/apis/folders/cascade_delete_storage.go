@@ -25,6 +25,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
+	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -53,19 +54,24 @@ type cascadeDeleteStorage struct {
 	// variableClient resolves the variable apiserver client; nil when none is configured, in which
 	// case variable cleanup is skipped.
 	variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
+	// dashboardPreferencesClient resolves the dashboard preferences apiserver client; nil when none is
+	// configured, in which case dashboard preferences cleanup is skipped.
+	dashboardPreferencesClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
 	// contentsDeleter removes alert rules and library elements in each folder; nil when not wired
 	// (e.g. MT), in which case that cleanup is skipped.
 	contentsDeleter FolderContentsDeleter
 	// accessClient authorizes the requester against contained resources before the cascade; nil skips
 	// the pre-flight (e.g. tests).
 	accessClient authlib.AccessClient
+	// waker tells an in-process cascade controller about a folder handed to it; nil wakes nothing.
+	waker *CascadeWaker
 }
 
 // newCascadeDeleteStorage wraps store, re-exposing the watch/deletecollection interfaces the wrapper
 // would otherwise hide. The wrapped store implements both (MT generic store) or neither
 // (folderStorage), so one check keeps the advertised verbs unchanged.
-func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient) grafanarest.Storage {
-	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, contentsDeleter: contentsDeleter, accessClient: accessClient}
+func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), dashboardPreferencesClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient, waker *CascadeWaker) grafanarest.Storage {
+	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, dashboardPreferencesClient: dashboardPreferencesClient, contentsDeleter: contentsDeleter, accessClient: accessClient, waker: waker}
 	watcher, hasWatch := store.(rest.Watcher)
 	collectionDeleter, hasCollectionDelete := store.(rest.CollectionDeleter)
 	if hasWatch && hasCollectionDelete {
@@ -197,7 +203,19 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	// The controller's subfolder deletes stay async whatever the flag says, so a cascade already handed
 	// over still finishes after the flag is turned off.
 	if folderAsyncCascadeDeleteEnabled(ctx) || isCascadeSubfolder {
-		obj, deleted, err := s.deleteAsync(ctx, ns, f, user, isCascadeSubfolder, deleteValidation, options)
+		asyncOptions := options
+		if isCascadeSubfolder && !user.IsIdentityType(authlib.TypeAccessPolicy) {
+			// Unlike the controller, a user may delete by name alone. The exemption was decided on this
+			// version, so a folder that replaced it must not be marked under it. The pin goes on a copy:
+			// the handler reads the caller's options to answer 202.
+			if asyncOptions, err = pinToCheckedVersion(options, f); err != nil {
+				return nil, false, err
+			}
+		}
+		obj, deleted, err := s.deleteAsync(ctx, ns, f, user, isCascadeSubfolder, deleteValidation, asyncOptions)
+		if err == nil && !deleted && (options == nil || !dryrun.IsDryRun(options.DryRun)) {
+			s.waker.Wake(ns.Value, name)
+		}
 		return acceptedIfPending(options, obj, deleted, err)
 	}
 	// Whether this delete walks the subtree itself; otherwise only the folder is deleted.
@@ -393,6 +411,12 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 			"folder", name, "has_contents_deleter", s.contentsDeleter != nil, "dry_run", len(options.DryRun) > 0)
 	}
 
+	// Remove this folder's dashboard preferences right before the folder itself, so a failed contents
+	// cleanup above keeps them along with the folder.
+	if err := s.deleteDashboardPreferencesOfFolder(ctx, namespace, name, options); err != nil {
+		return nil, false, err
+	}
+
 	// A terminating folder kept its finalizer through the walk, as the store deletes it once the last
 	// one goes, which would be before its contents were removed. They are gone now, so release it. The
 	// release deletes it, so a delete by name afterwards could only reach a folder created in between.
@@ -578,6 +602,28 @@ func (s *cascadeDeleteStorage) deleteVariablesInFolder(ctx context.Context, name
 	return nil
 }
 
+func (s *cascadeDeleteStorage) deleteDashboardPreferencesOfFolder(ctx context.Context, namespace, folderUID string, options *metav1.DeleteOptions) error {
+	if s.dashboardPreferencesClient == nil {
+		return nil
+	}
+	svc, err := s.dashboardPreferencesClient(ctx)
+	if err != nil {
+		return fmt.Errorf("get dashboard preferences client: %w", err)
+	}
+	if svc == nil {
+		// No dashboard preferences apiserver client configured; nothing to clean up here.
+		return nil
+	}
+	err = dashboardpreferences.DeleteFolderPreferences(ctx, *svc, namespace, folderUID, *cascadeDeleteOptions(options))
+	if errors.Is(err, dashboardpreferences.ErrNotServed) {
+		// Failing the cascade wouldn't help: a dashboard API that doesn't serve dashboard preferences
+		// can't delete them on a retry either.
+		logging.FromContext(ctx).Warn("failed to delete folder dashboard preferences", "namespace", namespace, "folder", folderUID, "error", err)
+		return nil
+	}
+	return err
+}
+
 func (s *cascadeDeleteStorage) variablesInFolder(ctx context.Context, namespace, folderUID string) ([]string, error) {
 	gvr := dashboardV2beta1.VariableResourceInfo.GroupVersionResource()
 
@@ -689,34 +735,56 @@ func (s *cascadeDeleteStorage) walkedGone(ctx context.Context, walked *foldersv1
 	return getErr == nil && ok && cur.UID != walked.UID
 }
 
-// isCascadeSubfolderDelete reports whether a service is deleting a subfolder of a terminating
-// cascade folder: the controller carrying out a delete authorized at the root. Only that is exempt
+// isCascadeSubfolderDelete reports whether the cascade controller is deleting a subfolder of a
+// terminating cascade folder, carrying out a delete authorized at the root. The controller calls either
+// as its own access policy or on behalf of the requester recorded on the parent. Only those are exempt
 // from the contents check. A failed parent read is returned so it is not reported as a 403.
 //
-// TODO: this still matches any access-policy caller, not the cascade controller itself. The requester is
-// now recorded on the terminating folder, so a follow-up can check subfolder deletes against it and drop
-// this exemption.
+// The access-policy match cannot be dropped yet: cascades started before deletes were made as the
+// requester, or run without delete_as_requester, still delete subfolders as the access policy. It still
+// matches any access-policy caller, not the cascade controller itself.
 func (s *cascadeDeleteStorage) isCascadeSubfolderDelete(ctx context.Context, user identity.Requester, parentUID string) (bool, error) {
-	if parentUID == "" || !user.IsIdentityType(authlib.TypeAccessPolicy) {
+	if parentUID == "" {
+		return false, nil
+	}
+	asService := user.IsIdentityType(authlib.TypeAccessPolicy)
+	caller := cascadeDeleteRequesterOf(user)
+	if !asService && caller == nil {
 		return false, nil
 	}
 	obj, err := s.Get(ctx, parentUID, &metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return false, nil
 	}
+	// A user's grant may be scoped to the folder being deleted, without read access to its parent; a
+	// requester recorded on the parent can read it, so the user is just not exempt.
+	if !asService && apierrors.IsForbidden(err) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
 	parent, ok := obj.(*foldersv1.Folder)
-	return ok && parent.DeletionTimestamp != nil && hasCascadeDeleteFinalizer(parent), nil
+	if !ok || parent.DeletionTimestamp == nil || !hasCascadeDeleteFinalizer(parent) {
+		return false, nil
+	}
+	return asService || isRecordedRequester(parent, caller), nil
+}
+
+func isRecordedRequester(f *foldersv1.Folder, caller *foldersv1.FolderCascadeDeleteRequester) bool {
+	if caller == nil || caller.Identifier == "" || f.Status.CascadeDelete == nil || f.Status.CascadeDelete.Requester == nil {
+		return false
+	}
+	r := f.Status.CascadeDelete.Requester
+	return r.Sub == caller.Sub && r.Identifier == caller.Identifier
 }
 
 // deleteAsync hands f to the cascade controller: the store stamps the finalizer and records the
 // requester in the write that marks the folder terminating. The controller removes the contents as the
 // service identity, so the requester's access to them is checked first, forced or not, and before any
 // write so a rejected delete leaves nothing behind. A terminating folder was already authorized when it
-// was marked. So was a subfolder the controller deletes under a terminating folder, because the root
-// delete was authorized.
+// was marked. So was a subfolder the controller deletes under a terminating folder, as itself or as the
+// recorded requester, because the root delete was authorized.
 func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.NamespaceInfo, f *foldersv1.Folder, user identity.Requester, isCascadeSubfolderDelete bool, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
 	// The store reads nil as an immediate delete; an empty value is equivalent only while the folder strategy ignores the grace period.
 	if options == nil {

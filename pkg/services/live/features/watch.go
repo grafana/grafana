@@ -3,11 +3,13 @@ package features
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"fmt"
 	"strings"
 	"sync"
 
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/client-go/dynamic"
@@ -17,7 +19,6 @@ import (
 	"github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
-	"github.com/grafana/grafana-plugin-sdk-go/data/utils/jsoniter"
 	"github.com/grafana/grafana-plugin-sdk-go/live"
 
 	"github.com/grafana/grafana/apps/live/pkg/model"
@@ -214,27 +215,18 @@ func (b *watcher) run(ctx context.Context) {
 	}
 }
 
-// marshalWatchEvent serializes a watch event to JSON. This is extracted from the
-// run loop so that defer correctly returns the borrowed jsoniter stream each call.
 func marshalWatchEvent(event watch.Event) ([]byte, error) {
-	cfg := jsoniter.ConfigCompatibleWithStandardLibrary
-	stream := cfg.BorrowStream(nil)
-	defer cfg.ReturnStream(stream)
-
-	stream.WriteObjectStart()
-	stream.WriteObjectField("type")
-	stream.WriteString(string(event.Type))
-	stream.WriteMore()
-	stream.WriteObjectField("object")
-	stream.WriteVal(event.Object)
-	stream.WriteObjectEnd()
-
-	if stream.Error != nil {
-		return nil, stream.Error
+	var object any = event.Object
+	if resource, ok := event.Object.(*unstructured.Unstructured); ok && resource != nil {
+		// Unstructured.MarshalJSON encodes this map into an intermediate buffer.
+		// Encode it directly to avoid serializing and then reprocessing the JSON.
+		object = resource.Object
 	}
-
-	buf := stream.Buffer()
-	data := make([]byte, len(buf))
-	copy(data, buf)
-	return data, nil
+	return jsonv2.Marshal(struct {
+		Type   watch.EventType `json:"type"`
+		Object any             `json:"object"`
+	}{
+		Type:   event.Type,
+		Object: object,
+	}, json.DefaultOptionsV1())
 }

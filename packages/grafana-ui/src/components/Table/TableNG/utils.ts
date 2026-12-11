@@ -24,7 +24,7 @@ import {
   type NumericRange,
   NullValueMode,
 } from '@grafana/data';
-import { getPillElements } from '@grafana/data/internal';
+import { getPillElements } from '@grafana/data/unstable';
 import type { ColumnWidth, ColumnWidths, SortColumn } from '@grafana/react-data-grid';
 import {
   BarGaugeDisplayMode,
@@ -340,7 +340,7 @@ export function getPillCellHeightMeasurer(
 ): MeasureCellHeight {
   // Per-pill intrinsic width, keyed by the pill string — shared across values (e.g. an actor who
   // appears in many rows) and across column widths, so a resize never re-measures pill text.
-  const pillWidthCache: Record<string, number> = {};
+  const pillWidthCache = new Map<string, number>();
   // Per-value laid-out pill widths (intrinsic width + chip padding), keyed by the cell value and
   // therefore width-independent: on a resize we reuse these and skip both inferPills and text
   // measurement, redoing only the cheap wrap arithmetic below. Neither cache needs eviction: the
@@ -358,10 +358,10 @@ export function getPillCellHeightMeasurer(
     if (pillWidths === undefined) {
       pillWidths = inferPills(strValue).map((pill) => {
         const strPill = String(pill);
-        let rawWidth = pillWidthCache[strPill];
+        let rawWidth = pillWidthCache.get(strPill);
         if (rawWidth === undefined) {
           rawWidth = measureWidth(strPill);
-          pillWidthCache[strPill] = rawWidth;
+          pillWidthCache.set(strPill, rawWidth);
         }
         return rawWidth + spacing;
       });
@@ -923,7 +923,9 @@ export function getComparator(sortColumnType: FieldType): Comparator {
 }
 
 type TableCellGaugeDisplayModes =
-  TableCellDisplayMode.BasicGauge | TableCellDisplayMode.GradientGauge | TableCellDisplayMode.LcdGauge;
+  | TableCellDisplayMode.BasicGauge
+  | TableCellDisplayMode.GradientGauge
+  | TableCellDisplayMode.LcdGauge;
 const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisplayModes, BarGaugeDisplayMode> = {
   [TableCellDisplayMode.BasicGauge]: BarGaugeDisplayMode.Basic,
   [TableCellDisplayMode.GradientGauge]: BarGaugeDisplayMode.Gradient,
@@ -931,7 +933,8 @@ const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisp
 };
 
 type TableCellColorBackgroundDisplayModes =
-  TableCellDisplayMode.ColorBackground | TableCellDisplayMode.ColorBackgroundSolid;
+  | TableCellDisplayMode.ColorBackground
+  | TableCellDisplayMode.ColorBackgroundSolid;
 const TABLE_CELL_COLOR_BACKGROUND_DISPLAY_MODES_TO_DISPLAY_MODES: Record<
   TableCellColorBackgroundDisplayModes,
   TableCellBackgroundDisplayMode

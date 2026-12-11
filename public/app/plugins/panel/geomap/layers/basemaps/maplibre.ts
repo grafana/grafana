@@ -1,5 +1,5 @@
-import LayerGroup from 'ol/layer/Group';
 import { apply } from 'ol-mapbox-style';
+import LayerGroup from 'ol/layer/Group';
 
 import { type MapLayerRegistryItem } from '@grafana/data';
 

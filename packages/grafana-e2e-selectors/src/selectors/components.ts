@@ -1416,6 +1416,9 @@ export const versionedComponents = {
     sectionToggleButton: {
       '13.2.0': (navUrl: string) => `data-testid navigation mega-menu section toggle ${navUrl}`,
     },
+    resizeHandle: {
+      '13.4.0': 'data-testid navigation mega-menu resize handle',
+    },
   },
   NavToolbar: {
     container: {

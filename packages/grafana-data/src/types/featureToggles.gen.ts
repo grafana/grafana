@@ -420,7 +420,7 @@ export interface FeatureToggles {
   */
   dashboardLibrary?: boolean;
   /**
-  * Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+  * Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
   * @default false
   */
   suggestedDashboards?: boolean;
@@ -454,11 +454,6 @@ export interface FeatureToggles {
   * @default false
   */
   alertingAlertListPanelEnhancements?: boolean;
-  /**
-  * Enables the new Alerting navigation structure with improved menu grouping
-  * @default true
-  */
-  alertingNavigationV2?: boolean;
   /**
   * Disables the ability to send alerts to an external Alertmanager datasource.
   * @default false
@@ -1163,7 +1158,7 @@ export interface FeatureToggles {
   */
   ['alerting.syncExternalAlertmanager']?: boolean;
   /**
-  * Enables Critical User Journey (CUJ) tracking
+  * Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking
   * @default false
   */
   cujTracking?: boolean;

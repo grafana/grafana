@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -10,6 +11,38 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
+
+func TestMuteTimingIntervalToMuteTimeIntervalHclExport(t *testing.T) {
+	for _, tc := range []struct {
+		input string
+		want  definitions.MuteTimeIntervalExportHcl
+	}{
+		{`{"orgId":1,"name":"missing intervals"}`, definitions.MuteTimeIntervalExportHcl{Name: "missing intervals"}},
+		{`{"orgId":1,"name":"empty intervals","time_intervals":[]}`, definitions.MuteTimeIntervalExportHcl{Name: "empty intervals", TimeIntervals: []definitions.TimeIntervalExportHcl{}}},
+		{
+			`{"orgId":1,"name":"working hours","time_intervals":[{"times":[{"start_time":"09:00","end_time":"17:00"}],"weekdays":["monday:friday"],"days_of_month":["1:5","-1"],"months":["january:march"],"years":["2026:2028"],"location":"UTC"}]}`,
+			definitions.MuteTimeIntervalExportHcl{
+				Name: "working hours",
+				TimeIntervals: []definitions.TimeIntervalExportHcl{{
+					Times:       []definitions.TimeRangeExportHcl{{StartMinute: "09:00", EndMinute: "17:00"}},
+					Weekdays:    &[]string{"monday:friday"},
+					DaysOfMonth: &[]string{"1:5", "-1"},
+					Months:      &[]string{"1:3"},
+					Years:       &[]string{"2026:2028"},
+					Location:    new("UTC"),
+				}},
+			},
+		},
+	} {
+		t.Run(tc.want.Name, func(t *testing.T) {
+			var timing definitions.MuteTimeIntervalExport
+			require.NoError(t, json.Unmarshal([]byte(tc.input), &timing))
+			got, err := MuteTimingIntervalToMuteTimeIntervalHclExport(timing)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
+}
 
 func TestToModel(t *testing.T) {
 	t.Run("if no rules are provided the rule field should be nil", func(t *testing.T) {
