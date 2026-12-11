@@ -2,7 +2,7 @@ import { css, cx } from '@emotion/css';
 import { type ButtonHTMLAttributes, forwardRef } from 'react';
 
 import { type GrafanaTheme2, type IconName } from '@grafana/data';
-import { Icon, useStyles2 } from '@grafana/ui';
+import { Icon, Link, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
 
 export interface MegaMenuFooterRowProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
@@ -10,6 +10,19 @@ export interface MegaMenuFooterRowProps extends Omit<ButtonHTMLAttributes<HTMLBu
   icon?: IconName;
   /** An image, such as an avatar, in place of the icon. */
   imgSrc?: string;
+}
+
+function RowContent({ label, icon, imgSrc }: Pick<MegaMenuFooterRowProps, 'label' | 'icon' | 'imgSrc'>) {
+  const styles = useStyles2(getStyles);
+
+  return (
+    <>
+      <span className={styles.iconBox}>
+        {imgSrc ? <img className={styles.avatar} src={imgSrc} alt="" /> : icon && <Icon name={icon} size="lg" />}
+      </span>
+      <span className={styles.label}>{label}</span>
+    </>
+  );
 }
 
 /** A full-width row for the mega menu footer. It spreads its props so it can trigger a Dropdown. */
@@ -21,13 +34,25 @@ export const MegaMenuFooterRow = forwardRef<HTMLButtonElement, MegaMenuFooterRow
 
   return (
     <button type="button" ref={ref} className={cx(styles.row, className)} {...rest}>
-      <span className={styles.iconBox}>
-        {imgSrc ? <img className={styles.avatar} src={imgSrc} alt="" /> : icon && <Icon name={icon} size="lg" />}
-      </span>
-      <span className={styles.label}>{label}</span>
+      <RowContent label={label} icon={icon} imgSrc={imgSrc} />
     </button>
   );
 });
+
+/** The same row as a link, so it can open in a new tab. */
+export function MegaMenuFooterLink({
+  label,
+  icon,
+  href,
+}: Pick<MegaMenuFooterRowProps, 'label' | 'icon'> & { href: string }) {
+  const styles = useStyles2(getStyles);
+
+  return (
+    <Link className={styles.row} href={href}>
+      <RowContent label={label} icon={icon} />
+    </Link>
+  );
+}
 
 const getStyles = (theme: GrafanaTheme2) => ({
   row: css({
@@ -41,6 +66,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     gap: theme.spacing(1.5),
     padding: theme.spacing(0.75, 1),
     textAlign: 'left',
+    textDecoration: 'none',
     width: '100%',
 
     '&:hover, &[aria-expanded="true"]': {

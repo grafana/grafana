@@ -11,7 +11,6 @@ import { config, reportInteraction } from '@grafana/runtime';
 import {
   useFlagGrafanaNavigationAdminSubNav,
   useFlagGrafanaNavigationInfoArchRefresh,
-  useFlagGrafanaMoveTopNavToMegaMenu,
 } from '@grafana/runtime/internal';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useAppNotification } from 'app/core/copy/appNotification';
@@ -25,6 +24,7 @@ import { useDispatch } from 'app/types/store';
 import { contextSrv } from '../../../services/context_srv';
 
 import { getNavExperimentPayload, reportNavExperimentViewOnce, setNavExperimentVariant } from './navExperiment';
+import { useMoveTopNavToMegaMenu } from './useMoveTopNavToMegaMenu';
 import {
   enrichWithInteractionTracking,
   foldAdministration,
@@ -310,7 +310,7 @@ export const useNavCustomization = () => {
   const navigationInfoArchRefresh = useFlagGrafanaNavigationInfoArchRefresh();
   const navigationAdminSubNav = useFlagGrafanaNavigationAdminSubNav();
   const canCustomise = customizableMegaMenu && contextSrv.isSignedIn;
-  const moveTopNavToMegaMenu = useFlagGrafanaMoveTopNavToMegaMenu();
+  const moveTopNavToMegaMenu = useMoveTopNavToMegaMenu();
 
   // A/B experiment instrumentation: with a boolean flag, "treatment" = flag on, "control" = flag
   // off. Cache the variant so the KPI interactions can be stamped with it, and fire the exposure

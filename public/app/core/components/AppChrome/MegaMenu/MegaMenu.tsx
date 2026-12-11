@@ -9,7 +9,6 @@ import { t, Trans } from '@grafana/i18n';
 import {
   useFlagGrafanaMegaMenuPeekAndDock,
   useFlagGrafanaMegaMenuResizable,
-  useFlagGrafanaMoveTopNavToMegaMenu,
   useFlagGrafanaScopesDashboardsMegaMenu,
   useFlagGrafanaVisualDesignRefresh,
 } from '@grafana/runtime/internal';
@@ -30,6 +29,7 @@ import { MegaMenuUtilityFooter } from './MegaMenuUtilityFooter';
 import { useNavCustomization } from './hooks';
 import { MENU_WIDTH } from './menuWidth';
 import { useMegaMenuSectionCollapsed, useMegaMenuSectionSplitter } from './useMegaMenuSectionSplitter';
+import { useMoveTopNavToMegaMenu } from './useMoveTopNavToMegaMenu';
 
 export interface Props extends DOMAttributes {
   onClose: () => void;
@@ -82,7 +82,7 @@ export const MegaMenu = memo(
     const peekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
     const resizable = useFlagGrafanaMegaMenuResizable();
     const navId = useId();
-    const moveTopNavToMegaMenu = useFlagGrafanaMoveTopNavToMegaMenu();
+    const moveTopNavToMegaMenu = useMoveTopNavToMegaMenu();
     const showUtilityRows = moveTopNavToMegaMenu && !editMode;
     const showFooter = editMode || (canCustomise && !isLoading) || !peekAndDock;
 
@@ -322,7 +322,7 @@ export const MegaMenu = memo(
           {showUtilityRows && (
             <>
               <hr className={styles.dividerLine} />
-              <MegaMenuUtilityFooter />
+              <MegaMenuUtilityFooter onNavigate={state.megaMenuDocked ? undefined : onClose} />
             </>
           )}
           {sectionShown && (

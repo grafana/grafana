@@ -2,11 +2,7 @@ import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import {
-  useFlagGrafanaMegaMenuPeekAndDock,
-  useFlagGrafanaMoveTopNavToMegaMenu,
-  useFlagGrafanaVisualDesignRefresh,
-} from '@grafana/runtime/internal';
+import { useFlagGrafanaMegaMenuPeekAndDock, useFlagGrafanaVisualDesignRefresh } from '@grafana/runtime/internal';
 import { IconButton, Stack, ToolbarButton, useStyles2 } from '@grafana/ui';
 import { useGrafana } from 'app/core/context/GrafanaContext';
 import { useHomeNav } from 'app/core/hooks/useHomeNav';
@@ -14,6 +10,8 @@ import { useHomeNav } from 'app/core/hooks/useHomeNav';
 import { HomeLogo, HomeTitle } from '../../Branding/Branding';
 import { OrganizationSwitcher } from '../OrganizationSwitcher/OrganizationSwitcher';
 import { getChromeHeaderLevelHeight } from '../TopBar/useChromeHeaderHeight';
+
+import { useMoveTopNavToMegaMenu } from './useMoveTopNavToMegaMenu';
 
 export interface Props {
   handleDockedMenu: () => void;
@@ -31,7 +29,7 @@ export function MegaMenuHeader({ handleDockedMenu, onClose }: Props) {
   const state = chrome.useState();
   const homeNav = useHomeNav();
   // The organization switcher moves into the profile menu
-  const moveTopNavToMegaMenu = useFlagGrafanaMoveTopNavToMegaMenu();
+  const moveTopNavToMegaMenu = useMoveTopNavToMegaMenu();
   const styles = useStyles2(getStyles, visualRefreshEnabled);
 
   // When undocked we do not show a header, but just the org switcher (which only renders when there are multiple orgs)

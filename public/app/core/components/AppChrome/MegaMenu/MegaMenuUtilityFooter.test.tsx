@@ -38,6 +38,8 @@ testWithStarsUser();
 testWithAppKind();
 
 const TOP_NAV_FLAG = 'grafana.moveTopNavToMegaMenu';
+const ADMIN_SUB_NAV_FLAG = 'grafana.navigationAdminSubNav';
+const FOOTER_FLAGS = { [TOP_NAV_FLAG]: true, [ADMIN_SUB_NAV_FLAG]: true };
 const adminNode = customisableNavTree.find((item) => item.id === 'cfg')!;
 const knowledgeBase = {
   id: 'plugin-page-grafana-knowledgebase-app',
@@ -45,14 +47,20 @@ const knowledgeBase = {
   url: '/a/grafana-knowledgebase-app',
 };
 
-const renderMenu = (navBarTree: NavModelItem[] = customisableNavTree, navIndex: Record<string, NavModelItem> = {}) =>
+const renderMenu = (
+  navBarTree: NavModelItem[] = customisableNavTree,
+  navIndex: Record<string, NavModelItem> = {},
+  withProfile = true
+) =>
   render(<MegaMenu onClose={() => {}} />, {
     preloadedState: {
       navBarTree,
       navIndex: {
         cfg: adminNode,
         help: { id: 'help', text: 'Help' },
-        profile: { id: 'profile', text: 'Test User', subTitle: 'test.user@example.com', url: '/profile' },
+        ...(withProfile && {
+          profile: { id: 'profile', text: 'Test User', subTitle: 'test.user@example.com', url: '/profile' },
+        }),
         ...navIndex,
       },
     },
@@ -82,10 +90,10 @@ describe('MegaMenu top nav footer', () => {
   });
 
   it('puts Admin, Learn and Profile in the footer, and drops the Administration section', async () => {
-    setTestFlags({ [TOP_NAV_FLAG]: true });
+    setTestFlags(FOOTER_FLAGS);
     renderMenu();
 
-    expect(await screen.findByRole('button', { name: 'Admin' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Admin' })).toHaveAttribute('href', adminNode.url);
     expect(screen.getByRole('button', { name: 'Learn' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^profile/i })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Administration' })).not.toBeInTheDocument();
@@ -95,12 +103,23 @@ describe('MegaMenu top nav footer', () => {
     renderMenu();
 
     expect(await screen.findByRole('link', { name: 'Administration' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Admin' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['only the top nav flag', { [TOP_NAV_FLAG]: true }],
+    ['only the admin sub nav flag', { [ADMIN_SUB_NAV_FLAG]: true }],
+  ])('keeps the footer out with %s', async (_, flags) => {
+    setTestFlags(flags);
+    renderMenu();
+
+    expect(await screen.findByRole('link', { name: 'Administration' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Learn' })).not.toBeInTheDocument();
   });
 
   describe('Learn menu', () => {
     it('lists learning, documentation and support when Pathfinder and the Knowledge Base are installed', async () => {
-      setTestFlags({ [TOP_NAV_FLAG]: true });
+      setTestFlags(FOOTER_FLAGS);
       mockSidebarPluginIds = ['grafana-pathfinder-app'];
       const { user } = renderMenu(customisableNavTree, { [knowledgeBase.id]: knowledgeBase });
 
@@ -123,7 +142,7 @@ describe('MegaMenu top nav footer', () => {
     });
 
     it('links to the legacy docs plugin when that is the one installed', async () => {
-      setTestFlags({ [TOP_NAV_FLAG]: true });
+      setTestFlags(FOOTER_FLAGS);
       mockSidebarPluginIds = ['grafana-grafanadocsplugin-app'];
       const { user } = renderMenu();
 
@@ -133,10 +152,11 @@ describe('MegaMenu top nav footer', () => {
         'href',
         '/a/grafana-grafanadocsplugin-app'
       );
+      expect(screen.queryByRole('menuitem', { name: 'My Learning' })).not.toBeInTheDocument();
     });
 
     it('leaves out the learning items whose plugins are not installed', async () => {
-      setTestFlags({ [TOP_NAV_FLAG]: true });
+      setTestFlags(FOOTER_FLAGS);
       const { user } = renderMenu();
 
       await user.click(await screen.findByRole('button', { name: 'Learn' }));
@@ -150,7 +170,7 @@ describe('MegaMenu top nav footer', () => {
 
   it('moves the Knowledge Base out of the navigation list', async () => {
     const tree = [...customisableNavTree, knowledgeBase];
-    setTestFlags({ [TOP_NAV_FLAG]: true });
+    setTestFlags(FOOTER_FLAGS);
     const { unmount } = renderMenu(tree);
     await screen.findByRole('button', { name: 'Learn' });
     expect(screen.queryByRole('link', { name: 'Knowledge Base' })).not.toBeInTheDocument();
@@ -170,7 +190,7 @@ describe('MegaMenu top nav footer', () => {
 
     beforeEach(() => {
       jest.mocked(useOrganizations).mockReturnValue({ orgs, switchOrganization });
-      setTestFlags({ [TOP_NAV_FLAG]: true });
+      setTestFlags(FOOTER_FLAGS);
     });
 
     it('lists them in a submenu of the profile menu, switching to the one picked', async () => {
@@ -180,6 +200,15 @@ describe('MegaMenu top nav footer', () => {
       // Opened from the keyboard: moving a pointer into a submenu closes it in jsdom
       (await screen.findByRole('menuitem', { name: /switch organization/i })).focus();
       await user.keyboard('{ArrowRight}');
+      await user.click(await screen.findByRole('menuitem', { name: /second org/i }));
+
+      expect(switchOrganization).toHaveBeenCalledWith(orgs[1]);
+    });
+
+    it('offers the switch as its own row when there is no profile menu', async () => {
+      const { user } = renderMenu(customisableNavTree, {}, false);
+
+      await user.click(await screen.findByRole('button', { name: /switch organization/i }));
       await user.click(await screen.findByRole('menuitem', { name: /second org/i }));
 
       expect(switchOrganization).toHaveBeenCalledWith(orgs[1]);
