@@ -33,7 +33,7 @@ type jobsConnector struct {
 
 // NewJobsConnector creates the /repositories/<repo>/jobs endpoint.
 // This is another entrance point to accessing jobs (/jobs)
-// Any job validation should be added to the newJobValidator so both endpoints can share validations
+// Any job validation should be added to the Job admission validators so both endpoints can share validations
 func NewJobsConnector(
 	statusPatcherProvider StatusPatcherProvider,
 	jobs JobQueueGetter,

@@ -3,6 +3,7 @@ package provisioning
 import (
 	"context"
 	"fmt"
+	"net/http"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -20,10 +21,10 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 )
 
-// jobAuthorizer checks that the requesting user may queue a job. Admission uses it for
-// every Job create, so the same checks apply to the Job resource and to the jobs connector.
-// It checks permissions only: whether the repository is in a valid state for the job is
-// validated by repositoryStateValidator.
+// jobAuthorizer is used during admission for every Job create. This authorizer reads the repository once, and checks in this order:
+//  1. The user may queue this type of job.
+//  2. The repository is in a state that accepts jobs.
+//  3. The repository allows the write, and the user may act on what the job changes.
 type jobAuthorizer struct {
 	repoGetter RepoGetter
 	access     auth.AccessChecker
@@ -44,8 +45,17 @@ func NewJobAuthorizer(
 
 var _ appjobs.CreateAuthorizer = (*jobAuthorizer)(nil)
 
-// AuthorizeJobCreate is called during Admission for every
-// Job create by a user.
+// AuthorizeJobCreate is called during Admission for every Job create by a user.
+//
+// The checks run in this order, and the first error wins:
+//  1. The admin check, for jobs only an admin may create. It needs no repository read, so a
+//     user who is not allowed gets 403 and learns nothing about the repository.
+//  2. The repository read. A missing repository is admin only, so other users get 403.
+//  3. The repository state. This runs before the checks that read the repository content,
+//     because that read fails when the repository is not healthy. The user then gets 424.
+//  4. The write workflow of the repository, then the permissions on what the job changes:
+//     the paths and resources of a delete or move job, or every supported resource type
+//     for a push or migrate job.
 func (a *jobAuthorizer) AuthorizeJobCreate(ctx context.Context, job *provisioning.Job) error {
 	spec := job.Spec
 
@@ -57,41 +67,89 @@ func (a *jobAuthorizer) AuthorizeJobCreate(ctx context.Context, job *provisionin
 
 	// Orphan cleanup jobs are admin only. Their repository may no longer exist so we check this before we get the repo
 	if jobs.IsOrphanCleanupAction(spec.Action) {
-		return adminOnly()
+		if err := adminOnly(); err != nil {
+			return err
+		}
+		repo, err := a.repoGetter.GetRepository(ctx, spec.Repository)
+		return validateOrphanCleanupTarget(spec, repo, err)
+	}
+
+	adminChecked := false
+	switch spec.Action {
+	case provisioning.JobActionPull, provisioning.JobActionTest, provisioning.JobActionPush, provisioning.JobActionMigrate:
+		if err := adminOnly(); err != nil {
+			return err
+		}
+		adminChecked = true
 	}
 
 	repo, err := a.repoGetter.GetRepository(ctx, spec.Repository)
 	if apierrors.IsNotFound(err) {
 		// There is no repository to check permissions against, so only an admin may continue.
-		// This runs before repositoryStateValidator, so other users get 403 and do not learn
-		// whether the repository exists. An admin gets the not found error from that validator.
-		return adminOnly()
+		// Other users get 403 and do not learn whether the repository exists.
+		if !adminChecked {
+			if aerr := adminOnly(); aerr != nil {
+				return aerr
+			}
+		}
+		return err
 	}
 	if err != nil {
 		return err
 	}
 
-	return a.authorizeJobCreate(ctx, repo, repo.Config(), spec)
-}
-
-// authorizeJobCreate runs every authorization check required to queue a job for a repository.
-// Orphan cleanup jobs are excluded because their repository
-// is deleted
-func (a *jobAuthorizer) authorizeJobCreate(ctx context.Context, repo repository.Repository, cfg *provisioning.Repository, spec provisioning.JobSpec) error {
-	if spec.Action == provisioning.JobActionPull ||
-		spec.Action == provisioning.JobActionTest ||
-		spec.Action == provisioning.JobActionPush ||
-		spec.Action == provisioning.JobActionMigrate {
-		if err := a.authorizeAdminJob(ctx, cfg); err != nil {
-			return err
-		}
+	cfg := repo.Config()
+	if err := validateRepositoryState(spec, cfg); err != nil {
+		return err
 	}
-
 	if err := a.validateWriteAccess(cfg, spec); err != nil {
 		return err
 	}
-
 	return a.authorizeJob(ctx, repo, cfg, spec)
+}
+
+// newRepositoryNotHealthyError is the error for creating a job against a repository
+// whose health check is failing.
+func newRepositoryNotHealthyError() error {
+	return &apierrors.StatusError{ErrStatus: metav1.Status{
+		Code:    http.StatusFailedDependency,
+		Message: "The repository configuration is not healthy",
+	}}
+}
+
+// validateOrphanCleanupTarget checks that an orphan cleanup job targets a repository
+// that is gone or being deleted. err is the error from reading the repository.
+func validateOrphanCleanupTarget(spec provisioning.JobSpec, repo repository.Repository, err error) error {
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if repo.Config().DeletionTimestamp.IsZero() {
+		return apierrors.NewConflict(
+			provisioning.RepositoryResourceInfo.GroupResource(),
+			spec.Repository,
+			fmt.Errorf("repository exists and is not being deleted; use the normal delete flow"),
+		)
+	}
+	return nil
+}
+
+// validateRepositoryState checks that a repository accepts new jobs: it must be
+// healthy and not being deleted.
+func validateRepositoryState(spec provisioning.JobSpec, cfg *provisioning.Repository) error {
+	if !cfg.DeletionTimestamp.IsZero() {
+		return apierrors.NewConflict(
+			provisioning.RepositoryResourceInfo.GroupResource(),
+			spec.Repository,
+			fmt.Errorf("cannot create jobs for a repository marked for deletion"),
+		)
+	}
+	if !cfg.Status.Health.Healthy {
+		return newRepositoryNotHealthyError()
+	}
+	return nil
 }
 
 // validateWriteAccess checks if a write operation is allowed for the given

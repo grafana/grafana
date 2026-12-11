@@ -1216,17 +1216,29 @@ func TestAuthorizeAdminJob(t *testing.T) {
 
 func TestJobAuthorizer_AuthorizeJobCreate(t *testing.T) {
 	ctx := t.Context()
-	cfg := newTestRepo("my-repo", "default")
-	job := &provisioning.Job{
-		ObjectMeta: metav1.ObjectMeta{Name: "job-1", Namespace: "default"},
-		Spec: provisioning.JobSpec{
-			Action:     provisioning.JobActionPull,
-			Repository: "my-repo",
-			Pull:       &provisioning.SyncJobOptions{},
-		},
-	}
 	forbidden := apierrors.NewForbidden(provisioning.RepositoryResourceInfo.GroupResource(), "my-repo", nil)
+	notFound := apierrors.NewNotFound(provisioning.RepositoryResourceInfo.GroupResource(), "my-repo")
 
+	newJob := func(action provisioning.JobAction) *provisioning.Job {
+		return &provisioning.Job{
+			ObjectMeta: metav1.ObjectMeta{Name: "job-1", Namespace: "default"},
+			Spec:       provisioning.JobSpec{Action: action, Repository: "my-repo"},
+		}
+	}
+	newRepo := func(t *testing.T, healthy, deleting bool) repository.Repository {
+		cfg := newTestRepo("my-repo", "default")
+		cfg.Spec.Workflows = []provisioning.Workflow{provisioning.WriteWorkflow}
+		cfg.Status.Health.Healthy = healthy
+		if deleting {
+			now := metav1.Now()
+			cfg.DeletionTimestamp = &now
+		}
+		// The mock has no expectation for reading the content, so a read fails the test.
+		repo := repository.NewMockReaderWriter(t)
+		repo.EXPECT().Config().Return(cfg).Maybe()
+		return repo
+	}
+	// newAccess returns an access checker for the admin check.
 	newAccess := func(t *testing.T, err error) *auth.MockAccessChecker {
 		adminChecker := auth.NewMockAccessChecker(t)
 		adminChecker.EXPECT().Check(mock.Anything, mock.Anything, "").Return(err)
@@ -1234,69 +1246,200 @@ func TestJobAuthorizer_AuthorizeJobCreate(t *testing.T) {
 		access.EXPECT().WithFallbackRole(authlib.RoleAdmin).Return(adminChecker)
 		return access
 	}
-
-	t.Run("non-admin cannot create a pull job", func(t *testing.T) {
-		repo := repository.NewMockReaderWriter(t)
-		repo.EXPECT().Config().Return(cfg)
-		c := &jobAuthorizer{repoGetter: &fakeRepoGetter{repo: repo}, access: newAccess(t, forbidden)}
-
-		err := c.AuthorizeJobCreate(ctx, job)
-		require.True(t, apierrors.IsForbidden(err))
-	})
-
-	t.Run("admin can create a pull job", func(t *testing.T) {
-		repo := repository.NewMockReaderWriter(t)
-		repo.EXPECT().Config().Return(cfg)
-		c := &jobAuthorizer{repoGetter: &fakeRepoGetter{repo: repo}, access: newAccess(t, nil)}
-
-		require.NoError(t, c.AuthorizeJobCreate(ctx, job))
-	})
-
-	for _, action := range []provisioning.JobAction{provisioning.JobActionPush, provisioning.JobActionMigrate} {
-		exportJob := job.DeepCopy()
-		exportJob.Spec.Action = action
-		exportJob.Spec.Pull = nil
-		exportJob.Spec.Push = &provisioning.ExportJobOptions{}
-		exportJob.Spec.Migrate = &provisioning.MigrateJobOptions{}
-
-		t.Run("non-admin cannot create a "+string(action)+" job", func(t *testing.T) {
-			repo := repository.NewMockReaderWriter(t)
-			repo.EXPECT().Config().Return(cfg)
-			c := &jobAuthorizer{repoGetter: &fakeRepoGetter{repo: repo}, access: newAccess(t, forbidden)}
-
-			err := c.AuthorizeJobCreate(ctx, exportJob)
-			require.True(t, apierrors.IsForbidden(err))
-		})
+	// noAccessCheck fails the test if the admin check runs.
+	noAccessCheck := func(t *testing.T) *auth.MockAccessChecker {
+		return auth.NewMockAccessChecker(t)
+	}
+	requireFailedDependency := func(t *testing.T, err error) {
+		t.Helper()
+		var statusErr *apierrors.StatusError
+		require.ErrorAs(t, err, &statusErr)
+		require.Equal(t, int32(http.StatusFailedDependency), statusErr.Status().Code)
 	}
 
-	t.Run("a missing repository is checked as an admin only job", func(t *testing.T) {
-		notFound := apierrors.NewNotFound(provisioning.RepositoryResourceInfo.GroupResource(), "my-repo")
+	t.Run("admin only jobs", func(t *testing.T) {
+		for _, action := range []provisioning.JobAction{
+			provisioning.JobActionPull, provisioning.JobActionTest,
+			provisioning.JobActionPush, provisioning.JobActionMigrate,
+		} {
+			t.Run(string(action)+" by a non-admin is rejected before the repository is read", func(t *testing.T) {
+				repos := &fakeRepoGetter{repo: newRepo(t, true, false)}
+				c := &jobAuthorizer{repoGetter: repos, access: newAccess(t, forbidden)}
 
-		// A user who is not an admin gets 403, so they do not learn that the repository is missing.
-		nonAdmin := &jobAuthorizer{repoGetter: &fakeRepoGetter{err: notFound}, access: newAccess(t, forbidden)}
-		require.True(t, apierrors.IsForbidden(nonAdmin.AuthorizeJobCreate(ctx, job)))
+				err := c.AuthorizeJobCreate(ctx, newJob(action))
 
-		// An admin passes. The repository state validator reports the missing repository.
-		admin := &jobAuthorizer{repoGetter: &fakeRepoGetter{err: notFound}, access: newAccess(t, nil)}
-		require.NoError(t, admin.AuthorizeJobCreate(ctx, job))
+				require.True(t, apierrors.IsForbidden(err))
+				require.Zero(t, repos.calls)
+			})
+		}
+
+		t.Run("pull by an admin on a healthy repository is accepted", func(t *testing.T) {
+			repos := &fakeRepoGetter{repo: newRepo(t, true, false)}
+			c := &jobAuthorizer{repoGetter: repos, access: newAccess(t, nil)}
+
+			require.NoError(t, c.AuthorizeJobCreate(ctx, newJob(provisioning.JobActionPull)))
+		})
+
+		t.Run("pull by an admin on an unhealthy repository is a 424", func(t *testing.T) {
+			c := &jobAuthorizer{repoGetter: &fakeRepoGetter{repo: newRepo(t, false, false)}, access: newAccess(t, nil)}
+
+			requireFailedDependency(t, c.AuthorizeJobCreate(ctx, newJob(provisioning.JobActionPull)))
+		})
+	})
+
+	t.Run("the repository state is checked before the content of the repository is read", func(t *testing.T) {
+		// Delete and move authorization reads files from the repository. That read fails
+		// when the repository is not healthy, so the state must be checked first.
+		for _, action := range []provisioning.JobAction{provisioning.JobActionDelete, provisioning.JobActionMove} {
+			job := newJob(action)
+			job.Spec.Delete = &provisioning.DeleteJobOptions{Paths: []string{"dashboard.json"}}
+			job.Spec.Move = &provisioning.MoveJobOptions{Paths: []string{"dashboard.json"}, TargetPath: "moved/"}
+
+			t.Run(string(action)+" on an unhealthy repository is a 424", func(t *testing.T) {
+				c := &jobAuthorizer{repoGetter: &fakeRepoGetter{repo: newRepo(t, false, false)}, access: noAccessCheck(t)}
+
+				requireFailedDependency(t, c.AuthorizeJobCreate(ctx, job))
+			})
+
+			t.Run(string(action)+" on a repository being deleted is a conflict", func(t *testing.T) {
+				c := &jobAuthorizer{repoGetter: &fakeRepoGetter{repo: newRepo(t, true, true)}, access: noAccessCheck(t)}
+
+				require.True(t, apierrors.IsConflict(c.AuthorizeJobCreate(ctx, job)))
+			})
+		}
+
+		t.Run("the state is checked before the write access", func(t *testing.T) {
+			repo := repository.NewMockReaderWriter(t)
+			cfg := newTestRepo("my-repo", "default") // No workflows, so no write is allowed.
+			repo.EXPECT().Config().Return(cfg).Maybe()
+			c := &jobAuthorizer{repoGetter: &fakeRepoGetter{repo: repo}, access: noAccessCheck(t)}
+			job := newJob(provisioning.JobActionDelete)
+
+			requireFailedDependency(t, c.AuthorizeJobCreate(ctx, job))
+
+			cfg.Status.Health.Healthy = true
+			err := c.AuthorizeJobCreate(ctx, job)
+			require.Error(t, err)
+			require.NotContains(t, err.Error(), "not healthy")
+		})
+	})
+
+	t.Run("a missing repository", func(t *testing.T) {
+		for _, action := range []provisioning.JobAction{provisioning.JobActionPull, provisioning.JobActionDelete} {
+			t.Run(string(action)+" by a non-admin gets 403, so the user does not learn it is missing", func(t *testing.T) {
+				c := &jobAuthorizer{repoGetter: &fakeRepoGetter{err: notFound}, access: newAccess(t, forbidden)}
+
+				require.True(t, apierrors.IsForbidden(c.AuthorizeJobCreate(ctx, newJob(action))))
+			})
+
+			t.Run(string(action)+" by an admin gets not found", func(t *testing.T) {
+				c := &jobAuthorizer{repoGetter: &fakeRepoGetter{err: notFound}, access: newAccess(t, nil)}
+
+				require.True(t, apierrors.IsNotFound(c.AuthorizeJobCreate(ctx, newJob(action))))
+			})
+		}
+	})
+
+	t.Run("an admin only job checks for an admin once, even when the repository is missing", func(t *testing.T) {
+		adminChecker := auth.NewMockAccessChecker(t)
+		adminChecker.EXPECT().Check(mock.Anything, mock.Anything, "").Return(nil).Once()
+		access := auth.NewMockAccessChecker(t)
+		access.EXPECT().WithFallbackRole(authlib.RoleAdmin).Return(adminChecker).Once()
+		c := &jobAuthorizer{repoGetter: &fakeRepoGetter{err: notFound}, access: access}
+
+		require.True(t, apierrors.IsNotFound(c.AuthorizeJobCreate(ctx, newJob(provisioning.JobActionPull))))
 	})
 
 	t.Run("other repository lookup errors are returned", func(t *testing.T) {
 		lookupFailed := apierrors.NewInternalError(context.DeadlineExceeded)
-		c := &jobAuthorizer{repoGetter: &fakeRepoGetter{err: lookupFailed}}
+		c := &jobAuthorizer{repoGetter: &fakeRepoGetter{err: lookupFailed}, access: noAccessCheck(t)}
 
-		err := c.AuthorizeJobCreate(ctx, job)
-		require.True(t, apierrors.IsInternalError(err))
+		require.True(t, apierrors.IsInternalError(c.AuthorizeJobCreate(ctx, newJob(provisioning.JobActionDelete))))
 	})
 
-	t.Run("orphan cleanup requires admin without looking up the repository", func(t *testing.T) {
-		orphan := job.DeepCopy()
-		orphan.Spec.Action = provisioning.JobActionReleaseResources
+	t.Run("orphan cleanup", func(t *testing.T) {
+		orphan := newJob(provisioning.JobActionReleaseResources)
 
-		forbiddenConnector := &jobAuthorizer{access: newAccess(t, forbidden)}
-		require.True(t, apierrors.IsForbidden(forbiddenConnector.AuthorizeJobCreate(ctx, orphan)))
+		t.Run("requires admin without looking up the repository", func(t *testing.T) {
+			repos := &fakeRepoGetter{err: notFound}
+			c := &jobAuthorizer{repoGetter: repos, access: newAccess(t, forbidden)}
 
-		allowedConnector := &jobAuthorizer{access: newAccess(t, nil)}
-		require.NoError(t, allowedConnector.AuthorizeJobCreate(ctx, orphan))
+			require.True(t, apierrors.IsForbidden(c.AuthorizeJobCreate(ctx, orphan)))
+			require.Zero(t, repos.calls)
+		})
+
+		t.Run("is accepted for a missing repository", func(t *testing.T) {
+			c := &jobAuthorizer{repoGetter: &fakeRepoGetter{err: notFound}, access: newAccess(t, nil)}
+
+			require.NoError(t, c.AuthorizeJobCreate(ctx, orphan))
+		})
+
+		t.Run("is accepted for a repository being deleted, even when unhealthy", func(t *testing.T) {
+			c := &jobAuthorizer{repoGetter: &fakeRepoGetter{repo: newRepo(t, false, true)}, access: newAccess(t, nil)}
+
+			require.NoError(t, c.AuthorizeJobCreate(ctx, orphan))
+		})
+
+		t.Run("is a conflict for a repository that is not being deleted", func(t *testing.T) {
+			c := &jobAuthorizer{repoGetter: &fakeRepoGetter{repo: newRepo(t, true, false)}, access: newAccess(t, nil)}
+
+			require.True(t, apierrors.IsConflict(c.AuthorizeJobCreate(ctx, orphan)))
+		})
+	})
+}
+
+func repoWith(t *testing.T, healthy, deleting bool) repository.Repository {
+	cfg := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Namespace: "default"}}
+	cfg.Status.Health.Healthy = healthy
+	if deleting {
+		now := metav1.Now()
+		cfg.DeletionTimestamp = &now
+	}
+	repo := repository.NewMockReaderWriter(t)
+	repo.EXPECT().Config().Return(cfg).Maybe()
+	return repo
+}
+
+func TestValidateRepositoryState(t *testing.T) {
+	spec := provisioning.JobSpec{Action: provisioning.JobActionPull, Repository: "my-repo"}
+
+	t.Run("healthy repository is accepted", func(t *testing.T) {
+		require.NoError(t, validateRepositoryState(spec, repoWith(t, true, false).Config()))
+	})
+
+	t.Run("unhealthy repository is rejected with 424", func(t *testing.T) {
+		err := validateRepositoryState(spec, repoWith(t, false, false).Config())
+		var statusErr *apierrors.StatusError
+		require.ErrorAs(t, err, &statusErr)
+		require.Equal(t, int32(http.StatusFailedDependency), statusErr.Status().Code)
+	})
+
+	t.Run("repository being deleted is a conflict", func(t *testing.T) {
+		err := validateRepositoryState(spec, repoWith(t, true, true).Config())
+		require.True(t, apierrors.IsConflict(err))
+	})
+}
+
+func TestValidateOrphanCleanupTarget(t *testing.T) {
+	spec := provisioning.JobSpec{Action: provisioning.JobActionDeleteResources, Repository: "my-repo"}
+	notFound := apierrors.NewNotFound(provisioning.RepositoryResourceInfo.GroupResource(), "my-repo")
+	lookupFailed := apierrors.NewInternalError(context.DeadlineExceeded)
+
+	t.Run("missing repository is accepted", func(t *testing.T) {
+		require.NoError(t, validateOrphanCleanupTarget(spec, nil, notFound))
+	})
+
+	t.Run("repository being deleted is accepted even when unhealthy", func(t *testing.T) {
+		require.NoError(t, validateOrphanCleanupTarget(spec, repoWith(t, false, true), nil))
+	})
+
+	t.Run("repository that is not being deleted is a conflict", func(t *testing.T) {
+		err := validateOrphanCleanupTarget(spec, repoWith(t, true, false), nil)
+		require.True(t, apierrors.IsConflict(err))
+	})
+
+	t.Run("lookup error other than not found is returned", func(t *testing.T) {
+		err := validateOrphanCleanupTarget(spec, nil, lookupFailed)
+		require.True(t, apierrors.IsInternalError(err))
 	})
 }
