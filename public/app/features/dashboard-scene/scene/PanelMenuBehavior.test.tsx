@@ -1524,13 +1524,13 @@ describe('panelMenuBehavior', () => {
     it('is hidden when notebooks are disabled', async () => {
       const items = await itemsWith({ notebooks: false, permission: true });
 
-      expect(items.find((item) => item.text === 'Add to new or existing notebook…')).toBeUndefined();
+      expect(items.find((item) => item.text === 'Add to new or existing notebook')).toBeUndefined();
     });
 
     it('is hidden without permission to write or create', async () => {
       const items = await itemsWith({ notebooks: true, permission: false });
 
-      expect(items.find((item) => item.text === 'Add to new or existing notebook…')).toBeUndefined();
+      expect(items.find((item) => item.text === 'Add to new or existing notebook')).toBeUndefined();
     });
 
     // Adding a panel to a notebook writes to the notebook, so it must not be gated on dashboard
@@ -1538,7 +1538,7 @@ describe('panelMenuBehavior', () => {
     it('is offered while reading the dashboard, not only while editing it', async () => {
       const items = await itemsWith({ notebooks: true, permission: true });
 
-      expect(items.find((item) => item.text === 'Add to new or existing notebook…')).toEqual(
+      expect(items.find((item) => item.text === 'Add to new or existing notebook')).toEqual(
         expect.objectContaining({ iconClassName: 'gf-notebook' })
       );
       expect(items.find((item) => item.text === 'Remove')).toBeUndefined();
@@ -1551,7 +1551,7 @@ describe('panelMenuBehavior', () => {
       expect(items.find((item) => item.text === 'Add to “Investigation”')).toEqual(
         expect.objectContaining({ iconClassName: 'gf-notebook' })
       );
-      expect(items.find((item) => item.text === 'Add to new or existing notebook…')).toBeDefined();
+      expect(items.find((item) => item.text === 'Add to new or existing notebook')).toBeDefined();
 
       jest.mocked(getRecentNotebook).mockReturnValue(undefined);
       const withoutRecent = await itemsWith({ notebooks: true, permission: true });
@@ -1569,7 +1569,7 @@ describe('panelMenuBehavior', () => {
       menu.activate();
       await new Promise((resolve) => setTimeout(resolve, 1));
 
-      expect(menu.state.items?.find((item) => item.text === 'Add to new notebook…')).toBeDefined();
+      expect(menu.state.items?.find((item) => item.text === 'Add to new notebook')).toBeDefined();
       expect(menu.state.items?.find((item) => item.text === 'Add to “Investigation”')).toBeUndefined();
     });
 
@@ -1664,7 +1664,7 @@ describe('panelMenuBehavior', () => {
       await new Promise((r) => setTimeout(r, 1));
 
       const texts = (menu.state.items ?? []).map((item) => (item.type === 'divider' ? '---' : item.text));
-      expect(texts.slice(-4)).toEqual(['---', 'Add to new or existing notebook…', '---', 'Remove']);
+      expect(texts.slice(-4)).toEqual(['---', 'Add to new or existing notebook', '---', 'Remove']);
     });
   });
 

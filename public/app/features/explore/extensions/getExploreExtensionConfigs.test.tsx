@@ -191,9 +191,9 @@ describe('getExploreExtensionConfigs', () => {
     });
 
     it.each([
-      { create: true, write: true, title: 'Add to new or existing notebook…' },
-      { create: true, write: false, title: 'Add to new notebook…' },
-      { create: false, write: true, title: 'Add to existing notebook…' },
+      { create: true, write: true, title: 'Add to new or existing notebook' },
+      { create: true, write: false, title: 'Add to new notebook' },
+      { create: false, write: true, title: 'Add to existing notebook' },
     ])('uses "$title" for the available picker options', ({ create, write, title }) => {
       contextSrvMock.hasPermission.mockImplementation(
         (permission) =>

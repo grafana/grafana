@@ -14,12 +14,12 @@ export function addPanelToNotebookTitle(): string {
 
 export function addPanelToNotebookMenuLabel(): string {
   if (!canCreateNotebooks()) {
-    return t('notebooks.add-panel.menu-add-to-existing', 'Add to existing notebook…');
+    return t('notebooks.add-panel.menu-add-to-existing', 'Add to existing notebook');
   }
   if (!canEditNotebooks()) {
-    return t('notebooks.add-panel.menu-add-to-new', 'Add to new notebook…');
+    return t('notebooks.add-panel.menu-add-to-new', 'Add to new notebook');
   }
-  return t('notebooks.add-panel.menu-add-to-new-or-existing', 'Add to new or existing notebook…');
+  return t('notebooks.add-panel.menu-add-to-new-or-existing', 'Add to new or existing notebook');
 }
 
 export function addPanelToLastNotebookMenuLabel(title: string): string {
