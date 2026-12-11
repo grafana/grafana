@@ -106,7 +106,7 @@
     "@grafana/eslint-config": "10.0.3",
     "@grafana/eslint-plugin": "workspace:*",
     "@grafana/levitate": "0.18.1",
-    "@grafana/plugin-e2e": "^3.12.0",
+    "@grafana/plugin-e2e": "^4.0.0",
     "@grafana/test-utils": "workspace:*",
     "@manypkg/get-packages": "^3.0.0",
     "@nx/devkit": "24.1.1",
