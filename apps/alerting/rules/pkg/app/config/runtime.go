@@ -16,11 +16,6 @@ type RuleRef struct {
 	IsRecording bool
 }
 
-type RuleSequenceMembership struct {
-	SequenceUID string
-	Found       bool
-}
-
 var (
 	ErrInvalidRuntimeConfig = errors.New("invalid runtime config provided to alerting/rules app")
 )
@@ -35,10 +30,11 @@ type RuntimeConfig struct {
 	ReservedLabelKeys             map[string]struct{}
 	NotificationSettingsValidator func(ctx context.Context, notificationSettings v1beta1.AlertRuleNotificationSettings) error
 	ResolveRuleRef                func(ctx context.Context, uid string) (RuleRef, bool, error)
-	// ResolveSequenceMemberships reports which RuleSequence (if any) in namespace
-	// owns each of the given recording and alert rule UIDs. Each kind gets its own
-	// map because a recording rule and an alert rule can share a name.
-	ResolveSequenceMemberships func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (recording, alerting map[string]RuleSequenceMembership, err error)
+	// ResolveSequenceMemberships maps each of the given recording and alert rule
+	// UIDs that a RuleSequence in namespace owns to that sequence's name; unowned
+	// UIDs are absent. Each kind gets its own map because a recording rule and an
+	// alert rule can share a name.
+	ResolveSequenceMemberships func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (recording, alerting map[string]string, err error)
 	// AllowDeletingSequenceMembers permits org cleanup to remove rules even when
 	// membership resolution has not observed sequence deletion yet.
 	AllowDeletingSequenceMembers func(context.Context) (bool, error)

@@ -51,8 +51,8 @@ func validateFolderAndSequenceMembership(ctx context.Context, r *model.AlertRule
 			if err != nil {
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", r.Name, err)
 			}
-			if memberships[r.Name].Found {
-				return fmt.Errorf("cannot move rule %q to folder %q because it belongs to rule sequence %q", r.Name, folderUID, memberships[r.Name].SequenceUID)
+			if seq, ok := memberships[r.Name]; ok {
+				return fmt.Errorf("cannot move rule %q to folder %q because it belongs to rule sequence %q", r.Name, folderUID, seq)
 			}
 		}
 	}
@@ -95,8 +95,8 @@ func ValidateDelete(cfg config.RuntimeConfig) validation.ValidateFunc[*model.Ale
 			if err != nil {
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", oldRule.Name, err)
 			}
-			if memberships[req.OldObject.Name].Found {
-				return fmt.Errorf("cannot delete rule %q because it belongs to rule sequence %q", oldRule.Name, memberships[oldRule.Name].SequenceUID)
+			if seq, ok := memberships[req.OldObject.Name]; ok {
+				return fmt.Errorf("cannot delete rule %q because it belongs to rule sequence %q", oldRule.Name, seq)
 			}
 		}
 		return nil
