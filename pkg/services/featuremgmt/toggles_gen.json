@@ -1804,6 +1804,20 @@
     },
     {
       "metadata": {
+        "name": "dashboard.notebookFolders",
+        "resourceVersion": "1797022149412",
+        "creationTimestamp": "2026-12-11T20:49:09Z"
+      },
+      "spec": {
+        "description": "Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one",
+        "stage": "experimental",
+        "codeowner": "@grafana/sharing-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "dashboard.notebooks",
         "resourceVersion": "1792173756887",
         "creationTimestamp": "2026-07-09T13:38:44Z",

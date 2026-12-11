@@ -755,6 +755,14 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:        "dashboard.notebookFolders",
+			Description: "Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
 			Name:        "dashboard.notebookComments",
 			Description: "Enables commenting on Notebook cells",
 			Stage:       FeatureStageExperimental,

@@ -112,6 +112,8 @@ export const FlagKeys = {
   DashboardNotebookAnnotations: "dashboard.notebookAnnotations",
   /** Enables commenting on Notebook cells */
   DashboardNotebookComments: "dashboard.notebookComments",
+  /** Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one */
+  DashboardNotebookFolders: "dashboard.notebookFolders",
   /** Enable notebooks, a resource in the dashboard API group for mixing text cells, code cells, and visualization panels */
   DashboardNotebooks: "dashboard.notebooks",
   /** Exposes the semantic (vector) search endpoint for dashboards under the dashboard API */
@@ -985,6 +987,17 @@ export const useFlagDashboardNotebookAnnotations = (options?: ReactFlagEvaluatio
  */
 export const useFlagDashboardNotebookComments = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("dashboard.notebookComments", false, options).value;
+};
+
+/**
+ * Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one
+ *
+ * **Details:**
+ * - flag key: `dashboard.notebookFolders`
+ * - default value: `false`
+ */
+export const useFlagDashboardNotebookFolders = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("dashboard.notebookFolders", false, options).value;
 };
 
 /**
