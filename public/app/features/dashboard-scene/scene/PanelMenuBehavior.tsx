@@ -29,6 +29,10 @@ import { getTrackingSource, shareDashboardType } from 'app/features/dashboard/co
 import { appendExtensionsToPanelMenu } from 'app/features/dashboard/utils/appendExtensionsToPanelMenu';
 import { InspectTab } from 'app/features/inspector/types';
 import { AddPanelToNotebookScene } from 'app/features/notebook/addPanel/AddPanelToNotebookScene';
+import {
+  addPanelToLastNotebookMenuLabel,
+  addPanelToNotebookMenuLabel,
+} from 'app/features/notebook/addPanel/addPanelModal';
 import { getRecentNotebook } from 'app/features/notebook/addPanel/recentNotebook';
 import { NOTEBOOK_ENTRY_POINT } from 'app/features/notebook/analytics/types';
 import { canAddPanelToNotebook, canEditNotebooks } from 'app/features/notebook/permissions';
@@ -460,7 +464,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       });
 
       items.push({
-        text: t('panel.header-menu.add-to-notebook', 'Add to notebook…'),
+        text: addPanelToNotebookMenuLabel(),
         iconClassName: 'gf-notebook',
         onClick: () => {
           dashboard.showModal(new AddPanelToNotebookScene({ panelRef: panel.getRef() }));
@@ -470,7 +474,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       const recent = canEditNotebooks() ? getRecentNotebook() : undefined;
       if (recent) {
         items.push({
-          text: t('panel.header-menu.add-to-recent-notebook', 'Add to "{{title}}"', { title: recent.title }),
+          text: addPanelToLastNotebookMenuLabel(recent.title),
           iconClassName: 'gf-notebook',
           showLabelTooltipOnOverflow: true,
           onClick: async () => {

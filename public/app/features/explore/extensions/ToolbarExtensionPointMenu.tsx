@@ -5,7 +5,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { Menu } from '@grafana/ui';
 import { truncateTitle } from 'app/features/plugins/extensions/utils';
 
-import { RECENT_NOTEBOOK_EXTENSION_ID } from './getExploreExtensionConfigs';
+import { NOTEBOOK_PICKER_EXTENSION_ID, RECENT_NOTEBOOK_EXTENSION_ID } from './getExploreExtensionConfigs';
 
 type Props = {
   extensions: PluginExtensionLink[];
@@ -36,6 +36,7 @@ function renderItems(extensions: PluginExtensionLink[], onSelect: (link: PluginE
   return extensions.map((extension) => {
     const dataTestId = selectors.pages.Explore.toolbar.add(extension.title);
     const isRecentNotebook = extension.id === RECENT_NOTEBOOK_EXTENSION_ID;
+    const isNotebookPicker = extension.id === NOTEBOOK_PICKER_EXTENSION_ID;
 
     return (
       <Menu.Item
@@ -43,7 +44,7 @@ function renderItems(extensions: PluginExtensionLink[], onSelect: (link: PluginE
         ariaLabel={extension.title}
         icon={extension?.icon || 'plug'}
         key={extension.id}
-        label={isRecentNotebook ? extension.title : truncateTitle(extension.title, 25)}
+        label={isRecentNotebook || isNotebookPicker ? extension.title : truncateTitle(extension.title, 25)}
         showLabelTooltipOnOverflow={isRecentNotebook}
         onClick={(event) => {
           if (extension.path) {

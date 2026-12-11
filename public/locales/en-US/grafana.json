@@ -14202,9 +14202,12 @@
       "lock-time-range-short": "Lock time range",
       "lock-time-ranges": "Lock panels to the time ranges they showed",
       "lock-time-ranges-description": "Keep each visualization on the window it was captured in. Unlocked, they follow the notebook time range.",
+      "menu-add-to-existing": "Add to existing notebook…",
+      "menu-add-to-last": "Add to last notebook: {{title}}",
+      "menu-add-to-new": "Add to new notebook…",
+      "menu-add-to-new-or-existing": "Add to new or existing notebook…",
       "note-description": "Added to the notebook as a text block before the panel.",
       "note-label": "Text above the panel (optional)",
-      "quick-add": "Add to \"{{title}}\"",
       "search-placeholder": "Search by title",
       "sort-alphabetical": "Alphabetically (A–Z)",
       "sort-label": "Sort notebooks",
@@ -14545,8 +14548,6 @@
       }
     },
     "header-menu": {
-      "add-to-notebook": "Add to notebook…",
-      "add-to-recent-notebook": "Add to \"{{title}}\"",
       "copy": "Copy",
       "copy-repeated-panel": "Copy repeated panel",
       "copy-styles": "Copy styles",

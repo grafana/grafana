@@ -1524,13 +1524,13 @@ describe('panelMenuBehavior', () => {
     it('is hidden when notebooks are disabled', async () => {
       const items = await itemsWith({ notebooks: false, permission: true });
 
-      expect(items.find((item) => item.text === 'Add to notebook…')).toBeUndefined();
+      expect(items.find((item) => item.text === 'Add to new or existing notebook…')).toBeUndefined();
     });
 
     it('is hidden without permission to write or create', async () => {
       const items = await itemsWith({ notebooks: true, permission: false });
 
-      expect(items.find((item) => item.text === 'Add to notebook…')).toBeUndefined();
+      expect(items.find((item) => item.text === 'Add to new or existing notebook…')).toBeUndefined();
     });
 
     // Adding a panel to a notebook writes to the notebook, so it must not be gated on dashboard
@@ -1538,7 +1538,7 @@ describe('panelMenuBehavior', () => {
     it('is offered while reading the dashboard, not only while editing it', async () => {
       const items = await itemsWith({ notebooks: true, permission: true });
 
-      expect(items.find((item) => item.text === 'Add to notebook…')).toEqual(
+      expect(items.find((item) => item.text === 'Add to new or existing notebook…')).toEqual(
         expect.objectContaining({ iconClassName: 'gf-notebook' })
       );
       expect(items.find((item) => item.text === 'Remove')).toBeUndefined();
@@ -1548,14 +1548,14 @@ describe('panelMenuBehavior', () => {
       jest.mocked(getRecentNotebook).mockReturnValue({ uid: 'nb1', title: 'Investigation', at: 100 });
       const items = await itemsWith({ notebooks: true, permission: true });
 
-      expect(items.find((item) => item.text === 'Add to "Investigation"')).toEqual(
+      expect(items.find((item) => item.text === 'Add to last notebook: Investigation')).toEqual(
         expect.objectContaining({ iconClassName: 'gf-notebook' })
       );
-      expect(items.find((item) => item.text === 'Add to notebook…')).toBeDefined();
+      expect(items.find((item) => item.text === 'Add to new or existing notebook…')).toBeDefined();
 
       jest.mocked(getRecentNotebook).mockReturnValue(undefined);
       const withoutRecent = await itemsWith({ notebooks: true, permission: true });
-      expect(withoutRecent.find((item) => item.text === 'Add to "Investigation"')).toBeUndefined();
+      expect(withoutRecent.find((item) => item.text === 'Add to last notebook: Investigation')).toBeUndefined();
     });
 
     it('does not offer quick add to someone who can create but not write notebooks', async () => {
@@ -1569,8 +1569,8 @@ describe('panelMenuBehavior', () => {
       menu.activate();
       await new Promise((resolve) => setTimeout(resolve, 1));
 
-      expect(menu.state.items?.find((item) => item.text === 'Add to notebook…')).toBeDefined();
-      expect(menu.state.items?.find((item) => item.text === 'Add to "Investigation"')).toBeUndefined();
+      expect(menu.state.items?.find((item) => item.text === 'Add to new notebook…')).toBeDefined();
+      expect(menu.state.items?.find((item) => item.text === 'Add to last notebook: Investigation')).toBeUndefined();
     });
 
     it('routes the quick-add action to the shared notebook writer', async () => {
@@ -1581,7 +1581,9 @@ describe('panelMenuBehavior', () => {
       const { scene, menu, panel } = await buildTestScene({});
       menu.activate();
       await new Promise((resolve) => setTimeout(resolve, 1));
-      await menu.state.items?.find((item) => item.text === 'Add to "Investigation"')?.onClick?.({} as never);
+      await menu.state.items
+        ?.find((item) => item.text === 'Add to last notebook: Investigation')
+        ?.onClick?.({} as never);
 
       expect(quickAddPanelToNotebook).toHaveBeenCalledWith(
         expect.any(Function),
@@ -1605,7 +1607,9 @@ describe('panelMenuBehavior', () => {
       const { menu } = await buildTestScene({ timeRange: { from, to } });
       menu.activate();
       await new Promise((resolve) => setTimeout(resolve, 1));
-      await menu.state.items?.find((item) => item.text === 'Add to "Investigation"')?.onClick?.({} as never);
+      await menu.state.items
+        ?.find((item) => item.text === 'Add to last notebook: Investigation')
+        ?.onClick?.({} as never);
 
       const buildPanel = jest.mocked(quickAddPanelToNotebook).mock.calls.at(-1)?.[0];
       expect(buildPanel).toBeDefined();
@@ -1629,11 +1633,13 @@ describe('panelMenuBehavior', () => {
       const { menu } = await buildTestScene({});
       menu.activate();
       await waitFor(() => {
-        expect(menu.state.items?.find((item) => item.text === 'Add to "Investigation"')?.onClick).toEqual(
+        expect(menu.state.items?.find((item) => item.text === 'Add to last notebook: Investigation')?.onClick).toEqual(
           expect.any(Function)
         );
       });
-      await menu.state.items?.find((item) => item.text === 'Add to "Investigation"')?.onClick?.({} as never);
+      await menu.state.items
+        ?.find((item) => item.text === 'Add to last notebook: Investigation')
+        ?.onClick?.({} as never);
 
       const call = jest.mocked(quickAddPanelToNotebook).mock.lastCall;
       expect(call).toEqual([
@@ -1664,7 +1670,7 @@ describe('panelMenuBehavior', () => {
       await new Promise((r) => setTimeout(r, 1));
 
       const texts = (menu.state.items ?? []).map((item) => (item.type === 'divider' ? '---' : item.text));
-      expect(texts.slice(-4)).toEqual(['---', 'Add to notebook…', '---', 'Remove']);
+      expect(texts.slice(-4)).toEqual(['---', 'Add to new or existing notebook…', '---', 'Remove']);
     });
   });
 

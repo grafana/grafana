@@ -8,6 +8,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { ADD_PANEL_MODAL_WIDTH, addPanelToNotebookTitle } from 'app/features/notebook/addPanel/addPanelModal';
 import { configureStore } from 'app/store/configureStore';
+import { AccessControlAction } from 'app/types/accessControl';
 
 import { initialExploreState } from '../state/main';
 import { makeExplorePaneState } from '../state/utils';
@@ -97,7 +98,7 @@ describe('getExploreExtensionConfigs', () => {
       expect(quickAdd?.configure?.(context)).toBeUndefined();
 
       setTestFlags({ [FlagKeys.DashboardNotebooks]: true });
-      expect(quickAdd?.configure?.(context)).toEqual({ title: 'Add to "Investigation"' });
+      expect(quickAdd?.configure?.(context)).toEqual({ title: 'Add to last notebook: Investigation' });
 
       contextSrvMock.hasPermission.mockReturnValue(false);
       expect(quickAdd?.configure?.(context)).toBeUndefined();
@@ -189,11 +190,19 @@ describe('getExploreExtensionConfigs', () => {
       expect(notebookExtension()?.configure?.(undefined)).toBeUndefined();
     });
 
-    it('is shown with notebooks enabled and permission', () => {
-      contextSrvMock.hasPermission.mockReturnValue(true);
+    it.each([
+      { create: true, write: true, title: 'Add to new or existing notebook…' },
+      { create: true, write: false, title: 'Add to new notebook…' },
+      { create: false, write: true, title: 'Add to existing notebook…' },
+    ])('uses "$title" for the available picker options', ({ create, write, title }) => {
+      contextSrvMock.hasPermission.mockImplementation(
+        (permission) =>
+          (permission === AccessControlAction.NotebooksCreate && create) ||
+          (permission === AccessControlAction.NotebooksWrite && write)
+      );
       setNotebooksEnabled(true);
 
-      expect(notebookExtension()?.configure?.(undefined)).toEqual({});
+      expect(notebookExtension()?.configure?.(undefined)).toEqual({ title });
     });
 
     // The toolbar button is Explore's only way into the picker, and the pane it was clicked from is
