@@ -1256,7 +1256,7 @@ describe('elements that share a spec.id', () => {
     expect(spec.elements['panel-2'].spec.id).toBe(2);
   });
 
-  it('gives a new id to an element whose id is not an integer', () => {
+  it('gives a new id to an element whose id save would parse to a taken id', () => {
     const dashboard = cloneDeep(defaultDashboard);
     const copy = cloneDeep(getPanelElement(dashboard.spec, 'panel-1')!);
     // @ts-expect-error a spec from the API may hold the id as a string, which save parses back to 2
@@ -1267,6 +1267,17 @@ describe('elements that share a spec.id', () => {
 
     expect(spec.elements['panel-2'].spec.id).toBe(2);
     expect(spec.elements['panel-string-id'].spec.id).toBe(3);
+  });
+
+  it('keeps the id that save would write for an id that is not a number', () => {
+    const dashboard = cloneDeep(defaultDashboard);
+    // @ts-expect-error a spec from the API may hold the id as a string
+    getPanelElement(dashboard.spec, 'panel-1')!.spec.id = '2';
+
+    const spec = withUniqueElementIds(dashboard.spec);
+
+    expect(spec.elements['panel-1'].spec.id).toBe(2);
+    expect(spec.elements['panel-2'].spec.id).toBe(3);
   });
 
   it('does not give a library panel an id whose element name another element has', () => {

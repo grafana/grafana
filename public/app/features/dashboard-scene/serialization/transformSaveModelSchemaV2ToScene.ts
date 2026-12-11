@@ -609,30 +609,34 @@ function createSnapshotVariable(variable: TypedVariableModelV2): SceneVariable {
 // The frontend keys panels by `spec.id`, so two elements with the same id would both save as the
 // first one and drop the other. Keep the first element's id and give each later one the next free id.
 // Specs from the API aren't validated, and save reads the id back from the panel key with parseInt,
-// so 2, "2" and "02" are one panel: any id that isn't an integer gets a new id too.
+// so compare ids the way save will write them: "5" is 5, and "2abc" is 2.
 export function withUniqueElementIds(dashboard: DashboardV2Spec): DashboardV2Spec {
   const elements = Object.entries(dashboard.elements ?? {});
   const names = new Set(elements.map(([name]) => name));
-  const ids = elements.map(([, element]) => element.spec.id).filter(Number.isSafeInteger);
-  let nextId = Math.max(0, ...ids) + 1;
+  const savedIds = elements.map(([, element]) => parseInt(String(element.spec.id), 10));
+  let nextId = Math.max(0, ...savedIds.filter(Number.isSafeInteger)) + 1;
   const seen = new Set<number>();
   let changed: DashboardV2Spec['elements'] | undefined;
 
-  for (const [name, element] of elements) {
-    const id = element.spec.id;
+  elements.forEach(([name, element], index) => {
+    let id = savedIds[index];
     if (Number.isSafeInteger(id) && !seen.has(id)) {
       seen.add(id);
-      continue;
-    }
-    // Save names a library panel `panel-<id>`, so skip ids whose name another element already has.
-    while (names.has(`panel-${nextId}`) && `panel-${nextId}` !== name) {
-      nextId++;
+      if (id === element.spec.id) {
+        return;
+      }
+    } else {
+      // Save names a library panel `panel-<id>`, so skip ids whose name another element already has.
+      while (names.has(`panel-${nextId}`) && `panel-${nextId}` !== name) {
+        nextId++;
+      }
+      id = nextId++;
     }
     changed ??= { ...dashboard.elements };
     const renumbered = cloneDeep(element);
-    renumbered.spec.id = nextId++;
+    renumbered.spec.id = id;
     changed[name] = renumbered;
-  }
+  });
 
   return changed ? { ...dashboard, elements: changed } : dashboard;
 }
