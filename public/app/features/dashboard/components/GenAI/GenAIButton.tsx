@@ -41,7 +41,6 @@ export interface GenAIButtonProps {
   // Optional timeout for the LLM stream. Default is 10 seconds
   timeout?: number;
 }
-export const STOP_GENERATION_TEXT = 'Stop generating';
 
 export const GenAIButton = ({
   text = 'Auto-generate',
