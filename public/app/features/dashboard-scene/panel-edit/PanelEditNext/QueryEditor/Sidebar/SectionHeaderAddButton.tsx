@@ -1,5 +1,6 @@
 import { css } from '@emotion/css';
 
+import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { Button, ButtonGroup, Dropdown, Menu, useStyles2 } from '@grafana/ui';
@@ -46,6 +47,7 @@ export function QueriesHeaderAddButton({ onAddQuery, onAddTransformation }: Quer
         placement="bottom-end"
       >
         <Button
+          className={styles.iconButton}
           size="sm"
           variant="secondary"
           icon="angle-down"
@@ -82,10 +84,14 @@ export function TransformationsHeaderAddButton({ onAdd }: TransformationsHeaderA
   );
 }
 
-const getStyles = () => ({
+const getStyles = (theme: GrafanaTheme2) => ({
   // Never let the header row shrink this; the section title truncates instead.
   alignEnd: css({
     marginLeft: 'auto',
     flexShrink: 0,
+  }),
+  iconButton: css({
+    minWidth: theme.spacing(3),
+    justifyContent: 'center',
   }),
 });
