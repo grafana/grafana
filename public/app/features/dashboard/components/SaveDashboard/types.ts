@@ -1,6 +1,6 @@
 import { type ObjectMeta } from 'app/features/apiserver/types';
-import { type CloneOptions } from 'app/features/dashboard/state/DashboardModel';
 import { type DraftCreatedFrom } from 'app/features/dashboard-scene/utils/interactions';
+import { type CloneOptions } from 'app/features/dashboard/state/DashboardModel';
 
 export interface SaveDashboardOptions extends CloneOptions {
   folderUid?: string;
