@@ -6,6 +6,10 @@ import { t } from '@grafana/i18n';
 import { Icon, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
 
+import { docsVideoPlayed } from '../../analytics/main';
+
+import { usePluginDocs } from './PluginDocsContext';
+
 interface Props {
   videoId: string;
   title: string;
@@ -13,6 +17,7 @@ interface Props {
 
 export function YouTubeFacade({ videoId, title }: Props) {
   const styles = useStyles2(getStyles);
+  const docs = usePluginDocs();
   const [playing, setPlaying] = useState(false);
   const encodedId = encodeURIComponent(videoId);
   const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -39,7 +44,12 @@ export function YouTubeFacade({ videoId, title }: Props) {
           type="button"
           className={styles.button}
           aria-label={t('plugins.plugin-docs.video.play', 'Play video: {{title}}', { title })}
-          onClick={() => setPlaying(true)}
+          onClick={() => {
+            setPlaying(true);
+            if (docs?.page) {
+              docsVideoPlayed({ ...docs.tracking, doc: docs.page.slug, video_id: videoId });
+            }
+          }}
         >
           <img
             className={styles.fill}

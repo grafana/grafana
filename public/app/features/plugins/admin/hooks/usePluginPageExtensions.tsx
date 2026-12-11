@@ -13,11 +13,11 @@ type ReturnType = {
   subtitle: React.ReactNode;
 };
 
-export const usePluginPageExtensions = (plugin?: CatalogPlugin): ReturnType => {
+export const usePluginPageExtensions = (plugin?: CatalogPlugin, activeTab?: string): ReturnType => {
   const info = usePluginInfo(plugin);
 
   return {
-    actions: <PluginActions plugin={plugin} />,
+    actions: <PluginActions plugin={plugin} activeTab={activeTab} />,
     info,
     subtitle: <PluginSubtitle plugin={plugin} />,
   };
