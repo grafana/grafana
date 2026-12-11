@@ -21,6 +21,11 @@ const (
 
 var KnownProvenances = []Provenance{ProvenanceNone, ProvenanceAPI, ProvenanceFile, ProvenanceConvertedPrometheus}
 
+// ManagerIdentityMaxLength is the size, in characters, of the provenance_type.manager_identity column.
+// Databases differ on longer values (error, truncation or storing them as is), so they must be rejected
+// before they are written.
+const ManagerIdentityMaxLength = 190
+
 // Provisionable represents a resource that can be created through a provisioning mechanism, such as Terraform or config file.
 type Provisionable interface {
 	ResourceType() string

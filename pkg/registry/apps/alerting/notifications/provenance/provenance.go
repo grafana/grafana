@@ -4,6 +4,7 @@ package provenance
 
 import (
 	"fmt"
+	"unicode/utf8"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
@@ -51,6 +52,9 @@ func FromAnnotations(obj Object) (utils.ManagerProperties, error) {
 		// unmanaged resource, so reject it rather than silently accept it.
 		if mp.Kind == utils.ManagerKindUnknown {
 			return utils.ManagerProperties{}, fmt.Errorf("manager identity %q is set without a recognized manager kind", mp.Identity)
+		}
+		if n := utf8.RuneCountInString(mp.Identity); n > ngmodels.ManagerIdentityMaxLength {
+			return utils.ManagerProperties{}, fmt.Errorf("manager identity must be at most %d characters, got %d", ngmodels.ManagerIdentityMaxLength, n)
 		}
 		derived := ngmodels.ManagerPropertiesToProvenance(mp)
 		if source := obj.GetProvenanceStatus(); source != "" && source != string(ngmodels.ProvenanceNone) && source != string(derived) {

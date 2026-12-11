@@ -1,6 +1,7 @@
 package provenance
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -89,6 +90,32 @@ func TestFromAnnotations(t *testing.T) {
 				_, err := FromAnnotations(obj)
 
 				require.ErrorContains(t, err, "manager kind")
+			})
+		}
+	})
+
+	t.Run("limits the manager identity to the stored column size", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			identity string
+			wantErr  bool
+		}{
+			"at the limit":                       {strings.Repeat("a", ngmodels.ManagerIdentityMaxLength), false},
+			"multi-byte characters at the limit": {strings.Repeat("é", ngmodels.ManagerIdentityMaxLength), false},
+			"over the limit":                     {strings.Repeat("a", ngmodels.ManagerIdentityMaxLength+1), true},
+		} {
+			t.Run(name, func(t *testing.T) {
+				obj := &model.TimeInterval{}
+				manager := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: tc.identity}
+				SetAnnotations(obj, manager)
+
+				got, err := FromAnnotations(obj)
+
+				if tc.wantErr {
+					require.ErrorContains(t, err, "at most 190 characters")
+					return
+				}
+				require.NoError(t, err)
+				assert.Equal(t, manager, got)
 			})
 		}
 	})
