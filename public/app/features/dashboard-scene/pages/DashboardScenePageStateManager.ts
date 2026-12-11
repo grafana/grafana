@@ -46,6 +46,7 @@ import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { initializeReportRenderReadinessObserver } from 'app/features/dashboard/services/ReportRenderReadinessObserver';
 import { initializeScenePerformanceLogger } from 'app/features/dashboard/services/ScenePerformanceLogger';
 import { isRenderTarget } from 'app/features/dashboard/services/isRenderTarget';
+import { renderFailureFromError, sendRenderComplete } from 'app/features/dashboard/services/sendRenderComplete';
 import { emitDashboardViewEvent } from 'app/features/dashboard/state/analyticsProcessor';
 import { interpolateV1Dashboard } from 'app/features/manage-dashboards/import/utils/inputs';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
@@ -337,6 +338,8 @@ abstract class DashboardScenePageStateManagerBase<T>
       if (err instanceof DashboardVersionError) {
         throw err;
       }
+
+      sendRenderComplete(false, renderFailureFromError(err));
     }
   }
 
@@ -566,6 +569,9 @@ abstract class DashboardScenePageStateManagerBase<T>
       if (err instanceof DashboardVersionError) {
         throw err;
       }
+
+      // The version switch above reloads the dashboard, so only a final failure ends the capture.
+      sendRenderComplete(false, renderFailureFromError(err));
     }
   }
 
