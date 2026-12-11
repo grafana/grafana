@@ -13,6 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/gorilla/mux"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	dto "github.com/prometheus/client_model/go"
@@ -122,15 +123,18 @@ func newWatchRig(t *testing.T, kind string, middleware bool) *watchRig {
 
 	svc := newService(NewGrafanaRouter(&mutableLoader{backends: backends}, nil), prometheus.NewRegistry())
 	svc.middleware = middleware
+	svc.standalone = !middleware
 	svc.router.unregisteredGroupHandler = fallback
 	require.NoError(t, svc.router.reconcile(t.Context()))
+	target := mux.NewRouter()
+	require.NoError(t, svc.RegisterTargetRoutes(target, nil))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		if middleware {
 			req = req.WithContext(identity.WithRequester(req.Context(), &identity.StaticRequester{Namespace: "stacks-1", AccessToken: "access"}))
 			svc.HandleFunc(w, req, http.NotFoundHandler())
 			return
 		}
-		svc.metrics.instrumentRequest(svc.router, w, req.WithContext(authenticatedTestContext(req.Context())))
+		target.ServeHTTP(w, req.WithContext(authenticatedTestContext(req.Context())))
 	}))
 	t.Cleanup(server.Close)
 	t.Cleanup(func() {

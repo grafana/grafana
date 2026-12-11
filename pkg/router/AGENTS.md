@@ -546,15 +546,16 @@ enterprise one is in grafana-enterprise `pkg/router/admission`. Wire passes it t
 
 ## Settings (`[router]`)
 
-Read by `ProvideGrafanaRouter` with `cfg.SectionWithEnvOverrides("router")`, whatever loader
-supplies the routes, in both standalone and middleware mode. Like `[cloud_router]`, there is no
-`pkg/setting` field, and the keys aren't documented in `conf/defaults.ini`.
+Read with `cfg.SectionWithEnvOverrides("router")`, whatever loader supplies the routes. The
+shutdown settings apply only to the standalone target; they are documented in `conf/defaults.ini`.
 
 | Key | Meaning |
 | --- | --- |
 | `internal_groups` | Exact group names, separated by commas or spaces, that only access policies see. Unset hides nothing. `discovery` fails startup. Likely to come from app manifests later. |
 | `custom_apis_enabled` | Serve the runtime groups `<name>.<namespace>.x.grafana.app` that `CustomAPI` and `CustomKind` objects declare (`custom_apis.go`). Default `false`. Served by the standalone router, over its unified storage client, and by Grafana in middleware mode. A Grafana that doesn't serve them still declares the definitions' roles, since the standalone router checks them through the AuthZ service. The same switch serves `custom.grafana.app` itself, the definitions, from the router: the embedded API server doesn't register it. Unified storage has no roles for the runtime groups, so the router checks access itself: the definitions by RBAC (`definitionsAuthorizedHandler`, with the manifest's `custom:reader` and `custom:writer` roles declared as fixed roles), and the runtime groups by basic role (`authorizeCustomAPI`: viewers read, editors write). Token-authenticated runtime requests must also pass the incoming token's delegated permission check for the RBAC action before the API servers call storage as the router's service identity, in the caller's namespace only, with the caller recorded as the acting user (`customAPIStore`). A `CustomAPI` with `spec.plugin` is owned by that plugin: only the plugin's own access policy writes it, its kinds and its `CustomRoutes`, the plugin's access policy may call every verb on the API's objects and routes (`authorizeCustomAPI` and `pluginroute.Options.OwnedBy`; other access policies are refused on runtime groups), and the router sends its kinds' admission hooks and its routes to the plugin through `PluginDependencies.CustomAPIDelegates`, which only Grafana sets so far (see `apps/custom/specs/2026-12-04-plugin-delegation.md`). |
 | `custom_apis_ttl` | How long a namespace's runtime groups are cached before they are read again. Positive duration, default `30s`. |
+| `shutdown_delay` | Time to keep serving after marking the standalone router unready. Default `0s`. |
+| `shutdown_timeout` | Total propagation and non-watch drain time before stopping route sources. Default `0s`. |
 
 ## Settings (`[cloud_router]`, `[router.aggregate.<name>]`, `[router.core.<name>]`)
 
@@ -563,7 +564,7 @@ Only the enterprise cloud loader reads these: its own keys (`plugins_url`, `core
 further core apps servers. They are documented with it, in grafana-enterprise
 `pkg/router/cloud/README.md`, as are the remote services' keys.
 
-`[router]` has two keys of its own, both read once, at startup. `status_open_to_admin` lets a
+`[router] status_open_to_admin` is read once at startup and lets a
 requester with the Admin role read `/apis/discovery/v1alpha2/status`, which otherwise needs a
 Grafana (server) admin. It defaults to `true` in a development environment
 (`app_mode = development`) and `false` elsewhere. `internal_groups` is in the table above.

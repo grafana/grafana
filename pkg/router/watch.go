@@ -8,6 +8,16 @@ import (
 	"golang.org/x/net/http/httpguts"
 )
 
+var errRouterShuttingDown = errors.New("router is shutting down")
+
+type targetWatchCallerKey struct{}
+
+func serveShuttingDown(w http.ResponseWriter, req *http.Request) {
+	setRoute(req, routeNotAdmitted)
+	w.Header().Set("Retry-After", "1")
+	http.Error(w, errRouterShuttingDown.Error(), http.StatusServiceUnavailable)
+}
+
 // rejectUpgrade answers an upgrade request, which is how a client asks for a
 // watch over WebSocket. The router does not proxy upgrades, so it says so
 // rather than failing some other way. An HTTP/2 extended CONNECT (RFC 8441)
@@ -25,6 +35,10 @@ func rejectUpgrade(w http.ResponseWriter, req *http.Request) bool {
 // closes its watches on shutdown. Clients then re-establish the watch, as they
 // do when an apiserver ends one. Ordinary requests are not affected.
 func (r *GrafanaRouter) serveWatch(w http.ResponseWriter, req *http.Request, scope context.Context, serve func(http.ResponseWriter, *http.Request)) {
+	if r.watches != nil && r.watches.Err() != nil {
+		serveShuttingDown(w, req)
+		return
+	}
 	ctx, cancel := context.WithCancel(req.Context())
 	defer cancel()
 	if scope != nil {
@@ -44,7 +58,11 @@ func (r *GrafanaRouter) serveWatch(w http.ResponseWriter, req *http.Request, sco
 		// ReverseProxy aborts the response when copying the body fails. When the
 		// router ended the watch itself, finish the response normally instead,
 		// so the client sees the stream end cleanly.
-		if err, ok := p.(error); ok && errors.Is(err, http.ErrAbortHandler) && ctx.Err() != nil && req.Context().Err() == nil {
+		caller := req.Context()
+		if original, ok := caller.Value(targetWatchCallerKey{}).(context.Context); ok {
+			caller = original
+		}
+		if err, ok := p.(error); ok && errors.Is(err, http.ErrAbortHandler) && ctx.Err() != nil && caller.Err() == nil {
 			return
 		}
 		panic(p)
@@ -55,10 +73,14 @@ func (r *GrafanaRouter) serveWatch(w http.ResponseWriter, req *http.Request, sco
 // closeWatches ends every watch the router is serving. A watch never goes
 // idle, so without this a server shutdown would wait for each one to end.
 func (r *GrafanaRouter) closeWatches() {
-	if r.endWatches != nil {
-		r.endWatches()
-	}
+	r.cancelWatches()
 	if r.customAPIHandlers != nil {
 		r.customAPIHandlers.close(context.Background())
+	}
+}
+
+func (r *GrafanaRouter) cancelWatches() {
+	if r.endWatches != nil {
+		r.endWatches()
 	}
 }
