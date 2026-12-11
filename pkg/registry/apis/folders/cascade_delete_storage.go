@@ -63,13 +63,15 @@ type cascadeDeleteStorage struct {
 	// accessClient authorizes the requester against contained resources before the cascade; nil skips
 	// the pre-flight (e.g. tests).
 	accessClient authlib.AccessClient
+	// waker tells an in-process cascade controller about a folder handed to it; nil wakes nothing.
+	waker *CascadeWaker
 }
 
 // newCascadeDeleteStorage wraps store, re-exposing the watch/deletecollection interfaces the wrapper
 // would otherwise hide. The wrapped store implements both (MT generic store) or neither
 // (folderStorage), so one check keeps the advertised verbs unchanged.
-func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), dashboardPreferencesClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient) grafanarest.Storage {
-	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, dashboardPreferencesClient: dashboardPreferencesClient, contentsDeleter: contentsDeleter, accessClient: accessClient}
+func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), dashboardPreferencesClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient, waker *CascadeWaker) grafanarest.Storage {
+	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, dashboardPreferencesClient: dashboardPreferencesClient, contentsDeleter: contentsDeleter, accessClient: accessClient, waker: waker}
 	watcher, hasWatch := store.(rest.Watcher)
 	collectionDeleter, hasCollectionDelete := store.(rest.CollectionDeleter)
 	if hasWatch && hasCollectionDelete {
@@ -202,6 +204,9 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	// over still finishes after the flag is turned off.
 	if folderAsyncCascadeDeleteEnabled(ctx) || isCascadeSubfolder {
 		obj, deleted, err := s.deleteAsync(ctx, ns, f, user, isCascadeSubfolder, deleteValidation, options)
+		if err == nil && !deleted && (options == nil || !dryrun.IsDryRun(options.DryRun)) {
+			s.waker.Wake(ns.Value, name)
+		}
 		return acceptedIfPending(options, obj, deleted, err)
 	}
 	// Whether this delete walks the subtree itself; otherwise only the folder is deleted.

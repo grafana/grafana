@@ -72,6 +72,8 @@ type FolderAPIBuilder struct {
 	// asyncCascadeAtStartup is the toggle's value when the server started, read once so the resource and
 	// the controller cannot disagree about it.
 	asyncCascadeAtStartup bool
+	// cascadeWaker hands folders this API marks terminating to an in-process cascade controller.
+	cascadeWaker CascadeWaker
 	// Nil when the resource is disabled; consumers requiring durable intent must fail closed.
 	pendingDeletionStore *genericregistry.Store
 
@@ -201,6 +203,12 @@ func (b *FolderAPIBuilder) resolveAsyncCascadeAtStartup() {
 // follows it, so it runs exactly when the pending-deletion resource it recovers from was registered.
 func (b *FolderAPIBuilder) AsyncCascadeDeleteAtStartup() bool {
 	return b.asyncCascadeAtStartup
+}
+
+// CascadeWaker is where an in-process cascade controller registers to hear of folder deletes as they
+// happen.
+func (b *FolderAPIBuilder) CascadeWaker() *CascadeWaker {
+	return &b.cascadeWaker
 }
 
 func NewAPIService(ac authlib.AccessClient, searcher resource.ResourceClient, features featuremgmt.FeatureToggles, zanzanaClient zanzana.Client, resourcePermissions *rpclient.Client, dashboardSvc *dynamic.NamespaceableResourceInterface, variableSvc *dynamic.NamespaceableResourceInterface, maxNestedFolderDepth int, contentsDeleter FolderContentsDeleter, opts ...APIServiceOption) *FolderAPIBuilder {
@@ -364,7 +372,7 @@ func (b *FolderAPIBuilder) storageForVersion(
 	// Cascade delete wrapper -- always wired (both ST and MT). Recursively deletes a folder's
 	// subtree on delete; a no-op delegate unless kubernetesFolderCascadeDelete is enabled.
 	statusREST := grafanaregistry.NewStatusREST(unified, newFolderStatusStrategy(opts.Scheme, folders.GroupVersion()))
-	b.storage = newCascadeDeleteStorage(b.storage, b.searcher, b.dashboardClient, b.variableClient, b.dashboardPreferencesClient, b.contentsDeleter, b.accessClient)
+	b.storage = newCascadeDeleteStorage(b.storage, b.searcher, b.dashboardClient, b.variableClient, b.dashboardPreferencesClient, b.contentsDeleter, b.accessClient, &b.cascadeWaker)
 
 	storage := map[string]rest.Storage{}
 	storage[folders.StoragePath()] = b.storage
