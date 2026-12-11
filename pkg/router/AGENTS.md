@@ -116,8 +116,13 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
   Until then its error is reported again, so `Ready` and the reconcile log don't change. A new key
   for the group is loaded at once.
 - **Authenticate, then check the namespace, before any dispatch.** Every `/apis` and `/openapi/v3`
-  request needs a requester: one Grafana's middleware set, or one from a verified `X-Access-Token`
-  (`authenticate`), or it gets a 401. A request whose path names a namespace
+  request needs a requester: one Grafana's middleware set, or one from a verified access token
+  (`authenticate`), or it gets a 401. The standalone router reads the token from `X-Access-Token`,
+  or else from an `Authorization` bearer token (`requestAccessToken`), for clients such as a
+  kubeconfig that can't set other headers. An edition may wrap its authenticator
+  (`TokenAuthentication`, through `InitializeRouterTokenAuthentication`): grafana-enterprise's cloud
+  router exchanges a listed service identity's access policy token for a signed access token there.
+  Backends get only the token of the requester the authenticator returns. A request whose path names a namespace
   (`/apis/<g>/<v>/namespaces/<ns>[/...]`, the request info's `Namespace`) then gets a 403 `Status`
   unless its requester may use that namespace (`authorizeNamespace`), so no backend, stack or
   fallback ever sees it. Allowed: the requester's own namespace, any namespace for `*`, and any for
@@ -433,7 +438,7 @@ Each `Backend.Key()` encodes its source: `aggregate:<target>:<hash>`,
   - Request metrics are recorded in `metrics.go`. Route state is read at scrape time by
     `routerCollector` (also in `metrics.go`), from atomics and the snapshot, so reconcile and
     serving never update gauges.
-  - Labels stay bounded. `group` is only a served group; any other is `unknown` (`KnownGroup`).
+  - Labels stay bounded. `group` is only a served group; any other is `unknown` (`KnownGroup`), and a request that names no group is `none`.
     `verb` is limited to `metricVerbs`, and any other value is `other`. `route`, `reason`, `state`
     and `result` have fixed sets of values. A new label value must come from a fixed set too.
   - In middleware mode, every request in the `/apis` and `/openapi/v3` trees is instrumented,

@@ -196,6 +196,26 @@ describe('getDataSourceInstanceListItem', () => {
       ).toBe('uid-bravo');
     });
 
+    it('resolves a name with embedded variable syntax by its exact name before it interpolates', async () => {
+      const literal = ds({ id: 6, uid: 'uid-literal', name: 'logs-${stage}-loki', type: 'test-db' });
+      setDataSourceInstanceSettings({ ...instances, [literal.name]: literal }, 'Bravo');
+      setTemplateSrv({
+        replace: (target?: string) => target?.replace('${stage}', 'prod') ?? '',
+      } as unknown as TemplateSrv);
+
+      expect((await getDataSourceInstanceListItem('logs-${stage}-loki'))?.uid).toBe('uid-literal');
+    });
+
+    it('interpolates a ref that starts with `$` even when a data source has that exact name', async () => {
+      const literal = ds({ id: 6, uid: 'uid-literal', name: '${myds}', type: 'test-db' });
+      setDataSourceInstanceSettings({ ...instances, [literal.name]: literal }, 'Bravo');
+      setTemplateSrv({
+        replace: (target?: string) => target?.replace('${myds}', 'uid-alpha') ?? '',
+      } as unknown as TemplateSrv);
+
+      expect((await getDataSourceInstanceListItem('${myds}'))?.uid).toBe('uid-alpha');
+    });
+
     it('returns undefined for an unknown uid', async () => {
       expect(await getDataSourceInstanceListItem('nonexistent')).toBeUndefined();
     });

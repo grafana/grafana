@@ -45,7 +45,6 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `cloudWatchNewLabelParsing`           | Updates CloudWatch label parsing to be more accurate                                                                                | Yes                |
 | `playlistsRBAC`                       | Enables RBAC for playlists                                                                                                          |                    |
 | `alertingListViewV2`                  | Enables the new alert list view design                                                                                              | Yes                |
-| `alertingNavigationV2`                | Enables the new Alerting navigation structure with improved menu grouping                                                           | Yes                |
 | `pluginProxyPreserveTrailingSlash`    | Preserve plugin proxy trailing slash.                                                                                               |                    |
 | `azureMonitorPrometheusExemplars`     | Allows configuration of Azure Monitor as a data source that can provide Prometheus exemplars                                        | Yes                |
 | `cloudWatchRoundUpEndTime`            | Round up end time for metric queries to the next minute to avoid missing data                                                       | Yes                |
@@ -88,8 +87,10 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `secretsManagementAppPlatformUI`      | Enable the secrets management app platform UI                                                                                                            |
 | `secretsKeeperUI`                     | Enable the Secrets Keeper management UI for configuring external secret storage                                                                          |
 | `grafana.secretsReferenceValueUI`     | Enable referencing an existing secret in an active keeper when creating a secure value                                                                   |
+| `suggestedDashboards`                 | Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page                  |
 | `dashboardTemplates`                  | Enables a flow to get started with a new dashboard from a template                                                                                       |
 | `grafana.customDashboardTemplates`    | Enables custom dashboard templates for enterprise                                                                                                        |
+| `suggestedDashboardsAssistantButton`  | Enables the 'Customize with Assistant' button on suggested dashboard cards                                                                               |
 | `alertRuleRestore`                    | Enables the alert rule restore feature                                                                                                                   |
 | `alertingMigrationWizardUI`           | Enables the migration wizard UI to migrate alert rules and notification resources from external sources to Grafana Alerting                              |
 | `azureMonitorLogsBuilderEditor`       | Enables the logs builder mode for the Azure Monitor data source                                                                                          |
@@ -106,6 +107,7 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `dataviz.tabularNums`                 | Enables tabular numerals for visualization legend values                                                                                                 |
 | `grafana.dynamicTraceToLogs`          | Check for the existence of logs when linking from the Trace View                                                                                         |
 | `grafana.dashboardsAutoHeightPanels`  | Enables the auto-height feature for dashboard panels                                                                                                     |
+| `datasources.jsonQueryDataFormat`     | Requests the JSON data frame wire format from backend plugins for unary QueryData                                                                        |
 
 ## Development feature toggles
 

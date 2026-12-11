@@ -49,6 +49,11 @@ const sanitizeTextPanelWhitelist = new xss.FilterXSS({
       'align-items': true,
       'align-content': true,
       'align-self': true,
+      overflow: true,
+      'overflow-x': true,
+      'overflow-y': true,
+      'table-layout': true,
+      'white-space': true,
     },
   },
 });

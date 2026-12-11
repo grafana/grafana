@@ -173,8 +173,7 @@
       "external-sync-label": "Externí synchronizace",
       "next-sync-label": "Další naplánovaná synchronizace",
       "not-enabled": "Není povoleno",
-      "sync-button": "Synchronizovat uživatele",
-      "title": "Synchronizace LDAP"
+      "sync-button": "Synchronizovat uživatele"
     },
     "ldap-sync-info": {
       "title": "Synchronizace LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Licence Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Spravujte nastavení pro jednotlivé uživatele."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "E-mail",
       "label-name": "Název",
       "label-password": "Heslo",
       "label-username": "Uživatelské jméno"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Změnit roli",
       "external-user-tooltip": "Tuto vestavěnou uživatelskou roli nelze upravovat, protože je synchronizována s vaším poskytovatelem ověření. Podrobnosti najdete v <1>dokumentaci k ověření Grafana</1>.",
       "remove-button": "Odebrat z organizace",
-      "role-not-editable": "Tuto uživatelskou roli nelze upravovat, protože je synchronizována s vaším poskytovatelem ověření. Podrobnosti najdete v <1>dokumentaci k ověření Grafana</1>.",
-      "title": "Organizace"
+      "role-not-editable": "Tuto uživatelskou roli nelze upravovat, protože je synchronizována s vaším poskytovatelem ověření. Podrobnosti najdete v <1>dokumentaci k ověření Grafana</1>."
     },
     "user-orgs-modal": {
       "add-button": "Přidat do organizace",
       "cancel-button": "Zrušit"
     },
-    "user-permissions": {
-      "change-button": "Změnit",
-      "confirmText-change": "Změnit",
-      "grafana-admin-key": "Správce Grafana",
-      "grafana-admin-no": "Ne",
-      "grafana-admin-yes": "Ano",
-      "title": "Oprávnění"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Opravdu chcete odstranit tohoto uživatele?",
@@ -304,17 +333,10 @@
       "disable-button": "Deaktivovat uživatele",
       "edit-button": "Upravit",
       "enable-button": "Aktivovat uživatele",
-      "label-email": "E-mail",
-      "label-name": "Název",
       "label-numerical-identifier": "Číselný identifikátor",
       "label-password": "Heslo",
-      "label-username": "Uživatelské jméno",
-      "title": "Údaje o uživateli",
       "title-delete-user": "Odstranit uživatele",
       "title-disable-user": "Zakázat uživatele"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Uložit"
     },
     "user-sessions": {
       "browser-column": "Prohlížeč a operační systém",
@@ -323,8 +345,7 @@
       "ip-column": "IP adresa",
       "last-seen-column": "Naposledy zobrazeno",
       "logged-on-column": "Přihlášen/a",
-      "now": "Nyní",
-      "title": "Relace"
+      "now": "Nyní"
     },
     "users-create": {
       "create-button": "Vytvořit uživatele"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Správce Grafana",
-        "title-edit-user": "Upravit uživatele"
+        "title-view-user": ""
       },
       "edit-aria-label": "Upravit uživatele: {{name}}",
       "edit-tooltip": "Upravit uživatele",
@@ -506,6 +527,11 @@
         "text3": "Toto nastavení definuje, kolik po sobě jdoucích intervalů hodnocení musí projít bez dat, než je instance výstrahy považována za zastaralou. Pokud je prázdné, výchozí hodnota je 2.",
         "title": "Instance zastaralých výstrah"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -1004,7 +1030,6 @@
       "placeholder-search": "Hledat"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "přidat kontaktní bod",
       "aria-label-export-all": "exportovat vše",
       "export-all": "Exportovat vše",
       "text-loading": "Načítání…",
@@ -4072,8 +4097,6 @@
       "refresh": "Obnovit"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "šablony",
       "tooltip-copy-template-group": "Kopírovat skupinu šablon",
       "tooltip-delete-template-group": "Odstranit skupinu šablon",
       "tooltip-edit-template-group": "Upravit skupinu šablon",
@@ -4104,10 +4127,7 @@
         "intro": "Šablony oznámení používají k vytváření oznámení jazyk šablon Go.\n\nV Grafaně může skupina šablon definovat více šablon oznámení pomocí {{ define \"<NAME>\" }}.\nTyto šablony lze poté použít v kontaktních bodech a v rámci jiných šablon oznámení použitím výzvy {{ template \"<NAME>\" }}.\nPodrobné informace o šablonách oznámení najdete v naší dokumentaci."
       },
       "legacy-badge-text": "Starší verze",
-      "legacy-badge-tooltip": "Tato šablona byla importována ze správce výstrah Mimir a používá starší formát.",
-      "misconfigured-badge-text": "Nesprávně nakonfigurováno",
-      "misconfigured-warning": "Tato šablona je nesprávně nakonfigurována.",
-      "misconfigured-warning-details": "Šablony musí být definovány v oddílech <2></2> a <5></5> konfigurace správce výstrah."
+      "legacy-badge-tooltip": "Tato šablona byla importována ze správce výstrah Mimir a používá starší formát."
     },
     "templates-page": {
       "add-template": "Nová šablona oznámení",
@@ -4389,11 +4409,6 @@
     },
     "viz-wrapper": {
       "table": "Tabulka"
-    },
-    "watchers-banner": {
-      "description": "Vytvořte kalibrovaného proaktivního agenta, který bude podle plánu kontrolovat telemetrii a upozorní vás na potenciální problémy.",
-      "open-button": "Vytvořit sledovatele",
-      "title": "Sledovací asistenti jsou nyní obecně k dispozici"
     },
     "welcome-header": {
       "description-alert-activity": "Podívejte se na aktuální výstrahy a historická data, abyste prozkoumali aktuální nebo minulé problémy.",
@@ -7143,6 +7158,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7164,7 +7180,9 @@
           "picked-count_many": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -8142,8 +8160,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Návrh",
-      "breadcrumb-pending-changes": "Nevyřízené změny",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Přidáno",
       "change-badge-parts": "Změněno: {{parts}}",
       "change-edited": "Upraveno",
@@ -8161,25 +8179,23 @@
       "compare-json": "Rozdíl JSON",
       "compare-latest": "Poslední verze",
       "compare-loading": "Načítání změn…",
-      "compare-title": "Vaše nevyřízené změny: „{{title}}“",
+      "compare-title": "",
       "discard": "Zahodit",
       "discard-draft-body": "Nikdy nebyl uložen, takže se nic jiného nemění.",
-      "discard-draft-failed": "Koncept se nepodařilo zahodit. Zkuste to znovu.",
-      "discard-draft-title": "Zahodit tento koncept?",
       "discard-pending-body": "„{{title}}“ není ovlivněno.",
       "discard-pending-failed": "Změny se nepodařilo zahodit. Zkuste to znovu.",
-      "discard-pending-title": "Zahodit nevyřízené změny?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Prohlížíte si nový dashboard. Dokud jej neuložíte, bude viditelný pouze pro vás.",
-      "draft-discarded": "",
-      "draft-title": "Návrh",
       "edited-dashboard": "",
-      "pending-body": "Prohlížíte si nevyřízené změny. Jsou viditelné pouze pro vás.",
-      "pending-body-source": "Prohlížíte si nevyřízené změny pro {{source}}. Jsou viditelné pouze pro vás.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Prohlížíte si uložený dashboard. Obsahuje nevyřízené změny, které viditelné pouze vy.",
+      "pending-hint": "",
       "pending-stale": "Dashboard byl od provedení vašich změn aktualizován",
-      "pending-title": "Nevyřízené změny",
+      "pending-title": "",
       "preview-changes": "Náhled změn",
       "record-pending-change-failed": "",
       "save": "Uložit",
@@ -8189,6 +8205,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Zobrazit původní dashboard",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_few": "",
       "save-pending-title_many": "",
@@ -8503,6 +8521,7 @@
     "save-button": {
       "save": "Uložit",
       "save-and-overwrite": "Uložit a přepsat",
+      "save-as-draft": "",
       "saving": "Ukládání…"
     },
     "save-dashboard-as-form": {
@@ -9000,6 +9019,9 @@
       "description-mixed": "Použijte více zdrojů dat"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Nebyly nalezeny žádné zdroje dat",
       "results-found_one": "{{count}} zdroj dat nalezen",
       "results-found_few": "Zdroje dat ({{count}}) nalezeny",
@@ -9684,10 +9706,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Kopírovat odkaz na řádek protokolu",
-        "copy-to-clipboard": "Kopírovat do schránky",
-        "inspect-value": "Zkontrolovat hodnotu",
-        "show-details": "Zobrazit podrobnosti",
-        "view-log-line": "Zobrazit řádek protokolu"
+        "show-details": "Zobrazit podrobnosti"
       },
       "error-attribute": {
         "error-fields-label": "Obsahuje pole s chybami",
@@ -9705,11 +9724,6 @@
       "reset": "Resetovat",
       "selected-fields": "Vybraná pole",
       "suggested-fields": "Navrhované"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Vybrat dotaz podle názvu",
-      "label-select-query": "Vybrat dotaz",
-      "tooltip-select-query-visualize-table": "Vyberte dotaz, který chcete vizualizovat v tabulce"
     },
     "logs-volume-panel": {
       "content-streaming": "Streamování",
@@ -9778,6 +9792,9 @@
       "services": "Služby: {{services}}",
       "services-span-filter-matches": "Služby: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Přidat zdroj dat"
@@ -9785,7 +9802,8 @@
       "footer": {
         "learn-more": "Zjistěte víc",
         "pro-tip-define-sources-through-configuration-files": " Pro tip: Zdroje dat můžete definovat také prostřednictvím konfiguračních souborů. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Načítání…"
@@ -11190,6 +11208,8 @@
             "name-clock-ms": "hodiny (ms)",
             "name-clock-s": "hodiny (s)",
             "name-days": "dny (d)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "doba trvání (d hh:mm:ss)",
             "name-duration-hms": "doba trvání (hh:mm:ss)",
             "name-duration-ms": "doba trvání (ms)",
@@ -13978,6 +13998,9 @@
       "subtitle": "Vytvářejte a spravujte PDF zprávy distribuované e-mailem",
       "title": "Vykazování"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Opakovaně použitelné dotazy napříč Grafanou",
       "title": "Uložené dotazy"
@@ -14146,6 +14169,9 @@
       "open": "Hlavní nabídka",
       "pin-error": "Aktualizace připnutých položek nabídky se nezdařila",
       "pinned-list-label": "Připnuté položky",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Odpojit nabídku"
     },
@@ -14336,6 +14362,11 @@
         "remove-lock": "Odebrat časový zámek",
         "tooltip-default": "Zamknout časový rozsah panelu"
       }
+    },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
     },
     "errors": {
       "entity": "Zápisník",
@@ -15208,6 +15239,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Zakázáno"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",

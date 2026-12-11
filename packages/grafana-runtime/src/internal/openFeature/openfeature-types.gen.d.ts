@@ -78,7 +78,6 @@ declare module "@openfeature/core" {
     | "suggestedDashboardsAssistantButton"
     | "alertingListViewV2"
     | "alertingAlertListPanelEnhancements"
-    | "alertingNavigationV2"
     | "alertingDisableSendAlertsExternal"
     | "alertingSyncNotifiersApiMigration"
     | "preserveDashboardStateWhenNavigating"
@@ -92,7 +91,6 @@ declare module "@openfeature/core" {
     | "alertingEnrichmentPerRule"
     | "alertingEnrichmentAssistantInvestigations"
     | "alerting.dataSourceManagedRouteProxy"
-    | "alerting.watchersBanner"
     | "alerting.manualAssistantInvestigation"
     | "alerting.ruleReviews"
     | "alerting.ruleQuality"
@@ -225,7 +223,8 @@ declare module "@openfeature/core" {
     | "grafana.logsInfiniteScrollTop"
     | "grafana.dashboardQuestions"
     | "grafana.bootdataAnalytics"
-    | "grafana.pluginCatalogDocs";
+    | "grafana.pluginCatalogDocs"
+    | "grafana.cujTracking";
   export type NumberFlagKey = never;
   export type StringFlagKey = never;
   export type ObjectFlagKey =

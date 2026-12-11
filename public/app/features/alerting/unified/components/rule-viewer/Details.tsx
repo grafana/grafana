@@ -5,8 +5,8 @@ import { Fragment } from 'react/jsx-runtime';
 
 import { type GrafanaTheme2, dateTimeFormat, dateTimeFormatTimeAgo } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
+import { useDataSourceInstanceListItem } from '@grafana/runtime';
 import { Icon, Link, Stack, Text, TextLink, useStyles2 } from '@grafana/ui';
-import { useDatasource } from 'app/features/datasources/hooks';
 import { type CombinedRule } from 'app/types/unified-alerting';
 import { type GrafanaAlertingRuleDefinition, type RulerGrafanaRuleDTO } from 'app/types/unified-alerting-dto';
 
@@ -68,8 +68,6 @@ export const Details = ({ rule }: DetailsProps) => {
     ? rule.rulerRule.grafana_alert.record?.target_datasource_uid
     : null;
 
-  const datasource = useDatasource(targetDatasourceUid);
-
   const showTargetDatasource = targetDatasourceUid && targetDatasourceUid !== 'grafana';
 
   const evaluationDuration = rule.promRule?.evaluationTime;
@@ -126,20 +124,7 @@ export const Details = ({ rule }: DetailsProps) => {
             )}
           </>
         )}
-        {showTargetDatasource && (
-          <DetailText
-            id="target-datasource-uid"
-            label={t('alerting.alert.target-datasource-uid', 'Target data source')}
-            value={
-              <Link href={`/connections/datasources/edit/${datasource?.uid}`}>
-                <Stack direction="row" gap={1}>
-                  <img style={{ width: '16px' }} src={datasource?.meta.info.logos.small} alt="datasource logo" />
-                  {datasource?.name}
-                </Stack>
-              </Link>
-            }
-          />
-        )}
+        {showTargetDatasource && <TargetDataSource key={targetDatasourceUid} uid={targetDatasourceUid} />}
       </DetailGroup>
 
       <DetailGroup title={t('alerting.alert.evaluation', 'Evaluation')}>
@@ -263,6 +248,35 @@ export function AnnotationValue({ value }: AnnotationValueProps) {
 
   return <Text color="primary">{tokenizeValue}</Text>;
 }
+
+// Keyed by uid, so a new target starts a new lookup and never shows the previous target's item
+const TargetDataSource = ({ uid }: { uid: string }) => {
+  const { item, isLoading } = useDataSourceInstanceListItem(uid);
+  const datasource = item?.uid === uid ? item : undefined;
+
+  if (isLoading && !datasource) {
+    return null;
+  }
+
+  return (
+    <DetailText
+      id="target-datasource-uid"
+      label={t('alerting.alert.target-datasource-uid', 'Target data source')}
+      value={
+        datasource ? (
+          <Link href={`/connections/datasources/edit/${datasource.uid}`}>
+            <Stack direction="row" gap={1}>
+              <img style={{ width: '16px' }} src={datasource.meta.info.logos.small} alt="datasource logo" />
+              {datasource.name}
+            </Stack>
+          </Link>
+        ) : (
+          uid
+        )
+      }
+    />
+  );
+};
 
 interface NotificationSettingsProps {
   rulerRule: RulerGrafanaRuleDTO<GrafanaAlertingRuleDefinition>;

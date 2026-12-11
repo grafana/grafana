@@ -16,7 +16,6 @@ type SearchQuery struct {
 	Namespace string
 	Query     string
 	Limit     int64
-	Page      int64
 	Offset    int64
 	Sort      []string
 
