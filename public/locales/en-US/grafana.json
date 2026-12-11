@@ -3804,6 +3804,10 @@
       "other-alertmanagers": "Other Alertmanagers",
       "title-alerting-settings": "Alerting settings"
     },
+    "silence-alternatives": {
+      "time-interval": "Need something else? A <1>time interval</1> mutes notifications on a schedule.",
+      "with-maintenance-windows": "Need something else? A <1>time interval</1> mutes notifications on a schedule, and a <3>maintenance window</3> stops SLOs from burning error budget or sending alerts during planned work."
+    },
     "silence-details": {
       "affected-alerts": "Affected alerts",
       "comment": "Comment",
@@ -3931,6 +3935,11 @@
         "title": "Notification"
       },
       "rule-definition": "Rule Definition"
+    },
+    "slack-alternatives": {
+      "assistant": "Need something else? The <1>Assistant's Slack app</1> lets your team ask Grafana Assistant from Slack.",
+      "irm": "Need something else? The <1>IRM app for Slack</1> sends on-call notifications and runs incidents in Slack.",
+      "irm-and-assistant": "Need something else? The <1>IRM app for Slack</1> sends on-call notifications and runs incidents in Slack, and the <4>Assistant's Slack app</4> lets your team ask Grafana Assistant from Slack."
     },
     "smart-alert-type-detector": {
       "data-source-managed": "Data source-managed",
@@ -4082,6 +4091,10 @@
       "add-time-interval": "New time interval",
       "save": "Save time interval",
       "saving": "Saving time interval"
+    },
+    "time-interval-alternatives": {
+      "silence": "Need something else? A <1>silence</1> mutes notifications for a set time.",
+      "with-maintenance-windows": "Need something else? A <1>silence</1> mutes notifications for a set time, and a <3>maintenance window</3> stops SLOs from burning error budget or sending alerts during planned work."
     },
     "time-interval-form": {
       "description-unique-time-interval": "A unique name for the time interval",

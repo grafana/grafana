@@ -6,6 +6,7 @@ import { withPageErrorBoundary } from '../../withPageErrorBoundary';
 import { AlertmanagerPageWrapper } from '../AlertingPageWrapper';
 
 import MuteTimingForm from './MuteTimingForm';
+import { TimeIntervalAlternatives } from './TimeIntervalAlternatives';
 
 function NewMuteTimingPage() {
   const { navId } = useTimeIntervalsNav();
@@ -24,6 +25,7 @@ function NewMuteTimingPage() {
       }}
       accessType="notification"
     >
+      <TimeIntervalAlternatives />
       <MuteTimingForm />
     </AlertmanagerPageWrapper>
   );
