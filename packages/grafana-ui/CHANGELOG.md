@@ -1,3 +1,13 @@
+## 100.0.1 (2026-12-11)
+
+### 🚀 Features
+
+- **Table:** Detect JSON strings when inspecting cell values ([#136868](https://github.com/grafana/grafana/pull/136868))
+
+### 🩹 Fixes
+
+- **TimeSeries:** Fix missing y-axis labels for large values with IEC units ([#137993](https://github.com/grafana/grafana/pull/137993), [#115853](https://github.com/grafana/grafana/issues/115853))
+
 # 100.0.0 (2026-12-11)
 
 ### 🚀 Features
