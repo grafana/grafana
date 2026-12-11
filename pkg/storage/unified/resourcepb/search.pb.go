@@ -1024,7 +1024,9 @@ type VectorSearchRequest struct {
 	Limit int64 `protobuf:"varint,3,opt,name=limit,proto3" json:"limit,omitempty"`
 	// Optional filters applied as exact-match constraints on top of vector
 	// ranking. Reserved keys: "uid" matches resource UIDs (name field), "folder" matches
-	// folder UIDs. All other keys are matched as JSONB metadata containment.
+	// folder UIDs. For the internal dashboard.grafana.app/dashboards collection,
+	// "lifecycle" accepts one value: "draft" or "all". Omitting it excludes
+	// drafts; "all" includes drafts. Other keys use JSONB metadata containment.
 	Filters       []*Requirement `protobuf:"bytes,4,rep,name=filters,proto3" json:"filters,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1260,11 +1262,14 @@ type HybridSearchRequest struct {
 	// most once, max 1000 values total. For a single resource type, with
 	// either selector, internal collections allow "uid" and "folder" (all
 	// kinds), "datasource_uid" and "language" (dashboards; values: promql,
-	// logql, traceql, sql), enforced natively by each active leg. External
+	// logql, traceql, sql), and "lifecycle" (one value: "draft" or "all"),
+	// enforced natively by each active leg. Omitting lifecycle excludes drafts.
+	// External
 	// collections match "uid" and "folder" against the row's identity and
 	// folder, and other keys against metadata JSON (containment).
-	// With multiple resource types, only "uid" and "folder" are supported
-	// and applied to every requested resource type.
+	// With multiple resource types, "uid" and "folder" apply to every target;
+	// "lifecycle" is also accepted when dashboards are present and applies
+	// only to the internal dashboard target.
 	Filters []*Requirement `protobuf:"bytes,5,rep,name=filters,proto3" json:"filters,omitempty"`
 	// Minimum relevance a result must reach to be returned. One of:
 	// "lowest", "low", "medium", "high", "highest"; empty keeps every

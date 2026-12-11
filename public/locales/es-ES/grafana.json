@@ -173,8 +173,7 @@
       "external-sync-label": "Sincronización externa",
       "next-sync-label": "Próxima sincronización programada",
       "not-enabled": "No habilitada",
-      "sync-button": "Sincronizar usuario",
-      "title": "Sincronización de LDAP"
+      "sync-button": "Sincronizar usuario"
     },
     "ldap-sync-info": {
       "title": "Sincronización de LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Licencia Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Gestiona los ajustes de un usuario individual."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "Correo electrónico",
       "label-name": "Nombre",
       "label-password": "Contraseña",
       "label-username": "Nombre de usuario"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Cambiar función",
       "external-user-tooltip": "El rol integrado de este usuario no puede editarse porque está sincronizado con tu proveedor de autenticación. Consulta los <1>documentos de autenticación de Grafana</1> para obtener más información.",
       "remove-button": "Eliminar de la organización",
-      "role-not-editable": "El rol de este usuario no puede editarse porque está sincronizada con tu proveedor de autenticación. Consulta los <1>documentos de autenticación de Grafana</1> para obtener más información.",
-      "title": "Organizaciones"
+      "role-not-editable": "El rol de este usuario no puede editarse porque está sincronizada con tu proveedor de autenticación. Consulta los <1>documentos de autenticación de Grafana</1> para obtener más información."
     },
     "user-orgs-modal": {
       "add-button": "Añadir a la organización",
       "cancel-button": "Cancelar"
     },
-    "user-permissions": {
-      "change-button": "Cambiar",
-      "confirmText-change": "Cambiar",
-      "grafana-admin-key": "Administrador de Grafana",
-      "grafana-admin-no": "No",
-      "grafana-admin-yes": "Sí",
-      "title": "Permisos"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "¿Seguro que quieres eliminar a este usuario?",
@@ -304,17 +333,10 @@
       "disable-button": "Deshabilitar usuario",
       "edit-button": "Editar",
       "enable-button": "Habilitar usuario",
-      "label-email": "Correo electrónico",
-      "label-name": "Nombre",
       "label-numerical-identifier": "Identificador numérico",
       "label-password": "Contraseña",
-      "label-username": "Nombre de usuario",
-      "title": "Información del usuario",
       "title-delete-user": "Eliminar usuario",
       "title-disable-user": "Deshabilitar usuario"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Guardar"
     },
     "user-sessions": {
       "browser-column": "Navegador y sistema operativo",
@@ -323,8 +345,7 @@
       "ip-column": "Dirección IP",
       "last-seen-column": "Última conexión",
       "logged-on-column": "Conectado",
-      "now": "Ahora",
-      "title": "Sesiones"
+      "now": "Ahora"
     },
     "users-create": {
       "create-button": "Crear usuario"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Administrador de Grafana",
-        "title-edit-user": "Editar usuario"
+        "title-view-user": ""
       },
       "edit-aria-label": "Editar usuario: {{name}}",
       "edit-tooltip": "Editar usuario",
@@ -995,7 +1016,6 @@
       "placeholder-search": "Buscar"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "añadir punto de contacto",
       "aria-label-export-all": "exportar todo",
       "export-all": "Exportar todo",
       "text-loading": "Cargando...",
@@ -7020,6 +7040,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7037,7 +7058,9 @@
           "picked-count_one": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {

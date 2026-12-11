@@ -11,7 +11,6 @@ import (
 	"k8s.io/apimachinery/pkg/api/errors"
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/dynamic"
 	"k8s.io/client-go/util/retry"
 
@@ -359,15 +358,7 @@ func (f *finalizer) releaseResources(
 			"resource", item.Resource,
 		)
 
-		patchAnnotations, err := resources.GetReleasePatch(item)
-		if err != nil {
-			return fmt.Errorf("get patched annotations: %w", err)
-		}
-
-		_, err = client.Patch(
-			ctx, item.Name, types.JSONPatchType, patchAnnotations, v1.PatchOptions{},
-		)
-		if err != nil {
+		if err := resources.ReleaseResource(ctx, client, item.Name); err != nil {
 			return fmt.Errorf("patch resource to release ownership: %w", err)
 		}
 		return nil
