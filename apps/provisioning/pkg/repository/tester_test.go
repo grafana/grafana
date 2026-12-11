@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -118,7 +117,7 @@ func TestTester_Test_Cases(t *testing.T) {
 	tester := NewTester(validator)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			results, err := tester.Test(context.Background(), tt.repository)
+			results, err := tester.Test(t.Context(), tt.repository)
 
 			if tt.expectedError != nil {
 				require.Error(t, err)
@@ -161,7 +160,7 @@ func TestTester_Test(t *testing.T) {
 	validator := NewValidator(true, mockFactory)
 	// Use basic RepositoryValidator since Tester is used for health checks
 	tester := NewTester(validator)
-	results, err := tester.Test(context.Background(), repository)
+	results, err := tester.Test(t.Context(), repository)
 	require.NoError(t, err)
 	require.NotNil(t, results)
 	require.Equal(t, http.StatusOK, results.Code)

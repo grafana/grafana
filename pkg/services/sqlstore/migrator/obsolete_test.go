@@ -1,7 +1,6 @@
 package migrator
 
 import (
-	"context"
 	"path/filepath"
 	"testing"
 
@@ -38,7 +37,7 @@ func TestObsoleteMigrations_SkippedWhenTableAbsent(t *testing.T) {
 	mg.AddObsoleteMigration(obsoleteFor(t, "ghost", "create marker for ghost",
 		NewRawSQLMigration("CREATE TABLE ghost_marker (id INTEGER)")))
 
-	require.NoError(t, mg.RunMigrations(context.Background(), false, 0))
+	require.NoError(t, mg.RunMigrations(t.Context(), false, 0))
 
 	exists, err := engine.IsTableExist("ghost_marker")
 	require.NoError(t, err)
@@ -58,7 +57,7 @@ func TestObsoleteMigrations_RunWhenTableExists(t *testing.T) {
 	mg.AddObsoleteMigration(obsoleteFor(t, "widget", "drop old widget table",
 		NewDropTableMigration("widget")))
 
-	require.NoError(t, mg.RunMigrations(context.Background(), false, 0))
+	require.NoError(t, mg.RunMigrations(t.Context(), false, 0))
 
 	exists, err := engine.IsTableExist("widget")
 	require.NoError(t, err)

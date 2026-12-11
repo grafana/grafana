@@ -5,7 +5,7 @@ import { useAsyncFn } from 'react-use';
 
 import { type NavModelItem, type OrgRole } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { Field, Input, Button, Legend, Alert } from '@grafana/ui';
+import { Field, Input, Button, Legend, Alert, Box } from '@grafana/ui';
 import { Page } from 'app/core/components/Page/Page';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -100,18 +100,21 @@ const AdminEditOrgPage = () => {
           </Legend>
           {orgState.value && (
             <form onSubmit={handleSubmit(onUpdateOrgName)} style={{ maxWidth: '600px' }}>
-              <Field
-                label={t('admin.admin-edit-org-page.label-name', 'Name')}
-                invalid={!!errors.orgName}
-                error="Name is required"
-                disabled={!canWriteOrg}
-              >
-                <Input
-                  {...register('orgName', { required: true })}
-                  id="org-name-input"
-                  defaultValue={orgState.value.name}
-                />
-              </Field>
+              <Box marginBottom={2}>
+                <Field
+                  label={t('admin.admin-edit-org-page.label-name', 'Name')}
+                  invalid={!!errors.orgName}
+                  error="Name is required"
+                  disabled={!canWriteOrg}
+                  noMargin
+                >
+                  <Input
+                    {...register('orgName', { required: true })}
+                    id="org-name-input"
+                    defaultValue={orgState.value.name}
+                  />
+                </Field>
+              </Box>
               <Button type="submit" disabled={!canWriteOrg}>
                 <Trans i18nKey="admin.edit-org.update-button">Update</Trans>
               </Button>

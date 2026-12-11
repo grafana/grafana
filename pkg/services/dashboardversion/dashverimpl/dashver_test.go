@@ -1,7 +1,6 @@
 package dashverimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -75,7 +74,7 @@ func TestDashboardVersionService(t *testing.T) {
 		mockCli.On("GetUsersFromMeta", mock.Anything, []string{"user:1", ""}).Return(map[string]*user.User{"user:1": {ID: 1}}, nil)
 		mockCli.On("List", mock.Anything, int64(1), mock.Anything).Return(&unstructured.UnstructuredList{
 			Items: []unstructured.Unstructured{*dash}}, nil).Once()
-		res, err := dashboardVersionService.Get(context.Background(), &dashver.GetDashboardVersionQuery{
+		res, err := dashboardVersionService.Get(t.Context(), &dashver.GetDashboardVersionQuery{
 			DashboardID: 42,
 			OrgID:       1,
 			Version:     10,
@@ -110,7 +109,7 @@ func TestDashboardVersionService(t *testing.T) {
 					},
 					"spec": map[string]any{},
 				}}}}, nil).Once()
-		res, err = dashboardVersionService.Get(context.Background(), &dashver.GetDashboardVersionQuery{
+		res, err = dashboardVersionService.Get(t.Context(), &dashver.GetDashboardVersionQuery{
 			DashboardID: 42,
 			OrgID:       1,
 			Version:     11,
@@ -162,7 +161,7 @@ func TestDashboardVersionService(t *testing.T) {
 		mockCli.On("GetUsersFromMeta", mock.Anything, []string{"user:1", "user:"}).Return(map[string]*user.User{"user:1": {ID: 1}}, nil)
 		mockCli.On("List", mock.Anything, int64(1), mock.Anything).Return(&unstructured.UnstructuredList{
 			Items: []unstructured.Unstructured{*dash}}, nil).Once()
-		res, err := dashboardVersionService.Get(context.Background(), &dashver.GetDashboardVersionQuery{
+		res, err := dashboardVersionService.Get(t.Context(), &dashver.GetDashboardVersionQuery{
 			DashboardID: 42,
 			OrgID:       1,
 			Version:     10,
@@ -189,7 +188,7 @@ func TestDashboardVersionService(t *testing.T) {
 		dashboardService.On("GetDashboardUIDByID", mock.Anything, mock.AnythingOfType("*dashboards.GetDashboardRefByIDQuery")).Return(&dashboards.DashboardRef{UID: "uid"}, nil)
 		mockCli.On("List", mock.Anything, int64(1), mock.Anything).Return(nil, apierrors.NewNotFound(schema.GroupResource{Group: "dashboards.dashboard.grafana.app", Resource: "dashboard"}, "uid"))
 
-		_, err := dashboardVersionService.Get(context.Background(), &dashver.GetDashboardVersionQuery{
+		_, err := dashboardVersionService.Get(t.Context(), &dashver.GetDashboardVersionQuery{
 			DashboardID: 42,
 			OrgID:       1,
 			Version:     10,
@@ -224,7 +223,7 @@ func TestListDashboardVersions(t *testing.T) {
 				},
 				"spec": map[string]any{},
 			}}}}, nil).Once()
-		res, err := dashboardVersionService.List(context.Background(), &query)
+		res, err := dashboardVersionService.List(t.Context(), &query)
 		require.Nil(t, err)
 		require.Equal(t, 1, len(res.Versions))
 		require.EqualValues(t, &dashver.DashboardVersionResponse{
@@ -283,7 +282,7 @@ func TestListDashboardVersions(t *testing.T) {
 
 		mockCli.On("List", mock.Anything, mock.Anything, mock.Anything).Return(firstPage, nil).Once()
 
-		res, err := dashboardVersionService.List(context.Background(), &query)
+		res, err := dashboardVersionService.List(t.Context(), &query)
 		require.Nil(t, err)
 		require.Equal(t, 2, len(res.Versions))
 		require.Equal(t, "t1", res.ContinueToken) // Token from first fetch when limit is satisfied
@@ -352,7 +351,7 @@ func TestListDashboardVersions(t *testing.T) {
 		mockCli.On("List", mock.Anything, mock.Anything, mock.Anything).Return(firstPage, nil).Once()
 		mockCli.On("List", mock.Anything, mock.Anything, mock.Anything).Return(secondPage, nil).Once()
 
-		res, err := dashboardVersionService.List(context.Background(), &query)
+		res, err := dashboardVersionService.List(t.Context(), &query)
 		require.Nil(t, err)
 		require.Equal(t, 3, len(res.Versions))
 		require.Equal(t, "", res.ContinueToken) // Should return token from last fetch (empty = no more pages)
@@ -424,7 +423,7 @@ func TestListDashboardVersions(t *testing.T) {
 		mockCli.On("List", mock.Anything, mock.Anything, mock.Anything).Return(firstPage, nil).Once()
 		mockCli.On("List", mock.Anything, mock.Anything, mock.Anything).Return(secondPage, nil).Once()
 
-		res, err := dashboardVersionService.List(context.Background(), &query)
+		res, err := dashboardVersionService.List(t.Context(), &query)
 		require.Nil(t, err)
 		require.Equal(t, 3, len(res.Versions))
 		require.Equal(t, "t2", res.ContinueToken) // Must return token from LAST fetch, not first
@@ -442,7 +441,7 @@ func TestListDashboardVersions(t *testing.T) {
 			Return(&dashboards.DashboardRef{UID: "uid"}, nil)
 		mockCli.On("List", mock.Anything, mock.Anything, mock.Anything).Return(nil, apierrors.NewNotFound(schema.GroupResource{Group: "dashboards.dashboard.grafana.app", Resource: "dashboard"}, "uid"))
 		query := dashver.ListDashboardVersionsQuery{DashboardID: 42}
-		_, err := dashboardVersionService.List(context.Background(), &query)
+		_, err := dashboardVersionService.List(t.Context(), &query)
 		require.ErrorIs(t, dashboards.ErrDashboardNotFound, err)
 	})
 
@@ -566,7 +565,7 @@ func TestListDashboardVersions(t *testing.T) {
 				}
 				mockCli.On("List", mock.Anything, mock.Anything, mock.Anything).Return(k8sResponse, nil).Once()
 
-				res, err := dashboardVersionService.List(context.Background(), &query)
+				res, err := dashboardVersionService.List(t.Context(), &query)
 				require.NoError(t, err)
 				require.Equal(t, tt.expectedCount, len(res.Versions), "unexpected number of versions returned")
 
@@ -639,7 +638,7 @@ func TestRestoreVersion(t *testing.T) {
 			Version:      3,
 		}
 
-		result, err := dashboardVersionService.RestoreVersion(context.Background(), cmd)
+		result, err := dashboardVersionService.RestoreVersion(t.Context(), cmd)
 		require.NoError(t, err)
 		require.NotNil(t, result)
 		require.Equal(t, "test-uid", result.UID)
@@ -670,7 +669,7 @@ func TestRestoreVersion(t *testing.T) {
 			Version:      3,
 		}
 
-		result, err := dashboardVersionService.RestoreVersion(context.Background(), cmd)
+		result, err := dashboardVersionService.RestoreVersion(t.Context(), cmd)
 		require.Error(t, err)
 		require.Nil(t, result)
 
@@ -716,7 +715,7 @@ func TestRestoreVersion(t *testing.T) {
 			Version:      999, // Non-existent version
 		}
 
-		result, err := dashboardVersionService.RestoreVersion(context.Background(), cmd)
+		result, err := dashboardVersionService.RestoreVersion(t.Context(), cmd)
 		require.Error(t, err)
 		require.Nil(t, result)
 		require.ErrorIs(t, err, dashboards.ErrDashboardNotFound)
@@ -773,7 +772,7 @@ func TestRestoreVersion(t *testing.T) {
 			Version:      3,
 		}
 
-		result, err := dashboardVersionService.RestoreVersion(context.Background(), cmd)
+		result, err := dashboardVersionService.RestoreVersion(t.Context(), cmd)
 		require.Error(t, err)
 		require.Nil(t, result)
 		// Should return appropriate error for identical data

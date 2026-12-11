@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/dolthub/go-mysql-server/sql/plan"
 	"github.com/google/go-cmp/cmp"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/stretchr/testify/require"
@@ -65,7 +66,7 @@ func TestQueryFrames(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			frame, err := db.QueryFrames(context.Background(), &testTracer{}, "sqlExpressionRefId", tt.query, tt.input_frames)
+			frame, err := db.QueryFrames(t.Context(), &testTracer{}, "sqlExpressionRefId", tt.query, tt.input_frames)
 			require.NoError(t, err)
 
 			if diff := cmp.Diff(tt.expected, frame, data.FrameTestCompareOptions()...); diff != "" {
@@ -176,7 +177,7 @@ func TestQueryFramesInOut(t *testing.T) {
 	db := DB{}
 	qry := `SELECT * from a`
 
-	resultFrame, err := db.QueryFrames(context.Background(), &testTracer{}, "b", qry, []*data.Frame{frameA})
+	resultFrame, err := db.QueryFrames(t.Context(), &testTracer{}, "b", qry, []*data.Frame{frameA})
 	require.NoError(t, err)
 
 	if diff := cmp.Diff(expected, resultFrame, data.FrameTestCompareOptions()...); diff != "" {
@@ -216,12 +217,32 @@ func TestQueryFramesNumericSelect(t *testing.T) {
 	4294967295 AS 'intUnsigned',
 	18446744073709551615 AS 'bigUnsigned'`
 
-	resultFrame, err := db.QueryFrames(context.Background(), &testTracer{}, "a", qry, []*data.Frame{})
+	resultFrame, err := db.QueryFrames(t.Context(), &testTracer{}, "a", qry, []*data.Frame{})
 	require.NoError(t, err)
 
 	if diff := cmp.Diff(expectedFrame, resultFrame, data.FrameTestCompareOptions()...); diff != "" {
 		require.FailNowf(t, "Result mismatch (-want +got):%s\n", diff)
 	}
+}
+
+func TestQueryFramesSampleAggregates(t *testing.T) {
+	input := data.NewFrame("a", data.NewField("v", nil, []float64{1, 2, 3, 4}))
+	input.RefID = "a"
+
+	db := DB{}
+	qry := `SELECT STDDEV_SAMP(v) AS sd, VAR_SAMP(v) AS vr FROM a`
+
+	resultFrame, err := db.QueryFrames(t.Context(), &testTracer{}, "b", qry, []*data.Frame{input})
+	require.NoError(t, err)
+	require.Len(t, resultFrame.Fields, 2)
+
+	stddev, ok := resultFrame.Fields[0].ConcreteAt(0)
+	require.True(t, ok)
+	require.InDelta(t, 1.2909944487358056, stddev, 1e-12)
+
+	variance, ok := resultFrame.Fields[1].ConcreteAt(0)
+	require.True(t, ok)
+	require.InDelta(t, 1.6666666666666667, variance, 1e-12)
 }
 
 func TestQueryFramesDateTimeSelect(t *testing.T) {
@@ -239,11 +260,114 @@ func TestQueryFramesDateTimeSelect(t *testing.T) {
 
 	qry := `SELECT str_to_date('2025-02-03T03:00:00','%Y-%m-%dT%H:%i:%s') as ts`
 
-	f, err := db.QueryFrames(context.Background(), &testTracer{}, "a", qry, nil)
+	f, err := db.QueryFrames(t.Context(), &testTracer{}, "a", qry, nil)
 	require.NoError(t, err)
 
 	if diff := cmp.Diff(expectedFrame, f, data.FrameTestCompareOptions()...); diff != "" {
 		require.FailNowf(t, "Result mismatch (-want +got):%s\n", diff)
+	}
+}
+
+func TestQueryFramesTimeLocation(t *testing.T) {
+	instants := []time.Time{time.Unix(1700000000, 0), time.Unix(1700000015, 0), time.Unix(1700000030, 0)}
+	inZone := func(loc *time.Location) []time.Time {
+		out := make([]time.Time, len(instants))
+		for i, ts := range instants {
+			out[i] = ts.In(loc)
+		}
+		return out
+	}
+	utcFrame := data.NewFrame("", data.NewField("ts", nil, inZone(time.UTC)))
+	utcFrame.RefID = "A"
+	plusTwo := inZone(time.FixedZone("UTC+2", 2*60*60))
+	zonedFrame := data.NewFrame("",
+		data.NewField("ts", nil, plusTwo),
+		data.NewField("nts", nil, []*time.Time{&plusTwo[0], nil, &plusTwo[2]}),
+	)
+	zonedFrame.RefID = "B"
+
+	tests := []struct {
+		name  string
+		query string
+		want  []any
+	}{
+		{
+			name:  "group by matches the same instant across frames",
+			query: "SELECT COUNT(*) AS v FROM (SELECT ts FROM A UNION ALL SELECT ts FROM B) t GROUP BY ts ORDER BY ts",
+			want:  []any{int64(2), int64(2), int64(2)},
+		},
+		{
+			name:  "count distinct matches the same instant across frames",
+			query: "SELECT COUNT(DISTINCT ts) AS v FROM (SELECT ts FROM A UNION ALL SELECT ts FROM B) t",
+			want:  []any{int64(3)},
+		},
+		{
+			name:  "union removes the same instant across frames",
+			query: "SELECT COUNT(*) AS v FROM (SELECT ts FROM A UNION SELECT ts FROM B) t",
+			want:  []any{int64(3)},
+		},
+		{
+			name:  "cast to text shows the UTC wall clock",
+			query: "SELECT CAST(ts AS CHAR) AS v FROM B ORDER BY ts LIMIT 1",
+			want:  []any{"2023-11-14 22:13:20"},
+		},
+		{
+			name:  "cast of a nullable time to text shows the UTC wall clock",
+			query: "SELECT CAST(nts AS CHAR) AS v FROM B WHERE nts IS NOT NULL ORDER BY nts LIMIT 1",
+			want:  []any{"2023-11-14 22:13:20"},
+		},
+	}
+
+	db := DB{}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			frame, err := db.QueryFrames(t.Context(), &testTracer{}, "C", tt.query, []*data.Frame{utcFrame, zonedFrame})
+			require.NoError(t, err)
+			require.Len(t, frame.Fields, 1)
+			got := make([]any, frame.Fields[0].Len())
+			for i := range got {
+				got[i], _ = frame.Fields[0].ConcreteAt(i)
+			}
+			require.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestQueryFramesUsesUTCWhateverTheHostZone(t *testing.T) {
+	hostZone := time.Local
+	time.Local = time.FixedZone("UTC+5", 5*60*60)
+	t.Cleanup(func() { time.Local = hostZone })
+
+	frame := data.NewFrame("", data.NewField("ts", nil, []time.Time{time.Unix(1700000000, 0).In(time.Local)}))
+	frame.RefID = "A"
+
+	tests := []struct {
+		name  string
+		query string
+		want  any
+	}{
+		{
+			name:  "from_unixtime gives the UTC wall clock",
+			query: "SELECT CAST(FROM_UNIXTIME(1700000000) AS CHAR) AS v",
+			want:  "2023-11-14 22:13:20",
+		},
+		{
+			name:  "a time cast to text parses back to the same instant",
+			query: "SELECT CAST(UNIX_TIMESTAMP(CAST(ts AS CHAR)) AS SIGNED) AS v FROM A",
+			want:  int64(1700000000),
+		},
+	}
+
+	db := DB{}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			result, err := db.QueryFrames(t.Context(), &testTracer{}, "C", tt.query, []*data.Frame{frame})
+			require.NoError(t, err)
+			require.Len(t, result.Fields, 1)
+			require.Equal(t, 1, result.Fields[0].Len())
+			got, _ := result.Fields[0].ConcreteAt(0)
+			require.Equal(t, tt.want, got)
+		})
 	}
 }
 
@@ -269,7 +393,7 @@ func TestNaNBecomesNull(t *testing.T) {
 	db := DB{}
 	qry := `SELECT * FROM a`
 
-	ret, err := db.QueryFrames(context.Background(), &testTracer{}, "b", qry, []*data.Frame{f})
+	ret, err := db.QueryFrames(t.Context(), &testTracer{}, "b", qry, []*data.Frame{f})
 
 	if diff := cmp.Diff(expectedFrame, ret, data.FrameTestCompareOptions()...); diff != "" {
 		require.FailNowf(t, "Result mismatch (-want +got):%s\n", diff)
@@ -295,7 +419,7 @@ func TestFrameToSQLAndBack_JSONRoundtrip(t *testing.T) {
 
 	query := `SELECT * FROM json_test`
 
-	resultFrame, err := db.QueryFrames(context.Background(), &testTracer{}, "json_test", query, data.Frames{expectedFrame})
+	resultFrame, err := db.QueryFrames(t.Context(), &testTracer{}, "json_test", query, data.Frames{expectedFrame})
 	require.NoError(t, err)
 
 	// Use custom compare options that ignore Name and RefID
@@ -339,7 +463,7 @@ func TestQueryFrames_JSONFilter(t *testing.T) {
 
 	query := `SELECT title, labels FROM A WHERE json_contains(labels, '"type/bug"')`
 
-	result, err := db.QueryFrames(context.Background(), &testTracer{}, "B", query, data.Frames{input})
+	result, err := db.QueryFrames(t.Context(), &testTracer{}, "B", query, data.Frames{input})
 	require.NoError(t, err)
 
 	// Use custom compare options that ignore Name and RefID
@@ -399,6 +523,38 @@ func TestQueryFrames_Limits(t *testing.T) {
 	}
 }
 
+// TestQueryFrames_ReleasesCachedResults guards against a leak: a join against a
+// subquery caches the subquery's rows in a process-wide map, and the entry
+// (holding the query's memory, context and session) is only removed when the
+// row iterator is closed.
+func TestQueryFrames_ReleasesCachedResults(t *testing.T) {
+	a := data.NewFrame("A", data.NewField("id", nil, []string{"x", "y", "z"}))
+	a.RefID = "A"
+	d := data.NewFrame("D",
+		data.NewField("id", nil, []string{"x", "y", "y"}),
+		data.NewField("v", nil, []float64{1, 2, 3}),
+	)
+	d.RefID = "D"
+
+	// Cache IDs are allocated sequentially, so the IDs between these two belong to the query.
+	before := plan.NewCachedResults(nil).Id
+	db := DB{}
+	frame, err := db.QueryFrames(t.Context(), &testTracer{}, "B",
+		`SELECT a.id, m.mv FROM A a LEFT JOIN (SELECT id, MAX(v) AS mv FROM D GROUP BY id) m ON m.id = a.id`,
+		data.Frames{a, d})
+	require.NoError(t, err)
+	require.Equal(t, 3, frame.Rows())
+	after := plan.NewCachedResults(nil).Id
+	require.Greater(t, after-before, uint64(1), "query no longer uses cached results; pick a query that does")
+
+	for id := before + 1; id < after; id++ {
+		// AddNewCache refuses an ID that still has an entry.
+		added := plan.CachedResultsGlobalCache.AddNewCache(id, nil, func() {})
+		(&plan.CachedResults{Id: id}).Dispose()
+		require.True(t, added, "cached results %d were not released", id)
+	}
+}
+
 // TestQueryFrames_FileReadsDisabled verifies the engine-level defense-in-depth:
 // even if a file-reading query bypasses the query guard, the go-mysql-server
 // context disables LOAD_FILE via WithDisableFileReads.
@@ -407,7 +563,7 @@ func TestQueryFrames_FileReadsDisabled(t *testing.T) {
 	// rejected by the default AllowQuery parser guard.
 	db := DB{queryGuard: func(refID, rawSQL string) (bool, error) { return true, nil }}
 
-	_, err := db.QueryFrames(context.Background(), &testTracer{}, "a",
+	_, err := db.QueryFrames(t.Context(), &testTracer{}, "a",
 		`SELECT LOAD_FILE('/etc/hostname') AS v`, nil)
 
 	require.Error(t, err)
@@ -579,9 +735,58 @@ func TestQueryFrames_EnumField(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			db := DB{}
-			frame, err := db.QueryFrames(context.Background(), &testTracer{}, "B", tt.query, data.Frames{input})
+			frame, err := db.QueryFrames(t.Context(), &testTracer{}, "B", tt.query, data.Frames{input})
 			require.NoError(t, err)
 			if diff := cmp.Diff(tt.expected, frame.Fields, data.FrameTestCompareOptions()...); diff != "" {
+				require.FailNowf(t, "Result mismatch (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func TestQueryFrames_NullFromNonNullableColumn(t *testing.T) {
+	input := data.NewFrame("A",
+		data.NewField("line", nil, []string{"a", "b", "c"}),
+		data.NewField("labels", nil, []json.RawMessage{
+			json.RawMessage(`{"level":"info"}`),
+			json.RawMessage(`{}`),
+			json.RawMessage(`{"level":"error"}`),
+		}),
+	).SetRefID("A")
+
+	info, errLevel := "info", "error"
+
+	tests := []struct {
+		name     string
+		query    string
+		expected *data.Field
+	}{
+		{
+			name:     "JSON_UNQUOTE of a missing key after a value",
+			query:    `SELECT JSON_UNQUOTE(JSON_EXTRACT(labels, '$.level')) AS level FROM A ORDER BY line`,
+			expected: data.NewField("level", nil, []*string{&info, nil, &errLevel}),
+		},
+		{
+			name:     "JSON_UNQUOTE of a missing key in the first row",
+			query:    `SELECT JSON_UNQUOTE(JSON_EXTRACT(labels, '$.level')) AS level FROM A WHERE line != 'a' ORDER BY line`,
+			expected: data.NewField("level", nil, []*string{nil, &errLevel}),
+		},
+		{
+			// go-mysql-server returns NULL here; MySQL returns 0. This case
+			// depends on that quirk, so an engine upgrade may change it.
+			name:     "JSON_LENGTH of an empty array",
+			query:    `SELECT JSON_LENGTH('[]') AS n`,
+			expected: data.NewField("n", nil, []*int64{nil}),
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			db := DB{}
+			frame, err := db.QueryFrames(t.Context(), &testTracer{}, "B", tt.query, data.Frames{input})
+			require.NoError(t, err)
+			require.Len(t, frame.Fields, 1)
+			if diff := cmp.Diff(tt.expected, frame.Fields[0], data.FrameTestCompareOptions()...); diff != "" {
 				require.FailNowf(t, "Result mismatch (-want +got):\n%s", diff)
 			}
 		})
@@ -602,4 +807,17 @@ func TestSampleRow_EnumField(t *testing.T) {
 
 	require.Equal(t, []any{int64(1), "Up", new("Up")}, SampleRow(frame, 0))
 	require.Equal(t, []any{int64(2), "7", (*data.EnumItemIndex)(nil)}, SampleRow(frame, 1))
+}
+
+func TestSampleRow_TimeFieldInUTC(t *testing.T) {
+	local := time.Date(2026, 1, 2, 12, 0, 0, 0, time.FixedZone("UTC+2", 2*60*60))
+	utc := time.Date(2026, 1, 2, 10, 0, 0, 0, time.UTC)
+
+	frame := data.NewFrame("A",
+		data.NewField("time", nil, []time.Time{local, local}),
+		data.NewField("nullableTime", nil, []*time.Time{&local, nil}),
+	)
+
+	require.Equal(t, []any{utc, &utc}, SampleRow(frame, 0))
+	require.Equal(t, []any{utc, (*time.Time)(nil)}, SampleRow(frame, 1))
 }

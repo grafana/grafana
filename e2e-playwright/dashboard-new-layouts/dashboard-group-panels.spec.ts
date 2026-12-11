@@ -1,12 +1,5 @@
-import { test, expect } from './fixtures';
+import { expect, test } from './fixtures';
 import { expectRowVisibility, expectTabVisibility, flows } from './helpers';
-
-test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-    dashboardUndoRedo: true,
-  },
-});
 
 // these tests require a larger viewport
 test.use({

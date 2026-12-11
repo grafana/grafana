@@ -1,10 +1,10 @@
+import { type APIRequestContext, type Page } from '@playwright/test';
 import { execFileSync } from 'child_process';
 import { randomUUID } from 'crypto';
 import { mkdtempSync } from 'fs';
 import { createServer, type Server } from 'http';
 import { tmpdir } from 'os';
 import { join } from 'path';
-import { type APIRequestContext, type Page } from 'playwright-core';
 
 import { type BootData } from '@grafana/data';
 import { test, expect, type DashboardPage, type E2ESelectorGroups } from '@grafana/plugin-e2e';

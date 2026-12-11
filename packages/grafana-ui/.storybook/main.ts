@@ -16,6 +16,8 @@ const coreComponentsGlobs: StorybookConfig['stories'] = [
   '../src/VoiceAndTone.mdx',
   '../src/Accessibility.mdx',
 
+  '../src/components/uPlot/Plot.mdx',
+
   // All the other stories
   '../src/**/*.story.tsx',
 ];

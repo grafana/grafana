@@ -27,16 +27,16 @@ func TestIntegrationGetUserPermissions_ContractFailedRefresh(t *testing.T) {
 				{Action: "dashboards:read", Scope: "dashboards:uid:shared"},
 				{Action: "folders:read", Scope: "folders:uid:sharedwithme"},
 			}
-			got, err := s.GetUserPermissions(context.Background(), requester, accesscontrol.Options{})
+			got, err := s.GetUserPermissions(t.Context(), requester, accesscontrol.Options{})
 			require.NoError(t, err)
 			require.ElementsMatch(t, want, got)
-			ctx, cancel := context.WithCancel(context.Background())
+			ctx, cancel := context.WithCancel(t.Context())
 			cancel()
 			got, err = s.GetUserPermissions(ctx, requester, accesscontrol.Options{ReloadCache: true})
 			require.ErrorIs(t, err, context.Canceled)
 			require.Empty(t, got, "a failed legacy load must not return partial grants")
 			for _, options := range []accesscontrol.Options{{}, {ReloadCache: true}, {}} {
-				got, err = s.GetUserPermissions(context.Background(), requester, options)
+				got, err = s.GetUserPermissions(t.Context(), requester, options)
 				require.NoError(t, err)
 				require.ElementsMatch(t, want, got)
 			}

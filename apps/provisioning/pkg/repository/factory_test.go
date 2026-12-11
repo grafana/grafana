@@ -233,7 +233,7 @@ func TestFactory_Types(t *testing.T) {
 func TestFactory_Build_EmitsSpan(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
-	t.Cleanup(func() { _ = tp.Shutdown(context.Background()) })
+	t.Cleanup(func() { _ = tp.Shutdown(context.WithoutCancel(t.Context())) })
 
 	localExtra := &MockExtra{}
 	localExtra.On("Type").Return(provisioning.LocalRepositoryType)
@@ -251,7 +251,7 @@ func TestFactory_Build_EmitsSpan(t *testing.T) {
 		Spec:       provisioning.RepositorySpec{Type: provisioning.LocalRepositoryType},
 	}
 
-	_, err = factory.Build(context.Background(), repoConfig)
+	_, err = factory.Build(t.Context(), repoConfig)
 	require.NoError(t, err)
 
 	var buildSpan sdktrace.ReadOnlySpan
@@ -282,7 +282,7 @@ func TestFactory_Build(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.LocalRepositoryType,
@@ -306,7 +306,7 @@ func TestFactory_Build(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{gitExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.LocalRepositoryType, // Different from registered type
@@ -334,7 +334,7 @@ func TestFactory_Build(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.LocalRepositoryType,
@@ -366,7 +366,7 @@ func TestFactory_Build(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra, gitExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.GitRepositoryType,
@@ -392,7 +392,7 @@ func TestFactory_Build(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: "", // Empty type
@@ -415,7 +415,7 @@ func TestFactory_Build(t *testing.T) {
 
 		// Create context with value to verify it's passed through
 		type testKey string
-		ctx := context.WithValue(context.Background(), testKey("test"), "value")
+		ctx := context.WithValue(t.Context(), testKey("test"), "value")
 
 		// Use a custom matcher to verify the context is passed correctly
 		localExtra.On("Build", mock.MatchedBy(func(c context.Context) bool {
@@ -765,7 +765,7 @@ func TestProvideFactory_EnabledParameter(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.LocalRepositoryType,
@@ -794,7 +794,7 @@ func TestProvideFactory_EnabledParameter(t *testing.T) {
 		factory, err := ProvideFactory(enabled, []Extra{localExtra}, noopTracer)
 		require.NoError(t, err)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		repoConfig := &provisioning.Repository{
 			Spec: provisioning.RepositorySpec{
 				Type: provisioning.LocalRepositoryType,
@@ -832,7 +832,7 @@ func TestFactory_Mutate(t *testing.T) {
 			},
 		}
 
-		err = factory.Mutate(context.Background(), repo, nil)
+		err = factory.Mutate(t.Context(), repo, nil)
 		require.NoError(t, err)
 
 		localExtra.AssertExpectations(t)
@@ -850,7 +850,7 @@ func TestFactory_Mutate(t *testing.T) {
 		require.NoError(t, err)
 
 		// Pass a non-repository object
-		err = factory.Mutate(context.Background(), &provisioning.Connection{}, nil)
+		err = factory.Mutate(t.Context(), &provisioning.Connection{}, nil)
 		require.NoError(t, err)
 
 		localExtra.AssertNotCalled(t, "Mutate")
@@ -872,7 +872,7 @@ func TestFactory_Mutate(t *testing.T) {
 			},
 		}
 
-		err = factory.Mutate(context.Background(), repo, nil)
+		err = factory.Mutate(t.Context(), repo, nil)
 		require.NoError(t, err) // Mutate returns nil for unsupported types
 
 		localExtra.AssertNotCalled(t, "Mutate")
@@ -902,7 +902,7 @@ func TestFactory_Mutate(t *testing.T) {
 			},
 		}
 
-		err = factory.Mutate(context.Background(), repo, oldRepo)
+		err = factory.Mutate(t.Context(), repo, oldRepo)
 		require.NoError(t, err)
 
 		localExtra.AssertExpectations(t)
@@ -926,7 +926,7 @@ func TestFactory_Mutate(t *testing.T) {
 			},
 		}
 
-		err = factory.Mutate(context.Background(), repo, nil)
+		err = factory.Mutate(t.Context(), repo, nil)
 		assert.Error(t, err)
 		assert.Equal(t, expectedError, err)
 
@@ -957,7 +957,7 @@ func TestFactory_Validate(t *testing.T) {
 			},
 		}
 
-		errors := factory.Validate(context.Background(), repo)
+		errors := factory.Validate(t.Context(), repo)
 		assert.Empty(t, errors)
 
 		localExtra.AssertExpectations(t)
@@ -980,7 +980,7 @@ func TestFactory_Validate(t *testing.T) {
 			},
 		}
 
-		errors := factory.Validate(context.Background(), repo)
+		errors := factory.Validate(t.Context(), repo)
 		require.Len(t, errors, 1)
 		assert.Contains(t, errors[0].Detail, "repository type \"git\" is not supported")
 
@@ -1002,7 +1002,7 @@ func TestFactory_Validate(t *testing.T) {
 			},
 		}
 
-		errors := factory.Validate(context.Background(), repo)
+		errors := factory.Validate(t.Context(), repo)
 		require.Len(t, errors, 1)
 		assert.Contains(t, errors[0].Detail, "repository type \"local\" is not enabled")
 
@@ -1020,7 +1020,7 @@ func TestFactory_Validate(t *testing.T) {
 		require.NoError(t, err)
 
 		// Pass a non-repository object
-		errors := factory.Validate(context.Background(), &provisioning.Connection{})
+		errors := factory.Validate(t.Context(), &provisioning.Connection{})
 		assert.Empty(t, errors)
 
 		localExtra.AssertNotCalled(t, "Validate")

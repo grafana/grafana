@@ -9,7 +9,7 @@ import { t } from '@grafana/i18n';
 import { Button, Counter, Icon, Tooltip, useStyles2 } from '@grafana/ui';
 import { useQueryParams } from 'app/core/hooks/useQueryParams';
 
-import { PANEL_EDITOR_UI_STATE_STORAGE_KEY } from './state/reducers';
+import { PANEL_EDITOR_UI_STATE_STORAGE_KEY } from './types';
 
 export interface OptionsPaneCategoryProps {
   id: string;
@@ -90,6 +90,16 @@ export const OptionsPaneCategory = React.memo(
         setIsExpanded(false);
       }
     }, [disabledText, isExpanded]);
+
+    // A category collapsed only for having no items opens when its first item arrives, such as one dropped onto its
+    // header, which would otherwise be hidden. One saved as collapsed stays collapsed.
+    const previousItemsCount = useRef(itemsCount);
+    useEffect(() => {
+      if (previousItemsCount.current === 0 && itemsCount && isSavedAsExpanded && !disabledText) {
+        setIsExpanded(true);
+      }
+      previousItemsCount.current = itemsCount;
+    }, [itemsCount, isSavedAsExpanded, disabledText]);
 
     // remove effect when feature flag grafana.dashboardSettingsRedesign is removed
     useEffect(() => {

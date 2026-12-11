@@ -79,7 +79,7 @@ func TestIntegrationListFiles(t *testing.T) {
 	store := newStandardStorageService(db.InitTestDB(t), roots, func(orgId int64) []storageRuntime { //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		return make([]storageRuntime, 0)
 	}, allowAllAuthService, cfg, nil)
-	frame, err := store.List(context.Background(), dummyUser, "public/maps", 0)
+	frame, err := store.List(t.Context(), dummyUser, "public/maps", 0)
 	require.NoError(t, err)
 
 	experimental.CheckGoldenJSONFrame(t, "testdata", "public_testdata.golden", frame.Frame, true)
@@ -93,7 +93,7 @@ func TestIntegrationListFilesWithoutPermissions(t *testing.T) {
 	store := newStandardStorageService(db.InitTestDB(t), roots, func(orgId int64) []storageRuntime { //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		return make([]storageRuntime, 0)
 	}, denyAllAuthService, cfg, nil)
-	frame, err := store.List(context.Background(), dummyUser, "public/maps", 0)
+	frame, err := store.List(t.Context(), dummyUser, "public/maps", 0)
 	require.NoError(t, err)
 	rowLen, err := frame.RowLen()
 	require.NoError(t, err)
@@ -133,7 +133,7 @@ func TestIntegrationShouldUploadWhenNoFileAlreadyExists(t *testing.T) {
 		Contents: jpgBytes,
 	}).Return(nil)
 
-	err := service.Upload(context.Background(), dummyUser, &UploadRequest{
+	err := service.Upload(t.Context(), dummyUser, &UploadRequest{
 		EntityType: EntityTypeImage,
 		Contents:   jpgBytes,
 		Path:       storageName + fileName,
@@ -146,7 +146,7 @@ func TestIntegrationShouldFailUploadWithoutAccess(t *testing.T) {
 
 	service, _, storageName := setupUploadStore(t, denyAllAuthService)
 
-	err := service.Upload(context.Background(), dummyUser, &UploadRequest{
+	err := service.Upload(t.Context(), dummyUser, &UploadRequest{
 		EntityType: EntityTypeImage,
 		Contents:   jpgBytes,
 		Path:       storageName + "/myFile.jpg",
@@ -161,7 +161,7 @@ func TestIntegrationShouldFailUploadWhenFileAlreadyExists(t *testing.T) {
 
 	mockStorage.On("Get", mock.Anything, "/myFile.jpg", &filestorage.GetFileOptions{WithContents: false}).Return(&filestorage.File{Contents: make([]byte, 0)}, true, nil)
 
-	err := service.Upload(context.Background(), dummyUser, &UploadRequest{
+	err := service.Upload(t.Context(), dummyUser, &UploadRequest{
 		EntityType: EntityTypeImage,
 		Contents:   jpgBytes,
 		Path:       storageName + "/myFile.jpg",
@@ -176,7 +176,7 @@ func TestIntegrationShouldDelegateFileDeletion(t *testing.T) {
 
 	mockStorage.On("Delete", mock.Anything, "/myFile.jpg").Return(nil)
 
-	err := service.Delete(context.Background(), dummyUser, storageName+"/myFile.jpg")
+	err := service.Delete(t.Context(), dummyUser, storageName+"/myFile.jpg")
 	require.NoError(t, err)
 }
 
@@ -193,7 +193,7 @@ func TestIntegrationShouldUploadSvg(t *testing.T) {
 		Contents: svgBytes,
 	}).Return(nil)
 
-	err := service.Upload(context.Background(), dummyUser, &UploadRequest{
+	err := service.Upload(t.Context(), dummyUser, &UploadRequest{
 		EntityType: EntityTypeImage,
 		Contents:   svgBytes,
 		Path:       storageName + fileName,
@@ -209,7 +209,7 @@ func TestIntegrationShouldNotUploadHtmlDisguisedAsSvg(t *testing.T) {
 	fileName := "/myFile.svg"
 	mockStorage.On("Get", mock.Anything, fileName).Return(nil, nil)
 
-	err := service.Upload(context.Background(), dummyUser, &UploadRequest{
+	err := service.Upload(t.Context(), dummyUser, &UploadRequest{
 		EntityType: EntityTypeImage,
 		Contents:   htmlBytes,
 		Path:       storageName + fileName,
@@ -225,7 +225,7 @@ func TestIntegrationShouldNotUploadJpgDisguisedAsSvg(t *testing.T) {
 	fileName := "/myFile.svg"
 	mockStorage.On("Get", mock.Anything, fileName).Return(nil, nil)
 
-	err := service.Upload(context.Background(), dummyUser, &UploadRequest{
+	err := service.Upload(t.Context(), dummyUser, &UploadRequest{
 		EntityType: EntityTypeImage,
 		Contents:   jpgBytes,
 		Path:       storageName + fileName,
@@ -318,7 +318,7 @@ func TestIntegrationContentRootWithNestedStorage(t *testing.T) {
 			mockContentFSApi.AssertNotCalled(t, "Get")
 			mockContentFSApi.AssertNotCalled(t, "Upsert")
 
-			err := store.Upload(context.Background(), test.user, &UploadRequest{
+			err := store.Upload(t.Context(), test.user, &UploadRequest{
 				EntityType: EntityTypeImage,
 				Contents:   jpgBytes,
 				Path:       strings.Join([]string{RootContent, test.nestedRoot, fileName}, filestorage.Delimiter),
@@ -338,7 +338,7 @@ func TestIntegrationContentRootWithNestedStorage(t *testing.T) {
 				Files: []*filestorage.File{},
 			}, nil)
 
-			_, err := store.List(context.Background(), test.user, RootContent+"/"+test.nestedRoot, 0)
+			_, err := store.List(t.Context(), test.user, RootContent+"/"+test.nestedRoot, 0)
 			require.NoError(t, err)
 		})
 
@@ -354,7 +354,7 @@ func TestIntegrationContentRootWithNestedStorage(t *testing.T) {
 				Files: []*filestorage.File{},
 			}, nil)
 
-			_, err := store.List(context.Background(), test.user, strings.Join([]string{RootContent, test.nestedRoot, "folder1", "folder2"}, "/"), 0)
+			_, err := store.List(t.Context(), test.user, strings.Join([]string{RootContent, test.nestedRoot, "folder1", "folder2"}, "/"), 0)
 			require.NoError(t, err)
 		})
 
@@ -401,16 +401,16 @@ func TestIntegrationContentRootWithNestedStorage(t *testing.T) {
 				Files: []*filestorage.File{},
 			}, nil)
 
-			_, err := store.List(context.Background(), test.user, strings.Join([]string{RootContent, "not-nested-content"}, "/"), 0)
+			_, err := store.List(t.Context(), test.user, strings.Join([]string{RootContent, "not-nested-content"}, "/"), 0)
 			require.NoError(t, err)
 
-			_, err = store.List(context.Background(), test.user, strings.Join([]string{RootContent, "a", "b", "c"}, "/"), 0)
+			_, err = store.List(t.Context(), test.user, strings.Join([]string{RootContent, "a", "b", "c"}, "/"), 0)
 			require.NoError(t, err)
 
-			_, err = store.List(context.Background(), test.user, strings.Join([]string{RootContent, test.nestedRoot + "a"}, "/"), 0)
+			_, err = store.List(t.Context(), test.user, strings.Join([]string{RootContent, test.nestedRoot + "a"}, "/"), 0)
 			require.NoError(t, err)
 
-			_, err = store.List(context.Background(), test.user, strings.Join([]string{RootContent, test.nestedRoot + "a", "b"}, "/"), 0)
+			_, err = store.List(t.Context(), test.user, strings.Join([]string{RootContent, test.nestedRoot + "a", "b"}, "/"), 0)
 			require.NoError(t, err)
 		})
 
@@ -427,7 +427,7 @@ func TestIntegrationContentRootWithNestedStorage(t *testing.T) {
 				Contents: jpgBytes,
 			}).Return(nil)
 
-			err := store.Upload(context.Background(), dummyUser, &UploadRequest{
+			err := store.Upload(t.Context(), dummyUser, &UploadRequest{
 				EntityType: EntityTypeImage,
 				Contents:   jpgBytes,
 				Path:       strings.Join([]string{RootContent, fileName}, "/"),
@@ -442,7 +442,7 @@ func TestIntegrationContentRootWithNestedStorage(t *testing.T) {
 				Contents: jpgBytes,
 			}).Return(nil)
 
-			err = store.Upload(context.Background(), dummyUser, &UploadRequest{
+			err = store.Upload(t.Context(), dummyUser, &UploadRequest{
 				EntityType: EntityTypeImage,
 				Contents:   jpgBytes,
 				Path:       strings.Join([]string{RootContent, "a", fileName}, "/"),
@@ -456,7 +456,7 @@ func TestIntegrationShadowingExistingFolderByNestedContentRoot(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	db := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
-	ctx := context.Background()
+	ctx := t.Context()
 	nestedStorage := newSQLStorage(RootStorageMeta{}, "nested", "Testing upload", "dummy descr", &StorageSQLConfig{}, db, accesscontrol.GlobalOrgID, true)
 	contentStorage := newSQLStorage(RootStorageMeta{}, RootContent, "Testing upload", "dummy descr", &StorageSQLConfig{}, db, accesscontrol.GlobalOrgID, false)
 

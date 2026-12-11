@@ -4,13 +4,13 @@ import type * as React from 'react';
 import { type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
 import { type DashboardViewItem } from 'app/features/search/types';
 
-import { getDOMId } from './NestedFolderList';
+import { getRowDOMId } from './NestedFolderList';
 
 interface TreeInteractionProps {
   tree: DashboardsTreeItem[];
   handleCloseOverlay: () => void;
   handleFolderSelect: (item: DashboardViewItem) => void;
-  handleFolderExpand: (uid: string, newOpenState: boolean) => Promise<void>;
+  handleFolderExpand: (row: DashboardsTreeItem, newOpenState: boolean) => Promise<void>;
   idPrefix: string;
   search: string;
   visible: boolean;
@@ -25,21 +25,23 @@ export function useTreeInteractions({
   search,
   visible,
 }: TreeInteractionProps) {
-  const [focusedItemIndex, setFocusedItemIndex] = useState(-1);
-
-  useEffect(() => {
+  const [focusedItemIndex, setFocusedItemIndex] = useState(0);
+  const [prevVisible, setPrevVisible] = useState(visible);
+  const [prevSearch, setPrevSearch] = useState(search);
+  if (prevVisible !== visible) {
+    setPrevVisible(visible);
     if (visible) {
       setFocusedItemIndex(-1);
     }
-  }, [visible]);
-
-  useEffect(() => {
+  }
+  if (prevSearch !== search) {
+    setPrevSearch(search);
     setFocusedItemIndex(0);
-  }, [search]);
+  }
 
   useEffect(() => {
     document
-      .getElementById(getDOMId(idPrefix, tree[focusedItemIndex]?.item.uid))
+      .getElementById(getRowDOMId(idPrefix, tree[focusedItemIndex]))
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [focusedItemIndex, idPrefix, tree]);
 
@@ -52,7 +54,10 @@ export function useTreeInteractions({
         case 'ArrowLeft':
           if (foldersAreOpenable) {
             ev.preventDefault();
-            handleFolderExpand(tree[focusedItemIndex].item.uid, ev.key === 'ArrowRight');
+            const focusedRow = tree[focusedItemIndex];
+            if (focusedRow?.item.kind === 'folder') {
+              handleFolderExpand(focusedRow, ev.key === 'ArrowRight');
+            }
           }
           break;
         case 'ArrowUp':
@@ -69,8 +74,8 @@ export function useTreeInteractions({
           break;
         case 'Enter':
           ev.preventDefault();
-          const item = tree[focusedItemIndex].item;
-          if (item.kind === 'folder') {
+          const { item, disabled } = tree[focusedItemIndex];
+          if (item.kind === 'folder' && !disabled) {
             handleFolderSelect(item);
           }
           break;

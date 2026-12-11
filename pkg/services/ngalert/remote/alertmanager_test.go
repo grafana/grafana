@@ -17,11 +17,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/grafana/grafana/pkg/storage/legacysql"
+
 	"github.com/go-openapi/strfmt"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 	"github.com/grafana/alerting/http/v0mimir"
 	"github.com/grafana/alerting/utils/hash"
+	"github.com/open-feature/go-sdk/openfeature"
+	"github.com/open-feature/go-sdk/openfeature/memprovider"
+	oftesting "github.com/open-feature/go-sdk/openfeature/testing"
 	amv2 "github.com/prometheus/alertmanager/api/v2/models"
 	"github.com/prometheus/alertmanager/config"
 	"github.com/prometheus/alertmanager/config/common"
@@ -79,7 +84,12 @@ const (
 	testNflog2   = "OgoqCgZncm91cDISEgoJcmVjZWl2ZXIyEgV0ZXN0MyoMCLSDkbAGEMvaofYCEgwIxJ+RsAYQy9qh9gI6CioKBmdyb3VwMRISCglyZWNlaXZlcjESBXRlc3QzKgwItIORsAYQy9qh9gISDAjEn5GwBhDL2qH2Ag=="
 )
 
+var flagProvider = oftesting.NewTestProvider()
+
 func TestMain(m *testing.M) {
+	if err := openfeature.SetProviderAndWait(flagProvider); err != nil {
+		panic(err)
+	}
 	testsuite.Run(m)
 }
 
@@ -128,7 +138,7 @@ func TestNewAlertmanager(t *testing.T) {
 				DefaultConfig:     defaultGrafanaConfig,
 			}
 			am, err := NewAlertmanager(
-				context.Background(),
+				t.Context(),
 				cfg,
 				nil,
 				notifier.NewCrypto(secretsService, nil, log.NewNopLogger()),
@@ -189,9 +199,9 @@ func TestIntegrationApplyConfig(t *testing.T) {
 	// Encrypt receivers to save secrets in the database.
 	var c v1store.AMConfigDB
 	require.NoError(t, json.Unmarshal([]byte(testGrafanaConfigWithSecret), &c))
-	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(db.InitTestDB(t))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(db.InitTestDB(t)))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	var err error
-	c.AlertmanagerConfig.Receivers, err = encryptedGrafanaReceivers(c.AlertmanagerConfig.Receivers, notifier.EncryptIntegrationSettings(context.Background(), secretsService))
+	c.AlertmanagerConfig.Receivers, err = encryptedGrafanaReceivers(c.AlertmanagerConfig.Receivers, notifier.EncryptIntegrationSettings(t.Context(), secretsService))
 	require.NoError(t, err)
 
 	// The encrypted configuration should be different than the one we will send.
@@ -226,7 +236,9 @@ func TestIntegrationApplyConfig(t *testing.T) {
 		SmtpConfig:    func(context.Context) (client.SmtpConfig, error) { return smtp, smtpErr },
 	}
 
-	ctx := context.Background()
+	ctx := flagProvider.UsingFlags(t, map[string]memprovider.InMemoryFlag{
+		featuremgmt.FlagAlertingRemoteSmtpDisabled: setting.NewInMemoryFlag(featuremgmt.FlagAlertingRemoteSmtpDisabled, true),
+	})
 	store := ngfakes.NewFakeKVStore(t)
 	require.NoError(t, store.Set(ctx, cfg.OrgID, "alertmanager", notifier.SilencesFilename, testSilence1))
 	require.NoError(t, store.Set(ctx, cfg.OrgID, "alertmanager", notifier.NotificationLogFilename, testNflog1))
@@ -310,6 +322,7 @@ func TestIntegrationApplyConfig(t *testing.T) {
 		StartTLSPolicy: "test",
 		StaticHeaders:  map[string]string{"test": "true"},
 		User:           "Test User",
+		Disabled:       true,
 	}
 	applied, err = moa.ApplyConfig(ctx, 1, &ngmodels.AlertConfiguration{AlertmanagerConfiguration: testGrafanaConfig})
 	require.NoError(t, err)
@@ -327,7 +340,7 @@ func TestIntegrationApplyConfig(t *testing.T) {
 
 func TestCompareAndSendConfiguration(t *testing.T) {
 	const tenantID = "test"
-	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(db.InitTestDB(t))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(db.InitTestDB(t)))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
 	var got string
 	var gotCnt int
@@ -373,7 +386,7 @@ func TestCompareAndSendConfiguration(t *testing.T) {
 	var inputCfg v1store.AMConfigDB
 	require.NoError(t, json.Unmarshal([]byte(testGrafanaConfigWithSecret), &inputCfg))
 	var err error
-	inputCfg.AlertmanagerConfig.Receivers, err = encryptedGrafanaReceivers(inputCfg.AlertmanagerConfig.Receivers, notifier.EncryptIntegrationSettings(context.Background(), secretsService))
+	inputCfg.AlertmanagerConfig.Receivers, err = encryptedGrafanaReceivers(inputCfg.AlertmanagerConfig.Receivers, notifier.EncryptIntegrationSettings(t.Context(), secretsService))
 	require.NoError(t, err)
 	testGrafanaConfigWithEncryptedSecret := cloneConfig(inputCfg)
 
@@ -538,7 +551,7 @@ func TestCompareAndSendConfiguration(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			features := featuremgmt.WithFeatures()
 			moa, _ := newRemoteMOA(t, cfg, test.autogenConfig, features, secretsService)
@@ -601,7 +614,7 @@ func TestCompareAndSendConfiguration(t *testing.T) {
 // managed receivers before being sent to the remote Alertmanager.
 func TestCompareAndSendConfigurationConvertsMimirReceivers(t *testing.T) {
 	const tenantID = "test"
-	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(db.InitTestDB(t))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(db.InitTestDB(t)))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
 	var got string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -663,7 +676,7 @@ func TestCompareAndSendConfigurationConvertsMimirReceivers(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			got = ""
 
 			features := featuremgmt.WithFeatures(featuremgmt.FlagAlertingImportAlertmanagerAPI)
@@ -842,7 +855,7 @@ func Test_isDefaultConfiguration(t *testing.T) {
 			}))
 			defer server.Close()
 
-			secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(db.InitTestDB(t))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+			secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(db.InitTestDB(t)))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 			c := AlertmanagerConfig{
 				OrgID:         1,
 				TenantID:      tenantID,
@@ -866,7 +879,7 @@ func Test_isDefaultConfiguration(t *testing.T) {
 					CreatedAt:                 time.Now().Unix(),
 				}
 			}()
-			applied, err := moa.ApplyConfig(context.Background(), 1, dbConfig)
+			applied, err := moa.ApplyConfig(t.Context(), 1, dbConfig)
 			require.NoError(t, err)
 			require.True(t, applied)
 
@@ -911,7 +924,7 @@ receivers:
 		},
 	}
 
-	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(db.InitTestDB(t))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(db.InitTestDB(t)))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
 	c := AlertmanagerConfig{
 		OrgID:         1,
@@ -931,7 +944,7 @@ receivers:
 			CreatedAt:                 time.Now().Unix(),
 		}
 	}()
-	applied, err := moa.ApplyConfig(context.Background(), 1, dbConfig)
+	applied, err := moa.ApplyConfig(t.Context(), 1, dbConfig)
 	require.NoError(t, err)
 	require.True(t, applied)
 
@@ -1010,9 +1023,9 @@ receivers:
 		},
 	}
 
-	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(db.InitTestDB(t))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(db.InitTestDB(t)))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	tc := notifier.NewCrypto(secretsService, nil, log.NewNopLogger())
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Encrypt extra configs since this tests the database path
 	err := tc.EncryptExtraConfigs(ctx, &cfg)
@@ -1072,12 +1085,12 @@ func TestIntegrationRemoteAlertmanagerConfiguration(t *testing.T) {
 	var testConfigCreatedAt int64
 
 	store := ngfakes.NewFakeKVStore(t)
-	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(db.InitTestDB(t))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
+	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(db.InitTestDB(t)))) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
 	moa, am := newRemoteMOA(t, cfg, nil, featuremgmt.WithFeatures(), secretsService)
 	am.state = notifier.NewFileStore(1, store)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	require.NoError(t, store.Set(ctx, cfg.OrgID, "alertmanager", notifier.SilencesFilename, testSilence1))
 	require.NoError(t, store.Set(ctx, cfg.OrgID, "alertmanager", notifier.NotificationLogFilename, testNflog1))
 
@@ -1162,7 +1175,7 @@ func TestIntegrationRemoteAlertmanagerConfiguration(t *testing.T) {
 	{
 		postableCfg, err := loadDBModel([]byte(testGrafanaConfigWithSecret))
 		require.NoError(t, err)
-		postableCfg.AlertmanagerConfig.Receivers, err = encryptedGrafanaReceivers(postableCfg.AlertmanagerConfig.Receivers, notifier.EncryptIntegrationSettings(context.Background(), secretsService))
+		postableCfg.AlertmanagerConfig.Receivers, err = encryptedGrafanaReceivers(postableCfg.AlertmanagerConfig.Receivers, notifier.EncryptIntegrationSettings(t.Context(), secretsService))
 		require.NoError(t, err)
 
 		// The encrypted configuration should be different than the one we will send.
@@ -1240,7 +1253,7 @@ func TestIntegrationRemoteAlertmanagerGetStatus(t *testing.T) {
 		DefaultConfig:     defaultGrafanaConfig,
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
 	_, am := newRemoteMOA(t, cfg, nil, featuremgmt.WithFeatures(), secretsService)
 
@@ -1270,7 +1283,7 @@ func TestIntegrationRemoteAlertmanagerSilences(t *testing.T) {
 		DefaultConfig:     defaultGrafanaConfig,
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
 	_, am := newRemoteMOA(t, cfg, nil, featuremgmt.WithFeatures(), secretsService)
 
@@ -1352,7 +1365,7 @@ func TestIntegrationRemoteAlertmanagerAlerts(t *testing.T) {
 		DefaultConfig:     defaultGrafanaConfig,
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
 	_, am := newRemoteMOA(t, cfg, nil, featuremgmt.WithFeatures(), secretsService)
 
@@ -1427,7 +1440,7 @@ func TestIntegrationRemoteAlertmanagerReceivers(t *testing.T) {
 		DefaultConfig:     defaultGrafanaConfig,
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
 	_, am := newRemoteMOA(t, cfg, nil, featuremgmt.WithFeatures(), secretsService)
 
@@ -1462,7 +1475,7 @@ func TestIntegrationRemoteAlertmanagerTestTemplates(t *testing.T) {
 		DefaultConfig:     defaultGrafanaConfig,
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
 	_, am := newRemoteMOA(t, cfg, nil, featuremgmt.WithFeatures(), secretsService)
 
@@ -1519,7 +1532,7 @@ func TestIntegrationRemoteAlertmanagerTestIntegration(t *testing.T) {
 		DefaultConfig:     defaultGrafanaConfig,
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	secretsService := secretsManager.SetupTestService(t, fakes.NewFakeSecretsStore())
 	_, am := newRemoteMOA(t, cfg, nil, featuremgmt.WithFeatures(), secretsService)
 
@@ -1585,7 +1598,7 @@ func newRemoteMOA(t *testing.T, cfg AlertmanagerConfig, notificationSettings map
 	fstore := notifier.NewFileStore(1, ngfakes.NewFakeKVStore(t))
 
 	am, err := NewAlertmanager(
-		context.Background(),
+		t.Context(),
 		cfg,
 		fstore,
 		testCrypto,
@@ -1648,13 +1661,13 @@ func receiverDBToAPI(r *v1store.ReceiverDB) *definition.PostableApiReceiver {
 	}
 }
 
-// receiverAPIToDB converts the shared upstream definition.PostableApiReceiver into the
-// persisted ReceiverDB shape.
-func receiverAPIToDB(r *definition.PostableApiReceiver) *v1store.ReceiverDB {
-	return &v1store.ReceiverDB{
-		Name:                    r.Name,
-		GrafanaManagedReceivers: integrationsAPIToDB(r.GrafanaManagedReceivers),
+// receiverToDB converts the ngmodels.Receiver into the persisted ReceiverDB shape.
+func receiverToDB(r *ngmodels.Receiver) (*v1store.ReceiverDB, error) {
+	m, err := legacy_storage.ReceiverToPostableApiReceiver(r)
+	if err != nil {
+		return nil, err
 	}
+	return v1.PostableApiReceiverToDB(&m), nil
 }
 
 func integrationsDBToAPI(in []*v1store.PostableGrafanaReceiverDB) []*definition.PostableGrafanaReceiver {
@@ -1673,28 +1686,14 @@ func integrationsDBToAPI(in []*v1store.PostableGrafanaReceiverDB) []*definition.
 	return out
 }
 
-func integrationsAPIToDB(in []*definition.PostableGrafanaReceiver) []*v1store.PostableGrafanaReceiverDB {
-	out := make([]*v1store.PostableGrafanaReceiverDB, 0, len(in))
-	for _, r := range in {
-		out = append(out, &v1store.PostableGrafanaReceiverDB{
-			UID:                   r.UID,
-			Name:                  r.Name,
-			Type:                  r.Type,
-			Version:               r.Version,
-			DisableResolveMessage: r.DisableResolveMessage,
-			Settings:              r.Settings,
-			SecureSettings:        r.SecureSettings,
-		})
-	}
-	return out
-}
-
 // encryptedGrafanaReceivers encrypts each receiver's secure settings.
 func encryptedGrafanaReceivers(receivers []*v1store.ReceiverDB, encryptFn ngmodels.EncryptFn) ([]*v1store.ReceiverDB, error) {
 	encrypted := make([]*v1store.ReceiverDB, len(receivers))
 	for i, r := range receivers {
-		// We don't care about the provenance here, so we pass ProvenanceNone.
-		rcv, err := PostableApiReceiverToReceiver(receiverDBToAPI(r), ngmodels.ProvenanceNone, ngmodels.ResourceOriginGrafana)
+		if r == nil {
+			continue
+		}
+		rcv, err := legacy_storage.PostableApiReceiverToReceiver(v1.ReceiverToModel(*r), ngmodels.ResourceOriginGrafana)
 		if err != nil {
 			return nil, err
 		}
@@ -1703,11 +1702,11 @@ func encryptedGrafanaReceivers(receivers []*v1store.ReceiverDB, encryptFn ngmode
 			return nil, fmt.Errorf("failed to encrypt receiver %q: %w", rcv.Name, err)
 		}
 
-		postable, err := ReceiverToPostableApiReceiver(rcv)
+		storable, err := receiverToDB(rcv)
 		if err != nil {
 			return nil, fmt.Errorf("failed to convert Receiver %q to APIReceiver: %w", rcv.Name, err)
 		}
-		encrypted[i] = receiverAPIToDB(postable)
+		encrypted[i] = storable
 	}
 	return encrypted, nil
 }
@@ -1744,4 +1743,23 @@ func mustToAMConfigDB(t *testing.T, in *v1.AMConfigV1) v1store.AMConfigDB {
 	dbModel, err := v1.ToDBModel(in)
 	require.NoError(t, err)
 	return *dbModel
+}
+
+func TestBuildConfigurationSmtpDisabled(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("toggle enabled=%t", enabled), func(t *testing.T) {
+			ctx := flagProvider.UsingFlags(t, map[string]memprovider.InMemoryFlag{
+				featuremgmt.FlagAlertingRemoteSmtpDisabled: setting.NewInMemoryFlag(featuremgmt.FlagAlertingRemoteSmtpDisabled, enabled),
+			})
+			am := &Alertmanager{
+				log: log.NewNopLogger(),
+				smtp: func(context.Context) (client.SmtpConfig, error) {
+					return client.SmtpConfig{Disabled: true}, nil
+				},
+			}
+			got, err := am.buildConfiguration(ctx, notify.NotificationsConfiguration{})
+			require.NoError(t, err)
+			require.Equal(t, enabled, got.SmtpConfig.Disabled)
+		})
+	}
 }

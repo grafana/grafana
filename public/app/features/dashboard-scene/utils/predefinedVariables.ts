@@ -15,13 +15,21 @@ import { predefinedVariablesCache } from './cache';
  * persisted dashboard spec and out of the editable variables list.
  */
 
+/** The definition's own `current`, kept so the dashboard can tell a saved override from the default. */
+export type PredefinedVariableCurrent = {
+  text: string | string[];
+  value: string | string[];
+};
+
 interface GlobalControlSourceRef {
   type: 'global';
+  defaultCurrent?: PredefinedVariableCurrent;
 }
 
 interface FolderControlSourceRef {
   type: 'folder';
   folderUid: string;
+  defaultCurrent?: PredefinedVariableCurrent;
 }
 
 export type PredefinedControlSourceRef = GlobalControlSourceRef | FolderControlSourceRef;
@@ -75,7 +83,7 @@ const PREDEFINED_VARIABLES_CACHE_TTL = 30_000;
  * keep-current (refresh). An empty array means a successful fetch with no variables.
  */
 export async function fetchPredefinedVariables(folderUid?: string): Promise<VariableKind[] | null> {
-  if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+  if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
     return [];
   }
 

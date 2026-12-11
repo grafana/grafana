@@ -28,7 +28,7 @@ func TestService_CheckTokens(t *testing.T) {
 		revoke          bool
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	falseBool := false
 	trueBool := true
@@ -179,7 +179,7 @@ func TestService_CheckTokens(t *testing.T) {
 }
 
 func TestService(t *testing.T) {
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	t.Cleanup(cancel)
 
 	// Fake Secret Scanner + Webhook.

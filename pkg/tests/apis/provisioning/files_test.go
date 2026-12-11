@@ -2,7 +2,6 @@ package provisioning
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -42,7 +41,7 @@ func TestIntegrationProvisioning_EmptyRepositoryFileList(t *testing.T) {
 		Resource("repositories").
 		Name(repo).
 		Suffix("files/").
-		Do(context.Background())
+		Do(t.Context())
 	require.NoError(t, rsp.Error())
 
 	fileList := &provisioning.FileList{}

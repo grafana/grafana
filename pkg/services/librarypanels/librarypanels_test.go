@@ -49,14 +49,14 @@ func TestIntegrationLibraryPanelFolderOperations(t *testing.T) {
 
 	scenarioWithLibraryPanel(t, "It should return the correct count of library panels in a folder",
 		func(t *testing.T, sc scenarioContext) {
-			count, err := sc.lps.CountInFolders(context.Background(), sc.user.OrgID, []string{sc.folder.UID}, sc.user)
+			count, err := sc.lps.CountInFolders(t.Context(), sc.user.OrgID, []string{sc.folder.UID}, sc.user)
 			require.NoError(t, err)
 			require.Equal(t, int64(1), count)
 		})
 
 	scenarioWithLibraryPanel(t, "It should delete library panels in a folder",
 		func(t *testing.T, sc scenarioContext) {
-			err := sc.lps.DeleteInFolders(context.Background(), sc.user.OrgID, []string{sc.folder.UID}, sc.user)
+			err := sc.lps.DeleteInFolders(t.Context(), sc.user.OrgID, []string{sc.folder.UID}, sc.user)
 			require.NoError(t, err)
 
 			_, err = sc.elementService.GetElement(sc.ctx, sc.user,
@@ -71,7 +71,7 @@ func TestIntegrationLibraryPanelFolderOperations(t *testing.T) {
 			// sc.user only has folder.ActionFoldersRead, but a deny-all AccessControl proves the unchecked path doesn't consult it at all.
 			le.AccessControl = acmock.New()
 
-			ctx := folder.WithUncheckedDeleteAuthorized(context.Background(), sc.user.OrgID, sc.user, []string{sc.folder.UID}, true)
+			ctx := folder.WithUncheckedDeleteAuthorized(t.Context(), sc.user.OrgID, sc.user, []string{sc.folder.UID}, true)
 			err := sc.lps.DeleteInFoldersUnchecked(ctx, sc.user.OrgID, []string{sc.folder.UID}, sc.user)
 			require.NoError(t, err)
 
@@ -112,7 +112,7 @@ func TestDeleteInFolders_ChecksAllFoldersBeforeDeletingAny(t *testing.T) {
 	lps := LibraryPanelService{LibraryElementService: fakeElementService}
 	usr := &user.SignedInUser{OrgID: 1}
 
-	err := lps.DeleteInFolders(context.Background(), usr.OrgID, []string{"folder-a", "folder-b"}, usr)
+	err := lps.DeleteInFolders(t.Context(), usr.OrgID, []string{"folder-a", "folder-b"}, usr)
 	require.ErrorIs(t, err, folder.ErrAccessDenied)
 	require.Empty(t, fakeElementService.deletedUIDs,
 		"folder-a must not be deleted when folder-b, checked later in the same batch, fails its permission check")
@@ -124,7 +124,7 @@ func TestDeleteInFoldersUnchecked_UsesTargetOrgNotRequesterOrg(t *testing.T) {
 
 	// A Grafana Admin cascading a folder in an org other than their own: orgID is the target org, distinct from admin.OrgID.
 	admin := &user.SignedInUser{OrgID: 1, IsGrafanaAdmin: true}
-	ctx := folder.WithUncheckedDeleteAuthorized(context.Background(), 2, admin, []string{"folder-a"}, true)
+	ctx := folder.WithUncheckedDeleteAuthorized(t.Context(), 2, admin, []string{"folder-a"}, true)
 	require.NoError(t, lps.DeleteInFoldersUnchecked(ctx, 2, []string{"folder-a"}, admin))
 
 	require.Equal(t, []int64{2}, fakeElementService.deletedOrgIDs, "must delete in the target org, not the requester's own org")
@@ -136,10 +136,10 @@ func TestLibraryPanelService_DeleteInFoldersUnchecked(t *testing.T) {
 	lps := LibraryPanelService{LibraryElementService: elementSvc}
 
 	requester := &identity.StaticRequester{OrgID: 99}
-	require.ErrorIs(t, lps.DeleteInFoldersUnchecked(context.Background(), 7, []string{"fold1"}, requester), folder.ErrUncheckedDeleteNotAuthorized)
+	require.ErrorIs(t, lps.DeleteInFoldersUnchecked(t.Context(), 7, []string{"fold1"}, requester), folder.ErrUncheckedDeleteNotAuthorized)
 	assert.Empty(t, elementSvc.deletedUIDs, "must not delete anything without the unchecked-delete marker")
 
-	ctx := folder.WithUncheckedDeleteAuthorized(context.Background(), 7, requester, []string{"fold1"}, true)
+	ctx := folder.WithUncheckedDeleteAuthorized(t.Context(), 7, requester, []string{"fold1"}, true)
 	require.NoError(t, lps.DeleteInFoldersUnchecked(ctx, 7, []string{"fold1"}, requester))
 
 	assert.Equal(t, []string{"fold1"}, elementSvc.deletedUIDs)
@@ -613,7 +613,7 @@ func testScenario(t *testing.T, desc string, fn func(t *testing.T, sc scenarioCo
 			Name:  "User In DB",
 			Login: userInDbName,
 		}
-		ctx := identity.WithRequester(context.Background(), usr)
+		ctx := identity.WithRequester(t.Context(), usr)
 		orgSvc, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfg, quotaService)
 		require.NoError(t, err)
 		usrSvc, err := userimpl.ProvideService(
@@ -621,7 +621,7 @@ func testScenario(t *testing.T, desc string, fn func(t *testing.T, sc scenarioCo
 			quotaService, supportbundlestest.NewFakeBundleService(), nil,
 		)
 		require.NoError(t, err)
-		_, err = usrSvc.Create(context.Background(), &cmd)
+		_, err = usrSvc.Create(t.Context(), &cmd)
 		require.NoError(t, err)
 
 		mockDashboardService.On("GetDashboardsByLibraryPanelUID", mock.Anything, mock.Anything, mock.Anything).Maybe().Return([]*dashboards.DashboardRef{}, nil)

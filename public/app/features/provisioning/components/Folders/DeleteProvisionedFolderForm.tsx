@@ -5,6 +5,7 @@ import { Trans, t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Button, Stack } from '@grafana/ui';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { AffectedFolderContents } from 'app/features/browse-dashboards/components/BrowseActions/AffectedFolderContents';
 import { type FolderDTO } from 'app/types/folders';
 
@@ -15,7 +16,7 @@ import { RepoViewStatus, useGetResourceRepositoryView } from '../../hooks/useGet
 import { useProvisionedFolderFormData } from '../../hooks/useProvisionedFolderFormData';
 import { useResourceJob } from '../../hooks/useResourceJob';
 import { type BaseProvisionedFormData } from '../../types/form';
-import { type DeleteJobSpec } from '../../types/job';
+import { type DeleteJobSpec, toResourceRef } from '../../types/job';
 import { type CommitTemplateVars } from '../../utils/commitMessage';
 import { getCurrentCommitUser } from '../../utils/currentUser';
 import { getRequestRef } from '../../utils/workflow';
@@ -45,7 +46,7 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
 
   const templateVars: CommitTemplateVars = {
     action: 'delete',
-    resourceKind: 'folder',
+    resourceKind: CORE_KINDS.folder.kind.toLowerCase(),
     resourceID: parentFolder?.uid ?? '',
     title: parentFolder?.title ?? '',
     ...getCurrentCommitUser(),
@@ -99,7 +100,7 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
       message,
       delete: {
         ref: getRequestRef(repository, ref),
-        resources: [{ name: resourceId, group: 'folder.grafana.app', kind: 'Folder' }],
+        resources: [toResourceRef(CORE_KINDS.folder, resourceId)],
       },
     };
 
@@ -136,7 +137,7 @@ function FormContent({ initialValues, parentFolder, repository, canPushToConfigu
               />
 
               <ResourceEditFormSharedFields
-                resourceType="folder"
+                kind={CORE_KINDS.folder}
                 isNew={false}
                 canPushToConfiguredBranch={canPushToConfiguredBranch}
                 repository={repository}

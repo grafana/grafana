@@ -1,13 +1,6 @@
-import { test, expect } from './fixtures';
+import { expect, test } from './fixtures';
 import { expectRowVisibility, expectTabVisibility, undockMegaMenu } from './helpers';
 import { type Sidebar } from './page-objects';
-
-test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-    dashboardUndoRedo: true,
-  },
-});
 
 async function addPanelFromSidebar(sidebar: Sidebar, clickAddButton = true) {
   await test.step('Add panel from sidebar', async () => {
@@ -35,7 +28,7 @@ test.describe(
       // undock the mega menu so that the "Configure visualization" button on the panel does not shrink
       await undockMegaMenu(dashboardPage, selectors);
 
-      // by default on a new dashboard, the "Add options" are already opened in the sidebar, so no need to click on the "Add" toolbar button
+      // The fixture opens Add options for manual authoring on a new dashboard.
       await addPanelFromSidebar(sidebar, false);
       await expect(panels.getPanels('New panel')).toHaveCount(1);
 
@@ -65,7 +58,7 @@ test.describe(
       const dashboardPage = await gotoDashboardPage({});
       await undockMegaMenu(dashboardPage, selectors);
 
-      // by default on a new dashboard, the "Add options" are already opened in the sidebar, so no need to click on the "Add" toolbar button
+      // The fixture opens Add options for manual authoring on a new dashboard.
       await addPanelFromSidebar(sidebar, false);
 
       // group the new panel into a tab

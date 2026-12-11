@@ -20,7 +20,7 @@ func runMigrationTests(t *testing.T, tests []migrationTestCase, migrationFunc fu
 				dashboard[k] = v
 			}
 
-			err := migrationFunc(context.Background(), dashboard)
+			err := migrationFunc(t.Context(), dashboard)
 			if err != nil {
 				t.Fatalf("Migration failed: %v", err)
 			}

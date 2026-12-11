@@ -131,6 +131,7 @@ type UnifiedAlertingSettings struct {
 	Enabled                                   *bool                               // determines whether unified alerting is enabled. If it is nil then user did not define it and therefore its value will be determined during migration. Services should not use it directly.
 	AllowedIntegrations                       map[schema.IntegrationType]struct{} // nil means all allowed
 	DisabledOrgs                              map[int64]struct{}
+	ValidateTemplateExternalURL               bool // reject templates that append a '/'-prefixed path to ExternalURL
 	// BaseInterval interval of time the scheduler updates the rules and evaluates rules.
 	// Only for internal use and not user configuration.
 	BaseInterval time.Duration
@@ -169,6 +170,9 @@ type UnifiedAlertingSettings struct {
 	// AlertmanagerMaxTemplateOutputSize specifies the maximum allowed size for rendered template output in bytes.
 	AlertmanagerMaxTemplateOutputSize int64
 
+	// AlertmanagerMaxConfigSize specifies the maximum allowed size of the stored Alertmanager configuration in bytes. 0 means no limit. Only applied when [remote.alertmanager] is enabled.
+	AlertmanagerMaxConfigSize int64
+
 	BacktestingMaxEvaluations int
 
 	IgnorePendingForNoDataAndError bool
@@ -193,7 +197,7 @@ type UnifiedAlertingSettings struct {
 	ExternalRulerUID string
 
 	// FolderLabelFullSyncInterval is how often the folder label syncer walks every folder to correct
-	// any drift in the has-rules label, on top of the pass it makes at startup.
+	// any drift in the folder rule labels, on top of the pass it makes at startup.
 	// Configured via the [unified_alerting] ini key "folder_label_full_sync_interval" or the
 	// GF_UNIFIED_ALERTING_FOLDER_LABEL_FULL_SYNC_INTERVAL environment variable.
 	FolderLabelFullSyncInterval time.Duration
@@ -210,11 +214,18 @@ type RecordingRuleSettings struct {
 	// MaxWriteConcurrency bounds how many split requests run in parallel.
 	// Ignored if MaxWriteBatchSize is 0. 0 defaults to 1 (sequential).
 	MaxWriteConcurrency int
+	// MaxTrackedSeries caps the series remembered for stale markers across all recording rules.
+	// 0 means no limit.
+	MaxTrackedSeries int64
 }
+
+// DefaultMaxTrackedSeries is about 1.2 to 1.5 GiB of memory, estimated from profiles of the stale marker series set.
+const DefaultMaxTrackedSeries = 1_000_000
 
 // RemoteAlertmanagerSettings contains the configuration needed
 // to disable the internal Alertmanager and use an external one instead.
 type RemoteAlertmanagerSettings struct {
+	Enabled  bool
 	URL      string
 	TenantID string
 	Password string
@@ -239,6 +250,9 @@ type UnifiedAlertingPrometheusConversionSettings struct {
 	RuleQueryOffset time.Duration
 	// DefaultDatasourceUID is the default datasource UID to use when converting Prometheus rules if not specified via header
 	DefaultDatasourceUID string
+	// MaxRequestBodyBytes is the maximum allowed request body size in bytes for Prometheus conversion API POST endpoints.
+	// 0 means no limit.
+	MaxRequestBodyBytes int64
 }
 
 type UnifiedAlertingLokiSettings struct {
@@ -270,6 +284,9 @@ type UnifiedAlertingStateHistorySettings struct {
 type UnifiedAlertingNotificationHistorySettings struct {
 	Enabled      bool
 	LokiSettings UnifiedAlertingLokiSettings
+	// LokiInjectUser sends the stack ID of the caller's namespace to Loki as the
+	// basic auth username, for gateways that tell tenants apart by it.
+	LokiInjectUser bool
 }
 
 // IsEnabled returns true if UnifiedAlertingSettings.Enabled is either nil or true.
@@ -352,6 +369,8 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 			uaCfg.AllowedIntegrations[iType] = struct{}{}
 		}
 	}
+
+	uaCfg.ValidateTemplateExternalURL = ua.Key("validate_template_external_url").MustBool(false)
 
 	uaCfg.DisabledOrgs = make(map[int64]struct{})
 	orgsStr := valueAsString(ua, "disabled_orgs", "")
@@ -539,6 +558,7 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 
 	remoteAlertmanager := iniFile.Section("remote.alertmanager")
 	uaCfgRemoteAM := RemoteAlertmanagerSettings{
+		Enabled:  remoteAlertmanager.Key("enabled").MustBool(false),
 		URL:      remoteAlertmanager.Key("url").MustString(""),
 		TenantID: remoteAlertmanager.Key("tenant").MustString(""),
 		Password: remoteAlertmanager.Key("password").MustString(""),
@@ -614,6 +634,7 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 			LokiMaxQuerySize:      notificationHistory.Key("loki_max_query_size").MustInt(lokiDefaultMaxQuerySize),
 			ExternalLabels:        notificationHistoryLabels.KeysHash(),
 		},
+		LokiInjectUser: notificationHistory.Key("loki_inject_user").MustBool(false),
 	}
 	uaCfg.NotificationHistory = uaCfgNotificationHistory
 
@@ -621,6 +642,10 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 	uaCfg.PrometheusConversion = UnifiedAlertingPrometheusConversionSettings{
 		RuleQueryOffset:      prometheusConversion.Key("rule_query_offset").MustDuration(time.Minute),
 		DefaultDatasourceUID: prometheusConversion.Key("default_datasource_uid").MustString(""),
+		MaxRequestBodyBytes:  prometheusConversion.Key("max_request_body_bytes").MustInt64(52428800),
+	}
+	if uaCfg.PrometheusConversion.MaxRequestBodyBytes < 0 {
+		return fmt.Errorf("setting 'max_request_body_bytes' is invalid, only 0 or a positive integer are allowed")
 	}
 
 	rr := iniFile.Section("recording_rules")
@@ -630,6 +655,11 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 		DefaultDatasourceUID: rr.Key("default_datasource_uid").MustString(""),
 		MaxWriteBatchSize:    rr.Key("max_write_batch_size").MustInt(0),
 		MaxWriteConcurrency:  rr.Key("max_write_concurrency").MustInt(0),
+
+		MaxTrackedSeries: rr.Key("max_tracked_series").MustInt64(DefaultMaxTrackedSeries),
+	}
+	if uaCfgRecordingRules.MaxTrackedSeries < 0 {
+		return fmt.Errorf("setting 'max_tracked_series' is invalid, only 0 or a positive integer are allowed")
 	}
 	if bs := uaCfgRecordingRules.MaxWriteBatchSize; bs != 0 && bs < recordingRulesMinWriteBatchSize {
 		return fmt.Errorf("setting 'max_write_batch_size' is invalid, only 0 or a value of at least %d bytes is allowed", recordingRulesMinWriteBatchSize)
@@ -686,6 +716,14 @@ func (cfg *Cfg) ReadUnifiedAlertingSettings(iniFile *ini.File) error {
 	uaCfg.AlertmanagerMaxTemplateOutputSize = ua.Key("alertmanager_max_template_output_bytes").MustInt64(10485760)
 	if uaCfg.AlertmanagerMaxTemplateOutputSize < 0 {
 		return fmt.Errorf("setting 'alertmanager_max_template_output_bytes' is invalid, only 0 or a positive integer are allowed")
+	}
+
+	uaCfg.AlertmanagerMaxConfigSize = ua.Key("alertmanager_max_config_size_bytes").MustInt64(0)
+	if uaCfg.AlertmanagerMaxConfigSize < 0 {
+		return fmt.Errorf("setting 'alertmanager_max_config_size_bytes' is invalid, only 0 or a positive integer are allowed")
+	}
+	if !uaCfg.RemoteAlertmanager.Enabled {
+		uaCfg.AlertmanagerMaxConfigSize = 0
 	}
 
 	uaCfg.BacktestingMaxEvaluations = ua.Key("backtesting_max_evaluations").MustInt(100)

@@ -67,7 +67,7 @@ func TestMode2_Create(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode2, ls, us)
 			require.NoError(t, err)
 
-			obj, err := dw.Create(context.Background(), tt.input, createFn, &metav1.CreateOptions{})
+			obj, err := dw.Create(t.Context(), tt.input, createFn, &metav1.CreateOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -137,7 +137,7 @@ func TestMode2_Get(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode2, ls, us)
 			require.NoError(t, err)
 
-			obj, err := dw.Get(context.Background(), tt.input, &metav1.GetOptions{})
+			obj, err := dw.Get(t.Context(), tt.input, &metav1.GetOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -208,7 +208,7 @@ func TestMode2_List(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode2, ls, us)
 			require.NoError(t, err)
 
-			obj, err := dw.List(context.Background(), &metainternalversion.ListOptions{})
+			obj, err := dw.List(t.Context(), &metainternalversion.ListOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -275,7 +275,7 @@ func TestMode2_Delete(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode2, ls, us)
 			require.NoError(t, err)
 
-			obj, _, err := dw.Delete(context.Background(), name, func(context.Context, runtime.Object) error { return nil }, &metav1.DeleteOptions{})
+			obj, _, err := dw.Delete(t.Context(), name, func(context.Context, runtime.Object) error { return nil }, &metav1.DeleteOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)
@@ -344,7 +344,7 @@ func TestMode2_Update(t *testing.T) {
 			dw, err := newStorage(kind, rest.Mode2, ls, us)
 			require.NoError(t, err)
 
-			obj, _, err := dw.Update(context.Background(), name, updatedObjInfoObj{}, func(ctx context.Context, obj runtime.Object) error { return nil }, func(ctx context.Context, obj, old runtime.Object) error { return nil }, false, &metav1.UpdateOptions{})
+			obj, _, err := dw.Update(t.Context(), name, updatedObjInfoObj{}, func(ctx context.Context, obj runtime.Object) error { return nil }, func(ctx context.Context, obj, old runtime.Object) error { return nil }, false, &metav1.UpdateOptions{})
 
 			if tt.wantErr {
 				require.Error(t, err)

@@ -2,7 +2,6 @@ package tracing
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -34,7 +33,7 @@ func TestFileExporter_WritesSpecCompliantOTLPJSON(t *testing.T) {
 	ots, err := ProvideService(newFileTracingConfig(path))
 	require.NoError(t, err)
 
-	_, span := ots.GetTracerProvider().Tracer("test").Start(context.Background(), "test-span")
+	_, span := ots.GetTracerProvider().Tracer("test").Start(t.Context(), "test-span")
 	span.End()
 
 	// Shutdown flushes the batch processor and closes the capture file.
@@ -80,7 +79,7 @@ func TestFileExporter_DisablesWhenCaptureDirectoryIsUnavailable(t *testing.T) {
 	assert.Equal(t, NoopExporter, cfg.Exporter)
 	assert.NoFileExists(t, path)
 
-	_, span := ots.GetTracerProvider().Tracer("test").Start(context.Background(), "test-span")
+	_, span := ots.GetTracerProvider().Tracer("test").Start(t.Context(), "test-span")
 	span.End()
 	require.NoError(t, ots.GetTracerProvider().Shutdown(t.Context()))
 	assert.NoFileExists(t, path)
@@ -97,7 +96,7 @@ func TestFileExporter_DisablesWhenMaxSizeIsInvalid(t *testing.T) {
 	assert.Equal(t, NoopExporter, cfg.Exporter)
 	assert.NoFileExists(t, path)
 
-	_, span := ots.GetTracerProvider().Tracer("test").Start(context.Background(), "test-span")
+	_, span := ots.GetTracerProvider().Tracer("test").Start(t.Context(), "test-span")
 	span.End()
 	require.NoError(t, ots.GetTracerProvider().Shutdown(t.Context()))
 	assert.NoFileExists(t, path)
@@ -114,7 +113,7 @@ func TestFileExporter_DisablesWhenCaptureDurationIsInvalid(t *testing.T) {
 	assert.Equal(t, NoopExporter, cfg.Exporter)
 	assert.NoFileExists(t, path)
 
-	_, span := ots.GetTracerProvider().Tracer("test").Start(context.Background(), "test-span")
+	_, span := ots.GetTracerProvider().Tracer("test").Start(t.Context(), "test-span")
 	span.End()
 	require.NoError(t, ots.GetTracerProvider().Shutdown(t.Context()))
 	assert.NoFileExists(t, path)
@@ -129,7 +128,7 @@ func TestFileExporter_DisablesWhenSamplerIsInvalid(t *testing.T) {
 	require.NoError(t, err, "an invalid sampler must disable the file exporter, not block startup")
 	assert.Equal(t, NoopExporter, cfg.Exporter)
 
-	_, span := ots.GetTracerProvider().Tracer("test").Start(context.Background(), "test-span")
+	_, span := ots.GetTracerProvider().Tracer("test").Start(t.Context(), "test-span")
 	span.End()
 	require.NoError(t, ots.GetTracerProvider().Shutdown(t.Context()))
 
@@ -150,12 +149,12 @@ func TestFileClient_SkipsUploadsOnceCaptureEnds(t *testing.T) {
 	require.NoError(t, err)
 
 	spans := []*tracepb.ResourceSpans{{}}
-	require.NoError(t, client.UploadTraces(context.Background(), spans))
+	require.NoError(t, client.UploadTraces(t.Context(), spans))
 	require.True(t, client.writer.Done(), "first upload should trip the size cap")
 
 	// Later batches must be discarded without error or writes.
-	require.NoError(t, client.UploadTraces(context.Background(), spans))
-	require.NoError(t, client.Stop(context.Background()))
+	require.NoError(t, client.UploadTraces(t.Context(), spans))
+	require.NoError(t, client.Stop(t.Context()))
 
 	contents, err := os.ReadFile(path) //nolint:gosec // G304: path is a test-controlled t.TempDir() path
 	require.NoError(t, err)

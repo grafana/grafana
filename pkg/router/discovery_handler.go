@@ -47,9 +47,8 @@ func (r *GrafanaRouter) serveAPIGroupList(w http.ResponseWriter, req *http.Reque
 	}
 
 	var fallback metav1.APIGroupList
-	if err := r.readRootDiscovery(req, apisPrefix, "application/json", &fallback); err != nil || fallback.Kind != "APIGroupList" {
-		groupList, _ := r.rootDocsFor(req.Context(), v)
-		serveCachedDoc(w, req, groupList)
+	if err := r.readRootDiscovery(req, APIsPrefix, "application/json", &fallback); err != nil || fallback.Kind != "APIGroupList" {
+		serveCachedDoc(w, req, r.apiGroupListFor(req.Context(), v))
 		return
 	}
 	r.serveMergedAPIGroupList(w, req, fallback, v)
@@ -69,6 +68,9 @@ func (r *GrafanaRouter) serveMergedAPIGroupList(w http.ResponseWriter, req *http
 		}
 	}
 	groups[discoveryGroup] = discoveryAPIGroup
+	for _, b := range r.customAPIBackends(req.Context(), v) {
+		groups[b.Group().Name] = b.Group()
+	}
 	fallback.Groups = make([]metav1.APIGroup, 0, len(groups))
 	for name, group := range groups {
 		if r.visible(req.Context(), v, name) {
@@ -83,7 +85,7 @@ func (r *GrafanaRouter) serveAggregatedDiscovery(w http.ResponseWriter, req *htt
 	groups := map[string]apidiscoveryv2.APIGroupDiscovery{}
 	var raw json.RawMessage
 	var fallback apidiscoveryv2.APIGroupDiscoveryList
-	err := r.readRootDiscovery(req, apisPrefix, aggregatedDiscoveryJSON, &raw)
+	err := r.readRootDiscovery(req, APIsPrefix, aggregatedDiscoveryJSON, &raw)
 	if err == nil && json.Unmarshal(raw, &fallback) != nil {
 		fallback = apidiscoveryv2.APIGroupDiscoveryList{} // anything undecodable has no Kind, and is ignored
 	}
@@ -147,6 +149,7 @@ func (r *GrafanaRouter) serveAggregatedDiscovery(w http.ResponseWriter, req *htt
 	for _, f := range fetches {
 		groups[f.name] = f.result
 	}
+	r.customAPIDiscovery(req.Context(), v, groups)
 	groups[discoveryGroup] = discoveryAggregated
 	if r.callerScopedRoot() {
 		w = &privateCacheWriter{ResponseWriter: w}
@@ -214,7 +217,7 @@ func backendDiscovery(req *http.Request, name string, entry servingEntry, failed
 		entry.serve(name, w, r)
 	})
 	var list apidiscoveryv2.APIGroupDiscoveryList
-	status, err := readDiscoveryReporting(req, handler, apisPrefix, aggregatedDiscoveryJSON, &list, failed)
+	status, err := readDiscoveryReporting(req, handler, APIsPrefix, aggregatedDiscoveryJSON, &list, failed)
 	if err == nil && list.Kind == "APIGroupDiscoveryList" {
 		for _, group := range list.Items {
 			if group.Name == name {
@@ -236,7 +239,7 @@ func backendDiscovery(req *http.Request, name string, entry servingEntry, failed
 		// read would fail at once and count against the breaker again.
 		if (status == http.StatusOK || status == http.StatusNotFound) && req.Context().Err() == nil {
 			var resources metav1.APIResourceList
-			if _, err := readDiscoveryReporting(req, handler, apisPrefix+"/"+gv.GroupVersion, "application/json", &resources, failed); err == nil && resources.Kind == "APIResourceList" {
+			if _, err := readDiscoveryReporting(req, handler, APIsPrefix+"/"+gv.GroupVersion, "application/json", &resources, failed); err == nil && resources.Kind == "APIResourceList" {
 				if converted, err := endpoints.ConvertGroupVersionIntoToDiscovery(resources.APIResources); err == nil {
 					version.Resources = converted
 					version.Freshness = apidiscoveryv2.DiscoveryFreshnessCurrent
@@ -253,16 +256,15 @@ func (r *GrafanaRouter) serveOpenAPIIndex(w http.ResponseWriter, req *http.Reque
 	r.setRootDiscoveryCacheControl(w)
 	v := r.viewFor(req.Context(), nil)
 	var fallback handler3.OpenAPIV3Discovery
-	if err := r.readRootDiscovery(req, openapiV3Prefix, "application/json", &fallback); err != nil || fallback.Paths == nil {
-		_, index := r.rootDocsFor(req.Context(), v)
-		serveCachedDoc(w, req, index)
+	if err := r.readRootDiscovery(req, OpenAPIV3Prefix, "application/json", &fallback); err != nil || fallback.Paths == nil {
+		serveCachedDoc(w, req, r.openAPIIndexFor(req.Context(), v))
 		return
 	}
 	handlers := *r.snapshot.Load()
 	discoveryPath, discoveryURL := discoveryOpenAPIEntry()
 	fallback.Paths[discoveryPath] = handler3.OpenAPIV3DiscoveryGroupVersion{ServerRelativeURL: discoveryURL}
 	for path := range fallback.Paths {
-		group, _, ok := parseOpenAPIGroupVersionPath(openapiV3Prefix + "/" + path)
+		group, _, ok := ParseOpenAPIGroupVersionPath(OpenAPIV3Prefix + "/" + path)
 		// The source answers for the caller, so its view of a caller-scoped
 		// group replaces the router's default.
 		if entry, owned := handlers[group]; ok && (owned && !entry.callerScoped || !r.visible(req.Context(), v, group)) {
@@ -276,7 +278,15 @@ func (r *GrafanaRouter) serveOpenAPIIndex(w http.ResponseWriter, req *http.Reque
 		for _, gv := range entry.group.Versions {
 			path := "apis/" + gv.GroupVersion
 			fallback.Paths[path] = handler3.OpenAPIV3DiscoveryGroupVersion{
-				ServerRelativeURL: fmt.Sprintf("%s/%s?hash=%s", openapiV3Prefix, path, entry.key),
+				ServerRelativeURL: fmt.Sprintf("%s/%s?hash=%s", OpenAPIV3Prefix, path, entry.key),
+			}
+		}
+	}
+	for _, b := range r.customAPIBackends(req.Context(), v) {
+		for _, gv := range b.Group().Versions {
+			path := "apis/" + gv.GroupVersion
+			fallback.Paths[path] = handler3.OpenAPIV3DiscoveryGroupVersion{
+				ServerRelativeURL: fmt.Sprintf("%s/%s?hash=%s", OpenAPIV3Prefix, path, b.Key()),
 			}
 		}
 	}
@@ -324,7 +334,7 @@ func (r *GrafanaRouter) readRootDiscovery(req *http.Request, path, accept string
 	}
 	// The source may ask another server for the caller, and a slow one must
 	// not hold discovery open when the defaults are available.
-	ctx, cancel := context.WithTimeoutCause(req.Context(), discoveryFetchTimeout, errRouterDeadline)
+	ctx, cancel := context.WithTimeoutCause(req.Context(), discoveryFetchTimeout, ErrRouterDeadline)
 	defer cancel()
 	_, err := readDiscoveryReporting(req.WithContext(ctx), source, path, accept, into, func(pluginID, reason string) {
 		if r.onBackendFailure != nil {
@@ -336,12 +346,8 @@ func (r *GrafanaRouter) readRootDiscovery(req *http.Request, path, accept string
 
 var errNoDiscoverySource = errors.New("no source for groups the router does not serve")
 
-func readDiscovery(req *http.Request, handler http.Handler, path, accept string, into any) (int, error) {
-	return readDiscoveryReporting(req, handler, path, accept, into, nil)
-}
-
-// readDiscoveryReporting is readDiscovery, calling failed, if not nil, when the
-// handler records a backend failure. The read has an outcome of its own, so a
+// readDiscoveryReporting reads path from handler into into, calling failed, if
+// not nil, when the handler records a backend failure. The read has an outcome of its own, so a
 // failure is never attributed to the request that caused the read, which may
 // run several reads at once.
 func readDiscoveryReporting(req *http.Request, handler http.Handler, path, accept string, into any, failed func(pluginID, reason string)) (int, error) {
@@ -363,8 +369,8 @@ func readDiscoveryReporting(req *http.Request, handler http.Handler, path, accep
 	proxyReq.RequestURI = path
 	proxyReq.Header.Set("Accept", accept)
 	proxyReq.Header.Set("Accept-Encoding", "identity")
-	stripConditionalHeaders(proxyReq)
-	rec := newCaptureWriter(maxDiscoveryDocBytes, nil)
+	StripConditionalHeaders(proxyReq)
+	rec := NewCaptureWriter(maxDiscoveryDocBytes, nil)
 	handler.ServeHTTP(rec, proxyReq)
 	if rec.overflowed {
 		return rec.statusCode, fmt.Errorf("discovery %s is larger than %d bytes", path, maxDiscoveryDocBytes)
@@ -382,5 +388,5 @@ func serveDiscoveryJSON(w http.ResponseWriter, req *http.Request, value any) {
 		http.Error(w, "failed to marshal discovery", http.StatusInternalServerError)
 		return
 	}
-	serveCachedDoc(w, req, &cachedDoc{body: body, etag: quoteETag(hashHex(string(body)))})
+	serveCachedDoc(w, req, &cachedDoc{body: body, etag: QuoteETag(hashHex(string(body)))})
 }

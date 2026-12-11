@@ -66,7 +66,7 @@ func TestDeleteExpiredSnapshots_LegacyMode(t *testing.T) {
 			dashboardSnapshotService: mockSnapService,
 		}
 
-		service.deleteExpiredSnapshots(context.Background())
+		service.deleteExpiredSnapshots(t.Context())
 
 		mockSnapService.AssertCalled(t, "DeleteExpiredSnapshots", mock.Anything, mock.Anything)
 	})
@@ -83,7 +83,7 @@ func TestDeleteExpiredSnapshots_LegacyMode(t *testing.T) {
 		}
 
 		// Should not panic
-		service.deleteExpiredSnapshots(context.Background())
+		service.deleteExpiredSnapshots(t.Context())
 	})
 }
 
@@ -114,7 +114,7 @@ func TestDeleteExpiredSnapshots_KubernetesMode(t *testing.T) {
 		mockDynClient.On("Resource", mock.Anything).Return(mockResource)
 
 		service := createK8sCleanupService(t, mockDynClient)
-		service.deleteExpiredSnapshots(context.Background())
+		service.deleteExpiredSnapshots(t.Context())
 
 		// Verify multiple namespaces were queried (one per org)
 		require.GreaterOrEqual(t, len(namespacesQueried), 2, "expected at least 2 namespaces to be queried")
@@ -138,7 +138,7 @@ func TestDeleteExpiredSnapshots_KubernetesMode(t *testing.T) {
 		mockDynClient.On("Resource", mock.Anything).Return(mockResource)
 
 		service := createK8sCleanupService(t, mockDynClient)
-		service.deleteExpiredSnapshots(context.Background())
+		service.deleteExpiredSnapshots(t.Context())
 
 		mockResource.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 	})
@@ -151,7 +151,7 @@ func TestDeleteExpiredSnapshots_KubernetesMode(t *testing.T) {
 		}
 
 		// Should not panic
-		service.deleteExpiredSnapshots(context.Background())
+		service.deleteExpiredSnapshots(t.Context())
 	})
 
 	t.Run("handles not found error gracefully", func(t *testing.T) {
@@ -173,7 +173,7 @@ func TestDeleteExpiredSnapshots_KubernetesMode(t *testing.T) {
 		service := createK8sCleanupService(t, mockDynClient)
 
 		// Should not panic - not found is expected
-		service.deleteExpiredSnapshots(context.Background())
+		service.deleteExpiredSnapshots(t.Context())
 		mockResource.AssertExpectations(t)
 	})
 
@@ -192,7 +192,7 @@ func TestDeleteExpiredSnapshots_KubernetesMode(t *testing.T) {
 		mockDynClient.On("Resource", mock.Anything).Return(mockResource)
 
 		service := createK8sCleanupService(t, mockDynClient)
-		service.deleteExpiredSnapshots(context.Background())
+		service.deleteExpiredSnapshots(t.Context())
 
 		// Verify that the snapshot from the second org was still deleted despite the first org failing
 		require.True(t, mockResource.deletedNames["expired-snap-org2"], "expected snapshot from second org to be deleted")

@@ -40,7 +40,8 @@ import { openPanelInspector } from '../inspect/panelInspectorOpener';
 import { openShareDrawer } from '../sharing/ShareDrawer/openShareDrawer';
 import { isRepeatCloneOrChildOf } from '../utils/clone';
 import { getQueryRunnerFor } from '../utils/getQueryRunnerFor';
-import { DashboardInteractions } from '../utils/interactions';
+import { DashboardInteractions, type PanelActionClickedItem } from '../utils/interactions';
+import { isEditEntryBlocked, isMobileEditDeprecated } from '../utils/mobileEditDeprecation';
 import { getPanelStyleConfig } from '../utils/panelStyleConfigs';
 import { getEditPanelUrl, tryGetExploreUrlForPanel } from '../utils/urlBuilders';
 import { getDashboardSceneFor, isLibraryPanel } from '../utils/utils';
@@ -49,7 +50,13 @@ import { getPanelIdForVizPanel } from '../utils/utils-panels';
 import { DashboardScene } from './DashboardScene';
 import { VizPanelLinks, type VizPanelLinksMenu } from './PanelLinks';
 import { UnlinkLibraryPanelModal } from './UnlinkLibraryPanelModal';
-import { canManuallyEditDashboard, dashboardModesEnabled, isViewingDashboard } from './dashboardModes';
+import { VizPanelHeaderActions } from './VizPanelHeaderActions';
+import {
+  canManuallyEditDashboard,
+  dashboardModesEnabled,
+  getDashboardMode,
+  isViewingDashboard,
+} from './dashboardModes';
 import { PanelTimeRangeDrawer } from './panel-timerange/PanelTimeRangeDrawer';
 
 /**
@@ -78,7 +85,25 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
     }
 
     const isEditingPanel = Boolean(dashboard.state.editPanel);
-    if (!isEditingPanel) {
+    // These panels are rendered with the panel actions popover, so actions it offers are left out of the menu.
+    const hasActionsPopover =
+      getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, false) &&
+      !isEditingPanel &&
+      !dashboard.state.panelSearch &&
+      !dashboard.state.panelsPerRow;
+    const isEditing = isFullDashboardEditing(dashboard.state);
+    // With the popover, this menu opens from its "More actions", in view and edit mode.
+    const reportPanelAction = (item: PanelActionClickedItem) => {
+      const panelId = getPanelIdForVizPanel(panel);
+      if (hasActionsPopover) {
+        const mode = getDashboardMode(dashboard.state);
+        DashboardInteractions.panelActionClicked(item, panelId, 'actions_popover_menu', panel.state.pluginId, mode);
+      } else {
+        DashboardInteractions.panelActionClicked(item, panelId, 'panel', panel.state.pluginId);
+      }
+    };
+
+    if (!isEditingPanel && !hasActionsPopover) {
       items.push({
         text: t('panel.header-menu.view', `View`),
         iconClassName: 'eye',
@@ -88,7 +113,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
           editPanel: undefined,
         }),
         onClick: () => {
-          DashboardInteractions.panelActionClicked('view', getPanelIdForVizPanel(panel), 'panel');
+          reportPanelAction('view');
         },
       });
     }
@@ -98,20 +123,22 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       dashboard.canEditDashboard() &&
       dashboard.state.editable &&
       !isReadOnlyRepeat &&
-      !isEditingPanel
+      !isEditingPanel &&
+      !hasActionsPopover &&
+      !isEditEntryBlocked(dashboard)
     ) {
       // We could check isEditing here but I kind of think this should always be in the menu,
       // and going into panel edit should make the dashboard go into edit mode is it's not already
       items.push({
         text: t('panel.header-menu.edit', `Edit`),
-        iconClassName: 'edit',
+        iconClassName: 'pen',
         shortcut: 'e',
         href: getEditPanelUrl(getPanelIdForVizPanel(panel)),
         onClick: () => {
           if (dashboardModesEnabled() && isViewingDashboard(dashboard.state)) {
             dashboard.setDashboardMode('edit', 'panel_menu');
           }
-          DashboardInteractions.panelActionClicked('edit', getPanelIdForVizPanel(panel), 'panel', panel.state.pluginId);
+          reportPanelAction('edit');
         },
       });
     }
@@ -182,24 +209,44 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       },
     });
 
-    if (isFullDashboardEditing(dashboard.state) && !isReadOnlyRepeat && !isEditingPanel) {
+    // With the panel actions popover, group by moves from the panel header into the menu.
+    const headerActions = panel.state.headerActions;
+    if (hasActionsPopover && headerActions instanceof VizPanelHeaderActions && headerActions.canGroupBy()) {
+      items.push({
+        text: t('panel.header-menu.group-by', 'Group by…'),
+        iconClassName: 'layer-group',
+        onClick: () => {
+          reportPanelAction('group_by');
+          headerActions.openGroupByPicker();
+        },
+      });
+    }
+
+    // In edit mode the popover offers Duplicate and Remove, except on repeated panels.
+    const popoverHasLayoutActions = hasActionsPopover && isFullDashboardEditing(dashboard.state) && !isReadOnlyRepeat;
+
+    if (isFullDashboardEditing(dashboard.state) && !isReadOnlyRepeat && !isEditingPanel && !popoverHasLayoutActions) {
       moreSubMenu.push({
         text: t('panel.header-menu.duplicate', `Duplicate`),
         iconClassName: 'file-copy-alt',
         onClick: () => {
-          DashboardInteractions.panelActionClicked('duplicate', getPanelIdForVizPanel(panel), 'panel');
+          reportPanelAction('duplicate');
           dashboard.duplicatePanel(panel);
         },
         shortcut: 'p d',
       });
     }
 
-    if (!isEditingPanel) {
+    if (!isEditingPanel && !isMobileEditDeprecated()) {
       moreSubMenu.push({
-        text: t('panel.header-menu.copy', `Copy`),
+        // Copying a repeated panel copies its source panel together with the repeat options.
+        text:
+          hasActionsPopover && isReadOnlyRepeat
+            ? t('panel.header-menu.copy-repeated-panel', 'Copy repeated panel')
+            : t('panel.header-menu.copy', `Copy`),
         iconClassName: 'copy',
         onClick: () => {
-          DashboardInteractions.panelActionClicked('copy', getPanelIdForVizPanel(panel), 'panel');
+          reportPanelAction('copy');
           dashboard.copyPanel(panel);
         },
         shortcut: 'p c',
@@ -212,6 +259,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
           text: t('panel.header-menu.unlink-library-panel', `Unlink library panel`),
           iconClassName: 'link-broken',
           onClick: () => {
+            reportPanelAction('unlink_library_panel');
             dashboard.showModal(
               new UnlinkLibraryPanelModal({
                 panelRef: panel.getRef(),
@@ -224,6 +272,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
           text: t('panel.header-menu.replace-library-panel', `Replace library panel`),
           iconClassName: 'library-panel',
           onClick: () => {
+            reportPanelAction('replace_library_panel');
             dashboard.onShowAddLibraryPanelDrawer(panel.getRef());
           },
         });
@@ -232,6 +281,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
           text: t('share-panel.menu.new-library-panel-title', 'New library panel'),
           iconClassName: 'plus-square',
           onClick: () => {
+            reportPanelAction('new_library_panel');
             openShareDrawer(dashboard, {
               shareView: shareDashboardType.libraryPanel,
               panelRef: panel.getRef(),
@@ -300,22 +350,21 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       });
     }
 
-    if (exploreMenuItem) {
+    // The popover only offers Explore in view mode.
+    if (exploreMenuItem && !(hasActionsPopover && !isEditing)) {
       items.push(exploreMenuItem);
     }
 
     items.push(getInspectMenuItem(plugin, panel, dashboard));
 
-    if (getFeatureFlagClient().getBooleanValue(FlagKeys.PanelTimeSettings, true)) {
-      items.push({
-        text: t('panel.header-menu.time-settings', 'Time settings'),
-        iconClassName: 'clock-nine',
-        onClick: (e) => {
-          e.preventDefault();
-          dashboard.showModal(new PanelTimeRangeDrawer({ panelRef: panel.getRef() }));
-        },
-      });
-    }
+    items.push({
+      text: t('panel.header-menu.time-settings', 'Time settings'),
+      iconClassName: 'clock-nine',
+      onClick: (e) => {
+        e.preventDefault();
+        dashboard.showModal(new PanelTimeRangeDrawer({ panelRef: panel.getRef() }));
+      },
+    });
 
     const extensions = await firstValueFrom(
       getObservablePluginLinks({
@@ -405,14 +454,14 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
 
       items.push({
         text: t('panel.header-menu.add-to-notebook', 'Add to notebook'),
-        iconClassName: 'book',
+        iconClassName: 'gf-notebook',
         onClick: () => {
           dashboard.showModal(new AddPanelToNotebookScene({ panelRef: panel.getRef() }));
         },
       });
     }
 
-    if (isFullDashboardEditing(dashboard.state) && !isReadOnlyRepeat && !isEditingPanel) {
+    if (isFullDashboardEditing(dashboard.state) && !isReadOnlyRepeat && !isEditingPanel && !popoverHasLayoutActions) {
       items.push({
         text: '',
         type: 'divider',
@@ -422,7 +471,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
         text: t('panel.header-menu.remove', `Remove`),
         iconClassName: 'trash-alt',
         onClick: () => {
-          DashboardInteractions.panelActionClicked('delete', getPanelIdForVizPanel(panel), 'panel');
+          reportPanelAction('delete');
           onRemovePanel(dashboard, panel);
         },
         shortcut: 'p r',
@@ -579,14 +628,18 @@ function createExtensionContext(panel: VizPanel, dashboard: DashboardScene): Plu
 }
 
 export function onRemovePanel(dashboard: DashboardScene, panel: VizPanel) {
-  appEvents.publish(
-    new ShowConfirmModalEvent({
-      title: t('dashboard-scene.on-remove-panel.title.remove-panel', 'Remove panel'),
-      text: t('dashboard-scene.on-remove-panel.text.remove-panel', 'Are you sure you want to remove this panel?'),
-      yesText: 'Remove',
-      onConfirm: () => dashboard.removePanel(panel),
-    })
-  );
+  // Let the menu close and release focus before mounting the confirmation modal.
+  // Otherwise its aria-hidden ancestor still contains the focused trigger.
+  setTimeout(() => {
+    appEvents.publish(
+      new ShowConfirmModalEvent({
+        title: t('dashboard-scene.on-remove-panel.title.remove-panel', 'Remove panel'),
+        text: t('dashboard-scene.on-remove-panel.text.remove-panel', 'Are you sure you want to remove this panel?'),
+        yesText: 'Remove',
+        onConfirm: () => dashboard.removePanel(panel),
+      })
+    );
+  }, 0);
 }
 
 const onCreateAlert = async (panel: VizPanel, dashboard: DashboardScene) => {

@@ -16,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resource/kv"
+	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/sql"
 	"github.com/grafana/grafana/pkg/storage/unified/sql/db/dbimpl"
@@ -73,7 +74,7 @@ func TestIntegrationKVBlobSupportOnResourceBlob(t *testing.T) {
 
 			require.NoError(t, env.kv.Delete(env.ctx, kv.BlobDataSection, blobKeyWithUID(key, put.Uid).String()))
 			for _, s := range env.stores() {
-				requireErrorCode(t, http.StatusNotFound, env.get(t, s.store, key, put.Uid).Error)
+				requireErrorCode(t, http.StatusNotFound, env.getError(t, s.store, key, put.Uid))
 			}
 		})
 	})
@@ -97,7 +98,6 @@ func TestIntegrationKVBlobSupportOnResourceBlob(t *testing.T) {
 							put := env.put(t, writer.store, key, tc.contentType, `{"from":"`+writer.name+`"}`)
 
 							rsp := env.get(t, reader.store, key, put.Uid)
-							require.Nil(t, rsp.Error)
 							require.Equal(t, `{"from":"`+writer.name+`"}`, string(rsp.Value))
 							require.Equal(t, tc.contentType, rsp.ContentType)
 						})
@@ -115,8 +115,7 @@ func TestIntegrationKVBlobSupportOnResourceBlob(t *testing.T) {
 
 		t.Run("kv does not read a blob under another resource name", func(t *testing.T) {
 			put := env.put(t, env.kvBlobs, env.newResource(t, "default"), "application/json", "kv")
-			rsp := env.get(t, env.kvBlobs, env.newResource(t, "default"), put.Uid)
-			requireErrorCode(t, http.StatusNotFound, rsp.Error)
+			requireErrorCode(t, http.StatusNotFound, env.getError(t, env.kvBlobs, env.newResource(t, "default"), put.Uid))
 		})
 	})
 }
@@ -132,7 +131,8 @@ type kvBlobTestEnv struct {
 
 func newKVBlobTestEnv(t *testing.T) *kvBlobTestEnv {
 	t.Helper()
-	ctx := context.Background()
+	// The env is used by t.Cleanup callbacks, which run after t.Context() is canceled.
+	ctx := context.WithoutCancel(t.Context())
 	dbstore := db.NewTestStore(t)
 	eDB, err := dbimpl.ProvideResourceDB(dbstore, setting.NewCfg(), nil)
 	require.NoError(t, err)
@@ -148,7 +148,7 @@ func newKVBlobTestEnv(t *testing.T) *kvBlobTestEnv {
 	svc, ok := sqlBackend.(services.Service)
 	require.True(t, ok)
 	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
-	t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.Background(), svc) })
+	t.Cleanup(func() { _ = services.StopAndAwaitTerminated(context.WithoutCancel(t.Context()), svc) })
 	sqlBlobs, ok := sqlBackend.(resource.BlobSupport)
 	require.True(t, ok)
 
@@ -169,7 +169,7 @@ func (e *kvBlobTestEnv) newResource(t *testing.T, namespace string) *resourcepb.
 	key := &resourcepb.ResourceKey{Namespace: namespace, Group: "dashboard.grafana.app", Resource: "snapshots", Name: "snap-" + uuid.NewV4().String()}
 	t.Cleanup(func() {
 		for _, k := range e.keys(t, resourcePrefix(key)) {
-			require.NoError(t, e.kv.Delete(e.ctx, kv.BlobDataSection, k))
+			require.NoError(t, e.kv.Delete(context.WithoutCancel(e.ctx), kv.BlobDataSection, k))
 		}
 	})
 	return key
@@ -184,7 +184,6 @@ func (e *kvBlobTestEnv) put(t *testing.T, store resource.BlobSupport, key *resou
 		Value:       []byte(value),
 	})
 	require.NoError(t, err)
-	require.Nil(t, rsp.Error)
 	return rsp
 }
 
@@ -193,6 +192,17 @@ func (e *kvBlobTestEnv) get(t *testing.T, store resource.BlobSupport, key *resou
 	rsp, err := store.GetResourceBlob(e.ctx, key, &utils.BlobInfo{UID: uid}, true)
 	require.NoError(t, err)
 	return rsp
+}
+
+// getError reads a blob that must not be found and returns the ErrorResult
+// attached to the returned status error.
+func (e *kvBlobTestEnv) getError(t *testing.T, store resource.BlobSupport, key *resourcepb.ResourceKey, uid string) *resourcepb.ErrorResult {
+	t.Helper()
+	rsp, err := store.GetResourceBlob(e.ctx, key, &utils.BlobInfo{UID: uid}, true)
+	require.Nil(t, rsp)
+	res := resourceutil.ErrorResultFromGRPCDetails(err)
+	require.NotNil(t, res, "expected an ErrorResult detail on %v", err)
+	return res
 }
 
 func (e *kvBlobTestEnv) save(t *testing.T, k kv.BlobKey, contentType, value string) {

@@ -889,7 +889,7 @@ func TestIntegrationProvisioning_AdminCanReleaseManagedResourceViaPatch(t *testi
 	// resources and shrinks the leak window for the next test. Failures are
 	// only logged; the next test's CleanupAllResources is the safety net.
 	t.Cleanup(func() {
-		cleanupCtx, cancel := context.WithTimeout(context.Background(), common.WaitTimeoutDefault)
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), common.WaitTimeoutDefault)
 		defer cancel()
 		if err := helper.DashboardsV1.Resource.Delete(cleanupCtx, dashboardUID, metav1.DeleteOptions{}); err != nil && !apierrors.IsNotFound(err) {
 			t.Logf("cleanup: deleting dashboard %q failed (will be retried by next test): %v", dashboardUID, err)
@@ -985,5 +985,68 @@ func TestIntegrationProvisioning_AdminCanReleaseManagedResourceViaPatch(t *testi
 		require.NotContains(t, releasedAnnotations, utils.AnnoKeyManagerIdentity, "managerId should be removed")
 		require.NotContains(t, releasedAnnotations, utils.AnnoKeySourcePath, "sourcePath should be removed")
 		require.NotContains(t, releasedAnnotations, utils.AnnoKeySourceChecksum, "sourceChecksum should be removed")
+	})
+
+	releaseKeys := []string{
+		utils.AnnoKeyManagerKind,
+		utils.AnnoKeyManagerIdentity,
+		utils.AnnoKeySourcePath,
+		utils.AnnoKeySourceChecksum,
+	}
+
+	t.Run("merge patch release can be applied again", func(t *testing.T) {
+		updated, err := helper.DashboardsV1.Resource.Patch(t.Context(), dashboardUID, types.MergePatchType, mergePatch, metav1.PatchOptions{})
+		require.NoError(t, err, "releasing an already released dashboard should succeed")
+		for _, key := range releaseKeys {
+			require.NotContains(t, updated.GetAnnotations(), key)
+		}
+	})
+
+	t.Run("merge patch release works when only some annotations are present", func(t *testing.T) {
+		addSourcePath, err := json.Marshal(map[string]interface{}{
+			"metadata": map[string]interface{}{
+				"annotations": map[string]interface{}{
+					utils.AnnoKeySourcePath: "all-panels.json",
+				},
+			},
+		})
+		require.NoError(t, err)
+		seeded, err := helper.DashboardsV1.Resource.Patch(t.Context(), dashboardUID, types.MergePatchType, addSourcePath, metav1.PatchOptions{})
+		require.NoError(t, err)
+		require.Contains(t, seeded.GetAnnotations(), utils.AnnoKeySourcePath)
+		require.NotContains(t, seeded.GetAnnotations(), utils.AnnoKeyManagerKind)
+
+		_, err = helper.DashboardsV1.Resource.Patch(t.Context(), dashboardUID, types.JSONPatchType, jsonPatch, metav1.PatchOptions{})
+		require.Error(t, err, "JSON patch remove should fail when some annotations are missing")
+
+		updated, err := helper.DashboardsV1.Resource.Patch(t.Context(), dashboardUID, types.MergePatchType, mergePatch, metav1.PatchOptions{})
+		require.NoError(t, err, "merge patch should ignore the missing annotations")
+		for _, key := range releaseKeys {
+			require.NotContains(t, updated.GetAnnotations(), key)
+		}
+	})
+
+	t.Run("merge patch release works on a resource that was never managed", func(t *testing.T) {
+		const plainName = "never-managed-dashboard"
+		plain := &unstructured.Unstructured{
+			Object: map[string]interface{}{
+				"apiVersion": dashboardV1.DashboardResourceInfo.GroupVersion().String(),
+				"kind":       "Dashboard",
+				"metadata":   map[string]interface{}{"name": plainName},
+				"spec":       map[string]interface{}{"title": "Never managed", "schemaVersion": 41},
+			},
+		}
+		created, err := helper.DashboardsV1.Resource.Create(t.Context(), plain, metav1.CreateOptions{})
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			_ = helper.DashboardsV1.Resource.Delete(context.WithoutCancel(t.Context()), plainName, metav1.DeleteOptions{})
+		})
+		t.Logf("annotations on a plain dashboard: %v", created.GetAnnotations())
+
+		updated, err := helper.DashboardsV1.Resource.Patch(t.Context(), plainName, types.MergePatchType, mergePatch, metav1.PatchOptions{})
+		require.NoError(t, err, "merge patch should succeed when there is nothing to release")
+		for _, key := range releaseKeys {
+			require.NotContains(t, updated.GetAnnotations(), key)
+		}
 	})
 }

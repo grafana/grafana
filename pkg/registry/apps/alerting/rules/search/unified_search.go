@@ -31,7 +31,7 @@ func buildUnifiedRequest(query *Query) *resourcepb.ResourceSearchRequest {
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	}
 	for _, f := range query.Filters {
-		req.Options.Fields = append(req.Options.Fields, &resourcepb.Requirement{Key: f.Field, Operator: strings.ToLower(f.Operator), Values: f.Values})
+		req.Options.Fields = append(req.Options.Fields, &resourcepb.Requirement{Key: f.Field, Operator: strings.ToLower(string(f.Operator)), Values: f.Values})
 	}
 	for _, r := range query.Regexes {
 		op := resource.OperatorRegex
@@ -51,7 +51,7 @@ func buildUnifiedRequest(query *Query) *resourcepb.ResourceSearchRequest {
 
 func (c *unifiedClient) Search(ctx context.Context, query *Query) (*Result, error) {
 	resp, err := c.client.Search(ctx, buildUnifiedRequest(query))
-	if err := resource.StatusErrorFromResponse(resp.GetError(), err); err != nil {
+	if err := resource.StatusErrorFromGRPC(err); err != nil {
 		return nil, err
 	}
 	if resp != nil && resp.GetResultFormat() != resourcepb.ResourceSearchRequest_FIELD_VALUES {

@@ -4,9 +4,9 @@ import {
   autoUpdate,
   offset as floatingUIOffset,
   useClick,
-  useDismiss,
   useFloating,
   useInteractions,
+  useMergeRefs,
 } from '@floating-ui/react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as React from 'react';
@@ -18,18 +18,21 @@ import { useStyles2 } from '../../themes/ThemeContext';
 import { getPositioningMiddleware } from '../../utils/floating';
 import { renderOrCallToRender } from '../../utils/reactUtils';
 import { getPlacement } from '../../utils/tooltipUtils';
+import { useMenuDismiss } from '../ContextMenu/useMenuDismiss';
 import { Portal } from '../Portal/Portal';
 import { type TooltipPlacement } from '../Tooltip/types';
 
 export interface Props {
   overlay: React.ReactElement | (() => React.ReactElement);
   placement?: TooltipPlacement;
-  children: React.ReactElement<Record<string, unknown>>;
+  children: React.ReactElement<Record<string, unknown> & { ref?: React.Ref<Element> }>;
   root?: HTMLElement;
   /** Position against this element while keeping interactions and focus on the trigger. */
   positioningReference?: HTMLElement | null;
   /** Amount in pixels to nudge the dropdown vertically and horizontally, respectively. */
   offset?: [number, number];
+  /** Close when a scrollable ancestor is scrolled. */
+  dismissOnScroll?: boolean;
   onVisibleChange?: (state: boolean) => void;
 }
 
@@ -39,7 +42,16 @@ export interface Props {
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/overlays-dropdown--docs
  */
 export const Dropdown = React.memo(
-  ({ children, overlay, placement, offset, root, positioningReference, onVisibleChange }: Props) => {
+  ({
+    children,
+    overlay,
+    placement,
+    offset,
+    root,
+    positioningReference,
+    onVisibleChange,
+    dismissOnScroll = false,
+  }: Props) => {
     const [show, setShow] = useState(false);
     const transitionRef = useRef(null);
     const floatingUIPlacement = getPlacement(placement);
@@ -78,8 +90,9 @@ export const Dropdown = React.memo(
     }, [refs, positioningReference]);
 
     const click = useClick(context);
-    const dismiss = useDismiss(context);
+    const dismiss = useMenuDismiss(context, { ancestorScroll: dismissOnScroll });
     const { getReferenceProps, getFloatingProps } = useInteractions([dismiss, click]);
+    const referenceRef = useMergeRefs([refs.setReference, children.props.ref]);
 
     const animationDuration = 150;
     const animationStyles = useStyles2(getStyles, animationDuration);
@@ -97,7 +110,7 @@ export const Dropdown = React.memo(
     return (
       <>
         {React.cloneElement(children, {
-          ref: refs.setReference,
+          ref: referenceRef,
           ...getReferenceProps(),
           'aria-expanded': show,
         })}

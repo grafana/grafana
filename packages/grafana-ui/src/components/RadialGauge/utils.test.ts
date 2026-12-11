@@ -1,4 +1,12 @@
-import { type DataFrameView, type FieldDisplay, ThresholdsMode } from '@grafana/data';
+import {
+  createTheme,
+  type DataFrameView,
+  type FieldConfig,
+  type FieldDisplay,
+  FieldType,
+  getDisplayProcessor,
+  ThresholdsMode,
+} from '@grafana/data';
 
 import type { RadialGaugeProps } from './RadialGauge';
 import { type RadialGaugeDimensions } from './types';
@@ -34,6 +42,36 @@ describe('RadialGauge utils', () => {
   });
 
   describe('getFieldDisplayProcessor', () => {
+    it('colors values using the percentage thresholds of the reduced range', () => {
+      const theme = createTheme();
+      const config: FieldConfig = {
+        color: { mode: 'thresholds' },
+        thresholds: {
+          mode: ThresholdsMode.Percentage,
+          steps: [
+            { value: -Infinity, color: 'green' },
+            { value: 50, color: 'red' },
+          ],
+        },
+      };
+      const processorFor = (min: number, max: number) =>
+        getDisplayProcessor({ theme, field: { type: FieldType.number, config: { ...config, min, max } } });
+      const rawProcessor = processorFor(100, 120);
+      const reducedProcessor = processorFor(0, 20);
+      const view = {
+        getFieldDisplayProcessor: () => rawProcessor,
+      } as unknown as DataFrameView;
+      const fieldDisplay: FieldDisplay = {
+        ...createFieldDisplay(20, 0, 20),
+        view,
+        displayProcessor: reducedProcessor,
+      };
+
+      const processor = getFieldDisplayProcessor(fieldDisplay);
+      expect(processor(5).color).toBe(theme.visualization.getColorByName('green'));
+      expect(processor(15).color).toBe(theme.visualization.getColorByName('red'));
+    });
+
     it('should return display processor from view when available', () => {
       const mockProcessor = jest.fn();
       const mockView = {
@@ -317,6 +355,7 @@ describe('RadialGauge utils', () => {
 
       expect(result.startValueAngle).toBe(180); // Neutral at 50% of 360°
       expect(result.endValueAngle).toBe(0); // No difference
+      expect(result.markerAtStart).toBe(false);
     });
 
     it('should handle neutral values greater than value', () => {
@@ -325,6 +364,14 @@ describe('RadialGauge utils', () => {
 
       expect(result.startValueAngle).toBe(90);
       expect(result.endValueAngle).toBe(270); // remaining angle to 360
+      expect(result.markerAtStart).toBe(true);
+    });
+
+    it('should keep the marker at the arc end when the value is at or right of neutral', () => {
+      const fieldDisplay = createFieldDisplay(75, 0, 100);
+      const result = getValueAngleForValue(fieldDisplay, 0, 360, 50);
+
+      expect(result.markerAtStart).toBe(false);
     });
 
     it('should handle neutral values below range', () => {

@@ -1,17 +1,23 @@
 package v1
 
 import (
+	"bytes"
+	"crypto/sha256"
 	"fmt"
 	"hash/fnv"
+	"math/big"
 	"regexp"
 	"strings"
+	"text/template/parse"
 	"unsafe"
 
 	"github.com/grafana/alerting/definition"
 	"github.com/grafana/alerting/notify"
+	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1/store"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrations/ualert"
 )
 
 type TemplateGroup struct {
@@ -74,8 +80,84 @@ func (t *TemplateGroup) Validate() error {
 	return def.Validate()
 }
 
+// ValidateExternalURLJoin rejects templates that append a path starting with '/' to ExternalURL,
+// which always ends with '/' and would produce a double slash. Only applies to Grafana templates.
+func (t *TemplateGroup) ValidateExternalURLJoin() error {
+	if t.Kind == TemplateKindMimir || !hasExternalURLJoin(t.Content) {
+		return nil
+	}
+	return fmt.Errorf("template %q appends a path starting with '/' to ExternalURL, which already ends with '/' and results in a double slash; remove the leading '/', for example {{ .ExternalURL }}alerting/list", t.Title)
+}
+
+// hasExternalURLJoin reports whether the template prints the root ExternalURL field, as .ExternalURL or
+// $.ExternalURL, directly followed by text starting with '/'. Other fields named ExternalURL, such as
+// labels, are user data and are not matched.
+func hasExternalURLJoin(content string) bool {
+	trees := map[string]*parse.Tree{}
+	// The top-level name must not be defined in the content, or Parse fails on the duplicate.
+	name := "t"
+	for strings.Contains(content, name) {
+		name += "_"
+	}
+	tree := parse.New(name)
+	tree.Mode = parse.SkipFuncCheck
+	if _, err := tree.Parse(content, "", "", trees); err != nil {
+		return false // invalid templates are rejected by the other validations
+	}
+	for _, tr := range trees {
+		if tr.Root != nil && listHasExternalURLJoin(tr.Root, true) {
+			return true
+		}
+	}
+	return false
+}
+
+// listHasExternalURLJoin walks the list. dotIsRoot is false inside range and with bodies, where only $ is the root.
+func listHasExternalURLJoin(list *parse.ListNode, dotIsRoot bool) bool {
+	if list == nil {
+		return false
+	}
+	for i, node := range list.Nodes {
+		switch n := node.(type) {
+		case *parse.ActionNode:
+			if i+1 < len(list.Nodes) && printsRootExternalURL(n.Pipe, dotIsRoot) {
+				if next, ok := list.Nodes[i+1].(*parse.TextNode); ok && bytes.HasPrefix(next.Text, []byte("/")) {
+					return true
+				}
+			}
+		case *parse.IfNode:
+			if listHasExternalURLJoin(n.List, dotIsRoot) || listHasExternalURLJoin(n.ElseList, dotIsRoot) {
+				return true
+			}
+		case *parse.RangeNode:
+			if listHasExternalURLJoin(n.List, false) || listHasExternalURLJoin(n.ElseList, dotIsRoot) {
+				return true
+			}
+		case *parse.WithNode:
+			if listHasExternalURLJoin(n.List, false) || listHasExternalURLJoin(n.ElseList, dotIsRoot) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// printsRootExternalURL reports whether the pipeline is exactly .ExternalURL (when dot is the root) or $.ExternalURL.
+func printsRootExternalURL(pipe *parse.PipeNode, dotIsRoot bool) bool {
+	if pipe == nil || len(pipe.Decl) > 0 || len(pipe.Cmds) != 1 || len(pipe.Cmds[0].Args) != 1 {
+		return false
+	}
+	switch arg := pipe.Cmds[0].Args[0].(type) {
+	case *parse.FieldNode:
+		return dotIsRoot && len(arg.Ident) == 1 && arg.Ident[0] == "ExternalURL"
+	case *parse.VariableNode:
+		return len(arg.Ident) == 2 && arg.Ident[0] == "$" && arg.Ident[1] == "ExternalURL"
+	}
+	return false
+}
+
 // NewTemplateGroup creates a new TemplateGroup with the specified UID, name, content, kind, and provenance.
-// If the UID is empty, it generates a deterministic UID based on the template kind and name.
+// If the UID is empty, it generates the one that a template without a UID has, see TemplateUID.
 func NewTemplateGroup(uid ResourceUID, name, content string, kind TemplateKind, provenance models.Provenance) TemplateGroup {
 	if uid == "" {
 		uid = TemplateUID(kind, name)
@@ -121,14 +203,18 @@ func TemplatesToTemplateFiles(templates map[ResourceUID]TemplateGroup) map[strin
 }
 
 // ManagedTemplatesToTemplates converts a ManagedTemplates map (keyed by UID) to the internal TemplateGroup map.
+// An empty or invalid UID is replaced by a deterministically generated one, see ResolveTemplateUID.
+// A kind and title are unique among the stored templates because creating, updating and promoting templates check it,
+// which is not checked again here.
 func ManagedTemplatesToTemplates(managed map[string]store.PostableApiTemplateDB) map[ResourceUID]TemplateGroup {
 	if managed == nil {
 		return nil
 	}
 	out := make(map[ResourceUID]TemplateGroup, len(managed))
-	for uid, t := range managed {
-		tmpl := NewTemplateGroup(ResourceUID(uid), t.Name, t.Content, TemplateKind(t.Kind), models.ProvenanceNone)
-		out[ResourceUID(uid)] = tmpl
+	for key, t := range managed {
+		kind := TemplateKind(t.Kind)
+		uid := ResolveTemplateUID(key, kind, t.Name)
+		out[uid] = NewTemplateGroup(uid, t.Name, t.Content, kind, models.ProvenanceNone)
 	}
 	return out
 }
@@ -149,9 +235,47 @@ func TemplatesToManagedTemplates(templates map[ResourceUID]TemplateGroup) map[st
 	return out
 }
 
-// TemplateUID generates a deterministic UID for a template based on its name.
+// ValidateTemplateUID validates a template UID: non-empty, no ':', a valid DNS-1123 subdomain, and not longer than
+// ualert.UIDMaxLength. Mirrors ValidateTimeIntervalUID.
+func ValidateTemplateUID(uid string) error {
+	if strings.TrimSpace(uid) == "" {
+		return fmt.Errorf("template uid is required")
+	}
+	if strings.Contains(uid, ":") {
+		return fmt.Errorf("template uid cannot contain invalid character ':'")
+	}
+	if len(uid) > ualert.UIDMaxLength {
+		return fmt.Errorf("template uid cannot be longer than %d characters", ualert.UIDMaxLength)
+	}
+	if errs := k8svalidation.IsDNS1123Subdomain(uid); len(errs) > 0 {
+		return fmt.Errorf("template uid must be a valid DNS subdomain: %s", strings.Join(errs, ", "))
+	}
+	return nil
+}
+
+// ResolveTemplateUID is the UID of a stored template: the stored one, unless it is not a valid UID, in which case it is
+// the one that the template has without one.
+//
+// Templates used to be stored under a UID derived from their kind and title that was not always valid, this is
+// replaced the next time they are saved.
+func ResolveTemplateUID(storedUID string, kind TemplateKind, name string) ResourceUID {
+	if ValidateTemplateUID(storedUID) != nil {
+		return TemplateUID(kind, name)
+	}
+	return ResourceUID(storedUID)
+}
+
+// TemplateUID derives a deterministic UID from the kind and title of a template. It exists only for templates whose
+// persisted UID is absent or invalid.
+//
+// The kind is part of the calculation because a Grafana and a Mimir template can have
+// the same title. Note that imported templates do not get their UID from here, see merge.MergeTemplates.
+//
+// The result is a fixed-length lowercase base36 string so it is always a valid Kubernetes name.
 func TemplateUID(kind TemplateKind, name string) ResourceUID {
-	return ResourceUID(models.NameToUid(fmt.Sprintf("%s|%s", string(kind), name)))
+	h := sha256.Sum256([]byte("template\x00" + string(kind) + "\x00" + name))
+	n := new(big.Int).SetBytes(h[:16])
+	return ResourceUID(fmt.Sprintf("%025s", n.Text(36)))
 }
 
 func CalculateTemplateFingerprint(tmpl TemplateGroup) string {

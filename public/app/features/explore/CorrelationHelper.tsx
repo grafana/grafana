@@ -48,14 +48,13 @@ export const CorrelationHelper = ({ exploreId, correlations }: Props) => {
   const styles = useStyles2(getStyles);
   const panes = useSelector(selectPanes);
   const panesVals = Object.values(panes);
+  const firstDatasourceInstance = panesVals[0]?.datasourceInstance;
+  const firstQueryDatasource = panesVals[0]?.queries[0].datasource;
+  const secondDatasourceInstance = panesVals[1]?.datasourceInstance;
+  const secondQueryDatasource = panesVals[1]?.queries[0].datasource;
   const { value: defaultLabel, loading: loadingLabel } = useAsync(
     async () => await generateDefaultLabel(panesVals[0]!, panesVals[1]!),
-    [
-      panesVals[0]?.datasourceInstance,
-      panesVals[0]?.queries[0].datasource,
-      panesVals[1]?.datasourceInstance,
-      panesVals[1]?.queries[0].datasource,
-    ]
+    [firstDatasourceInstance, firstQueryDatasource, secondDatasourceInstance, secondQueryDatasource]
   );
 
   const { register, watch, getValues, setValue } = useForm<FormValues>();

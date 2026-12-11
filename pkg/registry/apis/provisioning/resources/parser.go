@@ -67,12 +67,11 @@ type Parser interface {
 }
 
 type parserFactory struct {
-	ClientFactory         ClientFactory
-	folderMetadataEnabled bool
+	ClientFactory ClientFactory
 }
 
-func NewParserFactory(clientFactory ClientFactory, folderMetadataEnabled bool) ParserFactory {
-	return &parserFactory{clientFactory, folderMetadataEnabled}
+func NewParserFactory(clientFactory ClientFactory) ParserFactory {
+	return &parserFactory{clientFactory}
 }
 
 func (f *parserFactory) GetParser(ctx context.Context, repo repository.Reader) (Parser, error) {
@@ -91,11 +90,10 @@ func (f *parserFactory) GetParser(ctx context.Context, repo repository.Reader) (
 			Namespace: config.Namespace,
 			Name:      config.Name,
 		},
-		reader:                repo,
-		urls:                  urls,
-		clients:               clients,
-		config:                config,
-		folderMetadataEnabled: f.folderMetadataEnabled,
+		reader:  repo,
+		urls:    urls,
+		clients: clients,
+		config:  config,
 	}, nil
 }
 
@@ -113,8 +111,6 @@ type parser struct {
 
 	// ResourceClients give access to k8s apis
 	clients ResourceClients
-
-	folderMetadataEnabled bool
 }
 
 type ParsedResource struct {
@@ -132,6 +128,9 @@ type ParsedResource struct {
 
 	// Parsed contents
 	Obj *unstructured.Unstructured
+	// invalidAnnotations counts the annotations dropped from the source file because
+	// their values are not strings, so previews and syncs can report them.
+	invalidAnnotations int
 	// Metadata accessor for the file object
 	Meta utils.GrafanaMetaAccessor
 
@@ -236,6 +235,9 @@ func (r *parser) Parse(ctx context.Context, info *repository.FileInfo) (parsed *
 	}
 	obj.SetNamespace(r.repo.Namespace)
 
+	annotations, dropped := annotationsForGrafana(info.Path, obj.Object)
+	obj.SetAnnotations(annotations)
+	parsed.invalidAnnotations = dropped
 	parsed.Meta.SetManagerProperties(utils.ManagerProperties{
 		Kind:     utils.ManagerKindRepo,
 		Identity: r.repo.Name,
@@ -636,6 +638,7 @@ func (f *ParsedResource) forceCreate(ctx context.Context) (done bool, err error)
 	return false, nil
 }
 
+// ToSaveBytes writes the resource name and its user annotations.
 func (f *ParsedResource) ToSaveBytes() ([]byte, error) {
 	obj := f.Obj.DeepCopy().Object
 	delete(obj, "status")
@@ -643,7 +646,11 @@ func (f *ParsedResource) ToSaveBytes() ([]byte, error) {
 	if name == "" {
 		delete(obj, "metadata")
 	} else {
-		obj["metadata"] = map[string]any{"name": name}
+		metadata := map[string]any{"name": name}
+		if annotations := annotationsForFile(f.Info.Path, obj); len(annotations) > 0 {
+			metadata["annotations"] = annotations
+		}
+		obj["metadata"] = metadata
 	}
 
 	switch path.Ext(f.Info.Path) {
@@ -697,4 +704,25 @@ func (f *ParsedResource) AsResourceWrapper() *provisioning.ResourceWrapper {
 	}
 
 	return wrap
+}
+
+func (f *ParsedResource) loadExisting(ctx context.Context) error {
+	if f.Existing != nil || f.Client == nil || f.DryRunResponse != nil {
+		return nil
+	}
+
+	ctx, _, err := identity.WithProvisioningIdentity(ctx, f.Obj.GetNamespace())
+	if err != nil {
+		return err
+	}
+
+	existing, err := f.Client.Get(ctx, f.Obj.GetName(), metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("get existing resource: %w", err)
+	}
+	f.Existing = existing
+	return nil
 }

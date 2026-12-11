@@ -1,7 +1,6 @@
 package shorturl
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -182,7 +181,7 @@ func doDualWriteTests(t *testing.T, helper *apis.K8sTestHelper, mode grafanarest
 		require.NotEmpty(t, uid)
 
 		// Should be visible via K8s API
-		found, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+		found, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, uid, found.GetName())
 		assert.LessOrEqual(t, time.Since(found.GetCreationTimestamp().Time).Seconds(), 30.0, "creation timestamp should be within last 30 seconds")
@@ -254,9 +253,10 @@ func doDualWriteTests(t *testing.T, helper *apis.K8sTestHelper, mode grafanarest
 		}, (*any)(nil))
 		assert.Equal(t, 302, redirectResponse.Response.StatusCode)
 
+		ctx := t.Context()
 		require.EventuallyWithT(t, func(t *assert.CollectT) {
 			// Verify lastSeenAt was updated (should be > 0 now)
-			found, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+			found, err := client.Resource.Get(ctx, uid, metav1.GetOptions{})
 			require.NoError(t, err)
 
 			lastSeenAt, exists, err := unstructured.NestedInt64(found.Object, "status", "lastSeenAt")
@@ -300,7 +300,7 @@ func doUnifiedOnlyTests(t *testing.T, helper *apis.K8sTestHelper) {
 		assert.NotEmpty(t, uid)
 
 		// Read via K8s API
-		found, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+		found, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 		require.NoError(t, err)
 		assert.Equal(t, uid, found.GetName())
 
@@ -447,7 +447,7 @@ func deleteAsAdmin(t *testing.T, helper *apis.K8sTestHelper, uid string) {
 		User: helper.Org1.Admin,
 		GVR:  gvr,
 	})
-	require.NoError(t, adminClient.Resource.Delete(context.Background(), uid, metav1.DeleteOptions{}))
+	require.NoError(t, adminClient.Resource.Delete(t.Context(), uid, metav1.DeleteOptions{}))
 }
 
 // Helper function to check if shortURL K8s APIs are available
@@ -475,7 +475,7 @@ func getFromBothAPIs(t *testing.T,
 ) {
 	t.Helper()
 
-	k8sResource, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+	k8sResource, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err)
 	assert.Equal(t, uid, k8sResource.GetName())
 

@@ -203,6 +203,7 @@ const injectedRtkApi = api
           url: `/search`,
           params: {
             query: queryArg.query,
+            lifecycle: queryArg.lifecycle,
             type: queryArg['type'],
             folder: queryArg.folder,
             name: queryArg.name,
@@ -215,6 +216,7 @@ const injectedRtkApi = api
             permission: queryArg.permission,
             sort: queryArg.sort,
             limit: queryArg.limit,
+            offset: queryArg.offset,
             ownerReference: queryArg.ownerReference,
             createdBy: queryArg.createdBy,
             panelTitleSearch: queryArg.panelTitleSearch,
@@ -321,10 +323,8 @@ export type ListDashboardApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateDashboardApiResponse = /** status 200 OK */
-  | Dashboard
-  | /** status 201 Created */ Dashboard
-  | /** status 202 Accepted */ Dashboard;
+export type CreateDashboardApiResponse =
+  /** status 200 OK */ Dashboard | /** status 201 Created */ Dashboard | /** status 202 Accepted */ Dashboard;
 export type CreateDashboardApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -436,10 +436,8 @@ export type ListLibraryPanelApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateLibraryPanelApiResponse = /** status 200 OK */
-  | LibraryPanel
-  | /** status 201 Created */ LibraryPanel
-  | /** status 202 Accepted */ LibraryPanel;
+export type CreateLibraryPanelApiResponse =
+  /** status 200 OK */ LibraryPanel | /** status 201 Created */ LibraryPanel | /** status 202 Accepted */ LibraryPanel;
 export type CreateLibraryPanelApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -509,6 +507,8 @@ export type SearchDashboardsAndFoldersApiResponse = /** status 200 undefined */ 
 export type SearchDashboardsAndFoldersApiArg = {
   /** user query string */
   query?: string;
+  /** dashboard lifecycle filter: draft returns only drafts, all returns drafts and published. When empty, drafts are hidden if the namespace hides them by default */
+  lifecycle?: 'draft' | 'all';
   /** search dashboards or folders.  When empty, this will search both */
   type?: 'folder' | 'dashboard';
   /** search/list within a folder (not recursive) */
@@ -533,6 +533,8 @@ export type SearchDashboardsAndFoldersApiArg = {
   sort?: string;
   /** number of results to return */
   limit?: number;
+  /** number of results to skip */
+  offset?: number;
   /** filter by owner reference in the format {Group}/{Kind}/{Name}. When you pass multiple values, the filter matches any of them. */
   ownerReference?: string[];
   /** filter by the user who created the resource (format: user:<uid>) */
@@ -882,8 +884,13 @@ export type ExistsPredicate = {
 };
 export type FilterPredicate = {
   field: string;
-  /** Operator is "In", "NotIn" or "All" in v1. "In" matches any of the values, "NotIn" excludes all of them, and "All" requires the field to hold every value, which only a field holding a list of values can do. */
-  operator: string;
+  /** Operator is "In", "NotIn" or "All" in v1. "In" matches any of the values, "NotIn" excludes all of them, and "All" requires the field to hold every value, which only a field holding a list of values can do.
+    
+    Possible enum values:
+     - `"All"` requires the resources whose field holds every one of the values, which only a field holding a list of values can do.
+     - `"In"` keeps the resources whose field matches any of the values.
+     - `"NotIn"` keeps the resources whose field matches none of them. */
+  operator: 'All' | 'In' | 'NotIn';
   values: string[];
 };
 export type RangePredicate = {
@@ -1246,6 +1253,8 @@ export type FacetResult = {
   total?: number;
 };
 export type ManagedBy = {
+  /** Whether the manager allows edits outside it (grafana.app/managerAllowsEdits); unset when the search backend did not return it */
+  allowEdits?: boolean;
   id?: string;
   kind: string;
 };
@@ -1295,18 +1304,16 @@ export type DashboardSearchResults = {
 };
 export type SnapshotBlobReference = {
   contentType?: string;
+  /** Write-only base64-encoded dashboard JSON, replaced by a server-issued reference on write. */
+  data?: string;
   hash?: string;
   size?: number;
-  uid: string;
+  uid?: string;
 };
 export type SnapshotBlobs = {
   dashboard?: SnapshotBlobReference;
 };
 export type SnapshotSpec = {
-  /** The raw dashboard (unstructured for now) */
-  dashboard?: {
-    [key: string]: object;
-  };
   /** Snapshot delete key */
   deleteKey?: string;
   /** Optionally auto-remove the snapshot at a future date (Unix timestamp in seconds) */

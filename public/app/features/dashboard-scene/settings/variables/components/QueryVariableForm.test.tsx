@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { type FormEvent } from 'react';
 import * as React from 'react';
 import { of } from 'rxjs';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import {
   LoadingState,
@@ -16,21 +17,29 @@ import { selectors } from '@grafana/e2e-selectors';
 import { setRunRequest } from '@grafana/runtime';
 import { VariableRefresh, VariableSort } from '@grafana/schema';
 import { mockBoundingClientRect } from '@grafana/test-utils';
-import { mockDataSource } from 'app/features/alerting/unified/mocks';
+import { mockDataSource } from 'app/features/alerting/unified/testSetup/mockDataSource';
 import { LegacyVariableQueryEditor } from 'app/features/variables/editor/LegacyVariableQueryEditor';
 import { getVariableQueryEditor } from 'app/features/variables/editor/getVariableQueryEditor';
 
 import { QueryVariableEditorForm } from './QueryVariableForm';
 
-const defaultDatasource = mockDataSource({
-  name: 'Default Test Data Source',
-  type: 'test',
-});
+const defaultDatasource = mockDataSource(
+  {
+    name: 'Default Test Data Source',
+    type: 'test',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
-const promDatasource = mockDataSource({
-  name: 'Prometheus',
-  type: 'prometheus',
-});
+const promDatasource = mockDataSource(
+  {
+    name: 'Prometheus',
+    type: 'prometheus',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -59,6 +68,11 @@ jest.mock('@grafana/runtime', () => ({
     return uid === promDatasource.uid ? promDatasource : defaultDatasource;
   }),
 }));
+
+beforeEach(() => {
+  // The picker lists data sources from the async cache
+  seedDataSources([defaultDatasource, promDatasource], { legacySrv: 'none' });
+});
 const runRequestMock = jest.fn().mockReturnValue(
   of<PanelData>({
     state: LoadingState.Done,
@@ -203,7 +217,9 @@ describe('QueryVariableEditorForm', () => {
     await userEvent.click(screen.getByText(/prometheus/i));
 
     expect(mockOnDataSourceChange).toHaveBeenCalledTimes(1);
-    expect(mockOnDataSourceChange).toHaveBeenCalledWith(promDatasource);
+    // The picker hands over the list item, not the instance settings
+    const { uid, type, name, meta } = promDatasource;
+    expect(mockOnDataSourceChange).toHaveBeenCalledWith({ uid, type, name, meta });
   });
 
   it('should call onQueryChange when changing the query', async () => {

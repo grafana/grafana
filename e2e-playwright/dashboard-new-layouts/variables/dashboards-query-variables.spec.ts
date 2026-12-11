@@ -5,14 +5,6 @@ import { expectPreviewOfValuesToBe, expectVariableOptionsToBe } from './helpers/
 import { importVariableTestDashboard, saveAndGotoDashboardUrl } from './helpers/flows';
 
 test.use({
-  featureToggles: {
-    dashboardNewLayouts: true,
-    dashboardUndoRedo: true,
-    'grafana.queryVarEditorRedesign': true,
-  },
-});
-
-test.use({
   viewport: { width: 1920, height: 1080 },
 });
 

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	authlib "github.com/grafana/authlib/types"
 	sdkk8s "github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/resource"
 	"github.com/open-feature/go-sdk/openfeature"
@@ -22,6 +23,7 @@ import (
 	"k8s.io/client-go/rest"
 
 	iamv0alpha1 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
+	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/localcache"
@@ -30,6 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/iam/common"
 	"github.com/grafana/grafana/pkg/registry/apis/iam/legacysort"
 	iamuser "github.com/grafana/grafana/pkg/registry/apis/iam/user"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/contexthandler"
@@ -56,6 +59,12 @@ type UserK8sService struct {
 }
 
 var _ user.Service = (*UserK8sService)(nil)
+
+// ErrPasswordUpdateNotSupported is returned by Update when the command sets a password or old password.
+var ErrPasswordUpdateNotSupported = errutil.NotImplemented(
+	"user.k8s-password-update-unsupported",
+	errutil.WithPublicMessage("Changing the password is not supported"),
+).Errorf("password updates are not supported by the kubernetes user service")
 
 func NewUserK8sService(logger log.Logger, cfg *setting.Cfg, configProvider apiserver.DirectRestConfigProvider, tracer tracing.Tracer) *UserK8sService {
 	return &UserK8sService{
@@ -475,6 +484,14 @@ func (s *UserK8sService) Update(ctx context.Context, cmd *user.UpdateUserCommand
 
 	ctxLogger := s.logger.FromContext(ctx)
 
+	// The user resource doesn't store credentials, so reporting success here would skip the
+	// old password check and leave the stored hash unchanged.
+	if cmd.Password != nil || cmd.OldPassword != nil {
+		span.RecordError(ErrPasswordUpdateNotSupported)
+		span.SetStatus(codes.Error, ErrPasswordUpdateNotSupported.Error())
+		return ErrPasswordUpdateNotSupported
+	}
+
 	orgID, err := s.getOrgID(ctx, ctxLogger)
 	if err != nil {
 		ctxLogger.Error("failed to get orgID from context in Update", "err", err)
@@ -494,7 +511,7 @@ func (s *UserK8sService) Update(ctx context.Context, cmd *user.UpdateUserCommand
 		return err
 	}
 
-	existing, err := s.getByInternalID(ctx, ctxLogger, client, cmd.UserID, namespace)
+	existing, err := s.getForUpdate(ctx, ctxLogger, client, cmd, namespace)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
@@ -739,33 +756,45 @@ func signedInUserCacheKey(namespace, uid string) string {
 }
 
 func (s *UserK8sService) Search(ctx context.Context, cmd *user.SearchUsersQuery) (*user.SearchUserQueryResult, error) {
-	ctx, span := s.tracer.Start(ctx, "user.search", trace.WithAttributes(
-		attribute.String("query", cmd.Query),
-	))
+	isShadow := shadow.IsShadow(ctx)
+	var spanOptions []trace.SpanStartOption
+	if !isShadow {
+		spanOptions = append(spanOptions, trace.WithAttributes(attribute.String("query", cmd.Query)))
+	}
+	ctx, span := s.tracer.Start(ctx, "user.search", spanOptions...)
 	defer span.End()
 
 	ctxLogger := s.logger.FromContext(ctx)
+	recordFailure := func(message string, err error, fields ...any) {
+		if isShadow {
+			// IAM transport errors can include request or response details.
+			ctxLogger.Error(message)
+			err = errors.New(message)
+		} else {
+			ctxLogger.Error(message, append(fields, "err", err)...)
+		}
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
 
 	orgID := cmd.OrgID
 	if orgID == 0 {
 		var err error
 		orgID, err = s.getOrgID(ctx, ctxLogger)
 		if err != nil {
-			ctxLogger.Error("failed to get orgID from context in Search", "err", err)
-			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
+			recordFailure("failed to get orgID from context in Search", err)
 			return nil, err
 		}
 	}
 
 	namespace := s.namespaceMapper(orgID)
-	span.SetAttributes(attribute.Int64("orgID", orgID))
+	if !isShadow {
+		span.SetAttributes(attribute.Int64("orgID", orgID))
+	}
 
 	restClient, err := s.getRESTClient(ctx)
 	if err != nil {
-		ctxLogger.Error("failed to get k8s rest client", "namespace", namespace, "err", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordFailure("failed to get k8s rest client", err, "namespace", namespace)
 		return nil, err
 	}
 
@@ -794,17 +823,13 @@ func (s *UserK8sService) Search(ctx context.Context, cmd *user.SearchUsersQuery)
 
 	raw, err := req.DoRaw(ctx)
 	if err != nil {
-		ctxLogger.Error("k8s user search request failed", "namespace", namespace, "err", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordFailure("k8s user search request failed", err, "namespace", namespace)
 		return nil, err
 	}
 
 	var searchResp iamv0alpha1.GetSearchUsersResponse
 	if err := json.Unmarshal(raw, &searchResp); err != nil {
-		ctxLogger.Error("failed to decode k8s user search response", "namespace", namespace, "err", err)
-		span.RecordError(err)
-		span.SetStatus(codes.Error, err.Error())
+		recordFailure("failed to decode k8s user search response", err, "namespace", namespace)
 		return nil, err
 	}
 
@@ -938,6 +963,23 @@ func (s *UserK8sService) getByInternalID(ctx context.Context, logger log.Logger,
 	return &list.Items[0], nil
 }
 
+// getForUpdate resolves the user to update, preferring a direct Get by UID over a list by internal ID.
+func (s *UserK8sService) getForUpdate(ctx context.Context, logger log.Logger, client *iamv0alpha1.UserClient, cmd *user.UpdateUserCommand, namespace string) (*iamv0alpha1.User, error) {
+	if cmd.UID == "" {
+		return s.getByInternalID(ctx, logger, client, cmd.UserID, namespace)
+	}
+
+	found, err := client.Get(ctx, resource.Identifier{Namespace: namespace, Name: cmd.UID})
+	if err != nil {
+		if apierrors.IsNotFound(err) {
+			return nil, user.ErrUserNotFound
+		}
+		logger.Error("k8s user get by UID failed", "namespace", namespace, "userUID", cmd.UID, "err", err)
+		return nil, err
+	}
+	return found, nil
+}
+
 func (s *UserK8sService) getByFieldSelectorRaw(ctx context.Context, logger log.Logger, client *iamv0alpha1.UserClient, field, value, namespace string) (*iamv0alpha1.User, error) {
 	list, err := client.List(ctx, namespace, resource.ListOptions{
 		FieldSelectors: []string{field + "=" + value},
@@ -984,7 +1026,7 @@ func toSignedInUser(u *iamv0alpha1.User, orgID int64) *user.SignedInUser {
 		LastSeenAt:     time.Unix(u.Status.LastSeenAt, 0),
 	}
 
-	role := identity.RoleType(u.Spec.Role)
+	role := authlib.RoleType(u.Spec.Role)
 	if role.IsValid() {
 		signedInUser.OrgRole = role
 	} else {

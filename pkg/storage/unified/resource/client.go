@@ -85,15 +85,12 @@ func NewLocalResourceClient(srv ResourceServer) ResourceClient {
 	grpcAuthInt := grpcutils.NewUnsafeAuthenticator(tracer)
 
 	var metricsInt grpc.UnaryServerInterceptor
-	convertErrors := false
 	if s, ok := srv.(*server); ok {
 		metricsInt = UnaryRequestDurationInterceptor(s.storageMetrics)
-		convertErrors = s.grpcErrorResultToStatus
 	}
 
 	for _, desc := range []*grpc.ServiceDesc{
 		&resourcepb.ResourceStore_ServiceDesc,
-		&resourcepb.ResourceStats_ServiceDesc,
 		&resourcepb.ResourceIndex_ServiceDesc,
 		&resourcepb.ManagedObjectIndex_ServiceDesc,
 		&resourcepb.BlobStore_ServiceDesc,
@@ -104,13 +101,6 @@ func NewLocalResourceClient(srv ResourceServer) ResourceClient {
 	} {
 		isResourceStore := desc == &resourcepb.ResourceStore_ServiceDesc
 		isBlobStreaming := desc == &resourcepb.BlobStoreStreaming_ServiceDesc
-		if convertErrors {
-			var streamInterceptor grpc.StreamServerInterceptor
-			if isBlobStreaming {
-				streamInterceptor = BlobStreamErrorResultInterceptor()
-			}
-			desc = grpchan.InterceptServer(desc, UnaryErrorResultInterceptor(), streamInterceptor)
-		}
 		if metricsInt != nil && isResourceStore {
 			desc = grpchan.InterceptServer(desc, metricsInt, nil)
 		}
@@ -146,11 +136,11 @@ func NewLocalResourceClient(srv ResourceServer) ResourceClient {
 	cc = grpchan.InterceptClientConn(cc, clientInt.UnaryClientInterceptor, clientInt.StreamClientInterceptor)
 
 	// Retry transient failures, but leave resource-version conflicts to callers that can re-read.
-	retryInterceptor := grpc_retry.UnaryClientInterceptor(
+	retryInterceptor := SkipEmbeddingProviderRetries(grpc_retry.UnaryClientInterceptor(
 		grpc_retry.WithMax(3),
 		grpc_retry.WithBackoff(grpc_retry.BackoffExponentialWithJitter(time.Second, 0.1)),
 		grpc_retry.WithCodes(codes.ResourceExhausted, codes.Unavailable),
-	)
+	))
 	cc = grpchan.InterceptClientConn(cc, retryInterceptor, nil)
 
 	return resourceclient.NewResourceClientFromConns(cc, cc)

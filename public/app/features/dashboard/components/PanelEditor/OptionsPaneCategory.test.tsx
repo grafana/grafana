@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import { render } from 'test/test-utils';
 
-import { mockLocalStorage } from 'app/features/alerting/unified/mocks';
+import { mockLocalStorage } from 'app/features/alerting/unified/testSetup/mockLocalStorage';
 
 import { OptionsPaneCategory, type OptionsPaneCategoryProps } from './OptionsPaneCategory';
 
@@ -87,6 +87,34 @@ describe('OptionsPaneCategory', () => {
     it('stays collapsed when there are no items, even if saved state is expanded', () => {
       setLocalStorageState(true);
       setup({ itemsCount: 0, isOpenDefault: true });
+      expect(screen.queryByText(childText)).not.toBeInTheDocument();
+    });
+  });
+
+  describe('when its first item arrives', () => {
+    function renderWithItems(itemsCount: number) {
+      return (
+        <OptionsPaneCategory id={categoryId} title="Test category" itemsCount={itemsCount}>
+          <div>{childText}</div>
+        </OptionsPaneCategory>
+      );
+    }
+
+    it('expands a category that was collapsed for having no items', () => {
+      const { rerender } = render(renderWithItems(0));
+      expect(screen.queryByText(childText)).not.toBeInTheDocument();
+
+      rerender(renderWithItems(1));
+
+      expect(screen.getByText(childText)).toBeInTheDocument();
+    });
+
+    it('stays collapsed when saved state is collapsed', () => {
+      setLocalStorageState(false);
+      const { rerender } = render(renderWithItems(0));
+
+      rerender(renderWithItems(1));
+
       expect(screen.queryByText(childText)).not.toBeInTheDocument();
     });
   });
