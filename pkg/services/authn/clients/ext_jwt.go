@@ -311,9 +311,10 @@ func (s *ExtendedJWT) authenticateAsService(accessTokenClaims authlib.Claims[aut
 
 // authenticateAsUserViaOBO handles access tokens that carry an Actor (on-behalf-of)
 // without a separate ID token. The effective identity is always the innermost actor
-// in the chain, which is guaranteed to be a User or ServiceAccount by
-// IsOnBehalfOfUser (authlib). DelegatedPermissions restrict the user's permissions
-// the same way as when an explicit ID token is present.
+// in the chain, which is guaranteed to be a user, service account, render or
+// anonymous identity by IsOnBehalfOfUser (authlib). DelegatedPermissions
+// restrict the user's permissions the same way as when an explicit ID token is
+// present.
 func (s *ExtendedJWT) authenticateAsUserViaOBO(
 	accessTokenClaims authlib.Claims[authlib.AccessTokenClaims],
 	accessTokenInPlainText string,
