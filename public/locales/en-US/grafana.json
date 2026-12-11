@@ -17986,6 +17986,8 @@
       "text": "Formatted value without its unit, or the text of the value mapping that matched"
     },
     "editor": {
+      "edit-file": "Edit file",
+      "file-picker-label": "File",
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
       "css-file": "CSS",

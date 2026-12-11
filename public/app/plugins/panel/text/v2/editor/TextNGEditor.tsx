@@ -1,13 +1,15 @@
 import { css as cssLanguage } from '@codemirror/lang-css';
+import { showPanel } from '@codemirror/view';
 import { css, cx } from '@emotion/css';
-import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useMemo, useRef, useState, type ReactElement, type ReactNode, type Ref } from 'react';
+import { createPortal } from 'react-dom';
 import { useDebounce, useMeasure } from 'react-use';
 
 import { type DataFrame, type GrafanaTheme2, type InterpolateFunction, type VariableSuggestion } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { Alert, Button, Dropdown, Icon, Menu, RadioButtonGroup, Stack, useStyles2, useTheme2 } from '@grafana/ui';
-import { InternalCodeMirrorEditor as CssEditor } from '@grafana/ui/internal';
-import { CodeMirrorEditor, type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
+import { InternalCodeMirrorEditor as CodeMirrorEditor } from '@grafana/ui/internal';
+import { type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
 import { CodeLanguage, defaultCodeLanguage, type RenderMode, TextMode } from '../../panelcfg.gen';
@@ -27,7 +29,7 @@ import { getEditorLayoutStyles } from './editorLayout';
 import { reducerCompletion, variableCompletionOptions } from './variableCompletion';
 import { type ViewMode } from './viewMode';
 
-const cssExtensions = [cssLanguage()];
+const cssExtension = cssLanguage();
 
 export const PREVIEW_TEST_ID = 'TextNGEditor-preview';
 
@@ -118,7 +120,15 @@ export function TextNGEditor({
   const [previewFillRef, { height: previewFillHeight }] = useMeasure<HTMLDivElement>();
 
   const [file, setFile] = useState(initialFile);
-  const editingCss = file === 'css' && mode !== TextMode.Code;
+  const [panelHost] = useState(() => document.createElement('div'));
+  const filePanel = useMemo(() => showPanel.of(() => ({ dom: panelHost, top: true })), [panelHost]);
+  const templateExtensions = useMemo(() => (mode === TextMode.HTML ? [filePanel] : []), [mode, filePanel]);
+  const cssExtensions = useMemo(() => [filePanel, cssExtension], [filePanel]);
+  const files = [
+    { value: 'template', label: t('textng.editor.template-file', 'Template') },
+    { value: 'css', label: t('textng.editor.css-file', 'CSS') },
+  ] as const;
+  const editingCss = file === 'css' && mode === TextMode.HTML;
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
   const draftRef = useRef(content);
@@ -306,20 +316,6 @@ export function TextNGEditor({
       <div className={cx(styles.toolbar, !hasTitle && styles.toolbarRowGuard)}>
         <Stack gap={1} alignItems="center" wrap="wrap" minHeight={theme.components.height.md}>
           <RadioButtonGroup options={viewOptions} value={view} onChange={onViewChange} size="sm" />
-          {showEditor && mode !== TextMode.Code && (
-            <RadioButtonGroup
-              options={[
-                { value: 'template', label: t('textng.editor.template-file', 'Template') },
-                { value: 'css', label: t('textng.editor.css-file', 'CSS') },
-              ]}
-              value={file}
-              onChange={(next: EditorFile) => {
-                setFile(next);
-                onFileChange?.(next);
-              }}
-              size="sm"
-            />
-          )}
           {showEditor && !editingCss && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
           <Dropdown placement="bottom-end" overlay={renderModeMenu}>
             <Button
@@ -353,8 +349,38 @@ export function TextNGEditor({
             onBlur={commitDraft}
             onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
           >
+            {mode === TextMode.HTML &&
+              createPortal(
+                <div className={styles.fileToolbar}>
+                  <ToolbarPicker
+                    label={t('textng.editor.file-picker-label', 'File')}
+                    value={file === 'css' ? files[1].label : files[0].label}
+                    ariaLabel={t('textng.editor.edit-file', 'Edit file')}
+                    menu={() => (
+                      <Menu>
+                        {files.map((option) => (
+                          <Menu.Item
+                            key={option.value}
+                            label={option.label}
+                            className={styles.pickerMenuItem}
+                            role="menuitemradio"
+                            ariaChecked={file === option.value}
+                            active={file === option.value}
+                            onClick={() => {
+                              setFile(option.value);
+                              onFileChange?.(option.value);
+                            }}
+                          />
+                        ))}
+                      </Menu>
+                    )}
+                  />
+                </div>,
+                panelHost
+              )}
             {editingCss ? (
-              <CssEditor
+              <CodeMirrorEditor
+                key="css"
                 value={customCSS ?? ''}
                 onChange={(value) => onCssChange?.(value)}
                 extensions={cssExtensions}
@@ -369,7 +395,8 @@ export function TextNGEditor({
                 language={editorLanguage}
                 variableSuggestions={suggestions}
                 variableCompletionOptions={variableCompletionOptions}
-                completionSources={completionSources}
+                publicCompletionSources={completionSources}
+                extensions={templateExtensions}
                 lineWrapping
                 basicSetup={basicSetup}
                 height="100%"
@@ -408,6 +435,31 @@ export function TextNGEditor({
   );
 }
 
+function ToolbarPicker({
+  label,
+  value,
+  ariaLabel,
+  menu,
+}: {
+  label: string;
+  value: string;
+  ariaLabel: string;
+  menu: () => ReactElement;
+}) {
+  const styles = useStyles2(getStyles);
+  return (
+    <Dropdown placement="bottom-end" overlay={menu}>
+      <Button fill="text" size="sm" variant="secondary" aria-label={ariaLabel}>
+        <Stack direction="row" alignItems="center" gap={0.5}>
+          <span className={styles.pickerLabel}>{label}</span>
+          {value}
+          <Icon name="angle-down" />
+        </Stack>
+      </Button>
+    </Dropdown>
+  );
+}
+
 const getStyles = (theme: GrafanaTheme2) => ({
   ...getEditorLayoutStyles(theme),
   // On short panels, scroll wrapped controls so they cannot crowd out the editor and preview.
@@ -420,6 +472,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   toolbarRowGuard: css({
     paddingRight: theme.spacing(12),
   }),
+  fileToolbar: css({ padding: theme.spacing(0.5, 1) }),
   modePicker: css({
     marginLeft: 'auto',
   }),
