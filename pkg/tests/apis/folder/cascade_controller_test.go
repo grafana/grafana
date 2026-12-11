@@ -335,18 +335,7 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 		(&jose.SignerOptions{}).WithType(jose.ContentType(authnlib.TokenTypeAccess)).WithHeader("kid", "cascade-test-key"))
 	require.NoError(t, err)
 	signAccessToken := func(rest authnlib.AccessTokenClaims) (string, error) {
-		rest.Namespace = ns
-		rest.Permissions = []string{
-			"folder.grafana.app/folders:*", "dashboard.grafana.app/dashboards:*",
-			"dashboard.grafana.app/librarypanels:get", "dashboard.grafana.app/librarypanels:delete",
-		}
-		return jwt.Signed(signer).Claims(authnlib.Claims[authnlib.AccessTokenClaims]{
-			Claims: jwt.Claims{
-				Subject: "access-policy:folder-controller", Audience: jwt.Audience{"grafana"},
-				IssuedAt: jwt.NewNumericDate(time.Now()), Expiry: jwt.NewNumericDate(time.Now().Add(time.Hour)),
-			},
-			Rest: rest,
-		}).Serialize()
+		return signControllerToken(signer, ns, rest)
 	}
 	token, err := signAccessToken(authnlib.AccessTokenClaims{})
 	require.NoError(t, err)
@@ -778,7 +767,27 @@ func TestIntegrationFolderCascadeControllerEndToEnd(t *testing.T) {
 	})
 }
 
-// onBehalfOf is the standalone operator's way to act as the requester.
+// signControllerToken signs the folder controller's access token. A token on behalf of a requester
+// carries only its delegated permissions, so the test shows those are enough on their own.
+func signControllerToken(signer jose.Signer, ns string, rest authnlib.AccessTokenClaims) (string, error) {
+	rest.Namespace = ns
+	if rest.Actor == nil {
+		rest.Permissions = []string{
+			"folder.grafana.app/folders:*", "dashboard.grafana.app/dashboards:*",
+			"dashboard.grafana.app/librarypanels:get", "dashboard.grafana.app/librarypanels:delete",
+		}
+	}
+	return jwt.Signed(signer).Claims(authnlib.Claims[authnlib.AccessTokenClaims]{
+		Claims: jwt.Claims{
+			Subject: "access-policy:folder-controller", Audience: jwt.Audience{"grafana"},
+			IssuedAt: jwt.NewNumericDate(time.Now()), Expiry: jwt.NewNumericDate(time.Now().Add(time.Hour)),
+		},
+		Rest: rest,
+	}).Serialize()
+}
+
+// onBehalfOf marks child deletes to go on behalf of the requester, as the operator does. It skips the
+// operator's exchange up front, which config_test.go covers.
 func onBehalfOf(_ context.Context, subject *authnlib.TokenExchangeSubject) (func(context.Context) context.Context, error) {
 	return func(ctx context.Context) context.Context { return clientauth.WithOnBehalfOf(ctx, subject) }, nil
 }
@@ -808,7 +817,7 @@ func (s oboSigner) Exchange(_ context.Context, req authnlib.TokenExchangeRequest
 			Identifier: sub.Identifier, Type: claims.IdentityType(sub.Type), Namespace: sub.Namespace,
 		}}
 		rest.DelegatedPermissions = []string{
-			"folder.grafana.app/folders:get", "folder.grafana.app/folders:delete",
+			"folder.grafana.app/folders:get", "folder.grafana.app/folders:update", "folder.grafana.app/folders:delete",
 			"dashboard.grafana.app/dashboards:get", "dashboard.grafana.app/dashboards:delete",
 			"dashboard.grafana.app/librarypanels:get", "dashboard.grafana.app/librarypanels:delete",
 		}

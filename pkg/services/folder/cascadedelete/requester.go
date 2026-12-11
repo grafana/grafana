@@ -2,6 +2,7 @@ package cascadedelete
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"sync"
@@ -54,6 +55,26 @@ func RequesterFrom(f *foldersv1.Folder) (*authnlib.TokenExchangeSubject, bool) {
 		return nil, false
 	}
 	return &authnlib.TokenExchangeSubject{Sub: req.Sub, Identifier: req.Identifier, Type: string(req.Type), Namespace: f.Namespace}, true
+}
+
+// withPassRequester marks the pass over f to delete as its recorded requester. A record that cannot be
+// acted as fails every child delete rather than leaving them to the service, which would delete with
+// more than the requester was allowed to; only a folder that records no requester is emptied as the
+// service.
+func (c *Controller) withPassRequester(ctx context.Context, f *foldersv1.Folder) context.Context {
+	if subject, ok := RequesterFrom(f); ok {
+		return withRequester(ctx, subject, c.actAs)
+	}
+	if f.DeletionTimestamp == nil || !slices.Contains(f.Finalizers, foldersv1.CascadeDeleteFinalizer) ||
+		f.Status.CascadeDelete == nil || f.Status.CascadeDelete.Requester == nil {
+		return ctx
+	}
+	recorded := f.Status.CascadeDelete.Requester
+	invalid := fmt.Errorf("recorded requester %q (%s) cannot be acted as", recorded.Sub, recorded.Type)
+	return withRequester(ctx, &authnlib.TokenExchangeSubject{Sub: recorded.Sub, Identifier: recorded.Identifier, Type: string(recorded.Type), Namespace: f.Namespace},
+		func(context.Context, *authnlib.TokenExchangeSubject) (func(context.Context) context.Context, error) {
+			return nil, invalid
+		})
 }
 
 // parseSubject returns the positive numeric ID of sub, which must be of type want.

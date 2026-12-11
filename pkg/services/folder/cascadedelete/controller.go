@@ -329,9 +329,7 @@ func (c *Controller) processNext(ctx context.Context) bool {
 	}
 	c.setWaiting(key, cascadePending(f))
 	if c.actAs != nil {
-		if subject, ok := RequesterFrom(f); ok {
-			ctx = withRequester(ctx, subject, c.actAs)
-		}
+		ctx = c.withPassRequester(ctx, f)
 	}
 	res, err := c.reconciler.Reconcile(ctx, f)
 	switch {
