@@ -35,6 +35,8 @@ const MIN_REGION_SIZE = 8;
 const HINT_OFFSET = 12;
 /** The container the plugin portals its tools bar into: never part of the document Composer annotates. */
 const TOOLS_HOST_SELECTOR = '[data-composer-tools-host]';
+/** The panel and section actions shown on hover, quick edits among them: they stay usable during a pick. */
+const EDIT_ACTIONS_SELECTOR = `[data-testid="${selectors.components.EditActionsPopover.container}"]`;
 /** Text tool limits, matching what the plugin accepts. */
 const MAX_QUOTE_LENGTH = 500;
 const MAX_AROUND_LENGTH = 40;
@@ -628,7 +630,8 @@ export function ComposerOverlay({
   /**
    * Whether an event on `target` is on the document body, which Composer takes presses and clicks from: inside
    * the container the overlay covers (or on the overlay's own drawn layer), but not on the dashboard controls,
-   * a pin or an anchor the plugin draws into. A portalled menu or the extension sidebar is outside it.
+   * the hover actions, a pin or an anchor the plugin draws into. A portalled menu or the extension sidebar is
+   * outside it.
    */
   const isOnDocumentBody = useCallback((target: EventTarget | null): target is Element => {
     const root = rootRef.current;
@@ -639,7 +642,8 @@ export function ComposerOverlay({
     if (
       anchorHostRef.current?.contains(target) ||
       target.closest('[data-composer-annotation-pin]') ||
-      target.closest(TOOLS_HOST_SELECTOR)
+      target.closest(TOOLS_HOST_SELECTOR) ||
+      target.closest(EDIT_ACTIONS_SELECTOR)
     ) {
       return false;
     }
