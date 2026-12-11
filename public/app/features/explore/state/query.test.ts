@@ -511,6 +511,27 @@ describe('runLoadMoreLogsQueries', () => {
       expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Loading);
     });
 
+    it("leaves the query's loading state when processing its response fails", async () => {
+      const { dispatch, getState, query } = setup();
+      const loadMoreResponse = new Subject<DataQueryResponse>();
+      query.mockReturnValueOnce(loadMoreResponse);
+      await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange }));
+
+      query.mockReturnValueOnce(new Subject<DataQueryResponse>());
+      await dispatch(runQueries({ exploreId: 'left' }));
+      expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Loading);
+
+      jest.mocked(dataFrameToLogsModel).mockImplementationOnce(() => {
+        throw new Error('stale processing failure');
+      });
+      loadMoreResponse.next({ data: [logsFrame('stale')], state: LoadingState.Done });
+      await tick();
+
+      expect(getState().explore.panes.left!.queryResponse.state).toBe(LoadingState.Loading);
+      const titles = Object.values(getState().appNotifications.byId).map((notification) => notification.title);
+      expect(titles).not.toContain('Query processing error');
+    });
+
     it('drops its response when it starts while the query awaits correlations data', async () => {
       const { dispatch, getState, query } = setup();
       query.mockImplementation((request: DataQueryRequest) =>

@@ -967,6 +967,9 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
         dispatch(queryStreamUpdatedAction({ exploreId, response: data, logsResultChangeSource: 'loadMore' }));
       },
       error(error) {
+        if (overtakenByQuery()) {
+          return;
+        }
         dispatch(notifyApp(createErrorNotification('Query processing error', error)));
         dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Error }));
         console.error(error);
