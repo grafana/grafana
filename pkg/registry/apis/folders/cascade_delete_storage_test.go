@@ -2231,6 +2231,22 @@ func TestCascadeDelete_FinalizerFolderChecksContentsAccess(t *testing.T) {
 		require.True(t, apierrors.IsConflict(err), "got %v", err)
 		require.Empty(t, replaced.deleted)
 
+		// A retry on a child already terminating is pinned too, so a folder that took its name is left alone.
+		retried := newStore()
+		now := metav1.Now()
+		retried.existing["child"].DeletionTimestamp = &now
+		retried.beforeDelete = func() {
+			replacement := newFolder("child")
+			replacement.UID, replacement.ResourceVersion = "uid-new", "9"
+			replacement.Annotations = map[string]string{utils.AnnoKeyFolder: "parent"}
+			retried.existing["child"] = replacement
+		}
+		s = &cascadeDeleteStorage{Storage: retried, accessClient: &recordingAccessClient{}}
+		_, _, err = s.Delete(requesterCtx(), "child", nil, &metav1.DeleteOptions{})
+		require.True(t, apierrors.IsConflict(err), "got %v", err)
+		require.Empty(t, retried.deleted)
+		require.Nil(t, retried.existing["child"].DeletionTimestamp, "the replacement is left untouched")
+
 		kept := newStore()
 		s = &cascadeDeleteStorage{Storage: kept, accessClient: &recordingAccessClient{}}
 		opts := &metav1.DeleteOptions{Preconditions: &metav1.Preconditions{ResourceVersion: ptr.To("7")}}
@@ -2241,6 +2257,21 @@ func TestCascadeDelete_FinalizerFolderChecksContentsAccess(t *testing.T) {
 		require.Nil(t, opts.Preconditions.UID, "the caller's options are not modified")
 		//nolint:staticcheck // SA1019: the field the handler reads to answer 202.
 		require.False(t, ptr.Deref(opts.OrphanDependents, true), "the caller's options still get the 202 marker")
+	})
+
+	t.Run("the requester is not exempt under a parent held by another finalizer", func(t *testing.T) {
+		// Terminating alone is not the cascade: only the cascade finalizer hands the subtree to the controller.
+		setCascadeToggles(t, false, true)
+		store := subfolderOf(true)
+		store.existing["parent"].Finalizers = []string{"example.com/other"}
+		recordRequester(store, "user:42", "u-42")
+		access := &recordingAccessClient{allow: func(authlib.CheckRequest, string) bool { return false }}
+		s := &cascadeDeleteStorage{Storage: store, accessClient: access}
+
+		_, _, err := s.Delete(requesterCtx(), "child", nil, forceDelete())
+		require.True(t, apierrors.IsForbidden(err), "got %v", err)
+		require.Empty(t, store.deleted)
+		require.Nil(t, store.existing["child"].DeletionTimestamp, "the child is left untouched")
 	})
 
 	t.Run("a user who may not read the parent is checked, not refused", func(t *testing.T) {
