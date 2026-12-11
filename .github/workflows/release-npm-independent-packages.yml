@@ -8,6 +8,7 @@ on:
       # One entry for each package that is released on its own. Merging the version pull request changes the
       # package's version and changelog, which also matches this filter and starts the release.
       - 'packages/grafana-plugin-compat/**'
+      - 'packages/grafana-ui/**'
   workflow_dispatch:
     inputs:
       dry_run:
