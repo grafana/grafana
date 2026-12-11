@@ -17956,6 +17956,7 @@
     "editor": {
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
+      "css-file": "CSS",
       "feedback": "Give feedback",
       "footer-line-numbers": "Line numbers",
       "format-bold": "B",
@@ -17966,6 +17967,7 @@
       "mode-html": "HTML",
       "mode-markdown": "Markdown",
       "mode-picker-label": "Mode",
+      "template-file": "Template",
       "tooltip-bold": "Bold",
       "tooltip-bullet-list": "Bullet list",
       "tooltip-checklist": "Checklist",

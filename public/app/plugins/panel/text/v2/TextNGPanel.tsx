@@ -61,7 +61,7 @@ const TextNGEditor = lazy(() => import('./editor/TextNGEditor').then((m) => ({ d
 // PanelProps unique to a panel instance, as ids repeat across dashboards.
 const viewModeByPanel = new WeakMap<EventBus, ViewMode>();
 
-export interface Props extends PanelProps<Options> {}
+export interface Props extends PanelProps<Options & { customCSS?: string }> {}
 
 export function TextNGPanel(props: Props) {
   const { app } = usePanelContext();
@@ -88,6 +88,7 @@ export function TextNGPanel(props: Props) {
     () => ({ panelId: data.request?.panelId ?? id, panelTitle: title, dashboardUid: data.request?.dashboardUID }),
     [data.request?.panelId, data.request?.dashboardUID, id, title]
   );
+  const renderedCSS = options.customCSS ? replaceVariables(options.customCSS.slice(0, 100_000), {}, 'raw') : undefined;
   const content = options.content ?? defaultOptions.content ?? '';
   const renderMode = options.renderMode;
 
@@ -260,6 +261,9 @@ export function TextNGPanel(props: Props) {
       }
     >
       <TextNGEditor
+        customCSS={options.customCSS}
+        renderedCSS={renderedCSS}
+        onCssChange={(customCSS) => onOptionsChange({ ...options, customCSS })}
         content={content}
         mode={options.mode}
         showLineNumbers={options.code?.showLineNumbers ?? false}
@@ -287,6 +291,7 @@ export function TextNGPanel(props: Props) {
   ) : (
     <TextNGView
       {...processed}
+      customCSS={renderedCSS}
       code={options.code}
       fitContent={fitContentOn}
       contentRef={contentRef}
@@ -348,6 +353,7 @@ interface ProcessedContent extends RenderedContent {
 }
 
 interface TextNGViewProps extends ProcessedContent {
+  customCSS?: string;
   code: Options['code'];
   fitContent?: boolean;
   contentRef?: Ref<HTMLDivElement>;
@@ -365,6 +371,7 @@ const TextNGView = memo(function TextNGView({
   contentRef,
   transparent,
   hasData,
+  customCSS,
   consent,
 }: TextNGViewProps) {
   const styles = useStyles2(getStyles);
@@ -399,6 +406,7 @@ const TextNGView = memo(function TextNGView({
   const rendered = (
     <TextNGHtmlView
       html={content}
+      customCSS={customCSS}
       hasData={hasData}
       minHeight={fitContent ? undefined : fillHeight}
       consent={consent}
