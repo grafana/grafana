@@ -348,6 +348,7 @@ func handleQueryOrStream(
 
 	if chunked.IsRequestingChunkedResponse(httpreq.Header.Get("Accept")) {
 		sink := newStreamSink(w)
+		sink.gzip = useGzip(httpreq)
 		rsp, handled, err := service.QueryDataStream(ctx, pq.logger, pq.cache, pq.exprSvc, pq.mReq, pq.builder, pq.headers, b.concurrentQueryLimit, sink)
 		switch {
 		case rsp != nil && !sink.committed():

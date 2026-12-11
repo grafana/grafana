@@ -1,6 +1,7 @@
 package query
 
 import (
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -9,6 +10,8 @@ import (
 
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"k8s.io/apiserver/pkg/endpoints/handlers/responsewriters"
+	"k8s.io/apiserver/pkg/features"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
@@ -23,9 +26,13 @@ import (
 // failure can only be reported in the stream, as a Kubernetes Status line. Before that, nothing has been written
 // and the caller can still answer with a regular error response, even when the first record could not be written.
 type streamSink struct {
-	w       *writeTracker
-	writer  chunked.RawChunkReceiver // created with the first record
-	flusher http.Flusher
+	w      *writeTracker
+	writer chunked.RawChunkReceiver // created with the first record
+
+	// gzip asks for the stream to be gzip-compressed, as the apiserver compresses its other responses.
+	// gz is the compressor, created with the first record.
+	gzip bool
+	gz   *gzip.Writer
 
 	// failures has, for each query whose records carried an error, the last of those errors, as the response of a
 	// regular query would have it. finish reports the status that query.GetResponseCode gives for them, so a streamed
@@ -36,8 +43,16 @@ type streamSink struct {
 var _ chunked.RawChunkReceiver = (*streamSink)(nil)
 
 func newStreamSink(w http.ResponseWriter) *streamSink {
-	flusher, _ := w.(http.Flusher)
-	return &streamSink{w: &writeTracker{ResponseWriter: w}, flusher: flusher, failures: backend.Responses{}}
+	return &streamSink{w: &writeTracker{ResponseWriter: w}, failures: backend.Responses{}}
+}
+
+// gzipPool holds compressors at the level the apiserver uses for its own responses.
+var gzipPool = responsewriters.NewGzipWriterPoolOrDie()
+
+// useGzip reports whether the response to req is gzip-compressed, as the apiserver decides for its other responses:
+// the client accepts gzip and the APIResponseCompression feature gate is enabled.
+func useGzip(req *http.Request) bool {
+	return responsewriters.ContentEncodingSupported(req, features.APIResponseCompression) == "gzip"
 }
 
 // writeTracker remembers whether anything was written to the response, which is what commits its status.
@@ -66,6 +81,21 @@ func (t *writeTracker) Flush() {
 // Unwrap lets [http.ResponseController] reach the response.
 func (t *writeTracker) Unwrap() http.ResponseWriter { return t.ResponseWriter }
 
+// gzipResponseWriter compresses what is written to the response. Flush sends what was compressed so far, so every
+// record still reaches the client as soon as it is written.
+type gzipResponseWriter struct {
+	*writeTracker
+	gz *gzip.Writer
+}
+
+func (g *gzipResponseWriter) Write(b []byte) (int, error) { return g.gz.Write(b) }
+
+// Flush implements [http.Flusher]. An error of the compressor is kept by it and returned by the next Write.
+func (g *gzipResponseWriter) Flush() {
+	_ = g.gz.Flush()
+	g.writeTracker.Flush()
+}
+
 // committed reports whether part of the response was written, so its status can no longer change.
 // A record that failed before anything was written, for example because its frame could not be converted,
 // leaves the response uncommitted.
@@ -77,6 +107,35 @@ func (s *streamSink) abort() {
 	h.Del("Content-Type")
 	h.Del("X-Accel-Buffering")
 	h.Del("Cache-Control")
+	h.Del("Content-Encoding")
+	h.Del("Vary")
+	s.release()
+}
+
+// out is where the records are written: the response, through the compressor when the stream is compressed.
+func (s *streamSink) out() http.ResponseWriter {
+	if s.gz != nil {
+		return &gzipResponseWriter{writeTracker: s.w, gz: s.gz}
+	}
+	return s.w
+}
+
+// end completes the compressed stream, and returns the compressor to the pool.
+func (s *streamSink) end() {
+	if s.gz == nil {
+		return
+	}
+	_ = s.gz.Close()
+	s.w.Flush()
+	s.release()
+}
+
+func (s *streamSink) release() {
+	if s.gz != nil {
+		s.gz.Reset(nil)
+		gzipPool.Put(s.gz)
+		s.gz = nil
+	}
 }
 
 func (s *streamSink) commit() {
@@ -86,7 +145,13 @@ func (s *streamSink) commit() {
 	// Ask proxies in front of the querier not to hold the response back.
 	s.w.Header().Set("X-Accel-Buffering", "no")
 	s.w.Header().Set("Cache-Control", "no-store")
-	s.writer = chunked.NewChunkedHTTPWriter(s.w)
+	if s.gzip {
+		s.w.Header().Set("Content-Encoding", "gzip")
+		s.w.Header().Set("Vary", "Accept-Encoding")
+		s.gz = gzipPool.Get().(*gzip.Writer)
+		s.gz.Reset(s.w)
+	}
+	s.writer = chunked.NewChunkedHTTPWriter(s.out())
 }
 
 // OnChunk implements [chunked.RawChunkReceiver].
@@ -107,6 +172,7 @@ func (s *streamSink) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error {
 // JSONL response.
 func (s *streamSink) finish() int {
 	s.commit()
+	s.end()
 	return query.GetResponseCode(&backend.QueryDataResponse{Responses: s.failures})
 }
 
@@ -118,11 +184,13 @@ func (s *streamSink) finish() int {
 func (s *streamSink) fail(ctx context.Context, err error) int {
 	status := querystatus.ErrorStatus(ctx, err)
 	if line, mErr := json.Marshal(status); mErr == nil {
-		_, _ = s.w.Write(append(line, '\n'))
-		if s.flusher != nil {
-			s.flusher.Flush()
+		out := s.out()
+		_, _ = out.Write(append(line, '\n'))
+		if f, ok := out.(http.Flusher); ok {
+			f.Flush()
 		}
 	}
+	s.end()
 	return int(status.Code)
 }
 
