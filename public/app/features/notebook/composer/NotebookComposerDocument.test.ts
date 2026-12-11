@@ -18,7 +18,12 @@ import { composerApi } from 'app/features/plugins/components/restrictedGrafanaAp
 import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { NOTEBOOK_EDIT_SESSION_SOURCE } from '../analytics/types';
-import { NotebookConflictError, notebookResourceFor, updateNotebook } from '../api/notebookResource';
+import {
+  NotebookConflictError,
+  notebookResourceFor,
+  readNotebookResourceVersion,
+  updateNotebook,
+} from '../api/notebookResource';
 import { NotebookMutationClient } from '../mutation-api/NotebookMutationClient';
 import { NOTEBOOKS_FLAG, notebookSpec } from '../mutation-api/test-utils';
 import { needsConfirmBeforeLeaving } from '../scene/NotebookPrompt';
@@ -32,11 +37,12 @@ import { canEnterNotebookComposer, setRouteNotebook } from './notebookComposerAc
 // The Assistant's sidebar: the plugin that may float.
 const sidebarPresentation = () => getEffectiveExtensionSidebarPresentation('grafana-assistant-app');
 
-// Only the network write is stubbed, so what these tests see saved is what would be sent.
+// Stub the notebook network requests while exercising the real scene and save path.
 jest.mock('../api/notebookResource', () => ({
   ...jest.requireActual('../api/notebookResource'),
   updateNotebook: jest.fn(),
   createNotebook: jest.fn(),
+  readNotebookResourceVersion: jest.fn(),
 }));
 
 setPluginImportUtils({
@@ -55,6 +61,7 @@ beforeEach(() => {
   setTestFlags(COMPOSER_FLAGS);
   jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
   jest.mocked(updateNotebook).mockReset().mockResolvedValue({ generation: 2, resourceVersion: '2' });
+  jest.mocked(readNotebookResourceVersion).mockReset().mockResolvedValue(undefined);
 });
 
 afterEach(() => {
@@ -347,6 +354,39 @@ describe('writing', () => {
     expect(result.success).toBe(false);
     expect(scene.state.title).not.toBe('Around Composer');
     expect(scene.state.isEditing).toBeFalsy();
+  });
+
+  it('rejects a mutation that was awaiting the server when Composer opened', async () => {
+    const scene = onRoute();
+    scene.autosave.setState({ savedResourceVersion: '1' });
+    const conflictCheckStarted = createDeferred<void>();
+    const serverVersion = createDeferred<string>();
+    jest.mocked(readNotebookResourceVersion).mockImplementationOnce(() => {
+      conflictCheckStarted.resolve();
+      return serverVersion.promise;
+    });
+
+    const mutation = new NotebookMutationClient(scene).execute({
+      type: 'APPLY_NOTEBOOK_SPEC',
+      payload: { spec: notebookSpec({ title: 'Earlier mutation' }) },
+    });
+    await conflictCheckStarted.promise;
+    const session = enterNotebookComposer(scene);
+    await retitle(session, 'Composer edit');
+    serverVersion.resolve('1');
+
+    await expect(mutation).resolves.toEqual({
+      success: false,
+      error: 'Composer is open on this notebook. Edit it through the Composer session.',
+      changes: [],
+    });
+    expect(scene.getComposerSession()).toBe(session);
+    expect(scene.state.title).toBe('Composer edit');
+    expect(updateNotebook).not.toHaveBeenCalled();
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    expect(updateNotebook).toHaveBeenCalledWith('nb-1', expect.objectContaining({ title: 'Composer edit' }), '1');
   });
 });
 

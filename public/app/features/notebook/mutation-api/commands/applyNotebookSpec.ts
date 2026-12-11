@@ -50,6 +50,12 @@ const applyNotebookSpecPayloadSchema = z.strictObject({
 
 export type ApplyNotebookSpecPayload = z.infer<typeof applyNotebookSpecPayloadSchema>;
 
+const COMPOSER_OWNS_NOTEBOOK: MutationResult = {
+  success: false,
+  error: 'Composer is open on this notebook. Edit it through the Composer session.',
+  changes: [],
+};
+
 const SAVED_ELSEWHERE: MutationResult = {
   success: false,
   error:
@@ -82,11 +88,7 @@ export const applyNotebookSpecCommand: MutationCommand<ApplyNotebookSpecPayload,
       // Composer holds the notebook while it is open: its session is the only writer, and its saves wait
       // for it to end, so a write from here would neither go through it nor save.
       if (scene.getComposerSession()) {
-        return {
-          success: false,
-          error: 'Composer is open on this notebook. Edit it through the Composer session.',
-          changes: [],
-        };
+        return COMPOSER_OWNS_NOTEBOOK;
       }
 
       // Checked first and before anything else touches the scene: a caller that has not yet asked the
@@ -109,13 +111,18 @@ export const applyNotebookSpecCommand: MutationCommand<ApplyNotebookSpecPayload,
         viewOnlyChanges: payload.viewOnlyChanges,
         // Checked above, before the conflict check, as the write did before Composer shared it.
         viewOnlyChangesChecked: true,
+        // Composer can take ownership while the conflict check or spec preparation awaits.
+        gate: () => (scene.getComposerSession() ? COMPOSER_OWNS_NOTEBOOK : undefined),
         enterEditMode: true,
       });
       if (result.status === 'view_only_changes') {
         return viewOnlyChangesRefusal(result.elements);
       }
-      if (result.status !== 'applied') {
-        return { success: false, error: result.status === 'invalid' ? result.error : 'Refused.', changes: [] };
+      if (result.status === 'refused') {
+        return result.refusal;
+      }
+      if (result.status === 'invalid') {
+        return { success: false, error: result.error, changes: [] };
       }
       const { spec: appliedNotebook, warnings } = result;
 
