@@ -55,9 +55,11 @@ which live in the deployment_tools repository under `docs/grafana-router/specs/`
 - **The circuit breaker is passive only.** `gobreaker`'s two-step breaker, one per group, driven by
   the outcomes of real proxied requests; no active health probes. An outcome is reported as soon as
   the response status is written, never when the body ends, so a watch can't hold a half-open
-  breaker's trial slot. Only requests whose own context ended (`errCallerGone`) are excluded from
-  breaker accounting. A deadline the router sets on its own fetches, such as discovery, has the
-  cause `ErrRouterDeadline` (`callerGone`), so missing it counts against the backend. Any
+  breaker's trial slot. Two kinds of request are excluded from breaker accounting: a request whose
+  own context ended (`errCallerGone`), and a request the router answered itself before sending it
+  to the backend (`errNotSent`, see `NewLocalProxyError` below). A deadline the router sets on its
+  own fetches, such as discovery, has the cause `ErrRouterDeadline` (`callerGone`), so missing it
+  counts against the backend. Any
   `ResponseWriter` wrapper between `ReverseProxy` and the client must forward `Flush` (via
   `Unwrap`, or a no-op `Flush` for buffering writers). Handlers get
   `statusRecorder.writer()`, not the recorder itself, because in-process plugin apiservers need a
