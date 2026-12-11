@@ -12,6 +12,7 @@ import { ConfirmModal, Dropdown, LinkButton, Menu, Stack } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 import MoreButton from 'app/features/alerting/unified/components/MoreButton';
 import { AnalyzeRuleButton } from 'app/features/alerting/unified/components/assistant/AnalizeRuleButton';
+import { K8sRuleManifestExporter } from 'app/features/alerting/unified/components/export/K8sRuleManifestExporter';
 import { RedirectToCloneRule } from 'app/features/alerting/unified/components/rules/CloneRule';
 import { isGranted } from 'app/features/alerting/unified/hooks/abilities/abilityUtils';
 import { GRAFANA_RULES_SOURCE_NAME } from 'app/features/alerting/unified/utils/datasource';
@@ -32,6 +33,7 @@ export function RecordingRuleActions({ rule }: RecordingRuleActionsProps) {
   const abilities = useRecordingRuleAbilities(rule);
 
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [showExportDrawer, setShowExportDrawer] = useState(false);
   const [redirectToClone, setRedirectToClone] = useState(false);
 
   const [deleteRecordingRule] = useDeleteRecordingRuleMutation();
@@ -101,6 +103,11 @@ export function RecordingRuleActions({ rule }: RecordingRuleActionsProps) {
         icon="link"
         onClick={handleCopyLink}
       />
+      <Menu.Item
+        label={t('alerting.gma-rule-list.recording-rule-actions.export', 'Export')}
+        icon="download-alt"
+        onClick={() => setShowExportDrawer(true)}
+      />
       {isGranted(abilities.pause) && (
         <>
           <Menu.Divider />
@@ -145,6 +152,7 @@ export function RecordingRuleActions({ rule }: RecordingRuleActionsProps) {
         <MoreButton />
       </Dropdown>
 
+      {showExportDrawer && <K8sRuleManifestExporter rule={rule} onClose={() => setShowExportDrawer(false)} />}
       {showDeleteConfirm && (
         <ConfirmModal
           isOpen
