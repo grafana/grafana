@@ -10,9 +10,14 @@ import { getMessageFromError } from 'app/core/utils/errors';
 
 import { DeprecatedInternalId } from '../apiserver/types';
 
+import { resolveDataSourceAPIVersion } from './apiVersion';
+
 export const getDataSources = async (): Promise<DataSourceSettings[]> => {
   return await getBackendSrv().get('/api/datasources');
 };
+
+// The version saves used before they asked discovery, so it stands in when discovery can't answer.
+const LEGACY_DATASOURCE_API_VERSION = 'v0alpha1';
 
 // From pkg/storage/unified/apistore/secure.go
 const LEGACY_DATASOURCE_SECURE_VALUE_NAME_PREFIX = 'lds-sv-';
@@ -279,7 +284,7 @@ export const getDataSourcePlugins = () => getBackendSrv().get('/api/plugins', { 
 
 export const updateDataSource = async (dataSource: DataSourceSettings) => {
   if (getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesConfigUiUseNewDatasourceCRUDAPIs, false)) {
-    let k8sVersion = 'v0alpha1';
+    const k8sVersion = (await resolveDataSourceAPIVersion(dataSource.type)) ?? LEGACY_DATASOURCE_API_VERSION;
     let dsK8sSettings = convertLegacyDatasourceSettingsToK8sDatasourceSettings(
       dataSource,
       config.namespace,

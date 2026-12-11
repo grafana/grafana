@@ -24,7 +24,6 @@ import { updateNavIndex } from 'app/core/reducers/navModel';
 import { getBackendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 import { getMessageFromError } from 'app/core/utils/errors';
-import { DatasourceAPIVersions } from 'app/features/apiserver/client';
 import { ROUTES as CONNECTIONS_ROUTES } from 'app/features/connections/constants';
 import { getDatasourceSrv } from 'app/features/plugins/datasource_srv';
 import { pluginImporter } from 'app/features/plugins/importer/pluginImporter';
@@ -33,6 +32,7 @@ import { type DataSourcePluginCategory } from 'app/types/datasources';
 import { type ThunkDispatch, type ThunkResult } from 'app/types/store';
 
 import * as api from '../api';
+import { resolveDataSourceAPIVersion } from '../apiVersion';
 import { DATASOURCES_ROUTES } from '../constants';
 import { trackDataSourceCreated, trackDataSourceTested } from '../tracking';
 
@@ -292,8 +292,6 @@ export function loadDataSourcePlugins(): ThunkResult<void> {
   };
 }
 
-const dsApiVersions = new DatasourceAPIVersions();
-
 export function updateDataSource(dataSource: DataSourceSettings) {
   return async (
     dispatch: (
@@ -302,7 +300,7 @@ export function updateDataSource(dataSource: DataSourceSettings) {
   ) => {
     try {
       if (config.featureToggles.grafanaAPIServerWithExperimentalAPIs) {
-        dataSource.apiVersion = await dsApiVersions.get(dataSource.type);
+        dataSource.apiVersion = await resolveDataSourceAPIVersion(dataSource.type);
       }
       await api.updateDataSource(dataSource);
     } catch (err) {

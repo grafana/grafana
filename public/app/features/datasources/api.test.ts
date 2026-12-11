@@ -1,8 +1,21 @@
 import { of, throwError } from 'rxjs';
 
-import { type DataSourceInstanceSettings, type DataSourceSettings } from '@grafana/data';
-import { config, type BackendSrvRequest, type FetchError, type FetchResponse } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient, setDataSourceInstanceSettings } from '@grafana/runtime/internal';
+import { type CurrentUserDTO, type DataSourceInstanceSettings, type DataSourceSettings, OrgRole } from '@grafana/data';
+import {
+  config,
+  type BackendSrv as RuntimeBackendSrv,
+  type BackendSrvRequest,
+  type FetchError,
+  type FetchResponse,
+  invalidateAPIDiscovery,
+  setBackendSrv,
+} from '@grafana/runtime';
+import {
+  FlagKeys,
+  getFeatureFlagClient,
+  setAPIDiscoveryForTesting,
+  setDataSourceInstanceSettings,
+} from '@grafana/runtime/internal';
 import { type BackendSrv, getBackendSrv } from 'app/core/services/backend_srv';
 
 import {
@@ -11,6 +24,7 @@ import {
   deleteDataSource,
   convertK8sDatasourceSettingsToLegacyDatasourceSettings,
   convertLegacyDatasourceSettingsToK8sDatasourceSettings,
+  updateDataSource,
   type DataSourceSettingsK8s,
   type K8sMetadata,
   type DatasourceInstanceK8sSpec,
@@ -342,6 +356,68 @@ describe('Datasources / API', () => {
           database: '',
         },
       });
+    });
+  });
+
+  describe('updateDataSource()', () => {
+    const originalUser = config.bootData.user;
+    const marvin = {
+      id: 42,
+      uid: 'abc123',
+      version: 2,
+      name: 'Marvin',
+      type: 'marvin',
+      access: 'proxy',
+      url: '',
+      basicAuth: false,
+      basicAuthUser: '',
+      jsonData: {},
+      readOnly: false,
+    } as DataSourceSettings;
+
+    async function savedURL(): Promise<string> {
+      const put = jest.fn().mockResolvedValue({
+        kind: 'DataSource',
+        apiVersion: 'marvin.datasource.grafana.app/v1',
+        metadata: { name: 'abc123' },
+        spec: { title: 'Marvin' },
+      });
+      jest.mocked(getBackendSrv).mockReturnValueOnce({ put } as unknown as BackendSrv);
+
+      await updateDataSource(marvin);
+
+      expect(put).toHaveBeenCalledTimes(1);
+      const [url, body] = put.mock.calls[0];
+      expect(url).toBe(`/apis/${body.apiVersion}/namespaces/default/datasources/abc123`);
+      return url;
+    }
+
+    beforeEach(() => {
+      stubCRUDApisEnabled(true);
+    });
+
+    afterEach(() => {
+      config.bootData.user = originalUser;
+      invalidateAPIDiscovery();
+    });
+
+    it('saves through the version the plugin group prefers', async () => {
+      setAPIDiscoveryForTesting([
+        { group: 'marvin.datasource.grafana.app', versions: ['v1', 'v0alpha1'], preferredVersion: 'v1' },
+      ]);
+
+      expect(await savedURL()).toBe('/apis/marvin.datasource.grafana.app/v1/namespaces/default/datasources/abc123');
+    });
+
+    it('saves through v0alpha1 when discovery cannot answer', async () => {
+      invalidateAPIDiscovery();
+      // Discovery asks the server only with a user session, so the failed request is what leaves the answer unknown.
+      config.bootData.user = { isSignedIn: true, orgRole: OrgRole.Admin } as CurrentUserDTO;
+      setBackendSrv({ fetch: () => throwError(() => new Error('Network error')) } as unknown as RuntimeBackendSrv);
+
+      expect(await savedURL()).toBe(
+        '/apis/marvin.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc123'
+      );
     });
   });
 
