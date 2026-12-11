@@ -161,7 +161,13 @@ func folderAddr(helper *ProvisioningTestHelper) string {
 // fetchFolderPermissions performs the raw GET against the legacy folder
 // permissions API and decodes the ACL entries.
 func fetchFolderPermissions(addr, folderUID string) ([]interface{}, int, error) {
-	u := fmt.Sprintf("http://admin:admin@%s/api/folders/%s/permissions", addr, folderUID)
+	return fetchPermissions(addr, "folders/"+folderUID)
+}
+
+// fetchPermissions performs the raw GET against a legacy permissions API, such as
+// "folders/<uid>" or "dashboards/uid/<uid>", and decodes the ACL entries.
+func fetchPermissions(addr, resourcePath string) ([]interface{}, int, error) {
+	u := fmt.Sprintf("http://admin:admin@%s/api/%s/permissions", addr, resourcePath)
 	resp, err := http.Get(u) //nolint:gosec
 	if err != nil {
 		return nil, 0, err
@@ -172,9 +178,49 @@ func fetchFolderPermissions(addr, folderUID string) ([]interface{}, int, error) 
 	}
 	var perms []interface{}
 	if err := json.NewDecoder(resp.Body).Decode(&perms); err != nil {
-		return nil, resp.StatusCode, fmt.Errorf("decode permissions response for %q: %w", folderUID, err)
+		return nil, resp.StatusCode, fmt.Errorf("decode permissions response for %q: %w", resourcePath, err)
 	}
 	return perms, resp.StatusCode, nil
+}
+
+// RequireDefaultRootDashboardPermissions asserts that a dashboard at the top level
+// carries the default Editor → Edit and Viewer → View grants: it has no folder to
+// inherit access from. It waits because storage grants them right after the
+// dashboard is written.
+func RequireDefaultRootDashboardPermissions(t *testing.T, helper *ProvisioningTestHelper, dashboardUID string) {
+	t.Helper()
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		perms, code, err := fetchPermissions(folderAddr(helper), "dashboards/uid/"+dashboardUID)
+		if !assert.NoError(c, err, "GET dashboard permissions for %q", dashboardUID) {
+			return
+		}
+		if !assert.Equal(c, http.StatusOK, code, "unexpected status for %q", dashboardUID) {
+			return
+		}
+		assert.Truef(c, permissionsContainRole(perms, "Editor", FolderPermissionEdit),
+			"expected Editor→Edit in ACL for %q; got: %v", dashboardUID, perms)
+		assert.Truef(c, permissionsContainRole(perms, "Viewer", FolderPermissionView),
+			"expected Viewer→View in ACL for %q; got: %v", dashboardUID, perms)
+	}, 30*time.Second, 100*time.Millisecond,
+		"root dashboard %q should have default Editor/Viewer permissions", dashboardUID)
+}
+
+// RequireDashboardAccessible asserts that GET /api/dashboards/uid/{dashboardUID}
+// returns HTTP 200 with the supplied Basic Auth credentials. It waits past the
+// 60s basic role permission cache, which can still hold the role's permissions
+// from before the dashboard was granted to it.
+func RequireDashboardAccessible(t *testing.T, helper *ProvisioningTestHelper, dashboardUID, login, password string) {
+	t.Helper()
+	u := fmt.Sprintf("http://%s:%s@%s/api/dashboards/uid/%s", login, password, folderAddr(helper), dashboardUID)
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		resp, err := http.Get(u) //nolint:gosec
+		if !assert.NoError(c, err, "GET dashboard %q as user %q", dashboardUID, login) {
+			return
+		}
+		defer resp.Body.Close() //nolint:errcheck
+		assert.Equal(c, http.StatusOK, resp.StatusCode,
+			"dashboard %q should be accessible to %q", dashboardUID, login)
+	}, 90*time.Second, 500*time.Millisecond)
 }
 
 // permissionsContainRole reports whether perms has an entry matching the given

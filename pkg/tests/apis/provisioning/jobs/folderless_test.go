@@ -62,6 +62,12 @@ func TestIntegrationProvisioning_FolderlessSyncPlacement(t *testing.T) {
 		"root-level dashboard must have no parent folder")
 	require.Equal(t, repo, rootDash.GetAnnotations()[utils.AnnoKeyManagerIdentity])
 
+	// With no parent folder to inherit from, the root dashboard needs its own default
+	// grants, or only admins can open it.
+	common.RequireDefaultRootDashboardPermissions(t, helper, allPanelsUID)
+	common.RequireDashboardAccessible(t, helper, allPanelsUID, "viewer", "viewer")
+	common.RequireDashboardAccessible(t, helper, allPanelsUID, "editor", "editor")
+
 	// Nested dashboard must live inside the top-level folder.
 	nestedDash, err := helper.DashboardsV1.Resource.Get(t.Context(), timelineUID, metav1.GetOptions{})
 	require.NoError(t, err, "nested dashboard should exist")
