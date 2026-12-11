@@ -348,6 +348,60 @@
             "subformOptions": null
           },
           {
+            "element": "input",
+            "inputType": "text",
+            "label": "Content",
+            "description": "Templated text outside the embed",
+            "placeholder": "",
+            "propertyName": "content",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "text",
+            "label": "Username",
+            "description": "Overrides the webhook username",
+            "placeholder": "",
+            "propertyName": "username",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "text",
+            "label": "Avatar URL",
+            "description": "Overrides the webhook avatar",
+            "placeholder": "",
+            "propertyName": "avatar_url",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
             "element": "subform",
             "inputType": "",
             "label": "HTTP Config",
