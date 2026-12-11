@@ -14,12 +14,16 @@ import (
 	"github.com/grafana/grafana/pkg/util/errhttp"
 )
 
-// GlobalHybridSearchDelegate handles a validated explicit target before the local
-// search path. A delegate that returns true owns authorization and the response.
-// The route has already read the query from the request body. When forwarding
-// over HTTP, encode the query argument into a fresh body. For a per-resource
-// route, use the selected target to build the URL and set Resources to nil
-// before encoding the query.
+// GlobalHybridSearchDelegate receives the validated query once for an explicit
+// target selection, before the local search path. Returning true owns authorization
+// and the response for the whole query. A single-target delegate should decline
+// multi-target queries by returning false without writing, or write an explicit
+// error response and return true.
+//
+// The route has already read the request body. When forwarding over HTTP,
+// encode the query argument into a fresh body. For a per-resource route, match
+// the target to a known route or validate each URL path segment before building
+// the URL. Set Resources to nil before encoding.
 type GlobalHybridSearchDelegate func(http.ResponseWriter, *http.Request, searchv0.HybridSearchQuery, string) bool
 
 // GlobalHybridSearchFor retains known API authorization policies while the
