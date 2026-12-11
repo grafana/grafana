@@ -5,7 +5,8 @@ import { logInfo } from '@grafana/runtime';
 import { LinkButton, Stack } from '@grafana/ui';
 
 import { LogMessages } from '../../Analytics';
-import { AlertingAction, useAlertingAbility } from '../../hooks/useAbilities';
+import { useExternalGlobalRuleAbility, useGlobalRuleAbility } from '../../hooks/abilities/rules/ruleAbilities';
+import { ExternalRuleAction, RuleAction } from '../../hooks/abilities/types';
 import { createReturnTo } from '../../hooks/useReturnTo';
 import { createRelativeUrl } from '../../utils/url';
 
@@ -29,13 +30,10 @@ export const RuleListActionButtons = memo<RuleListActionButtonsProps>(({ hasAler
 RuleListActionButtons.displayName = 'RuleListActionButtons';
 
 function CreateAlertButtons() {
-  const [createRuleSupported, createRuleAllowed] = useAlertingAbility(AlertingAction.CreateAlertRule);
-  const [createCloudRuleSupported, createCloudRuleAllowed] = useAlertingAbility(AlertingAction.CreateExternalAlertRule);
+  const { granted: canCreateGrafanaRules } = useGlobalRuleAbility(RuleAction.Create);
+  const { granted: canCreateCloudRules } = useExternalGlobalRuleAbility(ExternalRuleAction.CreateAlertRule);
 
   const returnTo = createReturnTo();
-
-  const canCreateCloudRules = createCloudRuleSupported && createCloudRuleAllowed;
-  const canCreateGrafanaRules = createRuleSupported && createRuleAllowed;
 
   if (canCreateGrafanaRules || canCreateCloudRules) {
     return (

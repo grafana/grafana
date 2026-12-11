@@ -11,7 +11,8 @@ import { AccessControlAction } from 'app/types/accessControl';
 import { type CombinedRuleNamespace } from 'app/types/unified-alerting';
 
 import { DEFAULT_PER_PAGE_PAGINATION } from '../../../../../core/constants';
-import { AlertingAction, useAlertingAbility } from '../../hooks/useAbilities';
+import { useExternalGlobalRuleAbility } from '../../hooks/abilities/rules/ruleAbilities';
+import { ExternalRuleAction } from '../../hooks/abilities/types';
 import { type DataSourcesForRulesResult } from '../../hooks/useDataSourcesForRules';
 import { usePagination } from '../../hooks/usePagination';
 import { useUnifiedAlertingSelector } from '../../hooks/useUnifiedAlertingSelector';
@@ -150,10 +151,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
 });
 
 function CreateRecordingRuleButton() {
-  const [createCloudRuleSupported, createCloudRuleAllowed] = useAlertingAbility(AlertingAction.CreateExternalAlertRule);
   const location = useLocation();
 
-  const canCreateCloudRules = createCloudRuleSupported && createCloudRuleAllowed;
+  const { granted: canCreateCloudRules } = useExternalGlobalRuleAbility(ExternalRuleAction.CreateAlertRule);
 
   if (canCreateCloudRules) {
     return (

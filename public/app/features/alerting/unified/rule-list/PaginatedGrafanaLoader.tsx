@@ -11,7 +11,8 @@ import { WithReturnButton } from '../components/WithReturnButton';
 import { GrafanaRuleGroupExporter } from '../components/export/GrafanaRuleGroupExporter';
 import { FolderActionsButton } from '../components/folder-actions/FolderActionsButton';
 import { GrafanaNoRulesCTA } from '../components/rules/NoRulesCTA';
-import { AlertingAction, useAlertingAbility } from '../hooks/useAbilities';
+import { useGlobalRuleAbility } from '../hooks/abilities/rules/ruleAbilities';
+import { RuleAction } from '../hooks/abilities/types';
 import { GRAFANA_RULES_SOURCE_NAME } from '../utils/constants';
 import { makeFolderAlertsLink } from '../utils/misc';
 import { groups } from '../utils/navigation';
@@ -242,11 +243,10 @@ interface GrafanaGroupActionsProps {
 function GrafanaGroupActions({ folderUid, groupName, readOnly }: GrafanaGroupActionsProps) {
   const [showExportDrawer, setShowExportDrawer] = useState(false);
 
-  const [editRuleSupported, editRuleAllowed] = useAlertingAbility(AlertingAction.UpdateAlertRule);
-  const [exportRulesSupported, exportRulesAllowed] = useAlertingAbility(AlertingAction.ExportGrafanaManagedRules);
+  const { granted: editRuleAllowed } = useGlobalRuleAbility(RuleAction.Update);
+  const { granted: canExport } = useGlobalRuleAbility(RuleAction.ExportRules);
 
-  const canEdit = editRuleSupported && editRuleAllowed && !readOnly;
-  const canExport = exportRulesSupported && exportRulesAllowed;
+  const canEdit = editRuleAllowed && !readOnly;
 
   if (!canEdit && !canExport) {
     return null;

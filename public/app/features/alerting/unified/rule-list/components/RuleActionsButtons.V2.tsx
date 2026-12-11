@@ -19,7 +19,8 @@ import {
 import { type RulerRuleDTO } from 'app/types/unified-alerting-dto';
 
 import { logWarning } from '../../Analytics';
-import { AlertRuleAction, skipToken, useGrafanaPromRuleAbility, useRulerRuleAbility } from '../../hooks/useAbilities';
+import { skipToken } from '../../hooks/abilities/rules/ruleAbilities.utils';
+import { AlertRuleAction, useGrafanaPromRuleAbility, useRulerRuleAbility } from '../../hooks/useAbilities';
 import * as ruleId from '../../utils/rule-id';
 import {
   getRuleUID,
