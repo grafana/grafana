@@ -34,14 +34,16 @@ export function ToolbarExtensionPointMenu({ extensions, onSelect }: Props): Reac
 function renderItems(extensions: PluginExtensionLink[], onSelect: (link: PluginExtensionLink) => void): JSX.Element[] {
   return extensions.map((extension) => {
     const dataTestId = selectors.pages.Explore.toolbar.add(extension.title);
+    const isRecentNotebook = extension.id === RECENT_NOTEBOOK_EXTENSION_ID;
+
     return (
       <Menu.Item
         testId={dataTestId}
         ariaLabel={extension.title}
         icon={extension?.icon || 'plug'}
         key={extension.id}
-        label={extension.title}
-        showLabelTooltipOnOverflow={extension.id === RECENT_NOTEBOOK_EXTENSION_ID}
+        label={isRecentNotebook ? extension.title : truncateTitle(extension.title, 25)}
+        showLabelTooltipOnOverflow={isRecentNotebook}
         onClick={(event) => {
           if (extension.path) {
             return onSelect(extension);

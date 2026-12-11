@@ -37,13 +37,16 @@ describe('ToolbarExtensionPointMenu', () => {
       />
     );
 
-    for (const label of [title, otherTitle]) {
+    const pluginRow = screen.getByRole('menuitem', { name: otherTitle });
+    const shortPluginLabel = 'A long action from an...';
+    expect(pluginRow).toHaveTextContent(shortPluginLabel);
+    for (const label of [title, shortPluginLabel]) {
       Object.defineProperty(screen.getByText(label), 'scrollWidth', { value: 300 });
     }
     await user.hover(screen.getByRole('menuitem', { name: title }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(title);
 
-    await user.hover(screen.getByRole('menuitem', { name: otherTitle }));
+    await user.hover(pluginRow);
     expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 });
