@@ -1,3 +1,5 @@
+import './mockGuestSources';
+
 import { render } from '@testing-library/react';
 
 import { type CoreApp, type DataFrame, dateTime, EventBusSrv, LoadingState } from '@grafana/data';

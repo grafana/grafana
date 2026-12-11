@@ -24,7 +24,7 @@ export const PUBLIC_PATH = 'public/build/';
 export function createSwcRule({ reactRefresh = false } = {}): RuleSetRule {
   return {
     test: /\.tsx?$/,
-    resourceQuery: { not: [/text-panel-runtime/] },
+    resourceQuery: { not: [/text-panel-runtime/, /guest-source/] },
     use: {
       loader: 'builtin:swc-loader',
       options: {
@@ -182,6 +182,7 @@ export default (env: Env = {}, { hmr = false }: CommonOptions = {}): Configurati
         },
       },
       rules: [
+        { resourceQuery: /guest-source/, type: 'asset/source' },
         {
           resourceQuery: /text-panel-runtime/,
           type: 'javascript/auto',

@@ -1,7 +1,7 @@
 import { t } from '@grafana/i18n';
 import { Badge } from '@grafana/ui';
 
-import { MAX_RENDERED_CHARS, MAX_RENDERED_ROWS } from './renderContent';
+import { MAX_RENDERED_CHARS, MAX_RENDERED_ROWS } from './limits';
 
 export const TRUNCATION_NOTICE_TEST_ID = 'TextNG-truncation-notice';
 

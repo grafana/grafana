@@ -17960,6 +17960,14 @@
     "name-show-mini-map": "Show mini map"
   },
   "textng": {
+    "after-render": {
+      "failed": "After-render script failed. Interactions are unavailable for this render.",
+      "invalid-controls": "Check the interaction markup. Each row supports uniquely named, labeled inputs and one text or disclosure target."
+    },
+    "before-render": {
+      "fallback-error": "The template could not render without the before-render script. {{reason}}",
+      "skipped": "Before-render script skipped. {{reason}}"
+    },
     "category-data": "Data",
     "category-text": "Text",
     "code-view": {
@@ -17981,10 +17989,12 @@
       "text": "Formatted value without its unit, or the text of the value mapping that matched"
     },
     "editor": {
+      "after-render-file": "After render TS/JS",
       "edit-file": "Edit file",
       "file-picker-label": "File",
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
+      "before-render-file": "Before render TS/JS",
       "css-file": "CSS",
       "feedback": "Give feedback",
       "footer-line-numbers": "Line numbers",

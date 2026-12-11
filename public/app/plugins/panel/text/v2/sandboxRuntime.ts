@@ -1,3 +1,7 @@
+import { isRowUpdate } from './afterRender';
+import { prepareDisclosure } from './frameDisclosure';
+import { captureInputs, prepareInputs } from './frameInputs';
+import { MAX_RENDERED_ROWS } from './limits';
 import type { RenderDiagrams } from './sandboxMermaid';
 import {
   MAX_BLOCKED_URL_CHARS,
@@ -14,6 +18,7 @@ import {
   type RenderCommand,
   type MermaidCommand,
   type StylesCommand,
+  type InteractionCommand,
 } from './sandboxProtocol';
 
 const bootstrap = document.currentScript;
@@ -49,6 +54,12 @@ let violationTimer = 0;
 let verificationTimer = 0;
 let readyTimer = 0;
 let observer: ResizeObserver | undefined;
+let tickTimer = 0;
+const tickingRows = new Set<number>();
+let inputControls: Array<Map<string, HTMLInputElement>> = [];
+let inputScope: string | undefined;
+let savedInputs: ReturnType<typeof captureInputs> | undefined;
+let disclosures: Array<ReturnType<typeof prepareDisclosure>> = [];
 let content: HTMLDivElement | undefined;
 let lastDimensions: { height: number; contentHeight: number } | undefined;
 let receiveMermaid: ((source?: string) => void) | undefined;
@@ -266,6 +277,14 @@ async function render(command: RenderCommand) {
   if (command.globalCss !== undefined) {
     applyStyles(command.globalCss);
   }
+  // A second refresh can arrive while the first render still waits for fonts or diagrams.
+  if (!command.inputScope || command.inputScope !== inputScope) {
+    savedInputs = undefined;
+  } else if (inputControls[0]) {
+    savedInputs = captureInputs(inputControls[0]);
+  }
+  inputControls = [];
+  inputScope = command.inputScope;
   applyPanelStyles(command.customCSS);
   content?.remove();
   content = document.createElement('div');
@@ -277,6 +296,12 @@ async function render(command: RenderCommand) {
     const range = document.createRange();
     range.selectNodeContents(content);
     content.append(range.createContextualFragment(command.html));
+  } else if (command.interactionRows) {
+    for (const html of command.interactionRows) {
+      const root = document.createElement('div');
+      root.innerHTML = html;
+      content.append(root);
+    }
   } else {
     content.innerHTML = command.html;
   }
@@ -296,6 +321,50 @@ async function render(command: RenderCommand) {
   if (isCancelled()) {
     return;
   }
+  if (policy !== undefined && command.interactionRows) {
+    let invalid = false;
+    disclosures = Array.from(container.children, (root, row) => {
+      if (!(root instanceof HTMLElement)) {
+        return undefined;
+      }
+      try {
+        const disclosure = prepareDisclosure(root, () => {
+          if (!isCancelled()) {
+            send({ type: 'interaction', event: { type: 'click', row } });
+          }
+        });
+        const controls = prepareInputs(
+          root,
+          (input) => {
+            if (!isCancelled()) {
+              send({ type: 'interaction', event: { type: 'input', row, ...input } });
+            }
+          },
+          row === 0 ? savedInputs : undefined
+        );
+        inputControls[row] = controls;
+        if (!controls.size) {
+          return disclosure;
+        }
+        return {
+          snapshot: {
+            hidden: false,
+            ...disclosure?.snapshot,
+            inputs: Array.from(controls, ([name, input]) => ({ name, value: input.value })),
+          },
+          update: (hidden: boolean, text?: string) => disclosure?.update(hidden, text),
+        };
+      } catch {
+        invalid = true;
+        return undefined;
+      }
+    });
+    savedInputs = undefined;
+    send({
+      type: 'interaction',
+      event: { type: 'mount', rows: disclosures.map((item) => item?.snapshot ?? null), invalid },
+    });
+  }
   measure();
   // Hidden/offscreen cross-origin frames can suspend animation frames. Yield a task for queued CSP reports instead.
   readyTimer = window.setTimeout(() => {
@@ -305,7 +374,7 @@ async function render(command: RenderCommand) {
   }, 0);
 }
 
-function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCommand>) {
+function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCommand | InteractionCommand>) {
   const command = event.data;
   if (
     event.source !== window.parent ||
@@ -316,6 +385,44 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
     !verified ||
     disposed
   ) {
+    return;
+  }
+  if (command.type === 'disclosure-state') {
+    if (
+      policy !== undefined &&
+      revision === command.revision &&
+      Array.isArray(command.updates) &&
+      command.updates.length <= disclosures.length &&
+      command.updates.every(isRowUpdate)
+    ) {
+      for (const { row, hidden, text, ticking, inputs } of command.updates) {
+        disclosures[row]?.update(hidden, text);
+        for (const { name, value } of inputs ?? []) {
+          const input = inputControls[row]?.get(name);
+          if (input && input.value !== value) {
+            input.value = value;
+          }
+        }
+        if (ticking) {
+          tickingRows.add(row);
+        } else {
+          tickingRows.delete(row);
+        }
+      }
+      if (!command.updates.length || !tickingRows.size) {
+        clearTimeout(tickTimer);
+        tickTimer = 0;
+        tickingRows.clear();
+      } else if (!tickTimer) {
+        tickTimer = window.setTimeout(
+          () => {
+            tickTimer = 0;
+            send({ type: 'interaction', event: { type: 'tick' } });
+          },
+          1000 - (Date.now() % 1000)
+        );
+      }
+    }
     return;
   }
   if (command.type === 'styles') {
@@ -349,11 +456,19 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
     command.revision <= revision ||
     (policy === undefined && revision >= 0) ||
     typeof command.html !== 'string' ||
+    (command.interactionRows !== undefined &&
+      (!Array.isArray(command.interactionRows) ||
+        command.interactionRows.length > MAX_RENDERED_ROWS ||
+        !command.interactionRows.every((html) => typeof html === 'string'))) ||
     (command.customCSS !== undefined && typeof command.customCSS !== 'string') ||
     (command.globalCss === undefined ? globalCss === undefined : typeof command.globalCss !== 'string')
   ) {
     return;
   }
+  clearTimeout(tickTimer);
+  tickTimer = 0;
+  tickingRows.clear();
+  disclosures = [];
   revision = command.revision;
   receiveMermaid?.();
   receiveMermaid = undefined;
@@ -370,6 +485,9 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
 }
 
 function dispose() {
+  clearTimeout(tickTimer);
+  tickTimer = 0;
+  tickingRows.clear();
   disposed = true;
   receiveMermaid?.();
   receiveMermaid = undefined;

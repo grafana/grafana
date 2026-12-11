@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { textUtil } from '@grafana/data';
 
+import type { RowInteractions } from './afterRender';
 import { loadSandboxMermaid, loadSandboxRuntime } from './loadSandboxRuntime';
 import {
   MAX_BLOCKED_URL_CHARS,
@@ -54,6 +55,7 @@ function listenToFrame(channel: string, listener: (event: MessageEvent) => void)
 export interface SandboxFrameProps {
   /** Sanitized when protected; legacy HTML respects the administrator's sanitizer setting. */
   html: string;
+  interactions?: RowInteractions;
   globalCss: string;
   customCSS?: string;
   /** Omitted, not empty, for panels without dataframes. */
@@ -135,6 +137,7 @@ function useFrameRuntime({
   customCSS,
   policy,
   mermaid,
+  interactions,
   diagramError = 'Diagram could not be rendered',
   onRecreate,
 }: SandboxFrameProps & { onRecreate: () => void }) {
@@ -146,6 +149,7 @@ function useFrameRuntime({
   const [nonce] = useState(() => document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce || randomId());
   const protectedFrame = policy !== undefined;
 
+  useLayoutEffect(() => () => interactions?.release(), [interactions]);
   const controllerRef = useRef<ReturnType<typeof createFrameController> | null>(null);
   const command = useMemo<FullRenderCommand>(
     () => ({
@@ -153,21 +157,25 @@ function useFrameRuntime({
       channel,
       type: 'render',
       html,
+      inputScope: protectedFrame ? interactions?.inputScope : undefined,
+      interactionRows: protectedFrame ? interactions?.html : undefined,
       globalCss,
       customCSS,
       mermaid,
       diagramError,
     }),
-    [channel, html, globalCss, customCSS, mermaid, diagramError]
+    [channel, html, globalCss, customCSS, mermaid, diagramError, interactions, protectedFrame]
   );
+  const latestInteractions = useRef(interactions);
   const latestCommand = useRef(command);
   useLayoutEffect(() => {
+    latestInteractions.current = interactions;
     latestCommand.current = command;
     if (controllerRef.current?.update(command) === false) {
       // Failed documents and blocked stylesheet loads need a fresh attempt.
       onRecreate();
     }
-  }, [command, onRecreate]);
+  }, [command, interactions, onRecreate]);
 
   useLayoutEffect(() => {
     if (!iframeRef.current) {
@@ -179,6 +187,7 @@ function useFrameRuntime({
       nonce,
       protectedFrame,
       renderCommand: latestCommand.current,
+      dispatch: (event) => latestInteractions.current?.dispatch(event) ?? [],
       onRecreate,
       onReset: () => setSandboxState({ status: 'loading', resources: [] }),
       onStatus: (status) =>
@@ -204,6 +213,7 @@ function useFrameRuntime({
 }
 
 interface FrameControllerOptions {
+  dispatch: RowInteractions['dispatch'];
   iframe: HTMLIFrameElement;
   policy?: string;
   nonce: string;
@@ -217,6 +227,7 @@ interface FrameControllerOptions {
 }
 
 function createFrameController({
+  dispatch,
   iframe,
   policy,
   nonce,
@@ -281,6 +292,23 @@ function createFrameController({
         return sendRender(message.document);
       case 'mermaid-needed':
         return loadRequestedMermaid();
+      case 'interaction': {
+        if (!protectedFrame || !renderedDocument || hasFailed || !renderCommand.interactionRows) {
+          return;
+        }
+        const updates = dispatch(message.event);
+        iframe.contentWindow.postMessage(
+          {
+            protocol: TEXT_FRAME_PROTOCOL,
+            type: 'disclosure-state',
+            channel: renderCommand.channel,
+            revision,
+            updates,
+          },
+          targetOrigin
+        );
+        return;
+      }
       case 'rendered':
         return markRendered();
       case 'resize':
@@ -388,6 +416,8 @@ function createFrameController({
   function update(next: FullRenderCommand): boolean {
     const contentChanged =
       next.html !== renderCommand.html ||
+      next.interactionRows !== renderCommand.interactionRows ||
+      next.inputScope !== renderCommand.inputScope ||
       next.mermaid !== renderCommand.mermaid ||
       next.diagramError !== renderCommand.diagramError;
     const cssChanged = next.globalCss !== renderCommand.globalCss;

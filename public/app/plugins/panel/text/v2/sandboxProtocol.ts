@@ -1,5 +1,6 @@
 import type { MermaidConfig } from 'mermaid';
 
+import { isInteractionEvent, type InteractionEvent, type RowUpdate } from './afterRender';
 import {
   MAX_BLOCKED_URL_CHARS,
   MAX_BLOCKED_URL_COUNT,
@@ -23,6 +24,8 @@ export interface RenderCommand {
   revision: number;
   type: 'render';
   html: string;
+  interactionRows?: string[];
+  inputScope?: string;
   customCSS?: string;
   /** Required for the first render; omitted on updates to retain the document's stylesheet. */
   globalCss?: string;
@@ -53,7 +56,16 @@ export interface StylesCommand {
   customCSS?: string;
 }
 
+export interface InteractionCommand {
+  protocol: typeof TEXT_FRAME_PROTOCOL;
+  channel: string;
+  revision: number;
+  type: 'disclosure-state';
+  updates: RowUpdate[];
+}
+
 export type FrameNotification =
+  | { type: 'interaction'; event: InteractionEvent }
   | { type: 'ready'; document: string }
   | { type: 'rendered' | 'error' | 'mermaid-needed' }
   | { type: 'resize'; height: number; contentHeight: number }
@@ -80,6 +92,8 @@ export function isFrameNotification(
     return false;
   }
   switch (value.type) {
+    case 'interaction':
+      return 'event' in value && isInteractionEvent(value.event);
     case 'ready':
       return 'document' in value && typeof value.document === 'string';
     case 'rendered':

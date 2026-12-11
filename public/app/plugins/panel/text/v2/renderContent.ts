@@ -10,18 +10,15 @@ import {
   type ScopedVars,
 } from '@grafana/data';
 import { t } from '@grafana/i18n';
+import { variableRegex } from 'app/features/variables/utils';
 
 import { RenderMode, TextMode } from '../panelcfg.gen';
 
+import type { RowInteractions } from './afterRender';
 import { buildAllRowsContext, buildRows, type CompiledTemplate, compileTemplate } from './handlebars';
+import { MAX_RENDERED_CHARS, MAX_RENDERED_ROWS } from './limits';
 import { withReducerMacros } from './reducerMacros';
 import { transformContent } from './utils';
-
-/** Hard ceiling on the rows a single render pass may cover, so a large query cannot hang the panel. */
-export const MAX_RENDERED_ROWS = 1000;
-
-/** Render cost follows output size, not row count, and markdown-it degrades superlinearly. */
-export const MAX_RENDERED_CHARS = 100_000;
 
 /** How far back from the cap a line break is still worth cutting on. */
 const CUT_BACKTRACK_CHARS = 1000;
@@ -34,6 +31,8 @@ export interface RowWindow {
 
 /** What to render, built from either the panel options or the editor's draft. */
 export interface TextTemplate {
+  /** Preserve row boundaries for independently mounted interaction roots. */
+  separateRows?: boolean;
   content: string;
   mode: TextMode;
   series?: DataFrame[];
@@ -41,18 +40,23 @@ export interface TextTemplate {
   format?: string;
   /** Per-row renders only. */
   rowWindow?: RowWindow;
+  guest?: CompiledTemplate;
 }
 
 /** A finished render pass, or the error that stopped it. */
 export interface RenderedContent {
   content: string;
   error?: string;
+  beforeRenderWarning?: string;
+  interactions?: RowInteractions;
+  afterRenderWarning?: string;
   /** The character ceiling cut the output short, so what renders is incomplete. */
   truncated?: boolean;
 }
 
 /** Interpolated output, and whether the character ceiling cut it short. */
 export interface InterpolatedContent {
+  rows?: string[];
   content: string;
   truncated: boolean;
 }
@@ -80,16 +84,44 @@ export function countRows(series: DataFrame[]): number {
   return series.reduce((total, frame) => total + (frame.fields.length > 0 ? frame.length : 0), 0);
 }
 
+// Only the template author can request a host lookup. Row values and helpers can emit
+// arbitrary text, so never hand an entire guest result to the dashboard interpolator.
+function interpolateGuestTokens(source: string, resolve: InterpolateFunction): InterpolateFunction {
+  const pattern = new RegExp(variableRegex.source, 'g');
+  const tokens = new Set(source.match(pattern));
+  return (output, scope, format) => {
+    if (!tokens.size) {
+      return output;
+    }
+    const values = new Map<string, string>();
+    return output.replace(pattern, (token) => {
+      if (!tokens.has(token)) {
+        return token;
+      }
+      const cached = values.get(token);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const value = resolve(token, scope, format);
+      values.set(token, value);
+      return value;
+    });
+  };
+}
+
 export function interpolateTemplate(
   template: TextTemplate,
   replaceVariables: InterpolateFunction
 ): InterpolatedContent {
   const { content, mode, series = [], renderMode, format } = template;
-  const interpolate = withReducerMacros(replaceVariables);
+  const resolve = withReducerMacros(replaceVariables);
+  const interpolate = template.guest ? interpolateGuestTokens(content, resolve) : resolve;
 
   // Code mode shows the source verbatim, and Handlebars' HTML escaping would mangle it.
   const compiled =
-    mode !== TextMode.Code ? compileTemplate(escapeCommentedTemplates(content), replaceVariables) : undefined;
+    mode !== TextMode.Code
+      ? (template.guest ?? compileTemplate(escapeCommentedTemplates(content), replaceVariables))
+      : undefined;
 
   if (renderMode === RenderMode.PerRow && hasRenderableData(series)) {
     return interpolateEveryRow(template, series, interpolate, compiled);
@@ -105,7 +137,8 @@ export function interpolateTemplate(
   const context = buildAllRowsContext(series, MAX_RENDERED_ROWS, () => {
     readRows = true;
   });
-  const rendered = interpolate(compiled(context), scopedVars, format);
+  const output = compiled(context);
+  const rendered = interpolate(output, scopedVars, format);
 
   // A Once template emits one string, so the row ceiling cannot bound its size.
   const cut = cutToMaxChars(rendered);
@@ -138,7 +171,7 @@ const UNESCAPED_MUSTACHE = /(?<!\\)\{\{/g;
 // A comment the template itself builds, as in `{{#if hide}}<!--{{/if}}`, is not rescued by this.
 // Its delimiters sit inside the comment span either way, so the `{{#if}}` outside pairs with a
 // different `{{/if}}` than the author wrote, whatever is done to the contents.
-function escapeCommentedTemplates(content: string): string {
+export function escapeCommentedTemplates(content: string): string {
   return content.replace(HTML_COMMENT, (comment) => comment.replace(UNESCAPED_MUSTACHE, '\\{{'));
 }
 
@@ -230,7 +263,8 @@ function interpolateEveryRow(
         __dataContext: { value: { data: series, frame, field, rowIndex, frameIndex } },
       };
 
-      const block = replaceVariables(compiled ? compiled(rows[offset]) : content, scopedVars, format);
+      const output = compiled ? compiled(rows[offset]) : content;
+      const block = replaceVariables(output, scopedVars, format);
 
       blocks.push(block);
       renderedChars += block.length;
@@ -253,7 +287,21 @@ function interpolateEveryRow(
   const totalRows = countRows(series);
   const requestedRows = rowWindow ? Math.min(rowWindow.count, Math.max(0, totalRows - windowStart)) : totalRows;
 
-  return { ...cut, truncated: cut.truncated || blocks.length < requestedRows };
+  const output = { ...cut, truncated: cut.truncated || blocks.length < requestedRows };
+  if (!template.separateRows) {
+    return output;
+  }
+  // Keep exactly the portion admitted by the combined character budget, including its separators.
+  let remaining = cut.content.length;
+  const rows: string[] = [];
+  for (const block of blocks) {
+    if (remaining < 0) {
+      break;
+    }
+    rows.push(block.slice(0, remaining));
+    remaining -= block.length + (mode === TextMode.Markdown ? 2 : 1);
+  }
+  return { ...output, rows };
 }
 
 export function renderContent(
@@ -261,7 +309,10 @@ export function renderContent(
   replaceVariables: InterpolateFunction,
   disableSanitizeHtml: boolean
 ): InterpolatedContent {
-  const { content, truncated } = interpolateTemplate(template, replaceVariables);
-
+  const { content, truncated, rows } = interpolateTemplate(template, replaceVariables);
+  if (rows) {
+    const html = rows.map((row) => transformContent(template.mode, row, disableSanitizeHtml));
+    return { content: html.join('\n'), truncated, rows: html };
+  }
   return { content: transformContent(template.mode, content, disableSanitizeHtml), truncated };
 }

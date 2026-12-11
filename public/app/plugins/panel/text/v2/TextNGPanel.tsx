@@ -1,15 +1,13 @@
 import { css, cx } from '@emotion/css';
 import { lazy, memo, Suspense, useEffect, useMemo, useState, type Ref } from 'react';
-import { useDebounce } from 'react-use';
 
 import {
   CoreApp,
   getFrameDisplayName,
-  type DataFrame,
   type EventBus,
   type GrafanaTheme2,
+  type PanelNotice,
   type PanelProps,
-  type InterpolateFunction,
 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
 import {
@@ -22,17 +20,9 @@ import {
   useStyles2,
   useTheme2,
 } from '@grafana/ui';
-import config from 'app/core/config';
+import { usePanelNotices } from '@grafana/ui/unstable';
 
-import {
-  type CodeOptions,
-  defaultCodeLanguage,
-  defaultCodeOptions,
-  defaultOptions,
-  type Options,
-  type RenderMode,
-  TextMode,
-} from '../panelcfg.gen';
+import { type CodeOptions, defaultCodeLanguage, defaultCodeOptions, defaultOptions, TextMode } from '../panelcfg.gen';
 
 import { TextNGCodeView } from './TextNGCodeView';
 import { TextNGFooter } from './TextNGFooter';
@@ -44,11 +34,14 @@ import { type EditorFile, type TextNGEditorChange } from './editor/TextNGEditor'
 import { getEditorLayoutStyles } from './editor/editorLayout';
 import { useTextEditorChangeReporter } from './editor/useTextEditorChangeReporter';
 import { DEFAULT_VIEW_MODE, type ViewMode } from './editor/viewMode';
+import { MAX_CSS_CHARS } from './limits';
 import { usePagination } from './pagination';
-import { catchTemplateError, renderContent, type RenderedContent, type RowWindow } from './renderContent';
+import { type QuickJSOptions as Options } from './quickjsOptions';
+import { type RenderedContent } from './renderContent';
+import { useGuestRender } from './useGuestRender';
 import { useTextPanelHeight } from './useTextPanelHeight';
 import { useThemedReplaceVariables } from './useThemedReplaceVariables';
-import { EMPTY_CONTENT, getCurrentFrameIndex, getInterpolateFormat } from './utils';
+import { getCurrentFrameIndex } from './utils';
 import { getTextVariableSuggestions } from './variableSuggestions';
 
 const TextNGEditor = lazy(() => import('./editor/TextNGEditor').then((m) => ({ default: m.TextNGEditor })));
@@ -63,24 +56,12 @@ const viewModeByPanel = new WeakMap<EventBus, ViewMode>();
 
 const editorFileByPanel = new WeakMap<EventBus, EditorFile>();
 
-export interface Props extends PanelProps<Options & { customCSS?: string }> {}
+export interface Props extends PanelProps<Options> {}
 
 export function TextNGPanel(props: Props) {
   const { app } = usePanelContext();
-  const {
-    eventBus,
-    options,
-    onOptionsChange,
-    data,
-    renderCounter,
-    fitContent,
-    fitMaxHeight,
-    transparent,
-    height,
-    width,
-    title,
-    id,
-  } = props;
+  const { eventBus, options, onOptionsChange, data, fitContent, fitMaxHeight, transparent, height, width, title, id } =
+    props;
   const styles = useStyles2(getStyles);
   const replaceVariables = useThemedReplaceVariables(props.replaceVariables);
   const reportEditorChange = useTextEditorChangeReporter(id);
@@ -90,12 +71,10 @@ export function TextNGPanel(props: Props) {
     () => ({ panelId: data.request?.panelId ?? id, panelTitle: title, dashboardUid: data.request?.dashboardUID }),
     [data.request?.panelId, data.request?.dashboardUID, id, title]
   );
-  const renderedCSS = options.customCSS ? replaceVariables(options.customCSS.slice(0, 100_000), {}, 'raw') : undefined;
   const content = options.content ?? defaultOptions.content ?? '';
   const renderMode = options.renderMode;
 
   const frames = data.series;
-  const hasData = frames.length > 0;
   const currentFrameIndex = getCurrentFrameIndex(frames, options);
   const series = useMemo(() => (frames.length > 1 ? [frames[currentFrameIndex]] : frames), [frames, currentFrameIndex]);
 
@@ -147,66 +126,46 @@ export function TextNGPanel(props: Props) {
   // A capped panel fitting pages to its cap lays out at the cap, as a fixed-height panel would.
   const fitContentOn = fitContent && !isEditing && fitHeight === undefined;
 
-  const [processed, setProcessed] = useState<ProcessedContent>(() =>
-    // The editor renders its own preview, so skip the render pass on entry.
-    isEditing
-      ? { mode: options.mode, content: EMPTY_CONTENT, hasData }
-      : renderPanelContent(options, renderMode, series, replaceVariables, rowWindow)
-  );
-
-  // Recompute synchronously when leaving edit mode so pre-edit content never flashes,
-  // when the page moves, which should land as directly as a scroll would, and on a
-  // template change, which auto-fit measures.
-  const [wasEditing, setWasEditing] = useState(isEditing);
-  const [prevWindow, setPrevWindow] = useState(rowWindow);
-  const [prevTemplate, setPrevTemplate] = useState(() => templateOf(options, renderMode));
-  const template = templateOf(options, renderMode);
-  if (
-    wasEditing !== isEditing ||
-    prevWindow?.start !== rowWindow?.start ||
-    prevWindow?.count !== rowWindow?.count ||
-    prevTemplate !== template ||
-    (!isEditing && processed.hasData !== hasData)
-  ) {
-    setWasEditing(isEditing);
-    setPrevWindow(rowWindow);
-    setPrevTemplate(template);
-    if (!isEditing) {
-      setProcessed(renderPanelContent(options, renderMode, series, replaceVariables, rowWindow));
+  const guestResult = useGuestRender({ ...props, replaceVariables }, series, rowWindow, isEditing);
+  const guest: RenderedContent = guestResult ?? { content };
+  const { beforeRenderWarning, afterRenderWarning, error } = guest;
+  const notices = useMemo<PanelNotice[]>(() => {
+    const items: PanelNotice[] = [];
+    if (afterRenderWarning) {
+      items.push({ id: 'text-after-render', severity: 'warning', text: afterRenderWarning, assistant: 'hidden' });
     }
-  }
-
-  // Batches bursts of change (data/variable refresh) so the interpolate and
-  // markdown/sanitize pass runs once per burst. renderCounter covers a
-  // referenced variable changing, which leaves options and data untouched.
-  useDebounce(
-    () => {
-      if (isEditing) {
-        return;
-      }
-      const next = renderPanelContent(options, renderMode, series, replaceVariables, rowWindow);
-      if (
-        next.content !== processed.content ||
-        next.mode !== processed.mode ||
-        next.error !== processed.error ||
-        next.truncated !== processed.truncated ||
-        next.hasData !== processed.hasData
-      ) {
-        setProcessed(next);
-      }
-    },
-    100,
-    [
-      isEditing,
-      options.content,
-      options.mode,
-      renderMode,
-      options.code?.language,
-      series,
-      replaceVariables,
-      renderCounter,
-    ]
-  );
+    if (!beforeRenderWarning) {
+      return items;
+    }
+    items.push({
+      id: 'text-before-render',
+      severity: 'warning',
+      assistant: 'hidden',
+      text: t('textng.before-render.skipped', 'Before-render script skipped. {{reason}}', {
+        reason: beforeRenderWarning,
+      }),
+    });
+    if (error) {
+      items.push({
+        id: 'text-fallback-render',
+        severity: 'error',
+        assistant: 'hidden',
+        text: t(
+          'textng.before-render.fallback-error',
+          'The template could not render without the before-render script. {{reason}}',
+          { reason: error }
+        ),
+      });
+    }
+    return items;
+  }, [beforeRenderWarning, afterRenderWarning, error]);
+  const noticeController = usePanelNotices(notices);
+  const output = beforeRenderWarning && error && noticeController ? { ...guest, error: undefined } : guest;
+  const customCSS =
+    options.mode !== TextMode.Code && options.customCSS
+      ? replaceVariables(options.customCSS.slice(0, MAX_CSS_CHARS), {}, 'raw')
+      : undefined;
+  const processed = { ...output, mode: options.mode, hasData: true, customCSS };
 
   const frameOptions = useMemo(
     () => frames.map((frame, index) => ({ label: getFrameDisplayName(frame), value: index })),
@@ -253,23 +212,22 @@ export function TextNGPanel(props: Props) {
     <Suspense
       fallback={
         <EditorLoadingFallback
-          customCSS={renderedCSS}
           options={options}
-          renderMode={renderMode}
-          series={series}
-          replaceVariables={replaceVariables}
-          rowWindow={rowWindow}
+          rendered={processed}
           hasFooter={Boolean(frameSelector || paginationBar)}
           transparent={transparent}
         />
       }
     >
       <TextNGEditor
+        guestPreview={output}
+        beforeRender={options.beforeRender}
+        afterRender={options.afterRender}
         initialFile={editorFileByPanel.get(eventBus)}
-        onFileChange={(file) => editorFileByPanel.set(eventBus, file)}
+        onSelectFile={(file) => editorFileByPanel.set(eventBus, file)}
         customCSS={options.customCSS}
-        renderedCSS={renderedCSS}
-        onCssChange={(customCSS) => onOptionsChange({ ...options, customCSS })}
+        renderedCSS={customCSS}
+        onFileChange={(file, value) => onOptionsChange({ ...options, [file]: value })}
         content={content}
         mode={options.mode}
         showLineNumbers={options.code?.showLineNumbers ?? false}
@@ -297,7 +255,6 @@ export function TextNGPanel(props: Props) {
   ) : (
     <TextNGView
       {...processed}
-      customCSS={renderedCSS}
       code={options.code}
       fitContent={fitContentOn}
       contentRef={contentRef}
@@ -348,18 +305,13 @@ export function TextNGPanel(props: Props) {
   );
 }
 
-// What a render pass turns into blocks, leaving data and variables to the debounce.
-function templateOf(options: Options, renderMode?: RenderMode): string {
-  return `${options.content}|${options.mode}|${renderMode}|${options.code?.language}`;
-}
-
 interface ProcessedContent extends RenderedContent {
   mode: TextMode;
   hasData: boolean;
+  customCSS?: string;
 }
 
 interface TextNGViewProps extends ProcessedContent {
-  customCSS?: string;
   code: Options['code'];
   fitContent?: boolean;
   contentRef?: Ref<HTMLDivElement>;
@@ -378,6 +330,7 @@ const TextNGView = memo(function TextNGView({
   transparent,
   hasData,
   customCSS,
+  interactions,
   consent,
 }: TextNGViewProps) {
   const styles = useStyles2(getStyles);
@@ -411,8 +364,9 @@ const TextNGView = memo(function TextNGView({
 
   const rendered = (
     <TextNGHtmlView
-      html={content}
       customCSS={customCSS}
+      interactions={interactions}
+      html={content}
       hasData={hasData}
       minHeight={fitContent ? undefined : fillHeight}
       consent={consent}
@@ -439,30 +393,18 @@ const TextNGView = memo(function TextNGView({
 // Only mounted while the lazy editor chunk loads, so the extra processing runs
 // at most once per edit session.
 function EditorLoadingFallback({
-  customCSS,
   options,
-  renderMode,
-  series,
-  replaceVariables,
-  rowWindow,
+  rendered,
   hasFooter,
   transparent,
 }: {
-  customCSS?: string;
   options: Options;
-  renderMode?: RenderMode;
-  series: DataFrame[];
-  replaceVariables: InterpolateFunction;
-  rowWindow?: RowWindow;
+  rendered: ProcessedContent;
   hasFooter?: boolean;
   transparent?: boolean;
 }) {
   const theme = useTheme2();
   const layout = useStyles2(getEditorLayoutStyles);
-  const rendered = useMemo(
-    () => renderPanelContent(options, renderMode, series, replaceVariables, rowWindow),
-    [options, renderMode, series, replaceVariables, rowWindow]
-  );
   const isCode = options.mode === TextMode.Code;
 
   return (
@@ -477,7 +419,7 @@ function EditorLoadingFallback({
             !isCode && layout.htmlPreviewPane
           )}
         >
-          <TextNGView {...rendered} customCSS={customCSS} code={options.code} transparent={transparent} />
+          <TextNGView {...rendered} code={options.code} transparent={transparent} />
         </div>
       </div>
       {(isCode || hasFooter) && <Stack minHeight={theme.components.height.md} />}
@@ -500,33 +442,6 @@ function applyEditorChange(options: Options, change: TextNGEditorChange): Option
   };
 
   return { ...options, content, mode, code };
-}
-
-function renderPanelContent(
-  options: Options,
-  renderMode: RenderMode | undefined,
-  series: DataFrame[],
-  replaceVariables: InterpolateFunction,
-  rowWindow?: RowWindow
-): ProcessedContent {
-  return {
-    mode: options.mode,
-    hasData: series.length > 0,
-    ...catchTemplateError(() =>
-      renderContent(
-        {
-          content: options.content ?? '',
-          mode: options.mode,
-          series,
-          renderMode,
-          rowWindow,
-          format: getInterpolateFormat(options.mode, options.code?.language),
-        },
-        replaceVariables,
-        config.disableSanitizeHtml
-      )
-    ),
-  };
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
