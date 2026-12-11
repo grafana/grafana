@@ -16,7 +16,8 @@ type DeltaSource interface {
 
 // queueGroup is the NATS queue group every provisioning informer joins, so each
 // notification is round-robined to a single replica rather than broadcast to all.
-const queueGroup = "provisioning-informer"
+// QueueGroup is the NATS queue shared by provisioning informers.
+const QueueGroup = "provisioning-informer"
 
 // The per-resource constructors (one per type file) bind LIST to that resource's
 // typed client and build the minimal live-event object as the resource's concrete
