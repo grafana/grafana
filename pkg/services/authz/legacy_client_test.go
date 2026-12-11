@@ -17,6 +17,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/permreg"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
@@ -78,6 +79,7 @@ func TestIntegrationProvideAuthZLegacyAccessClient(t *testing.T) {
 				sql, service, actionSets, &unusedLegacyCheckZanzanaClient{},
 				apiserver.ProvideEventualRestConfigProvider(), nil, loader, ac.NewScopeResolverRegistry(),
 				accessControl,
+				permreg.ProvidePermissionRegistry(),
 			)
 			require.NoError(t, err)
 			client := ProvideAuthZLegacyAccessClient(clients)

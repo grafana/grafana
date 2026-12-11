@@ -138,7 +138,7 @@ func TestBuildLegacyCheckBackgroundIdentity(t *testing.T) {
 	}
 }
 
-func TestBuildLegacyCheckDoesNotInferInternalIdentity(t *testing.T) {
+func TestBuildLegacyCheckDoesNotInferInternalProfile(t *testing.T) {
 	requester := &identity.StaticRequester{
 		Type:      types.TypeAccessPolicy,
 		UserUID:   identity.InternalIdentityService.String(),
@@ -150,9 +150,13 @@ func TestBuildLegacyCheckDoesNotInferInternalIdentity(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, legacyclient.LegacyCheckRequest{
 		RequesterOrgID: ptr.To(legacyInternalRequestTestOrgID),
-		Restriction:    &legacyclient.LegacyActionRestriction{},
 		Namespace:      types.OrgNamespaceFormatter(legacyInternalRequestTestOrgID),
-		Subject:        types.NewTypeID(types.TypeAccessPolicy, identity.InternalIdentityService.String()),
 		Evaluator:      accesscontrol.EvalPermission("dashboards:create"),
+		InternalIdentity: &legacyclient.LegacyInternalIdentity{
+			AccessPolicy: &legacyclient.LegacyAccessPolicyIdentity{
+				UID:              identity.InternalIdentityService.String(),
+				TokenPermissions: []string{},
+			},
+		},
 	}, req)
 }
