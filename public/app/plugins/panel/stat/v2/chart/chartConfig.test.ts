@@ -1,0 +1,197 @@
+import uPlot from 'uplot';
+
+import { createTheme, type FieldSparkline, FieldType } from '@grafana/data';
+
+import { type ChartHover, formatChartTime, getXLabels, padRange, prepareChartConfig } from './chartConfig';
+import { prepareChartFrame } from './prepareChart';
+
+const theme = createTheme();
+// A realistic series with spikes and dips, not a line that only trends upward.
+const VALUES = [12, 40, 8, 25, 31, 6, 18];
+
+function setup(overrides: Partial<Parameters<typeof prepareChartConfig>[0]> & { highlightIndex?: number } = {}) {
+  const { highlightIndex, ...configOverrides } = overrides;
+  const sparkline: FieldSparkline = {
+    highlightIndex,
+    x: { name: 'time', type: FieldType.time, values: VALUES.map((_, i) => (i + 1) * 60000), config: {} },
+    y: { name: 'value', type: FieldType.number, values: VALUES, config: {} },
+  };
+  const frame = prepareChartFrame(sparkline)!;
+  const builder = prepareChartConfig({
+    sparkline,
+    frame,
+    theme,
+    color: '#73BF69',
+    showArea: true,
+    showAxes: false,
+    timeZone: 'utc',
+    ...configOverrides,
+  });
+  return { builder, frame, config: builder.getConfig() };
+}
+
+describe('prepareChartConfig', () => {
+  it('draws a 1.5px line with a faint area fill', () => {
+    const { config } = setup();
+    const series = config.series[1];
+
+    expect(series.width).toBe(1.5);
+    expect(series.stroke).toBeDefined();
+    expect(series.fill).toBeDefined();
+  });
+
+  it('omits the fill for a line chart', () => {
+    expect(setup({ showArea: false }).config.series[1].fill).toBeUndefined();
+  });
+
+  it('marks the point the calculation picked, such as the max, with the dot', () => {
+    const max = VALUES.indexOf(Math.max(...VALUES));
+    const { config } = setup({ highlightIndex: max });
+
+    expect(config.series[1].points!.filter).toEqual([max]);
+  });
+
+  it('marks only the end point with a dot', () => {
+    const { config } = setup();
+    const points = config.series[1].points!;
+
+    expect(points.show).toBe(true);
+    expect(points.size).toBe(6);
+    expect(points.filter).toEqual([VALUES.length - 1]);
+  });
+
+  it('hides axes and grid unless axes are requested', () => {
+    expect(setup().config.axes!.every((axis) => axis.show === false)).toBe(true);
+  });
+
+  it('shows dashed grid lines on the y axis only when axes are requested', () => {
+    const [xAxis, yAxis] = setup({ showAxes: true }).config.axes!;
+
+    expect(yAxis.show).toBe(true);
+    expect(yAxis.grid?.show).toBe(true);
+    // The first and last time are drawn by StatChart, so the x axis stays hidden.
+    expect(xAxis.show).toBe(false);
+  });
+
+  it('draws two grid lines', () => {
+    const u = { scales: { __fixed: { min: 0, max: 30 } } } as unknown as uPlot;
+    const yAxis = setup({ showAxes: true }).config.axes![1];
+
+    expect((yAxis.splits as (u: uPlot) => number[])(u)).toEqual([10, 20]);
+  });
+
+  it('leaves room above and below the line so it is not clipped', () => {
+    const range = setup().config.scales!.__fixed.range as () => [number, number];
+    const [min, max] = range();
+
+    expect(min).toBeLessThan(Math.min(...VALUES));
+    expect(max).toBeGreaterThan(Math.max(...VALUES));
+  });
+
+  it('keeps a min and max set on the field exactly', () => {
+    expect(padRange([5, 10], { min: 0, max: 100 }, 0.1)).toEqual([5, 10]);
+    expect(padRange([5, 10], {}, 0.1)).toEqual([4.5, 10.5]);
+  });
+
+  it('fades the area out instead of filling it solid', () => {
+    const fill = setup().config.series[1].fill;
+
+    // An opacity gradient is a function of the plot. A solid fill would be a plain color string.
+    expect(typeof fill).toBe('function');
+  });
+
+  it('draws the y grid without labels', () => {
+    const yAxis = setup({ showAxes: true }).config.axes![1];
+
+    expect((yAxis.values as (u: unknown, s: number[]) => string[])({}, [1, 2, 3])).toEqual(['', '', '']);
+    expect(yAxis.size).toBe(0);
+  });
+
+  it('pads the plot so the end dot is not clipped', () => {
+    expect(setup().config.padding).toEqual([3, 3, 3, 3]);
+  });
+
+  it('runs to the left and bottom edges when it bleeds, keeping room for the end dot', () => {
+    expect(setup({ bleed: true }).config.padding).toEqual([3, 3, 0, 0]);
+  });
+
+  it('has no cursor without a hover handler', () => {
+    expect(setup().config.cursor?.show).toBe(false);
+  });
+
+  describe('hover', () => {
+    function mount(onHover: (hover: ChartHover | null) => void) {
+      const { builder, frame } = setup({ onHover });
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const data = frame.fields.map((f) => Array.from(f.values)) as uPlot.AlignedData;
+      const plot = new uPlot({ width: 300, height: 100, ...builder.getConfig() }, data, container);
+      return { plot, container };
+    }
+
+    it('reports the value and time under the cursor', () => {
+      const onHover = jest.fn();
+      const { plot, container } = mount(onHover);
+
+      plot.setCursor({ left: 0, top: 10 });
+
+      expect(onHover).toHaveBeenCalledWith(
+        expect.objectContaining({ index: 0, value: VALUES[0], display: '12', time: expect.any(String) })
+      );
+      plot.destroy();
+      container.remove();
+    });
+
+    it('clears the hover when the cursor leaves', () => {
+      const onHover = jest.fn();
+      const { plot, container } = mount(onHover);
+
+      plot.setCursor({ left: 0, top: 10 });
+      plot.setCursor({ left: -10, top: -10 });
+
+      expect(onHover).toHaveBeenLastCalledWith(null);
+      plot.destroy();
+      container.remove();
+    });
+  });
+});
+
+describe('formatChartTime', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const noon = Date.UTC(2025, 10, 28, 12, 30);
+
+  it('shows only the day for ranges of two days or more', () => {
+    expect(formatChartTime(noon, 7 * DAY, 'utc')).toBe('Nov 28');
+  });
+
+  it('adds the time for shorter ranges', () => {
+    expect(formatChartTime(noon, 6 * 60 * 60 * 1000, 'utc')).toBe('Nov 28, 12:30');
+  });
+});
+
+describe('getXLabels', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const start = Date.UTC(2025, 10, 23);
+
+  function sparkline(span: number): FieldSparkline {
+    return {
+      x: { name: 'time', type: FieldType.time, values: [start, start + span], config: {} },
+      y: { name: 'value', type: FieldType.number, values: [1, 2], config: {} },
+    };
+  }
+
+  it('labels the first and last day of a long range', () => {
+    expect(getXLabels(sparkline(7 * DAY), 'utc')).toEqual(['Nov 23', 'Nov 30']);
+  });
+
+  it('includes the time of day on a short range', () => {
+    expect(getXLabels(sparkline(6 * 60 * 60 * 1000), 'utc')).toEqual(['Nov 23, 00:00', 'Nov 23, 06:00']);
+  });
+
+  it('has no labels when the x values are not times', () => {
+    const numeric = sparkline(DAY);
+    numeric.x = { ...numeric.x!, type: FieldType.number };
+
+    expect(getXLabels(numeric, 'utc')).toBeUndefined();
+  });
+});
