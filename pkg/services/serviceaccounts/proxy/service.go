@@ -158,7 +158,8 @@ func (s *ServiceAccountsProxy) RetrieveServiceAccountIdByName(ctx context.Contex
 
 func (s *ServiceAccountsProxy) UpdateServiceAccount(ctx context.Context, orgID, serviceAccountID int64, saForm *serviceaccounts.UpdateServiceAccountForm) (*serviceaccounts.ServiceAccountProfileDTO, error) {
 	if s.isProxyEnabled {
-		if !isNameValid(*saForm.Name) {
+		// Name is optional: a PATCH may change only other fields.
+		if saForm.Name != nil && !isNameValid(*saForm.Name) {
 			s.log.Error("Invalid service account name", "name", *saForm.Name)
 			return nil, extsvcaccounts.ErrInvalidName.Errorf("invalid service account name %q", *saForm.Name)
 		}
