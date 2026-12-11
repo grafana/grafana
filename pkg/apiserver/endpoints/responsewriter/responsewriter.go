@@ -43,6 +43,16 @@ func WrapHandler(handler http.Handler) func(req *http.Request) (*http.Response, 
 		w := NewAdapter(req)
 		go func() {
 			defer cancel()
+			// net/http recovers http.ErrAbortHandler and resets the connection. No net/http server
+			// runs this goroutine, so without this recover an aborted response crashes the process.
+			defer func() {
+				if r := recover(); r != nil {
+					if !isAbortHandlerPanic(r) {
+						panic(r)
+					}
+					w.abort()
+				}
+			}()
 			handler.ServeHTTP(w, req)
 			if err := w.CloseWriter(); err != nil {
 				klog.Errorf("error closing writer: %v", err)
@@ -51,6 +61,15 @@ func WrapHandler(handler http.Handler) func(req *http.Request) (*http.Response, 
 
 		return w.Response()
 	}
+}
+
+// errResponseAborted ends the body of a response that the handler aborted. It wraps
+// io.ErrUnexpectedEOF, so that a reader sees a truncated body, as over a real connection.
+var errResponseAborted = fmt.Errorf("apiserver aborted the response: %w", io.ErrUnexpectedEOF)
+
+func isAbortHandlerPanic(r any) bool {
+	err, ok := r.(error)
+	return ok && errors.Is(err, http.ErrAbortHandler)
 }
 
 // createLimitedContext creates a new context based on the the req's.
@@ -126,7 +145,7 @@ type ResponseAdapter struct {
 	req         *http.Request
 	res         http.Response
 	reader      io.ReadCloser
-	writer      io.WriteCloser
+	writer      *io.PipeWriter
 	buffered    *bufio.ReadWriter
 	ready       chan struct{}
 	wroteHeader atomic.Int32
@@ -254,4 +273,9 @@ func (ra *ResponseAdapter) Close() error {
 func (ra *ResponseAdapter) CloseWriter() error {
 	ra.Flush()
 	return ra.writer.Close()
+}
+
+// abort ends the body with errResponseAborted and drops the data that the handler did not flush.
+func (ra *ResponseAdapter) abort() {
+	_ = ra.writer.CloseWithError(errResponseAborted)
 }

@@ -34,6 +34,23 @@ type cascadeEnv struct {
 	r       *cascadedelete.Reconciler
 }
 
+// newCascadeEnv builds the clients a cascade test uses against helper's server.
+func newCascadeEnv(t *testing.T, helper *apis.K8sTestHelper) *cascadeEnv {
+	t.Helper()
+	dyn, err := dynamic.NewForConfig(helper.NewAdminRestConfig())
+	require.NoError(t, err)
+	orgID := helper.Org1.Admin.Identity.GetOrgID()
+	ns := helper.Namespacer(orgID)
+	return &cascadeEnv{
+		t:       t,
+		ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
+		folders: dyn.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(ns),
+		dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
+		lister:  cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient),
+		ns:      ns,
+	}
+}
+
 func (e *cascadeEnv) createFolder(name, parent string) {
 	e.t.Helper()
 	obj := newFolderObject(folders.FolderResourceInfo.GroupVersion().String(), name)
@@ -171,10 +188,15 @@ func (e *cascadeEnv) drain(names ...string) {
 // the test immediately rather than surfacing as a timeout.
 func poll(t *testing.T, round func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(60 * time.Second)
+	pollUntil(t, time.Now().Add(60*time.Second), "cascade did not complete", round)
+}
+
+// pollUntil runs round on the test goroutine, so the assertions in it can stop the test.
+func pollUntil(t *testing.T, deadline time.Time, failure string, round func() bool) {
+	t.Helper()
 	for !round() {
 		if time.Now().After(deadline) {
-			t.Fatal("cascade did not complete")
+			t.Fatal(failure)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}

@@ -29,6 +29,9 @@ type Request struct {
 	DeletedResourceVersionLowerBound *int64
 	// Reverse applies to every component of the prepared sort order.
 	Reverse bool
+	// AuthzMetadata asks for each hit's authorization metadata in Hit.Authz.
+	// A backend may ignore it; the caller then reads it with ReadAuthzMetadata.
+	AuthzMetadata bool
 }
 
 type LookupRequest struct {
@@ -57,6 +60,9 @@ type Hit struct {
 	// StableSortKey excludes the score, which can change when other documents change.
 	// Its values are opaque and compared only within the prepared query.
 	StableSortKey StableSortKey
+	// Authz is the hit's authorization metadata, read with the ranking when
+	// Request.AuthzMetadata asks for it; nil otherwise.
+	Authz *AuthzMetadata
 }
 
 type Result struct {

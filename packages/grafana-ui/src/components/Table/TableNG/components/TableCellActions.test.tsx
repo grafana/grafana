@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { type Field, FieldType } from '@grafana/data';
@@ -50,6 +50,18 @@ function setup(overrides: Partial<TableCellActionsProps> = {}) {
 
 describe('TableCellActions', () => {
   describe('refreshed menu', () => {
+    it('dismisses on ancestor scroll while allowing scrolling inside the menu', async () => {
+      setup({ tableRefreshEnabled: true });
+      await userEvent.click(screen.getByRole('button', { name: 'Cell actions' }));
+      expect(screen.getByRole('menu')).toBeVisible();
+
+      fireEvent.scroll(screen.getByRole('menu'));
+      expect(screen.getByRole('menu')).toBeVisible();
+
+      fireEvent.scroll(window);
+      await waitFor(() => expect(screen.queryByRole('menu')).not.toBeInTheDocument());
+    });
+
     it('renders supplied groups in order and invokes the matching action', async () => {
       const { onCellFilterAdded } = setup({
         tableRefreshEnabled: true,

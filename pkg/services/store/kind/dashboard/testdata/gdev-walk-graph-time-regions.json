@@ -18,7 +18,8 @@
       },
       "references": [
         {
-          "family": "ds"
+          "family": "ds",
+          "type": "grafana-testdata-datasource"
         },
         {
           "family": "plugin",
@@ -36,7 +37,8 @@
       },
       "references": [
         {
-          "family": "ds"
+          "family": "ds",
+          "type": "grafana-testdata-datasource"
         },
         {
           "family": "plugin",
@@ -54,7 +56,8 @@
       },
       "references": [
         {
-          "family": "ds"
+          "family": "ds",
+          "type": "grafana-testdata-datasource"
         },
         {
           "family": "plugin",
@@ -72,7 +75,8 @@
       },
       "references": [
         {
-          "family": "ds"
+          "family": "ds",
+          "type": "grafana-testdata-datasource"
         },
         {
           "family": "plugin",
@@ -90,7 +94,8 @@
       },
       "references": [
         {
-          "family": "ds"
+          "family": "ds",
+          "type": "grafana-testdata-datasource"
         },
         {
           "family": "plugin",
@@ -102,7 +107,13 @@
   ],
   "references": [
     {
-      "family": "ds"
+      "family": "ds",
+      "type": "grafana-testdata-datasource"
+    },
+    {
+      "family": "plugin",
+      "type": "datasource",
+      "identifier": "grafana-testdata-datasource"
     },
     {
       "family": "plugin",

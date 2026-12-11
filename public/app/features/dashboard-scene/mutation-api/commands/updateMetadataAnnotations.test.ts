@@ -3,8 +3,14 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { AnnoKeyManagerKind, AnnoKeyUseCrossDashboardVariables, ManagerKind } from 'app/features/apiserver/types';
 
 import type { DashboardScene } from '../../scene/DashboardScene';
+import { applySavedPredefinedVariableValues } from '../../utils/persistUseCrossDashboardVariables';
 
 import { updateMetadataAnnotationsCommand } from './updateMetadataAnnotations';
+
+jest.mock('../../utils/persistUseCrossDashboardVariables', () => ({
+  ...jest.requireActual('../../utils/persistUseCrossDashboardVariables'),
+  applySavedPredefinedVariableValues: jest.fn(),
+}));
 
 const CHANGE_PATH = `/metadata/annotations/${AnnoKeyUseCrossDashboardVariables}`;
 
@@ -194,5 +200,59 @@ describe('UPDATE_METADATA_ANNOTATIONS', () => {
 
     expect(result.success).toBe(true);
     expect(Object.keys(scene.state.meta.k8s?.annotations ?? {})).toEqual([AnnoKeyUseCrossDashboardVariables]);
+  });
+});
+
+describe('UPDATE_METADATA_ANNOTATIONS saved values', () => {
+  const savedEnv = { origin: 'global' as const, text: 'prod', value: 'prod' };
+
+  beforeEach(() => {
+    setTestFlags({ [FlagKeys.GrafanaDashboardGlobalVariables]: true });
+    jest.mocked(applySavedPredefinedVariableValues).mockClear();
+  });
+
+  afterEach(() => {
+    setTestFlags({});
+  });
+
+  it('keeps saved values when the payload omits them', async () => {
+    const scene = buildScene({
+      annotations: {
+        [AnnoKeyUseCrossDashboardVariables]: JSON.stringify({
+          global: 'all',
+          folder: 'none',
+          values: { env: savedEnv },
+        }),
+      },
+    });
+
+    const result = await updateMetadataAnnotationsCommand.handler(selectionPayload('all', 'all'), { scene });
+
+    expect(result.data).toEqual({
+      annotations: { [AnnoKeyUseCrossDashboardVariables]: { global: 'all', folder: 'all', values: { env: savedEnv } } },
+    });
+    expect(applySavedPredefinedVariableValues).not.toHaveBeenCalled();
+  });
+
+  it('replaces saved values and shows them when the payload includes them', async () => {
+    const scene = buildScene({
+      annotations: {
+        [AnnoKeyUseCrossDashboardVariables]: JSON.stringify({
+          global: 'all',
+          folder: 'none',
+          values: { env: savedEnv },
+        }),
+      },
+    });
+
+    const result = await updateMetadataAnnotationsCommand.handler(
+      { annotations: { [AnnoKeyUseCrossDashboardVariables]: { global: 'all', folder: 'none', values: {} } } },
+      { scene }
+    );
+
+    expect(result.data).toEqual({
+      annotations: { [AnnoKeyUseCrossDashboardVariables]: { global: 'all', folder: 'none' } },
+    });
+    expect(applySavedPredefinedVariableValues).toHaveBeenCalledWith(scene);
   });
 });

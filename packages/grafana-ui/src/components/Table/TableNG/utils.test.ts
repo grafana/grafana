@@ -14,6 +14,7 @@ import {
   getRawDisplayProcessor,
   type GrafanaTheme2,
   type LinkModel,
+  NullValueMode,
   type ValueLinkConfig,
 } from '@grafana/data';
 import { getPillElements } from '@grafana/data/internal';
@@ -36,6 +37,7 @@ import {
   computeContentAwareColWidths,
   createFitWidthMeasurer,
   createTypographyContext,
+  __resetTypographyContextCacheForTests,
   displayJsonValue,
   extractPixelValue,
   getAlignment,
@@ -52,8 +54,10 @@ import {
   getHeaderAffordanceWidth,
   getPillCellHeightMeasurer,
   getRowHeight,
+  getSparklineColumnRange,
   getTextHeightEstimator,
   getTextHeightMeasurerFromUwrapCount,
+  getTypographyContext,
   inferPills,
   isShiftTabToHeader,
   makeStripedRowClass,
@@ -1270,6 +1274,175 @@ describe('TableNG utils', () => {
     });
   });
 
+  describe('getTypographyContext', () => {
+    const settings = { fontSize: 14, fontFamily: 'sans-serif', letterSpacing: 0.15 };
+
+    function mockDocumentFonts(initialStatus: 'loaded' | 'loading') {
+      const fonts = document.fonts;
+      const originalStatus = Object.getOwnPropertyDescriptor(fonts, 'status');
+      const originalAddEventListener = Object.getOwnPropertyDescriptor(fonts, 'addEventListener');
+      const originalRemoveEventListener = Object.getOwnPropertyDescriptor(fonts, 'removeEventListener');
+      let loadingDoneListener: EventListener | undefined;
+      const setStatus = (status: 'loaded' | 'loading') => {
+        Object.defineProperty(fonts, 'status', { configurable: true, writable: true, value: status });
+      };
+      const addEventListener = jest.fn((type: string, listener: EventListener) => {
+        if (type === 'loadingdone') {
+          loadingDoneListener = listener;
+        }
+      });
+      const removeEventListener = jest.fn((type: string, listener: EventListener) => {
+        if (type === 'loadingdone' && loadingDoneListener === listener) {
+          loadingDoneListener = undefined;
+        }
+      });
+
+      setStatus(initialStatus);
+      Object.defineProperty(fonts, 'addEventListener', { configurable: true, writable: true, value: addEventListener });
+      Object.defineProperty(fonts, 'removeEventListener', {
+        configurable: true,
+        writable: true,
+        value: removeEventListener,
+      });
+
+      return {
+        finishLoading: () => {
+          setStatus('loaded');
+          loadingDoneListener?.(new Event('loadingdone'));
+        },
+        restore: () => {
+          if (originalStatus) {
+            Object.defineProperty(fonts, 'status', originalStatus);
+          } else {
+            Reflect.deleteProperty(fonts, 'status');
+          }
+          if (originalAddEventListener) {
+            Object.defineProperty(fonts, 'addEventListener', originalAddEventListener);
+          } else {
+            Reflect.deleteProperty(fonts, 'addEventListener');
+          }
+          if (originalRemoveEventListener) {
+            Object.defineProperty(fonts, 'removeEventListener', originalRemoveEventListener);
+          } else {
+            Reflect.deleteProperty(fonts, 'removeEventListener');
+          }
+          __resetTypographyContextCacheForTests();
+        },
+      };
+    }
+
+    it('reuses one context for the same theme and typography settings', () => {
+      const theme = createTheme();
+      const first = getTypographyContext(theme, settings);
+      const second = getTypographyContext(theme, settings);
+
+      expect(second).toBe(first);
+    });
+
+    it('creates a context only when a setting is first requested', () => {
+      const theme = createTheme();
+      const createElement = jest.spyOn(document, 'createElement');
+
+      try {
+        getTypographyContext(theme, settings);
+        getTypographyContext(theme, settings);
+
+        expect(createElement.mock.calls.filter(([tagName]) => tagName === 'canvas')).toHaveLength(1);
+      } finally {
+        createElement.mockRestore();
+      }
+    });
+
+    it('does not share contexts across different typography settings', () => {
+      const theme = createTheme();
+      const body = getTypographyContext(theme, settings);
+      const larger = getTypographyContext(theme, { ...settings, fontSize: 16 });
+      const differentFamily = getTypographyContext(theme, { ...settings, fontFamily: 'Arial' });
+      const widerSpacing = getTypographyContext(theme, { ...settings, letterSpacing: 0.3 });
+      const medium = getTypographyContext(theme, { ...settings, fontWeight: 500 });
+
+      expect(new Set([body, larger, differentFamily, widerSpacing, medium]).size).toBe(5);
+      expect(body.ctx.font).toBe('14px sans-serif');
+      expect(larger.ctx.font).toBe('16px sans-serif');
+      expect(differentFamily.ctx.font).toBe('14px Arial');
+      expect(widerSpacing.ctx.letterSpacing).toBe('0.3px');
+      expect(medium.ctx.font).toBe('500 14px sans-serif');
+    });
+
+    it('creates new contexts for a new theme object', () => {
+      const firstTheme = createTheme();
+      const secondTheme = createTheme();
+
+      expect(getTypographyContext(secondTheme, settings)).not.toBe(getTypographyContext(firstTheme, settings));
+    });
+
+    it('does not cache measurements while web fonts are loading', () => {
+      const theme = createTheme();
+      const fontMock = mockDocumentFonts('loading');
+
+      try {
+        const first = getTypographyContext(theme, settings);
+        fontMock.finishLoading();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+      } finally {
+        fontMock.restore();
+      }
+    });
+
+    it('drops cached measurements when web fonts finish loading', () => {
+      const theme = createTheme();
+      const fontMock = mockDocumentFonts('loaded');
+
+      try {
+        const first = getTypographyContext(theme, settings);
+        fontMock.finishLoading();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+      } finally {
+        fontMock.restore();
+      }
+    });
+
+    it('recomputes cached measurements after the test cache is reset', () => {
+      const theme = createTheme();
+      const first = getTypographyContext(theme, settings);
+      const measureText = jest.spyOn(CanvasRenderingContext2D.prototype, 'measureText').mockImplementation(
+        // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+        ((text: string) => ({
+          width: String(text).length * 8,
+        })) as typeof CanvasRenderingContext2D.prototype.measureText
+      );
+
+      try {
+        __resetTypographyContextCacheForTests();
+        const second = getTypographyContext(theme, settings);
+
+        expect(second).not.toBe(first);
+        expect(second.avgCharWidth).toBeCloseTo(8 + settings.letterSpacing);
+      } finally {
+        measureText.mockRestore();
+        __resetTypographyContextCacheForTests();
+      }
+    });
+
+    it('leaves the shared canvas context configured for its typography after measurement', () => {
+      const theme = createTheme();
+      const ctx = getTypographyContext(theme, settings);
+      const font = ctx.ctx.font;
+      const letterSpacing = ctx.ctx.letterSpacing;
+      const field: Field = { name: 'test', type: FieldType.string, config: {}, values: [] };
+
+      ctx.measureWidth('some text');
+      ctx.measureHeight('some text', 100, field, 0, 20);
+
+      expect(ctx.ctx.font).toBe(font);
+      expect(ctx.ctx.letterSpacing).toBe(letterSpacing);
+    });
+  });
+
   describe('createFitWidthMeasurer', () => {
     // Widths that behave like a real canvas: a whole string measures narrower than its characters do
     // in isolation, because it is kerned end to end.
@@ -1425,6 +1598,19 @@ describe('TableNG utils', () => {
         20
       );
       expect(measurer('', 100, {} as Field, 0, 20)).toBe(0);
+    });
+
+    it.each(['constructor', 'toString', '__proto__'])('measures and caches the width of "%s"', (label) => {
+      const measureWidth = jest.fn((str: string) => str.length * 5);
+      const measurer = getPillCellHeightMeasurer(measureWidth, PILL_SPACING, PILL_GAP, 20);
+
+      expect(measurer(label, 100, {} as Field, 0, 20)).toBe(20);
+      expect(measureWidth).toHaveBeenCalledWith(label);
+
+      const repeatedValue = `${label},${label}`;
+      expect(measurer(repeatedValue, 200, {} as Field, 1, 20)).toBe(20);
+      expect(measurer(repeatedValue, 100, {} as Field, 1, 20)).toBe(44);
+      expect(measureWidth).toHaveBeenCalledTimes(1);
     });
 
     it('caches the width measurement for the same value', () => {
@@ -3397,6 +3583,140 @@ describe('TableNG utils', () => {
           config: {},
         })
       ).toBeUndefined();
+    });
+  });
+
+  describe('getSparklineColumnRange', () => {
+    const sparkline = (values: Array<number | null>, config: Field['config'] = {}) =>
+      createDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: values.map((_, i) => i * 1000) },
+          { name: 'value', type: FieldType.number, values, config },
+        ],
+      });
+
+    const trendField = (values: unknown[]): Field => ({ name: 'trend', type: FieldType.frame, config: {}, values });
+
+    it('combines the sparklines of every row into one range', () => {
+      const field = trendField([sparkline([0, 5, 10]), sparkline([100, 150, 200])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 200, delta: 200 });
+    });
+
+    it.each([
+      {
+        desc: 'a nested min on one row lowers the shared min',
+        values: [sparkline([0, 10], { min: -50 }), sparkline([100, 200])],
+        expected: { min: -50, max: 200, delta: 250 },
+      },
+      {
+        desc: 'a nested max on one row raises the shared max',
+        values: [sparkline([0, 10]), sparkline([100, 200], { max: 500 })],
+        expected: { min: 0, max: 500, delta: 500 },
+      },
+      {
+        desc: 'a nested max on an empty row raises the shared max',
+        values: [sparkline([0, 10]), sparkline([], { max: 500 })],
+        expected: { min: 0, max: 500, delta: 500 },
+      },
+    ])('$desc', ({ values, expected }) => {
+      expect(getSparklineColumnRange(trendField(values))).toEqual(expected);
+    });
+
+    it('skips non-finite values', () => {
+      const field = trendField([sparkline([0, Infinity, NaN]), sparkline([-Infinity, 200])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 200, delta: 200 });
+    });
+
+    it('ignores rows that do not draw a sparkline', () => {
+      const withoutNumberField = createDataFrame({
+        fields: [
+          { name: 'time', type: FieldType.time, values: [0, 1000] },
+          { name: 'label', type: FieldType.string, values: ['a', 'b'] },
+        ],
+      });
+      const field = trendField([
+        undefined,
+        createDataFrame({ fields: [] }),
+        withoutNumberField,
+        sparkline([]),
+        sparkline([3, 7]),
+      ]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 3, max: 7, delta: 4 });
+    });
+
+    it('returns undefined when no row has a number to scale to', () => {
+      const field = trendField([sparkline([null, null]), undefined]);
+
+      expect(getSparklineColumnRange(field)).toBeUndefined();
+    });
+
+    it('recalculates the range when the column gets new values', () => {
+      const field = trendField([sparkline([0, 10])]);
+      expect(getSparklineColumnRange(field)).toEqual({ min: 0, max: 10, delta: 10 });
+
+      field.values = [sparkline([100, 200])];
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 100, max: 200, delta: 100 });
+    });
+
+    it.each([
+      { desc: 'nested min and max', values: [0, 10], config: { min: -5, max: 50 }, expected: { min: -5, max: 50 } },
+      { desc: 'nested min only', values: [0, 10], config: { min: -5 }, expected: { min: -5, max: 10 } },
+      { desc: 'nested max only', values: [0, 10], config: { max: 50 }, expected: { min: 0, max: 50 } },
+      {
+        desc: 'non-finite values',
+        values: [5, NaN, Infinity, -Infinity, 10],
+        config: {},
+        expected: { min: 5, max: 10 },
+      },
+      { desc: 'nulls', values: [null, 5, null, 10], config: {}, expected: { min: 5, max: 10 } },
+      {
+        desc: 'nulls with null value mode Null',
+        values: [null, 5, 10],
+        config: { nullValueMode: NullValueMode.Null },
+        expected: { min: 5, max: 10 },
+      },
+      {
+        desc: 'nulls with null value mode AsZero',
+        values: [null, -10, -5],
+        config: { nullValueMode: NullValueMode.AsZero },
+        expected: { min: -10, max: 0 },
+      },
+      {
+        desc: 'non-finite values with null value mode AsZero',
+        values: [NaN, Infinity, 5, 10],
+        config: { nullValueMode: NullValueMode.AsZero },
+        expected: { min: 0, max: 10 },
+      },
+    ])('scales a single row with $desc like the row on its own', ({ values, config, expected }) => {
+      const field = trendField([sparkline(values, config)]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ ...expected, delta: expected.max - expected.min });
+    });
+
+    it('takes a nested bound from a row that has no values to scale to', () => {
+      const field = trendField([sparkline([null, null], { max: 50 }), sparkline([5])]);
+
+      expect(getSparklineColumnRange(field)).toEqual({ min: 5, max: 50, delta: 45 });
+    });
+
+    it('does not read the values of a row with both a nested min and max', () => {
+      const frame = sparkline([0, 10], { min: -5, max: 50 });
+      const readIndexes: PropertyKey[] = [];
+      frame.fields[1].values = new Proxy(frame.fields[1].values, {
+        get: (target, prop, receiver) => {
+          if (prop !== 'length') {
+            readIndexes.push(prop);
+          }
+          return Reflect.get(target, prop, receiver);
+        },
+      });
+
+      expect(getSparklineColumnRange(trendField([frame]))).toEqual({ min: -5, max: 50, delta: 55 });
+      expect(readIndexes).toEqual([]);
     });
   });
 

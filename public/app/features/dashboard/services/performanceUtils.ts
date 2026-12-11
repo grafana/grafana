@@ -105,7 +105,9 @@ export function writePerformanceGroupEnd(): void {
 }
 
 /**
- * Safely creates a performance mark, ignoring errors if the Performance API is not available.
+ * Creates a performance mark for DevTools and live PerformanceObservers, then removes it from the
+ * performance timeline. The timeline keeps every entry until it is cleared, and these names are unique
+ * per operation, so leaving them in place grows memory on every dashboard refresh until the tab crashes.
  */
 export function createPerformanceMark(name: string, timestamp?: number): void {
   try {
@@ -115,6 +117,7 @@ export function createPerformanceMark(name: string, timestamp?: number): void {
       } else {
         performance.mark(name);
       }
+      performance.clearMarks?.(name);
     }
   } catch (error) {
     console.error(`❌ Failed to create performance mark: ${name}`, { timestamp, error });
@@ -122,18 +125,34 @@ export function createPerformanceMark(name: string, timestamp?: number): void {
 }
 
 /**
- * Safely creates a performance measure, ignoring errors if the Performance API is not available.
+ * Creates a performance measure ending at endTimestamp, then removes it from the performance timeline
+ * (see createPerformanceMark). The span comes from the completion event so the start mark does not have
+ * to stay buffered until the operation completes.
  */
-export function createPerformanceMeasure(name: string, startMark: string, endMark?: string): void {
+export function createPerformanceMeasure(name: string, endTimestamp: number, duration: number | undefined): void {
+  if (duration === undefined) {
+    return;
+  }
+
   try {
     if (typeof performance !== 'undefined' && performance.measure) {
-      if (endMark) {
-        performance.measure(name, startMark, endMark);
-      } else {
-        performance.measure(name, startMark);
-      }
+      performance.measure(name, { start: endTimestamp - duration, end: endTimestamp });
+      performance.clearMeasures?.(name);
     }
   } catch (error) {
-    console.error(`❌ Failed to create performance measure: ${name}`, { startMark, endMark, error });
+    console.error(`❌ Failed to create performance measure: ${name}`, { endTimestamp, duration, error });
   }
+}
+
+const BOOT_MARK = 'frontend_boot_js_done_time_seconds';
+const TIME_SINCE_BOOT_MEASURE = 'time_since_boot';
+
+/**
+ * Milliseconds since the frontend boot mark. Clears the temporary measure so repeated calls do not
+ * accumulate entries; the boot mark itself is kept because every call measures from it.
+ */
+export function getTimeSinceBoot(): number {
+  const { duration } = performance.measure(TIME_SINCE_BOOT_MEASURE, BOOT_MARK);
+  performance.clearMeasures?.(TIME_SINCE_BOOT_MEASURE);
+  return duration;
 }

@@ -26,8 +26,8 @@ import (
 )
 
 const (
-	apisPrefix      = "/apis"
-	openapiV3Prefix = "/openapi/v3"
+	APIsPrefix      = "/apis"
+	OpenAPIV3Prefix = "/openapi/v3"
 )
 
 // servingEntry is the immutable per-group record published into snapshot. It
@@ -37,7 +37,7 @@ type servingEntry struct {
 	group       metav1.APIGroup
 	handler     http.Handler
 	key         string
-	breaker     *groupBreaker
+	breaker     *GroupBreaker
 	breakerView *breakerView
 	// breakerScope is what breaker counts; breakerScopeNone without one.
 	breakerScope breakerScope
@@ -132,6 +132,8 @@ type GrafanaRouter struct {
 	internalOpenAPIIndex atomic.Pointer[cachedDoc]
 	// viewDocs memoizes the root documents of views with a namespace.
 	viewDocs viewDocs
+	// filterFailures limits the log lines of a failing namespace filter.
+	filterFailures limitedWarn
 
 	// internalGroups and namespaceGroups decide which groups each caller
 	// sees (SetGroupVisibility). visibilityScoped is set when any caller may
@@ -171,18 +173,23 @@ type GrafanaRouter struct {
 	// backend's document back; reads don't take it.
 	openapiDocs   sync.Map
 	openapiDocsMu sync.Mutex
+	openapiSeq    uint64 // guarded by openapiDocsMu
 
 	// discoveryCache holds aggregated discovery fetched from backends that
 	// are not DiscoveryProviders, shared across callers.
 	discoveryCache discoveryCache
 
-	// unregisteredGroupHandler serves groups no backend serves: the
-	// single-tenant fallback, set before serving by the standalone target.
+	// unregisteredGroupHandler serves groups no backend serves, when the
+	// loader has one (a Fallback), set before serving by the standalone target.
 	// Root discovery also reads the groups the router doesn't serve from it;
 	// it answers for the caller, so its view replaces the defaults of
 	// caller-scoped backends. nil otherwise: such groups are not found, and
 	// root discovery lists only the router's groups.
 	unregisteredGroupHandler http.Handler
+
+	// admission, when set, decides whether an authenticated request runs
+	// (admission.go).
+	admission Admission
 
 	// reconciles and reconcileErrors count completed reconciles, and
 	// lastReconcile is when the latest one finished (Unix nanoseconds), for
@@ -191,7 +198,7 @@ type GrafanaRouter struct {
 	reconcileErrors atomic.Uint64
 	lastReconcile   atomic.Int64
 	// reconcileDuration is how long each reconcile took, for metrics.
-	reconcileDuration durationStats
+	reconcileDuration DurationStats
 
 	// onBreakerChange and onDiscovery report events to the metrics; nil when
 	// the router is not instrumented. Set before Run.
@@ -244,9 +251,9 @@ func (r *GrafanaRouter) HandleOpenAPIv3() http.HandlerFunc {
 // does.
 func (r *GrafanaRouter) handlerFor(path string) (handle http.HandlerFunc, parseInfo bool) {
 	switch {
-	case path == apisPrefix || strings.HasPrefix(path, apisPrefix+"/"):
+	case path == APIsPrefix || strings.HasPrefix(path, APIsPrefix+"/"):
 		return r.handleAPIs, true
-	case path == openapiV3Prefix || strings.HasPrefix(path, openapiV3Prefix+"/"):
+	case path == OpenAPIV3Prefix || strings.HasPrefix(path, OpenAPIV3Prefix+"/"):
 		return r.handleOpenAPIv3, false
 	}
 	return nil, false
@@ -269,7 +276,6 @@ func serveHidden(w http.ResponseWriter, req *http.Request) {
 // handleAPIs serves the /apis tree: discovery, and each group's requests
 // proxied to its backend.
 func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
-	path := req.URL.Path
 	// The request metrics have usually parsed it already. Parsing rejects a
 	// path that is not canonical, so a backend serves the group and
 	// namespace the request was routed and authorized by.
@@ -285,7 +291,8 @@ func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
 		}
 		req = req.WithContext(request.WithRequestInfo(req.Context(), info))
 	}
-	if req = r.authenticate(w, req); req == nil {
+	req, authInfo := r.authenticate(w, req)
+	if req == nil {
 		return
 	}
 	if !authorizeNamespace(w, req, info.Namespace) {
@@ -293,21 +300,26 @@ func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
 	}
 
 	// A hidden group does not exist for the caller, so it gets a 404 before
-	// any other check could answer differently, such as the watch
-	// restriction's 403, and not even the unregistered-group handler may
-	// serve it. Root discovery names no group.
-	group := info.APIGroup
-	// A namespace's own group exists only for callers in that namespace, so
-	// its namespace rule comes before any other answer.
-	if namespace, ok := r.customAPI(group); ok {
-		r.serveCustomAPI(w, req, info, group, namespace)
-		return
-	}
-	if group != "" && !r.visible(req.Context(), r.viewFor(req.Context(), info), group) {
+	// anything could answer differently, such as the watch restriction's 403
+	// or an admission refusal, and not even the unregistered-group handler may
+	// serve it.
+	if !r.visibleRequest(req.Context(), info, info.APIGroup) {
 		serveHidden(w, req)
 		return
 	}
 	if !r.allowWatch(w, req, info) {
+		return
+	}
+	r.serveAdmitted(w, req, info, authInfo, r.serveAPIs)
+}
+
+// serveAPIs dispatches a request whose identity, namespace and visibility have
+// been checked, and whose admission covers all work until the response ends.
+func (r *GrafanaRouter) serveAPIs(w http.ResponseWriter, req *http.Request) {
+	info, _ := request.RequestInfoFrom(req.Context())
+	group, path := info.APIGroup, req.URL.Path
+	if namespace, ok := r.customAPI(group); ok {
+		r.serveCustomAPI(w, req, info, group, namespace)
 		return
 	}
 
@@ -320,7 +332,7 @@ func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
 
 	// Root discovery (APIGroupList) is the only path that needs a union
 	// across every group; synthesize it router-side.
-	if path == apisPrefix || path == apisPrefix+"/" {
+	if path == APIsPrefix || path == APIsPrefix+"/" {
 		setRoute(req, routeDiscovery)
 		r.serveAPIGroupList(w, req, info)
 		return
@@ -341,18 +353,17 @@ func (r *GrafanaRouter) handleAPIs(w http.ResponseWriter, req *http.Request) {
 	}
 	// /apis/<group> group discovery and /apis/<group>/... both proxy to the
 	// single owning backend (one backend owns all versions of a group).
-	serve := func(w http.ResponseWriter, req *http.Request) {
-		entry.serve(group, w, req)
-	}
 	if info.Verb == "watch" {
 		if entry.watching != nil {
 			entry.watching.Add(1)
 			defer entry.watching.Add(-1)
 		}
-		r.serveWatch(w, req, entry.watches, serve)
+		r.serveWatch(w, req, entry.watches, func(w http.ResponseWriter, req *http.Request) {
+			entry.serve(group, w, req)
+		})
 		return
 	}
-	serve(w, req)
+	entry.serve(group, w, req)
 }
 
 // allowWatch applies the watch restriction to a watch request, and answers
@@ -370,11 +381,11 @@ func (r *GrafanaRouter) allowWatch(w http.ResponseWriter, req *http.Request, inf
 	return true
 }
 
-// pathParts splits path, without its leading "/", into parts, up to the
+// PathParts splits path, without its leading "/", into parts, up to the
 // capacity of parts. Callers pass a slice of a local array, so splitting a
 // request's path doesn't allocate. Beyond that capacity the path is not split:
 // callers read no part past it.
-func pathParts(path string, parts []string) []string {
+func PathParts(path string, parts []string) []string {
 	path = strings.TrimPrefix(path, "/")
 	for len(parts) < cap(parts) {
 		part, rest, more := strings.Cut(path, "/")
@@ -419,10 +430,10 @@ func (r *GrafanaRouter) KnownGroup(group string) bool {
 	return ok
 }
 
-// etagMatches reports whether the request's If-None-Match names etag, so the
+// ETagMatches reports whether the request's If-None-Match names etag, so the
 // router may answer 304. As RFC 9110 says for If-None-Match, it compares weakly
 // and accepts a list of tags and "*", which browsers and proxies send.
-func etagMatches(req *http.Request, etag string) bool {
+func ETagMatches(req *http.Request, etag string) bool {
 	for _, header := range req.Header.Values("If-None-Match") {
 		for tag := range strings.SplitSeq(header, ",") {
 			tag = strings.TrimPrefix(strings.TrimSpace(tag), "W/")
@@ -444,7 +455,7 @@ func serveCachedDoc(w http.ResponseWriter, req *http.Request, doc *cachedDoc) {
 	}
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("ETag", doc.etag)
-	if etagMatches(req, doc.etag) {
+	if ETagMatches(req, doc.etag) {
 		w.WriteHeader(http.StatusNotModified)
 		return
 	}

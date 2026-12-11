@@ -2,18 +2,15 @@ import { css } from '@emotion/css';
 import { once } from 'lodash';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { type DataSourceInstanceSettings, type DataSourceRef, type GrafanaTheme2 } from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceRef, type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { reportInteraction, useFavoriteDatasources } from '@grafana/runtime';
-import { type DataQuery } from '@grafana/schema';
+import { reportInteraction, useDataSourceInstanceList, useFavoriteDatasources } from '@grafana/runtime';
 import { Modal, useStyles2, Input, Icon, ScrollContainer } from '@grafana/ui';
-import { type GrafanaQuery } from 'app/plugins/datasource/grafana/types';
-
-import { useDatasources } from '../../hooks';
 
 import { AddNewDataSourceButton } from './AddNewDataSourceButton';
 import { BuiltInDataSourceList } from './BuiltInDataSourceList';
 import { DataSourceList } from './DataSourceList';
+import { type DataSourceListFilterProps, getListFilters } from './utils';
 
 const INTERACTION_EVENT_NAME = 'dashboards_dspickermodal_clicked';
 const INTERACTION_ITEM = {
@@ -25,44 +22,48 @@ const INTERACTION_ITEM = {
   OPEN_MODAL: 'open_modal',
 };
 
-export interface DataSourceModalProps {
-  onChange: (ds: DataSourceInstanceSettings, defaultQueries?: DataQuery[] | GrafanaQuery[]) => void;
+export interface DataSourceModalProps extends DataSourceListFilterProps {
+  onChange: (ds: DataSourceInstanceListItem) => void;
   current: DataSourceRef | string | null | undefined;
   onDismiss: () => void;
   recentlyUsed?: string[];
   reportedInteractionFrom?: string;
-
-  // DS filters
-  filter?: (ds: DataSourceInstanceSettings) => boolean;
-  tracing?: boolean;
-  mixed?: boolean;
-  dashboard?: boolean;
-  metrics?: boolean;
-  type?: string | string[];
-  annotations?: boolean;
-  variables?: boolean;
-  alerting?: boolean;
-  pluginId?: string;
-  logs?: boolean;
+  filter?: (ds: DataSourceInstanceListItem) => boolean;
+  /**
+   * The data sources to list, when the caller already has them (the picker passes its own list).
+   * Without it, the modal fetches the list with the filter flags.
+   */
+  dataSources?: DataSourceInstanceListItem[];
 }
 
-export function DataSourceModal({
-  tracing,
-  dashboard,
-  mixed,
-  metrics,
-  type,
-  annotations,
-  variables,
-  alerting,
-  pluginId,
-  logs,
+export function DataSourceModal(props: DataSourceModalProps) {
+  if (props.dataSources) {
+    return <DataSourceModalContent {...props} dataSources={props.dataSources} />;
+  }
+  return <DataSourceModalListLoader {...props} />;
+}
+
+function DataSourceModalListLoader(props: DataSourceModalProps) {
+  const { items, isLoading, error } = useDataSourceInstanceList(getListFilters(props));
+  return <DataSourceModalContent {...props} dataSources={items} isLoading={isLoading} error={error} />;
+}
+
+interface DataSourceModalContentProps extends DataSourceModalProps {
+  dataSources: DataSourceInstanceListItem[];
+  isLoading?: boolean;
+  error?: Error;
+}
+
+function DataSourceModalContent({
+  dataSources,
+  isLoading,
+  error,
   filter,
   onChange,
   current,
   onDismiss,
   reportedInteractionFrom,
-}: DataSourceModalProps) {
+}: DataSourceModalContentProps) {
   const styles = useStyles2(getDataSourceModalStyles);
   const [search, setSearch] = useState('');
   const analyticsInteractionSrc = reportedInteractionFrom || 'modal';
@@ -73,7 +74,7 @@ export function DataSourceModal({
     onDismiss();
     reportInteraction(INTERACTION_EVENT_NAME, { item: INTERACTION_ITEM.DISMISS, src: analyticsInteractionSrc });
   };
-  const onChangeDataSource = (ds: DataSourceInstanceSettings) => {
+  const onChangeDataSource = (ds: DataSourceInstanceListItem) => {
     onChange(ds);
     reportInteraction(INTERACTION_EVENT_NAME, {
       item: INTERACTION_ITEM.SELECT_DS,
@@ -82,20 +83,6 @@ export function DataSourceModal({
       is_favorite: favoriteDataSources.enabled ? favoriteDataSources.isFavoriteDatasource(ds.uid) : undefined,
     });
   };
-
-  // Get all datasources to report total_configured count
-  const dataSources = useDatasources({
-    tracing,
-    dashboard,
-    mixed,
-    metrics,
-    type,
-    annotations,
-    variables,
-    alerting,
-    pluginId,
-    logs,
-  });
 
   // Report interaction when modal is opened
   useEffect(() => {
@@ -125,16 +112,7 @@ export function DataSourceModal({
     onChange: onChangeDataSource,
     current,
     filter,
-    variables,
-    tracing,
-    metrics,
-    type,
-    annotations,
-    alerting,
-    pluginId,
-    logs,
-    dashboard,
-    mixed,
+    dataSources,
   };
 
   return (
@@ -173,17 +151,9 @@ export function DataSourceModal({
             }
             searchTerm={search}
             nonSearchFilter={(ds) => (filter ? filter(ds) : true) && !ds.meta.builtIn}
-            variables={variables}
-            tracing={tracing}
-            metrics={metrics}
-            type={type}
-            annotations={annotations}
-            alerting={alerting}
-            pluginId={pluginId}
-            logs={logs}
-            dashboard={dashboard}
-            mixed={mixed}
             dataSources={dataSources}
+            isLoading={isLoading}
+            error={error}
             favoriteDataSources={favoriteDataSources}
             scrollRef={scrollRef}
           />

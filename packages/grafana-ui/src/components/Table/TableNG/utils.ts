@@ -21,8 +21,10 @@ import {
   ReducerID,
   type FieldSparkline,
   type DecimalCount,
+  type NumericRange,
+  NullValueMode,
 } from '@grafana/data';
-import { getPillElements } from '@grafana/data/internal';
+import { getPillElements } from '@grafana/data/unstable';
 import type { ColumnWidth, ColumnWidths, SortColumn } from '@grafana/react-data-grid';
 import {
   BarGaugeDisplayMode,
@@ -158,7 +160,8 @@ export function rendersAsJson(field: Field, cellType = getCellOptions(field).typ
 
 /**
  * @internal creates a typography context based on a font size and family. used to measure text
- * and estimate size of text in cells.
+ * and estimate size of text in cells. Production code should use {@link getTypographyContext} so
+ * equivalent contexts are shared across panels.
  */
 export function createTypographyContext(
   fontSize: number,
@@ -207,6 +210,111 @@ export function createTypographyContext(
     measureHeight: getTextHeightMeasurerFromUwrapCount(uwrap.count),
     measureWidth: createFitWidthMeasurer(ctx, uwrap),
   };
+}
+
+/**
+ * Typography settings that must match before a cached context can be shared.
+ *
+ * @internal
+ */
+export interface TypographyContextSettings {
+  fontSize: number;
+  fontFamily: string;
+  letterSpacing: number;
+  fontWeight?: number;
+}
+
+let typographyContextCache = new WeakMap<GrafanaTheme2, Map<string, TypographyCtx>>();
+let typographyContextGeneration = 0;
+const typographyContextListeners = new Set<() => void>();
+let fontLoadListenerTarget: FontFaceSet | undefined;
+
+function clearTypographyContextCache() {
+  typographyContextCache = new WeakMap();
+  typographyContextGeneration++;
+  for (const listener of typographyContextListeners) {
+    listener();
+  }
+}
+
+/** @internal Subscribe to typography cache invalidations. */
+export function subscribeToTypographyContextCache(listener: () => void) {
+  typographyContextListeners.add(listener);
+  return () => {
+    typographyContextListeners.delete(listener);
+  };
+}
+
+/** @internal Snapshot used by typography consumers to recompute after font loads. */
+export function getTypographyContextCacheGeneration() {
+  return typographyContextGeneration;
+}
+
+function ensureFontLoadListener() {
+  if (typeof document === 'undefined' || !document.fonts?.addEventListener) {
+    return;
+  }
+
+  const fonts = document.fonts;
+  if (fontLoadListenerTarget === fonts) {
+    return;
+  }
+
+  fontLoadListenerTarget?.removeEventListener?.('loadingdone', clearTypographyContextCache);
+  fontLoadListenerTarget = fonts;
+  fonts.addEventListener('loadingdone', clearTypographyContextCache);
+}
+
+/** @internal Test-only: drops contexts whose canvas measurements were captured under a mock. */
+export const __resetTypographyContextCacheForTests = () => {
+  clearTypographyContextCache();
+  fontLoadListenerTarget?.removeEventListener?.('loadingdone', clearTypographyContextCache);
+  fontLoadListenerTarget = undefined;
+};
+
+/**
+ * @internal returns a typography context shared by every consumer that uses the same theme object
+ * and equivalent font settings.
+ *
+ * The cache is weak in the theme so replacing a theme makes its contexts eligible for garbage
+ * collection. Font settings are part of the key because body, header, and pill text can have
+ * different sizes or weights. Measurements taken while web fonts are loading are not cached, and
+ * the cache is dropped when font loading completes so fallback metrics are not reused.
+ * Consumers must not mutate the returned `ctx`; its canvas state is shared with every panel using
+ * the same theme and settings.
+ */
+export function getTypographyContext(theme: GrafanaTheme2, settings: TypographyContextSettings): TypographyCtx {
+  ensureFontLoadListener();
+
+  if (typeof document !== 'undefined' && document.fonts?.status === 'loading') {
+    return createTypographyContext(settings.fontSize, settings.fontFamily, settings.letterSpacing, settings.fontWeight);
+  }
+
+  let contexts = typographyContextCache.get(theme);
+  if (contexts == null) {
+    contexts = new Map();
+    typographyContextCache.set(theme, contexts);
+  }
+
+  const cacheKey = JSON.stringify([
+    settings.fontWeight ?? null,
+    settings.fontSize,
+    settings.fontFamily,
+    settings.letterSpacing,
+  ]);
+
+  let context = contexts.get(cacheKey);
+  if (context == null) {
+    context = createTypographyContext(
+      settings.fontSize,
+      settings.fontFamily,
+      settings.letterSpacing,
+      settings.fontWeight
+    );
+    contexts.set(cacheKey, context);
+  }
+
+  return context;
 }
 
 /**
@@ -338,7 +446,7 @@ export function getPillCellHeightMeasurer(
 ): MeasureCellHeight {
   // Per-pill intrinsic width, keyed by the pill string — shared across values (e.g. an actor who
   // appears in many rows) and across column widths, so a resize never re-measures pill text.
-  const pillWidthCache: Record<string, number> = {};
+  const pillWidthCache = new Map<string, number>();
   // Per-value laid-out pill widths (intrinsic width + chip padding), keyed by the cell value and
   // therefore width-independent: on a resize we reuse these and skip both inferPills and text
   // measurement, redoing only the cheap wrap arithmetic below. Neither cache needs eviction: the
@@ -356,10 +464,10 @@ export function getPillCellHeightMeasurer(
     if (pillWidths === undefined) {
       pillWidths = inferPills(strValue).map((pill) => {
         const strPill = String(pill);
-        let rawWidth = pillWidthCache[strPill];
+        let rawWidth = pillWidthCache.get(strPill);
         if (rawWidth === undefined) {
           rawWidth = measureWidth(strPill);
-          pillWidthCache[strPill] = rawWidth;
+          pillWidthCache.set(strPill, rawWidth);
         }
         return rawWidth + spacing;
       });
@@ -921,7 +1029,9 @@ export function getComparator(sortColumnType: FieldType): Comparator {
 }
 
 type TableCellGaugeDisplayModes =
-  TableCellDisplayMode.BasicGauge | TableCellDisplayMode.GradientGauge | TableCellDisplayMode.LcdGauge;
+  | TableCellDisplayMode.BasicGauge
+  | TableCellDisplayMode.GradientGauge
+  | TableCellDisplayMode.LcdGauge;
 const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisplayModes, BarGaugeDisplayMode> = {
   [TableCellDisplayMode.BasicGauge]: BarGaugeDisplayMode.Basic,
   [TableCellDisplayMode.GradientGauge]: BarGaugeDisplayMode.Gradient,
@@ -929,7 +1039,8 @@ const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisp
 };
 
 type TableCellColorBackgroundDisplayModes =
-  TableCellDisplayMode.ColorBackground | TableCellDisplayMode.ColorBackgroundSolid;
+  | TableCellDisplayMode.ColorBackground
+  | TableCellDisplayMode.ColorBackgroundSolid;
 const TABLE_CELL_COLOR_BACKGROUND_DISPLAY_MODES_TO_DISPLAY_MODES: Record<
   TableCellColorBackgroundDisplayModes,
   TableCellBackgroundDisplayMode
@@ -1412,7 +1523,11 @@ const measureImageColWidth: MeasureColWidth = () => COLUMN.IMAGE_WIDTH;
 
 const measurePillColWidth: MeasureColWidth = (field, sampleSize, { typographyCtx, theme }) => {
   const { fontSize, spacing, gap } = getPillMetrics(theme);
-  const pillTypographyCtx = createTypographyContext(fontSize, typographyCtx.fontFamily, typographyCtx.letterSpacing);
+  const pillTypographyCtx = getTypographyContext(theme!, {
+    fontSize,
+    fontFamily: typographyCtx.fontFamily,
+    letterSpacing: typographyCtx.letterSpacing,
+  });
   return (
     measureInlineRunWidth(
       sampleIndices(field.values.length, sampleSize),
@@ -1902,6 +2017,80 @@ export function prepareSparklineValue(value: unknown, field: Field): FieldSparkl
   }
 
   return;
+}
+
+// The row's range as getMinMaxAndDelta gives it (nested min/max config wins), with non-finite values counted
+// as null. This runs for every row of the column, so the values are read in one pass without copying them,
+// and not at all when both bounds are set.
+function getSparklineRowRange(y: Field): Pick<NumericRange, 'min' | 'max'> {
+  const { min, max, nullValueMode } = y.config;
+  if (typeof min === 'number' && typeof max === 'number') {
+    return { min, max };
+  }
+
+  const nullAsZero = nullValueMode === NullValueMode.AsZero;
+  let rowMin = Infinity;
+  let rowMax = -Infinity;
+  for (let i = 0; i < y.values.length; i++) {
+    let value = y.values[i];
+    if (!Number.isFinite(value)) {
+      if (!nullAsZero) {
+        continue;
+      }
+      value = 0;
+    }
+    if (value < rowMin) {
+      rowMin = value;
+    }
+    if (value > rowMax) {
+      rowMax = value;
+    }
+  }
+
+  return {
+    min: typeof min === 'number' ? min : Number.isFinite(rowMin) ? rowMin : null,
+    max: typeof max === 'number' ? max : Number.isFinite(rowMax) ? rowMax : null,
+  };
+}
+
+const sparklineColumnRanges = new WeakMap<unknown[], NumericRange | null>();
+
+/**
+ * One y range that covers every row's sparkline in the column, so rows can be compared.
+ * It is built from each row's own range, so nested min/max config (from defaults, overrides
+ * or the data source) bounds the shared range the same way it bounds a single row.
+ */
+export function getSparklineColumnRange(field: Field): NumericRange | undefined {
+  let range = sparklineColumnRanges.get(field.values);
+  if (range === undefined) {
+    range = calculateSparklineColumnRange(field);
+    sparklineColumnRanges.set(field.values, range);
+  }
+  return range ?? undefined;
+}
+
+function calculateSparklineColumnRange(field: Field): NumericRange | null {
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (const value of field.values) {
+    const sparkline = prepareSparklineValue(value, field);
+    if (!sparkline) {
+      continue;
+    }
+    const rowRange = getSparklineRowRange(sparkline.y);
+    if (rowRange.min != null && rowRange.min < min) {
+      min = rowRange.min;
+    }
+    if (rowRange.max != null && rowRange.max > max) {
+      max = rowRange.max;
+    }
+  }
+
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return null;
+  }
+  return { min, max, delta: max - min };
 }
 
 function isPlainObject(value: unknown): value is object {

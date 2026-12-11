@@ -15,13 +15,7 @@ import { TextNGTruncationNotice } from '../TextNGTruncationNotice';
 import { type TextSandboxProps } from '../TextSandbox';
 import { getFieldNames } from '../handlebars';
 import { catchTemplateError, interpolateTemplate, type RowWindow } from '../renderContent';
-import {
-  getInterpolateFormat,
-  transformContent,
-  getCodeMirrorLanguage,
-  isTextNewFeaturesEnabled,
-  TRANSPARENT_EDITOR_THEME,
-} from '../utils';
+import { getInterpolateFormat, transformContent, getCodeMirrorLanguage, TRANSPARENT_EDITOR_THEME } from '../utils';
 
 import { TextNGEditorFooter } from './TextNGEditorFooter';
 import { TextNGFeedbackButton } from './TextNGFeedbackButton';
@@ -197,14 +191,9 @@ export function TextNGEditor({
     return Array.from(new Set(frames.flatMap((frame) => getFieldNames(frame, frames))));
   }, [series]);
 
-  const newFeaturesEnabled = isTextNewFeaturesEnabled();
   const completionSources = useMemo(() => {
-    if (!newFeaturesEnabled) {
-      return undefined;
-    }
-
     return mode === TextMode.Code ? [reducerCompletion] : [reducerCompletion, displayCompletion(fieldNames)];
-  }, [fieldNames, mode, newFeaturesEnabled]);
+  }, [fieldNames, mode]);
 
   const basicSetup = useMemo(
     () => ({ lineNumbers: mode === TextMode.Code ? showLineNumbers : false }),

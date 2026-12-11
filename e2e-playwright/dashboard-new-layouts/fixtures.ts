@@ -1,5 +1,5 @@
 /* eslint-disable react-hooks/rules-of-hooks -- `use` is the Playwright fixture API, not a React hook */
-import { type APIRequestContext, type Page, type TestInfo } from '@playwright/test';
+import { type APIRequestContext, expect, type Page, type TestInfo } from '@playwright/test';
 
 import { DashboardPage, type E2ESelectorGroups, test as base } from '@grafana/plugin-e2e';
 
@@ -52,6 +52,22 @@ function buildGetByGrafanaSelector(
  * ```
  */
 export const test = base.extend<PageObjectFixtures>({
+  gotoDashboardPage: async ({ gotoDashboardPage, sidebar, canvas }, use) => {
+    await use(async (args) => {
+      const dashboardPage = await gotoDashboardPage(args);
+      if (!args.uid) {
+        const newPanel = sidebar.addOptions.getNewPanelButton();
+        const assistantLanding = canvas
+          .getContainer()
+          .getByRole('heading', { name: 'Build your dashboard with Assistant', exact: true });
+        await expect(newPanel.or(assistantLanding).first()).toBeVisible();
+        if (!(await newPanel.isVisible())) {
+          await sidebar.toolbar.clickButton('Add');
+        }
+      }
+      return dashboardPage;
+    });
+  },
   createNewDashboardPage: async ({ context, request, selectors, components, grafanaVersion }, use, testInfo) => {
     const pages: Page[] = [];
     await use((url) =>

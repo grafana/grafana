@@ -23,6 +23,16 @@ import { WIZARD_STEPS } from './Wizard/steps';
 // The real Step 1 and Step 2 inside the real wizard. ImportToGMA.test.tsx stubs both steps, so nothing
 // else checks that what the steps put in the form is what the wizard validates and sends.
 
+// JSDOM has no layout, so the continuous repositioning of the pickers' popovers has nothing to measure. Each
+// reposition reads computed styles, which JSDOM resolves by matching every rule of the page's growing stylesheet.
+jest.mock('@floating-ui/react', () => ({
+  ...jest.requireActual('@floating-ui/react'),
+  autoUpdate: (_reference: unknown, _floating: unknown, update: () => void) => {
+    update();
+    return () => {};
+  },
+}));
+
 const CONVERT_URL = '/api/convert/api/v1/alerts';
 const RULES_URL = '/api/convert/prometheus/config/v1/rules';
 const DRY_RUN_HEADER = 'X-Grafana-Alerting-Dry-Run';

@@ -165,25 +165,11 @@ func inNamespace(ctx context.Context, namespace string) bool {
 	return types.NamespaceMatches(requester.GetNamespace(), namespace)
 }
 
-// serveCustomAPI serves a request for a CustomAPIs group in namespace.
-// The group does not exist for a caller in another namespace, so every
-// request that isn't served gets the same 404 as an unknown group, before
-// anything reads the namespace's groups.
+// serveCustomAPI serves a request for a CustomAPIs group in namespace. The
+// caller has checked that the group exists for the caller (visibleRequest),
+// before anything reads the namespace's groups.
 func (r *GrafanaRouter) serveCustomAPI(w http.ResponseWriter, req *http.Request, info *request.RequestInfo, group, namespace string) {
 	ctx := req.Context()
-	// Only the group's own namespace is served: no cluster-scoped paths, no
-	// lists across namespaces, no other namespace. Group and version
-	// discovery name no namespace, and the group names it.
-	if namespace == "" || !inNamespace(ctx, namespace) ||
-		info.Namespace != "" && info.Namespace != namespace ||
-		info.IsResourceRequest && info.Namespace == "" ||
-		!r.visible(ctx, r.viewFor(ctx, info), group) {
-		serveHidden(w, req)
-		return
-	}
-	if !r.allowWatch(w, req, info) {
-		return
-	}
 	backend, err := r.customAPIBackendOf(ctx, namespace, group)
 	if err != nil {
 		logging.FromContext(ctx).Warn("router: could not read a namespace's groups", "namespace", namespace, "err", err)
@@ -219,10 +205,6 @@ func (r *GrafanaRouter) serveCustomAPI(w http.ResponseWriter, req *http.Request,
 // document is sent private and never cached by the router.
 func (r *GrafanaRouter) serveCustomAPIOpenAPI(w http.ResponseWriter, req *http.Request, group, namespace string) {
 	ctx := req.Context()
-	if namespace == "" || !inNamespace(ctx, namespace) || !r.visible(ctx, r.viewFor(ctx, nil), group) {
-		serveHidden(w, req)
-		return
-	}
 	backend, err := r.customAPIBackendOf(ctx, namespace, group)
 	if err != nil {
 		setRoute(req, routeBackend)
@@ -247,7 +229,7 @@ func (r *GrafanaRouter) serveCustomAPIOpenAPI(w http.ResponseWriter, req *http.R
 		return
 	}
 	proxyReq := req.Clone(ctx)
-	stripHashQueryParam(proxyReq)
+	StripHashQueryParam(proxyReq)
 	h.serve(&privateCacheWriter{ResponseWriter: w}, proxyReq)
 }
 
@@ -255,7 +237,13 @@ func (r *GrafanaRouter) serveCustomAPIOpenAPI(w http.ResponseWriter, req *http.R
 // groups v may see added, or docs itself when there are none. The published
 // documents are reused, so only the namespace's manifests are converted.
 func (r *GrafanaRouter) withCustomAPIManifests(ctx context.Context, v view, docs *manifestDocs) *manifestDocs {
-	extra := r.customAPIBackends(ctx, v)
+	return r.mergeCustomAPIManifests(ctx, docs, r.customAPIBackends(ctx, v))
+}
+
+// mergeCustomAPIManifests is withCustomAPIManifests for the backends extra,
+// already read, so a caller that also used them for something else sees the
+// same ones.
+func (r *GrafanaRouter) mergeCustomAPIManifests(ctx context.Context, docs *manifestDocs, extra []Backend) *manifestDocs {
 	if len(extra) == 0 {
 		return docs
 	}

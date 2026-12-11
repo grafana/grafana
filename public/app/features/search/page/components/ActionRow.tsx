@@ -191,6 +191,7 @@ ActionRow.displayName = 'ActionRow';
 const getStyles = (theme: GrafanaTheme2) => {
   return {
     checkboxWrapper: css({
+      display: 'flex',
       label: {
         lineHeight: '1.2',
       },

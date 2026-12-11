@@ -8,6 +8,8 @@ import * as BannerStories from './Banner.story';
 
 Banner shows a message with an optional icon, a title, optional content, an optional action and an optional dismiss control. `variant` sets what kind of message it is.
 
+`Banner` is available from Grafana 13.4. A plugin that supports earlier versions of Grafana should keep using `Alert` until its minimum supported Grafana version includes `Banner`.
+
 ## When to use
 
 - To report a status: an error, a warning, information or a success. Set `variant` to the severity.
@@ -82,10 +84,10 @@ Banner shows a message with an optional icon, a title, optional content, an opti
 ### Actions and dismissal
 
 - Do offer at most two choices: dismissing the banner, or taking one action. The action is optional for the user, so don't make the banner depend on it.
-- Do pass a single `Button` or `LinkButton` as `action`. Banner renders it as an outline button in its own colors, so its `variant`, `fill`, `size`, `fullWidth` and `className` are ignored. A `destructive` button is the exception: it stays a solid destructive button, so that it still reads as destructive, but its `fill`, `size`, `fullWidth` and `className` are still ignored.
+- Do pass a single `Button` or `LinkButton` as `action`. Banner renders it as a solid button in its own colors, like a primary Button, so its `variant`, `fill`, `size`, `fullWidth` and `className` are ignored. A `destructive` button is the exception: it stays a solid destructive button, so that it still reads as destructive, but its `fill`, `size`, `fullWidth` and `className` are still ignored.
 - Don't pass several buttons, or other content, in `action`. It holds the banner's one action. Banner restyles the buttons it finds there so that existing callers keep working, but a group of them is a second set of choices that competes with the message. A button that belongs to the message goes in the content, as a `BannerActionButton`.
 - Do use a `LinkButton` for an action that navigates, so that it keeps link behavior such as middle-click.
-- Do set `onRemove` to show a close icon, or also set `buttonContent` to show a short text button in its place, such as "Not now".
+- Do set `onRemove` to show a close icon, or also set `buttonContent` to show a short text button in its place, such as "Not now". The text button is an outline, like a Button with `fill="outline"`, beside the solid action.
 - Do use a `BannerActionButton` for a button inside the content. Banner gives it the banner's colors.
 
 ```tsx
@@ -167,7 +169,7 @@ import { Banner, Button, LinkButton } from '@grafana/ui';
 
 - **Role:** a severity is a live region: `role="alert"` for `error` and `warning`, and `role="status"` for `info` and `success`. Screen readers announce an `alert` as soon as it appears. They announce a `status` reliably only when its content changes after it appears, so an `info` or `success` banner that appears with its content may not be announced. A neutral banner is a section landmark named by its title, which screen readers list with the page's landmarks but don't announce. Pass `role` to override it.
 - **Name:** the banner's accessible name is its `title`. Pass `aria-label` to override it. A banner without a title or an `aria-label` has no name, so a neutral one isn't a landmark, and a severity's live region reads out only its content when it is announced.
-- **Close button:** the close icon button has the label "Close alert". A `buttonContent` button is named by its content.
+- **Close button:** the close icon button has the label "Close banner", or "Close alert" on a deprecated `Alert`. A `buttonContent` button is named by its content.
 - **Loading:** with `loading`, the spinner has the label "Loading". The dismiss control stays, so the user can still dismiss the banner while it loads.
 
 You provide:

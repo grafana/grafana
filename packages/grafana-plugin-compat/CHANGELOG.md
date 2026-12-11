@@ -1,3 +1,16 @@
+## 0.13.3 (2026-12-11)
+
+### 🩹 Fixes
+
+- **plugin-compat:** add missing types property ([#140169](https://github.com/grafana/grafana/pull/140169))
+- **deps:** update react monorepo ([#140142](https://github.com/grafana/grafana/pull/140142))
+
+## 0.13.2 (2026-12-07)
+
+### 🚀 Features
+
+- **plugin-compat:** Add proxy query params ([#139725](https://github.com/grafana/grafana/pull/139725))
+
 ## 0.13.1 (2026-11-30)
 
 ### 🩹 Fixes

@@ -19,6 +19,7 @@ import (
 // The Knowledge Graph's version of the "Application" page.
 const assertsServicesPath = "/a/grafana-asserts-app/services"
 const appObservabilityAppID = "grafana-app-observability-app"
+const unifiedResourceViewAppID = "grafana-unifiedresourceview-app"
 const assistantAppID = "grafana-assistant-app"
 const assistantOnboardingAppID = "grafana-assistantonboarding-app"
 const assistantAppHomePath = "/a/" + assistantAppID
@@ -549,10 +550,10 @@ func (s *ServiceImpl) addPluginToSection(c *contextmodel.ReqContext, treeRoot *n
 			})
 		case navtree.NavIDTestingAndSynthetics:
 			treeRoot.AddSection(&navtree.NavLink{
-				Text:       "Testing & synthetics",
+				Text:       "Testing and Synthetics",
 				Id:         navtree.NavIDTestingAndSynthetics,
 				SubTitle:   "Optimize performance with k6 and Synthetic Monitoring insights",
-				Icon:       "k6",
+				Icon:       "synthetics",
 				SortWeight: navtree.WeightTestingAndSynthetics,
 				Children:   sectionChildren,
 				Url:        s.cfg.AppSubURL + "/testing-and-synthetics",
@@ -605,8 +606,8 @@ func (s *ServiceImpl) readNavigationSettings() {
 		"grafana-pyroscope-app":            {SectionID: navtree.NavIDDrilldown, SortWeight: 4, Text: "Profiles"},
 		"grafana-sqldrilldown-app":         {SectionID: navtree.NavIDDrilldown, SortWeight: 5, Text: "SQL"},
 		"grafana-agentictesting-app":       {SectionID: navtree.NavIDTestingAndSynthetics, SortWeight: 1, Text: "Agentic testing", IsNew: true},
-		"k6-app":                           {SectionID: navtree.NavIDTestingAndSynthetics, SortWeight: 2, Text: "Performance"},
-		"grafana-synthetic-monitoring-app": {SectionID: navtree.NavIDTestingAndSynthetics, SortWeight: 3, Text: "Synthetics"},
+		"grafana-synthetic-monitoring-app": {SectionID: navtree.NavIDTestingAndSynthetics, SortWeight: 2, Text: "Synthetics"},
+		"k6-app":                           {SectionID: navtree.NavIDTestingAndSynthetics, SortWeight: 3, Text: "Performance"},
 		"grafana-e2e-test-o11y-app":        {SectionID: navtree.NavIDTestingAndSynthetics, SortWeight: 4, Text: "E2E test observability", IsNew: true},
 		"grafana-servicecenter-app":        {SectionID: navtree.NavIDAlertsAndIncidents, SortWeight: 1, Text: "Service Center"},
 		"grafana-irm-app":                  {SectionID: navtree.NavIDAlertsAndIncidents, SortWeight: 3, Text: "IRM"},
@@ -625,6 +626,7 @@ func (s *ServiceImpl) readNavigationSettings() {
 		"grafana-cmab-app":                 {SectionID: navtree.NavIDRoot, SortWeight: navtree.WeightCMAB, Icon: "cmab-logo"},
 		"grafana-easystart-app":            {SectionID: navtree.NavIDRoot, SortWeight: navtree.WeightApps + 1, Text: "Connections", Icon: "adjust-circle"},
 		"grafana-advisor-app":              {SectionID: navtree.NavIDCfg, Text: "Advisor", SubTitle: "Run checks and get suggestions to fix issues", Icon: "heart"},
+		unifiedResourceViewAppID:           {SectionID: navtree.NavIDRoot, SortWeight: navtree.WeightApps - 1, Text: "Resources", Icon: "layers"},
 	}
 
 	s.navigationAppPathConfig = map[string]NavigationAppConfig{

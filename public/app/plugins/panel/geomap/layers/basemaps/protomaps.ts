@@ -1,8 +1,8 @@
+import { applyBackground, applyStyle } from 'ol-mapbox-style';
 import { unByKey } from 'ol/Observable';
 import MVT from 'ol/format/MVT';
 import VectorTileLayer from 'ol/layer/VectorTile';
 import VectorTileSource from 'ol/source/VectorTile';
-import { applyBackground, applyStyle } from 'ol-mapbox-style';
 
 import { type GrafanaTheme2, type MapLayerHandler, type MapLayerRegistryItem } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';

@@ -1,7 +1,8 @@
 import { ResourceDimensionMode, TextDimensionMode } from '@grafana/schema';
 
+import { getDisplacement } from './markers';
 import { HorizontalAlign, VerticalAlign, type StyleConfig, type SymbolAlign } from './types';
-import { getDisplacement, getRGBValues, getStyleConfigState, styleUsesText } from './utils';
+import { getRGBValues, getStyleConfigState, styleUsesText } from './utils';
 
 describe('style utils', () => {
   it('should fill in default values', async () => {

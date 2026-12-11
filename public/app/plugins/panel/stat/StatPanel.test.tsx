@@ -1,11 +1,14 @@
 import { render, screen } from '@testing-library/react';
 
 import {
+  createTheme,
   type DataFrame,
   type FieldConfigSource,
   FieldType,
   LoadingState,
   getDefaultTimeRange,
+  ReducerID,
+  ThresholdsMode,
   toDataFrame,
   VizOrientation,
 } from '@grafana/data';
@@ -75,6 +78,24 @@ describe.each([
 
     // lastNotNull of [10, 20, 30]
     expect(screen.getByText('30')).toBeInTheDocument();
+  });
+
+  itUntilV2Parity('colors a counter delta using its reduced range', () => {
+    const frame = createNumericFrame([990, 1000], {
+      config: {
+        thresholds: {
+          mode: ThresholdsMode.Percentage,
+          steps: [
+            { color: 'green', value: -Infinity },
+            { color: 'red', value: 75 },
+          ],
+        },
+      },
+    });
+    renderStatPanel({ reduceOptions: { calcs: [ReducerID.delta], values: false } }, { series: [frame] });
+
+    const value = screen.getByText('10').closest('[style*="color:"]');
+    expect(value).toHaveStyle({ color: createTheme().visualization.getColorByName('red') });
   });
 
   it('renders the field name when textMode Auto resolves to ValueAndName via displayName', () => {
