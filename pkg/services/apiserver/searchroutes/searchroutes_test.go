@@ -882,16 +882,22 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 	}
 
 	for _, tc := range []struct {
-		name, body     string
-		status         int
-		deny           bool
-		wantDelegate   bool
-		wantAuthorize  bool
-		wantLocalQuery bool
-		wantUID        string
-		wantTargets    []searchv0.HybridSearchResource
+		name, body      string
+		status          int
+		deny            bool
+		delegateHandles bool
+		wantDelegate    bool
+		wantAuthorize   bool
+		wantLocalQuery  bool
+		wantUID         string
+		wantTargets     []searchv0.HybridSearchResource
 	}{
-		{name: "delegated target", body: envelope + `"query":"network","resources":[` + cluster + `]}`, status: http.StatusTooManyRequests, wantDelegate: true, wantTargets: []searchv0.HybridSearchResource{clusterTarget}},
+		{name: "delegated target", body: envelope + `"query":"network","resources":[` + cluster + `]}`, status: http.StatusTooManyRequests, delegateHandles: true, wantDelegate: true, wantTargets: []searchv0.HybridSearchResource{clusterTarget}},
+		{
+			name: "delegate handles a locally denied target", body: tenantQuery,
+			status: http.StatusTooManyRequests, deny: true, delegateHandles: true, wantDelegate: true,
+			wantTargets: []searchv0.HybridSearchResource{widgetsTarget},
+		},
 		{name: "declined target preserves the query", body: tenantQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original", wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
 		{name: "declined targets preserve order", body: multiTargetQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original", wantTargets: []searchv0.HybridSearchResource{widgetsTarget, {Group: gv.Group, Resource: "reports"}}},
 		{name: "declined target denied locally", body: tenantQuery, status: http.StatusForbidden, deny: true, wantDelegate: true, wantAuthorize: true, wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
@@ -906,7 +912,7 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 				called = true
 				assert.Equal(t, namespace, ns)
 				require.Equal(t, tc.wantTargets, q.Resources)
-				if q.Resources[0].Group == gv.Group {
+				if !tc.delegateHandles {
 					require.Len(t, q.Filters, 1)
 					require.Equal(t, []string{"original"}, q.Filters[0].Values)
 					q.Filters[0].Values[0] = "delegate-uid"
