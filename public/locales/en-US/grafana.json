@@ -17908,8 +17908,8 @@
       "add-group-button": "Add group",
       "aria-label-remove": "Remove group {{groupName}}",
       "external-group-id": "External Group ID",
-      "external-group-sync": "External group sync",
       "label-add-external-group": "Add external group",
+      "learn-more": "Learn more",
       "title-there-external-groups": "There are no external groups to sync with",
       "tooltip-add-external-group": "LDAP group example: {{example}}"
     },

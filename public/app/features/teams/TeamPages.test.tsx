@@ -84,7 +84,7 @@ describe('TeamPages', () => {
       });
       await waitFor(() => expect(screen.queryAllByText(/loading .../i)).toHaveLength(0));
 
-      expect(screen.queryByRole('heading', { name: /external group sync/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('columnheader', { name: /External Group ID/ })).not.toBeInTheDocument();
     });
   });
 
@@ -95,7 +95,7 @@ describe('TeamPages', () => {
       setup({
         pageName: 'groupsync',
       });
-      expect(await screen.findByRole('heading', { name: /external group sync/i })).toBeInTheDocument();
+      expect(await screen.findByRole('columnheader', { name: /External Group ID/ })).toBeInTheDocument();
     });
 
     it('hides group sync for teams provisioned by SCIM', async () => {
@@ -117,7 +117,7 @@ describe('TeamPages', () => {
 
       expect(await screen.findByRole('row', { name: /^Provisioned/ })).toHaveTextContent('SCIM');
       expect(screen.queryByRole('tab', { name: 'External group sync' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('heading', { name: /external group sync/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('columnheader', { name: /External Group ID/ })).not.toBeInTheDocument();
     });
   });
 });
