@@ -1,6 +1,7 @@
 package features
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -27,8 +28,10 @@ func WithTransactionContextMiddleware(next http.Handler) http.Handler {
 // as set by WithTransactionContextMiddleware.
 //
 // A T other than bool, string, int64 or float64 is evaluated as an object
-// flag and decoded into T with encoding/json. Object flags from OFREP decode
-// numbers as float64, so a map[string]any value holds float64 for numbers.
+// flag and decoded into T with encoding/json. A null value, or an object with
+// a field T does not declare, evaluates to defaultValue. Object flags from
+// OFREP decode numbers as float64, so a map[string]any value holds float64
+// for numbers.
 //
 // FlagEquals, FlagOneOf and FlagAtLeast build common allow functions.
 func RequireFlagMiddleware[T any](flag string, defaultValue T, allow func(T) bool) func(http.Handler) http.Handler {
@@ -59,6 +62,9 @@ func evaluate[T any](ctx context.Context, client *openfeature.Client, flag strin
 	default:
 		value = client.Object(ctx, flag, defaultValue, evalCtx)
 	}
+	if value == nil {
+		return defaultValue
+	}
 	if v, ok := value.(T); ok {
 		return v
 	}
@@ -67,8 +73,10 @@ func evaluate[T any](ctx context.Context, client *openfeature.Client, flag strin
 	if err != nil {
 		return defaultValue
 	}
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
 	var v T
-	if err := json.Unmarshal(b, &v); err != nil {
+	if err := dec.Decode(&v); err != nil {
 		return defaultValue
 	}
 	return v

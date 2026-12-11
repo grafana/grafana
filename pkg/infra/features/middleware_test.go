@@ -1,6 +1,7 @@
 package features
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -97,10 +98,25 @@ func setFlags(t *testing.T, flags ...memprovider.InMemoryFlag) {
 	for _, f := range flags {
 		byKey[f.Key] = f
 	}
-	require.NoError(t, openfeature.SetProviderAndWait(memprovider.NewInMemoryProvider(byKey)))
+	require.NoError(t, openfeature.SetProviderAndWait(nullObjectProvider{memprovider.NewInMemoryProvider(byKey)}))
 	t.Cleanup(func() {
 		_ = openfeature.SetProviderAndWait(openfeature.NoopProvider{})
 	})
+}
+
+// nullObjectProvider resolves the object flag "null" to nil, as OFREP does
+// for a JSON null. InMemoryProvider replaces nil with the default value.
+type nullObjectProvider struct {
+	memprovider.InMemoryProvider
+}
+
+func (p nullObjectProvider) ObjectEvaluation(ctx context.Context, flag string, defaultValue any, flatCtx openfeature.FlattenedContext) openfeature.InterfaceResolutionDetail {
+	if flag == "null" {
+		return openfeature.InterfaceResolutionDetail{
+			ProviderResolutionDetail: openfeature.ProviderResolutionDetail{Reason: openfeature.StaticReason},
+		}
+	}
+	return p.InMemoryProvider.ObjectEvaluation(ctx, flag, defaultValue, flatCtx)
 }
 
 func staticFlag(key string, value any) memprovider.InMemoryFlag {
@@ -132,6 +148,7 @@ func TestRequireFlagMiddleware(t *testing.T) {
 		staticFlag("limit", int64(5)),
 		staticFlag("ratio", 0.25),
 		staticFlag("plan", map[string]any{"tier": "gold", "seats": 10.0}),
+		staticFlag("other", map[string]any{"region": "eu"}),
 	)
 
 	type plan struct {
@@ -161,7 +178,9 @@ func TestRequireFlagMiddleware(t *testing.T) {
 		"undefined object flag, default":     {RequireFlagMiddleware("missing", plan{Tier: "gold"}, FlagEquals(plan{Tier: "gold"})), true},
 		"flag of another type, uses default": {RequireFlagMiddleware("color", true, FlagEquals(true)), true},
 		"object not decodable, uses default": {RequireFlagMiddleware("color", plan{Tier: "x"}, FlagEquals(plan{Tier: "x"})), true},
-	}
+		"object with other fields, default":  {RequireFlagMiddleware("other", plan{Tier: "x"}, FlagEquals(plan{Tier: "x"})), true},
+		"null object flag, uses default":     {RequireFlagMiddleware("null", plan{Tier: "x"}, FlagEquals(plan{Tier: "x"})), true},
+		"null object flag, pointer default":  {RequireFlagMiddleware("null", &plan{Tier: "x"}, func(p *plan) bool { return p.Tier == "x" }), true}}
 
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
