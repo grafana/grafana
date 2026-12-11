@@ -266,6 +266,7 @@ export function rowsToCellsHeatmap(opts: RowsHeatmapOptions): DataFrame {
   if (valueCfg.displayNameFromDS) {
     delete valueCfg.displayNameFromDS;
   }
+  delete valueCfg.displayName;
 
   // Build fields array - only include yMax in linear scale mode
   const fields: Field[] = [
