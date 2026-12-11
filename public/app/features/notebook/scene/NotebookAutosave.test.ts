@@ -659,6 +659,32 @@ describe('NotebookAutosave', () => {
     expect(jest.mocked(updateNotebook).mock.calls[1][2]).toBe('1756');
   });
 
+  it('uses an active overwrite confirmation for the updated content after another edit', async () => {
+    const scene = activateEditing();
+    scene.autosave.setState({ savedResourceVersion: '1756' });
+    const publish = jest.spyOn(appEvents, 'publish');
+    jest.mocked(updateNotebook).mockRejectedValueOnce(new NotebookConflictError('the object has been modified'));
+
+    editFirstCell(scene, 'Conflicting edit');
+    await jest.advanceTimersByTimeAsync(IDLE_BEFORE_SAVE_MS);
+    const prompt = publish.mock.calls
+      .map(([published]) => published)
+      .find((published): published is ShowConfirmModalEvent => published instanceof ShowConfirmModalEvent);
+    expect(prompt).toBeDefined();
+
+    editFirstCell(scene, 'Updated while the dialog was open');
+    expect(scene.autosave.state.status).toBe('pending');
+    prompt?.payload.onConfirm?.();
+    await jest.advanceTimersByTimeAsync(IDLE_BEFORE_SAVE_MS);
+
+    expect(updateNotebook).toHaveBeenCalledTimes(2);
+    const [, written, version] = jest.mocked(updateNotebook).mock.calls[1];
+    expect(version).toBeUndefined();
+    expect(written.elements.md1).toMatchObject({
+      spec: { content: { spec: { text: 'Updated while the dialog was open' } } },
+    });
+  });
+
   it('does not auto-retry a conflict for an edit queued behind it, which would only conflict again and raise a second prompt', async () => {
     let finishFirstSave = () => {};
     jest.mocked(updateNotebook).mockImplementationOnce(

@@ -77,7 +77,14 @@ export const composerApi: ComposerAPI = {
         const { enterNotebookComposer } = await import(
           /* webpackChunkName: "notebook-composer-session" */ 'app/features/notebook/composer/NotebookComposerDocument'
         );
-        session = enterNotebookComposer(resolved.notebook);
+        const { notebook } = resolved;
+        // The server assigns IDs on save. Before Composer can clone the cells, give any pending write
+        // a chance to put the IDs on the very cells it sent.
+        if (notebook.state.body.contentCells().some((cell) => !cell.state.id)) {
+          notebook.autosave.flush();
+          await notebook.autosave.awaitInFlightSave();
+        }
+        session = enterNotebookComposer(notebook);
       } else {
         // The session pulls in the scene serializers, so it loads on first use rather than with every plugin.
         const { ComposerSession } = await import(

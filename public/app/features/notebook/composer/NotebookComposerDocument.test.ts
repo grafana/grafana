@@ -535,6 +535,49 @@ describe('saving', () => {
     });
   });
 
+  it('preserves an id assigned to a new cell by the save that was already running on entry', async () => {
+    jest.useFakeTimers();
+    const scene = onRoute();
+    const firstSave = createDeferred<Awaited<ReturnType<typeof updateNotebook>>>();
+    jest.mocked(updateNotebook).mockReturnValueOnce(firstSave.promise);
+    scene.onEnterEditMode();
+    const added = scene.state.body.insertCellAfter(scene.state.body.contentCells()[0], {
+      kind: 'Markdown',
+      spec: { text: 'New cell' },
+    });
+    const anchor = added?.state.elementName;
+    expect(anchor).toBeDefined();
+    scene.autosave.flush();
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    const written = jest.mocked(updateNotebook).mock.calls[0][1];
+    const assignedId = '00000000-0000-4000-8000-0000000000f1';
+    expect(written.layout.spec.cells.find((item) => item.spec.element.name === anchor)?.spec.id).toBeUndefined();
+
+    const apply = composerApi.enter(NOTEBOOK, { presentation: 'none' }).then(async () => {
+      const session = scene.getComposerSession();
+      if (!session) {
+        throw new Error('Expected to enter Notebook Composer');
+      }
+      await retitle(session, 'Composer title');
+      return session;
+    });
+    await jest.advanceTimersByTimeAsync(0);
+    firstSave.resolve({
+      generation: 2,
+      resourceVersion: '2',
+      cells: written.layout.spec.cells.map(({ spec }) => ({
+        element: spec.element.name,
+        id: spec.element.name === anchor ? assignedId : spec.id,
+      })),
+    });
+    const session = await apply;
+    await session.exit();
+
+    expect(updateNotebook).toHaveBeenCalledTimes(2);
+    const [last] = jest.mocked(updateNotebook).mock.calls.slice(-1);
+    expect(last[1].layout.spec.cells.find((item) => item.spec.element.name === anchor)?.spec.id).toBe(assignedId);
+  });
+
   it('holds a queued save back when the earlier edit-mode write finishes during Composer', async () => {
     const scene = onRoute();
     const firstSave = createDeferred<Awaited<ReturnType<typeof updateNotebook>>>();
