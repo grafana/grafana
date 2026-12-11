@@ -63,7 +63,7 @@ const viewModeByPanel = new WeakMap<EventBus, ViewMode>();
 
 const editorFileByPanel = new WeakMap<EventBus, EditorFile>();
 
-export interface Props extends PanelProps<Options & { customCSS?: string }> {}
+export interface Props extends PanelProps<Options> {}
 
 export function TextNGPanel(props: Props) {
   const { app } = usePanelContext();
