@@ -11513,6 +11513,10 @@ packages:
     resolution: {integrity: sha512-SFNOvSJ+Dgf/9An904Yx+CgSlIPCkIpao4qo51lpee25TIRejdH3rhR4EZMGoNx3/TP3O+wzWuiTFl4sqbltzA==}
     hasBin: true
 
+  js-yaml@5.5.0:
+    resolution: {integrity: sha512-paNr4LFIFPjeeSmwNYdrb8FafLLG/Cr2Af3GjbsHJ5CxIjH4r0c2emlmRdAtpPAieP1gRVzk6buBbVP5gBMGAg==}
+    hasBin: true
+
   js-yaml@5.5.1:
     resolution: {integrity: sha512-yGfcrUmqLe9gF2XWYmoS05HHltnn8w+OW/F7EYBUXXTnqTRjOcliEcSQ/K4joI5ioKhwkAemxHAnxMNuwT5JLg==}
     hasBin: true
@@ -16637,7 +16641,7 @@ snapshots:
       '@types/hast': 3.0.5
       hast-util-raw: 9.2.1
       hast-util-to-mdast: 10.1.4
-      js-yaml: 5.5.1
+      js-yaml: 5.5.0
       mdast-util-gfm: 3.1.0(supports-color@7.2.0)
       mdast-util-to-markdown: 2.2.5
       rehype-highlight: 7.0.2
@@ -26012,6 +26016,10 @@ snapshots:
   js-yaml@4.3.2:
     dependencies:
       argparse: 2.0.1
+
+  js-yaml@5.5.0:
+    dependencies:
+      argparse: 3.0.4
 
   js-yaml@5.5.1:
     dependencies:
