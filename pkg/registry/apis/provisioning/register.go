@@ -998,7 +998,7 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 			exportEnabled,
 			b,
 			func(repos RepoGetter) appjobs.CreateAuthorizer {
-				return NewJobAuthorizer(repos, b.access, b.clients, performanceEnabled)
+				return NewJobAuthorizer(repos, b.access, b.clients)
 			},
 		))
 	b.admissionHandler.RegisterValidator(provisioning.HistoricJobResourceInfo.GetName(), appjobs.NewHistoricJobAdmissionValidator())
