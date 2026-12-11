@@ -130,23 +130,10 @@ func RegisterAPIService(
 
 	rpStorage := resourcepermission.ProvideStorageBackend(dbProvider, mappers)
 
-	// When resourcepermissions are in Mode5 (unistore only), search must error; pass nil backend so the handler returns that error.
-	resourcePermsSearchBackend := resource.StorageBackend(rpStorage)
-	if cfg != nil {
-		if resCfg, ok := cfg.UnifiedStorage[iamv0.ResourcePermissionInfo.GroupResource().String()]; ok && resCfg.DualWriterMode == grafanarest.Mode5 {
-			resourcePermsSearchBackend = nil
-		}
-	}
-
 	resourceParentProvider := iamauthorizer.NewApiParentProvider(
 		iamauthorizer.NewLocalConfigProvider(restConfig.GetRestConfig),
 		iamauthorizer.Versions,
 	)
-
-	var resourcePermsSearchAuthorizer *iamauthorizer.ResourcePermissionsAuthorizer
-	if resourcePermsSearchBackend != nil {
-		resourcePermsSearchAuthorizer = iamauthorizer.NewResourcePermissionsAuthorizer(accessClient, resourceParentProvider)
-	}
 
 	// Mode lever for the SSO settings migration: any configured storage mode
 	// above 0 builds the MT-Settings client so the SSOSetting kind can ride the
@@ -197,7 +184,7 @@ func RegisterAPIService(
 			user.NewUnifiedSearchClient(unified, cfg, nil)),
 		teamSearchClient: dualwrite.NewSelector[team.SearchBackend](dual, iamv0.TeamResourceInfo.GroupResource(),
 			team.NewLegacyTeamSearchClient(legacyTeamSearchService(teamService), tracing), team.NewUnifiedSearchClient(unified)),
-		resourcePermissionsSearchHandler: newResourcePermissionsSearchHandler(resourcePermsSearchBackend, resourcePermsSearchAuthorizer),
+		resourcePermissionsSearchHandler: resourcepermission.NewResourcePermissionsSearchHandler(rpStorage, mappers, iamauthorizer.NewResourcePermissionsAuthorizer(accessClient, resourceParentProvider)),
 		tracing:                          tracing,
 		cfgProvider:                      cfgProvider,
 		apiConfig: Config{
@@ -303,7 +290,7 @@ func NewAPIService(
 		userPermissions:                  userpermissions.NewHandler(userPermissionsClient, false),
 		tracing:                          tracingService,
 		resourcePermissionsStorage:       resourcePermissionsStorage,
-		resourcePermissionsSearchHandler: newResourcePermissionsSearchHandler(resourcePermissionsStorage, iamauthorizer.NewResourcePermissionsAuthorizer(accessClient, resourceParentProvider)),
+		resourcePermissionsSearchHandler: resourcepermission.NewResourcePermissionsSearchHandler(resourcePermissionsStorage, mappers, iamauthorizer.NewResourcePermissionsAuthorizer(accessClient, resourceParentProvider)),
 		mappers:                          mappers,
 		roleBindingsApiInstaller:         roleBindingsApiInstaller,
 		logger:                           log.New("iam.apis"),
@@ -1054,6 +1041,12 @@ func (b *IdentityAccessManagementAPIBuilder) UpdateResourcePermissionsAPIGroup(
 		uniStore.AfterDelete = b.AfterResourcePermissionDelete
 	}
 
+	if b.resourcePermissionsSearchHandler != nil {
+		if backends := b.newResourcePermissionsSearchBackends(opts, uniStore); backends != nil {
+			b.resourcePermissionsSearchHandler.SetBackends(backends)
+		}
+	}
+
 	var regStoreDW storewrapper.K8sStorage = uniStore
 
 	if b.resourcePermissionsStorage != nil {
@@ -1601,12 +1594,30 @@ func (b *IdentityAccessManagementAPIBuilder) isSingleOrgSetup() bool {
 	return b.apiConfig.SingleOrganization
 }
 
-func newResourcePermissionsSearchHandler(backend resource.StorageBackend, authorizer *iamauthorizer.ResourcePermissionsAuthorizer) *resourcepermission.ResourcePermissionsSearchHandler {
-	var sqlBackend *resourcepermission.ResourcePermSqlBackend
-	if backend != nil {
-		sqlBackend, _ = backend.(*resourcepermission.ResourcePermSqlBackend)
+// newResourcePermissionsSearchBackends makes the search read from the storage the
+// resourcepermissions storage mode reads from: legacy SQL, or the unified search index.
+// It returns nil, which keeps the legacy SQL search, when the mode or the index is unknown.
+func (b *IdentityAccessManagementAPIBuilder) newResourcePermissionsSearchBackends(opts builder.APIGroupOptions, unifiedStore rest.Getter) resourcepermission.SearchBackendResolver {
+	mode := b.dual
+	if mode == nil {
+		mode = opts.DualWriteService
 	}
-	return resourcepermission.NewResourcePermissionsSearchHandler(sqlBackend, authorizer)
+	// Standalone IAM gets its storage dependencies from the API installer.
+	var index resourcepb.ResourceIndexClient = b.unified
+	if index == nil {
+		if getter, ok := opts.OptsGetter.(*apistore.RESTOptionsGetter); ok {
+			index = getter.ResourceIndexClient()
+		}
+	}
+	if mode == nil || index == nil {
+		return nil
+	}
+	var legacy resourcepermission.SearchBackend
+	if sqlBackend, ok := b.resourcePermissionsStorage.(*resourcepermission.ResourcePermSqlBackend); ok && sqlBackend != nil {
+		legacy = sqlBackend
+	}
+	return dualwrite.NewSelector(mode, iamv0.ResourcePermissionInfo.GroupResource(),
+		legacy, resourcepermission.NewUnifiedSearchBackend(index, unifiedStore, b.mappers))
 }
 
 func mergeAPIRoutes(routes ...*builder.APIRoutes) *builder.APIRoutes {

@@ -1,0 +1,24 @@
+{
+  "key": {
+    "namespace": "default",
+    "group": "iam.grafana.app",
+    "resource": "resourcepermissions",
+    "name": "folders-fold1"
+  },
+  "name": "folders-fold1",
+  "rv": 1234,
+  "_rv": "1234",
+  "groupResource": "iam.grafana.app/resourcepermissions",
+  "title": "folders-fold1",
+  "title_ngram": "folders-fold1",
+  "title_phrase": "folders-fold1",
+  "created": 1796860800000,
+  "updated": 1796860800000,
+  "fields": {
+    "subjects": [
+      "user-1",
+      "team-1",
+      "Viewer"
+    ]
+  }
+}

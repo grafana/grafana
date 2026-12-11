@@ -92,6 +92,30 @@ type rbacAssignment struct {
 	IsServiceAccount bool      `xorm:"is_service_account"`
 }
 
+// kind returns the kind of the subject the assignment grants to.
+func (a rbacAssignment) kind() (v0alpha1.ResourcePermissionSpecPermissionKind, error) {
+	switch a.SubjectType {
+	case "user":
+		if a.IsServiceAccount {
+			return v0alpha1.ResourcePermissionSpecPermissionKindServiceAccount, nil
+		}
+		return v0alpha1.ResourcePermissionSpecPermissionKindUser, nil
+	case "team":
+		return v0alpha1.ResourcePermissionSpecPermissionKindTeam, nil
+	case "builtin_role":
+		return v0alpha1.ResourcePermissionSpecPermissionKindBasicRole, nil
+	default:
+		return "", errors.New("unknown subject type: " + a.SubjectType)
+	}
+}
+
+// Subject is who a resource permission is granted to.
+type Subject struct {
+	Kind v0alpha1.ResourcePermissionSpecPermissionKind
+	// Name is the UID of a user, service account or team, or the name of a basic role.
+	Name string
+}
+
 // newV0ResourcePermission creates a new v0alpha1.ResourcePermission from the given groupResourceName and permission specs.
 // Specs are sorted for consistency, created and updated are used for the metadata timestamps and resourceVersion is set to the updated timestamp in milliseconds.
 func newV0ResourcePermission(grn *groupResourceName, specs []v0alpha1.ResourcePermissionspecPermission, created, updated time.Time, namespace string) v0alpha1.ResourcePermission {
@@ -207,21 +231,11 @@ func (s *ResourcePermSqlBackend) toV0ResourcePermissions(ctx context.Context, ns
 			created = assign.Created
 		}
 
-		// Determine permission kind
-		switch assign.SubjectType {
-		case "user":
-			if assign.IsServiceAccount {
-				permissionKind = v0alpha1.ResourcePermissionSpecPermissionKindServiceAccount
-			} else {
-				permissionKind = v0alpha1.ResourcePermissionSpecPermissionKindUser
-			}
-		case "team":
-			permissionKind = v0alpha1.ResourcePermissionSpecPermissionKindTeam
-		case "builtin_role":
-			permissionKind = v0alpha1.ResourcePermissionSpecPermissionKindBasicRole
-		default:
-			return nil, errors.New("unknown subject type: " + assign.SubjectType)
+		kind, err := assign.kind()
+		if err != nil {
+			return nil, err
 		}
+		permissionKind = kind
 
 		// Determine verb from action
 		actionParts := strings.SplitN(assign.Action, ":", 2)

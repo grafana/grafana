@@ -73,6 +73,16 @@ var appManifestData = app.ManifestData{
 					Search: &app.ManifestVersionKindSearch{
 						Endpoint: new(false),
 					},
+					SearchFields: []app.ManifestVersionKindSearchField{
+						{
+							Name:         "subjects",
+							Path:         "spec.permissions[*].name",
+							Type:         "string",
+							Array:        true,
+							Capabilities: []string{"filter"},
+							Description:  "UIDs of the users, service accounts and teams, and names of the basic roles, that the permissions are granted to",
+						},
+					},
 				},
 
 				{
