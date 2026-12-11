@@ -126,7 +126,7 @@ func TestAsyncRuleStatePersister_Sync(t *testing.T) {
 			InstanceStore: store,
 		})
 
-		persister.Sync(t.Context(), nil, models.AlertRuleKeyWithGroup{}, StateTransitions{
+		persister.Sync(t.Context(), nil, models.RuleKey{}, StateTransitions{
 			{State: &State{OrgID: 1, AlertRuleUID: "1"}},
 		})
 

@@ -17,7 +17,7 @@ type seriesRecordingStore struct {
 	*FakeInstanceStore
 	plainSyncs  int
 	seriesSyncs int
-	lastSeries  map[models.AlertRuleKey][]models.RecordingSeries
+	lastSeries  map[models.RuleKey][]models.RecordingSeries
 }
 
 func (s *seriesRecordingStore) FullSync(ctx context.Context, instances []models.AlertInstance, batchSize int, jitter func(int) time.Duration) error {
@@ -25,13 +25,13 @@ func (s *seriesRecordingStore) FullSync(ctx context.Context, instances []models.
 	return nil
 }
 
-func (s *seriesRecordingStore) FullSyncWithSeries(_ context.Context, _ []models.AlertInstance, series map[models.AlertRuleKey][]models.RecordingSeries, _ int, _ func(int) time.Duration) error {
+func (s *seriesRecordingStore) FullSyncWithSeries(_ context.Context, _ []models.AlertInstance, series map[models.RuleKey][]models.RecordingSeries, _ int, _ func(int) time.Duration) error {
 	s.seriesSyncs++
 	s.lastSeries = series
 	return nil
 }
 
-func (s *seriesRecordingStore) SaveRecordingSeriesForRule(context.Context, models.AlertRuleKeyWithGroup, []models.RecordingSeries) error {
+func (s *seriesRecordingStore) SaveRecordingSeriesForRule(context.Context, models.RuleKey, []models.RecordingSeries) error {
 	return nil
 }
 
@@ -39,22 +39,22 @@ func (s *seriesRecordingStore) ListRecordingSeries(context.Context, int64) (map[
 	return nil, nil
 }
 
-func (s *seriesRecordingStore) DeleteRecordingSeriesForRule(context.Context, models.AlertRuleKeyWithGroup) error {
+func (s *seriesRecordingStore) DeleteRecordingSeriesForRule(context.Context, models.RuleKey) error {
 	return nil
 }
 
 type seriesProvider struct {
 	*cache
-	series map[models.AlertRuleKey][]models.RecordingSeries
+	series map[models.RuleKey][]models.RecordingSeries
 }
 
-func (p seriesProvider) GetRecordingSeries() map[models.AlertRuleKey][]models.RecordingSeries {
+func (p seriesProvider) GetRecordingSeries() map[models.RuleKey][]models.RecordingSeries {
 	return p.series
 }
 
 func TestAsyncRuleStatePersister_FullSyncSeries(t *testing.T) {
-	key := models.AlertRuleKey{OrgID: 1, UID: "rule"}
-	series := map[models.AlertRuleKey][]models.RecordingSeries{key: {{Metric: "m", Labels: map[string]string{"a": "b"}}}}
+	key := recordingKey(1, "rule")
+	series := map[models.RuleKey][]models.RecordingSeries{key: {{Metric: "m", Labels: map[string]string{"a": "b"}}}}
 
 	t.Run("sends the series when the store and the provider support them", func(t *testing.T) {
 		store := &seriesRecordingStore{FakeInstanceStore: &FakeInstanceStore{}}
