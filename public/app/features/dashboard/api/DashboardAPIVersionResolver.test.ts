@@ -1,189 +1,210 @@
-import { getBackendSrv } from '@grafana/runtime';
+import { type Observable, of, throwError } from 'rxjs';
+
+import { type CurrentUserDTO, OrgRole } from '@grafana/data';
+import {
+  type BackendSrv,
+  type BackendSrvRequest,
+  config,
+  getBackendSrv,
+  invalidateAPIDiscovery,
+  setBackendSrv,
+} from '@grafana/runtime';
+import { setAPIDiscoveryForTesting } from '@grafana/runtime/internal';
+import { mockLogger } from '@grafana/test-utils/unstable';
 
 import { dashboardAPIVersionResolver } from './DashboardAPIVersionResolver';
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getBackendSrv: jest.fn(),
-}));
-
-const mockGetBackendSrv = getBackendSrv as jest.MockedFunction<typeof getBackendSrv>;
-
 const BETA_FALLBACK = { v1: 'v1beta1', v2: 'v2beta1' };
+const ALL_VERSIONS = ['v2', 'v2beta1', 'v1', 'v1beta1'];
 
-function mockDiscoveryResponse(versions: string[], preferred?: string) {
-  const preferredVersion = preferred ?? versions[0];
-  mockGetBackendSrv.mockReturnValue({
-    get: jest.fn().mockResolvedValue({
-      name: 'dashboard.grafana.app',
-      versions: versions.map((v) => ({ groupVersion: `dashboard.grafana.app/${v}`, version: v })),
-      preferredVersion: { groupVersion: `dashboard.grafana.app/${preferredVersion}`, version: preferredVersion },
-    }),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as any);
+const originalBackendSrv = getBackendSrv();
+const originalUser = config.bootData.user;
+
+function serveDashboardGroup(versions: string[], preferredVersion = versions[0]) {
+  setAPIDiscoveryForTesting([{ group: 'dashboard.grafana.app', versions, preferredVersion }]);
 }
 
-function mockDiscoveryFailure() {
-  mockGetBackendSrv.mockReturnValue({
-    get: jest.fn().mockRejectedValue(new Error('Network error')),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as any);
+function answerDiscoveryWith(fetch: (request: BackendSrvRequest) => Observable<unknown>) {
+  invalidateAPIDiscovery();
+  mockLogger('grafana/runtime.apis.discovery');
+  config.bootData.user = { isSignedIn: true, orgRole: OrgRole.Viewer } as CurrentUserDTO;
+  setBackendSrv({ fetch } as unknown as BackendSrv);
+}
+
+function failDiscoveryRequests() {
+  answerDiscoveryWith(() => throwError(() => ({ status: 500, data: {} })));
 }
 
 describe('DashboardAPIVersionResolver', () => {
   beforeEach(() => {
     dashboardAPIVersionResolver.reset();
-    jest.clearAllMocks();
     jest.spyOn(console, 'log').mockImplementation();
-    jest.spyOn(console, 'warn').mockImplementation();
+  });
+
+  afterEach(() => {
+    invalidateAPIDiscovery();
+    setBackendSrv(originalBackendSrv);
+    config.bootData.user = originalUser;
   });
 
   describe('resolve', () => {
-    describe('preferredVersion-based resolution', () => {
-      it.each([
-        {
-          versions: ['v2', 'v2beta1', 'v1', 'v1beta1'],
-          expected: { v1: 'v1', v2: 'v2' },
-          desc: 'both stable, preferred=v2 (first in list)',
-        },
-        { versions: ['v2beta1', 'v1beta1'], expected: BETA_FALLBACK, desc: 'beta only, preferred=v2beta1' },
-        {
-          versions: ['v2beta1', 'v1', 'v1beta1'],
-          expected: { v1: 'v1', v2: 'v2beta1' },
-          desc: 'v1 stable only, preferred=v2beta1',
-        },
-        {
-          versions: ['v2', 'v2beta1', 'v1beta1'],
-          expected: { v1: 'v1beta1', v2: 'v2' },
-          desc: 'v2 stable only, preferred=v2',
-        },
-      ])(
-        'should resolve correctly when $desc are available (preferred defaults to first version)',
-        async ({ versions, expected }) => {
-          mockDiscoveryResponse(versions);
+    it.each([
+      {
+        desc: 'preferred v2 is in the v2 family',
+        versions: ALL_VERSIONS,
+        preferred: 'v2',
+        expected: { v1: 'v1', v2: 'v2' },
+      },
+      {
+        desc: 'preferred v2beta1 is in the v2 family, while v2 is served',
+        versions: ALL_VERSIONS,
+        preferred: 'v2beta1',
+        expected: { v1: 'v1', v2: 'v2beta1' },
+      },
+      {
+        desc: 'preferred v1beta1 is in the v1 family, while v1 is served',
+        versions: ALL_VERSIONS,
+        preferred: 'v1beta1',
+        expected: { v1: 'v1beta1', v2: 'v2' },
+      },
+      {
+        desc: 'preferred v2 is in the other family, and only v1 is served in the v1 family',
+        versions: ['v2', 'v1'],
+        preferred: 'v2',
+        expected: { v1: 'v1', v2: 'v2' },
+      },
+      {
+        desc: 'preferred v2 is in the other family, and only v1beta1 is served in the v1 family',
+        versions: ['v2', 'v2beta1', 'v1beta1'],
+        preferred: 'v2',
+        expected: { v1: 'v1beta1', v2: 'v2' },
+      },
+      {
+        desc: 'preferred v1 is in the other family, and only v2beta1 is served in the v2 family',
+        versions: ['v1', 'v1beta1', 'v2beta1'],
+        preferred: 'v1',
+        expected: { v1: 'v1', v2: 'v2beta1' },
+      },
+      {
+        desc: 'only the beta versions are served',
+        versions: ['v2beta1', 'v1beta1'],
+        preferred: 'v2beta1',
+        expected: BETA_FALLBACK,
+      },
+    ])('resolves $expected.v1 and $expected.v2 when $desc', async ({ versions, preferred, expected }) => {
+      serveDashboardGroup(versions, preferred);
 
-          const result = await dashboardAPIVersionResolver.resolve();
-
-          expect(result).toEqual(expected);
-        }
-      );
-
-      it('should respect preferredVersion=v1beta1 even when v1 is available', async () => {
-        mockDiscoveryResponse(['v2', 'v2beta1', 'v1', 'v1beta1'], 'v1beta1');
-
-        const result = await dashboardAPIVersionResolver.resolve();
-
-        expect(result).toEqual({ v1: 'v1beta1', v2: 'v2' });
-      });
-
-      it('should respect preferredVersion=v2beta1 even when v2 is available', async () => {
-        mockDiscoveryResponse(['v2', 'v2beta1', 'v1', 'v1beta1'], 'v2beta1');
-
-        const result = await dashboardAPIVersionResolver.resolve();
-
-        expect(result).toEqual({ v1: 'v1', v2: 'v2beta1' });
-      });
-
-      it('should fall back to version scanning when preferredVersion is for a different family', async () => {
-        // preferred is v1, so v2 falls back to scanning available versions
-        mockDiscoveryResponse(['v2', 'v2beta1', 'v1', 'v1beta1'], 'v1');
-
-        const result = await dashboardAPIVersionResolver.resolve();
-
-        expect(result).toEqual({ v1: 'v1', v2: 'v2' });
-      });
+      expect(await dashboardAPIVersionResolver.resolve()).toEqual(expected);
+      expect(dashboardAPIVersionResolver.isResolved).toBe(true);
     });
 
-    it('should call discovery endpoint with showErrorAlert disabled', async () => {
-      mockDiscoveryResponse(['v2beta1', 'v1beta1']);
-      await dashboardAPIVersionResolver.resolve();
+    it('falls back to the beta versions in the family that serves no dashboard version', async () => {
+      serveDashboardGroup(['v2', 'v0alpha1']);
 
-      const mockGet = mockGetBackendSrv()?.get as jest.Mock;
-      expect(mockGet).toHaveBeenCalledWith(
-        expect.stringContaining('/apis/dashboard.grafana.app/'),
-        undefined,
-        undefined,
-        expect.objectContaining({ showErrorAlert: false })
-      );
+      expect(await dashboardAPIVersionResolver.resolve()).toEqual({ v1: 'v1beta1', v2: 'v2' });
     });
 
-    it('should retry discovery after a transient failure', async () => {
-      mockDiscoveryFailure();
+    it.each([
+      { desc: 'the group is not served', groups: [] },
+      {
+        desc: 'the group serves neither family',
+        groups: [{ group: 'dashboard.grafana.app', versions: ['v0alpha1'], preferredVersion: 'v0alpha1' }],
+      },
+    ])('falls back to the beta versions without keeping them when $desc', async ({ groups }) => {
+      setAPIDiscoveryForTesting(groups);
+
       expect(await dashboardAPIVersionResolver.resolve()).toEqual(BETA_FALLBACK);
+      expect(dashboardAPIVersionResolver.isResolved).toBe(false);
+    });
 
-      mockDiscoveryResponse(['v2', 'v1']);
+    it('asks discovery again after a failed discovery request', async () => {
+      failDiscoveryRequests();
+      expect(await dashboardAPIVersionResolver.resolve()).toEqual(BETA_FALLBACK);
+      expect(dashboardAPIVersionResolver.isResolved).toBe(false);
+
+      serveDashboardGroup(['v2', 'v1']);
       expect(await dashboardAPIVersionResolver.resolve()).toEqual({ v1: 'v1', v2: 'v2' });
     });
 
-    it('should cache and deduplicate concurrent resolve calls', async () => {
-      mockDiscoveryResponse(['v2', 'v1']);
+    it('sends one discovery request for concurrent resolve calls', async () => {
+      const fetch = jest.fn(() =>
+        of({
+          data: {
+            groups: [
+              {
+                name: 'dashboard.grafana.app',
+                versions: [{ version: 'v2' }, { version: 'v1' }],
+                preferredVersion: { version: 'v2' },
+              },
+            ],
+          },
+        })
+      );
+      answerDiscoveryWith(fetch);
 
-      const [r1, r2, r3] = await Promise.all([
+      const results = await Promise.all([
         dashboardAPIVersionResolver.resolve(),
         dashboardAPIVersionResolver.resolve(),
         dashboardAPIVersionResolver.resolve(),
       ]);
 
-      const expected = { v1: 'v1', v2: 'v2' };
-      expect(r1).toEqual(expected);
-      expect(r2).toEqual(expected);
-      expect(r3).toEqual(expected);
-
-      const mockGet = mockGetBackendSrv()?.get as jest.Mock;
-      expect(mockGet).toHaveBeenCalledTimes(1);
-
-      // Subsequent call uses cache
-      await dashboardAPIVersionResolver.resolve();
-      expect(mockGet).toHaveBeenCalledTimes(1);
+      expect(results).toEqual([
+        { v1: 'v1', v2: 'v2' },
+        { v1: 'v1', v2: 'v2' },
+        { v1: 'v1', v2: 'v2' },
+      ]);
+      expect(fetch).toHaveBeenCalledTimes(1);
     });
 
-    it('should return fallback to all concurrent callers on failure', async () => {
-      mockDiscoveryFailure();
+    it('keeps the first resolved versions when discovery answers differently later', async () => {
+      serveDashboardGroup(['v2', 'v1']);
+      await dashboardAPIVersionResolver.resolve();
 
-      const [r1, r2, r3] = await Promise.all([
-        dashboardAPIVersionResolver.resolve(),
-        dashboardAPIVersionResolver.resolve(),
-        dashboardAPIVersionResolver.resolve(),
-      ]);
+      serveDashboardGroup(['v2beta1', 'v1beta1']);
 
-      expect(r1).toEqual(BETA_FALLBACK);
-      expect(r2).toEqual(BETA_FALLBACK);
-      expect(r3).toEqual(BETA_FALLBACK);
+      expect(await dashboardAPIVersionResolver.resolve()).toEqual({ v1: 'v1', v2: 'v2' });
+    });
+
+    it('returns the versions passed to set() instead of asking discovery', async () => {
+      serveDashboardGroup(['v2beta1', 'v1beta1']);
+      dashboardAPIVersionResolver.set({ v1: 'v1', v2: 'v2' });
+
+      expect(await dashboardAPIVersionResolver.resolve()).toEqual({ v1: 'v1', v2: 'v2' });
     });
 
     describe('debug logging', () => {
       beforeEach(() => localStorage.setItem('grafana.debug.dashboardAPI', 'true'));
       afterEach(() => localStorage.removeItem('grafana.debug.dashboardAPI'));
 
-      it('should log resolved versions', async () => {
-        mockDiscoveryResponse(['v2', 'v1']);
+      it('logs the resolved versions', async () => {
+        serveDashboardGroup(['v2', 'v1']);
         await dashboardAPIVersionResolver.resolve();
-        expect(console.log).toHaveBeenCalledWith(expect.stringContaining('Version negotiation'));
+        expect(console.log).toHaveBeenCalledWith(expect.stringContaining('Version negotiation: v1=v1, v2=v2'));
       });
 
-      it('should log on discovery failure', async () => {
-        mockDiscoveryFailure();
+      it('logs the fallback when no version resolves', async () => {
+        failDiscoveryRequests();
         await dashboardAPIVersionResolver.resolve();
-        expect(console.log).toHaveBeenCalledWith(expect.stringContaining('discovery failed'), expect.any(Error));
+        expect(console.log).toHaveBeenCalledWith(expect.stringContaining('falling back to beta versions'));
       });
     });
 
-    it('should not log when debug is disabled', async () => {
+    it('does not log when debug is disabled', async () => {
       localStorage.removeItem('grafana.debug.dashboardAPI');
-      mockDiscoveryResponse(['v2', 'v1']);
+      serveDashboardGroup(['v2', 'v1']);
       await dashboardAPIVersionResolver.resolve();
       expect(console.log).not.toHaveBeenCalled();
     });
   });
 
   describe('getV1 / getV2', () => {
-    it('should return beta defaults before resolve is called', () => {
+    it('returns the beta versions before resolve is called', () => {
       expect(dashboardAPIVersionResolver.getV1()).toBe('v1beta1');
       expect(dashboardAPIVersionResolver.getV2()).toBe('v2beta1');
     });
 
-    it('should return resolved versions after resolve', async () => {
-      mockDiscoveryResponse(['v2', 'v1']);
+    it('returns the resolved versions after resolve', async () => {
+      serveDashboardGroup(['v2', 'v1']);
       await dashboardAPIVersionResolver.resolve();
       expect(dashboardAPIVersionResolver.getV1()).toBe('v1');
       expect(dashboardAPIVersionResolver.getV2()).toBe('v2');

@@ -1,5 +1,9 @@
-import { getBackendSrv } from '@grafana/runtime';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { throwError } from 'rxjs';
+
+import { type CurrentUserDTO, OrgRole } from '@grafana/data';
+import { type BackendSrv, config, getBackendSrv, invalidateAPIDiscovery, setBackendSrv } from '@grafana/runtime';
+import { setAPIDiscoveryForTesting } from '@grafana/runtime/internal';
+import { mockLogger, setTestFlags } from '@grafana/test-utils/unstable';
 
 import { dashboardAPIVersionResolver } from './DashboardAPIVersionResolver';
 import { UnifiedDashboardAPI } from './UnifiedDashboardAPI';
@@ -7,29 +11,18 @@ import { getDashboardAPI, setDashboardAPI } from './dashboard_api';
 import { K8sDashboardAPI, getK8sV1DashboardApiConfig } from './v1';
 import { K8sDashboardV2API, getK8sV2DashboardApiConfig } from './v2';
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getBackendSrv: jest.fn(),
-}));
-
-const mockGetBackendSrv = getBackendSrv as jest.MockedFunction<typeof getBackendSrv>;
+const originalBackendSrv = getBackendSrv();
+const originalUser = config.bootData.user;
 
 function mockDiscoveryResponse(versions: string[]) {
-  mockGetBackendSrv.mockReturnValue({
-    get: jest.fn().mockResolvedValue({
-      name: 'dashboard.grafana.app',
-      versions: versions.map((v) => ({ groupVersion: `dashboard.grafana.app/${v}`, version: v })),
-      preferredVersion: { groupVersion: `dashboard.grafana.app/${versions[0]}`, version: versions[0] },
-    }),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as any);
+  setAPIDiscoveryForTesting([{ group: 'dashboard.grafana.app', versions, preferredVersion: versions[0] }]);
 }
 
 function mockDiscoveryFailure() {
-  mockGetBackendSrv.mockReturnValue({
-    get: jest.fn().mockRejectedValue(new Error('Network error')),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  } as any);
+  invalidateAPIDiscovery();
+  mockLogger('grafana/runtime.apis.discovery');
+  config.bootData.user = { isSignedIn: true, orgRole: OrgRole.Viewer } as CurrentUserDTO;
+  setBackendSrv({ fetch: () => throwError(() => ({ status: 500, data: {} })) } as unknown as BackendSrv);
 }
 
 beforeAll(() => {
@@ -92,6 +85,9 @@ describe('DashboardApi', () => {
     afterEach(() => {
       dashboardAPIVersionResolver.reset();
       setDashboardAPI(undefined);
+      invalidateAPIDiscovery();
+      setBackendSrv(originalBackendSrv);
+      config.bootData.user = originalUser;
     });
 
     it('should rebuild clients with correct versions after discovery recovers', async () => {
