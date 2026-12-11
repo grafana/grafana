@@ -30,6 +30,11 @@ func newInProcessActAs(authnService authn.Service) cascadedelete.ActAs {
 		}
 		// The user store reports another org, such as -1, for a user with no role in this one; narrowing
 		// would then miss the permissions, and the identity would not belong to the request's namespace.
+		// The ID was recorded with the requester's UID; an ID that now names another account must not
+		// act for them.
+		if ident.GetIdentifier() != subject.Identifier {
+			return nil, fmt.Errorf("requester %s now resolves to another account", subject.Sub)
+		}
 		if ident.GetOrgID() != ns.OrgID {
 			return nil, fmt.Errorf("requester %s resolved into org %d, not %d", subject.Sub, ident.GetOrgID(), ns.OrgID)
 		}
@@ -40,7 +45,7 @@ func newInProcessActAs(authnService authn.Service) cascadedelete.ActAs {
 
 func narrow(ident *authn.Identity, orgID int64) {
 	for action := range ident.Permissions[orgID] {
-		if !slices.Contains(cascadedelete.DelegatedActions, action) {
+		if !slices.Contains(cascadedelete.CascadeActions, action) {
 			delete(ident.Permissions[orgID], action)
 		}
 	}

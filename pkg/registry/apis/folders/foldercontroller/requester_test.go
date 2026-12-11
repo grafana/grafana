@@ -36,6 +36,7 @@ func TestInProcessActAs(t *testing.T) {
 				"dashboards:delete": {"folders:uid:a"},
 				"dashboards:write":  {"folders:uid:a"},
 				"folders:delete":    {"folders:uid:a"},
+				"folders:write":     {"folders:uid:a"},
 			},
 		}}}
 
@@ -50,13 +51,20 @@ func TestInProcessActAs(t *testing.T) {
 		require.Equal(t, map[string][]string{
 			"dashboards:delete": {"folders:uid:a"},
 			"folders:delete":    {"folders:uid:a"},
-		}, got.GetPermissions())
+			"folders:write":     {"folders:uid:a"},
+		}, got.GetPermissions(), "marking a subfolder terminating is a folder update")
 	})
 
 	t.Run("a requester that cannot be resolved fails the delete", func(t *testing.T) {
 		boom := errors.New("user not found")
 		_, err := newInProcessActAs(&resolver{err: boom})(t.Context(), subject)
 		require.ErrorIs(t, err, boom)
+	})
+
+	t.Run("an ID that now names another account fails the delete", func(t *testing.T) {
+		r := &resolver{ident: &authn.Identity{ID: "42", UID: "someone-else", Type: claims.TypeUser, OrgID: 3}}
+		_, err := newInProcessActAs(r)(t.Context(), subject)
+		require.Error(t, err)
 	})
 
 	t.Run("a requester resolved into another org fails the delete", func(t *testing.T) {

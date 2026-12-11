@@ -27,10 +27,11 @@ func WithActAsRequester(actAs ActAs) ControllerOption {
 	}
 }
 
-// DelegatedActions are the actions the deletes made as the requester need, in the Grafana form an
-// in-process controller narrows the requester's permission list to.
-var DelegatedActions = []string{
-	"folders:read", "folders:delete",
+// CascadeActions are the Grafana actions the deletes made as the requester need, which an in-process
+// controller narrows the requester's permission list to. Marking a subfolder terminating is a folder
+// update, hence folders:write.
+var CascadeActions = []string{
+	"folders:read", "folders:write", "folders:delete",
 	"dashboards:read", "dashboards:delete",
 	"library.panels:read", "library.panels:delete",
 }
