@@ -45,6 +45,7 @@ export function EditableTransformationName({
       validate={validate}
       onCommit={onCommit}
       label={t('query-editor-next.transformation-name.edit', 'Edit transformation name')}
+      inputLabel={t('query-editor-next.transformation-name.input', 'Transformation name')}
       data-testid="transformation-refid-div"
       inputTestId="transformation-refid-input"
     />
