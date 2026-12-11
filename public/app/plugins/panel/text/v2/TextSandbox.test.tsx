@@ -44,9 +44,9 @@ it('protects even a zero-row dataframe and synchronously changes rendering mode 
 it('applies panel CSS only inside the protected frame', () => {
   const customCSS = 'p { color: red; }';
   const { rerender } = render(<TextSandbox html="<p>Hello</p>" customCSS={customCSS} />);
-  expect(mount.mock.calls.at(-1)![0].globalCss).toContain(customCSS);
+  expect(mount.mock.calls.at(-1)![0].customCSS).toBe(customCSS);
   rerender(<TextSandbox html="<p>Hello</p>" customCSS={customCSS} hasData={false} />);
-  expect(mount.mock.calls.at(-1)![0].globalCss).not.toContain(customCSS);
+  expect(mount.mock.calls.at(-1)![0].customCSS).toBeUndefined();
 });
 
 it('sanitizes protected HTML before handing it to the frame', () => {

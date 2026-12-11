@@ -55,6 +55,7 @@ export interface SandboxFrameProps {
   /** Sanitized when protected; legacy HTML respects the administrator's sanitizer setting. */
   html: string;
   globalCss: string;
+  customCSS?: string;
   /** Omitted, not empty, for panels without dataframes. */
   policy?: string;
   mermaid?: MermaidConfig;
@@ -131,6 +132,7 @@ function FrameDocument(props: SandboxFrameProps & { onRecreate: () => void }) {
 function useFrameRuntime({
   html,
   globalCss,
+  customCSS,
   policy,
   mermaid,
   diagramError = 'Diagram could not be rendered',
@@ -146,8 +148,17 @@ function useFrameRuntime({
 
   const controllerRef = useRef<ReturnType<typeof createFrameController> | null>(null);
   const command = useMemo<FullRenderCommand>(
-    () => ({ protocol: TEXT_FRAME_PROTOCOL, channel, type: 'render', html, globalCss, mermaid, diagramError }),
-    [channel, html, globalCss, mermaid, diagramError]
+    () => ({
+      protocol: TEXT_FRAME_PROTOCOL,
+      channel,
+      type: 'render',
+      html,
+      globalCss,
+      customCSS,
+      mermaid,
+      diagramError,
+    }),
+    [channel, html, globalCss, customCSS, mermaid, diagramError]
   );
   const latestCommand = useRef(command);
   useLayoutEffect(() => {
@@ -365,6 +376,7 @@ function createFrameController({
   /** Returns false when the content change needs a fresh document. */
   function update(next: FullRenderCommand): boolean {
     const contentChanged =
+      next.customCSS !== renderCommand.customCSS ||
       next.html !== renderCommand.html ||
       next.mermaid !== renderCommand.mermaid ||
       next.diagramError !== renderCommand.diagramError;

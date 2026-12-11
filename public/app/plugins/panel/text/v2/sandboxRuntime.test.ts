@@ -350,12 +350,27 @@ describe('sandbox runtime', () => {
     await flush();
     expect(document.body).toHaveTextContent('Updated content');
     expect(oldContent.isConnected).toBe(false);
-    expect(document.head.querySelectorAll('style')).toHaveLength(1);
+    expect(document.head.querySelectorAll('style')).toHaveLength(2);
     expect(style.firstChild).toBe(text);
     expect(disconnect).toHaveBeenCalledTimes(1);
     expectNotification('rendered', { revision: 1 });
     expectNotification('resize', { revision: 1, height: 1, contentHeight: 0 });
     expect(postMessage.mock.calls.every(([notification]) => notification.revision === 1)).toBe(true);
+  });
+
+  test('places panel imports in a separate stylesheet before frame layout rules', async () => {
+    initialize(policy);
+    violation(CSP_CHECK_URL);
+    await flush();
+    const customCSS = '@import url("https://styles.test/theme.css");';
+    message({ ...command, customCSS });
+    await flush();
+    const [shared, panel, layout] = document.head.querySelectorAll('style');
+    expect(shared.textContent).toBe(command.globalCss);
+    expect(panel.textContent).toBe(customCSS);
+    expect(layout.textContent).toContain('html,body');
+    message({ ...command, revision: 1 });
+    expect(panel.isConnected).toBe(false);
   });
 
   test('requires initial CSS but accepts an explicit empty stylesheet on updates', async () => {

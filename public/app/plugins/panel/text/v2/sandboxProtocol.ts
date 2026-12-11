@@ -23,6 +23,7 @@ export interface RenderCommand {
   revision: number;
   type: 'render';
   html: string;
+  customCSS?: string;
   /** Required for the first render; omitted on updates to retain the document's stylesheet. */
   globalCss?: string;
   mermaid?: MermaidConfig;

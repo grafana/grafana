@@ -301,6 +301,15 @@ describe('TextNGPanel', () => {
         expect(await screen.findByRole('radio', { name: 'Write' })).toBeChecked();
       });
 
+      it('restores the CSS file across editor remounts', async () => {
+        const props = createProps(replaceVariablesMock, { options: { content: 'hello', mode: TextMode.Markdown } });
+        const { unmount } = renderPanel(props, CoreApp.PanelEditor);
+        await userEvent.click(await screen.findByRole('radio', { name: 'CSS' }));
+        unmount();
+        renderPanel(props, CoreApp.PanelEditor);
+        expect(await screen.findByRole('radio', { name: 'CSS' })).toBeChecked();
+      });
+
       it('resets to the split view once the panel is actually shown outside edit mode', async () => {
         const props = createProps(replaceVariablesMock, { options: { content: 'hello', mode: TextMode.Markdown } });
 

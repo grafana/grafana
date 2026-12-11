@@ -86,7 +86,8 @@ export function TextSandbox({
         {globalCss !== undefined && (
           <SandboxFrame
             html={sanitizedHtml}
-            globalCss={hasData && customCSS ? globalCss + '\n' + customCSS.slice(0, 100_000) : globalCss}
+            globalCss={globalCss}
+            customCSS={hasData ? customCSS?.slice(0, 100_000) : undefined}
             policy={hasData ? textSandboxPolicy(origins, fontRoot) : undefined}
             mermaid={mermaid}
             diagramError={t('textng.sandbox.diagram-error', 'Diagram could not be rendered')}

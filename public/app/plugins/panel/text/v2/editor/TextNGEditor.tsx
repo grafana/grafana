@@ -39,7 +39,11 @@ export interface TextNGEditorChange {
   showLineNumbers?: boolean;
 }
 
+export type EditorFile = 'template' | 'css';
+
 export interface TextNGEditorProps {
+  initialFile?: EditorFile;
+  onFileChange?: (file: EditorFile) => void;
   customCSS?: string;
   renderedCSS?: string;
   onCssChange?: (value: string) => void;
@@ -84,6 +88,8 @@ const COMMIT_DEBOUNCE_MS = 250;
 const PREVIEW_DEBOUNCE_MS = 150;
 
 export function TextNGEditor({
+  initialFile = 'template',
+  onFileChange,
   customCSS,
   renderedCSS,
   onCssChange,
@@ -111,7 +117,7 @@ export function TextNGEditor({
   // Measured on a wrapper the pane sizes, which the frame cannot resize, so the fill cannot feed back.
   const [previewFillRef, { height: previewFillHeight }] = useMeasure<HTMLDivElement>();
 
-  const [file, setFile] = useState('template');
+  const [file, setFile] = useState(initialFile);
   const editingCss = file === 'css' && mode !== TextMode.Code;
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
@@ -307,7 +313,10 @@ export function TextNGEditor({
                 { value: 'css', label: t('textng.editor.css-file', 'CSS') },
               ]}
               value={file}
-              onChange={setFile}
+              onChange={(next: EditorFile) => {
+                setFile(next);
+                onFileChange?.(next);
+              }}
               size="sm"
             />
           )}

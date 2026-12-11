@@ -41,6 +41,7 @@ let disposed = false;
 let verified = policy === undefined;
 let revision = -1;
 let styleRevision = -1;
+let panelStyle: HTMLStyleElement | undefined;
 let style: HTMLStyleElement | undefined;
 let globalCss: string | undefined;
 let diagramWork: Promise<void> = Promise.resolve();
@@ -223,10 +224,13 @@ async function loadMermaid(): Promise<RenderDiagrams | undefined> {
 function applyStyles(css: string) {
   if (!style) {
     style = document.createElement('style');
-    document.head.append(style);
+    const layoutStyle = document.createElement('style');
+    layoutStyle.textContent =
+      'html,body{height:auto!important;min-height:0!important;background:transparent!important}body{margin:0;overflow:hidden!important}.markdown-html{display:flow-root}.mermaid-diagram{margin:16px 0}.mermaid-diagram svg{max-width:100%;height:auto}.mermaid-diagram-error{color:var(--text-error,#f2495c);margin-bottom:4px}';
+    document.head.append(style, layoutStyle);
   }
   if (globalCss !== css) {
-    style.textContent = `${css}\nhtml,body{height:auto!important;min-height:0!important;background:transparent!important}body{margin:0;overflow:hidden!important}.markdown-html{display:flow-root}.mermaid-diagram{margin:16px 0}.mermaid-diagram svg{max-width:100%;height:auto}.mermaid-diagram-error{color:var(--text-error,#f2495c);margin-bottom:4px}`;
+    style.textContent = css;
     globalCss = css;
   }
 }
@@ -243,6 +247,18 @@ async function render(command: RenderCommand) {
   const isCancelled = () => disposed || revision !== command.revision;
   if (command.globalCss !== undefined) {
     applyStyles(command.globalCss);
+  }
+  if (command.customCSS && policy !== undefined) {
+    if (!panelStyle) {
+      panelStyle = document.createElement('style');
+      style!.after(panelStyle);
+    }
+    if (panelStyle.textContent !== command.customCSS) {
+      panelStyle.textContent = command.customCSS;
+    }
+  } else {
+    panelStyle?.remove();
+    panelStyle = undefined;
   }
   content?.remove();
   content = document.createElement('div');
@@ -325,6 +341,7 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
     command.revision <= revision ||
     (policy === undefined && revision >= 0) ||
     typeof command.html !== 'string' ||
+    (command.customCSS !== undefined && typeof command.customCSS !== 'string') ||
     (command.globalCss === undefined ? globalCss === undefined : typeof command.globalCss !== 'string')
   ) {
     return;
