@@ -221,6 +221,9 @@ func (ss *SQLStore) Bus() bus.Bus {
 func (ss *SQLStore) GetSqlxSession() *session.SessionDB {
 	if ss.sqlxsession == nil {
 		ss.sqlxsession = session.GetSession(sqlx.NewDb(ss.engine.DB().DB, ss.GetDialect().DriverName()))
+		if ss.dbCfg != nil {
+			ss.sqlxsession.WithSQLiteBusyRetry(ss.dbCfg.TransactionRetries, txnRetryBackoff)
+		}
 	}
 	return ss.sqlxsession
 }
