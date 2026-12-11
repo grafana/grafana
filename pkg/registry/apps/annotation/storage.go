@@ -3,7 +3,6 @@ package annotation
 import (
 	"context"
 	"errors"
-	"time"
 
 	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 )
@@ -63,7 +62,7 @@ type AnnotationList struct {
 }
 
 type LifecycleManager interface {
-	Cleanup(ctx context.Context, before time.Time) (int64, error)
+	Cleanup(ctx context.Context) (int64, error)
 }
 
 type TagProvider interface {

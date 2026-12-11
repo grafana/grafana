@@ -56,7 +56,6 @@ type AppInstaller struct {
 func RegisterAppInstaller(
 	cfg *setting.Cfg,
 	service annotations.Repository,
-	cleaner annotations.Cleaner,
 	accessClient authtypes.AccessClient,
 	restConfigProvider apiserver.RestConfigProvider,
 	reg prometheus.Registerer,
@@ -68,7 +67,11 @@ func RegisterAppInstaller(
 		CacheHits:   metrics.FolderCacheHits,
 		CacheMisses: metrics.FolderCacheMisses,
 	}, config.FolderCacheEnabled, config.FolderCacheTTL)
-	return NewAppInstaller(config, service, cleaner, accessClient, folderResolver, tracer, metrics, reg)
+	retention := NewStaticRetentionProvider(RetentionSettings{
+		API:       cfg.APIAnnotationCleanupSettings,
+		Dashboard: cfg.DashboardAnnotationCleanupSettings,
+	})
+	return NewAppInstaller(config, service, retention, accessClient, folderResolver, tracer, metrics, reg)
 }
 
 // NewAppInstaller Layers (from bottom to top):
@@ -81,7 +84,7 @@ func RegisterAppInstaller(
 func NewAppInstaller(
 	cfg Config,
 	service annotations.Repository,
-	cleaner annotations.Cleaner,
+	retention RetentionSettingsProvider,
 	accessClient authtypes.AccessClient,
 	folderResolver DashboardFolderResolver,
 	tracer trace.Tracer,
@@ -101,7 +104,7 @@ func NewAppInstaller(
 	ctx := context.Background()
 
 	// Create the appropriate store backend
-	store, err := createStore(ctx, cfg, service, cleaner, metrics, logger)
+	store, err := createStore(ctx, cfg, service, retention, metrics, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +117,7 @@ func NewAppInstaller(
 
 	// Start background cleanup if the store supports lifecycle management
 	if lifecycleMgr, ok := store.(LifecycleManager); ok {
-		installer.startCleanup(ctx, lifecycleMgr, cfg.RetentionTTL)
+		installer.startCleanup(ctx, lifecycleMgr, cfg.RetentionTTL, cfg.CountLimitsEnabled)
 	}
 
 	var sfNode *snowflake.Node
@@ -174,7 +177,7 @@ func NewAppInstaller(
 }
 
 // createStore creates the appropriate store backend based on configuration
-func createStore(ctx context.Context, cfg Config, service annotations.Repository, cleaner annotations.Cleaner, m *Metrics, logger log.Logger) (Store, error) {
+func createStore(ctx context.Context, cfg Config, service annotations.Repository, retention RetentionSettingsProvider, m *Metrics, logger log.Logger) (Store, error) {
 	switch cfg.StoreBackend {
 	case "memory":
 		return NewMemoryStore(), nil
@@ -182,13 +185,13 @@ func createStore(ctx context.Context, cfg Config, service annotations.Repository
 		logger.Warn("[Deprecated] The grpc annotation store backend is deprecated and will be removed in a future release.")
 		return newGRPCStore(cfg)
 	case "postgres":
-		return newPostgresStore(ctx, cfg, m)
+		return newPostgresStore(ctx, cfg, retention, m)
 	case "legacy-sql":
 		// legacy-sql is the default, but we allow explicitly specifying it for clarity
 		fallthrough
 	default:
 		// Wrap old annotations.Repository with sqlAdapter (implements Store interface)
-		return NewSQLAdapter(service, cleaner, cfg.CleanupSettings), nil
+		return NewSQLAdapter(service), nil
 	}
 }
 
@@ -212,7 +215,7 @@ func newGRPCStore(cfg Config) (Store, error) {
 		return nil, fmt.Errorf("failed to connect to annotation gRPC server at %s: %w",
 			cfg.GRPCAddress, err)
 	}
-	return NewStoreGRPC(grpcConn), nil
+	return NewStoreGRPC(grpcConn, cfg.RetentionTTL), nil
 }
 
 func loadTLSConfig(cfg Config) (*tls.Config, error) {
@@ -237,18 +240,22 @@ func loadTLSConfig(cfg Config) (*tls.Config, error) {
 	return tlsConfig, nil
 }
 
-func newPostgresStore(ctx context.Context, cfg Config, m *Metrics) (Store, error) {
+func newPostgresStore(ctx context.Context, cfg Config, retention RetentionSettingsProvider, m *Metrics) (Store, error) {
 	if cfg.PostgresConnectionString == "" {
 		return nil, fmt.Errorf("postgres connection string is required")
 	}
 
 	pgCfg := PostgreSQLStoreConfig{
-		ConnectionString: cfg.PostgresConnectionString,
-		MaxConnections:   cfg.PostgresMaxConnections,
-		MaxIdleConns:     cfg.PostgresMaxIdleConns,
-		ConnMaxLifetime:  cfg.PostgresConnMaxLifetime,
-		TagCacheTTL:      cfg.PostgresTagCacheTTL,
-		TagCacheSize:     cfg.PostgresTagCacheSize,
+		ConnectionString:   cfg.PostgresConnectionString,
+		MaxConnections:     cfg.PostgresMaxConnections,
+		MaxIdleConns:       cfg.PostgresMaxIdleConns,
+		ConnMaxLifetime:    cfg.PostgresConnMaxLifetime,
+		TagCacheTTL:        cfg.PostgresTagCacheTTL,
+		TagCacheSize:       cfg.PostgresTagCacheSize,
+		RetentionTTL:       cfg.RetentionTTL,
+		Retention:          retention,
+		CountLimitsEnabled: cfg.CountLimitsEnabled,
+		CountLimitsDryRun:  cfg.CountLimitsDryRun,
 	}
 
 	return NewPostgreSQLStore(ctx, pgCfg, m)

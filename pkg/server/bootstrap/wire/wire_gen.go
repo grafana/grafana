@@ -884,7 +884,7 @@ func Initialize(ctx context.Context, cfg *setting.Cfg, opts server.Options, apiO
 	if err != nil {
 		return nil, err
 	}
-	annotationAppInstaller, err := annotation.RegisterAppInstaller(cfg, repositoryImpl, cleanupServiceImpl, accessClient, eventualRestConfigProvider, registerer, tracingService)
+	annotationAppInstaller, err := annotation.RegisterAppInstaller(cfg, repositoryImpl, accessClient, eventualRestConfigProvider, registerer, tracingService)
 	if err != nil {
 		return nil, err
 	}
@@ -1703,7 +1703,7 @@ func InitializeForTest(ctx context.Context, t sqlutil.ITestDB, testingT interfac
 	if err != nil {
 		return nil, err
 	}
-	annotationAppInstaller, err := annotation.RegisterAppInstaller(cfg, repositoryImpl, cleanupServiceImpl, accessClient, eventualRestConfigProvider, registerer, tracingService)
+	annotationAppInstaller, err := annotation.RegisterAppInstaller(cfg, repositoryImpl, accessClient, eventualRestConfigProvider, registerer, tracingService)
 	if err != nil {
 		return nil, err
 	}
