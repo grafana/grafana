@@ -10,6 +10,7 @@ import (
 	_ "github.com/alicebob/miniredis/v2"
 	_ "github.com/fullstorydev/grpchan/inprocgrpc"
 	_ "github.com/go-kit/log"
+	_ "github.com/golang-jwt/jwt/v4"
 	_ "github.com/google/go-github/v82/github"
 	_ "github.com/gorilla/websocket"
 	_ "github.com/grafana/authlib/authz/proto/v1"
