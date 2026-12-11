@@ -2,7 +2,7 @@ import { css, cx } from '@emotion/css';
 import { groupBy } from 'lodash';
 import * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { usePrevious, useUnmount } from 'react-use';
+import { useUnmount } from 'react-use';
 
 import {
   type AbsoluteTimeRange,
@@ -226,9 +226,49 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   const [visualisationType, setVisualisationType] = useState<LogsVisualisationType>(
     panelState?.logs?.visualisationType ?? getDefaultVisualisationType()
   );
+  const [permalinkedLogId, setPermalinkedLogId] = useState<string | undefined>(panelState?.logs?.id);
+
+  // Adopt a newly linked log id into local state in an effect, not during
+  // render: calling setState in the render body is bad React practice and can
+  // trigger extra renders. The id is kept locally for highlighting/scrolling
+  // while the panel-state copy is cleared by the effect below, so the URL
+  // does not stay permanently linked. The ref remembers the last adopted id
+  // so a query change (which clears the local id) cannot re-adopt the same
+  // id; it resets once panel state itself drops the id, so reopening the
+  // same permalink still highlights it.
+  const adoptedPermalinkIdRef = useRef<string | undefined>(panelState?.logs?.id);
+  useEffect(() => {
+    const id = panelState?.logs?.id;
+    if (!id) {
+      adoptedPermalinkIdRef.current = undefined;
+      return;
+    }
+    if (id !== adoptedPermalinkIdRef.current) {
+      adoptedPermalinkIdRef.current = id;
+      setPermalinkedLogId(id);
+    }
+  }, [panelState?.logs?.id]);
+
+  // Clear the highlight when the query changes: the linked row belongs to the
+  // previous result and must not persist into the new one. The key is derived
+  // from the query contents (not object identity) so re-renders with the same
+  // query do not clear it, and the ref skips the initial mount.
+  const queryKey = useMemo(() => JSON.stringify(logsQueries ?? []), [logsQueries]);
+  const prevQueryKeyRef = useRef(queryKey);
+  useEffect(() => {
+    if (prevQueryKeyRef.current !== queryKey) {
+      prevQueryKeyRef.current = queryKey;
+      // Don't clear while the permalink id is still in panel state: that
+      // query change is the permalink's own results arriving, not the user
+      // editing the query. Only clear once the id was adopted and the panel
+      // copy was cleared (panelState.logs.id is empty).
+      if (!panelState?.logs?.id) {
+        setPermalinkedLogId(undefined);
+      }
+    }
+  }, [queryKey, panelState?.logs?.id]);
   const [logListContainerElement, setLogListContainerElement] = useState<HTMLDivElement | null>(null);
   const dispatch = useDispatch();
-  const previousLoading = usePrevious(loading);
 
   const logsVolumeEventBus = eventBus.newScopedBus('logsvolume', { onlyLocal: false });
   const { register, unregister, outlineItems, updateItem } = useContentOutlineContext() ?? {};
@@ -256,6 +296,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
             displayedFields: logsPanelState.displayedFields ?? panelState?.logs?.displayedFields,
             tableSortBy: logsPanelState.tableSortBy ?? panelState?.logs?.tableSortBy,
             tableSortDir: logsPanelState.tableSortDir ?? panelState?.logs?.tableSortDir,
+            id: undefined,
           })
         );
       }
@@ -312,25 +353,29 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   }, [outlineItems, getPinnedLogsCount]);
 
   useEffect(() => {
-    if (loading && !previousLoading && panelState?.logs?.id) {
-      // loading stopped, so we need to remove any permalinked log lines
-      delete panelState.logs.id;
-
-      dispatch(
-        changePanelState(exploreId, 'logs', {
-          ...panelState,
-        })
-      );
+    const id = panelState?.logs?.id;
+    if (!id) {
+      return;
     }
-  }, [dispatch, exploreId, loading, panelState, previousLoading]);
+
+    // Keep the linked log available for highlighting/scrolling, but remove it
+    // from panel state so Explore does not stay permanently linked in the URL.
+    dispatch(
+      changePanelState(exploreId, 'logs', {
+        ...panelState.logs,
+        id: undefined,
+      })
+    );
+  }, [dispatch, exploreId, panelState?.logs]);
 
   useEffect(() => {
     // Initialize URL sort order
     if (!panelState?.logs?.sortOrder) {
       dispatch(
         changePanelState(exploreId, 'logs', {
-          ...panelState,
+          ...panelState?.logs,
           sortOrder: logsSortOrder,
+          id: undefined,
         })
       );
     }
@@ -356,6 +401,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
         sortOrder: undefined,
         tableSortBy: undefined,
         tableSortDir: undefined,
+        id: undefined,
       })
     );
   });
@@ -418,6 +464,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
         changePanelState(exploreId, 'logs', {
           ...panelState?.logs,
           sortOrder: newSortOrder,
+          id: undefined,
         })
       );
     },
@@ -772,11 +819,11 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
       sortOrder: logsSortOrder,
       sortBy: tableSortBy,
       displayedFields: displayedFields,
-      permalinkedLogId: props.panelState?.logs?.id,
+      permalinkedLogId,
       frameIndex: tableFrameIndex,
       fieldSelectorWidth: fieldSelectorWidth,
     }),
-    [displayedFields, fieldSelectorWidth, logsSortOrder, props.panelState?.logs?.id, tableFrameIndex, tableSortBy]
+    [displayedFields, fieldSelectorWidth, logsSortOrder, permalinkedLogId, tableFrameIndex, tableSortBy]
   );
 
   const onDisplayedSeriesChanged = useCallback((levels: string[]) => {
@@ -961,7 +1008,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   onPinLine={onPinToContentOutlineClick}
                   onRenderedLogsChanged={onRenderedLogsChanged}
                   onUnpinLine={onPinToContentOutlineClick}
-                  permalinkedLogId={panelState?.logs?.id}
+                  permalinkedLogId={permalinkedLogId}
                   pinLineButtonTooltipTitle={pinLineButtonTooltipTitle}
                   pinnedLogs={pinnedLogs}
                   setDisplayedFields={setDisplayedFields}

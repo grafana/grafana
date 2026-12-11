@@ -10,6 +10,7 @@ import {
   FieldType,
   LoadingState,
   LogLevel,
+  LogsSortOrder,
   type LogRowModel,
   toUtc,
   createDataFrame,
@@ -836,16 +837,6 @@ describe('Logs', () => {
   });
 
   describe('for permalinking', () => {
-    it('should dispatch a `changePanelState` event without the id', () => {
-      const panelState = { logs: { id: '1' } };
-      const { rerender, store } = setup({ loading: false, panelState });
-
-      rerender(<Provider store={store}>{getComponent({ loading: true, exploreId: 'right', panelState })}</Provider>);
-      rerender(<Provider store={store}>{getComponent({ loading: false, exploreId: 'right', panelState })}</Provider>);
-
-      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', { logs: {} });
-    });
-
     it('should call reportInteraction on permalinkClick', async () => {
       const panelState = { logs: { id: 'not-included' } };
       const rows = [
@@ -862,6 +853,122 @@ describe('Logs', () => {
         datasourceType: 'unknown',
         logRowUid: '1',
         logRowLevel: 'debug',
+      });
+    });
+
+    it('clears the permalink id from panel state while preserving the other logs state', () => {
+      const panelState: Partial<ExplorePanelsState> = {
+        logs: {
+          id: '1',
+          visualisationType: 'logs',
+          displayedFields: ['field'],
+          sortOrder: LogsSortOrder.Descending,
+        },
+      };
+
+      setup({ loading: false, exploreId: 'right', panelState });
+
+      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', {
+        visualisationType: 'logs',
+        displayedFields: ['field'],
+        sortOrder: LogsSortOrder.Descending,
+        id: undefined,
+      });
+    });
+
+    it('passes the permalinked log id to LogList while loading', async () => {
+      const panelState: Partial<ExplorePanelsState> = { logs: { id: '1' } };
+
+      setup({ loading: true, panelState });
+
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
+      );
+    });
+
+    it('clears the permalinked log id when the query changes', async () => {
+      const panelState: Partial<ExplorePanelsState> = { logs: { id: '1' } };
+      const query = { refId: 'A', expr: '{app="a"}' };
+
+      const { rerender, store } = setup({ loading: false, panelState, logsQueries: [query] });
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
+      );
+
+      // Once the id was adopted, the panel-state copy is cleared; only then
+      // does a query change clear the local highlight.
+      rerender(
+        <Provider store={store}>
+          {getComponent({ loading: false, panelState: { logs: {} }, logsQueries: [query] })}
+        </Provider>
+      );
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
+      );
+
+      logListMock.mockClear();
+      rerender(
+        <Provider store={store}>
+          {getComponent({
+            loading: false,
+            panelState: { logs: {} },
+            logsQueries: [{ refId: 'A', expr: '{app="b"}' }],
+          })}
+        </Provider>
+      );
+
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: undefined }))
+      );
+    });
+
+    it('keeps the permalinked log id when the query changes while the id is still in panel state', async () => {
+      const panelState: Partial<ExplorePanelsState> = { logs: { id: '1' } };
+      const query = { refId: 'A', expr: '{app="a"}' };
+
+      const { rerender, store } = setup({ loading: false, panelState, logsQueries: [query] });
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
+      );
+
+      logListMock.mockClear();
+      rerender(
+        <Provider store={store}>
+          {getComponent({ loading: false, panelState, logsQueries: [{ refId: 'A', expr: '{app="b"}' }] })}
+        </Provider>
+      );
+
+      // The query change is the permalink's own results arriving, not the
+      // user editing the query, so the highlight must stay.
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '1' }))
+      );
+    });
+
+    it('adopts a new permalink id arriving after mount', async () => {
+      const { rerender, store } = setup({ loading: false, panelState: { logs: {} } });
+
+      rerender(
+        <Provider store={store}>{getComponent({ loading: false, panelState: { logs: { id: '2' } } })}</Provider>
+      );
+
+      await waitFor(() =>
+        expect(logListMock).toHaveBeenLastCalledWith(expect.objectContaining({ permalinkedLogId: '2' }))
+      );
+    });
+
+    it('initializes sort order without nesting the logs panel state', () => {
+      const panelState: Partial<ExplorePanelsState> = {
+        logs: { id: '1', visualisationType: 'logs', displayedFields: ['field'] },
+      };
+
+      setup({ loading: false, exploreId: 'right', panelState });
+
+      expect(fakeChangePanelState).toHaveBeenCalledWith('right', 'logs', {
+        id: undefined,
+        visualisationType: 'logs',
+        displayedFields: ['field'],
+        sortOrder: LogsSortOrder.Descending,
       });
     });
 
