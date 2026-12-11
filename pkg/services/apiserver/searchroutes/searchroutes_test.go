@@ -15,6 +15,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/endpoints/request"
 	genericapiserver "k8s.io/apiserver/pkg/server"
@@ -873,21 +874,32 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 	const uidFilter = `,"filters":[{"field":"uid","values":["original"]}]}`
 	const tenantQuery = envelope + `"query":"network","resources":[` + tenant + `]` + uidFilter
 	const multiTargetQuery = envelope + `"query":"network","resources":[` + tenant + `,` + reports + `]` + uidFilter
+	const delegateBody = `{"message":"delegate rate limit"}`
 	gv := schema.GroupVersion{Group: "example.grafana.app", Version: "v1"}
 	widgetsTarget := searchv0.HybridSearchResource{Group: gv.Group, Resource: "widgets"}
 	clusterTarget := searchv0.HybridSearchResource{Group: "example.ext.grafana.app", Resource: "widgets"}
+	widgetsTargets := []searchv0.HybridSearchResource{widgetsTarget}
+	multiTargets := []searchv0.HybridSearchResource{widgetsTarget, {Group: gv.Group, Resource: "reports"}}
+	widgetsChecks := []string{"widgets"}
+	multiChecks := []string{"widgets", "reports"}
+	caller := &user.DefaultInfo{Name: "viewer"}
+	manifest := hybridManifest(gv)
+	manifest.Versions[0].Kinds = append(manifest.Versions[0].Kinds, app.ManifestVersionKind{
+		Kind: "Report", Plural: "reports", Resource: "reports", Scope: namespacedScope,
+		Search: manifest.Versions[0].Kinds[0].Search,
+	})
 	b := &manifestBuilder{
 		resourceBuilder: &resourceBuilder{fakeBuilder: &fakeBuilder{gvs: []schema.GroupVersion{gv}}},
-		manifest:        hybridManifest(gv),
+		manifest:        manifest,
 	}
 
 	for _, tc := range []struct {
 		name, body      string
 		status          int
-		deny            bool
+		denyResource    string
 		delegateHandles bool
 		wantDelegate    bool
-		wantAuthorize   bool
+		wantChecks      []string
 		wantLocalQuery  bool
 		wantUID         string
 		wantTargets     []searchv0.HybridSearchResource
@@ -895,23 +907,27 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 		{name: "delegated target", body: envelope + `"query":"network","resources":[` + cluster + `]}`, status: http.StatusTooManyRequests, delegateHandles: true, wantDelegate: true, wantTargets: []searchv0.HybridSearchResource{clusterTarget}},
 		{
 			name: "delegate handles a locally denied target", body: tenantQuery,
-			status: http.StatusTooManyRequests, deny: true, delegateHandles: true, wantDelegate: true,
-			wantTargets: []searchv0.HybridSearchResource{widgetsTarget},
+			status: http.StatusTooManyRequests, denyResource: "widgets", delegateHandles: true, wantDelegate: true,
+			wantTargets: widgetsTargets,
 		},
-		{name: "declined target preserves the query", body: tenantQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original", wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
-		{name: "declined targets preserve order", body: multiTargetQuery, status: http.StatusOK, wantDelegate: true, wantAuthorize: true, wantLocalQuery: true, wantUID: "original", wantTargets: []searchv0.HybridSearchResource{widgetsTarget, {Group: gv.Group, Resource: "reports"}}},
-		{name: "declined target denied locally", body: tenantQuery, status: http.StatusForbidden, deny: true, wantDelegate: true, wantAuthorize: true, wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
-		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantAuthorize: true, wantLocalQuery: true, wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
-		{name: "empty targets use local defaults", body: envelope + `"query":"network","resources":[]}`, status: http.StatusOK, wantAuthorize: true, wantLocalQuery: true, wantTargets: []searchv0.HybridSearchResource{widgetsTarget}},
+		{name: "declined target preserves the query", body: tenantQuery, status: http.StatusOK, wantDelegate: true, wantChecks: widgetsChecks, wantLocalQuery: true, wantUID: "original", wantTargets: widgetsTargets},
+		{name: "declined targets preserve order", body: multiTargetQuery, status: http.StatusOK, wantDelegate: true, wantChecks: multiChecks, wantLocalQuery: true, wantUID: "original", wantTargets: multiTargets},
+		{name: "declined target denied locally", body: tenantQuery, status: http.StatusForbidden, denyResource: "widgets", wantDelegate: true, wantChecks: widgetsChecks, wantTargets: widgetsTargets},
+		{name: "second declined target denied locally", body: multiTargetQuery, status: http.StatusForbidden, denyResource: "reports", wantDelegate: true, wantChecks: multiChecks, wantTargets: multiTargets},
+		{name: "defaults stay local", body: envelope + `"query":"network"}`, status: http.StatusOK, wantChecks: widgetsChecks, wantLocalQuery: true, wantTargets: widgetsTargets},
+		{name: "empty targets use local defaults", body: envelope + `"query":"network","resources":[]}`, status: http.StatusOK, wantChecks: widgetsChecks, wantLocalQuery: true, wantTargets: widgetsTargets},
 		{name: "missing query", body: envelope + `"resources":[` + cluster + `]}`, status: http.StatusUnprocessableEntity},
 		{name: "duplicate targets", body: envelope + `"query":"network","resources":[` + cluster + `,` + cluster + `]}`, status: http.StatusUnprocessableEntity},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			client := &hybridRequestRecorder{}
 			called := false
-			delegate := func(w http.ResponseWriter, _ *http.Request, q searchv0.HybridSearchQuery, ns string) bool {
+			delegate := func(w http.ResponseWriter, r *http.Request, q searchv0.HybridSearchQuery, ns string) bool {
 				called = true
 				assert.Equal(t, namespace, ns)
+				gotCaller, ok := request.UserFrom(r.Context())
+				require.True(t, ok)
+				assert.Same(t, caller, gotCaller)
 				require.Equal(t, tc.wantTargets, q.Resources)
 				if !tc.delegateHandles {
 					require.Len(t, q.Filters, 1)
@@ -923,16 +939,17 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 				assert.Equal(t, "network", q.Query)
 				w.Header().Set("Retry-After", "12")
 				w.WriteHeader(http.StatusTooManyRequests)
+				_, err := w.Write([]byte(delegateBody))
+				require.NoError(t, err)
 				return true
 			}
-			authorized := false
+			var checks []string
 			auth := authorizer.AuthorizerFunc(func(_ context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
-				authorized = true
+				checks = append(checks, attr.GetResource())
 				assert.Equal(t, gv.Group, attr.GetAPIGroup())
-				assert.Equal(t, "widgets", attr.GetResource())
 				assert.Equal(t, "list", attr.GetVerb())
 				assert.Equal(t, namespace, attr.GetNamespace())
-				if tc.deny {
+				if attr.GetResource() == tc.denyResource {
 					return authorizer.DecisionDeny, "", nil
 				}
 				return authorizer.DecisionAllow, "", nil
@@ -942,10 +959,11 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 			require.Len(t, routes[0].Routes.Namespace, 1)
 			r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(tc.body))
 			w := httptest.NewRecorder()
-			routes[0].Routes.Namespace[0].Handler(w, r.WithContext(request.WithNamespace(r.Context(), namespace)))
+			ctx := request.WithUser(request.WithNamespace(r.Context(), namespace), caller)
+			routes[0].Routes.Namespace[0].Handler(w, r.WithContext(ctx))
 			assert.Equal(t, tc.status, w.Code, w.Body.String())
 			assert.Equal(t, tc.wantDelegate, called)
-			assert.Equal(t, tc.wantAuthorize, authorized)
+			assert.Equal(t, tc.wantChecks, checks)
 			if tc.wantLocalQuery {
 				require.NotNil(t, client.request)
 				assert.Equal(t, namespace, client.request.GetNamespace())
@@ -963,8 +981,9 @@ func TestBuildGlobalHybridSearchWithDelegate(t *testing.T) {
 			} else {
 				assert.Nil(t, client.request)
 			}
-			if tc.status == http.StatusTooManyRequests {
+			if tc.delegateHandles {
 				assert.Equal(t, "12", w.Header().Get("Retry-After"))
+				assert.Equal(t, delegateBody, w.Body.String())
 			}
 		})
 	}
