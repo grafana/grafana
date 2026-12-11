@@ -18,32 +18,6 @@ import (
 // initialized tracer from the opentelemetry package.
 var tracer = otel.Tracer("github.com/grafana/grafana/pkg/services/quota/quotaimpl/service")
 
-type serviceDisabled struct{}
-
-func (s *serviceDisabled) QuotaReached(c *contextmodel.ReqContext, targetSrv quota.TargetSrv) (bool, error) {
-	return false, nil
-}
-
-func (s *serviceDisabled) GetQuotasByScope(ctx context.Context, scope quota.Scope, id int64) ([]quota.QuotaDTO, error) {
-	return nil, quota.ErrDisabled
-}
-
-func (s *serviceDisabled) Update(ctx context.Context, cmd *quota.UpdateQuotaCmd) error {
-	return quota.ErrDisabled
-}
-
-func (s *serviceDisabled) CheckQuotaReached(ctx context.Context, targetSrv quota.TargetSrv, scopeParams *quota.ScopeParameters) (bool, error) {
-	return false, nil
-}
-
-func (s *serviceDisabled) DeleteQuotaForUser(ctx context.Context, userID int64) error {
-	return nil
-}
-
-func (s *serviceDisabled) RegisterQuotaReporter(e *quota.NewUsageReporter) error {
-	return nil
-}
-
 type service struct {
 	store  store
 	cfg    configprovider.ConfigProvider
@@ -57,9 +31,9 @@ type service struct {
 	targetToSrv *quota.TargetToSrv
 }
 
-func ProvideService(ctx context.Context, sql legacysql.LegacyDatabaseProvider, configProvider configprovider.ConfigProvider) quota.Service {
+func ProvideService(sql legacysql.LegacyDatabaseProvider, configProvider configprovider.ConfigProvider) quota.Service {
 	logger := log.New("quota_service")
-	s := service{
+	return &service{
 		store:         &sqlStore{sql: sql, logger: logger},
 		cfg:           configProvider,
 		logger:        logger,
@@ -67,17 +41,14 @@ func ProvideService(ctx context.Context, sql legacysql.LegacyDatabaseProvider, c
 		defaultLimits: &quota.Map{},
 		targetToSrv:   quota.NewTargetToSrv(),
 	}
-
-	if s.IsDisabled(ctx) {
-		return &serviceDisabled{}
-	}
-
-	return &s
 }
 
-func (s *service) IsDisabled(ctx context.Context) bool {
+func (s *service) isEnabled(ctx context.Context) (bool, error) {
 	c, err := s.cfg.Get(ctx)
-	return err != nil || !c.Quota.Enabled
+	if err != nil {
+		return false, err
+	}
+	return c.Quota.Enabled, nil
 }
 
 // QuotaReached checks that quota is reached for a target. Runs CheckQuotaReached and take context and scope parameters from the request context
@@ -100,6 +71,13 @@ func (s *service) QuotaReached(c *contextmodel.ReqContext, targetSrv quota.Targe
 func (s *service) GetQuotasByScope(ctx context.Context, scope quota.Scope, id int64) ([]quota.QuotaDTO, error) {
 	ctx, span := tracer.Start(ctx, "quota-service.GetQuotasByScope")
 	defer span.End()
+	enabled, err := s.isEnabled(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !enabled {
+		return nil, quota.ErrDisabled
+	}
 	if err := scope.Validate(); err != nil {
 		return nil, err
 	}
@@ -171,6 +149,13 @@ func (s *service) GetQuotasByScope(ctx context.Context, scope quota.Scope, id in
 func (s *service) Update(ctx context.Context, cmd *quota.UpdateQuotaCmd) error {
 	ctx, span := tracer.Start(ctx, "quota-service.Update")
 	defer span.End()
+	enabled, err := s.isEnabled(ctx)
+	if err != nil {
+		return err
+	}
+	if !enabled {
+		return quota.ErrDisabled
+	}
 	targetFound := false
 	knownTargets, err := s.defaultLimits.Targets()
 	if err != nil {
@@ -194,6 +179,13 @@ func (s *service) Update(ctx context.Context, cmd *quota.UpdateQuotaCmd) error {
 func (s *service) CheckQuotaReached(ctx context.Context, targetSrv quota.TargetSrv, scopeParams *quota.ScopeParameters) (bool, error) {
 	ctx, span := tracer.Start(ctx, "quota-service.CheckQuotaReached")
 	defer span.End()
+	enabled, err := s.isEnabled(ctx)
+	if err != nil {
+		return false, err
+	}
+	if !enabled {
+		return false, nil
+	}
 	targetSrvLimits, err := s.getOverriddenLimits(ctx, targetSrv, scopeParams)
 	if err != nil {
 		return false, err
@@ -250,6 +242,13 @@ func (s *service) CheckQuotaReached(ctx context.Context, targetSrv quota.TargetS
 func (s *service) DeleteQuotaForUser(ctx context.Context, userID int64) error {
 	ctx, span := tracer.Start(ctx, "quota-service.DeleteQuotaForUser")
 	defer span.End()
+	enabled, err := s.isEnabled(ctx)
+	if err != nil {
+		return err
+	}
+	if !enabled {
+		return nil
+	}
 	c := quota.FromContext(ctx, s.targetToSrv)
 	return s.store.DeleteByUser(c, userID)
 }
