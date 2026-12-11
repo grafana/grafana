@@ -67,11 +67,21 @@ function WebhookDisabledValue() {
   return <div data-testid="webhook-disabled">{String(Boolean(watch('repository.webhook.disabled')))}</div>;
 }
 
-function mockSelectedConnection(webhookDisabled: boolean) {
+function mockSelectedConnection(webhookDisabled: boolean, name = 'github-app') {
   mockUseConnectionStatus.mockReturnValue({
     isConnected: true,
-    connection: { spec: { type: 'github', webhook: { disabled: webhookDisabled } } },
+    connection: { metadata: { name }, spec: { type: 'github', webhook: { disabled: webhookDisabled } } },
   } as ReturnType<typeof useConnectionStatus>);
+}
+
+function SwitchAuthButtons() {
+  const { setValue } = useFormContext<WizardFormData>();
+  return (
+    <>
+      <button onClick={() => setValue('githubAuthType', 'pat')}>Switch to PAT</button>
+      <button onClick={() => setValue('githubApp.connectionName', 'other-app')}>Switch connection</button>
+    </>
+  );
 }
 
 describe('AuthTypeStep', () => {
@@ -152,13 +162,7 @@ describe('AuthTypeStep', () => {
       expect(screen.getByTestId('webhook-disabled')).toHaveTextContent('false');
     });
 
-    it.each([
-      ['a connection with webhooks enabled', () => mockSelectedConnection(false)],
-      [
-        'no connection (PAT)',
-        () => mockUseConnectionStatus.mockReturnValue({ isConnected: false } as ReturnType<typeof useConnectionStatus>),
-      ],
-    ])('re-enables repository webhooks after switching to %s', async (_name, selectNext) => {
+    it('re-enables repository webhooks after the selected connection enables webhooks', async () => {
       mockSelectedConnection(true);
 
       const { rerender } = render(
@@ -172,7 +176,7 @@ describe('AuthTypeStep', () => {
         expect(screen.getByTestId('webhook-disabled')).toHaveTextContent('true');
       });
 
-      selectNext();
+      mockSelectedConnection(false);
       rerender(
         <FormWrapper>
           <AuthTypeStep onGitHubAppSubmit={jest.fn()} />
@@ -184,6 +188,33 @@ describe('AuthTypeStep', () => {
         expect(screen.getByTestId('webhook-disabled')).toHaveTextContent('false');
       });
     });
+
+    // useConnectionStatus keeps returning the previous connection while its query is skipped or
+    // loading, so the mock keeps returning the webhook-disabled connection after the switch.
+    it.each(['Switch to PAT', 'Switch connection'])(
+      're-enables repository webhooks after "%s" while the previous connection is still cached',
+      async (switchButton) => {
+        mockSelectedConnection(true);
+
+        const { user } = render(
+          <FormWrapper>
+            <AuthTypeStep onGitHubAppSubmit={jest.fn()} />
+            <WebhookDisabledValue />
+            <SwitchAuthButtons />
+          </FormWrapper>
+        );
+
+        await waitFor(() => {
+          expect(screen.getByTestId('webhook-disabled')).toHaveTextContent('true');
+        });
+
+        await user.click(screen.getByRole('button', { name: switchButton }));
+
+        await waitFor(() => {
+          expect(screen.getByTestId('webhook-disabled')).toHaveTextContent('false');
+        });
+      }
+    );
 
     it('keeps webhooks disabled that the user turned off when no connection forced them', async () => {
       mockSelectedConnection(false);
