@@ -31,8 +31,6 @@ jobs:
       changed: ${{ steps.detect-changes.outputs.docker-build == 'true' ||
         steps.detect-changes.outputs.frontend-src == 'true' ||
         steps.detect-changes.outputs.backend-src == 'true' }}
-      source-changed: ${{ steps.detect-changes.outputs.frontend-src == 'true' ||
-        steps.detect-changes.outputs.backend-src == 'true' }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -147,7 +145,7 @@ jobs:
       github.repository == 'grafana/grafana' &&
       github.event.pull_request.head.repo.fork == false &&
       github.event.pull_request.base.ref == 'main' &&
-      needs.detect-changes.outputs.source-changed == 'true'
+      needs.detect-changes.outputs.changed == 'true'
     continue-on-error: true
     permissions:
       actions: write
