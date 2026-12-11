@@ -178,7 +178,7 @@ export const QueryOptions = ({
   );
 };
 
-export function MaxDataPointsOption({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function MaxDataPointsOption({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
     <Field
       label={t('alerting.max-data-points-option.label-max-data-points', 'Max data points')}
@@ -200,7 +200,7 @@ export function MaxDataPointsOption({ value, onChange }: { value: string; onChan
   );
 }
 
-export function MinIntervalOption({
+function MinIntervalOption({
   value,
   onChange,
   invalid,
