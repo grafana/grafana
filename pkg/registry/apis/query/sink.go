@@ -1,13 +1,14 @@
 package query
 
 import (
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
+	"sync"
 
+	"github.com/klauspost/compress/gzip"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 	"k8s.io/apiserver/pkg/endpoints/handlers/responsewriters"
@@ -46,8 +47,19 @@ func newStreamSink(w http.ResponseWriter) *streamSink {
 	return &streamSink{w: &writeTracker{ResponseWriter: w}, failures: backend.Responses{}}
 }
 
-// gzipPool holds compressors at the level the apiserver uses for its own responses.
-var gzipPool = responsewriters.NewGzipWriterPoolOrDie()
+// gzipLevel is higher than the apiserver's level 1 for its own responses. A stream is flushed after every record,
+// and at level 1 that costs a lot: on Prometheus series of about 7 KB it sends about twice the bytes of level 6, and
+// klauspost's level 6 takes about the CPU of the standard library's level 1.
+const gzipLevel = 6
+
+// gzipPool holds the compressors of streamed responses.
+var gzipPool = sync.Pool{New: func() any {
+	gz, err := gzip.NewWriterLevel(nil, gzipLevel)
+	if err != nil {
+		panic(err)
+	}
+	return gz
+}}
 
 // useGzip reports whether the response to req is gzip-compressed, as the apiserver decides for its other responses:
 // the client accepts gzip and the APIResponseCompression feature gate is enabled.
