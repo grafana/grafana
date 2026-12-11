@@ -26,26 +26,6 @@ export const kindSearchRoute = (kind: MockAppKind) =>
   `/apis/${kind.group}/${kind.version}/namespaces/:namespace/${kind.resource}/search`;
 
 /**
- * Answers the discovery of one API group (`GET /apis/{group}/`) the way the apiserver does: the versions the
- * group serves, the first of them preferred. A group given no version is not registered, which is a 404.
- */
-export function getAPIGroupHandler(group: string, ...versions: string[]) {
-  return http.get(`/apis/${group}/`, () => {
-    if (versions.length === 0) {
-      return new HttpResponse(null, { status: 404 });
-    }
-    const served = versions.map((version) => ({ groupVersion: `${group}/${version}`, version }));
-    return HttpResponse.json({
-      kind: 'APIGroup',
-      apiVersion: 'v1',
-      name: group,
-      versions: served,
-      preferredVersion: served[0],
-    });
-  });
-}
-
-/**
  * Serves a kind's per-kind search for the given objects, honoring the `name` filter leaf and
  * `limit`, up to the server's page cap. Absent fields are omitted from `fields`, as the real
  * endpoint does.
@@ -67,9 +47,4 @@ export function getKindSearchHandler(kind: MockAppKind, objects: MockAppKindObje
       })),
     });
   });
-}
-
-/** Serves an app kind for the given objects: its API group, at the kind's version, and its search. */
-export function getAppKindHandlers(kind: MockAppKind, objects: MockAppKindObject[]) {
-  return [getAPIGroupHandler(kind.group, kind.version), getKindSearchHandler(kind, objects)];
 }

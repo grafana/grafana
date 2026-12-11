@@ -4,7 +4,7 @@ import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
 import { render, screen, waitFor } from 'test/test-utils';
 
 import { setBackendSrv } from '@grafana/runtime';
-import { getCustomSearchHandler } from '@grafana/test-utils/handlers';
+import { getCustomSearchHandler, kindSearchRoute } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { getFolderFixtures, MOCK_APP_KIND, setMockStarred, setMockStarredFolders } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
@@ -76,14 +76,14 @@ describe('DashList', () => {
 
   it('lists starred dashboards without asking for the API of the app kinds the stars also hold', async () => {
     setMockStarred(MOCK_APP_KIND.group, MOCK_APP_KIND.kind, ['t1']);
-    const group = jest.fn(() => new HttpResponse(null, { status: 404 }));
-    server.use(http.get(`/apis/${MOCK_APP_KIND.group}/`, group));
+    const search = jest.fn(() => new HttpResponse(null, { status: 404 }));
+    server.use(http.post(kindSearchRoute(MOCK_APP_KIND), search));
     const props = getPanelProps({ ...defaultOptions, showStarred: true });
     render(<DashList {...props} />);
 
     expect(await screen.findByText(folderA_dashbdD.item.title)).toBeInTheDocument();
     // The panel lists dashboards alone, so a plugin's API has no say in whether or how fast they show
-    expect(group).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
   });
 
   it('renders empty state', async () => {
