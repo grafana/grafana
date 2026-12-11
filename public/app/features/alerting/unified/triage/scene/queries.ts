@@ -187,9 +187,10 @@ export function alertRuleInstancesQuery(
  * deduplicated over the selected time range (`$__range`).
  *
  * Uses `last_over_time` to capture all instances active during the range, then
- * `unless` to remove pending instances that also had a corresponding firing series.
- * Firing takes priority over pending — instances that transitioned between states are
- * counted only once in their firing state.
+ * `or ignoring(alertstate, grafana_alertstate)` adds only the pending instances without a
+ * firing series. Firing takes priority over pending — instances that transitioned between
+ * states are counted only once in their firing state. This evaluates the firing selectors once,
+ * where the equivalent `firing or (pending unless ignoring(...) firing)` evaluated them twice.
  */
 function uniqueAlertInstancesExpr(filter: string): string {
   const firingSelectors = buildMetricSelectors(filter, [{ name: 'alertstate', operator: '=', value: 'firing' }]);
@@ -197,9 +198,7 @@ function uniqueAlertInstancesExpr(filter: string): string {
   const firingExpr = orSelectors(withLastOverTime(firingSelectors, '$__range'));
   const pendingExpr = orSelectors(withLastOverTime(pendingSelectors, '$__range'));
 
-  return (
-    `${firingExpr} or ` + `(${pendingExpr} ` + `unless ignoring(alertstate, grafana_alertstate) ` + `${firingExpr})`
-  );
+  return `${firingExpr} or ignoring(alertstate, grafana_alertstate) ${pendingExpr}`;
 }
 
 function getAlertsSummariesQuery(countBy: string, filter: string): string {

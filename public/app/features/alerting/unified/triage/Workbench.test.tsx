@@ -1,12 +1,29 @@
-import { render, screen } from 'test/test-utils';
+import { render, screen, within } from 'test/test-utils';
 
+import { selectors } from '@grafana/e2e-selectors';
 import { type SceneQueryRunner } from '@grafana/scenes';
+import { mockBoundingClientRect } from '@grafana/test-utils';
 
 import { Workbench } from './Workbench';
-import { type Domain } from './types';
+import { type AlertRuleRow, type Domain, type GenericGroupedRow } from './types';
 
 // The labels column runs scene queries of its own, which need a scene context that is irrelevant here.
 jest.mock('./scene/filters/LabelsColumn', () => ({ LabelsColumn: () => null }));
+// The charts filter the page's queries, which need a scene as well.
+jest.mock('./scene/AlertRuleSummary', () => ({ AlertRuleSummary: () => null }));
+jest.mock('./scene/SummaryChart', () => ({ SummaryChartReact: () => null }));
+
+beforeAll(() => {
+  mockBoundingClientRect({ height: 400 });
+});
+
+function rule(ruleUID: string): AlertRuleRow {
+  return {
+    type: 'alertRule',
+    metadata: { title: `Rule ${ruleUID}`, folder: 'folder', ruleUID },
+    instanceCounts: { firing: 1, pending: 0 },
+  };
+}
 
 const domain: Domain = [new Date(0), new Date(60_000)];
 
@@ -38,5 +55,29 @@ describe('Workbench', () => {
 
     expect(screen.getByText(/no firing or pending instances/i)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('renders only the rows near the viewport when there are thousands of rules', () => {
+    renderWorkbench({ data: Array.from({ length: 5000 }, (_, i) => rule(String(i))) });
+
+    expect(screen.getByText('Rule 0')).toBeInTheDocument();
+    expect(screen.queryByText('Rule 4999')).not.toBeInTheDocument();
+  });
+
+  it('hides the rules of a group when the group is collapsed', async () => {
+    const teamA: GenericGroupedRow = {
+      type: 'group',
+      metadata: { label: 'team', value: 'a' },
+      rows: [rule('1')],
+      instanceCounts: { firing: 1, pending: 0 },
+    };
+    const { user } = renderWorkbench({ data: [teamA], groupBy: ['team'] });
+
+    expect(screen.getByText('Rule 1')).toBeInTheDocument();
+
+    const groupRow = screen.getByTestId(selectors.pages.Alerting.Triage.groupRow('a'));
+    await user.click(within(groupRow).getByRole('button', { name: 'Toggle group' }));
+
+    expect(screen.queryByText('Rule 1')).not.toBeInTheDocument();
   });
 });

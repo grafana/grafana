@@ -1,13 +1,11 @@
 import { css, cx } from '@emotion/css';
-import { type ReactNode, useEffect } from 'react';
-import { useToggle } from 'react-use';
+import { type ReactNode } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { IconButton, Stack, useStyles2 } from '@grafana/ui';
 
 import { Spacer } from '../../components/Spacer';
-import { useWorkbenchContext } from '../WorkbenchContext';
 
 // Width of the md IconButton used as the expand/collapse chevron, in pixels.
 const CHEVRON_WIDTH_PX = 24;
@@ -18,18 +16,14 @@ interface GenericRowProps {
   metadata?: ReactNode;
   actions?: ReactNode;
   content?: ReactNode;
-  isOpenByDefault?: boolean;
-  children?: ReactNode;
+  isOpen?: boolean;
+  /** Rows without onToggle can't be expanded and show no chevron. */
+  onToggle?: () => void;
   // allow overriding / adding styles for the row
   leftColumnClassName?: string;
   rightColumnClassName?: string;
   depth?: number; // for indentation of nested rows
   showIndentBorder?: boolean; // draw a left border when depth > 0 (leaf rows only)
-  /**
-   * When false, expand-all signals from WorkbenchContext are ignored.
-   * Use this for rows whose children should not be auto-expanded (e.g. AlertRuleRow instance list).
-   */
-  expandable?: boolean;
   ['data-testid']?: string;
 }
 
@@ -39,78 +33,34 @@ export const GenericRow = ({
   metadata,
   actions,
   content,
-  isOpenByDefault = false,
-  children,
+  isOpen = false,
+  onToggle,
   leftColumnClassName,
   rightColumnClassName,
   depth = 0,
   showIndentBorder = false,
-  expandable = true,
   ['data-testid']: dataTestId,
 }: GenericRowProps) => {
   const styles = useStyles2(getStyles);
-  const { expandGeneration, collapseGeneration } = useWorkbenchContext();
-
-  const hasChildren = Boolean(children);
-
-  // Compute the effective initial state: honour expand/collapse signals that were
-  // already active when this row mounted (e.g. a parent just opened revealing us).
-  const effectiveInitialOpen = (() => {
-    if (collapseGeneration > 0) {
-      return false;
-    }
-    if (expandGeneration > 0 && expandable) {
-      return true;
-    }
-    return isOpenByDefault;
-  })();
-
-  const [isOpen, handleToggle] = useToggle(effectiveInitialOpen);
-
-  // Respond to expand-all / collapse-all signals for already-mounted rows.
-  useEffect(() => {
-    if (expandGeneration > 0 && expandable && hasChildren && !isOpen) {
-      handleToggle(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [expandGeneration]);
-
-  useEffect(() => {
-    if (collapseGeneration > 0 && hasChildren && isOpen) {
-      handleToggle(false);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [collapseGeneration]);
-
-  const showChildContent = isOpen && hasChildren;
 
   return (
-    <>
-      <div
-        data-testid={dataTestId}
-        className={cx(
-          styles.groupItemWrapper(width, depth, showIndentBorder),
-          depth > 0 && styles.indented(depth),
-          depth > 0 && showIndentBorder && styles.indentBorder
-        )}
-      >
-        <div className={cx(styles.leftColumn, styles.column, leftColumnClassName)}>
-          <div className={styles.columnContent}>
-            <LeftCell
-              title={title}
-              metadata={metadata}
-              actions={actions}
-              isOpen={isOpen}
-              onToggle={hasChildren ? handleToggle : undefined}
-            />
-          </div>
-        </div>
-        <div className={cx(styles.rightColumnWrapper, styles.column, rightColumnClassName)}>
-          {content && <div className={styles.columnContent}>{content}</div>}
+    <div
+      data-testid={dataTestId}
+      className={cx(
+        styles.groupItemWrapper(width, depth, showIndentBorder),
+        depth > 0 && styles.indented(depth),
+        depth > 0 && showIndentBorder && styles.indentBorder
+      )}
+    >
+      <div className={cx(styles.leftColumn, styles.column, leftColumnClassName)}>
+        <div className={styles.columnContent}>
+          <LeftCell title={title} metadata={metadata} actions={actions} isOpen={isOpen} onToggle={onToggle} />
         </div>
       </div>
-      {showChildContent ? children : null}
-    </>
+      <div className={cx(styles.rightColumnWrapper, styles.column, rightColumnClassName)}>
+        {content && <div className={styles.columnContent}>{content}</div>}
+      </div>
+    </div>
   );
 };
 

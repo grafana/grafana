@@ -1,15 +1,12 @@
-import { omit } from 'lodash';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import Skeleton from 'react-loading-skeleton';
 
 import { type DataFrame, type Labels, findCommonLabels } from '@grafana/data';
 import { Trans } from '@grafana/i18n';
-import { useQueryRunner, useTimeRange } from '@grafana/scenes-react';
+import { useQueryRunner } from '@grafana/scenes-react';
 import { Box } from '@grafana/ui';
 
-import { useWorkbenchContext } from '../WorkbenchContext';
 import { GenericRow } from '../rows/GenericRow';
-import { InstanceRow } from '../rows/InstanceRow';
 
 import { alertStateFrameOrder } from './dataFrameUtils';
 import { alertRuleInstancesQuery } from './queries';
@@ -21,18 +18,18 @@ export function extractInstancesFromData(series: DataFrame[] | undefined) {
   }
 
   // 1. Group series by labels, ignoring alertstate
-  const groups = new Map<string, { labels: Labels; series: DataFrame[] }>();
+  const groups = new Map<string, { key: string; labels: Labels; series: DataFrame[] }>();
   series.forEach((series) => {
     const valueField = series.fields.find((f) => f.type !== 'time');
     if (!valueField) {
       return;
     }
 
-    const keyLabels = omit(valueField.labels ?? {}, 'alertstate');
+    const { alertstate: _alertstate, ...keyLabels } = valueField.labels ?? {};
     const key = JSON.stringify(keyLabels);
 
     if (!groups.has(key)) {
-      groups.set(key, { labels: keyLabels, series: [] });
+      groups.set(key, { key, labels: keyLabels, series: [] });
     }
     groups.get(key)!.series.push(series);
   });
@@ -43,58 +40,57 @@ export function extractInstancesFromData(series: DataFrame[] | undefined) {
   }));
 }
 
-type AlertRuleInstancesProps = {
+export interface RuleInstances {
+  instances: ReturnType<typeof extractInstancesFromData>;
+  commonLabels: Labels;
+}
+
+type AlertRuleInstancesLoaderProps = {
+  ruleKey: string;
   ruleUID: string;
-  depth?: number;
-  groupLabels?: Record<string, string>;
+  groupLabels: Record<string, string>;
+  /** undefined while loading and once the loader unmounts, so collapsed rules don't keep their instances. */
+  onChange: (ruleKey: string, instances: RuleInstances | undefined) => void;
 };
 
-export function AlertRuleInstances({ ruleUID, depth = 0, groupLabels }: AlertRuleInstancesProps) {
-  const { leftColumnWidth } = useWorkbenchContext();
-  const [timeRange] = useTimeRange();
+/**
+ * Runs the instance query of an expanded rule. It renders nothing and lives outside the virtualised list,
+ * so the query keeps running while the rule's rows are scrolled out of view.
+ */
+export function AlertRuleInstancesLoader({ ruleKey, ruleUID, groupLabels, onChange }: AlertRuleInstancesLoaderProps) {
   const queryFilter = useQueryFilter();
-
   const queryRunner = useQueryRunner({ queries: [alertRuleInstancesQuery(ruleUID, queryFilter, groupLabels)] });
 
   const isLoading = !queryRunner.isDataReadyToDisplay();
-  const { data } = queryRunner.useState();
+  const series = queryRunner.useState().data?.series;
 
-  const instances = useMemo(() => extractInstancesFromData(data?.series), [data]);
+  // A refresh re-emits the previous series array while loading, so this only rebuilds on new data.
+  const ruleInstances = useMemo(() => (isLoading ? undefined : toRuleInstances(series)), [isLoading, series]);
 
-  if (isLoading) {
-    return <GenericRowSkeleton width={leftColumnWidth} depth={depth} />;
-  }
+  useEffect(() => {
+    onChange(ruleKey, ruleInstances);
+    return () => onChange(ruleKey, undefined);
+  }, [ruleKey, ruleInstances, onChange]);
 
-  if (!instances.length && !isLoading) {
-    return (
-      <GenericRow
-        width={leftColumnWidth}
-        title={
-          <Trans i18nKey="alerting.triage.no-instances-found">No alert instances found for rule: {{ ruleUID }}</Trans>
-        }
-        depth={depth}
-        showIndentBorder
-      />
-    );
-  }
+  return null;
+}
 
-  const allSeriesLabels: Labels[] = instances.map((instance) => instance.labels);
-  const commonLabels = allSeriesLabels.length === 1 ? {} : findCommonLabels(allSeriesLabels);
+function toRuleInstances(series: DataFrame[] | undefined): RuleInstances {
+  const instances = extractInstancesFromData(series);
+  const commonLabels = instances.length === 1 ? {} : findCommonLabels(instances.map((instance) => instance.labels));
+  return { instances, commonLabels };
+}
 
+export function NoInstancesRow({ width, ruleUID, depth }: { width: number; ruleUID: string; depth: number }) {
   return (
-    <>
-      {instances.map((instance) => (
-        <InstanceRow
-          key={JSON.stringify(instance.labels)}
-          instance={instance}
-          commonLabels={commonLabels}
-          leftColumnWidth={leftColumnWidth}
-          timeRange={timeRange}
-          ruleUID={ruleUID}
-          depth={depth}
-        />
-      ))}
-    </>
+    <GenericRow
+      width={width}
+      title={
+        <Trans i18nKey="alerting.triage.no-instances-found">No alert instances found for rule: {{ ruleUID }}</Trans>
+      }
+      depth={depth}
+      showIndentBorder
+    />
   );
 }
 
