@@ -79,6 +79,10 @@ test.describe('Panels test: Text v2', { tag: ['@panels'] }, () => {
     await page.mouse.move(x + 60, y);
     await page.mouse.up();
     await expect.poll(widthDifference).toBeGreaterThan(40);
+    const resized = await widthDifference();
+    await page.getByRole('radio', { name: 'Write' }).click();
+    await page.getByRole('radio', { name: 'Split' }).click();
+    await expect.poll(async () => Math.abs((await widthDifference()) - resized)).toBeLessThanOrEqual(1);
     await divider.dblclick();
     await expect.poll(async () => Math.abs(await widthDifference())).toBeLessThanOrEqual(1);
   });

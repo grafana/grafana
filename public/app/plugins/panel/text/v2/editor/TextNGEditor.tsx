@@ -62,6 +62,8 @@ export interface TextNGEditorProps {
   suggestions?: VariableSuggestion[];
   onChange: (change: TextNGEditorChange) => void;
   /** Held by the panel so a frame-count change, which remounts this editor, cannot reset it. */
+  splitSize?: number;
+  onSplitSizeChange?: (size: number) => void;
   view: ViewMode;
   onViewChange: (view: ViewMode) => void;
   /** Mirrors the panel's transparent background option. */
@@ -103,6 +105,8 @@ export function TextNGEditor({
   suggestions,
   onChange,
   view,
+  splitSize,
+  onSplitSizeChange,
   onViewChange,
   transparent,
   hasTitle,
@@ -112,6 +116,8 @@ export function TextNGEditor({
   const { containerProps, primaryProps, secondaryProps, splitterProps } = useSplitter({
     direction: 'row',
     handleSize: 'sm',
+    initialSize: splitSize,
+    onSizeChanged: onSplitSizeChange,
   });
   const split = view === 'split';
   const styles = useStyles2(getStyles);
@@ -366,7 +372,7 @@ export function TextNGEditor({
             {isCode ? (
               renderOutput(PREVIEW_TEST_ID)
             ) : (
-              <div className={cx(styles.fullHeight, styles.htmlPreviewPane)}>{renderOutput(PREVIEW_TEST_ID)}</div>
+              <div className={cx(styles.previewScroller, styles.htmlPreviewPane)}>{renderOutput(PREVIEW_TEST_ID)}</div>
             )}
           </div>
         )}
@@ -401,6 +407,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   pickerLabel: css({
     color: theme.colors.text.secondary,
   }),
+  previewScroller: css({ height: '100%', overflow: 'auto' }),
   fullHeight: css({
     height: '100%',
   }),
