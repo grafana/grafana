@@ -199,7 +199,16 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	// The controller's subfolder deletes stay async whatever the flag says, so a cascade already handed
 	// over still finishes after the flag is turned off.
 	if folderAsyncCascadeDeleteEnabled(ctx) || isCascadeSubfolder {
-		obj, deleted, err := s.deleteAsync(ctx, ns, f, user, isCascadeSubfolder, deleteValidation, options)
+		asyncOptions := options
+		if isCascadeSubfolder && !user.IsIdentityType(authlib.TypeAccessPolicy) {
+			// Unlike the controller, a user may delete by name alone. The exemption was decided on this
+			// version, so a folder that replaced it must not be marked under it. The pin goes on a copy:
+			// the handler reads the caller's options to answer 202.
+			if asyncOptions, err = pinToCheckedVersion(options, f); err != nil {
+				return nil, false, err
+			}
+		}
+		obj, deleted, err := s.deleteAsync(ctx, ns, f, user, isCascadeSubfolder, deleteValidation, asyncOptions)
 		if err == nil && !deleted && (options == nil || !dryrun.IsDryRun(options.DryRun)) {
 			s.waker.Wake(ns.Value, name)
 		}
@@ -694,34 +703,56 @@ func (s *cascadeDeleteStorage) walkedGone(ctx context.Context, walked *foldersv1
 	return getErr == nil && ok && cur.UID != walked.UID
 }
 
-// isCascadeSubfolderDelete reports whether a service is deleting a subfolder of a terminating
-// cascade folder: the controller carrying out a delete authorized at the root. Only that is exempt
+// isCascadeSubfolderDelete reports whether the cascade controller is deleting a subfolder of a
+// terminating cascade folder, carrying out a delete authorized at the root. The controller calls either
+// as its own access policy or on behalf of the requester recorded on the parent. Only those are exempt
 // from the contents check. A failed parent read is returned so it is not reported as a 403.
 //
-// TODO: this still matches any access-policy caller, not the cascade controller itself. The requester is
-// now recorded on the terminating folder, so a follow-up can check subfolder deletes against it and drop
-// this exemption.
+// The access-policy match cannot be dropped yet: cascades started before deletes were made as the
+// requester, or run without delete_as_requester, still delete subfolders as the access policy. It still
+// matches any access-policy caller, not the cascade controller itself.
 func (s *cascadeDeleteStorage) isCascadeSubfolderDelete(ctx context.Context, user identity.Requester, parentUID string) (bool, error) {
-	if parentUID == "" || !user.IsIdentityType(authlib.TypeAccessPolicy) {
+	if parentUID == "" {
+		return false, nil
+	}
+	asService := user.IsIdentityType(authlib.TypeAccessPolicy)
+	caller := cascadeDeleteRequesterOf(user)
+	if !asService && caller == nil {
 		return false, nil
 	}
 	obj, err := s.Get(ctx, parentUID, &metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return false, nil
 	}
+	// A user's grant may be scoped to the folder being deleted, without read access to its parent; a
+	// requester recorded on the parent can read it, so the user is just not exempt.
+	if !asService && apierrors.IsForbidden(err) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
 	parent, ok := obj.(*foldersv1.Folder)
-	return ok && parent.DeletionTimestamp != nil && hasCascadeDeleteFinalizer(parent), nil
+	if !ok || parent.DeletionTimestamp == nil || !hasCascadeDeleteFinalizer(parent) {
+		return false, nil
+	}
+	return asService || isRecordedRequester(parent, caller), nil
+}
+
+func isRecordedRequester(f *foldersv1.Folder, caller *foldersv1.FolderCascadeDeleteRequester) bool {
+	if caller == nil || caller.Identifier == "" || f.Status.CascadeDelete == nil || f.Status.CascadeDelete.Requester == nil {
+		return false
+	}
+	r := f.Status.CascadeDelete.Requester
+	return r.Sub == caller.Sub && r.Identifier == caller.Identifier
 }
 
 // deleteAsync hands f to the cascade controller: the store stamps the finalizer and records the
 // requester in the write that marks the folder terminating. The controller removes the contents as the
 // service identity, so the requester's access to them is checked first, forced or not, and before any
 // write so a rejected delete leaves nothing behind. A terminating folder was already authorized when it
-// was marked. So was a subfolder the controller deletes under a terminating folder, because the root
-// delete was authorized.
+// was marked. So was a subfolder the controller deletes under a terminating folder, as itself or as the
+// recorded requester, because the root delete was authorized.
 func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.NamespaceInfo, f *foldersv1.Folder, user identity.Requester, isCascadeSubfolderDelete bool, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
 	// The store reads nil as an immediate delete; an empty value is equivalent only while the folder strategy ignores the grace period.
 	if options == nil {
