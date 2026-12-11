@@ -7518,6 +7518,14 @@
     "placeholder": "Select dashboard",
     "unknown-dashboard": "Unknown dashboard ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "Failed to clear dashboard preferences",
+      "delete-success": "Dashboard preferences cleared",
+      "save-error": "Failed to save dashboard preferences",
+      "save-success": "Dashboard preferences saved"
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "This data source does not support filters.",
@@ -8019,11 +8027,6 @@
       },
       "resource-validation-error-title": "Unable to save changes",
       "save-and-overwrite": "Save and overwrite"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Add transformation"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} by<person />",
@@ -13848,7 +13851,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Optimize performance with k6 and Synthetic Monitoring insights",
-      "title": "Testing & synthetics"
+      "title": "Testing and Synthetics"
     },
     "upgrading": {
       "title": "Stats and license"
@@ -18321,12 +18324,6 @@
     "empty": {
       "add-transformation-body": "Transformations allow data to be changed in various ways before your visualization is shown.<br/>This includes joining data together, renaming fields, making calculations, formatting data for display, and more.",
       "add-transformation-header": "Add a Transformation"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Transformations allow data to be changed in various ways before your visualization is shown.<br/>This includes joining data together, renaming fields, making calculations, formatting data for display, and more.",
-        "add-transformation-header": "Start transforming data"
-      }
     }
   },
   "transformers": {

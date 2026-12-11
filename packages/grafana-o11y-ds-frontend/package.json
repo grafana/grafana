@@ -46,9 +46,9 @@
     "@grafana/data": "workspace:*",
     "@grafana/e2e-selectors": "workspace:*",
     "@grafana/plugin-compat": "workspace:^",
-    "@grafana/plugin-ui": "^0.18.0",
+    "@grafana/plugin-ui": "^0.18.1",
     "@grafana/runtime": "workspace:*",
-    "@grafana/ui": "workspace:*",
+    "@grafana/ui": "workspace:^",
     "react-use": "^17.6.1"
   },
   "devDependencies": {
