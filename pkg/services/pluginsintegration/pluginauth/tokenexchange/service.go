@@ -99,6 +99,12 @@ func (s *Service) signAccessToken(c *contextmodel.ReqContext) response.Response 
 	}
 
 	policy := policyFor(pluginID, s.cfg.ExtJWTAuth.Audiences, manifest)
+	if err := configureExtraGrants(&policy, s.cfg.PluginSettings[pluginID]); err != nil {
+		s.log.Error("Invalid plugin extra grants configuration", "pluginId", pluginID, "error", err)
+		return errorResponse(http.StatusInternalServerError, "invalid extra grants configuration")
+	}
+	// After the extra grants, so unattended_delegation_permissions can select
+	// from extra_delegated_permissions too.
 	if req.Subject != nil {
 		if err := configureUnattendedDelegation(&policy, s.cfg.PluginSettings[pluginID]); err != nil {
 			s.log.Error("Invalid plugin unattended delegation configuration", "pluginId", pluginID, "error", err)
