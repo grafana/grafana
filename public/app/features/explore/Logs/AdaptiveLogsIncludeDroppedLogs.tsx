@@ -32,7 +32,8 @@ type RenderedLogsWindow = {
 export type IncludeAdditionalLogs = (frames$: Observable<DataFrame[]>) => Observable<IncludeAdditionalLogsResult>;
 
 export type IncludeAdditionalLogsResult =
-  { status: 'success'; addedUniqueLogs: number; totalUniqueLogs: number } | { status: 'cancelled' };
+  | { status: 'success'; addedUniqueLogs: number; totalUniqueLogs: number }
+  | { status: 'cancelled' };
 
 type Props = {
   includeAdditionalLogs?: IncludeAdditionalLogs;
