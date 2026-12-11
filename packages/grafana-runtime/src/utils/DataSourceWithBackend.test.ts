@@ -21,6 +21,7 @@ import { type BackendSrv, type BackendSrvRequest, type FetchResponse } from '../
 
 import {
   DataSourceWithBackend,
+  datasourceEndpointUrl,
   type HealthCheckResult,
   HealthStatus,
   standardStreamOptionsProvider,
@@ -1326,3 +1327,43 @@ function createMockDatasource(settingsOverrides: Partial<DataSourceInstanceSetti
   const ds = new MyDataSource(settings);
   return { ds, mock: mockDatasourceRequest.mock };
 }
+
+describe('datasourceEndpointUrl', () => {
+  const settings = {
+    uid: 'abc',
+    type: 'alias',
+    meta: { id: 'canonical-id' } as DataSourcePluginMeta,
+    jsonData: {},
+  } as DataSourceInstanceSettings;
+
+  function allowHealth(health: string[]) {
+    mockGetObjectValue.mockImplementation((key, defaultValue) =>
+      key === 'datasources.apiserver.fe-allowed-types' ? { health, resources: [] } : defaultValue
+    );
+  }
+
+  afterEach(() => {
+    mockGetObjectValue.mockReturnValue({ types: ['prometheus'] });
+  });
+
+  test('uses the legacy URL when the plugin is not in the health list', () => {
+    allowHealth([]);
+
+    expect(datasourceEndpointUrl('health', settings)).toBe('/api/datasources/uid/abc/health');
+  });
+
+  test('uses the datasource API server URL, by plugin id, when the plugin is in the health list', () => {
+    allowHealth(['canonical-id']);
+
+    expect(datasourceEndpointUrl('health', settings)).toBe(
+      `/apis/canonical-id.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/abc/health`
+    );
+  });
+
+  test('keeps OAuth pass-through datasources on the legacy URL', () => {
+    allowHealth(['canonical-id']);
+    const jsonData = { ...settings.jsonData, oauthPassThru: true };
+
+    expect(datasourceEndpointUrl('health', { ...settings, jsonData })).toBe('/api/datasources/uid/abc/health');
+  });
+});

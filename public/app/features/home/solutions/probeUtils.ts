@@ -8,9 +8,10 @@ import {
   getBackendSrv,
   getDataSourceInstance,
   getDataSourceInstanceList,
+  getDataSourceInstanceSettings,
   getDefaultDataSourceInstanceListItem,
 } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
+import { datasourceEndpointUrl, FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 /**
  * A lazily-started, shared solution fact derived from the solution's datasource: the first read
@@ -223,8 +224,7 @@ const healthCache = new Map<string, TtlCachedPromise<boolean>>();
  * health check owns its cutoff, which cancels the request.
  */
 export function isDatasourceHealthy(uid: string): Promise<boolean> {
-  // /api/datasources/.../health is legacy-only; on a multi-tenant stack the probe query (which has its own
-  // deadline) decides on its own. The gate goes once this uses DataSourceWithBackend.callHealthCheck().
+  // The multi-tenant homepage skips the health probe: the probe query (which has its own deadline) decides on its own.
   if (getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaMultiTenantHomepage, false)) {
     return Promise.resolve(true);
   }
@@ -232,16 +232,21 @@ export function isDatasourceHealthy(uid: string): Promise<boolean> {
   if (!cache) {
     cache = createTtlCachedPromise(
       () =>
-        withDeadline(HEALTH_CHECK_TIMEOUT_MS, undefined, (signal) =>
-          getBackendSrv().get<{ status?: string }>(
-            `/api/datasources/uid/${encodeURIComponent(uid)}/health`,
-            undefined,
-            undefined,
-            { showErrorAlert: false, abortSignal: signal }
-          )
-        )
-          .then((res) => res?.status === 'OK')
-          .catch(() => false),
+        withDeadline(HEALTH_CHECK_TIMEOUT_MS, undefined, async (signal) => {
+          const settings = await getDataSourceInstanceSettings({ uid }).catch(() => undefined);
+          // Settings lookup can resolve aliases and template variables. The probe targets the candidate's UID.
+          if (signal.aborted || (settings && (settings.uid !== uid || settings.rawRef))) {
+            return false;
+          }
+          const url = settings
+            ? datasourceEndpointUrl('health', settings)
+            : `/api/datasources/uid/${encodeURIComponent(uid)}/health`;
+          const result = await getBackendSrv().get<{ status?: string }>(url, undefined, undefined, {
+            showErrorAlert: false,
+            abortSignal: signal,
+          });
+          return result?.status === 'OK';
+        }).catch(() => false),
       PROBE_TTL_MS
     );
     healthCache.set(uid, cache);

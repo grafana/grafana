@@ -26,7 +26,6 @@ import { getFeatureFlagClient } from '../internal/openFeature';
 import { FlagKeys } from '../internal/openFeature/openfeature.gen';
 import {
   type BackendSrvRequest,
-  type FetchResponse,
   getBackendSrv,
   getGrafanaLiveSrv,
   StreamingFrameAction,
@@ -124,6 +123,34 @@ function toHealthCheckResult(v: DatasourcesV0HealthCheckResult): HealthCheckResu
     message: v.message,
     details: v.details,
   };
+}
+
+/**
+ * Whether `endpoint` calls for this datasource go to the datasource API server (`/apis/...`) instead of the
+ * legacy `/api/datasources/uid/...` routes. Reads only instance settings, so callers can decide without loading
+ * the plugin.
+ */
+function supportsDatasourceApi(endpoint: 'resources' | 'health', settings: DataSourceInstanceSettings): boolean {
+  // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
+  const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.apiserver.fe-allowed-types', {
+    resources: [],
+    health: [],
+  });
+  if (!allowedTypes || typeof allowedTypes !== 'object' || Array.isArray(allowedTypes)) {
+    return false;
+  }
+  const pluginIds = allowedTypes[endpoint];
+  return (
+    Array.isArray(pluginIds) &&
+    (pluginIds.includes('*') || pluginIds.includes(settings.meta?.id ?? settings.type)) &&
+    isDatasourceAuthCompatible(settings)
+  );
+}
+
+export function datasourceEndpointUrl(endpoint: 'resources' | 'health', settings: DataSourceInstanceSettings): string {
+  return supportsDatasourceApi(endpoint, settings)
+    ? `/apis/${settings.meta?.id ?? settings.type}.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/${settings.uid}/${endpoint}`
+    : `/api/datasources/uid/${settings.uid}/${endpoint}`;
 }
 
 interface PreparedQuery {
@@ -461,72 +488,24 @@ class DataSourceWithBackend<
    */
   buildResourcesDatasourceUrl(rawPath: string): string {
     const path = rawPath.replace(/^\/+/, '');
-    if (this.supportsDatasourceApi('resources')) {
-      // example:
-      // /apis/prometheus.datasource.grafana.app/v0alpha1/namespaces/stacks-1/datasources/local-prometheus/resources/api/v1/labels
-      const apiVersion = 'v0alpha1';
-      return `/apis/${this.meta?.id ?? this.type}.datasource.grafana.app/${apiVersion}/namespaces/${config.namespace}/datasources/${this.uid}/resources/${path}`;
-    }
-    return `/api/datasources/uid/${this.uid}/resources/${path}`;
-  }
-
-  private supportsDatasourceApi(endpoint: 'resources' | 'health'): boolean {
-    // @ts-expect-error featuremgmt/registry.go does not support object feature flags yet
-    const allowedTypes = getFeatureFlagClient().getObjectValue('datasources.apiserver.fe-allowed-types', {
-      resources: [],
-      health: [],
-    });
-    if (!allowedTypes || typeof allowedTypes !== 'object' || Array.isArray(allowedTypes)) {
-      return false;
-    }
-    const pluginIds = allowedTypes[endpoint];
-    return (
-      Array.isArray(pluginIds) &&
-      (pluginIds.includes('*') || pluginIds.includes(this.meta?.id ?? this.type)) &&
-      isDatasourceAuthCompatible(this.datasourceInstanceSettings)
-    );
+    return `${datasourceEndpointUrl('resources', this.datasourceInstanceSettings)}/${path}`;
   }
 
   /**
    * Run the datasource healthcheck
    */
   async callHealthCheck(): Promise<HealthCheckResult> {
-    const useNewApi = this.supportsDatasourceApi('health');
-    const healthCheckURL = useNewApi
-      ? `/apis/${this.meta?.id ?? this.type}.datasource.grafana.app/v0alpha1/namespaces/${config.namespace}/datasources/${this.uid}/health`
-      : `/api/datasources/uid/${this.uid}/health`;
-
-    if (useNewApi) {
-      return lastValueFrom(
-        getBackendSrv().fetch<DatasourcesV0HealthCheckResult>({
-          method: 'GET',
-          url: healthCheckURL,
-          showErrorAlert: false,
-          headers: this.getRequestHeaders(),
-        })
-      )
-        .then((v: FetchResponse<DatasourcesV0HealthCheckResult>) => toHealthCheckResult(v.data))
-        .catch((err) => {
-          const properties: Record<string, string> = {
-            plugin_id: this.meta?.id || '',
-            plugin_version: this.meta?.info?.version || '',
-            datasource_healthcheck_status: err?.data?.status || 'error',
-            datasource_healthcheck_message: err?.data?.message || '',
-          };
-          reportInteraction('datasource_health_check_completed', properties);
-          return err?.data;
-        });
-    }
+    const healthCheckURL = datasourceEndpointUrl('health', this.datasourceInstanceSettings);
 
     return lastValueFrom(
-      getBackendSrv().fetch<HealthCheckResult>({
+      getBackendSrv().fetch<DatasourcesV0HealthCheckResult>({
         method: 'GET',
         url: healthCheckURL,
         showErrorAlert: false,
         headers: this.getRequestHeaders(),
       })
     )
-      .then((v: FetchResponse<HealthCheckResult>) => v.data)
+      .then(({ data }) => toHealthCheckResult(data))
       .catch((err) => {
         const properties: Record<string, string> = {
           plugin_id: this.meta?.id || '',
