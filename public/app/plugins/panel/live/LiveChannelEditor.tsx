@@ -10,13 +10,8 @@ import {
   parseLiveChannelAddress,
 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
+import { type APIResourceInfo, config, getAllAPIResources } from '@grafana/runtime';
 import { Select, Alert, Label, stylesFactory, Combobox, useStyles2 } from '@grafana/ui';
-import {
-  discoveryResources,
-  getAPIGroupDiscoveryList,
-  type GroupDiscoveryResource,
-} from 'app/features/apiserver/discovery';
 import { getManagedChannelInfo } from 'app/features/live/info';
 
 import { type LivePanelOptions } from './types';
@@ -102,11 +97,11 @@ export function LiveChannelEditor(props: Props) {
   };
 
   const getWatchableResources = async (v: string) => {
-    const apis = await getAPIGroupDiscoveryList();
-    return discoveryResources(apis)
+    const resources = (await getAllAPIResources()) ?? [];
+    return resources
       .filter((v) => v.verbs.includes('watch'))
       .map((r) => ({
-        value: `${r.responseKind.group}/${r.responseKind.version}/${r.resource}`, // must be string | number
+        value: `${r.group}/${r.version}/${r.resource}`, // must be string | number
         resource: r,
       }));
   };
@@ -139,12 +134,12 @@ export function LiveChannelEditor(props: Props) {
                 'Select watchable resource'
               )}
               onChange={(v) => {
-                const resource: GroupDiscoveryResource = (v as any).resource;
+                const resource: APIResourceInfo = (v as any).resource;
                 if (resource) {
                   props.onChange({
                     scope: LiveChannelScope.Watch,
-                    stream: resource.responseKind.group,
-                    path: `${resource.responseKind.version}/${resource.resource}/${config.bootData.user.uid}`, // only works for this user
+                    stream: resource.group,
+                    path: `${resource.version}/${resource.resource}/${config.bootData.user.uid}`, // only works for this user
                   });
                 }
               }}
