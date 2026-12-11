@@ -182,12 +182,26 @@ export class BackendSrv implements BackendService {
     });
 
     return new Observable((observer) => {
+      // As in fetch(), a newer request with the same requestId cancels this one, and so does cancelAllInFlightRequests().
+      if (options.requestId) {
+        this.inFlightRequests.next(options.requestId);
+      }
+
       // Calling fromFetch explicitly avoids the request queue
       const sub = parseUrlFromOptions(requestOptions)
         .pipe(mergeMap((url) => this.dependencies.fromFetch(url, init)))
         .subscribe(this.getChunkedResponseObserver({ controller, observer, options, requestId }));
 
+      const cancellation = this.inFlightRequests
+        .pipe(filter((id) => id === requestId || id === CANCEL_ALL_REQUESTS_REQUEST_ID))
+        .subscribe(() => {
+          controller.abort('cancelled');
+          sub.unsubscribe();
+          observer.error(this.cancelledError(options));
+        });
+
       return function unsubscribe() {
+        cancellation.unsubscribe();
         controller.abort('unsubscribe');
         sub.unsubscribe();
       };
@@ -593,15 +607,19 @@ export class BackendSrv implements BackendService {
         ),
         // when a request is cancelled by takeUntil it will complete without emitting anything so we use throwIfEmpty to identify this case
         // in throwIfEmpty we'll then throw an cancelled error and then we'll return the correct result in the catchError or rethrow
-        throwIfEmpty(() => ({
-          type: DataQueryErrorType.Cancelled,
-          cancelled: true,
-          data: null,
-          status: this.HTTP_REQUEST_CANCELED,
-          statusText: 'Request was aborted',
-          config: options,
-        }))
+        throwIfEmpty(() => this.cancelledError(options))
       );
+  }
+
+  private cancelledError(options: BackendSrvRequest) {
+    return {
+      type: DataQueryErrorType.Cancelled,
+      cancelled: true,
+      data: null,
+      status: this.HTTP_REQUEST_CANCELED,
+      statusText: 'Request was aborted',
+      config: options,
+    };
   }
 
   getInspectorStream(): Observable<InspectorStream> {
