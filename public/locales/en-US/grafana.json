@@ -11161,7 +11161,7 @@
       "legend": {
         "category": "Legend",
         "description-limit": "Limits how many items are shown by default",
-        "description-sort-by": "Select the value by which legend items are sorted",
+        "description-sort-by": "Sort legend items by name or by a calculation",
         "description-values": "Select values or calculations to show in legend",
         "mode-options": {
           "label-list": "List",
@@ -11186,17 +11186,17 @@
           "label-bottom": "Bottom",
           "label-right": "Right"
         },
+        "quick-edit": {
+          "hidden": "Hidden",
+          "values_one": "{{count}} value",
+          "values_other": "{{count}} values"
+        },
         "sort-by-options": {
           "label-name": "Name"
         },
         "sort-direction-options": {
           "label-ascending": "Ascending",
           "label-descending": "Descending"
-        },
-        "quick-edit": {
-          "hidden": "Hidden",
-          "values_one": "{{count}} value",
-          "values_other": "{{count}} values"
         }
       },
       "stacking": {

@@ -146,6 +146,10 @@ describe('addLegendOptions', () => {
       expect(showIf(item, legend({ sortBy: 'Mean', displayMode: LegendDisplayMode.Table }))).toBe(false);
     });
 
+    it('defaults sort direction to ascending', () => {
+      expect(getItem('legend.sortDesc').defaultValue).toBe(false);
+    });
+
     it('is not registered when legend calcs are excluded', () => {
       const builder = new PanelOptionsEditorBuilder<OptionsWithLegend>();
       addLegendOptions(builder, false);

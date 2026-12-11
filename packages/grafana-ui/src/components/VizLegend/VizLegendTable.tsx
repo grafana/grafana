@@ -12,7 +12,7 @@ import { useLimit } from '../List/hooks';
 
 import { LegendTableItem } from './VizLegendTableItem';
 import { type VizLegendTableProps } from './types';
-import { LEGEND_SORT_BY_NAME, sortLegendItems } from './utils';
+import { LEGEND_SORT_BY_NAME } from './utils';
 
 /**
  * @internal
@@ -47,14 +47,10 @@ export const VizLegendTable = <T extends unknown>({
     }
   }
 
-  const sortedItems = useMemo(() => sortLegendItems(items, sortKey, sortDesc), [items, sortKey, sortDesc]);
-
   const [curLimit, setLimit] = useLimit(limit);
 
-  const limitedItems = useMemo(
-    () => (curLimit > 0 ? sortedItems.slice(0, curLimit) : sortedItems),
-    [sortedItems, curLimit]
-  );
+  // VizLegend passes the items already sorted
+  const limitedItems = useMemo(() => (curLimit > 0 ? items.slice(0, curLimit) : items), [items, curLimit]);
 
   const hasMixedAxes = useMemo(() => {
     const firstYAxis = items[0]?.yAxis ?? 1;

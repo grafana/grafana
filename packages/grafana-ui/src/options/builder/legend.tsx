@@ -133,7 +133,7 @@ export function addLegendOptions<T extends OptionsWithLegend>(
         category,
         description: t(
           'grafana-ui.builder.legend.description-sort-by',
-          'Select the value by which legend items are sorted'
+          'Sort legend items by name or by a calculation'
         ),
         // Legend sorting matches display value titles, which are reducer names rather than reducer ids
         editor: ({ value, onChange, context }) => {
@@ -171,6 +171,7 @@ export function addLegendOptions<T extends OptionsWithLegend>(
         name: t('grafana-ui.builder.legend.name-sort-direction', 'Sort direction'),
         category,
         description: '',
+        defaultValue: false,
         settings: {
           options: [
             {

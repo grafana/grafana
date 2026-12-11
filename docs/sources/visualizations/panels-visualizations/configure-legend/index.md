@@ -147,7 +147,7 @@ In **Table** mode, you sort series by clicking a column header instead. For more
 
 ### Sort direction
 
-After you select a **Sort by** value, choose **Ascending** or **Descending** order.
+After you select a **Sort by** value, choose **Ascending** or **Descending** order. The default is **Ascending**.
 
 ### Series visibility
 
@@ -215,7 +215,7 @@ To sort series in a legend formatted as a list, follow these steps:
 1. Under **Mode**, select **List**.
 1. Optional: Under **Values**, select the value or calculation that you want to sort by.
 1. Under **Sort by**, select **Name** or the calculation you added.
-1. Under **Sort direction**, select **Ascending** or **Descending**.
+1. Optional: Under **Sort direction**, select **Descending**. The default is **Ascending**.
 
 If you set a **Limit**, the legend shows the first series after sorting.
 
