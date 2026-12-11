@@ -84,8 +84,8 @@ describe('StatLayout', () => {
   });
 
   describe('comparison', () => {
-    it('sits top right beside the label on small', () => {
-      setup({ size: 'small', comparison: <span>comparison</span> });
+    it.each(['small', 'medium'] as const)('sits top right beside the label on %s', (size) => {
+      setup({ size, comparison: <span>comparison</span> });
 
       const label = screen.getByText('Requests');
       const comparison = screen.getByText('comparison');
@@ -95,8 +95,8 @@ describe('StatLayout', () => {
       expect(comparison.compareDocumentPosition(stat) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
-    it.each(['medium', 'large'] as const)('sits below the stat on %s', (size) => {
-      setup({ size, comparison: <span>comparison</span> });
+    it('sits below the stat on large', () => {
+      setup({ size: 'large', comparison: <span>comparison</span> });
 
       const comparison = screen.getByText('comparison');
       const stat = screen.getByText('4.82');

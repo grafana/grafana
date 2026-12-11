@@ -4,7 +4,7 @@ import { getMinBandHeight, getSeriesLayout } from './seriesLayout';
 
 describe('getMinBandHeight', () => {
   it('fits the padding, label, stat and badge of each size', () => {
-    expect(getMinBandHeight('medium')).toBe(132);
+    expect(getMinBandHeight('medium')).toBe(112);
     expect(getMinBandHeight('large')).toBe(140);
   });
 });
