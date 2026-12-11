@@ -1,7 +1,7 @@
 import { css as cssLanguage } from '@codemirror/lang-css';
 import { showPanel } from '@codemirror/view';
 import { css, cx } from '@emotion/css';
-import { useMemo, useRef, useState, type ReactElement, type ReactNode, type Ref } from 'react';
+import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { useDebounce, useMeasure } from 'react-use';
 
@@ -127,9 +127,9 @@ export function TextNGEditor({
   const templateExtensions = useMemo(() => (mode === TextMode.Code ? [] : [toolbarPanel]), [mode, toolbarPanel]);
   const cssExtensions = useMemo(() => [toolbarPanel, cssExtension], [toolbarPanel]);
   const files = [
-    { value: 'template', label: t('textng.editor.template-file', 'Template') },
+    { value: 'template', label: t('textng.editor.mode-html', 'HTML') },
     { value: 'css', label: t('textng.editor.css-file', 'CSS') },
-  ] as const;
+  ] satisfies Array<{ value: EditorFile; label: string }>;
   const editingCss = file === 'css' && mode === TextMode.HTML;
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
@@ -356,28 +356,15 @@ export function TextNGEditor({
                   {!editingCss && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
                   {mode === TextMode.HTML && (
                     <div className={styles.filePicker}>
-                      <ToolbarPicker
-                        label={t('textng.editor.file-picker-label', 'File')}
-                        value={file === 'css' ? files[1].label : files[0].label}
-                        ariaLabel={t('textng.editor.edit-file', 'Edit file')}
-                        menu={() => (
-                          <Menu>
-                            {files.map((option) => (
-                              <Menu.Item
-                                key={option.value}
-                                label={option.label}
-                                className={styles.pickerMenuItem}
-                                role="menuitemradio"
-                                ariaChecked={file === option.value}
-                                active={file === option.value}
-                                onClick={() => {
-                                  setFile(option.value);
-                                  onFileChange?.(option.value);
-                                }}
-                              />
-                            ))}
-                          </Menu>
-                        )}
+                      <RadioButtonGroup
+                        options={files}
+                        value={file}
+                        onChange={(next: EditorFile) => {
+                          setFile(next);
+                          onFileChange?.(next);
+                        }}
+                        aria-label={t('textng.editor.edit-file', 'Edit file')}
+                        size="sm"
                       />
                     </div>
                   )}
@@ -440,31 +427,6 @@ export function TextNGEditor({
         />
       )}
     </div>
-  );
-}
-
-function ToolbarPicker({
-  label,
-  value,
-  ariaLabel,
-  menu,
-}: {
-  label: string;
-  value: string;
-  ariaLabel: string;
-  menu: () => ReactElement;
-}) {
-  const styles = useStyles2(getStyles);
-  return (
-    <Dropdown placement="bottom-end" overlay={menu}>
-      <Button fill="text" size="sm" variant="secondary" aria-label={ariaLabel}>
-        <Stack direction="row" alignItems="center" gap={0.5}>
-          <span className={styles.pickerLabel}>{label}</span>
-          {value}
-          <Icon name="angle-down" />
-        </Stack>
-      </Button>
-    </Dropdown>
   );
 }
 

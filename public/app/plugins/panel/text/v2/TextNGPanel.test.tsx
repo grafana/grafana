@@ -278,7 +278,7 @@ describe('TextNGPanel', () => {
 
       expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
       expect(await screen.findByRole('textbox')).toHaveTextContent('# Hello');
-      expect(screen.queryByRole('button', { name: 'Edit file' })).toBeNull();
+      expect(screen.queryByRole('radiogroup', { name: 'Edit file' })).toBeNull();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
     });
 
@@ -305,11 +305,10 @@ describe('TextNGPanel', () => {
       it('restores the CSS file across editor remounts', async () => {
         const props = createProps(replaceVariablesMock, { options: { content: 'hello', mode: TextMode.HTML } });
         const { unmount } = renderPanel(props, CoreApp.PanelEditor);
-        await userEvent.click(await screen.findByRole('button', { name: 'Edit file' }));
-        await userEvent.click(await screen.findByRole('menuitemradio', { name: 'CSS' }));
+        await userEvent.click(await screen.findByRole('radio', { name: 'CSS' }));
         unmount();
         renderPanel(props, CoreApp.PanelEditor);
-        expect(await screen.findByRole('button', { name: 'Edit file' })).toHaveTextContent('CSS');
+        expect(await screen.findByRole('radio', { name: 'CSS' })).toBeChecked();
       });
 
       it('resets to the split view once the panel is actually shown outside edit mode', async () => {
