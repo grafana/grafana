@@ -47,7 +47,8 @@ const KEY_STEP = 16;
 const KEY_STEP_LARGE = 64;
 /** How long the container glides to an edge it snaps to; ExtensionSidebar's transition uses it too. */
 export const FLOATING_SNAP_DURATION_MS = 150;
-const OFFSET_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarFloatingOffset';
+/** Where the floating sidebar was left; another plugin than the Assistant keeps its own under `.<pluginId>`. */
+export const FLOATING_OFFSET_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarFloatingOffset';
 
 interface Offset {
   x: number;
@@ -92,6 +93,8 @@ interface FloatingDragOptions {
   /** Whether there is anything to collapse; while not, pushing against the bottom edge only moves the box. */
   canCollapse: () => boolean;
   onCollapse: () => void;
+  /** Where this floating sidebar remembers its place, so each plugin's window keeps its own. */
+  storageKey?: string;
 }
 
 interface DockedDragOptions {
@@ -105,6 +108,11 @@ interface DockedDragOptions {
   floatingWidth: number;
   onFloat: () => void;
   onDock: (side: ExtensionSidebarDockSide) => void;
+  /**
+   * Whether letting go over the page floats the sidebar. While not (a plugin with no floating surface of its own),
+   * the drag only moves it to another edge.
+   */
+  canFloat?: boolean;
   /** Whether taking the pointer to the left edge docks there; while not, the drag floats the sidebar there. */
   canDockLeft: () => boolean;
   /** Whether taking the pointer to the bottom edge docks there; while not, the drag floats the sidebar there. */
@@ -134,8 +142,8 @@ const DEFAULT_PLACEMENT: Placement = { ...ORIGIN, anchor: 'bottom' };
  */
 let pendingFloatDrop: { left: number; top: number } | undefined;
 
-/** Set by the mounted floating container; see `keepFloatingBottomEdge`. Module state for the same reason. */
-let keepBottomEdge: (() => void) | undefined;
+/** Set by each mounted floating container; see `keepFloatingBottomEdge`. Module state for the same reason. */
+const keepBottomEdges = new Map<HTMLElement, () => void>();
 
 /** Told when the remembered placement changes, so the room a remembered height is held to follows the anchor. */
 const placementListeners = new Set<() => void>();
@@ -145,8 +153,10 @@ const placementListeners = new Set<() => void>();
  * core resizes its height from the top edge, so that edge follows the user, as the right edge stays put while the
  * width changes; the next move picks the anchor again.
  */
-export function keepFloatingBottomEdge(): void {
-  keepBottomEdge?.();
+export function keepFloatingBottomEdge(element: HTMLElement | null): void {
+  if (element) {
+    keepBottomEdges.get(element)?.();
+  }
 }
 
 function reportMoved(method: 'drag' | 'reset', anchor: Anchor): void {
@@ -171,7 +181,16 @@ function reportMoved(method: 'drag' | 'reset', anchor: Anchor): void {
  */
 export function useFloatingDrag(
   element: HTMLElement | null,
-  { dockWidth, dockHeight, onDock, canDockLeft, canDockBottom, canCollapse, onCollapse }: FloatingDragOptions
+  {
+    dockWidth,
+    dockHeight,
+    onDock,
+    canDockLeft,
+    canDockBottom,
+    canCollapse,
+    onCollapse,
+    storageKey = FLOATING_OFFSET_LOCAL_STORAGE_KEY,
+  }: FloatingDragOptions
 ): EdgeActionPreview | null {
   const offsetRef = useRef<Offset>(ORIGIN);
   const chosenRef = useRef<Placement>(DEFAULT_PLACEMENT);
@@ -209,13 +228,13 @@ export function useFloatingDrag(
       const placement = chosen ?? offsetToPlacement(element, offsetRef.current);
       chosenRef.current = placement;
       if (placement.anchor === 'bottom' && isOrigin(placement)) {
-        store.delete(OFFSET_LOCAL_STORAGE_KEY);
+        store.delete(storageKey);
       } else {
-        store.setObject(OFFSET_LOCAL_STORAGE_KEY, placement);
+        store.setObject(storageKey, placement);
       }
       placementListeners.forEach((listener) => listener());
     },
-    [element]
+    [element, storageKey]
   );
 
   // Floating starts where a drag from the docked sidebar let go, or else where the user left it; docking (the
@@ -227,16 +246,16 @@ export function useFloatingDrag(
     if (pendingFloatDrop) {
       chosenRef.current = dropToPlacement(element, pendingFloatDrop);
       pendingFloatDrop = undefined;
-      store.setObject(OFFSET_LOCAL_STORAGE_KEY, chosenRef.current);
+      store.setObject(storageKey, chosenRef.current);
     } else {
-      chosenRef.current = readStoredPlacement();
+      chosenRef.current = readStoredPlacement(storageKey);
     }
     place(chosenRef.current);
     return () => {
       offsetRef.current = ORIGIN;
       element.style.transform = '';
     };
-  }, [element, place]);
+  }, [element, place, storageKey]);
 
   useEffect(() => {
     if (!element) {
@@ -279,7 +298,7 @@ export function useFloatingDrag(
         remember({ x, y, anchor: 'bottom' });
       }
     };
-    keepBottomEdge = keepBottom;
+    keepBottomEdges.set(element, keepBottom);
 
     const onPointerDown = (event: PointerEvent) => {
       const handle = event.target instanceof Element ? event.target.closest(HANDLE_SELECTOR) : null;
@@ -408,8 +427,8 @@ export function useFloatingDrag(
     element.addEventListener('dblclick', onDoubleClick);
     element.addEventListener('keydown', onKeyDown);
     return () => {
-      if (keepBottomEdge === keepBottom) {
-        keepBottomEdge = undefined;
+      if (keepBottomEdges.get(element) === keepBottom) {
+        keepBottomEdges.delete(element);
       }
       endSnap();
       setPreview(null);
@@ -441,12 +460,31 @@ export function useFloatingDrag(
  */
 export function useDockedDrag(
   element: HTMLElement | null,
-  { dockSide, dockWidth, dockHeight, floatingWidth, onFloat, onDock, canDockLeft, canDockBottom }: DockedDragOptions
+  {
+    dockSide,
+    dockWidth,
+    dockHeight,
+    floatingWidth,
+    onFloat,
+    onDock,
+    canDockLeft,
+    canDockBottom,
+    canFloat = true,
+  }: DockedDragOptions
 ): EdgeActionPreview | null {
   const [preview, setPreview] = useState<EdgeActionPreview | null>(null);
   // The listeners are attached once per element and side, so they read the latest options through a ref.
-  const optionsRef = useRef({ dockWidth, dockHeight, floatingWidth, onFloat, onDock, canDockLeft, canDockBottom });
-  optionsRef.current = { dockWidth, dockHeight, floatingWidth, onFloat, onDock, canDockLeft, canDockBottom };
+  const optionsRef = useRef({
+    dockWidth,
+    dockHeight,
+    floatingWidth,
+    onFloat,
+    onDock,
+    canDockLeft,
+    canDockBottom,
+    canFloat,
+  });
+  optionsRef.current = { dockWidth, dockHeight, floatingWidth, onFloat, onDock, canDockLeft, canDockBottom, canFloat };
 
   useEffect(() => {
     if (!element) {
@@ -482,7 +520,9 @@ export function useDockedDrag(
       const otherSide = otherDockSideAt(event, dockSide, { left: dockableLeft(), bottom: dockableBottom() });
       const next = otherSide
         ? dockPreview(otherSide, { width, height }, areaWithSidebar(element))
-        : floatPreviewAt(element, event, drag, floatWidth, dockSide);
+        : optionsRef.current.canFloat
+          ? floatPreviewAt(element, event, drag, floatWidth, dockSide)
+          : null;
       // The float preview follows the pointer; a dock preview only changes with its edge.
       const sameDock = next?.action === 'dock' && drag.preview?.action === 'dock' && next.side === drag.preview.side;
       if ((next || drag.preview) && !sameDock) {
@@ -701,8 +741,8 @@ function defaultInset(rect: { top: number; height: number }, current: Offset, co
 }
 
 /** A stored `{ x, y }` without an anchor predates top anchoring, and is an offset from the bottom centre. */
-function readStoredPlacement(): Placement {
-  const stored: unknown = store.getObject(OFFSET_LOCAL_STORAGE_KEY, DEFAULT_PLACEMENT);
+function readStoredPlacement(storageKey: string, fallback: Placement = DEFAULT_PLACEMENT): Placement {
+  const stored: unknown = store.getObject(storageKey, fallback);
   if (
     typeof stored === 'object' &&
     stored !== null &&
@@ -714,7 +754,7 @@ function readStoredPlacement(): Placement {
     const anchor = 'anchor' in stored && stored.anchor === 'top' ? 'top' : 'bottom';
     return { x: Number(stored.x), y: Number(stored.y), anchor };
   }
-  return DEFAULT_PLACEMENT;
+  return fallback;
 }
 
 /** The translation that puts the element, currently translated by `current`, at `placement`. */
@@ -814,13 +854,16 @@ export function getFloatingHeightRoom(element: HTMLElement): number {
  * The most height the floating sidebar `element` can be given where the user left it, kept current as the window
  * resizes, so a height remembered in a taller window still fits on the page. `Infinity` without an element.
  */
-export function useFloatingHeightRoom(element: HTMLElement | null): number {
+export function useFloatingHeightRoom(
+  element: HTMLElement | null,
+  storageKey: string = FLOATING_OFFSET_LOCAL_STORAGE_KEY
+): number {
   const [room, setRoom] = useState(Infinity);
   useLayoutEffect(() => {
     if (!element) {
       return;
     }
-    const update = () => setRoom(getPlacedFloatingHeightRoom(element));
+    const update = () => setRoom(getPlacedFloatingHeightRoom(element, storageKey));
     update();
     window.addEventListener('resize', update);
     // A move, or a resize from the top edge that keeps the bottom edge from then on, changes where the room is.
@@ -829,7 +872,7 @@ export function useFloatingHeightRoom(element: HTMLElement | null): number {
       window.removeEventListener('resize', update);
       placementListeners.delete(update);
     };
-  }, [element]);
+  }, [element, storageKey]);
   return element ? room : Infinity;
 }
 
@@ -838,8 +881,8 @@ export function useFloatingHeightRoom(element: HTMLElement | null): number {
  * gutter, down to the gutter above the page content's bottom. Read from the stored placement rather than measured,
  * since the room is first read before the container is placed. Kept at its bottom edge, it is `getFloatingHeightRoom`.
  */
-function getPlacedFloatingHeightRoom(element: HTMLElement): number {
-  const placement = readStoredPlacement();
+function getPlacedFloatingHeightRoom(element: HTMLElement, storageKey: string): number {
+  const placement = readStoredPlacement(storageKey);
   if (placement.anchor === 'bottom') {
     return getFloatingHeightRoom(element);
   }
