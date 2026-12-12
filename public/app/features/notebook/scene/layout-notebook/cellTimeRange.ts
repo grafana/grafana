@@ -51,7 +51,14 @@ export function buildCellTimeRangeSpec(timeRange: SceneTimeRangeLike): CellTimeR
   return { from, to };
 }
 
-export function withQueryOptionsTimeRange(element: PanelKind, range: CellTimeRangeSpec | undefined): PanelKind {
+export function withQueryOptionsTimeRange(
+  element: PanelKind,
+  range: Partial<CellTimeRangeSpec> | undefined
+): PanelKind {
+  const { timeFrom, timeTo, ...queryOptions } = element.spec.data.spec.queryOptions;
+  if (timeFrom === range?.from && timeTo === range?.to) {
+    return element;
+  }
   return {
     ...element,
     spec: {
@@ -61,9 +68,9 @@ export function withQueryOptionsTimeRange(element: PanelKind, range: CellTimeRan
         spec: {
           ...element.spec.data.spec,
           queryOptions: {
-            ...element.spec.data.spec.queryOptions,
-            timeFrom: range?.from,
-            timeTo: range?.to,
+            ...queryOptions,
+            ...(range?.from !== undefined ? { timeFrom: range.from } : {}),
+            ...(range?.to !== undefined ? { timeTo: range.to } : {}),
           },
         },
       },

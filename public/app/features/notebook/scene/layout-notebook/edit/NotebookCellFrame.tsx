@@ -9,6 +9,7 @@ import { Icon, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
 
 import { useCommentsAnchor } from '../../../../comments/CommentsExtension';
+import { NotebookComposerCellButton } from '../../../composer/NotebookComposerCellButton';
 import { type NotebookCellItem } from '../NotebookCellItem';
 import { NotebookCellRenderer } from '../NotebookCellRenderer';
 import { resolveScrollAlign } from '../cells/focusExtension';
@@ -17,7 +18,12 @@ import { type NotebookBlockType } from './NotebookBlockTypeMenu';
 import { NotebookCellActions } from './NotebookCellActions';
 import { NotebookCellAddButton } from './NotebookCellAddButton';
 import { NotebookCellComments } from './NotebookCellComments';
-import { NOTEBOOK_CELL_CONTROLS_CLASS, NOTEBOOK_CELL_FRAME_CLASS, NOTEBOOK_CELL_KEY_ATTRIBUTE } from './cellClassNames';
+import {
+  NOTEBOOK_CELL_CONTROLS_CLASS,
+  NOTEBOOK_CELL_FRAME_CLASS,
+  NOTEBOOK_CELL_KEY_ATTRIBUTE,
+  NOTEBOOK_COMPOSER_EXCLUDED_ATTRIBUTE,
+} from './cellClassNames';
 
 /** Hand-written for the same reason as the class above. */
 export const NOTEBOOK_CELL_CONTENT_CLASS = 'notebook-cell-content';
@@ -40,6 +46,7 @@ interface Props {
    */
   index: number;
   isEditing?: boolean;
+  composerSelectable?: boolean;
   /**
    * Set on the cell the reader just inserted. The layout owns it rather than the cell: only one cell
    * takes the caret, and which one is a fact about the list, not about any cell in it.
@@ -127,6 +134,7 @@ export function NotebookCellFrame({
   cell,
   index,
   isEditing,
+  composerSelectable,
   autoFocus,
   focusRequestId,
   caretOffset,
@@ -252,6 +260,7 @@ export function NotebookCellFrame({
           }}
           {...dragProvided.draggableProps}
           {...{ [NOTEBOOK_CELL_KEY_ATTRIBUTE]: cell.state.key }}
+          {...{ [NOTEBOOK_COMPOSER_EXCLUDED_ATTRIBUTE]: composerSelectable === false ? '' : undefined }}
           tabIndex={isEditing && !isEditorCell ? 0 : undefined}
           onKeyDown={!isEditorCell ? onFrameKeyDown : undefined}
           role={!isEditorCell ? 'group' : undefined}
@@ -298,6 +307,7 @@ export function NotebookCellFrame({
           )}
 
           <NotebookCellComments cell={cell} />
+          {composerSelectable && <NotebookComposerCellButton cell={cell} />}
 
           <div
             ref={contentRef}

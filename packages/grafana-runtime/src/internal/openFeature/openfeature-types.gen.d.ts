@@ -52,6 +52,7 @@ declare module "@openfeature/core" {
     | "dashboard.notebookComments"
     | "dashboard.notebookAnnotations"
     | "grafana.dashboardComposer"
+    | "grafana.notebookComposer"
     | "grafana.savedDashboardViews"
     | "grafana.dashboardPreviewMode"
     | "perPanelNonApplicableDrilldowns"

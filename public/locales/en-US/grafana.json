@@ -14075,6 +14075,12 @@
       "saved-query-no-suggestion-detail": "The query did not return enough data to suggest a visualization type.",
       "visualization": "Visualization"
     },
+    "assistant": {
+      "select-cell": "Select {{label}} for Assistant",
+      "selection-close": "Close selection and save notebook",
+      "selection-label": "Select for Assistant",
+      "selection-open": "Select notebook cells or regions for Assistant"
+    },
     "cell": {
       "block-actions": "Block actions",
       "code": {
@@ -14128,6 +14134,12 @@
       "add": "Add comment",
       "hide": "Hide comments",
       "save-first": "Save the notebook to add comments"
+    },
+    "composer": {
+      "cell-code": "Code",
+      "cell-text": "Text",
+      "cell-visualization": "Visualization",
+      "hint-cell": "Select a cell or drag a region for Assistant"
     },
     "errors": {
       "entity": "Notebook",

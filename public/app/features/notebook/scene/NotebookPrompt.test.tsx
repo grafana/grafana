@@ -43,11 +43,18 @@ function buildScene() {
 }
 
 describe('needsConfirmBeforeLeaving', () => {
-  it('is false for a reader, regardless of autosave status', () => {
+  it('lets a reader leave while a save is running', () => {
     const scene = buildScene();
     scene.autosave.setState({ status: 'saving' });
 
     expect(needsConfirmBeforeLeaving(scene)).toBe(false);
+  });
+
+  it('warns about a failed Composer save even after leaving Composer', () => {
+    const scene = buildScene();
+    scene.autosave.setState({ status: 'error' });
+
+    expect(needsConfirmBeforeLeaving(scene)).toBe(true);
   });
 
   it.each(['idle', 'saved'] as const)('is false while editing once autosave has settled on %s', (status) => {
@@ -107,6 +114,19 @@ describe('NotebookPrompt', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('allows an edit-mode query update after a draft gets a saved notebook path', () => {
+    const scene = buildScene();
+    jest.mocked(locationService.getLocation).mockReturnValue({ pathname: '/notebooks/new' } as Location);
+    renderPrompt(scene);
+
+    jest.mocked(locationService.getLocation).mockReturnValue({ pathname: '/notebooks/nb-1' } as Location);
+    scene.setState({ isEditing: true });
+    scene.autosave.setState({ status: 'saving' });
+
+    expect(block({ pathname: '/notebooks/nb-1', search: '?edit=true' })).toBe(true);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('allows navigation away once autosave has settled', () => {
     const scene = buildScene();
     scene.setState({ isEditing: true });
@@ -115,6 +135,31 @@ describe('NotebookPrompt', () => {
 
     expect(block()).toBe(true);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('allows in-app navigation with pending Pointer edits, but guards a hard reload', () => {
+    const scene = buildScene();
+    scene.setState({ isComposing: true, composerEditing: true, isEditing: true });
+    scene.autosave.setState({ status: 'pending' });
+    renderPrompt(scene);
+
+    expect(block()).toBe(true);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
+  it.each(['saving', 'pending'] as const)('guards navigation if a Composer save is in flight (%s)', (status) => {
+    const scene = buildScene();
+    scene.setState({ isComposing: true, composerEditing: true, isEditing: true });
+    scene.autosave.setState({ status });
+    jest.spyOn(scene.autosave, 'hasInFlightSave').mockReturnValue(true);
+    renderPrompt(scene);
+
+    expect(block()).toBe(false);
+    expect(screen.getByText('This notebook is still saving')).toBeInTheDocument();
   });
 
   it('blocks navigation and warns while autosave is still writing', () => {

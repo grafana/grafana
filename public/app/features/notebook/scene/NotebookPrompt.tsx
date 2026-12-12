@@ -1,5 +1,5 @@
 import type * as H from 'history';
-import { memo, useContext, useEffect, useMemo, useRef } from 'react';
+import { memo, useContext, useEffect, useRef } from 'react';
 
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
@@ -43,9 +43,19 @@ function LeavePromptModal({ onStay, onDismiss, ...props }: LeavePromptModalProps
 export function needsConfirmBeforeLeaving(scene: NotebookScene): boolean {
   const { status } = scene.autosave.state;
   return (
-    Boolean(scene.state.isEditing) &&
-    (scene.state.body.hasPendingVizChanges() || (status !== 'idle' && status !== 'saved'))
+    status === 'error' ||
+    (Boolean(scene.state.isEditing) &&
+      (scene.state.body.hasPendingVizChanges() || (status !== 'idle' && status !== 'saved')))
   );
+}
+
+/**
+ * Composer holds its edits back until it ends. Leaving the page in the app ends it, which saves them, so
+ * only a reload or a closed tab, which never reaches that save, needs asking about.
+ */
+function holdsComposerEdits(scene: NotebookScene): boolean {
+  const { status } = scene.autosave.state;
+  return Boolean(scene.state.isComposing) && (status === 'pending' || status === 'saving');
 }
 
 /**
@@ -54,13 +64,12 @@ export function needsConfirmBeforeLeaving(scene: NotebookScene): boolean {
  * `history.block` for in-app navigation, `beforeunload` for a hard reload or tab close.
  */
 export const NotebookPrompt = memo(({ scene }: NotebookPromptProps) => {
-  const originalPath = useMemo(() => locationService.getLocation().pathname, []);
   const { showModal, hideModal } = useContext(ModalsContext);
   const confirmedPathRef = useRef<string | null>(null);
 
   useEffect(() => {
     const handleUnload = (event: BeforeUnloadEvent) => {
-      if (!needsConfirmBeforeLeaving(scene)) {
+      if (!needsConfirmBeforeLeaving(scene) && !holdsComposerEdits(scene)) {
         return;
       }
       event.preventDefault();
@@ -73,8 +82,9 @@ export const NotebookPrompt = memo(({ scene }: NotebookPromptProps) => {
 
   const onHistoryBlock = (location: H.Location) => {
     // Edit-mode toggling and url sync both rewrite the query string on this same notebook; only an
-    // actual change of page is what this needs to ask about.
-    if (originalPath === location.pathname) {
+    // actual change of page is what this needs to ask about. A saved draft gets a new path
+    // without remounting this prompt, so compare against the path at the time of navigation.
+    if (locationService.getLocation().pathname === location.pathname) {
       return true;
     }
 
@@ -83,7 +93,9 @@ export const NotebookPrompt = memo(({ scene }: NotebookPromptProps) => {
       return true;
     }
 
-    if (!needsConfirmBeforeLeaving(scene)) {
+    const { status } = scene.autosave.state;
+    const composerIsSaving = scene.state.isComposing && (status === 'saving' || scene.autosave.hasInFlightSave());
+    if (!composerIsSaving && ((scene.state.isComposing && status === 'pending') || !needsConfirmBeforeLeaving(scene))) {
       return true;
     }
 

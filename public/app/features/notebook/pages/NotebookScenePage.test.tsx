@@ -7,6 +7,7 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 
 import { NotebookAnalytics } from '../analytics/main';
+import { getRouteNotebook } from '../composer/notebookComposerAccess';
 import { NotebookScene } from '../scene/NotebookScene';
 import { NotebookCellItem } from '../scene/layout-notebook/NotebookCellItem';
 import { NotebookLayoutManager } from '../scene/layout-notebook/NotebookLayoutManager';
@@ -14,6 +15,10 @@ import { NOTEBOOK_NEW_URL } from '../urls';
 
 import { getNotebookPageStateManager } from './NotebookPageStateManager';
 import { NotebookScenePage } from './NotebookScenePage';
+
+jest.mock('@fingerprintjs/fingerprintjs', () => ({
+  load: async () => ({ get: async () => ({ visitorId: 'notebook-test' }) }),
+}));
 
 // The toolbar asks for IRM's exposed components, and usePluginComponent throws until the hook
 // app.ts installs at startup is there. Answered with "no plugin".
@@ -87,6 +92,25 @@ describe('NotebookScenePage', () => {
     });
 
     expect(await screen.findByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+  });
+
+  it('registers the rendered notebook as the Composer target until the route unmounts', async () => {
+    setTestFlags({ [NOTEBOOKS_FLAG]: true });
+    const scene = new NotebookScene({
+      title: 'Checkout latency investigation',
+      uid: 'nb-1',
+      body: new NotebookLayoutManager({ cells: [] }),
+      $timeRange: new SceneTimeRange({}),
+      timePicker: new SceneTimePicker({}),
+      refreshPicker: new SceneRefreshPicker({}),
+    });
+    getNotebookPageStateManager().setState({ isLoading: false, scene });
+    const { unmount } = render(<NotebookScenePage />);
+
+    expect(await screen.findByRole('button', { name: 'Copy link' })).toBeInTheDocument();
+    expect(getRouteNotebook()).toBe(scene);
+    unmount();
+    expect(getRouteNotebook()).toBeUndefined();
   });
 
   // The outline and the cell frames are separate components joined only by the frame's data

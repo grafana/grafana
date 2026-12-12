@@ -1,4 +1,4 @@
-import { css } from '@emotion/css';
+import { css, cx } from '@emotion/css';
 import { isEqual } from 'lodash';
 
 import { CoreApp, type DataQueryRequest } from '@grafana/data';
@@ -23,6 +23,13 @@ import {
 import { DashboardCursorSync } from '@grafana/schema';
 import { useStyles2 } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
+import { ComposerOverlay } from 'app/features/dashboard-scene/composer/ComposerOverlay';
+import type { ComposerSession } from 'app/features/dashboard-scene/composer/ComposerSession';
+import {
+  clearPendingComposerEnterRequest,
+  getPendingComposerEnterTarget,
+} from 'app/features/dashboard-scene/composer/composerEntryRequests';
+import { type ComposerNotebookSpec } from 'app/features/dashboard-scene/composer/types';
 import { createMutationClient } from 'app/features/dashboard-scene/mutation-api/clientBridge';
 import { getClosestVizPanel } from 'app/features/dashboard-scene/utils/utils';
 import { getPanelIdForVizPanel } from 'app/features/dashboard-scene/utils/utils-panels';
@@ -38,12 +45,14 @@ import {
   type NotebookEditSessionEndReason,
   type NotebookEditSessionSource,
 } from '../analytics/types';
+import { NotebookComposerSelectionContext } from '../composer/NotebookComposerCellButton';
 import { NOTEBOOK_KIND } from '../constants';
 import { canEditNotebooks } from '../permissions';
 import { NOTEBOOK_EDIT_PARAM } from '../urls';
 
 import { changedCellTimeRange, changesTimeSettings, NotebookAutosave } from './NotebookAutosave';
 import { NOTEBOOK_EDIT_KIND, NotebookEditHistory, type NotebookEditAction } from './NotebookEditHistory';
+import { useIsNotebookEmbedded } from './NotebookEmbeddedContext';
 import { PDF_PAGE_WIDTH_MM } from './NotebookPdfLayout';
 import { NotebookSceneUrlSync } from './NotebookSceneUrlSync';
 import { type NotebookLayoutManager } from './layout-notebook/NotebookLayoutManager';
@@ -80,7 +89,16 @@ export interface NotebookSceneState extends SceneObjectState {
    * Only the writing is suppressed, so the host is the sole route to persistence.
    */
   isDraft?: boolean;
+  /**
+   * Composer is open on the notebook (see `enterComposer`). Runtime only, and never part of an edit: the
+   * edit history's actions keep whatever it is when they run.
+   */
+  isComposing?: boolean;
+  /** The selected notebook mode, even when Assistant temporarily takes control of the pointer. */
+  composerEditing?: boolean;
 }
+
+type NotebookComposerSession = ComposerSession<ComposerNotebookSpec>;
 
 // Matches CONTENT_EDIT_COALESCE_MS in NotebookLayoutManager: the same run-of-keystrokes-into-one-step
 // coalescing, for the title instead of a cell's content.
@@ -103,6 +121,10 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
   // importing this class would make the two files import each other, so it looks for this field.
   public readonly isNotebookScene = true;
   public readonly autosave = new NotebookAutosave(this);
+  /** The Composer slot: the open session, set only while `isComposing`. */
+  private composer?: NotebookComposerSession;
+  private composerPointerReady = false;
+  private composerCanEnterEditing = false;
 
   // Edit mode is reflected in the url by this handler rather than by the methods below, so the url
   // stays a projection of the state instead of a second copy of it.
@@ -188,9 +210,9 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
 
       const onPageHide = () => this.endEditSession(NOTEBOOK_EDIT_SESSION_END_REASON.PAGE_HIDE);
       // A page the browser kept for Back comes back still in edit mode, with the session `pagehide`
-      // ended. Starting one again keeps every end paired with a start.
+      // ended. Composer owns Pointer editing and leaves the normal edit session inactive.
       const onPageShow = (event: PageTransitionEvent) => {
-        if (event.persisted && this.state.isEditing && !this.editSession.isActive) {
+        if (event.persisted && this.state.isEditing && !this.composer && !this.editSession.isActive) {
           this.beginEditSession(NOTEBOOK_EDIT_SESSION_SOURCE.PAGE_RESTORE);
         }
       };
@@ -198,6 +220,13 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
       window.addEventListener('pageshow', onPageShow);
 
       return () => {
+        // First, while autosave still runs: leaving ends Composer, which makes its one save. A request to
+        // enter it that Assistant has not taken yet must not fire on whatever page comes next.
+        const pendingComposerTarget = getPendingComposerEnterTarget();
+        if (pendingComposerTarget?.resource === 'notebook' && pendingComposerTarget.uid === this.state.uid) {
+          clearPendingComposerEnterRequest();
+        }
+        this.exitComposer();
         window.removeEventListener('pagehide', onPageHide);
         window.removeEventListener('pageshow', onPageShow);
         this.commitTitleEdit();
@@ -250,7 +279,6 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
     if (!canEditNotebooks()) {
       return;
     }
-
     // Asked before editing begins, so not answering leaves the notebook where it already was.
     const changed = this.autosave.viewOnlyVizChanges();
     if (changed.length > 0) {
@@ -268,18 +296,23 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
    * `NotebookAutosave.saveDocumentChange` treats them, and an add leaves them out of what it saves.
    */
   public enterEditModeForDocumentWrite(source: NotebookEditSessionSource): void {
-    if (this.state.isEditing || !canEditNotebooks()) {
+    if ((this.state.isEditing && !this.composer) || !canEditNotebooks()) {
       return;
     }
     this.startEditing(source);
   }
 
   private startEditing(source: NotebookEditSessionSource): void {
-    const wasEditing = this.state.isEditing;
+    const wasEditing = this.state.isEditing && !this.composer;
 
     // Before the state change, because entering edit mode is itself a state change and autosave decides
     // what to write the moment it sees one.
-    this.autosave.notifyEditingStarted();
+    if (this.composer) {
+      // If a write is already in flight, Composer's save still needs its time and panel edit flags.
+      this.exitComposer();
+    } else {
+      this.autosave.notifyEditingStarted();
+    }
     this.setState({ isEditing: true });
     // Same channel DashboardScene uses to tell its layout the mode changed.
     this.state.body.editModeChanged?.(true);
@@ -318,7 +351,11 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
    * Both answers start editing first, because `notifyEditingStarted` clears what counted as edited and
    * a kept colour has to survive that.
    */
-  private askAboutViewOnlyChanges(changed: string[], source: NotebookEditSessionSource): void {
+  private askAboutViewOnlyChanges(
+    changed: string[],
+    source: NotebookEditSessionSource,
+    startEditing: () => void | boolean = () => this.startEditing(source)
+  ): void {
     // Refusing produces no state change, so nothing would rewrite the url and `?edit=true` would sit
     // there claiming a mode the notebook is not in. NotebookSceneUrlSync cleans it up for the same reason.
     locationService.partial({ [NOTEBOOK_EDIT_PARAM]: null }, true);
@@ -333,22 +370,26 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
         yesText: t('notebook.panel-changes.confirm-discard', 'Discard'),
         yesButtonVariant: 'destructive',
         onConfirm: () => {
+          if (startEditing() === false) {
+            return;
+          }
           NotebookAnalytics.viewOnlyChangesResolved(
             this.state.uid ?? '',
             NOTEBOOK_VIEW_ONLY_CHANGES_RESOLUTION.DISCARD,
             changed.length
           );
-          this.startEditing(source);
           this.autosave.discardVizChanges();
         },
         altActionText: t('notebook.panel-changes.confirm-keep', 'Keep'),
         onAltAction: () => {
+          if (startEditing() === false) {
+            return;
+          }
           NotebookAnalytics.viewOnlyChangesResolved(
             this.state.uid ?? '',
             NOTEBOOK_VIEW_ONLY_CHANGES_RESOLUTION.KEEP,
             changed.length
           );
-          this.startEditing(source);
           this.autosave.keepVizChanges(changed);
         },
         noText: t('notebook.panel-changes.confirm-cancel', 'Cancel'),
@@ -503,6 +544,100 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
     }
   }
 
+  /**
+   * Opens the Composer slot for `session`. Pointer can show the normal edit controls without starting
+   * a separate editing session. Autosave holds both manual and Assistant edits until `exitComposer`.
+   * Leaves normal edit mode first, which saves what was typed there.
+   */
+  public enterComposer(session: NotebookComposerSession): boolean {
+    if (this.composer || !this.isActive || !canEditNotebooks() || !this.state.uid || this.state.isDraft) {
+      return false;
+    }
+    const editing = Boolean(this.state.isEditing);
+    if (editing) {
+      this.onExitEditMode();
+    }
+    this.composer = session;
+    this.composerCanEnterEditing = !editing;
+    this.autosave.suspend();
+    this.setState({ isComposing: true, composerEditing: editing });
+    return true;
+  }
+
+  public setComposerEditing(editing: boolean): void {
+    const session = this.composer;
+    if (!session || editing === this.state.composerEditing || (editing && !canEditNotebooks())) {
+      return;
+    }
+
+    if (!editing) {
+      this.composerCanEnterEditing = false;
+    }
+
+    const changed = editing ? this.autosave.viewOnlyVizChanges() : [];
+    if (changed.length) {
+      this.askAboutViewOnlyChanges(changed, NOTEBOOK_EDIT_SESSION_SOURCE.TOGGLE, () => {
+        if (session !== this.composer || !canEditNotebooks()) {
+          return false;
+        }
+        this.updateComposerEditing(true);
+        return true;
+      });
+      return;
+    }
+
+    this.updateComposerEditing(editing);
+  }
+
+  public onComposerDocumentChanged(session: NotebookComposerSession): void {
+    if (this.composer !== session || !this.composerCanEnterEditing || !canEditNotebooks()) {
+      return;
+    }
+
+    this.composerCanEnterEditing = false;
+    this.updateComposerEditing(true);
+  }
+
+  public setComposerPointerEditing(session: NotebookComposerSession, pointerReady: boolean): void {
+    if (this.composer !== session) {
+      return;
+    }
+    this.composerPointerReady = pointerReady;
+    this.updateComposerEditing(Boolean(this.state.composerEditing));
+  }
+
+  private updateComposerEditing(composerEditing: boolean): void {
+    const isEditing = composerEditing && this.composerPointerReady && canEditNotebooks();
+    if (this.state.isEditing && !isEditing) {
+      this.state.body.commitPendingEdits();
+      this.commitTitleEdit();
+    }
+    if (this.state.composerEditing !== composerEditing || Boolean(this.state.isEditing) !== isEditing) {
+      this.setState({ composerEditing, isEditing });
+    }
+  }
+
+  /** Closes the Composer slot. The session then resumes autosave, which writes what it held back. */
+  public exitComposer({ restoreEditing = false }: { restoreEditing?: boolean } = {}): void {
+    const session = this.composer;
+    if (!session) {
+      return;
+    }
+    const resumeEditing = restoreEditing && this.state.composerEditing && this.isActive && canEditNotebooks();
+    this.setComposerPointerEditing(session, false);
+    this.composer = undefined;
+    this.setState({ isComposing: false, composerEditing: undefined, isEditing: Boolean(resumeEditing) });
+    if (resumeEditing) {
+      this.beginEditSession(NOTEBOOK_EDIT_SESSION_SOURCE.TOGGLE);
+    }
+    // Restore the edit controls before closing so their state changes are included in the held save.
+    session.close();
+  }
+
+  public getComposerSession(): NotebookComposerSession | undefined {
+    return this.composer;
+  }
+
   public showModal(modal: SceneObject) {
     this.setState({ overlay: modal });
   }
@@ -537,17 +672,24 @@ function buildNotebookVariables(): SceneVariableSet | undefined {
  */
 function NotebookSceneRenderer({ model }: SceneComponentProps<NotebookScene>) {
   const styles = useStyles2(getStyles);
-  const { body, overlay, uid } = model.useState();
+  const { body, overlay, isComposing, uid } = model.useState();
+  // Only where the route draws the notebook: the canvas can draw the same scene at the same time.
+  const embedded = useIsNotebookEmbedded();
+  const composerSession = isComposing && !embedded ? model.getComposerSession() : undefined;
 
   // The cells' comment buttons (see NotebookCellComments) all belong to this notebook. One that has not
   // been saved has no uid to comment on yet; the provider stays mounted regardless, so the first save does
   // not remount the document.
   return (
     <CommentsProvider target={{ kind: NOTEBOOK_KIND, name: uid ?? '' }}>
-      <div className={styles.container}>
+      <div className={cx(styles.container, composerSession && styles.composing)}>
         <NotebookHiddenVariables model={model} />
-        <body.Component model={body} />
+        <NotebookComposerSelectionContext.Provider value={composerSession}>
+          <body.Component model={body} />
+        </NotebookComposerSelectionContext.Provider>
         {overlay && <overlay.Component model={overlay} />}
+        {/* The controls row is the page's, outside this container and sticky above it. */}
+        {composerSession && <ComposerOverlay session={composerSession} belowStickyControls />}
       </div>
     </CommentsProvider>
   );
@@ -589,5 +731,12 @@ const getStyles = () => ({
       maxWidth: `${PDF_PAGE_WIDTH_MM}mm`,
       margin: '0 auto',
     },
+  }),
+  // The Composer overlay covers this container exactly.
+  composing: css({
+    position: 'relative',
+    // A stacking context, as the dashboard's container has: the Composer overlay's z-index then ranks it
+    // within the notebook only, so the extension sidebar and app chrome stay above its pins and outlines.
+    isolation: 'isolate',
   }),
 });
