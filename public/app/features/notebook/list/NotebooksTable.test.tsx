@@ -64,7 +64,6 @@ describe('NotebooksTable delete', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
-    jest.mocked(duplicateNotebook).mockResolvedValue({ uid: 'nb-copy', url: '/notebooks/nb-copy' });
   });
 
   afterEach(() => {
