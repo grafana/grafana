@@ -14243,7 +14243,7 @@
       "title": "Delete"
     },
     "duplicate": {
-      "action": "Duplicate notebook",
+      "action": "Duplicate",
       "error": "Failed to duplicate notebook",
       "title": "Copy of {{title}}"
     },

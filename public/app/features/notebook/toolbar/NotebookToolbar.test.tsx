@@ -162,7 +162,9 @@ describe('NotebookToolbar', () => {
     const awaitPendingSave = jest.spyOn(scene.autosave, 'awaitPendingSave');
 
     await user.click(screen.getByRole('button', { name: 'More actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Duplicate notebook' }));
+    const duplicate = await screen.findByRole('menuitem', { name: 'Duplicate', exact: true });
+    expect(within(duplicate).getByTestId('icon-copy')).toBeInTheDocument();
+    await user.click(duplicate);
 
     await waitFor(() => expect(history.getLocation().pathname).toBe('/notebooks/nb-copy'));
     expect(history.getLocation().search).toBe('?edit=true&orgId=3');
@@ -180,7 +182,7 @@ describe('NotebookToolbar', () => {
     const { user, history } = setup();
 
     await user.click(screen.getByRole('button', { name: 'More actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Duplicate notebook' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Duplicate', exact: true }));
 
     expect(await screen.findByText('Failed to duplicate notebook')).toBeInTheDocument();
     expect(history.getLocation().pathname).toBe('/');
@@ -192,7 +194,7 @@ describe('NotebookToolbar', () => {
     const { user } = setup();
 
     await user.click(screen.getByRole('button', { name: 'More actions' }));
-    expect(screen.queryByRole('menuitem', { name: 'Duplicate notebook' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Duplicate', exact: true })).not.toBeInTheDocument();
     hasPermission.mockRestore();
   });
 
@@ -240,7 +242,9 @@ describe('NotebookToolbar', () => {
     const { user } = setup();
 
     await user.click(screen.getByRole('button', { name: 'More actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Copy as Markdown' }));
+    const copyAsMarkdown = await screen.findByRole('menuitem', { name: 'Copy as Markdown' });
+    expect(within(copyAsMarkdown).getByTestId('icon-clipboard-alt')).toBeInTheDocument();
+    await user.click(copyAsMarkdown);
 
     const markdown = await navigator.clipboard.readText();
     expect(markdown).toContain('# Q2 latency regression');

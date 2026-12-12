@@ -91,7 +91,7 @@ function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) 
     <Menu>
       {canCreateNotebooks() && (
         <Menu.Item
-          label={t('notebooks.duplicate.action', 'Duplicate notebook')}
+          label={t('notebooks.duplicate.action', 'Duplicate')}
           icon="copy"
           disabled={isDuplicating}
           onClick={() => void duplicate(uid, () => scene.autosave.awaitPendingSave())}

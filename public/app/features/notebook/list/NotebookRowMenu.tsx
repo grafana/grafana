@@ -61,7 +61,7 @@ export function NotebookRowMenu({
       />
       {onDuplicate && canCreateNotebooks() && (
         <Menu.Item
-          label={t('notebooks.duplicate.action', 'Duplicate notebook')}
+          label={t('notebooks.duplicate.action', 'Duplicate')}
           icon="copy"
           disabled={isDuplicating}
           onClick={onDuplicate}
