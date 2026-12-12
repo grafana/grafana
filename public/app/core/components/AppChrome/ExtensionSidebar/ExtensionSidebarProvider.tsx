@@ -20,6 +20,7 @@ import {
   useFlagGrafanaExtensionSidebarPlacements,
 } from '@grafana/runtime/internal';
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
+import { useMediaQueryMinWidth } from 'app/core/hooks/useMediaQueryMinWidth';
 import { type ExtensionPointPluginMeta } from 'app/features/plugins/extensions/appUtils';
 import { getExtensionPointPluginMeta } from 'app/features/plugins/extensions/utils';
 import { CloseExtensionSidebarEvent, OpenExtensionSidebarEvent, ToggleExtensionSidebarEvent } from 'app/types/events';
@@ -111,6 +112,10 @@ export type ExtensionSidebarContextType = {
    * Every open sidebar, oldest first. The fields below without a component of their own describe the last one.
    */
   slots: ExtensionSidebarSlot[];
+  /**
+   * Sidebars still open that a narrow window hides: kept mounted, not shown, so they come back as they were.
+   */
+  hiddenSlots: ExtensionSidebarSlot[];
   /**
    * The id of the most recently opened component. If the id is undefined, nothing is open.
    */
@@ -215,6 +220,7 @@ export type ExtensionSidebarContextType = {
 const ExtensionSidebarContext = createContext<ExtensionSidebarContextType>({
   isOpen: false,
   slots: [],
+  hiddenSlots: [],
   dockedComponentId: undefined,
   setDockedComponentId: () => {},
   isComponentOpen: () => false,
@@ -263,32 +269,38 @@ type OpenComponent = { componentId: string; props?: Record<string, unknown> };
 interface SlotLimits {
   /** More than one sidebar may be open: `grafana.extensionSidebarMultiple`, with floating's and placements' flags. */
   multiple: boolean;
+  /** The window fits two docked sidebars beside the page. */
+  wide: boolean;
 }
 
 const MAX_OPEN_EXTENSION_SIDEBARS = 2;
 
 /**
  * Which of `open` (oldest first) stay open, given where each would show: the newest wins its edge, each floating
- * sidebar takes no edge, and at most two stay. One stays while only one
+ * sidebar takes no edge, at most two stay, and only one docks while the window is narrow. One stays while only one
  * may be open, as it always did.
  */
 function keepOpenComponents(
   open: OpenComponent[],
   placementOf: (componentId: string) => ExtensionSidebarPlacement,
-  { multiple }: SlotLimits
+  { multiple, wide }: SlotLimits
 ): OpenComponent[] {
   const limit = multiple ? MAX_OPEN_EXTENSION_SIDEBARS : 1;
   const kept: OpenComponent[] = [];
   const taken = new Set<string>();
+  let docked = 0;
   for (let index = open.length - 1; index >= 0 && kept.length < limit; index--) {
     const component = open[index];
     const placement = placementOf(component.componentId);
     // Each plugin floats in a window of its own, so floating sidebars never take each other's place.
     const edge = placement === 'floating' ? `floating:${component.componentId}` : placement;
-    if (taken.has(edge)) {
+    if (taken.has(edge) || (placement !== 'floating' && !wide && docked > 0)) {
       continue;
     }
     taken.add(edge);
+    if (placement !== 'floating') {
+      docked++;
+    }
     kept.unshift(component);
   }
   return kept;
@@ -308,6 +320,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   const floatingHeld = useSyncExternalStore(subscribeToExtensionSidebarPresentation, isFloatingExtensionSidebarHeld);
   // Any plugin's side changing can move one sidebar onto another's edge.
   const layoutVersion = useSyncExternalStore(subscribeToExtensionSidebarPresentation, getExtensionSidebarLayoutVersion);
+  const wide = useMediaQueryMinWidth('xl');
   const [extensionSidebarWidth, setExtensionSidebarWidth] = useLocalStorage(
     EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY,
     DEFAULT_EXTENSION_SIDEBAR_WIDTH
@@ -487,7 +500,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [presentationOf, canPlace, layoutVersion]
   );
-  const limits = useMemo<SlotLimits>(() => ({ multiple: canHaveMultiple }), [canHaveMultiple]);
+  const limits = useMemo<SlotLimits>(() => ({ multiple: canHaveMultiple, wide }), [canHaveMultiple, wide]);
 
   // What the user has open, oldest first, restored from the last page. A stored list that opening could not have
   // produced (more than two, or two for one edge) closes the older ones, as opening would. What shows is worked out
@@ -496,7 +509,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     keepOpenComponents(
       getStoredOpenExtensionSidebarComponentIds(canHaveMultiple).map((componentId) => ({ componentId })),
       placementOf,
-      { multiple: canHaveMultiple }
+      { multiple: canHaveMultiple, wide: true }
     )
   );
   // Every change goes through the latest list, which a render has not seen yet when two things open in the same turn.
@@ -509,7 +522,8 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     }
   }, []);
 
-  // What shows: the open components, within the limits.
+  // What shows: the open components, within the limits. A narrow window hides a second docked sidebar rather
+  // than closing it; it shows again once the window is wide enough.
   const shownComponents = useMemo(
     () => keepOpenComponents(openComponents, placementOf, limits),
     [openComponents, placementOf, limits]
@@ -562,6 +576,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
         getComponentMetaFromComponentId(componentId)?.pluginId === movedPluginId;
       const kept = keepOpenComponents([...open.filter((c) => !isMoved(c)), ...open.filter(isMoved)], placementOf, {
         multiple: limits.multiple,
+        wide: true,
       });
       return kept.length === open.length && kept.every((component, index) => component === open[index]) ? open : kept;
     },
@@ -620,6 +635,11 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     [presentationOf, canPlace, floatingHeld, layoutVersion]
   );
   const slots = useMemo(() => toSlots(shownComponents), [toSlots, shownComponents]);
+  // Open but hidden by a narrow window: they stay mounted, so they keep their state and show again as they were.
+  const hiddenSlots = useMemo(
+    () => toSlots(openComponents.filter((component) => !shownComponents.includes(component))),
+    [toSlots, openComponents, shownComponents]
+  );
   const lastSlot = slots[slots.length - 1];
 
   const openComponent = useCallback(
@@ -641,7 +661,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
         keepOpenComponents(
           [...open.filter((component) => component.componentId !== componentId), { componentId, props }],
           placementOf,
-          { multiple: limits.multiple }
+          { multiple: limits.multiple, wide: true }
         )
       );
     },
@@ -672,9 +692,10 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     [setOpenComponents]
   );
 
+  // A sidebar a narrow window hides is still open.
   const isComponentOpen = useCallback(
-    (componentId: string) => shownComponents.some((component) => component.componentId === componentId),
-    [shownComponents]
+    (componentId: string) => openComponents.some((component) => component.componentId === componentId),
+    [openComponents]
   );
 
   useEffect(() => {
@@ -730,7 +751,8 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     };
   }, [openComponent, closeComponent, closePlugin, closeAll, availableComponents, slots, limits.multiple]);
 
-  // Closing a sidebar, or replacing its component, ends what lived in it (a Composer session).
+  // Closing a sidebar, or replacing its component, ends what lived in it (a Composer session). A narrow window hiding
+  // one does not close it.
   const openComponentIds = useRef(openComponents.map((component) => component.componentId));
   useEffect(() => {
     const previous = openComponentIds.current;
@@ -776,6 +798,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
       value={{
         isOpen: lastSlot !== undefined,
         slots,
+        hiddenSlots,
         dockedComponentId: lastSlot?.componentId,
         setDockedComponentId: (componentId) => (componentId === undefined ? closeAll() : openComponent(componentId)),
         isComponentOpen,

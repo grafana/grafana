@@ -52,6 +52,7 @@ export function createExtensionSidebarContext(
     dockSide: last?.dockSide ?? 'right',
     floatingHidden: last?.floatingHidden ?? false,
     props: last?.props,
+    hiddenSlots: [],
     ...overrides,
     slots,
   };

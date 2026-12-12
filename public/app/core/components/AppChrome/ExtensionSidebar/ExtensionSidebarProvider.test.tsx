@@ -1315,6 +1315,63 @@ describe('ExtensionSidebarProvider', () => {
       expect(slots()).toBe('assistant:floating,pathfinder:floating');
     });
 
+    it('shows only the newest docked sidebar while the window is narrow, and both again once it is wide', () => {
+      setExtensionSidebarDockSide('left');
+      const { rerender } = renderSlots();
+      open(ASSISTANT);
+      open(PATHFINDER);
+
+      mockWideWindow = false;
+      rerender(
+        <ExtensionSidebarContextProvider>
+          <SlotsComponent />
+        </ExtensionSidebarContextProvider>
+      );
+      expect(slots()).toBe('pathfinder:docked-right');
+
+      mockWideWindow = true;
+      rerender(
+        <ExtensionSidebarContextProvider>
+          <SlotsComponent />
+        </ExtensionSidebarContextProvider>
+      );
+      expect(slots()).toBe('assistant:docked-left,pathfinder:docked-right');
+    });
+
+    it('keeps a sidebar a narrow window hides mounted and open, without reporting it closed', () => {
+      setExtensionSidebarDockSide('left');
+      const HiddenComponent = () => {
+        const { hiddenSlots, isComponentOpen } = useExtensionSidebarContext();
+        return (
+          <>
+            <div data-testid="hidden">{hiddenSlots.map((slot) => slot.pluginId).join(',')}</div>
+            <div data-testid="hidden-open">{String(isComponentOpen(idOf(ASSISTANT)))}</div>
+          </>
+        );
+      };
+      const tree = () => (
+        <ExtensionSidebarContextProvider>
+          <SlotsComponent />
+          <HiddenComponent />
+        </ExtensionSidebarContextProvider>
+      );
+      const { rerender } = render(tree());
+      open(ASSISTANT);
+      open(PATHFINDER);
+      const closed = jest.fn();
+      const stop = onExtensionSidebarClosed(closed);
+
+      mockWideWindow = false;
+      rerender(tree());
+
+      expect(slots()).toBe('pathfinder:docked-right');
+      expect(screen.getByTestId('hidden').textContent).toBe(ASSISTANT);
+      // Open still, for whatever asks whether it is.
+      expect(screen.getByTestId('hidden-open').textContent).toBe('true');
+      expect(closed).not.toHaveBeenCalled();
+      stop();
+    });
+
     it('leaves the Assistant held hidden by a page when another plugin opens', () => {
       renderSlots();
       act(() => setExtensionSidebarPresentation('floating'));

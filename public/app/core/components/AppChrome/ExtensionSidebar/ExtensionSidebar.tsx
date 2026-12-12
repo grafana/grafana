@@ -57,7 +57,8 @@ export function ExtensionSidebar({ slot }: { slot: ExtensionSidebarSlot }) {
   // Each plugin floats in a window of its own, with its own width and place.
   const floatingExtensionSidebarWidth = floatingWidthOf(pluginId);
   const setFloatingExtensionSidebarWidth = (width: number) => setFloatingWidthOf(pluginId, width);
-  const dockWidth = dockSide === 'left' ? extensionSidebarLeftWidth : rightWidth;
+  // Docked on an edge, a sidebar takes that edge's width, so the drag previews the width of the edge it docks on.
+  const dockWidths = { left: extensionSidebarLeftWidth, right: rightWidth };
   const [wrapper, setWrapper] = useState<HTMLDivElement | null>(null);
   const floating = presentation === 'floating';
   // Each plugin floats in a window of its own, with its own height too.
@@ -77,7 +78,7 @@ export function ExtensionSidebar({ slot }: { slot: ExtensionSidebarSlot }) {
   const floatExtensionSidebar = () => setExtensionSidebarPlacement('floating', 'drag', pluginId);
   // The drag reaches the left and bottom docks only while their flag is on.
   const floatingPreview = useFloatingDrag(floating ? wrapper : null, {
-    dockWidth,
+    dockWidths,
     dockHeight: extensionSidebarHeight,
     onDock: dockExtensionSidebar,
     canDockLeft: canPlaceExtensionSidebar,
@@ -95,7 +96,7 @@ export function ExtensionSidebar({ slot }: { slot: ExtensionSidebarSlot }) {
   // Docking on another edge needs what floating needs, and the left and bottom docks need their flag too.
   const dockedPreview = useDockedDrag(canDragDocked ? wrapper : null, {
     dockSide,
-    dockWidth,
+    dockWidths,
     dockHeight: extensionSidebarHeight,
     floatingWidth: floatingExtensionSidebarWidth,
     onFloat: floatExtensionSidebar,
