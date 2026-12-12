@@ -1,8 +1,10 @@
 package notifier
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"os"
 	"testing"
 	"time"
@@ -13,6 +15,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/madflojo/testcerts"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/require"
 )
 
@@ -168,4 +171,33 @@ func createX509TestDir(t *testing.T) certPaths {
 		serverKey:  serverKeyFile.Name(),
 		ca:         caCertFile.Name(),
 	}
+}
+
+// mgetFailingRedis returns members from Scan but fails every MGet,
+// simulating a Redis error between the two calls in membersSync.
+type mgetFailingRedis struct {
+	redis.UniversalClient
+	members []string
+}
+
+func (f *mgetFailingRedis) Scan(_ context.Context, _ uint64, _ string, _ int64) *redis.ScanCmd {
+	return redis.NewScanCmdResult(f.members, 0, nil)
+}
+
+func (f *mgetFailingRedis) MGet(_ context.Context, _ ...string) *redis.SliceCmd {
+	cmd := redis.NewSliceCmd(context.Background())
+	cmd.SetErr(errors.New("redis unavailable"))
+	return cmd
+}
+
+func TestMembersSyncMGetFailureKeepsLastKnownMembers(t *testing.T) {
+	lastKnown := []string{"peer-a", "peer-b"}
+	p := &redisPeer{
+		redis:   &mgetFailingRedis{members: []string{"peer-a", "peer-b", "peer-c"}},
+		logger:  log.NewNopLogger(),
+		members: lastKnown,
+	}
+
+	require.NotPanics(t, p.membersSync)
+	require.Equal(t, lastKnown, p.Members())
 }
