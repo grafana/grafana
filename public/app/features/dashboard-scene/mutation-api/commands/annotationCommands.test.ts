@@ -226,6 +226,59 @@ describe('Annotation mutation commands', () => {
       expect(layer.state.query.target).toMatchObject({ expr: 'changes(deploy_total[5m])' });
     });
 
+    it('adds an annotation with a description and changes it', async () => {
+      const kind = makeAnnotationKind('deploys');
+      const withDescription = { description: 'First' };
+      await client.execute({
+        type: 'ADD_ANNOTATION',
+        payload: { annotation: { ...kind, spec: { ...kind.spec, ...withDescription } } },
+      });
+      const set = scene.state.$data as DashboardDataLayerSet;
+      const layerOf = () => set.state.annotationLayers[0] as DashboardAnnotationsDataLayer;
+      expect(layerOf().state.query.description).toBe('First');
+
+      const result = await client.execute({
+        type: 'UPDATE_ANNOTATION',
+        payload: { name: 'deploys', annotation: { spec: { description: 'Second' } } },
+      });
+
+      expect(layerOf().state.query.description).toBe('Second');
+      expect(result.changes).toEqual([
+        {
+          path: '/annotations/deploys',
+          previousValue: expect.objectContaining({
+            spec: expect.objectContaining({ description: 'First', legacyOptions: { description: 'First' } }),
+          }),
+          newValue: expect.objectContaining({
+            spec: expect.objectContaining({ description: 'Second', legacyOptions: { description: 'Second' } }),
+          }),
+        },
+      ]);
+    });
+
+    it('clears a description when updated with an empty string', async () => {
+      await client.execute({
+        type: 'ADD_ANNOTATION',
+        payload: { annotation: makeAnnotationKind('deploys') },
+      });
+      await client.execute({
+        type: 'UPDATE_ANNOTATION',
+        payload: { name: 'deploys', annotation: { spec: { description: 'Production deploys' } } },
+      });
+      const set = scene.state.$data as DashboardDataLayerSet;
+      const layerOf = () => set.state.annotationLayers[0] as DashboardAnnotationsDataLayer;
+      expect(layerOf().state.query.description).toBe('Production deploys');
+
+      const result = await client.execute({
+        type: 'UPDATE_ANNOTATION',
+        payload: { name: 'deploys', annotation: { spec: { description: '' } } },
+      });
+
+      expect(result.success).toBe(true);
+      expect(layerOf().state.query.name).toBe('deploys');
+      expect(layerOf().state.query.description).toBeUndefined();
+    });
+
     it('deep-merges a nested query spec', async () => {
       await client.execute({
         type: 'ADD_ANNOTATION',

@@ -370,6 +370,7 @@ export const annotationQueryKindSchema = z.object({
     hide: z._default(z.boolean(), false),
     iconColor: z._default(z.string(), 'red'),
     name: z.string(),
+    description: z.optional(z.string()),
     builtIn: z.optional(z.boolean()),
     filter: z.optional(annotationPanelFilterSchema),
     placement: z.optional(z.literal('inControlsMenu')),

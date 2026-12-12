@@ -16,6 +16,7 @@ import {
 
 import {
   AnnotationColorPicker,
+  AnnotationDescriptionInput,
   AnnotationControlsDisplayPicker,
   AnnotationEnabledCheckbox,
   AnnotationNameInput,
@@ -29,6 +30,7 @@ export type AnnotationLayer = dataLayers.AnnotationsDataLayer | DashboardAnnotat
 function useSidebarOptions(this: AnnotationEditableElement, isNewElement: boolean): OptionsPaneCategoryDescriptor[] {
   const annotationCategoryId = useId();
   const annotationNameId = useId();
+  const descriptionId = useId();
   const enabledId = useId();
   const colorId = useId();
   const displayId = useId();
@@ -42,6 +44,13 @@ function useSidebarOptions(this: AnnotationEditableElement, isNewElement: boolea
           title: '',
           id: annotationNameId,
           render: () => <AnnotationNameInput layer={this.layer} autoFocus={isNewElement} />,
+        })
+      )
+      .addItem(
+        new OptionsPaneItemDescriptor({
+          title: '',
+          id: descriptionId,
+          render: () => <AnnotationDescriptionInput layer={this.layer} />,
         })
       )
       .addItem(
@@ -72,7 +81,7 @@ function useSidebarOptions(this: AnnotationEditableElement, isNewElement: boolea
           render: () => <AnnotationPanelFilterPicker layer={this.layer} />,
         })
       );
-  }, [annotationCategoryId, annotationNameId, enabledId, colorId, displayId, showInId, isNewElement]);
+  }, [annotationCategoryId, annotationNameId, descriptionId, enabledId, colorId, displayId, showInId, isNewElement]);
 
   const queryEditorId = useId();
 
