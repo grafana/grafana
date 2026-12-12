@@ -41,7 +41,7 @@ func ToCanonicalLibraryPanelSpec(panel *dashv0.LibraryPanel) (CanonicalLibraryPa
 		delete(spec.Panel, "fieldConfig")
 	}
 	migration.NormalizeClearedPanelQueryOptions(spec.Panel)
-	conversion.NormalizeLibraryPanelDatasources(spec.Panel)
+	conversion.NormalizePanelDatasources(spec.Panel)
 	return spec, nil
 }
 

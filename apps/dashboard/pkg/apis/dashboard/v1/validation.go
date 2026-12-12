@@ -2,18 +2,34 @@ package v1
 
 import (
 	_ "embed"
-	json "encoding/json"
-	fmt "fmt"
+	"encoding/json"
+	"fmt"
+	"strconv"
 	"strings"
-	"sync"
-
-	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	"cuelang.org/go/cue"
+	"cuelang.org/go/cue/cuecontext"
 	"cuelang.org/go/cue/errors"
+	cuejson "cuelang.org/go/encoding/json"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 
-	"github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/cuevalidator"
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration/schemaversion"
+)
+
+//go:embed dashboard_kind.cue
+var schemaSource string
+
+//go:embed panel_validation.cue
+var panelWriteSchema string
+
+var (
+	writeSchema     = schemaSource + "\n" + panelWriteSchema
+	dashboardSchema = cue.ParsePath("lineage.schemas[0].schema.spec")
+	panelSchema     = cue.ParsePath("#V1PanelWrite")
+	libraryEnvelope = cue.ParsePath("#LibraryPanelEnvelope")
+	panelField      = cue.MakePath(cue.Str("panel"))
+	panelsField     = cue.MakePath(cue.Str("panels"))
+	typeField       = cue.MakePath(cue.Str("type"))
 )
 
 func ValidateDashboardSpec(obj *Dashboard, forceValidation bool) (field.ErrorList, field.ErrorList) {
@@ -25,83 +41,134 @@ func ValidateDashboardSpec(obj *Dashboard, forceValidation bool) (field.ErrorLis
 			return nil, schemaVersionError
 		}
 	}
-
 	data, err := json.Marshal(obj.Spec.Object)
 	if err != nil {
-		return field.ErrorList{
-			field.Invalid(field.NewPath("spec"), field.OmitValueType{}, err.Error()),
-		}, schemaVersionError
+		return field.ErrorList{field.Invalid(field.NewPath("spec"), field.OmitValueType{}, err.Error())}, schemaVersionError
 	}
-
-	if err := getValidator().Validate(data); err != nil {
-		errs := field.ErrorList{}
-
-		for _, e := range errors.Errors(err) {
-			if
-			// We don't want to return confusing "empty disjunction" errors,
-			// because the users don't necessarily understand what to do with them.
-			// For empty disjunctions, CUE will also return more specific errors,
-			// so we can safely ignore the generic ones.
-			strings.Contains(e.Error(), "disjunction") ||
-				// We don't want to return errors about unknown fields either.
-				strings.Contains(e.Error(), "field not allowed") {
-				continue
-			}
-
-			// We want to manually format the error message,
-			// because e.Error() contains the full CUE path.
-			format, args := e.Msg()
-
-			errs = append(errs, field.Invalid(
-				field.NewPath(formatErrorPath(e.Path())),
-				field.OmitValueType{},
-				fmt.Sprintf(format, args...),
-			))
-		}
-
-		return errs, schemaVersionError
-	}
-
-	return nil, schemaVersionError
+	return validateV1Write(data, false), schemaVersionError
 }
 
-func formatErrorPath(path []string) string {
-	if len(path) <= 4 {
-		return strings.Join(path, ".")
-	}
-	// omitting the "lineage.schemas[0].schema.spec" prefix here.
-	return strings.Join(path[4:], ".")
+// ValidateLibraryPanelSpec validates the display model as a one-panel v1 Dashboard.
+func ValidateLibraryPanelSpec(data []byte) field.ErrorList {
+	return validateV1Write(data, true)
 }
 
-var (
-	validator     *cuevalidator.Validator
-	getSchemaOnce sync.Once
-)
-
-//go:embed dashboard_kind.cue
-var schemaSource string
-
-func getValidator() *cuevalidator.Validator {
-	getSchemaOnce.Do(func() {
-		validator = cuevalidator.NewValidatorFromSource(
-			schemaSource,
-			cue.ParsePath("lineage.schemas[0].schema.spec"),
-		)
-	})
-
-	return validator
-}
-
-var libraryPanelSpecValidator = cuevalidator.NewValidatorFromSource(schemaSource, cue.ParsePath("#LibraryPanelValidation"))
-
-// ValidateLibraryPanelSpec validates the nested spec against the same panel schema as dashboards.
-func ValidateLibraryPanelSpec(data []byte) error {
-	// The schema computes a separate panel for the shared dashboard constraints.
-	value, err := json.Marshal(struct {
-		Spec json.RawMessage `json:"spec"`
-	}{Spec: data})
+func validateV1Write(data []byte, library bool) field.ErrorList {
+	specPath := field.NewPath("spec")
+	expr, err := cuejson.Extract("spec.json", data)
 	if err != nil {
-		return err
+		return field.ErrorList{field.Invalid(specPath, field.OmitValueType{}, err.Error())}
 	}
-	return libraryPanelSpecValidator.ValidateConcrete(value)
+	// Keep a single CUE context for this write only; a shared context retains payloads.
+	ctx := cuecontext.New()
+	schema := ctx.CompileString(writeSchema)
+	input := ctx.BuildExpr(expr)
+	panel := schema.LookupPath(panelSchema)
+	if library {
+		if err := schema.LookupPath(libraryEnvelope).Unify(input).Validate(cue.Concrete(true)); err != nil {
+			return field.ErrorList{field.Invalid(specPath, field.OmitValueType{}, err.Error())}
+		}
+		return validatePanel(panel, input.LookupPath(panelField), specPath.Child("panel"))
+	}
+	checked := schema.LookupPath(dashboardSchema).Unify(input)
+	var errs field.ErrorList
+	for _, e := range errors.Errors(checked.Err()) {
+		if ignoredPanelDiagnostic(e) {
+			continue
+		}
+		parts := e.Path()
+		if len(parts) > 4 {
+			parts = parts[4:] // lineage.schemas[0].schema
+		}
+		if len(parts) > 1 && parts[0] == "spec" && visualizationField(input, parts[1:]) {
+			continue // Report diagnostics from the actual visualization, not the unused row branch.
+		}
+		format, args := e.Msg()
+		errs = append(errs, field.Invalid(field.NewPath(strings.Join(parts, ".")), field.OmitValueType{}, fmt.Sprintf(format, args...)))
+	}
+	if len(errs) != 0 {
+		return errs
+	}
+	// A concrete match already satisfies the narrower legacy panel schema,
+	// including its required fields. Only apply the wire compatibility view
+	// when the legacy schema cannot describe the supplied panels.
+	if p := checked.LookupPath(panelsField); p.Exists() && p.Validate(cue.Concrete(true)) == nil {
+		return nil
+	}
+	// The legacy Panel | RowPanel union can hide errors on known fields when
+	// plugin data is present. Check visualizations against the panel branch directly.
+	return validateDashboardPanels(panel, input.LookupPath(panelsField), specPath.Child("panels"))
+}
+
+func visualizationField(input cue.Value, parts []string) bool {
+	for len(parts) >= 2 && parts[0] == "panels" {
+		i, err := strconv.Atoi(parts[1])
+		if err != nil || i < 0 {
+			return false
+		}
+		input = input.LookupPath(cue.MakePath(cue.Str("panels"), cue.Index(i)))
+		kind, err := input.LookupPath(typeField).String()
+		if err != nil {
+			return false
+		}
+		if kind != "row" {
+			return true
+		}
+		parts = parts[2:]
+	}
+	return false
+}
+
+func validateDashboardPanels(schema, panels cue.Value, path *field.Path) field.ErrorList {
+	items, err := panels.List()
+	if err != nil {
+		return nil // The dashboard schema owns the shape of the list.
+	}
+	var errs field.ErrorList
+	for i := 0; items.Next(); i++ {
+		item := items.Value()
+		kind := item.LookupPath(typeField)
+		if !kind.Exists() {
+			continue // Some legacy dashboard entries have no visualization type.
+		}
+		if t, _ := kind.String(); t == "row" {
+			errs = append(errs, validateDashboardPanels(schema, item.LookupPath(panelsField), path.Index(i).Child("panels"))...)
+		} else {
+			errs = append(errs, validatePanel(schema, item, path.Index(i))...)
+		}
+	}
+	return errs
+}
+
+func validatePanel(schema, panel cue.Value, path *field.Path) field.ErrorList {
+	var errs field.ErrorList
+	for _, e := range errors.Errors(schema.FillPath(panelField, panel).Validate(cue.Concrete(true))) {
+		if ignoredPanelDiagnostic(e) {
+			continue
+		}
+		p := path
+		parts := e.Path()
+		if len(parts) > 0 {
+			parts = parts[1:] // #V1PanelWrite
+		}
+		if len(parts) > 0 && parts[0] == "fields" {
+			parts = parts[1:]
+		}
+		for _, part := range parts {
+			if i, err := strconv.Atoi(part); err == nil {
+				p = p.Index(i)
+			} else {
+				p = p.Child(part)
+			}
+		}
+		format, args := e.Msg()
+		errs = append(errs, field.Invalid(p, field.OmitValueType{}, fmt.Sprintf(format, args...)))
+	}
+	return errs
+}
+
+func ignoredPanelDiagnostic(e errors.Error) bool {
+	// V1 accepts unknown plugin fields. CUE also supplies more specific errors for disjunctions.
+	format, _ := e.Msg()
+	return strings.Contains(format, "field not allowed") || strings.Contains(format, "disjunction")
 }

@@ -262,7 +262,63 @@ func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
 		require.ErrorContains(t, dashErr, "maxDataPoints")
 		require.True(t, apierrors.IsInvalid(libErr), "LibraryPanel: %v", libErr)
 		require.ErrorContains(t, libErr, "maxDataPoints")
+		for _, want := range []struct {
+			err   error
+			field string
+		}{
+			{dashErr, "spec.panels[0].maxDataPoints"},
+			{libErr, "spec.panel.maxDataPoints"},
+		} {
+			var status *apierrors.StatusError
+			require.ErrorAs(t, want.err, &status)
+			require.NotNil(t, status.ErrStatus.Details)
+			require.Len(t, status.ErrStatus.Details.Causes, 1)
+			require.Equal(t, want.field, status.ErrStatus.Details.Causes[0].Field)
+		}
 	})
+
+	for _, tc := range []struct {
+		name   string
+		fields map[string]any
+		bad    string
+	}{
+		{"data-link", map[string]any{"links": []any{map[string]any{"title": "Docs", "url": "/docs"}}}, ""},
+		{"bad-link", map[string]any{"links": []any{map[string]any{"title": "Docs", "url": int64(42)}}}, "url"},
+		{"ds-version", map[string]any{"datasource": map[string]any{"uid": "prom", "type": "prometheus", "apiVersion": "v0alpha1"}}, ""},
+		{"bad-ds-version", map[string]any{"datasource": map[string]any{"uid": "prom", "apiVersion": int64(42)}}, "apiVersion"},
+		{"empty-color", map[string]any{"fieldConfig": map[string]any{
+			"defaults": map[string]any{"color": map[string]any{}}, "overrides": []any{},
+		}}, ""},
+		{"omitted-threshold", map[string]any{"fieldConfig": map[string]any{
+			"defaults": map[string]any{"thresholds": map[string]any{"mode": "absolute", "steps": []any{map[string]any{"color": "green"}}}}, "overrides": []any{},
+		}}, ""},
+		{"bad-reverse", map[string]any{"fieldConfig": map[string]any{
+			"defaults": map[string]any{"color": map[string]any{"mode": "fixed", "reverse": "wrong"}}, "overrides": []any{},
+		}}, "reverse"},
+		{"mixed", map[string]any{
+			"maxDataPoints": "not a number",
+			"fieldConfig": map[string]any{
+				"defaults":  map[string]any{"color": map[string]any{"mode": "continuous-GrYlRd", "reverse": true}},
+				"overrides": []any{},
+			},
+		}, "maxDataPoints"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			panel := map[string]any{"type": "text", "title": "Panel"}
+			for k, v := range tc.fields {
+				panel[k] = v
+			}
+			_, _, dashErr, libErr := writeBoth(t, "shared-"+tc.name, panel)
+			for _, err := range []error{dashErr, libErr} {
+				if tc.bad == "" {
+					require.NoError(t, err)
+				} else {
+					require.True(t, apierrors.IsInvalid(err), "expected invalid %s, got %v", tc.bad, err)
+					require.ErrorContains(t, err, tc.bad)
+				}
+			}
+		})
+	}
 }
 
 func TestIntegrationLibraryPanelBetaGridStrictRoundTrip(t *testing.T) {
@@ -339,6 +395,9 @@ func TestIntegrationLibraryPanelBetaRejectsInvalidStorageFields(t *testing.T) {
 		{"panel-id", `{"title":"Panel","panel":{"type":"text","id":7}}`, "spec.panel.id"},
 		{"library-ref", `{"title":"Panel","panel":{"type":"text","libraryPanel":{"name":"Panel","uid":"uid"}}}`, "spec.panel.libraryPanel"},
 		{"static-grid", `{"title":"Panel","panel":{"type":"text","gridPos":{"w":12,"h":9,"x":0,"y":0,"static":true}}}`, "spec.panel.gridPos.static"},
+		{"unknown-grid", `{"title":"Panel","panel":{"type":"text","gridPos":{"unit":"px"}}}`, "spec.panel.gridPos.unit"},
+		{"unknown-datasource", `{"title":"Panel","panel":{"type":"text","datasource":{"uid":"source","extra":"keep"}}}`, "spec.panel.datasource.extra"},
+		{"unknown-target-source", `{"title":"Panel","panel":{"type":"text","targets":[{"refId":"A","datasource":{"uid":"source","extra":"keep"}}]}}`, "spec.panel.targets[0].datasource.extra"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var panel unstructured.Unstructured

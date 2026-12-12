@@ -50,7 +50,7 @@ func TestCanonicalLibraryPanelSpecRoundTrip(t *testing.T) {
 	require.Equal(t, map[string]any{"enabled": false, "threshold": int64(42)}, nested.Panel["options"].(map[string]any)["pluginSpecific"])
 	body, err := json.Marshal(nested)
 	require.NoError(t, err)
-	require.NoError(t, dashv1.ValidateLibraryPanelSpec(body))
+	require.Empty(t, dashv1.ValidateLibraryPanelSpec(body))
 	require.NotContains(t, string(body), "status")
 
 	var fromFile CanonicalLibraryPanelSpec
@@ -99,11 +99,11 @@ func TestCanonicalLibraryPanelSpecValidation(t *testing.T) {
 		{"legacy flat", `{"title":"library","type":"text","options":{}}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			err := dashv1.ValidateLibraryPanelSpec([]byte(tc.spec))
+			errs := dashv1.ValidateLibraryPanelSpec([]byte(tc.spec))
 			if tc.valid {
-				require.NoError(t, err)
+				require.Empty(t, errs)
 			} else {
-				require.Error(t, err)
+				require.NotEmpty(t, errs)
 			}
 		})
 	}
@@ -122,7 +122,7 @@ func TestCanonicalLibraryPanelSpecPreservesUnknownSettings(t *testing.T) {
 	require.Equal(t, map[string]any{"enabled": false}, nested.Panel["futureSetting"])
 	body, err := json.Marshal(nested)
 	require.NoError(t, err)
-	require.NoError(t, dashv1.ValidateLibraryPanelSpec(body))
+	require.Empty(t, dashv1.ValidateLibraryPanelSpec(body))
 
 	roundTrip, err := nested.ToV0Alpha1(original)
 	require.NoError(t, err)
@@ -162,7 +162,7 @@ func TestCanonicalLibraryPanelSpecNormalizesClearedQueryOptions(t *testing.T) {
 	require.NoError(t, err)
 	body, err := json.Marshal(beta.Spec)
 	require.NoError(t, err)
-	require.NoError(t, dashv1.ValidateLibraryPanelSpec(body))
+	require.Empty(t, dashv1.ValidateLibraryPanelSpec(body))
 	for _, key := range []string{"maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL"} {
 		require.NotContains(t, beta.Spec.Panel, key)
 		require.Contains(t, alpha.Status.Missing.Object, key, "alpha retains the original setting")

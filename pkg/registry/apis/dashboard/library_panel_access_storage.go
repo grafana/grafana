@@ -223,7 +223,7 @@ func warnOnAlphaLibraryPanelSchema(ctx context.Context, obj runtime.Object, fiel
 		var data []byte
 		data, err = json.Marshal(spec)
 		if err == nil {
-			err = dashv1.ValidateLibraryPanelSpec(data)
+			err = dashv1.ValidateLibraryPanelSpec(data).ToAggregate()
 		}
 	}
 	if err != nil {

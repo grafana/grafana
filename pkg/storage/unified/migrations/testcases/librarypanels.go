@@ -140,7 +140,7 @@ func (tc *libraryPanelsTestCase) Verify(t *testing.T, helper *apis.K8sTestHelper
 	require.Equal(t, panel.Status.Missing.Object["transformations"], nested.Panel["transformations"])
 	nestedJSON, err := json.Marshal(nested)
 	require.NoError(t, err)
-	require.NoError(t, dashV1.ValidateLibraryPanelSpec(nestedJSON))
+	require.Empty(t, dashV1.ValidateLibraryPanelSpec(nestedJSON))
 	roundTrip, err := nested.ToV0Alpha1(&panel)
 	require.NoError(t, err)
 	require.Equal(t, panel.Spec.Title, roundTrip.Spec.Title)

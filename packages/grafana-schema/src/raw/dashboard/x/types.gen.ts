@@ -544,8 +544,13 @@ export enum FieldColorModeId {
   ContinuousYlBl = 'continuous-YlBl',
   ContinuousYlRd = 'continuous-YlRd',
   Fixed = 'fixed',
+  Gradient = 'gradient',
+  PaletteCategoricalNext = 'palette-categorical-next',
+  PaletteCategoricalNext2 = 'palette-categorical-next-2',
+  PaletteCategoricalNext3 = 'palette-categorical-next-3',
   PaletteClassic = 'palette-classic',
   PaletteClassicByName = 'palette-classic-by-name',
+  PaletteColorblind = 'palette-colorblind',
   Shades = 'shades',
   Thresholds = 'thresholds',
 }
@@ -567,6 +572,10 @@ export interface FieldColor {
    * The main color scheme mode.
    */
   mode: FieldColorModeId;
+  /**
+   * Reverse the selected color scale.
+   */
+  reverse?: boolean;
   /**
    * Some visualizations need to know how to assign a series color from by value color schemes.
    */

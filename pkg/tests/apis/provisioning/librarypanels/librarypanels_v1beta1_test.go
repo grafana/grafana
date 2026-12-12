@@ -71,6 +71,7 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 		"metadata":{"name":"legacy-panel"},
 		"spec":{"title":"Library title","panelTitle":"Display title","type":"timeseries",
 			"options":{"pluginConfig":{"enabled":false}},
+			"fieldConfig":{"defaults":{"color":{"mode":"palette-categorical-next","reverse":true}},"overrides":[]},
 			"datasource":{"type":"prometheus","uid":"prom","apiVersion":"datasource.grafana.app/v0alpha1"},
 			"links":[{"title":"Docs","url":"/docs"}],
 			"targets":[{"refId":"A","expr":"up"}]},
@@ -140,6 +141,10 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	require.Equal(t, "Display title", settings["title"])
 	require.Equal(t, int64(200), settings["maxDataPoints"])
 	require.Equal(t, int64(9007199254740993), settings["futureCounter"])
+	color, found, err := unstructured.NestedMap(settings, "fieldConfig", "defaults", "color")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, map[string]any{"mode": "palette-categorical-next", "reverse": true}, color)
 	require.Equal(t, []any{map[string]any{"title": "Docs", "url": "/docs"}}, settings["links"])
 	require.Equal(t, "datasource.grafana.app/v0alpha1", settings["datasource"].(map[string]any)["apiVersion"])
 	require.NotContains(t, settings, "timeFrom")

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
@@ -152,12 +153,11 @@ func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string) (run
 		if err != nil {
 			return nil, apierrors.NewBadRequest(err.Error())
 		}
-		if err := dashv1.ValidateLibraryPanelSpec(data); err != nil {
+		if errs := dashv1.ValidateLibraryPanelSpec(data); len(errs) > 0 {
 			if mode == metav1.FieldValidationWarn {
-				warning.AddWarning(ctx, "", err.Error())
+				warning.AddWarning(ctx, "", errs.ToAggregate().Error())
 			} else {
-				return nil, apierrors.NewInvalid(dashv1beta1.LibraryPanelResourceInfo.GroupVersionKind().GroupKind(), beta.Name,
-					field.ErrorList{field.Invalid(field.NewPath("spec"), field.OmitValueType{}, err.Error())})
+				return nil, apierrors.NewInvalid(dashv1beta1.LibraryPanelResourceInfo.GroupVersionKind().GroupKind(), beta.Name, errs)
 			}
 		}
 	}
@@ -188,10 +188,33 @@ func validateLibraryPanelStorageFields(spec dashv1beta1.LibraryPanelSpec) field.
 			errs = append(errs, field.Forbidden(panelPath.Child(key), "not supported by library panel storage"))
 		}
 	}
-	if grid, ok := spec.Panel["gridPos"].(map[string]any); ok {
-		if _, ok := grid["static"]; ok {
-			errs = append(errs, field.Forbidden(panelPath.Child("gridPos", "static"), "not supported by library panel storage"))
+	errs = append(errs, unrepresentableFields(spec.Panel["gridPos"], panelPath.Child("gridPos"), "x", "y", "w", "h")...)
+	checkDatasource := func(value any, path *field.Path) {
+		errs = append(errs, unrepresentableFields(value, path, "uid", "type", "apiVersion")...)
+	}
+	checkDatasource(spec.Panel["datasource"], panelPath.Child("datasource"))
+	targets, _ := spec.Panel["targets"].([]any)
+	for i, target := range targets {
+		query, _ := target.(map[string]any)
+		checkDatasource(query["datasource"], panelPath.Child("targets").Index(i).Child("datasource"))
+	}
+	return errs
+}
+
+// Alpha uses typed grid and datasource structs. Accepting other nested fields
+// would acknowledge a successful write and silently drop them on the next read.
+func unrepresentableFields(value any, path *field.Path, supported ...string) field.ErrorList {
+	obj, _ := value.(map[string]any)
+	var unknown []string
+	for key := range obj {
+		if !slices.Contains(supported, key) {
+			unknown = append(unknown, key)
 		}
+	}
+	slices.Sort(unknown)
+	var errs field.ErrorList
+	for _, key := range unknown {
+		errs = append(errs, field.Forbidden(path.Child(key), "not supported by library panel storage"))
 	}
 	return errs
 }
