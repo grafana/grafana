@@ -73,8 +73,14 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
   const prevMatch = usePrevious({ params });
   const stateManager = getDashboardScenePageStateManager();
   const { dashboard, isLoading, loadError } = stateManager.useState();
+  const navigationState = location.state;
+  const hasNavigationState = navigationState !== null && typeof navigationState === 'object';
   // After scene migration is complete and we get rid of old dashboard we should refactor dashboardWatcher so this route reload is not need
-  const routeReloadCounter = (location.state as any)?.routeReloadCounter;
+  const routeReloadCounter =
+    hasNavigationState && 'routeReloadCounter' in navigationState ? navigationState.routeReloadCounter : undefined;
+  const playlistNavigationId =
+    hasNavigationState && 'playlistNavigationId' in navigationState ? navigationState.playlistNavigationId : undefined;
+  const isPlaylistEntry = playlistNavigationId !== undefined;
   // Selects which pending changes the same dashboard previews (see pendingChangePreview.ts).
   const pendingChanges = queryParams.pendingChanges;
   const prevParams = useRef<Params<string>>(params);
@@ -96,12 +102,15 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
         urlFolderUid: queryParams.folderUid,
         dashboardTemplateUid: queryParams.dashboardTemplateUid,
         editTemplate: queryParams.editTemplate === true,
+        isPlaylistEntry,
       });
     }
 
     return () => {
       getDashboardSceneProfiler().cancelProfile();
-      preserveDashboardSceneStateInLocalStorage(locationService.getSearch(), uid);
+      if (!isPlaylistEntry) {
+        preserveDashboardSceneStateInLocalStorage(locationService.getSearch(), uid);
+      }
       stateManager.clearState();
       stateManager.resetActiveManager();
     };
@@ -116,6 +125,7 @@ export function DashboardScenePage({ route, queryParams, location }: Props) {
     route.routeName,
     queryParams.folderUid,
     routeReloadCounter,
+    playlistNavigationId,
     type,
     queryParams.path,
     queryParams.gnetId,

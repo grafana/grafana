@@ -7,6 +7,8 @@ const firstDashboardUID = `playlist-options-a-${suffix}`;
 const secondDashboardUID = `playlist-options-b-${suffix}`;
 const playlistUID = `playlist-options-${suffix}`;
 const legacyPlaylistUID = `playlist-legacy-${suffix}`;
+const tabbedDashboardUID = `playlist-tabs-${suffix}`;
+const tabbedPlaylistUID = `playlist-tab-views-${suffix}`;
 let playlistAPI = '';
 
 function dashboard(title: string, uid: string) {
@@ -66,6 +68,54 @@ test.describe('Playlist item options', { tag: ['@various'] }, () => {
       expect(response.ok()).toBe(true);
     }
 
+    const tabbedDashboard = await request.post(
+      `/apis/dashboard.grafana.app/v2beta1/namespaces/${encodeURIComponent(namespace)}/dashboards`,
+      {
+        data: {
+          apiVersion: 'dashboard.grafana.app/v2beta1',
+          kind: 'Dashboard',
+          metadata: { name: tabbedDashboardUID },
+          spec: {
+            title: 'Playlist tabbed dashboard',
+            elements: {},
+            layout: {
+              kind: 'TabsLayout',
+              spec: {
+                tabs: ['Overview', 'Details'].map((title) => ({
+                  kind: 'TabsLayoutTab',
+                  spec: { title, layout: { kind: 'GridLayout', spec: { items: [] } } },
+                })),
+              },
+            },
+          },
+        },
+      }
+    );
+    expect(tabbedDashboard.ok(), await tabbedDashboard.text()).toBe(true);
+
+    const tabbedPlaylist = await request.post(playlistAPI, {
+      data: {
+        apiVersion: 'playlist.grafana.app/v1',
+        kind: 'Playlist',
+        metadata: { name: tabbedPlaylistUID },
+        spec: {
+          title: 'Playlist with consecutive dashboard views',
+          interval: '6s',
+          items: [
+            {
+              type: 'dashboard_by_uid',
+              value: tabbedDashboardUID,
+              interval: '30s',
+              dashboardView: { queryString: 'dtab=Details' },
+            },
+            { type: 'dashboard_by_uid', value: tabbedDashboardUID },
+            { type: 'dashboard_by_uid', value: secondDashboardUID },
+          ],
+        },
+      },
+    });
+    expect(tabbedPlaylist.ok(), await tabbedPlaylist.text()).toBe(true);
+
     const response = await request.post(playlistAPI, {
       data: {
         apiVersion: 'playlist.grafana.app/v1',
@@ -100,10 +150,31 @@ test.describe('Playlist item options', { tag: ['@various'] }, () => {
   test.afterAll(async ({ request }) => {
     if (playlistAPI) {
       await request.delete(`${playlistAPI}/${playlistUID}`);
+      await request.delete(`${playlistAPI}/${tabbedPlaylistUID}`);
     }
     await request.delete(`/api/playlists/${legacyPlaylistUID}`);
     await request.delete(`/api/dashboards/uid/${firstDashboardUID}`);
     await request.delete(`/api/dashboards/uid/${secondDashboardUID}`);
+    await request.delete(`/api/dashboards/uid/${tabbedDashboardUID}`);
+  });
+
+  test('restores the default tab in the next playlist entry for the same dashboard', async ({ page, selectors }) => {
+    test.slow();
+    const { next, prev } = selectors.pages.Dashboard.DashNav.playlistControls;
+    const overview = page.getByRole('tab', { name: 'Overview' });
+    const details = page.getByRole('tab', { name: 'Details' });
+
+    await page.goto(`/playlists/play/${tabbedPlaylistUID}`);
+    await expect(details).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId(next).click();
+    await expect(page).toHaveURL((url) => url.pathname.includes(tabbedDashboardUID) && !url.searchParams.has('dtab'));
+    await expect(overview).toHaveAttribute('aria-selected', 'true', { timeout: 4_000 });
+
+    await page.getByTestId(prev).click();
+    await expect(details).toHaveAttribute('aria-selected', 'true');
+    await page.getByTestId(next).click();
+    await expect(overview).toHaveAttribute('aria-selected', 'true');
+    await expect(page).toHaveURL(new RegExp(`/d/${secondDashboardUID}(?:/|\\\\?|$)`), { timeout: 12_000 });
   });
 
   test('edits and plays a playlist created without per-item options', async ({ page, request }) => {

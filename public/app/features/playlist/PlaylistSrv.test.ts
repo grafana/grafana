@@ -344,6 +344,7 @@ describe('PlaylistSrv', () => {
   });
 
   it('keeps a single clean playback when start() calls overlap', async () => {
+    locationService.push('/playlists/foo?kiosk');
     const getValidUrl = () => (srv as any).validPlaylistUrl; // eslint-disable-line @typescript-eslint/no-explicit-any
 
     let resolveA: (items: PlaylistItemUI[]) => void = () => {};
@@ -376,6 +377,7 @@ describe('PlaylistSrv', () => {
 
       expect(srv.state.isPlaying).toBe(true);
       expect(getValidUrl()).toBe('/url/to/b');
+      expect(locationService.getSearchObject()).toMatchObject({ kiosk: true });
       expect((srv as any).startUrl).toBe(initialUrl); // eslint-disable-line @typescript-eslint/no-explicit-any
       // Start A's timeout was cleaned up, not leaked.
       expect(jest.getTimerCount()).toBe(1);

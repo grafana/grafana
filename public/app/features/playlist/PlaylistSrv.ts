@@ -30,6 +30,7 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
   private nextTimeoutId: ReturnType<typeof setTimeout> | undefined;
   private entries: PlaylistEntry[] = [];
   private index = 0;
+  private navigationId = 0;
   declare private startUrl: string;
   private numberOfLoops = 0;
   declare private validPlaylistUrl: string;
@@ -54,19 +55,23 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
     this.validPlaylistUrl = nextDashboardUrl;
     this.nextTimeoutId = setTimeout(() => this.next(), entry.interval);
 
-    const urlWithParams = urlUtil.renderUrl(nextDashboardUrl, {
-      ...dashboardParams,
-      ...urlUtil.parseKeyValue(normalizeDashboardViewQueryString(entry.queryString) ?? ''),
-      ...filteredParams,
-    });
+    const destination = {
+      pathname: nextDashboardUrl,
+      search: urlUtil.toUrlParams({
+        ...dashboardParams,
+        ...urlUtil.parseKeyValue(normalizeDashboardViewQueryString(entry.queryString) ?? ''),
+        ...filteredParams,
+      }),
+      state: { playlistNavigationId: ++this.navigationId },
+    };
 
     // When starting the playlist from the PlaylistStartPage component using the playlist URL, we want to replace the
     // history entry to support the back button
     // When starting the playlist from the playlist modal, we want to push a new history entry
     if (replaceHistoryEntry) {
-      locationService.getHistory().replace(urlWithParams);
+      locationService.getHistory().replace(destination);
     } else {
-      locationService.push(urlWithParams);
+      locationService.push(destination);
     }
   }
 
@@ -135,7 +140,7 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
     }
 
     // No awaits from here on, so the later of two overlapping start() calls cleanly replaces the earlier.
-    this.stop();
+    this.clearPlaybackListeners();
     this.startUrl = startUrl;
     this.index = 0;
     this.entries = entries;
@@ -147,6 +152,11 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
     this.navigateToDashboard(true);
   }
 
+  private clearPlaybackListeners() {
+    this.locationListenerUnsub?.();
+    clearTimeout(this.nextTimeoutId);
+  }
+
   stop() {
     if (!this.state.isPlaying) {
       return;
@@ -155,13 +165,7 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
     this.index = 0;
     this.setState({ isPlaying: false });
 
-    if (this.locationListenerUnsub) {
-      this.locationListenerUnsub();
-    }
-
-    if (this.nextTimeoutId) {
-      clearTimeout(this.nextTimeoutId);
-    }
+    this.clearPlaybackListeners();
 
     if (locationService.getSearchObject().kiosk) {
       locationService.partial({ kiosk: null });
