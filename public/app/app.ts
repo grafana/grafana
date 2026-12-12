@@ -297,7 +297,7 @@ export class GrafanaApp {
         bootTasks.push(contextSrv.fetchUserPermissions());
       }
       if (
-        contextSrv.isSignedIn &&
+        isSignedInOrAnonymous() &&
         getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false) &&
         (fetchUserPermissions || contextSrv.hasPermission(AccessControlAction.NotebooksCreate))
       ) {
