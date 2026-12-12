@@ -140,6 +140,7 @@ func convertAnnotationQuery_V2beta1_to_V2alpha1(in *dashv2beta1.DashboardAnnotat
 	out.Spec.Hide = in.Spec.Hide
 	out.Spec.IconColor = in.Spec.IconColor
 	out.Spec.Name = in.Spec.Name
+	out.Spec.Description = in.Spec.Description
 	out.Spec.BuiltIn = in.Spec.BuiltIn
 	out.Spec.Filter = (*dashv2alpha1.DashboardAnnotationPanelFilter)(in.Spec.Filter)
 	out.Spec.LegacyOptions = in.Spec.LegacyOptions

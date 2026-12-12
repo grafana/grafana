@@ -3250,6 +3250,10 @@
           "datasource": {
             "$ref": "#/components/schemas/DataSourceRef"
           },
+          "description": {
+            "description": "Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.",
+            "type": "string"
+          },
           "enable": {
             "description": "When enabled the annotation query is issued with every dashboard refresh",
             "type": "boolean"

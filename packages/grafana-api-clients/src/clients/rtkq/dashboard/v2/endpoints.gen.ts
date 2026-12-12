@@ -628,6 +628,8 @@ export type DashboardDataQueryKind = {
 };
 export type DashboardAnnotationQuerySpec = {
   builtIn?: boolean;
+  /** Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls. */
+  description?: string;
   enable: boolean;
   filter?: DashboardAnnotationPanelFilter;
   hide: boolean;

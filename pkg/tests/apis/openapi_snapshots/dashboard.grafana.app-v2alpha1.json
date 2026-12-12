@@ -1215,6 +1215,10 @@
           "datasource": {
             "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2alpha1.DashboardDataSourceRef"
           },
+          "description": {
+            "description": "Description of the annotation query, shown as a tooltip on its toggle in the dashboard controls.",
+            "type": "string"
+          },
           "enable": {
             "type": "boolean",
             "default": false
