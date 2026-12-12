@@ -502,11 +502,11 @@ describe('ExtensionSidebar', () => {
       expect(mockUseDockedDrag.mock.lastCall?.[1]).toMatchObject({ dockSide, dockHeight: 280 });
     });
 
-    it('docks on the other side, at its docked width, when the drag asks it to', () => {
+    it.each(['left', 'right'] as const)('docks at the width of the edge %s it is docked on', (dockSide) => {
       setTestFlags({ 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true });
-      renderDocked(FloatingCapable, { extensionSidebarWidth: 420 });
+      renderDocked(FloatingCapable, { dockSide, extensionSidebarWidth: 420, extensionSidebarLeftWidth: 300 });
 
-      expect(mockUseDockedDrag.mock.lastCall?.[1]).toMatchObject({ dockWidth: 420 });
+      expect(mockUseDockedDrag.mock.lastCall?.[1]).toMatchObject({ dockWidth: dockSide === 'left' ? 300 : 420 });
     });
 
     it('docks on the other side when the drag asks it to', () => {
@@ -550,6 +550,38 @@ describe('ExtensionSidebar', () => {
         width: '480px',
         height: '168px',
       });
+    });
+  });
+
+  describe('Pathfinder', () => {
+    const pathfinderId = 'grafana-pathfinder-app';
+    const Pathfinder = (props: { extensionSidebarPresentation?: string }) => <MockComponent {...props} />;
+    Pathfinder.meta = { ...MockComponent.meta, pluginId: pathfinderId };
+    const pathfinderItem: AddedComponentRegistryItem = {
+      ...addedComponentRegistryItemMock,
+      pluginId: pathfinderId,
+      component: Pathfinder,
+    };
+
+    afterEach(() => setTestFlags({}));
+
+    it('lets a docked Pathfinder be dragged to another edge or out to float, moving only its own sidebar', () => {
+      setTestFlags({ 'grafana.extensionSidebarFloating': true, 'grafana.extensionSidebarPlacements': true });
+      mockUsePluginComponents.mockReturnValue({
+        components: [createComponentWithMeta(pathfinderItem, extensionPointId)],
+        isLoading: false,
+      });
+      mockUseExtensionSidebarContext.mockReturnValue({
+        ...extensionSidebarContextMock,
+        dockedComponentId: getComponentIdFromComponentMeta(pathfinderId, addedComponentConfigMock.title),
+      });
+
+      render(<Sidebar />);
+
+      expect(mockUseDockedDrag.mock.lastCall?.[0]).not.toBeNull();
+      expect(mockUseDockedDrag.mock.lastCall?.[1]).toMatchObject({ canFloat: true });
+      mockUseDockedDrag.mock.lastCall?.[1].onDock('bottom');
+      expect(setExtensionSidebarPlacement).toHaveBeenCalledWith('bottom', 'drag', pathfinderId);
     });
   });
 });
