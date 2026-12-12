@@ -9,6 +9,7 @@ import { useAppNotification } from 'app/core/copy/appNotification';
 import { NotebookAnalytics } from '../analytics/main';
 import {
   NOTEBOOK_DELETE_SOURCE,
+  NOTEBOOK_DUPLICATE_SOURCE,
   NOTEBOOK_EXPORT_SOURCE,
   NOTEBOOK_INCIDENT_ACTION,
   NOTEBOOK_LINK_COPY_SOURCE,
@@ -43,7 +44,7 @@ export function NotebookToolbar({ uid, scene }: { uid?: string; scene: NotebookS
 function NotebookActions({ uid, scene }: { uid: string; scene: NotebookScene }) {
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const { remove, isDeleting } = useDeleteNotebook(NOTEBOOK_DELETE_SOURCE.NOTEBOOK_TOOLBAR);
-  const { duplicate, isDuplicating } = useDuplicateNotebook();
+  const { duplicate, isDuplicating } = useDuplicateNotebook(NOTEBOOK_DUPLICATE_SOURCE.NOTEBOOK_TOOLBAR);
   // Owned here, not by the menu items: those are inside the Dropdown overlay, which unmounts as the
   // menu closes.
   const [isDeclaring, setIsDeclaring] = useState(false);

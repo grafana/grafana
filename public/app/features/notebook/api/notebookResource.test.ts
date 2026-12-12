@@ -266,7 +266,7 @@ describe('duplicateNotebook', () => {
       .mockReturnValueOnce(of(createFetchResponse(copy)));
     setBackendSrv({ fetch } as unknown as BackendSrv);
 
-    await expect(duplicateNotebook('nb-1')).resolves.toHaveProperty('uid', 'nb-copy');
+    await expect(duplicateNotebook('nb-1')).resolves.toMatchObject({ uid: 'nb-copy', cellCount: 3 });
 
     expect(fetch).toHaveBeenCalledTimes(2);
     expect(fetch.mock.calls[0][0]).toEqual(

@@ -4,10 +4,12 @@ import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
 import { useAppNotification } from 'app/core/copy/appNotification';
 
+import { NotebookAnalytics } from '../analytics/main';
+import { type NotebookDuplicateSource } from '../analytics/types';
 import { duplicateNotebook } from '../api/notebookResource';
 import { notebookEditUrl } from '../urls';
 
-export function useDuplicateNotebook() {
+export function useDuplicateNotebook(source: NotebookDuplicateSource) {
   const [isDuplicating, setIsDuplicating] = useState(false);
   const inFlight = useRef(false);
   const notifyApp = useAppNotification();
@@ -22,6 +24,7 @@ export function useDuplicateNotebook() {
       try {
         await beforeDuplicate?.();
         const created = await duplicateNotebook(uid);
+        NotebookAnalytics.createdFromDuplicate(created.uid, source, created.cellCount);
         locationService.push(notebookEditUrl(created.uid));
       } catch (error) {
         notifyApp.error(
@@ -33,7 +36,7 @@ export function useDuplicateNotebook() {
         setIsDuplicating(false);
       }
     },
-    [notifyApp]
+    [notifyApp, source]
   );
 
   return { duplicate, isDuplicating };

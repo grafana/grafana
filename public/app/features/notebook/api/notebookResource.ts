@@ -102,7 +102,7 @@ export async function createNotebook(spec: NotebookSpec): Promise<CreatedNoteboo
 }
 
 /** Copy the saved spec into a new resource, preserving panel and datasource references but not resource history. */
-export async function duplicateNotebook(uid: string): Promise<CreatedNotebook> {
+export async function duplicateNotebook(uid: string): Promise<CreatedNotebook & { cellCount: number }> {
   const read = await dispatch(
     dashboardAPIv2beta1.endpoints.getNotebook.initiate({ name: uid }, { subscribe: false, forceRefetch: true })
   );
@@ -117,13 +117,14 @@ export async function duplicateNotebook(uid: string): Promise<CreatedNotebook> {
 
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- generated client type bridged to the schema spec at the read seam
   const source = read.data.spec as unknown as NotebookSpec;
-  return createNotebook({
+  const created = await createNotebook({
     ...source,
     title: t('notebooks.duplicate.title', 'Copy of {{title}}', {
       title: source.title,
       interpolation: { escapeValue: false },
     }),
   });
+  return { ...created, cellCount: created.cells?.length ?? source.layout.spec.cells.length };
 }
 
 /**

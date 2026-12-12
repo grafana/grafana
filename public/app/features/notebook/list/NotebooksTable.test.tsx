@@ -1,9 +1,10 @@
 import { render, screen, waitFor, within } from 'test/test-utils';
 
-import { locationService } from '@grafana/runtime';
+import { locationService, onInteraction, setEchoSrv } from '@grafana/runtime';
 import { useDeleteNotebookMutation } from 'app/api/clients/dashboard/v2beta1';
 import { AppNotificationList } from 'app/core/components/AppNotifications/AppNotificationList';
 import { contextSrv } from 'app/core/services/context_srv';
+import { Echo } from 'app/core/services/echo/Echo';
 
 import { duplicateNotebook } from '../api/notebookResource';
 
@@ -130,18 +131,29 @@ describe('NotebooksTable delete', () => {
 });
 
 describe('NotebooksTable duplicate', () => {
+  const createdEvent = jest.fn();
+  let unsubscribe: () => void;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    setEchoSrv(new Echo());
+    unsubscribe = onInteraction('grafana_notebook_created', createdEvent);
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
-    jest.mocked(duplicateNotebook).mockResolvedValue({ uid: 'nb-copy', url: '/notebooks/nb-copy' });
     setupDelete();
   });
 
   afterEach(() => {
+    unsubscribe();
     jest.restoreAllMocks();
   });
 
-  it('duplicates the selected row and opens the new notebook in edit mode', async () => {
+  it('opens the selected row’s copy in edit mode and reports one creation after it succeeds', async () => {
+    let finishCopy = () => {};
+    jest.mocked(duplicateNotebook).mockReturnValue(
+      new Promise((resolve) => {
+        finishCopy = () => resolve({ uid: 'nb-copy', url: '/notebooks/nb-copy', cellCount: 2 });
+      })
+    );
     const { user } = renderTable([row(), row({ uid: 'nb2', title: 'Checkout errors' })]);
     const secondRow = await screen.findByRole('row', { name: /Checkout errors/ });
 
@@ -149,8 +161,21 @@ describe('NotebooksTable duplicate', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Duplicate' }));
 
     await waitFor(() => expect(duplicateNotebook).toHaveBeenCalledWith('nb2'));
+    expect(createdEvent).not.toHaveBeenCalled();
+    finishCopy();
     await waitFor(() => expect(locationService.getLocation().pathname).toBe('/notebooks/nb-copy'));
     expect(locationService.getLocation().search).toBe('?edit=true');
+    expect(createdEvent.mock.calls).toEqual([
+      [
+        {
+          notebookUid: 'nb-copy',
+          source: 'notebook_list',
+          cellCount: 2,
+          creation_method: 'duplicate',
+          schema_version: 1,
+        },
+      ],
+    ]);
   });
 
   it('hides duplication without create permission', async () => {
