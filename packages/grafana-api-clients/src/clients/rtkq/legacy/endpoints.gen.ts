@@ -2401,8 +2401,8 @@ export type EnableDataSourceCacheApiArg = {
   /** Optional datasource type used to disambiguate datasource UID lookups. */
   dataSourceType?: string;
 };
-export type QueryMetricsWithExpressionsApiResponse = /** status 200 (empty) */
-  | QueryDataResponseContainsTheResultsFromAQueryDataRequest
+export type QueryMetricsWithExpressionsApiResponse =
+  | /** status 200 (empty) */ QueryDataResponseContainsTheResultsFromAQueryDataRequest
   | /** status 207 (empty) */ QueryDataResponseContainsTheResultsFromAQueryDataRequest;
 export type QueryMetricsWithExpressionsApiArg = {
   metricRequest: MetricRequest;

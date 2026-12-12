@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"sync/atomic"
 	"time"
@@ -20,10 +21,15 @@ const (
 	sourceBridge        = "bridge"
 	sourceLocalPlugin   = "local-plugin"
 	sourceDev           = "dev"
+	sourceCustomAPIs    = "custom-apis"
 	aggregateSourceName = "aggregate:"
+	coreSourceName      = "core:"
 )
 
 func aggregateSource(target string) string { return aggregateSourceName + target }
+
+// coreSource names the source of a [router.core.<name>] section.
+func coreSource(name string) string { return coreSourceName + name }
 
 // sourceStatus is how a route source's loads or polls are going.
 type sourceStatus struct {
@@ -113,8 +119,9 @@ func (p *pollStatus) recordSuccess(now time.Time) (first bool) {
 }
 
 // recordFailure records a failed attempt, and reports whether it was the
-// source's first attempt: the first attempt ends the cloud loader's pending
-// state, failed or not, so its poll loop wakes the router for it.
+// source's first attempt, so its poll loop wakes the router to observe it.
+// Only the fallback's first failure ends its startup wait; other sources
+// must succeed or exhaust the grace period.
 func (p *pollStatus) recordFailure() (first bool) {
 	return p.failures.Add(1) == 1 && p.successes.Load() == 0
 }
@@ -158,6 +165,10 @@ type polledSource struct {
 	status   pollStatus
 	// snapshot is written only by the poll loop; nil until the first poll.
 	snapshot atomic.Pointer[polledSnapshot]
+	// shrunk is the smaller set of backends a poll returned that was not
+	// accepted yet (see suspiciousShrink). Only the poll loop uses it.
+	shrunk    []Backend
+	hasShrunk bool
 }
 
 // sourceFetcher is what a polledSource polls.
@@ -215,7 +226,7 @@ func (p *polledSource) run(ctx context.Context, dirty chan<- struct{}) {
 
 // poll runs one attempt and records its outcome on the cooldown, which
 // schedules the next one. It wakes dirty on the source's first attempt, failed
-// or not, since that ends the cloud loader's wait for it, on a success after a
+// or not, so the cloud loader observes its startup status, on a success after a
 // failure, and when the backends' keys change.
 func (p *polledSource) poll(ctx context.Context, dirty chan<- struct{}) {
 	now := time.Now()
@@ -223,8 +234,13 @@ func (p *polledSource) poll(ctx context.Context, dirty chan<- struct{}) {
 
 	backends, skipped, err := p.fetcher.fetch(ctx)
 	p.status.duration.observe(time.Since(now))
+	if err == nil {
+		err = p.checkShrink(prev.backends, backends)
+	}
 	if err != nil {
-		p.cooldown.OnFailure(now)
+		// Backoff counts from the failure, not from the poll's start: a fetch
+		// that hung until its timeout would otherwise retry at once.
+		p.cooldown.OnFailure(time.Now())
 		logging.FromContext(ctx).Warn("router: source poll failed, keeping its last backends and backing off", "source", p.source, "err", err)
 		p.snapshot.Store(&polledSnapshot{backends: prev.backends, err: err})
 		if p.status.recordFailure() {
@@ -242,6 +258,44 @@ func (p *polledSource) poll(ctx context.Context, dirty chan<- struct{}) {
 	if first || prev.err != nil || !sameKeySet(backendKeys(prev.backends), backendKeys(backends)) {
 		wake(dirty)
 	}
+}
+
+// minGroupsForShrinkCheck is how many backends a source needs before losing
+// more than half of them at once is suspicious. A source with fewer loses a
+// large share whenever one group goes.
+const minGroupsForShrinkCheck = 8
+
+// suspiciousShrink reports whether next is so much smaller than prev that it
+// is more likely a target answering from a partial or empty state, as an
+// apiserver or operator does while it restarts, than a real change: all of
+// the backends gone, or more than half of at least minGroupsForShrinkCheck.
+func suspiciousShrink(prev, next []Backend) bool {
+	switch {
+	case len(prev) == 0:
+		return false
+	case len(next) == 0:
+		return true
+	default:
+		return len(prev) >= minGroupsForShrinkCheck && len(next)*2 < len(prev)
+	}
+}
+
+// checkShrink holds back a poll whose result is a suspicious shrink. A source
+// that drops groups that its target did serve retires them, which resets their
+// breakers and ends their watches, and re-adds them a poll later. So the
+// smaller set is accepted only when the next successful poll returns it again.
+// The previous backends keep serving until then.
+func (p *polledSource) checkShrink(prev, next []Backend) error {
+	if !suspiciousShrink(prev, next) {
+		p.shrunk, p.hasShrunk = nil, false
+		return nil
+	}
+	if p.hasShrunk && sameKeySet(backendKeys(p.shrunk), backendKeys(next)) {
+		p.shrunk, p.hasShrunk = nil, false // two polls agree: it is a real change
+		return nil
+	}
+	p.shrunk, p.hasShrunk = next, true
+	return fmt.Errorf("router: %d of the source's %d groups came back, keeping the others until a second poll agrees", len(next), len(prev))
 }
 
 // teardown releases what the source holds, once its poll loop has stopped.

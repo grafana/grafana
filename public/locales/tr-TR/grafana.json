@@ -957,6 +957,9 @@
       },
       "delivered-to": "Teslim alan:",
       "delivery-duration": "Son teslimat zamanı: <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Henüz herhangi bir iletişim noktanız yok"
       },
@@ -985,10 +988,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "Ada veya türe göre ara",
       "placeholder-search": "Ara"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "İletişim Noktaları",
-      "label-notification-templates": "Bildirim Şablonları"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "iletişim noktası ekle",
@@ -1497,6 +1496,68 @@
         "view-instances": ""
       },
       "interval": "Değerlendirme aralığı: {{interval}}",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_one": "",
+        "alert-count_other": "",
+        "converted_one": "",
+        "converted_other": "",
+        "folder-group-count_one": "",
+        "folder-group-count_other": "",
+        "recording-count_one": "",
+        "recording-count_other": "",
+        "some-plugin-managed_one": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_one": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Kayıtlar",
         "to": "hedef"
@@ -2500,6 +2561,7 @@
       "alert-rules": "Uyarı kuralları",
       "alerts": "Uyarılar",
       "contact-points": "İletişim noktaları",
+      "legacy-groups": "",
       "notification-policies": "Bildirim politikaları",
       "recently-deleted": "Son silinenler",
       "recording-rules": "",
@@ -2623,10 +2685,6 @@
       "title-error-loading-alertmanager-config": "Alertmanager yapılandırması yüklenirken hata oluştu",
       "title-notification-policies-have-changed": "Bildirim politikaları değiştirildi"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Bildirim Politikaları",
-      "label-time-intervals": "Zaman aralıkları"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Bildirim politikası ağacını göster"
     },
@@ -2672,10 +2730,6 @@
       },
       "text-loading-notification-templates": "Bildirim şablonları yükleniyor",
       "title-failed-to-fetch-notification-templates": "Bildirim şablonları getirilemedi"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Yeni bildirim şablonu",
-      "create-notification-templates-customize-notifications": "Bildirimlerinizi özelleştirmek için bildirim şablonları oluşturun."
     },
     "notifications-list": {
       "error-fetching": "Bildirimler alınırken hata oluştu",
@@ -3026,20 +3080,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4431,6 +4476,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Ana içeriğe geç",
     "st-loading": {
       "background-tooltip": "{{itemName}} hazırlanıyor",
@@ -5056,6 +5112,15 @@
       "failed-count_other": "{{count}} pano geri yüklenemedi",
       "success-count_one": "{{count}} pano başarıyla geri yüklendi",
       "success-count_other": "{{count}} pano başarıyla geri yüklendi"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Benimle paylaşılan",
     "starred-folders": "Yıldızlı klasörler",
@@ -13749,12 +13814,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -15541,9 +15600,16 @@
     },
     "migrate": {
       "all-resources": "Tüm kaynaklar",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana bu dalı oluşturur ve sizin için çekme isteğini (pull request) açar. Farklı bir dal kullanmak için adı düzenleyin.",
       "branch-label": "Hedef dal",
       "branch-must-differ": "Yapılandırılmış daldan ({{branch}}) farklı bir dal seçin",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "İptal et",
       "drawer-description": "Henüz Git tarafından yönetilmeyen tüm kaynaklar seçilen depoya geçirilecek. Bu tek seferlik bir işlemdir.",
       "drawer-title": "GitOps'a geçiş yap",
@@ -15571,6 +15637,7 @@
       "migrate-button-selected": "Seçilenleri geçir",
       "migrate-everything": "Her şeyi geçir",
       "n-of-m-managed": "{{total}} kaynağın {{managed}} tanesi yönetiliyor",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} aşağıda gösterilmiyor, bu nedenle bu liste eksik. Burada her şeyi seçmek yalnızca listelenen kaynakları geçirir; yönetilmeyen tüm kaynakları dâhil etmek için Her şeyi geçir seçeneğini kullanın veya listenin tamamını yüklemek için sayfayı yenileyin.",
       "partial-error-title": "Bazı kaynak türleri yüklenemedi",
       "repo-description": "Kaynaklarınızın geçirileceği depo.",
@@ -15591,7 +15658,7 @@
       "resources-to-migrate-empty": "Mevcut aramayla eşleşen klasör veya kaynak yok.",
       "resources-to-migrate-heading": "Geçirilecek kaynaklar",
       "resources-to-migrate-search": "Klasörlerde ve kaynaklarda ara",
-      "resources-to-migrate-subtitle": "Tüm klasörleri veya bunların içindeki tek tek kaynakları seçin. Bir klasör seçildiğinde alt klasörlerindeki her şey de seçilir.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Çekme isteği (pull request) açıkken taşınan kaynakları bu örnekte tutarak dal birleştirilene kadar etkin kalmalarını sağlayabilirsiniz. Bu kaynaklar, çekme isteği (pull request) birleştirilmeden önce manuel olarak silinmelidir; aksi takdirde çakışan kaynaklar nedeniyle eşitleme sırasında hatalar oluşur.",
       "retain-resources-label": "İnceleme sırasında mevcut kaynakları koru",
       "retain-resources-warning-body": "Çekme isteğini (pull request) birleştirmeden önce taşınan kaynakları kendiniz silmelisiniz. Dal birleştirildiğinde hâlâ mevcutlarsa gelen yönetilen kaynaklarla çakışır ve otomatik olarak eşleştirilemezler.",
@@ -15601,6 +15668,8 @@
       "workflow-label": "Değişiklikler nasıl uygulanmalı?",
       "workflow-write-description": "Taşınan kaynakları doğrudan deponun yapılandırılmış dalına yazın.",
       "workflow-write-title": "Yapılandırılmış dala yürütme (commit) gönder",
+      "counts-error-more_one": "",
+      "counts-error-more_other": "",
       "drawer-description-selective_one": "Seçilen {{count}} kaynak (ve onu içeren klasör) seçilen depoya taşınacaktır. Bu tek seferlik bir işlemdir.",
       "drawer-description-selective_other": "Seçilen {{count}} kaynak (ve onu içeren klasörler) seçilen depoya taşınacaktır. Bu tek seferlik bir işlemdir.",
       "resources-folder-summary_one": "{{count}} kaynak",
@@ -15610,7 +15679,15 @@
       "resources-to-migrate-migrate-all_one": "Tümünü geçir ({{count}})",
       "resources-to-migrate-migrate-all_other": "Tümünü geçir ({{count}})",
       "resources-to-migrate-migrate-selected_one": "Seçilenleri geçir ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Seçilenleri geçir ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Seçilenleri geçir ({{count}})",
+      "unsupported-alert-rules_one": "",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_one": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_one": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_one": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Bu klasörün bir meta veri dosyasına sahip olup olmadığı doğrulanamadı. Lütfen daha sonra tekrar deneyin.",
@@ -15882,6 +15959,7 @@
       "status-filter-warning": "Uyarılar",
       "status-pending": "Bekliyor",
       "status-synced": "Senkronize edildi",
+      "type-file": "",
       "view": "Göster"
     },
     "resource-view": {
@@ -16784,6 +16862,7 @@
     },
     "actions": {
       "created-by-me": "Benim oluşturduklarım",
+      "drafts-only": "",
       "include-panels": "Panelleri dâhil et",
       "remove-datasource-filter": "Veri kaynağı: {{datasource}}",
       "sort-placeholder": "Sırala",
@@ -17347,11 +17426,17 @@
         "label-none": "Yok"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Renk modu"
     },
     "name-graph-mode": "Grafik modu",
+    "name-layout": "",
     "name-show-percent-change": "Yüzde değişimini göster",
+    "name-size": "",
     "name-text-alignment": "Metin hizalama",
     "name-text-mode": "Metin modu",
     "name-wide-layout": "Geniş düzen",
@@ -17385,6 +17470,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "İstatistik",

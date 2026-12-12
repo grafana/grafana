@@ -453,8 +453,7 @@ export function useDockedDrag(
       return;
     }
     let drag:
-      | { pointerId: number; x: number; y: number; dragging: boolean; preview: EdgeActionPreview | null }
-      | undefined;
+      { pointerId: number; x: number; y: number; dragging: boolean; preview: EdgeActionPreview | null } | undefined;
     let swallowClick = false;
 
     const onPointerDown = (event: PointerEvent) => {

@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react';
+
 import { API_GROUP as DASHBOARD_API_GROUP } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { API_GROUP as FOLDER_API_GROUP } from '@grafana/api-clients/rtkq/folder/v1beta1';
 import { API_GROUP as PLAYLIST_API_GROUP } from '@grafana/api-clients/rtkq/playlist/v1';
@@ -18,7 +20,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { checkFolderPermission } from 'app/features/browse-dashboards/permissions';
 import { ROUTES as CONNECTIONS_ROUTES } from 'app/features/connections/constants';
 import { canCreateNotebooks } from 'app/features/notebook/permissions';
-import { NOTEBOOKS_BASE_URL } from 'app/features/notebook/urls';
+import { NOTEBOOKS_BASE_URL, notebookNewEditUrl } from 'app/features/notebook/urls';
 import { CONNECTIONS_URL, PROVISIONING_URL } from 'app/features/provisioning/constants';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -30,7 +32,7 @@ function page(base: string, suffix = '') {
 // Every create path is built here, so only a user who can create gets one and the folder is encoded in one
 // place. `folderParam` names the query parameter the page reads its folder from; without it the page takes none.
 // `canCreate` gets the access info of the caller's folder, for a kind that is created in it.
-function createPage(
+export function createPage(
   path: string,
   canCreate: (folderAccess?: WithAccessControlMetadata) => boolean,
   folderParam?: string
@@ -55,7 +57,7 @@ interface CoreKindInfo extends KindInfo {
 /**
  * Kinds Grafana serves itself, each described once: what it is called, which icon it gets and where
  * its pages are, so that every list of mixed kinds shows a kind the same way. A feature that needs to
- * know more about a kind, such as how to list it, spreads the kind's row into an entry of its own.
+ * know more about a kind, such as how to list it, keeps that by the kind's row.
  */
 export const CORE_KINDS = {
   // No `getCreateRoute`: a folder is created in a drawer, with no page of its own
@@ -103,7 +105,7 @@ export const CORE_KINDS = {
     getRoute: page(NOTEBOOKS_BASE_URL),
     // The page is not-found while the flag is off, even for a user with the permission
     getCreateRoute: createPage(
-      `${NOTEBOOKS_BASE_URL}/new`,
+      notebookNewEditUrl(),
       () => getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false) && canCreateNotebooks()
     ),
   },
@@ -181,7 +183,9 @@ export const CORE_KINDS = {
 
 const kinds: CoreKindInfo[] = Object.values(CORE_KINDS);
 const appKinds = new Map<string, KindInfo>();
+const manifestKindKeys = new Set<string>();
 const appKindListeners = new Set<() => void>();
+let allKinds: readonly KindInfo[] = kinds;
 
 /**
  * Whether `group` names this kind: its own group, or for a collection kind a group served inside the
@@ -191,65 +195,99 @@ export function coversGroup(kind: KindInfo, group: string): boolean {
   return kind.group === group || (kind.collectionGroup === true && group.endsWith(`.${kind.group}`));
 }
 
-/** Every kind: the ones Grafana serves itself, then the ones app plugins add. */
-export function getKinds(): KindInfo[] {
-  return [...kinds, ...appKinds.values()];
+/**
+ * Every kind: the ones Grafana serves itself, then the app kinds. The same list until app kinds are added, so a
+ * view can memoize on it.
+ */
+export function getKinds(): readonly KindInfo[] {
+  return allKinds;
 }
 
 /**
- * The kind an object of this API group and Kubernetes kind belongs to, among core and app kinds. Undefined when
- * either is missing.
+ * The kind an object of this API group and Kubernetes kind belongs to, among `rows`: every core and app kind
+ * unless given. Undefined when the group or the kind is missing.
  */
-export function findKind(group?: string, kind?: string): KindInfo | undefined {
+export function findKind(group?: string, kind?: string, rows: readonly KindInfo[] = getKinds()): KindInfo | undefined {
   if (!group || !kind) {
     return undefined;
   }
-  return getKinds().find((row) => row.kind === kind && coversGroup(row, group));
+  return rows.find((row) => row.kind === kind && coversGroup(row, group));
 }
 
 /**
- * The kind an object of this API group and plural resource name belongs to, among core and app kinds. Undefined
- * when either is missing.
+ * The kind an object of this API group and plural resource name belongs to, among `rows`: every core and app
+ * kind unless given. Undefined when the group or the resource is missing.
  */
-export function findKindByResource(group?: string, resource?: string): KindInfo | undefined {
+export function findKindByResource(
+  group?: string,
+  resource?: string,
+  rows: readonly KindInfo[] = getKinds()
+): KindInfo | undefined {
   if (!group || !resource) {
     return undefined;
   }
-  return getKinds().find((row) => row.resource === resource && coversGroup(row, group));
+  return rows.find((row) => row.resource === resource && coversGroup(row, group));
 }
 
 export function isSameKind(a: Pick<KindInfo, 'group' | 'kind'>, b: Pick<KindInfo, 'group' | 'kind'>): boolean {
   return a.group === b.group && a.kind === b.kind;
 }
 
-/** The kinds that app plugins add. */
+/** The kinds of app plugins, from their manifests and their modules. */
 export function getAppKinds(): KindInfo[] {
   return [...appKinds.values()];
 }
 
-/** Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row. */
+/**
+ * Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row, and a kind from an app
+ * manifest keeps its manifest row.
+ */
 export function addKinds(added: KindInfo[]) {
+  setAppKinds(added.filter((kind) => !manifestKindKeys.has(appKindKey(kind))));
+}
+
+/** Adds the kinds of the app manifests. Each replaces the row a plugin added for the same group and kind. */
+export function addManifestKinds(added: KindInfo[]) {
+  added.forEach((kind) => manifestKindKeys.add(appKindKey(kind)));
+  setAppKinds(added);
+}
+
+export function appKindKey({ group, kind }: Pick<KindInfo, 'group' | 'kind'>): string {
+  return `${group}/${kind}`;
+}
+
+function setAppKinds(added: KindInfo[]) {
   let changed = false;
   for (const kind of added) {
     if (!kinds.some((row) => row.kind === kind.kind && coversGroup(row, kind.group))) {
-      appKinds.set(`${kind.group}/${kind.kind}`, kind);
+      appKinds.set(appKindKey(kind), kind);
       changed = true;
     }
   }
   if (changed) {
+    allKinds = [...kinds, ...appKinds.values()];
     appKindListeners.forEach((listener) => listener());
   }
 }
 
 /**
- * Calls `listener` each time a plugin adds kinds, and returns the function that stops it. A plugin adds its kinds
- * when its module loads, which may be after a view that lists kinds first rendered.
+ * Calls `listener` each time app kinds are added, and returns the function that stops it. They come from the app
+ * manifests, loaded at startup, and from a plugin's module when it loads. Both can be after a view that lists kinds
+ * first rendered.
  */
 export function subscribeToAppKinds(listener: () => void): () => void {
   appKindListeners.add(listener);
   return () => {
     appKindListeners.delete(listener);
   };
+}
+
+/**
+ * Every kind, for a view to render from: the same list as `getKinds`, and the view renders again when app kinds
+ * are added.
+ */
+export function useKinds(): readonly KindInfo[] {
+  return useSyncExternalStore(subscribeToAppKinds, getKinds);
 }
 
 /** The kind behind a dashboard search row's kind string; undefined for rows such as panels. */

@@ -15,8 +15,6 @@ weight: 150
 
 # Cross-dashboard variables
 
-{{< docs/public-preview product="Cross-dashboard variables" featureFlag="`grafana.dashboardGlobalVariables`" >}}
-
 Unlike variables that are specific to the dashboard in which you build them, you can create _cross-dashboard variables_ for use across multiple dashboards.
 These variables help ensure consistent naming across your organization and eliminate the need to re-create the same variables every time you add a new dashboard.
 
@@ -36,7 +34,7 @@ For example, in the preceding image, there are two variables in the "Core metric
 The following image shows a dashboard in the "Core metrics" folder.
 As a result, the variables in the "Core metrics" folder are available to that dashboard, as well as all the global variables:
 
-![Available cross-dashboard variables in dashboard sidebar](/media/docs/grafana/dashboards/screenshot-cross-dash-variables-sidebar-v13.3.1.png)
+![Available cross-dashboard variables in dashboard sidebar](/media/docs/grafana/dashboards/screenshot-cross-dash-variables-sidebar-v13.3.2.png)
 
 Variables in other folders aren't available to that dashboard.
 
@@ -70,6 +68,8 @@ To create cross-dashboard variables, follow these steps:
 
 <!-- prettier-ignore-end -->
 
+To provision cross-dashboard variables as code, refer to [Provision cross-dashboard variables using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/grafana-resources/terraform-cross-dashboard-variables/).
+
 ## Add cross-dashboard variables to a dashboard
 
 You can choose which cross-dashboard variables to add to dashboards you create.
@@ -86,7 +86,7 @@ To add cross-dashboard variables to a dashboard, follow these steps:
 1. Select the **Global or folder variable** variable type.
 1. Select the variables you want to add to the dashboard:
 
-   ![Cross-dashboard variable selected and added above dashboard](/media/docs/grafana/dashboards/screenshot-cross-dash-variable-selected-v13.3.1.png)
+   ![Cross-dashboard variable selected and added above dashboard](/media/docs/grafana/dashboards/screenshot-cross-dash-variable-selected-v13.3.2.png)
 
    To add every global variable available, select **All global** and to add every folder variable available, select **All folder**.
 

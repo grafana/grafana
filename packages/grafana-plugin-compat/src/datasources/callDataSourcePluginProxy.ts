@@ -8,8 +8,10 @@ import {
   type FetchResponse,
 } from '@grafana/runtime';
 
-interface RequestOptions
-  extends Pick<BackendSrvRequest, 'method' | 'headers' | 'data' | 'abortSignal' | 'credentials' | 'responseType'> {}
+interface RequestOptions extends Pick<
+  BackendSrvRequest,
+  'method' | 'headers' | 'data' | 'abortSignal' | 'credentials' | 'responseType'
+> {}
 
 interface CallArgs {
   pluginId: string;

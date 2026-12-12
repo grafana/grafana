@@ -221,7 +221,7 @@ func TestGetAnnotationsTimeRange(t *testing.T) {
 	defaultToMs, _ := strconv.ParseInt(defaultToMsStr, 10, 64)
 
 	fakeTimezone, _ := time.LoadLocation("Europe/Madrid")
-	fakeNow := time.Date(2016, 01, 01, 00, 00, 0, 0, fakeTimezone)
+	fakeNow := time.Date(2016, 1, 1, 0, 0, 0, 0, fakeTimezone)
 	startOfYesterdayMadrid, endOfYesterdayMadrid := getStartAndEndOfTheDayBefore(fakeNow, "Europe/Madrid")
 	startOfYesterdayUTC, endOfYesterdayUTC := getStartAndEndOfTheDayBefore(fakeNow, "UTC")
 

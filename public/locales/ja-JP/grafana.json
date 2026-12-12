@@ -952,6 +952,9 @@
       },
       "delivered-to": "配信先：",
       "delivery-duration": "最後の配信にかかった時間 <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "コンタクトポイントがまだありません"
       },
@@ -978,10 +981,6 @@
     "contact-points-filter": {
       "label-search-by-name-or-type": "名前または種類で検索",
       "placeholder-search": "検索"
-    },
-    "contact-points-page-contents": {
-      "label-contact-points": "連絡先",
-      "label-notification-templates": "通知テンプレート"
     },
     "contact-points-tab": {
       "aria-label-add-contact-point": "連絡先を追加",
@@ -1490,6 +1489,62 @@
         "view-instances": ""
       },
       "interval": "{{interval}}ごとに評価",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_other": "",
+        "converted_other": "",
+        "folder-group-count_other": "",
+        "recording-count_other": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "記録",
         "to": "～"
@@ -2484,6 +2539,7 @@
       "alert-rules": "アラートルール",
       "alerts": "アラート",
       "contact-points": "コンタクトポイント",
+      "legacy-groups": "",
       "notification-policies": "通知ポリシー",
       "recently-deleted": "最近削除",
       "recording-rules": "",
@@ -2604,10 +2660,6 @@
       "title-error-loading-alertmanager-config": "Alertmanager設定の読み込みエラー",
       "title-notification-policies-have-changed": "通知ポリシーが変更されました"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "通知ポリシー",
-      "label-time-intervals": "時間間隔"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "通知ポリシーツリーを表示"
     },
@@ -2653,10 +2705,6 @@
       },
       "text-loading-notification-templates": "通知テンプレート読み込み中",
       "title-failed-to-fetch-notification-templates": "通知テンプレートの取得に失敗しました"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "新しい通知テンプレート",
-      "create-notification-templates-customize-notifications": "通知テンプレートを作成して通知をカスタマイズできます。"
     },
     "notifications-list": {
       "error-fetching": "通知の取得中にエラーが発生しました",
@@ -3002,20 +3050,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -4392,6 +4431,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "メインコンテンツへスキップ",
     "st-loading": {
       "background-tooltip": "{{itemName}}を準備しています",
@@ -5007,6 +5057,13 @@
       "all-failed_other": "{{count}}件のダッシュボードの復元に失敗しました。",
       "failed-count_other": "{{count}}件のダッシュボードで失敗しました",
       "success-count_other": "{{count}}件のダッシュボードが正常に復元されました"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_other": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "自分に共有されたもの",
     "starred-folders": "お気に入りフォルダ",
@@ -13640,12 +13697,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -15421,9 +15472,16 @@
     },
     "migrate": {
       "all-resources": "すべてのリソース",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafanaはこのブランチを作成し、プルリクエストを開きます。別のブランチを使用するには、名前を編集してください。",
       "branch-label": "対象ブランチ",
       "branch-must-differ": "設定済みブランチ（{{branch}}）以外のブランチを選択",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "キャンセル",
       "drawer-description": "Gitによってまだ管理されていないすべてのリソースは、選択したリポジトリに移行されます。これは1回限りの操作です。",
       "drawer-title": "GitOpsに移行する",
@@ -15451,6 +15509,7 @@
       "migrate-button-selected": "選択したものを移行",
       "migrate-everything": "すべてを移行する",
       "n-of-m-managed": "{{total}}件中{{managed}}件を管理",
+      "not-supported": "",
       "partial-error-body": "{{kinds}}は以下に表示されないため、このリストは不完全です。ここですべてを選択すると、リストされているリソースのみが移行されます。すべての管理されていないリソースを含めるには「すべてを移行」を使用するか、更新して完全なリストを読み込んでください。",
       "partial-error-title": "一部のリソースタイプを読み込めませんでした",
       "repo-description": "リソースが移行されるリポジトリ。",
@@ -15471,7 +15530,7 @@
       "resources-to-migrate-empty": "現在の検索に一致するフォルダまたはリソースはありません。",
       "resources-to-migrate-heading": "移行するリソース",
       "resources-to-migrate-search": "フォルダとリソースを検索",
-      "resources-to-migrate-subtitle": "フォルダ全体、またはフォルダ内の個々のリソースを選択します。フォルダーを選択すると、その配下のサブフォルダー内にあるすべてのリソースも選択されます。",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "プルリクエストが開いている間は、移行したリソースをこのインスタンスに保持し、ブランチがマージされるまで有効な状態を維持します。これらのリソースは、プルリクエストをマージする前に手動で削除する必要があります。削除しないと、リソースが競合して同期中にエラーが発生します。",
       "retain-resources-label": "レビュー中は既存のリソースを保持",
       "retain-resources-warning-body": "プルリクエストをマージする前に、移行したリソースを手動で削除する必要があります。ブランチのマージ時にこれらが残っていると、取り込まれる管理対象リソースと競合し、同期されません。",
@@ -15481,11 +15540,16 @@
       "workflow-label": "変更をどのように適用しますか？",
       "workflow-write-description": "移行したリソースをリポジトリの設定済みブランチに直接書き込みます。",
       "workflow-write-title": "設定済みブランチにコミット",
+      "counts-error-more_other": "",
       "drawer-description-selective_other": "選択した{{count}}件のリソース（およびそれらを含むフォルダ）が、選択したリポジトリに移行されます。これは1回限りの操作です。",
       "resources-folder-summary_other": "{{count}}件のリソース",
       "resources-to-migrate-footer_other": "{{count}}個のフォルダのうち、{{from}}～{{to}}を表示",
       "resources-to-migrate-migrate-all_other": "すべて（{{count}}件）を移行",
-      "resources-to-migrate-migrate-selected_other": "選択したもの（{{count}}件）を移行"
+      "resources-to-migrate-migrate-selected_other": "選択したもの（{{count}}件）を移行",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "このフォルダにメタデータファイルがあるかどうかを確認できませんでした。後でもう一度お試しください。",
@@ -15749,6 +15813,7 @@
       "status-filter-warning": "警告",
       "status-pending": "保留中",
       "status-synced": "同期済み",
+      "type-file": "",
       "view": "表示"
     },
     "resource-view": {
@@ -16641,6 +16706,7 @@
     },
     "actions": {
       "created-by-me": "自分が作成したもの",
+      "drafts-only": "",
       "include-panels": "パネルを含める",
       "remove-datasource-filter": "データソース：{{datasource}}",
       "sort-placeholder": "並べ替え",
@@ -17203,11 +17269,17 @@
         "label-none": "なし"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "カラーモード"
     },
     "name-graph-mode": "グラフモード",
+    "name-layout": "",
     "name-show-percent-change": "変化率を表示",
+    "name-size": "",
     "name-text-alignment": "テキストの配置",
     "name-text-mode": "テキストモード",
     "name-wide-layout": "ワイドレイアウト",
@@ -17241,6 +17313,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "統計",

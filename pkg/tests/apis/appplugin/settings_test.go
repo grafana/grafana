@@ -22,7 +22,6 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/apiserver/rest"
-	grafanafs "github.com/grafana/grafana/pkg/infra/fs"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -453,25 +452,16 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 	testAppSrc := filepath.Join(repoRoot, "pkg", "plugins", "manager", "testdata", testAppID)
 	testAppDst := filepath.Join(dir, "plugins", testAppID)
 
-	require.NoError(t, grafanafs.CopyRecursive(testAppSrc, testAppDst))
-
-	// CopyFile hard links where it can, so a copied file is replaced rather than
-	// written to, or the write would change the source too.
-	replaceFile := func(path string, data []byte) {
-		t.Helper()
-		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
-			require.NoError(t, err)
-		}
-		require.NoError(t, os.WriteFile(path, data, 0o600))
-	}
+	require.NoError(t, os.CopyFS(testAppDst, os.DirFS(testAppSrc)))
 
 	manifestDst := filepath.Join(testAppDst, "app-sdk-manifest.json")
 	switch {
 	case setup.manifest != nil:
-		replaceFile(manifestDst, setup.manifest)
+		require.NoError(t, os.WriteFile(manifestDst, setup.manifest, 0o600))
 	case withManifest:
-		manifestSrc := filepath.Join(filepath.Dir(thisFile), "testdata", manifestFile)
-		require.NoError(t, grafanafs.CopyFile(manifestSrc, manifestDst))
+		manifest, err := os.ReadFile(filepath.Join(filepath.Dir(thisFile), "testdata", manifestFile)) //nolint:gosec // a fixture of this test
+		require.NoError(t, err)
+		require.NoError(t, os.WriteFile(manifestDst, manifest, 0o600)) //nolint:gosec // the copy of the plugin this test made
 	}
 
 	if setup.routes != nil {
@@ -483,7 +473,7 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 		plugin["routes"] = setup.routes
 		raw, err = json.Marshal(plugin)
 		require.NoError(t, err)
-		replaceFile(pluginJSON, raw)
+		require.NoError(t, os.WriteFile(pluginJSON, raw, 0o600))
 	}
 
 	helper := apis.NewK8sTestHelperWithOpts(t, apis.K8sTestHelperOpts{

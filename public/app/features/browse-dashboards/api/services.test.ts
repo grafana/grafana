@@ -102,6 +102,48 @@ describe('browse-dashboards services', () => {
         });
       });
 
+      it('carries the manager of each folder, including whether it allows edits', async () => {
+        server.use(
+          getCustomSearchHandler([
+            {
+              resource: 'folders',
+              name: 'locked',
+              title: 'Locked',
+              folder: 'parent-uid',
+              managedBy: { kind: 'plugin', id: 'my-app', allowEdits: false },
+            },
+            {
+              resource: 'folders',
+              name: 'editable',
+              title: 'Editable',
+              folder: 'parent-uid',
+              managedBy: { kind: 'plugin', id: 'my-app', allowEdits: true },
+            },
+            {
+              resource: 'folders',
+              name: 'unknown',
+              title: 'Unknown',
+              folder: 'parent-uid',
+              managedBy: { kind: 'plugin', id: 'my-app' },
+            },
+          ])
+        );
+        const result = await listFolders('parent-uid', 'Parent Title', 1, 3);
+
+        expect(
+          result.map(({ uid, managedBy, managerId, managerAllowsEdits }) => ({
+            uid,
+            managedBy,
+            managerId,
+            managerAllowsEdits,
+          }))
+        ).toEqual([
+          { uid: 'locked', managedBy: 'plugin', managerId: 'my-app', managerAllowsEdits: false },
+          { uid: 'editable', managedBy: 'plugin', managerId: 'my-app', managerAllowsEdits: true },
+          { uid: 'unknown', managedBy: 'plugin', managerId: 'my-app', managerAllowsEdits: undefined },
+        ]);
+      });
+
       it('adds the virtual roots ahead of the real folders at root level', async () => {
         server.use(getCustomSearchHandler(allHits));
         const result = await listFolders(undefined, undefined, 1, PAGE_SIZE);

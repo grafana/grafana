@@ -20,7 +20,7 @@ import {
   useAdHocColumnState,
   useCellActions,
   useCommonTableProps,
-  useTableRefreshNewFeatures,
+  useTableRefresh,
   useTableSharedCrosshair,
 } from './hooks';
 import { getCellActions } from './utils';
@@ -417,36 +417,22 @@ describe('useTableSharedCrosshair', () => {
   });
 });
 
-describe('useTableRefreshNewFeatures', () => {
+describe('useTableRefresh', () => {
   afterEach(() => {
     act(() => {
       setTestFlags({});
     });
   });
 
-  it('is off with neither flag', () => {
-    const { result } = renderHook(() => useTableRefreshNewFeatures(), { wrapper: FeatureFlagsProvider });
+  it('is off when table.refresh is unset', () => {
+    const { result } = renderHook(() => useTableRefresh(), { wrapper: FeatureFlagsProvider });
 
     expect(result.current).toBe(false);
   });
 
-  it('is off without table.refresh', () => {
-    setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: true });
-    const { result } = renderHook(() => useTableRefreshNewFeatures(), { wrapper: FeatureFlagsProvider });
-
-    expect(result.current).toBe(false);
-  });
-
-  it('is off without table.refreshNewFeatures', () => {
+  it('is on with table.refresh enabled', () => {
     setTestFlags({ [FlagKeys.TableRefresh]: true });
-    const { result } = renderHook(() => useTableRefreshNewFeatures(), { wrapper: FeatureFlagsProvider });
-
-    expect(result.current).toBe(false);
-  });
-
-  it('is on with both feature flags', () => {
-    setTestFlags({ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: true });
-    const { result } = renderHook(() => useTableRefreshNewFeatures(), { wrapper: FeatureFlagsProvider });
+    const { result } = renderHook(() => useTableRefresh(), { wrapper: FeatureFlagsProvider });
 
     expect(result.current).toBe(true);
   });
@@ -487,10 +473,7 @@ describe('useCommonTableProps', () => {
       disableKeyboardEvents: true,
       hoverOverflow: false,
       disableSanitizeHtml: false,
-      contentAwareWidthsEnabled: false,
       tableRefreshEnabled: false,
-      jsonSyntaxHighlightingEnabled: false,
-      rangeFiltersEnabled: false,
       zebraStriping: false,
       showRowNumbers: false,
       showRowNumberToggle: false,
@@ -504,18 +487,12 @@ describe('useCommonTableProps', () => {
     expect(result.current.tableRefreshEnabled).toBe(true);
   });
 
-  it.each([
-    [false, false],
-    [true, false],
-    [false, true],
-    [true, true],
-  ])('gates JSON highlighting with table.refresh=%s and new features=%s', (refresh, newFeatures) => {
-    setTestFlags({ [FlagKeys.TableRefresh]: refresh, [FlagKeys.TableRefreshNewFeatures]: newFeatures });
+  it.each([false, true])('passes through table.refresh=%s', (enabled) => {
+    setTestFlags({ [FlagKeys.TableRefresh]: enabled });
     const { result } = renderHook(() => useCommonTableProps(options, fieldConfig), {
       wrapper: FeatureFlagsProvider,
     });
-    expect(result.current.jsonSyntaxHighlightingEnabled).toBe(newFeatures);
-    expect(result.current.rangeFiltersEnabled).toBe(newFeatures);
+    expect(result.current.tableRefreshEnabled).toBe(enabled);
   });
 
   it('enables hover overflow when the option is undefined', () => {
@@ -528,7 +505,7 @@ describe('useCommonTableProps', () => {
 
   // A dashboard can carry the zebra striping option in from an instance that has the toggle on, so
   // the option alone must not be enough to stripe.
-  it('ignores the zebra striping option with the refresh-new-features flag off', () => {
+  it('ignores the zebra striping option with the table.refresh flag off', () => {
     const { result } = renderHook(() => useCommonTableProps({ ...options, zebraStriping: true }, fieldConfig), {
       wrapper: FeatureFlagsProvider,
     });
@@ -536,8 +513,8 @@ describe('useCommonTableProps', () => {
     expect(result.current.zebraStriping).toBe(false);
   });
 
-  it('honours the zebra striping option with the refresh-new-features flag on', () => {
-    setTestFlags({ [FlagKeys.TableRefreshNewFeatures]: true });
+  it('honours the zebra striping option with the table.refresh flag on', () => {
+    setTestFlags({ [FlagKeys.TableRefresh]: true });
     const { result } = renderHook(() => useCommonTableProps({ ...options, zebraStriping: true }, fieldConfig), {
       wrapper: FeatureFlagsProvider,
     });
@@ -545,21 +522,16 @@ describe('useCommonTableProps', () => {
     expect(result.current.zebraStriping).toBe(true);
   });
 
-  it('keeps row numbers disabled by default, even when both flags are enabled', () => {
-    setTestFlags({ [FlagKeys.TableRefresh]: true, [FlagKeys.TableRefreshNewFeatures]: true });
+  it('keeps row numbers disabled by default, even when table.refresh is enabled', () => {
+    setTestFlags({ [FlagKeys.TableRefresh]: true });
     const { result } = renderHook(() => useCommonTableProps(options, fieldConfig), {
       wrapper: FeatureFlagsProvider,
     });
     expect(result.current.showRowNumbers).toBe(false);
   });
 
-  it.each([
-    [false, false, false],
-    [true, false, false],
-    [false, true, false],
-    [true, true, true],
-  ])('gates saved row numbering with table.refresh=%s and new features=%s', (refresh, newFeatures, enabled) => {
-    setTestFlags({ [FlagKeys.TableRefresh]: refresh, [FlagKeys.TableRefreshNewFeatures]: newFeatures });
+  it.each([false, true])('gates saved row numbering with table.refresh=%s', (enabled) => {
+    setTestFlags({ [FlagKeys.TableRefresh]: enabled });
     const { result } = renderHook(() => useCommonTableProps({ ...options, showRowNumbers: true }, fieldConfig), {
       wrapper: FeatureFlagsProvider,
     });
@@ -567,8 +539,8 @@ describe('useCommonTableProps', () => {
     expect(result.current.showRowNumberToggle).toBe(enabled);
   });
 
-  it('passes pageSize through when the pagination-page-size flag is on', () => {
-    setTestFlags({ [FlagKeys.TablePaginationPageSize]: true });
+  it('passes pageSize through when the table.refresh flag is on', () => {
+    setTestFlags({ [FlagKeys.TableRefresh]: true });
     const { result } = renderHook(() => useCommonTableProps({ ...options, pageSize: 25 }, fieldConfig), {
       wrapper: FeatureFlagsProvider,
     });
@@ -576,8 +548,8 @@ describe('useCommonTableProps', () => {
     expect(result.current.pageSize).toBe(25);
   });
 
-  it('drops pageSize when the pagination-page-size flag is off', () => {
-    setTestFlags({ [FlagKeys.TablePaginationPageSize]: false });
+  it('drops pageSize when the table.refresh flag is off', () => {
+    setTestFlags({ [FlagKeys.TableRefresh]: false });
     const { result } = renderHook(() => useCommonTableProps({ ...options, pageSize: 25 }, fieldConfig), {
       wrapper: FeatureFlagsProvider,
     });

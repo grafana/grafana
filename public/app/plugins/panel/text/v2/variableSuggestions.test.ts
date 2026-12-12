@@ -28,7 +28,7 @@ describe('getTextVariableSuggestions', () => {
   });
 
   beforeEach(() => {
-    setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+    setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
   });
 
   afterAll(() => {
@@ -51,8 +51,8 @@ describe('getTextVariableSuggestions', () => {
     expect(valuesOf(RenderMode.Once)).not.toContain(DataLinkBuiltInVars.valueTime);
   });
 
-  it('keeps the suggestions unchanged when the text.newFeatures flag is off', () => {
-    setTestFlags({ [FlagKeys.TextNewFeatures]: false });
+  it('keeps the suggestions unchanged when the grafana.newTextPanel flag is off', () => {
+    setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
     const values = valuesOf(RenderMode.Once);
 
     expect(values).toEqual(expect.arrayContaining(['__data.fields.cpu', DataLinkBuiltInVars.valueTime]));

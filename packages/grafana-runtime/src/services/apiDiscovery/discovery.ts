@@ -1,23 +1,14 @@
-import { lastValueFrom, timeout, TimeoutError } from 'rxjs';
-
 import { isObject } from '@grafana/data';
 
-import {
-  getCachedPromise,
-  getFetchErrorContext,
-  invalidateCachedPromise,
-  replaceCachedPromise,
-} from '../../utils/getCachedPromise';
-import { getBackendSrv, isFetchError } from '../backendSrv';
-import { isSignedInOrAnonymous, NoUserSessionError } from '../user';
+import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
 
-import { logAPIDiscoveryError, logAPIDiscoveryWarning } from './logging';
-import { type GroupVersionForDiscovery, type K8sAPIGroup, type K8sAPIGroupList, type APIGroupInfo } from './types';
+import { entries, field, hasList } from './fields';
+import { logAPIDiscoveryWarning } from './logging';
+import { invalidateAppManifests } from './manifests';
+import { getDiscoveryDocument } from './request';
+import { type APIGroupInfo } from './types';
 
 type GroupsByName = ReadonlyMap<string, APIGroupInfo>;
-
-/** A discovery request that takes longer counts as unknown, so callers are never held up for long. */
-export const API_DISCOVERY_TIMEOUT_MS = 5_000;
 
 const ROOT_URL = '/apis';
 const ROOT_CACHE_KEY = 'grafana-runtime:api-discovery:root';
@@ -28,19 +19,6 @@ const GROUP_NAME_PATTERN = /^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\.[a-z0-9]([-a-z0-9]*
 // them skip `/apis`, so a broken root endpoint isn't retried on every call, and invalidation uses them
 // to find their cache entries.
 const groupsFromFallback = new Map<string, Promise<APIGroupInfo | undefined>>();
-
-/**
- * Rejects the cached request after the failure is logged with its URL and reason. The rejection keeps
- * the unknown answer out of the cache, and `isHandled` stops `getCachedPromise` from logging it again.
- */
-class DiscoveryRequestError extends Error {
-  readonly isHandled = true;
-
-  constructor(url: string, cause: unknown) {
-    super(`API discovery: request to ${url} failed`, { cause });
-    this.name = 'DiscoveryRequestError';
-  }
-}
 
 /**
  * Returns the versions the server serves for an `/apis` group, such as `dashboard.grafana.app`.
@@ -84,12 +62,17 @@ async function findAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
 }
 
 /**
- * Forgets every cached discovery answer, so the next call asks the server again. Call it after
+ * Forgets every cached discovery answer, app manifests included, so the next call asks the server again. Call it after
  * something changes which groups the server serves, such as installing or removing an app plugin.
  *
  * @alpha
  */
 export function invalidateAPIDiscovery(): void {
+  invalidateAPIGroups();
+  invalidateAppManifests();
+}
+
+function invalidateAPIGroups(): void {
   invalidateCachedPromise(ROOT_CACHE_KEY);
   for (const group of groupsFromFallback.keys()) {
     invalidateCachedPromise(groupCacheKey(group));
@@ -99,6 +82,7 @@ export function invalidateAPIDiscovery(): void {
 
 /**
  * Makes discovery answer from `groups` without requests or a session, until `invalidateAPIDiscovery()`.
+ * It resets the groups only: app manifests from `setAppManifestsForTesting()` stay.
  *
  * @internal
  */
@@ -107,7 +91,7 @@ export function setAPIDiscoveryForTesting(groups: readonly APIGroupInfo[]): void
     throw new Error('setAPIDiscoveryForTesting function can only be called from tests.');
   }
 
-  invalidateAPIDiscovery();
+  invalidateAPIGroups();
   // A copy, so changing `groups` afterwards doesn't change the answers.
   replaceCachedPromise(ROOT_CACHE_KEY, new Map(structuredClone(groups).map((info) => [info.group, info])));
 }
@@ -132,89 +116,38 @@ async function getAPIGroupFromFallback(group: string): Promise<APIGroupInfo | un
 }
 
 async function fetchAPIGroupList(): Promise<GroupsByName> {
-  if (!isSignedInOrAnonymous()) {
-    throw new NoUserSessionError();
-  }
-
-  try {
-    const response = await getWithTimeout(ROOT_URL);
-    if (!isK8sAPIGroupList(response)) {
-      throw new Error('API discovery: the response is not an APIGroupList');
-    }
-
-    const infos = response.groups.map(toAPIGroupInfo).filter((info) => info !== undefined);
-    return new Map(infos.map((info) => [info.group, info]));
-  } catch (error) {
-    throw logRequestFailure(ROOT_URL, error);
-  }
+  const { groups } = await getDiscoveryDocument(ROOT_URL, hasList('groups'));
+  const infos = groups.map(toAPIGroupInfo).filter((info) => info !== undefined);
+  return new Map(infos.map((info) => [info.group, info]));
 }
 
 async function fetchAPIGroup(group: string): Promise<APIGroupInfo | undefined> {
-  if (!isSignedInOrAnonymous()) {
-    throw new NoUserSessionError();
-  }
-
-  const url = `${ROOT_URL}/${group}/`;
-  try {
-    const response = await getWithTimeout(url);
-    if (!isK8sAPIGroup(response)) {
-      throw new Error('API discovery: the response is not an APIGroup');
-    }
-    return toAPIGroupInfo(response);
-  } catch (error) {
-    if (isFetchError(error) && error.status === 404) {
-      return undefined;
-    }
-    throw logRequestFailure(url, error);
-  }
-}
-
-async function getWithTimeout(url: string): Promise<unknown> {
-  // On the deadline, `timeout` errors and unsubscribes, which cancels the request.
-  const { data } = await lastValueFrom(
-    getBackendSrv()
-      .fetch<unknown>({ url, method: 'GET', showErrorAlert: false, validatePath: true })
-      .pipe(timeout(API_DISCOVERY_TIMEOUT_MS))
-  );
-  return data;
-}
-
-function logRequestFailure(url: string, error: unknown): DiscoveryRequestError {
-  const timedOut = error instanceof TimeoutError;
-  logAPIDiscoveryError('API discovery: request failed', error, {
-    ...getFetchErrorContext(error),
-    url,
-    reason: timedOut ? 'timeout' : 'error',
-  });
-  return new DiscoveryRequestError(url, error);
+  const response = await getDiscoveryDocument(`${ROOT_URL}/${group}/`, isAPIGroup, { notFound: undefined });
+  return response && toAPIGroupInfo(response);
 }
 
 // Skips a malformed group instead of rejecting the response, so one bad entry doesn't hide the other groups.
-function toAPIGroupInfo(apiGroup: K8sAPIGroup): APIGroupInfo | undefined {
-  const entries: unknown[] = apiGroup.versions ?? [];
-  if (typeof apiGroup.name !== 'string' || !entries.every(isGroupVersion)) {
-    logAPIDiscoveryWarning('API discovery: skipped a malformed API group', { group: String(apiGroup.name) });
+function toAPIGroupInfo(value: unknown): APIGroupInfo | undefined {
+  const group = field(value, 'name');
+  const versions = entries(field(value, 'versions') ?? [], toVersion);
+  if (typeof group !== 'string' || !versions) {
+    logAPIDiscoveryWarning('API discovery: skipped a malformed API group', { group: String(group) });
     return undefined;
   }
-
-  const versions = entries.map(({ version }) => version);
   if (versions.length === 0) {
     return undefined;
   }
   // Kubernetes lists versions in order of preference, so the first one stands in for a missing preferredVersion.
-  const preferredVersion = versions.find((version) => version === apiGroup.preferredVersion?.version) ?? versions[0];
-  return { group: apiGroup.name, versions, preferredVersion };
+  const preferred = toVersion(field(value, 'preferredVersion'));
+  return { group, versions, preferredVersion: versions.find((version) => version === preferred) ?? versions[0] };
 }
 
-function isGroupVersion(value: unknown): value is GroupVersionForDiscovery {
-  return isObject(value) && 'version' in value && typeof value.version === 'string';
+function toVersion(value: unknown): string | undefined {
+  const version = field(value, 'version');
+  return typeof version === 'string' ? version : undefined;
 }
 
-// Only the top level is checked here. `toAPIGroupInfo` checks each group.
-function isK8sAPIGroupList(value: unknown): value is K8sAPIGroupList {
-  return isObject(value) && 'groups' in value && Array.isArray(value.groups);
-}
-
-function isK8sAPIGroup(value: unknown): value is K8sAPIGroup {
-  return isObject(value) && 'versions' in value && (value.versions === null || Array.isArray(value.versions));
+function isAPIGroup(value: unknown): value is object {
+  const versions = field(value, 'versions');
+  return isObject(value) && (versions === null || Array.isArray(versions));
 }

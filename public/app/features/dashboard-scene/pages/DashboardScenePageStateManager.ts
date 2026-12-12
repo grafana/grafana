@@ -173,9 +173,7 @@ type HomeDashboardDTO = DashboardDTO & {
  * `default_home_dashboard_path` points at a `dashboard.grafana.app/*` file.
  */
 type HomeDashboardFetchResult =
-  | HomeDashboardDTO
-  | DashboardWithAccessInfo<DashboardV2Spec>
-  | DashboardWithAccessInfo<DashboardDataDTO>;
+  HomeDashboardDTO | DashboardWithAccessInfo<DashboardV2Spec> | DashboardWithAccessInfo<DashboardDataDTO>;
 
 interface DashboardScenePageStateManagerLike<T> {
   fetchDashboard(options: LoadDashboardOptions): Promise<T | null>;
@@ -1120,7 +1118,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     }
 
     // fetchPredefinedVariables is a no-op when the feature flag is off.
-    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+    if (!getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
       return options;
     }
 

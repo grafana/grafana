@@ -14,30 +14,10 @@ import (
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
-// Load internal fields after snapshotting the requested columns, so they cannot
-// become part of the public response just because authorization needs them.
-func (b *bleveIndex) ensureSearchFields(searchrequest *bleve.SearchRequest, req *resourcepb.ResourceSearchRequest) error {
-	if len(req.Fields) < 1 && req.Limit > 0 {
-		f, err := b.index.Fields()
-		if err != nil {
-			return err
-		}
-		searchrequest.Fields = append(f, resource.SEARCH_FIELD_ALL_FIELDS)
-		return nil
-	}
-	if !slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_RV_STRING) {
-		searchrequest.Fields = append(searchrequest.Fields, resource.SEARCH_FIELD_RV_STRING)
-	}
-	if len(req.AccessVerbs) > 0 && !slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_FOLDER) {
-		searchrequest.Fields = append(searchrequest.Fields, resource.SEARCH_FIELD_FOLDER)
-	}
-	return nil
-}
-
 func (b *bleveIndex) ensureAuthzFields(searchrequest *bleve.SearchRequest, trash bool) {
 	for _, f := range authzLoadFields(trash) {
 		if !slices.Contains(searchrequest.Fields, f) &&
-			!slices.Contains(searchrequest.Fields, resource.SEARCH_FIELD_ALL_FIELDS) {
+			!slices.Contains(searchrequest.Fields, bleveAllStoredFields) {
 			searchrequest.Fields = append(searchrequest.Fields, f)
 		}
 	}

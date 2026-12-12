@@ -29,6 +29,8 @@ export interface MarkdownCellProps {
   onSubmit?: (remainder: string, marker?: string) => void;
   /** ArrowUp/ArrowDown once the caret has nowhere further to go inside this cell. See navigationKeymap. */
   onNavigate?: (direction: 'up' | 'down') => void;
+  /** Backspace while this cell's document is empty — the layout removes the cell and moves the caret. */
+  onBackspace?: () => void;
 }
 
 export function MarkdownCell({
@@ -42,6 +44,7 @@ export function MarkdownCell({
   placeholder,
   onSubmit,
   onNavigate,
+  onBackspace,
 }: MarkdownCellProps) {
   const styles = useStyles2(getStyles);
   const focusExtension = useFocusExtension({
@@ -72,6 +75,7 @@ export function MarkdownCell({
         placeholder={placeholder}
         onSubmit={onSubmit}
         onNavigate={onNavigate}
+        onBackspace={onBackspace}
         focusExtension={focusExtension}
       />
     </Suspense>

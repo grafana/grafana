@@ -79,14 +79,7 @@ export interface KindInfo {
 
 /** The key each of Grafana's own kinds has in {@link KindRegistry.coreKinds}. */
 export type CoreKindKey =
-  | 'folder'
-  | 'dashboard'
-  | 'notebook'
-  | 'playlist'
-  | 'librarypanel'
-  | 'repository'
-  | 'connection'
-  | 'datasource';
+  'folder' | 'dashboard' | 'notebook' | 'playlist' | 'librarypanel' | 'repository' | 'connection' | 'datasource';
 
 /**
  * Grafana's description of the kinds it serves itself, with the lookups over it. A plugin reads it
@@ -102,9 +95,15 @@ export interface KindRegistry {
   readonly coversGroup: (kind: KindInfo, group: string) => boolean;
   /** The kind an object of this API group and Kubernetes kind belongs to, among core and app kinds. */
   readonly findKind: (group: string, kind: string) => KindInfo | undefined;
-  /** The kinds that app plugins add. A kind that Grafana serves itself is never among them. */
+  /**
+   * The kinds of app plugins, from their manifests and their modules. A kind that Grafana serves itself is never among
+   * them.
+   */
   readonly getAppKinds: () => KindInfo[];
-  /** Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row. */
+  /**
+   * Adds the kinds an app plugin serves. A kind that Grafana serves itself keeps its core row, and a kind from an app
+   * manifest keeps its manifest row.
+   */
   readonly addKinds: (kinds: KindInfo[]) => void;
 }
 

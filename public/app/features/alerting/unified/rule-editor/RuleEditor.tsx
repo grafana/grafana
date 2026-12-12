@@ -14,7 +14,7 @@ import { withPageErrorBoundary } from '../withPageErrorBoundary';
 
 import { ExistingRuleEditor } from './ExistingRuleEditor';
 import { formValuesFromQueryParams, translateRouteParamToRuleType } from './formDefaults';
-export type RuleEditorPathParams = {
+type RuleEditorPathParams = {
   id?: string;
   type?: 'recording' | 'alerting' | 'grafana-recording';
 };
@@ -71,7 +71,7 @@ const RuleEditor = () => {
   return <NewRuleEditor />;
 };
 
-export const RECORDING_TYPE = ['grafana-recording', 'recording'];
+const RECORDING_TYPE = ['grafana-recording', 'recording'];
 
 /**
  * This one is used for creating new rules (both alerting and recording rules)

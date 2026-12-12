@@ -64,6 +64,8 @@ describe('UPDATE_METADATA_ANNOTATIONS', () => {
   });
 
   it('refuses when the feature toggle is off', () => {
+    setTestFlags({ [FlagKeys.GrafanaDashboardGlobalVariables]: false });
+
     const result = updateMetadataAnnotationsCommand.permission(buildScene());
 
     expect(result).toEqual({

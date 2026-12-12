@@ -2487,6 +2487,32 @@ func TestSearchPostRankAuthz(t *testing.T) {
 		require.Greater(t, len(colsAll), 1, "empty Fields returns the full column set, not just the folder authz field")
 	})
 
+	t.Run("explicit all-columns request returns stored values", func(t *testing.T) {
+		index := newTestDashboardsIndexPostRank(t, 2)
+		indexDocs(t, index, []*resource.BulkIndexItem{
+			newDocWithTags("doc-0", "allowed", []string{"tag-a"}),
+			newDocWithTags("doc-1", "denied", []string{"tag-b"}),
+		})
+		ac := &countingAccessClient{allowedFolders: map[string]bool{"allowed": true}}
+		q := listQuery(10)
+		q.Fields = []string{resource.SEARCH_FIELD_ALL_FIELDS}
+
+		res := searchResponse(t, index, ac, q)
+		require.Len(t, res.Rows, 1)
+		require.Equal(t, "doc-0", res.Rows[0].Key.Name)
+		cols := columnNames(res)
+		titleIdx := slices.Index(cols, resource.SEARCH_FIELD_TITLE)
+		tagsIdx := slices.Index(cols, resource.SEARCH_FIELD_TAGS)
+		require.GreaterOrEqual(t, titleIdx, 0)
+		require.GreaterOrEqual(t, tagsIdx, 0)
+		values := map[int][]string{}
+		for _, v := range res.Rows[0].Values {
+			values[int(v.FieldIndex)] = v.StringValues
+		}
+		require.Equal(t, []string{"doc-0"}, values[titleIdx])
+		require.Equal(t, []string{"tag-a"}, values[tagsIdx])
+	})
+
 	t.Run("field-value results", func(t *testing.T) {
 		index := newTestDashboardsIndexPostRank(t, 2)
 		indexDocs(t, index, []*resource.BulkIndexItem{

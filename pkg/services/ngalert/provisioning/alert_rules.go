@@ -193,7 +193,8 @@ func (service *AlertRuleService) CreateAlertRule(ctx context.Context, user ident
 		return models.AlertRule{}, fmt.Errorf("%w: rules must have a valid group", models.ErrAlertRuleFailedValidation)
 	}
 
-	if rule.UID == "" {
+	generatedUID := rule.UID == ""
+	if generatedUID {
 		rule.UID = util.GenerateShortUID()
 	} else if err := util.ValidateUID(rule.UID); err != nil {
 		return models.AlertRule{}, errors.Join(models.ErrAlertRuleFailedValidation, fmt.Errorf("cannot create rule with UID '%s': %w", rule.UID, err))
@@ -236,6 +237,10 @@ func (service *AlertRuleService) CreateAlertRule(ctx context.Context, user ident
 		return models.AlertRule{}, err
 	}
 	if err := service.validateRuleMutations(ctx, []*models.AlertRule{&rule}, manager); err != nil {
+		var rejection *models.RuleRejection
+		if generatedUID && errors.As(err, &rejection) {
+			rejection.ClearRuleUID(rule.UID)
+		}
 		return models.AlertRule{}, err
 	}
 	rule.Updated = time.Now()
@@ -446,7 +451,7 @@ func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user iden
 		}
 	}
 
-	delta, err := service.calcDelta(ctx, user, group)
+	delta, submitted, err := service.calcDelta(ctx, user, group)
 	if err != nil {
 		return err
 	}
@@ -485,6 +490,11 @@ func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user iden
 				return errors.Join(models.ErrAlertRuleFailedValidation, err)
 			}
 		}
+	}
+
+	// Group replace does not flow through CreateAlertRule/UpdateAlertRule.
+	if err := service.validateRuleMutations(ctx, submitted, manager); err != nil {
+		return err
 	}
 
 	return service.persistDelta(ctx, user, delta, manager, versionMessage)
@@ -543,7 +553,8 @@ func (service *AlertRuleService) DeleteRuleGroups(ctx context.Context, user iden
 	})
 }
 
-func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Requester, group models.AlertRuleGroup) (*ngrulesvc.GroupDelta, error) {
+func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Requester, group models.AlertRuleGroup) (*ngrulesvc.GroupDelta, []*models.AlertRule, error) {
+	sent := group.Rules != nil
 	// If the provided request did not provide the rules list at all, treat it as though it does not wish to change rules.
 	// This is done for backwards compatibility. Requests which specify only the interval must update only the interval.
 	if group.Rules == nil {
@@ -554,7 +565,7 @@ func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Re
 		}
 		ruleList, err := service.ruleStore.ListAlertRules(ctx, &listRulesQuery)
 		if err != nil {
-			return nil, fmt.Errorf("failed to list alert rules: %w", err)
+			return nil, nil, fmt.Errorf("failed to list alert rules: %w", err)
 		}
 		group.Rules = make([]models.AlertRule, 0, len(ruleList))
 		for _, r := range ruleList {
@@ -565,7 +576,7 @@ func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Re
 	}
 
 	if err := service.checkGroupLimits(group); err != nil {
-		return nil, fmt.Errorf("write rejected due to exceeded limits: %w", err)
+		return nil, nil, fmt.Errorf("write rejected due to exceeded limits: %w", err)
 	}
 
 	key := models.AlertRuleGroupKey{
@@ -574,33 +585,27 @@ func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Re
 		RuleGroup:    group.Title,
 	}
 	rules := make([]*models.AlertRuleWithOptionals, 0, len(group.Rules))
+	var submitted []*models.AlertRule
 	group = *syncGroupRuleFields(&group, user.GetOrgID())
 	for i := range group.Rules {
 		if err := group.Rules[i].SetDashboardAndPanelFromAnnotations(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		rules = append(rules, &models.AlertRuleWithOptionals{AlertRule: group.Rules[i], HasPause: true})
+		if sent {
+			submitted = append(submitted, &rules[len(rules)-1].AlertRule)
+		}
 	}
 	delta, err := service.ruleStore.CalculateChanges(ctx, key, rules)
 	if err != nil {
-		return nil, fmt.Errorf("failed to calculate diff for alert rules: %w", err)
+		return nil, nil, fmt.Errorf("failed to calculate diff for alert rules: %w", err)
 	}
 
 	// Refresh all calculated fields across all rules.
-	return ngrulesvc.UpdateCalculatedRuleFields(delta), nil
+	return ngrulesvc.UpdateCalculatedRuleFields(delta), submitted, nil
 }
 
 func (service *AlertRuleService) persistDelta(ctx context.Context, user identity.Requester, delta *ngrulesvc.GroupDelta, manager utils.ManagerProperties, versionMessage string) error {
-	// Group replace does not flow through CreateAlertRule/UpdateAlertRule.
-	mutated := make([]*models.AlertRule, 0, len(delta.New)+len(delta.Update))
-	mutated = append(mutated, delta.New...)
-	for _, update := range delta.Update {
-		mutated = append(mutated, update.New)
-	}
-	if err := service.validateRuleMutations(ctx, mutated, manager); err != nil {
-		return err
-	}
-
 	return service.xact.InTransaction(ctx, func(ctx context.Context) error {
 		// Delete first as this could prevent future unique constraint violations.
 		if len(delta.Delete) > 0 {

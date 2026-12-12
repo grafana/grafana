@@ -84,9 +84,9 @@ func TestNewResourceDbProvider(t *testing.T) {
 func TestDatabaseConfigOverridenByEnvVariable(t *testing.T) {
 	tmpDir := t.TempDir()
 
-	require.NoError(t, os.MkdirAll(filepath.Join(tmpDir, "conf"), 0750))
+	require.NoError(t, os.MkdirAll(filepath.Join(tmpDir, "conf"), 0o750))
 	// We need to include database.url in defaults, otherwise it won't be overridden by environment variable!
-	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "conf/defaults.ini"), []byte("[log.console]\nlevel =\n[database]\nurl = \n"), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "conf/defaults.ini"), []byte("[log.console]\nlevel =\n[database]\nurl = \n"), 0o644))
 
 	dbConfig := `
 [database]
@@ -96,7 +96,7 @@ name = grafana
 user = user
 password = password
 `
-	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "conf/custom.ini"), []byte(dbConfig), 0644))
+	require.NoError(t, os.WriteFile(filepath.Join(tmpDir, "conf/custom.ini"), []byte(dbConfig), 0o644))
 
 	// Override database URL
 	t.Setenv("GF_DATABASE_URL", "mysql://gf:pwd@overthere:3306/grafana")

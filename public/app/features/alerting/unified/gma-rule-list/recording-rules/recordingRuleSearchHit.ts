@@ -56,19 +56,17 @@ export const recordingRuleSearchHitSchema = z.pipe(
     resource: z.object({ name: z.string() }),
     fields: z.catch(recordingRuleSearchFieldsSchema, {}),
   }),
-  z.transform(
-    ({ resource, fields }): RecordingRuleSearchHit => ({
-      uid: resource.name,
-      title: fields.title ?? resource.name,
-      folderUid: fields.folder,
-      paused: fields.paused,
-      health: fields.health,
-      lastError: fields.lastError,
-      interval: fields.interval,
-      labels: parseSearchLabels(fields.labels),
-      datasourceUIDs: fields.datasourceUIDs,
-      metric: fields.metric,
-      targetDatasourceUID: fields.targetDatasourceUID,
-    })
-  )
+  z.transform(({ resource, fields }): RecordingRuleSearchHit => ({
+    uid: resource.name,
+    title: fields.title ?? resource.name,
+    folderUid: fields.folder,
+    paused: fields.paused,
+    health: fields.health,
+    lastError: fields.lastError,
+    interval: fields.interval,
+    labels: parseSearchLabels(fields.labels),
+    datasourceUIDs: fields.datasourceUIDs,
+    metric: fields.metric,
+    targetDatasourceUID: fields.targetDatasourceUID,
+  }))
 );

@@ -1,7 +1,11 @@
 package router
 
 import (
+	"context"
+	"errors"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/require"
@@ -53,4 +57,54 @@ func TestCooldown_SuccessResetsToSteadyInterval(t *testing.T) {
 
 	c.OnSuccess(now)
 	require.Equal(t, 30*time.Second, c.Until(now))
+}
+
+type slowFailingFetcher struct {
+	delay    time.Duration
+	attempts atomic.Int64
+}
+
+func (f *slowFailingFetcher) fetch(ctx context.Context) ([]Backend, int, error) {
+	f.attempts.Add(1)
+	select {
+	case <-time.After(f.delay):
+	case <-ctx.Done():
+	}
+	return nil, 0, errors.New("timed out")
+}
+
+// A fetch that fails after its timeout must still wait out the whole backoff:
+// the cooldown counts from the failure, not from the start of the poll.
+func TestPolledSource_BackoffStartsAfterSlowFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		fetcher := &slowFailingFetcher{delay: 10 * time.Second}
+		source := &polledSource{source: "slow", fetcher: fetcher, cooldown: newCooldown(time.Minute, 5*time.Second, time.Minute)}
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		go source.run(ctx, make(chan struct{}, 1))
+
+		time.Sleep(10*time.Second + time.Second)
+		require.EqualValues(t, 1, fetcher.attempts.Load())
+		time.Sleep(3 * time.Second) // 4s after the failure, inside the 5s backoff
+		require.EqualValues(t, 1, fetcher.attempts.Load(), "must not retry before the backoff has passed")
+		time.Sleep(2 * time.Second)
+		require.EqualValues(t, 2, fetcher.attempts.Load())
+	})
+}
+
+func TestCooldownJitterStaysWithinItsFractionAndVaries(t *testing.T) {
+	c := newCooldown(100*time.Second, 10*time.Second, time.Minute).withJitter(0.1)
+	now := time.Now()
+	seen := map[time.Duration]bool{}
+	for range 200 {
+		c.OnSuccess(now)
+		d := c.Until(now)
+		require.GreaterOrEqual(t, d, 90*time.Second)
+		require.LessOrEqual(t, d, 110*time.Second)
+		seen[d] = true
+	}
+	require.Greater(t, len(seen), 50, "polls are spread, not synchronized")
+
+	c.OnFailure(now)
+	require.InDelta(t, float64(10*time.Second), float64(c.Until(now)), float64(time.Second))
 }

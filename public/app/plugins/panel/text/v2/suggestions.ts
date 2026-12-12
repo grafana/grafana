@@ -128,9 +128,10 @@ function getListSuggestions(frame: DataFrame, valueFields: Field[]): TextSuggest
     return;
   }
 
-  const [label, ...values] = fields.map(
-    (field, index): ListField => ({ ...field, emptyCondition: getEmptyCondition(listFields[index], frame, rowKeys) })
-  );
+  const [label, ...values] = fields.map((field, index): ListField => ({
+    ...field,
+    emptyCondition: getEmptyCondition(listFields[index], frame, rowKeys),
+  }));
 
   return [
     {

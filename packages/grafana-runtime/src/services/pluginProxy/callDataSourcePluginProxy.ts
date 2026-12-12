@@ -7,8 +7,10 @@ import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { logPluginSettingsDebug, logPluginSettingsError } from '../pluginSettings/logging';
 import { getApiVersion, isAuthError, assertPluginIdFormat, assertApiVersion, assertUIDFormat } from '../pluginUtils';
 
-interface RequestOptions
-  extends Pick<BackendSrvRequest, 'method' | 'headers' | 'data' | 'abortSignal' | 'credentials' | 'responseType'> {}
+interface RequestOptions extends Pick<
+  BackendSrvRequest,
+  'method' | 'headers' | 'data' | 'abortSignal' | 'credentials' | 'responseType'
+> {}
 
 interface LegacyArgs {
   uid: string;

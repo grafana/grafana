@@ -6,7 +6,6 @@ import {
   type AlertManagerCortexConfig,
   type Matcher,
   MatcherOperator,
-  type ObjectMatcher,
   type Route,
   type TimeInterval,
   type TimeRange,
@@ -20,6 +19,7 @@ import { objectLabelsToArray } from './labels';
 import {
   type MatcherFormatter,
   convertObjectMatcherToAlertingPackageMatcher,
+  matcherToObjectMatcher,
   parsePromQLStyleMatcherLooseSafe,
 } from './matchers';
 
@@ -119,11 +119,6 @@ export const matcherFieldOptions: SelectableValue[] = [
   { label: MatcherOperator.regex, description: 'Matches regex', value: MatcherOperator.regex },
   { label: MatcherOperator.notRegex, description: 'Does not match regex', value: MatcherOperator.notRegex },
 ];
-
-export function matcherToObjectMatcher(matcher: Matcher): ObjectMatcher {
-  const operator = matcherToOperator(matcher);
-  return [matcher.name, operator, matcher.value];
-}
 
 export function labelsMatchMatchers(labels: Labels, matchers: Matcher[]): boolean {
   const labelsArray = objectLabelsToArray(labels);

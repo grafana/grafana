@@ -1,11 +1,14 @@
 package router
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
+	"sync/atomic"
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/dskit/services"
@@ -262,11 +265,23 @@ func newRemoteServicesLoader(ctx context.Context, cfg *setting.Cfg, base RoutesL
 
 // overlayLoader serves the groups of over on top of base: over wins a shared
 // group. It is a service so that over's poll loops run with the router.
+//
+// It reports over's sources as its own (loaderStatus, loaderDurations), so an
+// ST pod exports the remote services' poll metrics and lists them on the
+// status page. A base group that over takes is reported as shadowed.
 type overlayLoader struct {
 	*services.BasicService
 	base RoutesLoader
 	over *cloudLoader
+
+	// shadowed are the base groups the latest load served from over instead.
+	shadowed atomic.Pointer[[]shadowedGroup]
 }
+
+var (
+	_ loaderStatus    = (*overlayLoader)(nil)
+	_ loaderDurations = (*overlayLoader)(nil)
+)
 
 func newOverlayLoader(base RoutesLoader, over *cloudLoader) *overlayLoader {
 	l := &overlayLoader{base: base, over: over}
@@ -304,9 +319,40 @@ func (l *overlayLoader) Load(ctx context.Context) ([]Backend, error) {
 		// Until the remotes first poll, or when they fail, base groups keep
 		// serving; the next poll's Notify brings the remote groups in.
 		logging.FromContext(ctx).Warn("router: remote services not loaded", "err", err)
+		l.shadowed.Store(nil)
 		return backends, nil
 	}
+	l.shadowed.Store(overlaidGroups(backends, remote))
 	return append(backends, remote...), nil
+}
+
+// overlaidGroups returns the groups of base that over also serves, and so
+// takes over, sorted by group.
+func overlaidGroups(base, over []Backend) *[]shadowedGroup {
+	bySource := make(map[string]string, len(base))
+	for _, b := range base {
+		bySource[b.Group().Name] = b.Source()
+	}
+	var shadowed []shadowedGroup
+	for _, b := range over {
+		if source, ok := bySource[b.Group().Name]; ok {
+			shadowed = append(shadowed, shadowedGroup{Group: b.Group().Name, Source: source, By: b.Source()})
+		}
+	}
+	slices.SortFunc(shadowed, func(a, b shadowedGroup) int { return cmp.Compare(a.Group, b.Group) })
+	return &shadowed
+}
+
+func (l *overlayLoader) sourceStatuses() []sourceStatus { return l.over.sourceStatuses() }
+func (l *overlayLoader) counters() []loaderCounter      { return l.over.counters() }
+func (l *overlayLoader) durations() []loaderDuration    { return l.over.durations() }
+
+func (l *overlayLoader) shadowedGroups() []shadowedGroup {
+	out := slices.Clone(l.over.shadowedGroups())
+	if own := l.shadowed.Load(); own != nil {
+		out = append(out, *own...)
+	}
+	return out
 }
 
 // Notify wakes on either loader. Each only coalesces, so so does the merge.

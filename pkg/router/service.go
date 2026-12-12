@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gorilla/mux"
@@ -75,6 +76,7 @@ func ProvideGrafanaRouter(cfg *setting.Cfg) (*GrafanaRouter, error) {
 	}
 	r := NewGrafanaRouter(nil, auth)
 	r.statusOpenToAdmin = cfg.SectionWithEnvOverrides(routerSection).Key(statusOpenKey).MustBool(cfg.Env == setting.Dev)
+	r.podName = podName()
 	r.builtinManifests = manifestsByGroup(resource.AppManifests())
 	internalGroups, err := util.SplitStringWithError(cfg.SectionWithEnvOverrides(routerSection).Key("internal_groups").MustString(""))
 	if err != nil {
@@ -95,6 +97,9 @@ func ProvideService(cfg *setting.Cfg, features featuremgmt.FeatureToggles, loade
 		return nil, fmt.Errorf("routes loader is required")
 	}
 	router.loader = loader
+	if source, ok := loader.(customAPIsSource); ok {
+		router.SetCustomAPIs(source.CustomAPIs(), CustomAPILimits{})
+	}
 
 	s := newService(router, reg)
 	s.standalone = standaloneRouter(cfg)
@@ -265,4 +270,14 @@ func (s *Service) reportReady(ctx context.Context) {
 		return
 	}
 	s.ready.SetReady()
+}
+
+// podName is the pod's name: POD_NAME, set from the downward API, or else the
+// hostname, which Kubernetes sets to the pod's name.
+func podName() string {
+	if name := os.Getenv("POD_NAME"); name != "" {
+		return name
+	}
+	name, _ := os.Hostname()
+	return name
 }

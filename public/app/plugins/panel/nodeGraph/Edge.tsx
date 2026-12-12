@@ -3,7 +3,8 @@ import { type MouseEvent, memo } from 'react';
 import { t } from '@grafana/i18n';
 
 import { EdgeArrowMarker } from './EdgeArrowMarker';
-import { computeNodeCircumferenceStrokeWidth, nodeR } from './Node';
+import { computeNodeCircumferenceStrokeWidth } from './Node';
+import { nodeR } from './consts';
 import { type EdgeDatumLayout } from './types';
 import { shortenLine } from './utils';
 

@@ -2,7 +2,7 @@ import { merge } from 'lodash';
 import { useState } from 'react';
 
 import { t } from '@grafana/i18n';
-import { useFlagTableRefreshNewFeatures } from '@grafana/runtime/internal';
+import { useFlagTableRefresh } from '@grafana/runtime/internal';
 import { type TableCellOptions } from '@grafana/schema';
 import { Combobox, type ComboboxOption, Field, Stack, Switch, TableCellDisplayMode } from '@grafana/ui';
 
@@ -27,7 +27,7 @@ interface Props {
 }
 
 export const TableCellOptionEditor = ({ value, onChange, id }: Props) => {
-  const jsonSyntaxHighlightingEnabled = useFlagTableRefreshNewFeatures();
+  const jsonSyntaxHighlightingEnabled = useFlagTableRefresh();
   const cellType = value.type;
   const cellDisplayModeOptions: Array<ComboboxOption<TableCellOptions['type']>> = [
     { value: TableCellDisplayMode.Auto, label: t('table.cell-types.auto', 'Auto') },

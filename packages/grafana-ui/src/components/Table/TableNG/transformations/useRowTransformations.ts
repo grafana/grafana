@@ -77,9 +77,9 @@ export function useRowTransformations(props: TableNGProps) {
       applyFilter,
       clearFilter,
       clearFilters,
-      rangeFiltersEnabled: props.rangeFiltersEnabled,
+      rangeFiltersEnabled: props.rangeFiltersEnabled ?? props.tableRefreshEnabled,
     }),
-    [filters, getFilters, applyFilter, clearFilter, clearFilters, props.rangeFiltersEnabled]
+    [filters, getFilters, applyFilter, clearFilter, clearFilters, props.rangeFiltersEnabled, props.tableRefreshEnabled]
   );
   return { configs, value };
 }

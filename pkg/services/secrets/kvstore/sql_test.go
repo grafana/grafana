@@ -2,6 +2,7 @@ package kvstore
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -29,6 +30,25 @@ func (t *TestCase) Value() string {
 
 func TestMain(m *testing.M) {
 	testsuite.Run(m)
+}
+
+func TestIntegrationSecretsKVStoreSQLLargeValue(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	sqlStore := db.NewTestStore(t)
+	secretsService := manager.SetupTestService(t, fakes.NewFakeSecretsStore())
+	kv := NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
+	ctx := t.Context()
+
+	// Once encrypted and base64-encoded, this exceeds the 64 KiB a MySQL TEXT column holds.
+	value := fmt.Sprintf(`{"tlsCACert":%q}`, strings.Repeat("a", 64*1024))
+	require.NoError(t, kv.Set(ctx, 1, "large-datasource", "datasource", value))
+
+	got, ok, err := kv.Get(ctx, 1, "large-datasource", "datasource")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, len(value), len(got), "stored secret was truncated")
+	require.True(t, value == got, "stored secret does not round-trip")
 }
 
 func TestIntegrationSecretsKVStoreSQL(t *testing.T) {

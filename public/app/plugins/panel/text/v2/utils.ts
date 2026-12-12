@@ -12,7 +12,7 @@ export const TRANSPARENT_EDITOR_THEME: CodeMirrorThemeOverrides = {
 };
 
 export function isTextNewFeaturesEnabled(): boolean {
-  return getFeatureFlagClient().getBooleanValue(FlagKeys.TextNewFeatures, false);
+  return getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaNewTextPanel, false);
 }
 
 export function getCurrentFrameIndex(frames: DataFrame[], options: { frameIndex?: number }) {

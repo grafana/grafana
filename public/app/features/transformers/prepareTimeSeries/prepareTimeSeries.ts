@@ -43,7 +43,7 @@ export type PrepareTimeSeriesOptions = {
 /**
  * Convert to [][time,number]
  */
-export function toTimeSeriesMulti(data: DataFrame[]): DataFrame[] {
+function toTimeSeriesMulti(data: DataFrame[]): DataFrame[] {
   if (!Array.isArray(data) || data.length === 0) {
     return data;
   }
@@ -143,7 +143,7 @@ export function toTimeSeriesMulti(data: DataFrame[]): DataFrame[] {
   return result;
 }
 
-export function toTimeSeriesLong(data: DataFrame[]): DataFrame[] {
+function toTimeSeriesLong(data: DataFrame[]): DataFrame[] {
   if (!Array.isArray(data) || data.length === 0) {
     return data;
   }
@@ -286,7 +286,7 @@ export function toTimeSeriesLong(data: DataFrame[]): DataFrame[] {
   return result;
 }
 
-export function longToMultiTimeSeries(frame: DataFrame): DataFrame[] {
+function longToMultiTimeSeries(frame: DataFrame): DataFrame[] {
   // All the string fields
   const matcher = (field: Field) => field.type === FieldType.string;
 

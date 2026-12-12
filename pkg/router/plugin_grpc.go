@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -23,7 +24,8 @@ import (
 )
 
 // backendGRPCSection configures the router's gRPC connections to the plugin
-// deployments listed by plugins_url, core_url and bridge_url.
+// deployments listed by plugins_url, core_url, the [router.core.<name>]
+// sections and bridge_url.
 const backendGRPCSection = "router.backend_grpc"
 
 // pluginGRPCConfig configures the router's gRPC connections to plugin
@@ -297,6 +299,51 @@ func parsePositiveDurationKey(section *setting.DynamicSection, key string, def t
 		return 0, fmt.Errorf("%s must be a positive duration, got %q", key, value)
 	}
 	return d, nil
+}
+
+// minPollInterval is the shortest poll_interval accepted. A source polls its
+// target for the life of the process, so a sub-second value would only be a
+// typo or a hot loop that hammers the target.
+const minPollInterval = time.Second
+
+// parsePollIntervalKey reads a poll_interval-style key of at least
+// minPollInterval.
+func parsePollIntervalKey(section *setting.DynamicSection, key string, def time.Duration) (time.Duration, error) {
+	d, err := parsePositiveDurationKey(section, key, def)
+	if err != nil {
+		return 0, err
+	}
+	if d < minPollInterval {
+		return 0, fmt.Errorf("%s must be a positive duration of at least %s, got %q", key, minPollInterval, section.Key(key).String())
+	}
+	return d, nil
+}
+
+// parseNonNegativeIntKey reads an integer key. Unlike MustInt, which falls
+// back to the default on a value it can't parse, a typo is an error.
+func parseNonNegativeIntKey(section *setting.DynamicSection, key string, def int) (int, error) {
+	value := section.Key(key).String()
+	if value == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("%s must be a non-negative integer, got %q", key, value)
+	}
+	return n, nil
+}
+
+// parseNonNegativeFloatKey is parseNonNegativeIntKey for a number.
+func parseNonNegativeFloatKey(section *setting.DynamicSection, key string, def float64) (float64, error) {
+	value := section.Key(key).String()
+	if value == "" {
+		return def, nil
+	}
+	f, err := strconv.ParseFloat(value, 64)
+	if err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, fmt.Errorf("%s must be a non-negative number, got %q", key, value)
+	}
+	return f, nil
 }
 
 func parseFractionKey(section *setting.DynamicSection, key string, def float64) (float64, error) {

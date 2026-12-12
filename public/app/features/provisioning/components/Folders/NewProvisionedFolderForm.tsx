@@ -63,7 +63,7 @@ function FormContent({ initialValues, repository, canPushToConfiguredBranch, fol
   const title = watch('title');
   const templateVars: CommitTemplateVars = {
     action: 'create',
-    resourceKind: 'folder',
+    resourceKind: CORE_KINDS.folder.kind.toLowerCase(),
     resourceID: '',
     title: title ?? '',
     ...getCurrentCommitUser(),
@@ -152,7 +152,6 @@ function FormContent({ initialValues, repository, canPushToConfiguredBranch, fol
     folderUID: folder?.metadata.name ?? GENERAL_FOLDER_UID,
     isNewBranch,
     repository,
-    resourceType: 'folder',
     handlers: {
       onDismiss,
       onBranchSuccess,
@@ -246,7 +245,7 @@ function FormContent({ initialValues, repository, canPushToConfiguredBranch, fol
           )}
 
           <ResourceEditFormSharedFields
-            resourceType="folder"
+            kind={CORE_KINDS.folder}
             isNew
             canPushToConfiguredBranch={canPushToConfiguredBranch}
             repository={repository}
