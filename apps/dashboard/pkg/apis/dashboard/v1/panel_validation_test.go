@@ -4,10 +4,28 @@ import (
 	"encoding/json"
 	"testing"
 
+	"cuelang.org/go/cue"
+	"cuelang.org/go/cue/cuecontext"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/apps/dashboard/pkg/migration"
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration/schemaversion"
 )
+
+func TestPanelCleanupFollowsDashboardSchema(t *testing.T) {
+	schema := cuecontext.New().CompileString(schemaSource).LookupPath(cue.ParsePath("lineage.schemas[0].schema.#Panel"))
+	fields, err := schema.Fields(cue.Optional(true))
+	require.NoError(t, err)
+	panel := map[string]any{"type": "graph", "pluginSetting": nil, "options": map[string]any{"unset": nil}}
+	for fields.Next() {
+		if name := fields.Selector().Unquoted(); fields.IsOptional() && name != "options" {
+			panel[name] = nil
+		}
+	}
+	require.Contains(t, panel, "hideTimeOverride")
+	migration.NormalizePanelForSave(panel)
+	require.Equal(t, map[string]any{"type": "graph", "pluginSetting": nil, "options": map[string]any{"unset": nil}}, panel)
+}
 
 func TestDashboardPanelValidationReportsInvalidUserValues(t *testing.T) {
 	for _, value := range []string{"disjunction", "field not allowed"} {

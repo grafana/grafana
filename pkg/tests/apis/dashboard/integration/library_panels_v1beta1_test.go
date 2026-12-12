@@ -85,6 +85,36 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 			beta := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
 			})
+			t.Run("preserve plugin integers across create and update", func(t *testing.T) {
+				const id = int64(9007199254740993)
+				in := &unstructured.Unstructured{Object: map[string]any{
+					"apiVersion": dashv1beta1.APIVERSION, "kind": "LibraryPanel",
+					"metadata": map[string]any{"name": "panel-integers"},
+					"spec": map[string]any{"title": "Library", "panel": map[string]any{
+						"type": "text", "options": map[string]any{"counter": id}, "futureCounter": id,
+						"targets": []any{map[string]any{"refId": "A", "queryIDs": []any{id, -id}}},
+					}},
+				}}
+				_, err := beta.Resource.Create(t.Context(), in, metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict})
+				require.NoError(t, err)
+				check := func(want int64) *unstructured.Unstructured {
+					t.Helper()
+					got, err := beta.Resource.Get(t.Context(), in.GetName(), metav1.GetOptions{})
+					require.NoError(t, err)
+					panel, found, err := unstructured.NestedMap(got.Object, "spec", "panel")
+					require.NoError(t, err)
+					require.True(t, found)
+					require.Equal(t, want, panel["futureCounter"])
+					require.Equal(t, map[string]any{"counter": id}, panel["options"])
+					require.Equal(t, []any{map[string]any{"refId": "A", "queryIDs": []any{id, -id}}}, panel["targets"])
+					return got
+				}
+				stored := check(id)
+				require.NoError(t, unstructured.SetNestedField(stored.Object, -id, "spec", "panel", "futureCounter"))
+				_, err = beta.Resource.Update(t.Context(), stored, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
+				require.NoError(t, err)
+				check(-id)
+			})
 			var fixture unstructured.Unstructured
 			require.NoError(t, json.Unmarshal([]byte(`{
 				"apiVersion":"dashboard.grafana.app/v1beta1","kind":"LibraryPanel",
@@ -197,10 +227,13 @@ func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
 		return savedDashboard, savedLibrary, dashErr, libErr
 	}
 
-	t.Run("cleared query options", func(t *testing.T) {
+	t.Run("cleared options and transient editor state", func(t *testing.T) {
 		panel := map[string]any{
 			"type": "text", "title": "Panel", "maxDataPoints": nil, "interval": nil,
 			"cacheTimeout": nil, "queryCachingTTL": nil, "timeFrom": nil, "timeShift": nil,
+			"timeCompare": nil, "hideTimeOverride": nil, "description": nil, "transparent": nil,
+			"repeat": nil, "maxPerRow": nil, "pluginVersion": nil,
+			"isEditing": true, "scopedVars": map[string]any{"host": "demo"},
 			"options": map[string]any{"content": "keep this"},
 		}
 		dashboard, library, dashErr, libErr := writeBoth(t, "cleared-query-options", panel)
@@ -213,9 +246,13 @@ func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
 		libraryPanel, found, err := unstructured.NestedMap(library.Object, "spec", "panel")
 		require.NoError(t, err)
 		require.True(t, found)
-		for _, key := range []string{"maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL", "timeFrom", "timeShift"} {
+		for _, key := range []string{"maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL", "timeFrom", "timeShift", "timeCompare", "hideTimeOverride", "repeat", "maxPerRow", "pluginVersion", "transparent", "isEditing", "scopedVars"} {
 			require.NotContains(t, dashboardPanels[0], key)
 			require.NotContains(t, libraryPanel, key)
+		}
+		require.NotContains(t, dashboardPanels[0], "description")
+		if description, present := libraryPanel["description"]; present {
+			require.Equal(t, "", description, "flat alpha storage uses an empty string for an unset description")
 		}
 		require.Equal(t, dashboardPanels[0].(map[string]any)["options"], libraryPanel["options"])
 

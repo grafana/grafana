@@ -79,7 +79,7 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 			"aliasColors":{"series":"red"},
 			"transformations":[{"id":"reduce","options":{}}],
 			"maxDataPoints":null,"interval":null,"cacheTimeout":null,"queryCachingTTL":null,
-			"timeFrom":null,"timeShift":null,"hideTimeOverride":false,
+			"timeFrom":null,"timeShift":null,"timeCompare":null,"hideTimeOverride":null,
 			"futureCounter":9007199254740993,
 			"repeat":"host","repeatDirection":"h","maxPerRow":3
 		}}
@@ -114,7 +114,7 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	savedPanel, found, err := unstructured.NestedMap(saved.Object, "spec", "panel")
 	require.NoError(t, err)
 	require.True(t, found)
-	for _, key := range []string{"maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL"} {
+	for _, key := range []string{"maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL", "timeCompare", "hideTimeOverride"} {
 		require.NotContains(t, savedPanel, key)
 	}
 	colors, found, err = unstructured.NestedMap(saved.Object, "spec", "panel", "aliasColors")
@@ -122,6 +122,13 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	require.True(t, found)
 	require.Equal(t, legacyColors, colors)
 	require.NoError(t, unstructured.SetNestedField(saved.Object, int64(200), "spec", "panel", "maxDataPoints"))
+	require.NoError(t, unstructured.SetNestedField(saved.Object, false, "spec", "panel", "hideTimeOverride"))
+	const queryID = int64(9007199254740993)
+	targets := []any{map[string]any{
+		"refId": "A", "expr": "up", "queryID": queryID,
+		"pluginOptions": map[string]any{"ids": []any{-queryID, queryID}},
+	}}
+	require.NoError(t, unstructured.SetNestedSlice(saved.Object, targets, "spec", "panel", "targets"))
 	updated, err := json.Marshal(saved.Object)
 	require.NoError(t, err)
 	response = files.Put(t, "panel.json?message=Update+panel", updated)
@@ -138,6 +145,12 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 		return settings
 	}
 	settings := getSettings()
+	committed := readFile("panel.json")
+	committedTargets, found, err := unstructured.NestedSlice(committed.Object, "spec", "panel", "targets")
+	require.NoError(t, err)
+	require.True(t, found)
+	require.Equal(t, targets, committedTargets, "file committed by the Files API")
+	require.Equal(t, targets, settings["targets"], "beta API after Git Sync")
 	require.Equal(t, "Display title", settings["title"])
 	require.Equal(t, int64(200), settings["maxDataPoints"])
 	require.Equal(t, int64(9007199254740993), settings["futureCounter"])
@@ -149,6 +162,7 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	require.Equal(t, "datasource.grafana.app/v0alpha1", settings["datasource"].(map[string]any)["apiVersion"])
 	require.NotContains(t, settings, "timeFrom")
 	require.NotContains(t, settings, "timeShift")
+	require.NotContains(t, settings, "timeCompare")
 	require.Equal(t, false, settings["hideTimeOverride"])
 	require.Equal(t, "host", settings["repeat"])
 	require.Equal(t, legacyColors, settings["aliasColors"])

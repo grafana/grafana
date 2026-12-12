@@ -8,6 +8,8 @@ import (
 	"strings"
 	"time"
 
+	kjson "k8s.io/apimachinery/pkg/util/json"
+
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -47,7 +49,7 @@ LEFT JOIN ` + user + ` AS u2 ON le.updated_by = u2.id
 
 func syncFieldsWithModel(libraryElement *model.LibraryElement) error {
 	var modelLibraryElement map[string]any
-	if err := json.Unmarshal(libraryElement.Model, &modelLibraryElement); err != nil {
+	if err := kjson.Unmarshal(libraryElement.Model, &modelLibraryElement); err != nil {
 		return err
 	}
 

@@ -488,26 +488,6 @@ func cleanupPanelForSaveWithContext(panel map[string]interface{}, isNested bool)
 	for key := range panel {
 		originalProperties[key] = true
 	}
-	// Properties that should never be persisted (notPersistedProperties)
-	notPersistedProps := map[string]bool{
-		"events":                  true,
-		"isViewing":               true,
-		"isEditing":               true,
-		"isInView":                true,
-		"hasRefreshed":            true,
-		"cachedPluginOptions":     true, // This is the key one causing issues
-		"plugin":                  true,
-		"queryRunner":             true,
-		"replaceVariables":        true,
-		"configRev":               true,
-		"hasSavedPanelEditChange": true,
-		"getDisplayTitle":         true,
-		"dataSupport":             true,
-		"key":                     true,
-		"isNew":                   true,
-		"refreshWhenInView":       true,
-		"scopedVars":              true, // Frontend removes scopedVars from save model
-	}
 
 	// Default values that should be filtered out if they match (defaults)
 	defaults := map[string]interface{}{
@@ -528,10 +508,7 @@ func cleanupPanelForSaveWithContext(panel map[string]interface{}, isNested bool)
 		"title": "",
 	}
 
-	// Remove notPersistedProperties
-	for prop := range notPersistedProps {
-		delete(panel, prop)
-	}
+	NormalizePanelForSave(panel)
 
 	// Filter out properties that match defaults
 	for prop, defaultValue := range defaults {
@@ -548,8 +525,6 @@ func cleanupPanelForSaveWithContext(panel map[string]interface{}, isNested bool)
 			delete(panel, "transformations")
 		}
 	}
-
-	NormalizeClearedPanelQueryOptions(panel)
 
 	// Remove null values recursively to match frontend's JSON.stringify/parse behavior
 	// Pass panel type information to help with threshold handling
@@ -969,11 +944,31 @@ func applyPanelAutoMigration(panel map[string]interface{}) {
 	}
 }
 
-// NormalizeClearedPanelQueryOptions removes unset built-in query options without
-// touching plugin-owned data, where a null value can have meaning.
-func NormalizeClearedPanelQueryOptions(panel map[string]any) {
-	for _, key := range [...]string{"timeFrom", "timeShift", "maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL"} {
-		if panel[key] == nil {
+// IsPanelProperty distinguishes shared dashboard panel fields from plugin-owned data.
+func IsPanelProperty(key string) bool { return knownPanelProperties[key] }
+
+var knownPanelProperties = map[string]bool{
+	"type": true, "id": true, "pluginVersion": true, "targets": true,
+	"title": true, "description": true, "transparent": true, "datasource": true,
+	"gridPos": true, "links": true, "repeat": true, "repeatDirection": true,
+	"maxPerRow": true, "maxDataPoints": true, "transformations": true,
+	"interval": true, "timeFrom": true, "timeShift": true, "hideTimeOverride": true,
+	"timeCompare": true, "libraryPanel": true, "cacheTimeout": true,
+	"queryCachingTTL": true, "options": true, "fieldConfig": true, "autoMigrateFrom": true,
+}
+
+// NormalizePanelForSave removes editor state and cleared dashboard fields. Do
+// not walk into plugin data: null and false may be meaningful there.
+func NormalizePanelForSave(panel map[string]any) {
+	for _, key := range [...]string{
+		"events", "isViewing", "isEditing", "isInView", "hasRefreshed", "cachedPluginOptions",
+		"plugin", "queryRunner", "replaceVariables", "configRev", "hasSavedPanelEditChange",
+		"getDisplayTitle", "dataSupport", "key", "isNew", "refreshWhenInView", "scopedVars",
+	} {
+		delete(panel, key)
+	}
+	for key, value := range panel {
+		if value == nil && IsPanelProperty(key) {
 			delete(panel, key)
 		}
 	}

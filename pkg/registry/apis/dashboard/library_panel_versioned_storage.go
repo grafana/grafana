@@ -147,7 +147,7 @@ func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string) (run
 	}
 	normalized := *beta
 	normalized.Spec.Panel = maps.Clone(beta.Spec.Panel)
-	migration.NormalizeClearedPanelQueryOptions(normalized.Spec.Panel)
+	migration.NormalizePanelForSave(normalized.Spec.Panel)
 	if mode != metav1.FieldValidationIgnore {
 		data, err := json.Marshal(normalized.Spec)
 		if err != nil {
