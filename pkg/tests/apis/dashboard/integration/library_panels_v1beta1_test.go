@@ -18,8 +18,10 @@ import (
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration/schemaversion"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
 	"github.com/grafana/grafana/pkg/util/testutil"
@@ -68,6 +70,73 @@ func TestIntegrationLibraryPanelAlphaWarnsOnSchemaMismatch(t *testing.T) {
 	_, err = alpha.Update(t.Context(), updated, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationIgnore})
 	require.NoError(t, err)
 	require.Empty(t, warnings.String())
+}
+
+func TestIntegrationLibraryPanelAlphaUpdatePreservesHistoricalSettings(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+			setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+		},
+	})
+	const namespace, name = "default", "historical-panel"
+	alpha := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, Namespace: namespace, GVR: dashv0.LibraryPanelResourceInfo.GroupVersionResource()}).Resource
+	beta := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, Namespace: namespace, GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource()}).Resource
+	// Seed the old stored representation without letting today's create path repair it first.
+	ctx := identity.WithServiceIdentityForSingleNamespaceContext(t.Context(), namespace)
+	_, err := helper.GetEnv().ResourceClient.Create(ctx, &resourcepb.CreateRequest{
+		Key: &resourcepb.ResourceKey{Namespace: namespace, Group: dashv0.APIGroup, Resource: "librarypanels", Name: name},
+		Value: []byte(`{"apiVersion":"dashboard.grafana.app/v0alpha1","kind":"LibraryPanel",
+			"metadata":{"namespace":"default","name":"historical-panel","uid":"6f2482d9-1002-4080-a911-502500812902"},
+			"spec":{"title":"Library","panelTitle":"Display","type":"text"},"status":{"missing":{"maxDataPoints":331}}}`),
+	})
+	require.NoError(t, err)
+	get := func() *unstructured.Unstructured {
+		t.Helper()
+		panel, err := alpha.Get(t.Context(), name, metav1.GetOptions{})
+		require.NoError(t, err)
+		return panel
+	}
+	for _, title := range []string{"New display title", "Another edit"} {
+		panel := get()
+		delete(panel.Object, "status")
+		unstructured.RemoveNestedField(panel.Object, "spec", "additionalProperties")
+		require.NoError(t, unstructured.SetNestedField(panel.Object, title, "spec", "panelTitle"))
+		_, err := alpha.Update(t.Context(), panel, metav1.UpdateOptions{})
+		require.NoError(t, err)
+		fresh, err := beta.Get(t.Context(), name, metav1.GetOptions{})
+		require.NoError(t, err)
+		value, found, err := unstructured.NestedInt64(fresh.Object, "spec", "panel", "maxDataPoints")
+		require.NoError(t, err)
+		require.True(t, found, "omitting status is not a request to clear historical settings")
+		require.EqualValues(t, 331, value)
+	}
+	panel := get()
+	stale := panel.DeepCopy()
+	unstructured.RemoveNestedField(panel.Object, "spec", "additionalProperties")
+	require.NoError(t, unstructured.SetNestedMap(panel.Object, map[string]any{}, "status", "missing"))
+	_, err = alpha.Update(t.Context(), panel, metav1.UpdateOptions{})
+	require.NoError(t, err)
+	fresh, err := beta.Get(t.Context(), name, metav1.GetOptions{})
+	require.NoError(t, err)
+	_, found, err := unstructured.NestedFieldNoCopy(fresh.Object, "spec", "panel", "maxDataPoints")
+	require.NoError(t, err)
+	require.False(t, found, "an explicit empty legacy object must still clear the settings")
+	delete(stale.Object, "status")
+	_, err = alpha.Update(t.Context(), stale, metav1.UpdateOptions{})
+	require.True(t, apierrors.IsConflict(err), "a stale status-free edit must not undo a newer clear: %v", err)
+
+	require.NoError(t, unstructured.SetNestedField(fresh.Object, int64(17), "spec", "panel", "maxDataPoints"))
+	fresh, err = beta.Update(t.Context(), fresh, metav1.UpdateOptions{})
+	require.NoError(t, err)
+	unstructured.RemoveNestedField(fresh.Object, "spec", "panel", "maxDataPoints")
+	_, err = beta.Update(t.Context(), fresh, metav1.UpdateOptions{})
+	require.NoError(t, err)
+	fresh, err = beta.Get(t.Context(), name, metav1.GetOptions{})
+	require.NoError(t, err)
+	_, found, err = unstructured.NestedFieldNoCopy(fresh.Object, "spec", "panel", "maxDataPoints")
+	require.NoError(t, err)
+	require.False(t, found, "deleting the last extra field through beta is an explicit clear too")
 }
 
 func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
@@ -143,6 +212,23 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 			require.Equal(t, false, spec["futureSetting"])
 			require.Equal(t, "legacy", spec["maxPerRow"])
 			require.Equal(t, "Display title", spec["title"])
+
+			// An old value may survive an unrelated edit, not a new invalid write.
+			require.NoError(t, unstructured.SetNestedField(got.Object, "Renamed display", "spec", "panel", "title"))
+			got, err = beta.Resource.Update(t.Context(), got, metav1.UpdateOptions{})
+			require.NoError(t, err)
+			legacyValue, hadLegacy, err := unstructured.NestedString(got.Object, "spec", "panel", "maxPerRow")
+			require.NoError(t, err)
+			require.True(t, hadLegacy)
+			require.Equal(t, "legacy", legacyValue)
+			invalid := got.DeepCopy()
+			require.NoError(t, unstructured.SetNestedField(invalid.Object, "another invalid value", "spec", "panel", "maxPerRow"))
+			_, err = beta.Resource.Update(t.Context(), invalid, metav1.UpdateOptions{})
+			require.True(t, apierrors.IsInvalid(err), "changing the invalid value must fail: %v", err)
+			invalid = got.DeepCopy()
+			require.NoError(t, unstructured.SetNestedField(invalid.Object, "new invalid value", "spec", "panel", "maxDataPoints"))
+			_, err = beta.Resource.Update(t.Context(), invalid, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
+			require.True(t, apierrors.IsInvalid(err), "adding another error must fail: %v", err)
 
 			if mode == grafanarest.Mode5 {
 				_, err = beta.Resource.Patch(t.Context(), fixture.GetName(), types.MergePatchType,

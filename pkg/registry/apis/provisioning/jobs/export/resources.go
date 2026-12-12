@@ -2,24 +2,29 @@ package export
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/client-go/dynamic"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
+	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/repository"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
+	"github.com/grafana/grafana/pkg/services/libraryelements"
 	grafanautil "github.com/grafana/grafana/pkg/util"
 )
 
@@ -54,7 +59,46 @@ func conversionForExport(gvr schema.GroupVersionResource, clients resources.Reso
 	if gvr == dashv0.LibraryPanelResourceInfo.GroupVersionResource() {
 		return preserveAlphaLibraryPanelSettings
 	}
+	if gvr == dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource() {
+		return exportPortableLibraryPanel
+	}
 	return nil
+}
+
+// A Git file must import into an empty instance, not just update its source.
+// Keep a historical value that fails strict beta validation in the served alpha
+// format. The alpha-only rollout path must not assume the new mirror exists.
+func exportPortableLibraryPanel(_ context.Context, item *unstructured.Unstructured) (*unstructured.Unstructured, error) {
+	var beta dashv1beta1.LibraryPanel
+	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(item.Object, &beta); err != nil {
+		return nil, err
+	}
+	if errs := libraryelements.ValidateLibraryPanelStorageFields(beta.Spec); len(errs) > 0 {
+		return nil, errs.ToAggregate()
+	}
+	spec, err := json.Marshal(beta.Spec)
+	if err != nil {
+		return nil, err
+	}
+	if len(dashv1.ValidateLibraryPanelSpec(spec)) == 0 {
+		return item, nil
+	}
+	alpha, err := libraryelements.LibraryPanelToV0Alpha1(&beta)
+	if err != nil {
+		return nil, err
+	}
+	roundTrip, err := libraryelements.LibraryPanelToV1Beta1(alpha)
+	if err != nil {
+		return nil, err
+	}
+	if !reflect.DeepEqual(beta.Spec, roundTrip.Spec) {
+		return nil, fmt.Errorf("library panel %q cannot be exported as alpha without changing its settings", item.GetName())
+	}
+	obj, err := runtime.DefaultUnstructuredConverter.ToUnstructured(alpha)
+	if err != nil {
+		return nil, err
+	}
+	return &unstructured.Unstructured{Object: obj}, nil
 }
 
 func preserveAlphaLibraryPanelSettings(_ context.Context, item *unstructured.Unstructured) (*unstructured.Unstructured, error) {
@@ -130,9 +174,7 @@ func ExportResources(ctx context.Context, options provisioning.ExportJobOptions,
 func ExportSpecificResources(ctx context.Context, options provisioning.ExportJobOptions, folderClient dynamic.ResourceInterface, clients resources.ResourceClients, repositoryResources resources.RepositoryResources, progress jobs.JobProgressRecorder, generateNewUIDs bool) error {
 	progress.SetMessage(ctx, "start selective resource export")
 
-	// resolvedKind caches the per-kind client and (for dashboards only) the
-	// conversion shim, so repeated references to the same kind don't re-run
-	// discovery.
+	// Cache the client and export conversion so each kind is discovered once.
 	type resolvedKind struct {
 		client dynamic.ResourceInterface
 		gvr    schema.GroupVersionResource

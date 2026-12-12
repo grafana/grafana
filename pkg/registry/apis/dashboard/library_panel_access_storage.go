@@ -233,28 +233,38 @@ func warnOnAlphaLibraryPanelSchema(ctx context.Context, obj runtime.Object, fiel
 
 func syncLibraryPanelSettings(obj, previous runtime.Object) {
 	panel, ok := obj.(*dashv0.LibraryPanel)
-	if !ok || panel.Spec.AdditionalProperties == nil {
+	if !ok {
 		return
 	}
-	old, ok := previous.(*dashv0.LibraryPanel)
-	if ok && apiequality.Semantic.DeepEqual(panel.Spec.AdditionalProperties, old.Spec.AdditionalProperties) {
-		// Status-free Git files still carry the desired settings in spec. Only
-		// an explicit status.missing object, including {}, overrides that mirror.
-		if panel.Status != nil && panel.Status.Missing.Object != nil {
-			var oldMissing map[string]any
-			if old.Status != nil {
-				oldMissing = old.Status.Missing.Object
-			}
-			if !apiequality.Semantic.DeepEqual(panel.Status.Missing.Object, oldMissing) {
-				panel.Spec.AdditionalProperties = panel.Status.Missing.DeepCopy()
-				return
-			}
+	old, _ := previous.(*dashv0.LibraryPanel)
+	mirror := panel.Spec.AdditionalProperties
+	hasStatus := panel.Status != nil && panel.Status.Missing.Object != nil
+	switch {
+	case hasStatus && (mirror == nil || old != nil &&
+		apiequality.Semantic.DeepEqual(mirror, old.Spec.AdditionalProperties) &&
+		(old.Status == nil || old.Status.Missing.Object == nil || !apiequality.Semantic.DeepEqual(panel.Status.Missing.Object, old.Status.Missing.Object))):
+		// Old clients edit settings in status, including sending {} to clear them.
+		if mirror != nil || len(panel.Status.Missing.Object) != 0 {
+			panel.Spec.AdditionalProperties = panel.Status.Missing.DeepCopy()
 		}
+		return
+	case mirror == nil && old != nil:
+		// A client that knows neither representation did not ask to delete settings.
+		mirror = old.Spec.AdditionalProperties
+		if old.Status != nil && old.Status.Missing.Object != nil {
+			mirror = &old.Status.Missing
+		}
+		if mirror != nil {
+			panel.Spec.AdditionalProperties = mirror.DeepCopy()
+		}
+	}
+	if mirror == nil {
+		return
 	}
 	if panel.Status == nil {
 		panel.Status = &dashv0.LibraryPanelStatus{}
 	}
-	panel.Status.Missing = *panel.Spec.AdditionalProperties.DeepCopy()
+	panel.Status.Missing = *mirror.DeepCopy()
 }
 
 func (s *libraryPanelAccessStorage) Delete(ctx context.Context, name string, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {

@@ -24,6 +24,18 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 )
 
+func TestLibraryPanelExportRejectsLossyFallback(t *testing.T) {
+	for _, panel := range []map[string]any{
+		{"type": "text", "datasource": map[string]any{"uid": "ds", "name": "legacy metadata"}},
+		{"type": "text", "maxPerRow": "old", "links": []any{map[string]any{"title": "Docs", "url": 42}}},
+	} {
+		source := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"title": "Library", "panel": panel}}}
+		obj, err := exportPortableLibraryPanel(t.Context(), source)
+		require.Error(t, err)
+		require.Nil(t, obj, "no unimportable or lossy file should reach the repository writer")
+	}
+}
+
 func TestLibraryPanelExportResolvesAvailableVersion(t *testing.T) {
 	alpha := dashv0.LibraryPanelResourceInfo
 	beta := dashv1beta1.LibraryPanelResourceInfo

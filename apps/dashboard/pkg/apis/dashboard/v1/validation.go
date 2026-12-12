@@ -45,15 +45,21 @@ func ValidateDashboardSpec(obj *Dashboard, forceValidation bool) (field.ErrorLis
 	if err != nil {
 		return field.ErrorList{field.Invalid(field.NewPath("spec"), field.OmitValueType{}, err.Error())}, schemaVersionError
 	}
-	return validateV1Write(data, false), schemaVersionError
+	return validateV1Write(data, false, nil), schemaVersionError
 }
 
 // ValidateLibraryPanelSpec validates the display model as a one-panel v1 Dashboard.
 func ValidateLibraryPanelSpec(data []byte) field.ErrorList {
-	return validateV1Write(data, true)
+	return validateV1Write(data, true, nil)
 }
 
-func validateV1Write(data []byte, library bool) field.ErrorList {
+// ValidateLibraryPanelSpecUpdate allows a previously invalid panel property to
+// survive an unrelated edit. Creates and newly invalid values stay strict.
+func ValidateLibraryPanelSpecUpdate(data []byte, previous map[string]any) field.ErrorList {
+	return validateV1Write(data, true, previous)
+}
+
+func validateV1Write(data []byte, library bool, previous map[string]any) field.ErrorList {
 	specPath := field.NewPath("spec")
 	expr, err := cuejson.Extract("spec.json", data)
 	if err != nil {
@@ -68,7 +74,7 @@ func validateV1Write(data []byte, library bool) field.ErrorList {
 		if err := schema.LookupPath(libraryEnvelope).Unify(input).Validate(cue.Concrete(true)); err != nil {
 			return field.ErrorList{field.Invalid(specPath, field.OmitValueType{}, err.Error())}
 		}
-		return validatePanel(panel, input.LookupPath(panelField), specPath.Child("panel"))
+		return validatePanel(panel, input.LookupPath(panelField), specPath.Child("panel"), previous)
 	}
 	checked := schema.LookupPath(dashboardSchema).Unify(input)
 	var errs field.ErrorList
@@ -134,15 +140,28 @@ func validateDashboardPanels(schema, panels cue.Value, path *field.Path) field.E
 		if t, _ := kind.String(); t == "row" {
 			errs = append(errs, validateDashboardPanels(schema, item.LookupPath(panelsField), path.Index(i).Child("panels"))...)
 		} else {
-			errs = append(errs, validatePanel(schema, item, path.Index(i))...)
+			errs = append(errs, validatePanel(schema, item, path.Index(i), nil)...)
 		}
 	}
 	return errs
 }
 
-func validatePanel(schema, panel cue.Value, path *field.Path) field.ErrorList {
+func validatePanel(schema, panel cue.Value, path *field.Path, previous map[string]any) field.ErrorList {
+	diagnostics := func(value cue.Value) []errors.Error {
+		return errors.Errors(schema.FillPath(panelField, value).Validate(cue.Concrete(true)))
+	}
+	problems := diagnostics(panel)
+	var old cue.Value
+	var existing map[string]bool
+	if len(problems) > 0 && previous != nil {
+		old = schema.Context().Encode(previous)
+		existing = map[string]bool{}
+		for _, e := range diagnostics(old) {
+			existing[e.Error()] = true
+		}
+	}
 	var errs field.ErrorList
-	for _, e := range errors.Errors(schema.FillPath(panelField, panel).Validate(cue.Concrete(true))) {
+	for _, e := range problems {
 		if ignoredPanelDiagnostic(e) {
 			continue
 		}
@@ -153,6 +172,15 @@ func validatePanel(schema, panel cue.Value, path *field.Path) field.ErrorList {
 		}
 		if len(parts) > 0 && parts[0] == "fields" {
 			parts = parts[1:]
+		}
+		if len(parts) > 0 && existing[e.Error()] {
+			// Compare the whole property, not an error string or a list index:
+			// a changed query or reordered list must not inherit an old exception.
+			property := cue.MakePath(cue.Str(parts[0]))
+			before, after := old.LookupPath(property), panel.LookupPath(property)
+			if before.Exists() && after.Exists() && before.Equals(after) {
+				continue
+			}
 		}
 		for _, part := range parts {
 			if i, err := strconv.Atoi(part); err == nil {

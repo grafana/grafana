@@ -198,12 +198,13 @@ func TestIntegrationLibraryPanelGitExportPreservesLegacySettings(t *testing.T) {
 		t.Skip("starts a local Grafana API server")
 	}
 	const panelName = "legacy-export-panel"
+	const invalidName = "legacy-invalid-panel"
 	for _, tc := range []struct {
 		name      string
 		resources []provisioningapi.ResourceRef
 	}{
 		{name: "bulk export"},
-		{name: "selective export", resources: []provisioningapi.ResourceRef{{Name: panelName, Kind: "LibraryPanel"}}},
+		{name: "selective export", resources: []provisioningapi.ResourceRef{{Name: panelName, Kind: "LibraryPanel"}, {Name: invalidName, Kind: "LibraryPanel"}}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			gitURL, git := runLibraryPanelGitServer(t)
@@ -236,15 +237,29 @@ func TestIntegrationLibraryPanelGitExportPreservesLegacySettings(t *testing.T) {
 			legacy.SetName(panelName)
 			_, err = alpha.Resource.Create(t.Context(), &legacy, metav1.CreateOptions{})
 			require.NoError(t, err)
+			legacy.SetName(invalidName)
+			require.NoError(t, unstructured.SetNestedField(legacy.Object, "Historical library title", "spec", "title"))
+			require.NoError(t, unstructured.SetNestedField(legacy.Object, "historical", "status", "missing", "maxPerRow"))
+			const counter = int64(9007199254740993)
+			require.NoError(t, unstructured.SetNestedField(legacy.Object, counter, "status", "missing", "pluginCounter"))
+			_, err = alpha.Resource.Create(t.Context(), &legacy, metav1.CreateOptions{})
+			require.NoError(t, err)
 
 			helper.TriggerJobAndWaitForSuccess(t, repoName, provisioningapi.JobSpec{
 				Action: provisioningapi.JobActionPush,
 				Push:   &provisioningapi.ExportJobOptions{Resources: tc.resources},
 			})
 			paths := strings.Fields(string(git("ls-tree", "-r", "--name-only", "main")))
-			require.Len(t, paths, 1)
-			var saved unstructured.Unstructured
-			require.NoError(t, json.Unmarshal(git("show", "main:"+paths[0]), &saved))
+			require.Len(t, paths, 2)
+			committed := map[string]*unstructured.Unstructured{}
+			for _, path := range paths {
+				var file unstructured.Unstructured
+				require.NoError(t, json.Unmarshal(git("show", "main:"+path), &file))
+				require.NotContains(t, file.Object, "status")
+				committed[path] = &file
+			}
+			saved := committed["library-title.json"]
+			require.NotNil(t, saved)
 			require.Equal(t, "LibraryPanel", saved.GetKind())
 			require.Equal(t, dashv1beta1.APIVERSION, saved.GetAPIVersion())
 			require.NotContains(t, saved.Object, "status")
@@ -253,6 +268,29 @@ func TestIntegrationLibraryPanelGitExportPreservesLegacySettings(t *testing.T) {
 			require.True(t, found)
 			require.Equal(t, int64(200), settings["maxDataPoints"])
 			require.Equal(t, map[string]any{"series": "red"}, settings["aliasColors"])
+
+			// A fresh import checks portability, not just updating an existing object.
+			fallback := committed["historical-library-title.json"]
+			require.NotNil(t, fallback)
+			fallback.Object["metadata"] = map[string]any{"name": "reimported-panel"}
+			body, err := json.Marshal(fallback.Object)
+			require.NoError(t, err)
+			response := helper.NewFilesClient(repoName).Post(t, "reimported.json?message=Roundtrip", body)
+			require.Equal(t, http.StatusOK, response.StatusCode, response.BodyString())
+			require.Equal(t, dashv0.APIVERSION, fallback.GetAPIVersion())
+			helper.SyncAndWait(t, repoName, nil)
+			beta := helper.GetResourceClient(apis.ResourceClientArgs{
+				User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
+			})
+			fresh, err := beta.Resource.Get(t.Context(), "reimported-panel", metav1.GetOptions{})
+			require.NoError(t, err)
+			copySettings, found, err := unstructured.NestedMap(fresh.Object, "spec", "panel")
+			require.NoError(t, err)
+			require.True(t, found)
+			require.Equal(t, "historical", copySettings["maxPerRow"])
+			require.Equal(t, counter, copySettings["pluginCounter"])
+			require.Equal(t, int64(200), copySettings["maxDataPoints"])
+			require.Equal(t, map[string]any{"series": "red"}, copySettings["aliasColors"])
 		})
 	}
 }

@@ -7,6 +7,7 @@ import (
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	kjson "k8s.io/apimachinery/pkg/util/json"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
@@ -15,12 +16,61 @@ import (
 	"github.com/grafana/grafana/pkg/kinds/dashboard"
 )
 
-// CanonicalLibraryPanelSpec is the proposed nested API shape. Keep panel data
+// CanonicalLibraryPanelSpec is the nested beta API shape. Keep panel data
 // unstructured during conversion so we can detect schema mismatches without
 // silently dropping existing settings.
-type CanonicalLibraryPanelSpec struct {
-	Title string         `json:"title"`
-	Panel map[string]any `json:"panel"`
+type CanonicalLibraryPanelSpec dashv1beta1.LibraryPanelSpec
+
+// ValidateLibraryPanelStorageFields rejects values the flat storage representation cannot preserve.
+func ValidateLibraryPanelStorageFields(spec dashv1beta1.LibraryPanelSpec) field.ErrorList {
+	var errs field.ErrorList
+	path := field.NewPath("spec")
+	if spec.Title == "" {
+		errs = append(errs, field.Required(path.Child("title"), "library panel title must not be empty"))
+	}
+	panelPath := path.Child("panel")
+	if spec.Panel == nil {
+		return append(errs, field.Required(panelPath, "panel must be an object"))
+	}
+	if panelType, ok := spec.Panel["type"].(string); !ok || panelType == "" {
+		errs = append(errs, field.Invalid(panelPath.Child("type"), field.OmitValueType{}, "must be a nonempty string"))
+	}
+	// Alpha storage does not represent these fields. Reject them in all modes
+	// instead of accepting a write that silently discards them.
+	for _, key := range []string{"id", "libraryPanel"} {
+		if _, ok := spec.Panel[key]; ok {
+			errs = append(errs, field.Forbidden(panelPath.Child(key), "not supported by library panel storage"))
+		}
+	}
+	errs = append(errs, unrepresentableFields(spec.Panel["gridPos"], panelPath.Child("gridPos"), "x", "y", "w", "h")...)
+	checkDatasource := func(value any, path *field.Path) {
+		errs = append(errs, unrepresentableFields(value, path, "uid", "type", "apiVersion")...)
+	}
+	checkDatasource(spec.Panel["datasource"], panelPath.Child("datasource"))
+	targets, _ := spec.Panel["targets"].([]any)
+	for i, target := range targets {
+		query, _ := target.(map[string]any)
+		checkDatasource(query["datasource"], panelPath.Child("targets").Index(i).Child("datasource"))
+	}
+	return errs
+}
+
+// Alpha uses typed grid and datasource structs. Accepting other nested fields
+// would acknowledge a successful write and silently drop them on the next read.
+func unrepresentableFields(value any, path *field.Path, supported ...string) field.ErrorList {
+	obj, _ := value.(map[string]any)
+	var unknown []string
+	for key := range obj {
+		if !slices.Contains(supported, key) {
+			unknown = append(unknown, key)
+		}
+	}
+	slices.Sort(unknown)
+	errs := make(field.ErrorList, 0, len(unknown))
+	for _, key := range unknown {
+		errs = append(errs, field.Forbidden(path.Child(key), "not supported by library panel storage"))
+	}
+	return errs
 }
 
 // ToCanonicalLibraryPanelSpec converts the current v0alpha1 representation,
@@ -93,7 +143,7 @@ func LibraryPanelToV1Beta1(in *dashv0.LibraryPanel) (*dashv1beta1.LibraryPanel, 
 	out := &dashv1beta1.LibraryPanel{
 		TypeMeta:   metav1.TypeMeta{APIVersion: dashv1beta1.APIVERSION, Kind: "LibraryPanel"},
 		ObjectMeta: *in.ObjectMeta.DeepCopy(),
-		Spec:       dashv1beta1.LibraryPanelSpec{Title: spec.Title, Panel: spec.Panel},
+		Spec:       dashv1beta1.LibraryPanelSpec(spec),
 	}
 	if in.Status != nil && len(in.Status.Warnings) > 0 {
 		out.Status.Warnings = slices.Clone(in.Status.Warnings)
@@ -102,7 +152,7 @@ func LibraryPanelToV1Beta1(in *dashv0.LibraryPanel) (*dashv1beta1.LibraryPanel, 
 }
 
 func LibraryPanelToV0Alpha1(in *dashv1beta1.LibraryPanel) (*dashv0.LibraryPanel, error) {
-	spec := CanonicalLibraryPanelSpec{Title: in.Spec.Title, Panel: in.Spec.Panel}
+	spec := CanonicalLibraryPanelSpec(in.Spec)
 	original := &dashv0.LibraryPanel{
 		TypeMeta:   metav1.TypeMeta{APIVersion: dashv0.APIVERSION, Kind: "LibraryPanel"},
 		ObjectMeta: in.ObjectMeta,

@@ -5,14 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
-	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/conversion"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/apiserver/pkg/registry/rest"
 	"k8s.io/apiserver/pkg/warning"
@@ -72,7 +70,7 @@ func (s *libraryPanelBetaStorage) List(ctx context.Context, opts *metainternalve
 }
 
 func (s *libraryPanelBetaStorage) Create(ctx context.Context, obj runtime.Object, validate rest.ValidateObjectFunc, opts *metav1.CreateOptions) (runtime.Object, error) {
-	alpha, err := betaWriteToAlpha(ctx, obj, opts.FieldValidation)
+	alpha, err := betaWriteToAlpha(ctx, obj, opts.FieldValidation, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -115,11 +113,17 @@ func (i betaUpdateInfo) UpdatedObject(ctx context.Context, old runtime.Object) (
 	if err != nil {
 		return nil, err
 	}
+	var previous map[string]any
+	if stored, ok := beta.(*dashv1beta1.LibraryPanel); ok && stored.Name != "" {
+		previous = stored.Spec.Panel
+		// A patch transformer may mutate its input; keep the validation baseline immutable.
+		beta = stored.DeepCopyObject()
+	}
 	updated, err := i.UpdatedObjectInfo.UpdatedObject(ctx, beta)
 	if err != nil {
 		return nil, err
 	}
-	return betaWriteToAlpha(ctx, updated, i.fieldValidation)
+	return betaWriteToAlpha(ctx, updated, i.fieldValidation, previous)
 }
 
 func betaValidation(validate rest.ValidateObjectFunc) rest.ValidateObjectFunc {
@@ -135,14 +139,14 @@ func betaValidation(validate rest.ValidateObjectFunc) rest.ValidateObjectFunc {
 	}
 }
 
-func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string) (runtime.Object, error) {
+func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string, previous map[string]any) (runtime.Object, error) {
 	// The legacy SQL store does not invoke the admission validation callbacks.
 	// Validate before either backend can persist the converted object.
 	beta, ok := obj.(*dashv1beta1.LibraryPanel)
 	if !ok {
 		return nil, fmt.Errorf("expected beta library panel, got %T", obj)
 	}
-	if errs := validateLibraryPanelStorageFields(beta.Spec); len(errs) > 0 {
+	if errs := libraryelements.ValidateLibraryPanelStorageFields(beta.Spec); len(errs) > 0 {
 		return nil, apierrors.NewInvalid(dashv1beta1.LibraryPanelResourceInfo.GroupVersionKind().GroupKind(), beta.Name, errs)
 	}
 	normalized := *beta
@@ -153,7 +157,11 @@ func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string) (run
 		if err != nil {
 			return nil, apierrors.NewBadRequest(err.Error())
 		}
-		if errs := dashv1.ValidateLibraryPanelSpec(data); len(errs) > 0 {
+		// Warn reports the whole payload, including existing legacy mismatches.
+		if mode == metav1.FieldValidationWarn {
+			previous = nil
+		}
+		if errs := dashv1.ValidateLibraryPanelSpecUpdate(data, previous); len(errs) > 0 {
 			if mode == metav1.FieldValidationWarn {
 				warning.AddWarning(ctx, "", errs.ToAggregate().Error())
 			} else {
@@ -166,57 +174,6 @@ func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string) (run
 		return nil, apierrors.NewBadRequest(err.Error())
 	}
 	return alpha, nil
-}
-
-func validateLibraryPanelStorageFields(spec dashv1beta1.LibraryPanelSpec) field.ErrorList {
-	var errs field.ErrorList
-	path := field.NewPath("spec")
-	if spec.Title == "" {
-		errs = append(errs, field.Required(path.Child("title"), "library panel title must not be empty"))
-	}
-	panelPath := path.Child("panel")
-	if spec.Panel == nil {
-		return append(errs, field.Required(panelPath, "panel must be an object"))
-	}
-	if panelType, ok := spec.Panel["type"].(string); !ok || panelType == "" {
-		errs = append(errs, field.Invalid(panelPath.Child("type"), field.OmitValueType{}, "must be a nonempty string"))
-	}
-	// Alpha storage does not represent these fields. Reject them in all modes
-	// instead of accepting a write that silently discards them.
-	for _, key := range []string{"id", "libraryPanel"} {
-		if _, ok := spec.Panel[key]; ok {
-			errs = append(errs, field.Forbidden(panelPath.Child(key), "not supported by library panel storage"))
-		}
-	}
-	errs = append(errs, unrepresentableFields(spec.Panel["gridPos"], panelPath.Child("gridPos"), "x", "y", "w", "h")...)
-	checkDatasource := func(value any, path *field.Path) {
-		errs = append(errs, unrepresentableFields(value, path, "uid", "type", "apiVersion")...)
-	}
-	checkDatasource(spec.Panel["datasource"], panelPath.Child("datasource"))
-	targets, _ := spec.Panel["targets"].([]any)
-	for i, target := range targets {
-		query, _ := target.(map[string]any)
-		checkDatasource(query["datasource"], panelPath.Child("targets").Index(i).Child("datasource"))
-	}
-	return errs
-}
-
-// Alpha uses typed grid and datasource structs. Accepting other nested fields
-// would acknowledge a successful write and silently drop them on the next read.
-func unrepresentableFields(value any, path *field.Path, supported ...string) field.ErrorList {
-	obj, _ := value.(map[string]any)
-	var unknown []string
-	for key := range obj {
-		if !slices.Contains(supported, key) {
-			unknown = append(unknown, key)
-		}
-	}
-	slices.Sort(unknown)
-	errs := make(field.ErrorList, 0, len(unknown))
-	for _, key := range unknown {
-		errs = append(errs, field.Forbidden(path.Child(key), "not supported by library panel storage"))
-	}
-	return errs
 }
 
 func libraryPanelBetaResult(obj runtime.Object, err error) (runtime.Object, error) {
