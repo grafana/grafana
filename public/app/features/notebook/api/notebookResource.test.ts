@@ -279,6 +279,23 @@ describe('duplicateNotebook', () => {
     expect(source.spec).toEqual(sourceSpec);
   });
 
+  it.each([
+    { name: 'null', layoutSpec: { cells: null } },
+    { name: 'missing', layoutSpec: {} },
+  ])('saves an empty cell list and returns a count of zero when source cells are $name', async ({ layoutSpec }) => {
+    const spec = notebookSpec({ elements: {} });
+    const source = savedNotebook(spec);
+    const sourceWithoutCells = { ...source, spec: { ...spec, layout: { ...spec.layout, spec: layoutSpec } } };
+    const fetch = jest
+      .fn()
+      .mockReturnValueOnce(of(createFetchResponse(sourceWithoutCells)))
+      .mockReturnValueOnce(of(createFetchResponse({ metadata: { name: 'nb-copy' } })));
+    setBackendSrv({ fetch } as unknown as BackendSrv);
+
+    await expect(duplicateNotebook('nb-1')).resolves.toMatchObject({ uid: 'nb-copy', cellCount: 0 });
+    expect(fetch.mock.calls[1][0].data.spec.layout.spec.cells).toEqual([]);
+  });
+
   it('does not create a copy when reading the source fails', async () => {
     const fetch = jest.fn().mockReturnValue(throwError(() => ({ status: 403, data: { message: 'Forbidden' } })));
     setBackendSrv({ fetch } as unknown as BackendSrv);

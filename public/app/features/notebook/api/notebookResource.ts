@@ -117,14 +117,16 @@ export async function duplicateNotebook(uid: string): Promise<CreatedNotebook & 
 
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- generated client type bridged to the schema spec at the read seam
   const source = read.data.spec as unknown as NotebookSpec;
+  const cells = source.layout.spec.cells ?? [];
   const created = await createNotebook({
     ...source,
+    layout: { ...source.layout, spec: { ...source.layout.spec, cells } },
     title: t('notebooks.duplicate.title', 'Copy of {{title}}', {
       title: source.title,
       interpolation: { escapeValue: false },
     }),
   });
-  return { ...created, cellCount: created.cells?.length ?? source.layout.spec.cells.length };
+  return { ...created, cellCount: created.cells?.length ?? cells.length };
 }
 
 /**
