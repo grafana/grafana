@@ -124,6 +124,29 @@ describe('DashboardSceneUrlSync', () => {
       }
     });
 
+    it('stays in view mode on reactivation when edit mode was exited after the library panel failed', async () => {
+      const fetchPanel = jest
+        .mocked(libraryPanels.getLibraryPanel)
+        .mockRejectedValue(new Error('Library panel unavailable'));
+      const behavior = new LibraryPanelBehavior({ uid: 'library-a', name: 'Library A' });
+      const panel = new VizPanel({ key: 'panel-1', pluginId: 'text', $behaviors: [behavior] });
+      const scene = new DashboardScene({ body: DefaultGridLayoutManager.fromVizPanels([panel]) });
+      try {
+        scene.urlSync?.updateFromUrl({ editPanel: 'panel-1' });
+        const deactivate = scene.activate();
+        await waitFor(() => expect(scene.state.loadingView).toBeUndefined());
+
+        scene.exitEditMode({ skipConfirm: true });
+        deactivate();
+        scene.activate()();
+
+        expect(scene.state.isEditing).toBe(false);
+      } finally {
+        scene.cancelPendingViews();
+        fetchPanel.mockImplementation(jest.requireActual('app/features/library-panels/state/api').getLibraryPanel);
+      }
+    });
+
     describe('when entering edit mode is blocked on mobile', () => {
       testWithFlags({ 'grafana.mobileEditDeprecation': true });
 
@@ -750,6 +773,7 @@ describe('DashboardSceneUrlSync', () => {
           await Promise.all(openEditor.mock.results.map((result) => result.value));
           deactivate();
 
+          expect(openEditor).toHaveBeenCalledTimes(1);
           expect(scene.state.editPanel).toBeUndefined();
         } finally {
           chunk.resolve();

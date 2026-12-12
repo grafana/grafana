@@ -694,7 +694,6 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       promoteAdHocChangesSubscription.unsubscribe();
       window.removeEventListener('pagehide', onPageHide);
       this.endEditPeriod('abandoned');
-      this._urlSync.suspendEditPanel();
       this.cancelPendingViews();
       // A plan preview that's still showing when the scene deactivates (navigated away, tab
       // closed) never got a Build or Dismiss decision — report that honestly as 'closed' rather
