@@ -1685,6 +1685,87 @@ describe('TableNG utils', () => {
       // The cell text line height does not affect pill height.
       expect(measurer(value, 100, {} as Field, 0, 30)).toBe(68);
     });
+
+    it('measures the rendered display labels, not the raw pill tokens', () => {
+      const field: Field = {
+        name: 'Service',
+        type: FieldType.string,
+        values: ['a,b,c'],
+        config: {},
+        display: (value) => ({
+          text: value === 'a' ? 'Production API service' : String(value),
+          numeric: NaN,
+          color: undefined,
+          title: undefined,
+        }),
+      };
+      const measurer = getPillCellHeightMeasurer(
+        jest.fn((str) => str.length * 5),
+        PILL_SPACING,
+        PILL_GAP,
+        20
+      );
+      // Raw tokens are 1 char each, so all three fit one 100px line.
+      expect(measurer('a,b,c', 100, {} as Field, 0, 20)).toBe(20);
+      // The mapping expands 'a' to 'Production API service' (22 chars), so the row wraps.
+      expect(measurer('a,b,c', 100, field, 0, 20)).toBe(44);
+    });
+
+    it('does not share mapped widths between fields with different mappings', () => {
+      const mappedField: Field = {
+        name: 'Service',
+        type: FieldType.string,
+        values: ['a,b,c'],
+        config: {},
+        display: (value) => ({
+          text: value === 'a' ? 'Production API service' : String(value),
+          numeric: NaN,
+          color: undefined,
+          title: undefined,
+        }),
+      };
+      const plainField: Field = {
+        name: 'Service',
+        type: FieldType.string,
+        values: ['a,b,c'],
+        config: {},
+      };
+      const measurer = getPillCellHeightMeasurer(
+        jest.fn((str) => str.length * 5),
+        PILL_SPACING,
+        PILL_GAP,
+        20
+      );
+      expect(measurer('a,b,c', 100, mappedField, 0, 20)).toBe(44);
+      expect(measurer('a,b,c', 100, plainField, 0, 20)).toBe(20);
+      // Re-measuring the mapped field still uses the mapped widths.
+      expect(measurer('a,b,c', 100, mappedField, 0, 20)).toBe(44);
+    });
+
+    it('measures the header row from the raw text, not the display labels', () => {
+      const field: Field = {
+        name: 'Service',
+        type: FieldType.string,
+        values: ['a,b,c'],
+        config: {},
+        display: (value) => ({
+          text: value === 'a' ? 'Production API service' : String(value),
+          numeric: NaN,
+          color: undefined,
+          title: undefined,
+        }),
+      };
+      const measurer = getPillCellHeightMeasurer(
+        jest.fn((str) => str.length * 5),
+        PILL_SPACING,
+        PILL_GAP,
+        20
+      );
+      // rowIdx -1 is the header row: no cell is rendered, so no display mapping applies.
+      expect(measurer('a,b,c', 100, field, -1, 20)).toBe(20);
+      // Measuring the header first must not poison the data-row measurement.
+      expect(measurer('a,b,c', 100, field, 0, 20)).toBe(44);
+    });
   });
 
   describe('buildHeaderHeightMeasurers', () => {
@@ -1960,6 +2041,56 @@ describe('TableNG utils', () => {
         expect(timeMeasurer.measure).toHaveBeenCalledWith('Time', 100, timeFields[0], -1, 20);
         // display() should not have been called for header rows
         expect(timeFields[0].display).not.toHaveBeenCalled();
+      });
+
+      it('passes the raw value to pill measurers so numeric pills are formatted exactly once', () => {
+        // Non-idempotent mapping: raw 1 renders as 'short', but formatting 'short' again would
+        // produce a much longer label. PillCell formats the raw token once; getRowHeight must
+        // not pre-format the whole cell for pill fields or the measurer formats it a second time.
+        const display = jest.fn((value: unknown) => ({
+          text:
+            value === 1 || value === '1'
+              ? 'short'
+              : value === 'short'
+                ? 'a much longer second formatting result'
+                : String(value),
+          numeric: NaN,
+          color: undefined,
+          title: undefined,
+        }));
+        const pillFields: Field[] = [
+          {
+            name: 'Level',
+            type: FieldType.number,
+            values: [1],
+            config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
+            display,
+          },
+        ];
+        const measureWidth = jest.fn((str: string) => str.length * 5);
+        const pillMeasurer = {
+          measure: getPillCellHeightMeasurer(measureWidth, 12, 4, 20),
+          fieldIdxs: [0],
+        };
+
+        const height = getRowHeight(
+          pillFields,
+          { __index: 0, __depth: 0, Level: 1 },
+          [100],
+          36,
+          [pillMeasurer],
+          20,
+          10
+        );
+
+        // One 'short' pill on one line: 20px + 10px padding, clamped to the 36px default.
+        expect(height).toBe(36);
+        // The processor ran once, on the raw token, and 'short' is what got measured.
+        expect(display).toHaveBeenCalledTimes(1);
+        expect(display).toHaveBeenCalledWith('1');
+        expect(display).not.toHaveBeenCalledWith('short');
+        expect(measureWidth).toHaveBeenCalledWith('short');
+        expect(measureWidth).not.toHaveBeenCalledWith('a much longer second formatting result');
       });
     });
   });
