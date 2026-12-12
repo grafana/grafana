@@ -12,7 +12,7 @@ func TestGCGate_NilProceedsImmediately(t *testing.T) {
 	t.Parallel()
 
 	var g *GCGate // nil gate
-	require.True(t, g.Wait(context.Background(), nil))
+	require.True(t, g.Wait(t.Context(), nil))
 	// Release on a nil gate must not panic.
 	require.NotPanics(t, func() { g.Release() })
 }
@@ -26,7 +26,7 @@ func TestGCGate_BlocksUntilRelease(t *testing.T) {
 	// never-closing done channel to assert it blocks.
 	released := make(chan bool, 1)
 	go func() {
-		released <- g.Wait(context.Background(), make(chan struct{}))
+		released <- g.Wait(t.Context(), make(chan struct{}))
 	}()
 
 	select {
@@ -55,7 +55,7 @@ func TestGCGate_ReleaseIdempotent(t *testing.T) {
 		g.Release()
 	})
 	// Still proceeds after multiple releases.
-	require.True(t, g.Wait(context.Background(), make(chan struct{})))
+	require.True(t, g.Wait(t.Context(), make(chan struct{})))
 }
 
 func TestGCGate_AbortsOnDone(t *testing.T) {
@@ -64,14 +64,14 @@ func TestGCGate_AbortsOnDone(t *testing.T) {
 	g := NewGCGate()
 	done := make(chan struct{})
 	close(done)
-	require.False(t, g.Wait(context.Background(), done), "Wait should abort when done is closed")
+	require.False(t, g.Wait(t.Context(), done), "Wait should abort when done is closed")
 }
 
 func TestGCGate_AbortsOnContextCancel(t *testing.T) {
 	t.Parallel()
 
 	g := NewGCGate()
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	require.False(t, g.Wait(ctx, make(chan struct{})), "Wait should abort when context is cancelled")
 }

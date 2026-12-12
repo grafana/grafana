@@ -28,7 +28,7 @@ func TestV2beta1ToV2alpha1RoundTrip(t *testing.T) {
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	// Read all v2beta1 output files (these are converted from v1beta1 or v2alpha1)
@@ -111,7 +111,7 @@ func TestV2beta1ToV2alpha1FromOutputFiles(t *testing.T) {
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	// Read all v2beta1 output files that were converted from v2alpha1
@@ -197,7 +197,7 @@ func TestV2beta1ToV2alpha1(t *testing.T) {
 
 	// Set up conversion scheme
 	scheme := runtime.NewScheme()
-	err := RegisterConversions(scheme, dsProvider, leProvider)
+	err := RegisterConversions(scheme, dsProvider, leProvider, nil)
 	require.NoError(t, err)
 
 	testCases := []struct {

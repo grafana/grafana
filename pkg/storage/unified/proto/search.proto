@@ -62,8 +62,8 @@ message ResourceStatsResponse {
     int64 count = 3;
   }
 
-  // Error details
-  ErrorResult error = 1;
+  reserved 1;
+  reserved "error";
 
   // All results exist within this key
   repeated Stats stats = 2;
@@ -160,6 +160,10 @@ message ResourceSearchRequest {
 
   // Must be FIELD_VALUES. Retained for compatibility with supported peers.
   ResultFormat result_format = 16;
+
+  // Verbs to check for each returned row against the caller, such as update,
+  // delete and set_permissions. The answers are in ResourceSearchRow.access.
+  repeated string access_verbs = 17;
 }
 
 message ResourceSearchResponse {
@@ -180,8 +184,8 @@ message ResourceSearchResponse {
     int64 count = 2;
   }
 
-  // Error details
-  ErrorResult error = 1;
+  reserved 1;
+  reserved "error";
 
   // All results exist within this key
   ResourceKey key = 2;
@@ -238,11 +242,10 @@ message ResourceSearchResponse {
   map<string, FolderPath> folder_paths = 15;
 }
 
-// FolderPath lists a folder and the folders above it, from the top down,
-// ending with the folder itself. Like the folder API's parents, it ends at
-// the nearest folder up the tree that the caller cannot read or the index
-// does not hold: that folder comes first, named only and detached, and
-// nothing above it is listed.
+// FolderPath lists ancestors before descendants, ending with the containing
+// folder. Like the folder API's parents, the nearest unreadable folder or
+// folder missing from the global index appears first, by name only and marked
+// detached. Its ancestors are omitted.
 message FolderPath {
   message Folder {
     string name = 1;
@@ -293,6 +296,10 @@ message ResourceSearchRow {
 
   // Present only when the search calculated a score.
   optional double score = 5;
+
+  // Whether the caller may do each verb of ResourceSearchRequest.access_verbs
+  // to this row. A verb this server could not check is left out.
+  map<string, bool> access = 6;
 }
 
 message RebuildIndexesRequest {
@@ -316,8 +323,8 @@ message RebuildIndexesResponse {
   // Result message
   string details = 2;
 
-  // Error details
-  ErrorResult error = 3;
+  reserved 3;
+  reserved "error";
 
   // Build times for indexes (set by search pods, aggregated as MIN by distributor)
   repeated IndexBuildTime buildTimes = 4;
@@ -342,13 +349,15 @@ message VectorSearchRequest {
 
   // Optional filters applied as exact-match constraints on top of vector
   // ranking. Reserved keys: "uid" matches resource UIDs (name field), "folder" matches
-  // folder UIDs. All other keys are matched as JSONB metadata containment.
+  // folder UIDs. For the internal dashboard.grafana.app/dashboards collection,
+  // "lifecycle" accepts one value: "draft" or "all". Omitting it excludes
+  // drafts; "all" includes drafts. Other keys use JSONB metadata containment.
   repeated Requirement filters = 4;
 }
 
 message VectorSearchResponse {
-  // Error details
-  ErrorResult error = 1;
+  reserved 1;
+  reserved "error";
 
   // Ranked results, ordered by ascending score (lower = closer).
   repeated VectorSearchResult results = 2;
@@ -411,11 +420,14 @@ message HybridSearchRequest {
   // most once, max 1000 values total. For a single resource type, with
   // either selector, internal collections allow "uid" and "folder" (all
   // kinds), "datasource_uid" and "language" (dashboards; values: promql,
-  // logql, traceql, sql), enforced natively by each active leg. External
+  // logql, traceql, sql), and "lifecycle" (one value: "draft" or "all"),
+  // enforced natively by each active leg. Omitting lifecycle excludes drafts.
+  // External
   // collections match "uid" and "folder" against the row's identity and
   // folder, and other keys against metadata JSON (containment).
-  // With multiple resource types, only "uid" and "folder" are supported
-  // and applied to every requested resource type.
+  // With multiple resource types, "uid" and "folder" apply to every target;
+  // "lifecycle" is also accepted when dashboards are present and applies
+  // only to the internal dashboard target.
   repeated Requirement filters = 5;
 
   // Minimum relevance a result must reach to be returned. One of:
@@ -447,6 +459,11 @@ message HybridSearchRequest {
   // Externally pushed collections retain their existing enrollment checks.
   // Custom API handlers may leave this unset and apply their own authorization.
   bool require_hybrid_enabled = 10;
+
+  // Tenant of the authenticated caller represented by a trusted proxy.
+  // Accepted only for cluster-scoped searches, and used only for quota.
+  // The resource namespace remains empty.
+  string quota_tenant_namespace = 11;
 }
 
 message HybridSearchResponse {

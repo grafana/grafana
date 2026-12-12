@@ -19,7 +19,7 @@ func InitOpenFeatureWithCfg(cfg *setting.Cfg) error {
 		err      error
 	)
 	switch cfg.OpenFeature.ProviderType {
-	case features.FeaturesServiceProviderType, features.OFREPProviderType:
+	case features.FeaturesServiceProviderType, features.OFREPProviderType: //nolint:staticcheck // MTFF is deprecated, removal pending
 		provider, err = createRemoteProvider(cfg)
 	default: // Static provider
 		provider, err = newStaticProviderFromCfg(cfg)
@@ -57,17 +57,17 @@ func buildContextAttrs(cfg *setting.Cfg) map[string]any {
 // createRemoteProvider creates a remote OpenFeature provider (OFREP or FeaturesService).
 func createRemoteProvider(cfg *setting.Cfg) (openfeature.FeatureProvider, error) {
 	// Build authentication config if needed
-	var authConfig *features.TokenExchangeConfig
-	if cfg.OpenFeature.ProviderType == features.FeaturesServiceProviderType {
+	var authConfig *features.TokenExchangeConfig                              //nolint:staticcheck // MTFF is deprecated, removal pending
+	if cfg.OpenFeature.ProviderType == features.FeaturesServiceProviderType { //nolint:staticcheck // MTFF is deprecated, removal pending
 		tokenExchanger, namespace, err := setupTokenExchange(cfg)
 		if err != nil {
 			return nil, fmt.Errorf("failed to setup token exchange: %w", err)
 		}
 
-		authConfig = &features.TokenExchangeConfig{
+		authConfig = &features.TokenExchangeConfig{ //nolint:staticcheck // MTFF is deprecated, removal pending
 			TokenExchanger: tokenExchanger,
 			Namespace:      namespace,
-			Audiences:      []string{features.FeaturesProviderAudience},
+			Audiences:      []string{features.FeaturesProviderAudience}, //nolint:staticcheck // MTFF is deprecated, removal pending
 		}
 	}
 

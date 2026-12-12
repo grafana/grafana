@@ -1,7 +1,6 @@
 package prometheus
 
 import (
-	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -154,7 +153,7 @@ func BenchmarkValidateQueries_LargeMetricsList(b *testing.B) {
 
 		b.Run(name, func(b *testing.B) {
 			v := newBenchmarkValidatorWithMetrics(metrics)
-			ctx := context.Background()
+			ctx := b.Context()
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {
@@ -189,7 +188,7 @@ func BenchmarkValidateQueries_Parallel(b *testing.B) {
 
 		b.Run(name, func(b *testing.B) {
 			v := newBenchmarkValidator()
-			ctx := context.Background()
+			ctx := b.Context()
 			b.ReportAllocs()
 			b.ResetTimer()
 			b.RunParallel(func(pb *testing.PB) {
@@ -227,7 +226,7 @@ func BenchmarkValidateQueries(b *testing.B) {
 
 		b.Run(name, func(b *testing.B) {
 			v := newBenchmarkValidator()
-			ctx := context.Background()
+			ctx := b.Context()
 			b.ReportAllocs()
 			b.ResetTimer()
 			for b.Loop() {

@@ -2,7 +2,6 @@ package inhibitionrule
 
 import (
 	"bytes"
-	"context"
 	"embed"
 	"encoding/json"
 	"os"
@@ -36,7 +35,7 @@ func TestIntegrationImportedInhibitionRules(t *testing.T) {
 		},
 	})
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	cliCfg := helper.Org1.Admin.NewRestConfig()
 	alertingApi := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
@@ -85,13 +84,13 @@ func TestIntegrationImportedInhibitionRules(t *testing.T) {
 		rule := importedRule.DeepCopy()
 		rule.Spec.Equal = append(rule.Spec.Equal, "newlabel")
 
-		_, err := client.Update(context.Background(), rule, resource.UpdateOptions{})
+		_, err := client.Update(t.Context(), rule, resource.UpdateOptions{})
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %s", err)
 		assert.ErrorContains(t, err, "cannot be updated because it belongs to an imported configuration")
 	})
 
 	t.Run("should not be able to delete imported inhibition rules", func(t *testing.T) {
-		err := client.Delete(context.Background(), importedRule.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+		err := client.Delete(t.Context(), importedRule.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %s", err)
 		assert.ErrorContains(t, err, "cannot be deleted because it belongs to an imported configuration")
 	})

@@ -20,6 +20,7 @@ import { type DashboardChangeInfo, isNewDashboard } from '../saving/shared';
 import { type DashboardScene } from '../scene/DashboardScene';
 import { makeExportableV1, makeExportableV2 } from '../scene/export/exporters';
 import { getVariablesCompatibility } from '../utils/getVariablesCompatibility';
+import { hasPredefinedVariableValueChanges } from '../utils/persistUseCrossDashboardVariables';
 import { hasPredefinedVariablesAnnotationChanges } from '../utils/predefinedVariablesMetadata';
 import { getVizPanelKeyForPanelId } from '../utils/utils-panels';
 
@@ -64,6 +65,8 @@ export interface DashboardSceneSerializerLike<T, M, I = T, E = T | { error: unkn
   getK8SMetadata: () => Partial<ObjectMeta> | undefined;
   /** Replace k8s annotations on the serializer metadata (V1 nests under meta.k8s; V2 is ObjectMeta). */
   setK8SAnnotations: (annotations: Record<string, string>) => void;
+  /** Replace k8s labels on the serializer metadata (V1 nests under meta.k8s; V2 is ObjectMeta). */
+  setK8SLabels: (labels: Record<string, string>) => void;
 }
 
 export interface DashboardTrackingInfo {
@@ -96,11 +99,10 @@ interface DynamicDashboardTrackingInformationStructureNode {
   children?: DynamicDashboardTrackingInformationStructureNode[];
 }
 
-interface DynamicDashboardsTrackingInformationLayoutParsing
-  extends Omit<
-    DynamicDashboardsTrackingInformation,
-    'dashStructure' | 'panelsByDatasourceType' | 'templateVariableCount'
-  > {
+interface DynamicDashboardsTrackingInformationLayoutParsing extends Omit<
+  DynamicDashboardsTrackingInformation,
+  'dashStructure' | 'panelsByDatasourceType' | 'templateVariableCount'
+> {
   dashStructure: DynamicDashboardTrackingInformationStructureNode[];
 }
 
@@ -113,9 +115,12 @@ export interface DSReferencesMapping {
   annotations: Map<string, string | undefined>;
 }
 
-export class V1DashboardSerializer
-  implements DashboardSceneSerializerLike<Dashboard, DashboardMeta, Dashboard, DashboardJson>
-{
+export class V1DashboardSerializer implements DashboardSceneSerializerLike<
+  Dashboard,
+  DashboardMeta,
+  Dashboard,
+  DashboardJson
+> {
   initialSaveModel?: Dashboard;
   metadata?: DashboardMeta;
   protected elementPanelMap = new Map<string, number>();
@@ -249,6 +254,16 @@ export class V1DashboardSerializer
     };
   }
 
+  setK8SLabels(labels: Record<string, string>) {
+    this.metadata = {
+      ...this.metadata,
+      k8s: {
+        ...this.metadata?.k8s,
+        labels,
+      },
+    };
+  }
+
   getTrackingInformation(): DashboardTrackingInfo | undefined {
     const panelTypes = this.initialSaveModel?.panels?.map((p) => p.type) || [];
     const panels = getPanelPluginCounts(panelTypes);
@@ -289,14 +304,11 @@ export class V1DashboardSerializer
   }
 }
 
-export class V2DashboardSerializer
-  implements
-    DashboardSceneSerializerLike<
-      DashboardV2Spec,
-      DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
-      Dashboard | DashboardV2Spec
-    >
-{
+export class V2DashboardSerializer implements DashboardSceneSerializerLike<
+  DashboardV2Spec,
+  DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
+  Dashboard | DashboardV2Spec
+> {
   initialSaveModel?: DashboardV2Spec | Dashboard;
   metadata?: DashboardWithAccessInfo<DashboardV2Spec>['metadata'];
   protected elementPanelMap = new Map<string, number>();
@@ -437,7 +449,7 @@ export class V2DashboardSerializer
   ) {
     const changedSaveModel =
       options.rawJson && isDashboardV2Spec(options.rawJson) ? options.rawJson : this.getSaveModel(scene);
-    const changeInfo = getRawDashboardV2Changes(
+    const rawChangeInfo = getRawDashboardV2Changes(
       this.initialSaveModel!,
       changedSaveModel,
       options.saveTimeRange,
@@ -445,9 +457,14 @@ export class V2DashboardSerializer
       options.saveRefresh,
       options.collapseRows
     );
+    // Global/folder variable values live in the selection annotation, not the spec, but they
+    // share the "Update default variable values" option with the dashboard's own variables.
+    const hasPredefinedValueChanges = hasPredefinedVariableValueChanges(scene);
+    const changeInfo = hasPredefinedValueChanges ? { ...rawChangeInfo, hasVariableValueChanges: true } : rawChangeInfo;
 
     const hasFolderChanges = scene.getInitialState()?.meta.folderUid !== scene.state.meta.folderUid;
-    const hasPredefinedVariablesChanges = hasPredefinedVariablesAnnotationChanges(scene);
+    const hasPredefinedVariablesChanges =
+      hasPredefinedVariablesAnnotationChanges(scene) || Boolean(options.saveVariables && hasPredefinedValueChanges);
 
     return {
       ...changeInfo,
@@ -486,6 +503,17 @@ export class V2DashboardSerializer
         creationTimestamp: '',
       }),
       annotations,
+    };
+  }
+
+  setK8SLabels(labels: Record<string, string>) {
+    this.metadata = {
+      ...(this.metadata ?? {
+        name: '',
+        resourceVersion: '',
+        creationTimestamp: '',
+      }),
+      labels,
     };
   }
 

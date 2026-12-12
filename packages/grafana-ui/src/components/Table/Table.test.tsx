@@ -3,10 +3,15 @@ import userEvent from '@testing-library/user-event';
 
 import { applyFieldOverrides, createTheme, type DataFrame, FieldType, toDataFrame } from '@grafana/data';
 
+import { copyTextToClipboard } from '../../utils/copyToClipboard';
 import { Icon } from '../Icon/Icon';
 
 import { Table } from './TableRT/Table';
 import { type CustomHeaderRendererProps, type TableRTProps } from './types';
+
+jest.mock('../../utils/copyToClipboard', () => ({
+  copyTextToClipboard: jest.fn().mockResolvedValue(undefined),
+}));
 
 // mock transition styles to ensure consistent behaviour in unit tests
 jest.mock('@floating-ui/react', () => ({
@@ -152,6 +157,35 @@ function getRowsData(rows: HTMLElement[]): Object[] {
 }
 
 describe('Table', () => {
+  describe('when inspecting a JSON string cell', () => {
+    it('shows and copies the raw value from the plain text tab', async () => {
+      const user = userEvent.setup();
+      const raw = '{"region":"eu","count":2}';
+      getTestContext({
+        data: getDataFrame(
+          toDataFrame({
+            name: 'A',
+            fields: [{ name: 'json', type: FieldType.string, values: [raw], config: { custom: { inspect: true } } }],
+          })
+        ),
+      });
+
+      const cell = screen.getByRole('cell', { name: raw });
+      await user.hover(cell);
+      // The cell actions are revealed on hover with CSS, which jsdom does not apply.
+      const inspectButton = document.querySelector<HTMLButtonElement>('button[aria-label="Inspect value"]');
+      expect(inspectButton).not.toBeNull();
+      await user.click(inspectButton!);
+
+      await user.click(screen.getByRole('tab', { name: 'Plain text' }));
+      expect(screen.getByRole('dialog').querySelector('pre')?.textContent).toBe(raw);
+      expect(screen.getByRole('dialog').querySelector('pre')?.textContent).not.toContain('\n');
+
+      await user.click(screen.getByText('Copy to Clipboard'));
+      expect(copyTextToClipboard).toHaveBeenCalledWith(raw, expect.anything());
+    });
+  });
+
   describe('when mounted with EMPTY data', () => {
     describe('and Standard Options `No value` value is NOT set', () => {
       it('the default `no data` message should be displayed', () => {
@@ -242,6 +276,15 @@ describe('Table', () => {
       expect(getTable()).toBeInTheDocument();
       expect(getFooter()).toBeInTheDocument();
     });
+
+    it('then the footer row is included in aria-rowcount and has its own aria-rowindex', () => {
+      const footerValues = ['a', 'b', 'c'];
+      getTestContext({ footerValues });
+
+      // 1 header row + 4 data rows + 1 footer row
+      expect(getTable()).toHaveAttribute('aria-rowcount', '6');
+      expect(getFooter()).toHaveAttribute('aria-rowindex', '6');
+    });
   });
 
   describe('when sorting with column header', () => {
@@ -325,13 +368,13 @@ describe('Table', () => {
         }),
       });
 
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('7');
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('7');
 
       await userEvent.click(within(getColumnHeader(/number/)).getByRole('button', { name: '' }));
       await userEvent.click(screen.getByLabelText('1'));
       await userEvent.click(screen.getByText('Ok'));
 
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('3');
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('3');
     });
 
     it('should filter rows and recalculate footer values when multiple filter values are selected', async () => {
@@ -354,17 +397,18 @@ describe('Table', () => {
         }),
       });
 
-      expect(within(getTable()).getAllByRole('row')).toHaveLength(8);
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('13');
+      // 7 data rows + header row + footer row
+      expect(within(getTable()).getAllByRole('row')).toHaveLength(9);
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('13');
 
       await userEvent.click(within(getColumnHeader(/number/)).getByRole('button', { name: '' }));
       await userEvent.click(screen.getByLabelText('2'));
       await userEvent.click(screen.getByLabelText('3'));
       await userEvent.click(screen.getByText('Ok'));
 
-      //4 + header row
-      expect(within(getTable()).getAllByRole('row')).toHaveLength(5);
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('10');
+      //4 + header row + footer row
+      expect(within(getTable()).getAllByRole('row')).toHaveLength(6);
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('10');
     });
 
     it('should reset when clear filters button is pressed', async () => {
@@ -391,16 +435,16 @@ describe('Table', () => {
       await userEvent.click(screen.getByLabelText('1'));
       await userEvent.click(screen.getByText('Ok'));
 
-      //3 + header row
-      expect(within(getTable()).getAllByRole('row')).toHaveLength(4);
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('3');
+      //3 + header row + footer row
+      expect(within(getTable()).getAllByRole('row')).toHaveLength(5);
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('3');
 
       await userEvent.click(within(getColumnHeader(/number/)).getByRole('button', { name: '' }));
       await userEvent.click(screen.getByText('Clear filter'));
 
-      //5 + header row
-      expect(within(getTable()).getAllByRole('row')).toHaveLength(6);
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('7');
+      //5 + header row + footer row
+      expect(within(getTable()).getAllByRole('row')).toHaveLength(7);
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('7');
     });
   });
 
@@ -425,9 +469,9 @@ describe('Table', () => {
         }),
       });
 
-      //5 + header row
-      expect(within(getTable()).getAllByRole('row')).toHaveLength(6);
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('7');
+      //5 + header row + footer row
+      expect(within(getTable()).getAllByRole('row')).toHaveLength(7);
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('7');
 
       const onSortByChange = jest.fn();
       const onCellFilterAdded = jest.fn();
@@ -465,9 +509,9 @@ describe('Table', () => {
 
       rerender(<Table {...props} />);
 
-      //4 + header row
-      expect(within(getTable()).getAllByRole('row')).toHaveLength(5);
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('5');
+      //4 + header row + footer row
+      expect(within(getTable()).getAllByRole('row')).toHaveLength(6);
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('5');
     });
   });
 
@@ -517,7 +561,7 @@ describe('Table', () => {
         }),
       });
 
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('4');
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('4');
     });
 
     it('should show count of rows when `count rows` is selected', async () => {
@@ -540,8 +584,8 @@ describe('Table', () => {
         }),
       });
 
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('Count');
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[1]).toHaveTextContent('5');
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('Count');
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[1]).toHaveTextContent('5');
     });
 
     it('should show correct counts when turning `count rows` on and off', async () => {
@@ -564,8 +608,8 @@ describe('Table', () => {
         }),
       });
 
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('Count');
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[1]).toHaveTextContent('5');
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('Count');
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[1]).toHaveTextContent('5');
 
       const onSortByChange = jest.fn();
       const onCellFilterAdded = jest.fn();
@@ -603,7 +647,7 @@ describe('Table', () => {
 
       rerender(<Table {...props} />);
 
-      expect(within(getFooter()).getByRole('columnheader').getElementsByTagName('span')[0]).toHaveTextContent('4');
+      expect(within(getFooter()).getByRole('cell').getElementsByTagName('span')[0]).toHaveTextContent('4');
     });
   });
 
@@ -667,6 +711,18 @@ describe('Table', () => {
 
       await userEvent.click(within(rows[1]).getByLabelText('Expand row'));
       expect(screen.getAllByRole('columnheader')).toHaveLength(8);
+
+      // The nested tables' cell is rendered first in the row, but must not shift the data cells
+      // away from their column headers.
+      const expandedRowCells = within(getTable()).getAllByRole('row')[1].querySelectorAll(':scope > [role="cell"]');
+      expect(Array.from(expandedRowCells, (cell) => cell.getAttribute('aria-colindex'))).toEqual([
+        '5',
+        '1',
+        '2',
+        '3',
+        '4',
+      ]);
+      expect(expandedRowCells[0]).toContainElement(screen.getAllByRole('table')[1]);
       expect(getColumnHeader(/humidity_0/)).toBeInTheDocument();
       expect(getColumnHeader(/humidity_1/)).toBeInTheDocument();
       expect(getColumnHeader(/status_0/)).toBeInTheDocument();

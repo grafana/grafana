@@ -2,7 +2,6 @@ import { isNumber } from 'lodash';
 import { type JSX } from 'react';
 
 import {
-  type DisplayProcessor,
   type DisplayValueAlignmentFactors,
   type FieldConfig,
   type FieldDisplay,
@@ -42,10 +41,8 @@ export function BarGaugePanel(props: BarGaugePanelProps) {
     // check if the total height is bigger than the visualization height, if so, there will be scrollbars for overflow
     const isOverflow = (height + spacing) * count - spacing > props.height;
 
-    let processor: DisplayProcessor | undefined = undefined;
-    if (view && isNumber(colIndex)) {
-      processor = view.getFieldDisplayProcessor(colIndex);
-    }
+    const processor =
+      value.displayProcessor ?? (isNumber(colIndex) ? view?.getFieldDisplayProcessor(colIndex) : undefined);
 
     return (
       <BarGauge

@@ -204,9 +204,9 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 		tmpFile2 := filepath.Join(tmpDir, "move-ref-test-2.json")
 		tmpFile3 := filepath.Join(tmpDir, "move-ref-test-3.json")
 
-		require.NoError(t, os.WriteFile(tmpFile1, []byte(allPanelsModified), 0644))
-		require.NoError(t, os.WriteFile(tmpFile2, []byte(textOptionsModified), 0644))
-		require.NoError(t, os.WriteFile(tmpFile3, []byte(timelineDemoModified), 0644))
+		require.NoError(t, os.WriteFile(tmpFile1, []byte(allPanelsModified), 0o644))
+		require.NoError(t, os.WriteFile(tmpFile2, []byte(textOptionsModified), 0o644))
+		require.NoError(t, os.WriteFile(tmpFile3, []byte(timelineDemoModified), 0o644))
 
 		// Copy files to provisioning path to set up test - use refRepo's path
 		helper.CopyToProvisioningPath(t, tmpFile1, "move-source-1.json")
@@ -288,7 +288,7 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 			// relocate the file to root, not delete it.
 			rootMoveContent := renameDashboard(t, allPanelsContent, "movetoroot1")
 			tmpRootMove := filepath.Join(tmpDir, "move-to-root-test.json")
-			require.NoError(t, os.WriteFile(tmpRootMove, []byte(rootMoveContent), 0644))
+			require.NoError(t, os.WriteFile(tmpRootMove, []byte(rootMoveContent), 0o644))
 			helper.CopyToProvisioningPath(t, tmpRootMove, "inner-folder/move-to-root.json")
 			common.WriteFolderMetadata(t, refRepo, helper.ProvisioningPath, "inner-folder")
 
@@ -335,8 +335,8 @@ func TestIntegrationProvisioning_MoveJob(t *testing.T) {
 			allPanelsMixed := renameDashboard(t, allPanelsContent, "mixedmove1")
 			textOptionsMixed := renameDashboard(t, textOptionsContent, "mixedmove2")
 
-			require.NoError(t, os.WriteFile(tmpMixed1, []byte(allPanelsMixed), 0644))
-			require.NoError(t, os.WriteFile(tmpMixed2, []byte(textOptionsMixed), 0644))
+			require.NoError(t, os.WriteFile(tmpMixed1, []byte(allPanelsMixed), 0o644))
+			require.NoError(t, os.WriteFile(tmpMixed2, []byte(textOptionsMixed), 0o644))
 
 			helper.CopyToProvisioningPath(t, tmpMixed1, "mixed-move-1.json") // UID: mixedmove1
 			helper.CopyToProvisioningPath(t, tmpMixed2, "mixed-move-2.json") // UID: mixedmove2

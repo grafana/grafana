@@ -108,9 +108,12 @@ func retryableError(err error, now time.Time) error {
 	var netErr net.Error
 	retryable := errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &netErr) && netErr.Timeout())
 	var delay time.Duration
+	throttled := false
 	if apiErr, ok := errors.AsType[*openai.Error](err); ok {
 		switch apiErr.StatusCode {
-		case http.StatusRequestTimeout, http.StatusConflict, http.StatusTooManyRequests,
+		case http.StatusTooManyRequests:
+			retryable, throttled = true, true
+		case http.StatusRequestTimeout, http.StatusConflict,
 			http.StatusInternalServerError, http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
 			retryable = true
 		default:
@@ -123,7 +126,7 @@ func retryableError(err error, now time.Time) error {
 	if !retryable {
 		return err
 	}
-	return &embedder.RetryableError{Err: err, RetryAfter: delay}
+	return &embedder.RetryableError{Err: err, RetryAfter: delay, Throttled: throttled}
 }
 
 func retryAfter(headers http.Header, now time.Time) time.Duration {

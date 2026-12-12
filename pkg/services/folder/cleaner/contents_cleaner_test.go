@@ -37,7 +37,7 @@ func (f *fakeRegistryService) Kind() string { return "" }
 func TestContentsCleaner_DeleteInFolder(t *testing.T) {
 	// org-2 -> OrgID 2; a service identity still enumerates, as the cascade does, but the real
 	// requester is passed in explicitly for attribution.
-	ctx := identity.WithServiceIdentityContext(context.Background(), 2)
+	ctx := identity.WithServiceIdentityContext(t.Context(), 2)
 	user := &identity.StaticRequester{UserUID: "real-user", OrgID: 2, Namespace: "org-2"}
 
 	t.Run("deletes in every registered service", func(t *testing.T) {

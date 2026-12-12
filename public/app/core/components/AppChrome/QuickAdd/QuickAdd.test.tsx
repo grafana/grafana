@@ -7,6 +7,7 @@ import { type DataSourceInstanceListItem, type NavModelItem } from '@grafana/dat
 import { config, reportInteraction, useDataSourceInstanceList } from '@grafana/runtime';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
+import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { NewDashboardLibraryInteractions } from 'app/features/dashboard/dashgrid/DashboardLibrary/analytics/main';
 import { CONTENT_KINDS, SOURCE_ENTRY_POINTS } from 'app/features/dashboard/dashgrid/DashboardLibrary/constants';
 import { getDashboardTemplatesTab } from 'app/features/dashboard/dashgrid/DashboardLibrary/enterprise-components/DashboardTemplatesTabExtension';
@@ -141,6 +142,16 @@ describe('QuickAdd', () => {
     expect(screen.getByRole('menuitem', { name: 'Import dashboard' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'New alert rule' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'New import' })).toBeInTheDocument();
+  });
+
+  it('keeps only Import dashboard from the dashboard group on mobile when mobileEditDeprecation is enabled', async () => {
+    setTestFlags({ 'grafana.mobileEditDeprecation': true, 'grafana.customDashboardTemplates': false });
+    setMobileViewport();
+    setup();
+    await userEvent.click(screen.getByRole('button', { name: 'New' }));
+    expect(screen.queryByRole('menuitem', { name: 'New dashboard' })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Import dashboard' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'New alert rule' })).toBeInTheDocument();
   });
 
   it('reports interaction when a menu item is clicked', async () => {
