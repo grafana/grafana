@@ -69,6 +69,31 @@ test.describe(
 
       await expect(page.getByTestId(selectors.components.Panels.Panel.subtitle)).toContainText('test description');
     });
+
+    test('can read both ends of a long inline description', async ({
+      gotoDashboardPage,
+      controls,
+      sidebar,
+      panels,
+    }) => {
+      await gotoDashboardPage({ uid: PAGE_UNDER_TEST });
+      await controls.enterEditMode();
+      await panels.selectByTitle(/^No Data Points Warning$/);
+      const panel = panels.getPanel('No Data Points Warning');
+
+      const description = [
+        '[Reading the chart](#start)',
+        ...Array(16).fill('Details about the chart.'),
+        '[More details](#end)',
+      ];
+      await sidebar.panelOptions.getDescriptionTextarea().fill(description.join('\n\n'));
+      await sidebar.panelOptions.getSubtitleSwitch().click();
+
+      await expect(panel.getByRole('link', { name: 'Reading the chart' })).toBeInViewport({ ratio: 1 });
+      const end = panel.getByRole('link', { name: 'More details' });
+      await end.focus();
+      await expect(end).toBeInViewport({ ratio: 1 });
+    });
   }
 );
 function getTestObjects(
