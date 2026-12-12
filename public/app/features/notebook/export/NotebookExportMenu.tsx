@@ -108,7 +108,11 @@ export function NotebookExportMenu({ uid, getSpec, flushPendingChanges, source }
 
   return (
     <>
-      <Menu.Item label={t('notebooks.export.copy-markdown', 'Copy as Markdown')} icon="copy" onClick={onCopy} />
+      <Menu.Item
+        label={t('notebooks.export.copy-markdown', 'Copy as Markdown')}
+        icon="clipboard-alt"
+        onClick={onCopy}
+      />
       <Menu.Item
         label={t('notebooks.export.download-markdown', 'Download as .md')}
         icon="download-alt"

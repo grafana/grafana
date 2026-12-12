@@ -192,15 +192,24 @@ export interface NotebookNewStartedProperties extends EventProperty {
   source: NotebookEntryPoint;
 }
 
+export const NOTEBOOK_DUPLICATE_SOURCE = {
+  NOTEBOOK_LIST: 'notebook_list',
+  NOTEBOOK_TOOLBAR: 'notebook_toolbar',
+} as const;
+
+export type NotebookDuplicateSource = (typeof NOTEBOOK_DUPLICATE_SOURCE)[keyof typeof NOTEBOOK_DUPLICATE_SOURCE];
+
 export interface NotebookCreatedProperties extends EventProperty, Partial<AddedPanelProperties> {
   /** App that invoked the exposed form; absent for core entry points or unavailable caller context. */
   originPluginId?: string;
   /** Identifier and join key for this notebook. */
   notebookUid: string;
   /** Which surface the notebook was created from. */
-  source: NotebookEntryPoint;
+  source: NotebookEntryPoint | NotebookDuplicateSource;
   /** Cells in the notebook at the moment it was created, excluding the trailing empty editor block. */
   cellCount: number;
+  /** Set when a successfully created notebook is a copy of an existing one. */
+  creation_method?: 'duplicate';
   /** `new` when the add-panel modal created it. Left off for a blank notebook, which was not an add. */
   target?: NotebookAddTarget;
   /** Whether the add-panel modal pinned the panel to the time range it was sent with. Left off with `target`. */
