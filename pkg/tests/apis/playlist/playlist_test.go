@@ -515,6 +515,41 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 		}, readItem())
 	})
 
+	t.Run("legacy updates reject ambiguous duplicate options without changing the playlist", func(t *testing.T) {
+		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+		request := func(method, path, body string) apis.K8sResponse[playlist.PlaylistDTO] {
+			t.Helper()
+			return apis.DoRequest(helper, apis.RequestParams{
+				User: client.Args.User, Method: method, Path: path, Body: []byte(body),
+			}, &playlist.PlaylistDTO{})
+		}
+
+		create := request(http.MethodPost, "/api/playlists", `{"name":"Duplicate dashboards","interval":"30s","items":[
+			{"type":"dashboard_by_uid","value":"dashboard","interval":"10s"},
+			{"type":"dashboard_by_uid","value":"dashboard","dashboardView":{"queryString":"dtab=Summary"}}
+		]}`)
+		require.Equal(t, http.StatusOK, create.Response.StatusCode, string(create.Body))
+		path := "/api/playlists/" + create.Result.Uid
+		t.Cleanup(func() {
+			_ = client.Resource.Delete(context.WithoutCancel(t.Context()), create.Result.Uid, metav1.DeleteOptions{})
+		})
+
+		rejected := request(http.MethodPut, path, `{"name":"Duplicate dashboards","interval":"30s","items":[
+			{"id":2,"order":2,"type":"dashboard_by_uid","value":"dashboard"}
+		]}`)
+		require.Equal(t, http.StatusBadRequest, rejected.Response.StatusCode, string(rejected.Body))
+		require.Contains(t, string(rejected.Body), "explicitly set interval and dashboardView")
+		require.Equal(t, create.Result.Items, request(http.MethodGet, path, "").Result.Items)
+
+		updated := request(http.MethodPut, path, `{"name":"Duplicate dashboards","interval":"30s","items":[
+			{"type":"dashboard_by_uid","value":"dashboard","interval":null,"dashboardView":{"queryString":"dtab=Summary"}}
+		]}`)
+		require.Equal(t, http.StatusOK, updated.Response.StatusCode, string(updated.Body))
+		require.Equal(t, []playlist.PlaylistItemDTO{{
+			Type: "dashboard_by_uid", Value: "dashboard", DashboardView: &playlist.DashboardView{QueryString: "dtab=Summary"},
+		}}, updated.Result.Items)
+	})
+
 	t.Run("Do CRUD via k8s (and check that legacy api still works)", func(t *testing.T) {
 		t.Skip()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{

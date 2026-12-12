@@ -82,7 +82,8 @@ type PlaylistItem struct {
 	Title         string         `json:"title" db:"title"`
 	Interval      *string        `json:"interval,omitempty" db:"-" xorm:"-"`
 	DashboardView *DashboardView `json:"dashboardView,omitempty" db:"-" xorm:"-"`
-	// Distinguishes an omitted field from an explicit null in legacy update payloads.
+	// Distinguish omitted fields from explicit nulls in legacy update payloads.
+	intervalSet      bool
 	dashboardViewSet bool
 }
 
@@ -94,11 +95,15 @@ func (item *PlaylistItem) UnmarshalJSON(data []byte) error {
 	}
 	*item = PlaylistItem(decoded)
 
-	var fields map[string]json.RawMessage
+	var fields struct {
+		Interval      json.RawMessage `json:"interval"`
+		DashboardView json.RawMessage `json:"dashboardView"`
+	}
 	if err := json.Unmarshal(data, &fields); err != nil {
 		return err
 	}
-	_, item.dashboardViewSet = fields["dashboardView"]
+	item.intervalSet = fields.Interval != nil
+	item.dashboardViewSet = fields.DashboardView != nil
 	return nil
 }
 

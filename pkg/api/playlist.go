@@ -303,7 +303,10 @@ func (pk8s *playlistK8sHandler) updatePlaylist(c *contextmodel.ReqContext) {
 		pk8s.writeError(c, err)
 		return
 	}
-	playlist.PreserveLegacyPlaylistItemOptions(&obj, existing, cmd.Items)
+	if err := playlist.PreserveLegacyPlaylistItemOptions(&obj, existing, cmd.Items); err != nil {
+		c.JsonApiErr(http.StatusBadRequest, err.Error(), nil)
+		return
+	}
 	obj.SetResourceVersion(existing.GetResourceVersion())
 	out, err := client.Update(c.Req.Context(), &obj, v1.UpdateOptions{})
 	if err != nil {
