@@ -840,6 +840,24 @@ describe('show values', () => {
       expect(labels.slice(1)).toEqual(barCenters.slice(1));
     });
 
+    it('keeps the value of a stacked series that adds nothing over the visible part of a clipped bar', async () => {
+      // the first point sits close to the left end of the time range, so its Before bar is cut by the frame
+      const frame = makeBarsFrame(
+        BarAlignment.Before,
+        [
+          [11, 23],
+          [0, 6],
+        ],
+        true,
+        [200, 1200]
+      );
+      const { labels, barCenters, plotLeft } = await drawBars(frame, ['11', '23', '29']);
+
+      // the center of the whole bar and the plot edge are both left of the center of its visible part
+      expect(labels[0]).toBeGreaterThan(Math.max(barCenters[0], plotLeft) + 1);
+      expect(labels[2]).toBeCloseTo(labels[0], 0);
+    });
+
     it('takes the bar offset of a stacked series from a sibling that draws no values', async () => {
       // the second series draws its values but no bar of its own, the first draws bars and no values
       const frame = makeBarsFrame(

@@ -283,9 +283,21 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
   // Horizontal center of each drawn bar, by series and data index. The bar width and the alignment shift
   // only exist inside uPlot's path builder, so they are read from the bars it lays out.
   const barCenters: number[][] = [];
-  // Distance from a point's x position to the center of its bar, for points uPlot draws no bar for,
-  // such as a stacked series that adds nothing at a point.
-  const barCenterOffsets: Array<number | undefined> = [];
+  // Distance from a point's x position to the left edge of its bar, and the bar's width, for points uPlot
+  // draws no bar for, such as a stacked series that adds nothing at a point.
+  const barOffsets: Array<{ left: number; width: number } | undefined> = [];
+  // Center of the part of a bar inside the plot. A bar at the edge of the axis, which Before and After
+  // alignment push past the frame, keeps its label at the visible edge instead.
+  const getVisibleBarCenter = (u: uPlot, lft: number, wid: number) => {
+    const plotLeft = u.bbox.left;
+    const plotRight = plotLeft + u.bbox.width;
+    const visibleLeft = Math.max(lft, plotLeft);
+    const visibleRight = Math.min(lft + wid, plotRight);
+
+    return visibleRight > visibleLeft
+      ? (visibleLeft + visibleRight) / 2
+      : Math.min(Math.max(lft + wid / 2, plotLeft), plotRight);
+  };
   // The options that set a series' bar width and shift. A series that draws no bar in the current view
   // takes the offset of a series laid out with the same options.
   const barLayoutKeys: string[] = [];
@@ -610,23 +622,15 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
         size: [customConfig.barWidthFactor ?? 0.6, customConfig.barMaxWidth ?? 200],
         align: customConfig.barAlignment,
         each: (u, barSeriesIdx, dataIdx, lft, _top, wid) => {
-          const rawCenter = lft + wid / 2;
-          // Center the label on the part of the bar inside the plot. A bar at the edge of the axis, which
-          // Before and After alignment push past the frame, keeps its label at the visible edge instead.
-          const visibleLeft = Math.max(lft, u.bbox.left);
-          const visibleRight = Math.min(lft + wid, u.bbox.left + u.bbox.width);
-          barCenters[barSeriesIdx][dataIdx] =
-            visibleRight > visibleLeft
-              ? (visibleLeft + visibleRight) / 2
-              : Math.min(Math.max(rawCenter, u.bbox.left), u.bbox.left + u.bbox.width);
-          barCenterOffsets[barSeriesIdx] = rawCenter - u.valToPos(u.data[0][dataIdx], 'x', true);
+          barCenters[barSeriesIdx][dataIdx] = getVisibleBarCenter(u, lft, wid);
+          barOffsets[barSeriesIdx] = { left: lft - u.valToPos(u.data[0][dataIdx], 'x', true), width: wid };
         },
       });
 
       pathBuilder = (u, barSeriesIdx, idx0, idx1) => {
         // drop the positions of the previous layout, which may cover points that are now out of view
         barCenters[barSeriesIdx] = [];
-        barCenterOffsets[barSeriesIdx] = undefined;
+        barOffsets[barSeriesIdx] = undefined;
         return barsBuilder(u, barSeriesIdx, idx0, idx1);
       };
     }
@@ -742,12 +746,11 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
           const xData = u.data[0];
           const yData = u.data[seriesIdx];
           const yScale = series.scale!;
-          const barCenterOffset =
-            barCenterOffsets[seriesIdx] ??
-            barCenterOffsets.find(
+          const barOffset =
+            barOffsets[seriesIdx] ??
+            barOffsets.find(
               (offset, i) => offset != null && u.series[i].show && barLayoutKeys[i] === barLayoutKeys[seriesIdx]
-            ) ??
-            0;
+            );
           const plotLeft = u.bbox.left;
           const plotRight = plotLeft + u.bbox.width;
 
@@ -763,11 +766,14 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
 
               const xVal = xData[dataIdx];
               const pointX = u.valToPos(xVal, 'x', true);
-              // A point outside the time range keeps its label where it was, by the axis it sits past
-              const fallbackX =
-                pointX >= plotLeft && pointX <= plotRight
-                  ? Math.min(Math.max(pointX + barCenterOffset, plotLeft), plotRight)
-                  : pointX + barCenterOffset;
+              let fallbackX = pointX;
+              if (barOffset != null) {
+                // A point outside the time range keeps its label where it was, by the axis it sits past
+                fallbackX =
+                  pointX >= plotLeft && pointX <= plotRight
+                    ? getVisibleBarCenter(u, pointX + barOffset.left, barOffset.width)
+                    : pointX + barOffset.left + barOffset.width / 2;
+              }
               const x = barCenters[seriesIdx]?.[dataIdx] ?? fallbackX;
               const y = u.valToPos(yVal, yScale, true);
 
