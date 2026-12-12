@@ -39,6 +39,8 @@ func clientForExport(ctx context.Context, clients resources.ResourceClients, kin
 	// Export has no input file declaring an apiVersion. Prefer the beta
 	// representation when served, but do not require it during rollout.
 	betaClient, betaGVR, err := clients.ForKind(ctx, beta.GroupVersionKind())
+	// Discovery returns NotFound for an unserved version and NoKindMatch
+	// when the version is served but does not include LibraryPanel.
 	if meta.IsNoMatchError(err) || apierrors.IsNotFound(err) {
 		return client, gvr, nil
 	}

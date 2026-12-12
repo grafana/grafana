@@ -10,6 +10,7 @@ import (
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
+	"github.com/grafana/grafana/apps/dashboard/pkg/migration"
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration/conversion"
 	"github.com/grafana/grafana/pkg/kinds/dashboard"
 )
@@ -39,13 +40,7 @@ func ToCanonicalLibraryPanelSpec(panel *dashv0.LibraryPanel) (CanonicalLibraryPa
 	if config, ok := spec.Panel["fieldConfig"].(map[string]any); ok && len(config) == 0 {
 		delete(spec.Panel, "fieldConfig")
 	}
-	// Legacy panels can encode cleared query and time overrides as null.
-	// Leave plugin data alone; a null there may have meaning.
-	for _, key := range []string{"timeFrom", "timeShift", "maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL"} {
-		if spec.Panel[key] == nil {
-			delete(spec.Panel, key)
-		}
-	}
+	migration.NormalizeClearedPanelQueryOptions(spec.Panel)
 	conversion.NormalizeLibraryPanelDatasources(spec.Panel)
 	return spec, nil
 }

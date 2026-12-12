@@ -10,6 +10,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	mock "github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -45,6 +46,17 @@ func TestLibraryPanelExportResolvesAvailableVersion(t *testing.T) {
 				clients.EXPECT().ForKind(t.Context(), kind.WithVersion("")).Return(alphaClient, alpha.GroupVersionResource(), nil).Once()
 				clients.EXPECT().ForKind(t.Context(), beta.GroupVersionKind()).Return(nil, schema.GroupVersionResource{},
 					&meta.NoKindMatchError{GroupKind: beta.GroupVersionKind().GroupKind(), SearchedVersions: []string{dashv1beta1.VERSION}}).Once()
+				client, gvr, err := clientForExport(t.Context(), clients, kind)
+				require.NoError(t, err)
+				require.Same(t, alphaClient, client)
+				require.Equal(t, alpha.GroupVersionResource(), gvr)
+			})
+			t.Run("beta version not served", func(t *testing.T) {
+				clients := resources.NewMockResourceClients(t)
+				alphaClient := &mockDynamicInterface{}
+				clients.EXPECT().ForKind(t.Context(), kind.WithVersion("")).Return(alphaClient, alpha.GroupVersionResource(), nil).Once()
+				clients.EXPECT().ForKind(t.Context(), beta.GroupVersionKind()).Return(nil, schema.GroupVersionResource{},
+					apierrors.NewNotFound(schema.GroupResource{Resource: "apis"}, beta.GroupVersionKind().GroupVersion().String())).Once()
 				client, gvr, err := clientForExport(t.Context(), clients, kind)
 				require.NoError(t, err)
 				require.Same(t, alphaClient, client)

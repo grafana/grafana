@@ -17,6 +17,7 @@ import (
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
+	"github.com/grafana/grafana/apps/dashboard/pkg/migration/schemaversion"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/tests/apis"
@@ -160,6 +161,108 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 			require.True(t, apierrors.IsNotFound(err), "expected shared deletion: %v", err)
 		})
 	}
+}
+
+func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
+		UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
+			setting.LibraryPanelResource: {DualWriterMode: grafanarest.Mode5},
+		},
+	})
+	dashboards := helper.GetResourceClient(apis.ResourceClientArgs{
+		User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.DashboardResourceInfo.GroupVersionResource(),
+	})
+	libraryPanels := helper.GetResourceClient(apis.ResourceClientArgs{
+		User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
+	})
+	strict := metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict}
+	writeBoth := func(t *testing.T, name string, panel map[string]any) (*unstructured.Unstructured, *unstructured.Unstructured, error, error) {
+		t.Helper()
+		dashboard := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": dashv1beta1.APIVERSION, "kind": "Dashboard",
+			"metadata": map[string]any{"name": name},
+			"spec": map[string]any{
+				"title": "Dashboard " + name, "schemaVersion": int64(schemaversion.LATEST_VERSION),
+				"panels": []any{panel},
+			},
+		}}
+		library := &unstructured.Unstructured{Object: map[string]any{
+			"apiVersion": dashv1beta1.APIVERSION, "kind": "LibraryPanel",
+			"metadata": map[string]any{"name": name},
+			"spec":     map[string]any{"title": "Library " + name, "panel": panel},
+		}}
+		savedDashboard, dashErr := dashboards.Resource.Create(t.Context(), dashboard, strict)
+		savedLibrary, libErr := libraryPanels.Resource.Create(t.Context(), library, strict)
+		return savedDashboard, savedLibrary, dashErr, libErr
+	}
+
+	t.Run("cleared query options", func(t *testing.T) {
+		panel := map[string]any{
+			"type": "text", "title": "Panel", "maxDataPoints": nil, "interval": nil,
+			"cacheTimeout": nil, "queryCachingTTL": nil, "timeFrom": nil, "timeShift": nil,
+			"options": map[string]any{"content": "keep this"},
+		}
+		dashboard, library, dashErr, libErr := writeBoth(t, "cleared-query-options", panel)
+		require.NoError(t, dashErr)
+		require.NoError(t, libErr)
+		dashboardPanels, found, err := unstructured.NestedSlice(dashboard.Object, "spec", "panels")
+		require.NoError(t, err)
+		require.True(t, found)
+		require.Len(t, dashboardPanels, 1)
+		libraryPanel, found, err := unstructured.NestedMap(library.Object, "spec", "panel")
+		require.NoError(t, err)
+		require.True(t, found)
+		for _, key := range []string{"maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL", "timeFrom", "timeShift"} {
+			require.NotContains(t, dashboardPanels[0], key)
+			require.NotContains(t, libraryPanel, key)
+		}
+		require.Equal(t, dashboardPanels[0].(map[string]any)["options"], libraryPanel["options"])
+
+		require.NoError(t, unstructured.SetNestedField(library.Object, int64(250), "spec", "panel", "maxDataPoints"))
+		updateOpts := metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict}
+		library, err = libraryPanels.Resource.Update(t.Context(), library, updateOpts)
+		require.NoError(t, err)
+		require.NoError(t, unstructured.SetNestedField(library.Object, nil, "spec", "panel", "maxDataPoints"))
+		require.NoError(t, unstructured.SetNestedField(library.Object, nil, "spec", "panel", "options", "pluginSetting"))
+		library, err = libraryPanels.Resource.Update(t.Context(), library, updateOpts)
+		require.NoError(t, err)
+		libraryPanel, found, err = unstructured.NestedMap(library.Object, "spec", "panel")
+		require.NoError(t, err)
+		require.True(t, found)
+		require.NotContains(t, libraryPanel, "maxDataPoints")
+		require.Equal(t, map[string]any{"content": "keep this", "pluginSetting": nil}, libraryPanel["options"])
+	})
+
+	t.Run("reverse colors", func(t *testing.T) {
+		panel := map[string]any{
+			"type": "text", "title": "Panel", "options": map[string]any{"content": "keep this"},
+			"fieldConfig": map[string]any{
+				"defaults":  map[string]any{"color": map[string]any{"mode": "continuous-GrYlRd", "reverse": true}},
+				"overrides": []any{},
+			},
+		}
+		_, library, dashErr, libErr := writeBoth(t, "panel-validation-ok", panel)
+		require.NoError(t, dashErr)
+		require.NoError(t, libErr)
+		reverse, found, err := unstructured.NestedBool(library.Object, "spec", "panel", "fieldConfig", "defaults", "color", "reverse")
+		require.NoError(t, err)
+		require.True(t, found && reverse, "preserve the UI's reverse-color setting")
+
+		require.NoError(t, unstructured.SetNestedField(library.Object, "not a number", "spec", "panel", "maxDataPoints"))
+		_, err = libraryPanels.Resource.Update(t.Context(), library, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
+		require.True(t, apierrors.IsInvalid(err), "an unmodeled color field must not hide an invalid query option: %v", err)
+		require.ErrorContains(t, err, "maxDataPoints")
+	})
+
+	t.Run("invalid shared field", func(t *testing.T) {
+		panel := map[string]any{"type": "text", "title": "Panel", "maxDataPoints": "not a number"}
+		_, _, dashErr, libErr := writeBoth(t, "panel-validation-bad", panel)
+		require.True(t, apierrors.IsInvalid(dashErr), "Dashboard: %v", dashErr)
+		require.ErrorContains(t, dashErr, "maxDataPoints")
+		require.True(t, apierrors.IsInvalid(libErr), "LibraryPanel: %v", libErr)
+		require.ErrorContains(t, libErr, "maxDataPoints")
+	})
 }
 
 func TestIntegrationLibraryPanelBetaGridStrictRoundTrip(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
@@ -18,6 +19,7 @@ import (
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	dashv1beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1beta1"
+	"github.com/grafana/grafana/apps/dashboard/pkg/migration"
 	"github.com/grafana/grafana/pkg/services/libraryelements"
 )
 
@@ -133,6 +135,8 @@ func betaValidation(validate rest.ValidateObjectFunc) rest.ValidateObjectFunc {
 }
 
 func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string) (runtime.Object, error) {
+	// The legacy SQL store does not invoke the admission validation callbacks.
+	// Validate before either backend can persist the converted object.
 	beta, ok := obj.(*dashv1beta1.LibraryPanel)
 	if !ok {
 		return nil, fmt.Errorf("expected beta library panel, got %T", obj)
@@ -140,8 +144,11 @@ func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string) (run
 	if errs := validateLibraryPanelStorageFields(beta.Spec); len(errs) > 0 {
 		return nil, apierrors.NewInvalid(dashv1beta1.LibraryPanelResourceInfo.GroupVersionKind().GroupKind(), beta.Name, errs)
 	}
+	normalized := *beta
+	normalized.Spec.Panel = maps.Clone(beta.Spec.Panel)
+	migration.NormalizeClearedPanelQueryOptions(normalized.Spec.Panel)
 	if mode != metav1.FieldValidationIgnore {
-		data, err := json.Marshal(beta.Spec)
+		data, err := json.Marshal(normalized.Spec)
 		if err != nil {
 			return nil, apierrors.NewBadRequest(err.Error())
 		}
@@ -154,7 +161,7 @@ func betaWriteToAlpha(ctx context.Context, obj runtime.Object, mode string) (run
 			}
 		}
 	}
-	alpha, err := libraryelements.LibraryPanelToV0Alpha1(beta)
+	alpha, err := libraryelements.LibraryPanelToV0Alpha1(&normalized)
 	if err != nil {
 		return nil, apierrors.NewBadRequest(err.Error())
 	}

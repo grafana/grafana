@@ -549,6 +549,8 @@ func cleanupPanelForSaveWithContext(panel map[string]interface{}, isNested bool)
 		}
 	}
 
+	NormalizeClearedPanelQueryOptions(panel)
+
 	// Remove null values recursively to match frontend's JSON.stringify/parse behavior
 	// Pass panel type information to help with threshold handling
 	panelType := ""
@@ -964,6 +966,16 @@ func applyPanelAutoMigration(panel map[string]interface{}) {
 	if newType != "" {
 		panel["autoMigrateFrom"] = panelType
 		panel["type"] = newType
+	}
+}
+
+// NormalizeClearedPanelQueryOptions removes unset built-in query options without
+// touching plugin-owned data, where a null value can have meaning.
+func NormalizeClearedPanelQueryOptions(panel map[string]any) {
+	for _, key := range [...]string{"timeFrom", "timeShift", "maxDataPoints", "interval", "cacheTimeout", "queryCachingTTL"} {
+		if panel[key] == nil {
+			delete(panel, key)
+		}
 	}
 }
 
