@@ -36,6 +36,7 @@ import { LazyFeatureControlFloating } from './FeatureControl/LazyFeatureControl'
 import { MegaMenu } from './MegaMenu/MegaMenu';
 import { MENU_WIDTH, SCOPES_PANEL_WIDTH } from './MegaMenu/menuWidth';
 import { useApplyMegaMenuWidth } from './MegaMenu/useApplyMegaMenuWidth';
+import { useNavFlagExposures } from './MegaMenu/useNavFlagExposures';
 import { useMegaMenuFocusHelper } from './MegaMenu/utils';
 import { PageAreaEndsAboveDockContext } from './PageAreaEnd';
 import { isPageCovered, PAGE_CANVAS_PANE_ID, PageCanvasFrame } from './PageCanvas/PageCanvasFrame';
@@ -80,6 +81,7 @@ export function AppChrome({ children }: Props) {
   // Floating, the sidebar sits above drawers, so an open drawer must not hide it from keyboard and screen reader users.
   const floatingSidebarAttributes = isExtensionSidebarFloating ? { [DRAWER_INSIDE_ATTRIBUTE]: '' } : {};
   const state = chrome.useState();
+  useNavFlagExposures(!state.chromeless);
   const scopes = useScopes();
   const isSplashScreenEnabled = useBooleanFlagValue('splashScreen', false);
   const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
