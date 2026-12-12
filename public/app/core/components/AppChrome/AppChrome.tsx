@@ -36,6 +36,7 @@ import {
   MIN_EXTENSION_SIDEBAR_WIDTH,
 } from './ExtensionSidebar/constants';
 import { type ExtensionSidebarDockSide } from './ExtensionSidebar/extensionSidebarLayout';
+import { DOCKED_SIDEBAR_ATTRIBUTE } from './ExtensionSidebar/useFloatingDrag';
 import { LazyFeatureControlFloating } from './FeatureControl/LazyFeatureControl';
 import { MegaMenu } from './MegaMenu/MegaMenu';
 import { MENU_WIDTH, SCOPES_PANEL_WIDTH } from './MegaMenu/menuWidth';
@@ -360,6 +361,7 @@ export function AppChrome({ children }: Props) {
                   minHeight={dockedBottom ? MIN_EXTENSION_SIDEBAR_HEIGHT : undefined}
                   maxHeight={dockedBottom ? getMaxExtensionSidebarHeight(windowHeight) : undefined}
                   {...floatingSidebarAttributes(slot)}
+                  {...(floating || hidden ? {} : { [DOCKED_SIDEBAR_ATTRIBUTE]: slot.dockSide })}
                 >
                   <ExtensionSidebar slot={slot} />
                 </Resizable>

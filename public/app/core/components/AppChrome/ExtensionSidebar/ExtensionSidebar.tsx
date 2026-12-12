@@ -1,6 +1,6 @@
 import { css, cx, keyframes } from '@emotion/css';
 import { css as cssReact, Global } from '@emotion/react';
-import { type CSSProperties, useState } from 'react';
+import { type CSSProperties, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 
 import { type GrafanaTheme2, PluginExtensionPoints } from '@grafana/data';
@@ -28,6 +28,7 @@ import {
   FLOATING_DRAG_HANDLE_ATTRIBUTE,
   FLOATING_OFFSET_LOCAL_STORAGE_KEY,
   FLOATING_SNAP_DURATION_MS,
+  subscribeToFloatingPlacement,
   useDockedDrag,
   useFloatingDrag,
   useFloatingHeightRoom,
@@ -84,7 +85,13 @@ export function ExtensionSidebar({ slot }: { slot: ExtensionSidebarSlot }) {
     canCollapse: () => canCollapseFloatingExtensionSidebar(pluginId),
     onCollapse: () => collapseFloatingExtensionSidebar({ method: 'drag', input: 'pointer' }, pluginId),
     storageKey: getFloatingStorageKey(FLOATING_OFFSET_LOCAL_STORAGE_KEY, pluginId),
+    getDefaultShiftX: (element) => floatingShiftBeside(pluginId, element),
   });
+  // Counts as floating once its place is chosen above, so the next sidebar to float starts beside it.
+  useLayoutEffect(
+    () => (floating && wrapper ? trackFloating(pluginId, wrapper) : undefined),
+    [floating, wrapper, pluginId]
+  );
   // Docking on another edge needs what floating needs, and the left and bottom docks need their flag too.
   const dockedPreview = useDockedDrag(canDragDocked ? wrapper : null, {
     dockSide,
@@ -193,6 +200,62 @@ export function ExtensionSidebar({ slot }: { slot: ExtensionSidebarSlot }) {
         )}
     </div>
   );
+}
+
+/** The gap between two floating sidebars side by side. */
+const FLOATING_SIDE_BY_SIDE_GAP = 16;
+
+/**
+ * The floating sidebars on the page now, by plugin, with the box each last had. A sidebar a page holds hidden has no
+ * box to measure, and comes back where it was. One page per window, so module state.
+ */
+const floatingSidebars = new Map<string, { element: HTMLElement; box: DOMRect }>();
+
+function trackFloating(pluginId: string, element: HTMLElement): () => void {
+  const entry = { element, box: element.getBoundingClientRect() };
+  const measure = () => {
+    const box = element.getBoundingClientRect();
+    if (box.width > 0) {
+      entry.box = box;
+    }
+  };
+  floatingSidebars.set(pluginId, entry);
+  const stopListening = subscribeToFloatingPlacement(measure);
+  const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(measure);
+  observer?.observe(element);
+  return () => {
+    stopListening();
+    observer?.disconnect();
+    if (floatingSidebars.get(pluginId) === entry) {
+      floatingSidebars.delete(pluginId);
+    }
+  };
+}
+
+/**
+ * How far left `element` starts floating, when it remembers no place: clear of every sidebar already floating, where
+ * it is now, dragged or not, so two never start on top of each other. Read as it starts, from its natural place.
+ */
+function floatingShiftBeside(pluginId: string, element: HTMLElement): number {
+  const own = element.getBoundingClientRect();
+  const others = [...floatingSidebars]
+    .filter(([other]) => other !== pluginId)
+    .map(([, other]) => {
+      const box = other.element.getBoundingClientRect();
+      return box.width > 0 ? box : other.box;
+    });
+  let shift = 0;
+  for (let step = 0; step <= others.length; step++) {
+    const left = own.left - shift;
+    const right = own.right - shift;
+    // Side by side: floating sidebars rest on the page's bottom and grow up as they load, so only the widths count.
+    const hit = others.find((r) => r.left < right && r.right > left);
+    if (!hit) {
+      break;
+    }
+    shift = own.right - hit.left + FLOATING_SIDE_BY_SIDE_GAP;
+  }
+  return shift;
 }
 
 /**

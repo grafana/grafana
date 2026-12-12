@@ -584,4 +584,114 @@ describe('ExtensionSidebar', () => {
       expect(setExtensionSidebarPlacement).toHaveBeenCalledWith('bottom', 'drag', pathfinderId);
     });
   });
+
+  describe('two floating sidebars', () => {
+    const ids = ['grafana-assistant-app', 'grafana-pathfinder-app'] as const;
+    const components = ids.map((id) => {
+      const Component = (props: { extensionSidebarPresentation?: string }) => <MockComponent {...props} />;
+      Component.meta = { ...MockComponent.meta, pluginId: id };
+      const item: AddedComponentRegistryItem = {
+        ...addedComponentRegistryItemMock,
+        pluginId: id,
+        component: Component,
+      };
+      return createComponentWithMeta(item, extensionPointId);
+    });
+    const floatingSlot = (id: string): ExtensionSidebarSlot => ({
+      componentId: getComponentIdFromComponentMeta(id, addedComponentConfigMock.title),
+      pluginId: id,
+      presentation: 'floating',
+      dockSide: 'right',
+      floatingHidden: false,
+    });
+
+    it('starts the second one clear of the first, where the first is now, while it remembers no place', () => {
+      mockUsePluginComponents.mockReturnValue({ components, isLoading: false });
+      mockUseExtensionSidebarContext.mockReturnValue(extensionSidebarContextMock);
+      // Both start in the same natural place, 400px wide, so the second one overlaps the first until shifted.
+      const rect = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+        x: 1000,
+        y: 500,
+        left: 1000,
+        top: 500,
+        right: 1400,
+        bottom: 900,
+        width: 400,
+        height: 400,
+        toJSON: () => ({}),
+      });
+      const element = document.createElement('div');
+
+      const { rerender } = render(<ExtensionSidebar slot={floatingSlot(ids[0])} />);
+      const first = mockUseFloatingDrag.mock.lastCall?.[1];
+      // It never counts itself: nothing else floats yet.
+      expect(first?.getDefaultShiftX?.(element)).toBe(0);
+
+      rerender(
+        <>
+          <ExtensionSidebar slot={floatingSlot(ids[0])} />
+          <ExtensionSidebar slot={floatingSlot(ids[1])} />
+        </>
+      );
+      const second = mockUseFloatingDrag.mock.calls
+        .map(([, options]) => options)
+        .filter((options) => options.storageKey?.endsWith(ids[1]))
+        .pop();
+
+      // Past the first one's 400px and the gap between them.
+      expect(second?.getDefaultShiftX?.(element)).toBe(416);
+      expect(second?.storageKey).toBe(`grafana.navigation.extensionSidebarFloatingOffset.${ids[1]}`);
+      rect.mockRestore();
+    });
+
+    it('starts the second one clear of the first while a page holds the first hidden', () => {
+      mockUsePluginComponents.mockReturnValue({ components, isLoading: false });
+      mockUseExtensionSidebarContext.mockReturnValue(extensionSidebarContextMock);
+      const visible = {
+        x: 1000,
+        y: 500,
+        left: 1000,
+        top: 500,
+        right: 1400,
+        bottom: 900,
+        width: 400,
+        height: 400,
+        toJSON: () => ({}),
+      };
+      // Held hidden (display: none), a box has no size.
+      const hidden = { ...visible, left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0, x: 0, y: 0 };
+      const element = document.createElement('div');
+      let firstHeld = false;
+      const rect = jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+        this: HTMLElement
+      ) {
+        return this === element || !firstHeld ? visible : hidden;
+      });
+
+      const { rerender } = render(<ExtensionSidebar slot={floatingSlot(ids[0])} />);
+      firstHeld = true;
+      rerender(
+        <>
+          <ExtensionSidebar slot={{ ...floatingSlot(ids[0]), floatingHidden: true }} />
+          <ExtensionSidebar slot={floatingSlot(ids[1])} />
+        </>
+      );
+      const second = mockUseFloatingDrag.mock.calls
+        .map(([, options]) => options)
+        .filter((options) => options.storageKey?.endsWith(ids[1]))
+        .pop();
+
+      // Clear of where the first one comes back, past its 400px and the gap.
+      expect(second?.getDefaultShiftX?.(element)).toBe(416);
+      rect.mockRestore();
+    });
+
+    it('starts the first one in its natural place', () => {
+      mockUsePluginComponents.mockReturnValue({ components, isLoading: false });
+      mockUseExtensionSidebarContext.mockReturnValue(extensionSidebarContextMock);
+      render(<ExtensionSidebar slot={{ ...floatingSlot(ids[0]), presentation: 'docked' }} />);
+      const options = mockUseFloatingDrag.mock.lastCall?.[1];
+      expect(options?.getDefaultShiftX?.(document.createElement('div'))).toBe(0);
+    });
+  });
 });

@@ -5,6 +5,7 @@ import { reportInteraction } from '@grafana/runtime';
 
 import { FloatingHeightHandle } from './FloatingHeightHandle';
 import {
+  DOCKED_SIDEBAR_ATTRIBUTE,
   FLOATING_DRAG_HANDLE_ATTRIBUTE,
   FLOATING_SNAP_DURATION_MS,
   keepFloatingBottomEdge,
@@ -1187,5 +1188,243 @@ describe('dragged from the docked sidebar', () => {
       // Top left corner at (536, 284): centred on the pointer, short of the page's right edge by the gutter.
       expect(floating().style.transform).toBe('translate(224px, -216px)');
     });
+  });
+});
+
+describe('docking where another sidebar is docked', () => {
+  const box = (left: number, top: number, width: number, height: number) =>
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a measured box without toJSON
+    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top }) as DOMRect;
+
+  /** The page, shrunk beside the docked sidebars, as the layout leaves it. */
+  function setPage(page: DOMRect) {
+    const pageContent = document.createElement('div');
+    pageContent.id = 'pageContent';
+    pageContent.getBoundingClientRect = () => page;
+    document.body.append(pageContent);
+  }
+
+  /** A docked sidebar's container, marked with the edge it holds. */
+  function addDocked(side: string, dockedBox: DOMRect) {
+    const docked = document.createElement('div');
+    docked.setAttribute(DOCKED_SIDEBAR_ATTRIBUTE, side);
+    docked.getBoundingClientRect = () => dockedBox;
+    document.body.append(docked);
+  }
+
+  beforeEach(() => {
+    leftDockable = true;
+    bottomDockable = true;
+  });
+
+  afterEach(() => {
+    document.querySelectorAll(`[${DOCKED_SIDEBAR_ATTRIBUTE}]`).forEach((docked) => docked.remove());
+  });
+
+  describe('dragging a floating sidebar', () => {
+    it('moves a box that does not fit beside a left dock to the left edge of the room, not under the dock', () => {
+      // 1024 wide, the nav docked at 320 and a sidebar docked at 360 after it; a 360 wide box 16px from the right.
+      natural = { left: 648, top: 500, width: 360, height: 244 };
+      setPage(box(680, 0, 344, 768));
+      addDocked('left', box(320, 0, 360, 768));
+      render(<Floating />);
+
+      // The room's left edge (680) plus the 8px gutter, less where the box sits (648).
+      expect(floating().style.transform).toBe('translate(40px, 0px)');
+    });
+  });
+});
+
+describe('beside a docked sidebar that opens and closes', () => {
+  const box = (left: number, top: number, width: number, height: number) =>
+    // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- a measured box without toJSON
+    ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top }) as DOMRect;
+
+  let pageWidth: number;
+  let pageContent: HTMLElement;
+  let docked: HTMLElement | undefined;
+  let observed: Element[];
+  let resizeCallbacks: Array<() => void>;
+
+  /** The page content changed size, as a docked sidebar opening or closing does. */
+  const pageResized = () => act(() => resizeCallbacks.forEach((callback) => callback()));
+
+  const openDocked = () => {
+    pageWidth = 664;
+    docked = document.createElement('div');
+    docked.setAttribute(DOCKED_SIDEBAR_ATTRIBUTE, 'right');
+    docked.getBoundingClientRect = () => box(664, 0, 360, 768);
+    document.body.append(docked);
+    pageResized();
+  };
+
+  const closeDocked = () => {
+    docked?.remove();
+    docked = undefined;
+    pageWidth = 1024;
+    pageResized();
+  };
+
+  beforeEach(() => {
+    pageWidth = 1024;
+    observed = [];
+    resizeCallbacks = [];
+    pageContent = document.createElement('div');
+    pageContent.id = 'pageContent';
+    pageContent.getBoundingClientRect = () => box(0, 0, pageWidth, 768);
+    document.body.append(pageContent);
+    class FakeResizeObserver {
+      constructor(callback: () => void) {
+        resizeCallbacks.push(callback);
+      }
+      observe(target: Element) {
+        observed.push(target);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+    Object.defineProperty(window, 'ResizeObserver', { value: FakeResizeObserver, configurable: true, writable: true });
+  });
+
+  afterEach(() => {
+    docked?.remove();
+    docked = undefined;
+    Reflect.deleteProperty(window, 'ResizeObserver');
+  });
+
+  it('watches the page content, which a docked sidebar resizes', () => {
+    render(<Floating />);
+
+    expect(observed).toContain(pageContent);
+  });
+
+  it('leaves a box dragged left where it is when a docked sidebar opens, and when it closes', () => {
+    render(<Floating />);
+    drag({ x: 500, y: 520 }, { x: 300, y: 520 });
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
+
+    openDocked();
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
+
+    closeDocked();
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
+  });
+
+  it('moves a box at the default place clear of the docked sidebar, and back once it closes', () => {
+    render(<Floating />);
+    expect(floating().style.transform).toBe('');
+
+    openDocked();
+    // Its right edge (712) goes to the gutter (8px) before the docked sidebar's left edge (664).
+    expect(floating().style.transform).toBe('translate(-56px, 0px)');
+
+    closeDocked();
+    expect(floating().style.transform).toBe('');
+  });
+
+  it('moves a box dragged under the docked sidebar only as far as it needs to, and returns it to where it was left', () => {
+    render(<Floating />);
+    drag({ x: 500, y: 520 }, { x: 700, y: 520 });
+    expect(floating().style.transform).toBe('translate(200px, 0px)');
+
+    openDocked();
+    expect(floating().style.transform).toBe('translate(-56px, 0px)');
+    // Where it was left is what is remembered, not where it had to go.
+    expect(
+      JSON.parse(window.localStorage.getItem('grafana.navigation.extensionSidebarFloatingOffset') ?? '{}')
+    ).toMatchObject({ x: 200 });
+
+    closeDocked();
+    expect(floating().style.transform).toBe('translate(200px, 0px)');
+  });
+
+  describe('changed while a docked sidebar holds it away', () => {
+    const remembered = () =>
+      JSON.parse(window.localStorage.getItem('grafana.navigation.extensionSidebarFloatingOffset') ?? 'null');
+
+    const leftUnderTheDock = () => {
+      render(<Floating />);
+      drag({ x: 500, y: 520 }, { x: 700, y: 520 });
+      openDocked();
+      expect(floating().style.transform).toBe('translate(-56px, 0px)');
+    };
+
+    it('moves along the other axis from where it was left, not from where it is held', () => {
+      leftUnderTheDock();
+
+      fireEvent.keyDown(handle(), { key: 'ArrowUp' });
+
+      expect(remembered()).toMatchObject({ x: 200 });
+      closeDocked();
+      expect(floating().style.transform).toMatch(/^translate\(200px, -\d+px\)$/);
+    });
+
+    it('does not save a place when a key cannot move the box', () => {
+      leftUnderTheDock();
+
+      for (let press = 0; press < 5; press++) {
+        fireEvent.keyDown(handle(), { key: 'ArrowRight', shiftKey: true });
+      }
+
+      // Held at its right limit by the dock, the box does not move, and what was saved stays.
+      expect(floating().style.transform).toBe('translate(-56px, 0px)');
+      expect(remembered()).toMatchObject({ x: 200 });
+    });
+
+    it('moves the box from where it is held, and saves the axis it moved as it ends', () => {
+      leftUnderTheDock();
+
+      fireEvent.keyDown(handle(), { key: 'ArrowLeft' });
+
+      expect(floating().style.transform).toBe('translate(-72px, 0px)');
+      expect(remembered()).toMatchObject({ x: -72 });
+      closeDocked();
+      expect(floating().style.transform).toBe('translate(-72px, 0px)');
+    });
+
+    it('anchors the saved place to the edge of the page the box ends nearer to', () => {
+      leftUnderTheDock();
+      expect(remembered()).toMatchObject({ anchor: 'bottom' });
+
+      // From the bottom half to the top half of the 768px page: enough 40px steps to pass the middle.
+      for (let press = 0; press < 60; press++) {
+        fireEvent.keyDown(handle(), { key: 'ArrowUp', shiftKey: true });
+      }
+
+      expect(remembered()).toMatchObject({ anchor: 'top', x: 200 });
+    });
+
+    it('resets to the default place, not to where it is held', () => {
+      leftUnderTheDock();
+
+      fireEvent.keyDown(handle(), { key: 'Home' });
+      closeDocked();
+
+      expect(remembered()).toBeNull();
+      expect(floating().style.transform).toBe('');
+    });
+
+    it('keeps the place it was left when the sidebar is resized from its top edge', () => {
+      leftUnderTheDock();
+
+      act(() => keepFloatingBottomEdge(floating()));
+      closeDocked();
+
+      expect(remembered()).toMatchObject({ x: 200 });
+      expect(floating().style.transform).toBe('translate(200px, 0px)');
+    });
+  });
+
+  it('leaves a box where the pointer has it while it is dragged, when the page resizes', () => {
+    render(<Floating />);
+    fireEvent.pointerDown(handle(), { clientX: 500, clientY: 520, button: 0 });
+    fireEvent.pointerMove(handle(), { clientX: 300, clientY: 520 });
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
+
+    pageResized();
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
+
+    fireEvent.pointerUp(handle(), { clientX: 300, clientY: 520 });
+    expect(floating().style.transform).toBe('translate(-200px, 0px)');
   });
 });
