@@ -35,7 +35,7 @@ import { getColorByKey } from '../utils/color-generator';
 import { getServiceColorKey, getServiceDisplayName } from '../utils/service-name';
 import { countSummarySpans } from '../utils/summary-span';
 
-import ListView from './ListView';
+import ListView, { type ListViewHandle } from './ListView';
 import { SpanBarRow } from './SpanBarRow';
 import { type TraceFlameGraphs } from './SpanDetail';
 import type DetailState from './SpanDetail/DetailState';
@@ -208,7 +208,7 @@ function getChildSpansMap(trace: Trace | TNil) {
 }
 
 function scrollToSpan(
-  listView: ListView | null,
+  listView: ListViewHandle | null,
   { rowStates, headerHeight }: { rowStates: RowState[]; headerHeight: number },
   spanID?: string
 ) {
@@ -239,7 +239,7 @@ const VirtualizedTraceView = memo(function VirtualizedTraceView(props: Virtualiz
   } = props;
   const theme = useTheme2();
   const styles = useStyles2(getStyles);
-  const listViewRef = useRef<ListView>(null);
+  const listViewRef = useRef<ListViewHandle>(null);
 
   const rowStates = useMemo(
     () =>
