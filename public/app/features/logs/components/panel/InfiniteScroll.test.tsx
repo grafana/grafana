@@ -506,6 +506,119 @@ describe('InfiniteScroll top direction with a long list', () => {
   });
 });
 
+describe('InfiniteScroll when loadMore is removed while mounted', () => {
+  const pageFrom = absoluteRange.from + 20 * SCROLLING_THRESHOLD;
+  const logs = Array.from({ length: 30 }, (_, i) =>
+    createLogLine({ entry: `line ${i}`, uid: `log-${i}`, timeEpochMs: pageFrom + i * SCROLLING_THRESHOLD })
+  );
+
+  function setupRemovable(startPosition: number, initialLogs = logs) {
+    const { element, events } = getMockElement(startPosition);
+    const ui = (loadMore: Props['loadMore'], loadingState = LoadingState.Done, currentLogs = logs) => (
+      <InfiniteScroll
+        {...defaultProps}
+        sortOrder={LogsSortOrder.Ascending}
+        logs={currentLogs}
+        scrollElement={element as unknown as HTMLDivElement}
+        loadMore={loadMore}
+        loadingState={loadingState}
+        infiniteScrollMode="interval"
+        infiniteScrollTop
+      >
+        {({ getItemKey, itemCount, itemData, onItemsRendered, Log }) => (
+          <VariableSizeList
+            height={100}
+            itemCount={itemCount}
+            itemData={itemData}
+            itemSize={() => virtualization.getLineHeight()}
+            itemKey={getItemKey}
+            layout="vertical"
+            onItemsRendered={onItemsRendered}
+            style={{ overflow: 'scroll' }}
+            width="100%"
+          >
+            {Log}
+          </VariableSizeList>
+        )}
+      </InfiniteScroll>
+    );
+    const loadMore = jest.fn();
+    const { rerender } = render(ui(loadMore, LoadingState.Done, initialLogs));
+    const fire = (type: 'scroll' | 'wheel', timeStamp: number, scrollTop?: number) =>
+      act(() => {
+        if (scrollTop !== undefined) {
+          element.scrollTop = scrollTop;
+        }
+        const event = type === 'wheel' ? new WheelEvent('wheel', { deltaY: -5 }) : new Event('scroll');
+        jest.spyOn(event, 'timeStamp', 'get').mockReturnValue(timeStamp);
+        events[type](event);
+      });
+    return { fire, loadMore, rerender: (...args: Parameters<typeof ui>) => rerender(ui(...args)) };
+  }
+
+  test('hides "Scroll to load more" at the top', async () => {
+    const { fire, rerender } = setupRemovable(0);
+    expect(await screen.findByText('line 0')).toBeInTheDocument();
+    fire('wheel', 1);
+    fire('wheel', 600);
+    expect(await screen.findByText('Scroll to load more')).toBeInTheDocument();
+
+    rerender(undefined);
+
+    expect(screen.getByText('line 0')).toBeInTheDocument();
+    expect(screen.queryByText('Scroll to load more')).not.toBeInTheDocument();
+  });
+
+  test('shows "Scroll to load more" at the top again once loadMore is restored', async () => {
+    const { fire, rerender } = setupRemovable(0);
+    expect(await screen.findByText('line 0')).toBeInTheDocument();
+    fire('wheel', 1);
+    fire('wheel', 600);
+    expect(await screen.findByText('Scroll to load more')).toBeInTheDocument();
+
+    rerender(undefined);
+    expect(screen.queryByText('Scroll to load more')).not.toBeInTheDocument();
+
+    rerender(jest.fn());
+    expect(screen.getByText('Scroll to load more')).toBeInTheDocument();
+  });
+
+  test('keeps the top loading message until a load already in flight settles', async () => {
+    const { fire, loadMore, rerender } = setupRemovable(0);
+    expect(await screen.findByText('line 0')).toBeInTheDocument();
+    fire('wheel', 1);
+    fire('wheel', 600);
+    fire('wheel', 1200);
+    expect(loadMore).toHaveBeenCalledWith(expect.anything(), ScrollDirection.Top);
+
+    rerender(undefined, LoadingState.Loading);
+    expect(screen.getByText('Loading older logs...')).toBeInTheDocument();
+
+    const older = createLogLine({ entry: 'older', uid: 'older', timeEpochMs: pageFrom - SCROLLING_THRESHOLD });
+    rerender(undefined, LoadingState.Done, [older, ...logs]);
+    expect(await screen.findByText('older')).toBeInTheDocument();
+    expect(screen.queryByText('Loading older logs...')).not.toBeInTheDocument();
+  });
+
+  test('keeps the bottom loading message until a load already in flight settles', async () => {
+    // Short enough for the last line to be visible, so reaching the bottom arms loading more.
+    const shortLogs = logs.slice(0, 2);
+    const { fire, loadMore, rerender } = setupRemovable(50, shortLogs);
+    expect(await screen.findByText('line 0')).toBeInTheDocument();
+    fire('scroll', 1, 59);
+    fire('scroll', 600, 60);
+    expect(loadMore).toHaveBeenCalledWith(expect.anything(), ScrollDirection.Bottom);
+
+    rerender(undefined, LoadingState.Loading, shortLogs);
+    expect(screen.getByText('Loading newer logs...')).toBeInTheDocument();
+
+    const newer = createLogLine({ entry: 'newer', uid: 'newer', timeEpochMs: pageFrom + 2 * SCROLLING_THRESHOLD });
+    rerender(undefined, LoadingState.Done, [...shortLogs, newer]);
+    expect(await screen.findByText('newer')).toBeInTheDocument();
+    expect(screen.queryByText('Loading newer logs...')).not.toBeInTheDocument();
+  });
+});
+
 // Regression tests for https://github.com/grafana/grafana/issues/129033 (infinite scroll stopping early).
 describe('InfiniteScroll consecutive loads (regression #129033)', () => {
   // Page 1 sits early in the range so canScrollBottom returns a valid next window.
