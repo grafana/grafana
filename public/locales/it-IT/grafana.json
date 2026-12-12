@@ -7518,6 +7518,14 @@
     "placeholder": "Seleziona dashboard",
     "unknown-dashboard": "Dashboard sconosciuta ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "Questa origine di dati non supporta i filtri.",
@@ -8019,11 +8027,6 @@
       },
       "resource-validation-error-title": "Impossibile salvare le modifiche",
       "save-and-overwrite": "Salva e sovrascrivi"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Aggiungi trasformazione"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} da <person />",
@@ -13835,7 +13838,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Ottimizza le prestazioni con k6 e gli approfondimenti sul monitoraggio sintetico",
-      "title": "Test e monitoraggio sintetico"
+      "title": ""
     },
     "upgrading": {
       "title": "Statistiche e licenza"
@@ -16571,6 +16574,7 @@
       "min-interval": "Intervallo minimo",
       "min-interval-tooltip": "Un limite inferiore per l'intervallo. Si consiglia di impostarlo in base alla frequenza di scrittura, ad esempio 1 m se i dati vengono scritti ogni minuto.",
       "no-limit": "Nessun limite",
+      "region-label": "",
       "relative-time": "Tempo relativo",
       "relative-time-tooltip": "Sovrascrive l'intervallo di tempo relativo per i singoli pannelli. Ad esempio, per impostare gli ultimi 5 minuti, utilizza adesso-5 m.",
       "time-range-max-data-points": "Intervallo di tempo/punti dati massimi",
@@ -16636,6 +16640,14 @@
       "card-click": "Seleziona scheda {{id}}",
       "card-multi-select": "Includi la scheda {{id}} nella selezione in blocco",
       "data": "Dati",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Seleziona...",
       "footer-select-label": "Seleziona più elementi",
       "more-add-options": "",
@@ -18299,12 +18311,6 @@
     "empty": {
       "add-transformation-body": "Le trasformazioni consentono di modificare i dati in vari modi prima che la visualizzazione venga mostrata.<br/>Ciò include l'unione dei dati, la ridenominazione dei campi, l'esecuzione di calcoli, la formattazione dei dati per la visualizzazione e altro ancora.",
       "add-transformation-header": "Aggiungi una trasformazione"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Le trasformazioni consentono di modificare i dati in vari modi prima che la visualizzazione venga mostrata.<br/>Ciò include l'unione dei dati, la ridenominazione dei campi, l'esecuzione di calcoli, la formattazione dei dati per la visualizzazione e altro ancora.",
-        "add-transformation-header": "Inizia a trasformare i dati"
-      }
     }
   },
   "transformers": {

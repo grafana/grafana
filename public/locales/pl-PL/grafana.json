@@ -7644,6 +7644,14 @@
     "placeholder": "Wybierz pulpit",
     "unknown-dashboard": "Nieznany pulpit ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "To źródło danych nie obsługuje filtrów.",
@@ -8145,11 +8153,6 @@
       },
       "resource-validation-error-title": "Nie można zapisać zmian",
       "save-and-overwrite": "Zapisz i zastąp"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Dodaj transformację"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} przez: <person />",
@@ -14069,7 +14072,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Optymalizuj wydajność dzięki analizom k6 i Synthetic Monitoring",
-      "title": "Testowanie i syntetyczne"
+      "title": ""
     },
     "upgrading": {
       "title": "Statystyki i licencja"
@@ -16869,6 +16872,7 @@
       "min-interval": "Minimalny odstęp czasu",
       "min-interval-tooltip": "Dolna granica zakresu czasu. Zalecane jest ustawienie częstotliwości zapisu, na przykład 1m, jeśli dane są zapisywane co minutę.",
       "no-limit": "Bez limitu",
+      "region-label": "",
       "relative-time": "Czas względny",
       "relative-time-tooltip": "Zastępuje względny zakres czasu dla poszczególnych paneli. Aby na przykład skonfigurować „ostatnie 5 minut”, należy użyć wartości „now-5m”.",
       "time-range-max-data-points": "Zakres czasu / maks. liczba punktów danych",
@@ -16936,6 +16940,14 @@
       "card-click": "Wybierz kartę {{id}}",
       "card-multi-select": "Uwzględnij kartę {{id}} w wyborze zbiorczym",
       "data": "Dane",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Wybierz…",
       "footer-select-label": "Wybierz wiele elementów",
       "more-add-options": "",
@@ -18617,12 +18629,6 @@
     "empty": {
       "add-transformation-body": "Transformacje umożliwiają modyfikowanie danych na różne sposoby przed wyświetleniem wizualizacji.<br/>Obejmuje to łączenie danych, zmianę nazw pól, wykonywanie obliczeń, formatowanie danych do wyświetlania i inne czynności.",
       "add-transformation-header": "Dodaj transformację"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Transformacje umożliwiają modyfikowanie danych na różne sposoby przed wyświetleniem wizualizacji.<br/>Obejmuje to łączenie danych, zmianę nazw pól, wykonywanie obliczeń, formatowanie danych do wyświetlania i inne czynności.",
-        "add-transformation-header": "Rozpocznij transformację danych"
-      }
     }
   },
   "transformers": {
