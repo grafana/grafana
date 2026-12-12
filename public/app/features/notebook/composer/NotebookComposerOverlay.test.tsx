@@ -192,7 +192,7 @@ describe('notebook Composer overlay', () => {
     await act(() => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())));
 
     expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent(
-      'Click to comment on a cell, or drag to draw a region'
+      'Select a cell or drag a region for Assistant'
     );
   });
 
@@ -264,6 +264,7 @@ describe('notebook rendering in Composer', () => {
   it('keeps Pointer editing in Composer when the browser restores the notebook', () => {
     const scene = buildNotebook();
     const session = enterNotebookComposer(scene);
+    scene.setComposerEditing(true);
     session.setPointerEditing?.(true);
 
     window.dispatchEvent(new Event('pagehide'));
@@ -282,11 +283,14 @@ describe('notebook rendering in Composer', () => {
     const editor = () => screen.queryAllByRole('textbox', { name: 'Markdown' });
     expect(editor()).toHaveLength(0);
 
-    await act(async () => session.setPointerEditing?.(true));
+    act(() => session.setPointerEditing?.(true));
+    expect(editor()).toHaveLength(0);
+
+    await act(async () => scene.setComposerEditing(true));
 
     const editors = await screen.findAllByRole('textbox', { name: 'Markdown' });
     expect(editors[0]).toHaveTextContent('Checkout is slow');
-    expect(screen.queryByRole('button', { name: 'Comment on Checkout is slow' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select Checkout is slow for Assistant' })).not.toBeInTheDocument();
 
     act(() => {
       session.setPointerEditing?.(false);
@@ -294,7 +298,7 @@ describe('notebook rendering in Composer', () => {
     });
 
     expect(editor()).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Comment on Checkout is slow' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select Checkout is slow for Assistant' })).toBeInTheDocument();
     expect(session.signal.aborted).toBe(false);
   });
 
@@ -309,7 +313,7 @@ describe('notebook rendering in Composer', () => {
       pick = session.pickElement(live());
     });
     await user.tab();
-    expect(screen.getByRole('button', { name: 'Comment on Checkout is slow' })).toHaveFocus();
+    expect(screen.getByRole('button', { name: 'Select Checkout is slow for Assistant' })).toHaveFocus();
 
     await user.keyboard(key);
     await expect(pick).resolves.toMatchObject({
@@ -323,7 +327,7 @@ describe('notebook rendering in Composer', () => {
     const scene = buildNotebook();
     const session = enterNotebookComposer(scene);
     render(<scene.Component model={scene} />);
-    const commentButton = () => screen.queryByRole('button', { name: 'Comment on Checkout is slow' });
+    const commentButton = () => screen.queryByRole('button', { name: 'Select Checkout is slow for Assistant' });
 
     expect(commentButton()).not.toBeInTheDocument();
     act(() => {
@@ -343,8 +347,8 @@ describe('notebook rendering in Composer', () => {
       session.pickElement(live());
     });
 
-    expect(screen.getByRole('button', { name: 'Comment on Checkout is slow' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Comment on Text' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Select Checkout is slow for Assistant' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select Text for Assistant' })).not.toBeInTheDocument();
     expect(
       document.querySelector(`${session.elementSelector}[data-notebook-cell-key="cell-summary"]`)
     ).toBeInTheDocument();
@@ -388,7 +392,9 @@ describe('notebook rendering in Composer', () => {
     expect(editor).toHaveFocus();
 
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Comment on Checkout is slow' })).toHaveFocus());
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Select Checkout is slow for Assistant' })).toHaveFocus()
+    );
   });
 
   it('marks each cell for hit-testing and mounts the overlay where its route draws it', async () => {
@@ -416,7 +422,7 @@ describe('notebook rendering in Composer', () => {
 
     expect(document.querySelector('[data-notebook-cell-key="cell-summary"]')).toBeInTheDocument();
     expect(screen.queryByTestId('dashboard-composer-overlay')).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Comment on Checkout is slow' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Select Checkout is slow for Assistant' })).not.toBeInTheDocument();
   });
 
   it('removes the overlay when Composer ends', () => {

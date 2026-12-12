@@ -1,3 +1,5 @@
+import { isEqual, isUndefined, omitBy } from 'lodash';
+
 import { t } from '@grafana/i18n';
 import { getPanelPluginMetasMap } from '@grafana/runtime/internal';
 import { sceneUtils } from '@grafana/scenes';
@@ -32,14 +34,14 @@ export interface ApplyNotebookSpecOptions<Refusal> {
    */
   gate?: () => Refusal | undefined;
   /**
-   * Whether the write enters edit mode first, as the mutation API's writes do. Composer leaves it off: it
-   * is a mode of its own, and its writes are held back from saving until it ends.
+   * Whether the write starts a normal edit session, as the mutation API's writes do. Composer owns
+   * its mode and holds its writes back from saving until the session ends.
    */
   enterEditMode: boolean;
 }
 
 export type ApplyNotebookSpecResult<Refusal> =
-  | { status: 'applied'; spec?: NotebookSpec; warnings: string[] }
+  | { status: 'applied'; changed: boolean; spec?: NotebookSpec; warnings: string[] }
   /** Panel looks a reader changed and the caller did not resolve. */
   | { status: 'view_only_changes'; elements: string[] }
   | { status: 'invalid'; error: string }
@@ -114,6 +116,20 @@ export async function applyNotebookSpec<Refusal = never>(
     return { status: 'refused', refusal };
   }
 
+  if (!enterEditMode) {
+    const currentSpec = transformNotebookSceneToSaveModel(scene);
+    const nextSpec = transformNotebookSceneToSaveModel(rebuilt);
+    const sameDocument = isEqual({ ...nextSpec, timeSettings: currentSpec.timeSettings }, currentSpec);
+    // Read-only time changes do not make an otherwise identical Assistant write worth applying.
+    const nextTime = omitBy(nextSpec.timeSettings, isUndefined);
+    const sameTime = [currentSpec.timeSettings, scene.autosave.readTimeSettingsForSave()].some((settings) =>
+      isEqual(nextTime, omitBy(settings, isUndefined))
+    );
+    if (sameDocument && sameTime) {
+      return { status: 'applied', changed: false, spec: currentSpec, warnings };
+    }
+  }
+
   // 3. Swap. Only once the replacement exists: entering edit mode changes the mode and what autosave counts
   // as edited, which a spec that fails to rebuild must not leave behind.
   if (enterEditMode) {
@@ -164,12 +180,12 @@ export async function applyNotebookSpec<Refusal = never>(
     warnings.push(UNKNOWN_SURVIVORS_WARNING);
   }
 
-  return { status: 'applied', spec: appliedNotebook, warnings };
+  return { status: 'applied', changed: true, spec: appliedNotebook, warnings };
 }
 
 function currentMode(scene: NotebookScene) {
-  const { uid, isEditing, isComposing } = scene.state;
-  return { uid, isEditing, isComposing };
+  const { uid, isEditing, isComposing, composerEditing } = scene.state;
+  return { uid, isEditing, isComposing, composerEditing };
 }
 
 function droppedCellWarnings(requested: NotebookSpec, applied: NotebookSpec): string[] {

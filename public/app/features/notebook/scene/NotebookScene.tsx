@@ -94,6 +94,8 @@ export interface NotebookSceneState extends SceneObjectState {
    * edit history's actions keep whatever it is when they run.
    */
   isComposing?: boolean;
+  /** The selected notebook mode, even when Assistant temporarily takes control of the pointer. */
+  composerEditing?: boolean;
 }
 
 type NotebookComposerSession = ComposerSession<ComposerNotebookSpec>;
@@ -121,6 +123,8 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
   public readonly autosave = new NotebookAutosave(this);
   /** The Composer slot: the open session, set only while `isComposing`. */
   private composer?: NotebookComposerSession;
+  private composerPointerReady = false;
+  private composerCanEnterEditing = false;
 
   // Edit mode is reflected in the url by this handler rather than by the methods below, so the url
   // stays a projection of the state instead of a second copy of it.
@@ -347,7 +351,11 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
    * Both answers start editing first, because `notifyEditingStarted` clears what counted as edited and
    * a kept colour has to survive that.
    */
-  private askAboutViewOnlyChanges(changed: string[], source: NotebookEditSessionSource): void {
+  private askAboutViewOnlyChanges(
+    changed: string[],
+    source: NotebookEditSessionSource,
+    startEditing: () => void | boolean = () => this.startEditing(source)
+  ): void {
     // Refusing produces no state change, so nothing would rewrite the url and `?edit=true` would sit
     // there claiming a mode the notebook is not in. NotebookSceneUrlSync cleans it up for the same reason.
     locationService.partial({ [NOTEBOOK_EDIT_PARAM]: null }, true);
@@ -362,22 +370,26 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
         yesText: t('notebook.panel-changes.confirm-discard', 'Discard'),
         yesButtonVariant: 'destructive',
         onConfirm: () => {
+          if (startEditing() === false) {
+            return;
+          }
           NotebookAnalytics.viewOnlyChangesResolved(
             this.state.uid ?? '',
             NOTEBOOK_VIEW_ONLY_CHANGES_RESOLUTION.DISCARD,
             changed.length
           );
-          this.startEditing(source);
           this.autosave.discardVizChanges();
         },
         altActionText: t('notebook.panel-changes.confirm-keep', 'Keep'),
         onAltAction: () => {
+          if (startEditing() === false) {
+            return;
+          }
           NotebookAnalytics.viewOnlyChangesResolved(
             this.state.uid ?? '',
             NOTEBOOK_VIEW_ONLY_CHANGES_RESOLUTION.KEEP,
             changed.length
           );
-          this.startEditing(source);
           this.autosave.keepVizChanges(changed);
         },
         noText: t('notebook.panel-changes.confirm-cancel', 'Cancel'),
@@ -541,36 +553,84 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
     if (this.composer || !this.isActive || !canEditNotebooks() || !this.state.uid || this.state.isDraft) {
       return false;
     }
-    if (this.state.isEditing) {
+    const editing = Boolean(this.state.isEditing);
+    if (editing) {
       this.onExitEditMode();
     }
     this.composer = session;
+    this.composerCanEnterEditing = !editing;
     this.autosave.suspend();
-    this.setState({ isComposing: true });
+    this.setState({ isComposing: true, composerEditing: editing });
     return true;
   }
 
-  public setComposerPointerEditing(session: NotebookComposerSession, editing: boolean): void {
-    if (this.composer !== session || Boolean(this.state.isEditing) === editing || (editing && !canEditNotebooks())) {
+  public setComposerEditing(editing: boolean): void {
+    const session = this.composer;
+    if (!session || editing === this.state.composerEditing || (editing && !canEditNotebooks())) {
       return;
     }
+
     if (!editing) {
+      this.composerCanEnterEditing = false;
+    }
+
+    const changed = editing ? this.autosave.viewOnlyVizChanges() : [];
+    if (changed.length) {
+      this.askAboutViewOnlyChanges(changed, NOTEBOOK_EDIT_SESSION_SOURCE.TOGGLE, () => {
+        if (session !== this.composer || !canEditNotebooks()) {
+          return false;
+        }
+        this.updateComposerEditing(true);
+        return true;
+      });
+      return;
+    }
+
+    this.updateComposerEditing(editing);
+  }
+
+  public onComposerDocumentChanged(session: NotebookComposerSession): void {
+    if (this.composer !== session || !this.composerCanEnterEditing || !canEditNotebooks()) {
+      return;
+    }
+
+    this.composerCanEnterEditing = false;
+    this.updateComposerEditing(true);
+  }
+
+  public setComposerPointerEditing(session: NotebookComposerSession, pointerReady: boolean): void {
+    if (this.composer !== session) {
+      return;
+    }
+    this.composerPointerReady = pointerReady;
+    this.updateComposerEditing(Boolean(this.state.composerEditing));
+  }
+
+  private updateComposerEditing(composerEditing: boolean): void {
+    const isEditing = composerEditing && this.composerPointerReady && canEditNotebooks();
+    if (this.state.isEditing && !isEditing) {
       this.state.body.commitPendingEdits();
       this.commitTitleEdit();
     }
-    // Normal Editing would close Composer and flush its pending save.
-    this.setState({ isEditing: editing });
+    if (this.state.composerEditing !== composerEditing || Boolean(this.state.isEditing) !== isEditing) {
+      this.setState({ composerEditing, isEditing });
+    }
   }
 
   /** Closes the Composer slot. The session then resumes autosave, which writes what it held back. */
-  public exitComposer(): void {
+  public exitComposer({ restoreEditing = false }: { restoreEditing?: boolean } = {}): void {
     const session = this.composer;
     if (!session) {
       return;
     }
+    const resumeEditing = restoreEditing && this.state.composerEditing && this.isActive && canEditNotebooks();
     this.setComposerPointerEditing(session, false);
     this.composer = undefined;
-    this.setState({ isComposing: false });
+    this.setState({ isComposing: false, composerEditing: undefined, isEditing: Boolean(resumeEditing) });
+    if (resumeEditing) {
+      this.beginEditSession(NOTEBOOK_EDIT_SESSION_SOURCE.TOGGLE);
+    }
+    // Restore the edit controls before closing so their state changes are included in the held save.
     session.close();
   }
 

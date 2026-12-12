@@ -1,5 +1,5 @@
 import type * as H from 'history';
-import { memo, useContext, useEffect, useMemo, useRef } from 'react';
+import { memo, useContext, useEffect, useRef } from 'react';
 
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
@@ -64,7 +64,6 @@ function holdsComposerEdits(scene: NotebookScene): boolean {
  * `history.block` for in-app navigation, `beforeunload` for a hard reload or tab close.
  */
 export const NotebookPrompt = memo(({ scene }: NotebookPromptProps) => {
-  const originalPath = useMemo(() => locationService.getLocation().pathname, []);
   const { showModal, hideModal } = useContext(ModalsContext);
   const confirmedPathRef = useRef<string | null>(null);
 
@@ -83,8 +82,9 @@ export const NotebookPrompt = memo(({ scene }: NotebookPromptProps) => {
 
   const onHistoryBlock = (location: H.Location) => {
     // Edit-mode toggling and url sync both rewrite the query string on this same notebook; only an
-    // actual change of page is what this needs to ask about.
-    if (originalPath === location.pathname) {
+    // actual change of page is what this needs to ask about. A saved draft gets a new path
+    // without remounting this prompt, so compare against the path at the time of navigation.
+    if (locationService.getLocation().pathname === location.pathname) {
       return true;
     }
 

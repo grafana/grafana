@@ -5,7 +5,8 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { useFlagGrafanaNotebookComposer } from '@grafana/runtime/internal';
-import { Dropdown, Icon, Menu, ToolbarButton, useStyles2, type IconName } from '@grafana/ui';
+import { Dropdown, Icon, Menu, ToolbarButton, Tooltip, useStyles2, type IconName } from '@grafana/ui';
+import { ComposerGradientIcon } from 'app/features/dashboard-scene/composer/ComposerGradientIcon';
 import {
   clearPendingComposerEnterRequest,
   getPendingComposerEnterTarget,
@@ -19,10 +20,10 @@ import { canEditNotebooks } from '../permissions';
 import { useIsNotebookEmbedded } from './NotebookEmbeddedContext';
 import { type NotebookScene } from './NotebookScene';
 
-type NotebookMode = 'view' | 'edit' | 'composer';
+type NotebookMode = 'view' | 'edit';
 
 export function NotebookEditToggle({ notebook }: { notebook: NotebookScene }) {
-  const { isEditing, isComposing, uid } = notebook.useState();
+  const { isEditing, isComposing, composerEditing, uid } = notebook.useState();
   const styles = useStyles2(getStyles);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const composerEnabled = useFlagGrafanaNotebookComposer();
@@ -50,34 +51,29 @@ export function NotebookEditToggle({ notebook }: { notebook: NotebookScene }) {
       description: t('notebooks.view.mode-edit-description', 'Edit text and panels.'),
       icon: 'pen',
     },
-    composer: {
-      label: t('notebook.composer.toggle', 'Composer'),
-      description: t('notebook.composer.toggle-enter', 'Point at cells and regions and ask Assistant to change them'),
-      icon: 'ai-select',
-    },
   };
-  const visibleModes: NotebookMode[] = composerOffered ? ['view', 'edit', 'composer'] : ['view', 'edit'];
-  const currentMode = isComposing || (composerOffered && requested) ? 'composer' : isEditing ? 'edit' : 'view';
+  const visibleModes: NotebookMode[] = ['view', 'edit'];
+  const currentMode = (isComposing ? composerEditing : isEditing) ? 'edit' : 'view';
   const current = options[currentMode];
   const choose = (mode: NotebookMode) => {
     if (mode === currentMode) {
       return;
     }
-    if (mode === 'composer') {
-      if (entry && uid) {
-        entry.request({ resource: 'notebook', uid });
-      }
-      return;
-    }
-    if (requested) {
-      clearPendingComposerEnterRequest();
-    }
-    if (mode === 'edit' && (!isEditing || isComposing)) {
+    if (isComposing) {
+      notebook.setComposerEditing(mode === 'edit');
+    } else if (mode === 'edit') {
       notebook.onEnterEditMode();
-    } else if (mode === 'view' && isComposing) {
-      notebook.exitComposer();
-    } else if (mode === 'view' && isEditing) {
+    } else {
       notebook.onExitEditMode();
+    }
+  };
+  const toggleAssistantSelection = () => {
+    if (isComposing) {
+      notebook.getComposerSession()?.exit('toolbar_button');
+    } else if (requested) {
+      clearPendingComposerEnterRequest();
+    } else if (uid) {
+      entry?.request({ resource: 'notebook', uid });
     }
   };
 
@@ -102,18 +98,39 @@ export function NotebookEditToggle({ notebook }: { notebook: NotebookScene }) {
   );
 
   return (
-    <Dropdown placement="bottom-end" onVisibleChange={setIsMenuOpen} overlay={menu}>
-      <ToolbarButton
-        variant="canvas"
-        icon={current.icon}
-        isOpen={isMenuOpen}
-        aria-label={t('notebooks.view.mode-current', 'Notebook mode: {{mode}}', { mode: current.label })}
-        aria-haspopup="menu"
-        data-testid={selectors.pages.Notebooks.Item.editModeToggle}
-      >
-        {current.label}
-      </ToolbarButton>
-    </Dropdown>
+    <>
+      <Dropdown placement="bottom-end" onVisibleChange={setIsMenuOpen} overlay={menu}>
+        <ToolbarButton
+          variant="canvas"
+          icon={current.icon}
+          isOpen={isMenuOpen}
+          aria-label={t('notebooks.view.mode-current', 'Notebook mode: {{mode}}', { mode: current.label })}
+          aria-haspopup="menu"
+          data-testid={selectors.pages.Notebooks.Item.editModeToggle}
+        >
+          {current.label}
+        </ToolbarButton>
+      </Dropdown>
+      {composerOffered && (
+        <Tooltip
+          placement="bottom"
+          content={
+            isComposing
+              ? t('notebook.assistant.selection-close', 'Close selection and save notebook')
+              : t('notebook.assistant.selection-open', 'Select notebook cells or regions for Assistant')
+          }
+        >
+          <ToolbarButton
+            variant={isComposing ? 'active' : 'canvas'}
+            icon={requested ? 'spinner' : <ComposerGradientIcon />}
+            aria-label={t('notebook.assistant.selection-label', 'Select for Assistant')}
+            aria-pressed={Boolean(isComposing)}
+            aria-busy={requested}
+            onClick={toggleAssistantSelection}
+          />
+        </Tooltip>
+      )}
+    </>
   );
 }
 

@@ -71,7 +71,7 @@ class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec,
   }
 
   public elementHint(): string {
-    return t('notebook.composer.hint-cell', 'Click to comment on a cell, or drag to draw a region');
+    return t('notebook.composer.hint-cell', 'Select a cell or drag a region for Assistant');
   }
 
   public attach(session: NotebookSession): boolean {
@@ -100,7 +100,7 @@ class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec,
   }
 
   public detach(): void {
-    this.scene.exitComposer();
+    this.scene.exitComposer({ restoreEditing: true });
   }
 
   public async finish(): Promise<ComposerExitResult> {
@@ -151,7 +151,10 @@ class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec,
         // eslint-disable-next-line @grafana/i18n/no-untranslated-strings -- read by the Assistant model
         return { status: 'invalid', message: 'The notebook has unresolved view-only changes.' };
     }
-    this.events?.layoutChanged();
+    if (result.changed && this.session) {
+      this.scene.onComposerDocumentChanged(this.session);
+      this.events?.layoutChanged();
+    }
     return {
       status: 'applied',
       appliedSpec: result.spec ?? transformNotebookSceneToSaveModel(this.scene),

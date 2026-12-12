@@ -272,6 +272,7 @@ describe('writing', () => {
     const cell = body.contentCells()[0];
     const name = cell.state.elementName;
 
+    scene.setComposerEditing(true);
     session.setPointerEditing?.(true);
     expect(urlSync.getUrlState().edit).toBeUndefined();
     body.setCellContent(cell, { kind: 'Markdown', spec: { text: 'Manual note' } });
@@ -296,12 +297,13 @@ describe('writing', () => {
       timeSettings: { from: 'now-3h' },
       elements: { [name]: { spec: { content: { spec: { text: 'Manual note' } } } } },
     });
-    expect(scene.state.isEditing).toBe(false);
+    expect(scene.state.isEditing).toBe(true);
   });
 
   it('refuses an Assistant write when the user kept typing after the snapshot', async () => {
     const scene = onRoute();
     const session = enterNotebookComposer(scene);
+    scene.setComposerEditing(true);
     session.setPointerEditing?.(true);
     const body = scene.state.body;
     const cell = body.contentCells()[0];
@@ -316,24 +318,71 @@ describe('writing', () => {
     expect(cell.state.content).toMatchObject({ spec: { text: 'Manual edit' } });
   });
 
-  it('applies a whole spec as one native undo step per turn', async () => {
+  it('switches a Viewing notebook to Editing after the first write and keeps the mode through Undo and Redo', async () => {
     const scene = onRoute();
     const original = scene.state.title;
     const session = enterNotebookComposer(scene);
 
-    const first = await retitle(session, 'First');
-    const second = await retitle(session, 'Second');
-
-    expect(first.status).toBe('applied');
-    expect(second).toMatchObject({ status: 'applied', appliedSpec: expect.objectContaining({ title: 'Second' }) });
-    expect(scene.state.isComposing).toBe(true);
-    scene.editHistory.undo();
-    expect(scene.state.title).toBe('First');
-    scene.editHistory.undo();
-    expect(scene.state.title).toBe(original);
-    // Undo never changes the mode the scene is in.
-    expect(scene.state.isComposing).toBe(true);
+    await expect(retitle(session, 'First')).resolves.toMatchObject({ status: 'applied' });
+    expect(scene.state.composerEditing).toBe(true);
     expect(scene.state.isEditing).toBeFalsy();
+    expect(scene.getComposerSession()).toBe(session);
+
+    session.setPointerEditing?.(true);
+    expect(scene.state.isEditing).toBe(true);
+    await expect(retitle(session, 'Second')).resolves.toMatchObject({ status: 'applied' });
+    expect(scene.editHistory.undo()).toBe(true);
+    expect(scene.state.title).toBe('First');
+    expect(scene.editHistory.undo()).toBe(true);
+    expect(scene.state.title).toBe(original);
+    expect(scene.state.composerEditing).toBe(true);
+    expect(scene.state.isEditing).toBe(true);
+
+    expect(scene.editHistory.redo()).toBe(true);
+    expect(scene.editHistory.redo()).toBe(true);
+    expect(scene.state.title).toBe('Second');
+    expect(updateNotebook).not.toHaveBeenCalled();
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    expect(updateNotebook).toHaveBeenCalledWith('nb-1', expect.objectContaining({ title: 'Second' }), undefined);
+    expect(scene.state.isEditing).toBe(true);
+  });
+
+  it('honors a return to Viewing for the rest of the session', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    session.setPointerEditing?.(true);
+    await retitle(session, 'First');
+    expect(scene.state.isEditing).toBe(true);
+
+    scene.setComposerEditing(false);
+    await retitle(session, 'Second');
+    expect(scene.state.composerEditing).toBe(false);
+    expect(scene.state.isEditing).toBe(false);
+    expect(scene.editHistory.undo()).toBe(true);
+    expect(scene.editHistory.redo()).toBe(true);
+    expect(scene.state.composerEditing).toBe(false);
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(scene.state.isEditing).toBe(false);
+
+    const nextSession = enterNotebookComposer(scene);
+    await retitle(nextSession, 'Third');
+    expect(scene.state.composerEditing).toBe(true);
+  });
+
+  it('honors a switch to Viewing before the first write when selection started in Editing', async () => {
+    const scene = onRoute();
+    scene.onEnterEditMode();
+    const session = enterNotebookComposer(scene);
+    scene.setComposerEditing(false);
+
+    await expect(retitle(session, 'Assistant title')).resolves.toMatchObject({ status: 'applied' });
+    session.setPointerEditing?.(true);
+
+    expect(scene.state.composerEditing).toBe(false);
+    expect(scene.state.isEditing).toBe(false);
   });
 
   it('refuses a write prepared against an older revision of the edit history, changing nothing', async () => {
@@ -395,6 +444,8 @@ describe('writing', () => {
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- deliberately not a spec
       session.applySpec({ title: 3 } as unknown as typeof spec, { signal: live(), baseRevision: revision })
     ).resolves.toMatchObject({ status: 'invalid' });
+    expect(scene.state.composerEditing).toBe(false);
+    expect(scene.editHistory.undo()).toBe(false);
   });
 
   it('keeps the mutation API from writing around the session', async () => {
@@ -466,9 +517,31 @@ describe('saving', () => {
     expect(scene.state.isComposing).toBe(false);
   });
 
-  it('reports nothing to save when nothing was applied', async () => {
+  it('stays in Viewing with nothing to save after a read-only request', async () => {
     const scene = onRoute();
     const session = enterNotebookComposer(scene);
+    await session.readSpec();
+    session.setPointerEditing?.(true);
+    expect(scene.state.composerEditing).toBe(false);
+    expect(scene.state.isEditing).toBeFalsy();
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'unchanged' } });
+    expect(updateNotebook).not.toHaveBeenCalled();
+  });
+
+  it('keeps the current range, history and Viewing after a no-op based on the saved range', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    const { spec, revision } = await session.readSpec();
+    scene.state.$timeRange.setState({ from: 'now-1h' });
+
+    await expect(session.applySpec(spec, { signal: live(), baseRevision: revision })).resolves.toMatchObject({
+      status: 'applied',
+      revision,
+    });
+    expect(scene.state.composerEditing).toBe(false);
+    expect(scene.state.$timeRange.state.from).toBe('now-1h');
+    expect(scene.editHistory.undo()).toBe(false);
 
     await expect(session.exit()).resolves.toEqual({ save: { status: 'unchanged' } });
     expect(updateNotebook).not.toHaveBeenCalled();
@@ -493,6 +566,7 @@ describe('saving', () => {
         const firstSession = enterNotebookComposer(scene);
         await retitle(firstSession, 'First saved edit');
         await expect(firstSession.exit()).resolves.toEqual({ save: { status: 'saved' } });
+        scene.onExitEditMode();
         jest.mocked(updateNotebook).mockClear();
       }
 
@@ -500,7 +574,9 @@ describe('saving', () => {
       const { spec, revision } = await session.readSpec();
       await expect(session.applySpec(spec, { signal: live(), baseRevision: revision })).resolves.toMatchObject({
         status: 'applied',
+        revision,
       });
+      expect(scene.state.composerEditing).toBe(false);
       scene.state.$timeRange.setState({ from: 'now-1h' });
 
       scene.onEnterEditMode();
@@ -724,6 +800,7 @@ describe('saving', () => {
     });
     expect(scene.autosave.state.status).toBe('error');
 
+    scene.onExitEditMode();
     scene.state.$timeRange.setState({ from: 'now-1h' });
     await expect(session.retrySave?.()).resolves.toEqual({ save: { status: 'saved' } });
     expect(updateNotebook).toHaveBeenCalledTimes(2);
@@ -882,6 +959,7 @@ describe('saving', () => {
     const scene = onRoute();
     const session = enterNotebookComposer(scene);
     await retitle(session, 'Then by hand');
+    scene.setComposerEditing(pointer);
     session.setPointerEditing?.(pointer);
 
     scene.onEnterEditMode();

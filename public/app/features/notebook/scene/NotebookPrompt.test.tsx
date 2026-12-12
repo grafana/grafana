@@ -114,6 +114,19 @@ describe('NotebookPrompt', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('allows an edit-mode query update after a draft gets a saved notebook path', () => {
+    const scene = buildScene();
+    jest.mocked(locationService.getLocation).mockReturnValue({ pathname: '/notebooks/new' } as Location);
+    renderPrompt(scene);
+
+    jest.mocked(locationService.getLocation).mockReturnValue({ pathname: '/notebooks/nb-1' } as Location);
+    scene.setState({ isEditing: true });
+    scene.autosave.setState({ status: 'saving' });
+
+    expect(block({ pathname: '/notebooks/nb-1', search: '?edit=true' })).toBe(true);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('allows navigation away once autosave has settled', () => {
     const scene = buildScene();
     scene.setState({ isEditing: true });

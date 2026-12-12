@@ -40,7 +40,7 @@ function CellSelectionAction({ cell, session }: { cell: NotebookCellItem; sessio
       name="comment-alt"
       variant="primary"
       size="lg"
-      aria-label={t('notebook.composer.comment-on-cell', 'Comment on {{label}}', {
+      aria-label={t('notebook.assistant.select-cell', 'Select {{label}} for Assistant', {
         label: getNotebookComposerCellLabel(cell),
       })}
       className={styles.action}
