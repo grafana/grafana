@@ -84,6 +84,18 @@ export type ExtensionSidebarContextType = {
    */
   setDockedComponentId: (componentId: string | undefined) => void;
   /**
+   * Whether `componentId` is the component that is open.
+   */
+  isComponentOpen: (componentId: string) => boolean;
+  /**
+   * Opens `componentId` with `props`, closing whatever is open.
+   */
+  openComponent: (componentId: string, props?: Record<string, unknown>) => void;
+  /**
+   * Closes `componentId`, leaving the sidebar as it is when another component is open.
+   */
+  closeComponent: (componentId: string) => void;
+  /**
    * A map of all components that are available for the extension point.
    */
   availableComponents: ExtensionPointPluginMeta;
@@ -145,6 +157,9 @@ const ExtensionSidebarContext = createContext<ExtensionSidebarContextType>({
   isOpen: false,
   dockedComponentId: undefined,
   setDockedComponentId: () => {},
+  isComponentOpen: () => false,
+  openComponent: () => {},
+  closeComponent: () => {},
   availableComponents: new Map(),
   extensionSidebarWidth: DEFAULT_EXTENSION_SIDEBAR_WIDTH,
   setExtensionSidebarWidth: () => {},
@@ -318,6 +333,13 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     [setDockedComponentId]
   );
 
+  const isComponentOpen = useCallback((componentId: string) => dockedComponentId === componentId, [dockedComponentId]);
+
+  const closeComponent = useCallback(
+    (componentId: string) => setDockedComponentId((current) => (current === componentId ? undefined : current)),
+    []
+  );
+
   useEffect(() => {
     // handler to open the extension sidebar from plugins. this is done with the `helpers.openSidebar` function
     const openSidebarHandler = (event: OpenExtensionSidebarEvent) => {
@@ -414,6 +436,9 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
         isOpen: dockedComponentId !== undefined,
         dockedComponentId,
         setDockedComponentId: (componentId) => setDockedComponentWithProps(componentId, undefined),
+        isComponentOpen,
+        openComponent: setDockedComponentWithProps,
+        closeComponent,
         availableComponents,
         extensionSidebarWidth: Math.min(
           Math.max(extensionSidebarWidth ?? DEFAULT_EXTENSION_SIDEBAR_WIDTH, MIN_EXTENSION_SIDEBAR_WIDTH),
