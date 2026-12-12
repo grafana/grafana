@@ -1,7 +1,6 @@
 package github_test
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -157,7 +156,7 @@ func TestGithubClient_GetApp(t *testing.T) {
 			client := conngh.NewClient(ghClient)
 
 			// Call the method being tested
-			app, err := client.GetApp(context.Background())
+			app, err := client.GetApp(t.Context())
 
 			// Check the error
 			if tt.wantErr != nil {
@@ -397,7 +396,7 @@ func TestGithubClient_GetAppInstallation(t *testing.T) {
 			client := conngh.NewClient(ghClient)
 
 			// Call the method being tested
-			installation, err := client.GetAppInstallation(context.Background(), tt.installationID)
+			installation, err := client.GetAppInstallation(t.Context(), tt.installationID)
 
 			// Check the error
 			if tt.wantErr {
@@ -670,7 +669,7 @@ func TestGithubClient_ListInstallationRepositories(t *testing.T) {
 			ghClient := github.NewClient(tt.mockHandler)
 			client := conngh.NewClient(ghClient)
 
-			repos, err := client.ListInstallationRepositories(context.Background())
+			repos, err := client.ListInstallationRepositories(t.Context())
 
 			if tt.wantErr {
 				assert.Error(t, err)
@@ -888,7 +887,7 @@ func TestGithubClient_CreateInstallationAccessToken(t *testing.T) {
 			ghClient := github.NewClient(tt.mockHandler)
 			client := conngh.NewClient(ghClient)
 
-			token, err := client.CreateInstallationAccessToken(context.Background(), tt.installationID, tt.repo)
+			token, err := client.CreateInstallationAccessToken(t.Context(), tt.installationID, tt.repo)
 
 			if tt.wantErr {
 				assert.Error(t, err)

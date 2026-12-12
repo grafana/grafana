@@ -1,4 +1,4 @@
-import { isString, sortBy } from 'lodash';
+import { sortBy } from 'lodash';
 
 import { type Labels, type UrlQueryMap } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -31,11 +31,12 @@ import {
 } from 'app/types/unified-alerting-dto';
 
 import { ALERTMANAGER_NAME_QUERY_KEY } from './constants';
-import * as environment from './environment';
 import {
+  getErrorCode,
   getErrorMessageFromApiMachineryErrorResponse,
   getErrorMessageFromCode,
   isApiMachineryError,
+  isErrorLike,
 } from './k8s/errors';
 import { getMatcherQueryParams } from './matchers';
 import { rulesNav } from './navigation';
@@ -271,22 +272,6 @@ export function sortAlerts(sortOrder: SortOrder, alerts: Alert[]): Alert[] {
   return result;
 }
 
-export function isOpenSourceEdition() {
-  return environment.isOpenSourceEdition();
-}
-
-export function isAdmin() {
-  return environment.isAdmin();
-}
-
-export function isLocalDevEnv() {
-  return environment.isLocalDevEnv();
-}
-
-function isErrorLike(error: unknown): error is Error {
-  return Boolean(error && typeof error === 'object' && 'message' in error);
-}
-
 export const isClientFetchError = (error: unknown): error is FetchError =>
   isFetchError(error) && error.status >= 400 && error.status < 500;
 
@@ -305,18 +290,6 @@ function hasMessage(value: unknown): value is { message: string } {
   }
   const desc = Object.getOwnPropertyDescriptor(value, 'message');
   return typeof desc?.value === 'string';
-}
-
-export function getErrorCode(error: unknown): string | undefined {
-  if (isApiMachineryError(error) && error.data.details) {
-    return error.data.details.uid;
-  }
-
-  if (isErrorLike(error) && isString(error.cause)) {
-    return error.cause;
-  }
-
-  return;
 }
 
 export function stringifyErrorLike(error: unknown): string {

@@ -83,7 +83,6 @@ runs:
             - '**/Makefile'
           golangci_config:
             - '.golangci.yml'
-            - '.golangci-usetesting.yml'
           docker_build:
             # Files that can affect the built Docker image. Test-only changes
             # are excluded below because they never end up in the image.
@@ -206,7 +205,7 @@ runs:
             - '!**.md'
             - '.github/actions/change-detection/**'
             - '**.cue'
-            - '.prettier*'
+            - '.oxfmtrc.json'
             - '.nvmrc'
             - 'eslint.config.js'
             - 'jest.config.js'
@@ -236,7 +235,7 @@ runs:
             - '!**.md'
             - '.github/actions/change-detection/**'
             - '**.cue'
-            - '.prettier*'
+            - '.oxfmtrc.json'
             - 'eslint.config.js'
             - 'jest.config.js'
             - 'nx.json'
@@ -298,7 +297,7 @@ runs:
             - '.github/actions/setup-enterprise/**'
             - '.github/actions/checkout/**'
             - '**.sh'
-            - '.prettierrc.js'
+            - '.oxfmtrc.json'
             - '**/Makefile'
             - 'proto/**.yaml'
             - 'pkg/build/**'

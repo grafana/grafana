@@ -87,7 +87,7 @@ func TestOwnerFromNameAuthorize(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			attr := authorizer.AttributesRecord{User: nil, Verb: tt.verb, Name: tt.obj, ResourceRequest: true}
-			d, _, err := tt.policy.authorize(context.Background(), tt.user, attr, tt.access)
+			d, _, err := tt.policy.authorize(t.Context(), tt.user, attr, tt.access)
 			if tt.err != "" {
 				require.ErrorContains(t, err, tt.err)
 			} else {

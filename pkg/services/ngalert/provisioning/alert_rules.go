@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -33,10 +32,7 @@ type ruleAccessControlService interface {
 	HasAccessInFolder(ctx context.Context, user identity.Requester, folder models.Namespaced) (bool, error)
 }
 
-var errProvenanceMismatch = errutil.NewBase(errutil.StatusConflict, "alerting.provenanceMismatch").MustTemplate(
-	"cannot {{ .Public.Operation }} with provided provenance '{{ .Public.ProvidedProvenance }}', needs '{{ .Public.StoredProvenance }}'",
-	errutil.WithPublic("cannot {{ .Public.Operation }} with provided provenance '{{ .Public.ProvidedProvenance }}', needs '{{ .Public.StoredProvenance }}'"),
-)
+var errProvenanceMismatch = validation.ErrRuleProvenanceMismatch
 
 type NotificationSettingsValidatorProvider interface {
 	Validator(ctx context.Context, orgID int64) (notifier.NotificationSettingsValidator, error)
@@ -193,7 +189,8 @@ func (service *AlertRuleService) CreateAlertRule(ctx context.Context, user ident
 		return models.AlertRule{}, fmt.Errorf("%w: rules must have a valid group", models.ErrAlertRuleFailedValidation)
 	}
 
-	if rule.UID == "" {
+	generatedUID := rule.UID == ""
+	if generatedUID {
 		rule.UID = util.GenerateShortUID()
 	} else if err := util.ValidateUID(rule.UID); err != nil {
 		return models.AlertRule{}, errors.Join(models.ErrAlertRuleFailedValidation, fmt.Errorf("cannot create rule with UID '%s': %w", rule.UID, err))
@@ -236,6 +233,10 @@ func (service *AlertRuleService) CreateAlertRule(ctx context.Context, user ident
 		return models.AlertRule{}, err
 	}
 	if err := service.validateRuleMutations(ctx, []*models.AlertRule{&rule}, manager); err != nil {
+		var rejection *models.RuleRejection
+		if generatedUID && errors.As(err, &rejection) {
+			rejection.ClearRuleUID(rule.UID)
+		}
 		return models.AlertRule{}, err
 	}
 	rule.Updated = time.Now()
@@ -446,7 +447,7 @@ func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user iden
 		}
 	}
 
-	delta, err := service.calcDelta(ctx, user, group)
+	delta, submitted, err := service.calcDelta(ctx, user, group)
 	if err != nil {
 		return err
 	}
@@ -485,6 +486,11 @@ func (service *AlertRuleService) ReplaceRuleGroup(ctx context.Context, user iden
 				return errors.Join(models.ErrAlertRuleFailedValidation, err)
 			}
 		}
+	}
+
+	// Group replace does not flow through CreateAlertRule/UpdateAlertRule.
+	if err := service.validateRuleMutations(ctx, submitted, manager); err != nil {
+		return err
 	}
 
 	return service.persistDelta(ctx, user, delta, manager, versionMessage)
@@ -543,7 +549,8 @@ func (service *AlertRuleService) DeleteRuleGroups(ctx context.Context, user iden
 	})
 }
 
-func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Requester, group models.AlertRuleGroup) (*ngrulesvc.GroupDelta, error) {
+func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Requester, group models.AlertRuleGroup) (*ngrulesvc.GroupDelta, []*models.AlertRule, error) {
+	sent := group.Rules != nil
 	// If the provided request did not provide the rules list at all, treat it as though it does not wish to change rules.
 	// This is done for backwards compatibility. Requests which specify only the interval must update only the interval.
 	if group.Rules == nil {
@@ -554,7 +561,7 @@ func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Re
 		}
 		ruleList, err := service.ruleStore.ListAlertRules(ctx, &listRulesQuery)
 		if err != nil {
-			return nil, fmt.Errorf("failed to list alert rules: %w", err)
+			return nil, nil, fmt.Errorf("failed to list alert rules: %w", err)
 		}
 		group.Rules = make([]models.AlertRule, 0, len(ruleList))
 		for _, r := range ruleList {
@@ -565,7 +572,7 @@ func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Re
 	}
 
 	if err := service.checkGroupLimits(group); err != nil {
-		return nil, fmt.Errorf("write rejected due to exceeded limits: %w", err)
+		return nil, nil, fmt.Errorf("write rejected due to exceeded limits: %w", err)
 	}
 
 	key := models.AlertRuleGroupKey{
@@ -574,33 +581,27 @@ func (service *AlertRuleService) calcDelta(ctx context.Context, user identity.Re
 		RuleGroup:    group.Title,
 	}
 	rules := make([]*models.AlertRuleWithOptionals, 0, len(group.Rules))
+	var submitted []*models.AlertRule
 	group = *syncGroupRuleFields(&group, user.GetOrgID())
 	for i := range group.Rules {
 		if err := group.Rules[i].SetDashboardAndPanelFromAnnotations(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		rules = append(rules, &models.AlertRuleWithOptionals{AlertRule: group.Rules[i], HasPause: true})
+		if sent {
+			submitted = append(submitted, &rules[len(rules)-1].AlertRule)
+		}
 	}
 	delta, err := service.ruleStore.CalculateChanges(ctx, key, rules)
 	if err != nil {
-		return nil, fmt.Errorf("failed to calculate diff for alert rules: %w", err)
+		return nil, nil, fmt.Errorf("failed to calculate diff for alert rules: %w", err)
 	}
 
 	// Refresh all calculated fields across all rules.
-	return ngrulesvc.UpdateCalculatedRuleFields(delta), nil
+	return ngrulesvc.UpdateCalculatedRuleFields(delta), submitted, nil
 }
 
 func (service *AlertRuleService) persistDelta(ctx context.Context, user identity.Requester, delta *ngrulesvc.GroupDelta, manager utils.ManagerProperties, versionMessage string) error {
-	// Group replace does not flow through CreateAlertRule/UpdateAlertRule.
-	mutated := make([]*models.AlertRule, 0, len(delta.New)+len(delta.Update))
-	mutated = append(mutated, delta.New...)
-	for _, update := range delta.Update {
-		mutated = append(mutated, update.New)
-	}
-	if err := service.validateRuleMutations(ctx, mutated, manager); err != nil {
-		return err
-	}
-
 	return service.xact.InTransaction(ctx, func(ctx context.Context) error {
 		// Delete first as this could prevent future unique constraint violations.
 		if len(delta.Delete) > 0 {
@@ -610,13 +611,7 @@ func (service *AlertRuleService) persistDelta(ctx context.Context, user identity
 					return err
 				}
 				if !validation.CanUpdateManagerInRuleGroup(stored, manager) {
-					return errProvenanceMismatch.Build(errutil.TemplateData{
-						Public: map[string]any{
-							"ProvidedProvenance": manager.Kind,
-							"StoredProvenance":   stored.Kind,
-							"Operation":          "delete",
-						},
-					})
+					return validation.MakeErrRuleProvenanceMismatch("delete", stored, manager)
 				}
 			}
 			if err := service.deleteRules(ctx, user, delta.Delete...); err != nil {
@@ -632,13 +627,7 @@ func (service *AlertRuleService) persistDelta(ctx context.Context, user identity
 					return err
 				}
 				if !validation.CanUpdateManagerInRuleGroup(stored, manager) {
-					return errProvenanceMismatch.Build(errutil.TemplateData{
-						Public: map[string]any{
-							"ProvidedProvenance": manager.Kind,
-							"StoredProvenance":   stored.Kind,
-							"Operation":          "update",
-						},
-					})
+					return validation.MakeErrRuleProvenanceMismatch("update", stored, manager)
 				}
 				if models.IsNoGroupRuleGroup(update.Existing.RuleGroup) && !models.IsNoGroupRuleGroup(update.New.RuleGroup) {
 					return fmt.Errorf("%w: cannot move rule out of this group", models.ErrAlertRuleFailedValidation)
@@ -711,8 +700,18 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 			return models.AlertRule{}, err
 		}
 		if delta.IsEmpty() {
-			// No changes to the rule.
-			return rule, nil
+			// An unchanged rule is still written when the update changes its manager, such as releasing it.
+			changesManager, err := service.noopUpdateChangesManager(ctx, rule, delta, manager)
+			if err != nil {
+				return models.AlertRule{}, err
+			}
+			if !changesManager {
+				// No changes to the rule.
+				return rule, nil
+			}
+			if err = service.authz.AuthorizeRuleGroupWrite(ctx, user, delta); err != nil {
+				return models.AlertRule{}, err
+			}
 		}
 		changedNotificationSettings = delta.NewOrUpdatedNotificationSettings()
 		// new rules not allowed in update for a single rule
@@ -732,14 +731,9 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 	if err != nil {
 		return models.AlertRule{}, err
 	}
-	if storedManager.Kind != manager.Kind && storedManager.Kind != utils.ManagerKindUnknown {
-		return models.AlertRule{}, errProvenanceMismatch.Build(errutil.TemplateData{
-			Public: map[string]any{
-				"ProvidedProvenance": models.ManagerPropertiesToProvenance(manager),
-				"StoredProvenance":   models.ManagerPropertiesToProvenance(storedManager),
-				"Operation":          "update",
-			},
-		})
+	// Same transition rules as replacing a rule group.
+	if !validation.CanUpdateManagerInRuleGroup(storedManager, manager) {
+		return models.AlertRule{}, validation.MakeErrRuleProvenanceMismatch("update", storedManager, manager)
 	}
 	if rule.NotificationSettings != nil {
 		// The receivers are authorized, and then validated, against the same configuration. In that order so that who
@@ -797,6 +791,37 @@ func (service *AlertRuleService) UpdateAlertRule(ctx context.Context, user ident
 	return rule, err
 }
 
+// noopUpdateChangesManager reports whether an update that changes nothing in a managed rule asks for a different manager.
+// If so, it adds the rule to delta.Update so that it is authorized and written like any other update.
+func (service *AlertRuleService) noopUpdateChangesManager(ctx context.Context, rule models.AlertRule, delta *ngrulesvc.GroupDelta, manager utils.ManagerProperties) (bool, error) {
+	var existing *models.AlertRule
+	for _, group := range delta.AffectedGroups {
+		for _, r := range group {
+			if r.GetKey() == rule.GetKey() {
+				existing = r
+			}
+		}
+	}
+	if existing == nil {
+		return false, nil
+	}
+	storedManager, err := service.provenanceStore.GetManagerProperties(ctx, existing, existing.OrgID)
+	if err != nil {
+		return false, err
+	}
+	if storedManager.Kind == utils.ManagerKindUnknown || storedManager.Kind == manager.Kind {
+		return false, nil
+	}
+	// The legacy API can only send the coarse classic manager, so a Terraform or kubectl rule arrives as
+	// classic-api-provisioning. That is the same manager seen through the legacy API, not a change.
+	// A release never matches: managers such as plugin or file-provisioning also map to provenance none.
+	if manager.Kind != utils.ManagerKindUnknown && models.ProvenanceMatchesManager(models.ManagerPropertiesToProvenance(manager), storedManager) {
+		return false, nil
+	}
+	delta.Update = append(delta.Update, ngrulesvc.RuleDelta{Existing: existing, New: &rule})
+	return true, nil
+}
+
 func (service *AlertRuleService) DeleteAlertRule(ctx context.Context, user identity.Requester, ruleUID string, manager utils.ManagerProperties) error {
 	rule := &models.AlertRule{
 		OrgID: user.GetOrgID(),
@@ -807,13 +832,7 @@ func (service *AlertRuleService) DeleteAlertRule(ctx context.Context, user ident
 		return err
 	}
 	if !validation.CanUpdateManagerInRuleGroup(storedManager, manager) {
-		return errProvenanceMismatch.Build(errutil.TemplateData{
-			Public: map[string]any{
-				"ProvidedProvenance": manager.Kind,
-				"StoredProvenance":   storedManager.Kind,
-				"Operation":          "delete",
-			},
-		})
+		return validation.MakeErrRuleProvenanceMismatch("delete", storedManager, manager)
 	}
 
 	can, err := service.authz.CanWriteAllRules(ctx, user)

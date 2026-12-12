@@ -5,10 +5,11 @@ import { type DashboardHit } from '@grafana/api-clients/rtkq/dashboard/v0alpha1'
 import { getCustomSearchHandler, searchRoute } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
 import { type SupportedResource } from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
 import { AnnoKeyFolder, AnnoKeyManagerKind, ManagerKind } from 'app/features/apiserver/types';
 
 import { setupProvisioningMswServer } from '../../mocks/server';
-import { getMigratableKinds, resourceKindInfos } from '../../utils/resourceKinds';
+import { getMigratableKinds, listKind } from '../../utils/resourceKinds';
 
 import { useMigrationData } from './useMigrationData';
 
@@ -77,6 +78,24 @@ describe('useMigrationData (folder-scoped kinds)', () => {
     const parent = result.current.data.find((f) => f.uid === 'parent');
     expect(parent?.directResources.map((d) => d.uid)).toEqual(['d1']);
     expect(result.current.data.find((f) => f.uid === 'child')?.directResources.map((d) => d.uid)).toEqual(['d2']);
+  });
+
+  it('returns every folder, including those with nothing to migrate, with their parents', async () => {
+    // "empty" holds no dashboards, so it has no row. A folder with only unsupported resources looks
+    // the same, and the unsupported-resource roll-up still has to see it.
+    mockSearch([folder('parent'), folder('empty', 'parent'), dashboard('d1', 'parent')]);
+
+    const { result } = renderHook(() => useMigrationData(dashboardKinds), { wrapper });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.data.map((f) => f.uid)).toEqual(['parent']);
+    expect(result.current.allFolders).toEqual(
+      expect.arrayContaining([
+        { uid: 'parent', title: 'parent', parentUid: undefined },
+        { uid: 'empty', title: 'empty', parentUid: 'parent' },
+      ])
+    );
+    expect(result.current.allFolders).toHaveLength(2);
   });
 
   it('records the ancestor path for nested folders and leaves root/general rows pathless', async () => {
@@ -317,7 +336,7 @@ describe('useMigrationData (non-folder kinds)', () => {
     server.use(http.get(searchRoute, () => HttpResponse.json({ message: 'boom' }, { status: 500 })));
     mockPlaylists([playlist('p1', 'Morning rotation')]);
 
-    const { result } = renderHook(() => useMigrationData([resourceKindInfos.playlist]), { wrapper });
+    const { result } = renderHook(() => useMigrationData([CORE_KINDS.playlist]), { wrapper });
     await waitFor(() => expect(result.current.isLoading).toBe(false));
 
     expect(result.current.isError).toBe(false);
@@ -344,12 +363,12 @@ describe('useMigrationData (non-folder kinds)', () => {
 
   it('lists library panels through their apiserver, tolerating an empty response', async () => {
     // Library panels are gated out of the migrate flow by default, but the kind
-    // still knows how to list itself through its apiserver collection. A response
+    // still lists through its apiserver collection. A response
     // without an items array yields an empty list rather than throwing.
     server.use(http.get(LIBRARY_PANELS_ROUTE, () => HttpResponse.json({ metadata: {} })));
 
     // Library panels list via getBackendSrv and ignore dispatch.
-    const result = await resourceKindInfos.librarypanel.list();
+    const result = await listKind(CORE_KINDS.librarypanel, { dispatch: jest.fn() });
     expect(result).toEqual([]);
   });
 

@@ -41,7 +41,7 @@ func TestRemoteSettingService_ListAsIni(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.ListAsIni(ctx, metav1.LabelSelector{})
 
@@ -63,7 +63,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -92,7 +92,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -114,7 +114,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -156,7 +156,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 2)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -170,7 +170,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := context.Background() // No namespace
+		ctx := t.Context() // No namespace
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -187,7 +187,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -219,7 +219,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -247,7 +247,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -263,7 +263,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		server.Close()
 
 		client := newTestClient(t, serverURL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -277,7 +277,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -291,7 +291,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -322,7 +322,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 			},
 		})
 		require.NoError(t, err)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -336,7 +336,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		result, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -353,7 +353,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		_, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -371,7 +371,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClient(t, server.URL, 500)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		_, err := client.List(ctx, metav1.LabelSelector{})
 
@@ -397,7 +397,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		client, err := New(config)
 		require.NoError(t, err)
 
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		_, err = client.List(ctx, metav1.LabelSelector{})
 
 		require.NoError(t, err)
@@ -422,7 +422,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		client, err := New(config)
 		require.NoError(t, err)
 
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		_, err = client.List(ctx, metav1.LabelSelector{})
 
 		require.NoError(t, err)
@@ -448,7 +448,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		client, err := New(config)
 		require.NoError(t, err)
 
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		_, err = client.List(ctx, metav1.LabelSelector{})
 
 		require.NoError(t, err)
@@ -473,7 +473,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		client, err := New(config)
 		require.NoError(t, err)
 
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		_, err = client.List(ctx, metav1.LabelSelector{})
 
 		require.NoError(t, err)
@@ -486,7 +486,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 		otel.SetTracerProvider(tp)
 		otel.SetTextMapPropagator(propagation.TraceContext{})
 		t.Cleanup(func() {
-			_ = tp.Shutdown(context.Background())
+			_ = tp.Shutdown(context.WithoutCancel(t.Context()))
 		})
 
 		var capturedTraceparent string
@@ -501,7 +501,7 @@ func TestRemoteSettingService_List(t *testing.T) {
 
 		// Create a context with a span
 		tracer := otel.Tracer("test")
-		ctx, span := tracer.Start(context.Background(), "test-list-operation")
+		ctx, span := tracer.Start(t.Context(), "test-list-operation")
 		defer span.End()
 
 		traceID := span.SpanContext().TraceID().String()
@@ -692,7 +692,7 @@ func TestParseSettingList(t *testing.T) {
 			]
 		}`
 
-		settings, continueToken, err := parseSettingList(context.Background(), strings.NewReader(jsonData))
+		settings, continueToken, err := parseSettingList(t.Context(), strings.NewReader(jsonData))
 
 		require.NoError(t, err)
 		assert.Len(t, settings, 2)
@@ -710,7 +710,7 @@ func TestParseSettingList(t *testing.T) {
 			"items": []
 		}`
 
-		_, continueToken, err := parseSettingList(context.Background(), strings.NewReader(jsonData))
+		_, continueToken, err := parseSettingList(t.Context(), strings.NewReader(jsonData))
 
 		require.NoError(t, err)
 		assert.Equal(t, "next-page-token", continueToken)
@@ -724,7 +724,7 @@ func TestParseSettingList(t *testing.T) {
 			"items": []
 		}`
 
-		settings, _, err := parseSettingList(context.Background(), strings.NewReader(jsonData))
+		settings, _, err := parseSettingList(t.Context(), strings.NewReader(jsonData))
 
 		require.NoError(t, err)
 		assert.Len(t, settings, 0)
@@ -755,7 +755,7 @@ func TestParseSettingList(t *testing.T) {
 			]
 		}`
 
-		settings, _, err := parseSettingList(context.Background(), strings.NewReader(jsonData))
+		settings, _, err := parseSettingList(t.Context(), strings.NewReader(jsonData))
 
 		require.NoError(t, err)
 		assert.Len(t, settings, 2)
@@ -782,7 +782,7 @@ func TestParseSettingList(t *testing.T) {
 			]
 		}`
 
-		settings, _, err := parseSettingList(context.Background(), strings.NewReader(jsonData))
+		settings, _, err := parseSettingList(t.Context(), strings.NewReader(jsonData))
 
 		require.NoError(t, err)
 		assert.Len(t, settings, 1)
@@ -798,7 +798,7 @@ func TestToIni(t *testing.T) {
 			{Section: "server", Key: "http_port", Value: "3000"},
 		}
 
-		result, err := toIni(context.Background(), settings)
+		result, err := toIni(t.Context(), settings)
 
 		require.NoError(t, err)
 		assert.NotNil(t, result)
@@ -812,7 +812,7 @@ func TestToIni(t *testing.T) {
 	t.Run("should handle empty settings list", func(t *testing.T) {
 		var settings []*Setting
 
-		result, err := toIni(context.Background(), settings)
+		result, err := toIni(t.Context(), settings)
 
 		require.NoError(t, err)
 		assert.NotNil(t, result)
@@ -826,7 +826,7 @@ func TestToIni(t *testing.T) {
 			{Section: "auth", Key: "disable_signout_menu", Value: "true"},
 		}
 
-		result, err := toIni(context.Background(), settings)
+		result, err := toIni(t.Context(), settings)
 
 		require.NoError(t, err)
 		assert.True(t, result.HasSection("auth"))
@@ -950,7 +950,7 @@ func TestListCache(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClientWithCache(t, server.URL, 500, 5*time.Second)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		selector := metav1.LabelSelector{}
 
 		result1, err := client.List(ctx, selector)
@@ -978,7 +978,7 @@ func TestListCache(t *testing.T) {
 		require.NoError(t, err)
 
 		for _, namespace := range []string{"namespace-a", "namespace-b"} {
-			listPort(t, request.WithNamespace(context.Background(), namespace), client)
+			listPort(t, request.WithNamespace(t.Context(), namespace), client)
 		}
 
 		assert.Equal(t, float64(1), counterValue(t, client, "settings_service_list_settings_cache_eviction_total"))
@@ -998,7 +998,7 @@ func TestListCache(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClientWithCache(t, server.URL, 500, 5*time.Second)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 
 		_, err := client.List(ctx, metav1.LabelSelector{})
 		require.NoError(t, err)
@@ -1026,12 +1026,12 @@ func TestListCache(t *testing.T) {
 		client := newTestClientWithCache(t, server.URL, 500, 5*time.Second)
 		selector := metav1.LabelSelector{}
 
-		ctx1 := request.WithNamespace(context.Background(), "namespace-a")
+		ctx1 := request.WithNamespace(t.Context(), "namespace-a")
 		_, err := client.List(ctx1, selector)
 		require.NoError(t, err)
 		assert.Equal(t, int32(1), requestCount.Load())
 
-		ctx2 := request.WithNamespace(context.Background(), "namespace-b")
+		ctx2 := request.WithNamespace(t.Context(), "namespace-b")
 		_, err = client.List(ctx2, selector)
 		require.NoError(t, err)
 		assert.Equal(t, int32(2), requestCount.Load(), "different namespace should miss cache")
@@ -1061,7 +1061,7 @@ func TestListCache(t *testing.T) {
 		remoteClient := client.(*remoteSettingService)
 		assert.Nil(t, remoteClient.cache, "cache should be nil when disabled")
 
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		selector := metav1.LabelSelector{}
 
 		_, err = client.List(ctx, selector)
@@ -1093,7 +1093,7 @@ func TestListCache(t *testing.T) {
 		defer server.Close()
 
 		client := newTestClientWithCache(t, server.URL, 500, 5*time.Second)
-		ctx := request.WithNamespace(context.Background(), "test-namespace")
+		ctx := request.WithNamespace(t.Context(), "test-namespace")
 		selector := metav1.LabelSelector{}
 
 		remoteClient := client.(*remoteSettingService)
@@ -1141,7 +1141,7 @@ func TestListCache(t *testing.T) {
 		count := 5
 		for range count {
 			go func() {
-				ctx := request.WithNamespace(context.Background(), "same-namespace")
+				ctx := request.WithNamespace(t.Context(), "same-namespace")
 				_, _ = client.List(ctx, selector)
 				done <- struct{}{}
 			}()

@@ -9,26 +9,39 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
 )
 
-var ConnectionOperator = runner.Operator{
-	Name:        "provisioning-connection",
-	Description: "Watch provisioning connections",
-	Logger:      "provisioning-connection-controller",
-	Defaults:    operatorDefaults,
-	Build: func(rt *runner.Runtime) (*runner.Parts, error) {
-		r, err := newProvisioningRunner(rt)
-		if err != nil {
-			return nil, err
-		}
-		return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
-			return runConnectionController(ctx, r, ready)
-		}}, nil
-	},
+var ConnectionOperator = NewConnectionOperator(withRegisteredRunnerOptions())
+
+// NewConnectionOperator declares the connection operator with services its
+// host supplies. In the Grafana server it needs [WithConnectionFactory]: the
+// default factory decrypts through the secrets service with token exchange,
+// which loopback clients do not provide.
+func NewConnectionOperator(opts ...Option) runner.Operator {
+	return runner.Operator{
+		Name:        "provisioning-connection",
+		Description: "Watch provisioning connections",
+		Logger:      "provisioning-connection-controller",
+		Defaults:    operatorDefaults,
+		Build: func(rt *runner.Runtime) (*runner.Parts, error) {
+			r, err := newProvisioningRunner(rt, opts...)
+			if err != nil {
+				return nil, err
+			}
+			return &runner.Parts{Run: func(ctx context.Context, ready func()) error {
+				return runConnectionController(ctx, r, ready)
+			}}, nil
+		},
+	}
 }
 
 func runConnectionController(ctx context.Context, r *ProvisioningRunner, ready func()) error {
-	provisioningClient, err := r.ProvisioningClient()
+	common, err := r.ControllerDeps()
 	if err != nil {
-		return fmt.Errorf("failed to create provisioning client: %w", err)
+		return err
+	}
+
+	connInformer, err := r.ControllerInformer(apisprovisioning.ConnectionResourceInfo.GroupVersionResource())
+	if err != nil {
+		return err
 	}
 
 	connectionFactory, err := r.ConnectionFactory()
@@ -36,30 +49,10 @@ func runConnectionController(ctx context.Context, r *ProvisioningRunner, ready f
 		return fmt.Errorf("failed to setup connection factory: %w", err)
 	}
 
-	healthMetricsRecorder, err := r.HealthMetricsRecorder()
-	if err != nil {
-		return fmt.Errorf("failed to get health metrics recorder: %w", err)
-	}
-
-	tracer := r.Tracer
-
-	connKeys, err := r.ProvisioningKeysLister(apisprovisioning.ConnectionResourceInfo.GroupVersionResource())
-	if err != nil {
-		return err
-	}
-
 	connController, err := controller.ProvideConnectionController(controller.ConnectionControllerDeps{
-		Subscriber:        r.Subscriber,
-		Client:            provisioningClient,
-		Keys:              connKeys,
+		Deps:              common,
+		Informer:          connInformer,
 		ConnectionFactory: connectionFactory,
-		HealthMetrics:     healthMetricsRecorder,
-		RelistMetrics:     r.RelistProjectionMetrics(),
-		FreshnessMetrics:  r.FreshnessMetrics(),
-		Registry:          r.Registerer,
-		Tracer:            tracer,
-		ResyncInterval:    r.Options.Resync,
-		DrainTimeout:      r.Options.DrainTimeout,
 	})
 	if err != nil {
 		return err

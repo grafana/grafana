@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	annotationV0 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v0alpha1"
+	annotationv1beta1 "github.com/grafana/grafana/apps/annotation/pkg/apis/annotation/v1beta1"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -150,7 +150,7 @@ func (s *PostgreSQLStore) Close() error {
 }
 
 // Get retrieves a single annotation by namespace and name
-func (s *PostgreSQLStore) Get(ctx context.Context, namespace, name string) (*annotationV0.Annotation, error) {
+func (s *PostgreSQLStore) Get(ctx context.Context, namespace, name string) (*annotationv1beta1.Annotation, error) {
 	query := `
 		SELECT namespace, name, time, time_end, dashboard_uid, panel_id,
 		       text, tags, scopes, created_by, created_at, legacy_id, legacy_data, deleted_at
@@ -189,7 +189,7 @@ func (s *PostgreSQLStore) Get(ctx context.Context, namespace, name string) (*ann
 }
 
 // Create creates a new annotation
-func (s *PostgreSQLStore) Create(ctx context.Context, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
+func (s *PostgreSQLStore) Create(ctx context.Context, anno *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error) {
 	namespace := anno.Namespace
 	name := anno.Name
 	timeMs := anno.Spec.Time
@@ -236,7 +236,7 @@ func (s *PostgreSQLStore) Create(ctx context.Context, anno *annotationV0.Annotat
 }
 
 // Update updates an existing annotation (only mutable fields: text, tags, scopes, legacy_data)
-func (s *PostgreSQLStore) Update(ctx context.Context, anno *annotationV0.Annotation) (*annotationV0.Annotation, error) {
+func (s *PostgreSQLStore) Update(ctx context.Context, anno *annotationv1beta1.Annotation) (*annotationv1beta1.Annotation, error) {
 	var legacyData *string
 	if d, ok := GetLegacyData(anno); ok {
 		legacyData = &d
@@ -316,7 +316,7 @@ func (s *PostgreSQLStore) List(ctx context.Context, namespace string, opts ListO
 	}
 	defer rows.Close()
 
-	var results []annotationV0.Annotation
+	var results []annotationv1beta1.Annotation
 	for rows.Next() {
 		var (
 			ns, n, text  string
@@ -465,14 +465,14 @@ func buildListQuery(namespace string, opts ListOptions, offset, limit int64) (st
 // rowToAnnotation converts database row values to an Annotation object
 func rowToAnnotation(namespace, name string, timeMs int64, timeEnd *int64,
 	dashboardUID *string, panelID *int64, text string, tags, scopes []string,
-	createdBy *string, createdAt time.Time, legacyID *int64, legacyData *string, deletedAt *time.Time) *annotationV0.Annotation {
-	anno := &annotationV0.Annotation{
+	createdBy *string, createdAt time.Time, legacyID *int64, legacyData *string, deletedAt *time.Time) *annotationv1beta1.Annotation {
+	anno := &annotationv1beta1.Annotation{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:      name,
 			Namespace: namespace,
 			UID:       types.UID(name),
 		},
-		Spec: annotationV0.AnnotationSpec{
+		Spec: annotationv1beta1.AnnotationSpec{
 			Time:         timeMs,
 			TimeEnd:      timeEnd,
 			DashboardUID: dashboardUID,

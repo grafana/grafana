@@ -268,7 +268,7 @@ func ids(t *testing.T, defs []PluginDefinition) []string {
 }
 
 func TestLoadPluginDefinition(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("no sources returns nothing", func(t *testing.T) {
 		defs, err := LoadPluginDefinition(ctx, sourceRegistry(), Options{})

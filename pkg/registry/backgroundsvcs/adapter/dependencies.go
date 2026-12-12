@@ -78,9 +78,9 @@ const (
 	// bootstrap repository reconciler.
 	ProvisioningBootstrap = provisioningapis.BootstrapServiceName
 
-	// ProvisioningJobCleanup is the module name of the in-process provisioning
-	// expired-job cleanup controller.
-	ProvisioningJobCleanup = provisioningapis.JobCleanupServiceName
+	// ProvisioningJobs is the module name of the in-process provisioning
+	// expired-job and historic-job cleanup.
+	ProvisioningJobs = provisioningapis.JobsServiceName
 
 	// ProvisioningUsageStats is the module name of the in-process provisioning
 	// usage stats registration.
@@ -121,8 +121,8 @@ func dependencyMap() map[string][]string {
 		ProvisioningRepositoryController: {GrafanaAPIServer},
 		ProvisioningJobQueue:             {GrafanaAPIServer},
 		ProvisioningBootstrap:            {GrafanaAPIServer},
-		ProvisioningJobCleanup:           {GrafanaAPIServer},
+		ProvisioningJobs:                 {GrafanaAPIServer},
 		ProvisioningUsageStats:           {GrafanaAPIServer},
-		BackgroundServices:               {Core, Router, ProvisioningConnectionController, ProvisioningRepositoryController, ProvisioningJobQueue, ProvisioningBootstrap, ProvisioningJobCleanup, ProvisioningUsageStats},
+		BackgroundServices:               {Core, Router, ProvisioningConnectionController, ProvisioningRepositoryController, ProvisioningJobQueue, ProvisioningBootstrap, ProvisioningJobs, ProvisioningUsageStats},
 	}
 }

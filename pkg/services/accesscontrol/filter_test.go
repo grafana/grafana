@@ -1,7 +1,6 @@
 package accesscontrol_test
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -254,11 +253,11 @@ func TestIntegrationFilter_Datasources(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			store := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 
-			err := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+			err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
 				// seed 10 data sources
 				for i := 1; i <= 10; i++ {
 					dsStore := dsService.CreateStore(store, log.New("accesscontrol.test"))
-					_, err := dsStore.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{Name: fmt.Sprintf("ds:%d", i), UID: fmt.Sprintf("uid%d", i)})
+					_, err := dsStore.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{Name: fmt.Sprintf("ds:%d", i), UID: fmt.Sprintf("uid%d", i)})
 					require.NoError(t, err)
 				}
 

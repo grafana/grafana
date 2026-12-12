@@ -4,9 +4,9 @@ import { type ChangeEvent, type FormEvent, useEffect, useRef, useState } from 'r
 import { type SelectableValue } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { IntervalVariable, type SceneVariable } from '@grafana/scenes';
-import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 import { getIntervalsQueryFromNewIntervalModel } from 'app/features/dashboard-scene/utils/getIntervalsQueryFromNewIntervalModel';
 import { getIntervalsFromQueryString } from 'app/features/dashboard-scene/utils/utils';
+import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 
 import { undoableVariableEdit } from '../../../actions/variable/undoableVariableEdit';
 import { IntervalVariableForm } from '../components/IntervalVariableForm';

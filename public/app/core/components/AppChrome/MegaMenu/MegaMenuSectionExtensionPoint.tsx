@@ -2,7 +2,7 @@ import { type ReactElement } from 'react';
 
 import { PluginExtensionPoints } from '@grafana/data';
 import { renderLimitedComponents, usePluginComponents } from '@grafana/runtime';
-import { ASSISTANT_PLUGIN_ID } from 'app/core/constants';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
 export interface MegaMenuSectionProps {
   /**
@@ -37,6 +37,6 @@ export function useMegaMenuSectionExtension({
     props: { onNavigate, collapsed, onCollapsedChange },
     components,
     limit: 1,
-    pluginId: ASSISTANT_PLUGIN_ID,
+    pluginId: ASSISTANT_APP_ID,
   });
 }

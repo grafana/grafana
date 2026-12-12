@@ -33,8 +33,8 @@ function LazyEditor({ loadingFallback, ...props }: BaseCodeEditorProps & { loadi
   );
 }
 
-export function CodeMirrorEditor(props: CodeMirrorEditorProps) {
-  return <LazyEditor {...props} />;
+export function CodeMirrorEditor({ completionSources, signatureHelp, ...props }: CodeMirrorEditorProps) {
+  return <LazyEditor {...props} publicCompletionSources={completionSources} publicSignatureHelp={signatureHelp} />;
 }
 
 export function InternalCodeMirrorEditor(props: InternalCodeMirrorEditorProps) {

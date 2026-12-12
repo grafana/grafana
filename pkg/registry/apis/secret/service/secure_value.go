@@ -109,7 +109,7 @@ func (s *SecureValueService) Create(ctx context.Context, sv *secretv1beta1.Secur
 	// Create doesn't read a secure value before creating a new version
 	// so there's no observed version to pass.
 	const observedVersion = 0
-	return s.createNewVersion(ctx, keeperName, keeperCfg, sv, actorUID, observedVersion)
+	return s.createNewVersion(ctx, keeperName, keeperCfg, sv, nil, actorUID, observedVersion)
 }
 
 func (s *SecureValueService) Update(ctx context.Context, newSecureValue *secretv1beta1.SecureValue, actorUID string) (_ *secretv1beta1.SecureValue, sync bool, updateErr error) {
@@ -175,11 +175,11 @@ func (s *SecureValueService) Update(ctx context.Context, newSecureValue *secretv
 
 	// Secure value updates use the keeper used to create the secure value
 	const updateIsSync = true
-	createdSv, err := s.createNewVersion(ctx, currentVersion.Status.Keeper, keeperCfg, newSecureValue, actorUID, currentVersion.Status.Version)
+	createdSv, err := s.createNewVersion(ctx, currentVersion.Status.Keeper, keeperCfg, newSecureValue, currentVersion, actorUID, currentVersion.Status.Version)
 	return createdSv, updateIsSync, err
 }
 
-func (s *SecureValueService) createNewVersion(ctx context.Context, keeperName string, keeperCfg secretv1beta1.KeeperConfig, sv *secretv1beta1.SecureValue, actorUID string, observedVersion int64) (*secretv1beta1.SecureValue, error) {
+func (s *SecureValueService) createNewVersion(ctx context.Context, keeperName string, keeperCfg secretv1beta1.KeeperConfig, sv, oldSv *secretv1beta1.SecureValue, actorUID string, observedVersion int64) (*secretv1beta1.SecureValue, error) {
 	if keeperName == "" {
 		return nil, fmt.Errorf("keeper name is required, got empty string")
 	}
@@ -187,7 +187,9 @@ func (s *SecureValueService) createNewVersion(ctx context.Context, keeperName st
 		return nil, err
 	}
 
-	if errorList := s.secureValueValidator.Validate(sv, nil, admission.Create); len(errorList) > 0 {
+	// The operation stays Create so every new version gets the create-style content checks.
+	// oldSv is set for updates so create-only checks such as the name length limit are skipped.
+	if errorList := s.secureValueValidator.Validate(sv, oldSv, admission.Create); len(errorList) > 0 {
 		return nil, contracts.NewErrValidateSecureValue(errorList)
 	}
 

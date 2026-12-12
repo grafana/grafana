@@ -58,7 +58,7 @@ func setupTestEnv(t testing.TB, registerRoles bool) *Service {
 	}
 
 	if registerRoles {
-		require.NoError(t, ac.RegisterFixedRoles(context.Background()))
+		require.NoError(t, ac.RegisterFixedRoles(t.Context()))
 	}
 	wireContractEmbeddedClient(ac)
 
@@ -84,7 +84,7 @@ func TestService_getCachedPermissions_CoalescesConcurrentMisses(t *testing.T) {
 	for i := range numWorkers {
 		wg.Go(func() {
 			<-start
-			results[i], errs[i] = s.getCachedPermissions(context.Background(), "test-key", fn, accesscontrol.Options{})
+			results[i], errs[i] = s.getCachedPermissions(t.Context(), "test-key", fn, accesscontrol.Options{})
 		})
 	}
 	close(start)
@@ -100,7 +100,7 @@ func TestService_getCachedPermissions_CoalescesConcurrentMisses(t *testing.T) {
 
 func TestService_getCachedPermissions_ReloadCacheRecomputes(t *testing.T) {
 	s := &Service{cache: localcache.ProvideService()}
-	ctx := context.Background()
+	ctx := t.Context()
 
 	var calls atomic.Int64
 	fn := func(_ context.Context) ([]accesscontrol.Permission, error) {
@@ -153,7 +153,7 @@ func TestIntegrationUsageMetrics(t *testing.T) {
 				iam.Features{}, nil, nil,
 			)
 			require.NoError(t, initErr)
-			assert.Equal(t, tt.expectedValue, s.GetUsageStats(context.Background())["stats.oss.accesscontrol.enabled.count"])
+			assert.Equal(t, tt.expectedValue, s.GetUsageStats(t.Context())["stats.oss.accesscontrol.enabled.count"])
 		})
 	}
 }
@@ -341,7 +341,7 @@ func TestIntegrationService_DeclarePluginRoles(t *testing.T) {
 			ac.registrations = accesscontrol.RegistrationList{}
 
 			// Test
-			err := ac.DeclarePluginRoles(context.Background(), tt.pluginID, tt.pluginID, tt.registrations)
+			err := ac.DeclarePluginRoles(t.Context(), tt.pluginID, tt.pluginID, tt.registrations)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.ErrorIs(t, err, tt.err)
@@ -441,7 +441,7 @@ func TestIntegrationService_RegisterFixedRoles(t *testing.T) {
 			ac.registrations.Append(tt.registrations...)
 
 			// Test
-			err := ac.RegisterFixedRoles(context.Background())
+			err := ac.RegisterFixedRoles(t.Context())
 			if tt.wantErr {
 				require.Error(t, err)
 				return
@@ -570,11 +570,11 @@ func TestIntegrationService_DeclarePluginRoles_DynamicRegistration(t *testing.T)
 				}
 			}
 
-			err := ac.DeclarePluginRoles(context.Background(), tt.pluginID, tt.pluginID, tt.registrations)
+			err := ac.DeclarePluginRoles(t.Context(), tt.pluginID, tt.pluginID, tt.registrations)
 			require.NoError(t, err)
 
 			if !tt.postRegister {
-				err = ac.RegisterFixedRoles(context.Background())
+				err = ac.RegisterFixedRoles(t.Context())
 				require.NoError(t, err)
 			}
 
@@ -613,12 +613,12 @@ func TestIntegrationService_DeclarePluginRoles_UserPermissions(t *testing.T) {
 		}
 
 		// Get initial permissions
-		initialPerms, err := ac.getUserPermissions(context.Background(), testUser, accesscontrol.Options{})
+		initialPerms, err := ac.getUserPermissions(t.Context(), testUser, accesscontrol.Options{})
 		require.NoError(t, err)
 		initialCount := len(initialPerms)
 
 		// Register plugin roles dynamically
-		err = ac.DeclarePluginRoles(context.Background(), "perm-test-app", "Perm Test App", []plugins.RoleRegistration{
+		err = ac.DeclarePluginRoles(t.Context(), "perm-test-app", "Perm Test App", []plugins.RoleRegistration{
 			{
 				Role: plugins.Role{
 					Name:        "PermTester",
@@ -632,7 +632,7 @@ func TestIntegrationService_DeclarePluginRoles_UserPermissions(t *testing.T) {
 		})
 		require.NoError(t, err)
 
-		updatedPerms, err := ac.getUserPermissions(context.Background(), testUser, accesscontrol.Options{})
+		updatedPerms, err := ac.getUserPermissions(t.Context(), testUser, accesscontrol.Options{})
 		require.NoError(t, err)
 
 		require.Greater(t, len(updatedPerms), initialCount)
@@ -655,7 +655,7 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	searchOption := accesscontrol.SearchOptions{ActionPrefix: "teams"}
-	ctx := context.Background()
+	ctx := t.Context()
 	listAllPerms := map[string][]string{accesscontrol.ActionUsersPermissionsRead: {"users:*"}}
 	listSomePerms := map[string][]string{accesscontrol.ActionUsersPermissionsRead: {"users:id:2"}}
 	tests := []struct {
@@ -965,7 +965,7 @@ func TestIntegrationService_SearchUsersPermissions(t *testing.T) {
 func TestIntegrationService_SearchUsersPermissions_SingleUserPath(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ac := setupTestEnv(t, true)
 
 	// Set up data for user 1 - use the FakeStore to provide permissions
@@ -1009,7 +1009,7 @@ func TestIntegrationService_SearchUsersPermissions_SingleUserPath(t *testing.T) 
 func TestIntegrationService_SearchUsersPermissions_ActionSets(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ac := setupTestEnv(t, true)
 
 	// Set up action sets
@@ -1056,7 +1056,7 @@ func TestIntegrationService_SearchUsersPermissions_ActionSets(t *testing.T) {
 func TestIntegrationService_SearchUserPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	tests := []struct {
 		name           string
 		searchOption   accesscontrol.SearchOptions
@@ -1356,7 +1356,7 @@ func TestIntegrationService_SaveExternalServiceRole(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			ac := setupTestEnv(t, true)
 			ac.cfg.ManagedServiceAccountsEnabled = true
 			ac.features = featuremgmt.WithFeatures(featuremgmt.FlagExternalServiceAccounts)
@@ -1412,7 +1412,7 @@ func TestIntegrationService_DeleteExternalServiceRole(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			ac := setupTestEnv(t, true)
 			ac.cfg.ManagedServiceAccountsEnabled = true
 			ac.features = featuremgmt.WithFeatures(featuremgmt.FlagExternalServiceAccounts)
@@ -1445,7 +1445,7 @@ func TestIntegrationService_GetRoleByName(t *testing.T) {
 
 	t.Parallel()
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("when the role does not exists, it returns an error", func(t *testing.T) {
 		t.Parallel()
@@ -1480,7 +1480,7 @@ func TestIntegrationService_GetRoleByName(t *testing.T) {
 func TestIntegrationCleanupPluginRBAC(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	svc := setupTestEnv(t, false)
 
 	backend := svc.store.(*database.AccessControlStore)

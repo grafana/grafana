@@ -2,7 +2,7 @@ import { type NavModelItem } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 import { NavID, NavWeight } from './constants';
-import { findNavById, moveNavItemToSection, pluginPageId } from './utils';
+import { findNavById, isStandalonePluginPage, moveNavItemToSection, pluginPageId } from './utils';
 
 /**
  * Transitional nav adjustments, every one of them meant to be deleted. Each
@@ -65,15 +65,21 @@ const NAV_TWEAKS: NavTweak[] = [
         (current, id) => moveNavItemToSection(current, id, NavID.cfgGeneral),
         placed
       );
-      return landOnFirstDestination(regrouped);
+      // With no destination the section nav has nothing to show, so the overview pages stay as they are
+      return firstAdministrationDestination(regrouped)
+        ? unlinkAdministrationOverviews(landOnFirstDestination(regrouped))
+        : regrouped;
     },
   },
 ];
 
 function ungroupedAdministrationIds(tree: NavModelItem[]): string[] {
-  return (findNavById(tree, NavID.cfg)?.children ?? [])
-    .filter((child) => !child.children && !child.isCreateAction && child.id)
-    .map((child) => child.id!);
+  return (
+    (findNavById(tree, NavID.cfg)?.children ?? [])
+      // A plugin page placed here is a link even once pages nest under it, not a group
+      .filter((child) => (!child.children || isStandalonePluginPage(child)) && !child.isCreateAction && child.id)
+      .map((child) => child.id!)
+  );
 }
 
 /**
@@ -109,6 +115,19 @@ function landOnFirstDestination(tree: NavModelItem[]): NavModelItem[] {
       ...(node.children ? { children: retarget(node.children) } : {}),
     }));
   return retarget(tree);
+}
+
+// The section nav replaces these overview pages, so breadcrumbs name them without linking to them
+const ADMIN_OVERVIEW_IDS: string[] = [NavID.cfg, NavID.cfgAccess, NavID.cfgPlugins];
+
+function unlinkAdministrationOverviews(tree: NavModelItem[]): NavModelItem[] {
+  const unlink = (nodes: NavModelItem[]): NavModelItem[] =>
+    nodes.map((node) => ({
+      ...node,
+      ...(node.id && ADMIN_OVERVIEW_IDS.includes(node.id) ? { noBreadcrumbLink: true } : {}),
+      ...(node.children ? { children: unlink(node.children) } : {}),
+    }));
+  return unlink(tree);
 }
 
 /** Applies independently gated tweaks without letting one failure abort store creation. */

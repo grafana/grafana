@@ -20,13 +20,13 @@ func TestAfterCreatePermissionCreator(t *testing.T) {
 	}
 
 	t.Run("should return nil when grantPermissions is empty", func(t *testing.T) {
-		creator, err := afterCreatePermissionCreator(context.Background(), nil, "", nil, mockSetter)
+		creator, err := afterCreatePermissionCreator(t.Context(), nil, "", nil, mockSetter)
 		require.NoError(t, err)
 		require.Nil(t, creator)
 	})
 
 	t.Run("should error with invalid grantPermissions value", func(t *testing.T) {
-		creator, err := afterCreatePermissionCreator(context.Background(), nil, "invalid", nil, mockSetter)
+		creator, err := afterCreatePermissionCreator(t.Context(), nil, "invalid", nil, mockSetter)
 		require.Error(t, err)
 		require.Nil(t, creator)
 		require.True(t, apierrors.IsBadRequest(err), "expected BadRequest, got %v", err)
@@ -34,7 +34,7 @@ func TestAfterCreatePermissionCreator(t *testing.T) {
 	})
 
 	t.Run("should error when setter is nil", func(t *testing.T) {
-		creator, err := afterCreatePermissionCreator(context.Background(), nil, utils.AnnoGrantPermissionsDefault, nil, nil)
+		creator, err := afterCreatePermissionCreator(t.Context(), nil, utils.AnnoGrantPermissionsDefault, nil, nil)
 		require.Error(t, err)
 		require.Nil(t, creator)
 		require.Contains(t, err.Error(), "missing default permission creator")
@@ -42,7 +42,7 @@ func TestAfterCreatePermissionCreator(t *testing.T) {
 
 	t.Run("should error when auth info is missing", func(t *testing.T) {
 		obj := &v0alpha1.Dashboard{}
-		creator, err := afterCreatePermissionCreator(context.Background(), nil, utils.AnnoGrantPermissionsDefault, obj, mockSetter)
+		creator, err := afterCreatePermissionCreator(t.Context(), nil, utils.AnnoGrantPermissionsDefault, obj, mockSetter)
 		require.Error(t, err)
 		require.Nil(t, creator)
 		require.Contains(t, err.Error(), "missing auth info")

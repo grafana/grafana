@@ -791,6 +791,10 @@ type DashboardFieldColor struct {
 	GradientColorTo *string `json:"gradientColorTo,omitempty"`
 	// Some visualizations need to know how to assign a series color from by value color schemes.
 	SeriesBy *DashboardFieldColorSeriesByMode `json:"seriesBy,omitempty"`
+	// Reverse the order of the colors in a by value color scheme.
+	Reverse *bool `json:"reverse,omitempty"`
+	// How a categorical palette assigns its colors. Defaults to the palette's own assignment.
+	Assignment *DashboardFieldColorAssignment `json:"assignment,omitempty"`
 }
 
 // NewDashboardFieldColor creates a new DashboardFieldColor object.
@@ -880,6 +884,22 @@ const (
 // OpenAPIModelName returns the OpenAPI model name for DashboardFieldColorSeriesByMode.
 func (DashboardFieldColorSeriesByMode) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardFieldColorSeriesByMode"
+}
+
+// How a categorical palette picks a color: by the position of the series (seriesIndex),
+// by hashing the series name (seriesName), or by hashing each value (value).
+// +k8s:openapi-gen=true
+type DashboardFieldColorAssignment string
+
+const (
+	DashboardFieldColorAssignmentSeriesIndex DashboardFieldColorAssignment = "seriesIndex"
+	DashboardFieldColorAssignmentSeriesName  DashboardFieldColorAssignment = "seriesName"
+	DashboardFieldColorAssignmentValue       DashboardFieldColorAssignment = "value"
+)
+
+// OpenAPIModelName returns the OpenAPI model name for DashboardFieldColorAssignment.
+func (DashboardFieldColorAssignment) OpenAPIModelName() string {
+	return "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardFieldColorAssignment"
 }
 
 // +k8s:openapi-gen=true
@@ -2412,11 +2432,16 @@ type DashboardPrompt struct {
 	Title *string `json:"title,omitempty"`
 	// The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.
 	Sources []DashboardPromptSource `json:"sources,omitempty"`
+	// Placement can be used to display the prompt somewhere else on the dashboard other than above the visualisations.
+	// Only prompts saved on the dashboard have a controls menu to be placed in. Rows and tabs ignore it.
+	Placement *string `json:"placement,omitempty"`
 }
 
 // NewDashboardPrompt creates a new DashboardPrompt object.
 func NewDashboardPrompt() *DashboardPrompt {
-	return &DashboardPrompt{}
+	return &DashboardPrompt{
+		Placement: (func(input string) *string { return &input })(DashboardPromptPlacement),
+	}
 }
 
 // OpenAPIModelName returns the OpenAPI model name for DashboardPrompt.
@@ -2442,6 +2467,11 @@ func NewDashboardPromptSource() *DashboardPromptSource {
 func (DashboardPromptSource) OpenAPIModelName() string {
 	return "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2beta1.DashboardPromptSource"
 }
+
+// Prompt placement. Defines where the prompt should be displayed.
+// - "inControlsMenu" renders the prompt in the dashboard controls dropdown menu
+// +k8s:openapi-gen=true
+const DashboardPromptPlacement = "inControlsMenu"
 
 // Links with references to other dashboards or external resources
 // +k8s:openapi-gen=true

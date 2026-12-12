@@ -13,6 +13,7 @@ import (
 	k8svalidation "k8s.io/apimachinery/pkg/util/validation"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage"
@@ -43,24 +44,24 @@ func TestGetMuteTimings(t *testing.T) {
 			return revision, nil
 		}
 
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(provenances, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(provenances), nil)
 
-		result, err := sut.GetMuteTimings(context.Background(), 1)
+		result, err := sut.GetMuteTimings(t.Context(), 1)
 
 		require.NoError(t, err)
 		require.Len(t, result, len(revision.Config.TimeIntervals))
 		require.Equal(t, "Test1", result[0].Title)
-		require.EqualValues(t, provenances["Test1"], result[0].Provenance)
+		require.EqualValues(t, provenances["Test1"], result[0].Provenance())
 		require.NotEmpty(t, result[0].Version)
 		require.Equal(t, v1.TimeIntervalUID(result[0].Title), result[0].UID)
 
 		require.Equal(t, "Test2", result[1].Title)
-		require.EqualValues(t, provenances["Test2"], result[1].Provenance)
+		require.EqualValues(t, provenances["Test2"], result[1].Provenance())
 		require.NotEmpty(t, result[1].Version)
 		require.Equal(t, v1.TimeIntervalUID(result[1].Title), result[1].UID)
 
 		require.Equal(t, "Test3", result[2].Title)
-		require.EqualValues(t, "", result[2].Provenance)
+		require.EqualValues(t, "", result[2].Provenance())
 		require.NotEmpty(t, result[2].Version)
 		require.Equal(t, v1.TimeIntervalUID(result[2].Title), result[2].UID)
 
@@ -68,7 +69,7 @@ func TestGetMuteTimings(t *testing.T) {
 		require.Equal(t, "Get", store.Calls[0].Method)
 		require.Equal(t, orgID, store.Calls[0].Args[1])
 
-		prov.AssertCalled(t, "GetProvenances", mock.Anything, orgID, (&v1.TimeInterval{}).ResourceType())
+		prov.AssertCalled(t, "GetAllManagerProperties", mock.Anything, orgID, (&v1.TimeInterval{}).ResourceType())
 	})
 
 	t.Run("service returns empty list when config file contains no mute timings", func(t *testing.T) {
@@ -77,7 +78,7 @@ func TestGetMuteTimings(t *testing.T) {
 			return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
 		}
 
-		result, err := sut.GetMuteTimings(context.Background(), 1)
+		result, err := sut.GetMuteTimings(t.Context(), 1)
 
 		require.NoError(t, err)
 		require.Empty(t, result)
@@ -91,7 +92,7 @@ func TestGetMuteTimings(t *testing.T) {
 				return nil, expected
 			}
 
-			_, err := sut.GetMuteTimings(context.Background(), orgID)
+			_, err := sut.GetMuteTimings(t.Context(), orgID)
 
 			require.ErrorIs(t, err, expected)
 		})
@@ -102,9 +103,9 @@ func TestGetMuteTimings(t *testing.T) {
 				return revision, nil
 			}
 			expected := fmt.Errorf("failed")
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(nil, expected)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(nil, expected)
 
-			_, err := sut.GetMuteTimings(context.Background(), orgID)
+			_, err := sut.GetMuteTimings(t.Context(), orgID)
 
 			require.ErrorIs(t, err, expected)
 		})
@@ -128,14 +129,14 @@ func TestGetMuteTimings(t *testing.T) {
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return revision, nil
 			}
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(provenances, nil)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(provenances), nil)
 
-			result, err := sut.GetMuteTimings(context.Background(), orgID)
+			result, err := sut.GetMuteTimings(t.Context(), orgID)
 
 			require.NoError(t, err)
 			require.Len(t, result, 1)
 			require.Equal(t, "grafana-interval", result[0].Title)
-			require.EqualValues(t, models.ProvenanceAPI, result[0].Provenance)
+			require.EqualValues(t, models.ProvenanceAPI, result[0].Provenance())
 		})
 
 		t.Run("returns both Grafana and imported intervals with WithIncludeImported", func(t *testing.T) {
@@ -145,9 +146,9 @@ func TestGetMuteTimings(t *testing.T) {
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return revision, nil
 			}
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(provenances, nil)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(provenances), nil)
 
-			result, err := sut.GetMuteTimings(context.Background(), orgID)
+			result, err := sut.GetMuteTimings(t.Context(), orgID)
 
 			require.NoError(t, err)
 			require.Len(t, result, 2)
@@ -169,12 +170,12 @@ func TestGetMuteTimings(t *testing.T) {
 
 			// Verify Grafana interval
 			require.Equal(t, "grafana-interval", grafanaInterval.Title)
-			require.EqualValues(t, models.ProvenanceAPI, grafanaInterval.Provenance)
+			require.EqualValues(t, models.ProvenanceAPI, grafanaInterval.Provenance())
 			require.Equal(t, v1.TimeIntervalUID(grafanaInterval.Title), grafanaInterval.UID)
 
 			// Verify imported interval
 			require.Equal(t, "imported-interval", importedInterval.Title)
-			require.EqualValues(t, models.ProvenanceConvertedPrometheus, importedInterval.Provenance)
+			require.EqualValues(t, models.ProvenanceConvertedPrometheus, importedInterval.Provenance())
 			require.Equal(t, v1.TimeIntervalUID(importedInterval.Title), importedInterval.UID)
 		})
 
@@ -186,9 +187,9 @@ func TestGetMuteTimings(t *testing.T) {
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return emptyRevision, nil
 			}
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(provenances, nil)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(provenances), nil)
 
-			result, err := sut.GetMuteTimings(context.Background(), orgID)
+			result, err := sut.GetMuteTimings(t.Context(), orgID)
 
 			require.NoError(t, err)
 			require.Len(t, result, 1)
@@ -213,14 +214,14 @@ func TestGetMuteTimingByName(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return revision, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{"Test1": models.ProvenanceAPI}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{"Test1": models.ProvenanceAPI}), nil)
 
-		result, err := sut.GetMuteTimingByName(context.Background(), "Test1", orgID)
+		result, err := sut.GetMuteTimingByName(t.Context(), "Test1", orgID)
 
 		require.NoError(t, err)
 
 		require.Equal(t, "Test1", result.Title)
-		require.EqualValues(t, models.ProvenanceAPI, result.Provenance)
+		require.EqualValues(t, models.ProvenanceAPI, result.Provenance())
 		require.Equal(t, v1.TimeIntervalUID(result.Title), result.UID)
 		require.NotEmpty(t, result.Version)
 
@@ -228,16 +229,16 @@ func TestGetMuteTimingByName(t *testing.T) {
 		require.Equal(t, "Get", store.Calls[0].Method)
 		require.Equal(t, orgID, store.Calls[0].Args[1])
 
-		prov.AssertCalled(t, "GetProvenances", mock.Anything, orgID, (&v1.TimeInterval{}).ResourceType())
+		prov.AssertCalled(t, "GetAllManagerProperties", mock.Anything, orgID, (&v1.TimeInterval{}).ResourceType())
 
 		t.Run("service returns ErrTimeIntervalNotFound if no mute timing by name", func(t *testing.T) {
 			sut, store, prov := createMuteTimingSvcSut()
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return revision, nil
 			}
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 
-			_, err := sut.GetMuteTimingByName(context.Background(), "Test123", orgID)
+			_, err := sut.GetMuteTimingByName(t.Context(), "Test123", orgID)
 
 			require.Truef(t, ErrTimeIntervalNotFound.Is(err), "expected ErrTimeIntervalNotFound but got %s", err)
 		})
@@ -250,7 +251,7 @@ func TestGetMuteTimingByName(t *testing.T) {
 					return nil, expected
 				}
 
-				_, err := sut.GetMuteTimingByName(context.Background(), "Test1", orgID)
+				_, err := sut.GetMuteTimingByName(t.Context(), "Test1", orgID)
 
 				require.ErrorIs(t, err, expected)
 			})
@@ -261,9 +262,9 @@ func TestGetMuteTimingByName(t *testing.T) {
 					return revision, nil
 				}
 				expected := fmt.Errorf("failed")
-				prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(nil, expected)
+				prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(nil, expected)
 
-				_, err := sut.GetMuteTimingByName(context.Background(), "Test1", orgID)
+				_, err := sut.GetMuteTimingByName(t.Context(), "Test1", orgID)
 
 				require.ErrorIs(t, err, expected)
 			})
@@ -287,14 +288,14 @@ func TestGetMuteTimingByUID(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return revision, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{"Test1": models.ProvenanceAPI}, nil)
-		result, err := sut.GetMuteTimingByUID(context.Background(), v1.TimeIntervalUID("Test1"), orgID)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{"Test1": models.ProvenanceAPI}), nil)
+		result, err := sut.GetMuteTimingByUID(t.Context(), v1.TimeIntervalUID("Test1"), orgID)
 
 		require.NoError(t, err)
 
 		require.Equal(t, "Test1", result.Title)
 		require.Equal(t, v1.TimeIntervalUID("Test1"), result.UID)
-		require.EqualValues(t, models.ProvenanceAPI, result.Provenance)
+		require.EqualValues(t, models.ProvenanceAPI, result.Provenance())
 	})
 
 	t.Run("service returns ErrTimeIntervalNotFound if no mute timings", func(t *testing.T) {
@@ -303,7 +304,7 @@ func TestGetMuteTimingByUID(t *testing.T) {
 			return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
 		}
 
-		_, err := sut.GetMuteTimingByUID(context.Background(), "Test1", orgID)
+		_, err := sut.GetMuteTimingByUID(t.Context(), "Test1", orgID)
 
 		require.Truef(t, ErrTimeIntervalNotFound.Is(err), "expected ErrTimeIntervalNotFound but got %s", err)
 	})
@@ -316,7 +317,7 @@ func TestGetMuteTimingByUID(t *testing.T) {
 				return nil, expected
 			}
 
-			_, err := sut.GetMuteTimingByUID(context.Background(), v1.TimeIntervalUID("Test1"), orgID)
+			_, err := sut.GetMuteTimingByUID(t.Context(), v1.TimeIntervalUID("Test1"), orgID)
 
 			require.ErrorIs(t, err, expected)
 		})
@@ -327,9 +328,9 @@ func TestGetMuteTimingByUID(t *testing.T) {
 				return revision, nil
 			}
 			expected := fmt.Errorf("failed")
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(nil, expected)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(nil, expected)
 
-			_, err := sut.GetMuteTimingByUID(context.Background(), v1.TimeIntervalUID("Test1"), orgID)
+			_, err := sut.GetMuteTimingByUID(t.Context(), v1.TimeIntervalUID("Test1"), orgID)
 
 			require.ErrorIs(t, err, expected)
 		})
@@ -372,7 +373,7 @@ func TestCreateMuteTimings(t *testing.T) {
 	timing := v1.TimeInterval{
 		// No UID: a create request normally doesn't supply one (neither API surface sends one
 		// today), so the service generates it.
-		ResourceMetadata: v1.ResourceMetadata{Provenance: expectedProvenance},
+		ResourceMetadata: v1.ResourceMetadata{Manager: models.ProvenanceToManagerProperties(expectedProvenance)},
 		Title:            expected.Title,
 		TimeIntervals:    expected.TimeIntervals,
 	}
@@ -380,11 +381,11 @@ func TestCreateMuteTimings(t *testing.T) {
 	t.Run("returns ErrTimeIntervalInvalid if mute timings fail validation", func(t *testing.T) {
 		sut, _, _ := createMuteTimingSvcSut()
 		timing := v1.TimeInterval{
-			ResourceMetadata: v1.ResourceMetadata{Provenance: models.ProvenanceFile},
+			ResourceMetadata: v1.ResourceMetadata{Manager: models.ProvenanceToManagerProperties(models.ProvenanceFile)},
 			Title:            "",
 		}
 
-		_, err := sut.CreateMuteTiming(context.Background(), timing, orgID)
+		_, err := sut.CreateMuteTiming(t.Context(), timing, orgID)
 
 		require.Truef(t, ErrTimeIntervalInvalid.Base.Is(err), "expected ErrTimeIntervalInvalid but got %s", err)
 	})
@@ -396,18 +397,18 @@ func TestCreateMuteTimings(t *testing.T) {
 		}
 
 		existing := initialConfig().TimeIntervals[v1.TimeIntervalUID("TEST")]
-		existing.Provenance = models.ProvenanceFile
+		existing.Manager = models.ProvenanceToManagerProperties(models.ProvenanceFile)
 		timing := existing
 
-		_, err := sut.CreateMuteTiming(context.Background(), timing, orgID)
+		_, err := sut.CreateMuteTiming(t.Context(), timing, orgID)
 
 		require.Truef(t, ErrTimeIntervalExists.Is(err), "expected ErrTimeIntervalExists but got %s", err)
 
 		existing = initialConfig().TimeIntervals[v1.TimeIntervalUID("TEST2")]
-		existing.Provenance = models.ProvenanceFile
+		existing.Manager = models.ProvenanceToManagerProperties(models.ProvenanceFile)
 		timing = existing
 
-		_, err = sut.CreateMuteTiming(context.Background(), timing, orgID)
+		_, err = sut.CreateMuteTiming(t.Context(), timing, orgID)
 
 		require.Truef(t, ErrTimeIntervalExists.Is(err), "expected ErrTimeIntervalExists but got %s", err)
 	})
@@ -421,18 +422,18 @@ func TestCreateMuteTimings(t *testing.T) {
 			assertInTransaction(t, ctx)
 			return nil
 		}
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
-			func(ctx context.Context, _ models.Provisionable, _ int64, _ models.Provenance) error {
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+			func(ctx context.Context, _ models.Provisionable, _ int64, _ utils.ManagerProperties) error {
 				assertInTransaction(t, ctx)
 				return nil
 			})
 
-		result, err := sut.CreateMuteTiming(context.Background(), timing, orgID)
+		result, err := sut.CreateMuteTiming(t.Context(), timing, orgID)
 		require.NoError(t, err)
 
 		require.EqualValues(t, expected.Title, result.Title)
 		require.EqualValues(t, expected.TimeIntervals, result.TimeIntervals)
-		require.EqualValues(t, expectedProvenance, result.Provenance)
+		require.EqualValues(t, expectedProvenance, result.Provenance())
 		require.NotEmpty(t, result.UID)
 		require.NotEmpty(t, result.Version)
 
@@ -453,7 +454,7 @@ func TestCreateMuteTimings(t *testing.T) {
 		require.Contains(t, revision.Config.TimeIntervals, v1.TimeIntervalUID("TEST2"))
 		require.Len(t, revision.Config.TimeIntervals, 3)
 
-		prov.AssertCalled(t, "SetProvenance", mock.Anything, &result, orgID, expectedProvenance)
+		prov.AssertCalled(t, "SetManagerProperties", mock.Anything, &result, orgID, models.ProvenanceToManagerProperties(expectedProvenance))
 	})
 
 	t.Run("honors a client-supplied UID", func(t *testing.T) {
@@ -464,12 +465,12 @@ func TestCreateMuteTimings(t *testing.T) {
 		store.SaveFn = func(ctx context.Context, revision *legacy_storage.ConfigRevision) error {
 			return nil
 		}
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
 		withUID := timing
 		withUID.UID = "my-custom-uid"
 
-		result, err := sut.CreateMuteTiming(context.Background(), withUID, orgID)
+		result, err := sut.CreateMuteTiming(t.Context(), withUID, orgID)
 		require.NoError(t, err)
 
 		assert.EqualValues(t, "my-custom-uid", result.UID)
@@ -488,7 +489,7 @@ func TestCreateMuteTimings(t *testing.T) {
 		withUID := timing
 		withUID.UID = "Not_A_Valid-UID!"
 
-		_, err := sut.CreateMuteTiming(context.Background(), withUID, orgID)
+		_, err := sut.CreateMuteTiming(t.Context(), withUID, orgID)
 
 		require.Truef(t, ErrTimeIntervalInvalid.Base.Is(err), "expected ErrTimeIntervalInvalid but got %s", err)
 	})
@@ -506,7 +507,7 @@ func TestCreateMuteTimings(t *testing.T) {
 		withUID := timing
 		withUID.UID = "existing-uid"
 
-		_, err := sut.CreateMuteTiming(context.Background(), withUID, orgID)
+		_, err := sut.CreateMuteTiming(t.Context(), withUID, orgID)
 
 		require.Truef(t, ErrTimeIntervalUidExists.Base.Is(err), "expected ErrTimeIntervalUidExists but got %s", err)
 	})
@@ -518,7 +519,7 @@ func TestCreateMuteTimings(t *testing.T) {
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return nil, expectedErr
 			}
-			_, err := sut.CreateMuteTiming(context.Background(), timing, orgID)
+			_, err := sut.CreateMuteTiming(t.Context(), timing, orgID)
 			require.ErrorIs(t, err, expectedErr)
 		})
 
@@ -529,10 +530,10 @@ func TestCreateMuteTimings(t *testing.T) {
 			}
 			expectedErr := fmt.Errorf("failed to save provenance")
 			sut.provenanceStore.(*MockProvisioningStore).EXPECT().
-				SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 				Return(expectedErr)
 
-			_, err := sut.CreateMuteTiming(context.Background(), timing, orgID)
+			_, err := sut.CreateMuteTiming(t.Context(), timing, orgID)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -553,7 +554,7 @@ func TestCreateMuteTimings(t *testing.T) {
 				return expectedErr
 			}
 
-			_, err := sut.CreateMuteTiming(context.Background(), timing, orgID)
+			_, err := sut.CreateMuteTiming(t.Context(), timing, orgID)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -612,7 +613,7 @@ func TestUpdateMuteTimings(t *testing.T) {
 	expectedVersion := v1.TimeIntervalFingerprint(expected)
 	expectedUID := v1.TimeIntervalUID(expected.Title)
 	timing := v1.TimeInterval{
-		ResourceMetadata: v1.ResourceMetadata{UID: v1.TimeIntervalUID(expected.Title), Version: originalVersion, Provenance: expectedProvenance},
+		ResourceMetadata: v1.ResourceMetadata{UID: v1.TimeIntervalUID(expected.Title), Version: originalVersion, Manager: models.ProvenanceToManagerProperties(expectedProvenance)},
 		Title:            expected.Title,
 		TimeIntervals:    expected.TimeIntervals,
 	}
@@ -620,11 +621,11 @@ func TestUpdateMuteTimings(t *testing.T) {
 	t.Run("rejects mute timings that fail validation", func(t *testing.T) {
 		sut, _, _ := createMuteTimingSvcSut()
 		timing := v1.TimeInterval{
-			ResourceMetadata: v1.ResourceMetadata{Provenance: models.ProvenanceFile},
+			ResourceMetadata: v1.ResourceMetadata{Manager: models.ProvenanceToManagerProperties(models.ProvenanceFile)},
 			Title:            "",
 		}
 
-		_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+		_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 
 		require.Truef(t, ErrTimeIntervalInvalid.Base.Is(err), "expected ErrTimeIntervalInvalid but got %s", err)
 	})
@@ -639,11 +640,11 @@ func TestUpdateMuteTimings(t *testing.T) {
 			return expectedErr
 		}
 		timing := expected
-		timing.Provenance = models.ProvenanceFile
+		timing.Manager = models.ProvenanceToManagerProperties(models.ProvenanceFile)
 
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil)
 
-		_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+		_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 
 		require.ErrorIs(t, err, expectedErr)
 	})
@@ -657,7 +658,7 @@ func TestUpdateMuteTimings(t *testing.T) {
 			return nil
 		}
 		timing := v1.TimeInterval{
-			ResourceMetadata: v1.ResourceMetadata{UID: v1.TimeIntervalUID("Test2"), Provenance: expectedProvenance},
+			ResourceMetadata: v1.ResourceMetadata{UID: v1.TimeIntervalUID("Test2"), Manager: models.ProvenanceToManagerProperties(expectedProvenance)},
 			Title:            "Test",
 			TimeIntervals: []timeinterval.TimeInterval{
 				{
@@ -670,9 +671,9 @@ func TestUpdateMuteTimings(t *testing.T) {
 			},
 		}
 
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 
-		_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+		_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 		require.ErrorIs(t, err, ErrTimeIntervalExists)
 	})
 
@@ -684,11 +685,11 @@ func TestUpdateMuteTimings(t *testing.T) {
 
 		timing := expected
 		timing.Version = "some_random_version"
-		timing.Provenance = expectedProvenance
+		timing.Manager = models.ProvenanceToManagerProperties(expectedProvenance)
 
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil)
 
-		_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+		_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 
 		require.ErrorIs(t, err, ErrVersionConflict)
 	})
@@ -698,25 +699,25 @@ func TestUpdateMuteTimings(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil)
 
 		t.Run("when UID is specified", func(t *testing.T) {
 			timing := expected
 			timing.UID = "not-found"
-			timing.Provenance = expectedProvenance
+			timing.Manager = models.ProvenanceToManagerProperties(expectedProvenance)
 
-			_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+			_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 
 			require.ErrorIs(t, err, ErrTimeIntervalNotFound)
 		})
 
 		t.Run("when only Name is specified", func(t *testing.T) {
 			timing := v1.TimeInterval{
-				ResourceMetadata: v1.ResourceMetadata{Provenance: expectedProvenance},
+				ResourceMetadata: v1.ResourceMetadata{Manager: models.ProvenanceToManagerProperties(expectedProvenance)},
 				Title:            "not-found",
 			}
 
-			_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+			_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 
 			require.ErrorIs(t, err, ErrTimeIntervalNotFound)
 		})
@@ -731,19 +732,19 @@ func TestUpdateMuteTimings(t *testing.T) {
 			assertInTransaction(t, ctx)
 			return nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil)
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
-			func(ctx context.Context, _ models.Provisionable, _ int64, _ models.Provenance) error {
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+			func(ctx context.Context, _ models.Provisionable, _ int64, _ utils.ManagerProperties) error {
 				assertInTransaction(t, ctx)
 				return nil
 			})
 
-		result, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+		result, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 		require.NoError(t, err)
 
 		require.EqualValues(t, expected.Title, result.Title)
 		require.EqualValues(t, expected.TimeIntervals, result.TimeIntervals)
-		require.EqualValues(t, expectedProvenance, result.Provenance)
+		require.EqualValues(t, expectedProvenance, result.Provenance())
 		require.EqualValues(t, expectedVersion, result.Version)
 		require.Equal(t, v1.TimeIntervalUID(result.Title), result.UID)
 
@@ -760,12 +761,12 @@ func TestUpdateMuteTimings(t *testing.T) {
 		require.Equal(t, expected.Title, stored.Title)
 		require.EqualValues(t, expected.TimeIntervals, stored.TimeIntervals)
 
-		prov.AssertCalled(t, "SetProvenance", mock.Anything, mock.MatchedBy(func(m *v1.TimeInterval) bool { return m.Title == timing.Title }), orgID, expectedProvenance)
+		prov.AssertCalled(t, "SetManagerProperties", mock.Anything, mock.MatchedBy(func(m *v1.TimeInterval) bool { return m.Title == timing.Title }), orgID, models.ProvenanceToManagerProperties(expectedProvenance))
 
 		t.Run("bypass optimistic concurrency check if version is empty", func(t *testing.T) {
 			store.Calls = nil
 			timing := v1.TimeInterval{
-				ResourceMetadata: v1.ResourceMetadata{UID: v1.TimeIntervalUID(expected.Title), Provenance: expectedProvenance},
+				ResourceMetadata: v1.ResourceMetadata{UID: v1.TimeIntervalUID(expected.Title), Manager: models.ProvenanceToManagerProperties(expectedProvenance)},
 				Title:            expected.Title,
 				TimeIntervals: []timeinterval.TimeInterval{
 					{Months: []timeinterval.MonthRange{
@@ -780,13 +781,13 @@ func TestUpdateMuteTimings(t *testing.T) {
 			}
 			expectedVersion := v1.TimeIntervalFingerprint(timing)
 
-			result, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+			result, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 			require.NoError(t, err)
 
 			require.EqualValues(t, timing.Title, result.Title)
 			require.EqualValues(t, timing.TimeIntervals, result.TimeIntervals)
 			require.Equal(t, expectedVersion, result.Version)
-			require.EqualValues(t, expectedProvenance, result.Provenance)
+			require.EqualValues(t, expectedProvenance, result.Provenance())
 
 			require.Equal(t, "Save", store.Calls[1].Method)
 			require.Equal(t, orgID, store.Calls[1].Args[2])
@@ -810,9 +811,9 @@ func TestUpdateMuteTimings(t *testing.T) {
 		}
 		original := initialConfig().TimeIntervals[v1.TimeIntervalUID("Test2")]
 
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{original.Title: expectedProvenance}, nil)
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
-			func(ctx context.Context, _ models.Provisionable, _ int64, _ models.Provenance) error {
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{original.Title: expectedProvenance}), nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+			func(ctx context.Context, _ models.Provisionable, _ int64, _ utils.ManagerProperties) error {
 				assertInTransaction(t, ctx)
 				return nil
 			})
@@ -827,12 +828,12 @@ func TestUpdateMuteTimings(t *testing.T) {
 		timing.Version = v1.TimeIntervalFingerprint(original)
 		expectedVersion := v1.TimeIntervalFingerprint(expected)
 
-		result, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+		result, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 		require.NoError(t, err)
 
 		require.EqualValues(t, expected.Title, result.Title)
 		require.EqualValues(t, expected.TimeIntervals, result.TimeIntervals)
-		require.EqualValues(t, expectedProvenance, result.Provenance)
+		require.EqualValues(t, expectedProvenance, result.Provenance())
 		require.EqualValues(t, expectedVersion, result.Version)
 		require.Equal(t, v1.TimeIntervalUID(result.Title), result.UID)
 
@@ -849,7 +850,7 @@ func TestUpdateMuteTimings(t *testing.T) {
 		require.Equal(t, expected.Title, stored.Title)
 		require.EqualValues(t, expected.TimeIntervals, stored.TimeIntervals)
 
-		prov.AssertCalled(t, "SetProvenance", mock.Anything, mock.MatchedBy(func(m *v1.TimeInterval) bool { return m.Title == timing.Title }), orgID, expectedProvenance)
+		prov.AssertCalled(t, "SetManagerProperties", mock.Anything, mock.MatchedBy(func(m *v1.TimeInterval) bool { return m.Title == timing.Title }), orgID, models.ProvenanceToManagerProperties(expectedProvenance))
 	})
 
 	t.Run("renames interval and all its dependencies", func(t *testing.T) {
@@ -862,14 +863,14 @@ func TestUpdateMuteTimings(t *testing.T) {
 			assertInTransaction(t, ctx)
 			return nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil)
 		prov.EXPECT().GetProvenance(mock.Anything, mock.MatchedBy(func(*v1.Route) bool { return true }), mock.Anything).Return(expectedProvenance, nil).Maybe()
 		prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(func(ctx context.Context, provisionable models.Provisionable, i int64) error {
 			assertInTransaction(t, ctx)
 			return nil
 		})
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
-			func(ctx context.Context, _ models.Provisionable, _ int64, _ models.Provenance) error {
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
+			func(ctx context.Context, _ models.Provisionable, _ int64, _ utils.ManagerProperties) error {
 				assertInTransaction(t, ctx)
 				return nil
 			})
@@ -885,17 +886,17 @@ func TestUpdateMuteTimings(t *testing.T) {
 		interval := expected
 		interval.Title = "another-time-interval"
 		timing := v1.TimeInterval{
-			ResourceMetadata: v1.ResourceMetadata{UID: expectedUID, Version: originalVersion, Provenance: expectedProvenance},
+			ResourceMetadata: v1.ResourceMetadata{UID: expectedUID, Version: originalVersion, Manager: models.ProvenanceToManagerProperties(expectedProvenance)},
 			Title:            interval.Title,
 			TimeIntervals:    interval.TimeIntervals,
 		}
 
-		result, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+		result, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 		require.NoError(t, err)
 
 		require.EqualValues(t, interval.Title, result.Title)
 		require.EqualValues(t, interval.TimeIntervals, result.TimeIntervals)
-		require.EqualValues(t, expectedProvenance, result.Provenance)
+		require.EqualValues(t, expectedProvenance, result.Provenance())
 		require.EqualValues(t, v1.TimeIntervalFingerprint(interval), result.Version)
 		// The UID is persisted independently of the title, so a rename keeps the same UID.
 		require.Equal(t, expectedUID, result.UID)
@@ -909,9 +910,9 @@ func TestUpdateMuteTimings(t *testing.T) {
 		assert.NotNil(t, ruleStore.Calls[0].Args[4])
 		assert.False(t, ruleStore.Calls[0].Args[5].(bool))
 
-		prov.AssertCalled(t, "SetProvenance", mock.Anything, mock.MatchedBy(func(m *v1.TimeInterval) bool {
+		prov.AssertCalled(t, "SetManagerProperties", mock.Anything, mock.MatchedBy(func(m *v1.TimeInterval) bool {
 			return m.Title == interval.Title
-		}), orgID, expectedProvenance)
+		}), orgID, models.ProvenanceToManagerProperties(expectedProvenance))
 		prov.AssertCalled(t, "DeleteProvenance", mock.Anything, mock.MatchedBy(func(m *v1.TimeInterval) bool {
 			return m.Title == original.Title
 		}), orgID)
@@ -942,7 +943,7 @@ func TestUpdateMuteTimings(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil)
 		prov.EXPECT().GetProvenance(mock.Anything, mock.MatchedBy(func(*v1.Route) bool { return true }), mock.Anything).Return(models.ProvenanceFile, nil)
 
 		ruleStore := &fakeAlertRuleNotificationStore{
@@ -956,12 +957,12 @@ func TestUpdateMuteTimings(t *testing.T) {
 		interval := expected
 		interval.Title = "another-time-interval"
 		timing := v1.TimeInterval{
-			ResourceMetadata: v1.ResourceMetadata{UID: expectedUID, Version: originalVersion, Provenance: expectedProvenance},
+			ResourceMetadata: v1.ResourceMetadata{UID: expectedUID, Version: originalVersion, Manager: models.ProvenanceToManagerProperties(expectedProvenance)},
 			Title:            interval.Title,
 			TimeIntervals:    interval.TimeIntervals,
 		}
 
-		_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+		_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 		require.ErrorIs(t, err, ErrTimeIntervalDependentResourcesProvenance)
 
 		require.Len(t, ruleStore.Calls, 1)
@@ -979,7 +980,7 @@ func TestUpdateMuteTimings(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil)
 		prov.EXPECT().GetProvenance(mock.Anything, mock.MatchedBy(func(*v1.Route) bool { return true }), mock.Anything).Return(models.ProvenanceNone, nil)
 
 		ruleStore := &fakeAlertRuleNotificationStore{
@@ -993,12 +994,12 @@ func TestUpdateMuteTimings(t *testing.T) {
 		interval := expected
 		interval.Title = "another-time-interval"
 		timing := v1.TimeInterval{
-			ResourceMetadata: v1.ResourceMetadata{UID: expectedUID, Version: originalVersion, Provenance: expectedProvenance},
+			ResourceMetadata: v1.ResourceMetadata{UID: expectedUID, Version: originalVersion, Manager: models.ProvenanceToManagerProperties(expectedProvenance)},
 			Title:            interval.Title,
 			TimeIntervals:    interval.TimeIntervals,
 		}
 
-		_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+		_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 		require.ErrorIs(t, err, ErrTimeIntervalDependentResourcesProvenance)
 
 		require.Len(t, ruleStore.Calls, 1)
@@ -1014,11 +1015,11 @@ func TestUpdateMuteTimings(t *testing.T) {
 		t.Run("when unable to read config", func(t *testing.T) {
 			sut, store, prov := createMuteTimingSvcSut()
 			expectedErr := errors.New("test-err")
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil).Maybe()
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil).Maybe()
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return nil, expectedErr
 			}
-			_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+			_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 			require.ErrorIs(t, err, expectedErr)
 		})
 
@@ -1029,13 +1030,13 @@ func TestUpdateMuteTimings(t *testing.T) {
 			}
 			expectedErr := fmt.Errorf("failed to save provenance")
 			sut.provenanceStore.(*MockProvisioningStore).EXPECT().
-				GetProvenances(mock.Anything, mock.Anything, mock.Anything).
-				Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil)
+				GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).
+				Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil)
 			sut.provenanceStore.(*MockProvisioningStore).EXPECT().
-				SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 				Return(expectedErr)
 
-			_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+			_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -1052,14 +1053,14 @@ func TestUpdateMuteTimings(t *testing.T) {
 				return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 			}
 			sut.provenanceStore.(*MockProvisioningStore).EXPECT().
-				GetProvenances(mock.Anything, mock.Anything, mock.Anything).
-				Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil)
+				GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).
+				Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil)
 			expectedErr := errors.New("test-err")
 			store.SaveFn = func(ctx context.Context, revision *legacy_storage.ConfigRevision) error {
 				return expectedErr
 			}
 
-			_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+			_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -1075,10 +1076,10 @@ func TestUpdateMuteTimings(t *testing.T) {
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 			}
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{expected.Title: expectedProvenance}, nil)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{expected.Title: expectedProvenance}), nil)
 			prov.EXPECT().GetProvenance(mock.Anything, mock.MatchedBy(func(*v1.Route) bool { return true }), mock.Anything).Return(expectedProvenance, nil).Maybe()
 			prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 			expectedErr := errors.New("test-err")
 
 			ruleStore := &fakeAlertRuleNotificationStore{
@@ -1091,12 +1092,12 @@ func TestUpdateMuteTimings(t *testing.T) {
 			interval := expected
 			interval.Title = "another-time-interval"
 			timing := v1.TimeInterval{
-				ResourceMetadata: v1.ResourceMetadata{UID: expectedUID, Version: originalVersion, Provenance: expectedProvenance},
+				ResourceMetadata: v1.ResourceMetadata{UID: expectedUID, Version: originalVersion, Manager: models.ProvenanceToManagerProperties(expectedProvenance)},
 				Title:            interval.Title,
 				TimeIntervals:    interval.TimeIntervals,
 			}
 
-			_, err := sut.UpdateMuteTiming(context.Background(), timing, orgID)
+			_, err := sut.UpdateMuteTiming(t.Context(), timing, orgID)
 			require.ErrorIs(t, err, expectedErr)
 		})
 	})
@@ -1152,9 +1153,9 @@ func TestDeleteMuteTimings(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 
-		err := sut.DeleteMuteTiming(context.Background(), timingToDelete.Title, orgID, models.ProvenanceNone, correctVersion)
+		err := sut.DeleteMuteTiming(t.Context(), timingToDelete.Title, orgID, models.ProvenanceNone, correctVersion)
 		require.ErrorIs(t, err, expectedErr)
 	})
 
@@ -1163,9 +1164,9 @@ func TestDeleteMuteTimings(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 
-		err := sut.DeleteMuteTiming(context.Background(), usedMuteTiming, orgID, models.ProvenanceAPI, correctVersion)
+		err := sut.DeleteMuteTiming(t.Context(), usedMuteTiming, orgID, models.ProvenanceAPI, correctVersion)
 
 		require.Len(t, store.Calls, 1)
 		require.Equal(t, "Get", store.Calls[0].Method)
@@ -1178,9 +1179,9 @@ func TestDeleteMuteTimings(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 
-		err := sut.DeleteMuteTiming(context.Background(), usedActiveTiming, orgID, models.ProvenanceAPI, correctVersion)
+		err := sut.DeleteMuteTiming(t.Context(), usedActiveTiming, orgID, models.ProvenanceAPI, correctVersion)
 
 		require.Len(t, store.Calls, 1)
 		require.Equal(t, "Get", store.Calls[0].Method)
@@ -1193,10 +1194,10 @@ func TestDeleteMuteTimings(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 
 		version := v1.TimeIntervalFingerprint(v1.TimeInterval{Title: managedRouteMuteTiming})
-		err := sut.DeleteMuteTiming(context.Background(), managedRouteMuteTiming, orgID, models.ProvenanceAPI, version)
+		err := sut.DeleteMuteTiming(t.Context(), managedRouteMuteTiming, orgID, models.ProvenanceAPI, version)
 
 		require.Len(t, store.Calls, 1)
 		require.Equal(t, "Get", store.Calls[0].Method)
@@ -1209,10 +1210,10 @@ func TestDeleteMuteTimings(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 
 		version := v1.TimeIntervalFingerprint(v1.TimeInterval{Title: managedRouteActiveTiming})
-		err := sut.DeleteMuteTiming(context.Background(), managedRouteActiveTiming, orgID, models.ProvenanceAPI, version)
+		err := sut.DeleteMuteTiming(t.Context(), managedRouteActiveTiming, orgID, models.ProvenanceAPI, version)
 
 		require.Len(t, store.Calls, 1)
 		require.Equal(t, "Get", store.Calls[0].Method)
@@ -1238,9 +1239,9 @@ func TestDeleteMuteTimings(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 
-		err := sut.DeleteMuteTiming(context.Background(), timingToDelete.Title, orgID, models.ProvenanceAPI, correctVersion)
+		err := sut.DeleteMuteTiming(t.Context(), timingToDelete.Title, orgID, models.ProvenanceAPI, correctVersion)
 
 		require.Len(t, store.Calls, 1)
 		require.Equal(t, "Get", store.Calls[0].Method)
@@ -1259,9 +1260,9 @@ func TestDeleteMuteTimings(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 
-		err := sut.DeleteMuteTiming(context.Background(), timingToDelete.Title, orgID, models.ProvenanceAPI, "test-version")
+		err := sut.DeleteMuteTiming(t.Context(), timingToDelete.Title, orgID, models.ProvenanceAPI, "test-version")
 
 		require.Len(t, store.Calls, 1)
 		require.Equal(t, "Get", store.Calls[0].Method)
@@ -1278,14 +1279,14 @@ func TestDeleteMuteTimings(t *testing.T) {
 			assertInTransaction(t, ctx)
 			return nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 		prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
 			func(ctx context.Context, _ models.Provisionable, _ int64) error {
 				assertInTransaction(t, ctx)
 				return nil
 			})
 
-		err := sut.DeleteMuteTiming(context.Background(), timingToDelete.Title, orgID, "", correctVersion)
+		err := sut.DeleteMuteTiming(t.Context(), timingToDelete.Title, orgID, "", correctVersion)
 		require.NoError(t, err)
 
 		require.Len(t, store.Calls, 2)
@@ -1304,7 +1305,7 @@ func TestDeleteMuteTimings(t *testing.T) {
 
 		t.Run("should bypass optimistic concurrency check if version is empty", func(t *testing.T) {
 			store.Calls = nil
-			err := sut.DeleteMuteTiming(context.Background(), timingToDelete.Title, orgID, "", "")
+			err := sut.DeleteMuteTiming(t.Context(), timingToDelete.Title, orgID, "", "")
 			require.NoError(t, err)
 
 			require.Equal(t, "Save", store.Calls[1].Method)
@@ -1326,7 +1327,7 @@ func TestDeleteMuteTimings(t *testing.T) {
 			assertInTransaction(t, ctx)
 			return nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 		prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
 			func(ctx context.Context, _ models.Provisionable, _ int64) error {
 				assertInTransaction(t, ctx)
@@ -1336,7 +1337,7 @@ func TestDeleteMuteTimings(t *testing.T) {
 		timingToDelete := initialConfig().TimeIntervals[v1.TimeIntervalUID("timing-to-delete2")]
 		correctVersion := v1.TimeIntervalFingerprint(timingToDelete)
 
-		err := sut.DeleteMuteTiming(context.Background(), timingToDelete.Title, orgID, "", correctVersion)
+		err := sut.DeleteMuteTiming(t.Context(), timingToDelete.Title, orgID, "", correctVersion)
 		require.NoError(t, err)
 
 		require.Len(t, store.Calls, 2)
@@ -1364,7 +1365,7 @@ func TestDeleteMuteTimings(t *testing.T) {
 			assertInTransaction(t, ctx)
 			return nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 		prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).RunAndReturn(
 			func(ctx context.Context, _ models.Provisionable, _ int64) error {
 				assertInTransaction(t, ctx)
@@ -1373,7 +1374,7 @@ func TestDeleteMuteTimings(t *testing.T) {
 
 		uid := string(v1.TimeIntervalUID(timingToDelete.Title))
 
-		err := sut.DeleteMuteTiming(context.Background(), uid, orgID, "", correctVersion)
+		err := sut.DeleteMuteTiming(t.Context(), uid, orgID, "", correctVersion)
 		require.NoError(t, err)
 
 		require.Len(t, store.Calls, 2)
@@ -1406,7 +1407,7 @@ func TestDeleteMuteTimings(t *testing.T) {
 				return &legacy_storage.ConfigRevision{Config: collidingConfig()}, nil
 			}
 			store.SaveFn = func(ctx context.Context, revision *legacy_storage.ConfigRevision) error { return nil }
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 			prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 			require.NoError(t, del(sut))
 
@@ -1425,21 +1426,21 @@ func TestDeleteMuteTimings(t *testing.T) {
 
 		t.Run("DeleteMuteTimingByUID deletes the interval with that UID", func(t *testing.T) {
 			deleted := deletedUIDs(t, func(sut *MuteTimingService) error {
-				return sut.DeleteMuteTimingByUID(context.Background(), "foo", orgID, "", "")
+				return sut.DeleteMuteTimingByUID(t.Context(), "foo", orgID, "", "")
 			})
 			require.Equal(t, []v1.ResourceUID{"foo"}, deleted)
 		})
 
 		t.Run("DeleteMuteTimingByUID does not match on name", func(t *testing.T) {
 			deleted := deletedUIDs(t, func(sut *MuteTimingService) error {
-				return sut.DeleteMuteTimingByUID(context.Background(), "bar", orgID, "", "")
+				return sut.DeleteMuteTimingByUID(t.Context(), "bar", orgID, "", "")
 			})
 			require.Empty(t, deleted)
 		})
 
 		t.Run("DeleteMuteTiming keeps resolving the name first for the legacy API", func(t *testing.T) {
 			deleted := deletedUIDs(t, func(sut *MuteTimingService) error {
-				return sut.DeleteMuteTiming(context.Background(), "foo", orgID, "", "")
+				return sut.DeleteMuteTiming(t.Context(), "foo", orgID, "", "")
 			})
 			require.Equal(t, []v1.ResourceUID{"x"}, deleted)
 		})
@@ -1449,17 +1450,17 @@ func TestDeleteMuteTimings(t *testing.T) {
 		t.Run("when unable to read config", func(t *testing.T) {
 			sut, store, prov := createMuteTimingSvcSut()
 			expectedErr := errors.New("test-err")
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return nil, expectedErr
 			}
-			err := sut.DeleteMuteTiming(context.Background(), timingToDelete.Title, orgID, "", "")
+			err := sut.DeleteMuteTiming(t.Context(), timingToDelete.Title, orgID, "", "")
 			require.ErrorIs(t, err, expectedErr)
 		})
 
 		t.Run("when provenance fails to save", func(t *testing.T) {
 			sut, store, prov := createMuteTimingSvcSut()
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 			}
@@ -1468,7 +1469,7 @@ func TestDeleteMuteTimings(t *testing.T) {
 				DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).
 				Return(expectedErr)
 
-			err := sut.DeleteMuteTiming(context.Background(), timingToDelete.Title, orgID, "", "")
+			err := sut.DeleteMuteTiming(t.Context(), timingToDelete.Title, orgID, "", "")
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -1481,7 +1482,7 @@ func TestDeleteMuteTimings(t *testing.T) {
 
 		t.Run("when AM config fails to save", func(t *testing.T) {
 			sut, store, prov := createMuteTimingSvcSut()
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return &legacy_storage.ConfigRevision{Config: initialConfig()}, nil
 			}
@@ -1490,7 +1491,7 @@ func TestDeleteMuteTimings(t *testing.T) {
 				return expectedErr
 			}
 
-			err := sut.DeleteMuteTiming(context.Background(), timingToDelete.Title, orgID, "", "")
+			err := sut.DeleteMuteTiming(t.Context(), timingToDelete.Title, orgID, "", "")
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -1514,27 +1515,36 @@ func TestMuteTimingUIDLifecycle(t *testing.T) {
 		return &legacy_storage.ConfigRevision{Config: cfg}, nil
 	}
 	store.SaveFn = func(ctx context.Context, revision *legacy_storage.ConfigRevision) error { return nil }
-	prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{}, nil)
-	prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+	prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
+	prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 	prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-	first, err := sut.CreateMuteTiming(context.Background(), v1.TimeInterval{Title: "Business Hours"}, orgID)
+	first, err := sut.CreateMuteTiming(t.Context(), v1.TimeInterval{Title: "Business Hours"}, orgID)
 	require.NoError(t, err)
 	require.NotEqual(t, v1.TimeIntervalUID("Business Hours"), first.UID, "new intervals must not use the legacy title-derived UID")
 	require.Empty(t, k8svalidation.IsDNS1123Subdomain(string(first.UID)))
 	require.NoError(t, v1.ValidateTimeIntervalUID(string(first.UID)))
 
-	renamed, err := sut.UpdateMuteTiming(context.Background(), v1.TimeInterval{
+	renamed, err := sut.UpdateMuteTiming(t.Context(), v1.TimeInterval{
 		ResourceMetadata: v1.ResourceMetadata{UID: first.UID, Version: first.Version},
 		Title:            "Renamed",
 	}, orgID)
 	require.NoError(t, err)
 	require.Equal(t, first.UID, renamed.UID)
 
-	again, err := sut.CreateMuteTiming(context.Background(), v1.TimeInterval{Title: "Business Hours"}, orgID)
+	again, err := sut.CreateMuteTiming(t.Context(), v1.TimeInterval{Title: "Business Hours"}, orgID)
 	require.NoError(t, err, "the old title is free after a rename")
 	require.NotEqual(t, first.UID, again.UID)
 	require.Len(t, cfg.TimeIntervals, 2)
+}
+
+// managersOf returns what the provisioning store reports for records that only have a provenance.
+func managersOf(provenances map[string]models.Provenance) map[string]utils.ManagerProperties {
+	managers := make(map[string]utils.ManagerProperties, len(provenances))
+	for key, p := range provenances {
+		managers[key] = models.ProvenanceToManagerProperties(p)
+	}
+	return managers
 }
 
 func createMuteTimingSvcSut() (*MuteTimingService, *legacy_storage.AlertmanagerConfigStoreFake, *MockProvisioningStore) {
@@ -1631,4 +1641,125 @@ func createConfigWithImportedIntervals(grafanaIntervals []v1.TimeInterval, impor
 	}
 
 	return &legacy_storage.ConfigRevision{Config: cfg}
+}
+
+func TestMuteTimingManagerProperties(t *testing.T) {
+	orgID := int64(1)
+	terraform := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "tf-id"}
+
+	newRevision := func() *legacy_storage.ConfigRevision {
+		return &legacy_storage.ConfigRevision{
+			Config: &v1.AMConfigV1{
+				TimeIntervals: map[v1.ResourceUID]v1.TimeInterval{
+					v1.TimeIntervalUID("Managed"): v1.NewTimeInterval(v1.TimeIntervalUID("Managed"), "Managed", nil, models.ProvenanceNone),
+					v1.TimeIntervalUID("Legacy"):  v1.NewTimeInterval(v1.TimeIntervalUID("Legacy"), "Legacy", nil, models.ProvenanceNone),
+					v1.TimeIntervalUID("None"):    v1.NewTimeInterval(v1.TimeIntervalUID("None"), "None", nil, models.ProvenanceNone),
+				},
+			},
+		}
+	}
+
+	t.Run("reads assign the stored manager to the interval metadata", func(t *testing.T) {
+		sut, store, prov := createMuteTimingSvcSut()
+		prov.ExpectedCalls = nil
+		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
+			return newRevision(), nil
+		}
+		// The provisioning store keys mute timings by title. For legacy rows without a manager kind,
+		// it returns the manager derived from the stored provenance.
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, orgID, mock.Anything).Return(map[string]utils.ManagerProperties{
+			"Managed": terraform,
+			"Legacy":  models.ProvenanceToManagerProperties(models.ProvenanceFile),
+		}, nil)
+
+		result, err := sut.GetMuteTimings(t.Context(), orgID)
+		require.NoError(t, err)
+		require.Len(t, result, 3)
+		byTitle := make(map[string]v1.TimeInterval, len(result))
+		for _, r := range result {
+			byTitle[r.Title] = r
+		}
+
+		assert.Equal(t, terraform, byTitle["Managed"].Manager)
+		assert.Equal(t, models.ProvenanceAPI, byTitle["Managed"].Provenance())
+		assert.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceFile), byTitle["Legacy"].Manager)
+		assert.Equal(t, models.ProvenanceFile, byTitle["Legacy"].Provenance())
+		assert.Equal(t, utils.ManagerProperties{}, byTitle["None"].Manager)
+		assert.Equal(t, models.ProvenanceNone, byTitle["None"].Provenance())
+
+		single, err := sut.GetMuteTimingByUID(t.Context(), v1.TimeIntervalUID("Managed"), orgID)
+		require.NoError(t, err)
+		assert.Equal(t, terraform, single.Manager)
+	})
+
+	t.Run("create persists the interval's manager and derives its provenance", func(t *testing.T) {
+		sut, store, prov := createMuteTimingSvcSut()
+		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
+			return newRevision(), nil
+		}
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, orgID, terraform).Return(nil)
+
+		mt := v1.NewTimeInterval(v1.TimeIntervalUID("New"), "New", nil, models.ProvenanceNone)
+		mt.Manager = terraform
+		result, err := sut.CreateMuteTiming(t.Context(), mt, orgID)
+		require.NoError(t, err)
+
+		assert.Equal(t, terraform, result.Manager)
+		assert.Equal(t, models.ProvenanceAPI, result.Provenance())
+		prov.AssertExpectations(t)
+	})
+
+	t.Run("update of an interval built from a provenance persists the classic manager", func(t *testing.T) {
+		sut, store, prov := createMuteTimingSvcSut()
+		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
+			return newRevision(), nil
+		}
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(managersOf(map[string]models.Provenance{"Legacy": models.ProvenanceFile}), nil)
+		fileManager := models.ProvenanceToManagerProperties(models.ProvenanceFile)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, orgID, fileManager).Return(nil)
+
+		mt := v1.NewTimeInterval(v1.TimeIntervalUID("Legacy"), "Legacy", []timeinterval.TimeInterval{{}}, models.ProvenanceFile)
+		mt.Version = ""
+		result, err := sut.UpdateMuteTiming(t.Context(), mt, orgID)
+		require.NoError(t, err)
+
+		assert.Equal(t, fileManager, result.Manager)
+		assert.Equal(t, models.ProvenanceFile, result.Provenance())
+		prov.AssertExpectations(t)
+	})
+
+	t.Run("legacy update keeps the stored manager when the provenance matches it", func(t *testing.T) {
+		sut, store, prov := createMuteTimingSvcSut()
+		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
+			return newRevision(), nil
+		}
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{"Managed": terraform}, nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, orgID, terraform).Return(nil)
+
+		mt := v1.NewTimeInterval(v1.TimeIntervalUID("Managed"), "Managed", []timeinterval.TimeInterval{{}}, models.ProvenanceAPI)
+		mt.Version = ""
+		result, err := sut.UpdateMuteTiming(t.Context(), mt, orgID)
+		require.NoError(t, err)
+
+		assert.Equal(t, terraform, result.Manager)
+		prov.AssertExpectations(t)
+	})
+
+	t.Run("legacy update with a different provenance replaces the stored manager", func(t *testing.T) {
+		sut, store, prov := createMuteTimingSvcSut()
+		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
+			return newRevision(), nil
+		}
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{"Managed": terraform}, nil)
+		fileManager := models.ProvenanceToManagerProperties(models.ProvenanceFile)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, orgID, fileManager).Return(nil)
+
+		mt := v1.NewTimeInterval(v1.TimeIntervalUID("Managed"), "Managed", []timeinterval.TimeInterval{{}}, models.ProvenanceFile)
+		mt.Version = ""
+		result, err := sut.UpdateMuteTiming(t.Context(), mt, orgID)
+		require.NoError(t, err)
+
+		assert.Equal(t, fileManager, result.Manager)
+		prov.AssertExpectations(t)
+	})
 }

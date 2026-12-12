@@ -69,6 +69,11 @@ type FolderAPIBuilder struct {
 	countMetrics         *countMetrics
 
 	pendingDeletionResourceEnabled bool
+	// asyncCascadeAtStartup is the toggle's value when the server started, read once so the resource and
+	// the controller cannot disagree about it.
+	asyncCascadeAtStartup bool
+	// cascadeWaker hands folders this API marks terminating to an in-process cascade controller.
+	cascadeWaker CascadeWaker
 	// Nil when the resource is disabled; consumers requiring durable intent must fail closed.
 	pendingDeletionStore *genericregistry.Store
 
@@ -88,49 +93,41 @@ type FolderAPIBuilder struct {
 	dashboardSvcMu        sync.Mutex
 	variableSvc           *dynamic.NamespaceableResourceInterface
 	variableSvcMu         sync.Mutex
+	// Used by every folder delete, not only cascade delete; access via dashboardPreferencesClient(ctx).
+	dashboardPreferencesSvc   *dynamic.NamespaceableResourceInterface
+	dashboardPreferencesSvcMu sync.Mutex
 	// contentsDeleter removes alert rules and library elements contained in a folder during cascade
 	// delete. Always set by RegisterAPIService (embedded); set by NewAPIService (standalone) only
 	// when the deployment opts into that cleanup.
 	contentsDeleter FolderContentsDeleter
 }
 
-// dashboardClient builds the dashboard dynamic client lazily. Returns nil when no config provider is
-// set, in which case cascade delete skips dashboard cleanup.
+// dashboardClient returns the dashboard client through lazyDashboardAppClient. A nil client makes
+// cascade delete skip dashboard cleanup.
 func (b *FolderAPIBuilder) dashboardClient(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error) {
-	if b.cascadeConfigProvider == nil {
-		return b.dashboardSvc, nil
-	}
-
-	b.dashboardSvcMu.Lock()
-	defer b.dashboardSvcMu.Unlock()
-
-	if b.dashboardSvc != nil {
-		return b.dashboardSvc, nil
-	}
-
-	cfg, err := b.cascadeConfigProvider.GetRestConfig(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("get rest config: %w", err)
-	}
-	dyn, err := dynamic.NewForConfig(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("create dynamic client: %w", err)
-	}
-	client := dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource())
-	b.dashboardSvc = &client
-	return b.dashboardSvc, nil
+	return b.lazyDashboardAppClient(ctx, &b.dashboardSvcMu, &b.dashboardSvc, dashv1.DashboardResourceInfo.GroupVersionResource())
 }
 
 func (b *FolderAPIBuilder) variableClient(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error) {
+	return b.lazyDashboardAppClient(ctx, &b.variableSvcMu, &b.variableSvc, dashV2beta1.VariableResourceInfo.GroupVersionResource())
+}
+
+func (b *FolderAPIBuilder) dashboardPreferencesClient(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error) {
+	return b.lazyDashboardAppClient(ctx, &b.dashboardPreferencesSvcMu, &b.dashboardPreferencesSvc, dashV2beta1.DashboardPreferencesResourceInfo.GroupVersionResource())
+}
+
+// lazyDashboardAppClient returns *slot, building it for gvr from cascadeConfigProvider on first use; a
+// failed build is not cached. Without a config provider it returns *slot as injected, which may be nil.
+func (b *FolderAPIBuilder) lazyDashboardAppClient(ctx context.Context, mu *sync.Mutex, slot **dynamic.NamespaceableResourceInterface, gvr schema.GroupVersionResource) (*dynamic.NamespaceableResourceInterface, error) {
 	if b.cascadeConfigProvider == nil {
-		return b.variableSvc, nil
+		return *slot, nil
 	}
 
-	b.variableSvcMu.Lock()
-	defer b.variableSvcMu.Unlock()
+	mu.Lock()
+	defer mu.Unlock()
 
-	if b.variableSvc != nil {
-		return b.variableSvc, nil
+	if *slot != nil {
+		return *slot, nil
 	}
 
 	cfg, err := b.cascadeConfigProvider.GetRestConfig(ctx)
@@ -141,9 +138,9 @@ func (b *FolderAPIBuilder) variableClient(ctx context.Context) (*dynamic.Namespa
 	if err != nil {
 		return nil, fmt.Errorf("create dynamic client: %w", err)
 	}
-	client := dyn.Resource(dashV2beta1.VariableResourceInfo.GroupVersionResource())
-	b.variableSvc = &client
-	return b.variableSvc, nil
+	client := dyn.Resource(gvr)
+	*slot = &client
+	return *slot, nil
 }
 
 func RegisterAPIService(cfg *setting.Cfg,
@@ -188,8 +185,30 @@ func RegisterAPIService(cfg *setting.Cfg,
 	// Cascade dashboard cleanup needs an apiserver client regardless of the authz flag above.
 	builder.cascadeConfigProvider = restConfigProvider
 
+	builder.resolveAsyncCascadeAtStartup()
+
 	apiregistration.RegisterAPI(builder)
 	return builder
+}
+
+// resolveAsyncCascadeAtStartup reads the async cascade toggle once and registers the pending-deletion
+// resource when it is on, so the controller can recover a deletion a restart interrupted. Only this
+// startup value counts: the resource cannot be added later, and the writes require it.
+func (b *FolderAPIBuilder) resolveAsyncCascadeAtStartup() {
+	b.asyncCascadeAtStartup = asyncCascadeDeleteEnabledAtStartup(context.Background())
+	b.pendingDeletionResourceEnabled = b.pendingDeletionResourceEnabled || b.asyncCascadeAtStartup
+}
+
+// AsyncCascadeDeleteAtStartup is the toggle's value when the server started. The in-process controller
+// follows it, so it runs exactly when the pending-deletion resource it recovers from was registered.
+func (b *FolderAPIBuilder) AsyncCascadeDeleteAtStartup() bool {
+	return b.asyncCascadeAtStartup
+}
+
+// CascadeWaker is where an in-process cascade controller registers to hear of folder deletes as they
+// happen.
+func (b *FolderAPIBuilder) CascadeWaker() *CascadeWaker {
+	return &b.cascadeWaker
 }
 
 func NewAPIService(ac authlib.AccessClient, searcher resource.ResourceClient, features featuremgmt.FeatureToggles, zanzanaClient zanzana.Client, resourcePermissions *rpclient.Client, dashboardSvc *dynamic.NamespaceableResourceInterface, variableSvc *dynamic.NamespaceableResourceInterface, maxNestedFolderDepth int, contentsDeleter FolderContentsDeleter, opts ...APIServiceOption) *FolderAPIBuilder {
@@ -207,6 +226,7 @@ func NewAPIService(ac authlib.AccessClient, searcher resource.ResourceClient, fe
 	for _, opt := range opts {
 		opt(b)
 	}
+	b.resolveAsyncCascadeAtStartup()
 	return b
 }
 
@@ -221,6 +241,11 @@ func WithDeleteCheckMetrics(reg prometheus.Registerer, legacyJoinEnabled bool) A
 // WithCountMetrics exports the folder count counter on reg.
 func WithCountMetrics(reg prometheus.Registerer, legacyJoinEnabled bool) APIServiceOption {
 	return func(b *FolderAPIBuilder) { b.countMetrics = newCountMetrics(reg, legacyJoinEnabled) }
+}
+
+// WithDashboardPreferencesClient sets the client folder deletes use to delete the folder's dashboard preferences.
+func WithDashboardPreferencesClient(client *dynamic.NamespaceableResourceInterface) APIServiceOption {
+	return func(b *FolderAPIBuilder) { b.dashboardPreferencesSvc = client }
 }
 
 // WithPendingDeletionResourceEnabled sets the process-startup resource gate in standalone deployments.
@@ -339,17 +364,21 @@ func (b *FolderAPIBuilder) storageForVersion(
 		pendingStore = b.pendingDeletionStore
 	}
 	// The inner writer intercepts each descendant delete performed by the cascade.
-	b.storage = newPendingDeleteStorage(b.storage, pendingStore, folderPendingDeletionWritesEnabled, b.accessClient)
+	b.storage = newPendingDeleteStorage(b.storage, pendingStore, func(ctx context.Context) bool {
+		// Async cascade implies the writes, but only once the resource exists: without it they would fail every delete.
+		return folderPendingDeletionWritesEnabled(ctx) || (pendingStore != nil && folderAsyncCascadeDeleteEnabled(ctx))
+	}, b.accessClient)
 
 	// Cascade delete wrapper -- always wired (both ST and MT). Recursively deletes a folder's
 	// subtree on delete; a no-op delegate unless kubernetesFolderCascadeDelete is enabled.
-	b.storage = newCascadeDeleteStorage(b.storage, b.searcher, b.dashboardClient, b.variableClient, b.contentsDeleter, b.accessClient)
+	statusREST := grafanaregistry.NewStatusREST(unified, newFolderStatusStrategy(opts.Scheme, folders.GroupVersion()))
+	b.storage = newCascadeDeleteStorage(b.storage, b.searcher, b.dashboardClient, b.variableClient, b.dashboardPreferencesClient, b.contentsDeleter, b.accessClient, &b.cascadeWaker)
 
 	storage := map[string]rest.Storage{}
 	storage[folders.StoragePath()] = b.storage
 	// Status writes go straight to the unified store: the ST and cascade wrappers only override
 	// Create/Delete, and the status strategy keeps spec and metadata intact.
-	storage[folders.StoragePath("status")] = grafanaregistry.NewStatusREST(unified, newFolderStatusStrategy(opts.Scheme, folders.GroupVersion()))
+	storage[folders.StoragePath("status")] = statusREST
 
 	b.parents = newParentsGetter(b.storage) // used for validation
 	storage[folders.StoragePath("parents")] = &subParentsREST{

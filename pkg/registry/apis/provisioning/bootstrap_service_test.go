@@ -146,7 +146,7 @@ func TestBootstrapService_Run(t *testing.T) {
 			loopback := &clientrest.Config{Host: "https://loopback"}
 			builder.publishLoopbackConfig(loopback)
 			synctest.Wait()
-			require.Same(t, loopback, <-got)
+			requireLoopbackConfig(t, loopback, <-got)
 			require.Len(t, repos.created, 1)
 			require.Equal(t, bootstrap.Name, repos.created[0].Name)
 			require.True(t, isClosed(svc.Done()))

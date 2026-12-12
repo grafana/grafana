@@ -7,12 +7,16 @@ import (
 	"testing"
 
 	"github.com/emicklei/go-restful/v3"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/util/sets"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	genericapirequest "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/generic"
 
+	"github.com/grafana/authlib/types"
 	alertingv1beta1 "github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	rulesApp "github.com/grafana/grafana/apps/alerting/rules/pkg/app"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -30,6 +34,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/rules/legacy"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 
 	"github.com/stretchr/testify/require"
 )
@@ -72,7 +77,7 @@ func TestHybridSearchAuthorizer(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/apis/rules.alerting.grafana.app/v0alpha1/namespaces/stacks-123/search/hybrid?query=cpu", nil)
 	info, err := factory.NewRequestInfo(req)
 	require.NoError(t, err)
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "stacks-123"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "stacks-123"})
 	for _, allowed := range []bool{true, false} {
 		installer := &AppInstaller{ng: &ngalert.AlertNG{Api: &api.API{AccessControl: actest.FakeAccessControl{ExpectedEvaluate: allowed}}}}
 		decision, _, err := installer.GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{
@@ -129,7 +134,7 @@ func TestRuleSearchListAttributes(t *testing.T) {
 // rules authorizer must answer with the rule kind's list permission.
 func TestRuleSearchAuthorizer(t *testing.T) {
 	factory := genericapirequest.RequestInfoFactory{APIPrefixes: sets.NewString("apis"), GrouplessAPIPrefixes: sets.NewString()}
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{Namespace: "default"})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{Namespace: "default"})
 	for _, route := range []string{rulesApp.SearchAlertRulesResource, rulesApp.SearchRecordingRulesResource} {
 		req := httptest.NewRequest(http.MethodPost, "/apis/rules.alerting.grafana.app/v0alpha1/namespaces/default/"+route, nil)
 		info, err := factory.NewRequestInfo(req)
@@ -157,7 +162,7 @@ func TestNewFolderValidatorRejectsRootFolder(t *testing.T) {
 	validate := newFolderValidator(&ngalert.AlertNG{})
 
 	for _, uid := range []string{folder.LegacyRootFolderUID, folder.GeneralFolderUID} { //nolint:staticcheck
-		valid, err := validate(context.Background(), uid)
+		valid, err := validate(t.Context(), uid)
 		require.NoError(t, err)
 		require.False(t, valid)
 	}
@@ -170,8 +175,8 @@ func TestWatchNamespace(t *testing.T) {
 		want string
 	}{
 		{name: "nil cfg watches all namespaces", cfg: nil, want: ""},
-		{name: "on-prem (no stack id) watches all namespaces", cfg: &setting.Cfg{}, want: ""},
-		{name: "cloud scopes to the stack namespace", cfg: &setting.Cfg{StackID: "42"}, want: "stacks-42"},
+		{name: "no stack id watches all namespaces", cfg: &setting.Cfg{}, want: ""},
+		{name: "stack id scopes to the stack namespace", cfg: &setting.Cfg{StackID: "42"}, want: "stacks-42"},
 	}
 
 	for _, tt := range tests {
@@ -227,7 +232,7 @@ func TestNewExternalRulerSyncDatasourceChecker(t *testing.T) {
 	lokiDS := &datasources.DataSource{UID: "ds3", OrgID: 1, Type: "loki"}
 
 	ctxFor := func(uid string) context.Context {
-		ctx := genericapirequest.WithNamespace(context.Background(), "default")
+		ctx := genericapirequest.WithNamespace(t.Context(), "default")
 		ctx = identity.WithRequester(ctx, &user.SignedInUser{OrgID: 1, UserID: 1})
 		return ctx
 	}
@@ -284,8 +289,154 @@ func TestNotificationSettingsValidatorChecksSettingsWithoutOrg(t *testing.T) {
 			GroupInterval: &interval,
 		}}
 	}
-	require.NoError(t, validate(context.Background(), settings("1m")))
-	err := validate(context.Background(), settings("0s"))
+	require.NoError(t, validate(t.Context(), settings("1m")))
+	err := validate(t.Context(), settings("0s"))
 	require.ErrorContains(t, err, "group interval must be greater than zero")
 	require.True(t, apierrors.IsBadRequest(err), "the legacy store rejects these with a BadRequest: %v", err)
+}
+
+type fakeSequenceIndex struct {
+	resourcepb.ResourceIndexClient
+	reqs      []*resourcepb.ResourceSearchRequest
+	ctx       context.Context
+	rows      map[string][]string            // sequence name -> member UIDs
+	byField   map[string]map[string][]string // rows per searched field, overriding rows
+	totalHits int64                          // defaults to len(rows)
+	err       error
+}
+
+func (f *fakeSequenceIndex) Search(ctx context.Context, req *resourcepb.ResourceSearchRequest, _ ...grpc.CallOption) (*resourcepb.ResourceSearchResponse, error) {
+	f.reqs = append(f.reqs, req)
+	f.ctx = ctx
+	if f.err != nil {
+		return nil, f.err
+	}
+	resp := &resourcepb.ResourceSearchResponse{
+		Fields: []*resourcepb.ResourceSearchField{{Name: req.Fields[0], Type: resourcepb.ResourceSearchField_STRING, IsArray: true}},
+	}
+	rows := f.rows
+	if f.byField != nil {
+		rows = f.byField[req.Fields[0]]
+	}
+	for name, members := range rows {
+		resp.Rows = append(resp.Rows, &resourcepb.ResourceSearchRow{
+			Key:    &resourcepb.ResourceKey{Name: name},
+			Values: []*resourcepb.ResourceSearchValue{{FieldIndex: 0, StringValues: members}},
+		})
+	}
+	resp.TotalHits = int64(len(resp.Rows))
+	if f.totalHits > 0 {
+		resp.TotalHits = f.totalHits
+	}
+	return resp, nil
+}
+
+func TestSequenceMembershipResolver(t *testing.T) {
+	t.Run("searches each member field for its own UIDs", func(t *testing.T) {
+		idx := &fakeSequenceIndex{}
+
+		_, _, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", []string{"r"}, []string{"a", "b"})
+		require.NoError(t, err)
+
+		require.Len(t, idx.reqs, 2)
+		for i, want := range []struct {
+			field string
+			uids  []string
+		}{
+			{"recordingRuleUIDs", []string{"r"}},
+			{"alertRuleUIDs", []string{"a", "b"}},
+		} {
+			req := idx.reqs[i]
+			require.Equal(t, &resourcepb.ResourceKey{Namespace: "stacks-1", Group: "rules.alerting.grafana.app", Resource: "rulesequences"}, req.Options.Key)
+			require.Equal(t, []*resourcepb.Requirement{{Key: want.field, Operator: "in", Values: want.uids}}, req.Options.Fields)
+			require.Equal(t, []string{want.field}, req.Fields)
+			require.Equal(t, resourcepb.ResourceSearchRequest_FIELD_VALUES, req.ResultFormat)
+		}
+	})
+
+	t.Run("skips the search for a kind with no UIDs", func(t *testing.T) {
+		idx := &fakeSequenceIndex{}
+
+		_, _, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a"})
+		require.NoError(t, err)
+
+		require.Len(t, idx.reqs, 1)
+		require.Equal(t, "alertRuleUIDs", idx.reqs[0].Options.Fields[0].Key)
+	})
+
+	t.Run("maps each requested UID to the sequence that contains it", func(t *testing.T) {
+		idx := &fakeSequenceIndex{rows: map[string][]string{
+			"seq-1": {"a", "unrequested"},
+			"seq-2": {"b"},
+		}}
+
+		_, got, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a", "b", "c"})
+		require.NoError(t, err)
+
+		require.Equal(t, map[string]string{
+			"a": "seq-1",
+			"b": "seq-2",
+		}, got)
+	})
+
+	t.Run("keeps a recording rule and an alert rule with the same name apart", func(t *testing.T) {
+		idx := &fakeSequenceIndex{byField: map[string]map[string][]string{
+			"recordingRuleUIDs": {"seq-rec": {"x"}},
+			"alertRuleUIDs":     {"seq-alert": {"x"}},
+		}}
+
+		recording, alerting, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", []string{"x"}, []string{"x"})
+		require.NoError(t, err)
+
+		require.Equal(t, map[string]string{"x": "seq-rec"}, recording)
+		require.Equal(t, map[string]string{"x": "seq-alert"}, alerting)
+	})
+
+	t.Run("fails when the search returns fewer rows than it matched", func(t *testing.T) {
+		idx := &fakeSequenceIndex{rows: map[string][]string{"seq-1": {"a"}}, totalHits: 2}
+
+		_, _, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a"})
+		require.ErrorContains(t, err, "more than expected")
+	})
+
+	t.Run("fails when a rule belongs to more than one sequence", func(t *testing.T) {
+		idx := &fakeSequenceIndex{rows: map[string][]string{
+			"seq-1": {"a", "b"},
+			"seq-2": {"a"},
+		}}
+
+		_, _, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a", "b"})
+		require.ErrorContains(t, err, `rule "a" belongs to more than one rule sequence`)
+	})
+
+	t.Run("searches as the service so sequences the caller cannot read still count", func(t *testing.T) {
+		idx := &fakeSequenceIndex{}
+		ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{Type: types.TypeUser, UserUID: "viewer", OrgID: 1, Namespace: "stacks-1"})
+
+		_, _, err := newSequenceMembershipResolver(idx)(ctx, "stacks-1", nil, []string{"a"})
+		require.NoError(t, err)
+
+		require.True(t, identity.IsServiceIdentity(idx.ctx))
+		requester, err := identity.GetRequester(idx.ctx)
+		require.NoError(t, err)
+		require.Equal(t, "stacks-1", requester.GetNamespace())
+	})
+
+	t.Run("does not search when there are no UIDs", func(t *testing.T) {
+		idx := &fakeSequenceIndex{}
+
+		recording, alerting, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, nil)
+		require.NoError(t, err)
+
+		require.Empty(t, recording)
+		require.Empty(t, alerting)
+		require.Empty(t, idx.reqs)
+	})
+
+	t.Run("returns search errors", func(t *testing.T) {
+		idx := &fakeSequenceIndex{err: status.Error(codes.Unavailable, "index unavailable")}
+
+		_, _, err := newSequenceMembershipResolver(idx)(t.Context(), "stacks-1", nil, []string{"a"})
+		require.True(t, apierrors.IsServiceUnavailable(err), "gRPC status should map to an API status error: %v", err)
+	})
 }

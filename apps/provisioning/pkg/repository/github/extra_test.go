@@ -394,7 +394,7 @@ func TestExtra_Build(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			decrypter := tt.setupDecrypter()
 			webhookBuilder := tt.setupWebhook(t, tt.repo)
@@ -528,7 +528,7 @@ func TestExtra_Mutate(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 
 			e := github.Extra(nil, nil, nil, false, nil, nil, "")
 

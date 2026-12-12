@@ -90,7 +90,7 @@ func TestPreparedQueryUsesExecutionIdentityAndParameters(t *testing.T) {
 		}
 		return stream.Send(&dbproxyv1.QueryResponse{Rows: []*dbproxyv1.Row{{Values: []*dbproxyv1.Value{{Kind: &dbproxyv1.Value_Int64Value{Int64Value: 42}}}}}})
 	})
-	stmt, err := pool.PrepareContext(sqldriver.WithQuery(context.Background(), "stacks-1", "prepare.only"), "SELECT ?")
+	stmt, err := pool.PrepareContext(sqldriver.WithQuery(t.Context(), "stacks-1", "prepare.only"), "SELECT ?")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestPreparedQueryUsesExecutionIdentityAndParameters(t *testing.T) {
 			t.Errorf("close stmt: %v", err)
 		}
 	}()
-	ctx, cancel := context.WithTimeout(sqldriver.WithQuery(context.Background(), "stacks-123", "test.answer"), time.Second)
+	ctx, cancel := context.WithTimeout(sqldriver.WithQuery(t.Context(), "stacks-123", "test.answer"), time.Second)
 	defer cancel()
 	var got int64
 	if err := stmt.QueryRowContext(ctx, int64(7)).Scan(&got); err != nil {
@@ -144,7 +144,7 @@ func TestRowsPreserveMetadataAndValues(t *testing.T) {
 			{Kind: &dbproxyv1.Value_TimestampValue{TimestampValue: timestamppb.New(time.Time{})}},
 		}}}, Warnings: []*dbproxyv1.Warning{{Code: "2"}}})
 	})
-	rows, err := pool.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-2", "test.values"), "SELECT values")
+	rows, err := pool.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-2", "test.values"), "SELECT values")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -228,7 +228,7 @@ func TestLateStatusIsReportedWithoutReplay(t *testing.T) {
 		}
 		return withDetail.Err()
 	})
-	rows, err := pool.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-4", "test.late"), "SELECT n")
+	rows, err := pool.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-4", "test.late"), "SELECT n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +366,7 @@ func TestMalformedStreamFails(t *testing.T) {
 			pool := openPool(t, func(_ *dbproxyv1.QueryRequest, s grpc.ServerStreamingServer[dbproxyv1.QueryResponse]) error {
 				return send(s)
 			})
-			rows, err := pool.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-5", "test.malformed"), "SELECT n")
+			rows, err := pool.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-5", "test.malformed"), "SELECT n")
 			if err != nil {
 				if !strings.Contains(err.Error(), wantReason) {
 					t.Fatalf("error %q does not explain %s", err, name)
@@ -397,22 +397,22 @@ func TestMissingIdentityFailsLocallyAndPingIsUnsupported(t *testing.T) {
 		ctx    context.Context
 		reason string
 	}{
-		{context.Background(), "stack namespace and query name missing from context"},
-		{sqldriver.WithQuery(context.Background(), "stacks-0", "test.bad"), "invalid stack namespace: must identify a stack with a positive ID"},
-		{sqldriver.WithQuery(context.Background(), "stacks-999999999999999999999", "test.bad"), "invalid stack namespace: must identify a stack with a positive ID"},
-		{sqldriver.WithQuery(context.Background(), "stacks-1", "Bad.Name"), "invalid query name: must match ^[a-z][a-z0-9_.-]{0,127}$"},
+		{t.Context(), "stack namespace and query name missing from context"},
+		{sqldriver.WithQuery(t.Context(), "stacks-0", "test.bad"), "invalid stack namespace: must identify a stack with a positive ID"},
+		{sqldriver.WithQuery(t.Context(), "stacks-999999999999999999999", "test.bad"), "invalid stack namespace: must identify a stack with a positive ID"},
+		{sqldriver.WithQuery(t.Context(), "stacks-1", "Bad.Name"), "invalid query name: must match ^[a-z][a-z0-9_.-]{0,127}$"},
 	} {
 		if _, err := pool.QueryContext(tc.ctx, "SELECT 1"); err == nil || !strings.Contains(err.Error(), tc.reason) {
 			t.Fatalf("invalid identity error = %v, want reason %q", err, tc.reason)
 		}
 	}
-	if _, err := pool.ExecContext(context.Background(), "DELETE FROM t"); err == nil || !strings.Contains(err.Error(), "stack namespace") {
+	if _, err := pool.ExecContext(t.Context(), "DELETE FROM t"); err == nil || !strings.Contains(err.Error(), "stack namespace") {
 		t.Fatalf("exec = %v", err)
 	}
-	if _, err := pool.BeginTx(context.Background(), nil); err == nil || !strings.Contains(err.Error(), "stack namespace") {
+	if _, err := pool.BeginTx(t.Context(), nil); err == nil || !strings.Contains(err.Error(), "stack namespace") {
 		t.Fatalf("begin = %v", err)
 	}
-	if err := pool.PingContext(context.Background()); !errors.Is(err, sqldriver.ErrUnsupported) {
+	if err := pool.PingContext(t.Context()); !errors.Is(err, sqldriver.ErrUnsupported) {
 		t.Fatalf("ping = %v", err)
 	}
 	if attempts.Load() != 0 {
@@ -430,7 +430,7 @@ func TestClosingRowsCancelsStream(t *testing.T) {
 		close(cancelled)
 		return stream.Context().Err()
 	})
-	rows, err := pool.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-8", "test.cancel"), "SELECT n")
+	rows, err := pool.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-8", "test.cancel"), "SELECT n")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -455,7 +455,7 @@ func TestConcurrentContextsRemainIndependent(t *testing.T) {
 		group.Add(1)
 		go func(i int) {
 			defer group.Done()
-			ctx := sqldriver.WithQuery(context.Background(), fmt.Sprintf("stacks-%d", i), fmt.Sprintf("test.concurrent.%d", i))
+			ctx := sqldriver.WithQuery(t.Context(), fmt.Sprintf("stacks-%d", i), fmt.Sprintf("test.concurrent.%d", i))
 			rows, err := pool.QueryContext(ctx, "SELECT wait")
 			if err != nil {
 				t.Error(err)
@@ -494,7 +494,7 @@ func TestAllInputKindsAndValuer(t *testing.T) {
 		return stream.Send(&dbproxyv1.QueryResponse{Columns: []*dbproxyv1.Column{{Name: "n", ValueType: dbproxyv1.ValueType_VALUE_TYPE_INT64}}})
 	})
 	stamp := time.Date(2024, 6, 1, 12, 13, 14, 15, time.UTC)
-	rows, err := pool.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-9", "test.parameters"), "SELECT ?", nil, int64(-7), ^uint64(0), 1.5, true, "text", []byte{}, stamp, valuedString("converted"))
+	rows, err := pool.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-9", "test.parameters"), "SELECT ?", nil, int64(-7), ^uint64(0), 1.5, true, "text", []byte{}, stamp, valuedString("converted"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -527,7 +527,7 @@ func TestQueryNameCanBeReplacedWithoutLosingStack(t *testing.T) {
 		seen <- req.Namespace + "/" + req.QueryName
 		return stream.Send(&dbproxyv1.QueryResponse{Columns: []*dbproxyv1.Column{{ValueType: dbproxyv1.ValueType_VALUE_TYPE_INT64}}})
 	})
-	ctx := sqldriver.WithQuery(context.Background(), "stacks-10", "test.old")
+	ctx := sqldriver.WithQuery(t.Context(), "stacks-10", "test.old")
 	if sqldriver.QueryName(ctx) != "test.old" {
 		t.Fatalf("initial query name = %q", sqldriver.QueryName(ctx))
 	}
@@ -551,7 +551,7 @@ func TestFailureBeforeSchemaPreservesStatus(t *testing.T) {
 	pool := openPool(t, func(*dbproxyv1.QueryRequest, grpc.ServerStreamingServer[dbproxyv1.QueryResponse]) error {
 		return failure
 	})
-	_, err := pool.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-11", "test.failed"), "SELECT n")
+	_, err := pool.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-11", "test.failed"), "SELECT n")
 	if status.Code(err) != codes.Unavailable {
 		t.Fatalf("status = %v", err)
 	}
@@ -573,7 +573,7 @@ func TestCallerCancellationStopsQueryBeforeSchema(t *testing.T) {
 		close(cancelled)
 		return stream.Context().Err()
 	})
-	ctx, cancel := context.WithCancel(sqldriver.WithQuery(context.Background(), "stacks-12", "test.cancelled"))
+	ctx, cancel := context.WithCancel(sqldriver.WithQuery(t.Context(), "stacks-12", "test.cancelled"))
 	finished := make(chan error, 1)
 	go func() {
 		rows, err := pool.QueryContext(ctx, "SELECT wait")
@@ -601,7 +601,7 @@ func TestCallerCancellationStopsQueryBeforeSchema(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("server did not observe cancellation")
 	}
-	rows, err := pool.QueryContext(sqldriver.WithQuery(context.Background(), "stacks-12", "test.survives"), "SELECT n")
+	rows, err := pool.QueryContext(sqldriver.WithQuery(t.Context(), "stacks-12", "test.survives"), "SELECT n")
 	if err != nil {
 		t.Fatalf("shared transport unusable: %v", err)
 	}
@@ -614,5 +614,29 @@ func TestCallerCancellationStopsQueryBeforeSchema(t *testing.T) {
 	}
 	if err := rows.Err(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestValidateQuery(t *testing.T) {
+	for _, tc := range []struct {
+		namespace, name, err string
+	}{
+		{"stacks-1", "plugin_settings.update", ""},
+		{"stacks-0", "plugin_settings.update", "invalid stack namespace"},
+		{"default", "plugin_settings.update", "invalid stack namespace"},
+		{"stacks-1", "", "invalid query name"},
+		{"stacks-1", "PluginSettings.update", "invalid query name"},
+		{"stacks-1", "a" + strings.Repeat("b", 128), "invalid query name"},
+	} {
+		err := sqldriver.ValidateQuery(tc.namespace, tc.name)
+		if tc.err == "" {
+			if err != nil {
+				t.Errorf("ValidateQuery(%q, %q) = %v, want nil", tc.namespace, tc.name, err)
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), tc.err) {
+			t.Errorf("ValidateQuery(%q, %q) = %v, want %q", tc.namespace, tc.name, err, tc.err)
+		}
 	}
 }

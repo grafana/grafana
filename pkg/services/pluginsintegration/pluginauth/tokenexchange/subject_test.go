@@ -1,7 +1,6 @@
 package tokenexchange
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -58,13 +57,13 @@ func TestUnattendedDelegationHTTPClient(t *testing.T) {
 		{name: "service account in another org", typ: "service-account", sub: "service-account:8", uid: "uid-8", namespace: "org-3", expiresIn: new(60), lifetime: time.Minute},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			result, err := exchange.Exchange(context.Background(), authnlib.TokenExchangeRequest{
+			result, err := exchange.Exchange(t.Context(), authnlib.TokenExchangeRequest{
 				Namespace: tc.namespace, Audiences: []string{"grafana"}, ExpiresIn: tc.expiresIn,
 				Subject:                        &authnlib.TokenExchangeSubject{Sub: tc.sub, Identifier: tc.uid, Type: tc.typ, Namespace: tc.namespace},
 				RestrictedDelegatedPermissions: []string{"dashboard.grafana.app/dashboards:get"},
 			})
 			require.NoError(t, err)
-			claims, err := verifier.Verify(context.Background(), result.Token)
+			claims, err := verifier.Verify(t.Context(), result.Token)
 			require.NoError(t, err)
 			require.Equal(t, "access-policy:allowed-app", claims.Subject)
 			require.Equal(t, "plugin:allowed-app", claims.Rest.ServiceIdentity)
@@ -132,7 +131,7 @@ func TestUnattendedDelegationPreservesManifestGrant(t *testing.T) {
 			}
 			require.Equal(t, http.StatusOK, rec.Code, result.Error)
 			require.NotNil(t, result.Data)
-			claims, err := verifier.Verify(context.Background(), result.Data.Token)
+			claims, err := verifier.Verify(t.Context(), result.Data.Token)
 			require.NoError(t, err)
 			require.True(t, claims.Rest.IsOnBehalfOfUser())
 			require.Equal(t, tc.want, claims.Rest.DelegatedPermissions)
@@ -205,7 +204,7 @@ func TestUnattendedDelegationSettingsApplyOnlyToSubjectRequests(t *testing.T) {
 	verifier := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{"grafana"}}, keys)
 	exchanger, err := v3.LocalTokenExchanger()
 	require.NoError(t, err)
-	inbound, err := exchanger.Exchange(context.Background(), authnlib.TokenExchangeRequest{
+	inbound, err := exchanger.Exchange(t.Context(), authnlib.TokenExchangeRequest{
 		Namespace: "default", Audiences: []string{"example-app"}, SubjectToken: sdkTestIDToken(t, "default"),
 	})
 	require.NoError(t, err)
@@ -253,7 +252,7 @@ func TestUnattendedDelegationSettingsApplyOnlyToSubjectRequests(t *testing.T) {
 						return
 					}
 					require.Equal(t, http.StatusOK, rec.Code, result.Error)
-					claims, err := verifier.Verify(context.Background(), result.Data.Token)
+					claims, err := verifier.Verify(t.Context(), result.Data.Token)
 					require.NoError(t, err)
 					lifetime := 5 * time.Minute
 					switch mode {
@@ -263,7 +262,8 @@ func TestUnattendedDelegationSettingsApplyOnlyToSubjectRequests(t *testing.T) {
 						require.Equal(t, []string{"dashboard.grafana.app/dashboards:get"}, claims.Rest.DelegatedPermissions)
 					case "service":
 						require.Equal(t, manifestGrant, claims.Rest.Permissions)
-						require.Empty(t, claims.Rest.DelegatedPermissions)
+						// The policy's own delegated permissions, untouched by the unattended settings.
+						require.Equal(t, append([]string{"plugins.app:access"}, manifestGrant...), claims.Rest.DelegatedPermissions)
 					case "subjectToken":
 						require.Empty(t, claims.Rest.Permissions)
 						require.Equal(t, append([]string{"plugins.app:access"}, manifestGrant...), claims.Rest.DelegatedPermissions)

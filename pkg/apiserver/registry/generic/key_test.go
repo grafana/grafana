@@ -146,21 +146,21 @@ func TestClusterScopedKeyFunc(t *testing.T) {
 	}{
 		{
 			name:     "Valid cluster-scoped resource",
-			ctx:      context.Background(),
+			ctx:      t.Context(),
 			objName:  "admin",
 			expected: "/group/iam.grafana.app/resource/globalroles/name/admin",
 			wantErr:  false,
 		},
 		{
 			name:    "Empty name should error",
-			ctx:     context.Background(),
+			ctx:     t.Context(),
 			objName: "",
 			wantErr: true,
 			errMsg:  "Name parameter required",
 		},
 		{
 			name:    "Invalid name with path separator",
-			ctx:     context.Background(),
+			ctx:     t.Context(),
 			objName: "invalid/name",
 			wantErr: true,
 			errMsg:  "Name parameter invalid",

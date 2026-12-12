@@ -56,7 +56,7 @@ func TestRunMTAsLeader_FollowerDoesNotSchedule(t *testing.T) {
 	r := newCountingMTRunner(&listCalls, nil)
 	r.leaderElector = leaderelection.NewNoopElector()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 	err := r.Run(ctx)
 
@@ -76,7 +76,7 @@ func TestRunMTAsLeader_LeaderRunsScheduler(t *testing.T) {
 	r := createTestMTRunner(checkClient, &MockClient{}, &MockCheckService{checks: []checks.Check{}})
 	r.leaderElector = leaderelection.NewDefaultElector()
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 	err := r.Run(ctx)
 
@@ -171,7 +171,7 @@ func TestRunMTAsLeader_SchedulerErrorReleasesLeaseAndIsReturned(t *testing.T) {
 		return ctx.Err()
 	}}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	err := r.Run(ctx)
 
@@ -196,7 +196,7 @@ func TestRunMTAsLeader_SchedulerContextErrorWhileLeadingReleasesLease(t *testing
 		return ctx.Err()
 	}}
 
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
 	err := r.Run(ctx)
 
@@ -218,11 +218,11 @@ func TestRunMTElectionRound_LateCallbackSkipped(t *testing.T) {
 		return nil
 	}}
 
-	err := r.runMTElectionRound(context.Background(), &logging.NoOpLogger{})
+	err := r.runMTElectionRound(t.Context(), &logging.NoOpLogger{})
 	require.NoError(t, err)
 	require.NotNil(t, lateFn)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
 	defer cancel()
 	lateFn(ctx)
 	assert.Zero(t, listCalls.Load(), "a callback arriving after the round ended must not run the scheduler")
@@ -236,7 +236,7 @@ func TestRunMTElectionRound_ElectorErrorIsReturned(t *testing.T) {
 		return electErr
 	}}
 
-	err := r.Run(context.Background())
+	err := r.Run(t.Context())
 	assert.ErrorIs(t, err, electErr)
 	assert.Zero(t, listCalls.Load())
 }

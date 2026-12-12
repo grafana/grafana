@@ -1,7 +1,6 @@
 package cachekvstore
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"sort"
@@ -20,29 +19,29 @@ func TestNamespacedStore(t *testing.T) {
 		store := NewCacheKvStore(kvstore.NewFakeKVStore(), namespace)
 
 		t.Run("default last updated time is zero", func(t *testing.T) {
-			ts, err := store.GetLastUpdated(context.Background())
+			ts, err := store.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			require.Zero(t, ts)
 		})
 
 		t.Run("Get returns false if key does not exist", func(t *testing.T) {
-			_, ok, err := store.Get(context.Background(), "key")
+			_, ok, err := store.Get(t.Context(), "key")
 			require.NoError(t, err)
 			require.False(t, ok)
 		})
 
 		t.Run("Set sets the value and updates the last updated time", func(t *testing.T) {
-			ts, err := store.GetLastUpdated(context.Background())
+			ts, err := store.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			require.Zero(t, ts)
 
-			require.NoError(t, store.Set(context.Background(), "key", "value"))
-			ts, err = store.GetLastUpdated(context.Background())
+			require.NoError(t, store.Set(t.Context(), "key", "value"))
+			ts, err = store.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			require.NotZero(t, ts)
 			require.WithinDuration(t, ts, time.Now(), time.Second*10)
 
-			v, ok, err := store.Get(context.Background(), "key")
+			v, ok, err := store.Get(t.Context(), "key")
 			require.NoError(t, err)
 			require.True(t, ok)
 			require.Equal(t, "value", v)
@@ -50,32 +49,32 @@ func TestNamespacedStore(t *testing.T) {
 
 		t.Run("Delete deletes the value", func(t *testing.T) {
 			// First store
-			require.NoError(t, store.Set(context.Background(), "key", "value"))
+			require.NoError(t, store.Set(t.Context(), "key", "value"))
 
 			// Then read it
-			v, ok, err := store.Get(context.Background(), "key")
+			v, ok, err := store.Get(t.Context(), "key")
 			require.NoError(t, err)
 			require.True(t, ok)
 			require.Equal(t, "value", v)
 
 			// Delete it
-			require.NoError(t, store.Delete(context.Background(), "key"))
+			require.NoError(t, store.Delete(t.Context(), "key"))
 
 			// Read it again
-			_, ok, err = store.Get(context.Background(), "key")
+			_, ok, err = store.Get(t.Context(), "key")
 			require.NoError(t, err)
 			require.False(t, ok)
 		})
 
 		t.Run("sets last updated on delete", func(t *testing.T) {
 			store := NewCacheKvStore(kvstore.NewFakeKVStore(), namespace)
-			ts, err := store.GetLastUpdated(context.Background())
+			ts, err := store.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			require.Zero(t, ts)
 
-			require.NoError(t, store.Delete(context.Background(), "key"))
+			require.NoError(t, store.Delete(t.Context(), "key"))
 
-			ts, err = store.GetLastUpdated(context.Background())
+			ts, err = store.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			require.WithinDuration(t, time.Now(), ts, time.Second*10)
 		})
@@ -85,10 +84,10 @@ func TestNamespacedStore(t *testing.T) {
 
 			// Set in underlying store
 			ts := time.Now()
-			require.NoError(t, store.kv.Set(context.Background(), keyLastUpdated, ts.Format(time.RFC3339)))
+			require.NoError(t, store.kv.Set(t.Context(), keyLastUpdated, ts.Format(time.RFC3339)))
 
 			// Make sure we get the same value
-			storeTs, err := store.GetLastUpdated(context.Background())
+			storeTs, err := store.GetLastUpdated(t.Context())
 			require.NoError(t, err)
 			// Format to account for marshal/unmarshal differences
 			require.Equal(t, ts.Format(time.RFC3339), storeTs.Format(time.RFC3339))
@@ -96,9 +95,9 @@ func TestNamespacedStore(t *testing.T) {
 
 		t.Run("last updated key is used in SetLastUpdated", func(t *testing.T) {
 			store := NewCacheKvStore(kvstore.NewFakeKVStore(), namespace)
-			require.NoError(t, store.SetLastUpdated(context.Background()))
+			require.NoError(t, store.SetLastUpdated(t.Context()))
 
-			marshaledStoreTs, ok, err := store.kv.Get(context.Background(), keyLastUpdated)
+			marshaledStoreTs, ok, err := store.kv.Get(t.Context(), keyLastUpdated)
 			require.NoError(t, err)
 			require.True(t, ok)
 			storeTs, err := time.Parse(time.RFC3339, marshaledStoreTs)
@@ -108,7 +107,7 @@ func TestNamespacedStore(t *testing.T) {
 
 		t.Run("ListKeys", func(t *testing.T) {
 			t.Run("returns empty list if no keys", func(t *testing.T) {
-				keys, err := store.ListKeys(context.Background())
+				keys, err := store.ListKeys(t.Context())
 				require.NoError(t, err)
 				require.Empty(t, keys)
 			})
@@ -117,12 +116,12 @@ func TestNamespacedStore(t *testing.T) {
 				expectedKeys := make([]string, 0, 10)
 				for i := range 10 {
 					k := fmt.Sprintf("key-%d", i)
-					err := store.Set(context.Background(), k, fmt.Sprintf("value-%d", i))
+					err := store.Set(t.Context(), k, fmt.Sprintf("value-%d", i))
 					expectedKeys = append(expectedKeys, k)
 					require.NoError(t, err)
 				}
 
-				keys, err := store.ListKeys(context.Background())
+				keys, err := store.ListKeys(t.Context())
 				require.NoError(t, err)
 
 				sort.Strings(expectedKeys)

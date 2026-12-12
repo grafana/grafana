@@ -1,7 +1,6 @@
 package plugincheck
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -60,7 +59,7 @@ func TestTwinmakerSceneViewerStep_Run(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			step := &twinmakerSceneViewerStep{}
 
-			failures, err := step.Run(context.Background(), log, &advisor.CheckSpec{}, tt.input)
+			failures, err := step.Run(t.Context(), log, &advisor.CheckSpec{}, tt.input)
 			if tt.wantErr {
 				require.Error(t, err)
 				return

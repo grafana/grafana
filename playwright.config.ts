@@ -186,7 +186,7 @@ export default defineConfig<PluginOptions>({
       use: {
         openFeature: {
           flags: {
-            cujTracking: true,
+            'grafana.cujTracking': true,
           },
         },
       },

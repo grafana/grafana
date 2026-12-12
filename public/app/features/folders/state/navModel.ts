@@ -72,7 +72,7 @@ export function buildNavModel(
     });
   }
 
-  if (!isProvisioned && getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false)) {
+  if (!isProvisioned && getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true)) {
     model.children!.push({
       active: false,
       icon: 'gf-variable',

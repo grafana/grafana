@@ -1,7 +1,6 @@
 package sourcepathguard
 
 import (
-	"context"
 	"strings"
 	"testing"
 
@@ -328,7 +327,7 @@ func awaitJobDone(t *testing.T, helper *common.GitTestHelper, job *unstructured.
 
 	var finished *unstructured.Unstructured
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
-		result, err := helper.Repositories.Resource.Get(context.Background(), repo, metav1.GetOptions{},
+		result, err := helper.Repositories.Resource.Get(t.Context(), repo, metav1.GetOptions{},
 			"jobs", string(job.GetUID()))
 
 		if !assert.False(collect, apierrors.IsNotFound(err)) {

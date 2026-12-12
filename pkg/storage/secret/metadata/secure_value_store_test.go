@@ -44,7 +44,7 @@ func createTestKeeper(t *testing.T, ctx context.Context, keeperStorage contracts
 }
 
 func Test_SecureValueMetadataStorage_CreateAndRead(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	testDB := sqlstore.NewTestStore(t, sqlstore.WithMigrator(migrator.New()))
 	tracer := noop.NewTracerProvider().Tracer("test")
 	db := database.ProvideDatabase(testDB, tracer)

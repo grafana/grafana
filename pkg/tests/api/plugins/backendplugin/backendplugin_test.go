@@ -70,7 +70,7 @@ func TestIntegrationBackendPlugins(t *testing.T) {
 			testEnv:              testEnv,
 		}
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// Each scenario gets its own outgoing server
 		tsCtx.outgoingServer = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -7,14 +7,12 @@ set -euo pipefail
 #   BUILD_NUMBER        – CI build number / ID
 #   OS                  – target OS (e.g. linux, darwin)
 #   ARCH                – target architecture (e.g. amd64, arm64)
-#   GO                  – path to 'go'. default: 'go' (determined by $PATH by default).
 
 : "${TARGZ_PACKAGE_NAME:=grafana}"
 : "${BUILD_VERSION:?BUILD_VERSION is required}"
 : "${BUILD_NUMBER:=local}"
 : "${OS:?OS is required}"
 : "${ARCH:?ARCH is required}"
-: "${GO:=go}"
 
 # Keep macOS tar from adding AppleDouble (._*) entries; extracting those on
 # Linux plants extra files inside plugin dirs, breaking signature validation.
@@ -42,11 +40,10 @@ if [[ ! -d "${REPO_ROOT}/conf" ]]; then
 fi
 
 rm -rf "${STAGING}"
-mkdir -p "${DIR}/tools" "${DIR}/docs" "${DIR}/packaging"
+mkdir -p "${DIR}/docs" "${DIR}/packaging"
 
 echo "${BUILD_VERSION}" > "${DIR}/VERSION"
 cp LICENSE NOTICE.md README.md Dockerfile "${DIR}/"
-cp "$("${GO}" env GOROOT)/lib/time/zoneinfo.zip" "${DIR}/tools/"
 
 cp -r conf "${DIR}/conf"
 

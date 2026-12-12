@@ -6,7 +6,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"gopkg.in/ini.v1"
 
-	"github.com/grafana/grafana-app-sdk/plugin"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/setting"
 )
@@ -197,8 +197,8 @@ func TestProvideConfigDecision(t *testing.T) {
 		{name: "token exchange", token: "cap-token", url: "https://auth.example.com/v1/sign-access-token", want: false},
 		{name: "misconfigured token exchange", token: "cap-token", want: false},
 		{name: "real JWKS URL", jwksURL: "https://auth.example.com/v1/keys", want: false},
-		{name: "host " + plugin.EnvVarGrafanaJWKS, hostEnv: plugin.EnvVarGrafanaJWKS, want: false},
-		{name: "host " + plugin.EnvVarGrafanaJWKSURL, hostEnv: plugin.EnvVarGrafanaJWKSURL, want: false},
+		{name: "host " + sdkauth.EnvVarGrafanaJWKS, hostEnv: sdkauth.EnvVarGrafanaJWKS, want: false},
+		{name: "host " + sdkauth.EnvVarGrafanaJWKSURL, hostEnv: sdkauth.EnvVarGrafanaJWKSURL, want: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.hostEnv != "" {

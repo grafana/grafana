@@ -119,7 +119,7 @@ func TestSendOrErr(t *testing.T) {
 	err = sendOrErr(ctxFromTest(t), c, val)
 	require.NoError(t, err)
 
-	canceledCtx, cancel := context.WithCancel(context.Background())
+	canceledCtx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	err = sendOrErr(canceledCtx, c, val)
@@ -143,7 +143,7 @@ func TestRecvOrErr(t *testing.T) {
 	)
 	var c chan int
 
-	canceledCtx, cancel := context.WithCancel(context.Background())
+	canceledCtx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	got := witness
@@ -179,7 +179,7 @@ func cleanupAC[T any](t *testing.T, send chan<- T, recv <-chan T, ctrl *Adaptive
 		require.ErrorIs(t, err, ErrAdaptiveChanClosed)
 		require.Equal(t, AdaptiveChanStats{}, stats)
 
-		canceledCtx, cancel := context.WithCancel(context.Background())
+		canceledCtx, cancel := context.WithCancel(context.WithoutCancel(t.Context()))
 		cancel()
 		assertCtrlWriteErr(t, ctrl, canceledCtx, context.Canceled)
 
@@ -266,7 +266,7 @@ func ctxFromTestWithDefault(t *testing.T, d time.Duration) context.Context {
 	if !ok {
 		deadline = time.Now().Add(d)
 	}
-	ctx, cancel := context.WithDeadline(context.Background(), deadline)
+	ctx, cancel := context.WithDeadline(context.WithoutCancel(t.Context()), deadline)
 	t.Cleanup(cancel)
 	return ctx
 }

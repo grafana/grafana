@@ -91,7 +91,7 @@ func sqLite3TestDB() (*TestDB, error) {
 			}
 		}
 
-		err = os.Mkdir(filepath.Join(dir, "grafana-test"), 0750)
+		err = os.Mkdir(filepath.Join(dir, "grafana-test"), 0o750)
 		if err != nil && !errors.Is(err, fs.ErrExist) {
 			return nil, err
 		}

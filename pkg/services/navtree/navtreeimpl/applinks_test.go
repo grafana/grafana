@@ -891,6 +891,12 @@ func TestReadingNavigationSettings(t *testing.T) {
 		require.Equal(t, "observability", service.navigationAppConfig["grafana-k8s-app"].SectionID)
 		require.Equal(t, navtree.NavIDRoot, service.navigationAppConfig["grafana-workflows-app"].SectionID)
 		require.Equal(t, int64(navtree.WeightWorkflows), service.navigationAppConfig["grafana-workflows-app"].SortWeight)
+
+		resources := service.navigationAppConfig["grafana-unifiedresourceview-app"]
+		require.Equal(t, navtree.NavIDRoot, resources.SectionID)
+		require.Equal(t, int64(navtree.WeightApps-1), resources.SortWeight)
+		require.Equal(t, "Resources", resources.Text)
+		require.Equal(t, "layers", resources.Icon)
 	})
 
 	t.Run("Can add additional overrides via ini system", func(t *testing.T) {
@@ -1250,6 +1256,94 @@ func TestAssistantPagesTopLevelNavigation(t *testing.T) {
 			require.Equal(t, []*navtree.NavLink{dashboards, pages, explore, ai}, tree.Children)
 		})
 	}
+}
+
+func TestUnifiedResourceViewTopLevelNavigation(t *testing.T) {
+	resourcesApp := pluginstore.Plugin{
+		JSONData: plugins.JSONData{
+			ID:   unifiedResourceViewAppID,
+			Name: "Browse resources",
+			Type: plugins.TypeApp,
+			Includes: []*plugins.Includes{
+				{Name: "Resources", Path: "/a/grafana-unifiedresourceview-app/resources", Type: "page", AddToNav: true, DefaultNav: true},
+			},
+		},
+	}
+
+	// Has no placement of its own, so it lands in More apps.
+	otherApp := pluginstore.Plugin{
+		JSONData: plugins.JSONData{
+			ID:   "some-other-app",
+			Name: "Other app",
+			Type: plugins.TypeApp,
+			Includes: []*plugins.Includes{
+				{Name: "Home", Path: "/a/some-other-app/home", Type: "page", AddToNav: true, DefaultNav: true},
+			},
+		},
+	}
+
+	newService := func(installed ...pluginstore.Plugin) ServiceImpl {
+		cfg := setting.NewCfg()
+		cfg.AppSubURL = "/grafana"
+		settings := map[string]*pluginsettings.DTO{}
+		for _, p := range installed {
+			settings[p.ID] = &pluginsettings.DTO{OrgID: 1, PluginID: p.ID, Enabled: true}
+		}
+		service := ServiceImpl{
+			log:            log.New("navtree"),
+			cfg:            cfg,
+			accessControl:  accesscontrolmock.New().WithPermissions([]ac.Permission{{Action: pluginaccesscontrol.ActionAppAccess, Scope: "*"}}),
+			pluginSettings: &pluginsettings.FakePluginSettings{Plugins: settings},
+			features:       featuremgmt.WithFeatures(),
+			pluginStore:    &pluginstore.FakePluginStore{PluginList: installed},
+		}
+		service.readNavigationSettings()
+		return service
+	}
+
+	httpReq, err := http.NewRequest(http.MethodGet, "/", nil)
+	require.NoError(t, err)
+	reqCtx := &contextmodel.ReqContext{SignedInUser: &user.SignedInUser{}, Context: &web.Context{Req: httpReq}}
+
+	newTree := func() (*navtree.NavTreeRoot, *navtree.NavLink, *navtree.NavLink) {
+		starred := &navtree.NavLink{Id: "starred", SortWeight: navtree.WeightSavedItems}
+		dashboards := &navtree.NavLink{Id: navtree.NavIDDashboards, SortWeight: navtree.WeightDashboard}
+		return &navtree.NavTreeRoot{Children: []*navtree.NavLink{dashboards, starred}}, starred, dashboards
+	}
+
+	t.Run("is a childless top-level link placed directly above More apps when the app is installed", func(t *testing.T) {
+		service := newService(resourcesApp, otherApp)
+		tree, starred, dashboards := newTree()
+		require.NoError(t, service.addAppLinks(tree, reqCtx))
+
+		resources := tree.FindById("plugin-page-" + unifiedResourceViewAppID)
+		require.NotNil(t, resources)
+		require.Contains(t, tree.Children, resources)
+		require.Equal(t, "Resources", resources.Text)
+		require.Equal(t, "layers", resources.Icon)
+		require.Equal(t, unifiedResourceViewAppID, resources.PluginID)
+		require.Equal(t, "/grafana/a/grafana-unifiedresourceview-app/resources", resources.Url)
+		require.Empty(t, resources.Children)
+
+		moreApps := tree.FindById(navtree.NavIDApps)
+		require.NotNil(t, moreApps)
+		require.Len(t, moreApps.Children, 1)
+		require.Equal(t, "plugin-page-some-other-app", moreApps.Children[0].Id)
+
+		tree.Sort()
+		require.Equal(t, []*navtree.NavLink{starred, dashboards, resources, moreApps}, tree.Children)
+	})
+
+	t.Run("adds nothing, and no empty More apps section, when the app is not installed", func(t *testing.T) {
+		service := newService()
+		tree, starred, dashboards := newTree()
+		require.NoError(t, service.addAppLinks(tree, reqCtx))
+
+		tree.Sort()
+		require.Equal(t, []*navtree.NavLink{starred, dashboards}, tree.Children)
+		require.Nil(t, tree.FindById("plugin-page-"+unifiedResourceViewAppID))
+		require.Nil(t, tree.FindById(navtree.NavIDApps))
+	})
 }
 
 func TestNestMaintenanceWindowsUnderSLO(t *testing.T) {

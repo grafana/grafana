@@ -4,6 +4,7 @@ import { FlagKeys, getAppPluginMetas, getCachedPromise, getFeatureFlagClient } f
 import CentralAlertHistorySceneExposedComponent from 'app/features/alerting/unified/components/rules/central-state-history/CentralAlertHistorySceneExposedComponent';
 import { CreateAlertFromPanelExposedComponentLazy } from 'app/features/alerting/unified/extensions/CreateAlertFromPanelExposedComponentLazy';
 import { FolderPermissionsExposedComponentLazy } from 'app/features/browse-dashboards/components/FolderPermissionsExposedComponentLazy';
+import { NewFolderFormExposedComponentLazy } from 'app/features/browse-dashboards/components/NewFolderFormExposedComponentLazy';
 import { AddToDashboardFormExposedComponent } from 'app/features/dashboard-scene/addToDashboard/AddToDashboardFormExposedComponent';
 import { DashboardViewLazy } from 'app/features/dashboard-scene/embedding/DashboardViewLazy';
 import { OpenQueryLibraryExposedComponent } from 'app/features/explore/QueryLibrary/OpenQueryLibraryExposedComponent';
@@ -80,6 +81,12 @@ function registerCoreExtensions({ addedLinksRegistry, exposedComponentsRegistry 
         title: 'Folder permissions',
         description: 'Folder permissions editor, as in the folder page "Manage permissions" drawer',
         component: FolderPermissionsExposedComponentLazy,
+      },
+      {
+        id: PluginExtensionExposedComponents.NewFolderFormV1,
+        title: 'New folder form',
+        description: 'The new folder form from the Dashboards page, for a host that shows it in its own drawer',
+        component: NewFolderFormExposedComponentLazy,
       },
       {
         id: PluginExtensionExposedComponents.StarToolbarButtonV1,

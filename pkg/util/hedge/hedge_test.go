@@ -25,7 +25,7 @@ func TestDoReturnsFirstSuccessfulNonScoreValue(t *testing.T) {
 			Count int
 		}
 		var calls atomic.Int32
-		value, err := hedge.Do(context.Background(), hedge.Policy{Delay: time.Second}, func(ctx context.Context) (response, error) {
+		value, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second}, func(ctx context.Context) (response, error) {
 			if calls.Add(1) == 1 {
 				<-ctx.Done()
 				return response{}, ctx.Err()
@@ -42,7 +42,7 @@ func TestDoFastFailureDoesNotStartDuplicate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		failure := errors.New("unavailable")
 		var calls atomic.Int32
-		_, err := hedge.Do(context.Background(), hedge.Policy{Delay: time.Second}, func(context.Context) (string, error) {
+		_, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second}, func(context.Context) (string, error) {
 			calls.Add(1)
 			return "", failure
 		})
@@ -54,7 +54,7 @@ func TestDoFastFailureDoesNotStartDuplicate(t *testing.T) {
 func TestDoSuppressPreventsTimedDuplicateWhilePrimaryContinues(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls atomic.Int32
-		value, err := hedge.Do(context.Background(), hedge.Policy{Delay: time.Second}, func(ctx context.Context) (int, error) {
+		value, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second}, func(ctx context.Context) (int, error) {
 			calls.Add(1)
 			hedge.Suppress(ctx)
 			hedge.Suppress(ctx)
@@ -72,13 +72,13 @@ func TestDoSuppressionWinsTimerAuthorizationRace(t *testing.T) {
 		var calls atomic.Int32
 		attemptCtx := make(chan context.Context, 1)
 		release := make(chan struct{})
-		span := &notifyingSpan{Span: trace.SpanFromContext(context.Background()), onEvent: func(name string) {
+		span := &notifyingSpan{Span: trace.SpanFromContext(t.Context()), onEvent: func(name string) {
 			if name == "hedge.timer_elapsed" {
 				hedge.Suppress(<-attemptCtx)
 				close(release)
 			}
 		}}
-		ctx := trace.ContextWithSpan(context.Background(), span)
+		ctx := trace.ContextWithSpan(t.Context(), span)
 		value, err := hedge.Do(ctx, hedge.Policy{Delay: time.Second}, func(ctx context.Context) (int, error) {
 			calls.Add(1)
 			attemptCtx <- ctx
@@ -95,7 +95,7 @@ func TestDoAuthorizedPeerContinuesAfterSuppression(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls atomic.Int32
 		secondStarted := make(chan struct{})
-		value, err := hedge.Do(context.Background(), hedge.Policy{Delay: time.Second}, func(ctx context.Context) (int, error) {
+		value, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second}, func(ctx context.Context) (int, error) {
 			if calls.Add(1) == 1 {
 				<-secondStarted
 				hedge.Suppress(ctx)
@@ -112,7 +112,7 @@ func TestDoAuthorizedPeerContinuesAfterSuppression(t *testing.T) {
 }
 
 func TestSuppressOutsideDoIsHarmless(t *testing.T) {
-	hedge.Suppress(context.Background())
+	hedge.Suppress(t.Context())
 }
 
 func TestDoConcurrentSearchesHaveIndependentSuppressionGates(t *testing.T) {
@@ -125,7 +125,7 @@ func TestDoConcurrentSearchesHaveIndependentSuppressionGates(t *testing.T) {
 		suppressedStarted := make(chan struct{})
 		suppressedResult := make(chan outcome, 1)
 		go func() {
-			value, err := hedge.Do(context.Background(), hedge.Policy{Delay: time.Second}, func(ctx context.Context) (int, error) {
+			value, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second}, func(ctx context.Context) (int, error) {
 				suppressedCalls.Add(1)
 				hedge.Suppress(ctx)
 				close(suppressedStarted)
@@ -139,7 +139,7 @@ func TestDoConcurrentSearchesHaveIndependentSuppressionGates(t *testing.T) {
 		hedgedStarted := make(chan struct{})
 		hedgedResult := make(chan outcome, 1)
 		go func() {
-			value, err := hedge.Do(context.Background(), hedge.Policy{Delay: time.Second}, func(ctx context.Context) (int, error) {
+			value, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second}, func(ctx context.Context) (int, error) {
 				if hedgedCalls.Add(1) == 1 {
 					close(hedgedStarted)
 					<-ctx.Done()
@@ -163,7 +163,7 @@ func TestDoConcurrentSearchesHaveIndependentSuppressionGates(t *testing.T) {
 }
 
 func TestDoCancellationAfterSuppressionRetainsCause(t *testing.T) {
-	ctx, cancel := context.WithCancelCause(context.Background())
+	ctx, cancel := context.WithCancelCause(t.Context())
 	defer cancel(nil)
 	cause := errors.New("caller cancelled")
 	_, err := hedge.Do(ctx, hedge.Policy{Delay: time.Hour}, func(attemptCtx context.Context) (int, error) {
@@ -180,7 +180,7 @@ func TestDoNonpositiveDelayNeverStartsDuplicateAfterFailure(t *testing.T) {
 		t.Run(delay.String(), func(t *testing.T) {
 			var calls atomic.Int32
 			failure := errors.New("provider failed")
-			_, err := hedge.Do(context.Background(), hedge.Policy{Delay: delay}, func(context.Context) (string, error) {
+			_, err := hedge.Do(t.Context(), hedge.Policy{Delay: delay}, func(context.Context) (string, error) {
 				calls.Add(1)
 				return "", failure
 			})
@@ -196,7 +196,7 @@ func TestDoFirstSuccessSurvivesPeerFailureAndBothFailuresJoin(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				first, second := errors.New("first"), errors.New("second")
 				var calls atomic.Int32
-				value, err := hedge.Do(context.Background(), hedge.Policy{Delay: time.Second}, func(context.Context) (string, error) {
+				value, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second}, func(context.Context) (string, error) {
 					if calls.Add(1) == 1 {
 						<-time.After(1100 * time.Millisecond)
 						return "", first
@@ -223,7 +223,7 @@ func TestDoFirstSuccessSurvivesPeerFailureAndBothFailuresJoin(t *testing.T) {
 func TestDoRetainsCustomDeadlineCauseAndEarlierFailure(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cause, failure := errors.New("budget exhausted"), errors.New("first failed")
-		ctx, cancel := context.WithTimeoutCause(context.Background(), time.Second, cause)
+		ctx, cancel := context.WithTimeoutCause(t.Context(), time.Second, cause)
 		defer cancel()
 		var calls atomic.Int32
 		_, err := hedge.Do(ctx, hedge.Policy{Delay: 500 * time.Millisecond}, func(ctx context.Context) (int, error) {
@@ -240,13 +240,13 @@ func TestDoRetainsCustomDeadlineCauseAndEarlierFailure(t *testing.T) {
 }
 
 func TestDoRecoversAttemptPanic(t *testing.T) {
-	_, err := hedge.Do(context.Background(), hedge.Policy{}, func(context.Context) (int, error) { panic("boom") })
+	_, err := hedge.Do(t.Context(), hedge.Policy{}, func(context.Context) (int, error) { panic("boom") })
 	require.ErrorContains(t, err, "boom")
 	require.ErrorContains(t, err, "hedge_test.go")
 }
 
 func TestDoGoexitCannotReturnSuccessfulZeroValue(t *testing.T) {
-	value, err := hedge.Do(context.Background(), hedge.Policy{}, func(context.Context) (int, error) {
+	value, err := hedge.Do(t.Context(), hedge.Policy{}, func(context.Context) (int, error) {
 		runtime.Goexit()
 		return 42, nil
 	})
@@ -258,7 +258,7 @@ func TestDoGoexitDoesNotCancelPendingSuccess(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls atomic.Int32
 		secondStarted := make(chan struct{})
-		value, err := hedge.Do(context.Background(), hedge.Policy{Delay: time.Second}, func(context.Context) (int, error) {
+		value, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second}, func(context.Context) (int, error) {
 			if calls.Add(1) == 1 {
 				<-secondStarted
 				runtime.Goexit()
@@ -280,7 +280,7 @@ func TestDoLateLosingGoexitCannotBlock(t *testing.T) {
 		var calls atomic.Int32
 		release := make(chan struct{})
 		workerDone := make(chan struct{})
-		value, err := hedge.Do(context.Background(), hedge.Policy{Delay: time.Second}, func(context.Context) (int, error) {
+		value, err := hedge.Do(t.Context(), hedge.Policy{Delay: time.Second}, func(context.Context) (int, error) {
 			if calls.Add(1) == 1 {
 				defer close(workerDone)
 				<-release
@@ -301,8 +301,8 @@ func TestDoEmitsGenericAttemptDiagnostics(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		recorder := tracetest.NewSpanRecorder()
 		provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
-		defer func() { _ = provider.Shutdown(context.Background()) }()
-		ctx, span := provider.Tracer("test").Start(context.Background(), "fetch")
+		defer func() { _ = provider.Shutdown(t.Context()) }()
+		ctx, span := provider.Tracer("test").Start(t.Context(), "fetch")
 		var calls atomic.Int32
 		_, err := hedge.Do(ctx, hedge.Policy{Delay: time.Second}, func(ctx context.Context) (int, error) {
 			if calls.Add(1) == 1 {
@@ -331,8 +331,8 @@ func TestDoSuppressedCallRecordsOneAttempt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		recorder := tracetest.NewSpanRecorder()
 		provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
-		defer func() { _ = provider.Shutdown(context.Background()) }()
-		ctx, span := provider.Tracer("test").Start(context.Background(), "fetch")
+		defer func() { _ = provider.Shutdown(t.Context()) }()
+		ctx, span := provider.Tracer("test").Start(t.Context(), "fetch")
 		_, err := hedge.Do(ctx, hedge.Policy{Delay: time.Second}, func(ctx context.Context) (string, error) {
 			hedge.Suppress(ctx)
 			<-time.After(2 * time.Second)
@@ -372,7 +372,7 @@ func TestDoUsesConfiguredDelay(t *testing.T) {
 		var calls atomic.Int32
 		start := time.Now()
 		var secondStarted time.Time
-		scores, err := doHedgeScores(context.Background(), 750*time.Millisecond, func(ctx context.Context) ([]float64, error) {
+		scores, err := doHedgeScores(t.Context(), 750*time.Millisecond, func(ctx context.Context) ([]float64, error) {
 			if calls.Add(1) == 1 {
 				<-ctx.Done()
 				return nil, ctx.Err()
@@ -391,7 +391,7 @@ func TestDoNonpositiveDelayNeverDuplicates(t *testing.T) {
 	for _, delay := range []time.Duration{0, -time.Second} {
 		t.Run(delay.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 				defer cancel()
 				var calls atomic.Int32
 				_, err := doHedgeScores(ctx, delay, func(ctx context.Context) ([]float64, error) {
@@ -408,7 +408,7 @@ func TestDoNonpositiveDelayNeverDuplicates(t *testing.T) {
 
 func TestDoConfiguredDelayAtDeadlineNeverDuplicates(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 750*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), 750*time.Millisecond)
 		defer cancel()
 		var calls atomic.Int32
 		_, err := doHedgeScores(ctx, 750*time.Millisecond, func(ctx context.Context) ([]float64, error) {
@@ -433,7 +433,7 @@ func TestDoConcurrentDelaysRemainIndependent(t *testing.T) {
 			go func(delay time.Duration) {
 				var calls atomic.Int32
 				start := time.Now()
-				_, err := doHedgeScores(context.Background(), delay, func(ctx context.Context) ([]float64, error) {
+				_, err := doHedgeScores(t.Context(), delay, func(ctx context.Context) ([]float64, error) {
 					if calls.Add(1) == 1 {
 						<-ctx.Done()
 						return nil, ctx.Err()
@@ -467,7 +467,7 @@ func TestDoSlowPrimaryUsesFirstValidSuccess(t *testing.T) {
 			}
 			return []float64{0.7}, nil
 		}
-		scores, err := doHedgeScores(context.Background(), fixtureHedgeDelay, attempt)
+		scores, err := doHedgeScores(t.Context(), fixtureHedgeDelay, attempt)
 		require.NoError(t, err)
 		require.Equal(t, []float64{0.7}, scores)
 		require.EqualValues(t, 2, calls.Load())
@@ -482,7 +482,7 @@ func TestDoShortDeadlineDoesNotLaunchDuplicate(t *testing.T) {
 	for _, budget := range []time.Duration{400 * time.Millisecond, 500 * time.Millisecond} {
 		t.Run(budget.String(), func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				ctx, cancel := context.WithTimeout(context.Background(), budget)
+				ctx, cancel := context.WithTimeout(t.Context(), budget)
 				defer cancel()
 				var calls atomic.Int32
 				_, err := doHedgeScores(ctx, fixtureHedgeDelay, func(ctx context.Context) ([]float64, error) {
@@ -500,7 +500,7 @@ func TestDoShortDeadlineDoesNotLaunchDuplicate(t *testing.T) {
 func TestDoFastPrimaryUsesOneAttempt(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls atomic.Int32
-		scores, err := doHedgeScores(context.Background(), fixtureHedgeDelay, func(context.Context) ([]float64, error) { calls.Add(1); return []float64{0.4}, nil })
+		scores, err := doHedgeScores(t.Context(), fixtureHedgeDelay, func(context.Context) ([]float64, error) { calls.Add(1); return []float64{0.4}, nil })
 		require.NoError(t, err)
 		require.Equal(t, []float64{0.4}, scores)
 		require.EqualValues(t, 1, calls.Load())
@@ -511,7 +511,7 @@ func TestDoPrimaryCanWinAfterDuplicateStarts(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls atomic.Int32
 		loserCancelled := make(chan struct{})
-		scores, err := doHedgeScores(context.Background(), fixtureHedgeDelay, func(ctx context.Context) ([]float64, error) {
+		scores, err := doHedgeScores(t.Context(), fixtureHedgeDelay, func(ctx context.Context) ([]float64, error) {
 			if calls.Add(1) == 1 {
 				<-time.After(600 * time.Millisecond)
 				return []float64{0.3}, nil
@@ -530,7 +530,7 @@ func TestDoPrimaryCanWinAfterDuplicateStarts(t *testing.T) {
 
 func TestDoCancellationBeatsLateSuccess(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		started := make(chan struct{})
 		release := make(chan struct{})
 		done := make(chan error, 1)
@@ -551,7 +551,7 @@ func TestDoLateLoserCompletionCannotBlock(t *testing.T) {
 		var calls atomic.Int32
 		release := make(chan struct{})
 		loserDone := make(chan struct{})
-		scores, err := doHedgeScores(context.Background(), fixtureHedgeDelay, func(ctx context.Context) ([]float64, error) {
+		scores, err := doHedgeScores(t.Context(), fixtureHedgeDelay, func(ctx context.Context) ([]float64, error) {
 			if calls.Add(1) == 1 {
 				defer close(loserDone)
 				<-release
@@ -583,7 +583,7 @@ func TestDoConcurrentCallsKeepResultsIndependent(t *testing.T) {
 			go func(i int) {
 				defer group.Done()
 				var calls atomic.Int32
-				scores, err := doHedgeScores(context.Background(), fixtureHedgeDelay, func(ctx context.Context) ([]float64, error) {
+				scores, err := doHedgeScores(t.Context(), fixtureHedgeDelay, func(ctx context.Context) ([]float64, error) {
 					if calls.Add(1) == 1 {
 						<-ctx.Done()
 						return nil, ctx.Err()
@@ -616,13 +616,13 @@ func TestDoCompletedPrimaryWinsReadyTimer(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				release := make(chan struct{})
 				var calls atomic.Int32
-				span := &notifyingSpan{Span: trace.SpanFromContext(context.Background()), onEvent: func(name string) {
+				span := &notifyingSpan{Span: trace.SpanFromContext(t.Context()), onEvent: func(name string) {
 					if name == "hedge.timer_elapsed" {
 						close(release)
 						synctest.Wait()
 					}
 				}}
-				ctx := trace.ContextWithSpan(context.Background(), span)
+				ctx := trace.ContextWithSpan(t.Context(), span)
 				scores, err := doHedgeScores(ctx, fixtureHedgeDelay, func(context.Context) ([]float64, error) {
 					calls.Add(1)
 					<-release
@@ -644,7 +644,7 @@ func TestDoLateLosingPanicDoesNotCrash(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls atomic.Int32
 		release := make(chan struct{})
-		scores, err := doHedgeScores(context.Background(), fixtureHedgeDelay, func(context.Context) ([]float64, error) {
+		scores, err := doHedgeScores(t.Context(), fixtureHedgeDelay, func(context.Context) ([]float64, error) {
 			if calls.Add(1) == 1 {
 				<-release
 				panic("late provider panic")
@@ -661,7 +661,7 @@ func TestDoLateLosingPanicDoesNotCrash(t *testing.T) {
 func TestDoPanickingAttemptDoesNotCancelPendingSuccess(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		var calls atomic.Int32
-		scores, err := doHedgeScores(context.Background(), fixtureHedgeDelay, func(context.Context) ([]float64, error) {
+		scores, err := doHedgeScores(t.Context(), fixtureHedgeDelay, func(context.Context) ([]float64, error) {
 			if calls.Add(1) == 1 {
 				<-time.After(600 * time.Millisecond)
 				panic("primary panicked")
@@ -679,7 +679,7 @@ var errTestTimeout = errors.New("budget exhausted")
 
 func TestDoExpiredDeadlineRejectsLateSuccessWithCause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		deadlineCtx, cancel := context.WithTimeoutCause(context.Background(), time.Second, errTestTimeout)
+		deadlineCtx, cancel := context.WithTimeoutCause(t.Context(), time.Second, errTestTimeout)
 		defer cancel()
 		release := make(chan struct{})
 		var calls atomic.Int32
@@ -711,7 +711,7 @@ func (c advertisedDeadlineContext) Deadline() (time.Time, bool) { return c.deadl
 
 func TestDoDeadlineAfterSuppressedAttemptRetainsDelayedCause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		base, cancel := context.WithCancelCause(context.Background())
+		base, cancel := context.WithCancelCause(t.Context())
 		defer cancel(nil)
 		cause := errors.New("deadline cause")
 		ctx := advertisedDeadlineContext{Context: base, deadline: time.Now().Add(time.Second)}
@@ -729,7 +729,7 @@ func TestDoDeadlineAfterSuppressedAttemptRetainsDelayedCause(t *testing.T) {
 func TestDoWallDeadlineWaitsForCancellationCause(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		cause := errors.New("delayed cancellation cause")
-		base, cancel := context.WithCancelCause(context.Background())
+		base, cancel := context.WithCancelCause(t.Context())
 		defer cancel(cause)
 		deadline := time.Now().Add(time.Second)
 		ctx := advertisedDeadlineContext{Context: base, deadline: deadline}

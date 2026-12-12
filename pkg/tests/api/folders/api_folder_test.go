@@ -2,7 +2,6 @@ package folders
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -750,7 +749,7 @@ func createFolderPermissionUser(
 	})
 	store := resourcepermissions.NewStore(env.Cfg, env.SQLStore, featuremgmt.WithFeatures())
 	for _, grant := range grants {
-		_, err := store.SetUserResourcePermission(context.Background(), orgID, accesscontrol.User{ID: userID}, grant, nil)
+		_, err := store.SetUserResourcePermission(t.Context(), orgID, accesscontrol.User{ID: userID}, grant, nil)
 		require.NoError(t, err)
 	}
 }

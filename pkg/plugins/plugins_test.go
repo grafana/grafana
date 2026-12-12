@@ -23,7 +23,7 @@ func TestPluginClientV3(t *testing.T) {
 		p := &Plugin{}
 		p.RegisterClient(&backendClient{})
 
-		client, ok := p.ClientV3(context.Background())
+		client, ok := p.ClientV3(t.Context())
 		require.False(t, ok)
 		require.Nil(t, client)
 	})
@@ -33,7 +33,7 @@ func TestPluginClientV3(t *testing.T) {
 		p := &Plugin{}
 		p.RegisterClient(&backendClientV3{client: expected})
 
-		client, ok := p.ClientV3(context.Background())
+		client, ok := p.ClientV3(t.Context())
 		require.True(t, ok)
 		require.Same(t, expected, client)
 	})

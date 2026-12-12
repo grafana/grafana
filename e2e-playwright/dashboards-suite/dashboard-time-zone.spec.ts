@@ -1,7 +1,7 @@
+import { type Page } from '@playwright/test';
 import { differenceInMinutes } from 'date-fns/differenceInMinutes';
 import { parseISO } from 'date-fns/parseISO';
 import { toDate } from 'date-fns/toDate';
-import { type Page } from 'playwright-core';
 
 import { test, expect, type DashboardPage, type E2ESelectorGroups, type Components } from '@grafana/plugin-e2e';
 

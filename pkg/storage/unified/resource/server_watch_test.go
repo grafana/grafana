@@ -35,7 +35,7 @@ func initWatchServerWithSeededWatches(t *testing.T, backend StorageBackend, enab
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Second)
 		defer cancel()
 		_ = srv.Stop(ctx)
 	})
@@ -635,7 +635,7 @@ func TestWatchWaitingForStartupKeepsInvalidationsAfterCapture(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Second)
 			defer cancel()
 			_ = srv.Stop(ctx)
 		})
@@ -671,7 +671,7 @@ func TestWatchKeepsMissingEventInvalidationsDuringSetup(t *testing.T) {
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), time.Second)
 			defer cancel()
 			_ = srv.Stop(ctx)
 		})

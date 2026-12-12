@@ -124,6 +124,11 @@ interface BaseTableProps {
   resizable?: boolean;
   /** Whether all columns can be reordered from the header or sidebar. */
   reorderable?: boolean;
+  /**
+   * @deprecated Use `sortBy` instead. Applied like `sortBy` with `sortByBehavior="initial"`, and ignored when
+   * `sortBy` is set.
+   */
+  initialSortBy?: TableSortByFieldState[];
   sortBy?: TableSortByFieldState[];
   sortByBehavior?: SortByBehavior;
   onColumnResize?: TableColumnResizeActionCallback;
@@ -174,7 +179,7 @@ interface BaseTableProps {
   disableKeyboardEvents?: boolean;
   // controls whether cells overflow when hovered. Selected cells always overflow.
   hoverOverflow?: boolean;
-  // temporary feature toggle to manage rollout of content-aware auto column widths (table.autoColumnWidths)
+  // Overrides content-aware auto column widths; defaults to tableRefreshEnabled.
   contentAwareWidthsEnabled?: boolean;
   /**
    * Set by callers that would rather see a column's content truncated than have the table scroll
@@ -186,10 +191,13 @@ interface BaseTableProps {
   preventHorizontalOverflow?: boolean;
   // temporary feature toggle to manage rollout of the refreshed table experience (table.refresh)
   tableRefreshEnabled?: boolean;
+  /** Overrides JSON syntax highlighting; defaults to tableRefreshEnabled. */
   jsonSyntaxHighlightingEnabled?: boolean;
-  /** Enables numeric and date range filter editors (table.refreshNewFeatures). */
+  /** Auto-detect JSON strings when inspecting cell values; defaults to tableRefreshEnabled. */
+  autoDetectJsonEnabled?: boolean;
+  /** Overrides numeric and date range filter editors; defaults to tableRefreshEnabled. */
   rangeFiltersEnabled?: boolean;
-  // alternates the background color of every other row (table.refreshNewFeatures)
+  // alternates the background color of every other row (table.refresh)
   zebraStriping?: boolean;
   /** Display generated row positions in a presentation-only gutter. */
   showRowNumbers?: boolean;
@@ -234,12 +242,14 @@ export interface TableCellRendererProps {
 
 export type InspectCellProps = {
   rowIdx?: number;
-  value: string;
+  /** may be string, object, array, etc - the different inspect tabs will format as needed */
+  value: unknown;
+  field?: Field;
   mode?: TableCellInspectorMode.code | TableCellInspectorMode.text;
-  preformatted?: boolean;
 };
 
 interface TableCellActionsBaseProps {
+  autoDetectJsonEnabled?: boolean;
   onAddToAssistant?: () => void;
   field: Field;
   value: TableCellValue;

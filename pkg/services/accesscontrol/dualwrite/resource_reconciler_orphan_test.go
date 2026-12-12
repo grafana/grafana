@@ -105,7 +105,7 @@ func TestResourceReconciler_OrphanedManagedDashboardTuplesAreDeleted(t *testing.
 		},
 	}
 
-	err := r.reconcile(context.Background(), authlib.OrgNamespaceFormatter(1))
+	err := r.reconcile(t.Context(), authlib.OrgNamespaceFormatter(1))
 	require.NoError(t, err)
 
 	require.Len(t, fake.writeReqs, 1)
@@ -147,7 +147,7 @@ func TestResourceReconciler_ProtectedTuplesAreNotDeleted(t *testing.T) {
 	}}
 
 	r := newResourceReconciler("managed folder permissions", noManaged, zCollector, fake).withProtected(rolePermissions)
-	require.NoError(t, r.reconcile(context.Background(), authlib.OrgNamespaceFormatter(1)))
+	require.NoError(t, r.reconcile(t.Context(), authlib.OrgNamespaceFormatter(1)))
 
 	require.Len(t, fake.writeReqs, 1)
 	require.NotNil(t, fake.writeReqs[0].Deletes)
@@ -239,9 +239,9 @@ func TestResourceReconciler_SharedFolderResourceTupleKeepsBothFilters(t *testing
 	ns := authlib.OrgNamespaceFormatter(1)
 	var writesAfterFirstCycle int
 	for cycle := range 3 {
-		require.NoError(t, managedReconciler.reconcile(context.Background(), ns))
+		require.NoError(t, managedReconciler.reconcile(t.Context(), ns))
 		require.Equal(t, want, filters(), "after the managed reconciler, cycle %d", cycle)
-		require.NoError(t, roleReconciler.reconcile(context.Background(), ns))
+		require.NoError(t, roleReconciler.reconcile(t.Context(), ns))
 		require.Equal(t, want, filters(), "after the role reconciler, cycle %d", cycle)
 		if cycle == 0 {
 			writesAfterFirstCycle = fake.writes
@@ -268,8 +268,8 @@ func TestResourceReconciler_SharedActionSetTupleIsKept(t *testing.T) {
 
 	ns := authlib.OrgNamespaceFormatter(1)
 	for range 2 {
-		require.NoError(t, managedReconciler.reconcile(context.Background(), ns))
-		require.NoError(t, roleReconciler.reconcile(context.Background(), ns))
+		require.NoError(t, managedReconciler.reconcile(t.Context(), ns))
+		require.NoError(t, roleReconciler.reconcile(t.Context(), ns))
 	}
 
 	stored, ok := fake.tuples[tupleKey(editor, zanzana.RelationSubresourceSetEdit, "folder:general")]

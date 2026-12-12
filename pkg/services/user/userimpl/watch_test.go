@@ -47,7 +47,7 @@ func TestLegacyServiceBatchDisableUsersNotifications(t *testing.T) {
 			{ID: 2, UID: "sa", OrgID: 1, IsServiceAccount: true},
 			{ID: 3, UID: "u3", OrgID: 2},
 		}}
-		err := newService(store, bus).BatchDisableUsers(context.Background(), &user.BatchDisableUsersCommand{UserIDs: []int64{1, 2, 3}, IsDisabled: true})
+		err := newService(store, bus).BatchDisableUsers(t.Context(), &user.BatchDisableUsersCommand{UserIDs: []int64{1, 2, 3}, IsDisabled: true})
 		require.NoError(t, err)
 
 		require.Equal(t, []string{
@@ -63,7 +63,7 @@ func TestLegacyServiceBatchDisableUsersNotifications(t *testing.T) {
 	t.Run("announces nothing when the write fails", func(t *testing.T) {
 		bus := &recordingBus{}
 		store := &FakeUserStore{ExpectedError: user.ErrUserNotFound}
-		err := newService(store, bus).BatchDisableUsers(context.Background(), &user.BatchDisableUsersCommand{UserIDs: []int64{1}})
+		err := newService(store, bus).BatchDisableUsers(t.Context(), &user.BatchDisableUsersCommand{UserIDs: []int64{1}})
 		require.ErrorIs(t, err, user.ErrUserNotFound)
 		require.Empty(t, bus.notifications)
 	})

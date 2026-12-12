@@ -448,7 +448,7 @@ func TestCanBeInstalled_CacheConsistency(t *testing.T) {
 			pluginCanBeInstalledCache: make(map[string]bool),
 		}
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		first, err := c.canBeInstalled(ctx, "my-plugin")
 		assert.NoError(t, err)
@@ -466,7 +466,7 @@ func TestCheck_Item(t *testing.T) {
 		check := &check{
 			DatasourceSvc: mockDatasourceSvc,
 		}
-		ctx := identity.WithRequester(context.Background(), &user.SignedInUser{})
+		ctx := identity.WithRequester(t.Context(), &user.SignedInUser{})
 		item, err := check.Item(ctx, "invalid-uid")
 		assert.NoError(t, err)
 		assert.Nil(t, item)

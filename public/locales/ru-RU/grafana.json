@@ -173,8 +173,7 @@
       "external-sync-label": "Внешняя синхронизация",
       "next-sync-label": "Следующая запланированная синхронизация",
       "not-enabled": "Не включена",
-      "sync-button": "Синхронизация пользователя",
-      "title": "Синхронизация LDAP"
+      "sync-button": "Синхронизация пользователя"
     },
     "ldap-sync-info": {
       "title": "Синхронизация LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Лицензия Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Управление настройками для индивидуального пользователя."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "Адрес электронной почты",
       "label-name": "Имя",
       "label-password": "Пароль",
       "label-username": "Имя пользователя"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Изменить роль",
       "external-user-tooltip": "Встроенную роль этого пользователя нельзя редактировать, поскольку она синхронизируется с провайдером аутентификации. Подробнее — в <1>документации по аутентификации Grafana</1>.",
       "remove-button": "Удалить из организации",
-      "role-not-editable": "Роль этого пользователя нельзя редактировать, поскольку она синхронизируется с провайдером аутентификации. Подробнее — в <1>документации по аутентификации Grafana</1>.",
-      "title": "Организации"
+      "role-not-editable": "Роль этого пользователя нельзя редактировать, поскольку она синхронизируется с провайдером аутентификации. Подробнее — в <1>документации по аутентификации Grafana</1>."
     },
     "user-orgs-modal": {
       "add-button": "Добавить в организацию",
       "cancel-button": "Отмена"
     },
-    "user-permissions": {
-      "change-button": "Изменить",
-      "confirmText-change": "Изменить",
-      "grafana-admin-key": "Администратор Grafana",
-      "grafana-admin-no": "Нет",
-      "grafana-admin-yes": "Да",
-      "title": "Разрешения"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Действительно удалить этого пользователя?",
@@ -304,17 +333,10 @@
       "disable-button": "Отключить пользователя",
       "edit-button": "Редактировать",
       "enable-button": "Включить пользователя",
-      "label-email": "Адрес электронной почты",
-      "label-name": "Имя",
       "label-numerical-identifier": "Числовой идентификатор",
       "label-password": "Пароль",
-      "label-username": "Имя пользователя",
-      "title": "Информация о пользователе",
       "title-delete-user": "Удаление пользователя",
       "title-disable-user": "Отключение пользователя"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Сохранить"
     },
     "user-sessions": {
       "browser-column": "Браузер и ОС",
@@ -323,8 +345,7 @@
       "ip-column": "IP-адрес",
       "last-seen-column": "Время последнего просмотра",
       "logged-on-column": "Время входа",
-      "now": "Текущий момент",
-      "title": "Сеансы"
+      "now": "Текущий момент"
     },
     "users-create": {
       "create-button": "Создать пользователя"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Администратор Grafana",
-        "title-edit-user": "Редактирование пользователя"
+        "title-view-user": ""
       },
       "edit-aria-label": "Редактировать пользователя: {{name}}",
       "edit-tooltip": "Редактировать пользователя",
@@ -506,6 +527,11 @@
         "text3": "Этот параметр определяет, сколько последовательных интервалов оценки должно пройти без данных, прежде чем экземпляр оповещения будет считаться просроченным. По умолчанию 2, если отсутствует значение.",
         "title": "Просроченные экземпляры оповещения"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -967,6 +993,9 @@
       },
       "delivered-to": "Место доставки:",
       "delivery-duration": "Последняя доставка заняла <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "У вас еще нет точек контакта"
       },
@@ -1000,12 +1029,7 @@
       "label-search-by-name-or-type": "Поиск по имени или типу",
       "placeholder-search": "Поиск"
     },
-    "contact-points-page-contents": {
-      "label-contact-points": "Точки контакта",
-      "label-notification-templates": "Шаблоны уведомления"
-    },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "добавить точку контакта",
       "aria-label-export-all": "экспортировать все",
       "export-all": "Экспортировать всё",
       "text-loading": "Загрузка…",
@@ -1511,6 +1535,80 @@
         "view-instances": ""
       },
       "interval": "Проверка каждые {{interval}}",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_one": "",
+        "alert-count_few": "",
+        "alert-count_many": "",
+        "alert-count_other": "",
+        "converted_one": "",
+        "converted_few": "",
+        "converted_many": "",
+        "converted_other": "",
+        "folder-group-count_one": "",
+        "folder-group-count_few": "",
+        "folder-group-count_many": "",
+        "folder-group-count_other": "",
+        "recording-count_one": "",
+        "recording-count_few": "",
+        "recording-count_many": "",
+        "recording-count_other": "",
+        "some-plugin-managed_one": "",
+        "some-plugin-managed_few": "",
+        "some-plugin-managed_many": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_one": "",
+        "some-provisioned_few": "",
+        "some-provisioned_many": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Записи",
         "to": "в"
@@ -2532,6 +2630,7 @@
       "alert-rules": "Правила оповещения",
       "alerts": "Оповещения",
       "contact-points": "Точки контакта",
+      "legacy-groups": "",
       "notification-policies": "Политики уведомлений",
       "recently-deleted": "Последние удаленные",
       "recording-rules": "",
@@ -2661,10 +2760,6 @@
       "title-error-loading-alertmanager-config": "Ошибка при загрузке конфигурации обработчика оповещений Alertmanager",
       "title-notification-policies-have-changed": "Измененные политики уведомления"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Политики уведомления",
-      "label-time-intervals": "Временные интервалы"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Просмотр дерева политик уведомления"
     },
@@ -2710,10 +2805,6 @@
       },
       "text-loading-notification-templates": "Загрузка шаблонов уведомлений",
       "title-failed-to-fetch-notification-templates": "Не удалось получить шаблоны уведомлений"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Новый шаблон уведомления",
-      "create-notification-templates-customize-notifications": "Создавайте собственные шаблоны уведомлений."
     },
     "notifications-list": {
       "error-fetching": "Ошибка при получении уведомлений",
@@ -3074,20 +3165,11 @@
     },
     "recently-deleted": {
       "action": {
-        "restore": "",
+        "clone": "",
         "review": ""
       },
       "empty": "",
       "error": "",
-      "restore": {
-        "body": "",
-        "confirm": "",
-        "conflict": "",
-        "error": "",
-        "recording-title": "",
-        "restoring": "",
-        "title": ""
-      },
       "retry": "",
       "review": {
         "advanced": "",
@@ -3238,6 +3320,7 @@
         },
         "group-name": "Имя группы оценки",
         "group-text": "Все правила в выбранной группе оцениваются каждые {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Интервал оценки",
         "new-group": "Новая группа оценки",
         "pause": {
@@ -3245,8 +3328,7 @@
           "recording": "Включите, чтобы приостановить оценку для этого правила записи."
         },
         "select-folder-first-tooltip": "Сначала выберите папку",
-        "ungroup-warning": "Действие необратимо. После сохранения не получится снова добавить правило в группу.",
-        "ungroup-warning-title": "Действие приведет к удалению правила оповещения из группы"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3341,6 +3423,8 @@
         "action": "Просмотр правил в Prometheus Alerting",
         "body": "Их правила оповещения и записи больше здесь не отображаются.",
         "inline-action": "Просмотр",
+        "inline-unknown-count": "",
+        "title-unknown-count": "",
         "inline_one": "{{count}} источник данных управляется плагином Prometheus Alerting",
         "inline_few": "{{count}} источника данных управляются плагином Prometheus Alerting",
         "inline_many": "{{count}} источников данных управляются плагином Prometheus Alerting",
@@ -3393,6 +3477,10 @@
       "recording-rules": "Правила записи",
       "return-button": {
         "title": "Правила оповещения"
+      },
+      "rules-sources-error": {
+        "body": "",
+        "title": ""
       },
       "toggle": {
         "use-new-experience": "Использовать новый интерфейс",
@@ -4009,8 +4097,6 @@
       "refresh": "Обновить"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "шаблоны",
       "tooltip-copy-template-group": "Копировать группу шаблонов",
       "tooltip-delete-template-group": "Удалить группу шаблонов",
       "tooltip-edit-template-group": "Редактировать группу шаблонов",
@@ -4041,10 +4127,7 @@
         "intro": "Шаблоны уведомления используют язык шаблонов Go для создания сообщений уведомления.\n\nВ Grafana группа шаблонов может задать несколько шаблонов уведомления с помощью {{ define \"<NAME>\" }}.\nЭти шаблоны можно использовать в точках контакта и других шаблонах уведомления путем вызова {{ template \"<NAME>\" }}.\nПодробную информацию о шаблонах уведомлений см. в нашей документации."
       },
       "legacy-badge-text": "Устаревший",
-      "legacy-badge-tooltip": "Этот шаблон был импортирован из Mimir Alertmanager и использует устаревший формат.",
-      "misconfigured-badge-text": "Неправильно настроенный",
-      "misconfigured-warning": "Неправильно настроенный шаблон.",
-      "misconfigured-warning-details": "Шаблоны должны задаваться в разделах <2></2> и <5></5> конфигурации вашего обработчика оповещений."
+      "legacy-badge-tooltip": "Этот шаблон был импортирован из Mimir Alertmanager и использует устаревший формат."
     },
     "templates-page": {
       "add-template": "Новый шаблон уведомления",
@@ -4327,11 +4410,6 @@
     "viz-wrapper": {
       "table": "Таблица"
     },
-    "watchers-banner": {
-      "description": "Создайте откалиброванного проактивного агента, который будет проверять телеметрию по расписанию и сообщать вам о потенциальных проблемах.",
-      "open-button": "Создать Watcher",
-      "title": "Инструменты Watcher в Assistant теперь общедоступны"
-    },
     "welcome-header": {
       "description-alert-activity": "Просматривайте текущие оповещения и архивные данные, чтобы анализировать актуальные или прошлые проблемы.",
       "description-alert-rules": "Задайте условие, которое должно быть выполнено до того, как автивируется правило оповещения.",
@@ -4503,6 +4581,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Перейти к основному контенту",
     "st-loading": {
       "background-tooltip": "Подготовка {{itemName}}",
@@ -4770,6 +4859,13 @@
       "palette-classic-stacked": "Классическая палитра, с накоплением",
       "viridis-hue": "Оттенок Viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Горизонтальная гистограмма",
       "hz-stacked": "Горизонтальная гистограмма: с накоплением",
@@ -4836,6 +4932,13 @@
       "gradient-vertical_desc": "Вертикальная ориентация, градиентная заливка, нет незаполненной области",
       "retro-lcd": "Ретро ЖК",
       "retro-lcd_desc": "Горизонтальная ориентация, стиль ЖК, шкала «зеленый–желтый–красный»"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Столбчатый индикатор",
@@ -5064,6 +5167,10 @@
       "create-label": "Создать",
       "name-label": "Имя папки"
     },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
+    },
     "new-provisioned-folder-form": {
       "button-create": "Создание",
       "button-creating": "Создание...",
@@ -5144,6 +5251,19 @@
       "success-count_few": "Восстановлено {{count}} дашборда",
       "success-count_many": "Восстановлено {{count}} дашбордов",
       "success-count_other": "Восстановлено {{count}} дашборда"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_one": "",
+      "select-all_few": "",
+      "select-all_many": "",
+      "select-all_other": "",
+      "selected-count_one": "",
+      "selected-count_few": "",
+      "selected-count_many": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Доступные мне",
     "starred-folders": "Избранные папки",
@@ -7038,6 +7158,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7059,7 +7180,9 @@
           "picked-count_many": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -7520,6 +7643,14 @@
     "no-options": "Дашборды не найдены",
     "placeholder": "Выбрать дашборд",
     "unknown-dashboard": "Неизвестный дашборд ({{uid}})"
+  },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
   },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
@@ -8023,11 +8154,6 @@
       "resource-validation-error-title": "Не удается сохранить изменения",
       "save-and-overwrite": "Сохранить и перезаписать"
     },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Добавить преобразование"
-      }
-    },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} <person />",
       "usage-count_one": "Используется на {{count}} дашбордах",
@@ -8037,8 +8163,8 @@
     },
     "lifecycle": {
       "ask-assistant-to-update": "",
-      "breadcrumb-draft": "Черновик",
-      "breadcrumb-pending-changes": "Ожидающие изменения",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Добавлено",
       "change-badge-parts": "Изменено: {{parts}}",
       "change-edited": "Отредактировано",
@@ -8056,25 +8182,23 @@
       "compare-json": "Сравнение JSON",
       "compare-latest": "Последняя версия",
       "compare-loading": "Загрузка изменений…",
-      "compare-title": "Ожидающие изменения в «{{title}}»",
+      "compare-title": "",
       "discard": "Отменить",
       "discard-draft-body": "Изменения не были сохранены, поэтому больше ничего не изменится.",
-      "discard-draft-failed": "Не удалось сбросить черновик. Повторите попытку.",
-      "discard-draft-title": "Сбросить черновик?",
       "discard-pending-body": "«{{title}}» не изменится.",
       "discard-pending-failed": "Не удалось отменить изменения. Повторите попытку.",
-      "discard-pending-title": "Отменить ожидающие изменения?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Предпросмотр нового дашборда. Пока вы его не сохраните, его можете видеть только вы.",
-      "draft-discarded": "",
-      "draft-title": "Черновик",
       "edited-dashboard": "",
-      "pending-body": "Предпросмотр ожидающих изменений. Их можете видеть только вы.",
-      "pending-body-source": "Предпросмотр ожидающих изменений в {{source}}. Их можете видеть только вы.",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Вы просматриваете сохраненный дашборд. В нём есть ожидающие изменения, которые можете видеть только вы.",
+      "pending-hint": "",
       "pending-stale": "Дашборд был обновлен после внесения вами изменений",
-      "pending-title": "Ожидающие изменения",
+      "pending-title": "",
       "preview-changes": "Предпросмотр изменений",
       "record-pending-change-failed": "",
       "save": "Сохранить",
@@ -8084,6 +8208,8 @@
       "save-pending-failed": "",
       "saved-pending": "",
       "show-original-dashboard": "Показать исходный дашборд",
+      "unsaved-discarded": "",
+      "unsaved-title": "",
       "save-pending-title_one": "",
       "save-pending-title_few": "",
       "save-pending-title_many": "",
@@ -8398,6 +8524,7 @@
     "save-button": {
       "save": "Сохранить",
       "save-and-overwrite": "Сохранить и перезаписать",
+      "save-as-draft": "",
       "saving": "Сохранение..."
     },
     "save-dashboard-as-form": {
@@ -8895,6 +9022,9 @@
       "description-mixed": "Используйте несколько источников данных."
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Источники данных не найдены",
       "results-found_one": "Найден {{count}} источник данных",
       "results-found_few": "Найдено {{count}} источника данных",
@@ -9579,10 +9709,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Копировать ссылку в строку журнала",
-        "copy-to-clipboard": "Копировать в буфер обмена",
-        "inspect-value": "Проверить значение",
-        "show-details": "Показать сведения",
-        "view-log-line": "Просмотр строки журнала"
+        "show-details": "Показать сведения"
       },
       "error-attribute": {
         "error-fields-label": "С полями ошибок",
@@ -9600,11 +9727,6 @@
       "reset": "Сброс",
       "selected-fields": "Выбранные поля",
       "suggested-fields": "Рекомендуемые"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Выбрать запрос по имени",
-      "label-select-query": "Выбрать запрос",
-      "tooltip-select-query-visualize-table": "Выберите запрос для визуализации в таблице"
     },
     "logs-volume-panel": {
       "content-streaming": "Потоковая передача",
@@ -9673,6 +9795,9 @@
       "services": "Службы: {{services}}",
       "services-span-filter-matches": "Службы: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Добавить источник данных"
@@ -9680,7 +9805,8 @@
       "footer": {
         "learn-more": "Подробнее",
         "pro-tip-define-sources-through-configuration-files": "Совет. Источники данных можно также задавать в файлах конфигурации. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Загрузка…"
@@ -10315,6 +10441,10 @@
       "segmented_desc": "Пунктирная дуга, цвет в зависимости от пороговых значений, со спарклайном",
       "standard": "Стандартный",
       "standard_desc": "Дуговой индикатор, цвет в зависимости от пороговых значений, со спарклайном"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Индикатор",
@@ -11081,6 +11211,8 @@
             "name-clock-ms": "время (мс)",
             "name-clock-s": "время (с)",
             "name-days": "дни (д)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "продолжительность (д чч:мм:сс)",
             "name-duration-hms": "продолжительность (чч:мм:сс)",
             "name-duration-ms": "продолжительность (мс)",
@@ -11164,10 +11296,13 @@
         "label": "Линейный порог",
         "warning": {
           "nan": "Линейный порог должен быть числом",
-          "zero": "Линейный порог не может быть равен нулю"
+          "positive": ""
         }
       },
       "log-base": "База журналов"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -11874,14 +12009,12 @@
       "remove-button": "Удалить {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Выбраны все ряды",
       "clear-filters": "Очистить все",
       "color-picker": "Изменить цвет для {{seriesName}}",
       "faceted-by-labels": "По меткам",
       "faceted-by-name": "По имени",
       "faceted-deselect-all": "Отменить все",
       "faceted-select-all": "Выбрать все",
-      "only-this-series-selected": "Выбрана только {{label}}",
       "pin-filter": "Закрепить на боковой панели",
       "right-axis-indicator": "(правая ось y)",
       "series-visibility": "Видимость рядов",
@@ -12990,6 +13123,8 @@
       "has-error": "Содержит ошибки",
       "has-error-fields": "С полями ошибок",
       "has-stacktrace": "С трассировкой стека",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Подвергается выборке",
       "show-less": "меньше",
       "show-more": "больше",
@@ -13866,6 +14001,9 @@
       "subtitle": "Создавайте PDF-отчеты для рассылки по электронной почте и управляйте ими",
       "title": "Создание отчетов"
     },
+    "resources": {
+      "title": ""
+    },
     "saved-queries": {
       "subtitle": "Запросы, которые можно повторно использовать в Grafana",
       "title": "Сохраненные запросы"
@@ -13934,7 +14072,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Оптимизация производительности с помощью аналитики, полученной из k6 и синтетического мониторинга",
-      "title": "Тестирование и синтетический мониторинг"
+      "title": ""
     },
     "upgrading": {
       "title": "Статистика и лицензия"
@@ -13957,12 +14095,6 @@
       "menu": "",
       "move": "",
       "navigation-assistant-page": "",
-      "navigation-page-assistant": "",
-      "navigation-page-assistant-below": "",
-      "navigation-page-floating-assistant": "",
-      "page-assistant": "",
-      "page-assistant-below": "",
-      "page-floating-assistant": "",
       "page-only": "",
       "pop-out": "",
       "right": ""
@@ -14040,6 +14172,9 @@
       "open": "Главное меню",
       "pin-error": "Не удалось обновить закрепленные элементы меню",
       "pinned-list-label": "Закрепленные элементы",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
       "section-resize": "",
       "undock": "Открепить меню"
     },
@@ -14231,6 +14366,11 @@
         "tooltip-default": "Закрепить временной диапазон панели"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Блокнот",
       "failed-to-load": "Не удалось загрузить блокнот",
@@ -14291,6 +14431,8 @@
       "error-conflict": "Пока вы добавляли данные в этот блокнот, он был изменен. Попробуйте еще раз добавить панель в последнюю версию.",
       "error-generic": "Не удалось добавить панель в блокнот",
       "error-open-conflict": "Блокнот был изменен с момента открытия. Перезагрузите его и повторите попытку.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Не удалось загрузить блокноты",
       "list-error-body": "Ошибка при загрузке блокнотов. Создайте новый или повторите попытку.",
       "list-label": "Блокноты",
@@ -14331,7 +14473,8 @@
       "conflict-confirm": "Сохранить и заменить",
       "conflict-text": "Всё равно сохранить блокнот?",
       "conflict-title": "Блокнот обновлен другим пользователем",
-      "error-conflict": "Кто-то другой сохранил этот блокнот раньше."
+      "error-conflict": "Кто-то другой сохранил этот блокнот раньше.",
+      "error-title": ""
     },
     "delete": {
       "body": "Удалить «{{title}}»?",
@@ -14486,6 +14629,13 @@
       "swatch-placeholder-aria-label": "Выбрать цвет, {{placeholder}}"
     },
     "field-color": {
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
       "color-by-label": "Цветовые ряды по",
       "reverse-label": ""
     },
@@ -14774,7 +14924,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Элемент плейлиста, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Найдено несколько элементов: {{items}}",
       "no-dashboards-found": "Дашборды не найдены",
       "not-found": "{{items}} не найдены"
@@ -14810,6 +14964,7 @@
       "add-title-label": "Добавить по названию",
       "cancel": "Отмена",
       "heading": "Добавление дашбордов",
+      "interval-invalid": "",
       "interval-label": "Интервал",
       "interval-placeholder": "5 м",
       "interval-required": "Укажите интервал",
@@ -15087,6 +15242,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Отключено"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",
@@ -15732,6 +15893,7 @@
       "actions": "",
       "classic-file-provisioning": "Управляется через подготовку файлов",
       "file-provisioning": "",
+      "grafana-cloud": "",
       "kubectl": "Управляется Kubectl",
       "manage-repository": "Управление репозиторием",
       "plugin": "Управляется плагином {{id}}",
@@ -15755,9 +15917,16 @@
     },
     "migrate": {
       "all-resources": "Все ресурсы",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana создаст эту ветку и откроет для вас запрос pull request. Отредактируйте имя, чтобы использовать другую ветку.",
       "branch-label": "Ветка назначения",
       "branch-must-differ": "Выберите ветку, отличную от настроенной ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Отменить",
       "drawer-description": "Все ресурсы, которые еще не управляются через Git, будут перенесены в выбранный репозиторий. Это разовая операция.",
       "drawer-title": "Перейти на GitOps",
@@ -15785,6 +15954,7 @@
       "migrate-button-selected": "Перенести выбранное",
       "migrate-everything": "Перенести всё",
       "n-of-m-managed": "Под управлением {{managed}} из {{total}}",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} не отображаются ниже, поэтому список неполный. При выборе всех элементов переносятся только ресурсы, показанные в списке. Чтобы перенести все ресурсы, которыми сейчас не управляет система, выберите «Перенести всё» или загрузите полный список.",
       "partial-error-title": "Не удалось загрузить некоторые типы ресурсов",
       "repo-description": "Репозиторий, в который будут перенесены ресурсы.",
@@ -15805,7 +15975,7 @@
       "resources-to-migrate-empty": "Ни одна папка или ресурс не соответствуют текущему поисковому запросу.",
       "resources-to-migrate-heading": "Ресурсы для переноса",
       "resources-to-migrate-search": "Поиск папок и ресурсов",
-      "resources-to-migrate-subtitle": "Выберите целые папки или отдельные ресурсы внутри них. При выборе папки также выбирается всё содержимое вложенных папок.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Сохраните перенесенные ресурсы на этом экземпляре, пока открыт pull request, чтобы они оставались активными до слияния ветки. Эти ресурсы необходимо удалить вручную до слияния pull request, иначе во время синхронизации возникнут ошибки из-за конфликтующих ресурсов.",
       "retain-resources-label": "Сохранить существующие ресурсы во время проверки",
       "retain-resources-warning-body": "Вы должны самостоятельно удалить перенесенные ресурсы перед слиянием pull request. Если они будут существовать на момент слияния ветки, они войдут в конфликт с поступающими управляемыми ресурсами и не будут синхронизироваться.",
@@ -15815,6 +15985,10 @@
       "workflow-label": "Как следует применить изменения?",
       "workflow-write-description": "Запишите перенесенные ресурсы напрямую в настроенную ветку репозитория.",
       "workflow-write-title": "Записать изменения в настроенную ветку",
+      "counts-error-more_one": "",
+      "counts-error-more_few": "",
+      "counts-error-more_many": "",
+      "counts-error-more_other": "",
       "drawer-description-selective_one": "{{count}} выбранный ресурс (и содержащая его папка) будет перенесен в указанный репозиторий. Это разовая операция.",
       "drawer-description-selective_few": "{{count}} выбранных ресурса (и содержащие их папки) будут перенесены в указанный репозиторий. Это разовая операция.",
       "drawer-description-selective_many": "{{count}} выбранных ресурсов (и содержащие их папки) будут перенесены в указанный репозиторий. Это разовая операция.",
@@ -15834,7 +16008,23 @@
       "resources-to-migrate-migrate-selected_one": "Перенести выбранные ({{count}})",
       "resources-to-migrate-migrate-selected_few": "Перенести выбранные ({{count}})",
       "resources-to-migrate-migrate-selected_many": "Перенести выбранные ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Перенести выбранные ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Перенести выбранные ({{count}})",
+      "unsupported-alert-rules_one": "",
+      "unsupported-alert-rules_few": "",
+      "unsupported-alert-rules_many": "",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_one": "",
+      "unsupported-library-panels_few": "",
+      "unsupported-library-panels_many": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_one": "",
+      "unsupported-recording-rules_few": "",
+      "unsupported-recording-rules_many": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_one": "",
+      "unsupported-variables_few": "",
+      "unsupported-variables_many": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Не удалось проверить, содержит ли эта папка файл метаданных. Повторите попытку позже.",
@@ -16045,6 +16235,7 @@
       "webhook-last-event": "Последнее событие:",
       "webhook-url": "Просмотр веб-перехватчика"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Выберите репозиторий, в котором ресурс будет храниться с контролем версий, чтобы синхронизировать его оттуда, или оставьте поле пустым, чтобы сохранить его в Grafana. Это невозможно изменить после создания ресурса.",
       "label": "Репозиторий",
@@ -16122,6 +16313,7 @@
       "status-filter-warning": "Предупреждения",
       "status-pending": "В ожидании",
       "status-synced": "Синхронизировано",
+      "type-file": "",
       "view": "Просмотр"
     },
     "resource-view": {
@@ -16680,6 +16872,7 @@
       "min-interval": "Мин. интервал",
       "min-interval-tooltip": "Нижний предел интервала. Рекомендуется установить частоту записи, например 1 мин, если ваши данные записываются каждую минуту.",
       "no-limit": "Без ограничения",
+      "region-label": "",
       "relative-time": "Относительное время",
       "relative-time-tooltip": "Переопределяет относительный временной диапазон для отдельных панелей. Например, чтобы установить интервал «Последние 5 минут», используйте значение «текущий момент-5мин».",
       "time-range-max-data-points": "Временной диапазон / макс. количество точек данных",
@@ -16747,6 +16940,14 @@
       "card-click": "Выбрать карту {{id}}",
       "card-multi-select": "Добавьте карточку {{id}} в групповое выделение",
       "data": "Данные",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Выбрать…",
       "footer-select-label": "Выделить несколько элементов",
       "more-add-options": "",
@@ -17044,6 +17245,7 @@
     },
     "actions": {
       "created-by-me": "Создано мной",
+      "drafts-only": "",
       "include-panels": "Включить панели",
       "remove-datasource-filter": "Источник данных: {{datasource}} ",
       "sort-placeholder": "Сортировать",
@@ -17609,11 +17811,17 @@
         "label-none": "Нет"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Цветовой режим"
     },
     "name-graph-mode": "Режим графа",
+    "name-layout": "",
     "name-show-percent-change": "Показать процентное изменение",
+    "name-size": "",
     "name-text-alignment": "Выравнивание текста",
     "name-text-mode": "Текстовый режим",
     "name-wide-layout": "Широкий макет",
@@ -17647,6 +17855,11 @@
       "text": "",
       "text-title-size": "",
       "text-value-size": ""
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Статистика",
@@ -17911,6 +18124,13 @@
     "placeholder-frozen-columns": "нет",
     "placeholder-max-height": "нет",
     "placeholder-page-size": "автоматически",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Автоматически",
       "label-bottom": "Снизу",
@@ -18409,12 +18629,6 @@
     "empty": {
       "add-transformation-body": "С помощью преобразований вы можете различными способами изменять данные перед визуализацией.<br/>Доступны такие операции, как объединение сведений, переименование полей, выполнение расчетов, форматирование данных для отображения и многое другое.",
       "add-transformation-header": "Добавьте преобразование"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "С помощью преобразований вы можете различными способами изменять данные перед визуализацией.<br/>Доступны такие операции, как объединение сведений, переименование полей, выполнение расчетов, форматирование данных для отображения и многое другое.",
-        "add-transformation-header": "Начните преобразовывать данные"
-      }
     }
   },
   "transformers": {

@@ -1,7 +1,6 @@
 package userstorage
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -85,7 +84,7 @@ func runScenario(t *testing.T, routed bool) []string {
 	ownName := "my-service:" + uid(owner)
 	otherName := "my-service:" + uid(other)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	var steps []string
 	record := func(step string, err error) {
 		t.Helper()

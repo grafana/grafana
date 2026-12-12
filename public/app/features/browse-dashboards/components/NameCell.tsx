@@ -6,6 +6,7 @@ import { Trans, t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { Avatar, Icon, IconButton, Link, Spinner, Text, useStyles2 } from '@grafana/ui';
 import { getSvgSize } from '@grafana/ui/internal';
+import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
 import { DescriptionTooltip } from 'app/features/search/components/DescriptionTooltip';
 import { getIconForItem } from 'app/features/search/service/utils';
 
@@ -56,7 +57,7 @@ export function NameCell({ row: { original: data }, onFolderClick, treeID, permi
   }
 
   // Nested rows sit beneath their managed root, so only root rows need the repository badge in this tree.
-  const showRepoBadge = !item.parentUID;
+  const inheritsRepoBadge = Boolean(item.parentUID) && isItemManagedByRepository(item);
 
   return (
     <>
@@ -114,7 +115,7 @@ export function NameCell({ row: { original: data }, onFolderClick, treeID, permi
           )}
         </Text>
 
-        {showRepoBadge && <FolderRepo folder={item} canEdit={canEditItem} />}
+        {!inheritsRepoBadge && <FolderRepo folder={item} parent={data.parentManager} canEdit={canEditItem} />}
 
         <DescriptionTooltip description={item.description} />
 

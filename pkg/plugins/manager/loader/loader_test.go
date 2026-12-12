@@ -454,7 +454,7 @@ func TestLoader_Load(t *testing.T) {
 				validation.New(tt.cfg, validation.Opts{}), initialization.New(tt.cfg, initialization.Opts{}),
 				terminationStage, et)
 
-			got, err := l.Load(context.Background(), sources.NewLocalSource(tt.class, tt.pluginPaths))
+			got, err := l.Load(t.Context(), sources.NewLocalSource(tt.class, tt.pluginPaths))
 			require.NoError(t, err)
 			if !cmp.Equal(got, tt.want, compareOpts...) {
 				t.Fatalf("Result mismatch (-want +got):\n%s", cmp.Diff(got, tt.want, compareOpts...))
@@ -511,7 +511,7 @@ func TestLoader_Load(t *testing.T) {
 				},
 			}, &pluginfakes.FakeTerminator{}, et)
 
-		got, err := l.Load(context.Background(), src)
+		got, err := l.Load(t.Context(), src)
 		require.NoError(t, err)
 		require.Equal(t, []*plugins.Plugin{plugin}, got)
 		require.Equal(t, []string{"discover", "bootstrap", "validate", "initialize"}, steps)
@@ -566,12 +566,12 @@ func TestLoader_Load(t *testing.T) {
 				},
 			}, &pluginfakes.FakeTerminator{}, et)
 
-		got, err := l.Load(context.Background(), src)
+		got, err := l.Load(t.Context(), src)
 		require.NoError(t, err)
 		require.Equal(t, []*plugins.Plugin{}, got)
 		// Initialize should not be executed if validation fails
 		require.Equal(t, []string{"discover", "bootstrap", "validate"}, steps)
-		errs := et.Errors(context.Background())
+		errs := et.Errors(t.Context())
 		require.Len(t, errs, 1)
 		require.ErrorContains(t, errs[0], "validation error")
 	})
@@ -593,7 +593,7 @@ func TestLoader_Load(t *testing.T) {
 			SignatureType: plugins.SignatureTypeCommunity,
 			FS:            plugins.NewFakeFS(),
 		}
-		et.Record(context.Background(), &plugins.Error{PluginID: "test-datasource", ErrorCode: plugins.ErrorCode("previous error")})
+		et.Record(t.Context(), &plugins.Error{PluginID: "test-datasource", ErrorCode: plugins.ErrorCode("previous error")})
 
 		var steps []string
 		l := New(
@@ -626,11 +626,11 @@ func TestLoader_Load(t *testing.T) {
 				},
 			}, &pluginfakes.FakeTerminator{}, et)
 
-		got, err := l.Load(context.Background(), src)
+		got, err := l.Load(t.Context(), src)
 		require.NoError(t, err)
 		require.Equal(t, []*plugins.Plugin{plugin}, got)
 		require.Equal(t, []string{"discover", "bootstrap", "validate", "initialize"}, steps)
-		errs := et.Errors(context.Background())
+		errs := et.Errors(t.Context())
 		require.Len(t, errs, 0)
 	})
 }
@@ -666,7 +666,7 @@ func TestLoader_Unload(t *testing.T) {
 					},
 				}, et)
 
-			_, err := l.Unload(context.Background(), plugin)
+			_, err := l.Unload(t.Context(), plugin)
 			require.ErrorIs(t, err, tc.expectedErr)
 		}
 	})

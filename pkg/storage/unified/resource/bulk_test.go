@@ -248,7 +248,7 @@ func TestBatchRunnerNextBatchRollbackOnAccessError(t *testing.T) {
 	runner := &batchRunner{
 		stream:    &testBulkProcessServer{requests: []*resourcepb.BulkRequest{req}},
 		checker:   map[string]authlib.ItemChecker{},
-		span:      trace.SpanFromContext(context.Background()),
+		span:      trace.SpanFromContext(t.Context()),
 		batchOpts: opts,
 		stopCh:    make(chan struct{}),
 	}
@@ -306,7 +306,7 @@ func TestBulkProcessStopsRunnerOnPanic(t *testing.T) {
 		},
 	}
 
-	ctx := authlib.WithAuthInfo(context.Background(), &identity.StaticRequester{
+	ctx := authlib.WithAuthInfo(t.Context(), &identity.StaticRequester{
 		Type:           authlib.TypeUser,
 		Login:          "testuser",
 		UserID:         1,

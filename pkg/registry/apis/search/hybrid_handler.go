@@ -4,10 +4,12 @@ import (
 	"context"
 	"net/http"
 
+	grpc_retry "github.com/grpc-ecosystem/go-grpc-middleware/retry"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -43,16 +45,27 @@ var (
 
 // HybridSearchFor returns the POST handler for one resource's hybrid search.
 func (h *HybridHandler) HybridSearchFor(kind kindRef) http.HandlerFunc {
-	return h.hybridSearchFor(kind, func(_ context.Context, q *searchv0.HybridSearchQuery, namespace string) (*resourcepb.HybridSearchRequest, error) {
-		req, errs := TranslateHybridSearchQuery(q, kind.gvr(), namespace)
+	return h.resourceHybridSearchFor(kind, false)
+}
+
+func (h *HybridHandler) resourceHybridSearchFor(kind kindRef, clusterScoped bool) http.HandlerFunc {
+	var callOptions []grpc.CallOption
+	if clusterScoped {
+		// A failed cluster search may already have consumed quota. The distributor
+		// handles failover when it knows quota was not charged.
+		callOptions = append(callOptions, grpc_retry.Disable())
+	}
+	return h.hybridSearchFor(kind, clusterScoped, func(w http.ResponseWriter, r *http.Request, q *searchv0.HybridSearchQuery, namespace string) {
+		req, errs := translateResourceHybridSearchQuery(q, kind.gvr(), namespace, clusterScoped)
 		if len(errs) > 0 {
-			return nil, apierrors.NewInvalid(schema.GroupKind{Group: searchv0.GROUP, Kind: searchv0.KindHybridSearchQuery}, "", errs)
+			errhttp.Write(r.Context(), apierrors.NewInvalid(schema.GroupKind{Group: searchv0.GROUP, Kind: searchv0.KindHybridSearchQuery}, "", errs), w)
+			return
 		}
-		return req, nil
+		h.serveHybridSearch(w, r, kind, req, callOptions...)
 	})
 }
 
-func (h *HybridHandler) hybridSearchFor(kind kindRef, prepare func(context.Context, *searchv0.HybridSearchQuery, string) (*resourcepb.HybridSearchRequest, error)) http.HandlerFunc {
+func (h *HybridHandler) hybridSearchFor(kind kindRef, clusterScoped bool, serve func(http.ResponseWriter, *http.Request, *searchv0.HybridSearchQuery, string)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, span := h.tracer.Start(r.Context(), "search.v1.hybrid", trace.WithAttributes(
 			attribute.String("search.group", kind.group),
@@ -61,28 +74,49 @@ func (h *HybridHandler) hybridSearchFor(kind kindRef, prepare func(context.Conte
 		))
 		defer span.End()
 
-		namespace, err := requestNamespace(r)
-		if err != nil {
-			errhttp.Write(ctx, err, w)
-			return
+		var namespace string
+		if !clusterScoped {
+			var err error
+			namespace, err = requestNamespace(r)
+			if err != nil {
+				errhttp.Write(ctx, err, w)
+				return
+			}
 		}
 		var q searchv0.HybridSearchQuery
 		if err := decodeBody(r, &q); err != nil {
 			errhttp.Write(ctx, err, w)
 			return
 		}
-		req, err := prepare(ctx, &q, namespace)
-		if err != nil {
-			errhttp.Write(ctx, err, w)
-			return
-		}
-		res, err := h.client.HybridSearch(ctx, req)
-		if err != nil {
-			errhttp.Write(ctx, hybridSearchError(err), w)
-			return
-		}
-		writeJSON(w, hybridSearchResults(res, kind))
+		serve(w, r.WithContext(ctx), &q, namespace)
 	}
+}
+
+func (h *HybridHandler) serveHybridSearch(w http.ResponseWriter, r *http.Request, kind kindRef, req *resourcepb.HybridSearchRequest, callOptions ...grpc.CallOption) {
+	ctx := r.Context()
+	const callerIDKey = "x-grafana-caller-id"
+	incoming, _ := metadata.FromIncomingContext(ctx)
+	incoming = incoming.Copy()
+	delete(incoming, callerIDKey)
+	rpcCtx := metadata.NewIncomingContext(ctx, incoming)
+	outgoing, _ := metadata.FromOutgoingContext(ctx)
+	outgoing = outgoing.Copy()
+	delete(outgoing, callerIDKey)
+	if values := r.Header.Values("X-Grafana-Caller-Id"); len(values) == 1 {
+		switch values[0] {
+		case resource.HybridSearchCallerIDAssistant, resource.HybridSearchSourceAssistant,
+			resource.HybridSearchSourceGCX, resource.HybridSearchSourceCmdK, resource.HybridSearchSourcePages:
+			outgoing[callerIDKey] = []string{values[0]}
+		}
+	}
+	rpcCtx = metadata.NewOutgoingContext(rpcCtx, outgoing)
+	res, err := h.client.HybridSearch(rpcCtx, req, callOptions...)
+	if err != nil {
+		resource.SetRetryAfter(w.Header(), err)
+		errhttp.Write(ctx, hybridSearchError(err), w)
+		return
+	}
+	writeJSON(w, hybridSearchResults(res, kind))
 }
 
 func hybridSearchError(err error) error {

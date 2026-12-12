@@ -1,7 +1,6 @@
 package clients
 
 import (
-	"context"
 	"net/http"
 	"net/url"
 	"testing"
@@ -82,7 +81,7 @@ func TestPassword_AuthenticatePassword(t *testing.T) {
 					},
 				},
 			}
-			identity, err := c.AuthenticatePassword(context.Background(), r, tt.username, tt.password)
+			identity, err := c.AuthenticatePassword(t.Context(), r, tt.username, tt.password)
 			if tt.expectedErr != nil {
 				assert.ErrorIs(t, err, tt.expectedErr)
 				assert.Nil(t, identity)

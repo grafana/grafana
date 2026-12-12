@@ -16,9 +16,9 @@ import {
 } from '@grafana/scenes';
 import { setupMockServer } from '@grafana/test-utils/server';
 import { backendSrv } from 'app/core/services/backend_srv';
+import { DefaultGridLayoutManager } from 'app/features/dashboard-scene/scene/layout-default/DefaultGridLayoutManager';
 import { publicDashboardApi } from 'app/features/dashboard/api/publicDashboardApi';
 import { shareDashboardType } from 'app/features/dashboard/components/ShareModal/utils';
-import { DefaultGridLayoutManager } from 'app/features/dashboard-scene/scene/layout-default/DefaultGridLayoutManager';
 import { configureStore } from 'app/store/configureStore';
 import { AppNotificationSeverity } from 'app/types/appNotifications';
 

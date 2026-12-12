@@ -10,14 +10,8 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 import { setupMswServer } from '../../mockApi';
-import { confirmRestore } from '../deleted-rules/deletedRulesPageFixture';
-import {
-  FOLDER_PARENTS_URL,
-  TRASH_RULES_URL,
-  makeDeletedRule,
-  mockRuleCreate,
-  mockTrashRules,
-} from '../mocks/handlers';
+import { confirmClone } from '../deleted-rules/deletedRulesPageFixture';
+import { FOLDER_PARENTS_URL, TRASH_RULES_URL, makeDeletedRule, mockTrashRules } from '../mocks/handlers';
 
 import { AlertRulesDeletedView } from './AlertRulesDeletedView';
 
@@ -70,26 +64,16 @@ describe('AlertRulesDeletedView', () => {
   it('opens Review drawer when Review is clicked', async () => {
     mockTrashRules([makeDeletedRule()]);
     render(<AlertRulesDeletedView />);
-    // Wait for IAM user-name resolution to settle before clicking
     await screen.findByText('Test Admin');
     await userEvent.click(screen.getByRole('button', { name: /Review/i }));
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
   });
 
-  it('restores the rule and opens it', async () => {
+  it('navigates to the create form when Clone is clicked', async () => {
     mockTrashRules([makeDeletedRule()]);
-    mockRuleCreate('alert');
     render(<AlertRulesDeletedView />);
-    await confirmRestore('Test Admin');
-    await waitFor(() => expect(locationService.getLocation().pathname).toBe('/alerting/grafana/deleted-rule-uid/view'));
-  });
-
-  it('shows a conflict when a rule with the same UID exists', async () => {
-    mockTrashRules([makeDeletedRule()]);
-    mockRuleCreate('alert', { existingNames: ['deleted-rule-uid'] });
-    render(<AlertRulesDeletedView />);
-    await confirmRestore('Test Admin');
-    expect(await screen.findByText(/already exists/i)).toBeInTheDocument();
+    await confirmClone('Test Admin');
+    await waitFor(() => expect(locationService.getLocation().pathname).toBe('/alerting/new'));
   });
 
   it('keeps the loaded rules and shows the error when Load more fails', async () => {

@@ -4,7 +4,7 @@ import * as React from 'react';
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
-import { ScrollContainer, usePanelContext, useStyles2, VizTooltipFooter } from '@grafana/ui';
+import { ScrollContainer, usePanelContext, useStyles2, VizTooltipFooter, VizTooltipWrapper } from '@grafana/ui';
 import alertDef from 'app/features/alerting/state/alertDef';
 
 import { type AnnotationTooltipProps } from './AnnotationTooltip';
@@ -94,7 +94,7 @@ export const AnnotationTooltipCluster = ({
     t('timeseries.annotation-tooltip2.cluster-header', 'annotations');
 
   return (
-    <div data-testid={selectors.pages.Dashboard.Annotations.clusterTooltip} className={styles.wrapper}>
+    <VizTooltipWrapper data-testid={selectors.pages.Dashboard.Annotations.clusterTooltip} scrollable={false}>
       <ScrollContainer maxHeight="260px">
         <AnnotationTooltipHeader
           clusterLength={count}
@@ -119,7 +119,7 @@ export const AnnotationTooltipCluster = ({
         {/* @todo move to inner cluster loop when annotation field overrides are supported https://github.com/grafana/grafana/issues/112685, https://github.com/grafana/grafana/issues/119619 */}
         <VizTooltipFooter actions={actions} dataLinks={links} />
       </ScrollContainer>
-    </div>
+    </VizTooltipWrapper>
   );
 };
 
@@ -130,16 +130,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
   annotationWrapper: css({
     paddingBottom: theme.spacing(1.5),
-  }),
-  wrapper: css({
-    zIndex: theme.zIndex.tooltip,
-    whiteSpace: 'initial',
-    borderRadius: theme.shape.radius.default,
-    background: theme.colors.background.elevated,
-    border: `1px solid ${theme.colors.border.weak}`,
-    boxShadow: theme.flags.visualDesignRefresh ? theme.shadows.z2 : theme.shadows.z3,
-    userSelect: 'text',
-    overflow: 'hidden',
   }),
   hr: css({
     borderTop: `1px solid ${theme.colors.border.medium}`,

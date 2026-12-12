@@ -1,0 +1,139 @@
+package query
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strconv"
+
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/grafana/grafana-plugin-sdk-go/backend"
+	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+	query "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
+	"github.com/grafana/grafana/pkg/plugins/backendplugin/chunked"
+	"github.com/grafana/grafana/pkg/registry/apis/datasource/querystatus"
+)
+
+// streamSink writes the records of a streamed query response to the HTTP response as JSONL, one flushed line per record.
+//
+// The response is committed with the first record that is written: from then on its status is 200, so a later
+// failure can only be reported in the stream, as a Kubernetes Status line. Before that, nothing has been written
+// and the caller can still answer with a regular error response, even when the first record could not be written.
+type streamSink struct {
+	w       *writeTracker
+	writer  chunked.RawChunkReceiver // created with the first record
+	flusher http.Flusher
+
+	// failures has, for each query whose records carried an error, the last of those errors, as the response of a
+	// regular query would have it. finish reports the status that query.GetResponseCode gives for them, so a streamed
+	// response counts like the same buffered one.
+	failures backend.Responses
+}
+
+var _ chunked.RawChunkReceiver = (*streamSink)(nil)
+
+func newStreamSink(w http.ResponseWriter) *streamSink {
+	flusher, _ := w.(http.Flusher)
+	return &streamSink{w: &writeTracker{ResponseWriter: w}, flusher: flusher, failures: backend.Responses{}}
+}
+
+// writeTracker remembers whether anything was written to the response, which is what commits its status.
+type writeTracker struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (t *writeTracker) WriteHeader(code int) {
+	t.wrote = true
+	t.ResponseWriter.WriteHeader(code)
+}
+
+func (t *writeTracker) Write(b []byte) (int, error) {
+	t.wrote = true
+	return t.ResponseWriter.Write(b)
+}
+
+// Flush implements [http.Flusher]. It does nothing when the response cannot be flushed.
+func (t *writeTracker) Flush() {
+	if f, ok := t.ResponseWriter.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+
+// Unwrap lets [http.ResponseController] reach the response.
+func (t *writeTracker) Unwrap() http.ResponseWriter { return t.ResponseWriter }
+
+// committed reports whether part of the response was written, so its status can no longer change.
+// A record that failed before anything was written, for example because its frame could not be converted,
+// leaves the response uncommitted.
+func (s *streamSink) committed() bool { return s.w.wrote }
+
+// abort removes the headers of a stream that did not write anything, before a regular error response.
+func (s *streamSink) abort() {
+	h := s.w.Header()
+	h.Del("Content-Type")
+	h.Del("X-Accel-Buffering")
+	h.Del("Cache-Control")
+}
+
+func (s *streamSink) commit() {
+	if s.writer != nil {
+		return
+	}
+	// Ask proxies in front of the querier not to hold the response back.
+	s.w.Header().Set("X-Accel-Buffering", "no")
+	s.w.Header().Set("Cache-Control", "no-store")
+	s.writer = chunked.NewChunkedHTTPWriter(s.w)
+}
+
+// OnChunk implements [chunked.RawChunkReceiver].
+func (s *streamSink) OnChunk(chunk *pluginv2.QueryChunkedDataResponse) error {
+	s.commit()
+	if chunk.Error != "" {
+		s.failures[chunk.RefId] = backend.DataResponse{
+			Error:       errors.New(chunk.Error),
+			Status:      backend.Status(chunk.Status),
+			ErrorSource: backend.ErrorSource(chunk.ErrorSource),
+		}
+	}
+	return s.writer.OnChunk(chunk)
+}
+
+// finish completes a successful stream, and returns the status of the response for the metrics: the one that
+// query.GetResponseCode gives for the errors of the records. A stream without any record is still a valid, empty
+// JSONL response.
+func (s *streamSink) finish() int {
+	s.commit()
+	return query.GetResponseCode(&backend.QueryDataResponse{Responses: s.failures})
+}
+
+// fail reports err in the stream, after part of the response was already written, and returns the status that was reported.
+// It writes the same Status line as the datasource API server does for its own text/jsonl responses.
+//
+// ctx is the context of the request: when it is done, the failure is the client going away or the deadline passing,
+// whatever error the transport returned for it.
+func (s *streamSink) fail(ctx context.Context, err error) int {
+	status := querystatus.ErrorStatus(ctx, err)
+	if line, mErr := json.Marshal(status); mErr == nil {
+		_, _ = s.w.Write(append(line, '\n'))
+		if s.flusher != nil {
+			s.flusher.Flush()
+		}
+	}
+	return int(status.Code)
+}
+
+// setStreamSpanStatus marks the span of a streamed request as failed when its status is an error, as the responder
+// of a buffered response does.
+func setStreamSpanStatus(ctx context.Context, code int, err error) {
+	span := trace.SpanFromContext(ctx)
+	if err != nil {
+		span.RecordError(err)
+	}
+	if code >= http.StatusBadRequest {
+		span.SetStatus(codes.Error, strconv.Itoa(code))
+	}
+}

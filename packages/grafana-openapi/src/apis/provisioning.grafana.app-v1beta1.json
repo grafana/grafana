@@ -5559,6 +5559,10 @@
               ]
             }
           },
+          "folderCountsEnabled": {
+            "description": "FolderCountsEnabled reports whether the migration tool may call the folder /counts API. Not every environment serves that API yet.",
+            "type": "boolean"
+          },
           "items": {
             "type": "array",
             "items": {

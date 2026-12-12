@@ -21,7 +21,7 @@ func TestWithAPIStatusErrorResponse(t *testing.T) {
 		rec := httptest.NewRecorder()
 		err := WithAPIStatusErrorResponse(func(context.Context, app.CustomRouteResponseWriter, *app.CustomRouteRequest) error {
 			return handlerErr
-		})(context.Background(), rec, &app.CustomRouteRequest{})
+		})(t.Context(), rec, &app.CustomRouteRequest{})
 		return rec, err
 	}
 

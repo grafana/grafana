@@ -1,17 +1,16 @@
 package v3
 
 import (
-	"context"
 	"strings"
 	"testing"
 	"time"
 
 	authnlib "github.com/grafana/authlib/authn"
 	"github.com/grafana/authlib/types"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana-app-sdk/app"
-	"github.com/grafana/grafana-app-sdk/plugin"
 )
 
 func TestLocalAccessPolicyToken(t *testing.T) {
@@ -35,7 +34,7 @@ func TestLocalAccessPolicyToken(t *testing.T) {
 	require.True(t, ok)
 	RevokeLocalAccessPolicyToken("")
 
-	require.Equal(t, second, LocalAccessPolicyTokenFromEnv([]string{"GF_VERSION=1", plugin.EnvVarAPIAccessCAPToken + "=" + second}))
+	require.Equal(t, second, LocalAccessPolicyTokenFromEnv([]string{"GF_VERSION=1", sdkauth.EnvVarAPIAccessCAPToken + "=" + second}))
 	require.Empty(t, LocalAccessPolicyTokenFromEnv([]string{"GF_VERSION=1"}))
 
 	manifest := &app.ManifestData{Group: "first.ext.grafana.app"}
@@ -70,16 +69,16 @@ func TestSignLocalAccessToken(t *testing.T) {
 	// Grafana's API verifies these tokens with the local key and its own audience.
 	grafana := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{"grafana"}}, exchanger.keys)
 	sign := func(req authnlib.TokenExchangeRequest) (*authnlib.Claims[authnlib.AccessTokenClaims], error) {
-		token, err := exchanger.signForPolicy(context.Background(), policy, req)
+		token, err := exchanger.signForPolicy(t.Context(), policy, req)
 		if err != nil {
 			return nil, err
 		}
-		return grafana.Verify(context.Background(), token)
+		return grafana.Verify(t.Context(), token)
 	}
 	// What Grafana sends the plugin with a request from user u1.
 	inbound := func(audience, namespace string) string {
 		idToken := signTestToken(t, authnlib.TokenTypeID, "user:u1", authnlib.IDTokenClaims{Identifier: "u1", Type: types.TypeUser, Namespace: namespace})
-		rsp, err := exchanger.Exchange(context.Background(), authnlib.TokenExchangeRequest{Namespace: namespace, Audiences: []string{audience}, SubjectToken: idToken})
+		rsp, err := exchanger.Exchange(t.Context(), authnlib.TokenExchangeRequest{Namespace: namespace, Audiences: []string{audience}, SubjectToken: idToken})
 		require.NoError(t, err)
 		return rsp.Token
 	}
@@ -91,7 +90,8 @@ func TestSignLocalAccessToken(t *testing.T) {
 		require.Equal(t, "*", claims.Rest.Namespace)
 		require.Equal(t, "plugin:example-app", claims.Rest.ServiceIdentity)
 		require.Equal(t, policy.Permissions, claims.Rest.Permissions)
-		require.Empty(t, claims.Rest.DelegatedPermissions)
+		// As in cloud, so the plugin can check what it may do on behalf of callers.
+		require.Equal(t, policy.DelegatedPermissions, claims.Rest.DelegatedPermissions)
 		require.Nil(t, claims.Rest.Actor)
 		require.False(t, claims.Rest.IsOnBehalfOfUser())
 	})
@@ -142,7 +142,7 @@ func TestSignLocalAccessToken(t *testing.T) {
 	t.Run("refuses to delegate nothing", func(t *testing.T) {
 		// The caller's org role would survive empty delegated permissions.
 		empty := LocalAccessPolicy{PluginID: "example-app", Audiences: []string{"grafana"}}
-		_, err := exchanger.signForPolicy(context.Background(), empty, authnlib.TokenExchangeRequest{
+		_, err := exchanger.signForPolicy(t.Context(), empty, authnlib.TokenExchangeRequest{
 			Namespace: "default", Audiences: []string{"grafana"}, SubjectToken: inbound("example-app", "default"),
 		})
 		require.ErrorIs(t, err, ErrLocalAccessDenied)
@@ -154,17 +154,28 @@ func TestSignLocalAccessToken(t *testing.T) {
 		require.ErrorIs(t, err, ErrLocalAccessDenied, "a restriction that leaves nothing is refused too")
 
 		// The plugin's own token with no permissions has no caller to carry a role.
-		_, err = exchanger.signForPolicy(context.Background(), empty, authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"grafana"}})
+		_, err = exchanger.signForPolicy(t.Context(), empty, authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"grafana"}})
 		require.NoError(t, err)
 	})
 
-	t.Run("restricted delegated permissions leave the plugin's own token alone", func(t *testing.T) {
+	t.Run("restricted delegated permissions leave the plugin's own permissions alone", func(t *testing.T) {
 		claims, err := sign(authnlib.TokenExchangeRequest{
+			Namespace: "*", Audiences: []string{"grafana"},
+			RestrictedDelegatedPermissions: []string{"dashboard.grafana.app/dashboards:get", "folder.grafana.app/folders:get"},
+		})
+		require.NoError(t, err)
+		require.Equal(t, policy.Permissions, claims.Rest.Permissions)
+		require.Equal(t, []string{"dashboard.grafana.app/dashboards:get"}, claims.Rest.DelegatedPermissions)
+
+		// A restriction that leaves nothing delegated is no reason to refuse the
+		// plugin's own token: it has no caller to carry a role.
+		claims, err = sign(authnlib.TokenExchangeRequest{
 			Namespace: "*", Audiences: []string{"grafana"},
 			RestrictedDelegatedPermissions: []string{"folder.grafana.app/folders:get"},
 		})
 		require.NoError(t, err)
 		require.Equal(t, policy.Permissions, claims.Rest.Permissions)
+		require.Empty(t, claims.Rest.DelegatedPermissions)
 	})
 
 	for _, tc := range []struct {
@@ -189,7 +200,7 @@ func TestSignLocalAccessToken(t *testing.T) {
 	require.ErrorContains(t, err, "namespace and audiences are required")
 
 	t.Run("tokens for plugins are not valid for Grafana", func(t *testing.T) {
-		_, err := grafana.Verify(context.Background(), inbound("example-app", "default"))
+		_, err := grafana.Verify(t.Context(), inbound("example-app", "default"))
 		require.Error(t, err)
 	})
 }

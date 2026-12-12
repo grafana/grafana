@@ -20,7 +20,6 @@
 # until the entry is removed.
 feature_flags:
   notebooks.dashboard.grafana.app: dashboard.notebooks
-  variables.dashboard.grafana.app: grafana.dashboardGlobalVariables
   dashboardpreferences.dashboard.grafana.app: grafana.dashboardPreferences
   dashboardtemplates.dashboardtemplates.grafana.app: grafana.customDashboardTemplates
   comments.comments.grafana.app: dashboard.notebookComments
@@ -29,9 +28,9 @@ all:
   configs.rules.alerting.grafana.app: singleton seeded by the server, cannot be created through the API
   plugins.plugins.grafana.app: written by the plugin installer only, users are not allowed to create plugins
   connections.provisioning.grafana.app: needs a reachable external git provider
-  repositories.provisioning.grafana.app: needs a reachable external git repository
-  jobs.provisioning.grafana.app: needs a repository, and is processed and removed by the job controller
-  historicjobs.provisioning.grafana.app: written by the job controller from finished jobs
+  repositories.provisioning.grafana.app: needs a reachable external git repository; the gitsync suite checks a local repository
+  jobs.provisioning.grafana.app: needs a repository, and is processed and removed by the job controller; the gitsync suite checks a queued pull job
+  historicjobs.provisioning.grafana.app: written by the job controller from finished jobs; the gitsync suite checks the archive of a pull job
   user-storage.userstorage.grafana.app: name must embed the calling user's UID, which is not known before the server starts
   checktypes.advisor.grafana.app: registered by the advisor app, which removes unknown check types when it starts
   stars.collections.grafana.app: name must be user-<uid> of the caller, and the admin UID is not known before the server starts

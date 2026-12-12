@@ -34,7 +34,7 @@ type UsageStatsService struct {
 func ProvideUsageStatsService(cfg *setting.Cfg, builder *APIBuilder, usageStats usagestats.Service, orgSvc org.Service, tracer tracing.Tracer) *UsageStatsService {
 	s := &UsageStatsService{usageStats: usageStats, namespaceLister: usage.UsageNamespaceLister(cfg, orgSvc), tracer: tracer}
 	// Not gated by disable_controllers: the collector reads API storage, not controller state.
-	s.loopbackService = newLoopbackService(UsageStatsServiceName, builder, false, s.register)
+	s.loopbackService = newLoopbackService(UsageStatsServiceName, builder, s.register)
 	return s
 }
 

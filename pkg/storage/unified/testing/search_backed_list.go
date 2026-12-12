@@ -319,7 +319,7 @@ func RunTestSearchBackedList(t *testing.T, ctx context.Context, backend resource
 	// The server runs watcher/search-maintenance goroutines; stop it before the
 	// search backend is torn down (LIFO cleanup order).
 	t.Cleanup(func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 		defer cancel()
 		_ = server.Stop(stopCtx)
 	})
@@ -422,7 +422,7 @@ func RunTestSearchBackedList(t *testing.T, ctx context.Context, backend resource
 			t.Skip("only KV-backed lists report body reads")
 		}
 		const coldNS = "search-list-cold"
-		coldCtx := claims.WithAuthInfo(context.Background(), &identity.StaticRequester{
+		coldCtx := claims.WithAuthInfo(t.Context(), &identity.StaticRequester{
 			Type: claims.TypeUser, UserID: 1, UserUID: "u1", Namespace: coldNS, OrgRole: claims.RoleAdmin, IsGrafanaAdmin: true,
 		})
 		for i := range 100 {
@@ -534,7 +534,7 @@ func RunTestSearchBackedTrashList(t *testing.T, ctx context.Context, backend res
 		})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			stopCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
 			defer cancel()
 			_ = server.Stop(stopCtx)
 		})

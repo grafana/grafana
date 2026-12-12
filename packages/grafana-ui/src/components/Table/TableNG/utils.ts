@@ -19,10 +19,11 @@ import {
   isTimeSeriesFrame,
   reduceField,
   ReducerID,
-  type FieldSparkline,
   type DecimalCount,
+  type NumericRange,
+  NullValueMode,
 } from '@grafana/data';
-import { getPillElements } from '@grafana/data/internal';
+import { getPillElements } from '@grafana/data/unstable';
 import type { ColumnWidth, ColumnWidths, SortColumn } from '@grafana/react-data-grid';
 import {
   BarGaugeDisplayMode,
@@ -33,8 +34,10 @@ import {
 } from '@grafana/schema';
 
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
+import { getTagDimensions } from '../../Tags/Tag';
 import { TableCellInspectorMode } from '../TableCellInspector';
-import { type OpenLayersContextValue, isGeometry } from '../geo';
+import { isGeoValue, prepareSparklineValue } from '../TableCellInspectorFormatters';
+import { isJsonObjectOrArrayString, isSparklineValue } from '../cellUtils';
 import { type TableCellOptions } from '../types';
 
 import { getCellLinks } from './cellLinks';
@@ -157,7 +160,8 @@ export function rendersAsJson(field: Field, cellType = getCellOptions(field).typ
 
 /**
  * @internal creates a typography context based on a font size and family. used to measure text
- * and estimate size of text in cells.
+ * and estimate size of text in cells. Production code should use {@link getTypographyContext} so
+ * equivalent contexts are shared across panels.
  */
 export function createTypographyContext(
   fontSize: number,
@@ -206,6 +210,111 @@ export function createTypographyContext(
     measureHeight: getTextHeightMeasurerFromUwrapCount(uwrap.count),
     measureWidth: createFitWidthMeasurer(ctx, uwrap),
   };
+}
+
+/**
+ * Typography settings that must match before a cached context can be shared.
+ *
+ * @internal
+ */
+export interface TypographyContextSettings {
+  fontSize: number;
+  fontFamily: string;
+  letterSpacing: number;
+  fontWeight?: number;
+}
+
+let typographyContextCache = new WeakMap<GrafanaTheme2, Map<string, TypographyCtx>>();
+let typographyContextGeneration = 0;
+const typographyContextListeners = new Set<() => void>();
+let fontLoadListenerTarget: FontFaceSet | undefined;
+
+function clearTypographyContextCache() {
+  typographyContextCache = new WeakMap();
+  typographyContextGeneration++;
+  for (const listener of typographyContextListeners) {
+    listener();
+  }
+}
+
+/** @internal Subscribe to typography cache invalidations. */
+export function subscribeToTypographyContextCache(listener: () => void) {
+  typographyContextListeners.add(listener);
+  return () => {
+    typographyContextListeners.delete(listener);
+  };
+}
+
+/** @internal Snapshot used by typography consumers to recompute after font loads. */
+export function getTypographyContextCacheGeneration() {
+  return typographyContextGeneration;
+}
+
+function ensureFontLoadListener() {
+  if (typeof document === 'undefined' || !document.fonts?.addEventListener) {
+    return;
+  }
+
+  const fonts = document.fonts;
+  if (fontLoadListenerTarget === fonts) {
+    return;
+  }
+
+  fontLoadListenerTarget?.removeEventListener?.('loadingdone', clearTypographyContextCache);
+  fontLoadListenerTarget = fonts;
+  fonts.addEventListener('loadingdone', clearTypographyContextCache);
+}
+
+/** @internal Test-only: drops contexts whose canvas measurements were captured under a mock. */
+export const __resetTypographyContextCacheForTests = () => {
+  clearTypographyContextCache();
+  fontLoadListenerTarget?.removeEventListener?.('loadingdone', clearTypographyContextCache);
+  fontLoadListenerTarget = undefined;
+};
+
+/**
+ * @internal returns a typography context shared by every consumer that uses the same theme object
+ * and equivalent font settings.
+ *
+ * The cache is weak in the theme so replacing a theme makes its contexts eligible for garbage
+ * collection. Font settings are part of the key because body, header, and pill text can have
+ * different sizes or weights. Measurements taken while web fonts are loading are not cached, and
+ * the cache is dropped when font loading completes so fallback metrics are not reused.
+ * Consumers must not mutate the returned `ctx`; its canvas state is shared with every panel using
+ * the same theme and settings.
+ */
+export function getTypographyContext(theme: GrafanaTheme2, settings: TypographyContextSettings): TypographyCtx {
+  ensureFontLoadListener();
+
+  if (typeof document !== 'undefined' && document.fonts?.status === 'loading') {
+    return createTypographyContext(settings.fontSize, settings.fontFamily, settings.letterSpacing, settings.fontWeight);
+  }
+
+  let contexts = typographyContextCache.get(theme);
+  if (contexts == null) {
+    contexts = new Map();
+    typographyContextCache.set(theme, contexts);
+  }
+
+  const cacheKey = JSON.stringify([
+    settings.fontWeight ?? null,
+    settings.fontSize,
+    settings.fontFamily,
+    settings.letterSpacing,
+  ]);
+
+  let context = contexts.get(cacheKey);
+  if (context == null) {
+    context = createTypographyContext(
+      settings.fontSize,
+      settings.fontFamily,
+      settings.letterSpacing,
+      settings.fontWeight
+    );
+    contexts.set(cacheKey, context);
+  }
+
+  return context;
 }
 
 /**
@@ -308,11 +417,15 @@ export const getPillMetrics = (theme?: GrafanaTheme2) => {
   }
 
   const refreshed = theme.flags.visualDesignRefresh;
-  const fontSize = refreshed ? theme.typography.size.xs : theme.typography.size.sm;
-  const horizontalPadding = refreshed ? theme.spacing.x1 : theme.spacing(0.75);
+  const tagDimensions = getTagDimensions(theme);
+  const fontSize = refreshed ? tagDimensions.fontSize : theme.typography.size.sm;
+  const lineHeight = refreshed ? tagDimensions.lineHeight : theme.typography.bodySmall.lineHeight;
+  const horizontalPadding = refreshed ? tagDimensions.paddingInline : theme.spacing(0.75);
+  const verticalPadding = refreshed ? tagDimensions.paddingBlock : extractPixelValue(theme.spacing(0.25));
 
   return {
     fontSize: extractPixelValue(fontSize),
+    height: extractPixelValue(fontSize) * lineHeight + 2 * verticalPadding,
     spacing: 2 * extractPixelValue(horizontalPadding),
     gap: extractPixelValue(theme.spacing(0.5)),
   };
@@ -328,11 +441,12 @@ const ACTION_GAP = 6; // theme.spacing(0.75) gap between action buttons
 export function getPillCellHeightMeasurer(
   measureWidth: (value: string) => number,
   spacing: number,
-  gap: number
+  gap: number,
+  pillHeight: number
 ): MeasureCellHeight {
   // Per-pill intrinsic width, keyed by the pill string — shared across values (e.g. an actor who
   // appears in many rows) and across column widths, so a resize never re-measures pill text.
-  const pillWidthCache: Record<string, number> = {};
+  const pillWidthCache = new Map<string, number>();
   // Per-value laid-out pill widths (intrinsic width + chip padding), keyed by the cell value and
   // therefore width-independent: on a resize we reuse these and skip both inferPills and text
   // measurement, redoing only the cheap wrap arithmetic below. Neither cache needs eviction: the
@@ -340,7 +454,7 @@ export function getPillCellHeightMeasurer(
   // the current table structure and are bounded by its distinct values.
   const pillWidthsByValue = new Map<string, number[]>();
 
-  return (value, width, _field, _rowIdx, lineHeight) => {
+  return (value, width) => {
     if (value == null) {
       return 0;
     }
@@ -350,10 +464,10 @@ export function getPillCellHeightMeasurer(
     if (pillWidths === undefined) {
       pillWidths = inferPills(strValue).map((pill) => {
         const strPill = String(pill);
-        let rawWidth = pillWidthCache[strPill];
+        let rawWidth = pillWidthCache.get(strPill);
         if (rawWidth === undefined) {
           rawWidth = measureWidth(strPill);
-          pillWidthCache[strPill] = rawWidth;
+          pillWidthCache.set(strPill, rawWidth);
         }
         return rawWidth + spacing;
       });
@@ -377,9 +491,7 @@ export function getPillCellHeightMeasurer(
       }
     }
 
-    // default line height happens to be the height of a pill, but maybe we need a custom
-    // const here to make sure this doesn't get out of sync with the actual pill height.
-    return lines * lineHeight + (lines - 1) * gap;
+    return lines * pillHeight + (lines - 1) * gap;
   };
 }
 
@@ -1410,14 +1522,19 @@ const measureGraphicalColWidth: MeasureColWidth = () => COLUMN.DEFAULT_WIDTH;
 const measureImageColWidth: MeasureColWidth = () => COLUMN.IMAGE_WIDTH;
 
 const measurePillColWidth: MeasureColWidth = (field, sampleSize, { typographyCtx, theme }) => {
-  const { spacing, gap } = getPillMetrics(theme);
+  const { fontSize, spacing, gap } = getPillMetrics(theme);
+  const pillTypographyCtx = getTypographyContext(theme!, {
+    fontSize,
+    fontFamily: typographyCtx.fontFamily,
+    letterSpacing: typographyCtx.letterSpacing,
+  });
   return (
     measureInlineRunWidth(
       sampleIndices(field.values.length, sampleSize),
       // PillCell renders formattedValueToString(field.display(pill)); estimate from that same text so
       // value mappings/units are reflected. formatCellValue falls back to String() with no display.
       (i) => inferPills(field.values[i]).map((pill) => formatCellValue(field, pill)),
-      typographyCtx.avgCharWidth,
+      pillTypographyCtx.avgCharWidth,
       spacing,
       gap
     ) + CELL_HORIZONTAL_CHROME
@@ -1878,28 +1995,78 @@ export const displayJsonValue: (field: Field) => DisplayProcessor = (field: Fiel
   };
 };
 
-export function prepareSparklineValue(value: unknown, field: Field): FieldSparkline | undefined {
-  if (Array.isArray(value)) {
-    return {
-      y: {
-        name: `${field.name}-sparkline`,
-        type: FieldType.number,
-        values: value,
-        config: {},
-      },
-    };
+// The row's range as getMinMaxAndDelta gives it (nested min/max config wins), with non-finite values counted
+// as null. This runs for every row of the column, so the values are read in one pass without copying them,
+// and not at all when both bounds are set.
+function getSparklineRowRange(y: Field): Pick<NumericRange, 'min' | 'max'> {
+  const { min, max, nullValueMode } = y.config;
+  if (typeof min === 'number' && typeof max === 'number') {
+    return { min, max };
   }
 
-  if (isDataFrame(value)) {
-    const timeField = value.fields.find((x) => x.type === FieldType.time);
-    const numberField = value.fields.find((x) => x.type === FieldType.number);
-
-    if (timeField && numberField) {
-      return { x: timeField, y: numberField };
+  const nullAsZero = nullValueMode === NullValueMode.AsZero;
+  let rowMin = Infinity;
+  let rowMax = -Infinity;
+  for (let i = 0; i < y.values.length; i++) {
+    let value = y.values[i];
+    if (!Number.isFinite(value)) {
+      if (!nullAsZero) {
+        continue;
+      }
+      value = 0;
+    }
+    if (value < rowMin) {
+      rowMin = value;
+    }
+    if (value > rowMax) {
+      rowMax = value;
     }
   }
 
-  return;
+  return {
+    min: typeof min === 'number' ? min : Number.isFinite(rowMin) ? rowMin : null,
+    max: typeof max === 'number' ? max : Number.isFinite(rowMax) ? rowMax : null,
+  };
+}
+
+const sparklineColumnRanges = new WeakMap<unknown[], NumericRange | null>();
+
+/**
+ * One y range that covers every row's sparkline in the column, so rows can be compared.
+ * It is built from each row's own range, so nested min/max config (from defaults, overrides
+ * or the data source) bounds the shared range the same way it bounds a single row.
+ */
+export function getSparklineColumnRange(field: Field): NumericRange | undefined {
+  let range = sparklineColumnRanges.get(field.values);
+  if (range === undefined) {
+    range = calculateSparklineColumnRange(field);
+    sparklineColumnRanges.set(field.values, range);
+  }
+  return range ?? undefined;
+}
+
+function calculateSparklineColumnRange(field: Field): NumericRange | null {
+  let min = Infinity;
+  let max = -Infinity;
+
+  for (const value of field.values) {
+    const sparkline = prepareSparklineValue(value, field);
+    if (!sparkline) {
+      continue;
+    }
+    const rowRange = getSparklineRowRange(sparkline.y);
+    if (rowRange.min != null && rowRange.min < min) {
+      min = rowRange.min;
+    }
+    if (rowRange.max != null && rowRange.max > max) {
+      max = rowRange.max;
+    }
+  }
+
+  if (!Number.isFinite(min) || !Number.isFinite(max)) {
+    return null;
+  }
+  return { min, max, delta: max - min };
 }
 
 function isPlainObject(value: unknown): value is object {
@@ -1909,51 +2076,30 @@ function isPlainObject(value: unknown): value is object {
 export function buildInspectValue(
   value: unknown,
   field: Field,
-  formatGeometry?: OpenLayersContextValue['formatGeometry']
-): [string, TableCellInspectorMode] {
+  autoDetectJson = false
+): [unknown, TableCellInspectorMode] {
   const cellOptions = getCellOptions(field);
 
-  let inspectValue: string;
+  // The raw cell value travels untouched; the inspector formats it for the code view when it
+  // is JSON, so the plain text tab always shows what the data source returned.
   let mode = TableCellInspectorMode.text;
 
-  if (field.type === FieldType.geo && isGeometry(value)) {
-    inspectValue = formatGeometry ? formatGeometry(value) : JSON.stringify(value, null, '  ');
+  if (isGeoValue(field, value)) {
     mode = TableCellInspectorMode.code;
-  } else if (
-    cellOptions.type === TableCellDisplayMode.Sparkline ||
-    getAutoRendererDisplayMode(field) === TableCellDisplayMode.Sparkline
-  ) {
-    // rather than JSON.stringify this, manually format it to make the coordinate tuples more legible to the user.
-    const fieldSparkline = prepareSparklineValue(value, field);
-    inspectValue = '[';
-    if (fieldSparkline != null) {
-      // if an x value exists, render as a tuple [x,y], otherwise just y
-      const buildValString: (idx: number) => string =
-        fieldSparkline.x != null
-          ? (idx) => `[${fieldSparkline.x!.values[idx] ?? 'null'}, ${fieldSparkline.y.values[idx] ?? 'null'}]`
-          : (idx) => `${fieldSparkline.y.values[idx] ?? 'null'}`;
-      for (let i = 0; i < fieldSparkline.y.values.length; i++) {
-        inspectValue += `\n  ${buildValString(i)}${i === fieldSparkline.y.values.length - 1 ? '\n' : ','}`;
-      }
-    }
-    inspectValue += ']';
+  } else if (isSparklineValue(field, value)) {
     mode = TableCellInspectorMode.code;
   } else if (cellOptions.type === TableCellDisplayMode.JSONView || Array.isArray(value) || isPlainObject(value)) {
-    let toStringify = value;
-    if (typeof value === 'string') {
-      try {
-        toStringify = JSON.parse(value);
-      } catch {
-        // do nothing, toStringify will stay as the raw string
-      }
-    }
-    inspectValue = JSON.stringify(toStringify, null, '  ');
     mode = TableCellInspectorMode.code;
-  } else {
-    inspectValue = String(value ?? '');
+  } else if (
+    autoDetectJson &&
+    field.type === FieldType.string &&
+    typeof value === 'string' &&
+    isJsonObjectOrArrayString(value)
+  ) {
+    mode = TableCellInspectorMode.code;
   }
 
-  return [inspectValue, mode];
+  return [value, mode];
 }
 
 export function getSummaryCellTextAlign(textAlign: TextAlign, cellType: TableCellDisplayMode): TextAlign {

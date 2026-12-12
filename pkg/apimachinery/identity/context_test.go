@@ -1,7 +1,6 @@
 package identity_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/authlib/authn"
@@ -14,14 +13,14 @@ import (
 
 func TestRequesterFromContext(t *testing.T) {
 	t.Run("User should error when context is missing user", func(t *testing.T) {
-		usr, err := identity.GetRequester(context.Background())
+		usr, err := identity.GetRequester(t.Context())
 		require.Nil(t, usr)
 		require.Error(t, err)
 	})
 
 	t.Run("should return user set by ContextWithUser", func(t *testing.T) {
 		expected := &identity.StaticRequester{UserUID: "AAA"}
-		ctx := identity.WithRequester(context.Background(), expected)
+		ctx := identity.WithRequester(t.Context(), expected)
 		actual, err := identity.GetRequester(ctx)
 		require.NoError(t, err)
 		require.Equal(t, expected.GetUID(), actual.GetUID())
@@ -29,7 +28,7 @@ func TestRequesterFromContext(t *testing.T) {
 }
 
 func TestServiceIdentityPluginGroups(t *testing.T) {
-	_, requester := identity.WithServiceIdentity(context.Background(), 1)
+	_, requester := identity.WithServiceIdentity(t.Context(), 1)
 	for group, want := range map[string]bool{
 		"example.ext.grafana.app": true,
 		"grafana-example-app":     true,
@@ -66,7 +65,7 @@ func TestServiceIdentityReportingPermissions(t *testing.T) {
 }
 
 func TestServiceIdentityAlertReviewStoragePermissions(t *testing.T) {
-	_, requester := identity.WithServiceIdentity(context.Background(), 42)
+	_, requester := identity.WithServiceIdentity(t.Context(), 42)
 	for _, verb := range []string{"get", "create", "update"} {
 		result := authz.CheckServicePermissions(requester, "alertingassistant.grafana.app", "alert-rule-reviews", verb)
 		require.True(t, result.ServiceCall, verb)
@@ -80,7 +79,7 @@ func TestServiceIdentityAlertReviewStoragePermissions(t *testing.T) {
 }
 
 func TestServiceIdentityRuleCleanupPermissions(t *testing.T) {
-	_, requester := identity.WithServiceIdentity(context.Background(), 42)
+	_, requester := identity.WithServiceIdentity(t.Context(), 42)
 	require.Equal(t, int64(42), requester.GetOrgID())
 	for _, action := range []string{"alert.rules:read", "alert.rules:delete", "rules.alerting.grafana.app/configs:delete"} {
 		require.Equal(t, []string{"*"}, requester.GetPermissions()[action])
@@ -93,7 +92,7 @@ func TestServiceIdentityRuleCleanupPermissions(t *testing.T) {
 }
 
 func TestWithProvisioningIdentity(t *testing.T) {
-	ctx, requester, err := identity.WithProvisioningIdentity(context.Background(), "default")
+	ctx, requester, err := identity.WithProvisioningIdentity(t.Context(), "default")
 	require.NoError(t, err)
 	require.NotNil(t, requester)
 	require.Equal(t, []string{"*"}, requester.GetPermissions()["plugins.app:access"])
@@ -198,7 +197,7 @@ func TestIsProvisioningServiceIdentity(t *testing.T) {
 	})
 
 	t.Run("the requester from WithProvisioningIdentity matches", func(t *testing.T) {
-		_, requester, err := identity.WithProvisioningIdentity(context.Background(), "default")
+		_, requester, err := identity.WithProvisioningIdentity(t.Context(), "default")
 		require.NoError(t, err)
 		require.True(t, identity.IsProvisioningServiceIdentity(requester))
 	})
@@ -208,7 +207,7 @@ func TestWithServiceIdentity(t *testing.T) {
 	t.Run("with a custom service identity name", func(t *testing.T) {
 		customName := "custom-service"
 		orgID := int64(1)
-		ctx, requester := identity.WithServiceIdentity(context.Background(), orgID, identity.WithServiceIdentityName(customName))
+		ctx, requester := identity.WithServiceIdentity(t.Context(), orgID, identity.WithServiceIdentityName(customName))
 		require.NotNil(t, requester)
 		require.Equal(t, orgID, requester.GetOrgID())
 		require.Equal(t, customName, requester.GetExtra()[string(authn.ServiceIdentityKey)][0])
@@ -239,7 +238,7 @@ func TestWithServiceIdentity(t *testing.T) {
 	})
 
 	t.Run("without a custom service identity name", func(t *testing.T) {
-		ctx, requester := identity.WithServiceIdentity(context.Background(), 1)
+		ctx, requester := identity.WithServiceIdentity(t.Context(), 1)
 		require.NotNil(t, requester)
 		require.Empty(t, requester.GetExtra()[string(authn.ServiceIdentityKey)])
 

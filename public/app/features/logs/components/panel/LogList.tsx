@@ -21,6 +21,7 @@ import {
   type TimeRange,
 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
+import { useFlagAdaptivelogsEnableTimeMachine } from '@grafana/runtime/internal';
 import { ConfirmModal, Icon, type PopoverContent, useStyles2, useTheme2 } from '@grafana/ui';
 import { PopoverMenu } from 'app/features/explore/Logs/PopoverMenu';
 import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
@@ -32,7 +33,12 @@ import { LogDetailsContextProvider, useLogDetailsContext } from './LogDetailsCon
 import { getGridTemplateColumns, type LogLineTimestampResolution } from './LogLine';
 import { LogLineDetails, type LogLineDetailsMode } from './LogLineDetails';
 import { type GetRowContextQueryFn, type LogLineMenuCustomItem } from './LogLineMenu';
-import { LogListContextProvider, type LogListState, useLogListContext } from './LogListContext';
+import {
+  LogListContextProvider,
+  type LogListState,
+  type OnRenderedLogsChanged,
+  useLogListContext,
+} from './LogListContext';
 import { LogListControls } from './LogListControls';
 import { LOG_LIST_SEARCH_HEIGHT, LogListSearch } from './LogListSearch';
 import { LogListSearchContextProvider, useLogListSearchContext } from './LogListSearchContext';
@@ -52,6 +58,8 @@ export interface Props {
   enableLogDetails: boolean;
   eventBus?: EventBus;
   filterLevels?: LogLevel[];
+  /** The `logs` change merged rows into the current list instead of replacing it: keep the scroll position. */
+  keepScrollOnLogsChange?: boolean;
   fontSize?: LogListFontSize;
   getFieldLinks?: GetFieldLinksFn;
   getRowContextQuery?: GetRowContextQueryFn;
@@ -77,6 +85,7 @@ export interface Props {
   onClickHideField?: (key: string) => void;
   onLogOptionsChange?: (option: LogListOptions, value: string | boolean | string[]) => void;
   onLogLineHover?: (row?: LogRowModel) => void;
+  onRenderedLogsChanged?: OnRenderedLogsChanged;
   onPermalinkClick?: (row: LogRowModel) => Promise<void>;
   onPinLine?: (row: LogRowModel) => void;
   onOpenContext?: (row: LogRowModel, onClose: () => void) => void;
@@ -137,6 +146,7 @@ export const LogList = ({
   enableLogDetails,
   eventBus,
   filterLevels,
+  keepScrollOnLogsChange,
   fontSize = logOptionsStorageKey ? (store.get(`${logOptionsStorageKey}.fontSize`) ?? 'default') : 'default',
   getFieldLinks,
   getRowContextQuery,
@@ -161,6 +171,7 @@ export const LogList = ({
   onLogOptionsChange,
   onLogLineHover,
   onPermalinkClick,
+  onRenderedLogsChanged,
   onPinLine,
   onOpenContext,
   onUnpinLine,
@@ -210,6 +221,7 @@ export const LogList = ({
       onLogOptionsChange={onLogOptionsChange}
       onLogLineHover={onLogLineHover}
       onPermalinkClick={onPermalinkClick}
+      onRenderedLogsChanged={onRenderedLogsChanged}
       onPinLine={onPinLine}
       onOpenContext={onOpenContext}
       onUnpinLine={onUnpinLine}
@@ -249,6 +261,7 @@ export const LogList = ({
             infiniteScrollMode={infiniteScrollMode}
             infiniteScrollTop={infiniteScrollTop}
             loadingState={loadingState}
+            keepScrollOnLogsChange={keepScrollOnLogsChange}
             loadMore={loadMore}
             logs={logs}
             showControls={showControls}
@@ -271,6 +284,7 @@ const LogListComponent = ({
   initialScrollPosition = 'top',
   infiniteScrollMode = 'interval',
   infiniteScrollTop,
+  keepScrollOnLogsChange,
   loadingState,
   loadMore,
   logs,
@@ -286,6 +300,7 @@ const LogListComponent = ({
     filterLevels,
     fontSize,
     forceEscape,
+    hasLogsFromTimeMachine,
     hasLogsWithErrors,
     hasLogsWithErrorAttributes,
     hasSampledLogs,
@@ -335,6 +350,7 @@ const LogListComponent = ({
   );
   const styles = useStyles2(getStyles, dimensions, displayedFields, { unwrappedColumns }, listHeight);
   const otelLogsFormattingEnabled = useBooleanFlagValue('otelLogsFormatting', false);
+  const timeMachineLogsEnabled = useFlagAdaptivelogsEnableTimeMachine();
   const widthContainer = wrapperRef.current ?? containerElement;
   const {
     closePopoverMenu,
@@ -389,6 +405,7 @@ const LogListComponent = ({
       preProcessLogs(
         logs,
         {
+          timeMachineLogsEnabled,
           getFieldLinks,
           escape: forceEscape ?? false,
           otelLogsFormattingEnabled,
@@ -403,6 +420,7 @@ const LogListComponent = ({
     );
     listRef.current?.resetAfterIndex(0);
   }, [
+    timeMachineLogsEnabled,
     forceEscape,
     getFieldLinks,
     grammar,
@@ -419,7 +437,16 @@ const LogListComponent = ({
   useEffect(() => {
     virtualization.resetLogLineSizes();
     listRef.current?.resetAfterIndex(0);
-  }, [forceEscape, otelLogsFormattingEnabled, prettifyJSON, sortOrder, timeZone, virtualization, wrapLogMessage]);
+  }, [
+    timeMachineLogsEnabled,
+    forceEscape,
+    otelLogsFormattingEnabled,
+    prettifyJSON,
+    sortOrder,
+    timeZone,
+    virtualization,
+    wrapLogMessage,
+  ]);
 
   // Cached height is only safe to carry over to a new `logs` array when it is the same underlying result set.
   const prevDataFramesRef = useRef(dataFrames);
@@ -584,6 +611,7 @@ const LogListComponent = ({
           infiniteScrollTop={infiniteScrollTop}
           loadingState={loadingState}
           logs={filteredLogs}
+          keepScrollOnLogsChange={keepScrollOnLogsChange}
           loadMore={loadMore}
           onClick={handleLogLineClick}
           scrollElement={scrollRef.current}
@@ -602,6 +630,7 @@ const LogListComponent = ({
               itemCount={itemCount}
               itemData={itemData}
               itemSize={getLogLineSize.bind(null, virtualization, filteredLogs, widthContainer, displayedFields, {
+                hasLogsFromTimeMachine,
                 hasLogsWithErrors,
                 hasLogsWithErrorAttributes,
                 hasSampledLogs,

@@ -129,8 +129,12 @@ describe('planReleaseTags', () => {
 describe('selectPendingPrs', () => {
   const pending = [{ name: 'nx-release:pending' }];
 
+  const expected = { branch: 'nx-release-branch--main', title: 'chore: Release frontend packages' };
+
   function closedPr(overrides: Partial<ClosedPr> & { number: number }): ClosedPr {
     return {
+      title: expected.title,
+      head: { ref: expected.branch },
       merged_at: '2026-11-10T10:00:00Z',
       merge_commit_sha: `merge-${overrides.number}`,
       labels: pending,
@@ -139,19 +143,27 @@ describe('selectPendingPrs', () => {
   }
 
   it('keeps merged pull requests that carry the pending label', () => {
-    expect(selectPendingPrs([closedPr({ number: 1 })])).toEqual([{ number: 1, mergeCommit: 'merge-1' }]);
+    expect(selectPendingPrs([closedPr({ number: 1 })], expected)).toEqual([{ number: 1, mergeCommit: 'merge-1' }]);
   });
 
   it('drops pull requests that were closed without merging', () => {
-    expect(selectPendingPrs([closedPr({ number: 1, merged_at: null, merge_commit_sha: null })])).toEqual([]);
+    expect(selectPendingPrs([closedPr({ number: 1, merged_at: null, merge_commit_sha: null })], expected)).toEqual([]);
   });
 
   it('drops pull requests without the pending label, including the tagged ones', () => {
     const tagged = [{ name: 'nx-release:tagged' }];
 
-    expect(selectPendingPrs([closedPr({ number: 1, labels: [] }), closedPr({ number: 2, labels: tagged })])).toEqual(
-      []
-    );
+    expect(
+      selectPendingPrs([closedPr({ number: 1, labels: [] }), closedPr({ number: 2, labels: tagged })], expected)
+    ).toEqual([]);
+  });
+
+  it('drops pull requests from any other branch, even with the pending label', () => {
+    expect(selectPendingPrs([closedPr({ number: 1, head: { ref: 'someone/bump-version' } })], expected)).toEqual([]);
+  });
+
+  it('drops pull requests with any other title, even from the release branch', () => {
+    expect(selectPendingPrs([closedPr({ number: 1, title: 'chore: Release something else' })], expected)).toEqual([]);
   });
 
   it('orders the result by merge time, oldest first, whatever order GitHub returned', () => {
@@ -161,7 +173,7 @@ describe('selectPendingPrs', () => {
       closedPr({ number: 2, merged_at: '2026-11-11T10:00:00Z' }),
     ];
 
-    expect(selectPendingPrs(prs).map(({ number }) => number)).toEqual([1, 2, 3]);
+    expect(selectPendingPrs(prs, expected).map(({ number }) => number)).toEqual([1, 2, 3]);
   });
 });
 

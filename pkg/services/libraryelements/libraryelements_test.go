@@ -142,7 +142,7 @@ func TestIntegration_DeleteLibraryPanelsInFolder(t *testing.T) {
 
 			// A bare context, not sc.reqContext.Req.Context(): that one already has the requester
 			// attached by test setup, which would make this pass without the fix under test.
-			err := sc.service.DeleteLibraryElementsInFolder(context.Background(), sc.reqContext.SignedInUser, sc.folder.UID)
+			err := sc.service.DeleteLibraryElementsInFolder(t.Context(), sc.reqContext.SignedInUser, sc.folder.UID)
 			require.NoError(t, err)
 
 			require.NotNil(t, gotCtx, "provider should have been called")
@@ -214,10 +214,10 @@ func TestIntegration_DeleteLibraryElementsInFolderUnchecked(t *testing.T) {
 		func(t *testing.T, sc scenarioContext) {
 			orgID := sc.reqContext.GetOrgID()
 
-			err := sc.service.DeleteLibraryElementsInFolderUnchecked(context.Background(), orgID, sc.reqContext.SignedInUser, sc.folder.UID)
+			err := sc.service.DeleteLibraryElementsInFolderUnchecked(t.Context(), orgID, sc.reqContext.SignedInUser, sc.folder.UID)
 			require.ErrorIs(t, err, folder.ErrUncheckedDeleteNotAuthorized)
 
-			ctx := folder.WithUncheckedDeleteAuthorized(context.Background(), orgID, sc.reqContext.SignedInUser, []string{sc.folder.UID}, true)
+			ctx := folder.WithUncheckedDeleteAuthorized(t.Context(), orgID, sc.reqContext.SignedInUser, []string{sc.folder.UID}, true)
 			err = sc.service.DeleteLibraryElementsInFolderUnchecked(ctx, orgID, sc.reqContext.SignedInUser, sc.folder.UID)
 			require.NoError(t, err)
 
@@ -393,7 +393,7 @@ type scenarioContext struct {
 
 func createFolder(t *testing.T, sc scenarioContext, title string, folderSvc *foldertest.FakeService) *folder.Folder {
 	t.Helper()
-	ctx := identity.WithRequester(context.Background(), &sc.user)
+	ctx := identity.WithRequester(t.Context(), &sc.user)
 	f, err := folderSvc.Create(ctx, &folder.CreateFolderCommand{
 		OrgID: sc.user.OrgID, Title: title, UID: "uid_for_" + title, SignedInUser: &sc.user,
 	})
@@ -474,7 +474,7 @@ func setupTestScenario(t *testing.T) scenarioContext {
 			"Content-Type": []string{"application/json"},
 		},
 	}
-	ctx := identity.WithRequester(context.Background(), &usr)
+	ctx := identity.WithRequester(t.Context(), &usr)
 	req = req.WithContext(ctx)
 	webCtx := web.Context{Req: req}
 
@@ -535,7 +535,7 @@ func setupTestScenario(t *testing.T) scenarioContext {
 		quotaService, supportbundlestest.NewFakeBundleService(), nil,
 	)
 	require.NoError(t, err)
-	_, err = usrSvc.Create(context.Background(), &cmd)
+	_, err = usrSvc.Create(t.Context(), &cmd)
 	require.NoError(t, err)
 
 	defaultGetDashByLP := dashService.On("GetDashboardsByLibraryPanelUID", mock.Anything, mock.Anything, mock.Anything).Maybe().Return([]*dashboards.DashboardRef{}, nil)

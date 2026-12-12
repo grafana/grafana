@@ -15,6 +15,17 @@ import (
 	"github.com/grafana/grafana/pkg/util"
 )
 
+type externalURLCheckMode int
+
+const (
+	// externalURLCheckOff is the default: templates are not checked.
+	externalURLCheckOff externalURLCheckMode = iota
+	// externalURLCheckOnChange rejects only new templates and templates whose content changed.
+	externalURLCheckOnChange
+	// externalURLCheckAll rejects every template that appends a '/'-prefixed path to ExternalURL.
+	externalURLCheckAll
+)
+
 type TemplateService struct {
 	configStore     alertmanagerConfigStore
 	provenanceStore ProvisioningStore
@@ -23,6 +34,8 @@ type TemplateService struct {
 	validator       validation.ProvenanceStatusTransitionValidator
 	limitsProvider  LimitsProvider
 	includeImported bool
+
+	externalURLCheck externalURLCheckMode
 }
 
 func NewTemplateService(config alertmanagerConfigStore, prov ProvisioningStore, xact TransactionManager, log log.Logger, validator validation.ProvenanceStatusTransitionValidator) *TemplateService {
@@ -45,6 +58,8 @@ func (t *TemplateService) WithIncludeImported() *TemplateService {
 		log:             t.log,
 		limitsProvider:  t.limitsProvider,
 		includeImported: true,
+
+		externalURLCheck: t.externalURLCheck,
 	}
 }
 
@@ -59,6 +74,34 @@ func (t *TemplateService) WithLimitsProvider(limits LimitsProvider) *TemplateSer
 		log:             t.log,
 		limitsProvider:  limits,
 		includeImported: t.includeImported,
+
+		externalURLCheck: t.externalURLCheck,
+	}
+}
+
+// WithExternalURLCheck returns a new TemplateService that rejects templates appending
+// a '/'-prefixed path to ExternalURL.
+func (t *TemplateService) WithExternalURLCheck() *TemplateService {
+	return t.withExternalURLCheck(externalURLCheckAll)
+}
+
+// WithExternalURLCheckOnChange returns a new TemplateService that rejects such templates only
+// when they are new or their content changed, so re-applying an unchanged one still succeeds.
+func (t *TemplateService) WithExternalURLCheckOnChange() *TemplateService {
+	return t.withExternalURLCheck(externalURLCheckOnChange)
+}
+
+func (t *TemplateService) withExternalURLCheck(mode externalURLCheckMode) *TemplateService {
+	return &TemplateService{
+		configStore:     t.configStore,
+		provenanceStore: t.provenanceStore,
+		xact:            t.xact,
+		validator:       t.validator,
+		log:             t.log,
+		limitsProvider:  t.limitsProvider,
+		includeImported: t.includeImported,
+
+		externalURLCheck: mode,
 	}
 }
 
@@ -91,7 +134,7 @@ func (t *TemplateService) GetTemplates(ctx context.Context, orgID int64) ([]v1.T
 		return nil, nil
 	}
 
-	provenances, err := t.provenanceStore.GetProvenances(ctx, orgID, (&v1.TemplateGroup{}).ResourceType())
+	managers, err := t.provenanceStore.GetAllManagerProperties(ctx, orgID, (&v1.TemplateGroup{}).ResourceType())
 	if err != nil {
 		return nil, err
 	}
@@ -104,9 +147,11 @@ func (t *TemplateService) GetTemplates(ctx context.Context, orgID int64) ([]v1.T
 	templates := make([]v1.TemplateGroup, 0, len(visibleTemplates))
 	for _, tmpl := range visibleTemplates {
 		if _, isImported := imported[tmpl.UID]; isImported {
-			tmpl.Provenance = models.ProvenanceConvertedPrometheus
+			// Imported templates are not tracked in the provisioning store and may share a title
+			// with a Grafana template, so they must not pick up its record.
+			tmpl.SetImported()
 		} else {
-			tmpl.Provenance = provenances[tmpl.ResourceID()]
+			tmpl.Manager = managers[tmpl.ResourceID()]
 		}
 		templates = append(templates, tmpl)
 	}
@@ -203,7 +248,7 @@ func (t *TemplateService) CreateTemplate(ctx context.Context, orgID int64, tmpl 
 	if tmpl.Kind == v1.TemplateKindMimir {
 		return v1.TemplateGroup{}, MakeErrTemplateInvalid(errors.New("templates of kind 'Mimir' cannot be created"))
 	}
-	if err := t.validator(ctx, models.ProvenanceNone, tmpl.Provenance); err != nil {
+	if err := t.validator(ctx, models.ProvenanceNone, tmpl.Provenance()); err != nil {
 		return v1.TemplateGroup{}, err
 	}
 
@@ -217,6 +262,9 @@ func (t *TemplateService) CreateTemplate(ctx context.Context, orgID int64, tmpl 
 func (t *TemplateService) createTemplate(ctx context.Context, revision *legacy_storage.ConfigRevision, orgID int64, tmpl v1.TemplateGroup) (v1.TemplateGroup, error) {
 	if tmpl.Kind == v1.TemplateKindMimir {
 		return v1.TemplateGroup{}, MakeErrTemplateInvalid(errors.New("templates of kind 'Mimir' cannot be created"))
+	}
+	if err := t.validateExternalURLJoin(tmpl, nil); err != nil {
+		return v1.TemplateGroup{}, err
 	}
 
 	if revision.Config.Templates == nil {
@@ -248,7 +296,7 @@ func (t *TemplateService) createTemplate(ctx context.Context, revision *legacy_s
 		if err := t.configStore.Save(ctx, revision, orgID); err != nil {
 			return err
 		}
-		return t.provenanceStore.SetProvenance(ctx, &created, orgID, created.Provenance)
+		return t.provenanceStore.SetManagerProperties(ctx, &created, orgID, created.Manager)
 	})
 	if err != nil {
 		return v1.TemplateGroup{}, err
@@ -282,6 +330,9 @@ func (t *TemplateService) updateTemplate(ctx context.Context, revision *legacy_s
 	if !found {
 		return v1.TemplateGroup{}, ErrTemplateNotFound.Errorf("")
 	}
+	if err := t.validateExternalURLJoin(tmpl, &existing); err != nil {
+		return v1.TemplateGroup{}, err
+	}
 
 	if existing.Title != tmpl.Title { // if template is renamed, check if this name is already taken
 		if revision.HasTemplateWithTitle(tmpl.Title) {
@@ -292,14 +343,14 @@ func (t *TemplateService) updateTemplate(ctx context.Context, revision *legacy_s
 	if existing.Kind != tmpl.Kind {
 		return v1.TemplateGroup{}, MakeErrTemplateInvalid(errors.New("cannot change template kind"))
 	}
-	if existing.Provenance == models.ProvenanceConvertedPrometheus {
+	if existing.Provenance() == models.ProvenanceConvertedPrometheus {
 		return v1.TemplateGroup{}, makeErrTemplateOrigin(existing, "update")
 	}
-	if err := t.validator(ctx, existing.Provenance, tmpl.Provenance); err != nil {
+	if err := t.validator(ctx, existing.Provenance(), tmpl.Provenance()); err != nil {
 		return v1.TemplateGroup{}, err
 	}
 
-	err = t.checkOptimisticConcurrency(existing, tmpl.Provenance, tmpl.Version, "update")
+	err = t.checkOptimisticConcurrency(existing, tmpl.Provenance(), tmpl.Version, "update")
 	if err != nil {
 		return v1.TemplateGroup{}, err
 	}
@@ -309,6 +360,7 @@ func (t *TemplateService) updateTemplate(ctx context.Context, revision *legacy_s
 		return v1.TemplateGroup{}, err
 	}
 
+	tmpl.Manager = models.PreserveStoredManager(existing.Manager, tmpl.Manager)
 	updated := revision.SetTemplate(tmpl)
 
 	err = t.xact.InTransaction(ctx, func(ctx context.Context) error {
@@ -322,7 +374,7 @@ func (t *TemplateService) updateTemplate(ctx context.Context, revision *legacy_s
 		if err := t.configStore.Save(ctx, revision, orgID); err != nil {
 			return err
 		}
-		return t.provenanceStore.SetProvenance(ctx, &updated, orgID, updated.Provenance)
+		return t.provenanceStore.SetManagerProperties(ctx, &updated, orgID, updated.Manager)
 	})
 	if err != nil {
 		return v1.TemplateGroup{}, err
@@ -362,7 +414,7 @@ func (t *TemplateService) deleteTemplate(ctx context.Context, orgID int64, prove
 	if !found {
 		return nil
 	}
-	if existing.Provenance == models.ProvenanceConvertedPrometheus {
+	if existing.Provenance() == models.ProvenanceConvertedPrometheus {
 		return makeErrTemplateOrigin(existing, "delete")
 	}
 
@@ -371,7 +423,7 @@ func (t *TemplateService) deleteTemplate(ctx context.Context, orgID int64, prove
 		return err
 	}
 
-	if err = t.validator(ctx, existing.Provenance, provenance); err != nil {
+	if err = t.validator(ctx, existing.Provenance(), provenance); err != nil {
 		return err
 	}
 
@@ -404,12 +456,19 @@ func (t *TemplateService) getTemplateByName(ctx context.Context, revision *legac
 	if !ok {
 		return v1.TemplateGroup{}, false, nil
 	}
-	provenance, err := t.provenanceStore.GetProvenance(ctx, &existingContent, orgID)
-	if err != nil {
+	if err := t.assignTemplateManager(ctx, orgID, &existingContent); err != nil {
 		return v1.TemplateGroup{}, false, err
 	}
-	existingContent.Provenance = provenance
 	return existingContent, true, nil
+}
+
+func (t *TemplateService) assignTemplateManager(ctx context.Context, orgID int64, tmpl *v1.TemplateGroup) error {
+	manager, err := t.provenanceStore.GetManagerProperties(ctx, tmpl, orgID)
+	if err != nil {
+		return err
+	}
+	tmpl.Manager = manager
+	return nil
 }
 
 func (t *TemplateService) getTemplateByUID(ctx context.Context, revision *legacy_storage.ConfigRevision, orgID int64, uid string) (v1.TemplateGroup, bool, error) {
@@ -417,11 +476,9 @@ func (t *TemplateService) getTemplateByUID(ctx context.Context, revision *legacy
 		if !t.includeImported && tmpl.Kind == v1.TemplateKindMimir {
 			return v1.TemplateGroup{}, false, nil
 		}
-		provenance, err := t.provenanceStore.GetProvenance(ctx, &tmpl, orgID)
-		if err != nil {
+		if err := t.assignTemplateManager(ctx, orgID, &tmpl); err != nil {
 			return v1.TemplateGroup{}, false, err
 		}
-		tmpl.Provenance = provenance
 		return tmpl, true, nil
 	}
 
@@ -433,12 +490,27 @@ func (t *TemplateService) getTemplateByUID(ctx context.Context, revision *legacy
 			return v1.TemplateGroup{}, false, err
 		}
 		if tmpl, ok := merged[v1.ResourceUID(uid)]; ok {
-			tmpl.Provenance = models.ProvenanceConvertedPrometheus
+			tmpl.SetImported()
 			return tmpl, true, nil
 		}
 	}
 
 	return v1.TemplateGroup{}, false, nil
+}
+
+// validateExternalURLJoin rejects templates that append a '/'-prefixed path to ExternalURL.
+// existing is the stored template when updating, nil when creating.
+func (t *TemplateService) validateExternalURLJoin(tmpl v1.TemplateGroup, existing *v1.TemplateGroup) error {
+	switch {
+	case t.externalURLCheck == externalURLCheckOff:
+		return nil
+	case t.externalURLCheck == externalURLCheckOnChange && existing != nil && existing.Content == tmpl.Content:
+		return nil
+	}
+	if err := tmpl.ValidateExternalURLJoin(); err != nil {
+		return MakeErrTemplateInvalid(err)
+	}
+	return nil
 }
 
 // validateTemplateLimits checks if creating or updating a template would exceed configured limits.

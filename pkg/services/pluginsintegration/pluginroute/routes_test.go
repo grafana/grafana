@@ -490,6 +490,35 @@ func TestRouteMuxMethodNotAllowedBesideWildcard(t *testing.T) {
 	}
 }
 
+// ServeMux matches HEAD against a GET pattern, so a 405 lists HEAD where a GET
+// operation or a HEAD operation matches, and only there.
+func TestRouteMuxMethodNotAllowedHead(t *testing.T) {
+	manifest := testManifest(t)
+	op := &spec3.Operation{}
+	manifest.Versions[1].OpenAPI.Paths = map[string]spec3.PathProps{
+		"/feed/{id}":   {Get: op},
+		"/feed/latest": {Head: op},
+		"/ping":        {Head: op},
+		"/sync":        {Post: op},
+	}
+	b := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app", clientV3: &fakeRouteClient{}}
+	handler := b.routeMux(http.NotFoundHandler(), prometheus.NewRegistry())
+	root := "/apis/example.ext.grafana.app/v1alpha1/"
+	for _, tc := range []struct{ method, path, allow string }{
+		{http.MethodPost, root + "feed/abc", "GET, HEAD"},
+		{http.MethodPost, root + "feed/latest", "GET, HEAD"},
+		{http.MethodGet, root + "ping", "HEAD"},
+		{http.MethodPost, root + "ping", "HEAD"},
+		{http.MethodHead, root + "sync", "POST"},
+		{http.MethodGet, root + "sync", "POST"},
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+		require.Equal(t, http.StatusMethodNotAllowed, rec.Code, "%s %s", tc.method, tc.path)
+		require.Equal(t, tc.allow, rec.Header().Get("Allow"), "%s %s", tc.method, tc.path)
+	}
+}
+
 // Without routes the apiserver handler is used as is.
 func TestRouteMuxWithoutRoutes(t *testing.T) {
 	next := http.NewServeMux()

@@ -70,7 +70,7 @@ func TestIntegrationDiagnosticsDisabled(t *testing.T) {
 		// flag intentionally NOT enabled
 	})
 	addr, testEnv := testinfra.StartGrafanaEnv(t, dir, cfgPath)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	dsUID := addTestDataSource(t, ctx, testEnv, "diag-disabled-ds")
 
@@ -101,7 +101,7 @@ func TestIntegrationDiagnosticsSinglePanel(t *testing.T) {
 		EnableFeatureToggles: []string{featuremgmt.FlagGrafanaOnDemandDiagnostics},
 	})
 	addr, testEnv := testinfra.StartGrafanaEnv(t, dir, cfgPath)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	dsUID := addTestDataSource(t, ctx, testEnv, "diag-single-ds")
 
@@ -216,7 +216,7 @@ func TestIntegrationDiagnosticsDashboard(t *testing.T) {
 		EnableFeatureToggles: []string{featuremgmt.FlagGrafanaOnDemandDiagnostics},
 	})
 	addr, testEnv := testinfra.StartGrafanaEnv(t, dir, cfgPath)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	dsUID := addTestDataSource(t, ctx, testEnv, "diag-dash-ds")
 

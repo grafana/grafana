@@ -39,7 +39,7 @@ func TestIntegrationProvisioning_BOMs(t *testing.T) {
 		}`)...)
 
 		testFile := filepath.Join(helper.ProvisioningPath, "bom-prefix-dashboard.json")
-		err := os.WriteFile(testFile, dashboardWithBOM, 0644)
+		err := os.WriteFile(testFile, dashboardWithBOM, 0o644)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = os.Remove(testFile) })
 
@@ -100,7 +100,7 @@ func TestIntegrationProvisioning_BOMs(t *testing.T) {
 		}`
 
 		testFile := filepath.Join(helper.ProvisioningPath, "bom-embedded-dashboard.json")
-		err := os.WriteFile(testFile, []byte(dashboardJSON), 0644)
+		err := os.WriteFile(testFile, []byte(dashboardJSON), 0o644)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = os.Remove(testFile) })
 
@@ -187,7 +187,7 @@ func TestIntegrationProvisioning_BOMs(t *testing.T) {
 
 		// Now create the dashboard file with BOMs
 		testFile := filepath.Join(helper.ProvisioningPath, "bom-deletion-dashboard.json")
-		err := os.WriteFile(testFile, []byte(dashboardJSON), 0644)
+		err := os.WriteFile(testFile, []byte(dashboardJSON), 0o644)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = os.Remove(testFile) })
 
@@ -263,7 +263,7 @@ spec:
 		})
 
 		testFile := filepath.Join(helper.ProvisioningPath, "bom-yaml-dashboard.yaml")
-		err := os.WriteFile(testFile, yamlWithBOM, 0644)
+		err := os.WriteFile(testFile, yamlWithBOM, 0o644)
 		require.NoError(t, err)
 		t.Cleanup(func() { _ = os.Remove(testFile) })
 

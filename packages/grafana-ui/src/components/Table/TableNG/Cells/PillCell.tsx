@@ -13,7 +13,7 @@ import {
   getScaleCalculator,
   formattedValueToString,
 } from '@grafana/data';
-import { getFieldColorPalette, getValueMappingResult, isNumeric } from '@grafana/data/internal';
+import { getFieldColorPalette, getValueMappingResult, isNumeric } from '@grafana/data/unstable';
 import { FieldColorModeId, ThresholdsMode } from '@grafana/schema';
 
 import { getTagColor, getTagColorIndexFromName, getTransparentOutlineColor } from '../../../../utils/tags';
@@ -137,6 +137,10 @@ function createPillColorResolver(field: Field, theme: GrafanaTheme2): PillColorR
   const mappingColors = hasMappings ? new Map<unknown, string | undefined>() : undefined;
 
   const resolveBaseColor = (rawValue: unknown, display: DisplayValue, value: string) => {
+    if (schemeScale && mode?.assignment === 'value') {
+      return onBackground(schemeScale(NaN, rawValue).color);
+    }
+
     if (schemeScale && isNumeric(rawValue)) {
       return onBackground(schemeScale(Number(rawValue)).color);
     }

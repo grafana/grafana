@@ -80,11 +80,11 @@ The CUJ tracking framework instruments multi-step user workflows with defined st
 
 ## Configuration
 
-Journey tracking is controlled by the `cujTracking` feature toggle:
+Journey tracking is controlled by the `grafana.cujTracking` feature flag:
 
 ```ini
 [feature_toggles]
-cujTracking = true
+grafana.cujTracking = true
 ```
 
 When disabled, all journey API calls resolve to a `NoopJourneyTracker` with zero overhead. No journey code executes, no spans are created, no measurements are emitted.
@@ -242,11 +242,11 @@ User enters dashboard edit mode, makes changes, and saves or discards.
 | --------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------- |
 | Start           | `dashboards_edit_button_clicked` (existing dashboard)                    | Journey starts with `source: edit_button`                   |
 | Start           | `dashboards_new_dashboard_init` (auto edit mode for `/dashboard/new`)    | Journey starts with `source: new_dashboard`                 |
-| End (success)   | `grafana_dashboard_saved` or `grafana_dashboard_created`                 | Journey ends                                                |
+| End (success)   | `grafana_dashboard_saved`, `_created` or `_copied`                       | Journey ends                                                |
 | End (discarded) | `dashboards_edit_discarded`                                              | Journey ends                                                |
 | End (abandoned) | SPA route change to a different pathname (`/explore`, another dashboard) | Journey ends with `abandoned` and `abandonedAt: <pathname>` |
 
-**Key behavior:** Handles both `_saved` (existing dashboard) and `_created` (new dashboard) end triggers. Timeout is 30 minutes (long editing sessions are expected). The pathname captured at journey start is the in-scope path; navigating away (e.g. `/explore`) abandons the journey. Transitions onto `/d/<uid>` are allowed after save — both `/dashboard/new` → `/d/<new-uid>` and Save As `/d/<uid>` → `/d/<new-uid>` — because the `_created` / `_saved` interaction is reported asynchronously and can race with the route change. Two start triggers because `/dashboard/new` auto-enters edit mode and bypasses the Edit button — the `dashboards_new_dashboard_init` silent interaction is emitted from `DashboardScene`'s activation handler in that case.
+**Key behavior:** Handles `_saved` (existing dashboard), `_created` (new dashboard) and `_copied` (Save As) end triggers. Timeout is 30 minutes (long editing sessions are expected). The pathname captured at journey start is the in-scope path; navigating away (e.g. `/explore`) abandons the journey. Transitions onto `/d/<uid>` are allowed after save — both `/dashboard/new` → `/d/<new-uid>` and Save As `/d/<uid>` → `/d/<new-uid>` — because the `_created` / `_copied` interaction is reported asynchronously and can race with the route change. Two start triggers because `/dashboard/new` auto-enters edit mode and bypasses the Edit button — the `dashboards_new_dashboard_init` silent interaction is emitted from `DashboardScene`'s activation handler in that case.
 
 ### panel_edit
 
@@ -518,7 +518,7 @@ See `panelEdit.test.ts` (recordEvent-heavy) and `browseToResource.test.ts` (star
 
    ```ini
    [feature_toggles]
-   cujTracking = true
+   grafana.cujTracking = true
    ```
 
 2. Wire Faro to a Tempo + Loki backend in `conf/custom.ini` (see [Configuration](#configuration) for the `[log.frontend]` block).
@@ -1061,7 +1061,7 @@ A Playwright-driven runner that exercises journeys repeatedly against a local Gr
 **Quick start:**
 
 ```bash
-# Start Grafana (with cujTracking enabled and Faro wired) in another terminal first.
+# Start Grafana (with grafana.cujTracking enabled and Faro wired) in another terminal first.
 node scripts/cuj-smoke.ts --runs 200
 node scripts/cuj-smoke.ts --runs 5 --headed
 node scripts/cuj-smoke.ts --runs 50 --scenario discarded
@@ -1101,7 +1101,7 @@ public/app/core/journeys/
 
 ### Noop Tracker
 
-When the `cujTracking` feature toggle is off, `getJourneyTracker()` returns a `NoopJourneyTracker`. All methods are no-ops. `startJourney` returns a shared `NOOP_HANDLE` with no-op `recordEvent`, `startStep`, `end`, and `setAttributes`. Zero allocation, zero overhead.
+When the `grafana.cujTracking` feature flag is off, `getJourneyTracker()` returns a `NoopJourneyTracker`. All methods are no-ops. `startJourney` returns a shared `NOOP_HANDLE` with no-op `recordEvent`, `startStep`, `end`, and `setAttributes`. Zero allocation, zero overhead.
 
 ### Handle Lifecycle
 

@@ -1,7 +1,6 @@
 package libraryelements
 
 import (
-	"context"
 	"net/http/httptest"
 	"testing"
 	"time"
@@ -122,7 +121,7 @@ func TestUnstructuredToLegacyLibraryPanelDTO(t *testing.T) {
 
 	reqContext := &contextmodel.ReqContext{
 		Context: &web.Context{
-			Req: httptest.NewRequest("GET", "/", nil).WithContext(context.Background()),
+			Req: httptest.NewRequest("GET", "/", nil).WithContext(t.Context()),
 		},
 		SignedInUser: &user.SignedInUser{
 			UserID:  1,

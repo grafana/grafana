@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage"
@@ -48,12 +49,12 @@ func TestGetTemplates(t *testing.T) {
 			assert.Equal(t, orgID, org)
 			return revision, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{
-			"template1": models.ProvenanceAPI,
-			"template2": models.ProvenanceFile,
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{
+			"template1": models.ProvenanceToManagerProperties(models.ProvenanceAPI),
+			"template2": models.ProvenanceToManagerProperties(models.ProvenanceFile),
 		}, nil)
 
-		result, err := sut.GetTemplates(context.Background(), orgID)
+		result, err := sut.GetTemplates(t.Context(), orgID)
 		require.NoError(t, err)
 
 		expected := []v1.TemplateGroup{
@@ -79,7 +80,7 @@ func TestGetTemplates(t *testing.T) {
 
 		require.EqualValues(t, expected, result)
 
-		prov.AssertCalled(t, "GetProvenances", mock.Anything, orgID, (&v1.TemplateGroup{}).ResourceType())
+		prov.AssertCalled(t, "GetAllManagerProperties", mock.Anything, orgID, (&v1.TemplateGroup{}).ResourceType())
 		prov.AssertExpectations(t)
 	})
 
@@ -91,7 +92,7 @@ func TestGetTemplates(t *testing.T) {
 			}, nil
 		}
 
-		result, err := sut.GetTemplates(context.Background(), 1)
+		result, err := sut.GetTemplates(t.Context(), 1)
 
 		require.NoError(t, err)
 		require.Empty(t, result)
@@ -105,12 +106,12 @@ func TestGetTemplates(t *testing.T) {
 			assert.Equal(t, orgID, org)
 			return revision, nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(map[string]models.Provenance{
-			"template1": models.ProvenanceAPI,
-			"template2": models.ProvenanceFile,
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(map[string]utils.ManagerProperties{
+			"template1": models.ProvenanceToManagerProperties(models.ProvenanceAPI),
+			"template2": models.ProvenanceToManagerProperties(models.ProvenanceFile),
 		}, nil)
 
-		result, err := sut.GetTemplates(context.Background(), orgID)
+		result, err := sut.GetTemplates(t.Context(), orgID)
 		require.NoError(t, err)
 
 		// Compute the UIDs that MergeTemplates assigns for imported templates so the expected
@@ -163,7 +164,7 @@ func TestGetTemplates(t *testing.T) {
 
 		require.EqualValues(t, expected, result)
 
-		prov.AssertCalled(t, "GetProvenances", mock.Anything, orgID, (&v1.TemplateGroup{}).ResourceType())
+		prov.AssertCalled(t, "GetAllManagerProperties", mock.Anything, orgID, (&v1.TemplateGroup{}).ResourceType())
 		prov.AssertExpectations(t)
 	})
 
@@ -175,7 +176,7 @@ func TestGetTemplates(t *testing.T) {
 				return nil, expectedErr
 			}
 
-			_, err := sut.GetTemplates(context.Background(), 1)
+			_, err := sut.GetTemplates(t.Context(), 1)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -190,9 +191,9 @@ func TestGetTemplates(t *testing.T) {
 			}
 
 			expectedErr := errors.New("test")
-			prov.EXPECT().GetProvenances(mock.Anything, mock.Anything, mock.Anything).Return(nil, expectedErr)
+			prov.EXPECT().GetAllManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(nil, expectedErr)
 
-			_, err := sut.GetTemplates(context.Background(), 1)
+			_, err := sut.GetTemplates(t.Context(), 1)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -229,9 +230,9 @@ func TestGetTemplate(t *testing.T) {
 			assert.Equal(t, orgID, org)
 			return revision, nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
 
-		result, err := sut.GetTemplate(context.Background(), orgID, templateName)
+		result, err := sut.GetTemplate(t.Context(), orgID, templateName)
 		require.NoError(t, err)
 
 		expected := v1.NewTemplateGroup("",
@@ -243,7 +244,7 @@ func TestGetTemplate(t *testing.T) {
 
 		require.Equal(t, expected, result)
 
-		prov.AssertCalled(t, "GetProvenance", mock.Anything, mock.MatchedBy(func(t *v1.TemplateGroup) bool {
+		prov.AssertCalled(t, "GetManagerProperties", mock.Anything, mock.MatchedBy(func(t *v1.TemplateGroup) bool {
 			return t.Title == expected.Title
 		}), orgID)
 		prov.AssertExpectations(t)
@@ -255,7 +256,7 @@ func TestGetTemplate(t *testing.T) {
 			assert.Equal(t, orgID, org)
 			return revision, nil
 		}
-		_, err := sut.GetTemplate(context.Background(), orgID, importedTemplateName)
+		_, err := sut.GetTemplate(t.Context(), orgID, importedTemplateName)
 		require.ErrorIs(t, err, ErrTemplateNotFound)
 	})
 
@@ -265,9 +266,9 @@ func TestGetTemplate(t *testing.T) {
 			assert.Equal(t, orgID, org)
 			return revision, nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 
-		result, err := sut.GetTemplate(context.Background(), orgID, string(v1.TemplateUID(v1.TemplateKindGrafana, templateName)))
+		result, err := sut.GetTemplate(t.Context(), orgID, string(v1.TemplateUID(v1.TemplateKindGrafana, templateName)))
 		require.NoError(t, err)
 
 		expected := v1.NewTemplateGroup("",
@@ -300,11 +301,11 @@ func TestGetTemplate(t *testing.T) {
 		require.NotEmpty(t, uid, "imported template UID should not be empty")
 
 		t.Run("should be not found without flag enabled", func(t *testing.T) {
-			_, err := sut.GetTemplate(context.Background(), orgID, uid)
+			_, err := sut.GetTemplate(t.Context(), orgID, uid)
 			require.ErrorIs(t, err, ErrTemplateNotFound)
 		})
 
-		result, err := sut.WithIncludeImported().GetTemplate(context.Background(), orgID, uid)
+		result, err := sut.WithIncludeImported().GetTemplate(t.Context(), orgID, uid)
 		require.NoError(t, err)
 
 		expected := v1.NewTemplateGroup(v1.ResourceUID(uid),
@@ -323,7 +324,7 @@ func TestGetTemplate(t *testing.T) {
 			assert.Equal(t, orgID, org)
 			return revision, nil
 		}
-		_, err := sut.GetTemplate(context.Background(), orgID, "not-found")
+		_, err := sut.GetTemplate(t.Context(), orgID, "not-found")
 		require.ErrorIs(t, err, ErrTemplateNotFound)
 		prov.AssertExpectations(t)
 	})
@@ -336,7 +337,7 @@ func TestGetTemplate(t *testing.T) {
 				return nil, expectedErr
 			}
 
-			_, err := sut.GetTemplate(context.Background(), 1, templateName)
+			_, err := sut.GetTemplate(t.Context(), 1, templateName)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -349,9 +350,9 @@ func TestGetTemplate(t *testing.T) {
 				return revision, nil
 			}
 			expectedErr := errors.New("test")
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, expectedErr)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, expectedErr)
 
-			_, err := sut.GetTemplate(context.Background(), orgID, templateName)
+			_, err := sut.GetTemplate(t.Context(), orgID, templateName)
 			require.ErrorIs(t, err, expectedErr)
 
 			prov.AssertExpectations(t)
@@ -382,7 +383,7 @@ func TestTemplateService_HidesMimirTemplates(t *testing.T) {
 		store.GetFn = func(context.Context, int64) (*legacy_storage.ConfigRevision, error) {
 			return newRevision(mimir, grafana), nil
 		}
-		prov.EXPECT().GetProvenances(mock.Anything, orgID, mock.Anything).Return(map[string]models.Provenance{}, nil)
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, orgID, mock.Anything).Return(map[string]utils.ManagerProperties{}, nil)
 
 		result, err := sut.GetTemplates(t.Context(), orgID)
 
@@ -401,7 +402,7 @@ func TestTemplateService_HidesMimirTemplates(t *testing.T) {
 
 		require.NoError(t, err)
 		require.Empty(t, result)
-		prov.AssertNotCalled(t, "GetProvenances", mock.Anything, mock.Anything, mock.Anything)
+		prov.AssertNotCalled(t, "GetAllManagerProperties", mock.Anything, mock.Anything, mock.Anything)
 		prov.AssertExpectations(t)
 	})
 
@@ -439,7 +440,7 @@ func TestTemplateService_HidesMimirTemplates(t *testing.T) {
 		store.GetFn = func(context.Context, int64) (*legacy_storage.ConfigRevision, error) {
 			return newRevision(mimir, grafana), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, orgID).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, orgID).Return(utils.ManagerProperties{}, nil)
 		update := grafana
 		update.Title = mimir.Title
 
@@ -503,7 +504,7 @@ func TestTemplateService_HidesMimirTemplates(t *testing.T) {
 		store.GetFn = func(context.Context, int64) (*legacy_storage.ConfigRevision, error) {
 			return newRevision(mimir), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, orgID).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, orgID).Return(utils.ManagerProperties{}, nil)
 
 		result, err := sut.WithIncludeImported().GetTemplate(t.Context(), orgID, string(mimir.UID))
 
@@ -543,7 +544,7 @@ func TestUpsertTemplate(t *testing.T) {
 			assertInTransaction(t, ctx)
 			return nil
 		}
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p models.Provenance) {
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p utils.ManagerProperties) {
 			assertInTransaction(t, ctx)
 		}).Return(nil)
 
@@ -551,13 +552,13 @@ func TestUpsertTemplate(t *testing.T) {
 			Title:   "new-template",
 			Content: "{{ define \"test\"}} test {{ end }}",
 			ResourceMetadata: v1.ResourceMetadata{
-				Provenance: models.ProvenanceAPI,
-				Version:    "",
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI),
+				Version: "",
 			},
 			Kind: v1.TemplateKindGrafana,
 		}
 
-		result, err := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+		result, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 
 		require.NoError(t, err)
 		require.NoError(t, v1.ValidateTemplateUID(string(result.UID)), "a new template gets a valid UID")
@@ -566,7 +567,7 @@ func TestUpsertTemplate(t *testing.T) {
 			tmpl.Title,
 			tmpl.Content,
 			tmpl.Kind,
-			tmpl.Provenance,
+			tmpl.Provenance(),
 		), result)
 
 		require.Len(t, store.Calls, 2)
@@ -577,9 +578,9 @@ func TestUpsertTemplate(t *testing.T) {
 		assert.Contains(t, saved.Config.Templates, result.UID)
 		assert.Equal(t, result, saved.Config.Templates[result.UID])
 
-		prov.AssertCalled(t, "SetProvenance", mock.Anything, mock.MatchedBy(func(t *v1.TemplateGroup) bool {
+		prov.AssertCalled(t, "SetManagerProperties", mock.Anything, mock.MatchedBy(func(t *v1.TemplateGroup) bool {
 			return t.Title == tmpl.Title
-		}), orgID, models.ProvenanceAPI)
+		}), orgID, models.ProvenanceToManagerProperties(models.ProvenanceAPI))
 	})
 
 	t.Run("updates current template", func(t *testing.T) {
@@ -588,8 +589,8 @@ func TestUpsertTemplate(t *testing.T) {
 			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 				return revision(), nil
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p models.Provenance) {
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p utils.ManagerProperties) {
 				assertInTransaction(t, ctx)
 			}).Return(nil)
 
@@ -597,20 +598,20 @@ func TestUpsertTemplate(t *testing.T) {
 				Title:   templateName,
 				Content: "{{ define \"test\"}} test {{ end }}",
 				ResourceMetadata: v1.ResourceMetadata{
-					Provenance: models.ProvenanceAPI,
-					Version:    currentTemplate.Version,
+					Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI),
+					Version: currentTemplate.Version,
 				},
 				Kind: v1.TemplateKindGrafana,
 			}
 
-			result, err := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+			result, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 
 			require.NoError(t, err)
 			assert.Equal(t, v1.NewTemplateGroup("",
 				tmpl.Title,
 				tmpl.Content,
 				tmpl.Kind,
-				tmpl.Provenance,
+				tmpl.Provenance(),
 			), result)
 
 			require.Len(t, store.Calls, 2)
@@ -627,8 +628,8 @@ func TestUpsertTemplate(t *testing.T) {
 			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 				return revision(), nil
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p models.Provenance) {
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p utils.ManagerProperties) {
 				assertInTransaction(t, ctx)
 			}).Return(nil)
 
@@ -636,19 +637,19 @@ func TestUpsertTemplate(t *testing.T) {
 				Title:   templateName,
 				Content: "{{ define \"test\"}} test {{ end }}",
 				ResourceMetadata: v1.ResourceMetadata{
-					Provenance: models.ProvenanceAPI,
-					Version:    "",
+					Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI),
+					Version: "",
 				},
 			}
 
-			result, err := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+			result, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 
 			require.NoError(t, err)
 			assert.Equal(t, v1.NewTemplateGroup("",
 				tmpl.Title,
 				tmpl.Content,
 				v1.TemplateKindGrafana,
-				tmpl.Provenance,
+				tmpl.Provenance(),
 			), result)
 
 			require.Equal(t, "Save", store.Calls[1].Method)
@@ -665,27 +666,27 @@ func TestUpsertTemplate(t *testing.T) {
 			assert.Equal(t, orgID, org)
 			return revision(), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 		prov.EXPECT().SaveSucceeds()
 
 		tmpl := v1.TemplateGroup{
 			Title:   templateName,
 			Content: "content",
 			ResourceMetadata: v1.ResourceMetadata{
-				Provenance: models.ProvenanceNone,
-				Version:    currentTemplate.Version,
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceNone),
+				Version: currentTemplate.Version,
 			},
 			Kind: v1.TemplateKindGrafana,
 		}
 
-		result, _ := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+		result, _ := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 
 		expectedContent := fmt.Sprintf("{{ define \"%s\" }}\n  content\n{{ end }}", templateName)
 		require.Equal(t, v1.NewTemplateGroup("",
 			tmpl.Title,
 			expectedContent,
 			tmpl.Kind,
-			tmpl.Provenance,
+			tmpl.Provenance(),
 		), result)
 	})
 
@@ -695,14 +696,14 @@ func TestUpsertTemplate(t *testing.T) {
 			assert.Equal(t, orgID, org)
 			return revision(), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 		prov.EXPECT().SaveSucceeds()
 
 		tmpl := v1.TemplateGroup{
 			Title:   "name",
 			Content: "{{ .NotAField }}",
 		}
-		_, err := sut.UpsertTemplate(context.Background(), 1, tmpl)
+		_, err := sut.UpsertTemplate(t.Context(), 1, tmpl)
 
 		require.NoError(t, err)
 	})
@@ -715,7 +716,7 @@ func TestUpsertTemplate(t *testing.T) {
 				Title:   "",
 				Content: "",
 			}
-			_, err := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, ErrTemplateInvalid)
 		})
 
@@ -724,7 +725,7 @@ func TestUpsertTemplate(t *testing.T) {
 				Title:   "",
 				Content: "{{ .MyField }",
 			}
-			_, err := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, ErrTemplateInvalid)
 		})
 
@@ -738,7 +739,7 @@ func TestUpsertTemplate(t *testing.T) {
 			return revision(), nil
 		}
 
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
 
 		expectedErr := errors.New("test")
 		sut.validator = func(_ context.Context, from, to models.Provenance) error {
@@ -751,9 +752,9 @@ func TestUpsertTemplate(t *testing.T) {
 			Title:   "template1",
 			Content: "asdf-new",
 		}
-		template.Provenance = models.ProvenanceNone
+		template.Manager = models.ProvenanceToManagerProperties(models.ProvenanceNone)
 
-		_, err := sut.UpsertTemplate(context.Background(), orgID, template)
+		_, err := sut.UpsertTemplate(t.Context(), orgID, template)
 
 		require.ErrorIs(t, err, expectedErr)
 	})
@@ -763,18 +764,18 @@ func TestUpsertTemplate(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 
 		template := v1.TemplateGroup{
 			Title:   "template1",
 			Content: "asdf-new",
 			ResourceMetadata: v1.ResourceMetadata{
-				Version:    "bad-version",
-				Provenance: models.ProvenanceNone,
+				Version: "bad-version",
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceNone),
 			},
 		}
 
-		_, err := sut.UpsertTemplate(context.Background(), orgID, template)
+		_, err := sut.UpsertTemplate(t.Context(), orgID, template)
 
 		require.ErrorIs(t, err, ErrVersionConflict)
 		prov.AssertExpectations(t)
@@ -789,11 +790,11 @@ func TestUpsertTemplate(t *testing.T) {
 			Title:   "template2",
 			Content: "asdf-new",
 			ResourceMetadata: v1.ResourceMetadata{
-				Version:    "version",
-				Provenance: models.ProvenanceNone,
+				Version: "version",
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceNone),
 			},
 		}
-		_, err := sut.UpsertTemplate(context.Background(), orgID, template)
+		_, err := sut.UpsertTemplate(t.Context(), orgID, template)
 		require.ErrorIs(t, err, ErrTemplateNotFound)
 	})
 
@@ -806,11 +807,11 @@ func TestUpsertTemplate(t *testing.T) {
 			Title:   "template2",
 			Content: "asdf-new",
 			ResourceMetadata: v1.ResourceMetadata{
-				UID:        "new-template",
-				Provenance: models.ProvenanceNone,
+				UID:     "new-template",
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceNone),
 			},
 		}
-		_, err := sut.UpsertTemplate(context.Background(), orgID, template)
+		_, err := sut.UpsertTemplate(t.Context(), orgID, template)
 		require.ErrorIs(t, err, ErrTemplateNotFound)
 	})
 
@@ -823,11 +824,11 @@ func TestUpsertTemplate(t *testing.T) {
 			Title:   "template2",
 			Content: "asdf-new",
 			ResourceMetadata: v1.ResourceMetadata{
-				Provenance: models.ProvenanceNone,
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceNone),
 			},
 			Kind: v1.TemplateKindMimir,
 		}
-		_, err := sut.UpsertTemplate(context.Background(), orgID, template)
+		_, err := sut.UpsertTemplate(t.Context(), orgID, template)
 		require.ErrorIs(t, err, ErrTemplateInvalid)
 	})
 
@@ -836,7 +837,7 @@ func TestUpsertTemplate(t *testing.T) {
 			Title:   templateName,
 			Content: "content",
 			ResourceMetadata: v1.ResourceMetadata{
-				Provenance: models.ProvenanceNone,
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceNone),
 			},
 		}
 		t.Run("when unable to read config", func(t *testing.T) {
@@ -846,7 +847,7 @@ func TestUpsertTemplate(t *testing.T) {
 				return nil, expectedErr
 			}
 
-			_, err := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, expectedErr)
 		})
 
@@ -856,9 +857,9 @@ func TestUpsertTemplate(t *testing.T) {
 				return revision(), nil
 			}
 			expectedErr := errors.New("test")
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, expectedErr)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, expectedErr)
 
-			_, err := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -871,10 +872,10 @@ func TestUpsertTemplate(t *testing.T) {
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return revision(), nil
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(expectedErr)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(expectedErr)
 
-			_, err := sut.UpsertTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, expectedErr)
 
 			prov.AssertExpectations(t)
@@ -890,9 +891,9 @@ func TestUpsertTemplate(t *testing.T) {
 				return expectedErr
 			}
 			prov.EXPECT().SaveSucceeds()
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 
-			_, err := sut.UpsertTemplate(context.Background(), 1, tmpl)
+			_, err := sut.UpsertTemplate(t.Context(), 1, tmpl)
 			require.ErrorIs(t, err, expectedErr)
 		})
 	})
@@ -906,7 +907,7 @@ func TestCreateTemplate(t *testing.T) {
 		Title:   "new-template",
 		Content: "{{ define \"test\"}} test {{ end }}",
 		ResourceMetadata: v1.ResourceMetadata{
-			Provenance: models.ProvenanceAPI,
+			Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI),
 		},
 		Kind: v1.TemplateKindGrafana,
 	}
@@ -928,11 +929,11 @@ func TestCreateTemplate(t *testing.T) {
 			assertInTransaction(t, ctx)
 			return nil
 		}
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p models.Provenance) {
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p utils.ManagerProperties) {
 			assertInTransaction(t, ctx)
 		}).Return(nil)
 
-		result, err := sut.CreateTemplate(context.Background(), orgID, tmpl)
+		result, err := sut.CreateTemplate(t.Context(), orgID, tmpl)
 
 		require.NoError(t, err)
 		require.NoError(t, v1.ValidateTemplateUID(string(result.UID)), "a new template gets a valid UID")
@@ -941,7 +942,7 @@ func TestCreateTemplate(t *testing.T) {
 			tmpl.Title,
 			tmpl.Content,
 			tmpl.Kind,
-			tmpl.Provenance,
+			tmpl.Provenance(),
 		), result)
 
 		require.Len(t, store.Calls, 2)
@@ -952,9 +953,9 @@ func TestCreateTemplate(t *testing.T) {
 		assert.Contains(t, saved.Config.Templates, result.UID)
 		assert.Equal(t, result, saved.Config.Templates[result.UID])
 
-		prov.AssertCalled(t, "SetProvenance", mock.Anything, mock.MatchedBy(func(t *v1.TemplateGroup) bool {
+		prov.AssertCalled(t, "SetManagerProperties", mock.Anything, mock.MatchedBy(func(t *v1.TemplateGroup) bool {
 			return t.Title == tmpl.Title
-		}), orgID, models.ProvenanceAPI)
+		}), orgID, models.ProvenanceToManagerProperties(models.ProvenanceAPI))
 	})
 
 	t.Run("uses the UID that is given", func(t *testing.T) {
@@ -962,11 +963,11 @@ func TestCreateTemplate(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}, ConcurrencyToken: amConfigToken}, nil
 		}
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
 		given := tmpl
 		given.UID = "chosen-uid"
-		result, err := sut.CreateTemplate(context.Background(), orgID, given)
+		result, err := sut.CreateTemplate(t.Context(), orgID, given)
 
 		require.NoError(t, err)
 		assert.Equal(t, v1.ResourceUID("chosen-uid"), result.UID)
@@ -983,7 +984,7 @@ func TestCreateTemplate(t *testing.T) {
 		for _, uid := range []string{"Upper", "a_b", "a:b", strings.Repeat("a", 41)} {
 			given := tmpl
 			given.UID = v1.ResourceUID(uid)
-			_, err := sut.CreateTemplate(context.Background(), orgID, given)
+			_, err := sut.CreateTemplate(t.Context(), orgID, given)
 
 			require.ErrorIs(t, err, ErrTemplateInvalid, uid)
 		}
@@ -1005,7 +1006,7 @@ func TestCreateTemplate(t *testing.T) {
 
 		given := tmpl
 		given.UID = "taken-uid"
-		_, err := sut.CreateTemplate(context.Background(), orgID, given)
+		_, err := sut.CreateTemplate(t.Context(), orgID, given)
 
 		require.ErrorIs(t, err, ErrTemplateUidExists)
 		for _, c := range store.Calls {
@@ -1027,7 +1028,7 @@ func TestCreateTemplate(t *testing.T) {
 			}, nil
 		}
 
-		_, err := sut.CreateTemplate(context.Background(), orgID, tmpl)
+		_, err := sut.CreateTemplate(t.Context(), orgID, tmpl)
 
 		require.ErrorIs(t, err, ErrTemplateExists)
 	})
@@ -1040,7 +1041,7 @@ func TestCreateTemplate(t *testing.T) {
 				Title:   "",
 				Content: "",
 			}
-			_, err := sut.CreateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.CreateTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, ErrTemplateInvalid)
 		})
 
@@ -1049,7 +1050,7 @@ func TestCreateTemplate(t *testing.T) {
 				Title:   "",
 				Content: "{{ .MyField }",
 			}
-			_, err := sut.CreateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.CreateTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, ErrTemplateInvalid)
 		})
 
@@ -1059,7 +1060,7 @@ func TestCreateTemplate(t *testing.T) {
 				Content: "{{ define \"test\"}} test {{ end }}",
 				Kind:    "unknown",
 			}
-			_, err := sut.CreateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.CreateTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, ErrTemplateInvalid)
 		})
 
@@ -1076,7 +1077,7 @@ func TestCreateTemplate(t *testing.T) {
 			Kind:    v1.TemplateKindMimir,
 		}
 
-		_, err := sut.CreateTemplate(context.Background(), orgID, tmpl)
+		_, err := sut.CreateTemplate(t.Context(), orgID, tmpl)
 		require.ErrorIs(t, err, ErrTemplateInvalid)
 	})
 
@@ -1088,7 +1089,7 @@ func TestCreateTemplate(t *testing.T) {
 				return nil, expectedErr
 			}
 
-			_, err := sut.CreateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.CreateTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, expectedErr)
 		})
 
@@ -1098,9 +1099,9 @@ func TestCreateTemplate(t *testing.T) {
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return revision(), nil
 			}
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(expectedErr)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(expectedErr)
 
-			_, err := sut.CreateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.CreateTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, expectedErr)
 
 			prov.AssertExpectations(t)
@@ -1116,9 +1117,9 @@ func TestCreateTemplate(t *testing.T) {
 				return expectedErr
 			}
 			prov.EXPECT().SaveSucceeds()
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 
-			_, err := sut.CreateTemplate(context.Background(), 1, tmpl)
+			_, err := sut.CreateTemplate(t.Context(), 1, tmpl)
 			require.ErrorIs(t, err, expectedErr)
 		})
 	})
@@ -1132,8 +1133,8 @@ func TestUpdateTemplate(t *testing.T) {
 		Title:   "template1",
 		Content: "{{ define \"test\"}} test {{ end }}",
 		ResourceMetadata: v1.ResourceMetadata{
-			Provenance: models.ProvenanceAPI,
-			Version:    "",
+			Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI),
+			Version: "",
 		},
 		Kind: v1.TemplateKindGrafana,
 	}
@@ -1159,7 +1160,7 @@ func TestUpdateTemplate(t *testing.T) {
 				ConcurrencyToken: amConfigToken,
 			}, nil
 		}
-		_, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+		_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 
 		require.ErrorIs(t, err, ErrTemplateNotFound)
 
@@ -1183,7 +1184,7 @@ func TestUpdateTemplate(t *testing.T) {
 		}
 		tmpl := tmpl
 		tmpl.UID = "not-found"
-		_, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+		_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 
 		require.ErrorIs(t, err, ErrTemplateNotFound)
 
@@ -1198,19 +1199,19 @@ func TestUpdateTemplate(t *testing.T) {
 			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 				return revision(), nil
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p models.Provenance) {
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p utils.ManagerProperties) {
 				assertInTransaction(t, ctx)
 			}).Return(nil)
 
-			result, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+			result, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 
 			require.NoError(t, err)
 			assert.Equal(t, v1.NewTemplateGroup("",
 				tmpl.Title,
 				tmpl.Content,
 				tmpl.Kind,
-				tmpl.Provenance,
+				tmpl.Provenance(),
 			), result)
 
 			require.Len(t, store.Calls, 2)
@@ -1227,19 +1228,19 @@ func TestUpdateTemplate(t *testing.T) {
 			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 				return revision(), nil
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p models.Provenance) {
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p utils.ManagerProperties) {
 				assertInTransaction(t, ctx)
 			}).Return(nil)
 
-			result, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+			result, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 
 			require.NoError(t, err)
 			assert.Equal(t, v1.NewTemplateGroup("",
 				tmpl.Title,
 				tmpl.Content,
 				tmpl.Kind,
-				tmpl.Provenance,
+				tmpl.Provenance(),
 			), result)
 
 			require.Equal(t, "Save", store.Calls[1].Method)
@@ -1255,11 +1256,11 @@ func TestUpdateTemplate(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
 		prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).Return(nil).Run(func(ctx context.Context, o models.Provisionable, org int64) {
 			assertInTransaction(t, ctx)
 		}).Return(nil)
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p models.Provenance) {
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64, p utils.ManagerProperties) {
 			assertInTransaction(t, ctx)
 		}).Return(nil)
 
@@ -1267,14 +1268,14 @@ func TestUpdateTemplate(t *testing.T) {
 		tmpl := tmpl
 		tmpl.UID = v1.TemplateUID(tmpl.Kind, tmpl.Title) // UID matches the current template
 		tmpl.Title = "new-template-name"                 // but name is different
-		result, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+		result, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 
 		require.NoError(t, err)
 		assert.Equal(t, v1.NewTemplateGroup(tmpl.UID,
 			tmpl.Title,
 			tmpl.Content,
 			tmpl.Kind,
-			tmpl.Provenance,
+			tmpl.Provenance(),
 		), result)
 
 		require.Len(t, store.Calls, 2)
@@ -1292,7 +1293,7 @@ func TestUpdateTemplate(t *testing.T) {
 
 	t.Run("rejects rename operation if template with the new name exists", func(t *testing.T) {
 		sut, store, prov := createTemplateServiceSut()
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return &legacy_storage.ConfigRevision{
 				Config: &v1.AMConfigV1{
@@ -1308,7 +1309,7 @@ func TestUpdateTemplate(t *testing.T) {
 		tmpl := tmpl
 		tmpl.UID = v1.TemplateUID(tmpl.Kind, tmpl.Title) // UID matches the current template
 		tmpl.Title = "new-template-name"                 // but name matches another existing template
-		_, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+		_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 
 		require.ErrorIs(t, err, ErrTemplateExists)
 
@@ -1323,7 +1324,7 @@ func TestUpdateTemplate(t *testing.T) {
 				Title:   "",
 				Content: "",
 			}
-			_, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, ErrTemplateInvalid)
 		})
 
@@ -1332,7 +1333,7 @@ func TestUpdateTemplate(t *testing.T) {
 				Title:   "",
 				Content: "{{ .MyField }",
 			}
-			_, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, ErrTemplateInvalid)
 		})
 
@@ -1342,7 +1343,7 @@ func TestUpdateTemplate(t *testing.T) {
 				Content: "",
 				Kind:    "unknown",
 			}
-			_, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, ErrTemplateInvalid)
 		})
 
@@ -1356,7 +1357,7 @@ func TestUpdateTemplate(t *testing.T) {
 			return revision(), nil
 		}
 
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
 
 		expectedErr := errors.New("test")
 		sut.validator = func(_ context.Context, from, to models.Provenance) error {
@@ -1370,9 +1371,9 @@ func TestUpdateTemplate(t *testing.T) {
 			Content: "asdf-new",
 		}
 		template.UID = v1.TemplateUID(v1.TemplateKindGrafana, template.Title)
-		template.Provenance = models.ProvenanceNone
+		template.Manager = models.ProvenanceToManagerProperties(models.ProvenanceNone)
 
-		_, err := sut.UpdateTemplate(context.Background(), orgID, template)
+		_, err := sut.UpdateTemplate(t.Context(), orgID, template)
 
 		require.ErrorIs(t, err, expectedErr)
 	})
@@ -1382,19 +1383,19 @@ func TestUpdateTemplate(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 
 		template := v1.TemplateGroup{
 			Title:   "template1",
 			Content: "asdf-new",
 			ResourceMetadata: v1.ResourceMetadata{
-				UID:        v1.TemplateUID(v1.TemplateKindGrafana, "template1"),
-				Version:    "bad-version",
-				Provenance: models.ProvenanceNone,
+				UID:     v1.TemplateUID(v1.TemplateKindGrafana, "template1"),
+				Version: "bad-version",
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceNone),
 			},
 		}
 
-		_, err := sut.UpdateTemplate(context.Background(), orgID, template)
+		_, err := sut.UpdateTemplate(t.Context(), orgID, template)
 
 		require.ErrorIs(t, err, ErrVersionConflict)
 		prov.AssertExpectations(t)
@@ -1405,20 +1406,20 @@ func TestUpdateTemplate(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 
 		template := v1.TemplateGroup{
 			Title:   "template1",
 			Content: "asdf-new",
 			ResourceMetadata: v1.ResourceMetadata{
-				UID:        v1.TemplateUID(v1.TemplateKindGrafana, "template1"),
-				Version:    "bad-version",
-				Provenance: models.ProvenanceNone,
+				UID:     v1.TemplateUID(v1.TemplateKindGrafana, "template1"),
+				Version: "bad-version",
+				Manager: models.ProvenanceToManagerProperties(models.ProvenanceNone),
 			},
 			Kind: v1.TemplateKindMimir,
 		}
 
-		_, err := sut.UpdateTemplate(context.Background(), orgID, template)
+		_, err := sut.UpdateTemplate(t.Context(), orgID, template)
 
 		require.ErrorIs(t, err, ErrTemplateInvalid)
 		prov.AssertExpectations(t)
@@ -1432,7 +1433,7 @@ func TestUpdateTemplate(t *testing.T) {
 				return nil, expectedErr
 			}
 
-			_, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, expectedErr)
 		})
 
@@ -1442,9 +1443,9 @@ func TestUpdateTemplate(t *testing.T) {
 				return revision(), nil
 			}
 			expectedErr := errors.New("test")
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, expectedErr)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, expectedErr)
 
-			_, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -1457,10 +1458,10 @@ func TestUpdateTemplate(t *testing.T) {
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return revision(), nil
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
-			prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(expectedErr)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(expectedErr)
 
-			_, err := sut.UpdateTemplate(context.Background(), orgID, tmpl)
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
 			require.ErrorIs(t, err, expectedErr)
 
 			prov.AssertExpectations(t)
@@ -1476,9 +1477,9 @@ func TestUpdateTemplate(t *testing.T) {
 				return expectedErr
 			}
 			prov.EXPECT().SaveSucceeds()
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 
-			_, err := sut.UpdateTemplate(context.Background(), 1, tmpl)
+			_, err := sut.UpdateTemplate(t.Context(), 1, tmpl)
 			require.ErrorIs(t, err, expectedErr)
 		})
 	})
@@ -1522,12 +1523,12 @@ func TestDeleteTemplate(t *testing.T) {
 				store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 					return revision(), nil
 				}
-				prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceFile, nil)
+				prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceFile), nil)
 				prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64) {
 					assertInTransaction(t, ctx)
 				}).Return(nil)
 
-				err := sut.DeleteTemplate(context.Background(), orgID, tt.templateNameOrUid, models.ProvenanceFile, templateVersion)
+				err := sut.DeleteTemplate(t.Context(), orgID, tt.templateNameOrUid, models.ProvenanceFile, templateVersion)
 
 				require.NoError(t, err)
 
@@ -1550,12 +1551,12 @@ func TestDeleteTemplate(t *testing.T) {
 				store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 					return revision(), nil
 				}
-				prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceFile, nil)
+				prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceFile), nil)
 				prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64) {
 					assertInTransaction(t, ctx)
 				}).Return(nil)
 
-				err := sut.DeleteTemplate(context.Background(), orgID, tt.templateNameOrUid, models.ProvenanceFile, "")
+				err := sut.DeleteTemplate(t.Context(), orgID, tt.templateNameOrUid, models.ProvenanceFile, "")
 
 				require.NoError(t, err)
 				require.Len(t, store.Calls, 2)
@@ -1590,12 +1591,12 @@ func TestDeleteTemplate(t *testing.T) {
 				ConcurrencyToken: amConfigToken,
 			}, nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceFile, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceFile), nil)
 		prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).Run(func(ctx context.Context, o models.Provisionable, org int64) {
 			assertInTransaction(t, ctx)
 		}).Return(nil)
 
-		err := sut.DeleteTemplate(context.Background(), orgID, expectedToDelete.Title, models.ProvenanceFile, templateVersion)
+		err := sut.DeleteTemplate(t.Context(), orgID, expectedToDelete.Title, models.ProvenanceFile, templateVersion)
 
 		require.NoError(t, err)
 
@@ -1620,7 +1621,7 @@ func TestDeleteTemplate(t *testing.T) {
 			return revision(), nil
 		}
 
-		err := sut.DeleteTemplate(context.Background(), orgID, "not-found", models.ProvenanceNone, "")
+		err := sut.DeleteTemplate(t.Context(), orgID, "not-found", models.ProvenanceNone, "")
 
 		require.NoError(t, err)
 
@@ -1632,7 +1633,7 @@ func TestDeleteTemplate(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
 
 		expectedErr := errors.New("test")
 		sut.validator = func(_ context.Context, from, to models.Provenance) error {
@@ -1641,7 +1642,7 @@ func TestDeleteTemplate(t *testing.T) {
 			return expectedErr
 		}
 
-		err := sut.DeleteTemplate(context.Background(), 1, templateName, models.ProvenanceNone, "")
+		err := sut.DeleteTemplate(t.Context(), 1, templateName, models.ProvenanceNone, "")
 
 		require.ErrorIs(t, err, expectedErr)
 
@@ -1653,9 +1654,9 @@ func TestDeleteTemplate(t *testing.T) {
 		store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceAPI, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
 
-		err := sut.DeleteTemplate(context.Background(), 1, templateName, models.ProvenanceNone, "bad-version")
+		err := sut.DeleteTemplate(t.Context(), 1, templateName, models.ProvenanceNone, "bad-version")
 
 		require.ErrorIs(t, err, ErrVersionConflict)
 	})
@@ -1668,7 +1669,7 @@ func TestDeleteTemplate(t *testing.T) {
 				return nil, expectedErr
 			}
 
-			err := sut.DeleteTemplate(context.Background(), orgID, templateName, models.ProvenanceNone, templateVersion)
+			err := sut.DeleteTemplate(t.Context(), orgID, templateName, models.ProvenanceNone, templateVersion)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -1681,9 +1682,9 @@ func TestDeleteTemplate(t *testing.T) {
 				return revision(), nil
 			}
 			expectedErr := errors.New("test")
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, expectedErr)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, expectedErr)
 
-			err := sut.DeleteTemplate(context.Background(), orgID, templateName, models.ProvenanceNone, templateVersion)
+			err := sut.DeleteTemplate(t.Context(), orgID, templateName, models.ProvenanceNone, templateVersion)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -1696,10 +1697,10 @@ func TestDeleteTemplate(t *testing.T) {
 			store.GetFn = func(ctx context.Context, orgID int64) (*legacy_storage.ConfigRevision, error) {
 				return revision(), nil
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 			prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).Return(expectedErr)
 
-			err := sut.DeleteTemplate(context.Background(), orgID, templateName, models.ProvenanceNone, templateVersion)
+			err := sut.DeleteTemplate(t.Context(), orgID, templateName, models.ProvenanceNone, templateVersion)
 
 			require.ErrorIs(t, err, expectedErr)
 
@@ -1715,9 +1716,9 @@ func TestDeleteTemplate(t *testing.T) {
 			store.SaveFn = func(ctx context.Context, revision *legacy_storage.ConfigRevision) error {
 				return expectedErr
 			}
-			prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 
-			err := sut.DeleteTemplate(context.Background(), orgID, templateName, models.ProvenanceNone, templateVersion)
+			err := sut.DeleteTemplate(t.Context(), orgID, templateName, models.ProvenanceNone, templateVersion)
 
 			require.ErrorIs(t, err, expectedErr)
 		})
@@ -1771,7 +1772,7 @@ func TestTemplateService_LimitsValidation(t *testing.T) {
 			return revision(5), nil // Already at the limit
 		}
 
-		_, err := sut.CreateTemplate(context.Background(), orgID, newTmpl)
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl)
 
 		require.ErrorIs(t, err, ErrTemplateLimitExceeded)
 	})
@@ -1793,7 +1794,7 @@ func TestTemplateService_LimitsValidation(t *testing.T) {
 		largeTmpl := newTmpl
 		largeTmpl.Content = "{{ define \"test\"}} this is a very long template content {{ end }}"
 
-		_, err := sut.CreateTemplate(context.Background(), orgID, largeTmpl)
+		_, err := sut.CreateTemplate(t.Context(), orgID, largeTmpl)
 
 		require.ErrorIs(t, err, ErrTemplateSizeExceeded)
 	})
@@ -1811,9 +1812,9 @@ func TestTemplateService_LimitsValidation(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(5), nil
 		}
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-		_, err := sut.CreateTemplate(context.Background(), orgID, newTmpl)
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl)
 
 		require.NoError(t, err)
 	})
@@ -1826,9 +1827,9 @@ func TestTemplateService_LimitsValidation(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(100), nil
 		}
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-		_, err := sut.CreateTemplate(context.Background(), orgID, newTmpl)
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl)
 
 		require.NoError(t, err)
 	})
@@ -1846,9 +1847,9 @@ func TestTemplateService_LimitsValidation(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(100), nil
 		}
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-		_, err := sut.CreateTemplate(context.Background(), orgID, newTmpl)
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl)
 
 		require.NoError(t, err)
 	})
@@ -1861,9 +1862,9 @@ func TestTemplateService_LimitsValidation(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(100), nil
 		}
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-		_, err := sut.CreateTemplate(context.Background(), orgID, newTmpl)
+		_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl)
 
 		require.NoError(t, err)
 	})
@@ -1889,7 +1890,7 @@ func TestTemplateService_LimitsValidation(t *testing.T) {
 				ConcurrencyToken: amConfigToken,
 			}, nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 
 		largeTmpl := v1.TemplateGroup{
 			ResourceMetadata: v1.ResourceMetadata{UID: v1.TemplateUID(v1.TemplateKindGrafana, existingTemplateName)},
@@ -1897,7 +1898,7 @@ func TestTemplateService_LimitsValidation(t *testing.T) {
 			Content:          "{{ define \"test\"}} this is a very long template content that exceeds the limit {{ end }}",
 		}
 
-		_, err := sut.UpdateTemplate(context.Background(), orgID, largeTmpl)
+		_, err := sut.UpdateTemplate(t.Context(), orgID, largeTmpl)
 
 		require.ErrorIs(t, err, ErrTemplateSizeExceeded)
 	})
@@ -1917,8 +1918,8 @@ func TestTemplateService_LimitsValidation(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(99), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
 		updateTmpl := v1.TemplateGroup{
 			ResourceMetadata: v1.ResourceMetadata{UID: v1.TemplateUID(v1.TemplateKindGrafana, existingTemplateName)},
@@ -1927,7 +1928,7 @@ func TestTemplateService_LimitsValidation(t *testing.T) {
 		}
 
 		// Update should succeed because count limit doesn't apply to updates
-		_, err := sut.UpdateTemplate(context.Background(), orgID, updateTmpl)
+		_, err := sut.UpdateTemplate(t.Context(), orgID, updateTmpl)
 
 		require.NoError(t, err)
 	})
@@ -1941,6 +1942,105 @@ type mockLimitsProvider struct {
 
 func (m *mockLimitsProvider) GetLimits(_ context.Context) (*client.TenantLimits, error) {
 	return m.limits, m.err
+}
+
+func TestTemplateManagerProperties(t *testing.T) {
+	orgID := int64(1)
+	terraform := utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "tf-id"}
+	newRevision := func() *legacy_storage.ConfigRevision {
+		return &legacy_storage.ConfigRevision{
+			Config: &v1.AMConfigV1{
+				Templates: generateTemplates(map[string]string{
+					"managed": "{{ define \"managed\" }}managed{{ end }}",
+					"legacy":  "{{ define \"legacy\" }}legacy{{ end }}",
+				}, v1.TemplateKindGrafana),
+			},
+		}
+	}
+
+	t.Run("reads assign the stored manager to the template metadata", func(t *testing.T) {
+		sut, store, prov := createTemplateServiceSut()
+		prov.ExpectedCalls = nil
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return newRevision(), nil
+		}
+		// The provisioning store keys templates by title. For legacy rows without a manager kind, it
+		// returns the manager derived from the stored provenance.
+		prov.EXPECT().GetAllManagerProperties(mock.Anything, orgID, mock.Anything).Return(map[string]utils.ManagerProperties{
+			"managed": terraform,
+			"legacy":  models.ProvenanceToManagerProperties(models.ProvenanceFile),
+		}, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, orgID).Return(terraform, nil)
+
+		result, err := sut.GetTemplates(t.Context(), orgID)
+		require.NoError(t, err)
+		require.Len(t, result, 2)
+		byTitle := make(map[string]v1.TemplateGroup, len(result))
+		for _, r := range result {
+			byTitle[r.Title] = r
+		}
+		assert.Equal(t, terraform, byTitle["managed"].Manager)
+		assert.Equal(t, models.ProvenanceAPI, byTitle["managed"].Provenance())
+		assert.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceFile), byTitle["legacy"].Manager)
+		assert.Equal(t, models.ProvenanceFile, byTitle["legacy"].Provenance())
+
+		single, err := sut.GetTemplate(t.Context(), orgID, "managed")
+		require.NoError(t, err)
+		assert.Equal(t, terraform, single.Manager)
+		assert.Equal(t, models.ProvenanceAPI, single.Provenance())
+	})
+
+	t.Run("create persists the template's manager and derives its provenance", func(t *testing.T) {
+		sut, store, prov := createTemplateServiceSut()
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return newRevision(), nil
+		}
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, orgID, terraform).Return(nil)
+
+		tmpl := v1.NewTemplateGroup("", "new", "{{ define \"new\" }}new{{ end }}", v1.TemplateKindGrafana, models.ProvenanceNone)
+		tmpl.Manager = terraform
+		result, err := sut.CreateTemplate(t.Context(), orgID, tmpl)
+		require.NoError(t, err)
+
+		assert.Equal(t, terraform, result.Manager)
+		assert.Equal(t, models.ProvenanceAPI, result.Provenance())
+		prov.AssertExpectations(t)
+	})
+
+	t.Run("legacy update keeps the stored manager when the provenance matches it", func(t *testing.T) {
+		sut, store, prov := createTemplateServiceSut()
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return newRevision(), nil
+		}
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, orgID).Return(terraform, nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, orgID, terraform).Return(nil)
+
+		tmpl := v1.NewTemplateGroup("", "managed", "{{ define \"managed\" }}updated{{ end }}", v1.TemplateKindGrafana, models.ProvenanceAPI)
+		tmpl.Version = ""
+		result, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
+		require.NoError(t, err)
+
+		assert.Equal(t, terraform, result.Manager)
+		prov.AssertExpectations(t)
+	})
+
+	t.Run("legacy update with a different provenance replaces the stored manager", func(t *testing.T) {
+		sut, store, prov := createTemplateServiceSut()
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return newRevision(), nil
+		}
+		fileManager := models.ProvenanceToManagerProperties(models.ProvenanceFile)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, orgID).Return(terraform, nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, orgID, fileManager).Return(nil)
+
+		tmpl := v1.NewTemplateGroup("", "managed", "{{ define \"managed\" }}updated{{ end }}", v1.TemplateKindGrafana, models.ProvenanceFile)
+		tmpl.Version = ""
+		result, err := sut.UpsertTemplate(t.Context(), orgID, tmpl)
+		require.NoError(t, err)
+
+		assert.Equal(t, fileManager, result.Manager)
+		prov.AssertExpectations(t)
+	})
 }
 
 func generateTemplates(templates map[string]string, kind v1.TemplateKind) map[v1.ResourceUID]v1.TemplateGroup {
@@ -1971,8 +2071,8 @@ func TestTemplateServiceWithUIDsNotDerivedFromTitles(t *testing.T) {
 		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
 			return revision(), nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
-		prov.EXPECT().SetProvenance(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
+		prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 		prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 		return sut, store, prov
 	}
@@ -1984,7 +2084,7 @@ func TestTemplateServiceWithUIDsNotDerivedFromTitles(t *testing.T) {
 	t.Run("gets the template by name", func(t *testing.T) {
 		sut, _, _ := newSut(t)
 
-		result, err := sut.GetTemplate(context.Background(), orgID, stored.Title)
+		result, err := sut.GetTemplate(t.Context(), orgID, stored.Title)
 
 		require.NoError(t, err)
 		assert.Equal(t, storedUID, result.UID)
@@ -1993,7 +2093,7 @@ func TestTemplateServiceWithUIDsNotDerivedFromTitles(t *testing.T) {
 	t.Run("gets the template by UID", func(t *testing.T) {
 		sut, _, _ := newSut(t)
 
-		result, err := sut.GetTemplate(context.Background(), orgID, string(storedUID))
+		result, err := sut.GetTemplate(t.Context(), orgID, string(storedUID))
 
 		require.NoError(t, err)
 		assert.Equal(t, stored.Title, result.Title)
@@ -2005,7 +2105,7 @@ func TestTemplateServiceWithUIDsNotDerivedFromTitles(t *testing.T) {
 		update.UID = ""
 		update.Version = ""
 
-		_, err := sut.UpdateTemplate(context.Background(), orgID, update)
+		_, err := sut.UpdateTemplate(t.Context(), orgID, update)
 
 		require.ErrorIs(t, err, ErrTemplateNotFound)
 		require.Len(t, store.Calls, 1, "nothing is saved")
@@ -2017,7 +2117,7 @@ func TestTemplateServiceWithUIDsNotDerivedFromTitles(t *testing.T) {
 		update.Content = "{{ define \"test\"}} updated {{ end }}"
 		update.Version = ""
 
-		result, err := sut.UpdateTemplate(context.Background(), orgID, update)
+		result, err := sut.UpdateTemplate(t.Context(), orgID, update)
 
 		require.NoError(t, err)
 		templates := savedTemplates(t, store)
@@ -2032,7 +2132,7 @@ func TestTemplateServiceWithUIDsNotDerivedFromTitles(t *testing.T) {
 		update.Title = "renamed"
 		update.Version = ""
 
-		result, err := sut.UpdateTemplate(context.Background(), orgID, update)
+		result, err := sut.UpdateTemplate(t.Context(), orgID, update)
 
 		require.NoError(t, err)
 		templates := savedTemplates(t, store)
@@ -2051,7 +2151,7 @@ func TestTemplateServiceWithUIDsNotDerivedFromTitles(t *testing.T) {
 		update.Content = "{{ define \"test\"}} updated {{ end }}"
 		update.Version = ""
 
-		result, err := sut.UpsertTemplate(context.Background(), orgID, update)
+		result, err := sut.UpsertTemplate(t.Context(), orgID, update)
 
 		require.NoError(t, err)
 		templates := savedTemplates(t, store)
@@ -2063,7 +2163,7 @@ func TestTemplateServiceWithUIDsNotDerivedFromTitles(t *testing.T) {
 	t.Run("deletes the template by name", func(t *testing.T) {
 		sut, store, _ := newSut(t)
 
-		err := sut.DeleteTemplate(context.Background(), orgID, stored.Title, models.ProvenanceNone, "")
+		err := sut.DeleteTemplate(t.Context(), orgID, stored.Title, models.ProvenanceNone, "")
 
 		require.NoError(t, err)
 		assert.Empty(t, savedTemplates(t, store))
@@ -2088,7 +2188,7 @@ func TestTemplateServiceByUID(t *testing.T) {
 				ConcurrencyToken: amConfigToken,
 			}, nil
 		}
-		prov.EXPECT().GetProvenance(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceNone, nil)
+		prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(utils.ManagerProperties{}, nil)
 		prov.EXPECT().DeleteProvenance(mock.Anything, mock.Anything, mock.Anything).Return(nil).Maybe()
 		return sut, store, prov
 	}
@@ -2096,11 +2196,11 @@ func TestTemplateServiceByUID(t *testing.T) {
 	t.Run("gets the template with the UID", func(t *testing.T) {
 		sut, _, _ := newSut(t)
 
-		byName, err := sut.GetTemplate(context.Background(), orgID, string(uid))
+		byName, err := sut.GetTemplate(t.Context(), orgID, string(uid))
 		require.NoError(t, err)
 		require.Equal(t, decoy.UID, byName.UID, "by name, the title is looked at first")
 
-		byUID, err := sut.GetTemplateByUID(context.Background(), orgID, string(uid))
+		byUID, err := sut.GetTemplateByUID(t.Context(), orgID, string(uid))
 		require.NoError(t, err)
 		assert.Equal(t, target.UID, byUID.UID)
 	})
@@ -2108,7 +2208,7 @@ func TestTemplateServiceByUID(t *testing.T) {
 	t.Run("does not get a template by its title", func(t *testing.T) {
 		sut, _, _ := newSut(t)
 
-		_, err := sut.GetTemplateByUID(context.Background(), orgID, target.Title)
+		_, err := sut.GetTemplateByUID(t.Context(), orgID, target.Title)
 
 		require.ErrorIs(t, err, ErrTemplateNotFound)
 	})
@@ -2116,7 +2216,7 @@ func TestTemplateServiceByUID(t *testing.T) {
 	t.Run("deletes the template with the UID", func(t *testing.T) {
 		sut, store, _ := newSut(t)
 
-		err := sut.DeleteTemplateByUID(context.Background(), orgID, string(uid), models.ProvenanceNone, "")
+		err := sut.DeleteTemplateByUID(t.Context(), orgID, string(uid), models.ProvenanceNone, "")
 
 		require.NoError(t, err)
 		saved := store.Calls[len(store.Calls)-1].Args[1].(*legacy_storage.ConfigRevision).Config.Templates
@@ -2127,9 +2227,201 @@ func TestTemplateServiceByUID(t *testing.T) {
 	t.Run("does not delete a template by its title", func(t *testing.T) {
 		sut, store, _ := newSut(t)
 
-		err := sut.DeleteTemplateByUID(context.Background(), orgID, target.Title, models.ProvenanceNone, "")
+		err := sut.DeleteTemplateByUID(t.Context(), orgID, target.Title, models.ProvenanceNone, "")
 
 		require.NoError(t, err)
 		require.Len(t, store.Calls, 1, "nothing is saved as there is nothing to delete")
+	})
+}
+
+// createCheckedTemplateServiceSut returns a service that rejects templates appending a '/'-prefixed path to ExternalURL.
+func createCheckedTemplateServiceSut() (*TemplateService, *legacy_storage.AlertmanagerConfigStoreFake, *MockProvisioningStore) {
+	sut, store, prov := createTemplateServiceSut()
+	return sut.WithExternalURLCheck(), store, prov
+}
+
+func TestTemplateService_ExternalURLJoin(t *testing.T) {
+	orgID := int64(1)
+	badContent := `{{ define "link" }}{{ .ExternalURL }}/alerting/list{{ end }}`
+	goodContent := `{{ define "link" }}{{ .ExternalURL }}alerting/list{{ end }}`
+	newTmpl := func(content string) v1.TemplateGroup {
+		return v1.TemplateGroup{
+			Title:            "link",
+			Content:          content,
+			Kind:             v1.TemplateKindGrafana,
+			ResourceMetadata: v1.ResourceMetadata{Manager: models.ProvenanceToManagerProperties(models.ProvenanceAPI)},
+		}
+	}
+	revisionWithStored := func(content string) *legacy_storage.ConfigRevision {
+		return &legacy_storage.ConfigRevision{
+			Config:           &v1.AMConfigV1{Templates: generateTemplates(map[string]string{"link": content}, v1.TemplateKindGrafana)},
+			ConcurrencyToken: util.GenerateShortUID(),
+		}
+	}
+
+	t.Run("create", func(t *testing.T) {
+		t.Run("rejects a path appended with a leading slash", func(t *testing.T) {
+			for name, content := range map[string]string{
+				"dot context":               badContent,
+				"root context $":            `{{ define "link" }}{{ $.ExternalURL }}/d/abc{{ end }}`,
+				"trim marker, space, slash": `{{ define "link" }}{{ .ExternalURL -}} /d/abc{{ end }}`,
+			} {
+				t.Run(name, func(t *testing.T) {
+					sut, store, _ := createCheckedTemplateServiceSut()
+					store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+						return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+					}
+
+					_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(content))
+
+					require.ErrorIs(t, err, ErrTemplateInvalid)
+					tmpl := newTmpl(content)
+					require.ErrorContains(t, tmpl.ValidateExternalURLJoin(), "double slash")
+					require.Len(t, store.Calls, 1, "nothing is saved")
+				})
+			}
+		})
+
+		t.Run("allows templates that do not append a leading slash", func(t *testing.T) {
+			for name, content := range map[string]string{
+				"path without leading slash":  goodContent,
+				"no path appended":            `{{ define "link" }}{{ .ExternalURL }}{{ end }}`,
+				"space before slash, no trim": `{{ define "link" }}{{ .ExternalURL }} /alerting/list{{ end }}`,
+				"slash unrelated to the URL":  `{{ define "link" }}{{ .Alerts.Firing | len }}/3{{ end }}`,
+				"label named ExternalURL":     `{{ define "link" }}{{ .CommonLabels.ExternalURL }}/path{{ end }}`,
+			} {
+				t.Run(name, func(t *testing.T) {
+					sut, store, prov := createCheckedTemplateServiceSut()
+					store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+						return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+					}
+					prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+
+					_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(content))
+
+					require.NoError(t, err)
+				})
+			}
+		})
+
+		t.Run("allows the bad template when the ExternalURL check is not enabled", func(t *testing.T) {
+			sut, store, prov := createTemplateServiceSut()
+			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+				return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+			}
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+
+			_, err := sut.CreateTemplate(t.Context(), orgID, newTmpl(badContent))
+
+			require.NoError(t, err)
+		})
+	})
+
+	t.Run("update", func(t *testing.T) {
+		stored := v1.NewTemplateGroup("", "link", badContent, v1.TemplateKindGrafana, models.ProvenanceNone)
+
+		t.Run("rejects a bad template even if its content is unchanged", func(t *testing.T) {
+			sut, store, prov := createCheckedTemplateServiceSut()
+			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+				return revisionWithStored(badContent), nil
+			}
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			tmpl := newTmpl(badContent)
+			tmpl.UID = stored.UID
+
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
+
+			require.ErrorIs(t, err, ErrTemplateInvalid)
+			require.Len(t, store.Calls, 1, "nothing is saved")
+		})
+
+		t.Run("allows the update that fixes the template", func(t *testing.T) {
+			sut, store, prov := createCheckedTemplateServiceSut()
+			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+				return revisionWithStored(badContent), nil
+			}
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			tmpl := newTmpl(goodContent)
+			tmpl.UID = stored.UID
+
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
+
+			require.NoError(t, err)
+		})
+
+		t.Run("allows the bad template when the ExternalURL check is not enabled", func(t *testing.T) {
+			sut, store, prov := createTemplateServiceSut()
+			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+				return revisionWithStored(badContent), nil
+			}
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			tmpl := newTmpl(badContent)
+			tmpl.UID = stored.UID
+
+			_, err := sut.UpdateTemplate(t.Context(), orgID, tmpl)
+
+			require.NoError(t, err)
+		})
+	})
+
+	t.Run("upsert rejects a bad template", func(t *testing.T) {
+		sut, store, _ := createCheckedTemplateServiceSut()
+		store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+			return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+		}
+
+		_, err := sut.UpsertTemplate(t.Context(), orgID, newTmpl(badContent))
+
+		require.ErrorIs(t, err, ErrTemplateInvalid)
+	})
+
+	t.Run("check on change only", func(t *testing.T) {
+		newSut := func(stored string) (*TemplateService, *MockProvisioningStore) {
+			sut, store, prov := createCheckedTemplateServiceSut()
+			sut = sut.WithExternalURLCheckOnChange()
+			store.GetFn = func(ctx context.Context, org int64) (*legacy_storage.ConfigRevision, error) {
+				if stored == "" {
+					return &legacy_storage.ConfigRevision{Config: &v1.AMConfigV1{}}, nil
+				}
+				return revisionWithStored(stored), nil
+			}
+			return sut, prov
+		}
+
+		t.Run("upsert rejects a new bad template", func(t *testing.T) {
+			sut, _ := newSut("")
+
+			_, err := sut.UpsertTemplate(t.Context(), orgID, newTmpl(badContent))
+
+			require.ErrorIs(t, err, ErrTemplateInvalid)
+		})
+
+		t.Run("upsert allows an unchanged bad template", func(t *testing.T) {
+			sut, prov := newSut(badContent)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+			prov.EXPECT().SetManagerProperties(mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+
+			_, err := sut.UpsertTemplate(t.Context(), orgID, newTmpl(badContent))
+
+			require.NoError(t, err)
+		})
+
+		t.Run("upsert rejects a changed bad template", func(t *testing.T) {
+			sut, prov := newSut(badContent)
+			prov.EXPECT().GetManagerProperties(mock.Anything, mock.Anything, mock.Anything).Return(models.ProvenanceToManagerProperties(models.ProvenanceAPI), nil)
+
+			_, err := sut.UpsertTemplate(t.Context(), orgID, newTmpl(`{{ define "link" }}x{{ .ExternalURL }}/d/abc{{ end }}`))
+
+			require.ErrorIs(t, err, ErrTemplateInvalid)
+		})
+	})
+
+	t.Run("does not check Mimir templates", func(t *testing.T) {
+		tmpl := newTmpl(badContent)
+		tmpl.Kind = v1.TemplateKindMimir
+
+		require.NoError(t, tmpl.ValidateExternalURLJoin())
 	})
 }

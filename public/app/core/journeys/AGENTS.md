@@ -7,7 +7,7 @@ globs:
 
 # CUJ instrumentation - Agent Configuration
 
-This directory holds the runtime wirings for Critical User Journeys (CUJs) — multi-step user workflows tracked end-to-end as OTel traces + Faro measurements behind the `cujTracking` feature toggle.
+This directory holds the runtime wirings for Critical User Journeys (CUJs) — multi-step user workflows tracked end-to-end as OTel traces + Faro measurements behind the `grafana.cujTracking` feature flag.
 
 ## Required Reading
 

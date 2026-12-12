@@ -20,7 +20,7 @@ import (
 func TestIntegrationDeleteCollection(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := common.GetTestHelper(t)
 	client := common.NewRecordingRuleClient(t, helper.Org1.Admin)
 	viewerClient := common.NewRecordingRuleClient(t, helper.Org1.Viewer)
@@ -72,7 +72,7 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		for _, name := range []string{alpha1.Name, alpha2.Name, beta1.Name} {
-			_ = client.Delete(ctx, name, v1.DeleteOptions{})
+			_ = client.Delete(context.WithoutCancel(ctx), name, v1.DeleteOptions{})
 		}
 	})
 
@@ -109,7 +109,7 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 		},
 	}, v1.CreateOptions{})
 	require.NoError(t, err)
-	t.Cleanup(func() { _ = alertClient.Delete(ctx, alertRule.Name, v1.DeleteOptions{}) })
+	t.Cleanup(func() { _ = alertClient.Delete(context.WithoutCancel(ctx), alertRule.Name, v1.DeleteOptions{}) })
 
 	alphaSelector := v1.ListOptions{LabelSelector: "grafana.app/folder=rdc-folder-alpha"}
 	betaSelector := v1.ListOptions{LabelSelector: "grafana.app/folder=rdc-folder-beta"}
@@ -140,7 +140,7 @@ func TestIntegrationDeleteCollection(t *testing.T) {
 		for range 3 {
 			created, err := client.Create(ctx, makeRule("rdc-folder-gamma"), v1.CreateOptions{})
 			require.NoError(t, err)
-			t.Cleanup(func() { _ = client.Delete(ctx, created.Name, v1.DeleteOptions{}) })
+			t.Cleanup(func() { _ = client.Delete(context.WithoutCancel(ctx), created.Name, v1.DeleteOptions{}) })
 		}
 		selector := v1.ListOptions{LabelSelector: "grafana.app/folder=rdc-folder-gamma"}
 

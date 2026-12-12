@@ -33,7 +33,7 @@ func TestNewQuotaService(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1500
 `
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			expectError: false,
@@ -45,7 +45,7 @@ func TestNewQuotaService(t *testing.T) {
 			},
 			setupFile: func(t *testing.T) string {
 				tmpFile := filepath.Join(t.TempDir(), "overrides.yaml")
-				require.NoError(t, os.WriteFile(tmpFile, []byte{}, 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte{}, 0o644))
 				return tmpFile
 			},
 			expectError: false,
@@ -72,7 +72,7 @@ func TestNewQuotaService(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			logger := log.NewNopLogger()
 			reg := prometheus.NewRegistry()
 			tcr := tracing.NewNoopTracerService()
@@ -99,7 +99,7 @@ func TestNewQuotaService(t *testing.T) {
 }
 
 func TestQuotaService_ConfigReload(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	logger := log.NewNopLogger()
 	reg := prometheus.NewRegistry()
 	tcr := tracing.NewNoopTracerService()
@@ -112,7 +112,7 @@ func TestQuotaService_ConfigReload(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1500
 `
-	require.NoError(t, os.WriteFile(tmpFile, []byte(initialConfig), 0644))
+	require.NoError(t, os.WriteFile(tmpFile, []byte(initialConfig), 0o644))
 
 	// Create service with a very short reload period
 	service, err := NewOverridesService(ctx, logger, reg, tcr, ReloadOptions{
@@ -151,7 +151,7 @@ func TestQuotaService_ConfigReload(t *testing.T) {
       grafana.folder.app/folders:
         limit: 3000
 `
-	require.NoError(t, os.WriteFile(tmpFile, []byte(updatedConfig), 0644))
+	require.NoError(t, os.WriteFile(tmpFile, []byte(updatedConfig), 0o644))
 
 	// Wait for the config to be reloaded (wait longer than reload period)
 	time.Sleep(500 * time.Millisecond)
@@ -192,7 +192,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1500
 `
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			nsr: NamespacedResource{
@@ -214,7 +214,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1500
 `
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			nsr: NamespacedResource{
@@ -236,7 +236,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1500
 `
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			nsr: NamespacedResource{
@@ -258,7 +258,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
       grafana.dashboard.app/dashboards:
         limit: 1500
 `
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			nsr: NamespacedResource{
@@ -275,7 +275,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
 			setupFile: func(t *testing.T) string {
 				tmpFile := filepath.Join(t.TempDir(), "overrides.yaml")
 				content := ""
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			nsr: NamespacedResource{
@@ -299,7 +299,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
       grafana.folder.app/folders:
         limit: 2500
 `
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			nsr: NamespacedResource{
@@ -323,7 +323,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
       grafana.folder.app/folders:
         limit: 2500
 `
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			nsr: NamespacedResource{
@@ -347,7 +347,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
       grafana.folder.app/folders:
         limit: 2500
 `
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			nsr: NamespacedResource{
@@ -371,7 +371,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
       grafana.folder.app/folders:
         limit: 2500
 `
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			nsr: NamespacedResource{
@@ -395,7 +395,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
       grafana.folder.app/folders:
         limit: 2500
 `
-				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0644))
+				require.NoError(t, os.WriteFile(tmpFile, []byte(content), 0o644))
 				return tmpFile
 			},
 			nsr: NamespacedResource{
@@ -411,7 +411,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			logger := log.NewNopLogger()
 			reg := prometheus.NewRegistry()
 			tcr := tracing.NewNoopTracerService()
@@ -424,7 +424,7 @@ func TestQuotaService_GetQuota(t *testing.T) {
 			err = service.init(ctx)
 			require.NoError(t, err, "failed to initialize quota service")
 			t.Cleanup(func() {
-				_ = service.stop(ctx)
+				_ = service.stop(context.WithoutCancel(ctx))
 			})
 
 			quota, err := service.GetQuota(ctx, tt.nsr)

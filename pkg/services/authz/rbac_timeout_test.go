@@ -25,13 +25,13 @@ func invokeWithTimeoutInterceptor(t *testing.T, ctx context.Context, timeout tim
 func TestTimeoutUnaryClientInterceptor(t *testing.T) {
 	t.Run("adds deadline when ctx has none", func(t *testing.T) {
 		before := time.Now()
-		deadline, ok := invokeWithTimeoutInterceptor(t, context.Background(), 2*time.Second)
+		deadline, ok := invokeWithTimeoutInterceptor(t, t.Context(), 2*time.Second)
 		require.True(t, ok)
 		require.WithinRange(t, deadline, before.Add(2*time.Second), time.Now().Add(2*time.Second))
 	})
 
 	t.Run("shortens later existing deadline", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
 		existing, _ := ctx.Deadline()
 
@@ -42,7 +42,7 @@ func TestTimeoutUnaryClientInterceptor(t *testing.T) {
 	})
 
 	t.Run("keeps earlier existing deadline", func(t *testing.T) {
-		ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 		defer cancel()
 		existing, _ := ctx.Deadline()
 
@@ -52,10 +52,10 @@ func TestTimeoutUnaryClientInterceptor(t *testing.T) {
 	})
 
 	t.Run("no-op when disabled", func(t *testing.T) {
-		_, ok := invokeWithTimeoutInterceptor(t, context.Background(), 0)
+		_, ok := invokeWithTimeoutInterceptor(t, t.Context(), 0)
 		require.False(t, ok)
 
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 		defer cancel()
 		existing, _ := ctx.Deadline()
 		deadline, ok := invokeWithTimeoutInterceptor(t, ctx, 0)

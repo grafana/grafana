@@ -9,8 +9,8 @@ import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.gra
 import { handyTestingSchema } from '@grafana/schema/apis/dashboard.grafana.app/v2/examples';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { AnnoKeyManagerKind, ManagerKind } from 'app/features/apiserver/types';
-import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
+import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
 import {
   createDashboardMutationApi,
   setDashboardMutationClientForTests,
@@ -1079,7 +1079,7 @@ describe('mode instrumentation', () => {
       mockSaveDashboard.mockResolvedValue({
         data: { uid: 'modes-test', version: 2, url: '/d/modes-test', slug: 'modes-test' },
       });
-      const { result } = renderHook(() => useSaveDashboard(copy), { wrapper: TestProvider });
+      const { result } = renderHook(() => useSaveDashboard(), { wrapper: TestProvider });
       await act(async () => {
         await result.current.onSaveDashboard(dashboard, { saveAsCopy: copy });
       });

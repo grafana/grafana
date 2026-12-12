@@ -20,12 +20,6 @@ import (
 	"github.com/grafana/grafana/pkg/services/user"
 )
 
-type cleanupMembershipResolver func(context.Context, []string) (map[string]appconfig.RuleSequenceMembership, error)
-
-func (f cleanupMembershipResolver) Resolve(ctx context.Context, uids []string) (map[string]appconfig.RuleSequenceMembership, error) {
-	return f(ctx, uids)
-}
-
 type cleanupAccessControl struct {
 	actest.FakeAccessControl
 	scopes []string
@@ -82,7 +76,7 @@ func TestSequenceMemberCollectionDeletion(t *testing.T) {
 					if namespace == "" {
 						namespace = "default"
 					}
-					ctx := apirequest.WithNamespace(context.Background(), namespace)
+					ctx := apirequest.WithNamespace(t.Context(), namespace)
 					if tc.human {
 						ctx = identity.WithRequester(ctx, &user.SignedInUser{UserID: 1, OrgID: 1})
 					} else if !tc.missingUser {
@@ -98,10 +92,11 @@ func TestSequenceMemberCollectionDeletion(t *testing.T) {
 					resolved := false
 					cfg := appconfig.RuntimeConfig{
 						AllowDeletingSequenceMembers: newSequenceMemberDeletionAuthorizer(cleanupAccessControl{scopes: tc.scopes, FakeAccessControl: actest.FakeAccessControl{ExpectedErr: tc.authErr}}),
-						MembershipResolver: cleanupMembershipResolver(func(context.Context, []string) (map[string]appconfig.RuleSequenceMembership, error) {
+						ResolveSequenceMemberships: func(context.Context, string, []string, []string) (map[string]string, map[string]string, error) {
 							resolved = true
-							return map[string]appconfig.RuleSequenceMembership{"member": {Found: true, SequenceUID: "stale-sequence"}}, tc.membershipErr
-						}),
+							stale := map[string]string{"member": "stale-sequence"}
+							return stale, stale, tc.membershipErr
+						},
 					}
 					err := kind.validate(ctx, cfg)
 					if tc.wantErr == "" {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -17,10 +18,17 @@ import (
 	iam "github.com/grafana/grafana/apps/iam/pkg/apis"
 	iamv0 "github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	"github.com/grafana/grafana/pkg/infra/db"
+	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/store/kind/dashboard"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
+	"github.com/grafana/grafana/pkg/tests/testsuite"
 )
+
+func TestMain(m *testing.M) {
+	testsuite.Run(m)
+}
 
 func doSnapshotTests(t *testing.T, builder resource.DocumentBuilder, kind string, key *resourcepb.ResourceKey, names []string) {
 	t.Helper()
@@ -33,7 +41,7 @@ func doSnapshotTests(t *testing.T, builder resource.DocumentBuilder, kind string
 			in, err := os.ReadFile(filepath.Join("testdata", "doc", prefix+".json"))
 			require.NoError(t, err)
 
-			doc, err := builder.BuildDocument(context.Background(), key, int64(1234), in)
+			doc, err := builder.BuildDocument(t.Context(), key, int64(1234), in)
 			require.NoError(t, err)
 
 			out, err := json.MarshalIndent(doc, "", "  ")
@@ -44,7 +52,7 @@ func doSnapshotTests(t *testing.T, builder resource.DocumentBuilder, kind string
 			// nolint:gosec
 			expect, _ := os.ReadFile(outpath)
 			if !assert.JSONEq(t, string(expect), string(out)) {
-				err = os.WriteFile(outpath, out, 0600) // #nosec G703 -- test golden-file regeneration on controlled path
+				err = os.WriteFile(outpath, out, 0o600) // #nosec G703 -- test golden-file regeneration on controlled path
 				require.NoError(t, err)
 			}
 		})
@@ -137,7 +145,7 @@ func TestDashboardDocumentBuilder(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	builder, err := info.Namespaced(context.Background(), key.Namespace, nil)
+	builder, err := info.Namespaced(t.Context(), key.Namespace, nil)
 	require.NoError(t, err)
 
 	doSnapshotTests(t, builder, "dashboard", key, []string{
@@ -167,6 +175,118 @@ func TestDashboardDocumentBuilder(t *testing.T) {
 	}, []string{
 		"aaa",
 	})
+}
+
+func TestDashboardDocumentBuilderDatasourceReferences(t *testing.T) {
+	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
+	store := db.NewTestStore(t)
+	now := time.Now()
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
+		_, err := sess.Insert([]datasources.DataSource{
+			{OrgID: 1, Name: "Metrics", UID: "other-org", Type: "prometheus", Created: now, Updated: now},
+			{OrgID: 2, Name: "Metrics", UID: "org-2-metrics", Type: "prometheus", Created: now, Updated: now},
+		})
+		return err
+	})
+	require.NoError(t, err)
+
+	key := &resourcepb.ResourceKey{Namespace: "org-2", Group: "dashboard.grafana.app", Resource: "dashboards", Name: "example"}
+	infos, err := All(iamTestRegistry(t), store, nil)
+	require.NoError(t, err)
+	idx := slices.IndexFunc(infos, func(info resource.DocumentBuilderInfo) bool {
+		return info.GroupResource.Group == key.Group && info.GroupResource.Resource == key.Resource
+	})
+	require.NotEqual(t, -1, idx)
+	builder, err := infos[idx].Namespaced(t.Context(), key.Namespace, nil)
+	require.NoError(t, err)
+
+	value := []byte(`{
+		"metadata":{"name":"example","namespace":"org-2"},
+		"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"spec":{"queries":[
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","datasource":{"name":"Metrics"}}}},
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"loki"}}}
+		]}}}}}}
+	}`)
+	doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+	require.NoError(t, err)
+	require.Equal(t, resource.ResourceReferences{
+		{Group: "prometheus", Kind: "DataSource", Name: "org-2-metrics", Relation: "depends-on"},
+	}, doc.References)
+	assert.Equal(t, []string{"loki", "prometheus"}, doc.Fields[DASHBOARD_DS_TYPES])
+}
+
+func TestDashboardDocumentBuilderWithoutDatasourceTable(t *testing.T) {
+	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
+	store := db.NewTestStore(t)
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
+		_, err := sess.Exec("DROP TABLE data_source")
+		return err
+	})
+	require.NoError(t, err)
+
+	key := &resourcepb.ResourceKey{Namespace: "stacks-13", Group: "dashboard.grafana.app", Resource: "dashboards", Name: "example"}
+	infos, err := All(iamTestRegistry(t), store, nil)
+	require.NoError(t, err)
+	idx := slices.IndexFunc(infos, func(info resource.DocumentBuilderInfo) bool {
+		return info.GroupResource.Group == key.Group && info.GroupResource.Resource == key.Resource
+	})
+	require.NotEqual(t, -1, idx)
+	builder, err := infos[idx].Namespaced(t.Context(), key.Namespace, nil)
+	require.NoError(t, err)
+
+	value := []byte(`{
+		"metadata":{"name":"example","namespace":"stacks-13"},
+		"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"spec":{"queries":[
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","datasource":{"name":"prom-uid"}}}}
+		]}}}}}}
+	}`)
+	doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+	require.NoError(t, err)
+	require.Equal(t, resource.ResourceReferences{
+		{Group: "prometheus", Kind: "DataSource", Name: "prom-uid", Relation: "depends-on"},
+	}, doc.References)
+	assert.Equal(t, []string{"prometheus"}, doc.Fields[DASHBOARD_DS_TYPES])
+}
+
+func TestDashboardDocumentBuilderResolvesV2DefaultDatasourceSelector(t *testing.T) {
+	builder := DashboardDocumentBuilder{DatasourceLookup: dashboard.CreateDatasourceLookup([]*dashboard.DatasourceQueryResult{
+		{UID: "prom-a", Name: "A Prometheus", Type: "prometheus"},
+		{UID: "prom-default", Name: "Z Prometheus", Type: "prometheus", IsDefault: true},
+		{UID: "loki-a", Name: "A Loki", Type: "loki"},
+	})}
+	key := &resourcepb.ResourceKey{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards", Name: "example"}
+	value := []byte(`{
+		"metadata":{"name":"example","namespace":"default"},
+		"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"spec":{"queries":[
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","datasource":{"name":"default"}}}},
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"loki","datasource":{"name":"default"}}}}
+		]}}}}}}
+	}`)
+	doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+	require.NoError(t, err)
+	assert.ElementsMatch(t, resource.ResourceReferences{
+		{Group: "prometheus", Kind: "DataSource", Name: "prom-default", Relation: "depends-on"},
+		{Group: "loki", Kind: "DataSource", Name: "loki-a", Relation: "depends-on"},
+	}, doc.References)
+}
+
+func TestDashboardDocumentBuilderStoredSurrogateEscapes(t *testing.T) {
+	key := &resourcepb.ResourceKey{
+		Namespace: "default",
+		Group:     "dashboard.grafana.app",
+		Resource:  "dashboards",
+		Name:      "surrogates",
+	}
+	builder := &DashboardDocumentBuilder{DatasourceLookup: dashboard.CreateDatasourceLookup(nil)}
+	// Keep the stored bytes intact: unmarshaling and marshaling first would replace the escapes.
+	value := []byte(`{"apiVersion":"dashboard.grafana.app/v1beta1","kind":"Dashboard","metadata":{"name":"surrogates","namespace":"default"},"spec":{"title":"before \uD800 after","description":"low \uDC00","tags":["pair \uD83D\uDE00"],"panels":[{"title":"panel \uD800","type":"text"}],"ignored":{"text":"\uD800"}}}`)
+	doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+	require.NoError(t, err)
+	require.NotNil(t, doc)
+	assert.Equal(t, "before \uFFFD after", doc.Title)
+	assert.Equal(t, "low \uFFFD", doc.Description)
+	assert.Equal(t, []string{"pair 😀"}, doc.Tags)
+	assert.Equal(t, []string{"panel \uFFFD"}, doc.Fields[DASHBOARD_PANEL_TITLE])
 }
 
 type stalledDashboardBlob struct {
@@ -238,7 +358,7 @@ func BenchmarkDashboardBuildDocument(b *testing.B) {
 	})
 	require.NoError(b, err)
 
-	builder, err := info.Namespaced(context.Background(), key.Namespace, nil)
+	builder, err := info.Namespaced(b.Context(), key.Namespace, nil)
 	require.NoError(b, err)
 
 	data, err := os.ReadFile(filepath.Join("testdata", "doc", "dashboard-aaa.json"))
@@ -247,7 +367,7 @@ func BenchmarkDashboardBuildDocument(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for b.Loop() {
-		_, err := builder.BuildDocument(context.Background(), key, 1234, data)
+		_, err := builder.BuildDocument(b.Context(), key, 1234, data)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -290,7 +410,7 @@ func TestUserDocumentBuilder_Created(t *testing.T) {
 		"spec": {"login": "jdoe", "email": "jdoe@example.com", "role": "Admin"}
 	}`)
 
-	doc, err := info.Builder.BuildDocument(context.Background(),
+	doc, err := info.Builder.BuildDocument(t.Context(),
 		&resourcepb.ResourceKey{Namespace: "default", Group: "iam.grafana.app", Resource: "users", Name: "uid-1"},
 		1, value)
 	require.NoError(t, err)
