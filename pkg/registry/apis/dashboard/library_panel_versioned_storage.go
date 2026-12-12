@@ -212,7 +212,7 @@ func unrepresentableFields(value any, path *field.Path, supported ...string) fie
 		}
 	}
 	slices.Sort(unknown)
-	var errs field.ErrorList
+	errs := make(field.ErrorList, 0, len(unknown))
 	for _, key := range unknown {
 		errs = append(errs, field.Forbidden(path.Child(key), "not supported by library panel storage"))
 	}
