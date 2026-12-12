@@ -90,6 +90,8 @@ describe('normalizeDashboardViewQueryString', () => {
     ['var-host=host1&from=now-6h', 'var-host=host1&from=now-6h'],
     ['?var-host=host1&from=now-6h', 'var-host=host1&from=now-6h'],
     ['https://grafana.example.com/d/uid/name?var-host=host1&from=now-6h#view', 'var-host=host1&from=now-6h'],
+    ['d/uid/name?var-host=host1&from=now-6h#view', 'var-host=host1&from=now-6h'],
+    ['var-link=https://example.com/path?type=prod', 'var-link=https%3A%2F%2Fexample.com%2Fpath%3Ftype%3Dprod'],
     [`/d/uid/name?var-host=host1&${PLAYLIST_CUSTOM_VIEW_TOKEN_PARAM}=temporary`, 'var-host=host1'],
     [`/d/uid/name?var-host=host1&${PLAYLIST_CUSTOM_VIEW_TITLE_PARAM}=Playlist+name`, 'var-host=host1'],
     [
@@ -99,6 +101,7 @@ describe('normalizeDashboardViewQueryString', () => {
     ['var-host=host1&var-host=host2', 'var-host=host1&var-host=host2'],
     ['https://grafana.example.com/d/uid/name', undefined],
     ['/d/uid/name#view', undefined],
+    ['d/uid/name#view', undefined],
     ['', undefined],
     ['  ', undefined],
   ])('normalizes %s', (value, expected) => {
@@ -113,6 +116,7 @@ describe('getPlaylistShortLinkUid', () => {
     ['https://grafana.example.com/grafana/goto/short%20123', 'short 123'],
     ['https://grafana.example.com/d/uid/name?var-host=host1', undefined],
     ['var-host=host1', undefined],
+    ['var-link=https://example.com/goto/short123', undefined],
   ])('extracts a short-link UID from %s', (value, expected) => {
     expect(getPlaylistShortLinkUid(value)).toBe(expected);
   });

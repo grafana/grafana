@@ -50,6 +50,7 @@ interface Props {
   onDelete: (index: number) => void;
   onDuplicate: (index: number) => void;
   onUpdateDashboardView: (index: number, queryString: string) => void;
+  onDashboardViewPendingChange: (itemId: string, pending: boolean) => void;
 }
 
 export const PlaylistTableRows = ({
@@ -63,6 +64,7 @@ export const PlaylistTableRows = ({
   onDelete,
   onDuplicate,
   onUpdateDashboardView,
+  onDashboardViewPendingChange,
 }: Props) => {
   const styles = useStyles2(getStyles);
   const globalInterval = useWatch({ control, name: 'interval' }) || defaultInterval;
@@ -167,6 +169,7 @@ export const PlaylistTableRows = ({
           globalInterval={globalInterval}
           intervalInvalid={!!errors.items?.[index]?.interval}
           onUpdateDashboardView={onUpdateDashboardView}
+          onDashboardViewPendingChange={onDashboardViewPendingChange}
         />
       ))}
     </>
@@ -197,6 +200,7 @@ function PlaylistTableRow({
   onDelete,
   onDuplicate,
   onUpdateDashboardView,
+  onDashboardViewPendingChange,
 }: RowProps) {
   const dashboardView = useWatch({ control, name: `items.${index}.dashboardView` });
   const item = { ...field, dashboards, dashboardView: dashboardView?.queryString ? dashboardView : undefined };
@@ -212,6 +216,7 @@ function PlaylistTableRow({
   const customViewChannel = useRef<BroadcastChannel | undefined>(undefined);
   const currentIndex = useRef(index);
   const mounted = useRef(true);
+  const pendingShortLink = useRef<symbol | undefined>(undefined);
   const optionsId = useId();
   const isTagItem = item.type === 'dashboard_by_tag';
   const dashboardUrl = getDashboardUrl(item);
@@ -233,8 +238,27 @@ function PlaylistTableRow({
     return () => {
       mounted.current = false;
       customViewChannel.current?.close();
+      if (pendingShortLink.current) {
+        pendingShortLink.current = undefined;
+        onDashboardViewPendingChange(field.id, false);
+      }
     };
-  }, []);
+  }, [field.id, onDashboardViewPendingChange]);
+
+  const cancelShortLinkResolution = () => {
+    if (pendingShortLink.current) {
+      pendingShortLink.current = undefined;
+      setResolvingDashboardState(false);
+      onDashboardViewPendingChange(field.id, false);
+    }
+  };
+
+  const closeDashboardLinkEditor = () => {
+    cancelShortLinkResolution();
+    setDashboardStateError(undefined);
+    setDashboardLinkDraft('');
+    setPasteLinkOpen(false);
+  };
 
   const configureCustomViewUrl = dashboardUrl
     ? addPlaylistCustomViewContext(dashboardUrl, customViewToken, playlistTitle)
@@ -247,20 +271,13 @@ function PlaylistTableRow({
         return;
       }
 
-      setDashboardStateError(undefined);
+      closeDashboardLinkEditor();
       setClearViewConfirmationOpen(false);
-      setPasteLinkOpen(false);
       onUpdateDashboardView(currentIndex.current, normalizeDashboardViewQueryString(event.data.queryString) ?? '');
       channel.close();
       window.focus();
     };
     customViewChannel.current = channel;
-  };
-
-  const closeDashboardLinkEditor = () => {
-    setDashboardStateError(undefined);
-    setDashboardLinkDraft('');
-    setPasteLinkOpen(false);
   };
 
   const applyDashboardLink = async () => {
@@ -285,12 +302,15 @@ function PlaylistTableRow({
       return;
     }
 
+    const request = Symbol();
+    pendingShortLink.current = request;
     setResolvingDashboardState(true);
+    onDashboardViewPendingChange(field.id, true);
     try {
       const shortLink = await getBackendSrv().get<{ path: string }>(
         `/api/short-urls/${encodeURIComponent(shortLinkUid)}`
       );
-      if (!mounted.current) {
+      if (pendingShortLink.current !== request) {
         return;
       }
       const dashboardState = normalizeDashboardViewQueryString(shortLink.path);
@@ -303,7 +323,7 @@ function PlaylistTableRow({
       onUpdateDashboardView(currentIndex.current, dashboardState);
       closeDashboardLinkEditor();
     } catch {
-      if (mounted.current) {
+      if (pendingShortLink.current === request) {
         setDashboardStateError(
           t(
             'playlist.playlist-table-rows.dashboard-state-short-link-error',
@@ -312,8 +332,8 @@ function PlaylistTableRow({
         );
       }
     } finally {
-      if (mounted.current) {
-        setResolvingDashboardState(false);
+      if (pendingShortLink.current === request) {
+        cancelShortLinkResolution();
       }
     }
   };
@@ -395,7 +415,12 @@ function PlaylistTableRow({
               controls={optionsId}
               triggerClassName={styles.iconAction}
               buttonClassName={styles.settingsButton}
-              onClick={() => setOptionsOpen((open) => !open)}
+              onClick={() => {
+                if (optionsOpen && pendingShortLink.current) {
+                  closeDashboardLinkEditor();
+                }
+                setOptionsOpen(!optionsOpen);
+              }}
             />
             <div className={styles.deleteAction}>
               {deleteConfirmationOpen ? (
@@ -403,7 +428,14 @@ function PlaylistTableRow({
                   <Button autoFocus fill="text" size="sm" onClick={() => setDeleteConfirmationOpen(false)}>
                     <Trans i18nKey="playlist-edit.form.table-cancel-delete">Cancel</Trans>
                   </Button>
-                  <Button size="sm" variant="destructive" onClick={() => onDelete(index)}>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => {
+                      cancelShortLinkResolution();
+                      onDelete(index);
+                    }}
+                  >
                     <Trans i18nKey="playlist-edit.form.table-confirm-delete">Delete</Trans>
                   </Button>
                 </div>
@@ -469,7 +501,6 @@ function PlaylistTableRow({
                           }
                           setPasteLinkOpen(pasteLink);
                         }}
-                        disabled={resolvingDashboardState}
                       />
                       {!pasteLinkOpen && (
                         <LinkButton
@@ -507,11 +538,12 @@ function PlaylistTableRow({
                         )}
                         loading={resolvingDashboardState}
                         onChange={(event) => {
+                          cancelShortLinkResolution();
                           setDashboardStateError(undefined);
                           setDashboardLinkDraft(event.currentTarget.value);
                         }}
                         onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
-                          if (event.key === 'Escape' && !resolvingDashboardState) {
+                          if (event.key === 'Escape') {
                             event.preventDefault();
                             closeDashboardLinkEditor();
                             return;
@@ -524,12 +556,7 @@ function PlaylistTableRow({
                           }
                         }}
                       />
-                      <Button
-                        size="md"
-                        variant="secondary"
-                        disabled={resolvingDashboardState}
-                        onClick={closeDashboardLinkEditor}
-                      >
+                      <Button size="md" variant="secondary" onClick={closeDashboardLinkEditor}>
                         <Trans i18nKey="playlist.playlist-table-rows.cancel-dashboard-link">Cancel</Trans>
                       </Button>
                       <Button
@@ -625,7 +652,7 @@ interface TagStackSettingsProps {
 }
 
 function TagStackSettings({ item, onClearDashboardView, styles }: TagStackSettingsProps) {
-  const dashboards = item.dashboards ?? [];
+  const dashboards = item.dashboards;
 
   return (
     <>
@@ -651,16 +678,20 @@ function TagStackSettings({ item, onClearDashboardView, styles }: TagStackSettin
         <div className={styles.tagStackHeading}>
           <div>
             <Text variant="bodySmall" weight="medium">
-              <Trans
-                i18nKey="playlist.playlist-table-rows.tag-stack-title"
-                count={dashboards.length}
-                tOptions={{
-                  defaultValue_one: '{{count}} dashboard currently matches',
-                  defaultValue_other: '{{count}} dashboards currently match',
-                }}
-              >
-                {'{{count}}'} dashboards currently match
-              </Trans>
+              {dashboards ? (
+                <Trans
+                  i18nKey="playlist.playlist-table-rows.tag-stack-title"
+                  count={dashboards.length}
+                  tOptions={{
+                    defaultValue_one: '{{count}} dashboard currently matches',
+                    defaultValue_other: '{{count}} dashboards currently match',
+                  }}
+                >
+                  {'{{count}}'} dashboards currently match
+                </Trans>
+              ) : (
+                <Trans i18nKey="playlist.playlist-table-rows.tag-stack-loading">Loading matching dashboards…</Trans>
+              )}
             </Text>
             <Text variant="bodySmall" color="secondary">
               <Trans i18nKey="playlist.playlist-table-rows.tag-stack-description">
@@ -674,7 +705,7 @@ function TagStackSettings({ item, onClearDashboardView, styles }: TagStackSettin
             </Trans>
           </Text>
         </div>
-        {dashboards.length ? (
+        {dashboards?.length ? (
           <ol
             className={styles.tagDashboardList}
             aria-label={t('playlist.playlist-table-rows.tag-stack-dashboard-list', 'Dashboards in this tag group')}
@@ -690,13 +721,13 @@ function TagStackSettings({ item, onClearDashboardView, styles }: TagStackSettin
               </li>
             ))}
           </ol>
-        ) : (
+        ) : dashboards ? (
           <Text variant="bodySmall" color="secondary">
             <Trans i18nKey="playlist.playlist-table-rows.tag-stack-empty">
               No dashboards currently match this tag.
             </Trans>
           </Text>
-        )}
+        ) : null}
       </div>
     </>
   );

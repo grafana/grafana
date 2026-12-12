@@ -1,10 +1,10 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { HttpResponse, http } from 'msw';
 
 import { type DashboardHit } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { setBackendSrv } from '@grafana/runtime';
-import { getCustomSearchHandler } from '@grafana/test-utils/handlers';
+import { getCustomSearchHandler, searchRoute } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 
 import { type Playlist } from '../../api/clients/playlist/v1';
@@ -145,6 +145,14 @@ function rowForTypedItem(type: 'dashboard_by_uid' | 'dashboard_by_tag', itemValu
 async function deleteItem(row: HTMLElement) {
   await userEvent.click(within(row).getByRole('button', { name: /delete playlist item/i }));
   await userEvent.click(within(row).getByRole('button', { name: 'Delete' }));
+}
+
+function holdResponse() {
+  let release!: () => void;
+  const pending = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { pending, release };
 }
 
 describe('PlaylistForm', () => {
@@ -469,6 +477,42 @@ describe('PlaylistForm', () => {
   });
 
   describe('tag groups', () => {
+    it.each([false, true])('shows loading before the tag resolves (has matches: %s)', async (hasMatches) => {
+      const { pending, release } = holdResponse();
+      const hits = hasMatches
+        ? [{ name: 'operations-overview', resource: 'dashboards', title: 'Operations overview', tags: ['operations'] }]
+        : [];
+      server.use(
+        http.get(searchRoute, async () => {
+          await pending;
+          return HttpResponse.json({ totalHits: hits.length, hits });
+        })
+      );
+      const playlist: Playlist = {
+        ...mockPlaylist,
+        spec: {
+          ...mockPlaylist.spec!,
+          items: [{ type: 'dashboard_by_tag', value: 'operations' }],
+        },
+      };
+      render(<PlaylistForm onSubmit={jest.fn()} playlist={playlist} />);
+      const row = within(rowForTypedItem('dashboard_by_tag', 'operations'));
+      await userEvent.click(row.getByRole('button', { name: 'Settings' }));
+      expect(row.getByText('Loading matching dashboards…')).toBeInTheDocument();
+      expect(row.queryByText('No dashboards currently match this tag.')).not.toBeInTheDocument();
+      await userEvent.type(row.getByRole('textbox', { name: 'Interval for operations' }), '45s');
+      release();
+      if (hasMatches) {
+        expect(await row.findByRole('link', { name: 'Operations overview' })).toBeInTheDocument();
+        expect(row.getByText('1 dashboard currently matches')).toBeInTheDocument();
+      } else {
+        expect(await row.findByText('No dashboards currently match this tag.')).toBeInTheDocument();
+        expect(row.getByText('0 dashboards currently match')).toBeInTheDocument();
+      }
+      expect(row.queryByText('Loading matching dashboards…')).not.toBeInTheDocument();
+      expect(row.getByRole('textbox', { name: 'Interval for operations' })).toHaveValue('45s');
+    });
+
     it('treats an item added by tag as a dynamic stack with one interval per dashboard', async () => {
       const taggedPlaylist: Playlist = {
         ...mockPlaylist,
@@ -621,16 +665,18 @@ describe('PlaylistForm', () => {
       expect(onSubmitMock).not.toHaveBeenCalled();
     });
 
-    it('resolves a copied short link and stores its dashboard state', async () => {
+    it('blocks Save and form submission until a copied short link has resolved', async () => {
+      const { pending, release } = holdResponse();
       server.use(
-        http.get('/api/short-urls/short123', () =>
-          HttpResponse.json({
+        http.get('/api/short-urls/short123', async () => {
+          await pending;
+          return HttpResponse.json({
             uid: 'short123',
-            path: '/d/uid/name?var-host=host2&from=now-12h&to=now',
-          })
-        )
+            path: 'd/uid/name?var-host=host2&from=now-12h&to=now',
+          });
+        })
       );
-      const { onSubmitMock } = getTestContext();
+      const { onSubmitMock } = getTestContext(mockPerItemOptionsPlaylist);
 
       await openDashboardLinkPaste('uid_1');
       const dashboardState = screen.getByRole('textbox', { name: /dashboard state for uid_1/i });
@@ -638,8 +684,14 @@ describe('PlaylistForm', () => {
       await userEvent.paste('http://localhost:3000/goto/short123?orgId=1');
       await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
 
-      await waitFor(() => expect(within(rowForItem('uid_1')).getByText('Configured')).toBeInTheDocument());
-      await userEvent.click(screen.getByRole('button', { name: /save/i }));
+      const save = screen.getByRole('button', { name: 'Save' });
+      expect(save).toBeDisabled();
+      await act(async () => fireEvent.submit(save.closest('form')!));
+      expect(onSubmitMock).not.toHaveBeenCalled();
+
+      release();
+      await waitFor(() => expect(save).toBeEnabled());
+      await userEvent.click(save);
 
       expect(onSubmitMock).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -654,6 +706,72 @@ describe('PlaylistForm', () => {
         })
       );
     });
+
+    it.each([
+      [
+        'a short link without query state',
+        () => HttpResponse.json({ path: 'd/uid/name' }),
+        'This link has no custom dashboard state',
+      ],
+      [
+        'a failed short link',
+        () => HttpResponse.json({}, { status: 404 }),
+        'Could not resolve this short link. Paste the full dashboard URL instead.',
+      ],
+    ] as const)('keeps the saved view after applying %s', async (_description, response, error) => {
+      server.use(http.get('/api/short-urls/invalid', response));
+      const { onSubmitMock } = getTestContext(mockPerItemOptionsPlaylist);
+      await openDashboardLinkPaste('uid_1');
+      await userEvent.type(screen.getByRole('textbox', { name: /dashboard state for uid_1/i }), '/goto/invalid');
+      await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      expect(await screen.findByText(error)).toBeInTheDocument();
+
+      await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+      expect(onSubmitMock.mock.calls[0][0].spec.items[0].dashboardView).toEqual({
+        queryString: 'var-host=host1&from=now-6h&to=now',
+      });
+    });
+
+    it.each(['canceling', 'replacing'] as const)(
+      'unblocks Save after %s a pending short link and ignores its response',
+      async (action) => {
+        const { pending, release } = holdResponse();
+        server.use(
+          http.get('/api/short-urls/pending', async () => {
+            await pending;
+            return HttpResponse.json({ path: 'd/uid/name?var-host=late' });
+          })
+        );
+        const { onSubmitMock } = getTestContext(mockPerItemOptionsPlaylist);
+        const get = jest.spyOn(backendSrv, 'get');
+        await openDashboardLinkPaste('uid_1');
+        const input = screen.getByRole('textbox', { name: /dashboard state for uid_1/i });
+        await userEvent.type(input, '/goto/pending');
+        await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+        const request = get.mock.results[get.mock.calls.findIndex(([url]) => url === '/api/short-urls/pending')].value;
+        const save = screen.getByRole('button', { name: 'Save' });
+        expect(save).toBeDisabled();
+
+        if (action === 'canceling') {
+          await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+        } else {
+          await userEvent.clear(input);
+          await userEvent.type(input, 'd/uid/name?var-host=replacement');
+          await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+        }
+        expect(save).toBeEnabled();
+        await act(async () => {
+          release();
+          await request;
+        });
+        get.mockRestore();
+
+        await userEvent.click(save);
+        expect(onSubmitMock.mock.calls[0][0].spec.items[0].dashboardView).toEqual({
+          queryString: action === 'canceling' ? 'var-host=host1&from=now-6h&to=now' : 'var-host=replacement',
+        });
+      }
+    );
 
     it('can cancel pasting a link without changing the configured view', async () => {
       const { onSubmitMock } = getTestContext(mockPerItemOptionsPlaylist);
@@ -810,11 +928,14 @@ describe('PlaylistForm', () => {
         .focus();
       await userEvent.paste('/goto/duplicate-race');
       await userEvent.click(within(firstRow).getByRole('button', { name: 'Apply' }));
+      const save = screen.getByRole('button', { name: 'Save' });
+      expect(save).toBeDisabled();
       await deleteItem(firstRow);
+      expect(save).toBeEnabled();
       resolveShortLink();
 
       await waitFor(() => expect(rows()).toHaveLength(1));
-      await userEvent.click(screen.getByRole('button', { name: /save/i }));
+      await userEvent.click(save);
       expect(onSubmitMock.mock.calls[0][0].spec.items).toEqual([
         {
           type: 'dashboard_by_uid',

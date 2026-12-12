@@ -45,22 +45,23 @@ export const PLAYLIST_RUNTIME_QUERY_PARAMS: ReadonlySet<string> = new Set([
   '_dash.hidePlaylistNav',
 ]);
 
+const DASHBOARD_LINK_PATTERN = /^(?:[a-z][a-z\d+.-]*:\/\/|\/|[^?&#=/]+\/)/i;
+
 export function normalizeDashboardViewQueryString(value?: string): string | undefined {
   const trimmed = value?.trim();
   if (!trimmed) {
     return undefined;
   }
 
-  const queryStart = trimmed.indexOf('?');
-  const looksLikeDashboardUrl = /^(?:[a-z][a-z\d+.-]*:\/\/|\/)/i.test(trimmed);
-  if (queryStart === -1 && looksLikeDashboardUrl) {
+  const [withoutFragment] = trimmed.split('#', 1);
+  const queryStart = withoutFragment.indexOf('?');
+  const isLink = DASHBOARD_LINK_PATTERN.test(withoutFragment);
+  if (isLink && queryStart === -1) {
     return undefined;
   }
 
-  const query = queryStart === -1 ? trimmed : trimmed.slice(queryStart + 1);
-  const fragmentStart = query.indexOf('#');
-  const normalized = (fragmentStart === -1 ? query : query.slice(0, fragmentStart)).replace(/^\?/, '');
-  const params = new URLSearchParams(normalized);
+  const query = isLink ? withoutFragment.slice(queryStart + 1) : withoutFragment;
+  const params = new URLSearchParams(query);
   params.delete(PLAYLIST_CUSTOM_VIEW_TOKEN_PARAM);
   params.delete(PLAYLIST_CUSTOM_VIEW_TITLE_PARAM);
   params.delete('auth_token');
@@ -75,7 +76,7 @@ export function normalizeDashboardViewQueryString(value?: string): string | unde
 
 export function getPlaylistShortLinkUid(value?: string): string | undefined {
   const trimmed = value?.trim();
-  if (!trimmed) {
+  if (!trimmed || !DASHBOARD_LINK_PATTERN.test(trimmed)) {
     return undefined;
   }
 

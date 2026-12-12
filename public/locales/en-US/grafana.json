@@ -14728,6 +14728,7 @@
       "tag-stack-description": "This group updates automatically as dashboards gain or lose the tag.",
       "tag-stack-empty": "No dashboards currently match this tag.",
       "tag-stack-interval-help": "The interval applies to each dashboard in the group.",
+      "tag-stack-loading": "Loading matching dashboards…",
       "tag-stack-shared-view-description": "This existing view applies to every dashboard in the group.",
       "tag-stack-shared-view-title": "Shared custom view",
       "tag-stack-title_one": "{{count}} dashboard currently matches",
