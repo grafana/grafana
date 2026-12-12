@@ -246,7 +246,11 @@ export function PanelChrome({
     <PanelDescription description={description} className={dragClassCancel} />
   );
 
-  const subtitleContent = subtitle && <PanelDescription description={subtitle} inSubHeader />;
+  const subtitleContent = subtitle && (
+    <div className={styles.subtitle}>
+      <PanelDescription description={subtitle} inSubHeader />
+    </div>
+  );
 
   // hover menu is only shown on hover when not on touch devices
   const showOnHoverClass = showMenuAlways ? 'always-show' : 'show-on-hover';
@@ -550,7 +554,11 @@ export function PanelChrome({
             {!collapsed && (subHeaderContent || subtitleContent) && (
               // Outside the header and the content, which select the panel, so without this a click here would fall
               // through to the layout around the panel, e.g. a row, and select that instead.
-              <div className={styles.subHeader} ref={subHeaderRef} onPointerDown={onContentPointerDown}>
+              <div
+                className={cx(styles.subHeader, subtitleContent && styles.subHeaderWithSubtitle)}
+                ref={subHeaderRef}
+                onPointerDown={onContentPointerDown}
+              >
                 {subtitleContent}
                 {subHeaderContent}
               </div>
@@ -750,6 +758,15 @@ const getStyles = (theme: GrafanaTheme2) => {
       '&:empty': {
         display: 'none',
       },
+    }),
+    subHeaderWithSubtitle: css({
+      maxHeight: '50%',
+    }),
+    subtitle: css({
+      alignSelf: 'stretch',
+      minWidth: 0,
+      overflowY: 'auto',
+      overflowWrap: 'anywhere',
     }),
     pointer: css({
       cursor: 'pointer',
