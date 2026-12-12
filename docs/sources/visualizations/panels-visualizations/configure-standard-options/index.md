@@ -162,6 +162,9 @@ Not all of the options listed apply to all visualizations with standard options.
 
 This option lets you choose which unit a field should use. Click in the **Unit** field, then drill down until you find the unit you want. The unit you select is applied to all fields except time.
 
+For numeric values in seconds, select **Time > duration (m:ss)** to display total minutes and whole seconds.
+For example, Grafana displays `65` as `1:05` and `3661` as `61:01`.
+
 #### Custom units
 
 You can also use the **Unit** drop-down to specify custom units, custom prefixes or suffixes, and date time formats.

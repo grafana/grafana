@@ -78,6 +78,13 @@ describe('valueFormats', () => {
     ${'dateTimeAsSystem'}              | ${0}         | ${dateTime(new Date(2010, 6, 2)).valueOf()} | ${'2010-07-02 00:00:00'}
     ${'dtdurationms'}                  | ${undefined} | ${100000}                                   | ${'1 minute'}
     ${'dtdurationms'}                  | ${undefined} | ${150000}                                   | ${'2 minutes'}
+    ${'dtms'}                          | ${undefined} | ${0}                                        | ${'0:00'}
+    ${'dtms'}                          | ${undefined} | ${7}                                        | ${'0:07'}
+    ${'dtms'}                          | ${undefined} | ${59.9}                                     | ${'0:59'}
+    ${'dtms'}                          | ${undefined} | ${60}                                       | ${'1:00'}
+    ${'dtms'}                          | ${undefined} | ${3661}                                     | ${'61:01'}
+    ${'dtms'}                          | ${undefined} | ${-65}                                      | ${'1:05 ago'}
+    ${'dtms'}                          | ${undefined} | ${NaN}                                      | ${'NaN'}
     ${'ordinal'}                       | ${undefined} | ${1}                                        | ${'1st'}
     ${'ordinal'}                       | ${undefined} | ${2}                                        | ${'2nd'}
     ${'ordinal'}                       | ${undefined} | ${3}                                        | ${'3rd'}
