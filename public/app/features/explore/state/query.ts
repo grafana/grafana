@@ -15,6 +15,7 @@ import {
   hasQueryImportSupport,
   LoadingState,
   LogsVolumeType,
+  matchPluginId,
   type PanelData,
   type QueryFixAction,
   type ScopedVars,
@@ -316,7 +317,23 @@ const getImportableQueries = async (
     queriesOut = queries;
   } else if (hasQueryExportSupport(sourceDataSource) && hasQueryImportSupport(targetDataSource)) {
     const abstractQueries = await sourceDataSource.exportToAbstractQueries(queries);
-    queriesOut = await targetDataSource.importFromAbstractQueries(abstractQueries);
+    // __name__ carries the metric name of a Prometheus query. Other datasources cannot use it, so drop it
+    // when a Prometheus query moves to a non-Prometheus datasource. Leave every other case untouched.
+    const shouldDropMetricName =
+      matchPluginId('prometheus', sourceDataSource.meta ?? { id: sourceDataSource.type }) &&
+      !matchPluginId('prometheus', targetDataSource.meta ?? { id: targetDataSource.type });
+    const cleanedAbstractQueries = abstractQueries.flatMap((query) => {
+      if (!shouldDropMetricName || !query.labelMatchers?.some((matcher) => matcher.name === '__name__')) {
+        return [query];
+      }
+      const labelMatchers = query.labelMatchers.filter((matcher) => matcher.name !== '__name__');
+      // A query that only matched on the metric name has nothing left to import.
+      return labelMatchers.length > 0 ? [{ ...query, labelMatchers }] : [];
+    });
+
+    if (cleanedAbstractQueries.length > 0) {
+      queriesOut = await targetDataSource.importFromAbstractQueries(cleanedAbstractQueries);
+    }
   } else if (targetDataSource.importQueries) {
     // Datasource-specific importers
     queriesOut = await targetDataSource.importQueries(queries, sourceDataSource);

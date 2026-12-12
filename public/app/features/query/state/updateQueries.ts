@@ -1,4 +1,11 @@
-import { CoreApp, type DataSourceApi, getNextRefId, hasQueryExportSupport, hasQueryImportSupport } from '@grafana/data';
+import {
+  CoreApp,
+  type DataSourceApi,
+  getNextRefId,
+  hasQueryExportSupport,
+  hasQueryImportSupport,
+  matchPluginId,
+} from '@grafana/data';
 import { getTemplateSrv, isExpressionReference } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
 
@@ -21,7 +28,25 @@ export async function updateQueries(
     // when both data sources support abstract queries
     else if (hasQueryExportSupport(currentDS) && hasQueryImportSupport(nextDS)) {
       const abstractQueries = await currentDS.exportToAbstractQueries(queries);
-      nextQueries = await nextDS.importFromAbstractQueries(abstractQueries);
+      // __name__ carries the metric name of a Prometheus query. Other datasources cannot use it, so drop it
+      // when a Prometheus query moves to a non-Prometheus datasource. Leave every other case untouched.
+      const shouldDropMetricName =
+        matchPluginId('prometheus', currentDS.meta ?? { id: currentDS.type }) &&
+        !matchPluginId('prometheus', nextDS.meta ?? { id: nextDS.type });
+      const cleanedAbstractQueries = abstractQueries.flatMap((query) => {
+        if (!shouldDropMetricName || !query.labelMatchers?.some((matcher) => matcher.name === '__name__')) {
+          return [query];
+        }
+        const labelMatchers = query.labelMatchers.filter((matcher) => matcher.name !== '__name__');
+        // A query that only matched on the metric name has nothing left to import.
+        return labelMatchers.length > 0 ? [{ ...query, labelMatchers }] : [];
+      });
+
+      if (cleanedAbstractQueries.length > 0) {
+        nextQueries = await nextDS.importFromAbstractQueries(cleanedAbstractQueries);
+      } else {
+        nextQueries = [];
+      }
     }
     // when datasource supports query import
     else if (currentDS && nextDS.importQueries) {
