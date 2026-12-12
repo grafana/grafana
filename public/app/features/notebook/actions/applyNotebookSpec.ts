@@ -3,6 +3,7 @@ import { isEqual, isUndefined, omitBy } from 'lodash';
 import { t } from '@grafana/i18n';
 import { getPanelPluginMetasMap } from '@grafana/runtime/internal';
 import { sceneUtils } from '@grafana/scenes';
+import { buildSceneTimeRange } from 'app/features/dashboard-scene/serialization/shared/timeSettings';
 
 import { NOTEBOOK_EDIT_SESSION_SOURCE } from '../analytics/types';
 import { notebookResourceFor } from '../api/notebookResource';
@@ -83,18 +84,8 @@ export async function applyNotebookSpec<Refusal = never>(
     notebookSpec = rawSpec as NotebookSpec;
   }
 
-  if (viewOnlyChanges) {
-    const resolved = scene.autosave.resolveViewOnlyVizChanges(viewOnlyChanges);
-    if (resolved.size > 0) {
-      const elements = { ...notebookSpec.elements };
-      for (const [name, vizConfig] of resolved) {
-        const element = elements[name];
-        if (element?.kind === 'Panel') {
-          elements[name] = { ...element, spec: { ...element.spec, vizConfig } };
-        }
-      }
-      notebookSpec = { ...notebookSpec, elements };
-    }
+  if (enterEditMode && viewOnlyChanges) {
+    notebookSpec = mergeReaderPanelConfigs(notebookSpec, scene.autosave.resolveViewOnlyVizChanges(viewOnlyChanges));
   }
 
   // Both are loaded before the scene changes, so a failed import cannot leave it changed but unsaved.
@@ -107,8 +98,6 @@ export async function applyNotebookSpec<Refusal = never>(
   // Panel cells in the incoming spec are built synchronously by the transform below.
   await getPanelPluginMetasMap();
 
-  const rebuilt = transformNotebookToScene(notebookResourceFor(scene.state.uid, notebookSpec));
-
   // 2. Gate, synchronously: nothing below this line awaits, so nothing can run between the checks and the
   // write.
   const refusal = gate?.();
@@ -116,17 +105,33 @@ export async function applyNotebookSpec<Refusal = never>(
     return { status: 'refused', refusal };
   }
 
-  if (!enterEditMode) {
-    const currentSpec = transformNotebookSceneToSaveModel(scene);
-    const nextSpec = transformNotebookSceneToSaveModel(rebuilt);
-    const sameDocument = isEqual({ ...nextSpec, timeSettings: currentSpec.timeSettings }, currentSpec);
-    // Read-only time changes do not make an otherwise identical Assistant write worth applying.
-    const nextTime = omitBy(nextSpec.timeSettings, isUndefined);
-    const sameTime = [currentSpec.timeSettings, scene.autosave.readTimeSettingsForSave()].some((settings) =>
-      isEqual(nextTime, omitBy(settings, isUndefined))
+  const previousSpec = enterEditMode ? undefined : scene.autosave.readSpecForComposer();
+  let rebuilt = transformNotebookToScene(notebookResourceFor(scene.state.uid, notebookSpec));
+  let nextSpec = previousSpec && transformNotebookSceneToSaveModel(rebuilt);
+  if (previousSpec && nextSpec) {
+    const sameTime = isEqual(
+      omitBy(nextSpec.timeSettings, isUndefined),
+      omitBy(previousSpec.timeSettings, isUndefined)
     );
-    if (sameDocument && sameTime) {
-      return { status: 'applied', changed: false, spec: currentSpec, warnings };
+    if (sameTime && isEqual({ ...nextSpec, timeSettings: previousSpec.timeSettings }, previousSpec)) {
+      return { status: 'applied', changed: false, spec: previousSpec, warnings };
+    }
+    if (viewOnlyChanges === 'keep') {
+      const withReaderConfigs = mergeReaderPanelConfigs(
+        nextSpec,
+        scene.autosave.resolveViewOnlyVizChanges('keep'),
+        previousSpec
+      );
+      if (withReaderConfigs !== nextSpec) {
+        rebuilt = transformNotebookToScene(notebookResourceFor(scene.state.uid, withReaderConfigs));
+        nextSpec = transformNotebookSceneToSaveModel(rebuilt);
+      }
+    }
+    if (sameTime) {
+      // A content edit must not move the reader's time picker.
+      const readerTime = buildNotebookTimeSettings(scene);
+      rebuilt.setState({ $timeRange: buildSceneTimeRange(readerTime) });
+      rebuilt.state.refreshPicker.setState({ refresh: readerTime.autoRefresh });
     }
   }
 
@@ -146,14 +151,10 @@ export async function applyNotebookSpec<Refusal = never>(
     ...sceneUtils.cloneSceneObjectState(rebuilt.state, { key: scene.state.key }),
     overlay: undefined,
   };
-  // Composer's authoring range can differ from the range the reader sees. Put both on the undo step
-  // so another reader change between the apply, undo and redo cannot become part of the save.
-  const previousTimeSettings = enterEditMode ? undefined : scene.autosave.readTimeSettingsForSave();
-  const appliedTimeSettings = enterEditMode ? undefined : buildNotebookTimeSettings(rebuilt);
-  const swap = (state: NotebookSceneState, timeSettings?: NotebookSpec['timeSettings']) => {
+  const swap = (state: NotebookSceneState, authoredSpec?: NotebookSpec) => {
     scene.setState({ ...state, ...currentMode(scene) });
-    if (timeSettings && (scene.state.isEditing || scene.state.isComposing)) {
-      scene.autosave.markDocumentChange(timeSettings);
+    if (authoredSpec && (scene.state.isEditing || scene.state.isComposing)) {
+      scene.autosave.markComposerDocumentChange(authoredSpec);
     }
   };
 
@@ -168,19 +169,44 @@ export async function applyNotebookSpec<Refusal = never>(
     kind: NOTEBOOK_EDIT_KIND.EDIT,
     // The mode is the scene's at the time, not the document's: undoing a Composer edit later, in edit mode,
     // must not reopen Composer or leave editing.
-    perform: () => swap(newState, appliedTimeSettings),
-    undo: () => swap(previousState, previousTimeSettings),
+    perform: () => swap(newState, nextSpec),
+    undo: () => swap(previousState, previousSpec),
   });
 
   let appliedNotebook: NotebookSpec | undefined;
   try {
-    appliedNotebook = transformNotebookSceneToSaveModel(scene);
+    appliedNotebook = enterEditMode ? transformNotebookSceneToSaveModel(scene) : scene.autosave.readSpecForComposer();
     warnings.push(...droppedCellWarnings(notebookSpec, appliedNotebook));
   } catch {
     warnings.push(UNKNOWN_SURVIVORS_WARNING);
   }
 
   return { status: 'applied', changed: true, spec: appliedNotebook, warnings };
+}
+
+function mergeReaderPanelConfigs(
+  spec: NotebookSpec,
+  readerConfigs: ReturnType<NotebookScene['autosave']['resolveViewOnlyVizChanges']>,
+  previousSpec?: NotebookSpec
+): NotebookSpec {
+  if (!readerConfigs.size) {
+    return spec;
+  }
+
+  let elements: NotebookSpec['elements'] | undefined;
+  for (const [name, vizConfig] of readerConfigs) {
+    const element = spec.elements[name];
+    const previous = previousSpec?.elements[name];
+    // An explicit visualization edit wins over the reader's look on that panel.
+    if (
+      element?.kind === 'Panel' &&
+      (!previousSpec || (previous?.kind === 'Panel' && isEqual(element.spec.vizConfig, previous.spec.vizConfig)))
+    ) {
+      elements ??= { ...spec.elements };
+      elements[name] = { ...element, spec: { ...element.spec, vizConfig } };
+    }
+  }
+  return elements ? { ...spec, elements } : spec;
 }
 
 function currentMode(scene: NotebookScene) {

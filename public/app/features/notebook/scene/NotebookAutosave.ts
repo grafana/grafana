@@ -32,10 +32,7 @@ import {
   type StoredCell,
   updateNotebook,
 } from '../api/notebookResource';
-import {
-  buildNotebookTimeSettings,
-  transformNotebookSceneToSaveModel,
-} from '../serialization/transformNotebookSceneToSaveModel';
+import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
 import { type NotebookElement, type PanelKind, type Spec as NotebookSpec } from '../types';
 
 import { type NotebookScene } from './NotebookScene';
@@ -46,6 +43,12 @@ import {
   type CellTimeRangeSpec,
   withQueryOptionsTimeRange,
 } from './layout-notebook/cellTimeRange';
+
+type ComposerCellTimeSettings = {
+  panel: VizPanel;
+  timeFrom?: string;
+  timeTo?: string;
+};
 
 type PanelVizConfigState = Pick<VizPanel['state'], 'pluginId' | 'pluginVersion' | 'options' | 'fieldConfig'>;
 
@@ -121,6 +124,10 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
   >();
   /** The cells whose own time range was edited this session, by cell identity. As `vizConfigsEdited`. */
   private cellTimeRangesEdited = new Set<NotebookCellItem>();
+  // An Assistant apply replaces the scene before it is saved. Track authored settings for those
+  // instances so later reader changes cannot become part of the pending write.
+  private composerVizConfigs?: WeakMap<VizPanel, PanelKind['spec']['vizConfig']>;
+  private composerCellTimeSettings?: WeakMap<NotebookCellItem, ComposerCellTimeSettings>;
   /** The panels a reader changed, by element name, waiting on the prompt edit mode opens with. */
   private vizConfigsChangedWhileReading = new Set<string>();
   /** Each panel's normalized state immediately before its first reader-owned change. */
@@ -230,11 +237,16 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
       }
 
       if (revizzedPanel) {
+        const panel = collectVizPanels(this.scene).get(revizzedPanel);
+        if (panel) {
+          this.composerVizConfigs?.delete(panel);
+        }
         this.vizConfigsEdited.add(revizzedPanel);
       }
 
       const changedCell = changedCellTimeRange(payload, this.scene);
       if (changedCell) {
+        this.composerCellTimeSettings?.delete(changedCell);
         this.cellTimeRangesEdited.add(changedCell);
       }
 
@@ -284,24 +296,42 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     }
   }
 
-  /**
-   * The first half of `saveDocumentChange`: claims the scene as the notebook's own and schedules its save,
-   * without waiting for it. Composer uses it on its own, because its saves are held back until it ends.
-   */
-  public markDocumentChange(appliedTimeSettings?: NotebookSpec['timeSettings']): void {
-    // These writers hand over a whole document, so everything in the scene now is the notebook's own,
-    // and whatever a reader had changed went with the scene this one replaced.
-    this.pendingTimeSettings = appliedTimeSettings ? structuredClone(appliedTimeSettings) : 'live';
+  public markDocumentChange(): void {
+    this.pendingTimeSettings = 'live';
+    this.composerVizConfigs = undefined;
+    this.composerCellTimeSettings = undefined;
     for (const name of this.savedVizConfigs?.keys() ?? []) {
       this.vizConfigsEdited.add(name);
     }
     for (const cell of this.scene.state.body.state.cells) {
       this.cellTimeRangesEdited.add(cell);
     }
+    this.scheduleDocumentChange();
+  }
+
+  /** Capture the authored settings of the replacement before the reader can change them. */
+  public markComposerDocumentChange(spec: NotebookSpec): void {
+    this.pendingTimeSettings = structuredClone(spec.timeSettings);
+    this.vizConfigsEdited.clear();
+    this.cellTimeRangesEdited.clear();
+    const vizConfigs = (this.composerVizConfigs ??= new WeakMap());
+    const cellTimeSettings = (this.composerCellTimeSettings ??= new WeakMap());
+    for (const cell of this.scene.state.body.contentCells()) {
+      const panel = cell.state.body;
+      const element = spec.elements[cell.state.elementName];
+      if (panel && element?.kind === 'Panel') {
+        const { timeFrom, timeTo } = element.spec.data.spec.queryOptions;
+        vizConfigs.set(panel, structuredClone(element.spec.vizConfig));
+        cellTimeSettings.set(cell, { panel, timeFrom, timeTo });
+      }
+    }
+    this.scheduleDocumentChange();
+  }
+
+  private scheduleDocumentChange(): void {
     this.vizConfigsChangedWhileReading.clear();
     this.vizConfigsBeforeReadingChange.clear();
     if (!this.hasSomethingToWrite({ ignoreKeyOrder: true })) {
-      // A no-op never reaches saveNow to release ownership of later reader changes.
       this.discardNoopSave();
       return;
     }
@@ -309,12 +339,9 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     this.schedule(true);
   }
 
-  /** The time settings a save would write, including any authored changes still waiting to save. */
-  public readTimeSettingsForSave(): NotebookSpec['timeSettings'] {
-    return this.timeSettingsForSave(
-      this.pendingTimeSettings ?? this.inFlightTimeSettings,
-      buildNotebookTimeSettings(this.scene)
-    );
+  /** Composer edits the settings the notebook would save, even if the reader's view differs. */
+  public readSpecForComposer(): NotebookSpec {
+    return structuredClone(this.buildSpecToSave(this.pendingTimeSettings ?? this.inFlightTimeSettings));
   }
 
   /**
@@ -427,6 +454,10 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     if (!wasEditing || this.scene.state.isDraft) {
       return;
     }
+    const panel = collectVizPanels(this.scene).get(elementName);
+    if (panel) {
+      this.composerVizConfigs?.delete(panel);
+    }
     this.vizConfigsEdited.add(elementName);
     const somethingToWrite = this.hasSomethingToWrite();
     if (somethingToWrite) {
@@ -519,7 +550,12 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
 
   /** Treats the named panels' current look as the notebook's own, so the next save writes it. */
   public keepVizChanges(elementNames: string[]): void {
+    const panels = collectVizPanels(this.scene);
     for (const name of elementNames) {
+      const panel = panels.get(name);
+      if (panel) {
+        this.composerVizConfigs?.delete(panel);
+      }
       this.vizConfigsEdited.add(name);
     }
 
@@ -634,21 +670,22 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
   }
 
   /**
-   * The panels with a saved look to go back to. Skips one whose plugin has not loaded, because
+   * The panels with an authored look to go back to. Skips one whose plugin has not loaded, because
    * restoring re-applies that plugin's defaults and an unrendered panel has nothing to restore.
    */
   private *restorablePanels() {
     const saved = this.savedVizConfigs;
     const savedPanels = this.savedVizPanels;
-    if (!saved?.size || !savedPanels?.size) {
-      return;
-    }
-
     for (const cell of this.scene.state.body.state.cells) {
       const { elementName, body: panel } = cell.state;
-      const vizConfig = saved.get(elementName);
+      if (!panel?.getPlugin()) {
+        continue;
+      }
 
-      if (panel && panel === savedPanels.get(elementName) && vizConfig && panel.getPlugin()) {
+      const vizConfig =
+        this.composerVizConfigs?.get(panel) ??
+        (panel === savedPanels?.get(elementName) ? saved?.get(elementName) : undefined);
+      if (vizConfig) {
         yield { elementName, panel, vizConfig };
       }
     }
@@ -861,11 +898,35 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     return {
       ...spec,
       timeSettings: this.timeSettingsForSave(pendingTimeSettings, spec.timeSettings),
-      elements: this.withSavedCellTimeRanges(
-        this.withSavedVizConfigs(spec.elements, vizConfigsEdited),
-        cellTimeRangesEdited
+      elements: this.withComposerPanelSettings(
+        this.withSavedCellTimeRanges(this.withSavedVizConfigs(spec.elements, vizConfigsEdited), cellTimeRangesEdited)
       ),
     };
+  }
+
+  private withComposerPanelSettings(elements: NotebookSpec['elements']): NotebookSpec['elements'] {
+    if (!this.composerVizConfigs && !this.composerCellTimeSettings) {
+      return elements;
+    }
+
+    for (const cell of this.scene.state.body.contentCells()) {
+      const { body: panel, elementName } = cell.state;
+      const element = elements[elementName];
+      if (!panel || element?.kind !== 'Panel') {
+        continue;
+      }
+
+      const vizConfig = this.composerVizConfigs?.get(panel);
+      let updated = vizConfig ? { ...element, spec: { ...element.spec, vizConfig } } : element;
+
+      const timeSettings = this.composerCellTimeSettings?.get(cell);
+      const { timeFrom, timeTo } = element.spec.data.spec.queryOptions;
+      if (timeSettings?.panel === panel && (timeFrom !== timeSettings.timeFrom || timeTo !== timeSettings.timeTo)) {
+        updated = withQueryOptionsTimeRange(updated, { from: timeSettings.timeFrom, to: timeSettings.timeTo });
+      }
+      elements[elementName] = updated;
+    }
+    return elements;
   }
 
   private timeSettingsForSave(

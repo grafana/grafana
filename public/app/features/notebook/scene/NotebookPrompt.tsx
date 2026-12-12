@@ -93,7 +93,7 @@ export const NotebookPrompt = memo(({ scene }: NotebookPromptProps) => {
       return true;
     }
 
-    if (!needsConfirmBeforeLeaving(scene)) {
+    if ((scene.state.isComposing && scene.autosave.state.status !== 'error') || !needsConfirmBeforeLeaving(scene)) {
       return true;
     }
 

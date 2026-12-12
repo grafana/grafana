@@ -26,7 +26,6 @@ import {
   NOTEBOOK_CELL_KEY_ATTRIBUTE,
   NOTEBOOK_COMPOSER_EXCLUDED_ATTRIBUTE,
 } from '../scene/layout-notebook/edit/cellClassNames';
-import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
 
 import { getNotebookComposerCellLabel } from './NotebookComposerCellButton';
 import { canEnterNotebookComposer, getRouteNotebook, notebookComposerEnabled } from './notebookComposerAccess';
@@ -121,7 +120,7 @@ class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec,
     // Further typing must get a new revision even if it follows this snapshot within the undo coalescing window.
     this.scene.state.body.commitPendingEdits();
     this.scene.commitTitleEdit();
-    return { spec: transformNotebookSceneToSaveModel(this.scene), revision: this.scene.editHistory.revision };
+    return { spec: this.scene.autosave.readSpecForComposer(), revision: this.scene.editHistory.revision };
   }
 
   public async applySpec(
@@ -157,7 +156,7 @@ class NotebookComposerDocument implements ComposerDocument<ComposerNotebookSpec,
     }
     return {
       status: 'applied',
-      appliedSpec: result.spec ?? transformNotebookSceneToSaveModel(this.scene),
+      appliedSpec: result.spec ?? this.scene.autosave.readSpecForComposer(),
       revision: this.scene.editHistory.revision,
     };
   }

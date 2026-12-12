@@ -592,6 +592,112 @@ describe('saving', () => {
     }
   );
 
+  it('keeps the reader’s viewport without saving it when Assistant changes only the title', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    scene.state.$timeRange.setState({ from: 'now-1h' });
+
+    const { spec, revision } = await session.readSpec();
+    expect(spec.timeSettings.from).toBe('now-6h');
+    await expect(
+      session.applySpec({ ...spec, title: 'Assistant title' }, { signal: live(), baseRevision: revision })
+    ).resolves.toMatchObject({ status: 'applied', appliedSpec: { timeSettings: { from: 'now-6h' } } });
+    expect(scene.state.$timeRange.state.from).toBe('now-1h');
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    expect(updateNotebook).toHaveBeenCalledWith(
+      'nb-1',
+      expect.objectContaining({ title: 'Assistant title', timeSettings: expect.objectContaining({ from: 'now-6h' }) }),
+      undefined
+    );
+  });
+
+  it('excludes later Viewing changes to a panel look and cell range from the Assistant save', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    const { spec, revision } = await session.readSpec();
+    const initial = spec.elements['latency-panel'];
+    if (initial.kind !== 'Panel') {
+      throw new Error('Expected the fixture to contain a panel');
+    }
+    initial.spec.vizConfig.spec.fieldConfig.defaults.unit = 'bytes';
+    initial.spec.data.spec.queryOptions.timeFrom = '2h';
+    await expect(session.applySpec(spec, { signal: live(), baseRevision: revision })).resolves.toMatchObject({
+      status: 'applied',
+    });
+    scene.setComposerEditing(false);
+    const cell = scene.state.body.contentCells()[1];
+    const panel = cell.state.body!;
+
+    panel.setState({ fieldConfig: { ...panel.state.fieldConfig, defaults: { unit: 'seconds' } } });
+    scene.state.body.setCellTimeRange(cell, { from: 'now-24h', to: 'now' });
+    expect(cell.state.$timeRange?.state.from).toBe('now-24h');
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    const element = jest.mocked(updateNotebook).mock.calls[0][1].elements['latency-panel'];
+    if (element.kind !== 'Panel') {
+      throw new Error('Expected a panel in the saved notebook');
+    }
+    expect(element.spec.vizConfig.spec.fieldConfig.defaults.unit).toBe('bytes');
+    expect(element.spec.data.spec.queryOptions.timeFrom).toBe('2h');
+    expect(element.spec.data.spec.queryOptions.timeTo).toBeUndefined();
+  });
+
+  it('does not turn a no-op into a save of the reader’s temporary panel look', async () => {
+    jest.useFakeTimers();
+    const scene = onRoute();
+    const panel = scene.state.body.contentCells()[1].state.body!;
+    cleanups.unshift(panel.activate());
+    await jest.advanceTimersByTimeAsync(0);
+
+    const session = enterNotebookComposer(scene);
+    panel.setState({ fieldConfig: { ...panel.state.fieldConfig, defaults: { unit: 'seconds' } } });
+    const { spec, revision } = await session.readSpec();
+    await expect(session.applySpec(spec, { signal: live(), baseRevision: revision })).resolves.toMatchObject({
+      status: 'applied',
+      revision,
+    });
+    expect(scene.state.composerEditing).toBe(false);
+    expect(panel.state.fieldConfig.defaults.unit).toBe('seconds');
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'unchanged' } });
+    expect(updateNotebook).not.toHaveBeenCalled();
+  });
+
+  it('applies an explicit Assistant panel edit when the reader changed that same panel', async () => {
+    jest.useFakeTimers();
+    const scene = onRoute();
+    const panel = scene.state.body.contentCells()[1].state.body!;
+    cleanups.unshift(panel.activate());
+    await jest.advanceTimersByTimeAsync(0);
+
+    const session = enterNotebookComposer(scene);
+    panel.setState({ fieldConfig: { ...panel.state.fieldConfig, defaults: { unit: 'seconds' } } });
+    expect(scene.autosave.viewOnlyVizChanges()).toEqual(['latency-panel']);
+
+    const { spec, revision } = await session.readSpec();
+    const element = spec.elements['latency-panel'];
+    if (element.kind !== 'Panel') {
+      throw new Error('Expected the fixture to contain a panel');
+    }
+    element.spec.vizConfig.spec.fieldConfig.defaults.unit = 'bytes';
+
+    await expect(session.applySpec(spec, { signal: live(), baseRevision: revision })).resolves.toMatchObject({
+      status: 'applied',
+      appliedSpec: {
+        elements: {
+          'latency-panel': { spec: { vizConfig: { spec: { fieldConfig: { defaults: { unit: 'bytes' } } } } } },
+        },
+      },
+    });
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(updateNotebook).mock.calls[0][1].elements['latency-panel']).toMatchObject({
+      spec: { vizConfig: { spec: { fieldConfig: { defaults: { unit: 'bytes' } } } } },
+    });
+  });
+
   it.each(['now-6h', 'now-2h'])(
     'saves the applied %s time range when the reader changes their view before exiting Composer',
     async (appliedRange) => {

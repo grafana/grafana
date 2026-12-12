@@ -137,6 +137,20 @@ describe('NotebookPrompt', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('allows in-app navigation with pending Pointer edits, but guards a hard reload', () => {
+    const scene = buildScene();
+    scene.setState({ isComposing: true, composerEditing: true, isEditing: true });
+    scene.autosave.setState({ status: 'pending' });
+    renderPrompt(scene);
+
+    expect(block()).toBe(true);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    const unload = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
   it('blocks navigation and warns while autosave is still writing', () => {
     const scene = buildScene();
     scene.setState({ isEditing: true });
