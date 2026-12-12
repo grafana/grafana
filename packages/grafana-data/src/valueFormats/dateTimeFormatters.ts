@@ -380,6 +380,18 @@ export function toCompactDurationInMilliseconds(size: number, decimals: DecimalC
   return toCompactDuration(size, decimals, Interval.Millisecond);
 }
 
+export function toDurationInMinutesSeconds(size: number): FormattedValue {
+  if (!Number.isFinite(size)) {
+    return { text: toFixed(size) };
+  }
+
+  const totalSeconds = Math.floor(Math.abs(size));
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = String(totalSeconds % 60).padStart(2, '0');
+  const text = `${minutes}:${seconds}`;
+  return size < 0 ? { text, suffix: ' ago' } : { text };
+}
+
 export function toDurationInHoursMinutesSeconds(size: number): FormattedValue {
   if (size < 0) {
     const v = toDurationInHoursMinutesSeconds(-size);
