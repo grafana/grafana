@@ -29,6 +29,30 @@ export function getStoredOpenExtensionSidebarComponentIds(multiple = true): stri
   }
 }
 
+/**
+ * Saves the open sidebar components, oldest first, and the most recent one under the older key. While only one may be
+ * open (`multiple` false) only the older key is saved, with the meaning it always had, and a list an earlier page
+ * saved is removed so a reader of it never sees a stale one.
+ */
+export function storeOpenExtensionSidebarComponentIds(componentIds: string[], multiple = true): void {
+  try {
+    const mostRecent = componentIds[componentIds.length - 1];
+    if (mostRecent === undefined) {
+      store.delete(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY);
+      store.delete(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY);
+      return;
+    }
+    if (multiple) {
+      store.setObject(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY, componentIds);
+    } else {
+      store.delete(EXTENSION_SIDEBAR_OPEN_LOCAL_STORAGE_KEY);
+    }
+    store.set(EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, mostRecent);
+  } catch {
+    // Kept for this page load only.
+  }
+}
+
 export function getComponentIdFromComponentMeta(pluginId: string, componentTitle: string) {
   return JSON.stringify({ pluginId, componentTitle });
 }

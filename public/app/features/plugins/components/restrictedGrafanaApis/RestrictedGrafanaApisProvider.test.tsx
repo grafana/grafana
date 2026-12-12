@@ -7,8 +7,7 @@ import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unst
 
 import { RestrictedGrafanaApisProvider } from './RestrictedGrafanaApisProvider';
 import { composerApi } from './composer/composerApi';
-import { extensionSidebarApi } from './extensionSidebar/extensionSidebarApi';
-import { getRestrictedGrafanaApisAtLoad } from './restrictedGrafanaApis';
+import { getExtensionSidebarApi, getRestrictedGrafanaApisAtLoad } from './restrictedGrafanaApis';
 
 const COMPOSER_FLAG = 'grafana.dashboardComposer';
 
@@ -84,7 +83,7 @@ describe('restricted APIs at plugin load', () => {
     const { result } = renderRestrictedApis('grafana-assistant-app');
 
     expect(atLoad.composer).toBe(composerApi);
-    expect(atLoad.extensionSidebar).toBe(extensionSidebarApi);
+    expect(atLoad.extensionSidebar).toBe(getExtensionSidebarApi('grafana-assistant-app'));
     expect(atLoad.composer).toBe(result.current.composer);
     expect(atLoad.extensionSidebar).toBe(result.current.extensionSidebar);
     // Created per provider and bound to the plugin's mounted roots.
@@ -105,7 +104,7 @@ describe('restricted APIs at plugin load', () => {
     const atLoad = getRestrictedGrafanaApisAtLoad('grafana-assistant-app');
 
     expect(atLoad.composer).toBeUndefined();
-    expect(atLoad.extensionSidebar).toBe(extensionSidebarApi);
+    expect(atLoad.extensionSidebar).toBe(getExtensionSidebarApi('grafana-assistant-app'));
     expect(getRestrictedGrafanaApisAtLoad('another-app').extensionSidebar).toBeUndefined();
   });
 
