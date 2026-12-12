@@ -2,6 +2,7 @@ import { type NavModelItem } from '@grafana/data';
 import { GrafanaEdition } from '@grafana/data/internal';
 import { config } from '@grafana/runtime';
 import { mockLogger } from '@grafana/test-utils/unstable';
+import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { buildNavTree, getInitialNavTree } from './buildNavTree';
@@ -76,14 +77,18 @@ describe('buildNavTree', () => {
       expect(findById(buildNavTree(), NavID.notebooks)).toBeUndefined();
     });
 
-    it('adds the notebooks create action only with notebooks:create', () => {
+    it('adds the notebooks create action only with notebooks:create in General', () => {
       const flags = { 'dashboard.notebooks': true };
 
       setup({
         permissions: [AccessControlAction.NotebooksRead, AccessControlAction.NotebooksCreate],
         openFeatureFlags: flags,
       });
+      expect(findById(buildNavTree(), NavID.notebooks)?.children ?? []).toEqual([]);
+
+      contextSrv.canCreateNotebookInGeneral = true;
       const withCreate = findById(buildNavTree(), NavID.notebooks);
+      contextSrv.canCreateNotebookInGeneral = false;
       expect(ids(withCreate?.children ?? [])).toEqual(['notebooks/new']);
       expect(withCreate?.children?.[0]).toMatchObject({
         url: '/notebooks/new?edit=true',
@@ -688,6 +693,23 @@ describe('getInitialNavTree', () => {
     config.bootData = { ...config.bootData, navTree: [{ id: 'server-built', text: 'Server built' }] };
 
     expect(ids(getInitialNavTree())).toEqual(['server-built']);
+  });
+
+  it('removes the server-built create action when only a team folder allows creation', () => {
+    setup({ permissions: [AccessControlAction.NotebooksRead, AccessControlAction.NotebooksCreate] });
+    config.bootData = {
+      ...config.bootData,
+      navTree: [
+        {
+          id: NavID.notebooks,
+          text: 'Notebooks',
+          children: [{ id: 'notebooks/new', text: 'New notebook', url: '/notebooks/new?edit=true' }],
+        },
+      ],
+    };
+
+    expect(ids(getInitialNavTree())).toEqual([NavID.notebooks]);
+    expect(findById(getInitialNavTree(), 'notebooks/new')).toBeUndefined();
   });
 
   // The transitional tweaks are the one stage both trees share, which is what

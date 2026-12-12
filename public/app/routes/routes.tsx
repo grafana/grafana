@@ -15,6 +15,7 @@ import { ROUTES as CONNECTIONS_ROUTES } from 'app/features/connections/constants
 import { getRoutes as getDataConnectionsRoutes } from 'app/features/connections/routes';
 import { DASHBOARD_LIBRARY_ROUTES } from 'app/features/dashboard/dashgrid/types';
 import { DATASOURCES_ROUTES } from 'app/features/datasources/constants';
+import { canCreateNotebooks } from 'app/features/notebook/permissions';
 import { NOTEBOOK_NEW_URL, NOTEBOOKS_BASE_URL, notebookRenderUrl } from 'app/features/notebook/urls';
 import { getRoutes as getPluginCatalogRoutes } from 'app/features/plugins/admin/routes';
 import { getAppPluginRoutes } from 'app/features/plugins/routes';
@@ -80,7 +81,7 @@ export function getAppRoutes(): RouteDescriptor[] {
       // precedence: routes are rendered by a v6 `<Routes>` (see AppWrapper), which ranks a static
       // segment above a dynamic one, so this wins over `:uid` wherever it is in the list.
       path: NOTEBOOK_NEW_URL,
-      roles: () => contextSrv.evaluatePermission([AccessControlAction.NotebooksCreate]),
+      roles: () => (canCreateNotebooks() ? [] : ['Reject']),
       pageClass: 'page-dashboard',
       routeName: DashboardRoutes.Notebook,
       component: NotebookPageComponent,

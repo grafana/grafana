@@ -76,6 +76,7 @@ describe('AddToNotebookFormExposedComponent', () => {
   beforeEach(() => {
     setTestFlags({ 'dashboard.notebooks': true });
     mockComboboxRect();
+    jest.replaceProperty(contextSrv, 'canCreateNotebookInGeneral', true);
     jest
       .spyOn(contextSrv, 'hasPermission')
       .mockImplementation(
