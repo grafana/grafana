@@ -91,13 +91,13 @@ describe('settings', () => {
         expect(response).not.toHaveProperty('pinned');
       });
 
-      it.each([true, false])('treats enabled=%s as app data when spec has no jsonData', async (enabled) => {
+      it.each([true, false])('preserves enabled=%s when wrapped settings omit empty jsonData', async (enabled) => {
         backendSrv.get = jest.fn().mockResolvedValue({ ...myOrgTestAppSettings, spec: { enabled } });
 
         const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
 
-        expect(response.enabled).toBe(true);
-        expect(response.jsonData).toStrictEqual({ enabled });
+        expect(response.enabled).toBe(enabled);
+        expect(response.jsonData).toStrictEqual({});
       });
 
       it('should fetch settings from new apis when cache is empty', async () => {

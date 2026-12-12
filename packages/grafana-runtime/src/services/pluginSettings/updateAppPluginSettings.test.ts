@@ -88,9 +88,14 @@ describe('settings', () => {
         },
         { name: 'empty settings', spec: {}, expectedSpec: { apiUrl: 'https://example.com' } },
         {
-          name: 'settings without jsonData',
-          spec: { enabled: true },
+          name: 'flat settings with a boolean enabled field',
+          spec: { enabled: false, apiUrl: 'https://old.example.com' },
           expectedSpec: { apiUrl: 'https://example.com' },
+        },
+        {
+          name: 'wrapped settings without jsonData',
+          spec: { enabled: false },
+          expectedSpec: { enabled: true, jsonData: { apiUrl: 'https://example.com' } },
         },
         {
           name: 'wrapped settings',
@@ -127,6 +132,30 @@ describe('settings', () => {
         expect(response.enabled).toBe(true);
         expect(response.jsonData).toStrictEqual({ apiUrl: 'https://example.com' });
         expect(await getPluginSettings(myOrgTestAppSettings.metadata.name)).toEqual(response);
+      });
+
+      it.each([
+        { name: 'enabling an app', data: { enabled: true }, expectedSpec: { enabled: true } },
+        {
+          name: 'configuring an app',
+          data: { jsonData: { apiUrl: 'https://example.com' } },
+          expectedSpec: { enabled: false, jsonData: { apiUrl: 'https://example.com' } },
+        },
+        { name: 'preserving empty data', data: { jsonData: {} }, expectedSpec: { enabled: false } },
+      ])('preserves the wrapped format when $name without jsonData', async ({ data, expectedSpec }) => {
+        const stored = { ...myOrgTestAppSettings, spec: { enabled: false } };
+        backendSrv.get = jest.fn().mockResolvedValue(stored);
+        backendSrv.patch = jest.fn().mockImplementation(async (_url: string, patch: Operation[]) => {
+          const updated = applyPatch(stored, patch, true, false).newDocument;
+          expect(updated).toEqual({ ...stored, spec: expectedSpec });
+          return updated;
+        });
+
+        const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, data);
+
+        expect(backendSrv.patch).toHaveBeenCalledTimes(1);
+        expect(response.enabled).toBe(expectedSpec.enabled);
+        expect(response.jsonData).toEqual(expectedSpec.jsonData ?? {});
       });
 
       it.each([
@@ -440,7 +469,7 @@ describe('settings', () => {
     });
 
     describe('updateAppPluginSettings', () => {
-      it('should update settings from new apis', async () => {
+      it('always sends wrapped settings to the legacy API', async () => {
         backendSrv.post = jest.fn().mockResolvedValue(undefined);
 
         const response = await updateAppPluginSettings(myOrgTestAppSettings.metadata.name, {
@@ -531,6 +560,14 @@ describe('settings', () => {
 
       it('asks the server again after the update disables the app', async () => {
         await updateAppPluginSettings(cachedGroup.group, { enabled: false });
+
+        await expect(discoveredPreferredVersion()).resolves.toBe('v1');
+      });
+
+      it('asks the server again after enabling wrapped settings without jsonData', async () => {
+        backendSrv.get = jest.fn().mockResolvedValue({ ...storedSettings, spec: { enabled: false } });
+
+        await updateAppPluginSettings(cachedGroup.group, { enabled: true });
 
         await expect(discoveredPreferredVersion()).resolves.toBe('v1');
       });

@@ -12,9 +12,10 @@ import { assertPluginIdFormat, getApiVersion, getCacheKey, getNamespace } from '
 
 import { logPluginSettingsDebug, logPluginSettingsError } from './logging';
 import { getSettingsMapper } from './mappers/mappers';
+import { isWrappedSettingsSpec } from './mappers/shared';
 import { inlineSecureValuesMapper, settingsSpecMapper } from './mappers/v0alpha1SettingsMapper';
 import { refetchCachedAppSettings, refetchCachedLegacySettings } from './refetchPluginSettings';
-import { isWrappedSettingsSpec, type Settings as v0alpha1Settings } from './types';
+import { type Settings as v0alpha1Settings } from './types';
 
 // Enabling or disabling an app plugin changes which API groups the server serves.
 function invalidateAPIDiscoveryIfEnabledChanges(stored: boolean, next: boolean): void {

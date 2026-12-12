@@ -19,12 +19,13 @@ import {
 import type { Include as v0alpha1Include, Spec as v0alpha1Spec } from '../../pluginMeta/types/meta/types.spec.gen';
 import { logPluginSettingsWarning } from '../logging';
 import {
-  isWrappedSettingsSpec,
   type Settings as v0alpha1Settings,
   type SettingsMapper,
   type WrappedSettingsSpec as v0alpha1SettingsSpec,
   type InlineSecureValues as v0alpha1InlineSecureValues,
 } from '../types';
+
+import { isWrappedSettingsSpec } from './shared';
 
 /**
  * Returns the spec to store when `data` is applied to `stored`, with the semantics of the legacy
@@ -245,7 +246,7 @@ export const v0alpha1SettingsMapper: SettingsMapper = (spec, settings) => {
     const settingsMappings = isWrappedSettingsSpec(settings.spec)
       ? {
           enabled: specMappings.autoEnabled ? true : settings.spec.enabled,
-          jsonData: settings.spec.jsonData,
+          jsonData: settings.spec.jsonData ?? {},
         }
       : { enabled: true, jsonData: settings.spec };
     const secureJsonFields = secureJsonFieldsMapper(settings);
