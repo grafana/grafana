@@ -16,7 +16,7 @@ import {
   getConnectionStyles,
 } from '../../utils';
 
-import { CONNECTION_VERTEX_ADD_ID, CONNECTION_VERTEX_ID } from './Connections';
+import { CONNECTION_VERTEX_ADD_ID, CONNECTION_VERTEX_ID } from './constants';
 
 type Props = {
   setLineRef: (anchorElement: SVGLineElement) => void;

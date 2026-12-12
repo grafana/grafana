@@ -19,7 +19,6 @@ import {
   isTimeSeriesFrame,
   reduceField,
   ReducerID,
-  type FieldSparkline,
   type DecimalCount,
   type NumericRange,
   NullValueMode,
@@ -37,7 +36,8 @@ import {
 import { getTextColorForAlphaBackground } from '../../../utils/colors';
 import { getTagDimensions } from '../../Tags/Tag';
 import { TableCellInspectorMode } from '../TableCellInspector';
-import { type OpenLayersContextValue, isGeometry } from '../geo';
+import { isGeoValue, prepareSparklineValue } from '../TableCellInspectorFormatters';
+import { isJsonObjectOrArrayString, isSparklineValue } from '../cellUtils';
 import { type TableCellOptions } from '../types';
 
 import { getCellLinks } from './cellLinks';
@@ -160,7 +160,8 @@ export function rendersAsJson(field: Field, cellType = getCellOptions(field).typ
 
 /**
  * @internal creates a typography context based on a font size and family. used to measure text
- * and estimate size of text in cells.
+ * and estimate size of text in cells. Production code should use {@link getTypographyContext} so
+ * equivalent contexts are shared across panels.
  */
 export function createTypographyContext(
   fontSize: number,
@@ -209,6 +210,111 @@ export function createTypographyContext(
     measureHeight: getTextHeightMeasurerFromUwrapCount(uwrap.count),
     measureWidth: createFitWidthMeasurer(ctx, uwrap),
   };
+}
+
+/**
+ * Typography settings that must match before a cached context can be shared.
+ *
+ * @internal
+ */
+export interface TypographyContextSettings {
+  fontSize: number;
+  fontFamily: string;
+  letterSpacing: number;
+  fontWeight?: number;
+}
+
+let typographyContextCache = new WeakMap<GrafanaTheme2, Map<string, TypographyCtx>>();
+let typographyContextGeneration = 0;
+const typographyContextListeners = new Set<() => void>();
+let fontLoadListenerTarget: FontFaceSet | undefined;
+
+function clearTypographyContextCache() {
+  typographyContextCache = new WeakMap();
+  typographyContextGeneration++;
+  for (const listener of typographyContextListeners) {
+    listener();
+  }
+}
+
+/** @internal Subscribe to typography cache invalidations. */
+export function subscribeToTypographyContextCache(listener: () => void) {
+  typographyContextListeners.add(listener);
+  return () => {
+    typographyContextListeners.delete(listener);
+  };
+}
+
+/** @internal Snapshot used by typography consumers to recompute after font loads. */
+export function getTypographyContextCacheGeneration() {
+  return typographyContextGeneration;
+}
+
+function ensureFontLoadListener() {
+  if (typeof document === 'undefined' || !document.fonts?.addEventListener) {
+    return;
+  }
+
+  const fonts = document.fonts;
+  if (fontLoadListenerTarget === fonts) {
+    return;
+  }
+
+  fontLoadListenerTarget?.removeEventListener?.('loadingdone', clearTypographyContextCache);
+  fontLoadListenerTarget = fonts;
+  fonts.addEventListener('loadingdone', clearTypographyContextCache);
+}
+
+/** @internal Test-only: drops contexts whose canvas measurements were captured under a mock. */
+export const __resetTypographyContextCacheForTests = () => {
+  clearTypographyContextCache();
+  fontLoadListenerTarget?.removeEventListener?.('loadingdone', clearTypographyContextCache);
+  fontLoadListenerTarget = undefined;
+};
+
+/**
+ * @internal returns a typography context shared by every consumer that uses the same theme object
+ * and equivalent font settings.
+ *
+ * The cache is weak in the theme so replacing a theme makes its contexts eligible for garbage
+ * collection. Font settings are part of the key because body, header, and pill text can have
+ * different sizes or weights. Measurements taken while web fonts are loading are not cached, and
+ * the cache is dropped when font loading completes so fallback metrics are not reused.
+ * Consumers must not mutate the returned `ctx`; its canvas state is shared with every panel using
+ * the same theme and settings.
+ */
+export function getTypographyContext(theme: GrafanaTheme2, settings: TypographyContextSettings): TypographyCtx {
+  ensureFontLoadListener();
+
+  if (typeof document !== 'undefined' && document.fonts?.status === 'loading') {
+    return createTypographyContext(settings.fontSize, settings.fontFamily, settings.letterSpacing, settings.fontWeight);
+  }
+
+  let contexts = typographyContextCache.get(theme);
+  if (contexts == null) {
+    contexts = new Map();
+    typographyContextCache.set(theme, contexts);
+  }
+
+  const cacheKey = JSON.stringify([
+    settings.fontWeight ?? null,
+    settings.fontSize,
+    settings.fontFamily,
+    settings.letterSpacing,
+  ]);
+
+  let context = contexts.get(cacheKey);
+  if (context == null) {
+    context = createTypographyContext(
+      settings.fontSize,
+      settings.fontFamily,
+      settings.letterSpacing,
+      settings.fontWeight
+    );
+    contexts.set(cacheKey, context);
+  }
+
+  return context;
 }
 
 /**
@@ -923,7 +1029,9 @@ export function getComparator(sortColumnType: FieldType): Comparator {
 }
 
 type TableCellGaugeDisplayModes =
-  TableCellDisplayMode.BasicGauge | TableCellDisplayMode.GradientGauge | TableCellDisplayMode.LcdGauge;
+  | TableCellDisplayMode.BasicGauge
+  | TableCellDisplayMode.GradientGauge
+  | TableCellDisplayMode.LcdGauge;
 const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisplayModes, BarGaugeDisplayMode> = {
   [TableCellDisplayMode.BasicGauge]: BarGaugeDisplayMode.Basic,
   [TableCellDisplayMode.GradientGauge]: BarGaugeDisplayMode.Gradient,
@@ -931,7 +1039,8 @@ const TABLE_CELL_GAUGE_DISPLAY_MODES_TO_DISPLAY_MODES: Record<TableCellGaugeDisp
 };
 
 type TableCellColorBackgroundDisplayModes =
-  TableCellDisplayMode.ColorBackground | TableCellDisplayMode.ColorBackgroundSolid;
+  | TableCellDisplayMode.ColorBackground
+  | TableCellDisplayMode.ColorBackgroundSolid;
 const TABLE_CELL_COLOR_BACKGROUND_DISPLAY_MODES_TO_DISPLAY_MODES: Record<
   TableCellColorBackgroundDisplayModes,
   TableCellBackgroundDisplayMode
@@ -1414,7 +1523,11 @@ const measureImageColWidth: MeasureColWidth = () => COLUMN.IMAGE_WIDTH;
 
 const measurePillColWidth: MeasureColWidth = (field, sampleSize, { typographyCtx, theme }) => {
   const { fontSize, spacing, gap } = getPillMetrics(theme);
-  const pillTypographyCtx = createTypographyContext(fontSize, typographyCtx.fontFamily, typographyCtx.letterSpacing);
+  const pillTypographyCtx = getTypographyContext(theme!, {
+    fontSize,
+    fontFamily: typographyCtx.fontFamily,
+    letterSpacing: typographyCtx.letterSpacing,
+  });
   return (
     measureInlineRunWidth(
       sampleIndices(field.values.length, sampleSize),
@@ -1882,30 +1995,6 @@ export const displayJsonValue: (field: Field) => DisplayProcessor = (field: Fiel
   };
 };
 
-export function prepareSparklineValue(value: unknown, field: Field): FieldSparkline | undefined {
-  if (Array.isArray(value)) {
-    return {
-      y: {
-        name: `${field.name}-sparkline`,
-        type: FieldType.number,
-        values: value,
-        config: {},
-      },
-    };
-  }
-
-  if (isDataFrame(value)) {
-    const timeField = value.fields.find((x) => x.type === FieldType.time);
-    const numberField = value.fields.find((x) => x.type === FieldType.number);
-
-    if (timeField && numberField) {
-      return { x: timeField, y: numberField };
-    }
-  }
-
-  return;
-}
-
 // The row's range as getMinMaxAndDelta gives it (nested min/max config wins), with non-finite values counted
 // as null. This runs for every row of the column, so the values are read in one pass without copying them,
 // and not at all when both bounds are set.
@@ -1987,51 +2076,30 @@ function isPlainObject(value: unknown): value is object {
 export function buildInspectValue(
   value: unknown,
   field: Field,
-  formatGeometry?: OpenLayersContextValue['formatGeometry']
-): [string, TableCellInspectorMode] {
+  autoDetectJson = false
+): [unknown, TableCellInspectorMode] {
   const cellOptions = getCellOptions(field);
 
-  let inspectValue: string;
+  // The raw cell value travels untouched; the inspector formats it for the code view when it
+  // is JSON, so the plain text tab always shows what the data source returned.
   let mode = TableCellInspectorMode.text;
 
-  if (field.type === FieldType.geo && isGeometry(value)) {
-    inspectValue = formatGeometry ? formatGeometry(value) : JSON.stringify(value, null, '  ');
+  if (isGeoValue(field, value)) {
     mode = TableCellInspectorMode.code;
-  } else if (
-    cellOptions.type === TableCellDisplayMode.Sparkline ||
-    getAutoRendererDisplayMode(field) === TableCellDisplayMode.Sparkline
-  ) {
-    // rather than JSON.stringify this, manually format it to make the coordinate tuples more legible to the user.
-    const fieldSparkline = prepareSparklineValue(value, field);
-    inspectValue = '[';
-    if (fieldSparkline != null) {
-      // if an x value exists, render as a tuple [x,y], otherwise just y
-      const buildValString: (idx: number) => string =
-        fieldSparkline.x != null
-          ? (idx) => `[${fieldSparkline.x!.values[idx] ?? 'null'}, ${fieldSparkline.y.values[idx] ?? 'null'}]`
-          : (idx) => `${fieldSparkline.y.values[idx] ?? 'null'}`;
-      for (let i = 0; i < fieldSparkline.y.values.length; i++) {
-        inspectValue += `\n  ${buildValString(i)}${i === fieldSparkline.y.values.length - 1 ? '\n' : ','}`;
-      }
-    }
-    inspectValue += ']';
+  } else if (isSparklineValue(field, value)) {
     mode = TableCellInspectorMode.code;
   } else if (cellOptions.type === TableCellDisplayMode.JSONView || Array.isArray(value) || isPlainObject(value)) {
-    let toStringify = value;
-    if (typeof value === 'string') {
-      try {
-        toStringify = JSON.parse(value);
-      } catch {
-        // do nothing, toStringify will stay as the raw string
-      }
-    }
-    inspectValue = JSON.stringify(toStringify, null, '  ');
     mode = TableCellInspectorMode.code;
-  } else {
-    inspectValue = String(value ?? '');
+  } else if (
+    autoDetectJson &&
+    field.type === FieldType.string &&
+    typeof value === 'string' &&
+    isJsonObjectOrArrayString(value)
+  ) {
+    mode = TableCellInspectorMode.code;
   }
 
-  return [inspectValue, mode];
+  return [value, mode];
 }
 
 export function getSummaryCellTextAlign(textAlign: TextAlign, cellType: TableCellDisplayMode): TextAlign {

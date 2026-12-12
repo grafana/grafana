@@ -7644,6 +7644,14 @@
     "placeholder": "Vybrat nástěnku",
     "unknown-dashboard": "Neznámá nástěnka ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "Tento zdroj dat nepodporuje filtry.",
@@ -8145,11 +8153,6 @@
       },
       "resource-validation-error-title": "Změny nelze uložit",
       "save-and-overwrite": "Uložit a přepsat"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Přidat transformaci"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} uživatelem <person />",
@@ -14069,7 +14072,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Optimalizujte výkon pomocí poznatků K6 a syntetického monitoringu",
-      "title": "Testování a syntetika"
+      "title": ""
     },
     "upgrading": {
       "title": "Statistiky a licence"
@@ -16869,6 +16872,7 @@
       "min-interval": "Min. interval",
       "min-interval-tooltip": "Dolní limit intervalu. Doporučuje se nastavit frekvenci zápisu, například 1m, pokud jsou data zapisována každou minutu.",
       "no-limit": "Bez limitu",
+      "region-label": "",
       "relative-time": "Relativní čas",
       "relative-time-tooltip": "Přepíše relativní časový rozsah pro jednotlivé panely. Například pro konfiguraci „Posledních 5 minut“ použijte now-5m.",
       "time-range-max-data-points": "Časový rozsah / max. datové body",
@@ -16936,6 +16940,14 @@
       "card-click": "Vybrat kartu {{id}}",
       "card-multi-select": "Zahrnout kartu {{id}} do hromadného výběru",
       "data": "Data",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Vybrat…",
       "footer-select-label": "Vybrat více položek",
       "more-add-options": "",
@@ -18617,12 +18629,6 @@
     "empty": {
       "add-transformation-body": "Transformace umožňují měnit data různými způsoby před zobrazením vaší vizualizace.<br/>To zahrnuje spojování dat, přejmenování polí, provádění výpočtů, formátování dat pro zobrazení a další.",
       "add-transformation-header": "Přidat transformaci"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Transformace umožňují měnit data různými způsoby před zobrazením vaší vizualizace.<br/>To zahrnuje spojování dat, přejmenování polí, provádění výpočtů, formátování dat pro zobrazení a další.",
-        "add-transformation-header": "Spustit transformaci dat"
-      }
     }
   },
   "transformers": {

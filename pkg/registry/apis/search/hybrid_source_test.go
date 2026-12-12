@@ -136,7 +136,7 @@ func TestGlobalHybridSearchHandlerForwardsCallerMarker(t *testing.T) {
 	h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("test"))
 	handler := h.GlobalHybridSearchFor(globalHybridTargets(), nil, auth, []searchv0.HybridSearchResource{
 		{Group: "dashboard.grafana.app", Resource: "dashboards"},
-	})
+	}, nil)
 	r := httptest.NewRequest(http.MethodPost, "/global/search/hybrid", strings.NewReader(hybridBody(t, hybridQuery())))
 	r.Header.Set("X-Grafana-Caller-Id", "assistant")
 	ctx := identity.WithRequester(r.Context(), &identity.StaticRequester{Namespace: "default"})

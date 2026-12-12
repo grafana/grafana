@@ -145,7 +145,10 @@ describe('MegaMenuResizeHandle', () => {
 
       expect(onWidthChange).toHaveBeenCalledWith(336);
       expect(reportInteraction).toHaveBeenCalledTimes(1);
-      expect(reportInteraction).toHaveBeenCalledWith('grafana_mega_menu_resized', { method: 'keyboard', width: 336 });
+      expect(reportInteraction).toHaveBeenCalledWith(
+        'grafana_mega_menu_resized',
+        expect.objectContaining({ method: 'keyboard', width: 336 })
+      );
     } finally {
       jest.useRealTimers();
     }

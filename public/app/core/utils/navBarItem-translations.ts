@@ -173,7 +173,7 @@ export function getNavTitle(navId: string | undefined) {
     case 'alerts-and-incidents':
       return t('nav.alerts-and-incidents.title', 'Alerts & IRM');
     case 'testing-and-synthetics':
-      return t('nav.testing-and-synthetics.title', 'Testing & synthetics');
+      return t('nav.testing-and-synthetics.title', 'Testing and Synthetics');
     case 'plugin-page-grafana-incident-app':
       return t('nav.incidents.title', 'Incident');
     case 'plugin-page-grafana-ml-app':
