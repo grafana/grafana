@@ -60,7 +60,7 @@ func newRuleFactory(
 	retryConfig RetryConfig,
 	sender AlertsSender,
 	stateManager *state.Manager,
-	evalFactory eval.EvaluatorFactory,
+	evalFactory eval.RuleEvaluatorFactory,
 	clock clock.Clock,
 	rrCfg setting.RecordingRuleSettings,
 	met *metrics.Scheduler,
@@ -129,7 +129,7 @@ type alertRule struct {
 	clock        clock.Clock
 	sender       AlertsSender
 	stateManager *state.Manager
-	evalFactory  eval.EvaluatorFactory
+	evalFactory  eval.RuleEvaluatorFactory
 
 	// Event hooks that are only used in tests.
 	evalAppliedHook evalAppliedFunc
@@ -149,7 +149,7 @@ func newAlertRule(
 	retryConfig RetryConfig,
 	sender AlertsSender,
 	stateManager *state.Manager,
-	evalFactory eval.EvaluatorFactory,
+	evalFactory eval.RuleEvaluatorFactory,
 	clock clock.Clock,
 	met *metrics.Scheduler,
 	logger log.Logger,
@@ -410,7 +410,7 @@ func (a *alertRule) evaluate(ctx context.Context, e *Evaluation, span trace.Span
 	start := a.clock.Now()
 
 	evalCtx := eval.NewContextWithPreviousResults(ctx, SchedulerUserFor(e.rule.OrgID), a.newLoadedMetricsReader(e.rule))
-	ruleEval, err := a.evalFactory.Create(evalCtx, e.rule.GetEvalCondition().WithSource("scheduler").WithFolder(e.folderTitle))
+	ruleEval, err := a.evalFactory.CreateForRule(evalCtx, e.engine.GetEvalCondition().WithSource("scheduler").WithFolder(e.folderTitle))
 	var results eval.Results
 	var dur time.Duration
 	if err != nil {

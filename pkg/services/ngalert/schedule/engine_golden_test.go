@@ -240,8 +240,7 @@ func goldenItems(rules []*models.AlertRule, seqs []models.SchedulableRuleSequenc
 	for _, s := range scheduled {
 		items = append(items, readyToRunItem{
 			ruleRoutine: &fakeSequenceRule{UID: s.compat.UID, Group: s.compat.RuleGroup},
-			engine:      s.engine,
-			Evaluation:  Evaluation{rule: s.compat, folderTitle: "Golden Folder"},
+			Evaluation:  Evaluation{rule: s.compat, engine: s.engine, folderTitle: "Golden Folder"},
 		})
 	}
 	return items

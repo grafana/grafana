@@ -21,6 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/expr"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/datasources"
+	"github.com/grafana/grafana/pkg/services/ngalert/engine/rule"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/writer"
 	"github.com/grafana/grafana/pkg/setting"
@@ -32,6 +33,25 @@ var logger = log.New("ngalert.eval")
 type EvaluatorFactory interface {
 	// Create builds an evaluator pipeline ready to evaluate a rule's query
 	Create(ctx EvaluationContext, condition models.Condition) (ConditionEvaluator, error)
+}
+
+// RuleEvaluatorFactory builds evaluators for engine rules. The scheduler depends on it instead of
+// EvaluatorFactory so that the engine does not need models.Condition.
+type RuleEvaluatorFactory interface {
+	CreateForRule(ctx EvaluationContext, condition rule.Condition) (ConditionEvaluator, error)
+}
+
+// ForRules adapts an EvaluatorFactory into a RuleEvaluatorFactory.
+func ForRules(f EvaluatorFactory) RuleEvaluatorFactory {
+	return ruleEvaluatorFactory{f}
+}
+
+type ruleEvaluatorFactory struct {
+	EvaluatorFactory
+}
+
+func (f ruleEvaluatorFactory) CreateForRule(ctx EvaluationContext, condition rule.Condition) (ConditionEvaluator, error) {
+	return f.Create(ctx, condition.ToModel())
 }
 
 //go:generate mockery --name ConditionEvaluator --structname ConditionEvaluatorMock --with-expecter --output eval_mocks --outpkg eval_mocks

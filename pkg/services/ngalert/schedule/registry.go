@@ -92,6 +92,9 @@ func (r *ruleRegistry) keyMap() map[models.AlertRuleKey]struct{} {
 type Evaluation struct {
 	scheduledAt time.Time
 	rule        *models.AlertRule
+	// engine is the decoded rule. The evaluator runs its condition, and its sequence membership decides
+	// which evaluations run in order.
+	engine      *rule.Rule
 	folderTitle string
 	afterEval   func()
 }

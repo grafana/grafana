@@ -246,6 +246,7 @@ func TestAlertRule(t *testing.T) {
 						r.Eval(&Evaluation{
 							scheduledAt: time.Now(),
 							rule:        rule,
+							engine:      engineRule(rule),
 							folderTitle: util.GenerateShortUID(),
 						})
 					case 3:
@@ -359,6 +360,7 @@ func TestAlertRuleAfterEval(t *testing.T) {
 		eval := &Evaluation{
 			scheduledAt: now,
 			rule:        ctx.rule,
+			engine:      engineRule(ctx.rule),
 			folderTitle: "test-folder",
 			afterEval: func() {
 				ctx.callCount.Inc()
@@ -449,6 +451,7 @@ func TestAlertRuleAfterEval(t *testing.T) {
 		eval := &Evaluation{
 			scheduledAt: now,
 			rule:        ctx.rule,
+			engine:      engineRule(ctx.rule),
 			folderTitle: "test-folder",
 			afterEval: func() {
 				// Wait until we know Stop has been called
@@ -523,7 +526,7 @@ func TestRuleRoutine_GatedUntilWarmed(t *testing.T) {
 		ruleInfo := factory.new(ctx, ruleWithFolder{rule: rule, folderTitle: folderTitle})
 		go func() { _ = ruleInfo.Run() }()
 
-		ruleInfo.Eval(&Evaluation{scheduledAt: time.UnixMicro(rand.Int63()), rule: rule, folderTitle: folderTitle})
+		ruleInfo.Eval(&Evaluation{scheduledAt: time.UnixMicro(rand.Int63()), rule: rule, engine: engineRule(rule), folderTitle: folderTitle})
 		waitForTimeChannel(t, evalAppliedChan)
 
 		orgID := fmt.Sprint(rule.OrgID)
@@ -604,6 +607,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: expectedTime,
 				rule:        rule,
+				engine:      engineRule(rule),
 				folderTitle: folderTitle,
 			})
 
@@ -870,6 +874,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
 				rule:        rule,
+				engine:      engineRule(rule),
 				folderTitle: folderTitle,
 			})
 
@@ -1057,6 +1062,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
 				rule:        rule,
+				engine:      engineRule(rule),
 				folderTitle: folderTitle,
 			})
 
@@ -1120,6 +1126,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
 				rule:        rule,
+				engine:      engineRule(rule),
 			})
 
 			// Finish the first failed evaluation and register its retry timer.
@@ -1255,6 +1262,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: sch.clock.Now(),
 				rule:        rule,
+				engine:      engineRule(rule),
 			})
 
 			waitForTimeChannel(t, evalAppliedChan)
@@ -1289,6 +1297,7 @@ func TestRuleRoutine(t *testing.T) {
 		ruleInfo.Eval(&Evaluation{
 			scheduledAt: sch.clock.Now(),
 			rule:        rule,
+			engine:      engineRule(rule),
 		})
 
 		waitForTimeChannel(t, evalAppliedChan)
@@ -1345,6 +1354,7 @@ func TestRuleRoutine(t *testing.T) {
 			ruleInfo.Eval(&Evaluation{
 				scheduledAt: ts,
 				rule:        rule,
+				engine:      engineRule(rule),
 			})
 			waitForTimeChannel(t, evalAppliedChan)
 
@@ -1401,6 +1411,7 @@ func TestAlertRuleRetry(t *testing.T) {
 		ruleInfo.Eval(&Evaluation{
 			scheduledAt: sch.clock.Now(),
 			rule:        rule,
+			engine:      engineRule(rule),
 		})
 
 		// Let the first failed attempt finish and install its retry timer before checking metrics.
@@ -1559,6 +1570,7 @@ func TestAlertRuleNoRetryOnNonRetryableError(t *testing.T) {
 	ruleInfo.Eval(&Evaluation{
 		scheduledAt: sch.clock.Now(),
 		rule:        rule,
+		engine:      engineRule(rule),
 	})
 
 	waitForTimeChannel(t, evalAppliedChan)

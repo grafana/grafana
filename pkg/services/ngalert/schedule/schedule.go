@@ -83,7 +83,7 @@ type schedule struct {
 
 	log log.Logger
 
-	evaluatorFactory eval.EvaluatorFactory
+	evaluatorFactory eval.RuleEvaluatorFactory
 
 	ruleStore         rulestore.SchedulableRuleReader
 	ruleSequenceStore RuleSequenceStore
@@ -129,7 +129,7 @@ type SchedulerCfg struct {
 	RecordingRulesCfg      setting.RecordingRuleSettings
 	AppURL                 *url.URL
 	JitterEvaluations      JitterStrategy
-	EvaluatorFactory       eval.EvaluatorFactory
+	EvaluatorFactory       eval.RuleEvaluatorFactory
 	RuleStore              rulestore.SchedulableRuleReader
 	RuleSequenceStore      RuleSequenceStore
 	Metrics                *metrics.Scheduler
@@ -284,8 +284,6 @@ func (sch *schedule) schedulePeriodic(ctx context.Context, t *ticker.T) error {
 
 type readyToRunItem struct {
 	ruleRoutine Rule
-	// engine is the decoded rule. Its sequence membership decides which items are evaluated in order.
-	engine *rule.Rule
 	Evaluation
 }
 
@@ -390,21 +388,23 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 
 		if isReadyToRun {
 			logger.Debug("Rule is ready to run on the current tick", "tick", tick, "frequency", itemFrequency, "offset", offset)
-			readyToRun = append(readyToRun, readyToRunItem{ruleRoutine: ruleRoutine, engine: s.engine, Evaluation: Evaluation{
+			readyToRun = append(readyToRun, readyToRunItem{ruleRoutine: ruleRoutine, Evaluation: Evaluation{
 				scheduledAt: tick,
 				rule:        item,
+				engine:      s.engine,
 				folderTitle: folderTitle,
 			}})
 		}
 		if _, isUpdated := updated[key]; isUpdated && !isReadyToRun {
 			// if we do not need to eval the rule, check the whether rule was just updated and if it was, notify evaluation routine about that
 			logger.Debug("Rule has been updated. Notifying evaluation routine")
-			go func(routine Rule, rule *ngmodels.AlertRule, folder string) {
+			go func(routine Rule, compat *ngmodels.AlertRule, engine *rule.Rule, folder string) {
 				routine.Update(&Evaluation{
-					rule:        rule,
+					rule:        compat,
+					engine:      engine,
 					folderTitle: folder,
 				})
-			}(ruleRoutine, item, folderTitle)
+			}(ruleRoutine, item, s.engine, folderTitle)
 			updatedRules = append(updatedRules, ngmodels.AlertRuleKeyWithVersion{
 				Version:      item.Version,
 				AlertRuleKey: item.GetKey(),

@@ -276,6 +276,7 @@ func TestRecordingRuleAfterEval(t *testing.T) {
 		eval := &Evaluation{
 			scheduledAt: now,
 			rule:        ctx.rule,
+			engine:      engineRule(ctx.rule),
 			folderTitle: folderTitle,
 			afterEval: func() {
 				ctx.callCount.Inc()
@@ -363,6 +364,7 @@ func TestRecordingRuleAfterEval(t *testing.T) {
 		eval := &Evaluation{
 			scheduledAt: now,
 			rule:        ctx.rule,
+			engine:      engineRule(ctx.rule),
 			folderTitle: folderTitle,
 			afterEval: func() {
 				// Wait until we know Stop has been called
@@ -466,6 +468,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		process.Eval(&Evaluation{
 			scheduledAt: now,
 			rule:        rule,
+			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
 		_ = waitForTimeChannel(t, evalDoneChan)
@@ -605,6 +608,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		process.Eval(&Evaluation{
 			scheduledAt: now,
 			rule:        rule,
+			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
 
@@ -756,6 +760,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		process.Eval(&Evaluation{
 			scheduledAt: now,
 			rule:        rule,
+			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
 
@@ -812,6 +817,7 @@ func testRecordingRule_Integration(t *testing.T, writeTarget *writer.TestRemoteW
 		process.Eval(&Evaluation{
 			scheduledAt: now,
 			rule:        rule,
+			engine:      engineRule(rule),
 			folderTitle: folderTitle,
 		})
 		_ = waitForTimeChannel(t, evalDoneChan)
@@ -983,7 +989,7 @@ func TestRecordingRuleNoRetryOnNonRetryableWrite(t *testing.T) {
 		_ = process.Run()
 	}()
 
-	process.Eval(&Evaluation{scheduledAt: time.Now(), rule: rule})
+	process.Eval(&Evaluation{scheduledAt: time.Now(), rule: rule, engine: engineRule(rule)})
 
 	select {
 	case <-evalDoneChan:
