@@ -347,12 +347,16 @@ const getStyles = (
       [`${isReversed ? 'left' : 'right'}`]: 0,
       display: 'flex',
       flexDirection: 'column',
+      maxHeight: 'min(calc(100dvh - 16px), var(--time-picker-available-height, 100dvh))',
+      [theme.breakpoints.down('sm')]: {
+        maxHeight: 'calc(100dvh - 16px)',
+      },
     }),
     body: css({
       display: 'flex',
       flexDirection: 'row-reverse',
       height: `${isContainerTall ? '381px' : '217px'}`,
-      maxHeight: '100vh',
+      minHeight: 0,
     }),
     leftSide: css({
       display: 'flex',

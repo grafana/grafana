@@ -2,6 +2,17 @@ import { test, expect } from '@playwright/test';
 
 import { selectors } from '@grafana/e2e-selectors';
 
+test('absolute time range controls stay reachable in a short viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 1200, height: 260 });
+  await page.goto('/iframe.html?id=date-time-pickers-timerangepicker--basic&viewMode=story');
+  await page.getByTestId(selectors.components.TimePicker.openButton).click();
+
+  await expect(page.getByRole('button', { name: 'Change time settings' })).toBeInViewport({ ratio: 1 });
+  const documentation = page.getByRole('link', { name: 'Read the documentation' });
+  await documentation.scrollIntoViewIfNeeded();
+  await expect(documentation).toBeInViewport({ ratio: 1 });
+});
+
 for (const height of [360, 700]) {
   test(`compact picker stays anchored across tabs in an 800 by ${height} viewport`, async ({ page }) => {
     await page.setViewportSize({ width: 800, height });
