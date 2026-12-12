@@ -187,13 +187,34 @@ describe('LogsContainer', () => {
     expect(secondResult).toEqual({ status: 'cancelled' });
     expect(subscribeToSecondFrames).not.toHaveBeenCalled();
 
-    firstFrames$.complete();
+    act(() => {
+      firstFrames$.complete();
+    });
     let thirdResult: IncludeAdditionalLogsResult | undefined;
     await act(async () => {
       thirdResult = await firstValueFrom(includeAdditionalLogs(of([])));
     });
 
     expect(thirdResult).toEqual({ status: 'success', addedUniqueLogs: 0, totalUniqueLogs: 0 });
+  });
+
+  it('withholds loadMoreLogs while an include is in flight, restoring it once the include ends', () => {
+    setTestFlags({ [FlagKeys.AdaptivelogsEnableTimeMachine]: true });
+    setup();
+    const frames$ = new Subject<DataFrame[]>();
+    expect(getLastLogsProps().loadMoreLogs).toEqual(expect.any(Function));
+
+    act(() => {
+      getLastLogsProps().includeAdditionalLogs!(frames$).subscribe();
+    });
+
+    expect(getLastLogsProps().loadMoreLogs).toBeUndefined();
+
+    act(() => {
+      frames$.complete();
+    });
+
+    expect(getLastLogsProps().loadMoreLogs).toEqual(expect.any(Function));
   });
 
   it('cancels an in-flight include when it unmounts, unsubscribing frames$', () => {

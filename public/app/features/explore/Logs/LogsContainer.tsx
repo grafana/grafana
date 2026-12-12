@@ -180,6 +180,7 @@ const LogsContainer = memo(function LogsContainer({
   );
 
   const includeInFlightRef = useRef(false);
+  const [includingAdditionalLogs, setIncludingAdditionalLogs] = useState(false);
   const unmount$ = useMemo(() => new Subject<void>(), []);
   useEffect(() => () => unmount$.next(), [unmount$]);
 
@@ -192,11 +193,13 @@ const LogsContainer = memo(function LogsContainer({
           return EMPTY;
         }
         includeInFlightRef.current = true;
+        setIncludingAdditionalLogs(true);
         return includeAdditionalLogs({ exploreId, frames$ }).pipe(
           // Closing the pane cancels the include, aborting the fetch.
           takeUntil(unmount$),
           finalize(() => {
             includeInFlightRef.current = false;
+            setIncludingAdditionalLogs(false);
           })
         );
       }).pipe(
@@ -354,7 +357,8 @@ const LogsContainer = memo(function LogsContainer({
           loadingState={loadingState}
           loadLogsVolumeData={loadLogsVolumeData}
           onChangeTime={onChangeTime}
-          loadMoreLogs={handleLoadMoreLogs}
+          // Withhold `loadMoreLogs` while `includingAdditionalLogs`
+          loadMoreLogs={includingAdditionalLogs ? undefined : handleLoadMoreLogs}
           includeAdditionalLogs={timeMachineEnabled ? handleIncludeAdditionalLogs : undefined}
           logsResultChangeSource={logsResultChangeSource}
           onClickFilterLabel={logDetailsFilterAvailable ? onClickFilterLabel : undefined}
