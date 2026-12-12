@@ -252,10 +252,33 @@ func parsePEMPublicKey(data []byte, keyID string) (*keySetJWKS, error) {
 }
 
 // parseJWKS parses a JWKS JSON document into a key set.
+//
+// Keys are decoded one member at a time and members that go-jose cannot parse
+// (for example a key type or curve this build does not support) are skipped,
+// so one unusable key published by a provider does not reject tokens signed
+// by the usable keys in the same set (RFC 7517 Section 5). An error is only
+// returned when the document is not a JWKS or no member could be parsed.
 func parseJWKS(data []byte) (*keySetJWKS, error) {
-	var jwks jose.JSONWebKeySet
-	if err := json.Unmarshal(data, &jwks); err != nil {
+	var raw struct {
+		Keys []json.RawMessage `json:"keys"`
+	}
+	if err := json.Unmarshal(data, &raw); err != nil {
 		return nil, err
+	}
+	jwks := jose.JSONWebKeySet{Keys: make([]jose.JSONWebKey, 0, len(raw.Keys))}
+	var firstErr error
+	for _, member := range raw.Keys {
+		var key jose.JSONWebKey
+		if err := json.Unmarshal(member, &key); err != nil {
+			if firstErr == nil {
+				firstErr = err
+			}
+			continue
+		}
+		jwks.Keys = append(jwks.Keys, key)
+	}
+	if len(jwks.Keys) == 0 && firstErr != nil {
+		return nil, firstErr
 	}
 	return &keySetJWKS{jwks}, nil
 }
@@ -290,11 +313,11 @@ func (ks *keySetHTTP) getJWKS(ctx context.Context) (keySetJWKS, error) {
 
 	if ks.cacheExpiration > 0 {
 		if val, err := ks.cache.Get(ctx, ks.cacheKey); err == nil {
-			err := json.Unmarshal(val, &jwks)
+			parsed, err := parseJWKS(val)
 			if err != nil {
 				ks.log.Warn("Failed to unmarshal key set from cache", "err", err)
 			} else {
-				return jwks, err
+				return *parsed, nil
 			}
 		}
 	}
@@ -327,10 +350,16 @@ func (ks *keySetHTTP) getJWKS(ctx context.Context) (keySetJWKS, error) {
 		}
 	}()
 
-	var jsonBuf bytes.Buffer
-	if err := json.NewDecoder(io.TeeReader(resp.Body, &jsonBuf)).Decode(&jwks); err != nil {
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
 		return jwks, err
 	}
+	parsed, err := parseJWKS(body)
+	if err != nil {
+		return jwks, err
+	}
+	jwks = *parsed
+	jsonBuf := bytes.NewBuffer(body)
 
 	if ks.cacheExpiration > 0 {
 		cacheExpiration := ks.getCacheExpiration(resp.Header.Get("cache-control"))
