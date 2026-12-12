@@ -12,7 +12,6 @@ import {
   SceneVariableSet,
   SceneRefreshPicker,
   type SceneObject,
-  VizPanelMenu,
   behaviors,
   type VizPanelState,
   type SceneGridItemLike,
@@ -46,7 +45,7 @@ import { DashboardReloadBehavior } from '../scene/DashboardReloadBehavior';
 import { DashboardScene } from '../scene/DashboardScene';
 import { LibraryPanelBehavior } from '../scene/LibraryPanelBehavior';
 import { VizPanelLinks, VizPanelLinksMenu } from '../scene/PanelLinks';
-import { panelLinksBehavior, panelMenuBehavior } from '../scene/PanelMenuBehavior';
+import { createDashboardPanelMenu, panelLinksBehavior } from '../scene/PanelMenuBehavior';
 import { PanelNotices } from '../scene/PanelNotices';
 import { VizPanelHeaderActions } from '../scene/VizPanelHeaderActions';
 import { VizPanelSubHeader } from '../scene/VizPanelSubHeader';
@@ -523,9 +522,7 @@ export function buildGridItemForPanel(panel: PanelModel): DashboardGridItem {
   }
 
   if (!config.publicDashboardAccessToken) {
-    vizPanelState.menu = new VizPanelMenu({
-      $behaviors: [panelMenuBehavior],
-    });
+    vizPanelState.menu = createDashboardPanelMenu();
   }
 
   if (panel.timeFrom || panel.timeShift || panel.timeCompare) {

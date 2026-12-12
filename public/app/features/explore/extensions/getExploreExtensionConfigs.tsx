@@ -5,18 +5,38 @@ import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { Spinner } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
 import { isMobileEditDeprecated } from 'app/features/dashboard-scene/utils/mobileEditDeprecation';
-import { ADD_PANEL_MODAL_WIDTH, addPanelToNotebookTitle } from 'app/features/notebook/addPanel/addPanelModal';
-import { canAddPanelToNotebook } from 'app/features/notebook/permissions';
+import {
+  ADD_PANEL_MODAL_WIDTH,
+  addPanelToLastNotebookMenuLabel,
+  addPanelToNotebookMenuLabel,
+  addPanelToNotebookTitle,
+} from 'app/features/notebook/addPanel/addPanelModal';
+import { canAddPanelToNotebook, canEditNotebooks } from 'app/features/notebook/permissions';
 import { dispatch } from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { log } from '../../plugins/extensions/logs/log';
-import { createAddedLinkConfig } from '../../plugins/extensions/utils';
+import { createAddedLinkConfig, generateExtensionId } from '../../plugins/extensions/utils';
 import { changeCorrelationEditorDetails } from '../state/main';
 import { runQueries } from '../state/query';
 
 import { getAddToDashboardTitle } from './AddToDashboard/getAddToDashboardTitle';
 import { type PluginExtensionExploreContext } from './ToolbarExtensionPoint';
+
+// eslint-disable-next-line @grafana/i18n/no-untranslated-strings
+const NOTEBOOK_PICKER_EXTENSION_TITLE = 'Add to notebook…';
+export const NOTEBOOK_PICKER_EXTENSION_ID = generateExtensionId(
+  'grafana',
+  PluginExtensionPoints.ExploreToolbarAction,
+  NOTEBOOK_PICKER_EXTENSION_TITLE
+);
+// eslint-disable-next-line @grafana/i18n/no-untranslated-strings
+const RECENT_NOTEBOOK_EXTENSION_TITLE = 'Add to recent notebook';
+export const RECENT_NOTEBOOK_EXTENSION_ID = generateExtensionId(
+  'grafana',
+  PluginExtensionPoints.ExploreToolbarAction,
+  RECENT_NOTEBOOK_EXTENSION_TITLE
+);
 
 const ExploreToDashboardPanel = lazy(() =>
   import('./AddToDashboard/ExploreToDashboardPanel').then((module) => ({ default: module.ExploreToDashboardPanel }))
@@ -87,8 +107,7 @@ export function getExploreExtensionConfigs(): PluginExtensionAddedLinkConfig[] {
       }),
       createAddedLinkConfig<PluginExtensionExploreContext>({
         // This is called at the top level, so will break if we add a translation here 😱
-        // eslint-disable-next-line @grafana/i18n/no-untranslated-strings
-        title: 'Add to notebook',
+        title: NOTEBOOK_PICKER_EXTENSION_TITLE,
         // eslint-disable-next-line @grafana/i18n/no-untranslated-strings
         description: 'Add the query and panel from explore to a notebook',
         targets: [PluginExtensionPoints.ExploreToolbarAction],
@@ -103,7 +122,7 @@ export function getExploreExtensionConfigs(): PluginExtensionAddedLinkConfig[] {
             return undefined;
           }
 
-          return canAddPanelToNotebook() ? {} : undefined;
+          return canAddPanelToNotebook() ? { title: addPanelToNotebookMenuLabel() } : undefined;
         },
         onClick: (_, { context, openModal }) => {
           openModal({
@@ -115,6 +134,35 @@ export function getExploreExtensionConfigs(): PluginExtensionAddedLinkConfig[] {
               </Suspense>
             ),
           });
+        },
+      }),
+      createAddedLinkConfig<PluginExtensionExploreContext>({
+        title: RECENT_NOTEBOOK_EXTENSION_TITLE,
+        // eslint-disable-next-line @grafana/i18n/no-untranslated-strings
+        description: 'Add the query and panel from explore to the last notebook you added to',
+        targets: [PluginExtensionPoints.ExploreToolbarAction],
+        icon: 'gf-notebook',
+        category: 'Dashboards',
+        configure: (context) => {
+          if (!getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false) || !canEditNotebooks()) {
+            return undefined;
+          }
+          const recent = context?.recentNotebook;
+          return recent ? { title: addPanelToLastNotebookMenuLabel(recent.title) } : undefined;
+        },
+        onClick: async (_, { context, openModal }) => {
+          const openPicker = () =>
+            openModal({
+              title: addPanelToNotebookTitle(),
+              width: ADD_PANEL_MODAL_WIDTH,
+              body: ({ onDismiss }) => (
+                <Suspense fallback={<Spinner />}>
+                  <ExploreToNotebookPanel onClose={onDismiss!} exploreId={context?.exploreId!} />
+                </Suspense>
+              ),
+            });
+          const { quickAddFromExplore } = await import('./AddToNotebook/quickAddFromExplore');
+          await quickAddFromExplore(context?.exploreId!, openPicker, context?.recentNotebook);
         },
       }),
     ];

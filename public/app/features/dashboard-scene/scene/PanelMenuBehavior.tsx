@@ -29,7 +29,13 @@ import { getTrackingSource, shareDashboardType } from 'app/features/dashboard/co
 import { appendExtensionsToPanelMenu } from 'app/features/dashboard/utils/appendExtensionsToPanelMenu';
 import { InspectTab } from 'app/features/inspector/types';
 import { AddPanelToNotebookScene } from 'app/features/notebook/addPanel/AddPanelToNotebookScene';
-import { canAddPanelToNotebook } from 'app/features/notebook/permissions';
+import {
+  addPanelToLastNotebookMenuLabel,
+  addPanelToNotebookMenuLabel,
+} from 'app/features/notebook/addPanel/addPanelModal';
+import { getRecentNotebook } from 'app/features/notebook/addPanel/recentNotebook';
+import { NOTEBOOK_ENTRY_POINT } from 'app/features/notebook/analytics/types';
+import { canAddPanelToNotebook, canEditNotebooks } from 'app/features/notebook/permissions';
 import { getScenePanelLinksSupplier } from 'app/features/panel/panellinks/linkSuppliers';
 import { dispatch } from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -47,6 +53,7 @@ import { getEditPanelUrl, tryGetExploreUrlForPanel } from '../utils/urlBuilders'
 import { getDashboardSceneFor, isLibraryPanel } from '../utils/utils';
 import { getPanelIdForVizPanel } from '../utils/utils-panels';
 
+import { DashboardPanelMenu, type DashboardPanelMenuItem } from './DashboardPanelMenu';
 import { DashboardScene } from './DashboardScene';
 import { VizPanelLinks, type VizPanelLinksMenu } from './PanelLinks';
 import { UnlinkLibraryPanelModal } from './UnlinkLibraryPanelModal';
@@ -59,6 +66,10 @@ import {
 } from './dashboardModes';
 import { PanelTimeRangeDrawer } from './panel-timerange/PanelTimeRangeDrawer';
 
+export function createDashboardPanelMenu() {
+  return new DashboardPanelMenu({ $behaviors: [panelMenuBehavior] });
+}
+
 /**
  * Behavior is called when VizPanelMenu is activated (ie when it's opened).
  */
@@ -69,7 +80,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
     const panel = menu.parent as VizPanel;
     const plugin = panel.getPlugin();
 
-    const items: PanelMenuItem[] = [];
+    const items: DashboardPanelMenuItem[] = [];
     const moreSubMenu: PanelMenuItem[] = [];
     const dashboard = getDashboardSceneFor(panel);
     const { isEmbedded } = dashboard.state.meta;
@@ -453,12 +464,48 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       });
 
       items.push({
-        text: t('panel.header-menu.add-to-notebook', 'Add to notebook'),
+        text: addPanelToNotebookMenuLabel(),
         iconClassName: 'gf-notebook',
         onClick: () => {
           dashboard.showModal(new AddPanelToNotebookScene({ panelRef: panel.getRef() }));
         },
       });
+
+      const recent = canEditNotebooks() ? getRecentNotebook() : undefined;
+      if (recent) {
+        items.push({
+          text: addPanelToLastNotebookMenuLabel(recent.title),
+          iconClassName: 'gf-notebook',
+          showLabelTooltipOnOverflow: true,
+          onClick: async () => {
+            const modal = new AddPanelToNotebookScene({ panelRef: panel.getRef() });
+            const capturedTimeRange = modal.getCapturedTimeRange();
+            const buildAnnotations = modal.getBuildAnnotations();
+            const [
+              { quickAddPanelToNotebook },
+              { shouldLockCapturedTimeRange, withCapturedTimeRange },
+              { withFrozenPanelAnnotations },
+            ] = await Promise.all([
+              import('app/features/notebook/addPanel/quickAddPanelToNotebook'),
+              import('app/features/notebook/addPanel/capturedTimeRange'),
+              import('app/features/notebook/scene/layout-notebook/frozenAnnotations'),
+            ]);
+            const lockTimeRange = shouldLockCapturedTimeRange(capturedTimeRange);
+            await quickAddPanelToNotebook(
+              async () => {
+                const built = await modal.buildPanel();
+                const panel = lockTimeRange ? withCapturedTimeRange(built, capturedTimeRange) : built;
+                return withFrozenPanelAnnotations(panel, buildAnnotations?.());
+              },
+              NOTEBOOK_ENTRY_POINT.DASHBOARD_PANEL,
+              modal.isLibraryPanel(),
+              () => dashboard.showModal(modal),
+              `${dashboard.state.uid}:${panel.getPathId()}`,
+              recent
+            );
+          },
+        });
+      }
     }
 
     if (isFullDashboardEditing(dashboard.state) && !isReadOnlyRepeat && !isEditingPanel && !popoverHasLayoutActions) {

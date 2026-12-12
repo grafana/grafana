@@ -171,14 +171,16 @@ describe('NotebookAnalytics.cellAddedFromAddToNotebook', () => {
     ]);
   });
 
-  it('sends the shape of the added panel next to the notebook and the position', () => {
+  it.each(['picker', 'recent_notebook'] as const)('reports the panel shape and capture via %s', (via) => {
     NotebookAnalytics.cellAddedFromAddToNotebook(
       'nb-1',
       'explore',
       2,
       { panel: defaultVisualizationPanelKind(), isLibraryPanel: false },
       true,
-      false
+      false,
+      undefined,
+      via
     );
 
     expect(events).toEqual([
@@ -188,6 +190,7 @@ describe('NotebookAnalytics.cellAddedFromAddToNotebook', () => {
         position: 2,
         cellType: 'panel',
         target: 'existing',
+        via,
         lockTimeRange: true,
         hasText: false,
         schema_version: 1,

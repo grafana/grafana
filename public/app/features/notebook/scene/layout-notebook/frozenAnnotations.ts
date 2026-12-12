@@ -14,10 +14,22 @@ import { dataLayers, RuntimeDataSource, SceneDataLayerSet, type SceneObject } fr
 import { type DataQuery } from '@grafana/schema';
 import { defaultDataQueryKind } from '@grafana/schema/apis/notebook/v2beta1';
 
-import { type PanelKind } from '../../types';
+import { type PanelElement, type PanelKind } from '../../types';
 
 export type PanelAnnotations = NonNullable<PanelKind['spec']['annotations']>;
 type PanelAnnotation = PanelAnnotations[number];
+
+/** Library panels are shared resources and cannot store captured annotations. */
+export function withFrozenPanelAnnotations(
+  panel: PanelElement,
+  annotations: PanelAnnotations | undefined
+): PanelElement {
+  if (panel.kind !== 'Panel' || !annotations?.length) {
+    return panel;
+  }
+
+  return { ...panel, spec: { ...panel.spec, annotations } };
+}
 
 // The shape dashboard snapshots give a panel's captured data: frames stored on the query itself.
 const SNAPSHOT_QUERY_TYPE = 'snapshot';

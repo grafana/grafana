@@ -13,6 +13,7 @@ import {
   type NotebookAddFailedProperties,
   type NotebookAddFailedReason,
   type NotebookAddTarget,
+  type NotebookAddVia,
   type NotebookAutosaveConflictResolution,
   type NotebookAutosaveConflictResolvedProperties,
   type NotebookAutosaveFailedProperties,
@@ -247,7 +248,8 @@ export const NotebookAnalytics = {
     addedPanel: AddedPanel | undefined,
     lockTimeRange: boolean,
     hasText: boolean,
-    originPluginId?: string
+    originPluginId?: string,
+    via?: NotebookAddVia
   ): void {
     createCellAddedFromAddToNotebookEvent({
       notebookUid,
@@ -255,6 +257,7 @@ export const NotebookAnalytics = {
       position,
       ...(originPluginId ? { originPluginId } : {}),
       target: NOTEBOOK_ADD_TARGET.EXISTING,
+      ...(via ? { via } : {}),
       lockTimeRange,
       hasText,
       cellType: addedPanel ? NOTEBOOK_ADDED_CELL_TYPE.PANEL : NOTEBOOK_ADDED_CELL_TYPE.MARKDOWN,

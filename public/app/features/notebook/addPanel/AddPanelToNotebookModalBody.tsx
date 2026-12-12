@@ -25,9 +25,9 @@ import { dispatch } from 'app/store/store';
 
 import { NotebookTagsField } from '../NotebookTagsField';
 import { NotebookAnalytics } from '../analytics/main';
-import { NOTEBOOK_ADD_TARGET, type NotebookEntryPoint } from '../analytics/types';
+import { NOTEBOOK_ADD_TARGET, NOTEBOOK_ADD_VIA, type NotebookEntryPoint } from '../analytics/types';
 import { canCreateNotebooks, canEditNotebooks } from '../permissions';
-import { type PanelAnnotations } from '../scene/layout-notebook/frozenAnnotations';
+import { type PanelAnnotations, withFrozenPanelAnnotations } from '../scene/layout-notebook/frozenAnnotations';
 import { type PanelElement } from '../types';
 import { loadSourceForEntryPoint, notebookEditHref, notebookViewUrl } from '../urls';
 
@@ -51,6 +51,7 @@ import {
   withCapturedTimeRange,
   type CapturedTimeRange,
 } from './capturedTimeRange';
+import { setRecentNotebook } from './recentNotebook';
 import { getSortOptions, useNotebookPicker } from './useNotebookPicker';
 
 const FORM_ID = 'add-panel-to-notebook';
@@ -125,20 +126,8 @@ async function buildSinglePanelCell(
   const built = await props.buildPanel();
   const annotations = includeAnnotations ? props.buildAnnotations?.() : undefined;
   const range = convertToAbsolute ? toAbsoluteCapturedTimeRange(props.capturedTimeRange) : props.capturedTimeRange;
-  const panel = withAnnotations(lockTimeRange ? withCapturedTimeRange(built, range) : built, annotations);
+  const panel = withFrozenPanelAnnotations(lockTimeRange ? withCapturedTimeRange(built, range) : built, annotations);
   return [{ kind: 'panel', panel, isLibraryPanel: props.isLibraryPanel }];
-}
-
-/**
- * A library panel element is shared with dashboards and has nowhere to keep them. The dashboard
- * builder inlines library panels, so only a panel that reached here some other way goes without.
- */
-function withAnnotations(panel: PanelElement, annotations: PanelAnnotations | undefined): PanelElement {
-  if (panel.kind !== 'Panel' || !annotations?.length) {
-    return panel;
-  }
-
-  return { ...panel, spec: { ...panel.spec, annotations } };
 }
 
 async function buildCells(
@@ -274,7 +263,8 @@ export function AddPanelToNotebookModalBody(props: Props) {
               source,
               values.lockTimeRange,
               hasText,
-              originPluginId
+              originPluginId,
+              NOTEBOOK_ADD_VIA.PICKER
             )
           : await createNotebookWithContent(
               { title },
@@ -285,6 +275,8 @@ export function AddPanelToNotebookModalBody(props: Props) {
               hasText,
               originPluginId
             );
+
+        setRecentNotebook(added.uid, added.title);
 
         dispatch(
           notifyApp(

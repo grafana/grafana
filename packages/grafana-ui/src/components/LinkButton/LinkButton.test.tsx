@@ -104,6 +104,18 @@ describe('LinkButton', () => {
     expect(onBlur).toHaveBeenCalledTimes(1);
   });
 
+  it('lets keyboard users read why a link is disabled', async () => {
+    setup(
+      <LinkButton href="/dashboards" tooltip="Select a dashboard first" disabled>
+        Open dashboard
+      </LinkButton>
+    );
+
+    await userEvent.tab();
+    expect(screen.getByText('Open dashboard').closest('a')).toHaveFocus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Select a dashboard first');
+  });
+
   it('sanitizes javascript: URLs in href', () => {
     setup(<LinkButton href="javascript:alert(1)">Click me</LinkButton>);
     expect(screen.getByRole('link')).toHaveAttribute('href', 'about:blank');

@@ -32,6 +32,15 @@ import { grantUserPermissions } from 'app/features/alerting/unified/mocks';
 import { type RuleFormValues } from 'app/features/alerting/unified/types/rule-form';
 import { scenesPanelToRuleFormValues } from 'app/features/alerting/unified/utils/rule-form';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
+import {
+  buildPanelAnnotationsFromDashboard,
+  buildPanelElementFromDashboard,
+  hasPanelAnnotations,
+} from 'app/features/notebook/addPanel/buildPanelElementFromDashboard';
+import { quickAddPanelToNotebook } from 'app/features/notebook/addPanel/quickAddPanelToNotebook';
+import { getRecentNotebook } from 'app/features/notebook/addPanel/recentNotebook';
+import { freezeAnnotation } from 'app/features/notebook/scene/layout-notebook/frozenAnnotations';
+import { defaultPanelKind } from 'app/features/notebook/types';
 import * as storeModule from 'app/store/store';
 import { AccessControlAction } from 'app/types/accessControl';
 import { ShowConfirmModalEvent } from 'app/types/events';
@@ -61,6 +70,9 @@ jest.mock('app/core/utils/explore', () => ({
 }));
 
 jest.mock('app/core/services/context_srv');
+jest.mock('app/features/notebook/addPanel/buildPanelElementFromDashboard');
+jest.mock('app/features/notebook/addPanel/quickAddPanelToNotebook', () => ({ quickAddPanelToNotebook: jest.fn() }));
+jest.mock('app/features/notebook/addPanel/recentNotebook', () => ({ getRecentNotebook: jest.fn() }));
 
 jest.mock('app/store/store', () => ({
   dispatch: jest.fn(),
@@ -1491,6 +1503,9 @@ describe('panelMenuBehavior', () => {
     afterEach(() => {
       setTestFlags({});
       mocks.contextSrv.hasPermission.mockReset();
+      jest.mocked(getRecentNotebook).mockReset();
+      jest.mocked(hasPanelAnnotations).mockReset();
+      jest.mocked(buildPanelAnnotationsFromDashboard).mockReset();
     });
 
     async function itemsWith({ notebooks, permission }: { notebooks: boolean; permission: boolean }) {
@@ -1527,6 +1542,114 @@ describe('panelMenuBehavior', () => {
         expect.objectContaining({ iconClassName: 'gf-notebook' })
       );
       expect(items.find((item) => item.text === 'Remove')).toBeUndefined();
+    });
+
+    it('offers a named one-click add only while a writable destination is recent', async () => {
+      jest.mocked(getRecentNotebook).mockReturnValue({ uid: 'nb1', title: 'Investigation', at: 100 });
+      const items = await itemsWith({ notebooks: true, permission: true });
+
+      expect(items.find((item) => item.text === 'Add to “Investigation”')).toEqual(
+        expect.objectContaining({ iconClassName: 'gf-notebook' })
+      );
+      expect(items.find((item) => item.text === 'Add to notebook')).toBeDefined();
+
+      jest.mocked(getRecentNotebook).mockReturnValue(undefined);
+      const withoutRecent = await itemsWith({ notebooks: true, permission: true });
+      expect(withoutRecent.find((item) => item.text === 'Add to “Investigation”')).toBeUndefined();
+    });
+
+    it('does not offer quick add to someone who can create but not write notebooks', async () => {
+      jest.mocked(getRecentNotebook).mockReturnValue({ uid: 'nb1', title: 'Investigation', at: 100 });
+      setTestFlags({ [FlagKeys.DashboardNotebooks]: true });
+      mocks.contextSrv.hasPermission.mockImplementation(
+        (permission) => permission === AccessControlAction.NotebooksCreate
+      );
+
+      const { menu } = await buildTestScene({});
+      menu.activate();
+      await new Promise((resolve) => setTimeout(resolve, 1));
+
+      expect(menu.state.items?.find((item) => item.text === 'Add to new notebook')).toBeDefined();
+      expect(menu.state.items?.find((item) => item.text === 'Add to “Investigation”')).toBeUndefined();
+    });
+
+    it('routes the quick-add action to the shared notebook writer', async () => {
+      jest.mocked(getRecentNotebook).mockReturnValue({ uid: 'nb1', title: 'Investigation', at: 100 });
+      setTestFlags({ [FlagKeys.DashboardNotebooks]: true });
+      mocks.contextSrv.hasPermission.mockReturnValue(true);
+
+      const { scene, menu, panel } = await buildTestScene({});
+      menu.activate();
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      await menu.state.items?.find((item) => item.text === 'Add to “Investigation”')?.onClick?.({} as never);
+
+      expect(quickAddPanelToNotebook).toHaveBeenCalledWith(
+        expect.any(Function),
+        'dashboard_panel',
+        false,
+        expect.any(Function),
+        `${scene.state.uid}:${panel.getPathId()}`,
+        { uid: 'nb1', title: 'Investigation', at: 100 }
+      );
+    });
+
+    it.each([
+      { name: 'relative', from: 'now-5m', to: 'now', locked: false },
+      { name: 'absolute', from: '2026-10-05T08:00:00.000Z', to: '2026-10-05T09:30:00.000Z', locked: true },
+    ])('captures a $name dashboard range only when it should lock', async ({ from, to, locked }) => {
+      jest.mocked(getRecentNotebook).mockReturnValue({ uid: 'nb1', title: 'Investigation', at: 100 });
+      jest.mocked(buildPanelElementFromDashboard).mockResolvedValue(defaultPanelKind());
+      setTestFlags({ [FlagKeys.DashboardNotebooks]: true });
+      mocks.contextSrv.hasPermission.mockReturnValue(true);
+
+      const { menu } = await buildTestScene({ timeRange: { from, to } });
+      menu.activate();
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      await menu.state.items?.find((item) => item.text === 'Add to “Investigation”')?.onClick?.({} as never);
+
+      const buildPanel = jest.mocked(quickAddPanelToNotebook).mock.calls.at(-1)?.[0];
+      expect(buildPanel).toBeDefined();
+      const built = await buildPanel!();
+      expect(built.kind).toBe('Panel');
+      if (built.kind === 'Panel') {
+        expect(built.spec.data.spec.queryOptions.timeFrom).toBe(locked ? from : undefined);
+        expect(built.spec.data.spec.queryOptions.timeTo).toBe(locked ? to : undefined);
+      }
+    });
+
+    it.each([true, false])('captures dashboard annotations only with the flag enabled (%s)', async (enabled) => {
+      const annotation = freezeAnnotation({ name: 'Deploys', iconColor: 'red', hide: false }, []);
+      jest.mocked(getRecentNotebook).mockReturnValue({ uid: 'nb1', title: 'Investigation', at: 100 });
+      jest.mocked(buildPanelElementFromDashboard).mockResolvedValue(defaultPanelKind());
+      jest.mocked(hasPanelAnnotations).mockReturnValue(true);
+      jest.mocked(buildPanelAnnotationsFromDashboard).mockReturnValue([annotation]);
+      setTestFlags({ [FlagKeys.DashboardNotebooks]: true, [FlagKeys.DashboardNotebookAnnotations]: enabled });
+      mocks.contextSrv.hasPermission.mockReturnValue(true);
+
+      const { menu } = await buildTestScene({});
+      menu.activate();
+      await waitFor(() => {
+        expect(menu.state.items?.find((item) => item.text === 'Add to “Investigation”')?.onClick).toEqual(
+          expect.any(Function)
+        );
+      });
+      await menu.state.items?.find((item) => item.text === 'Add to “Investigation”')?.onClick?.({} as never);
+
+      const call = jest.mocked(quickAddPanelToNotebook).mock.lastCall;
+      expect(call).toEqual([
+        expect.any(Function),
+        'dashboard_panel',
+        false,
+        expect.any(Function),
+        expect.any(String),
+        { uid: 'nb1', title: 'Investigation', at: 100 },
+      ]);
+      const [buildPanel] = call!;
+      const built = await buildPanel();
+      expect(built.kind).toBe('Panel');
+      if (built.kind === 'Panel') {
+        expect(built.spec.annotations).toEqual(enabled ? [annotation] : undefined);
+      }
     });
 
     it('sits in its own section immediately above Remove while editing', async () => {
@@ -1623,6 +1746,7 @@ describe('panelMenuBehavior', () => {
 
 interface SceneOptions {
   isEmbedded?: boolean;
+  timeRange?: { from: string; to: string };
 }
 
 async function buildTestScene(options: SceneOptions) {
@@ -1650,8 +1774,8 @@ async function buildTestScene(options: SceneOptions) {
     uid: 'dash-1',
     tags: ['database', 'panel'],
     $timeRange: new SceneTimeRange({
-      from: 'now-5m',
-      to: 'now',
+      from: options.timeRange?.from ?? 'now-5m',
+      to: options.timeRange?.to ?? 'now',
       timeZone: 'Africa/Abidjan',
     }),
     meta: {

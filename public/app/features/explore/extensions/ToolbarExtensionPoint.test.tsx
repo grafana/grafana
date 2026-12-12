@@ -4,7 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { type ReactNode } from 'react';
 import { Provider } from 'react-redux';
 
-import { type ExplorePanelsState, PluginExtensionPoints, PluginExtensionTypes } from '@grafana/data';
+import {
+  type ExplorePanelsState,
+  type PluginExtensionLink,
+  PluginExtensionPoints,
+  PluginExtensionTypes,
+} from '@grafana/data';
 import { usePluginLinks } from '@grafana/runtime';
 import { type DataQuery, LogsSortOrder } from '@grafana/schema';
 import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
@@ -122,6 +127,32 @@ describe('ToolbarExtensionPoint', () => {
       expect(screen.getByRole('group', { name: 'Dashboards' })).toBeVisible();
       expect(screen.getByRole('menuitem', { name: 'Add to dashboard' })).toBeVisible();
       expect(screen.getByRole('menuitem', { name: 'ML: Forecast' })).toBeVisible();
+    });
+
+    it('keeps the fourth Grafana action without showing a fourth action from another plugin', async () => {
+      const links = ['grafana', 'example-app'].flatMap((pluginId) =>
+        [1, 2, 3, 4].map((i): PluginExtensionLink => ({
+          pluginId,
+          id: `${pluginId}-${i}`,
+          type: PluginExtensionTypes.link,
+          category: 'Dashboards',
+          title: `${pluginId} action ${i}`,
+          description: 'Test extension',
+          onClick: jest.fn(),
+        }))
+      );
+      const defaultLinks = usePluginLinksMock.getMockImplementation();
+      usePluginLinksMock.mockReturnValue({ links, isLoading: false });
+      try {
+        renderWithExploreStore(setupToolbarExtensionPoint());
+        await userEvent.click(screen.getByRole('button', { name: 'Add' }));
+
+        expect(screen.getByRole('menuitem', { name: 'grafana action 4' })).toBeVisible();
+        expect(screen.getByRole('menuitem', { name: 'example-app action 3' })).toBeVisible();
+        expect(screen.queryByRole('menuitem', { name: 'example-app action 4' })).not.toBeInTheDocument();
+      } finally {
+        usePluginLinksMock.mockImplementation(defaultLinks!);
+      }
     });
 
     it('should call onClick from extension when menu item is clicked', async () => {
