@@ -140,7 +140,7 @@ func TestIntegrationProvisioning_JobValidationConfiguredResources(t *testing.T) 
 				},
 			}
 
-			_, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
+			created, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
 			if tt.wantAccepted {
 				// Spec validation runs before the authorizer. The config-added kind is not served, so
 				// the authorizer can still refuse the job. Only an Invalid error means that spec
@@ -151,7 +151,7 @@ func TestIntegrationProvisioning_JobValidationConfiguredResources(t *testing.T) 
 				}
 				// Best-effort cleanup: the job controller reconciles the new job concurrently, so a
 				// delete can race with a status update. Admission acceptance is the assertion here.
-				_ = helper.Jobs.Resource.Delete(t.Context(), name, metav1.DeleteOptions{})
+				_ = helper.Jobs.Resource.Delete(t.Context(), created.GetName(), metav1.DeleteOptions{})
 				return
 			}
 

@@ -3476,7 +3476,7 @@
                   "summary": "Pull (incremental)",
                   "description": "look for changes since the last sync",
                   "value": {
-                    "action": "",
+                    "action": "pull",
                     "pull": {
                       "incremental": true
                     }
@@ -3486,7 +3486,7 @@
                   "summary": "Pull from repository",
                   "description": "pull all files",
                   "value": {
-                    "action": "",
+                    "action": "pull",
                     "pull": {
                       "incremental": false
                     }

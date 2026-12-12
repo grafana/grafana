@@ -341,28 +341,28 @@ func (h *ProvisioningTestHelper) TriggerJobAndWaitForComplete(t *testing.T, repo
 	return h.AwaitJob(t, unstruct)
 }
 
-// CreatePullJob creates a pull Job resource directly, bypassing the
-// repositories/{name}/jobs subresource, and returns the created object. Admission
-// requires the repository to exist and be healthy. This lets tests drive the job
-// pipeline (pickup, processing, archival) without going through the connector.
-func (h *ProvisioningTestHelper) CreatePullJob(t *testing.T, jobName, repository string) *unstructured.Unstructured {
+// BuildJob builds a Job object from a spec. It has no name, because the admission
+// mutator sets the name and the repository label.
+func (h *ProvisioningTestHelper) BuildJob(t *testing.T, spec provisioning.JobSpec) *unstructured.Unstructured {
 	t.Helper()
-	job := &unstructured.Unstructured{Object: map[string]any{
+
+	var specObj map[string]any
+	require.NoError(t, json.Unmarshal(AsJSON(spec), &specObj))
+
+	return &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": "provisioning.grafana.app/v0alpha1",
 		"kind":       "Job",
-		"metadata": map[string]any{
-			"name":      jobName,
-			"namespace": h.Namespace,
-			"labels":    map[string]any{jobs.LabelRepository: repository},
-		},
-		"spec": map[string]any{
-			"action":     string(provisioning.JobActionPull),
-			"repository": repository,
-			"pull":       map[string]any{},
-		},
+		"metadata":   map[string]any{"namespace": h.Namespace},
+		"spec":       specObj,
 	}}
-	created, err := h.Jobs.Resource.Create(t.Context(), job, metav1.CreateOptions{})
-	require.NoError(t, err, "should create job %s directly", jobName)
+}
+
+// CreateJob creates a Job directly on the jobs resource and returns the created object.
+func (h *ProvisioningTestHelper) CreateJob(t *testing.T, spec provisioning.JobSpec) *unstructured.Unstructured {
+	t.Helper()
+
+	created, err := h.Jobs.Resource.Create(t.Context(), h.BuildJob(t, spec), metav1.CreateOptions{})
+	require.NoError(t, err, "should create %s job for repository %s", spec.Action, spec.Repository)
 	return created
 }
 
@@ -2146,6 +2146,8 @@ func (h *ProvisioningTestHelper) cleanupAllResources(ctx context.Context) error 
 //
 // job that creates a folder is running at the same time as the finalizer.
 //  3. the remaining non-repo managed dashboards and folders.
+//  4. the jobs still in the queue. This runs last because the finalizers above enqueue and wait for their own jobs.
+//     Packages that disable the controllers never process jobs, so nothing else removes them.
 func (h *ProvisioningTestHelper) deleteAllResources(ctx context.Context) error {
 	type step struct {
 		name       string
@@ -2181,6 +2183,7 @@ func (h *ProvisioningTestHelper) deleteAllResources(ctx context.Context) error {
 		// there may be a delay in the search index seeing these as deleted
 		// Therefore we forceDelete folders
 		step{"folders", h.Folders.Resource, waitTimeoutFolderCleanup, forceDelete},
+		step{"jobs", h.Jobs.Resource, waitTimeoutCleanup, metav1.DeleteOptions{}},
 	)
 }
 

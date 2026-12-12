@@ -25,7 +25,11 @@ func TestIntegrationProvisioningNATSReList_JobProcessedViaReList(t *testing.T) {
 	helper := sharedHelper(t)
 
 	helper.CreateLocalRepo(t, common.TestRepo{Name: "nats-relist-repo", SkipSync: true})
-	job := helper.CreatePullJob(t, "nats-relist-job", "nats-relist-repo")
+	job := helper.CreateJob(t, provisioning.JobSpec{
+		Action:     provisioning.JobActionPull,
+		Repository: "nats-relist-repo",
+		Pull:       &provisioning.SyncJobOptions{},
+	})
 
 	require.EventuallyWithT(t, func(collect *assert.CollectT) {
 		got, err := helper.Jobs.Resource.Get(t.Context(), job.GetName(), metav1.GetOptions{})
