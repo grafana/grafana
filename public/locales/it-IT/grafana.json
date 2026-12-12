@@ -173,8 +173,7 @@
       "external-sync-label": "Sincronizzazione esterna",
       "next-sync-label": "Prossima sincronizzazione pianificata",
       "not-enabled": "Non abilitato",
-      "sync-button": "Sincronizza utente",
-      "title": "Sincronizzazione LDAP"
+      "sync-button": "Sincronizza utente"
     },
     "ldap-sync-info": {
       "title": "Sincronizzazione LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Licenza Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Gestisci le impostazioni per un singolo utente."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "E-mail",
       "label-name": "Nome",
       "label-password": "Password",
       "label-username": "Nome utente"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Cambia ruolo",
       "external-user-tooltip": "Il ruolo integrato di questo utente non è modificabile perché viene sincronizzato dal tuo provider di autenticazione. Per ulteriori dettagli, consulta la <1>documentazione sull'autenticazione di Grafana</1>.",
       "remove-button": "Rimuovi dall'organizzazione",
-      "role-not-editable": "Il ruolo di questo utente non è modificabile perché è sincronizzato dal provider di autenticazione. Fai riferimento ai <1>documenti di autenticazione Grafana</1> per i dettagli.",
-      "title": "Organizzazioni"
+      "role-not-editable": "Il ruolo di questo utente non è modificabile perché è sincronizzato dal provider di autenticazione. Fai riferimento ai <1>documenti di autenticazione Grafana</1> per i dettagli."
     },
     "user-orgs-modal": {
       "add-button": "Aggiungi all'organizzazione",
       "cancel-button": "Annulla"
     },
-    "user-permissions": {
-      "change-button": "Modifica",
-      "confirmText-change": "Modifica",
-      "grafana-admin-key": "Amministratore Grafana",
-      "grafana-admin-no": "No",
-      "grafana-admin-yes": "Sì",
-      "title": "Autorizzazioni"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Vuoi davvero eliminare questo utente?",
@@ -304,17 +333,10 @@
       "disable-button": "Disabilita utente",
       "edit-button": "Modifica",
       "enable-button": "Abilita utente",
-      "label-email": "E-mail",
-      "label-name": "Nome",
       "label-numerical-identifier": "Identificatore numerico",
       "label-password": "Password",
-      "label-username": "Nome utente",
-      "title": "Informazioni utente",
       "title-delete-user": "Elimina utente",
       "title-disable-user": "Disabilita utente"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Salva"
     },
     "user-sessions": {
       "browser-column": "Browser e sistema operativo",
@@ -323,8 +345,7 @@
       "ip-column": "Indirizzo IP",
       "last-seen-column": "Ultima visualizzazione",
       "logged-on-column": "Accesso effettuato",
-      "now": "Adesso",
-      "title": "Sessioni"
+      "now": "Adesso"
     },
     "users-create": {
       "create-button": "Crea utente"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Amministratore Grafana",
-        "title-edit-user": "Modifica utente"
+        "title-view-user": ""
       },
       "edit-aria-label": "Modifica utente: {{name}}",
       "edit-tooltip": "Modifica utente",
@@ -995,7 +1016,6 @@
       "placeholder-search": "Cerca"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "aggiungi punto di contatto",
       "aria-label-export-all": "esporta tutto",
       "export-all": "Esporta tutto",
       "text-loading": "Caricamento in corso...",
@@ -7020,6 +7040,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7037,7 +7058,9 @@
           "picked-count_one": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -7494,6 +7517,14 @@
     "no-options": "Nessuna dashboard trovata",
     "placeholder": "Seleziona dashboard",
     "unknown-dashboard": "Dashboard sconosciuta ({{uid}})"
+  },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
   },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
@@ -7996,11 +8027,6 @@
       },
       "resource-validation-error-title": "Impossibile salvare le modifiche",
       "save-and-overwrite": "Salva e sovrascrivi"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Aggiungi trasformazione"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} da <person />",
@@ -13812,7 +13838,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Ottimizza le prestazioni con k6 e gli approfondimenti sul monitoraggio sintetico",
-      "title": "Test e monitoraggio sintetico"
+      "title": ""
     },
     "upgrading": {
       "title": "Statistiche e licenza"
@@ -16548,6 +16574,7 @@
       "min-interval": "Intervallo minimo",
       "min-interval-tooltip": "Un limite inferiore per l'intervallo. Si consiglia di impostarlo in base alla frequenza di scrittura, ad esempio 1 m se i dati vengono scritti ogni minuto.",
       "no-limit": "Nessun limite",
+      "region-label": "",
       "relative-time": "Tempo relativo",
       "relative-time-tooltip": "Sovrascrive l'intervallo di tempo relativo per i singoli pannelli. Ad esempio, per impostare gli ultimi 5 minuti, utilizza adesso-5 m.",
       "time-range-max-data-points": "Intervallo di tempo/punti dati massimi",
@@ -16613,6 +16640,14 @@
       "card-click": "Seleziona scheda {{id}}",
       "card-multi-select": "Includi la scheda {{id}} nella selezione in blocco",
       "data": "Dati",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Seleziona...",
       "footer-select-label": "Seleziona più elementi",
       "more-add-options": "",
@@ -18276,12 +18311,6 @@
     "empty": {
       "add-transformation-body": "Le trasformazioni consentono di modificare i dati in vari modi prima che la visualizzazione venga mostrata.<br/>Ciò include l'unione dei dati, la ridenominazione dei campi, l'esecuzione di calcoli, la formattazione dei dati per la visualizzazione e altro ancora.",
       "add-transformation-header": "Aggiungi una trasformazione"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Le trasformazioni consentono di modificare i dati in vari modi prima che la visualizzazione venga mostrata.<br/>Ciò include l'unione dei dati, la ridenominazione dei campi, l'esecuzione di calcoli, la formattazione dei dati per la visualizzazione e altro ancora.",
-        "add-transformation-header": "Inizia a trasformare i dati"
-      }
     }
   },
   "transformers": {

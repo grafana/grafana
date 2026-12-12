@@ -237,6 +237,15 @@ var resourceTranslations = map[string]resourceTranslation{
 			"snapshots:delete": newUnscopedMapping(RelationDelete),
 		},
 	},
+	"reportsettings": {
+		typ:      TypeResource,
+		group:    "reporting.grafana.app",
+		resource: "reportsettings",
+		mapping: map[string]actionMapping{
+			"reports.settings:read":  newUnscopedMapping(RelationGet),
+			"reports.settings:write": newUnscopedMapping(RelationUpdate),
+		},
+	},
 	KindServiceAccounts: {
 		typ:      TypeServiceAccount,
 		group:    iamGroup,

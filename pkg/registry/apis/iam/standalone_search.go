@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/legacysql/dualwrite"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore"
+	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 func (b *IdentityAccessManagementAPIBuilder) configureStandaloneAdmissionSearch(opts builder.APIGroupOptions, teamsEnabled, usersEnabled bool) error {
@@ -35,12 +36,19 @@ func (b *IdentityAccessManagementAPIBuilder) configureStandaloneAdmissionSearch(
 	if usersEnabled {
 		b.userSearchClient = dualwrite.NewSelector[user.SearchBackend](opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(),
 			standaloneUserSearch{b.store}, user.NewUnifiedSearchClient(index, &setting.Cfg{}, nil))
+		b.configureStandaloneUserSearchRoute(opts, index)
 	}
 	if teamsEnabled {
 		b.teamSearchClient = dualwrite.NewSelector[team.SearchBackend](opts.DualWriteService, iamv0.TeamResourceInfo.GroupResource(),
 			standaloneTeamSearch{b.store}, team.NewUnifiedSearchClient(index))
 	}
 	return nil
+}
+
+func (b *IdentityAccessManagementAPIBuilder) configureStandaloneUserSearchRoute(opts builder.APIGroupOptions, index resourcepb.ResourceIndexClient) {
+	searchClient := dualwrite.NewSelector[user.SearchBackend](opts.DualWriteService, iamv0.UserResourceInfo.GroupResource(),
+		b.standaloneUserSearchLegacy, user.NewUnifiedSearchClient(index, nil, b.hiddenUsers))
+	b.userSearchHandler = user.NewSearchHandler(b.tracing, searchClient, b.accessClient, nil)
 }
 
 // Standalone only uses these backends for exact admission lookups, not search routes.
