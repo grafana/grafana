@@ -1747,7 +1747,7 @@ describe('SaveProvisionedDashboardForm', () => {
   });
 
   describe('Collapse all rows', () => {
-    const saveExisting = async (collapseRows: boolean | undefined) => {
+    const saveExisting = async (collapseRows: boolean | undefined, rawJson?: Dashboard | DashboardV2Spec) => {
       server.use(
         http.put(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
           capturedRequest = { url: new URL(request.url), body: await request.json() };
@@ -1770,7 +1770,7 @@ describe('SaveProvisionedDashboardForm', () => {
           spec: { title: 'Test Dashboard' },
         }),
         setManager: jest.fn(),
-        getRawJsonFromEditor: jest.fn().mockReturnValue(undefined),
+        getRawJsonFromEditor: jest.fn().mockReturnValue(rawJson),
         // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
       } as unknown as DashboardScene;
       // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
@@ -1794,6 +1794,14 @@ describe('SaveProvisionedDashboardForm', () => {
 
     it('leaves the live rows alone when not ticked', async () => {
       const { saveCompleted } = await saveExisting(undefined);
+
+      expect(saveCompleted).toHaveBeenCalledTimes(1);
+      expect(collapseRowsAfterSave).not.toHaveBeenCalled();
+    });
+
+    it('leaves the live rows alone when the editor JSON is committed as typed', async () => {
+      // The editor holds v2 JSON while the dashboard's change model is v1, so the commit skips the collapse
+      const { saveCompleted } = await saveExisting(true, defaultDashboardV2Spec());
 
       expect(saveCompleted).toHaveBeenCalledTimes(1);
       expect(collapseRowsAfterSave).not.toHaveBeenCalled();

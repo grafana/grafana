@@ -96,6 +96,8 @@ export function SaveProvisionedDashboardForm({
   // save-option toggles omitted.
   const savedSpecRef = useRef<Dashboard | DashboardV2Spec | undefined>(undefined);
   const saveAsSourceRef = useRef<typeof dashboard.state | undefined>(undefined);
+  // Only the change model carries "Collapse all rows"; raw editor JSON and pending changes go in as they are
+  const committedCollapsedRowsRef = useRef(false);
   const mountedRef = useRef(true);
   useEffect(() => {
     return () => {
@@ -262,7 +264,7 @@ export function SaveProvisionedDashboardForm({
       const model = savedSpecRef.current ?? dashboard.getSaveModel();
       const resourceData = wrapper.resource.upsert || wrapper.resource.dryRun;
       const saveResponse = createSaveResponseFromResource(resourceData);
-      if (drawer.state.collapseRows) {
+      if (committedCollapsedRowsRef.current) {
         collapseRowsAfterSave(dashboard);
       }
       await dashboard.saveCompleted(model, saveResponse, defaultValues.folder?.uid, saveAsSourceRef.current);
@@ -271,7 +273,7 @@ export function SaveProvisionedDashboardForm({
         await finishCommittingPendingChanges(dashboard, pendingChanges, { showSaved });
       }
     },
-    [dashboard, drawer, defaultValues.folder?.uid, pendingChanges]
+    [dashboard, defaultValues.folder?.uid, pendingChanges]
   );
 
   const onWriteSuccess = useCallback(
@@ -454,6 +456,9 @@ export function SaveProvisionedDashboardForm({
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
     savedSpecRef.current = body.spec as Dashboard | DashboardV2Spec;
     saveAsSourceRef.current = isNew ? dashboard.state : undefined;
+    committedCollapsedRowsRef.current = Boolean(
+      drawer.state.collapseRows && !commitRawJson && !isNew && !pendingChanges
+    );
 
     reportInteraction('grafana_provisioning_dashboard_save_submitted', {
       workflow,
