@@ -444,26 +444,52 @@ export function getPillCellHeightMeasurer(
   gap: number,
   pillHeight: number
 ): MeasureCellHeight {
-  // Per-pill intrinsic width, keyed by the pill string — shared across values (e.g. an actor who
-  // appears in many rows) and across column widths, so a resize never re-measures pill text.
+  // Per-pill intrinsic width, keyed by the rendered pill string — shared across values (e.g. an
+  // actor who appears in many rows) and across column widths, so a resize never re-measures pill
+  // text. Keying by the display-processed text means different mappings of the same raw pill
+  // measure separately.
   const pillWidthCache = new Map<string, number>();
   // Per-value laid-out pill widths (intrinsic width + chip padding), keyed by the cell value and
   // therefore width-independent: on a resize we reuse these and skip both inferPills and text
-  // measurement, redoing only the cheap wrap arithmetic below. Neither cache needs eviction: the
-  // whole closure is rebuilt when fields/typography/maxHeight change, so they live only as long as
-  // the current table structure and are bounded by its distinct values.
+  // measurement, redoing only the cheap wrap arithmetic below. The measurer is shared across pill
+  // columns, but value mappings are field-specific, so each field gets its own cache — a WeakMap,
+  // like the pill color resolver in PillCell.tsx — and entries die with the field. The key also
+  // records whether the display processor was applied: the header row (rowIdx -1) is measured
+  // from the raw text, mirroring getRowHeight, which skips display formatting for rowIdx -1.
+  // Neither cache needs eviction: the whole closure is rebuilt when fields/typography/maxHeight
+  // change, so they live only as long as the current table structure and are bounded by its
+  // distinct values.
+  const pillWidthsByField = new WeakMap<Field, Map<string, number[]>>();
+  // Shared cache for calls without a field, which render the raw pill text.
   const pillWidthsByValue = new Map<string, number[]>();
 
-  return (value, width) => {
+  return (value, width, field, rowIdx) => {
     if (value == null) {
       return 0;
     }
 
     const strValue = String(value);
-    let pillWidths = pillWidthsByValue.get(strValue);
+    // PillCell renders formattedValueToString(field.display(pill)) from the raw pill tokens;
+    // measure that same text so value mappings/units are reflected in the reserved row height.
+    // Callers must pass the raw cell value: getRowHeight bypasses its whole-cell pre-formatting
+    // for pill fields so the processor runs exactly once, here.
+    const useDisplay = field?.display != null && rowIdx !== -1;
+    let byValue = pillWidthsByValue;
+    if (field != null) {
+      const cached = pillWidthsByField.get(field);
+      if (cached !== undefined) {
+        byValue = cached;
+      } else {
+        byValue = new Map<string, number[]>();
+        pillWidthsByField.set(field, byValue);
+      }
+    }
+    const cacheKey = useDisplay ? `d\u0000${strValue}` : strValue;
+    let pillWidths = byValue.get(cacheKey);
     if (pillWidths === undefined) {
       pillWidths = inferPills(strValue).map((pill) => {
-        const strPill = String(pill);
+        const strPill =
+          useDisplay && field?.display != null ? formattedValueToString(field.display(pill)) : String(pill);
         let rawWidth = pillWidthCache.get(strPill);
         if (rawWidth === undefined) {
           rawWidth = measureWidth(strPill);
@@ -471,7 +497,7 @@ export function getPillCellHeightMeasurer(
         }
         return rawWidth + spacing;
       });
-      pillWidthsByValue.set(strValue, pillWidths);
+      byValue.set(cacheKey, pillWidths);
     }
 
     if (pillWidths.length === 0) {
@@ -570,8 +596,13 @@ export function getRowHeight(
         // For non-string fields (e.g. Time, Number), the raw value is a number/epoch that
         // AutoCell formats via field.display() before rendering. A JSON cell reformats strings too,
         // expanding compact source into an indented block. Measure the rendered string either way
-        // so the height matches what is actually displayed in the cell.
-        const needsFormatting = field.type !== FieldType.string || rendersAsJson(field);
+        // so the height matches what is actually displayed in the cell. Pill cells are the
+        // exception: PillCell formats each raw pill token once, and the pill measurer does the
+        // same, so pre-formatting the whole cell here would format the tokens a second time —
+        // with a non-idempotent mapping that measures a different label than the one rendered.
+        // Pass pill measurers the raw value instead.
+        const isPill = getCellOptions(field).type === TableCellDisplayMode.Pill;
+        const needsFormatting = !isPill && (field.type !== FieldType.string || rendersAsJson(field));
         const cellValueForMeasuring =
           needsFormatting && row.__index !== -1 && field.display != null
             ? formattedValueToString(field.display(cellValueRaw))
