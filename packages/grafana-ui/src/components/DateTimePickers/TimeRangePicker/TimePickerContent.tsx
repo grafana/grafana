@@ -348,6 +348,7 @@ const getStyles = (
       display: 'flex',
       flexDirection: 'column',
       maxHeight: 'min(calc(100dvh - 16px), var(--time-picker-available-height, 100dvh))',
+      overflowY: 'auto',
       [theme.breakpoints.down('sm')]: {
         maxHeight: 'calc(100dvh - 16px)',
       },
@@ -356,7 +357,8 @@ const getStyles = (
       display: 'flex',
       flexDirection: 'row-reverse',
       height: `${isContainerTall ? '381px' : '217px'}`,
-      minHeight: 0,
+      // Keep room for the range controls and scroll the picker when expanded settings need more space.
+      minHeight: theme.spacing(12),
     }),
     leftSide: css({
       display: 'flex',
