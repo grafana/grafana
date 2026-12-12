@@ -47,6 +47,20 @@ import {
   withQueryOptionsTimeRange,
 } from './layout-notebook/cellTimeRange';
 
+const COMPOSER_REFRESH_SETTINGS = {
+  refresh: 'autoRefresh',
+  intervals: 'autoRefreshIntervals',
+} as const;
+const COMPOSER_PICKER_SETTINGS = { quickRanges: 'quickRanges' } as const;
+const COMPOSER_RANGE_SETTINGS = {
+  from: 'from',
+  to: 'to',
+  timeZone: 'timezone',
+  weekStart: 'weekStart',
+  fiscalYearStartMonth: 'fiscalYearStartMonth',
+  UNSAFE_nowDelay: 'nowDelay',
+} as const;
+
 type ComposerCellTimeSettings = {
   panel: VizPanel;
   timeFrom?: string;
@@ -236,7 +250,11 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
       }
 
       if (changesTimeSettings(payload, this.scene)) {
-        this.pendingTimeSettings = this.scene.state.isComposing ? buildNotebookTimeSettings(this.scene) : 'live';
+        if (this.scene.state.isComposing) {
+          this.recordComposerTimeEdit(payload);
+        } else {
+          this.pendingTimeSettings = 'live';
+        }
       }
 
       if (revizzedPanel) {
@@ -335,6 +353,28 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     }
     this.editedByWriter = true;
     this.schedule(true);
+  }
+
+  private recordComposerTimeEdit({ changedObject, partialUpdate }: SceneObjectStateChangedPayload): void {
+    const { refreshPicker, timePicker } = this.scene.state;
+    const keys =
+      changedObject === refreshPicker
+        ? COMPOSER_REFRESH_SETTINGS
+        : changedObject === timePicker
+          ? COMPOSER_PICKER_SETTINGS
+          : COMPOSER_RANGE_SETTINGS;
+    const edited = Object.entries(keys).filter(([sceneKey]) => sceneKey in partialUpdate);
+    if (!edited.length) {
+      return;
+    }
+
+    // A refresh edit must not adopt a time range the reader chose in Viewing.
+    const live = buildNotebookTimeSettings(this.scene);
+    const authored = { ...this.timeSettingsForSave(this.pendingTimeSettings ?? this.inFlightTimeSettings, live) };
+    for (const [, specKey] of edited) {
+      Object.assign(authored, { [specKey]: live[specKey] });
+    }
+    this.pendingTimeSettings = authored;
   }
 
   /** Composer edits the settings the notebook would save, even if the reader's view differs. */

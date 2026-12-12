@@ -786,6 +786,26 @@ describe('saving', () => {
     });
   });
 
+  it('saves a Pointer refresh edit without adopting the range selected in Viewing', async () => {
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    session.setPointerEditing?.(true);
+    scene.setComposerEditing(true);
+    scene.state.$timeRange.setState({ from: 'now-3h' });
+
+    scene.setComposerEditing(false);
+    scene.state.$timeRange.setState({ from: 'now-45m' });
+    scene.setComposerEditing(true);
+    scene.state.refreshPicker.setState({ refresh: '30s' });
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    expect(jest.mocked(updateNotebook).mock.calls[0][1].timeSettings).toMatchObject({
+      from: 'now-3h',
+      autoRefresh: '30s',
+    });
+  });
+
   it.each(['now-6h', 'now-2h'])(
     'saves the applied %s time range when the reader changes their view before exiting Composer',
     async (appliedRange) => {
