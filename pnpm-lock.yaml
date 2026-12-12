@@ -222,6 +222,7 @@ overrides:
 packageExtensionsChecksum: sha256-HvE2tpjtVmkeRQLKlKfzfhNNPprtx2LC//uPw9mBzCw=
 
 patchedDependencies:
+  '@remix-run/router@1.23.4': 6aec0f9ce7dd365a8a3fcc0a1fbff49e4bf32d441a3940581d75753e367ad3c7
   history@4.10.1: 59f0d46e6f153d50eca0dd02e201978d26ff20d01917acd8ba8e7769d585b15d
   react-calendar@6.0.1: 2d8f851119870b6f0b94fdbbec3f07042cab7166e1a9a93275c449a6e47a0912
   react-grid-layout@1.4.4: f1a020e2f44ff5505a5aef119759a350a83046f2a3bee15680bc355871f9265d
@@ -19038,7 +19039,7 @@ snapshots:
       react: 19.3.1
       react-redux: 9.3.1(@types/react@19.3.3)(react@19.3.1)(redux@5.0.1)
 
-  '@remix-run/router@1.23.4': {}
+  '@remix-run/router@1.23.4(patch_hash=6aec0f9ce7dd365a8a3fcc0a1fbff49e4bf32d441a3940581d75753e367ad3c7)': {}
 
   '@rolldown/binding-android-arm-eabi@1.2.16':
     optional: true
@@ -27893,7 +27894,7 @@ snapshots:
 
   react-router-dom-v5-compat@6.30.6(react-dom@19.3.1(react@19.3.1))(react-router-dom@5.3.4(react@19.3.1))(react@19.3.1):
     dependencies:
-      '@remix-run/router': 1.23.4
+      '@remix-run/router': 1.23.4(patch_hash=6aec0f9ce7dd365a8a3fcc0a1fbff49e4bf32d441a3940581d75753e367ad3c7)
       history: 5.3.0
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -27913,7 +27914,7 @@ snapshots:
 
   react-router-dom@6.30.6(react-dom@19.2.8(react@19.2.8))(react@19.2.8):
     dependencies:
-      '@remix-run/router': 1.23.4
+      '@remix-run/router': 1.23.4(patch_hash=6aec0f9ce7dd365a8a3fcc0a1fbff49e4bf32d441a3940581d75753e367ad3c7)
       react: 19.2.8
       react-dom: 19.2.8(react@19.2.8)
       react-router: 6.30.6(react@19.2.8)
@@ -27933,12 +27934,12 @@ snapshots:
 
   react-router@6.30.6(react@19.2.8):
     dependencies:
-      '@remix-run/router': 1.23.4
+      '@remix-run/router': 1.23.4(patch_hash=6aec0f9ce7dd365a8a3fcc0a1fbff49e4bf32d441a3940581d75753e367ad3c7)
       react: 19.2.8
 
   react-router@6.30.6(react@19.3.1):
     dependencies:
-      '@remix-run/router': 1.23.4
+      '@remix-run/router': 1.23.4(patch_hash=6aec0f9ce7dd365a8a3fcc0a1fbff49e4bf32d441a3940581d75753e367ad3c7)
       react: 19.3.1
 
   react-select-event@5.5.1:
