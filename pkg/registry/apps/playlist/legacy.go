@@ -83,8 +83,8 @@ type PlaylistItem struct {
 	Interval      *string        `json:"interval,omitempty" db:"-" xorm:"-"`
 	DashboardView *DashboardView `json:"dashboardView,omitempty" db:"-" xorm:"-"`
 	// Distinguish omitted fields from explicit nulls in legacy update payloads.
-	intervalSet      bool
-	dashboardViewSet bool
+	intervalSet      bool `db:"-" xorm:"-"`
+	dashboardViewSet bool `db:"-" xorm:"-"`
 }
 
 func (item *PlaylistItem) UnmarshalJSON(data []byte) error {
