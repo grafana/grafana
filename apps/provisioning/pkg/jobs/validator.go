@@ -98,8 +98,7 @@ func ValidateJob(job *provisioning.Job, supportedResources []provisioning.Suppor
 
 	case provisioning.JobActionReleaseResources,
 		provisioning.JobActionDeleteResources:
-		// No additional options required; validation is handled by the jobs connector
-		// via inverted repo validation (only allowed when repo is missing or Terminating).
+		// No additional options required
 
 	default:
 		list = append(list, field.Invalid(field.NewPath("spec", "action"), job.Spec.Action, "invalid action"))
@@ -394,13 +393,15 @@ type AdmissionValidator struct {
 	// used to validate export-style (push and migrate) job options.
 	supportedResources func() []provisioning.SupportedResource
 	perfTestingEnabled PerfTestingEnabledFunc
+	exportEnabled      func(ctx context.Context) bool
 }
 
 // NewAdmissionValidator creates a new job admission validator. supportedResources is the
 // configured set of resource types provisioning can manage. perfTestingEnabled gates
-// whether synthetic "test" jobs are allowed.
-func NewAdmissionValidator(supportedResources func() []provisioning.SupportedResource, perfTestingEnabled PerfTestingEnabledFunc) *AdmissionValidator {
-	return &AdmissionValidator{supportedResources: supportedResources, perfTestingEnabled: perfTestingEnabled}
+// whether synthetic "test" jobs are allowed. exportEnabled gates whether users may
+// create push and migrate jobs.
+func NewAdmissionValidator(supportedResources func() []provisioning.SupportedResource, perfTestingEnabled PerfTestingEnabledFunc, exportEnabled func(ctx context.Context) bool) *AdmissionValidator {
+	return &AdmissionValidator{supportedResources: supportedResources, perfTestingEnabled: perfTestingEnabled, exportEnabled: exportEnabled}
 }
 
 // Validate validates Job resources during admission
@@ -433,7 +434,32 @@ func (v *AdmissionValidator) Validate(ctx context.Context, a admission.Attribute
 		)
 	}
 
-	return ValidateJob(job, v.supportedResources())
+	// The spec is validated first, so users see spec errors before the gates below.
+	if err := ValidateJob(job, v.supportedResources()); err != nil {
+		return err
+	}
+
+	// Service identities create the jobs that users cannot, such as pull request jobs from webhooks.
+	if a.GetOperation() == admission.Create && !identity.IsServiceIdentity(ctx) {
+		invalidAction := func(msg string) error {
+			return apierrors.NewInvalid(
+				provisioning.JobResourceInfo.GroupVersionKind().GroupKind(),
+				job.Name,
+				field.ErrorList{field.Forbidden(field.NewPath("spec", "action"), msg)},
+			)
+		}
+		if job.Spec.Action == provisioning.JobActionPullRequest {
+			return invalidAction("pull request jobs cannot be created via the API; they are triggered by webhooks")
+		}
+		// Reject the job at creation time, so the user gets a clear error and not
+		// a job that completes as a no-op.
+		isExport := job.Spec.Action == provisioning.JobActionPush || job.Spec.Action == provisioning.JobActionMigrate
+		if isExport && (v.exportEnabled == nil || !v.exportEnabled(ctx)) {
+			return invalidAction(fmt.Sprintf("%s jobs require the provisioningExport feature flag", job.Spec.Action))
+		}
+	}
+
+	return nil
 }
 
 func validateAuthor(ctx context.Context, a admission.Attributes, job *provisioning.Job) error {

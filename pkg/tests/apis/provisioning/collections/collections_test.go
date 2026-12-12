@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
@@ -48,7 +49,10 @@ func TestIntegrationProvisioning_SettingsReportsTheCollection(t *testing.T) {
 func TestIntegrationProvisioning_JobValidationCollectionGroup(t *testing.T) {
 	helper := sharedHelper(t)
 
+	// Creating a Job needs an existing, healthy repository, because admission validates the
+	// repository state and authorizes the job against it. The repository is never synced.
 	const repo = "collection-job-validation"
+	helper.CreateLocalRepo(t, common.TestRepo{Name: repo, SyncTarget: "instance", Workflows: []string{"write"}, SkipSync: true})
 
 	tests := []struct {
 		name         string
@@ -111,7 +115,13 @@ func TestIntegrationProvisioning_JobValidationCollectionGroup(t *testing.T) {
 
 			_, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
 			if tt.wantAccepted {
-				require.NoError(t, err, "job naming a member of the collection should pass admission")
+				// This suite disables the export flag, so admission refuses the job after it
+				// validates the spec. Only the flag error means that the spec passed validation.
+				if err != nil {
+					require.True(t, apierrors.IsInvalid(err), "job naming a member of the collection should pass validation, got: %v", err)
+					require.Contains(t, err.Error(), "provisioningExport feature flag")
+					return
+				}
 				// Best-effort: the delete races the controller's status update.
 				_ = helper.Jobs.Resource.Delete(t.Context(), name, metav1.DeleteOptions{})
 				return

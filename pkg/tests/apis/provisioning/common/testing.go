@@ -342,10 +342,9 @@ func (h *ProvisioningTestHelper) TriggerJobAndWaitForComplete(t *testing.T, repo
 }
 
 // CreatePullJob creates a pull Job resource directly, bypassing the
-// repositories/{name}/jobs subresource, and returns the created object. The
-// repository name need not refer to an existing repository — this lets tests
-// drive the job pipeline (pickup, processing, archival) without standing up a
-// repository. A job against a missing repository fails fast and is archived.
+// repositories/{name}/jobs subresource, and returns the created object. Admission
+// requires the repository to exist and be healthy. This lets tests drive the job
+// pipeline (pickup, processing, archival) without going through the connector.
 func (h *ProvisioningTestHelper) CreatePullJob(t *testing.T, jobName, repository string) *unstructured.Unstructured {
 	t.Helper()
 	job := &unstructured.Unstructured{Object: map[string]any{
