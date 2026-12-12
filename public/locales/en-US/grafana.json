@@ -14205,7 +14205,6 @@
       "menu-add-to-existing": "Add to existing notebook",
       "menu-add-to-named-notebook": "Add to “{{title}}”",
       "menu-add-to-new": "Add to new notebook",
-      "menu-add-to-new-or-existing": "Add to new or existing notebook",
       "note-description": "Added to the notebook as a text block before the panel.",
       "note-label": "Text above the panel (optional)",
       "search-placeholder": "Search by title",
@@ -14548,6 +14547,7 @@
       }
     },
     "header-menu": {
+      "add-to-notebook": "Add to notebook",
       "copy": "Copy",
       "copy-repeated-panel": "Copy repeated panel",
       "copy-styles": "Copy styles",

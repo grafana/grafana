@@ -19,7 +19,7 @@ export function addPanelToNotebookMenuLabel(): string {
   if (!canEditNotebooks()) {
     return t('notebooks.add-panel.menu-add-to-new', 'Add to new notebook');
   }
-  return t('notebooks.add-panel.menu-add-to-new-or-existing', 'Add to new or existing notebook');
+  return t('panel.header-menu.add-to-notebook', 'Add to notebook');
 }
 
 export function addPanelToLastNotebookMenuLabel(title: string): string {

@@ -10,7 +10,7 @@ describe('ToolbarExtensionPointMenu', () => {
   it('reveals only the recent notebook label when it overflows', async () => {
     const user = userEvent.setup();
     const title = 'Add to “Incident investigation across us-east, eu-west, and ap-south clusters”';
-    const pickerTitle = 'Add to new or existing notebook';
+    const pickerTitle = 'Add to notebook';
     const otherTitle = 'A long action from an installed plugin that is otherwise unrelated to notebook capture';
 
     render(
