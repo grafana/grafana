@@ -306,6 +306,9 @@ func (p *redisPeer) membersSync() {
 	values := p.redis.MGet(context.Background(), members...)
 	if values.Err() != nil {
 		p.logger.Error("Error getting values from redis", "err", values.Err(), "keys", members)
+		// Skip this sync round and keep the last known members: on error
+		// values.Val() is empty, so filtering would panic on values[i].
+		return
 	}
 	// After getting the list of possible members from redis, we filter
 	// those out that have failed to send a heartbeat during the heartbeatTimeout.
