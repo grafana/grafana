@@ -162,7 +162,7 @@ describe('NotebookToolbar', () => {
     const awaitPendingSave = jest.spyOn(scene.autosave, 'awaitPendingSave');
 
     await user.click(screen.getByRole('button', { name: 'More actions' }));
-    const duplicate = await screen.findByRole('menuitem', { name: 'Duplicate', exact: true });
+    const duplicate = await screen.findByRole('menuitem', { name: 'Duplicate' });
     expect(within(duplicate).getByTestId('icon-copy')).toBeInTheDocument();
     await user.click(duplicate);
 
@@ -182,7 +182,7 @@ describe('NotebookToolbar', () => {
     const { user, history } = setup();
 
     await user.click(screen.getByRole('button', { name: 'More actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Duplicate', exact: true }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Duplicate' }));
 
     expect(await screen.findByText('Failed to duplicate notebook')).toBeInTheDocument();
     expect(history.getLocation().pathname).toBe('/');
@@ -194,7 +194,7 @@ describe('NotebookToolbar', () => {
     const { user } = setup();
 
     await user.click(screen.getByRole('button', { name: 'More actions' }));
-    expect(screen.queryByRole('menuitem', { name: 'Duplicate', exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).not.toBeInTheDocument();
     hasPermission.mockRestore();
   });
 

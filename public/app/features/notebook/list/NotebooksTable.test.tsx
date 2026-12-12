@@ -146,7 +146,7 @@ describe('NotebooksTable duplicate', () => {
     const secondRow = await screen.findByRole('row', { name: /Checkout errors/ });
 
     await user.click(within(secondRow).getByRole('button', { name: 'More actions' }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Duplicate', exact: true }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Duplicate' }));
 
     await waitFor(() => expect(duplicateNotebook).toHaveBeenCalledWith('nb2'));
     await waitFor(() => expect(locationService.getLocation().pathname).toBe('/notebooks/nb-copy'));
@@ -158,7 +158,7 @@ describe('NotebooksTable duplicate', () => {
     const { user } = renderTable([row()]);
 
     await user.click(await screen.findByRole('button', { name: 'More actions' }));
-    expect(screen.queryByRole('menuitem', { name: 'Duplicate', exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Duplicate' })).not.toBeInTheDocument();
   });
 });
 
