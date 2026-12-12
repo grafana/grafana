@@ -1064,11 +1064,6 @@
       "count": 1
     }
   },
-  "public/app/features/alerting/unified/components/mute-timings/MuteTimingTimeInterval.tsx": {
-    "@grafana/require-no-margin": {
-      "count": 5
-    }
-  },
   "public/app/features/alerting/unified/components/notification-policies/EditNotificationPolicyForm.tsx": {
     "@grafana/require-no-margin": {
       "count": 13
