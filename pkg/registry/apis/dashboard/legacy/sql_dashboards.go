@@ -599,6 +599,11 @@ func migrateLibraryPanelPages(
 		}
 		for _, panel := range panels.Items {
 			panel.Namespace = opts.Namespace
+			// Keep the alpha storage version and status fallback for older API servers.
+			// New readers can also recover desired settings from spec alone.
+			if panel.Status != nil && len(panel.Status.Missing.Object) > 0 {
+				panel.Spec.AdditionalProperties = panel.Status.Missing.DeepCopy()
+			}
 			meta, err := utils.MetaAccessor(&panel)
 			if err != nil {
 				return err
@@ -1079,7 +1084,7 @@ func parseLibraryPanelRow(p panel) (dashboardV0.LibraryPanel, error) {
 	if err != nil {
 		return item, err
 	}
-	err = json.Unmarshal(p.Model, &status.Missing.Object)
+	err = json.Unmarshal(p.Model, &status.Missing)
 	if err != nil {
 		return item, err
 	}

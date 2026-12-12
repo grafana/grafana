@@ -157,46 +157,29 @@ func normalizePanelDatasources(dashboard map[string]interface{}) {
 // normalizePanelsDatasources normalizes datasources in a list of panels (including nested row panels)
 func normalizePanelsDatasources(panels []interface{}) {
 	for _, panel := range panels {
-		panelMap, ok := panel.(map[string]interface{})
-		if !ok {
-			continue
+		if panelMap, ok := panel.(map[string]any); ok {
+			NormalizePanelDatasources(panelMap)
 		}
+	}
+}
 
-		// Handle row panels with nested panels
-		if panelType, _ := panelMap["type"].(string); panelType == "row" {
-			if nestedPanels, ok := panelMap["panels"].([]interface{}); ok {
-				normalizePanelsDatasources(nestedPanels)
-			}
+// NormalizePanelDatasources applies the v1 wire representation without migrating the visualization plugin.
+func NormalizePanelDatasources(panel map[string]any) {
+	if panel["type"] == "row" {
+		nested, _ := panel["panels"].([]any)
+		normalizePanelsDatasources(nested)
+	}
+
+	normalize := func(obj map[string]any) {
+		if ds, ok := obj["datasource"].(string); ok && isTemplateVariableRef(ds) {
+			obj["datasource"] = map[string]any{"uid": ds}
 		}
-
-		// Normalize panel-level datasource
-		if ds := panelMap["datasource"]; ds != nil {
-			if dsStr, ok := ds.(string); ok && isTemplateVariableRef(dsStr) {
-				panelMap["datasource"] = map[string]interface{}{
-					"uid": dsStr,
-				}
-			}
-		}
-
-		// Normalize target-level datasources
-		targets, ok := panelMap["targets"].([]interface{})
-		if !ok {
-			continue
-		}
-
-		for _, target := range targets {
-			targetMap, ok := target.(map[string]interface{})
-			if !ok {
-				continue
-			}
-
-			if ds := targetMap["datasource"]; ds != nil {
-				if dsStr, ok := ds.(string); ok && isTemplateVariableRef(dsStr) {
-					targetMap["datasource"] = map[string]interface{}{
-						"uid": dsStr,
-					}
-				}
-			}
+	}
+	normalize(panel)
+	targets, _ := panel["targets"].([]any)
+	for _, target := range targets {
+		if query, ok := target.(map[string]any); ok {
+			normalize(query)
 		}
 	}
 }

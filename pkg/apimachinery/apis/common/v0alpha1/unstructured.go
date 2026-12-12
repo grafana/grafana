@@ -6,6 +6,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	runtime "k8s.io/apimachinery/pkg/runtime"
+	kjson "k8s.io/apimachinery/pkg/util/json"
 	openapi "k8s.io/kube-openapi/pkg/common"
 	spec "k8s.io/kube-openapi/pkg/validation/spec"
 )
@@ -63,7 +64,31 @@ func (u Unstructured) MarshalJSON() ([]byte, error) {
 // UnmarshalJSON ensures that the unstructured object properly decodes
 // JSON when passed to Go's standard JSON library.
 func (u *Unstructured) UnmarshalJSON(b []byte) error {
-	return json.Unmarshal(b, &u.Object)
+	if err := kjson.Unmarshal(b, &u.Object); err != nil {
+		return err
+	}
+	// Existing callers expect ordinary numbers to decode as float64. Only
+	// keep int64 when converting to float64 could corrupt a stored setting.
+	keepLegacyJSONNumberTypes(u.Object)
+	return nil
+}
+
+func keepLegacyJSONNumberTypes(value any) any {
+	switch v := value.(type) {
+	case map[string]any:
+		for key, child := range v {
+			v[key] = keepLegacyJSONNumberTypes(child)
+		}
+	case []any:
+		for i, child := range v {
+			v[i] = keepLegacyJSONNumberTypes(child)
+		}
+	case int64:
+		if v >= -(1<<53) && v <= 1<<53 {
+			return float64(v)
+		}
+	}
+	return value
 }
 
 func (u *Unstructured) DeepCopy() *Unstructured {

@@ -78,11 +78,50 @@ type LibraryPanelSpec struct {
 
 	// The datasource queries
 	// +listType=atomic
-	Targets []data.DataQuery `json:"targets,omitempty"`
+	Targets []LibraryPanelQuery `json:"targets,omitempty"`
+
+	// Panel settings not represented by the typed fields above.
+	AdditionalProperties *common.Unstructured `json:"additionalProperties,omitempty"`
 }
 
 func (LibraryPanelSpec) OpenAPIModelName() string {
 	return OpenAPIPrefix + "LibraryPanelSpec"
+}
+
+// LibraryPanelQuery keeps the alpha query contract, but stores plugin-owned
+// fields like dashboard JSON. The SDK query decodes and deep-copies them via float64.
+// +k8s:openapi-gen=false
+// +k8s:deepcopy-gen=true
+type LibraryPanelQuery struct {
+	data.CommonQueryProperties `json:",inline"`
+	PluginFields               common.Unstructured `json:"-"`
+}
+
+func (LibraryPanelQuery) OpenAPIModelName() string { return data.DataQuery{}.OpenAPIModelName() }
+
+func (q *LibraryPanelQuery) UnmarshalJSON(b []byte) error {
+	var fields common.Unstructured
+	if err := fields.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	var typed data.DataQuery
+	if err := typed.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	var schema data.DataQuery
+	for key := range fields.Object {
+		if _, known := schema.Get(key); known {
+			delete(fields.Object, key)
+		}
+	}
+	*q = LibraryPanelQuery{CommonQueryProperties: typed.CommonQueryProperties, PluginFields: fields}
+	return nil
+}
+
+func (q LibraryPanelQuery) MarshalJSON() ([]byte, error) {
+	query := data.NewDataQuery(q.PluginFields.Object)
+	query.CommonQueryProperties = q.CommonQueryProperties
+	return query.MarshalJSON()
 }
 
 // +k8s:deepcopy-gen=true

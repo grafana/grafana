@@ -1,5 +1,4 @@
-// This package is a thin wrapper around v1, since v1beta1 and v1 have identical schemas.
-// This eliminates code duplication while maintaining backward compatibility.
+// The v1beta1 Dashboard is a thin wrapper around v1. LibraryPanel has its own schema.
 
 package v1beta1
 
@@ -46,7 +45,6 @@ var (
 	NewDashboardSpec   = v1.NewDashboardSpec
 	NewDashboardStatus = v1.NewDashboardStatus
 
-	GetOpenAPIDefinitions = v1.GetOpenAPIDefinitions
 	ValidateDashboardSpec = v1.ValidateDashboardSpec
 )
 
@@ -57,6 +55,13 @@ var (
 
 func DashboardKind() resource.Kind            { return kindDashboard }
 func DashboardSchema() *resource.SimpleSchema { return schemaDashboard }
+
+var LibraryPanelResourceInfo = utils.NewResourceInfo(GROUP, VERSION,
+	LIBRARY_PANEL_RESOURCE, "librarypanel", "LibraryPanel",
+	func() runtime.Object { return &LibraryPanel{} },
+	func() runtime.Object { return &LibraryPanelList{} },
+	utils.TableColumns{},
+)
 
 var DashboardResourceInfo = utils.NewResourceInfo(GROUP, VERSION,
 	"dashboards", "dashboard", "Dashboard",
@@ -97,6 +102,7 @@ func init() {
 	schemaDashboard = resource.NewSimpleSchema(GROUP, VERSION, k.ZeroValue(), k.ZeroListValue(),
 		resource.WithKind(k.Kind()), resource.WithPlural(k.Plural()), resource.WithScope(k.Scope()))
 	kindDashboard = resource.Kind{Codecs: k.Codecs, Schema: schemaDashboard}
+	kindLibraryPanel.Codecs[resource.KindEncodingJSON] = &libraryPanelClientCodec{}
 	localSchemeBuilder.Register(addKnownTypes)
 }
 
@@ -107,6 +113,8 @@ func addKnownTypes(scheme *runtime.Scheme) error {
 		&Dashboard{},
 		&DashboardList{},
 		&DashboardWithAccessInfo{},
+		&LibraryPanel{},
+		&LibraryPanelList{},
 		&metav1.PartialObjectMetadata{},
 		&metav1.PartialObjectMetadataList{},
 	)
