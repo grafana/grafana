@@ -93,7 +93,9 @@ export const NotebookPrompt = memo(({ scene }: NotebookPromptProps) => {
       return true;
     }
 
-    if ((scene.state.isComposing && scene.autosave.state.status !== 'error') || !needsConfirmBeforeLeaving(scene)) {
+    const { status } = scene.autosave.state;
+    const composerIsSaving = scene.state.isComposing && (status === 'saving' || scene.autosave.hasInFlightSave());
+    if (!composerIsSaving && ((scene.state.isComposing && status === 'pending') || !needsConfirmBeforeLeaving(scene))) {
       return true;
     }
 

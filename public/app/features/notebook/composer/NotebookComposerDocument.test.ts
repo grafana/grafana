@@ -634,6 +634,16 @@ describe('saving', () => {
     scene.state.body.setCellTimeRange(cell, { from: 'now-24h', to: 'now' });
     expect(cell.state.$timeRange?.state.from).toBe('now-24h');
 
+    const current = await session.readSpec();
+    const currentPanel = current.spec.elements['latency-panel'];
+    if (currentPanel.kind !== 'Panel') {
+      throw new Error('Expected a panel in the Assistant snapshot');
+    }
+    expect(currentPanel.spec.data.spec.queryOptions).not.toHaveProperty('timeTo');
+    await expect(
+      session.applySpec(current.spec, { signal: live(), baseRevision: current.revision })
+    ).resolves.toMatchObject({ status: 'applied', revision: current.revision });
+
     await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
     expect(updateNotebook).toHaveBeenCalledTimes(1);
     const element = jest.mocked(updateNotebook).mock.calls[0][1].elements['latency-panel'];
@@ -643,6 +653,84 @@ describe('saving', () => {
     expect(element.spec.vizConfig.spec.fieldConfig.defaults.unit).toBe('bytes');
     expect(element.spec.data.spec.queryOptions.timeFrom).toBe('2h');
     expect(element.spec.data.spec.queryOptions.timeTo).toBeUndefined();
+  });
+
+  it('saves the Pointer edits when later reader changes are discarded', async () => {
+    jest.useFakeTimers();
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    const cell = scene.state.body.contentCells()[1];
+    const panel = cell.state.body!;
+    cleanups.unshift(panel.activate());
+    await jest.advanceTimersByTimeAsync(0);
+
+    session.setPointerEditing?.(true);
+    scene.setComposerEditing(true);
+    panel.setState({ fieldConfig: { ...panel.state.fieldConfig, defaults: { unit: 'bytes' } } });
+    scene.state.body.setCellTimeRange(cell, { from: 'now-2h', to: 'now' });
+    scene.state.$timeRange.setState({ from: 'now-3h' });
+
+    scene.setComposerEditing(false);
+    panel.setState({ fieldConfig: { ...panel.state.fieldConfig, defaults: { unit: 'seconds' } } });
+    scene.state.body.setCellTimeRange(cell, { from: 'now-24h', to: 'now' });
+    scene.state.$timeRange.setState({ from: 'now-45m' });
+    expect(scene.autosave.viewOnlyVizChanges()).toEqual(['latency-panel']);
+
+    const { revision } = await session.readSpec();
+    const readerSpec = transformNotebookSceneToSaveModel(scene);
+    await expect(
+      session.applySpec(
+        {
+          ...readerSpec,
+          title: 'New title',
+          timeSettings: {
+            ...readerSpec.timeSettings,
+            from: 'now-3h',
+          },
+        },
+        { signal: live(), baseRevision: revision, viewOnlyChanges: 'discard' }
+      )
+    ).resolves.toMatchObject({ status: 'applied' });
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    const saved = jest.mocked(updateNotebook).mock.calls[0][1];
+    expect(saved.timeSettings.from).toBe('now-3h');
+    expect(saved.elements['latency-panel']).toMatchObject({
+      spec: { vizConfig: { spec: { fieldConfig: { defaults: { unit: 'bytes' } } } } },
+    });
+  });
+
+  it('saves the authored panel and cell ranges after switching from Pointer editing to Viewing', async () => {
+    jest.useFakeTimers();
+    const scene = onRoute();
+    const session = enterNotebookComposer(scene);
+    const cell = scene.state.body.contentCells()[1];
+    const panel = cell.state.body!;
+    cleanups.unshift(panel.activate());
+    await jest.advanceTimersByTimeAsync(0);
+
+    session.setPointerEditing?.(true);
+    scene.setComposerEditing(true);
+    panel.setState({ fieldConfig: { ...panel.state.fieldConfig, defaults: { unit: 'bytes' } } });
+    scene.state.body.setCellTimeRange(cell, { from: 'now-2h', to: 'now' });
+    scene.state.$timeRange.setState({ from: 'now-3h' });
+
+    scene.setComposerEditing(false);
+    panel.setState({ fieldConfig: { ...panel.state.fieldConfig, defaults: { unit: 'seconds' } } });
+    scene.state.body.setCellTimeRange(cell, { from: 'now-24h', to: 'now' });
+    scene.state.$timeRange.setState({ from: 'now-45m' });
+
+    await expect(session.exit()).resolves.toEqual({ save: { status: 'saved' } });
+    expect(updateNotebook).toHaveBeenCalledTimes(1);
+    const saved = jest.mocked(updateNotebook).mock.calls[0][1];
+    expect(saved.timeSettings.from).toBe('now-3h');
+    expect(saved.elements['latency-panel']).toMatchObject({
+      spec: {
+        data: { spec: { queryOptions: { timeFrom: 'now-2h', timeTo: 'now' } } },
+        vizConfig: { spec: { fieldConfig: { defaults: { unit: 'bytes' } } } },
+      },
+    });
   });
 
   it('does not turn a no-op into a save of the reader’s temporary panel look', async () => {

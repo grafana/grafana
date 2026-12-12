@@ -32,7 +32,10 @@ import {
   type StoredCell,
   updateNotebook,
 } from '../api/notebookResource';
-import { transformNotebookSceneToSaveModel } from '../serialization/transformNotebookSceneToSaveModel';
+import {
+  buildNotebookTimeSettings,
+  transformNotebookSceneToSaveModel,
+} from '../serialization/transformNotebookSceneToSaveModel';
 import { type NotebookElement, type PanelKind, type Spec as NotebookSpec } from '../types';
 
 import { type NotebookScene } from './NotebookScene';
@@ -233,21 +236,16 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
       }
 
       if (changesTimeSettings(payload, this.scene)) {
-        this.pendingTimeSettings = 'live';
+        this.pendingTimeSettings = this.scene.state.isComposing ? buildNotebookTimeSettings(this.scene) : 'live';
       }
 
       if (revizzedPanel) {
-        const panel = collectVizPanels(this.scene).get(revizzedPanel);
-        if (panel) {
-          this.composerVizConfigs?.delete(panel);
-        }
-        this.vizConfigsEdited.add(revizzedPanel);
+        this.markVizConfigEdited(revizzedPanel);
       }
 
       const changedCell = changedCellTimeRange(payload, this.scene);
       if (changedCell) {
-        this.composerCellTimeSettings?.delete(changedCell);
-        this.cellTimeRangesEdited.add(changedCell);
+        this.markCellTimeRangeEdited(changedCell);
       }
 
       // Entering edit mode and the trailing empty block it keeps ready (see NotebookLayoutManager)
@@ -454,11 +452,7 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     if (!wasEditing || this.scene.state.isDraft) {
       return;
     }
-    const panel = collectVizPanels(this.scene).get(elementName);
-    if (panel) {
-      this.composerVizConfigs?.delete(panel);
-    }
-    this.vizConfigsEdited.add(elementName);
+    this.markVizConfigEdited(elementName);
     const somethingToWrite = this.hasSomethingToWrite();
     if (somethingToWrite) {
       this.editedByWriter = true;
@@ -466,6 +460,46 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
     this.schedule(somethingToWrite);
     if (this.stopped) {
       this.flush();
+    }
+  }
+
+  private markVizConfigEdited(elementName: string): void {
+    this.vizConfigsEdited.add(elementName);
+    if (!this.scene.state.isComposing && !this.composerVizConfigs) {
+      return;
+    }
+
+    const panel = collectVizPanels(this.scene).get(elementName);
+    if (!panel) {
+      return;
+    }
+    if (this.scene.state.isComposing) {
+      const element = vizPanelToSchemaV2(panel);
+      if (element.kind === 'Panel') {
+        (this.composerVizConfigs ??= new WeakMap()).set(panel, structuredClone(element.spec.vizConfig));
+      }
+    } else {
+      this.composerVizConfigs?.delete(panel);
+    }
+  }
+
+  private markCellTimeRangeEdited(cell: NotebookCellItem): void {
+    this.cellTimeRangesEdited.add(cell);
+    const panel = cell.state.body;
+    if (!this.scene.state.isComposing || !panel) {
+      this.composerCellTimeSettings?.delete(cell);
+      return;
+    }
+
+    const range = cell.state.$timeRange;
+    const element = vizPanelToSchemaV2(panel);
+    if (element.kind === 'Panel') {
+      const { timeFrom, timeTo } = element.spec.data.spec.queryOptions;
+      (this.composerCellTimeSettings ??= new WeakMap()).set(cell, {
+        panel,
+        timeFrom: range?.state.from ?? timeFrom,
+        timeTo: range?.state.to ?? timeTo,
+      });
     }
   }
 
@@ -550,13 +584,8 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
 
   /** Treats the named panels' current look as the notebook's own, so the next save writes it. */
   public keepVizChanges(elementNames: string[]): void {
-    const panels = collectVizPanels(this.scene);
     for (const name of elementNames) {
-      const panel = panels.get(name);
-      if (panel) {
-        this.composerVizConfigs?.delete(panel);
-      }
-      this.vizConfigsEdited.add(name);
+      this.markVizConfigEdited(name);
     }
 
     this.vizConfigsChangedWhileReading.clear();
@@ -689,6 +718,10 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
         yield { elementName, panel, vizConfig };
       }
     }
+  }
+
+  public hasInFlightSave(): boolean {
+    return this.inFlight;
   }
 
   /**

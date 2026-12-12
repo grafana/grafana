@@ -151,6 +151,17 @@ describe('NotebookPrompt', () => {
     expect(unload.defaultPrevented).toBe(true);
   });
 
+  it.each(['saving', 'pending'] as const)('guards navigation if a Composer save is in flight (%s)', (status) => {
+    const scene = buildScene();
+    scene.setState({ isComposing: true, composerEditing: true, isEditing: true });
+    scene.autosave.setState({ status });
+    jest.spyOn(scene.autosave, 'hasInFlightSave').mockReturnValue(true);
+    renderPrompt(scene);
+
+    expect(block()).toBe(false);
+    expect(screen.getByText('This notebook is still saving')).toBeInTheDocument();
+  });
+
   it('blocks navigation and warns while autosave is still writing', () => {
     const scene = buildScene();
     scene.setState({ isEditing: true });

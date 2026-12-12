@@ -106,6 +106,14 @@ export async function applyNotebookSpec<Refusal = never>(
   }
 
   const previousSpec = enterEditMode ? undefined : scene.autosave.readSpecForComposer();
+  if (previousSpec && viewOnlyChanges === 'discard') {
+    notebookSpec = mergeReaderPanelConfigs(
+      notebookSpec,
+      scene.autosave.resolveViewOnlyVizChanges('keep'),
+      previousSpec,
+      'discard'
+    );
+  }
   let rebuilt = transformNotebookToScene(notebookResourceFor(scene.state.uid, notebookSpec));
   let nextSpec = previousSpec && transformNotebookSceneToSaveModel(rebuilt);
   if (previousSpec && nextSpec) {
@@ -113,7 +121,11 @@ export async function applyNotebookSpec<Refusal = never>(
       omitBy(nextSpec.timeSettings, isUndefined),
       omitBy(previousSpec.timeSettings, isUndefined)
     );
-    if (sameTime && isEqual({ ...nextSpec, timeSettings: previousSpec.timeSettings }, previousSpec)) {
+    const sameDocument = isEqual(
+      JSON.parse(JSON.stringify({ ...nextSpec, timeSettings: previousSpec.timeSettings })),
+      JSON.parse(JSON.stringify(previousSpec))
+    );
+    if (sameTime && sameDocument) {
       return { status: 'applied', changed: false, spec: previousSpec, warnings };
     }
     if (viewOnlyChanges === 'keep') {
@@ -187,7 +199,8 @@ export async function applyNotebookSpec<Refusal = never>(
 function mergeReaderPanelConfigs(
   spec: NotebookSpec,
   readerConfigs: ReturnType<NotebookScene['autosave']['resolveViewOnlyVizChanges']>,
-  previousSpec?: NotebookSpec
+  previousSpec?: NotebookSpec,
+  action: 'keep' | 'discard' = 'keep'
 ): NotebookSpec {
   if (!readerConfigs.size) {
     return spec;
@@ -197,13 +210,17 @@ function mergeReaderPanelConfigs(
   for (const [name, vizConfig] of readerConfigs) {
     const element = spec.elements[name];
     const previous = previousSpec?.elements[name];
-    // An explicit visualization edit wins over the reader's look on that panel.
-    if (
-      element?.kind === 'Panel' &&
-      (!previousSpec || (previous?.kind === 'Panel' && isEqual(element.spec.vizConfig, previous.spec.vizConfig)))
-    ) {
+    if (element?.kind !== 'Panel') {
+      continue;
+    }
+
+    const previousConfig = previous?.kind === 'Panel' ? previous.spec.vizConfig : undefined;
+    const expected = action === 'keep' ? previousConfig : vizConfig;
+    const replacement = action === 'keep' ? vizConfig : previousConfig;
+    // Only reconcile an unchanged config. An explicit edit wins over either reader resolution.
+    if (replacement && (!previousSpec || isEqual(element.spec.vizConfig, expected))) {
       elements ??= { ...spec.elements };
-      elements[name] = { ...element, spec: { ...element.spec, vizConfig } };
+      elements[name] = { ...element, spec: { ...element.spec, vizConfig: replacement } };
     }
   }
   return elements ? { ...spec, elements } : spec;
