@@ -28,7 +28,7 @@ Use `variant="link"` on a `Menu.Item` when a navigation item should retain menu 
 
 Set `size` on `Menu` to apply one consistent density to every item, including nested submenus.
 
-For an action with a potentially long user-provided name, set `showLabelTooltipOnOverflow` on that `Menu.Item` to reveal a clipped label on hover or keyboard focus. Submenu triggers do not show an overflow tooltip.
+For an action with a potentially long user-provided name, set `showLabelTooltipOnOverflow` on that `Menu.Item`. The label fits the width set by the rest of the menu, and the full text appears on hover or keyboard focus if it is clipped. Submenu triggers do not use this behavior.
 
 ```tsx
 import { Dropdown, Menu, Button } from '@grafana/ui';

@@ -35,12 +35,21 @@ async function expectPersistedPanels(request: APIRequestContext, uid: string, co
   }
 }
 
-async function expectStableQuickAddLabel(page: Page, shortcut: Locator, title: string) {
+async function getNotebookMenuWidth(page: Page) {
+  const menu = page
+    .getByRole('menu')
+    .filter({ has: page.getByRole('menuitem', { name: 'Add to notebook', exact: true }) });
+  await expect(menu).toBeVisible();
+  return menu.evaluate((element) => element.offsetWidth);
+}
+
+async function expectStableQuickAddLabel(page: Page, shortcut: Locator, title: string, originalMenuWidth: number) {
   const tooltip = page.getByRole('tooltip').filter({ hasText: `Add to “${title}”` });
   const menu = page.getByRole('menu');
   const picker = menu.getByRole('menuitem', { name: 'Add to notebook', exact: true });
   await expect(picker).toBeVisible();
   await expect(shortcut).toBeVisible();
+  expect(await getNotebookMenuWidth(page)).toBe(originalMenuWidth);
   const rowHeight = () => shortcut.evaluate((item) => item.offsetHeight);
   const initialHeight = await rowHeight();
   expect(initialHeight).toBe(await picker.evaluate((item) => item.offsetHeight));
@@ -107,6 +116,7 @@ test.describe('Add panel to notebook from Explore', () => {
     // With notebooks enabled there's more than one "Add to X" extension, so this is a dropdown
     // rather than a single standalone button.
     await page.getByTestId(selectors.pages.Explore.toolbar.addTo).click();
+    const originalMenuWidth = await getNotebookMenuWidth(page);
     await page.getByTestId(selectors.pages.Explore.toolbar.add('Add to notebook')).click();
 
     // "New notebook" is the modal's default tab.
@@ -126,9 +136,7 @@ test.describe('Add panel to notebook from Explore', () => {
     const openAddMenu = () => page.getByTestId(selectors.pages.Explore.toolbar.addTo).click();
     const shortcut = page.getByRole('menuitem', { name: `Add to “${notebookTitle}”` });
     await openAddMenu();
-    await expectStableQuickAddLabel(page, shortcut, notebookTitle);
-    const addMenuWidth = await page.getByRole('menu').evaluate((menu) => menu.getBoundingClientRect().width);
-    expect(addMenuWidth).toBeLessThanOrEqual(260);
+    await expectStableQuickAddLabel(page, shortcut, notebookTitle, originalMenuWidth);
     await shortcut.click();
     await expect(openLink).toHaveAttribute('href', new RegExp(`/notebooks/${createdUid}\\?edit=true&source=explore`));
     await expectPersistedPanels(request, createdUid!, 2);
@@ -174,6 +182,7 @@ test.describe('Add panel to notebook from a dashboard panel', () => {
       await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menu(panelTitle)).click();
     };
     await openPanelMenu();
+    const originalMenuWidth = await getNotebookMenuWidth(page);
     await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menuItems('Add to notebook')).click();
 
     await page.getByRole('textbox', { name: /Notebook name/ }).fill(notebookTitle);
@@ -189,7 +198,7 @@ test.describe('Add panel to notebook from a dashboard panel', () => {
     await page.reload();
     const shortcut = page.getByRole('menuitem', { name: `Add to “${notebookTitle}”` });
     await openPanelMenu();
-    await expectStableQuickAddLabel(page, shortcut, notebookTitle);
+    await expectStableQuickAddLabel(page, shortcut, notebookTitle, originalMenuWidth);
     await shortcut.click();
     await expect(openLink).toHaveAttribute(
       'href',

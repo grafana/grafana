@@ -62,7 +62,7 @@ export interface MenuItemProps<T = unknown> {
   tabIndex?: number;
   /** List of menu items for the subMenu */
   childItems?: Array<ReactElement<MenuItemProps>>;
-  /** Show the full label in a tooltip when a leaf item’s label is clipped. */
+  /** Fit a leaf item's label to the menu width and show the full label in a tooltip if clipped. */
   showLabelTooltipOnOverflow?: boolean;
   /** Custom style for SubMenu */
   customSubMenuContainerStyles?: CSSProperties;
@@ -348,7 +348,12 @@ const getStyles = (theme: GrafanaTheme2, size: 'sm' | 'md' | undefined) => {
 
       '&:focus-visible': getFocusStyles(theme),
     }),
-    overflowLabel: css({ maxWidth: 'min(212px, calc(100vw - 112px))' }),
+    overflowLabel: css({
+      // Keep the label out of the menu's intrinsic width calculation.
+      contain: 'inline-size',
+      flexGrow: 1,
+      minWidth: 0,
+    }),
     label: css(
       !visualRefreshEnabled && {
         color: theme.colors.text.primary,
