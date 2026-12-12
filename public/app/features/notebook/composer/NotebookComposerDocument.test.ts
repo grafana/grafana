@@ -25,7 +25,7 @@ import {
   updateNotebook,
 } from '../api/notebookResource';
 import { NotebookMutationClient } from '../mutation-api/NotebookMutationClient';
-import { NOTEBOOKS_FLAG, notebookSpec } from '../mutation-api/test-utils';
+import { codeCell, markdownCell, NOTEBOOKS_FLAG, notebookSpec } from '../mutation-api/test-utils';
 import { needsConfirmBeforeLeaving } from '../scene/NotebookPrompt';
 import { type NotebookScene } from '../scene/NotebookScene';
 import { NotebookSceneUrlSync } from '../scene/NotebookSceneUrlSync';
@@ -458,6 +458,36 @@ describe('writing', () => {
     expect(result.success).toBe(false);
     expect(scene.state.title).not.toBe('Around Composer');
     expect(scene.state.isEditing).toBeFalsy();
+  });
+
+  it('reads the revision a second Composer edit was based on when the viewed time range differs', async () => {
+    const scene = onRoute();
+    const client = new NotebookMutationClient(scene);
+    const session = enterNotebookComposer(scene);
+    scene.state.$timeRange.setState({ from: 'now-1h' });
+    const { spec, revision } = await session.readSpec();
+    const intro = markdownCell('## Incident handoff');
+    const first = await session.applySpec(
+      { ...spec, elements: { ...spec.elements, intro } },
+      { signal: live(), baseRevision: revision }
+    );
+    if (first.status !== 'applied') {
+      throw new Error(`Expected first Composer edit to apply, got ${first.status}`);
+    }
+
+    expect(scene.state.$timeRange.state.from).toBe('now-1h');
+    expect(first.appliedSpec.timeSettings.from).toBe('now-6h');
+    // Assistant checks the last applied spec against this command before sending the next edit.
+    const current = await client.execute({ type: 'GET_NOTEBOOK_SPEC', payload: {} });
+    expect(current.success).toBe(true);
+    expect(current.data).toEqual({ spec: first.appliedSpec });
+
+    const query = codeCell('rate(http_requests_total[5m])');
+    const second = await session.applySpec(
+      { ...first.appliedSpec, elements: { ...first.appliedSpec.elements, query } },
+      { signal: live(), baseRevision: first.revision }
+    );
+    expect(second).toMatchObject({ status: 'applied', appliedSpec: { elements: { intro, query } } });
   });
 
   it('rejects a mutation that was awaiting the server when Composer opened', async () => {
