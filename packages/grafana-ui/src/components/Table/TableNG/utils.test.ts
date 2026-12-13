@@ -1797,6 +1797,21 @@ describe('TableNG utils', () => {
       // measuring it after the array must not reuse the array's cached widths.
       expect(measurer('a,b,c', 50, field, 0, 20)).toBe(44);
     });
+
+    it('does not share cached widths between [null] and non-finite array elements', () => {
+      // JSON.stringify collapses [NaN], [Infinity] and [null] to "[null]", but inferPills
+      // renders NaN/Infinity as pills and drops null, so they must not share a cache entry.
+      const measurer = getPillCellHeightMeasurer(
+        jest.fn((str) => str.length * 5),
+        PILL_SPACING,
+        PILL_GAP,
+        20
+      );
+      expect(measurer([null], 100, {} as Field, 0, 20)).toBe(0);
+      expect(measurer([NaN], 100, {} as Field, 0, 20)).toBe(20);
+      expect(measurer([Infinity], 100, {} as Field, 0, 20)).toBe(20);
+      expect(measurer([null], 100, {} as Field, 0, 20)).toBe(0);
+    });
   });
 
   describe('buildHeaderHeightMeasurers', () => {
