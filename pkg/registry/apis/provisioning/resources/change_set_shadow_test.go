@@ -117,12 +117,13 @@ func (f staticSource) changeSet(context.Context, changeSetRequest) (authz.Change
 type staticDecider struct{ allowed map[string]bool }
 
 func (f staticDecider) Decide(_ context.Context, _ authlib.AuthInfo, cs authz.ChangeSet) (authz.Decision, error) {
-	d := authz.Decision{Allowed: map[string]bool{}, Reasons: map[string]string{}}
+	d := authz.Decision{Results: map[string]authz.ChangeResult{}}
 	for _, c := range cs.Changes {
-		d.Allowed[c.ID] = f.allowed[c.ID]
-		if !d.Allowed[c.ID] {
-			d.Reasons[c.ID] = "denied " + c.ID
+		result := authz.ChangeResult{Allowed: f.allowed[c.ID]}
+		if !result.Allowed {
+			result.Reason = "denied " + c.ID
 		}
+		d.Results[c.ID] = result
 	}
 	return d, nil
 }

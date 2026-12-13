@@ -21,9 +21,9 @@ import (
 type stubDecider struct{}
 
 func (stubDecider) Decide(_ context.Context, _ authlib.AuthInfo, cs authz.ChangeSet) (authz.Decision, error) {
-	d := authz.Decision{Allowed: make(map[string]bool, len(cs.Changes)), Reasons: map[string]string{}}
+	d := authz.Decision{Results: make(map[string]authz.ChangeResult, len(cs.Changes))}
 	for _, c := range cs.Changes {
-		d.Allowed[c.ID] = true
+		d.Results[c.ID] = authz.ChangeResult{Allowed: true}
 	}
 	return d, nil
 }

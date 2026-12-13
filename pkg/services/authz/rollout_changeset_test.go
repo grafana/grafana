@@ -29,6 +29,6 @@ func TestRolloutAccessClient_RoutesChangeSetsPerKind(t *testing.T) {
 
 	decision, err := changesetauthz.NewAuthorizer(client, nil).Decide(t.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: "stacks-1"}, cs)
 	require.NoError(t, err)
-	require.True(t, decision.Allowed["folder"], "folders stay on RBAC")
-	require.False(t, decision.Allowed["dashboard"], "dashboards go to Zanzana")
+	require.True(t, decision.Results["folder"].Allowed, "folders stay on RBAC")
+	require.False(t, decision.Results["dashboard"].Allowed, "dashboards go to Zanzana")
 }

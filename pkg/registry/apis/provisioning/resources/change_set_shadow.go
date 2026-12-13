@@ -212,9 +212,9 @@ func (s *ChangeSetShadow) decide(ctx context.Context, req changeSetRequest) (all
 	// The change set is allowed only when every change is.
 	allowed = true
 	for _, c := range cs.Changes {
-		if !decision.Allowed[c.ID] {
+		if result := decision.Results[c.ID]; !result.Allowed {
 			allowed = false
-			reasons = append(reasons, decision.Reasons[c.ID])
+			reasons = append(reasons, result.Reason)
 		}
 	}
 	return allowed, reasons, nil
