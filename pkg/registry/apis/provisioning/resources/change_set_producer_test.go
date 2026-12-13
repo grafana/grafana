@@ -137,7 +137,7 @@ func TestChangeSetProducer_WriteFile(t *testing.T) {
 		}, cs, err)
 	})
 
-	t.Run("a folder create for every directory with no folder", func(t *testing.T) {
+	t.Run("a folder create for every directory the write adds to the configured branch", func(t *testing.T) {
 		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
 
 		cs, err := tt.producer().WriteFile(t.Context(), "team/new/dash.json", dashboardFile("d1"))
@@ -145,6 +145,26 @@ func TestChangeSetProducer_WriteFile(t *testing.T) {
 			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: teamUID, Path: "team/", To: at(observedAt(""))},
 			{ID: "folder:team/new/", Action: authz.ActionCreate, Resource: folderGR, Name: newUID, Path: "team/new/", To: at(inAncestor(""))},
 			{ID: "write:team/new/dash.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "d1", Path: "team/new/dash.json", To: at(inAncestor(""))},
+		}, cs, err)
+	})
+
+	t.Run("no folder create for a directory that the configured branch has and storage does not yet", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "a/")
+
+		cs, err := tt.producer().WriteFile(t.Context(), "a/d.json", dashboardFile("d1"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:a/d.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "d1", Path: "a/d.json", To: at(inAncestor(""))},
+		}, cs, err)
+	})
+
+	t.Run("a folder create only for the directory the write adds below one that storage does not have yet", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "a/")
+		addedUID := ParseFolder("a/new/", locationRepo).ID
+
+		cs, err := tt.producer().WriteFile(t.Context(), "a/new/d.json", dashboardFile("d1"))
+		requireChanges(t, []authz.Change{
+			{ID: "folder:a/new/", Action: authz.ActionCreate, Resource: folderGR, Name: addedUID, Path: "a/new/", To: at(inAncestor(""))},
+			{ID: "write:a/new/d.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "d1", Path: "a/new/d.json", To: at(inAncestor(""))},
 		}, cs, err)
 	})
 
@@ -751,13 +771,20 @@ func TestChangeSetProducer_ConfiguredBranchAhead(t *testing.T) {
 		}, cs, err)
 		cs, err = tt.producer().WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
 		requireChanges(t, []authz.Change{
-			{ID: "folder:b/", Action: authz.ActionCreate, Resource: folderGR, Name: ParseFolder("b/", locationRepo).ID, Path: "b/", To: at(observedAt(""))},
 			{ID: "write:b/x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/new.json", To: at(observedAt("stable-x"))},
 		}, cs, err)
 		cs, err = tt.producer().MoveFile(t.Context(), "d.json", "b/x/d.json", nil)
 		requireChanges(t, []authz.Change{
-			{ID: "folder:b/", Action: authz.ActionCreate, Resource: folderGR, Name: ParseFolder("b/", locationRepo).ID, Path: "b/", To: at(observedAt(""))},
 			{ID: "write:b/x/d.json", Action: authz.ActionUpdate, Resource: dashboardGR, Name: "d", Path: "b/x/d.json", From: at(observedAt("")), To: at(observedAt("stable-x"))},
+		}, cs, err)
+	})
+
+	t.Run("a dashboard in the moved directory, in a repository that syncs, is created in the stored folder only", func(t *testing.T) {
+		tt := setup(t)
+		tt.cfg.Spec.Sync.Enabled = true
+		cs, err := tt.producer().WriteFile(t.Context(), "b/x/dash.json", dashboardFile("xdash"))
+		requireChanges(t, []authz.Change{
+			{ID: "write:b/x/dash.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "xdash", Path: "b/x/dash.json", To: at(observedAt("stable-x"))},
 		}, cs, err)
 	})
 
@@ -773,7 +800,6 @@ func TestChangeSetProducer_ConfiguredBranchAhead(t *testing.T) {
 		tt := setup(t)
 		cs, err := tt.producerOn("feat", nil).WriteFile(t.Context(), "b/x/new.json", dashboardFile("new"))
 		requireChanges(t, []authz.Change{
-			{ID: "folder:b/", Action: authz.ActionCreate, Resource: folderGR, Name: ParseFolder("b/", locationRepo).ID, Path: "b/", To: at(observedAt(""))},
 			{ID: "write:b/x/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "b/x/new.json", To: at(observedAt("stable-x"))},
 		}, cs, err)
 	})
@@ -782,7 +808,6 @@ func TestChangeSetProducer_ConfiguredBranchAhead(t *testing.T) {
 		tt := setup(t)
 		cs, err := tt.producerOn("feat", nil).MoveFile(t.Context(), "d.json", "b/x/d.json", nil)
 		requireChanges(t, []authz.Change{
-			{ID: "folder:b/", Action: authz.ActionCreate, Resource: folderGR, Name: ParseFolder("b/", locationRepo).ID, Path: "b/", To: at(observedAt(""))},
 			{ID: "write:b/x/d.json", Action: authz.ActionUpdate, Resource: dashboardGR, Name: "d", Path: "b/x/d.json", From: at(observedAt("")), To: at(observedAt("stable-x"))},
 		}, cs, err)
 	})
@@ -802,7 +827,6 @@ func TestChangeSetProducer_ForeignFolder(t *testing.T) {
 		tt := setup(t)
 		cs, err := tt.producer().WriteFile(t.Context(), "team/new.json", dashboardFile("new"))
 		requireChanges(t, []authz.Change{
-			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: "foreign", Path: "team/", To: at(observedAt(""))},
 			{ID: "write:team/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "team/new.json", To: at(inAncestor(""))},
 		}, cs, err)
 		cs, err = tt.producer().UpdateFolder(t.Context(), "team/")
@@ -889,7 +913,6 @@ func TestChangeSetProducer_ForeignFolder(t *testing.T) {
 
 		cs, err := tt.producer().WriteFile(t.Context(), "team/new.json", dashboardFile("new"))
 		requireChanges(t, []authz.Change{
-			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: "foreign", Path: "team/", To: at(observedAt(""))},
 			{ID: "write:team/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "team/new.json", To: at(inAncestor(""))},
 		}, cs, err)
 	})
@@ -908,11 +931,10 @@ func TestChangeSetProducer_ForeignFolder(t *testing.T) {
 		require.ErrorIs(t, err, ErrUnknownFolder)
 	})
 
-	t.Run("a write to another branch creates the directory's folder at the nearest folder", func(t *testing.T) {
+	t.Run("a write to another branch is checked at the nearest folder, without a create of a directory the configured branch has", func(t *testing.T) {
 		tt := setup(t)
 		cs, err := tt.producerOn("feat", nil).WriteFile(t.Context(), "team/new.json", dashboardFile("new"))
 		requireChanges(t, []authz.Change{
-			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: "foreign", Path: "team/", To: at(observedAt(""))},
 			{ID: "write:team/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "team/new.json", To: at(inAncestor(""))},
 		}, cs, err)
 	})

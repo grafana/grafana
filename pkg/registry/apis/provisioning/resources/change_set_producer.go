@@ -430,9 +430,9 @@ func (b *changeSetBuilder) createFolder(ctx context.Context, dir, uid string) er
 }
 
 // destination is where a write of path lands: for a folder-scoped kind, the
-// folder of the directory that holds path, after the folder creates for the
-// directories on path with no folder; for any other kind, no folder, after the
-// folder creates for the directories the write adds to the configured branch.
+// folder of the directory that holds path, or the nearest folder above it; for
+// any other kind, no folder. Either way, it adds a folder create for each
+// directory the write adds to the configured branch.
 func (b *changeSetBuilder) destination(ctx context.Context, path string, folderScoped bool) (*authz.Location, error) {
 	if !folderScoped {
 		if err := b.addedDirectories(ctx, path); err != nil {
@@ -449,8 +449,10 @@ func (b *changeSetBuilder) destination(ctx context.Context, path string, folderS
 	if err := b.p.folderConflict(res.PathFolders); err != nil {
 		return nil, err
 	}
-	for _, m := range res.Missing {
-		b.addFolderCreate(m)
+	// A directory that the configured branch already has gets its folder from
+	// the next sync, not from this request.
+	if err := b.addAddedFolders(ctx, res.Missing); err != nil {
+		return nil, err
 	}
 	return &res.Destination, nil
 }
@@ -494,10 +496,15 @@ func (b *changeSetBuilder) addedDirectories(ctx context.Context, path string) er
 	if err != nil {
 		return fmt.Errorf("resolve %q: %w", path, err)
 	}
-	// Missing directories that are on the configured branch already are not
-	// added; from the first one that is not, every directory below is added.
+	return b.addAddedFolders(ctx, res.Missing)
+}
+
+// addAddedFolders adds a folder create for each directory in missing that the
+// configured branch does not have. missing is top first, so from the first
+// such directory every directory below is added as well.
+func (b *changeSetBuilder) addAddedFolders(ctx context.Context, missing []MissingFolder) error {
 	added := false
-	for _, m := range res.Missing {
+	for _, m := range missing {
 		if !added {
 			onBranch, err := b.p.directoryOnBranch(ctx, m.Dir)
 			if err != nil {
