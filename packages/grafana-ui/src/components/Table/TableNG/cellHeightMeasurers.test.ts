@@ -65,6 +65,22 @@ describe('buildCellHeightMeasurers', () => {
     expect(measurers![0].fieldIdxs).toEqual([0]);
   });
 
+  it('measures a Pill option on a number field as text, matching the AutoCell fallback', () => {
+    const fields: Field[] = [
+      {
+        name: 'Level',
+        type: FieldType.number,
+        values: [1, 2],
+        config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
+      },
+    ];
+    const measurers = buildCellHeightMeasurers(fields, ctx, theme);
+    // The Auto measurer carries the cheap estimate; the pill measurer does not.
+    expect(measurers).toHaveLength(1);
+    expect(measurers![0].estimate).toEqual(expect.any(Function));
+    expect(measurers![0].fieldIdxs).toEqual([0]);
+  });
+
   it.each([
     [false, 22, 48],
     [true, 24, 52],
