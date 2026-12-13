@@ -36,8 +36,8 @@ type ChangeSetProducer struct {
 	repo      *provisioning.Repository
 	reader    repository.Reader
 	clients   ResourceClients
-	locations *LocationResolver
-	resolver  authz.LocationResolver
+	locations *PathResolverFactory
+	resolver  PathResolver
 	// ref is the branch the write goes to; empty for the configured branch.
 	ref string
 }
@@ -45,13 +45,13 @@ type ChangeSetProducer struct {
 // NewChangeSetProducer returns a producer for writes to the configured branch.
 // OnRef returns one for another branch.
 func NewChangeSetProducer(reader repository.Reader, clients ResourceClients) *ChangeSetProducer {
-	locations := NewLocationResolver(reader, clients)
+	locations := NewPathResolverFactory(reader, clients)
 	return &ChangeSetProducer{
 		repo:      reader.Config(),
 		reader:    reader,
 		clients:   clients,
 		locations: locations,
-		resolver:  locations.ForSet(),
+		resolver:  locations.ForRef(""),
 	}
 }
 
@@ -94,13 +94,13 @@ type changeSetBuilder struct {
 }
 
 // OnRef returns the producer for a write to ref: with the same resolver on
-// the configured branch, and with a resolver from ForWorkingBranch on another
+// the configured branch, and with a resolver from ForRef on another
 // branch.
 func (p *ChangeSetProducer) OnRef(ref string) *ChangeSetProducer {
 	onRef := *p
 	onRef.ref = ref
 	if !onRef.onConfiguredBranch() {
-		onRef.resolver = p.locations.ForWorkingBranch()
+		onRef.resolver = p.locations.ForRef(ref)
 	}
 	return &onRef
 }
@@ -235,12 +235,12 @@ func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz
 	b := p.newSet()
 	// The write updates the folders of dir and of every directory above it.
 	if p.checksFolders() {
-		loc, _, err := p.resolver.ResolvePath(ctx, safepath.Join(dir, folderMetadataFileName))
+		res, err := p.resolver.ResolvePath(ctx, safepath.Join(dir, folderMetadataFileName))
 		// Without a root folder the path has no folders to check, as before.
-		if err != nil && !errors.Is(err, authz.ErrUnknownFolder) {
+		if err != nil && !errors.Is(err, ErrUnknownFolder) {
 			return authz.ChangeSet{}, fmt.Errorf("resolve %q: %w", dir, err)
 		}
-		if err := p.folderConflict(loc); err != nil {
+		if err := p.folderConflict(res.PathFolders); err != nil {
 			return authz.ChangeSet{}, err
 		}
 	}
@@ -440,19 +440,19 @@ func (b *changeSetBuilder) destination(ctx context.Context, path string, folderS
 		}
 		return &authz.Location{Provenance: authz.ProvenanceObserved}, nil
 	}
-	loc, missing, err := b.p.resolver.ResolvePath(ctx, path)
+	res, err := b.p.resolver.ResolvePath(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("resolve %q: %w", path, err)
 	}
 	// The write creates or updates the folders on path: on the configured
 	// branch, one that it cannot write into is ErrFolderConflict.
-	if err := b.p.folderConflict(loc); err != nil {
+	if err := b.p.folderConflict(res.PathFolders); err != nil {
 		return nil, err
 	}
-	for _, m := range missing {
+	for _, m := range res.Missing {
 		b.addFolderCreate(m)
 	}
-	return changeLocation(loc), nil
+	return &res.Destination, nil
 }
 
 // checksFolders reports whether writes check the managers of the folders on
@@ -463,26 +463,19 @@ func (p *ChangeSetProducer) checksFolders() bool {
 }
 
 // folderConflict returns ErrFolderConflict when checksFolders holds and a
-// folder on the path that loc was resolved for has a manager identity other
+// folder on a resolved path, among folders, has a manager identity other
 // than this repository: another manager's folder, or one with no manager. The
 // folder manager compares the identity only, whatever the manager kind.
-func (p *ChangeSetProducer) folderConflict(loc authz.Location) error {
+func (p *ChangeSetProducer) folderConflict(folders []PathFolder) error {
 	if !p.checksFolders() {
 		return nil
 	}
-	for _, f := range loc.PathFolders {
+	for _, f := range folders {
 		if f.ManagerIdentity != p.repo.Name {
 			return fmt.Errorf("%w: %q", ErrFolderConflict, f.Dir)
 		}
 	}
 	return nil
-}
-
-// changeLocation is loc as the From or To of a change: the folder, without the
-// path's folders that the resolver returns with it.
-func changeLocation(loc authz.Location) *authz.Location {
-	loc.PathFolders = nil
-	return &loc
 }
 
 // addedDirectories adds a folder create for each directory on path that is
@@ -497,14 +490,14 @@ func (b *changeSetBuilder) addedDirectories(ctx context.Context, path string) er
 	if err != nil || onBranch {
 		return err
 	}
-	_, missing, err := b.p.resolver.ResolvePath(ctx, path)
+	res, err := b.p.resolver.ResolvePath(ctx, path)
 	if err != nil {
 		return fmt.Errorf("resolve %q: %w", path, err)
 	}
 	// Missing directories that are on the configured branch already are not
 	// added; from the first one that is not, every directory below is added.
 	added := false
-	for _, m := range missing {
+	for _, m := range res.Missing {
 		if !added {
 			onBranch, err := b.p.directoryOnBranch(ctx, m.Dir)
 			if err != nil {
@@ -520,7 +513,7 @@ func (b *changeSetBuilder) addedDirectories(ctx context.Context, path string) er
 }
 
 // addFolderCreate adds the create of the folder of m.Dir, named m.UID, at m.To.
-func (b *changeSetBuilder) addFolderCreate(m authz.MissingFolder) {
+func (b *changeSetBuilder) addFolderCreate(m MissingFolder) {
 	to := m.To
 	b.add(authz.Change{ID: "folder:" + m.Dir, Action: authz.ActionCreate, Resource: FolderResource.GroupResource(), Name: m.UID, Path: m.Dir, To: &to})
 }
@@ -528,14 +521,14 @@ func (b *changeSetBuilder) addFolderCreate(m authz.MissingFolder) {
 // observedLocation is the folder of the directory that holds path, when that
 // directory has one.
 func (b *changeSetBuilder) observedLocation(ctx context.Context, path string) (*authz.Location, error) {
-	loc, _, err := b.p.resolver.ResolvePath(ctx, path)
+	res, err := b.p.resolver.ResolvePath(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("resolve %q: %w", path, err)
 	}
-	if loc.Provenance != authz.ProvenanceObserved {
+	if res.Destination.Provenance != authz.ProvenanceObserved {
 		return nil, fmt.Errorf("%w: %q", ErrNoStoredLocation, path)
 	}
-	return changeLocation(loc), nil
+	return &res.Destination, nil
 }
 
 // readResource reads and parses the file at path on the configured branch.
