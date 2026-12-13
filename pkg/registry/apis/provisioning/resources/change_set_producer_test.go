@@ -1215,3 +1215,50 @@ func TestChangeSetProducer_DeleteFolderResourcesOutside(t *testing.T) {
 		require.ErrorIs(t, err, ErrResourceConflict)
 	})
 }
+
+func TestChangeSetDerivation(t *testing.T) {
+	stored := &unstructured.Unstructured{}
+	stored.SetName("d")
+	meta, err := utils.MetaAccessor(stored)
+	require.NoError(t, err)
+	meta.SetFolder("team")
+	inStorage := &fileResource{resource: dashboardGR, name: "d", folderScoped: true, stored: stored}
+	notStored := &fileResource{resource: dashboardGR, name: "d", folderScoped: true}
+
+	t.Run("a write of a resource that storage does not have is a create", func(t *testing.T) {
+		c, err := writeChange("write:d.json", "d.json", notStored, at(observedAt("x")))
+		require.NoError(t, err)
+		require.Equal(t, authz.Change{ID: "write:d.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "d", Path: "d.json", To: at(observedAt("x"))}, c)
+	})
+
+	t.Run("a write of a stored resource is an update from its stored folder", func(t *testing.T) {
+		c, err := writeChange("write:d.json", "d.json", inStorage, at(observedAt("x")))
+		require.NoError(t, err)
+		require.Equal(t, authz.Change{ID: "write:d.json", Action: authz.ActionUpdate, Resource: dashboardGR, Name: "d", Path: "d.json", From: at(observedAt("team")), To: at(observedAt("x"))}, c)
+	})
+
+	t.Run("a delete", func(t *testing.T) {
+		require.Equal(t, authz.Change{ID: "delete:d.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "d", Path: "d.json", From: at(observedAt("team"))},
+			deleteChange("delete:d.json", "d.json", inStorage, at(observedAt("team"))))
+	})
+
+	t.Run("a folder create", func(t *testing.T) {
+		m := MissingFolder{Dir: "a/b/", UID: "b-uid", To: inAncestor("a")}
+		require.Equal(t, authz.Change{ID: "folder:a/b/", Action: authz.ActionCreate, Resource: folderGR, Name: "b-uid", Path: "a/b/", To: at(inAncestor("a"))}, folderCreate(m))
+	})
+
+	missing := []MissingFolder{{Dir: "a/"}, {Dir: "a/b/"}, {Dir: "a/b/c/"}}
+	for name, tc := range map[string]struct {
+		onBranch []bool
+		want     []MissingFolder
+	}{
+		"every directory on the branch":                  {onBranch: []bool{true, true, true}, want: nil},
+		"from the first directory that is not":           {onBranch: []bool{true, false, false}, want: missing[1:]},
+		"no directory on the branch":                     {onBranch: []bool{false, false, false}, want: missing},
+		"a directory on the branch below one that isn't": {onBranch: []bool{false, true, false}, want: missing},
+	} {
+		t.Run("added folders: "+name, func(t *testing.T) {
+			require.Equal(t, tc.want, addedFolders(missing, tc.onBranch))
+		})
+	}
+}

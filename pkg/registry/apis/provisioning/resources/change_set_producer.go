@@ -508,20 +508,33 @@ func (b *changeSetBuilder) write(ctx context.Context, id, path string, res *file
 	if err != nil {
 		return err
 	}
-	c := authz.Change{ID: id, Action: authz.ActionCreate, Resource: res.resource, Name: res.name, Path: path, To: to}
-	// A resource in storage is updated from its stored folder.
+	// A resource in storage is updated, when this repository may.
 	if res.stored != nil {
 		if err := b.p.ownershipConflict(ctx, res.stored); err != nil {
 			return err
 		}
-		from, err := res.storedLocation()
-		if err != nil {
-			return err
-		}
-		c.Action = authz.ActionUpdate
-		c.From = from
+	}
+	c, err := writeChange(id, path, res, to)
+	if err != nil {
+		return err
 	}
 	return b.add(c)
+}
+
+// writeChange is the change that writes res at path, to to: a create, or an
+// update from its stored folder when storage has res.
+func writeChange(id, path string, res *fileResource, to *authz.Location) (authz.Change, error) {
+	c := authz.Change{ID: id, Action: authz.ActionCreate, Resource: res.resource, Name: res.name, Path: path, To: to}
+	if res.stored == nil {
+		return c, nil
+	}
+	from, err := res.storedLocation()
+	if err != nil {
+		return authz.Change{}, err
+	}
+	c.Action = authz.ActionUpdate
+	c.From = from
+	return c, nil
 }
 
 // displaced adds a delete of the resource the configured branch holds at path,
@@ -575,7 +588,12 @@ func (b *changeSetBuilder) deleteResource(ctx context.Context, id, path string, 
 	if err != nil {
 		return err
 	}
-	return b.add(authz.Change{ID: id, Action: authz.ActionDelete, Resource: res.resource, Name: res.name, Path: path, From: from})
+	return b.add(deleteChange(id, path, res, from))
+}
+
+// deleteChange is the delete of res at path, from from.
+func deleteChange(id, path string, res *fileResource, from *authz.Location) authz.Change {
+	return authz.Change{ID: id, Action: authz.ActionDelete, Resource: res.resource, Name: res.name, Path: path, From: from}
 }
 
 // createFolder adds the create of the folder uid for dir, in the folder of its
@@ -663,28 +681,39 @@ func (b *changeSetBuilder) addedDirectories(ctx context.Context, path string) er
 // configured branch does not have. missing is top first, so from the first
 // such directory every directory below is added as well.
 func (b *changeSetBuilder) addAddedFolders(ctx context.Context, missing []MissingFolder) error {
-	added := false
-	for _, m := range missing {
-		if !added {
-			f, err := b.p.view.LookupDir(ctx, m.Dir)
-			if err != nil {
-				return err
-			}
-			added = !f.OnBranch
+	onBranch := make([]bool, len(missing))
+	for i, m := range missing {
+		f, err := b.p.view.LookupDir(ctx, m.Dir)
+		if err != nil {
+			return err
 		}
-		if added {
-			if err := b.addFolderCreate(m); err != nil {
-				return err
-			}
+		onBranch[i] = f.OnBranch
+	}
+	for _, m := range addedFolders(missing, onBranch) {
+		if err := b.add(folderCreate(m)); err != nil {
+			return err
 		}
 	}
 	return nil
 }
 
-// addFolderCreate adds the create of the folder of m.Dir, named m.UID, at m.To.
-func (b *changeSetBuilder) addFolderCreate(m MissingFolder) error {
+// addedFolders returns the directories of missing that a write adds to the
+// configured branch, where onBranch[i] tells whether the branch has
+// missing[i]. missing is top first, so from the first directory that the branch
+// does not have, every directory below is added as well.
+func addedFolders(missing []MissingFolder, onBranch []bool) []MissingFolder {
+	for i := range missing {
+		if !onBranch[i] {
+			return missing[i:]
+		}
+	}
+	return nil
+}
+
+// folderCreate is the create of the folder of m.Dir, named m.UID, at m.To.
+func folderCreate(m MissingFolder) authz.Change {
 	to := m.To
-	return b.add(authz.Change{ID: "folder:" + m.Dir, Action: authz.ActionCreate, Resource: FolderResource.GroupResource(), Name: m.UID, Path: m.Dir, To: &to})
+	return authz.Change{ID: "folder:" + m.Dir, Action: authz.ActionCreate, Resource: FolderResource.GroupResource(), Name: m.UID, Path: m.Dir, To: &to}
 }
 
 // observedLocation is the folder of the directory that holds path, when that
