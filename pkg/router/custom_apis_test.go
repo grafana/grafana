@@ -15,6 +15,7 @@ import (
 	"github.com/grafana/authlib/types"
 	"github.com/grafana/dskit/services"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	apidiscoveryv2 "k8s.io/api/apidiscovery/v2"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -475,4 +476,36 @@ func TestStoredCustomAPIsColdReadStopsWaitingForItsCaller(t *testing.T) {
 		close(release)
 		synctest.Wait()
 	})
+}
+
+func TestCustomAPISearchEndpointOptOut(t *testing.T) {
+	c := newTestStoredCustomAPIs(t, func(context.Context, string) ([]customv0alpha1.CustomAPI, []customv0alpha1.CustomKind, error) {
+		widgets := testCustomKind("stacks-1", "inventory", "Widget", "widgets")
+		widgets.Spec.Search = &customv0alpha1.CustomKindKindSearch{Endpoint: new(false)}
+		return []customv0alpha1.CustomAPI{testCustomAPI("stacks-1", "inventory")},
+			[]customv0alpha1.CustomKind{widgets, testCustomKind("stacks-1", "inventory", "Gadget", "gadgets")}, nil
+	})
+	backends, err := c.Backends(t.Context(), "stacks-1")
+	require.NoError(t, err)
+	require.Len(t, backends, 1)
+	handler, err := backends[0].Load(t.Context())
+	require.NoError(t, err)
+	t.Cleanup(handler.(destroyer).Destroy)
+
+	req := httptest.NewRequest(http.MethodGet, "/openapi/v3/apis/inventory.stacks-1.x.grafana.app/v0alpha1", nil)
+	req = req.WithContext(identity.WithRequester(req.Context(), &identity.StaticRequester{
+		Type: types.TypeUser, OrgID: 1, Namespace: "stacks-1",
+	}))
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+	var doc struct {
+		Paths map[string]json.RawMessage `json:"paths"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &doc))
+
+	const prefix = "/apis/inventory.stacks-1.x.grafana.app/v0alpha1/namespaces/{namespace}/"
+	assert.NotContains(t, doc.Paths, prefix+"widgets/search")
+	assert.Contains(t, doc.Paths, prefix+"widgets")
+	assert.Contains(t, doc.Paths, prefix+"gadgets/search")
 }
