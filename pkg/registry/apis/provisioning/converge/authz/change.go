@@ -21,8 +21,8 @@ const (
 	// ProvenanceObserved is a location read from Grafana storage.
 	ProvenanceObserved Provenance = "observed"
 	// ProvenanceResolved is a destination resolved from another trusted source. A
-	// destination in a folder the same change set creates is given as that
-	// folder's nearest existing ancestor, with Location.Ancestor set.
+	// destination in a folder that does not exist yet is given as the nearest
+	// existing folder above it, with Location.Ancestor set.
 	ProvenanceResolved Provenance = "resolved"
 )
 
@@ -36,9 +36,10 @@ type Location struct {
 	// not folder-scoped.
 	Folder     string
 	Provenance Provenance
-	// Ancestor marks a destination in a folder the same change set creates:
-	// Folder is then that folder's nearest existing ancestor, and an update
-	// with this destination is a move even when Folder is its current folder.
+	// Ancestor marks a destination in a folder that does not exist yet, whether
+	// or not the same change set creates it: Folder is then the nearest existing
+	// folder above it, and an update with this destination is a move even when
+	// Folder is its current folder.
 	// It needs ProvenanceResolved.
 	Ancestor bool
 }

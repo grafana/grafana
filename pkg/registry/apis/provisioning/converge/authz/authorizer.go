@@ -21,12 +21,23 @@ type ChangeSet struct {
 	Changes   []Change
 }
 
-// Decision holds exactly one entry per Change.ID.
+// BatchChecker answers access checks in batches, as the requester.
+// authlib.AccessClient satisfies it.
+type BatchChecker interface {
+	BatchCheck(ctx context.Context, requester authlib.AuthInfo, req authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error)
+}
+
+// Decision holds exactly one result per Change.ID.
 type Decision struct {
-	Allowed map[string]bool
-	// Reasons name the action and the kind of each denied change, never its
-	// location.
-	Reasons map[string]string
+	Results map[string]ChangeResult
+}
+
+// ChangeResult is the decision on one change.
+type ChangeResult struct {
+	Allowed bool
+	// Reason names the action and the kind of a denied change, never its
+	// location. It is empty for an allowed change.
+	Reason string
 }
 
 // Authorized is a change set whose every change was allowed for the requester.
@@ -60,13 +71,13 @@ func cloneChanges(changes []Change) []Change {
 // Authorizer judges change sets with a rule set, through BatchCheck as the
 // requester.
 type Authorizer struct {
-	client authlib.AccessClient
+	client BatchChecker
 	rules  RuleSet
 }
 
-// NewAuthorizer returns an authorizer over rules, or DefaultRules when rules is
-// nil.
-func NewAuthorizer(client authlib.AccessClient, rules RuleSet) *Authorizer {
+// NewAuthorizer returns an authorizer that checks through client, over rules,
+// or DefaultRules when rules is nil.
+func NewAuthorizer(client BatchChecker, rules RuleSet) *Authorizer {
 	if rules == nil {
 		rules = DefaultRules()
 	}
@@ -117,26 +128,23 @@ func (a *Authorizer) Decide(ctx context.Context, requester authlib.AuthInfo, cs 
 		return Decision{}, err
 	}
 
-	decision := Decision{
-		Allowed: make(map[string]bool, len(cs.Changes)),
-		Reasons: make(map[string]string),
-	}
+	decision := Decision{Results: make(map[string]ChangeResult, len(cs.Changes))}
 	for i, c := range cs.Changes {
-		allowed := false
+		result := ChangeResult{}
 		if !keptFromK6[i] {
 			own := make(map[string]authlib.BatchCheckResult)
 			for _, check := range evaluations[i].Checks() {
 				own[check.CorrelationID] = results[batchCheckID(i, check.CorrelationID)]
 			}
-			allowed, err = evaluations[i].Allowed(own)
+			result.Allowed, err = evaluations[i].Allowed(own)
 			if err != nil {
 				return Decision{}, err
 			}
 		}
-		decision.Allowed[c.ID] = allowed
-		if !allowed {
-			decision.Reasons[c.ID] = fmt.Sprintf("not allowed to %s %s", c.Action, c.Resource)
+		if !result.Allowed {
+			result.Reason = fmt.Sprintf("not allowed to %s %s", c.Action, c.Resource)
 		}
+		decision.Results[c.ID] = result
 	}
 	return decision, nil
 }
@@ -151,8 +159,8 @@ func (a *Authorizer) Authorize(ctx context.Context, requester authlib.AuthInfo, 
 		return nil, err
 	}
 	for _, c := range changes {
-		if !decision.Allowed[c.ID] {
-			return nil, apierrors.NewForbidden(c.Resource, "", errors.New(decision.Reasons[c.ID]))
+		if result := decision.Results[c.ID]; !result.Allowed {
+			return nil, apierrors.NewForbidden(c.Resource, "", errors.New(result.Reason))
 		}
 	}
 

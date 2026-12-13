@@ -71,8 +71,44 @@ func (r judgeErrorRule) Allowed(authlib.AuthInfo, Change, map[string]bool) (bool
 	return false, r.err
 }
 
+// batchCheckerFunc is a BatchChecker that is not an access client.
+type batchCheckerFunc func(authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error)
+
+func (f batchCheckerFunc) BatchCheck(_ context.Context, _ authlib.AuthInfo, req authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
+	return f(req)
+}
+
+var _ BatchChecker = authlib.AccessClient(nil)
+
 func dashboardCreate(id, folder string) Change {
 	return Change{ID: id, Action: ActionCreate, Resource: dashboards, Name: id, To: observed(folder)}
+}
+
+// allowedByID returns whether d allows each change, by change ID.
+func allowedByID(d Decision) map[string]bool {
+	allowed := make(map[string]bool, len(d.Results))
+	for id, result := range d.Results {
+		allowed[id] = result.Allowed
+	}
+	return allowed
+}
+
+func TestAuthorizerWithBatchChecker(t *testing.T) {
+	var requests int
+	client := batchCheckerFunc(func(req authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
+		requests++
+		results := make(map[string]authlib.BatchCheckResult, len(req.Checks))
+		for _, check := range req.Checks {
+			results[check.CorrelationID] = authlib.BatchCheckResult{Allowed: check.Folder == "team"}
+		}
+		return authlib.BatchCheckResponse{Results: results}, nil
+	})
+	cs := ChangeSet{Namespace: "default", Changes: []Change{dashboardCreate("in-team", "team"), dashboardCreate("elsewhere", "other")}}
+
+	decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
+	require.NoError(t, err)
+	require.Equal(t, map[string]bool{"in-team": true, "elsewhere": false}, allowedByID(decision))
+	require.Equal(t, 1, requests)
 }
 
 func TestAuthorizerDecide(t *testing.T) {
@@ -85,9 +121,12 @@ func TestAuthorizerDecide(t *testing.T) {
 
 	decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
 	require.NoError(t, err)
-	require.Equal(t, map[string]bool{"create": true, "delete": false, "move": true}, decision.Allowed, "a deny does not stop the other decisions")
-	require.Equal(t, map[string]string{"delete": "not allowed to delete dashboards.dashboard.grafana.app"}, decision.Reasons)
-	require.NotContains(t, decision.Reasons["delete"], "other", "reasons do not name the folder")
+	require.Equal(t, map[string]ChangeResult{
+		"create": {Allowed: true},
+		"delete": {Reason: "not allowed to delete dashboards.dashboard.grafana.app"},
+		"move":   {Allowed: true},
+	}, decision.Results, "a deny does not stop the other decisions")
+	require.NotContains(t, decision.Results["delete"].Reason, "other", "reasons do not name the folder")
 }
 
 func TestAuthorizerBatches(t *testing.T) {
@@ -122,7 +161,7 @@ func TestAuthorizerBatches(t *testing.T) {
 
 		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, ChangeSet{Namespace: "default", Changes: changes})
 		require.NoError(t, err)
-		require.Len(t, decision.Allowed, authlib.MaxBatchCheckItems+1)
+		require.Len(t, decision.Results, authlib.MaxBatchCheckItems+1)
 		require.Len(t, client.batches, 2)
 		require.Len(t, client.batches[0].Checks, authlib.MaxBatchCheckItems)
 		require.Len(t, client.batches[1].Checks, 1)
@@ -165,7 +204,7 @@ func TestAuthorizerCheckFailures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			decision, err := NewAuthorizer(tt.client, nil).Decide(t.Context(), alice, cs)
 			require.ErrorIs(t, err, ErrCheckFailed)
-			require.Nil(t, decision.Allowed)
+			require.Nil(t, decision.Results)
 			require.Len(t, tt.client.batches, 1, "later requests are not sent")
 
 			authorized, err := NewAuthorizer(tt.client, nil).Authorize(t.Context(), alice, cs)
@@ -192,7 +231,7 @@ func TestAuthorizerInvalidChangeSet(t *testing.T) {
 			client := &fakeAccessClient{}
 			decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, tt.cs)
 			require.ErrorIs(t, err, ErrInvalidChange)
-			require.Nil(t, decision.Allowed)
+			require.Nil(t, decision.Results)
 			require.Empty(t, client.batches, "nothing is checked")
 		})
 	}
@@ -202,7 +241,7 @@ func TestAuthorizerInvalidChangeSet(t *testing.T) {
 		rules := append(DefaultRules(), judgeErrorRule{err: judgeErr})
 		decision, err := NewAuthorizer(&fakeAccessClient{}, rules).Decide(t.Context(), alice, ChangeSet{Namespace: "default", Changes: []Change{valid}})
 		require.ErrorIs(t, err, judgeErr)
-		require.Nil(t, decision.Allowed)
+		require.Nil(t, decision.Results)
 	})
 
 	t.Run("missing access client", func(t *testing.T) {
@@ -305,6 +344,31 @@ func TestAuthorizerCreatesInAFolderOfTheSameSet(t *testing.T) {
 	}
 }
 
+func TestAuthorizerDestinationsInAFolderThatDoesNotExistYet(t *testing.T) {
+	cs := ChangeSet{Namespace: "default", Changes: []Change{
+		{ID: "create", Action: ActionCreate, Resource: dashboards, Name: "new", To: ancestor("team")},
+		{ID: "update", Action: ActionUpdate, Resource: dashboards, Name: "dash", From: observed("team"), To: ancestor("team")},
+	}}
+
+	for _, canCreate := range []bool{true, false} {
+		client := &fakeAccessClient{allow: func(c authlib.BatchCheckItem) bool {
+			return c.Verb != utils.VerbCreate || canCreate
+		}}
+		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
+		require.NoError(t, err)
+		require.Equal(t, map[string]bool{"create": canCreate, "update": canCreate}, allowedByID(decision), "the update is a move with no folder create in the set")
+
+		var checks []authlib.BatchCheckItem
+		for _, batch := range client.batches {
+			checks = append(checks, batch.Checks...)
+		}
+		require.Len(t, checks, 3, "create; update and create of the move")
+		for _, check := range checks {
+			require.Equal(t, "team", check.Folder)
+		}
+	}
+}
+
 func TestAuthorizerCreatesInARootFolderOfTheSameSet(t *testing.T) {
 	cs := ChangeSet{Namespace: "default", Changes: []Change{
 		{ID: "folder", Action: ActionCreate, Resource: folderResource, Name: "new", To: observed("")},
@@ -318,7 +382,7 @@ func TestAuthorizerCreatesInARootFolderOfTheSameSet(t *testing.T) {
 		}}
 		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
 		require.NoError(t, err)
-		require.Equal(t, map[string]bool{"folder": true, "subfolder": true, "dashboard": canCreateDashboards}, decision.Allowed)
+		require.Equal(t, map[string]bool{"folder": true, "subfolder": true, "dashboard": canCreateDashboards}, allowedByID(decision))
 		for _, batch := range client.batches {
 			for _, check := range batch.Checks {
 				require.Equal(t, utils.VerbCreate, check.Verb)
@@ -341,7 +405,7 @@ func TestAuthorizerMovesIntoAFolderOfTheSameSet(t *testing.T) {
 		}}
 		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
 		require.NoError(t, err)
-		require.Equal(t, map[string]bool{"folder": true, "dashboard": canCreate}, decision.Allowed)
+		require.Equal(t, map[string]bool{"folder": true, "dashboard": canCreate}, allowedByID(decision))
 	}
 }
 
@@ -357,7 +421,7 @@ func TestAuthorizerMovesAFolderIntoAFolderOfTheSameSet(t *testing.T) {
 		}}
 		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
 		require.NoError(t, err)
-		require.Equal(t, map[string]bool{"new": true, "child": canCreateChild}, decision.Allowed)
+		require.Equal(t, map[string]bool{"new": true, "child": canCreateChild}, allowedByID(decision))
 
 		require.Len(t, client.batches, 1)
 		checks := client.batches[0].Checks
@@ -389,7 +453,7 @@ func TestAuthorizerK6Folder(t *testing.T) {
 		client := &fakeAccessClient{allow: func(authlib.BatchCheckItem) bool { return true }}
 		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
 		require.NoError(t, err)
-		require.Equal(t, map[string]bool{"k6": false, "inside": false, "elsewhere": true}, decision.Allowed)
+		require.Equal(t, map[string]bool{"k6": false, "inside": false, "elsewhere": true}, allowedByID(decision))
 		require.False(t, sentK6(client), "checks on the k6 folder are not sent")
 	})
 
@@ -402,7 +466,7 @@ func TestAuthorizerK6Folder(t *testing.T) {
 			requester := &identity.StaticRequester{Type: typ, UserUID: "caller"}
 			decision, err := NewAuthorizer(client, nil).Decide(t.Context(), requester, cs)
 			require.NoError(t, err)
-			require.Equal(t, map[string]bool{"k6": true, "inside": true, "elsewhere": true}, decision.Allowed)
+			require.Equal(t, map[string]bool{"k6": true, "inside": true, "elsewhere": true}, allowedByID(decision))
 			require.True(t, sentK6(client), "checks on the k6 folder are sent")
 		})
 	}
@@ -426,7 +490,7 @@ func TestAuthorizerK6FolderCreate(t *testing.T) {
 		client := &fakeAccessClient{allow: func(authlib.BatchCheckItem) bool { return true }}
 		decision, err := NewAuthorizer(client, nil).Decide(t.Context(), alice, cs)
 		require.NoError(t, err)
-		require.Equal(t, map[string]bool{"k6": false, "subfolder": true, "dashboard": true}, decision.Allowed)
+		require.Equal(t, map[string]bool{"k6": false, "subfolder": true, "dashboard": true}, allowedByID(decision))
 		require.Equal(t, 2, sentChecks(client), "the create of the k6 folder is not sent")
 
 		_, err = NewAuthorizer(client, nil).Authorize(t.Context(), alice, cs)
@@ -442,7 +506,7 @@ func TestAuthorizerK6FolderCreate(t *testing.T) {
 			requester := &identity.StaticRequester{Type: typ, UserUID: "caller"}
 			decision, err := NewAuthorizer(client, nil).Decide(t.Context(), requester, cs)
 			require.NoError(t, err)
-			require.Equal(t, map[string]bool{"k6": true, "subfolder": true, "dashboard": true}, decision.Allowed)
+			require.Equal(t, map[string]bool{"k6": true, "subfolder": true, "dashboard": true}, allowedByID(decision))
 			require.Equal(t, 3, sentChecks(client))
 		})
 	}

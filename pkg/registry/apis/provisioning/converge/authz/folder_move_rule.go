@@ -67,8 +67,8 @@ func (FolderMoveRule) Allowed(_ authlib.AuthInfo, c Change, results map[string]b
 }
 
 // isFolderMove reports whether c moves a folder to another parent. Both root
-// forms are the same parent, and a folder the same change set creates is
-// always a new parent.
+// forms are the same parent, and a parent that does not exist yet (an Ancestor
+// destination) is always a new parent.
 func isFolderMove(c Change) bool {
 	return c.Resource == folderResource && c.Action == ActionUpdate &&
 		(c.To.Ancestor || folder.ToLegacyFolderUID(c.From.Folder) != folder.ToLegacyFolderUID(c.To.Folder))
