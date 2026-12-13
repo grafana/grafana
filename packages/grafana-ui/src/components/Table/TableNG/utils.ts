@@ -160,14 +160,16 @@ export function rendersAsJson(field: Field, cellType = getCellOptions(field).typ
 
 /**
  * @internal
- * Returns true if the field's cells actually render as pills. A Pill cell option on a field
- * PillCell cannot handle (number, boolean, time, enum, or `other` without array values) falls
- * back to AutoCell in the cell registry, so height measurement must follow the rendered cell,
- * not just the configured option. The registry's Pill testField uses this same predicate.
+ * Returns true if the field's cells actually render as pills for the given cell type (the field's
+ * configured option by default). A Pill cell option on a field PillCell cannot handle (number,
+ * boolean, time, enum, or `other` without array values) falls back to AutoCell in the cell
+ * registry, so height measurement must follow the rendered cell, not just the configured option.
+ * Callers that already selected the Pill renderer pass the requested type explicitly: the field's
+ * own config may not say Pill even though the caller asked for pills.
  */
-export function rendersAsPill(field: Field): boolean {
+export function rendersAsPill(field: Field, cellType = getCellOptions(field).type): boolean {
   return (
-    getCellOptions(field).type === TableCellDisplayMode.Pill &&
+    cellType === TableCellDisplayMode.Pill &&
     (field.type === FieldType.string ||
       (field.type === FieldType.other && field.values.some((val) => Array.isArray(val))))
   );
@@ -501,8 +503,22 @@ export function getPillCellHeightMeasurer(
       }
     }
     // Array and string forms can stringify identically (['a,b'] vs 'a,b') but infer different
-    // pills, so the cache key records which form the value arrived in.
-    const valueKey = Array.isArray(value) ? `a\u0000${JSON.stringify(value)}` : `s\u0000${String(value)}`;
+    // pills, so the cache key records which form the value arrived in. Array elements are keyed
+    // with their type: plain JSON.stringify would collapse [NaN], [Infinity] and [null] to the
+    // same "[null]", even though inferPills renders the first two as pills and drops the null.
+    const valueKey = Array.isArray(value)
+      ? `a\u0000${JSON.stringify(
+          value.map((element) => [
+            typeof element,
+            element === null ||
+            element === undefined ||
+            typeof element === 'bigint' ||
+            (typeof element === 'number' && !Number.isFinite(element))
+              ? String(element)
+              : element,
+          ])
+        )}`
+      : `s\u0000${String(value)}`;
     const cacheKey = useDisplay ? `d\u0000${valueKey}` : valueKey;
     let pillWidths = byValue.get(cacheKey);
     if (pillWidths === undefined) {
