@@ -238,7 +238,7 @@ func TestChangeSetProducer_WriteFile(t *testing.T) {
 		requireChanges(t, []authz.Change{
 			{ID: "write:team/playlist.json", Action: authz.ActionCreate, Resource: playlistResource.GroupResource(), Name: "p1", Path: "team/playlist.json", To: at(observedAt(""))},
 		}, cs, err)
-		require.Empty(t, tt.folders.gets)
+		require.Equal(t, map[string]int{teamUID: 1}, tt.folders.gets, "the facts of the directory are read once")
 	})
 
 	t.Run("a kind that is not folder-scoped does not create a directory on the branch with no folder", func(t *testing.T) {
@@ -839,9 +839,11 @@ func TestChangeSetProducer_ForeignFolder(t *testing.T) {
 		requireChanges(t, []authz.Change{
 			{ID: "write:team/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "team/new.json", To: at(inAncestor(""))},
 		}, cs, err)
+		// The folder of another manager is not team/'s folder: the update is
+		// checked as the create of team/'s folder.
 		cs, err = tt.producer().UpdateFolder(t.Context(), "team/")
 		requireChanges(t, []authz.Change{
-			{ID: "folder:team/", Action: authz.ActionUpdate, Resource: folderGR, Name: "foreign", Path: "team/", From: at(observedAt("")), To: at(observedAt(""))},
+			{ID: "folder:team/", Action: authz.ActionCreate, Resource: folderGR, Name: "foreign", Path: "team/", To: at(observedAt(""))},
 		}, cs, err)
 	})
 
@@ -1111,4 +1113,47 @@ func TestChangeSetProducer_Ownership(t *testing.T) {
 			check(t, err)
 		})
 	}
+}
+
+func TestChangeSetProducer_OneRevision(t *testing.T) {
+	tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+	tt.synced(t, teamUID, "team/")
+	tt.repo.ref = "c0ffee"
+	tt.repo.files["team/old.json"] = dashboardFile("old")
+	tt.storeIn(t, "old", teamUID)
+	repo := &versionedRepo{branchRepo: tt.repo, latest: "c0ffee"}
+
+	cs, err := NewChangeSetProducer(repo, tt.clients).WriteFile(t.Context(), "team/old.json", dashboardFile("new"))
+	requireChanges(t, []authz.Change{
+		{ID: "write:team/old.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "team/old.json", To: at(observedAt(teamUID))},
+		{ID: "displaced:team/old.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "old", Path: "team/old.json", From: at(observedAt(teamUID))},
+	}, cs, err)
+	require.Equal(t, 1, repo.latestN, "the change set resolves the commit once")
+	require.Equal(t, 1, tt.repo.reads["team/old.json"], "the file is read at that commit")
+}
+
+func TestChangeSetProducer_ReadsOncePerDirectory(t *testing.T) {
+	tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/sub/")
+	tt.synced(t, teamUID, "team/")
+	tt.repo.files["team/_folder.json"] = folderMetadata(teamUID)
+
+	_, err := tt.producerOn("feat", nil).MoveFolder(t.Context(), "team/", "moved/")
+	require.NoError(t, err)
+	for path, n := range tt.repo.reads {
+		require.Equal(t, 1, n, "read of %q", path)
+	}
+	require.Equal(t, map[string]int{teamUID: 1}, tt.folders.gets)
+}
+
+func TestChangeSetProducer_DirectoryOfAnotherManager(t *testing.T) {
+	tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+	tt.repo.files["team/_folder.json"] = folderMetadata("foreign")
+	tt.folders.folders["foreign"] = folderManagedBy(t, "foreign", "team/", &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "other-repo"})
+
+	t.Run("a directory delete on the configured branch is a delete of a folder that is not stored", func(t *testing.T) {
+		cs, err := tt.producer().DeleteFolder(t.Context(), "team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionDelete, Resource: folderGR, Name: teamUID, Path: "team/", From: at(observedAt(""))},
+		}, cs, err)
+	})
 }

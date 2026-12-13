@@ -735,3 +735,11 @@ func TestResolvePathErrors(t *testing.T) {
 		require.ErrorIs(t, err, failure)
 	})
 }
+
+func TestResolvePathMissingBranchInMetadata(t *testing.T) {
+	tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/")
+	tt.repo.errs["team/_folder.json"] = fmt.Errorf("ref not found: main: %w", repository.ErrRefNotFound)
+
+	_, err := tt.resolve(t, "team/dash.json")
+	require.ErrorIs(t, err, repository.ErrRefNotFound)
+}
