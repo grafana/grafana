@@ -1024,3 +1024,27 @@ func TestChangeSetBuilderAdd(t *testing.T) {
 		})
 	}
 }
+
+func TestChangeSetProducer_MissingBranch(t *testing.T) {
+	gone := fmt.Errorf("ref not found: main: %w", repository.ErrRefNotFound)
+
+	t.Run("a write whose path cannot be read from the configured branch fails", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+		tt.repo.errs["d.json"] = gone
+		_, err := tt.producer().WriteFile(t.Context(), "d.json", dashboardFile("d"))
+		require.ErrorIs(t, err, repository.ErrRefNotFound)
+	})
+
+	t.Run("a directory move whose folder metadata cannot be read from the configured branch fails", func(t *testing.T) {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/")
+		tt.synced(t, teamUID, "team/")
+		tt.repo.errs["team/_folder.json"] = gone
+		_, err := tt.producerOn("feat", nil).MoveFolder(t.Context(), "team/", "moved/")
+		require.ErrorIs(t, err, repository.ErrRefNotFound)
+	})
+
+	t.Run("a missing file is not a missing branch", func(t *testing.T) {
+		require.True(t, isMissing(repository.ErrFileNotFound))
+		require.False(t, isMissing(gone))
+	})
+}

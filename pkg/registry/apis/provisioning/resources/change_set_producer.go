@@ -707,15 +707,18 @@ func (p *ChangeSetProducer) directoryOnBranch(ctx context.Context, dir string) (
 	switch {
 	case err == nil:
 		return true, nil
-	case errors.Is(err, repository.ErrRefNotFound):
-		return false, fmt.Errorf("read %q: %w", dir, err)
 	case isMissing(err):
 		return false, nil
 	}
 	return false, fmt.Errorf("read %q: %w", dir, err)
 }
 
-// isMissing reports a file, ref or object that does not exist.
+// isMissing reports a file or object that does not exist. A missing branch is
+// not one: its NotFound status means that nothing on it could be read, so
+// callers return it as an error.
 func isMissing(err error) bool {
-	return errors.Is(err, repository.ErrFileNotFound) || errors.Is(err, repository.ErrRefNotFound) || apierrors.IsNotFound(err)
+	if errors.Is(err, repository.ErrRefNotFound) {
+		return false
+	}
+	return errors.Is(err, repository.ErrFileNotFound) || apierrors.IsNotFound(err)
 }
