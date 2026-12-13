@@ -561,12 +561,18 @@ func TestChangeSetShadow_Denials(t *testing.T) {
 		require.Equal(t, 0, testutil.CollectAndCount(metrics.denials))
 	})
 
-	t.Run("the uncached batch checker skips the caches", func(t *testing.T) {
+	t.Run("the uncached batch checker skips the caches, per request and per item", func(t *testing.T) {
+		now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
 		var got []authlib.BatchCheckRequest
-		checker := UncachedBatchChecker(recordingBatchChecker(func(req authlib.BatchCheckRequest) { got = append(got, req) }))
-		_, err := checker.BatchCheck(t.Context(), nil, authlib.BatchCheckRequest{Namespace: "default"})
+		checker := uncachedBatchChecker{checker: recordingBatchChecker(func(req authlib.BatchCheckRequest) { got = append(got, req) }), now: func() time.Time { return now }}
+		checks := []authlib.BatchCheckItem{{CorrelationID: "c0", Verb: "create"}, {CorrelationID: "c1", Verb: "update"}}
+		_, err := checker.BatchCheck(t.Context(), nil, authlib.BatchCheckRequest{Namespace: "default", Checks: checks})
 		require.NoError(t, err)
-		require.Equal(t, []authlib.BatchCheckRequest{{Namespace: "default", SkipCache: true}}, got)
+		require.Equal(t, []authlib.BatchCheckRequest{{Namespace: "default", SkipCache: true, Checks: []authlib.BatchCheckItem{
+			{CorrelationID: "c0", Verb: "create", FreshnessTimestamp: now},
+			{CorrelationID: "c1", Verb: "update", FreshnessTimestamp: now},
+		}}}, got)
+		require.True(t, checks[0].FreshnessTimestamp.IsZero(), "the caller's checks are not changed")
 	})
 }
 

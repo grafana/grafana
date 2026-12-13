@@ -110,16 +110,26 @@ func NewChangeSetShadow(authorizer, uncached ChangeSetDecider, producer changeSe
 // UncachedBatchChecker returns a BatchChecker that asks checker to skip its
 // caches.
 func UncachedBatchChecker(checker authz.BatchChecker) authz.BatchChecker {
-	return uncachedBatchChecker{checker: checker}
+	return uncachedBatchChecker{checker: checker, now: time.Now}
 }
 
-// uncachedBatchChecker sets SkipCache on every request to checker.
+// uncachedBatchChecker sets SkipCache on every request to checker, and gives
+// every item a FreshnessTimestamp of now: the authz service skips its caches
+// per item, from that timestamp, and other checkers from SkipCache.
 type uncachedBatchChecker struct {
 	checker authz.BatchChecker
+	now     func() time.Time
 }
 
 func (c uncachedBatchChecker) BatchCheck(ctx context.Context, requester authlib.AuthInfo, req authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
 	req.SkipCache = true
+	now := c.now()
+	checks := make([]authlib.BatchCheckItem, len(req.Checks))
+	for i, check := range req.Checks {
+		check.FreshnessTimestamp = now
+		checks[i] = check
+	}
+	req.Checks = checks
 	return c.checker.BatchCheck(ctx, requester, req)
 }
 
