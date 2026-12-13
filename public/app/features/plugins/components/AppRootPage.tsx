@@ -62,9 +62,9 @@ interface State {
 
 const initialState: State = { loading: true, loadingError: false, pluginNav: null, plugin: null };
 
-function AppRootPage({ pluginId, pluginNavSection }: Props) {
+function AppRootPage({ pluginId: pluginIdProp, pluginNavSection }: Props) {
   const { pluginId: pluginIdParam = '' } = useParams();
-  pluginId = pluginId || pluginIdParam;
+  const pluginId = pluginIdProp || pluginIdParam;
   const addedLinksRegistry = useAddedLinksRegistry();
   const addedComponentsRegistry = useAddedComponentsRegistry();
   const exposedComponentsRegistry = useExposedComponentsRegistry();
@@ -178,7 +178,7 @@ function AppRootPage({ pluginId, pluginNavSection }: Props) {
     return contextSrv.hasRole(pathRole);
   };
 
-  const AccessDenied = () => {
+  if (!userHasPermissionsToPluginPage()) {
     return (
       <Alert severity="warning" title={t('plugins.app-root-page.access-denied.title-access-denied', 'Access denied')}>
         <Trans i18nKey="plugins.app-root-page.access-denied.permission">
@@ -186,10 +186,6 @@ function AppRootPage({ pluginId, pluginNavSection }: Props) {
         </Trans>
       </Alert>
     );
-  };
-
-  if (!userHasPermissionsToPluginPage()) {
-    return <AccessDenied />;
   }
 
   if (!pluginNav) {

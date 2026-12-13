@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+	"uuid"
 
 	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
@@ -17,6 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/notifier"
 	"github.com/grafana/grafana/pkg/services/ngalert/provisioning/validation"
+	ngrulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	provenancestore "github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/quota"
@@ -24,19 +26,21 @@ import (
 )
 
 type ruleAccessControlService interface {
-	AuthorizeRuleGroupWrite(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error
+	AuthorizeRuleGroupWrite(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error
 	AuthorizeNotificationSettings(ctx context.Context, user identity.Requester, receivers []accesscontrol.ReceiverRef) error
 	AuthorizeRuleRead(ctx context.Context, user identity.Requester, rule *models.AlertRule) error
 	// CanReadAllRules returns true if the user has full access to read rules via provisioning API and bypass regular checks
 	CanReadAllRules(ctx context.Context, user identity.Requester) (bool, error)
 	// CanWriteAllRules returns true if the user has full access to write rules via provisioning API and bypass regular checks
 	CanWriteAllRules(ctx context.Context, user identity.Requester) (bool, error)
+	// CanSetProvisioningStatus returns true if the user may change the provenance of rules.
+	CanSetProvisioningStatus(ctx context.Context, user identity.Requester) (bool, error)
 	HasAccessInFolder(ctx context.Context, user identity.Requester, folder models.Namespaced) (bool, error)
 }
 
-var errProvenanceMismatch = errutil.NewBase(errutil.StatusConflict, "alerting.provenanceMismatch").MustTemplate(
-	"cannot {{ .Public.Operation }} with provided provenance '{{ .Public.ProvidedProvenance }}', needs '{{ .Public.StoredProvenance }}'",
-	errutil.WithPublic("cannot {{ .Public.Operation }} with provided provenance '{{ .Public.ProvidedProvenance }}', needs '{{ .Public.StoredProvenance }}'"),
+var errProvenanceReleaseNotAllowed = errutil.NewBase(errutil.StatusConflict, "alerting.provenanceReleaseNotAllowed").MustTemplate(
+	"cannot remove provenance from a rule managed by '{{ .Public.StoredManager }}': it is backed by an external source of truth",
+	errutil.WithPublic("cannot remove provenance from a rule managed by '{{ .Public.StoredManager }}': it is backed by an external source of truth"),
 )
 
 // TransactionManager represents the ability to issue and close transactions through contexts.
@@ -61,6 +65,9 @@ type RuleStore interface {
 	rulestore.RulePageReader
 	rulestore.RuleWriter
 	rulestore.RuleVersionReader
+	rulestore.StatusWriter
+	// ValidateAlertRuleForWrite runs the store's own write-time checks without writing.
+	ValidateAlertRuleForWrite(rule models.AlertRule) error
 }
 
 type ProvenanceStore interface {
@@ -69,7 +76,7 @@ type ProvenanceStore interface {
 	provenancestore.ManagerPropertiesStore
 }
 
-type LegacyRuleService struct {
+type legacyRuleService struct {
 	defaultIntervalSeconds int64
 	ruleStore              RuleStore
 	provenanceStore        ProvenanceStore
@@ -82,7 +89,7 @@ type LegacyRuleService struct {
 	ruleValidator          RuleMutationValidator
 }
 
-func NewLegacyRuleService(ruleStore RuleStore,
+func newLegacyRuleService(ruleStore RuleStore,
 	provenanceStore ProvenanceStore,
 	folderService folder.Service,
 	quotas QuotaChecker,
@@ -92,8 +99,8 @@ func NewLegacyRuleService(ruleStore RuleStore,
 	ns NotificationSettingsValidatorProvider,
 	authz RuleAccessControlService,
 	ruleValidator RuleMutationValidator,
-) *LegacyRuleService {
-	return &LegacyRuleService{
+) *legacyRuleService {
+	return &legacyRuleService{
 		defaultIntervalSeconds: defaultIntervalSeconds,
 		ruleStore:              ruleStore,
 		provenanceStore:        provenanceStore,
@@ -236,7 +243,7 @@ func resolveFieldSelectorFilters(opts ListAlertRulesOptions) (scalarFieldSelecto
 	return f, nil
 }
 
-func (service *LegacyRuleService) ListAlertRules(ctx context.Context, user identity.Requester, opts ListAlertRulesOptions) (rules []*models.AlertRule, managerPropsMap map[string]utils.ManagerProperties, nextToken string, err error) {
+func (service *legacyRuleService) ListAlertRules(ctx context.Context, user identity.Requester, opts ListAlertRulesOptions) (rules []*models.AlertRule, managerPropsMap map[string]utils.ManagerProperties, nextToken string, err error) {
 	f, err := resolveFieldSelectorFilters(opts)
 	if err != nil {
 		return nil, nil, "", err
@@ -344,7 +351,7 @@ func (service *LegacyRuleService) ListAlertRules(ctx context.Context, user ident
 	return rules, managerPropsMap, nextToken, nil
 }
 
-func (service *LegacyRuleService) getAlertRuleAuthorized(ctx context.Context, user identity.Requester, ruleUID string) (models.AlertRule, error) {
+func (service *legacyRuleService) getAlertRuleAuthorized(ctx context.Context, user identity.Requester, ruleUID string) (models.AlertRule, error) {
 	q := models.GetAlertRuleByUIDQuery{
 		UID:   ruleUID,
 		OrgID: user.GetOrgID(),
@@ -360,7 +367,7 @@ func (service *LegacyRuleService) getAlertRuleAuthorized(ctx context.Context, us
 	return *rule, nil
 }
 
-func (service *LegacyRuleService) GetAlertRule(ctx context.Context, user identity.Requester, ruleUID string) (models.AlertRule, utils.ManagerProperties, error) {
+func (service *legacyRuleService) GetAlertRule(ctx context.Context, user identity.Requester, ruleUID string) (models.AlertRule, utils.ManagerProperties, error) {
 	rule, err := service.getAlertRuleAuthorized(ctx, user, ruleUID)
 	if err != nil {
 		return models.AlertRule{}, utils.ManagerProperties{}, err
@@ -375,7 +382,7 @@ func (service *LegacyRuleService) GetAlertRule(ctx context.Context, user identit
 // GetAlertRuleVersions returns the version history of a single alert rule identified by UID.
 // The caller must already have read access to the rule; this is verified via getAlertRuleAuthorized.
 // Versions are returned in the order provided by the underlying store (newest first).
-func (service *LegacyRuleService) GetAlertRuleVersions(ctx context.Context, user identity.Requester, ruleUID string) ([]*models.AlertRuleVersion, error) {
+func (service *legacyRuleService) GetAlertRuleVersions(ctx context.Context, user identity.Requester, ruleUID string) ([]*models.AlertRuleVersion, error) {
 	rule, err := service.getAlertRuleAuthorized(ctx, user, ruleUID)
 	if err != nil {
 		return nil, err
@@ -385,7 +392,7 @@ func (service *LegacyRuleService) GetAlertRuleVersions(ctx context.Context, user
 
 // GetDeletedAlertRules returns rules that have been soft-deleted in the user's organization.
 // The result is filtered to namespaces the user can access when they don't have blanket read access.
-func (service *LegacyRuleService) GetDeletedAlertRules(ctx context.Context, user identity.Requester) ([]*models.AlertRule, error) {
+func (service *legacyRuleService) GetDeletedAlertRules(ctx context.Context, user identity.Requester) ([]*models.AlertRule, error) {
 	rules, err := service.ruleStore.ListDeletedRules(ctx, user.GetOrgID())
 	if err != nil {
 		return nil, err
@@ -422,12 +429,14 @@ func (service *LegacyRuleService) GetDeletedAlertRules(ctx context.Context, user
 
 // CreateAlertRule creates a new alert rule. For normal rule groups, this function will ignore any
 // interval that is set in the rule struct and use the already existing group interval or the default one.
-func (service *LegacyRuleService) CreateAlertRule(ctx context.Context, user identity.Requester, rule models.AlertRule, manager utils.ManagerProperties) (models.AlertRule, error) {
+// With dryRun the rule is validated and authorized and the would-be result returned, but nothing is written.
+func (service *legacyRuleService) CreateAlertRule(ctx context.Context, user identity.Requester, rule models.AlertRule, manager utils.ManagerProperties, dryRun bool) (models.AlertRule, error) {
 	if models.IsNoGroupRuleGroup(rule.RuleGroup) {
 		return models.AlertRule{}, fmt.Errorf("%w: rules must have a valid group", models.ErrAlertRuleFailedValidation)
 	}
 
-	if rule.UID == "" {
+	generatedUID := rule.UID == ""
+	if generatedUID {
 		rule.UID = util.GenerateShortUID()
 	} else if err := util.ValidateUID(rule.UID); err != nil {
 		return models.AlertRule{}, errors.Join(models.ErrAlertRuleFailedValidation, fmt.Errorf("cannot create rule with UID '%s': %w", rule.UID, err))
@@ -450,7 +459,7 @@ func (service *LegacyRuleService) CreateAlertRule(ctx context.Context, user iden
 			return models.AlertRule{}, err
 		}
 	} else {
-		delta, err := rulestore.CalculateRuleCreate(ctx, service.ruleStore, &rule)
+		delta, err := ngrulesvc.CalculateRuleCreate(ctx, service.ruleStore, &rule)
 		if err != nil {
 			return models.AlertRule{}, fmt.Errorf("failed to calculate delta: %w", err)
 		}
@@ -470,6 +479,10 @@ func (service *LegacyRuleService) CreateAlertRule(ctx context.Context, user iden
 		return models.AlertRule{}, err
 	}
 	if err := service.validateRuleMutations(ctx, []*models.AlertRule{&rule}, manager); err != nil {
+		var rejection *models.RuleRejection
+		if generatedUID && errors.As(err, &rejection) {
+			rejection.ClearRuleUID(rule.UID)
+		}
 		return models.AlertRule{}, err
 	}
 	rule.Updated = time.Now()
@@ -489,6 +502,9 @@ func (service *LegacyRuleService) CreateAlertRule(ctx context.Context, user iden
 			return models.AlertRule{}, errors.Join(models.ErrAlertRuleFailedValidation, err)
 		}
 	}
+	if dryRun {
+		return service.dryRunCreate(ctx, user, rule)
+	}
 	err = service.xact.InTransaction(ctx, func(ctx context.Context) error {
 		ids, err := service.ruleStore.InsertAlertRules(ctx, userUidOrFallback(user), []models.InsertRule{
 			{
@@ -503,6 +519,7 @@ func (service *LegacyRuleService) CreateAlertRule(ctx context.Context, user iden
 			if key.UID == rule.UID {
 				rule.ID = key.ID
 				rule.GUID = key.GUID
+				rule.Version = 1
 				fixed = true
 				break
 			}
@@ -523,8 +540,35 @@ func (service *LegacyRuleService) CreateAlertRule(ctx context.Context, user iden
 	return rule, nil
 }
 
+// dryRunCreate makes the checks a create makes while writing, without writing, and returns the would-be rule.
+func (service *legacyRuleService) dryRunCreate(ctx context.Context, user identity.Requester, rule models.AlertRule) (models.AlertRule, error) {
+	// A real create checks the quota after inserting, inside the transaction. Rolling back a
+	// trial insert is not safe: when the rule store routes to another database it does not
+	// join this transaction. So check the quota against the rules that exist now.
+	if err := service.checkLimitsTransactionCtx(ctx, user); err != nil {
+		return models.AlertRule{}, err
+	}
+	// The insert would fail on the (org_id, uid) unique key, and nothing else checks for it.
+	switch _, err := service.ruleStore.GetAlertRuleByUID(ctx, &models.GetAlertRuleByUIDQuery{OrgID: rule.OrgID, UID: rule.UID}); {
+	case err == nil:
+		return models.AlertRule{}, models.ErrAlertRuleConflict(rule.UID, rule.OrgID, errors.New("a rule with this UID already exists"))
+	case !errors.Is(err, models.ErrAlertRuleNotFound):
+		return models.AlertRule{}, err
+	}
+	rule.Version = 1
+	if err := service.ruleStore.ValidateAlertRuleForWrite(rule); err != nil {
+		return models.AlertRule{}, err
+	}
+	rule.GUID = uuid.NewV4().String()
+	rule.UpdatedBy = userUidOrFallback(user)
+	return rule, nil
+}
+
 // UpdateAlertRule updates an alert rule.
-func (service *LegacyRuleService) UpdateAlertRule(ctx context.Context, user identity.Requester, rule models.AlertRule, manager utils.ManagerProperties) (models.AlertRule, error) {
+// releaseManager reports that the request explicitly asks for the rule to become unmanaged (see managerReleaseRequested);
+// only then may an update with no manager reset a managed rule.
+// With dryRun the update is validated and authorized and the would-be result returned, but nothing is written.
+func (service *legacyRuleService) UpdateAlertRule(ctx context.Context, user identity.Requester, rule models.AlertRule, manager utils.ManagerProperties, releaseManager bool, dryRun bool) (models.AlertRule, error) {
 	var storedRule *models.AlertRule
 	var changedNotificationSettings []models.NotificationSettings // Needs authorizing unless the user can write all rules.
 	if err := service.ensureNamespace(ctx, user, rule.OrgID, rule.NamespaceUID); err != nil {
@@ -547,7 +591,7 @@ func (service *LegacyRuleService) UpdateAlertRule(ctx context.Context, user iden
 		}
 		storedRule = existing
 	} else {
-		delta, err := rulestore.CalculateRuleUpdate(ctx, service.ruleStore, &models.AlertRuleWithOptionals{AlertRule: rule})
+		delta, err := ngrulesvc.CalculateRuleUpdate(ctx, service.ruleStore, &models.AlertRuleWithOptionals{AlertRule: rule})
 		if err != nil {
 			return models.AlertRule{}, err
 		}
@@ -555,8 +599,13 @@ func (service *LegacyRuleService) UpdateAlertRule(ctx context.Context, user iden
 			return models.AlertRule{}, err
 		}
 		if delta.IsEmpty() {
-			// No changes to the rule.
-			return rule, nil
+			write, err := service.prepareNoopUpdate(ctx, user, rule, delta, releaseManager)
+			if err != nil {
+				return models.AlertRule{}, err
+			}
+			if !write {
+				return rule, nil
+			}
 		}
 		changedNotificationSettings = delta.NewOrUpdatedNotificationSettings()
 		// new rules not allowed in update for a single rule
@@ -572,18 +621,15 @@ func (service *LegacyRuleService) UpdateAlertRule(ctx context.Context, user iden
 			return models.AlertRule{}, fmt.Errorf("cannot find rule in the delta")
 		}
 	}
+	if err := checkUpdatePreconditions(rule, storedRule); err != nil {
+		return models.AlertRule{}, err
+	}
 	storedManager, err := service.provenanceStore.GetManagerProperties(ctx, storedRule, storedRule.OrgID)
 	if err != nil {
 		return models.AlertRule{}, err
 	}
-	if storedManager.Kind != manager.Kind && storedManager.Kind != utils.ManagerKindUnknown {
-		return models.AlertRule{}, errProvenanceMismatch.Build(errutil.TemplateData{
-			Public: map[string]any{
-				"ProvidedProvenance": models.ManagerPropertiesToProvenance(manager),
-				"StoredProvenance":   models.ManagerPropertiesToProvenance(storedManager),
-				"Operation":          "update",
-			},
-		})
+	if err := service.checkUpdateManager(ctx, user, storedManager, manager, releaseManager); err != nil {
+		return models.AlertRule{}, err
 	}
 	if rule.NotificationSettings != nil {
 		// The receivers are authorized, and then validated, against the same configuration. In that order so that who
@@ -623,10 +669,19 @@ func (service *LegacyRuleService) UpdateAlertRule(ctx context.Context, user iden
 	if err := service.validateRuleMutations(ctx, []*models.AlertRule{&rule}, manager); err != nil {
 		return models.AlertRule{}, err
 	}
+	if dryRun {
+		if err := service.ruleStore.ValidateAlertRuleForWrite(rule); err != nil {
+			return models.AlertRule{}, err
+		}
+		rule.UpdatedBy = userUidOrFallback(user)
+		return rule, nil
+	}
 	err = service.xact.InTransaction(ctx, func(ctx context.Context) error {
+		// Title conflict avoidance can mutate Existing, so retries must start from the same baseline.
+		existing := storedRule.Copy()
 		err := service.ruleStore.UpdateAlertRules(ctx, userUidOrFallback(user), []models.UpdateRule{
 			{
-				Existing: storedRule,
+				Existing: existing,
 				New:      rule,
 			},
 		})
@@ -641,54 +696,192 @@ func (service *LegacyRuleService) UpdateAlertRule(ctx context.Context, user iden
 	return rule, err
 }
 
-func (service *LegacyRuleService) DeleteAlertRule(ctx context.Context, user identity.Requester, ruleUID string, manager utils.ManagerProperties) error {
+func checkNoopUpdatePreconditions(rule models.AlertRule, delta *ngrulesvc.GroupDelta) error {
+	for _, group := range delta.AffectedGroups {
+		for _, existing := range group {
+			if existing.GetKey() == rule.GetKey() {
+				if err := checkUpdatePreconditions(rule, existing); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// prepareNoopUpdate checks an update that changes nothing in the rule and reports whether it must still be written.
+// That is the case only when it releases the rule's manager: the rule is then added to delta.Update and the user must
+// be allowed to update it, even though nothing else changes.
+func (service *legacyRuleService) prepareNoopUpdate(ctx context.Context, user identity.Requester, rule models.AlertRule, delta *ngrulesvc.GroupDelta, releaseManager bool) (bool, error) {
+	if err := checkNoopUpdatePreconditions(rule, delta); err != nil {
+		return false, err
+	}
+	released, err := service.noopUpdateReleasesManager(ctx, rule, delta, releaseManager)
+	if err != nil || !released {
+		return false, err
+	}
+	if err := service.authz.AuthorizeRuleGroupWrite(ctx, user, delta); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// noopUpdateReleasesManager reports whether an unchanged rule is managed and the update releases it. If so, it adds
+// the rule to delta.Update.
+func (service *legacyRuleService) noopUpdateReleasesManager(ctx context.Context, rule models.AlertRule, delta *ngrulesvc.GroupDelta, releaseManager bool) (bool, error) {
+	if !releaseManager {
+		return false, nil
+	}
+	var existing *models.AlertRule
+	for _, group := range delta.AffectedGroups {
+		for _, r := range group {
+			if r.GetKey() == rule.GetKey() {
+				existing = r
+			}
+		}
+	}
+	if existing == nil {
+		return false, nil
+	}
+	storedManager, err := service.provenanceStore.GetManagerProperties(ctx, existing, existing.OrgID)
+	if err != nil {
+		return false, err
+	}
+	if storedManager.Kind == utils.ManagerKindUnknown {
+		return false, nil
+	}
+	delta.Update = append(delta.Update, ngrulesvc.RuleDelta{Existing: existing, New: &rule})
+	return true, nil
+}
+
+// checkUpdateManager returns an error if a rule managed by stored cannot be updated by incoming.
+// A different manager is refused, except that an explicit release to unmanaged is allowed from API-sourced managers
+// for users who may set the provisioning status.
+func (service *legacyRuleService) checkUpdateManager(ctx context.Context, user identity.Requester, stored, incoming utils.ManagerProperties, releaseManager bool) error {
+	if stored.Kind == incoming.Kind || stored.Kind == utils.ManagerKindUnknown {
+		return nil
+	}
+	if !releaseManager || incoming.Kind != utils.ManagerKindUnknown {
+		return validation.MakeErrRuleProvenanceMismatch("update", stored, incoming)
+	}
+	if !validation.CanUpdateManagerInRuleGroup(stored, incoming) {
+		return errProvenanceReleaseNotAllowed.Build(errutil.TemplateData{
+			Public: map[string]any{"StoredManager": validation.ManagerKindName(stored.Kind)},
+		})
+	}
+	ok, err := service.authz.CanSetProvisioningStatus(ctx, user)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return validation.MakeErrProvenanceChangeNotAllowedWithReason(models.ManagerPropertiesToProvenance(stored), models.ProvenanceNone, "missing permission")
+	}
+	return nil
+}
+
+func checkUpdatePreconditions(rule models.AlertRule, stored *models.AlertRule) error {
+	if rule.Version != 0 && rule.Version != stored.Version {
+		return fmt.Errorf("%w: alert rule UID %s version %d does not match %d", rulestore.ErrOptimisticLock, rule.UID, rule.Version, stored.Version)
+	}
+	if rule.GUID != "" && rule.GUID != stored.GUID {
+		return fmt.Errorf("%w: alert rule UID %s has been replaced", rulestore.ErrOptimisticLock, rule.UID)
+	}
+	return nil
+}
+
+// DeleteAlertRule deletes an alert rule. With dryRun the delete is authorized but nothing is written.
+func (service *legacyRuleService) DeleteAlertRule(ctx context.Context, user identity.Requester, ruleUID string, manager utils.ManagerProperties, dryRun bool) error {
 	rule := &models.AlertRule{
 		OrgID: user.GetOrgID(),
 		UID:   ruleUID,
 	}
-	storedManager, err := service.provenanceStore.GetManagerProperties(ctx, rule, rule.OrgID)
-	if err != nil {
+	if err := service.checkDeleteProvenance(ctx, rule, manager); err != nil {
 		return err
-	}
-	if !validation.CanUpdateManagerInRuleGroup(storedManager, manager) {
-		return errProvenanceMismatch.Build(errutil.TemplateData{
-			Public: map[string]any{
-				"ProvidedProvenance": manager.Kind,
-				"StoredProvenance":   storedManager.Kind,
-				"Operation":          "delete",
-			},
-		})
 	}
 
 	can, err := service.authz.CanWriteAllRules(ctx, user)
 	if err != nil {
 		return err
 	}
-	if !can {
-		delta, err := rulestore.CalculateRuleDelete(ctx, service.ruleStore, rule.GetKey())
-		if err != nil {
-			if errors.Is(err, models.ErrAlertRuleNotFound) {
-				// Rule already gone; return early so non-admin users
-				// get the same idempotent behaviour as admins.
-				return nil
-			}
-			return err
-		}
-		if err = service.authz.AuthorizeRuleGroupWrite(ctx, user, delta); err != nil {
-			return err
-		}
+	found, err := service.authorizeDelete(ctx, user, rule, can)
+	if err != nil {
+		return err
+	}
+	if !found || dryRun {
+		return nil
 	}
 
 	// The single delete is idempotent, and doesn't error when deleting a group that already doesn't exist.
 	// This is different from deleting groups. We delete the rules directly rather than persisting a delta here to keep the semantics the same.
 	// TODO: Either persist a delta here as a breaking change, or deprecate this endpoint in favor of the group endpoint.
-	return service.xact.InTransaction(ctx, func(ctx context.Context) error {
-		return service.deleteRules(ctx, user, rule)
-	})
+	return service.deleteRules(ctx, user, rule)
+}
+
+// DeleteAlertRules deletes all the given rules in one transaction. Provenance and authorization are checked for every
+// rule before anything is deleted, so a single failure rejects the whole batch. Rules that no longer exist are skipped.
+// managers maps a rule UID to the manager the caller is acting as. Every UID goes into the store's IN (...) clauses,
+// so callers must keep batches small enough for the database's bound-variable limit (32766 for SQLite).
+// With dryRun every rule is checked but nothing is deleted.
+func (service *legacyRuleService) DeleteAlertRules(ctx context.Context, user identity.Requester, rules []*models.AlertRule, managers map[string]utils.ManagerProperties, dryRun bool) error {
+	if len(rules) == 0 {
+		return nil
+	}
+	can, err := service.authz.CanWriteAllRules(ctx, user)
+	if err != nil {
+		return err
+	}
+	targets := make([]*models.AlertRule, 0, len(rules))
+	for _, rule := range rules {
+		if err := service.checkDeleteProvenance(ctx, rule, managers[rule.UID]); err != nil {
+			return err
+		}
+		found, err := service.authorizeDelete(ctx, user, rule, can)
+		if err != nil {
+			return err
+		}
+		if found {
+			targets = append(targets, rule)
+		}
+	}
+	if dryRun {
+		return nil
+	}
+	return service.deleteRules(ctx, user, targets...)
+}
+
+// checkDeleteProvenance returns an error if the stored manager of the rule does not allow the given manager to delete it.
+func (service *legacyRuleService) checkDeleteProvenance(ctx context.Context, rule *models.AlertRule, manager utils.ManagerProperties) error {
+	storedManager, err := service.provenanceStore.GetManagerProperties(ctx, rule, rule.OrgID)
+	if err != nil {
+		return err
+	}
+	if !validation.CanUpdateManagerInRuleGroup(storedManager, manager) {
+		return validation.MakeErrRuleProvenanceMismatch("delete", storedManager, manager)
+	}
+	return nil
+}
+
+// authorizeDelete checks that the user may delete the rule. canWriteAll is the result of authz.CanWriteAllRules.
+// It returns false if the rule no longer exists, so that non-admin users get the same idempotent behaviour as admins.
+func (service *legacyRuleService) authorizeDelete(ctx context.Context, user identity.Requester, rule *models.AlertRule, canWriteAll bool) (bool, error) {
+	if canWriteAll {
+		return true, nil
+	}
+	delta, err := ngrulesvc.CalculateRuleDelete(ctx, service.ruleStore, rule.GetKey())
+	if err != nil {
+		if errors.Is(err, models.ErrAlertRuleNotFound) {
+			return false, nil
+		}
+		return false, err
+	}
+	if err = service.authz.AuthorizeRuleGroupWrite(ctx, user, delta); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // checkLimitsTransactionCtx checks whether the current transaction (as identified by the ctx) breaches configured alert rule limits.
-func (service *LegacyRuleService) checkLimitsTransactionCtx(ctx context.Context, user identity.Requester) error {
+func (service *legacyRuleService) checkLimitsTransactionCtx(ctx context.Context, user identity.Requester) error {
 	// default to 0 if there is no user
 	var userID int64
 	if id, err := identity.UserIdentifier(user.GetID()); err == nil {
@@ -708,30 +901,35 @@ func (service *LegacyRuleService) checkLimitsTransactionCtx(ctx context.Context,
 	return nil
 }
 
-// deleteRules deletes a set of target rules and associated data, while checking for database consistency.
-func (service *LegacyRuleService) deleteRules(ctx context.Context, user identity.Requester, targets ...*models.AlertRule) error {
+// deleteRules deletes a set of target rules and associated data in a single transaction, while checking for database consistency.
+func (service *legacyRuleService) deleteRules(ctx context.Context, user identity.Requester, targets ...*models.AlertRule) error {
 	uids := make([]string, 0, len(targets))
 	for _, tgt := range targets {
 		if tgt != nil {
 			uids = append(uids, tgt.UID)
 		}
 	}
-	if err := service.ruleStore.DeleteAlertRulesByUID(ctx, user.GetOrgID(), models.NewUserUID(user), false, uids...); err != nil {
-		return err
+	if len(uids) == 0 {
+		return nil
 	}
-	for _, uid := range uids {
-		if err := service.provenanceStore.DeleteProvenance(ctx, &models.AlertRule{UID: uid}, user.GetOrgID()); err != nil {
-			// We failed to clean up the record, but this doesn't break things. Log it and move on.
-			service.log.Warn("Failed to delete provenance record for rule: %w", err)
+	return service.xact.InTransaction(ctx, func(ctx context.Context) error {
+		if err := service.ruleStore.DeleteAlertRulesByUID(ctx, user.GetOrgID(), models.NewUserUID(user), false, uids...); err != nil {
+			return err
 		}
-	}
-	return nil
+		for _, uid := range uids {
+			if err := service.provenanceStore.DeleteProvenance(ctx, &models.AlertRule{UID: uid}, user.GetOrgID()); err != nil {
+				// We failed to clean up the record, but this doesn't break things. Log it and move on.
+				service.log.Warn("Failed to delete provenance record for rule", "uid", uid, "error", err)
+			}
+		}
+		return nil
+	})
 }
 
 // ensureNamespace ensures that the rule has a valid namespace UID.
 // If the rule does not have a namespace UID or the namespace (folder) does not exist it will return an error.
 // If the folder is managed by a manager, it will also return an error.
-func (service *LegacyRuleService) ensureNamespace(ctx context.Context, user identity.Requester, orgID int64, namespaceUID string) error {
+func (service *legacyRuleService) ensureNamespace(ctx context.Context, user identity.Requester, orgID int64, namespaceUID string) error {
 	if namespaceUID == "" {
 		return fmt.Errorf("%w: folderUID must be set", models.ErrAlertRuleFailedValidation)
 	}
@@ -772,4 +970,8 @@ func userUidOrFallback(user identity.Requester) *models.UserUID {
 		return &models.FileProvisioningUserUID
 	}
 	return userUID
+}
+
+func (s *legacyRuleService) saveAlertRuleStatus(ctx context.Context, orgID int64, ruleUID string, data []byte) error {
+	return s.ruleStore.SaveAlertRuleStatus(ctx, orgID, ruleUID, data)
 }

@@ -32,6 +32,7 @@ import (
 	appsdkapiserver "github.com/grafana/grafana/pkg/apiserver/appsdk"
 	"github.com/grafana/grafana/pkg/apiserver/auditing"
 	grafanaresponsewriter "github.com/grafana/grafana/pkg/apiserver/endpoints/responsewriter"
+	"github.com/grafana/grafana/pkg/apiserver/rawroutes"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
@@ -82,6 +83,11 @@ type RequestRouter interface {
 	// SetUpstream gives the router the started server's handler, so it can
 	// serve the server's groups.
 	SetUpstream(http.Handler)
+
+	// MiddlewareEnabled reports whether the router serves API groups ahead of
+	// the server. It then mounts the remote services itself, replacing the
+	// kubernetes aggregator.
+	MiddlewareEnabled() bool
 }
 
 type service struct {
@@ -191,7 +197,9 @@ func ProvideService(
 	// TODO: this is very hacky
 	// We need to register the routes in ProvideService to make sure
 	// the routes are registered before the Grafana HTTP server starts.
-	s.registerRoutes()
+	if err := s.registerRoutes(); err != nil {
+		return nil, err
+	}
 
 	eventualRestConfigProvider.cfg = s
 	close(eventualRestConfigProvider.ready)
@@ -231,10 +239,11 @@ func (s *service) RegisterAppInstaller(i appsdkapiserver.AppInstaller) {
 	s.appInstallers = append(s.appInstallers, i)
 }
 
-// applyOpenAPIV2Setting drops the v2 OpenAPI config when a deployment has turned
-// /openapi/v2 off. OpenAPIV3Config is left alone.
+// applyOpenAPIV2Setting disables unused v2 generation by default. Keep v3
+// enabled for Grafana clients and structural schemas; v2 requires an explicit
+// deployment opt-in for compatibility and must not become the default again.
 func applyOpenAPIV2Setting(serverConfig *genericapiserver.RecommendedConfig, apiserverSection *setting.DynamicSection) {
-	if apiserverSection.Key("openapi_v2_enabled").MustBool(true) {
+	if apiserverSection.Key("openapi_v2_enabled").MustBool(false) {
 		return
 	}
 	serverConfig.OpenAPIConfig = nil
@@ -488,6 +497,10 @@ func (s *service) start(ctx context.Context) error {
 	// Capture the discovery seam so preferred can re-prioritize without a scheme mutation; group priorities mirror startup.
 	s.groupDiscoveryPriority = builder.BuilderGroupPriorities(builders)
 	s.discoveryManager = server.AggregatedDiscoveryGroupManager
+	if globalSearchAPIEnabled || globalHybridAPIEnabled {
+		// Global search has routes but no resources.
+		appsdkapiserver.AdvertiseRouteOnlyVersion(server.AggregatedDiscoveryGroupManager, globalSearchGV)
+	}
 
 	// Install the API group+version for existing builders
 	err = builder.InstallAPIs(s.scheme,
@@ -538,8 +551,11 @@ func (s *service) start(ctx context.Context) error {
 	s.options = o
 
 	var runningServer *genericapiserver.GenericAPIServer
-	//nolint:staticcheck // not yet migrated to OpenFeature
-	isKubernetesAggregatorEnabled := s.features.IsEnabledGlobally(featuremgmt.FlagKubernetesAggregator) || s.cfg.EnableKubernetesAggregator
+	isKubernetesAggregatorEnabled := s.cfg.EnableKubernetesAggregator
+	if isKubernetesAggregatorEnabled && s.requestRouter != nil && s.requestRouter.MiddlewareEnabled() {
+		s.log.Info("kubernetes aggregator is not started: the router middleware serves the remote services")
+		isKubernetesAggregatorEnabled = false
+	}
 
 	if isKubernetesAggregatorEnabled {
 		aggregatorServer, err := s.aggregatorRunner.Configure(
@@ -552,7 +568,7 @@ func (s *service) start(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		// we are running with KubernetesAggregator FT set to true but with enterprise unlinked, handle this gracefully
+		// we are running with the kubernetes aggregator enabled but with enterprise unlinked, handle this gracefully
 		if aggregatorServer != nil {
 			runningServer, err = s.aggregatorRunner.Run(ctx, transport, s.stoppedCh)
 			if err != nil {
@@ -560,7 +576,7 @@ func (s *service) start(ctx context.Context) error {
 				return err
 			}
 		} else {
-			// even though the FT is set to true, enterprise isn't linked
+			// even though the aggregator is enabled, enterprise isn't linked
 			isKubernetesAggregatorEnabled = false
 		}
 	}
@@ -727,7 +743,7 @@ func ensureKubeConfig(restConfig *clientrest.Config, dir string) error {
 }
 
 // registerRoutes proxies the apiserver paths through the Grafana HTTP server.
-func (s *service) registerRoutes() {
+func (s *service) registerRoutes() error {
 	handler := func(c *contextmodel.ReqContext) {
 		if err := s.AwaitRunning(c.Req.Context()); err != nil {
 			c.Resp.WriteHeader(http.StatusInternalServerError)
@@ -784,12 +800,24 @@ func (s *service) registerRoutes() {
 		proxyHandler(k8sRoute)
 	}
 
+	// Raw routes are registered before the /apis proxy so they are matched
+	// ahead of its catch-all and never enter the k8s handler chain.
+	if rawRoutes := rawroutes.Collect(s.appInstallers); len(rawRoutes) > 0 {
+		var rawErr error
+		s.rr.Group("/apis", func(apis routing.RouteRegister) {
+			rawErr = registerRawRoutes(apis, rawRoutes)
+		})
+		if rawErr != nil {
+			return rawErr
+		}
+	}
 	s.rr.Group("/apis", proxyHandler)
 	s.rr.Group("/livez", probeHandler)
 	s.rr.Group("/readyz", probeHandler)
 	s.rr.Group("/healthz", proxyHandler)
 	s.rr.Group("/openapi", proxyHandler)
 	s.rr.Group("/version", proxyHandler)
+	return nil
 }
 
 func useNamespaceFromPath(path string, user *user.SignedInUser) {

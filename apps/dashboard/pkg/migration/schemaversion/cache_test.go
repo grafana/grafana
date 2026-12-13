@@ -47,7 +47,7 @@ func TestCachedProvider_CacheHit(t *testing.T) {
 	cached := newCachedProvider(underlying.get, defaultCacheSize, time.Minute)
 
 	// Use "default" namespace (org 1) - this is the standard Grafana namespace format
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	// First call should hit the underlying provider
 	idx1 := cached.Get(ctx)
@@ -72,8 +72,8 @@ func TestCachedProvider_NamespaceIsolation(t *testing.T) {
 	cached := newCachedProvider(underlying.get, defaultCacheSize, time.Minute)
 
 	// Use "default" (org 1) and "org-2" (org 2) - standard Grafana namespace formats
-	ctx1 := request.WithNamespace(context.Background(), "default")
-	ctx2 := request.WithNamespace(context.Background(), "org-2")
+	ctx1 := request.WithNamespace(t.Context(), "default")
+	ctx2 := request.WithNamespace(t.Context(), "org-2")
 
 	// First call for org 1
 	idx1 := cached.Get(ctx1)
@@ -105,7 +105,7 @@ func TestCachedProvider_NoNamespaceFallback(t *testing.T) {
 	cached := newCachedProvider(underlying.get, defaultCacheSize, time.Minute)
 
 	// Context without namespace - should fall back to direct provider call
-	ctx := context.Background()
+	ctx := t.Context()
 
 	idx1 := cached.Get(ctx)
 	require.NotNil(t, idx1)
@@ -126,7 +126,7 @@ func TestCachedProvider_ConcurrentAccess(t *testing.T) {
 	cached := newCachedProvider(underlying.get, defaultCacheSize, time.Minute)
 
 	// Use "default" namespace (org 1)
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	var wg sync.WaitGroup
 	numGoroutines := 100
@@ -168,7 +168,7 @@ func TestCachedProvider_ConcurrentNamespaces(t *testing.T) {
 	}
 
 	for _, ns := range namespaces {
-		ctx := request.WithNamespace(context.Background(), ns)
+		ctx := request.WithNamespace(t.Context(), ns)
 		for range callsPerOrg {
 			wg.Add(1)
 			go func(ctx context.Context) {
@@ -199,8 +199,8 @@ func TestCachedProvider_CorrectDataPerNamespace(t *testing.T) {
 	cached := newCachedProvider(underlying.Index, defaultCacheSize, time.Minute)
 
 	// Use valid namespace formats
-	ctx1 := request.WithNamespace(context.Background(), "default")
-	ctx2 := request.WithNamespace(context.Background(), "org-2")
+	ctx1 := request.WithNamespace(t.Context(), "default")
+	ctx2 := request.WithNamespace(t.Context(), "org-2")
 
 	idx1 := cached.Get(ctx1)
 	idx2 := cached.Get(ctx2)
@@ -234,7 +234,7 @@ func TestCachedProvider_PreloadMultipleNamespaces(t *testing.T) {
 		createNamespaceInfo(2, 0, "org-2"),
 		createNamespaceInfo(3, 0, "org-3"),
 	}
-	cached.Preload(context.Background(), nsInfos)
+	cached.Preload(t.Context(), nsInfos)
 
 	// After preload, the underlying provider should have been called once per namespace
 	assert.Equal(t, 3, underlying.callCount, "preload should call underlying provider once per namespace")
@@ -247,7 +247,7 @@ func TestCachedProvider_PreloadMultipleNamespaces(t *testing.T) {
 	}
 
 	for _, ns := range []string{"default", "org-2", "org-3"} {
-		ctx := request.WithNamespace(context.Background(), ns)
+		ctx := request.WithNamespace(t.Context(), ns)
 		idx := cached.Get(ctx)
 		require.NotNil(t, idx, "index for namespace %s should not be nil", ns)
 		assert.Equal(t, expectedUIDs[ns], idx.GetDefault().UID, "namespace %s should get correct datasource", ns)
@@ -346,7 +346,7 @@ func TestCachedProvider_TTLExpiration(t *testing.T) {
 	shortTTL := 50 * time.Millisecond
 	cached := newCachedProvider(underlying.get, defaultCacheSize, shortTTL)
 
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 
 	// First call - should call underlying provider
 	idx1 := cached.Get(ctx)
@@ -389,7 +389,7 @@ func TestCachedProvider_ParallelNamespacesFetch(t *testing.T) {
 		namespace := fmt.Sprintf("org-%d", i+1)
 		go func(ns string) {
 			defer wg.Done()
-			ctx := request.WithNamespace(context.Background(), ns)
+			ctx := request.WithNamespace(t.Context(), ns)
 			idx := cached.Get(ctx)
 			require.NotNil(t, idx)
 		}(namespace)
@@ -425,7 +425,7 @@ func TestCachedProvider_SameNamespaceSerialFetch(t *testing.T) {
 	var wg sync.WaitGroup
 
 	// Launch multiple fetches for the SAME namespace simultaneously
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	for range numGoroutines {
 		wg.Go(func() {
 			idx := cached.Get(ctx)

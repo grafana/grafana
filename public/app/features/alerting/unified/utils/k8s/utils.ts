@@ -6,10 +6,7 @@ import { type GrafanaManagedReceiverConfig } from 'app/plugins/datasource/alertm
 import { KnownProvenance } from '../../types/knownProvenance';
 
 /**
- * Should we call the kubernetes-style API for managing alertmanager entities?
- *
- * Requires the alertmanager referenced being the Grafana AM,
- * and the `alertingApiServer` feature toggle being enabled
+ * Only the Grafana Alertmanager uses the Kubernetes API to manage Alertmanager entities.
  */
 export const shouldUseK8sApi = (alertmanager?: string) => {
   return alertmanager === GRAFANA_RULES_SOURCE_NAME;

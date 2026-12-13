@@ -15,8 +15,8 @@ import {
   useSceneObjectState,
 } from '@grafana/scenes';
 import { useElementSelection, useStyles2 } from '@grafana/ui';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 
 import { duplicateVariable } from '../actions/variable/duplicateVariable';
 import { removeVariable } from '../actions/variable/removeVariable';
@@ -93,7 +93,7 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
 
   const onClickEditVariable = useCallback(() => {
     const dashboard = sceneGraph.getAncestor(variable, DashboardScene);
-    dashboard.state.sidebar.selectObject(variable);
+    dashboard.state.sidebar.openElementSettings(variable);
   }, [variable]);
 
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -173,7 +173,11 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
     return (
       <>
         {editorModal}
-        <EditActionsPopover disabled={!isVariableEditable(variable) && !predefinedOrigin} content={editActions}>
+        <EditActionsPopover
+          keyboardAccessible
+          disabled={!isVariableEditable(variable) && !predefinedOrigin}
+          content={editActions}
+        >
           <div
             className={cx(
               styles.switchMenuContainer,
@@ -204,7 +208,11 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
     return (
       <>
         {editorModal}
-        <EditActionsPopover disabled={!isVariableEditable(variable) && !predefinedOrigin} content={editActions}>
+        <EditActionsPopover
+          keyboardAccessible
+          disabled={!isVariableEditable(variable) && !predefinedOrigin}
+          content={editActions}
+        >
           <div
             className={cx(
               styles.verticalContainer,
@@ -232,7 +240,11 @@ export function VariableValueSelectWrapper({ variable, inMenu, isEditing, isEdit
   return (
     <>
       {editorModal}
-      <EditActionsPopover disabled={!isVariableEditable(variable) && !predefinedOrigin} content={editActions}>
+      <EditActionsPopover
+        keyboardAccessible
+        disabled={!isVariableEditable(variable) && !predefinedOrigin}
+        content={editActions}
+      >
         <div
           className={cx(
             styles.container,

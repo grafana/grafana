@@ -3,14 +3,8 @@ import { DragDropContext, Droppable, type DragStart, type DragUpdate, type DropR
 import { isEqual } from 'lodash';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import {
-  AppEvents,
-  CoreApp,
-  filterFieldConfigOverrides,
-  type GrafanaTheme2,
-  isStandardFieldProp,
-  type PanelPluginVisualizationSuggestion,
-} from '@grafana/data';
+import { AppEvents, CoreApp, type GrafanaTheme2, type PanelPluginVisualizationSuggestion } from '@grafana/data';
+import { clearCustomFieldConfig } from '@grafana/data/internal';
 import { t } from '@grafana/i18n';
 import {
   sceneGraph,
@@ -38,6 +32,7 @@ import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { NotebookAnalytics } from '../../analytics/main';
 import { NOTEBOOK_BLOCK_INSERT_VIA, type NotebookBlockInsertVia } from '../../analytics/types';
+import { mintElementName } from '../../elementName';
 import {
   type CellContentKind,
   defaultCodeCellContentKind,
@@ -674,10 +669,7 @@ export class NotebookLayoutManager
         before = panels.map(snapshotVisualization);
         const results = await Promise.allSettled(
           panels.map(async (panel) => {
-            const fieldConfig = {
-              defaults: { ...panel.state.fieldConfig.defaults, custom: {} },
-              overrides: filterFieldConfigOverrides(panel.state.fieldConfig.overrides, isStandardFieldProp),
-            };
+            const fieldConfig = clearCustomFieldConfig(panel.state.fieldConfig);
             const options = suggestion.options && structuredClone(suggestion.options);
             const nextFieldConfig = structuredClone({
               ...(suggestion.fieldConfig ?? fieldConfig),
@@ -1050,7 +1042,8 @@ export class NotebookLayoutManager
       key: undefined,
       // A copy is a new cell, so it must not share the original's identity.
       id: undefined,
-      elementName: this.nextElementName(`${cell.state.elementName}-copy`),
+      // From the block type, not the source's name: a copy of a copy would otherwise grow the name.
+      elementName: this.nextElementName(blockTypeOf(cell)),
       body: cell.state.body?.clone({
         key: getVizPanelKeyForPanelId(nextId()),
       }),
@@ -1194,20 +1187,11 @@ export class NotebookLayoutManager
     this.setState({ cells });
   }
 
-  /**
-   * `${base}-${n}` for the lowest n not yet taken. Checked against every cell rather than kept as a
-   * counter, because the names a saved notebook arrives with are arbitrary and a counter would
-   * eventually land on one of them.
-   */
+  /** `${base}-${random}`, retried until no cell has it. */
   private nextElementName(base: string): string {
     const taken = new Set(this.state.cells.map((current) => current.state.elementName));
 
-    let suffix = 1;
-    while (taken.has(`${base}-${suffix}`)) {
-      suffix++;
-    }
-
-    return `${base}-${suffix}`;
+    return mintElementName(base, (name) => taken.has(name));
   }
 
   public addPanel(): void {}
@@ -1364,6 +1348,37 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
     [cells, requestFocus]
   );
 
+  // Backspace in an empty cell removes it and hands the caret to the cell it leaves behind, as in any
+  // other block editor. With no cell above, the next one takes the caret instead; with no neighbour at
+  // all there is nothing to hand off to, so the last empty cell stays as the document's typeable slot.
+  // When the cursor is already in the trailing empty markdown slot, just move the caret up without
+  // deleting and re-creating it (which would push a spurious "Delete block" entry onto undo history).
+  const onBackspace = useCallback(
+    (index: number) => {
+      const cell = cells[index];
+      const previous = cells[index - 1];
+      const next = cells[index + 1];
+      const target = previous ?? next;
+      if (!cell || !target) {
+        return;
+      }
+
+      if (index === cells.length - 1 && isEmptyMarkdown(cell.state.content)) {
+        requestFocus(target.state.key);
+        return;
+      }
+
+      confirmRemoveCell(model, cell);
+      // A non-discardable cell opened the confirmation instead of being removed; moving the caret
+      // while the modal is up would leave it somewhere the reader did not ask for.
+      if (!isDiscardableContent(cell.state.content)) {
+        return;
+      }
+      requestFocus(target.state.key, previous ? undefined : 0, previous ? undefined : 'start');
+    },
+    [cells, model, requestFocus]
+  );
+
   const onDragStart = useCallback((start: DragStart) => {
     setDrag({ source: start.source.index, destination: start.source.index });
   }, []);
@@ -1446,6 +1461,7 @@ function NotebookLayoutManagerRenderer({ model }: SceneComponentProps<NotebookLa
                     // Code cell still mounts a (readOnly) CodeMirror instance, so without this its own
                     // ArrowUp/Down keymap would happily fire while just reading the notebook.
                     onNavigate={isEditing ? (direction) => onNavigate(index, direction) : undefined}
+                    onBackspace={isEditing ? () => onBackspace(index) : undefined}
                   />
                 ))}
                 {dropProvided.placeholder}
@@ -1562,7 +1578,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   list: css({
     display: 'flex',
     flexDirection: 'column',
-    gap: theme.spacing(2),
+    gap: theme.spacing(1),
     width: '100%',
   }),
   listEditing: css({

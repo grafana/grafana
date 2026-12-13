@@ -179,6 +179,10 @@ type ListUserQuery struct {
 	ID    int64
 	Email string
 	Login string
+	// FoldCase compares Email and Login case-insensitively. Legacy rows can
+	// predate lowercase enforcement, so a plain match on Postgres or SQLite
+	// misses an identifier that differs only by case.
+	FoldCase bool
 
 	Pagination common.Pagination
 }

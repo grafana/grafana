@@ -111,3 +111,57 @@ func TestManagedTemplatesToTemplates(t *testing.T) {
 		assert.Nil(t, ManagedTemplatesToTemplates(nil))
 	})
 }
+
+func TestTemplateGroup_ValidateExternalURLJoin(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		kind    TemplateKind
+		flagged bool
+	}{
+		{name: "dot field", content: `{{ .ExternalURL }}/alerting/list`, flagged: true},
+		{name: "dot field without spaces", content: `{{.ExternalURL}}/alerting/list`, flagged: true},
+		{name: "root variable", content: `{{ $.ExternalURL }}/d/abc`, flagged: true},
+		{name: "trim marker before the path", content: `{{ .ExternalURL -}} /d/abc`, flagged: true},
+		{name: "inside a define", content: `{{ define "link" }}{{ .ExternalURL }}/alerting/list{{ end }}`, flagged: true},
+		{name: "define named like the parse root", content: `{{ define "t" }}x{{ end }}{{ .ExternalURL }}/alerting/list`, flagged: true},
+		{name: "inside an if", content: `{{ if .Alerts }}{{ .ExternalURL }}/alerting/list{{ end }}`, flagged: true},
+		{name: "root variable inside a range", content: `{{ range .Alerts }}{{ $.ExternalURL }}/d/abc{{ end }}`, flagged: true},
+		{name: "dot field in the else of a range", content: `{{ range .Alerts }}x{{ else }}{{ .ExternalURL }}/a{{ end }}`, flagged: true},
+		{name: "path without a leading slash", content: `{{ .ExternalURL }}alerting/list`},
+		{name: "no path", content: `{{ .ExternalURL }}`},
+		{name: "space before the slash, not trimmed without the - marker", content: `{{ .ExternalURL }} /alerting/list`},
+		{name: "dot field inside a range is not the root", content: `{{ range .Alerts }}{{ .ExternalURL }}/d/abc{{ end }}`},
+		{name: "dot field inside a with is not the root", content: `{{ with .CommonLabels }}{{ .ExternalURL }}/x{{ end }}`},
+		{name: "common label (shared by all alerts in the group)", content: `{{ .CommonLabels.ExternalURL }}/path`},
+		{name: "common label without spaces", content: `{{.CommonLabels.ExternalURL}}/path`},
+		{name: "group label (the labels the alerts are grouped by)", content: `{{ .GroupLabels.ExternalURL }}/path`},
+		{name: "annotation", content: `{{ .Annotations.ExternalURL }}/path`},
+		{name: "variable label", content: `{{ $labels.ExternalURL }}/path`},
+		{name: "label by index", content: `{{ index .CommonLabels "ExternalURL" }}/path`},
+		{name: "slash unrelated to the URL", content: `{{ .Alerts.Firing | len }}/3`},
+		{name: "mimir templates are not checked", content: `{{ .ExternalURL }}/alerting/list`, kind: TemplateKindMimir},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			kind := tc.kind
+			if kind == "" {
+				kind = TemplateKindGrafana
+			}
+			tmpl := TemplateGroup{Title: "link", Content: tc.content, Kind: kind}
+
+			err := tmpl.ValidateExternalURLJoin()
+
+			if tc.flagged {
+				require.ErrorContains(t, err, "double slash")
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+
+	t.Run("a template that does not parse is left to the other validations", func(t *testing.T) {
+		tmpl := TemplateGroup{Title: "link", Content: `{{ .ExternalURL }}/x{{`, Kind: TemplateKindGrafana}
+		require.NoError(t, tmpl.ValidateExternalURLJoin())
+	})
+}

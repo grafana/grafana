@@ -24,7 +24,7 @@ func TestDashboardUpdater(t *testing.T) {
 	t.Run("updateAppDashboards", func(t *testing.T) {
 		scenario(t, "Without any stored plugin settings shouldn't delete/import any dashboards",
 			scenarioInput{}, func(ctx *scenarioContext) {
-				ctx.dashboardUpdater.updateAppDashboards(context.Background())
+				ctx.dashboardUpdater.updateAppDashboards(t.Context())
 
 				require.Len(t, ctx.pluginSettingsService.getPluginSettingsArgs, 1)
 				require.Equal(t, int64(0), ctx.pluginSettingsService.getPluginSettingsArgs[0])
@@ -47,7 +47,7 @@ func TestDashboardUpdater(t *testing.T) {
 					},
 				},
 			}, func(ctx *scenarioContext) {
-				ctx.dashboardUpdater.updateAppDashboards(context.Background())
+				ctx.dashboardUpdater.updateAppDashboards(t.Context())
 
 				require.NotEmpty(t, ctx.pluginSettingsService.getPluginSettingsArgs)
 				require.Empty(t, ctx.dashboardService.deleteDashboardArgs)
@@ -69,7 +69,7 @@ func TestDashboardUpdater(t *testing.T) {
 					},
 				},
 			}, func(ctx *scenarioContext) {
-				ctx.dashboardUpdater.updateAppDashboards(context.Background())
+				ctx.dashboardUpdater.updateAppDashboards(t.Context())
 
 				require.NotEmpty(t, ctx.pluginSettingsService.getPluginSettingsArgs)
 				require.Empty(t, ctx.dashboardService.deleteDashboardArgs)
@@ -101,7 +101,7 @@ func TestDashboardUpdater(t *testing.T) {
 					},
 				},
 			}, func(ctx *scenarioContext) {
-				ctx.dashboardUpdater.updateAppDashboards(context.Background())
+				ctx.dashboardUpdater.updateAppDashboards(t.Context())
 
 				require.NotEmpty(t, ctx.pluginSettingsService.getPluginSettingsArgs)
 				require.Empty(t, ctx.dashboardService.deleteDashboardArgs)
@@ -136,7 +136,7 @@ func TestDashboardUpdater(t *testing.T) {
 					},
 				},
 			}, func(ctx *scenarioContext) {
-				ctx.dashboardUpdater.updateAppDashboards(context.Background())
+				ctx.dashboardUpdater.updateAppDashboards(t.Context())
 
 				require.NotEmpty(t, ctx.pluginSettingsService.getPluginSettingsArgs)
 				require.Empty(t, ctx.dashboardService.deleteDashboardArgs)
@@ -184,7 +184,7 @@ func TestDashboardUpdater(t *testing.T) {
 					},
 				},
 			}, func(ctx *scenarioContext) {
-				ctx.dashboardUpdater.updateAppDashboards(context.Background())
+				ctx.dashboardUpdater.updateAppDashboards(t.Context())
 
 				require.NotEmpty(t, ctx.pluginSettingsService.getPluginSettingsArgs)
 				require.Len(t, ctx.dashboardService.deleteDashboardArgs, 1)
@@ -208,7 +208,7 @@ func TestDashboardUpdater(t *testing.T) {
 	t.Run("handlePluginStateChanged", func(t *testing.T) {
 		scenario(t, "When app plugin is disabled that doesn't have any imported dashboards shouldn't delete any",
 			scenarioInput{}, func(ctx *scenarioContext) {
-				err := ctx.bus.Publish(context.Background(), &pluginsettings.PluginStateChangedEvent{
+				err := ctx.bus.Publish(t.Context(), &pluginsettings.PluginStateChangedEvent{
 					PluginId: "test",
 					OrgId:    2,
 					Enabled:  false,
@@ -256,7 +256,7 @@ func TestDashboardUpdater(t *testing.T) {
 				},
 			},
 		}, func(ctx *scenarioContext) {
-			err := ctx.bus.Publish(context.Background(), &pluginsettings.PluginStateChangedEvent{
+			err := ctx.bus.Publish(t.Context(), &pluginsettings.PluginStateChangedEvent{
 				PluginId: "test",
 				OrgId:    2,
 				Enabled:  false,
@@ -313,7 +313,7 @@ func TestDashboardUpdater(t *testing.T) {
 				},
 			},
 		}, func(ctx *scenarioContext) {
-			err := ctx.bus.Publish(context.Background(), &pluginsettings.PluginStateChangedEvent{
+			err := ctx.bus.Publish(t.Context(), &pluginsettings.PluginStateChangedEvent{
 				PluginId: "test",
 				OrgId:    2,
 				Enabled:  true,
@@ -416,7 +416,6 @@ func (s *pluginsSettingsServiceMock) GetPluginSettings(_ context.Context, args *
 			PluginID:      ps.PluginID,
 			OrgID:         ps.OrgID,
 			Enabled:       ps.Enabled,
-			Pinned:        ps.Pinned,
 			PluginVersion: ps.PluginVersion,
 		}
 	}

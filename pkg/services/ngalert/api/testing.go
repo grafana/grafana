@@ -13,8 +13,8 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/ngalert/eval"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
+	ngrulesvc "github.com/grafana/grafana/pkg/services/ngalert/rules"
 	"github.com/grafana/grafana/pkg/services/ngalert/state"
-	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 	"github.com/grafana/grafana/pkg/services/user"
 )
 
@@ -50,6 +50,22 @@ func (f *fakeAlertInstanceManager) GetStatesForRuleUID(_ context.Context, orgID 
 	f.mtx.Lock()
 	defer f.mtx.Unlock()
 	return f.states[orgID][alertRuleUID]
+}
+
+func (f *fakeAlertInstanceManager) QueryStates(_ context.Context, query models.AlertInstanceQuery) []*state.State {
+	f.mtx.Lock()
+	defer f.mtx.Unlock()
+	var s []*state.State
+	if len(query.RuleUIDs) == 0 {
+		for _, states := range f.states[query.OrgID] {
+			s = append(s, states...)
+		}
+		return s
+	}
+	for _, uid := range query.RuleUIDs {
+		s = append(s, f.states[query.OrgID][uid]...)
+	}
+	return s
 }
 
 // forEachState represents the callback used when generating alert instances that allows us to modify the generated result
@@ -146,7 +162,7 @@ func (f fakeRuleAccessControlService) AuthorizeAccessInFolder(ctx context.Contex
 	return nil
 }
 
-func (f fakeRuleAccessControlService) AuthorizeRuleChanges(ctx context.Context, user identity.Requester, change *rulestore.GroupDelta) error {
+func (f fakeRuleAccessControlService) AuthorizeRuleChanges(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
 	return nil
 }
 

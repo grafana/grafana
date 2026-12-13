@@ -1,7 +1,6 @@
 package gcomsso
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -64,7 +63,7 @@ func TestGComSSOService_LogoutHook(t *testing.T) {
 			Id: 123,
 		}
 
-		err := s.LogoutHook(context.Background(), user, sessionToken)
+		err := s.LogoutHook(t.Context(), user, sessionToken)
 		require.NoError(t, err)
 	})
 
@@ -84,7 +83,7 @@ func TestGComSSOService_LogoutHook(t *testing.T) {
 			Id: 123,
 		}
 
-		err := s.LogoutHook(context.Background(), user, sessionToken)
+		err := s.LogoutHook(t.Context(), user, sessionToken)
 		require.Error(t, err)
 	})
 
@@ -106,7 +105,7 @@ func TestGComSSOService_LogoutHook(t *testing.T) {
 			Id: 123,
 		}
 
-		err := s.LogoutHook(context.Background(), user, sessionToken)
+		err := s.LogoutHook(t.Context(), user, sessionToken)
 		require.NoError(t, err)
 		require.False(t, called, "grafana.com logout endpoint should not be called when flag is disabled")
 	})

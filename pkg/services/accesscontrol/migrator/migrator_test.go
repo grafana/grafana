@@ -63,7 +63,7 @@ func TestIntegrationMigrateRemoveDeprecatedPermissions(t *testing.T) {
 
 		// Count permissions before migration
 		var permissionsBefore []ac.Permission
-		err := sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 			return sess.Find(&permissionsBefore)
 		})
 		require.NoError(t, err, "could not count permissions before migration")
@@ -74,7 +74,7 @@ func TestIntegrationMigrateRemoveDeprecatedPermissions(t *testing.T) {
 
 		// Count permissions after migration
 		var permissionsAfter []ac.Permission
-		err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 			return sess.Find(&permissionsAfter)
 		})
 		require.NoError(t, err, "could not count permissions after migration")
@@ -99,7 +99,7 @@ func TestIntegrationMigrateRemoveDeprecatedPermissionsEmptyDB(t *testing.T) {
 
 	// Verify no permissions exist
 	var permissions []ac.Permission
-	err := sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.Find(&permissions)
 	})
 	require.NoError(t, err, "could not query permissions")
@@ -126,7 +126,7 @@ func TestIntegrationMigrateRemoveDeprecatedPermissionsBatchProcessing(t *testing
 
 	// Count permissions before migration
 	var permissionsBefore []ac.Permission
-	err := sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.Find(&permissionsBefore)
 	})
 	require.NoError(t, err, "could not count permissions before migration")
@@ -137,7 +137,7 @@ func TestIntegrationMigrateRemoveDeprecatedPermissionsBatchProcessing(t *testing
 
 	// Count permissions after migration
 	var permissionsAfter []ac.Permission
-	err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.Find(&permissionsAfter)
 	})
 	require.NoError(t, err, "could not count permissions after migration")
@@ -162,7 +162,7 @@ func TestIntegrationMigrateRemoveDeprecatedPermissionsNoDeprecated(t *testing.T)
 
 	// Count permissions before migration
 	var permissionsBefore []ac.Permission
-	err := sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.Find(&permissionsBefore)
 	})
 	require.NoError(t, err, "could not count permissions before migration")
@@ -173,7 +173,7 @@ func TestIntegrationMigrateRemoveDeprecatedPermissionsNoDeprecated(t *testing.T)
 
 	// Count permissions after migration
 	var permissionsAfter []ac.Permission
-	err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.Find(&permissionsAfter)
 	})
 	require.NoError(t, err, "could not count permissions after migration")
@@ -203,7 +203,7 @@ func TestIntegrationMigrateRemoveDeprecatedPermissionsMixedPatterns(t *testing.T
 
 	// Count permissions before migration
 	var permissionsBefore []ac.Permission
-	err := sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.Find(&permissionsBefore)
 	})
 	require.NoError(t, err, "could not count permissions before migration")
@@ -214,7 +214,7 @@ func TestIntegrationMigrateRemoveDeprecatedPermissionsMixedPatterns(t *testing.T
 
 	// Count permissions after migration
 	var permissionsAfter []ac.Permission
-	err = sqlStore.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err = sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.Find(&permissionsAfter)
 	})
 	require.NoError(t, err, "could not count permissions after migration")

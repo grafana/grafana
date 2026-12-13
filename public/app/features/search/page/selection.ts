@@ -1,6 +1,25 @@
+import { type DashboardQueryResult } from '../service/types';
+
 // Using '*' for uid will return true if anything is selected
-export type SelectionChecker = (kind: string, uid: string) => boolean;
-export type SelectionToggle = (kind: string, uid: string) => void;
+type SelectionChecker = (kind: string, uid: string) => boolean;
+type SelectionToggle = (kind: string, uid: string) => void;
+
+/** Lets the user select rows of a search results table. */
+export interface SearchResultsSelection {
+  isSelected: SelectionChecker;
+  toggle: SelectionToggle;
+  clear: () => void;
+  /** Why an item can't be selected; its checkbox is disabled with this tooltip. Undefined when it can. */
+  disabledReason?: (item: DashboardQueryResult) => string | undefined;
+}
+
+/**
+ * Whether the row can be selected. A panel has no UID, and neither has a placeholder row of a
+ * search that is still loading, so there is no item to select.
+ */
+export function canSelectRow(selection: SearchResultsSelection, item: DashboardQueryResult): boolean {
+  return item.uid != null && !selection.disabledReason?.(item);
+}
 
 export interface SearchSelection {
   // Check if an item is selected

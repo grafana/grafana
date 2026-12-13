@@ -168,7 +168,7 @@ export function RichHistoryQueriesTab(props: RichHistoryQueriesTabProps) {
     } else {
       return [];
     }
-  }, [richHistorySearchFilters?.datasourceFilters, listOfDatasources]);
+  }, [listOfDatasources]);
 
   if (dsListError && richHistorySettings.activeDatasourcesOnly) {
     return (

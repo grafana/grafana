@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { type Field, FieldType } from '@grafana/data';
+import { type Field, FieldType, MappingType, type ValueMapping } from '@grafana/data';
 
 import { FilterPopup } from './FilterPopup';
 import { operatorSelectableValues } from './utils';
@@ -186,6 +186,38 @@ describe('FilterPopup', () => {
 
     expect(screen.getByPlaceholderText('Filter values')).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: '0' })).toBeChecked();
+  });
+
+  describe('numeric fields with value mappings', () => {
+    const mappedField = (mappings: ValueMapping[]): Field => ({
+      name: 'Status',
+      type: FieldType.number,
+      values: [1, 2, 3],
+      config: { mappings },
+      display: (value) => ({ text: value === 1 ? 'Ready' : String(value), numeric: Number(value) }),
+    });
+    const rows = [1, 2, 3].map((value, i) => ({ __depth: 0, __index: i, Status: value }));
+
+    it('uses the value list when a mapping shows text', async () => {
+      const field = mappedField([{ type: MappingType.ValueToText, options: { '1': { text: 'Ready' } } }]);
+      const { onApplyValues } = renderPopup({ field, rows, rangeFiltersEnabled: true });
+
+      expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+      expect(screen.getByRole('checkbox', { name: '2' })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('checkbox', { name: 'Ready' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Apply' }));
+      expect(onApplyValues).toHaveBeenCalledWith([{ label: 'Ready', value: 'Ready' }], false);
+    });
+
+    it.each<[string, ValueMapping]>([
+      ['numeric text', { type: MappingType.ValueToText, options: { '1': { text: '10' } } }],
+      ['color only', { type: MappingType.ValueToText, options: { '1': { color: 'green' } } }],
+    ])('keeps the numeric filter for a mapping with %s', (_, mapping) => {
+      renderPopup({ field: mappedField([mapping]), rows, rangeFiltersEnabled: true });
+
+      expect(screen.getByRole('slider', { name: 'Minimum' })).toBeInTheDocument();
+      expect(screen.queryByPlaceholderText('Filter values')).not.toBeInTheDocument();
+    });
   });
 
   describe('Ok button', () => {

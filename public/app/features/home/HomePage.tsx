@@ -3,7 +3,7 @@ import { Suspense, useEffect, useRef } from 'react';
 import { OrgRole, PluginExtensionPoints } from '@grafana/data';
 import { renderLimitedComponents, usePluginComponents } from '@grafana/runtime';
 import { ErrorBoundaryAlert, Stack } from '@grafana/ui';
-import { SETUPGUIDE_PLUGIN_ID } from 'app/core/constants';
+import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import { useStoredString } from 'app/core/hooks/useStored';
 import { contextSrv } from 'app/core/services/context_srv';
 
@@ -89,7 +89,7 @@ export default function HomePage() {
 
         {/* SetupGuide injects assorted sections for Cloud users. */}
         <Suspense fallback={null}>
-          {renderLimitedComponents({ props: {}, components: extraComponents, pluginId: SETUPGUIDE_PLUGIN_ID })}
+          {renderLimitedComponents({ props: {}, components: extraComponents, pluginId: SETUPGUIDE_APP_ID })}
         </Suspense>
       </Stack>
     </HomePageFrame>

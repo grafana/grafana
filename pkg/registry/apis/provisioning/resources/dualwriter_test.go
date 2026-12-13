@@ -93,7 +93,7 @@ func TestDualReadWriter_ReadAuthorizationDispatch(t *testing.T) {
 					return tt.authorizeErr
 				},
 			}
-			readWriter := NewDualReadWriter(rw, parser, nil, authorizer, false, 0)
+			readWriter := NewDualReadWriter(rw, parser, nil, authorizer, 0)
 			result, err := readWriter.Read(ctx, info.Path, tt.ref)
 			require.Equal(t, 1, checks)
 			if tt.authorizeErr != nil {
@@ -352,7 +352,7 @@ func newSyncEnabledConfig(name string) *provisioning.Repository {
 // TestEnsureFolderPathExist_UsesStableUID verifies that EnsureFolderPathExist uses
 // the stable UID from _folder.json instead of the hash-derived UID when the file exists.
 func TestEnsureFolderPathExist_UsesStableUID(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	stableUID := "my-stable-uid"
 
 	// Prepare _folder.json content with the stable UID
@@ -371,7 +371,7 @@ func TestEnsureFolderPathExist_UsesStableUID(t *testing.T) {
 	tree := NewEmptyFolderTree()
 	tree.Add(Folder{ID: stableUID, Title: "my-folder", Path: "my-folder/"}, "")
 
-	fm := NewFolderManager(rw, nil, tree, FolderKind, WithFolderMetadataEnabled(true))
+	fm := NewFolderManager(rw, nil, tree, FolderKind)
 
 	parentID, err := fm.EnsureFolderPathExist(ctx, "my-folder/dashboard.json", "test-ref")
 	require.NoError(t, err)
@@ -408,8 +408,8 @@ func TestCreateFolder(t *testing.T) {
 				}), "").Return(nil)
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
+				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
 				t.Cleanup(func() { assert.NotEmpty(t, capturedUID, "_folder.json should have a non-empty metadata.name") })
 				return dw, DualWriteOptions{Path: "newfolder/"}
 			},
@@ -424,7 +424,7 @@ func TestCreateFolder(t *testing.T) {
 				rw := repository.NewMockReaderWriter(t)
 				rw.On("Config").Return(config).Maybe() // AuthorizeWrite will call Config() before the IsDir check
 				accessMock := auth.NewMockAccessChecker(t)
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false)}
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil)}
 				return dw, DualWriteOptions{Path: "not-a-folder"}
 			},
 			wantErr:     true,
@@ -443,7 +443,7 @@ func TestCreateFolder(t *testing.T) {
 				rw := repository.NewMockReaderWriter(t)
 				rw.On("Config").Return(config).Maybe() // AuthorizeWrite will call Config()
 				accessMock := auth.NewMockAccessChecker(t)
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false)}
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil)}
 				return dw, DualWriteOptions{Path: "newfolder/"}
 			},
 			wantErr: true,
@@ -456,7 +456,7 @@ func TestCreateFolder(t *testing.T) {
 				rw.On("Config").Return(config).Maybe() // AuthorizeWrite calls Config()
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(fmt.Errorf("unauthorized")).Maybe()
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false)}
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil)}
 				return dw, DualWriteOptions{Path: "newfolder/"}
 			},
 			wantErr: true,
@@ -471,8 +471,8 @@ func TestCreateFolder(t *testing.T) {
 				rw.On("Create", mock.Anything, "newfolder/_folder.json", "", mock.Anything, "").Return(fmt.Errorf("repo error"))
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
+				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
 				return dw, DualWriteOptions{Path: "newfolder/"}
 			},
 			wantErr: true,
@@ -486,7 +486,7 @@ func TestCreateFolder(t *testing.T) {
 				rw.On("Read", mock.Anything, "newfolder/", "").Return(&repository.FileInfo{}, nil)
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false)}
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil)}
 				return dw, DualWriteOptions{Path: "newfolder/"}
 			},
 			wantErr: true,
@@ -503,7 +503,7 @@ func TestCreateFolder(t *testing.T) {
 				rw.On("Read", mock.Anything, "newfolder/", "").Return(nil, fmt.Errorf("network error"))
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false)}
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil)}
 				return dw, DualWriteOptions{Path: "newfolder/"}
 			},
 			wantErr:     true,
@@ -538,8 +538,8 @@ func TestCreateFolder(t *testing.T) {
 				}), "").Return(nil)
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
+				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
 				return dw, DualWriteOptions{Path: "newfolder/", Ref: "new-branch"}
 			},
 			check: func(t *testing.T, result *provisioning.ResourceWrapper) {
@@ -577,8 +577,8 @@ func TestCreateFolder(t *testing.T) {
 
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
+				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
 				return dw, DualWriteOptions{Path: "parent/child/", Ref: "new-branch"}
 			},
 			check: func(t *testing.T, result *provisioning.ResourceWrapper) {
@@ -607,8 +607,8 @@ func TestCreateFolder(t *testing.T) {
 
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
-				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
+				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
 				return dw, DualWriteOptions{Path: "newfolder/", Ref: "new-branch"}
 			},
 			wantErr: true,
@@ -640,8 +640,8 @@ func TestCreateFolder(t *testing.T) {
 					Return(folderObj, nil).Once()
 				t.Cleanup(func() { mockClient.AssertExpectations(t) })
 
-				fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
+				fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind)
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
 				return dw, DualWriteOptions{Path: "newfolder/"}
 			},
 			check: func(t *testing.T, result *provisioning.ResourceWrapper) {
@@ -665,8 +665,8 @@ func TestCreateFolder(t *testing.T) {
 					Return(nil, fmt.Errorf("server error")).Once()
 				t.Cleanup(func() { mockClient.AssertExpectations(t) })
 
-				fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
+				fm := NewFolderManager(rw, mockClient, NewEmptyFolderTree(), FolderKind)
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
 				return dw, DualWriteOptions{Path: "newfolder/"}
 			},
 			wantErr: true,
@@ -676,7 +676,7 @@ func TestCreateFolder(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dw, opts := tt.setup(t)
-			result, err := dw.CreateFolder(context.Background(), opts)
+			result, err := dw.CreateFolder(t.Context(), opts)
 			if tt.wantErr {
 				require.Error(t, err)
 				if tt.errContains != "" {
@@ -736,7 +736,7 @@ func TestMoveDirectory_FolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
 				expectMissingFolderMetadata(&rw.Mock)
 				return dw, DualWriteOptions{
 					OriginalPath: "old/",
@@ -763,7 +763,7 @@ func TestMoveDirectory_FolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
-				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
+				dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
 				expectMissingFolderMetadata(&rw.Mock)
 				return dw, DualWriteOptions{
 					OriginalPath: "old/",
@@ -804,7 +804,7 @@ func TestMoveDirectory_FolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				fm := NewFolderManager(urlRepo, nil, NewEmptyFolderTree(), FolderKind)
-				dw := &DualReadWriter{repo: urlRepo, authorizer: NewAuthorizer(config, urlRepo, accessMock, authTestClients(t), fm, false), folders: fm}
+				dw := &DualReadWriter{repo: urlRepo, authorizer: NewAuthorizer(config, urlRepo, accessMock, authTestClients(t), fm), folders: fm}
 				expectMissingFolderMetadata(&rw.Mock)
 				return dw, DualWriteOptions{
 					OriginalPath: "old/",
@@ -824,7 +824,7 @@ func TestMoveDirectory_FolderMetadata(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dw, opts := tt.setup(t)
-			result, err := dw.moveDirectory(context.Background(), opts)
+			result, err := dw.moveDirectory(t.Context(), opts)
 			if tt.wantErr {
 				require.Error(t, err)
 				if tt.errContains != "" {
@@ -869,7 +869,7 @@ func TestCreateFolder_DirectoryReadErrors(t *testing.T) {
 			accessMock := auth.NewMockAccessChecker(t)
 			accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 			fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
-			dw := NewDualReadWriter(rw, nil, fm, NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), false, 0)
+			dw := NewDualReadWriter(rw, nil, fm, NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), 0)
 
 			result, err := dw.CreateFolder(t.Context(), DualWriteOptions{Path: "newfolder/", Ref: tt.ref})
 			if tt.wantErr {
@@ -907,9 +907,9 @@ func TestCreateFolder_Nested_FolderMetadata(t *testing.T) {
 			return json.Unmarshal(b, &f) == nil && f.Name != "" && f.Spec.Title == "child"
 		}), "").Return(nil)
 
-		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
-		dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
-		result, err := dw.CreateFolder(context.Background(), DualWriteOptions{Path: "parent/child/"})
+		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
+		dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
+		result, err := dw.CreateFolder(t.Context(), DualWriteOptions{Path: "parent/child/"})
 
 		require.NoError(t, err)
 		require.NotNil(t, result)
@@ -944,8 +944,8 @@ func TestCreateFolder_Nested_FolderMetadata(t *testing.T) {
 			}), "").Return(nil)
 
 			fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
-			dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false), folders: fm}
-			result, err := dw.CreateFolder(context.Background(), DualWriteOptions{Path: "parent/child/"})
+			dw := &DualReadWriter{repo: rw, authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm), folders: fm}
+			result, err := dw.CreateFolder(t.Context(), DualWriteOptions{Path: "parent/child/"})
 
 			require.NoError(t, err)
 			require.NotNil(t, result)
@@ -1006,9 +1006,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path: "myfolder/",
@@ -1048,9 +1047,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path:    "myfolder/",
@@ -1078,9 +1076,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				rw.On("Config").Return(config).Maybe()
 				accessMock := auth.NewMockAccessChecker(t)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path: "myfolder/",
@@ -1098,9 +1095,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				rw.On("Config").Return(config).Maybe()
 				accessMock := auth.NewMockAccessChecker(t)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path: "myfolder",
@@ -1123,9 +1119,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path: "myfolder/",
@@ -1153,9 +1148,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path: "myfolder/",
@@ -1183,9 +1177,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path: "myfolder/",
@@ -1210,9 +1203,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path: "missing/",
@@ -1254,9 +1246,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path:    "myfolder/",
@@ -1308,12 +1299,11 @@ func TestUpdateFolderMetadata(t *testing.T) {
 					Return(folderObj, nil)
 				t.Cleanup(func() { mockClient.AssertExpectations(t) })
 
-				fm := NewFolderManager(rw, mockClient, tree, FolderKind, WithFolderMetadataEnabled(true))
+				fm := NewFolderManager(rw, mockClient, tree, FolderKind)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false),
-					folders:               fm,
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm),
+					folders:    fm,
 				}
 				return dw, DualWriteOptions{
 					Path: "myfolder/",
@@ -1338,9 +1328,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).
 					Return(fmt.Errorf("access denied"))
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path: "myfolder/",
@@ -1368,9 +1357,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path: "myfolder/",
@@ -1419,9 +1407,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				dw := &DualReadWriter{
-					repo:                  urlRepo,
-					authorizer:            NewAuthorizer(config, urlRepo, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       urlRepo,
+					authorizer: NewAuthorizer(config, urlRepo, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path:    "myfolder/",
@@ -1462,9 +1449,8 @@ func TestUpdateFolderMetadata(t *testing.T) {
 				accessMock := auth.NewMockAccessChecker(t)
 				accessMock.On("Check", mock.Anything, mock.Anything, mock.Anything).Return(nil)
 				dw := &DualReadWriter{
-					repo:                  rw,
-					authorizer:            NewAuthorizer(config, rw, accessMock, authTestClients(t), nil, false),
-					folderMetadataEnabled: true,
+					repo:       rw,
+					authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), nil),
 				}
 				return dw, DualWriteOptions{
 					Path:    "myfolder/",
@@ -1482,7 +1468,7 @@ func TestUpdateFolderMetadata(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			dw, opts := tt.setup(t)
-			result, err := dw.UpdateFolderMetadata(context.Background(), opts)
+			result, err := dw.UpdateFolderMetadata(t.Context(), opts)
 			if tt.wantErr {
 				require.Error(t, err)
 				if tt.errContains != "" {
@@ -1513,9 +1499,9 @@ func TestWriteNewFoldersMetadata(t *testing.T) {
 			Run(func(args mock.Arguments) { writtenData = args.Get(3).([]byte) }).
 			Return(nil)
 
-		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
 		dw := &DualReadWriter{repo: rw, folders: fm}
-		err := dw.writeNewFoldersMetadata(context.Background(), rw, "new-folder/dashboard.json", "test-ref", "msg")
+		err := dw.writeNewFoldersMetadata(t.Context(), rw, "new-folder/dashboard.json", "test-ref", "msg")
 
 		require.NoError(t, err)
 		rw.AssertCalled(t, "Create", mock.Anything, "new-folder/_folder.json", "test-ref", mock.AnythingOfType("[]uint8"), "msg")
@@ -1534,9 +1520,9 @@ func TestWriteNewFoldersMetadata(t *testing.T) {
 		rw.On("Read", mock.Anything, "existing-folder/", "test-ref").
 			Return(&repository.FileInfo{Path: "existing-folder/"}, nil)
 
-		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
 		dw := &DualReadWriter{repo: rw, folders: fm}
-		err := dw.writeNewFoldersMetadata(context.Background(), rw, "existing-folder/dashboard.json", "test-ref", "msg")
+		err := dw.writeNewFoldersMetadata(t.Context(), rw, "existing-folder/dashboard.json", "test-ref", "msg")
 
 		require.NoError(t, err)
 		rw.AssertNotCalled(t, "Create", mock.Anything, "existing-folder/_folder.json", mock.Anything, mock.Anything, mock.Anything)
@@ -1553,9 +1539,9 @@ func TestWriteNewFoldersMetadata(t *testing.T) {
 		rw.On("Create", mock.Anything, "a/b/_folder.json", "test-ref", mock.AnythingOfType("[]uint8"), "msg").
 			Return(nil)
 
-		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
 		dw := &DualReadWriter{repo: rw, folders: fm}
-		err := dw.writeNewFoldersMetadata(context.Background(), rw, "a/b/dashboard.json", "test-ref", "msg")
+		err := dw.writeNewFoldersMetadata(t.Context(), rw, "a/b/dashboard.json", "test-ref", "msg")
 
 		require.NoError(t, err)
 		rw.AssertCalled(t, "Create", mock.Anything, "a/_folder.json", "test-ref", mock.AnythingOfType("[]uint8"), "msg")
@@ -1565,9 +1551,9 @@ func TestWriteNewFoldersMetadata(t *testing.T) {
 	t.Run("no-op for root-level file", func(t *testing.T) {
 		rw := repository.NewMockReaderWriter(t)
 
-		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
 		dw := &DualReadWriter{repo: rw, folders: fm}
-		err := dw.writeNewFoldersMetadata(context.Background(), rw, "dashboard.json", "test-ref", "msg")
+		err := dw.writeNewFoldersMetadata(t.Context(), rw, "dashboard.json", "test-ref", "msg")
 
 		require.NoError(t, err)
 		rw.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
@@ -1586,7 +1572,7 @@ func TestMoveResourceAndCreateNewFolderMetadata(t *testing.T) {
 		rw.On("Delete", mock.Anything, "old-folder/dashboard.json", "test-ref", "msg").Return(nil)
 		rw.On("Create", mock.Anything, "new-folder/dashboard.json", "test-ref", data, "msg").Return(nil)
 
-		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
 		dw := &DualReadWriter{repo: rw, folders: fm}
 		opts := DualWriteOptions{
 			OriginalPath: "old-folder/dashboard.json",
@@ -1595,7 +1581,7 @@ func TestMoveResourceAndCreateNewFolderMetadata(t *testing.T) {
 			Message:      "msg",
 			Data:         []byte("new content"),
 		}
-		err := dw.moveResourceAndCreateNewFolderMetadata(context.Background(), opts, data)(rw, false)
+		err := dw.moveResourceAndCreateNewFolderMetadata(t.Context(), opts, data)(rw, false)
 
 		require.NoError(t, err)
 		rw.AssertCalled(t, "Create", mock.Anything, "new-folder/_folder.json", "test-ref", mock.AnythingOfType("[]uint8"), "msg")
@@ -1612,7 +1598,7 @@ func TestMoveResourceAndCreateNewFolderMetadata(t *testing.T) {
 			Return(nil)
 		rw.On("Move", mock.Anything, "old-folder/dashboard.json", "new-folder/dashboard.json", "test-ref", "msg").Return(nil)
 
-		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
 		dw := &DualReadWriter{repo: rw, folders: fm}
 		opts := DualWriteOptions{
 			OriginalPath: "old-folder/dashboard.json",
@@ -1620,7 +1606,7 @@ func TestMoveResourceAndCreateNewFolderMetadata(t *testing.T) {
 			Ref:          "test-ref",
 			Message:      "msg",
 		}
-		err := dw.moveResourceAndCreateNewFolderMetadata(context.Background(), opts, data)(rw, false)
+		err := dw.moveResourceAndCreateNewFolderMetadata(t.Context(), opts, data)(rw, false)
 
 		require.NoError(t, err)
 		rw.AssertCalled(t, "Create", mock.Anything, "new-folder/_folder.json", "test-ref", mock.AnythingOfType("[]uint8"), "msg")
@@ -1633,7 +1619,7 @@ func TestMoveResourceAndCreateNewFolderMetadata(t *testing.T) {
 			Return(&repository.FileInfo{Path: "existing-folder/"}, nil)
 		rw.On("Move", mock.Anything, "old-folder/dashboard.json", "existing-folder/dashboard.json", "test-ref", "msg").Return(nil)
 
-		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind, WithFolderMetadataEnabled(true))
+		fm := NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind)
 		dw := &DualReadWriter{repo: rw, folders: fm}
 		opts := DualWriteOptions{
 			OriginalPath: "old-folder/dashboard.json",
@@ -1641,7 +1627,7 @@ func TestMoveResourceAndCreateNewFolderMetadata(t *testing.T) {
 			Ref:          "test-ref",
 			Message:      "msg",
 		}
-		err := dw.moveResourceAndCreateNewFolderMetadata(context.Background(), opts, data)(rw, false)
+		err := dw.moveResourceAndCreateNewFolderMetadata(t.Context(), opts, data)(rw, false)
 
 		require.NoError(t, err)
 		rw.AssertNotCalled(t, "Create", mock.Anything, "existing-folder/_folder.json", mock.Anything, mock.Anything, mock.Anything)
@@ -1728,14 +1714,14 @@ func TestDualReadWriter_FolderScopeGuard(t *testing.T) {
 		expectMissingFolderMetadata(&rw.Mock)
 		fm := NewFolderManager(rw, nil, tree, FolderKind)
 
-		dw := NewDualReadWriter(rw, parser, fm, stubAuthorizer{}, false, 0)
+		dw := NewDualReadWriter(rw, parser, fm, stubAuthorizer{}, 0)
 		return dw, parsed, rw
 	}
 
 	t.Run("org-scoped resource is written without a folder annotation", func(t *testing.T) {
 		dw, parsed, rw := setup(t, false)
 
-		_, err := dw.UpdateResource(context.Background(), DualWriteOptions{
+		_, err := dw.UpdateResource(t.Context(), DualWriteOptions{
 			Path:       subPath,
 			Message:    "msg",
 			SkipDryRun: true,
@@ -1750,7 +1736,7 @@ func TestDualReadWriter_FolderScopeGuard(t *testing.T) {
 	t.Run("folder-scoped resource is written with the resolved folder annotation", func(t *testing.T) {
 		dw, parsed, _ := setup(t, true)
 
-		_, err := dw.UpdateResource(context.Background(), DualWriteOptions{
+		_, err := dw.UpdateResource(t.Context(), DualWriteOptions{
 			Path:       subPath,
 			Message:    "msg",
 			SkipDryRun: true,
@@ -1933,8 +1919,8 @@ func TestDualReadWriter_UpdateResourceKeepsCommittedSecureValues(t *testing.T) {
 	parser := NewMockParser(t)
 	parser.On("Parse", mock.Anything, mock.Anything).Return(parsed, nil)
 
-	dw := NewDualReadWriter(rw, parser, NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind), stubAuthorizer{}, false, 0)
-	_, err = dw.UpdateResource(context.Background(), DualWriteOptions{
+	dw := NewDualReadWriter(rw, parser, NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind), stubAuthorizer{}, 0)
+	_, err = dw.UpdateResource(t.Context(), DualWriteOptions{
 		Path:    path,
 		Message: "msg",
 	})
@@ -1981,7 +1967,7 @@ func TestKeepCommittedSecureValues_ReadFallback(t *testing.T) {
 
 		parsed := newParsed()
 		dw := &DualReadWriter{repo: rw}
-		require.NoError(t, dw.keepCommittedSecureValues(context.Background(), parsed, path, "feature"))
+		require.NoError(t, dw.keepCommittedSecureValues(t.Context(), parsed, path, "feature"))
 		require.Equal(t,
 			map[string]any{"password": map[string]any{"create": "hunter2"}},
 			parsed.Obj.Object["secure"])
@@ -1993,7 +1979,7 @@ func TestKeepCommittedSecureValues_ReadFallback(t *testing.T) {
 
 		parsed := newParsed()
 		dw := &DualReadWriter{repo: rw}
-		require.NoError(t, dw.keepCommittedSecureValues(context.Background(), parsed, path, ""))
+		require.NoError(t, dw.keepCommittedSecureValues(t.Context(), parsed, path, ""))
 		require.NotContains(t, parsed.Obj.Object, "secure")
 	})
 
@@ -2004,7 +1990,7 @@ func TestKeepCommittedSecureValues_ReadFallback(t *testing.T) {
 
 		parsed := newParsed()
 		dw := &DualReadWriter{repo: rw}
-		require.NoError(t, dw.keepCommittedSecureValues(context.Background(), parsed, path, ""),
+		require.NoError(t, dw.keepCommittedSecureValues(t.Context(), parsed, path, ""),
 			"a file too large to read must not block the smaller replacement")
 		require.NotContains(t, parsed.Obj.Object, "secure")
 	})
@@ -2014,7 +2000,7 @@ func TestKeepCommittedSecureValues_ReadFallback(t *testing.T) {
 		rw.On("Read", mock.Anything, path, "").Return(nil, assert.AnError)
 
 		dw := &DualReadWriter{repo: rw}
-		require.ErrorIs(t, dw.keepCommittedSecureValues(context.Background(), newParsed(), path, ""), assert.AnError)
+		require.ErrorIs(t, dw.keepCommittedSecureValues(t.Context(), newParsed(), path, ""), assert.AnError)
 	})
 }
 
@@ -2051,7 +2037,7 @@ func TestMoveFile_SecureValues(t *testing.T) {
 			repo:       rw,
 			parser:     parser,
 			folders:    fm,
-			authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm, false),
+			authorizer: NewAuthorizer(config, rw, accessMock, authTestClients(t), fm),
 		}
 	}
 
@@ -2100,7 +2086,7 @@ func TestMoveFile_SecureValues(t *testing.T) {
 		}).Return(newParsed(t, poisoned, mockClient), nil)
 
 		dw := newDualWriter(t, config, rw, mockParser)
-		_, err := dw.MoveResource(context.Background(), DualWriteOptions{
+		_, err := dw.MoveResource(t.Context(), DualWriteOptions{
 			OriginalPath: "old/dash.json",
 			Path:         "new/dash.json",
 			Message:      "move",
@@ -2162,7 +2148,7 @@ func TestMoveFile_SecureValues(t *testing.T) {
 			Run(func(args mock.Arguments) { written = args.Get(3).([]byte) })
 
 		dw := newDualWriter(t, config, rw, mockParser)
-		_, err := dw.MoveResource(context.Background(), DualWriteOptions{
+		_, err := dw.MoveResource(t.Context(), DualWriteOptions{
 			OriginalPath: "old/dash.json",
 			Path:         "new/dash.json",
 			Data:         newContent,
@@ -2193,7 +2179,7 @@ func TestMoveFile_SecureValues(t *testing.T) {
 			Return(nil, assert.AnError).Maybe()
 
 		dw := newDualWriter(t, config, rw, mockParser)
-		_, err := dw.MoveResource(context.Background(), DualWriteOptions{
+		_, err := dw.MoveResource(t.Context(), DualWriteOptions{
 			OriginalPath: "old/dash.json",
 			Path:         "new/dash.json",
 			Ref:          "feature",
@@ -2226,7 +2212,7 @@ func TestKeepCommittedSecureValues_RepositoryTypeGate(t *testing.T) {
 
 		dw := &DualReadWriter{repo: rw}
 		parsed := parsedFor(provisioning.GitHubRepositoryType)
-		require.NoError(t, dw.keepCommittedSecureValues(context.Background(), parsed, path, ""))
+		require.NoError(t, dw.keepCommittedSecureValues(t.Context(), parsed, path, ""))
 		require.NotContains(t, parsed.Obj.Object, "secure")
 		rw.AssertNotCalled(t, "Read", mock.Anything, mock.Anything, mock.Anything)
 	})
@@ -2243,7 +2229,7 @@ func TestKeepCommittedSecureValues_RepositoryTypeGate(t *testing.T) {
 
 		dw := &DualReadWriter{repo: rw}
 		parsed := parsedFor(provisioning.LocalRepositoryType)
-		require.NoError(t, dw.keepCommittedSecureValues(context.Background(), parsed, path, ""))
+		require.NoError(t, dw.keepCommittedSecureValues(t.Context(), parsed, path, ""))
 		require.Equal(t,
 			map[string]any{"password": map[string]any{"create": "hunter2"}},
 			parsed.Obj.Object["secure"])
@@ -2296,8 +2282,8 @@ func TestDualReadWriter_FileSizeLimit(t *testing.T) {
 		parser.On("Parse", mock.Anything, mock.Anything).Return(newParsed(t), nil)
 
 		// Small enough that the restored secure value alone cannot fit.
-		dw := NewDualReadWriter(rw, parser, NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind), stubAuthorizer{}, false, 32)
-		_, err := dw.UpdateResource(context.Background(), DualWriteOptions{
+		dw := NewDualReadWriter(rw, parser, NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind), stubAuthorizer{}, 32)
+		_, err := dw.UpdateResource(t.Context(), DualWriteOptions{
 			Path:       path,
 			Message:    "msg",
 			SkipDryRun: true,
@@ -2324,8 +2310,8 @@ func TestDualReadWriter_FileSizeLimit(t *testing.T) {
 		parser.On("Parse", mock.Anything, mock.Anything).Return(newParsed(t), nil)
 
 		// Smaller than the serialized form, so an unscoped check would reject the rename.
-		dw := NewDualReadWriter(rw, parser, NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind), stubAuthorizer{}, false, 32)
-		_, err := dw.MoveResource(context.Background(), DualWriteOptions{
+		dw := NewDualReadWriter(rw, parser, NewFolderManager(rw, nil, NewEmptyFolderTree(), FolderKind), stubAuthorizer{}, 32)
+		_, err := dw.MoveResource(t.Context(), DualWriteOptions{
 			OriginalPath: originalPath,
 			Path:         path,
 			Message:      "msg",

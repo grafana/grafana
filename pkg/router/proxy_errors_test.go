@@ -1,7 +1,6 @@
 package router
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -110,15 +109,5 @@ func TestResponseHeaderTimeout(t *testing.T) {
 }
 
 func TestProxyTransportsHaveAResponseHeaderTimeout(t *testing.T) {
-	st, err := newSingleTenantFallback(singleTenantFallbackOptions{
-		cacheSize:   1,
-		resolveHost: func(context.Context, int64) (singleTenantStack, error) { return singleTenantStack{}, nil },
-	})
-	require.NoError(t, err)
-	for name, transport := range map[string]*http.Transport{
-		"aggregate":          newAggregateBaseTransport(nil),
-		"single-tenant (ST)": st.transport,
-	} {
-		require.Equal(t, backendResponseHeaderTimeout, transport.ResponseHeaderTimeout, name)
-	}
+	require.Equal(t, BackendResponseHeaderTimeout, NewAggregateTransport(nil).ResponseHeaderTimeout)
 }

@@ -187,7 +187,7 @@ func (s *ResourcePermSqlBackend) toV0ResourcePermissions(ctx context.Context, ns
 			if len(specs) > 0 {
 				resourcePermissions = append(
 					resourcePermissions,
-					newV0ResourcePermission(grn, specs, created, updated, ns.Value),
+					newV0ResourcePermission(grn, s.keepHighestLevel(grn, specs), created, updated, ns.Value),
 				)
 			}
 
@@ -242,11 +242,51 @@ func (s *ResourcePermSqlBackend) toV0ResourcePermissions(ctx context.Context, ns
 	if grn != nil && len(specs) > 0 {
 		resourcePermissions = append(
 			resourcePermissions,
-			newV0ResourcePermission(grn, specs, created, updated, ns.Value),
+			newV0ResourcePermission(grn, s.keepHighestLevel(grn, specs), created, updated, ns.Value),
 		)
 	}
 
 	return resourcePermissions, nil
+}
+
+// keepHighestLevel keeps one entry per subject, the one with the highest level of the resource's mapper.
+// Some resources store an action set token next to granular actions whose names equal a lower level
+// (a data source Edit grant also stores datasources:query), so one grant matches several rows.
+func (s *ResourcePermSqlBackend) keepHighestLevel(grn *groupResourceName, specs []v0alpha1.ResourcePermissionspecPermission) []v0alpha1.ResourcePermissionspecPermission {
+	mapper, err := s.getResourceMapper(grn.Group, grn.Resource)
+	if err != nil {
+		return specs
+	}
+	// ActionSets are ordered from the lowest to the highest level.
+	rank := make(map[string]int)
+	for i, set := range mapper.ActionSets() {
+		_, level, _ := strings.Cut(set, ":")
+		rank[level] = i
+	}
+
+	type subject struct {
+		kind v0alpha1.ResourcePermissionSpecPermissionKind
+		name string
+	}
+	best := make(map[subject]int, len(specs))
+	out := make([]v0alpha1.ResourcePermissionspecPermission, 0, len(specs))
+	for _, spec := range specs {
+		r, known := rank[spec.Verb]
+		if !known {
+			out = append(out, spec)
+			continue
+		}
+		key := subject{spec.Kind, spec.Name}
+		if idx, seen := best[key]; seen {
+			if r > rank[out[idx].Verb] {
+				out[idx] = spec
+			}
+			continue
+		}
+		best[key] = len(out)
+		out = append(out, spec)
+	}
+	return out
 }
 
 type groupResourceName struct {

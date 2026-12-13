@@ -21,6 +21,8 @@ func (passthroughRouter) HandleFunc(w http.ResponseWriter, r *http.Request, next
 
 func (passthroughRouter) SetUpstream(http.Handler) {}
 
+func (passthroughRouter) MiddlewareEnabled() bool { return false }
+
 // Kubernetes probes call /livez and /readyz signed out. They must get the
 // apiserver's own status, not a redirect to the login page.
 func TestProbeRoutesAllowSignedOutGet(t *testing.T) {
@@ -33,7 +35,7 @@ func TestProbeRoutesAllowSignedOutGet(t *testing.T) {
 	}
 	s.NamedService = services.NewIdleService(nil, nil)
 	require.NoError(t, services.StartAndAwaitRunning(t.Context(), s))
-	s.registerRoutes()
+	require.NoError(t, s.registerRoutes())
 
 	server := webtest.NewServer(t, s.rr)
 	server.HttpClient.CheckRedirect = func(*http.Request, []*http.Request) error {

@@ -9,6 +9,7 @@ import VectorTileSource from 'ol/source/VectorTile';
 import { createXYZ } from 'ol/tilegrid';
 
 import { type EventBus, type GrafanaTheme2, type MapLayerOptions } from '@grafana/data';
+import { config } from '@grafana/runtime';
 
 // ol-mapbox-style is untransformed ESM under jest and only its side effect (apply) matters here.
 const applyMock = jest.fn().mockResolvedValue(undefined);
@@ -58,7 +59,36 @@ describe('CARTO basemap', () => {
     jest.spyOn(global, 'fetch').mockImplementation(async () => new Response(JSON.stringify({ id: 'voyager' })));
   });
 
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+    config.geomapCartoApiKey = undefined;
+  });
+
+  describe('instance API key', () => {
+    it('requests the style with the key when the instance has one', async () => {
+      config.geomapCartoApiKey = 'instance-key';
+
+      await initLayer({ theme: LayerTheme.Light });
+
+      expect(fetch).toHaveBeenCalledWith(`${POSITRON}?key=instance-key`);
+      expect(applyMock.mock.calls[0][2]).toEqual({ styleUrl: `${POSITRON}?key=instance-key` });
+    });
+
+    it('requests the style without a key when the instance has none', async () => {
+      await initLayer({ theme: LayerTheme.Light });
+
+      expect(fetch).toHaveBeenCalledWith(POSITRON);
+    });
+
+    // A key that changes the id would split one style's cached paint functions per key
+    it('keeps the style id free of the key', async () => {
+      config.geomapCartoApiKey = 'instance-key';
+
+      await initLayer({ theme: LayerTheme.Light });
+
+      expect(applyMock.mock.calls[0][1].id).toBe(POSITRON);
+    });
+  });
 
   it.each([
     { desc: 'light', theme: LayerTheme.Light, labels: true, style: POSITRON },
@@ -83,6 +113,16 @@ describe('CARTO basemap', () => {
 
     expect(applyMock.mock.calls[0][1].id).toBe(POSITRON);
     expect(applyMock.mock.calls[1][1].id).toBe(DARK_MATTER);
+  });
+
+  it('warns with the HTTP status when the style request fails', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(new Response('', { status: 404, statusText: 'Not Found' }));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+    await initLayer({ theme: LayerTheme.Light });
+
+    expect(warn).toHaveBeenCalledWith('Failed to load CARTO basemap style:', new Error('404 Not Found'));
+    expect(applyMock).not.toHaveBeenCalled();
   });
 
   describe('attribution', () => {

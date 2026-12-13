@@ -46,7 +46,7 @@ func TestEmbeddingEnrollmentUsesInitialAndReloadedManifests(t *testing.T) {
 			Group: "notes.example.test",
 			Embed: map[string]app.ManifestResourceEmbed{"notes": {ReembedVersion: revision}},
 			Versions: []app.ManifestVersion{{Name: "v1", Kinds: []app.ManifestVersionKind{{
-				Kind: "Note", Plural: "notes", Embed: &app.ManifestVersionKindEmbed{Fields: []app.ManifestVersionKindEmbedField{{Name: "text", Path: "spec.text"}}},
+				Kind: "Note", Plural: "notes", Resource: "notes", Embed: &app.ManifestVersionKindEmbed{Fields: []app.ManifestVersionKindEmbedField{{Name: "text", Path: "spec.text"}}},
 			}}}},
 		}})
 		require.NoError(t, provider.Validate())
@@ -122,6 +122,54 @@ func TestSearchEnrolsExactlySharedPublisherMapKeys(t *testing.T) {
 	require.NoError(t, withSearch(opts, &serverOpts))
 	require.Equal(t, []string{"docs.example.com/articles", "support.example.com/articles"}, serverOpts.Search.SharedExternalCollections)
 	require.Equal(t, map[string][]string{"docs.example.com/articles": {"reader"}}, serverOpts.Search.AllowedReadServices)
+}
+
+func TestEmbeddingEnrollmentRejectsClusterCollectionsConfiguredAsExternal(t *testing.T) {
+	const group, plural = "catalog.example.test", "systemschemas"
+	const collection = group + "/" + plural
+	configs := resource.NewEmbeddingConfigRegistry([]*app.ManifestData{{
+		Group: group,
+		Embed: map[string]app.ManifestResourceEmbed{plural: {ReembedVersion: 1}},
+		Versions: []app.ManifestVersion{{Name: "v1", Kinds: []app.ManifestVersionKind{{
+			Kind: "SystemSchema", Resource: plural, Scope: "Cluster",
+			Embed: &app.ManifestVersionKindEmbed{Fields: []app.ManifestVersionKindEmbedField{{Name: "description", Path: "spec.description"}}},
+		}}}},
+	}})
+	for _, tc := range []struct {
+		name     string
+		external []string
+		shared   map[string][]string
+	}{
+		{name: "internal only"},
+		{name: "tenant external overlap", external: []string{collection}},
+		{name: "shared external overlap", shared: map[string][]string{collection: {"publisher"}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := &ServerOptions{
+				Cfg: &setting.Cfg{
+					EnableSearch:                     true,
+					VectorAllowedInternalCollections: []string{collection},
+					VectorAllowedExternalCollections: tc.external,
+					VectorSharedExternalCollections:  tc.shared,
+				},
+				VectorBackend: struct{ vector.VectorBackend }{},
+				SearchOptions: resource.SearchOptions{EmbeddingConfig: configs},
+			}
+			serverOpts := resource.ResourceServerOptions{VectorMetrics: resource.ProvideVectorMetrics(nil)}
+			require.NoError(t, withSearch(opts, &serverOpts))
+			provider := serverOpts.Search.EmbeddingBuilders
+			require.NotNil(t, provider)
+			if len(tc.external) == 0 && len(tc.shared) == 0 {
+				require.NoError(t, provider.Validate())
+				require.True(t, provider.Has(group, plural))
+				require.True(t, provider.Snapshot().Has(group, plural))
+				return
+			}
+			require.ErrorContains(t, provider.Validate(), "overlaps external enrollment")
+			require.False(t, provider.Has(group, plural))
+			require.False(t, provider.Snapshot().Has(group, plural))
+		})
+	}
 }
 
 func TestServerRejectsSharedEnrollmentWithoutPublishers(t *testing.T) {

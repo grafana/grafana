@@ -8,6 +8,12 @@ Start Grafana:
 make run
 ```
 
+The core API server disables OpenAPI v2 generation and serving by default.
+OpenAPI v3 and the structural schemas used by resource handling remain enabled.
+The existing `[grafana-apiserver] openapi_v2_enabled = true` setting is an explicit
+compatibility opt-in for the core server only; routed plugin group servers do
+not support v2.
+
 ## Enable dual write to `etcd`
 
 Start `etcd`:

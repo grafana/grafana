@@ -38,7 +38,7 @@ func TestFederatedGetStatsErrors(t *testing.T) {
 				return nil, nil
 			}, nil)
 
-			response, err = client.GetStats(context.Background(), in)
+			response, err = client.GetStats(t.Context(), in)
 			require.Error(t, err)
 			require.Nil(t, response)
 			require.True(t, proto.Equal(result, resource.AsErrorResult(err)), "status details must be preserved")

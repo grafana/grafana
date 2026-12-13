@@ -289,7 +289,7 @@ func TestExtendedJWT_Test(t *testing.T) {
 				},
 			}
 
-			actual := env.s.Test(context.Background(), &authn.Request{
+			actual := env.s.Test(t.Context(), &authn.Request{
 				HTTPRequest: validHTTPReq,
 			})
 
@@ -786,7 +786,7 @@ func TestExtendedJWT_Authenticate(t *testing.T) {
 				validHTTPReq.Header.Add(ExtJWTAuthorizationHeaderName, generateIDToken(t, *tc.idToken, pk, jose.ES256))
 			}
 
-			id, err := env.s.Authenticate(context.Background(), &authn.Request{
+			id, err := env.s.Authenticate(t.Context(), &authn.Request{
 				OrgID:       tc.orgID,
 				HTTPRequest: validHTTPReq,
 			})
@@ -1007,7 +1007,7 @@ func TestVerifyRFC9068TokenFailureScenarios(t *testing.T) {
 			} else {
 				tokenToTest = generateToken(t, *tc.payload, pk, tc.alg)
 			}
-			_, err := env.s.accessTokenVerifier.Verify(context.Background(), tokenToTest)
+			_, err := env.s.accessTokenVerifier.Verify(t.Context(), tokenToTest)
 			require.Error(t, err)
 		})
 	}

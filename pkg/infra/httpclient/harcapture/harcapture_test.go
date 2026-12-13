@@ -2,7 +2,6 @@ package harcapture
 
 import (
 	"bytes"
-	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -18,7 +17,7 @@ import (
 )
 
 func TestWithCapture(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	child, buf := WithCapture(ctx)
 
 	require.NotNil(t, buf)
@@ -27,11 +26,11 @@ func TestWithCapture(t *testing.T) {
 }
 
 func TestFromContext_absent(t *testing.T) {
-	assert.Nil(t, FromContext(context.Background()))
+	assert.Nil(t, FromContext(t.Context()))
 }
 
 func TestBuffer_Len(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 	assert.Equal(t, 0, buf.Len())
 
 	buf.AddEntry(newGetReq(t, "http://example.com"), okResp(200), nil, time.Now(), time.Millisecond) //nolint:bodyclose
@@ -39,7 +38,7 @@ func TestBuffer_Len(t *testing.T) {
 }
 
 func TestBuffer_ToHAR_structure(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 
 	req := newPostReq(t, "http://ds.example.com/query", `{"q":"test"}`)
 	resp := okResp(200) //nolint:bodyclose
@@ -67,7 +66,7 @@ func TestBuffer_ToHAR_structure(t *testing.T) {
 }
 
 func TestBuffer_ToHAR_requestBodyRestored(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 
 	req := newPostReq(t, "http://example.com", `body`)
 	buf.AddEntry(req, okResp(200), nil, time.Now(), time.Millisecond) //nolint:bodyclose
@@ -79,7 +78,7 @@ func TestBuffer_ToHAR_requestBodyRestored(t *testing.T) {
 }
 
 func TestBuffer_ToHAR_responseBodyRestored(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 
 	resp := okResp(200) //nolint:bodyclose
 	resp.Body = io.NopCloser(bytes.NewBufferString("response"))
@@ -91,7 +90,7 @@ func TestBuffer_ToHAR_responseBodyRestored(t *testing.T) {
 }
 
 func TestBuffer_ToHAR_responseBodyReadError_surfacedToCaller(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 
 	wantErr := errors.New("read boom")
 	resp := okResp(200) //nolint:bodyclose
@@ -114,7 +113,7 @@ func TestBuffer_ToHAR_responseBodyReadError_surfacedToCaller(t *testing.T) {
 }
 
 func TestBuffer_ToHAR_requestBodyReadError_restored(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 
 	wantErr := errors.New("req read boom")
 	req := newGetReq(t, "http://example.com")
@@ -130,7 +129,7 @@ func TestBuffer_ToHAR_requestBodyReadError_restored(t *testing.T) {
 }
 
 func TestBuffer_ToHAR_binaryResponseBody_base64(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 
 	binary := []byte{0xff, 0xfe, 0x00, 0x01, 0x80, 0x02} // invalid UTF-8
 	resp := okResp(200)                                  //nolint:bodyclose
@@ -154,7 +153,7 @@ func TestBuffer_ToHAR_binaryResponseBody_base64(t *testing.T) {
 }
 
 func TestBuffer_ToHAR_statusTextIsReasonPhrase(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 	resp := okResp(200)    //nolint:bodyclose
 	resp.Status = "200 OK" // real net/http status line (full), not just the reason phrase
 	buf.AddEntry(newGetReq(t, "http://example.com"), resp, nil, time.Now(), time.Millisecond)
@@ -182,7 +181,7 @@ func TestToNameValues_sortedAndMultiValue(t *testing.T) {
 }
 
 func TestBuffer_ToHAR_transportError_recordedInComment(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 	// A failed dial has no HTTP response; the attempt (and why it failed) must still be captured.
 	buf.AddEntry(newGetReq(t, "http://ds.example.com/q"), nil, errors.New("dial tcp: connection refused"), time.Now(), time.Millisecond)
 
@@ -196,7 +195,7 @@ func TestBuffer_ToHAR_transportError_recordedInComment(t *testing.T) {
 }
 
 func TestBuffer_ToHAR_emptyHeaderValues_noPanic(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 	req := newGetReq(t, "http://example.com")
 	req.Header["X-Empty"] = []string{}                                // empty value slice — must not panic
 	buf.AddEntry(req, okResp(200), nil, time.Now(), time.Millisecond) //nolint:bodyclose
@@ -205,7 +204,7 @@ func TestBuffer_ToHAR_emptyHeaderValues_noPanic(t *testing.T) {
 }
 
 func TestBuffer_ToHAR_nilResponse(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 	// A transport-level failure yields a nil response; the entry must still serialize.
 	buf.AddEntry(newGetReq(t, "http://example.com"), nil, nil, time.Now(), time.Millisecond)
 
@@ -219,7 +218,7 @@ func TestBuffer_ToHAR_nilResponse(t *testing.T) {
 }
 
 func TestBuffer_concurrentAddEntry(t *testing.T) {
-	_, buf := WithCapture(context.Background())
+	_, buf := WithCapture(t.Context())
 	var wg sync.WaitGroup
 	const n = 100
 	wg.Add(n)
