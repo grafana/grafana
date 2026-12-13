@@ -146,8 +146,9 @@ const CELL_REGISTRY: Record<TableCellOptions['type'], CellRegistryEntry> = {
     ),
     getStyles: getPillStyles,
     // Shared with height measurement so a field that falls back to AutoCell here is also
-    // measured as text, not as pills.
-    testField: rendersAsPill,
+    // measured as text, not as pills. The Pill type is passed explicitly because getCellRenderer
+    // may be asked for pills via cellOptions even when the field's own config does not say Pill.
+    testField: (field: Field) => rendersAsPill(field, TableCellDisplayMode.Pill),
   },
   [TableCellDisplayMode.Markdown]: {
     renderer: wrapComponentInMemo(
