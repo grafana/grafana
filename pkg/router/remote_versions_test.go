@@ -291,3 +291,45 @@ func TestRemoteServiceWithoutDiscoveryKeepsTheEmbeddedVersionsInDiscovery(t *tes
 	require.Equal(t, "remote", serveSplit(router, "/apis/"+splitGroup+"/v1/namespaces/default/folders", "").Header().Get("X-Served-By"))
 	require.Equal(t, "embedded", serveSplit(router, "/apis/"+splitGroup+"/v1beta1/namespaces/default/folders", "").Header().Get("X-Served-By"))
 }
+
+func TestRemoteServiceWithOversizedDiscoveryReadsEachVersion(t *testing.T) {
+	var versionReads atomic.Int32
+	remote := http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		switch req.URL.Path {
+		case APIsPrefix:
+			w.Header().Set("Content-Type", aggregatedDiscoveryJSON)
+			_, _ = w.Write(make([]byte, maxDiscoveryDocBytes+1))
+		case APIsPrefix + "/" + splitGroup + "/v1":
+			versionReads.Add(1)
+			_ = json.NewEncoder(w).Encode(metav1.APIResourceList{
+				TypeMeta:     metav1.TypeMeta{Kind: "APIResourceList", APIVersion: "v1"},
+				GroupVersion: splitGroup + "/v1",
+				APIResources: []metav1.APIResource{{Name: "remotefolders", Namespaced: true, Kind: "Folder", Verbs: []string{"get", "list"}}},
+			})
+		default:
+			w.WriteHeader(http.StatusOK)
+		}
+	})
+	backend := &fakeBackend{group: splitGroupVersions("v1"), key: "remote", handler: remote}
+	router := splitRouter(t, markRemoteService(backend), &servedBy{name: "embedded", status: http.StatusOK})
+
+	var list apidiscoveryv2.APIGroupDiscoveryList
+	require.NoError(t, json.Unmarshal(serveSplit(router, APIsPrefix, aggregatedDiscoveryJSON).Body.Bytes(), &list))
+	var versions []string
+	for _, item := range list.Items {
+		if item.Name != splitGroup {
+			continue
+		}
+		for _, v := range item.Versions {
+			versions = append(versions, v.Version)
+			if v.Version == "v1" {
+				require.Equal(t, apidiscoveryv2.DiscoveryFreshnessCurrent, v.Freshness)
+				require.Equal(t, "remotefolders", v.Resources[0].Resource)
+			}
+		}
+	}
+	require.ElementsMatch(t, []string{"v1", "v1beta1"}, versions)
+	require.Equal(t, int32(1), versionReads.Load(), "falls back to the version's own discovery")
+	counts := (*router.snapshot.Load())[splitGroup].breaker.Counts()
+	require.Zero(t, counts.TotalFailures, "the remote answered")
+}

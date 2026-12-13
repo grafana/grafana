@@ -236,7 +236,11 @@ func (d splitDiscovery) ServeHTTP(w http.ResponseWriter, req *http.Request) {
 	rec := NewCaptureWriter(maxDiscoveryDocBytes, nil)
 	d.h.remote.ServeHTTP(rec, req)
 	if rec.Overflowed() {
-		http.Error(w, "remote discovery is too large", http.StatusBadGateway)
+		// The remote's own status with no document, as the router's reader
+		// sees an oversized one from any backend: it then reads each version
+		// on its own, and the breaker doesn't count the remote's answer as a
+		// failure.
+		w.WriteHeader(rec.StatusCode())
 		return
 	}
 	body := rec.Body()
