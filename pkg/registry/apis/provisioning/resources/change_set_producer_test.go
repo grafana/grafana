@@ -987,3 +987,40 @@ func TestChangeSetProducer_DeleteFolderWithoutFolder(t *testing.T) {
 		require.ErrorIs(t, err, ErrNoStoredLocation)
 	})
 }
+
+func TestChangeSetBuilderAdd(t *testing.T) {
+	newBuilder := func(t *testing.T) *changeSetBuilder {
+		return newProducerTest(t, provisioning.SyncTargetTypeInstance).producer().newSet()
+	}
+	create := authz.Change{ID: "write:a.json", Refs: []string{"op-1"}, Action: authz.ActionCreate, Resource: dashboardGR, Name: "a", Path: "a.json", To: at(observedAt("team"))}
+
+	t.Run("a change with the ID and effect of one in the set adds its references to it", func(t *testing.T) {
+		b := newBuilder(t)
+		require.NoError(t, b.add(create))
+		again := create
+		again.Refs = []string{"op-2", "op-1"}
+		again.To = at(observedAt("team"))
+		require.NoError(t, b.add(again))
+		require.Len(t, b.set.Changes, 1)
+		require.Equal(t, []string{"op-1", "op-2"}, b.set.Changes[0].Refs)
+	})
+
+	for name, change := range map[string]func(c authz.Change) authz.Change{
+		"another action": func(c authz.Change) authz.Change {
+			c.Action = authz.ActionUpdate
+			c.From = at(observedAt("team"))
+			return c
+		},
+		"another resource":    func(c authz.Change) authz.Change { c.Resource = folderGR; return c },
+		"another name":        func(c authz.Change) authz.Change { c.Name = "b"; return c },
+		"another path":        func(c authz.Change) authz.Change { c.Path = "b.json"; return c },
+		"another destination": func(c authz.Change) authz.Change { c.To = at(inAncestor("team")); return c },
+	} {
+		t.Run("a change with the ID of one in the set and "+name+" is rejected", func(t *testing.T) {
+			b := newBuilder(t)
+			require.NoError(t, b.add(create))
+			require.ErrorIs(t, b.add(change(create)), ErrConflictingChange)
+			require.Equal(t, []authz.Change{create}, b.set.Changes)
+		})
+	}
+}

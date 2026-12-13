@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -28,6 +29,10 @@ var ErrNoStoredLocation = errors.New("no stored location")
 // repository that syncs, when a directory on the path names a folder that
 // another manager manages or that has no manager: the write cannot use it.
 var ErrFolderConflict = errors.New("folder belongs to another manager")
+
+// ErrConflictingChange is returned when a write would give two different
+// changes the same change ID.
+var ErrConflictingChange = errors.New("conflicting changes with the same ID")
 
 // ChangeSetProducer derives the change set of a files API write for the change
 // set authorizer. Use one producer per request, so that its destinations come
@@ -88,9 +93,10 @@ func storedParent(obj *unstructured.Unstructured) (*authz.Location, error) {
 
 // changeSetBuilder collects the changes of one write, each change ID once.
 type changeSetBuilder struct {
-	p     *ChangeSetProducer
-	set   authz.ChangeSet
-	added map[string]bool
+	p   *ChangeSetProducer
+	set authz.ChangeSet
+	// added is the index in set.Changes of each change ID.
+	added map[string]int
 }
 
 // OnRef returns the producer for a write to ref: with the same resolver on
@@ -113,16 +119,44 @@ func (p *ChangeSetProducer) onConfiguredBranch() bool {
 
 // newSet starts an empty change set in the repository's namespace.
 func (p *ChangeSetProducer) newSet() *changeSetBuilder {
-	return &changeSetBuilder{p: p, set: authz.ChangeSet{Namespace: p.repo.Namespace}, added: map[string]bool{}}
+	return &changeSetBuilder{p: p, set: authz.ChangeSet{Namespace: p.repo.Namespace}, added: map[string]int{}}
 }
 
-// add appends c, unless the set already has a change with its ID.
-func (b *changeSetBuilder) add(c authz.Change) {
-	if b.added[c.ID] {
-		return
+// add appends c. When the set already has a change with c's ID, the two must
+// have the same effect, and c's Refs are added to that change; a different
+// effect is ErrConflictingChange.
+func (b *changeSetBuilder) add(c authz.Change) error {
+	i, ok := b.added[c.ID]
+	if !ok {
+		b.added[c.ID] = len(b.set.Changes)
+		b.set.Changes = append(b.set.Changes, c)
+		return nil
 	}
-	b.added[c.ID] = true
-	b.set.Changes = append(b.set.Changes, c)
+	current := &b.set.Changes[i]
+	if !sameEffect(*current, c) {
+		return fmt.Errorf("%w: %q", ErrConflictingChange, c.ID)
+	}
+	for _, ref := range c.Refs {
+		if !slices.Contains(current.Refs, ref) {
+			current.Refs = append(current.Refs, ref)
+		}
+	}
+	return nil
+}
+
+// sameEffect reports whether a and b change the same resource in the same way,
+// whatever their Refs.
+func sameEffect(a, b authz.Change) bool {
+	return a.Action == b.Action && a.Resource == b.Resource && a.Name == b.Name && a.Path == b.Path &&
+		sameLocation(a.From, b.From) && sameLocation(a.To, b.To)
+}
+
+// sameLocation reports whether a and b are both nil or the same location.
+func sameLocation(a, b *authz.Location) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // WriteFile is a create or update of the file at path with data.
@@ -259,7 +293,9 @@ func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz
 		return authz.ChangeSet{}, err
 	}
 	to := *from
-	b.add(authz.Change{ID: "folder:" + dir, Action: authz.ActionUpdate, Resource: FolderResource.GroupResource(), Name: uid, Path: dir, From: from, To: &to})
+	if err := b.add(authz.Change{ID: "folder:" + dir, Action: authz.ActionUpdate, Resource: FolderResource.GroupResource(), Name: uid, Path: dir, From: from, To: &to}); err != nil {
+		return authz.ChangeSet{}, err
+	}
 	return b.set, nil
 }
 
@@ -290,7 +326,9 @@ func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
-	b.add(authz.Change{ID: "folder:" + dir, Action: authz.ActionDelete, Resource: FolderResource.GroupResource(), Name: uid, Path: dir, From: from})
+	if err := b.add(authz.Change{ID: "folder:" + dir, Action: authz.ActionDelete, Resource: FolderResource.GroupResource(), Name: uid, Path: dir, From: from}); err != nil {
+		return authz.ChangeSet{}, err
+	}
 	return b.set, nil
 }
 
@@ -321,7 +359,9 @@ func (p *ChangeSetProducer) MoveFolder(ctx context.Context, from, to string) (au
 		if err != nil {
 			return authz.ChangeSet{}, err
 		}
-		b.add(authz.Change{ID: "folder:" + from, Action: authz.ActionDelete, Resource: FolderResource.GroupResource(), Name: uid, Path: from, From: current})
+		if err := b.add(authz.Change{ID: "folder:" + from, Action: authz.ActionDelete, Resource: FolderResource.GroupResource(), Name: uid, Path: from, From: current}); err != nil {
+			return authz.ChangeSet{}, err
+		}
 	}
 	// No stored folder, or a new UID: the folder of 'to' is created.
 	if stored == nil || movedUID != uid {
@@ -340,7 +380,9 @@ func (p *ChangeSetProducer) MoveFolder(ctx context.Context, from, to string) (au
 	if err != nil {
 		return authz.ChangeSet{}, err
 	}
-	b.add(authz.Change{ID: "folder:" + from, Action: authz.ActionUpdate, Resource: FolderResource.GroupResource(), Name: uid, Path: to, From: current, To: dest})
+	if err := b.add(authz.Change{ID: "folder:" + from, Action: authz.ActionUpdate, Resource: FolderResource.GroupResource(), Name: uid, Path: to, From: current, To: dest}); err != nil {
+		return authz.ChangeSet{}, err
+	}
 	return b.set, nil
 }
 
@@ -361,8 +403,7 @@ func (b *changeSetBuilder) write(ctx context.Context, id, path string, res *file
 		c.Action = authz.ActionUpdate
 		c.From = from
 	}
-	b.add(c)
-	return nil
+	return b.add(c)
 }
 
 // displaced adds a delete of the resource the configured branch holds at path,
@@ -388,8 +429,7 @@ func (b *changeSetBuilder) displaced(ctx context.Context, path string, res *file
 	if err != nil {
 		return err
 	}
-	b.add(authz.Change{ID: "displaced:" + path, Action: authz.ActionDelete, Resource: current.resource, Name: current.name, Path: path, From: from})
-	return nil
+	return b.add(authz.Change{ID: "displaced:" + path, Action: authz.ActionDelete, Resource: current.resource, Name: current.name, Path: path, From: from})
 }
 
 // deleteResource adds the delete of res.
@@ -411,8 +451,7 @@ func (b *changeSetBuilder) deleteResource(ctx context.Context, id, path string, 
 	if err != nil {
 		return err
 	}
-	b.add(authz.Change{ID: id, Action: authz.ActionDelete, Resource: res.resource, Name: res.name, Path: path, From: from})
-	return nil
+	return b.add(authz.Change{ID: id, Action: authz.ActionDelete, Resource: res.resource, Name: res.name, Path: path, From: from})
 }
 
 // createFolder adds the create of the folder uid for dir, in the folder of its
@@ -423,8 +462,7 @@ func (b *changeSetBuilder) createFolder(ctx context.Context, dir, uid string) er
 	if err != nil {
 		return err
 	}
-	b.add(authz.Change{ID: "folder:" + dir, Action: authz.ActionCreate, Resource: FolderResource.GroupResource(), Name: uid, Path: dir, To: to})
-	return nil
+	return b.add(authz.Change{ID: "folder:" + dir, Action: authz.ActionCreate, Resource: FolderResource.GroupResource(), Name: uid, Path: dir, To: to})
 }
 
 // destination is where a write of path lands: for a folder-scoped kind, the
@@ -511,16 +549,18 @@ func (b *changeSetBuilder) addAddedFolders(ctx context.Context, missing []Missin
 			added = !onBranch
 		}
 		if added {
-			b.addFolderCreate(m)
+			if err := b.addFolderCreate(m); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
 // addFolderCreate adds the create of the folder of m.Dir, named m.UID, at m.To.
-func (b *changeSetBuilder) addFolderCreate(m MissingFolder) {
+func (b *changeSetBuilder) addFolderCreate(m MissingFolder) error {
 	to := m.To
-	b.add(authz.Change{ID: "folder:" + m.Dir, Action: authz.ActionCreate, Resource: FolderResource.GroupResource(), Name: m.UID, Path: m.Dir, To: &to})
+	return b.add(authz.Change{ID: "folder:" + m.Dir, Action: authz.ActionCreate, Resource: FolderResource.GroupResource(), Name: m.UID, Path: m.Dir, To: &to})
 }
 
 // observedLocation is the folder of the directory that holds path, when that
