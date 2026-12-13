@@ -1766,6 +1766,37 @@ describe('TableNG utils', () => {
       // Measuring the header first must not poison the data-row measurement.
       expect(measurer('a,b,c', 100, field, 0, 20)).toBe(44);
     });
+
+    it('keeps array elements containing commas as single pills', () => {
+      // PillCell infers pills from the raw value, so ['a,b', 'c'] renders two pills.
+      // Stringifying first would measure three ('a', 'b', 'c') and reserve a wrapped line
+      // the rendered cell does not need.
+      const display = jest.fn((value: unknown) => ({
+        text: String(value),
+        numeric: NaN,
+        color: undefined,
+        title: undefined,
+      }));
+      const field: Field = {
+        name: 'Tags',
+        type: FieldType.other,
+        values: [['a,b', 'c']],
+        config: {},
+        display,
+      };
+      const measurer = getPillCellHeightMeasurer(
+        jest.fn((str) => str.length * 5),
+        PILL_SPACING,
+        PILL_GAP,
+        20
+      );
+      // Two pills: ('a,b' 15px + 12) + 4 gap + ('c' 5px + 12) = 48, fitting one 50px line.
+      expect(measurer(['a,b', 'c'], 50, field, 0, 20)).toBe(20);
+      expect(display).toHaveBeenCalledWith('a,b');
+      // The comma-joined string form really is three pills and wraps at the same width;
+      // measuring it after the array must not reuse the array's cached widths.
+      expect(measurer('a,b,c', 50, field, 0, 20)).toBe(44);
+    });
   });
 
   describe('buildHeaderHeightMeasurers', () => {
@@ -2043,7 +2074,7 @@ describe('TableNG utils', () => {
         expect(timeFields[0].display).not.toHaveBeenCalled();
       });
 
-      it('passes the raw value to pill measurers so numeric pills are formatted exactly once', () => {
+      it('passes the raw value to pill measurers so pill tokens are formatted exactly once', () => {
         // Non-idempotent mapping: raw 1 renders as 'short', but formatting 'short' again would
         // produce a much longer label. PillCell formats the raw token once; getRowHeight must
         // not pre-format the whole cell for pill fields or the measurer formats it a second time.
@@ -2061,8 +2092,8 @@ describe('TableNG utils', () => {
         const pillFields: Field[] = [
           {
             name: 'Level',
-            type: FieldType.number,
-            values: [1],
+            type: FieldType.string,
+            values: ['1'],
             config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
             display,
           },
@@ -2075,7 +2106,7 @@ describe('TableNG utils', () => {
 
         const height = getRowHeight(
           pillFields,
-          { __index: 0, __depth: 0, Level: 1 },
+          { __index: 0, __depth: 0, Level: '1' },
           [100],
           36,
           [pillMeasurer],
@@ -2091,6 +2122,39 @@ describe('TableNG utils', () => {
         expect(display).not.toHaveBeenCalledWith('short');
         expect(measureWidth).toHaveBeenCalledWith('short');
         expect(measureWidth).not.toHaveBeenCalledWith('a much longer second formatting result');
+      });
+
+      it('formats the whole value once for a Pill option on a field that falls back to AutoCell', () => {
+        // PillCell only renders string fields (and `other` fields with array values); a Pill
+        // option on a number field renders via AutoCell, which formats the whole raw value.
+        // Measurement must do the same instead of passing the raw number to a pill measurer
+        // that would format stringified tokens.
+        const display = jest.fn((value: unknown) => ({
+          text: value === 1 ? 'short' : `second formatting of ${String(value)}`,
+          numeric: NaN,
+          color: undefined,
+          title: undefined,
+        }));
+        const fields: Field[] = [
+          {
+            name: 'Level',
+            type: FieldType.number,
+            values: [1],
+            config: { custom: { wrapText: true, cellOptions: { type: TableCellDisplayMode.Pill } } },
+            display,
+          },
+        ];
+        const textMeasurer = {
+          measure: jest.fn((_value, _width, _field, _rowIdx, lineHeight) => lineHeight * 2),
+          fieldIdxs: [0],
+        };
+
+        const height = getRowHeight(fields, { __index: 0, __depth: 0, Level: 1 }, [100], 36, [textMeasurer], 20, 10);
+
+        expect(height).toBe(50);
+        expect(display).toHaveBeenCalledTimes(1);
+        expect(display).toHaveBeenCalledWith(1);
+        expect(textMeasurer.measure).toHaveBeenCalledWith('short', 100, fields[0], 0, 20);
       });
     });
   });

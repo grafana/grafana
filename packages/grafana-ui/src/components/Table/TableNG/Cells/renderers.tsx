@@ -9,7 +9,7 @@ import {
   type TableCellStyleOptions,
   type TableCellStyles,
 } from '../types';
-import { getAutoRendererDisplayMode, getCellOptions } from '../utils';
+import { getAutoRendererDisplayMode, getCellOptions, rendersAsPill } from '../utils';
 
 import { ActionsCell, getStyles as getActionsCellStyles } from './ActionsCell';
 import { AutoCell, getStyles as getAutoCellStyles, getJsonCellStyles } from './AutoCell';
@@ -145,9 +145,9 @@ const CELL_REGISTRY: Record<TableCellOptions['type'], CellRegistryEntry> = {
       'PillCellRenderer'
     ),
     getStyles: getPillStyles,
-    testField: (field: Field) =>
-      field.type === FieldType.string ||
-      (field.type === FieldType.other && field.values.some((val) => Array.isArray(val))),
+    // Shared with height measurement so a field that falls back to AutoCell here is also
+    // measured as text, not as pills.
+    testField: rendersAsPill,
   },
   [TableCellDisplayMode.Markdown]: {
     renderer: wrapComponentInMemo(
