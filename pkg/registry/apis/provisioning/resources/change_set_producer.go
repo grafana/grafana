@@ -230,19 +230,17 @@ func (p *ChangeSetProducer) CreateFolder(ctx context.Context, dir string) (authz
 // folder that dir's UID names, in its stored parent, wherever storage keeps
 // it. On another branch, a stored folder that this repository does not manage
 // is no folder. On the configured branch, a folder on dir's path that the
-// write cannot write into is ErrFolderConflict.
+// write cannot write into is ErrFolderConflict. Like every write, it needs the
+// repository's root folder (ErrUnknownFolder).
 func (p *ChangeSetProducer) UpdateFolder(ctx context.Context, dir string) (authz.ChangeSet, error) {
 	b := p.newSet()
 	// The write updates the folders of dir and of every directory above it.
-	if p.checksFolders() {
-		res, err := p.resolver.ResolvePath(ctx, safepath.Join(dir, folderMetadataFileName))
-		// Without a root folder the path has no folders to check, as before.
-		if err != nil && !errors.Is(err, ErrUnknownFolder) {
-			return authz.ChangeSet{}, fmt.Errorf("resolve %q: %w", dir, err)
-		}
-		if err := p.folderConflict(res.PathFolders); err != nil {
-			return authz.ChangeSet{}, err
-		}
+	res, err := p.resolver.ResolvePath(ctx, safepath.Join(dir, folderMetadataFileName))
+	if err != nil {
+		return authz.ChangeSet{}, fmt.Errorf("resolve %q: %w", dir, err)
+	}
+	if err := p.folderConflict(res.PathFolders); err != nil {
+		return authz.ChangeSet{}, err
 	}
 	uid, stored, err := p.directoryFolder(ctx, dir)
 	if err != nil {
