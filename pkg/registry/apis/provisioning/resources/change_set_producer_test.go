@@ -906,15 +906,13 @@ func TestChangeSetProducer_ForeignFolder(t *testing.T) {
 		}, cs, err)
 	})
 
-	t.Run("a folder of another kind of manager with the repository's identity is no folder conflict", func(t *testing.T) {
+	t.Run("a folder of another kind of manager with the repository's identity is a folder conflict", func(t *testing.T) {
 		tt := setup(t)
 		tt.cfg.Spec.Sync.Enabled = true
 		tt.folders.folders["foreign"] = folderManagedBy(t, "foreign", "team/", &utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: locationRepo})
 
-		cs, err := tt.producer().WriteFile(t.Context(), "team/new.json", dashboardFile("new"))
-		requireChanges(t, []authz.Change{
-			{ID: "write:team/new.json", Action: authz.ActionCreate, Resource: dashboardGR, Name: "new", Path: "team/new.json", To: at(inAncestor(""))},
-		}, cs, err)
+		_, err := tt.producer().WriteFile(t.Context(), "team/new.json", dashboardFile("new"))
+		require.ErrorIs(t, err, ErrFolderConflict)
 	})
 
 	t.Run("on the configured branch of a folder repository without its root folder, an update of a stored folder is not checked for conflicts", func(t *testing.T) {

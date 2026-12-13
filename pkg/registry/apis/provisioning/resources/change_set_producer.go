@@ -465,15 +465,15 @@ func (p *ChangeSetProducer) checksFolders() bool {
 }
 
 // folderConflict returns ErrFolderConflict when checksFolders holds and a
-// folder on a resolved path, among folders, has a manager identity other
-// than this repository: another manager's folder, or one with no manager. The
-// folder manager compares the identity only, whatever the manager kind.
+// folder on a resolved path, among folders, is not managed by this repository:
+// a folder of another manager, of any kind, or one with no manager. The
+// resolver does not use such a folder as the path's folder either.
 func (p *ChangeSetProducer) folderConflict(folders []PathFolder) error {
 	if !p.checksFolders() {
 		return nil
 	}
 	for _, f := range folders {
-		if f.ManagerIdentity != p.repo.Name {
+		if !isManagedByRepository(utils.ManagerProperties{Kind: f.ManagerKind, Identity: f.ManagerIdentity}, p.repo.Name) {
 			return fmt.Errorf("%w: %q", ErrFolderConflict, f.Dir)
 		}
 	}
