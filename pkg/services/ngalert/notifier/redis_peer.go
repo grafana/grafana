@@ -306,8 +306,17 @@ func (p *redisPeer) membersSync() {
 	values := p.redis.MGet(context.Background(), members...)
 	if values.Err() != nil {
 		p.logger.Error("Error getting values from redis", "err", values.Err(), "keys", members)
-		// Skip this sync round and keep the last known members: on error
-		// values.Val() is empty, so filtering would panic on values[i].
+		// On error values.Val() is empty, so filtering would panic on
+		// values[i]. Skip this sync round and keep the last known members
+		// for membersValidFor, emptying the list if we do not recover,
+		// same as the Scan error path above.
+		if p.membersFetchedAt.Before(time.Now().Add(-membersValidFor)) {
+			p.membersMtx.Lock()
+			p.members = []string{}
+			p.membersMtx.Unlock()
+			return
+		}
+		p.logger.Warn("Fetching member values from redis failed, falling back to last known members", "last_known", p.members)
 		return
 	}
 	// After getting the list of possible members from redis, we filter

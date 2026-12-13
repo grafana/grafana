@@ -193,11 +193,24 @@ func (f *mgetFailingRedis) MGet(_ context.Context, _ ...string) *redis.SliceCmd 
 func TestMembersSyncMGetFailureKeepsLastKnownMembers(t *testing.T) {
 	lastKnown := []string{"peer-a", "peer-b"}
 	p := &redisPeer{
-		redis:   &mgetFailingRedis{members: []string{"peer-a", "peer-b", "peer-c"}},
-		logger:  log.NewNopLogger(),
-		members: lastKnown,
+		redis:            &mgetFailingRedis{members: []string{"peer-a", "peer-b", "peer-c"}},
+		logger:           log.NewNopLogger(),
+		members:          lastKnown,
+		membersFetchedAt: time.Now(),
 	}
 
 	require.NotPanics(t, p.membersSync)
 	require.Equal(t, lastKnown, p.Members())
+}
+
+func TestMembersSyncMGetFailureExpiresLastKnownMembers(t *testing.T) {
+	p := &redisPeer{
+		redis:            &mgetFailingRedis{members: []string{"peer-a", "peer-b", "peer-c"}},
+		logger:           log.NewNopLogger(),
+		members:          []string{"peer-a", "peer-b"},
+		membersFetchedAt: time.Now().Add(-membersValidFor - time.Second),
+	}
+
+	require.NotPanics(t, p.membersSync)
+	require.Empty(t, p.Members())
 }
