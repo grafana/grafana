@@ -272,11 +272,14 @@ func extractNumberSet(frame *data.Frame) ([]mathexp.Number, error) {
 // a multi-row frame without a time field has no defined ordering, so both
 // are excluded.
 func isNumericWideSnapshot(frame *data.Frame) bool {
-	if frame == nil || len(frame.Fields) < 2 || frame.Rows() != 1 {
+	if frame == nil || len(frame.Fields) < 2 {
 		return false
 	}
 	for _, field := range frame.Fields {
-		if !field.Type().Numeric() {
+		// frame.Rows() only reflects the first field, so check every field:
+		// a ragged frame would otherwise drop values past index 0 (or turn a
+		// shorter field into NoData) in extractNumericWideSnapshot.
+		if field.Len() != 1 || !field.Type().Numeric() {
 			return false
 		}
 	}
