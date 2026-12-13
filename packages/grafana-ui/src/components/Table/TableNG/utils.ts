@@ -159,6 +159,21 @@ export function rendersAsJson(field: Field, cellType = getCellOptions(field).typ
 }
 
 /**
+ * @internal
+ * Returns true if the field's cells actually render as pills. A Pill cell option on a field
+ * PillCell cannot handle (number, boolean, time, enum, or `other` without array values) falls
+ * back to AutoCell in the cell registry, so height measurement must follow the rendered cell,
+ * not just the configured option. The registry's Pill testField uses this same predicate.
+ */
+export function rendersAsPill(field: Field): boolean {
+  return (
+    getCellOptions(field).type === TableCellDisplayMode.Pill &&
+    (field.type === FieldType.string ||
+      (field.type === FieldType.other && field.values.some((val) => Array.isArray(val))))
+  );
+}
+
+/**
  * @internal creates a typography context based on a font size and family. used to measure text
  * and estimate size of text in cells. Production code should use {@link getTypographyContext} so
  * equivalent contexts are shared across panels.
@@ -468,11 +483,12 @@ export function getPillCellHeightMeasurer(
       return 0;
     }
 
-    const strValue = String(value);
     // PillCell renders formattedValueToString(field.display(pill)) from the raw pill tokens;
     // measure that same text so value mappings/units are reflected in the reserved row height.
     // Callers must pass the raw cell value: getRowHeight bypasses its whole-cell pre-formatting
-    // for pill fields so the processor runs exactly once, here.
+    // for pill fields so the processor runs exactly once, here. Infer pills from the raw value,
+    // not String(value): stringifying an array first would split elements that contain commas
+    // into separate pills, while PillCell keeps each array element intact.
     const useDisplay = field?.display != null && rowIdx !== -1;
     let byValue = pillWidthsByValue;
     if (field != null) {
@@ -484,10 +500,13 @@ export function getPillCellHeightMeasurer(
         pillWidthsByField.set(field, byValue);
       }
     }
-    const cacheKey = useDisplay ? `d\u0000${strValue}` : strValue;
+    // Array and string forms can stringify identically (['a,b'] vs 'a,b') but infer different
+    // pills, so the cache key records which form the value arrived in.
+    const valueKey = Array.isArray(value) ? `a\u0000${JSON.stringify(value)}` : `s\u0000${String(value)}`;
+    const cacheKey = useDisplay ? `d\u0000${valueKey}` : valueKey;
     let pillWidths = byValue.get(cacheKey);
     if (pillWidths === undefined) {
-      pillWidths = inferPills(strValue).map((pill) => {
+      pillWidths = inferPills(value).map((pill) => {
         const strPill =
           useDisplay && field?.display != null ? formattedValueToString(field.display(pill)) : String(pill);
         let rawWidth = pillWidthCache.get(strPill);
@@ -601,7 +620,9 @@ export function getRowHeight(
         // same, so pre-formatting the whole cell here would format the tokens a second time —
         // with a non-idempotent mapping that measures a different label than the one rendered.
         // Pass pill measurers the raw value instead.
-        const isPill = getCellOptions(field).type === TableCellDisplayMode.Pill;
+        // Only fields that actually render as pills skip whole-cell formatting; a Pill option
+        // on e.g. a number field falls back to AutoCell, which formats the whole value once.
+        const isPill = rendersAsPill(field);
         const needsFormatting = !isPill && (field.type !== FieldType.string || rendersAsJson(field));
         const cellValueForMeasuring =
           needsFormatting && row.__index !== -1 && field.display != null
