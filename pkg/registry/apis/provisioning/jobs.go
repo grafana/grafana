@@ -42,6 +42,9 @@ type jobsConnector struct {
 	perfTestingEnabled    func(ctx context.Context) bool
 	// maxBodySize caps the size in bytes of a job request body.
 	maxBodySize int64
+	// modes counts the mode each move or delete job is authorized in; nil
+	// counts nothing.
+	modes *changeSetAuthzModes
 }
 
 func NewJobsConnector(
@@ -278,17 +281,20 @@ func (c *jobsConnector) authorizeJobCreate(ctx context.Context, repo repository.
 }
 
 // authorizeChangeJob authorizes a move or delete job for the mode of the
-// provisioning.changeSetAuthz feature flag. Admission (AuthorizeJobCreate) and the jobs
-// connector (handleCreateJob) both reach it through authorizeJobCreate.
+// provisioning.changeSetAuthz feature flag, and records the mode it runs in.
+// Admission (AuthorizeJobCreate) and the jobs connector (handleCreateJob) both
+// reach it through authorizeJobCreate.
 func (c *jobsConnector) authorizeChangeJob(ctx context.Context, repo repository.Repository, cfg *provisioning.Repository, spec provisioning.JobSpec) error {
-	switch changeSetAuthzModeFor(ctx, cfg.Namespace) {
+	mode, reason := changeSetAuthzModeFor(ctx, cfg.Namespace)
+	switch mode {
 	case changeSetAuthzShadow, changeSetAuthzEnabled:
-		// The change set authorizer is not wired in yet, so these modes run the existing
-		// checks, as disabled does.
-		fallthrough
+		// The change set authorizer is not wired in yet, so these modes run the
+		// existing checks, as disabled does.
+		c.modes.record(changeSetAuthzJobs, changeSetAuthzDisabled, changeSetAuthzReasonNotAvailable)
 	default:
-		return c.authorizeJob(ctx, repo, cfg, spec)
+		c.modes.record(changeSetAuthzJobs, mode, reason)
 	}
+	return c.authorizeJob(ctx, repo, cfg, spec)
 }
 
 // validateWriteAccess checks if a write operation is allowed for the given

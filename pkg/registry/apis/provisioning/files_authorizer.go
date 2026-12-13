@@ -19,21 +19,27 @@ type FilesAuthorizerProvider interface {
 type filesAuthorizerProvider struct {
 	access   auth.AccessChecker
 	fallback auth.AccessChecker
+	// modes counts the mode each request runs in; nil counts nothing.
+	modes *changeSetAuthzModes
 }
 
 // newFilesAuthorizerProvider returns the provider of the files authorizers,
 // built with accessWithAdmin and fallback.
 func (b *APIBuilder) newFilesAuthorizerProvider(fallback auth.AccessChecker) *filesAuthorizerProvider {
-	return &filesAuthorizerProvider{access: b.accessWithAdmin, fallback: fallback}
+	return &filesAuthorizerProvider{access: b.accessWithAdmin, fallback: fallback, modes: b.changeSetAuthzModes}
 }
 
+// FilesAuthorizer returns the authorizer of the request for the mode it runs
+// in, and records that mode.
 func (p *filesAuthorizerProvider) FilesAuthorizer(ctx context.Context, cfg *provisioning.Repository, reader repository.Reader, clients resources.ResourceClients, folders resources.FolderAncestorFinder) resources.Authorizer {
-	switch changeSetAuthzModeFor(ctx, cfg.Namespace) {
+	mode, reason := changeSetAuthzModeFor(ctx, cfg.Namespace)
+	switch mode {
 	case changeSetAuthzShadow, changeSetAuthzEnabled:
-		// The change set authorizer is not wired in yet, so these modes use the existing
-		// authorizer, as disabled does.
-		fallthrough
+		// The change set authorizer is not wired in yet, so these modes run as
+		// disabled.
+		p.modes.record(changeSetAuthzFiles, changeSetAuthzDisabled, changeSetAuthzReasonNotAvailable)
 	default:
-		return resources.NewFilesAuthorizer(cfg, reader, p.access, p.fallback, clients, folders)
+		p.modes.record(changeSetAuthzFiles, mode, reason)
 	}
+	return resources.NewFilesAuthorizer(cfg, reader, p.access, p.fallback, clients, folders)
 }

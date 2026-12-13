@@ -1,11 +1,14 @@
 package provisioning
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -42,30 +45,86 @@ func withChangeSetAuthzFlag(t *testing.T, value any) {
 
 func TestChangeSetAuthzModeFor(t *testing.T) {
 	t.Run("without a provider the mode is disabled", func(t *testing.T) {
-		assert.Equal(t, changeSetAuthzDisabled, changeSetAuthzModeFor(t.Context(), "default"))
+		mode, reason := changeSetAuthzModeFor(t.Context(), "default")
+		assert.Equal(t, changeSetAuthzDisabled, mode)
+		assert.Equal(t, changeSetAuthzReasonFlag, reason)
 	})
 
 	tests := []struct {
-		name  string
-		value any
-		want  changeSetAuthzMode
+		name   string
+		value  any
+		want   changeSetAuthzMode
+		reason changeSetAuthzReason
 	}{
-		{name: "registry default", value: nil, want: changeSetAuthzDisabled},
-		{name: "disabled", value: "disabled", want: changeSetAuthzDisabled},
-		{name: "shadow", value: "shadow", want: changeSetAuthzShadow},
-		{name: "enabled", value: "enabled", want: changeSetAuthzEnabled},
-		{name: "unknown string", value: "on", want: changeSetAuthzDisabled},
-		{name: "different case", value: "Enabled", want: changeSetAuthzDisabled},
-		{name: "empty string", value: "", want: changeSetAuthzDisabled},
-		{name: "boolean true", value: true, want: changeSetAuthzDisabled},
-		{name: "integer", value: 1, want: changeSetAuthzDisabled},
+		{name: "registry default", value: nil, want: changeSetAuthzDisabled, reason: changeSetAuthzReasonFlag},
+		{name: "disabled", value: "disabled", want: changeSetAuthzDisabled, reason: changeSetAuthzReasonFlag},
+		{name: "shadow", value: "shadow", want: changeSetAuthzShadow, reason: changeSetAuthzReasonFlag},
+		{name: "enabled", value: "enabled", want: changeSetAuthzEnabled, reason: changeSetAuthzReasonFlag},
+		{name: "unknown string", value: "on", want: changeSetAuthzDisabled, reason: changeSetAuthzReasonUnexpectedValue},
+		{name: "different case", value: "Enabled", want: changeSetAuthzDisabled, reason: changeSetAuthzReasonUnexpectedValue},
+		{name: "empty string", value: "", want: changeSetAuthzDisabled, reason: changeSetAuthzReasonUnexpectedValue},
+		{name: "boolean true", value: true, want: changeSetAuthzDisabled, reason: changeSetAuthzReasonFlagError},
+		{name: "integer", value: 1, want: changeSetAuthzDisabled, reason: changeSetAuthzReasonFlagError},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			withChangeSetAuthzFlag(t, tt.value)
-			assert.Equal(t, tt.want, changeSetAuthzModeFor(t.Context(), "default"))
+			mode, reason := changeSetAuthzModeFor(t.Context(), "default")
+			assert.Equal(t, tt.want, mode)
+			assert.Equal(t, tt.reason, reason)
 		})
 	}
+}
+
+// modeOf returns the mode that changeSetAuthzModeFor gives namespace.
+func modeOf(ctx context.Context, namespace string) changeSetAuthzMode {
+	mode, _ := changeSetAuthzModeFor(ctx, namespace)
+	return mode
+}
+
+// recordedModes returns the count of each surface, mode and reason in modes.
+func recordedModes(t *testing.T, modes *changeSetAuthzModes) map[string]float64 {
+	t.Helper()
+	got := map[string]float64{}
+	for _, surface := range []changeSetAuthzSurface{changeSetAuthzFiles, changeSetAuthzJobs} {
+		for _, mode := range []changeSetAuthzMode{changeSetAuthzDisabled, changeSetAuthzShadow, changeSetAuthzEnabled} {
+			for _, reason := range []changeSetAuthzReason{changeSetAuthzReasonFlag, changeSetAuthzReasonFlagError, changeSetAuthzReasonUnexpectedValue, changeSetAuthzReasonNotAvailable} {
+				if n := testutil.ToFloat64(modes.requests.WithLabelValues(string(surface), string(mode), string(reason))); n > 0 {
+					got[fmt.Sprintf("%s/%s/%s", surface, mode, reason)] = n
+				}
+			}
+		}
+	}
+	return got
+}
+
+// wantModes is the recorded mode and reason of surface for each flag
+// configuration in changeSetAuthzFlagValues, while no mode is wired in.
+func wantModes(surface changeSetAuthzSurface) map[string]string {
+	return map[string]string{
+		"default":  string(surface) + "/disabled/flag",
+		"disabled": string(surface) + "/disabled/flag",
+		"shadow":   string(surface) + "/disabled/not_available",
+		"enabled":  string(surface) + "/disabled/not_available",
+		"unknown":  string(surface) + "/disabled/unexpected_value",
+		"boolean":  string(surface) + "/disabled/flag_error",
+	}
+}
+
+func TestChangeSetAuthzModes(t *testing.T) {
+	t.Run("a nil recorder records nothing", func(t *testing.T) {
+		var modes *changeSetAuthzModes
+		modes.record(changeSetAuthzFiles, changeSetAuthzDisabled, changeSetAuthzReasonFlag)
+	})
+
+	t.Run("collectors register on the registry", func(t *testing.T) {
+		reg := prometheus.NewPedanticRegistry()
+		modes := newChangeSetAuthzModes(reg)
+		modes.record(changeSetAuthzJobs, changeSetAuthzDisabled, changeSetAuthzReasonFlagError)
+		n, err := testutil.GatherAndCount(reg, "grafana_provisioning_change_set_authz_requests_total")
+		require.NoError(t, err)
+		require.Equal(t, 1, n)
+	})
 }
 
 func TestChangeSetAuthzModeFor_TargetsNamespace(t *testing.T) {
@@ -93,20 +152,20 @@ func TestChangeSetAuthzModeFor_TargetsNamespace(t *testing.T) {
 	}))
 
 	t.Run("the namespace is the targeting key", func(t *testing.T) {
-		assert.Equal(t, changeSetAuthzShadow, changeSetAuthzModeFor(t.Context(), "stacks-1"))
-		assert.Equal(t, changeSetAuthzDisabled, changeSetAuthzModeFor(t.Context(), "stacks-2"))
+		assert.Equal(t, changeSetAuthzShadow, modeOf(t.Context(), "stacks-1"))
+		assert.Equal(t, changeSetAuthzDisabled, modeOf(t.Context(), "stacks-2"))
 	})
 
 	t.Run("the namespace takes precedence over the request context", func(t *testing.T) {
-		assert.Equal(t, changeSetAuthzShadow, changeSetAuthzModeFor(requestCtx, "stacks-1"))
+		assert.Equal(t, changeSetAuthzShadow, modeOf(requestCtx, "stacks-1"))
 	})
 
 	t.Run("an empty namespace keeps the request context", func(t *testing.T) {
 		stacks1Ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext("stacks-1", map[string]any{
 			"namespace": "stacks-1",
 		}))
-		assert.Equal(t, changeSetAuthzShadow, changeSetAuthzModeFor(stacks1Ctx, ""))
-		assert.Equal(t, changeSetAuthzDisabled, changeSetAuthzModeFor(requestCtx, ""))
+		assert.Equal(t, changeSetAuthzShadow, modeOf(stacks1Ctx, ""))
+		assert.Equal(t, changeSetAuthzDisabled, modeOf(requestCtx, ""))
 	})
 }
 
@@ -114,19 +173,21 @@ func TestFilesAuthorizerProvider(t *testing.T) {
 	cfg := newTestRepo("my-repo", "default")
 
 	for name, value := range changeSetAuthzFlagValues {
-		t.Run(name+" uses the existing files authorizer", func(t *testing.T) {
+		t.Run(name+" uses the existing files authorizer and records its mode", func(t *testing.T) {
 			withChangeSetAuthzFlag(t, value)
 			access := auth.NewMockAccessChecker(t)
 			fallback := auth.NewMockAccessChecker(t)
 			readWriter := repository.NewMockReaderWriter(t)
 			clients := resources.NewMockResourceClients(t)
 			folders := resources.NewFolderManager(readWriter, &mockDynamic{}, resources.NewEmptyFolderTree(), resources.FolderKind)
-			p := &filesAuthorizerProvider{access: access, fallback: fallback}
+			modes := newChangeSetAuthzModes(nil)
+			p := &filesAuthorizerProvider{access: access, fallback: fallback, modes: modes}
 
 			got := p.FilesAuthorizer(t.Context(), cfg, readWriter, clients, folders)
 
 			want := resources.NewFilesAuthorizer(cfg, readWriter, access, fallback, clients, folders)
 			assert.Equal(t, want, got)
+			assert.Equal(t, map[string]float64{wantModes(changeSetAuthzFiles)[name]: 1}, recordedModes(t, modes))
 		})
 	}
 }
@@ -167,7 +228,10 @@ func TestJobsConnector_AuthorizeJobCreate_ChangeSetAuthzModes(t *testing.T) {
 			withChangeSetAuthzFlag(t, value)
 
 			t.Run("allowed delete job", func(t *testing.T) {
-				require.NoError(t, newConnector(t, nil).AuthorizeJobCreate(t.Context(), deleteJob))
+				c := newConnector(t, nil)
+				c.modes = newChangeSetAuthzModes(nil)
+				require.NoError(t, c.AuthorizeJobCreate(t.Context(), deleteJob))
+				assert.Equal(t, map[string]float64{wantModes(changeSetAuthzJobs)[name]: 1}, recordedModes(t, c.modes))
 			})
 
 			t.Run("denied delete job", func(t *testing.T) {
