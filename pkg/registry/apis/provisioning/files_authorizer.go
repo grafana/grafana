@@ -33,8 +33,11 @@ type filesAuthorizerProvider struct {
 // evaluates next to the files authorizer.
 type filesChangeSetShadow struct {
 	authorizer resources.ChangeSetDecider
-	metrics    *resources.ChangeSetShadowMetrics
-	timeout    time.Duration
+	// uncached decides denied change sets again without the access checker's
+	// caches, for the shadow's denials metric.
+	uncached resources.ChangeSetDecider
+	metrics  *resources.ChangeSetShadowMetrics
+	timeout  time.Duration
 }
 
 // newFilesChangeSetShadow returns nil when deps has no access client: without
@@ -45,6 +48,7 @@ func newFilesChangeSetShadow(deps APIServerDeps) *filesChangeSetShadow {
 	}
 	return &filesChangeSetShadow{
 		authorizer: authz.NewAuthorizer(deps.AccessClient, nil),
+		uncached:   authz.NewAuthorizer(resources.UncachedBatchChecker(deps.AccessClient), nil),
 		// Every registered version builds its own collectors on the shared registry.
 		metrics: resources.NewChangeSetShadowMetrics(prometheus.WrapRegistererWith(prometheus.Labels{"api_version": deps.GroupVersion.Version}, deps.Registry)),
 		timeout: resources.DefaultChangeSetShadowTimeout,
@@ -73,7 +77,7 @@ func (p *filesAuthorizerProvider) FilesAuthorizer(ctx context.Context, cfg *prov
 		// The files authorizer still decides; the change set of each write is
 		// evaluated next to it, with a producer for this request.
 		producer := resources.NewChangeSetProducer(reader, clients)
-		return resources.NewChangeSetShadow(p.changeSets.authorizer, producer, p.changeSets.metrics, p.changeSets.timeout).Authorizer(authorizer)
+		return resources.NewChangeSetShadow(p.changeSets.authorizer, p.changeSets.uncached, producer, p.changeSets.metrics, p.changeSets.timeout).Authorizer(authorizer)
 	case changeSetAuthzEnabled:
 		// The change set authorizer does not decide yet: enabled behaves as
 		// disabled.

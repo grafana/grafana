@@ -3,6 +3,7 @@ package resources
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -156,7 +157,7 @@ func newShadowTest(t *testing.T, allow bool) *shadowTest {
 }
 
 func (tt *shadowTest) shadow(timeout time.Duration) *ChangeSetShadow {
-	return NewChangeSetShadow(authz.NewAuthorizer(tt.client, nil), tt.producerOn("", nil), tt.metrics, timeout)
+	return NewChangeSetShadow(authz.NewAuthorizer(tt.client, nil), nil, tt.producerOn("", nil), tt.metrics, timeout)
 }
 
 func (tt *shadowTest) decisions(op ChangeSetOperation, current, changeSet string) float64 {
@@ -181,8 +182,13 @@ const otherFolder = "team/other/"
 // checkCreateFolder starts the change set of a folder create through
 // authorizer, then checks the create, as DualReadWriter.CreateFolder does.
 func checkCreateFolder(ctx context.Context, authorizer Authorizer) error {
-	defer authorizer.(changeSetStarter).startChangeSet(ctx, changeSetRequest{operation: ChangeSetCreateFolder, path: otherFolder})()
-	return authorizer.AuthorizeCreateFolder(ctx, otherFolder)
+	run := authorizer.(changeSetStarter).startChangeSet(ctx, changeSetRequest{operation: ChangeSetCreateFolder, path: otherFolder})
+	defer run.stop()
+	if err := authorizer.AuthorizeCreateFolder(ctx, otherFolder); err != nil {
+		return err
+	}
+	run.passed(ctx)
+	return nil
 }
 
 func moveRequest() changeSetRequest {
@@ -212,7 +218,7 @@ func TestChangeSetShadow_Compare(t *testing.T) {
 	t.Run("one denied change denies the change set", func(t *testing.T) {
 		metrics := NewChangeSetShadowMetrics(nil)
 		source := staticSource{cs: authz.ChangeSet{Namespace: "default", Changes: []authz.Change{{ID: "a"}, {ID: "b"}}}}
-		authorizer := NewChangeSetShadow(staticDecider{allowed: map[string]bool{"a": true}}, source, metrics, time.Second).Authorizer(folderAuthorizer{})
+		authorizer := NewChangeSetShadow(staticDecider{allowed: map[string]bool{"a": true}}, nil, source, metrics, time.Second).Authorizer(folderAuthorizer{})
 		require.NoError(t, checkCreateFolder(callerContext(t), authorizer))
 		require.Equal(t, 1.0, testutil.ToFloat64(metrics.decisions.WithLabelValues(string(ChangeSetCreateFolder), "allowed", "denied")))
 	})
@@ -258,11 +264,13 @@ func TestChangeSetShadow_Compare(t *testing.T) {
 		tt.storeIn(t, "d1", teamUID)
 		authorizer := tt.shadow(time.Second).Authorizer(folderAuthorizer{})
 		ctx := callerContext(t)
-		defer authorizer.(changeSetStarter).startChangeSet(ctx, moveRequest())()
+		run := authorizer.(changeSetStarter).startChangeSet(ctx, moveRequest())
+		defer run.stop()
 
 		require.NoError(t, authorizer.AuthorizeResource(ctx, &ParsedResource{Info: &repository.FileInfo{Path: "team/dash.json"}}, utils.VerbDelete))
-		require.Equal(t, 0, testutil.CollectAndCount(tt.metrics.decisions))
 		require.NoError(t, authorizer.AuthorizeResource(ctx, &ParsedResource{Info: &repository.FileInfo{Path: "team/new/dash.json"}}, utils.VerbUpdate))
+		require.Equal(t, 0, testutil.CollectAndCount(tt.metrics.decisions), "allowed checks wait for the write")
+		run.passed(ctx)
 		require.Equal(t, 1.0, tt.decisions(ChangeSetMoveFile, "allowed", "allowed"))
 		require.Equal(t, 1, testutil.CollectAndCount(tt.metrics.decisions))
 	})
@@ -273,7 +281,8 @@ func TestChangeSetShadow_Compare(t *testing.T) {
 		tt.storeIn(t, "d1", teamUID)
 		authorizer := tt.shadow(time.Second).Authorizer(folderAuthorizer{err: errForbidden})
 		ctx := callerContext(t)
-		defer authorizer.(changeSetStarter).startChangeSet(ctx, moveRequest())()
+		run := authorizer.(changeSetStarter).startChangeSet(ctx, moveRequest())
+		defer run.stop()
 
 		err := authorizer.AuthorizeResource(ctx, &ParsedResource{Info: &repository.FileInfo{Path: "team/dash.json"}}, utils.VerbDelete)
 		require.Same(t, errForbidden, err)
@@ -389,7 +398,7 @@ func TestChangeSetShadow_Errors(t *testing.T) {
 
 	t.Run("a panic is counted", func(t *testing.T) {
 		tt := newShadowTest(t, true)
-		authorizer := NewChangeSetShadow(authz.NewAuthorizer(tt.client, nil), panickingSource{}, tt.metrics, time.Second).Authorizer(folderAuthorizer{})
+		authorizer := NewChangeSetShadow(authz.NewAuthorizer(tt.client, nil), nil, panickingSource{}, tt.metrics, time.Second).Authorizer(folderAuthorizer{})
 		require.NotPanics(t, func() { require.NoError(t, checkCreateFolder(callerContext(t), authorizer)) })
 		require.Equal(t, 1.0, tt.errors(ChangeSetCreateFolder, "error"))
 	})
@@ -488,4 +497,98 @@ func TestDualReadWriter_ChangeSetShadow(t *testing.T) {
 			})
 		}
 	})
+}
+
+// uncachedDecider answers every change with allowed, or with err.
+type uncachedDecider struct {
+	allowed bool
+	err     error
+}
+
+func (f uncachedDecider) Decide(_ context.Context, _ authlib.AuthInfo, cs authz.ChangeSet) (authz.Decision, error) {
+	if f.err != nil {
+		return authz.Decision{}, f.err
+	}
+	d := authz.Decision{Results: map[string]authz.ChangeResult{}}
+	for _, c := range cs.Changes {
+		d.Results[c.ID] = authz.ChangeResult{Allowed: f.allowed}
+	}
+	return d, nil
+}
+
+// conflictSource fails every change set with err.
+type conflictSource struct{ err error }
+
+func (f conflictSource) changeSet(context.Context, changeSetRequest) (authz.ChangeSet, error) {
+	return authz.ChangeSet{}, f.err
+}
+
+func TestChangeSetShadow_Denials(t *testing.T) {
+	source := staticSource{cs: authz.ChangeSet{Namespace: "default", Changes: []authz.Change{{ID: "a"}}}}
+	denials := func(metrics *ChangeSetShadowMetrics, uncached string) float64 {
+		return testutil.ToFloat64(metrics.denials.WithLabelValues(string(ChangeSetCreateFolder), uncached))
+	}
+
+	for name, tc := range map[string]struct {
+		uncached ChangeSetDecider
+		want     string
+	}{
+		"a denial that holds without the caches":          {uncached: uncachedDecider{allowed: false}, want: "denied"},
+		"a denial that the uncached decision allows":      {uncached: uncachedDecider{allowed: true}, want: "allowed"},
+		"a denial whose uncached decision cannot be made": {uncached: uncachedDecider{err: errors.New("unavailable")}, want: "error"},
+	} {
+		t.Run(name+" is counted, and the cached decision is the one compared", func(t *testing.T) {
+			metrics := NewChangeSetShadowMetrics(nil)
+			authorizer := NewChangeSetShadow(staticDecider{}, tc.uncached, source, metrics, time.Second).Authorizer(folderAuthorizer{})
+			require.NoError(t, checkCreateFolder(callerContext(t), authorizer))
+			require.Equal(t, 1.0, testutil.ToFloat64(metrics.decisions.WithLabelValues(string(ChangeSetCreateFolder), "allowed", "denied")))
+			require.Equal(t, 1.0, denials(metrics, tc.want))
+			require.Equal(t, 1, testutil.CollectAndCount(metrics.denials))
+		})
+	}
+
+	t.Run("an allowed change set is not decided again", func(t *testing.T) {
+		metrics := NewChangeSetShadowMetrics(nil)
+		authorizer := NewChangeSetShadow(staticDecider{allowed: map[string]bool{"a": true}}, uncachedDecider{err: errors.New("not expected")}, source, metrics, time.Second).Authorizer(folderAuthorizer{})
+		require.NoError(t, checkCreateFolder(callerContext(t), authorizer))
+		require.Equal(t, 0, testutil.CollectAndCount(metrics.denials))
+	})
+
+	t.Run("without an uncached decider nothing is counted", func(t *testing.T) {
+		metrics := NewChangeSetShadowMetrics(nil)
+		authorizer := NewChangeSetShadow(staticDecider{}, nil, source, metrics, time.Second).Authorizer(folderAuthorizer{})
+		require.NoError(t, checkCreateFolder(callerContext(t), authorizer))
+		require.Equal(t, 0, testutil.CollectAndCount(metrics.denials))
+	})
+
+	t.Run("the uncached batch checker skips the caches", func(t *testing.T) {
+		var got []authlib.BatchCheckRequest
+		checker := UncachedBatchChecker(recordingBatchChecker(func(req authlib.BatchCheckRequest) { got = append(got, req) }))
+		_, err := checker.BatchCheck(t.Context(), nil, authlib.BatchCheckRequest{Namespace: "default"})
+		require.NoError(t, err)
+		require.Equal(t, []authlib.BatchCheckRequest{{Namespace: "default", SkipCache: true}}, got)
+	})
+}
+
+// recordingBatchChecker passes each request to its function and allows nothing.
+type recordingBatchChecker func(authlib.BatchCheckRequest)
+
+func (f recordingBatchChecker) BatchCheck(_ context.Context, _ authlib.AuthInfo, req authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
+	f(req)
+	return authlib.BatchCheckResponse{}, nil
+}
+
+func TestChangeSetShadow_Conflicts(t *testing.T) {
+	for name, err := range map[string]error{
+		"a folder of another manager":   fmt.Errorf("%w: %q", ErrFolderConflict, "team/"),
+		"a resource of another manager": fmt.Errorf("%w: %w", ErrResourceConflict, errors.New("managed elsewhere")),
+	} {
+		t.Run(name+" is counted as a conflict, not as an error", func(t *testing.T) {
+			metrics := NewChangeSetShadowMetrics(nil)
+			authorizer := NewChangeSetShadow(staticDecider{}, nil, conflictSource{err: err}, metrics, time.Second).Authorizer(folderAuthorizer{})
+			require.NoError(t, checkCreateFolder(callerContext(t), authorizer))
+			require.Equal(t, 1.0, testutil.ToFloat64(metrics.errors.WithLabelValues(string(ChangeSetCreateFolder), "conflict")))
+			require.Equal(t, 1, testutil.CollectAndCount(metrics.errors))
+		})
+	}
 }

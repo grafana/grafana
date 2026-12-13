@@ -12,7 +12,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	"github.com/grafana/grafana-app-sdk/logging"
-	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/converge/authz"
 )
 
@@ -20,34 +19,12 @@ import (
 // files API request.
 const DefaultChangeSetShadowTimeout = 2 * time.Second
 
-// ChangeSetOperation is the files API write a change set is derived from.
-type ChangeSetOperation string
-
-const (
-	ChangeSetWriteFile    ChangeSetOperation = "write_file"
-	ChangeSetDeleteFile   ChangeSetOperation = "delete_file"
-	ChangeSetMoveFile     ChangeSetOperation = "move_file"
-	ChangeSetCreateFolder ChangeSetOperation = "create_folder"
-	ChangeSetUpdateFolder ChangeSetOperation = "update_folder"
-	ChangeSetDeleteFolder ChangeSetOperation = "delete_folder"
-	ChangeSetMoveFolder   ChangeSetOperation = "move_folder"
-)
-
-// changeSetRequest is a files API write as the producer needs it: the
-// operation, the branch it writes to, its paths, and the new file content.
-type changeSetRequest struct {
-	operation    ChangeSetOperation
-	ref          string
-	path         string
-	originalPath string
-	data         []byte
-}
-
 // ChangeSetShadowMetrics counts what the change set evaluation decides next to
 // the Authorizer. Build it once per registry.
 type ChangeSetShadowMetrics struct {
 	decisions *prometheus.CounterVec
 	errors    *prometheus.CounterVec
+	denials   *prometheus.CounterVec
 	duration  *prometheus.HistogramVec
 	wait      *prometheus.HistogramVec
 }
@@ -62,8 +39,12 @@ func NewChangeSetShadowMetrics(reg prometheus.Registerer) *ChangeSetShadowMetric
 		}, []string{"operation", "current", "change_set"}),
 		errors: f.NewCounterVec(prometheus.CounterOpts{
 			Name: "grafana_provisioning_files_change_set_shadow_errors_total",
-			Help: "Files API writes whose change set authorization failed or timed out, by operation and reason (timeout, error).",
+			Help: "Files API writes whose change set authorization did not decide, by operation and reason: conflict (a folder or resource of another manager), timeout, error.",
 		}, []string{"operation", "reason"}),
+		denials: f.NewCounterVec(prometheus.CounterOpts{
+			Name: "grafana_provisioning_files_change_set_shadow_denials_total",
+			Help: "Files API writes that the change set authorization denied, by operation and by the decision on the same change set without the access checker's caches (denied, allowed, error).",
+		}, []string{"operation", "uncached"}),
 		duration: f.NewHistogramVec(prometheus.HistogramOpts{
 			Name:    "grafana_provisioning_files_change_set_shadow_duration_seconds",
 			Help:    "Time the change set authorization took for a files API write, by operation. It runs while the current authorization checks.",
@@ -82,9 +63,12 @@ func NewChangeSetShadowMetrics(reg prometheus.Registerer) *ChangeSetShadowMetric
 // Only the request's goroutine calls its methods.
 type ChangeSetShadow struct {
 	authorizer ChangeSetDecider
-	producer   changeSetSource
-	metrics    *ChangeSetShadowMetrics
-	timeout    time.Duration
+	// uncached decides a denied change set again without the access checker's
+	// caches, for the denials metric only; nil skips it.
+	uncached ChangeSetDecider
+	producer changeSetSource
+	metrics  *ChangeSetShadowMetrics
+	timeout  time.Duration
 
 	// The evaluation started for the request; compared is set once its result
 	// is recorded.
@@ -100,6 +84,9 @@ type shadowResult struct {
 	allowed bool
 	reasons []string
 	err     error
+	// uncached is the label of the uncached decision of a denied change set;
+	// empty when there is none.
+	uncached string
 }
 
 // ChangeSetDecider decides a change set, as the change set authorizer in
@@ -114,9 +101,26 @@ type changeSetSource interface {
 }
 
 // NewChangeSetShadow returns a shadow that derives change sets with producer
-// and decides them with authorizer, under timeout.
-func NewChangeSetShadow(authorizer ChangeSetDecider, producer changeSetSource, metrics *ChangeSetShadowMetrics, timeout time.Duration) *ChangeSetShadow {
-	return &ChangeSetShadow{authorizer: authorizer, producer: producer, metrics: metrics, timeout: timeout}
+// and decides them with authorizer, under timeout. When uncached is not nil, a
+// denied change set is decided again with it, for the denials metric only.
+func NewChangeSetShadow(authorizer, uncached ChangeSetDecider, producer changeSetSource, metrics *ChangeSetShadowMetrics, timeout time.Duration) *ChangeSetShadow {
+	return &ChangeSetShadow{authorizer: authorizer, uncached: uncached, producer: producer, metrics: metrics, timeout: timeout}
+}
+
+// UncachedBatchChecker returns a BatchChecker that asks checker to skip its
+// caches.
+func UncachedBatchChecker(checker authz.BatchChecker) authz.BatchChecker {
+	return uncachedBatchChecker{checker: checker}
+}
+
+// uncachedBatchChecker sets SkipCache on every request to checker.
+type uncachedBatchChecker struct {
+	checker authz.BatchChecker
+}
+
+func (c uncachedBatchChecker) BatchCheck(ctx context.Context, requester authlib.AuthInfo, req authlib.BatchCheckRequest) (authlib.BatchCheckResponse, error) {
+	req.SkipCache = true
+	return c.checker.BatchCheck(ctx, requester, req)
 }
 
 // Authorizer returns inner with the change set of each files API write
@@ -131,17 +135,39 @@ func (s *ChangeSetShadow) Authorizer(inner Authorizer) Authorizer {
 // changeSetStarter is implemented by an Authorizer that evaluates the change set
 // of a write next to its permission checks.
 type changeSetStarter interface {
-	startChangeSet(ctx context.Context, req changeSetRequest) context.CancelFunc
+	startChangeSet(ctx context.Context, req changeSetRequest) changeSetRun
+}
+
+// changeSetRun is the change set evaluation of one write; its zero value does
+// nothing.
+type changeSetRun struct {
+	shadow *ChangeSetShadow
+	cancel context.CancelFunc
+}
+
+// passed records that every permission check of the write allowed it. A denied
+// check is recorded by the check itself.
+func (r changeSetRun) passed(ctx context.Context) {
+	if r.shadow != nil {
+		r.shadow.finish(ctx, true)
+	}
+}
+
+// stop ends an evaluation that nothing finished, for example when the write
+// fails before its permission checks.
+func (r changeSetRun) stop() {
+	if r.cancel != nil {
+		r.cancel()
+	}
 }
 
 // startChangeSet starts the change set evaluation of req when the authorizer
-// does one. The returned function stops an evaluation that no check waited for,
-// for example when the write fails before its permission checks.
-func (r *DualReadWriter) startChangeSet(ctx context.Context, req changeSetRequest) context.CancelFunc {
+// does one.
+func (r *DualReadWriter) startChangeSet(ctx context.Context, req changeSetRequest) changeSetRun {
 	if starter, ok := r.authorizer.(changeSetStarter); ok {
 		return starter.startChangeSet(ctx, req)
 	}
-	return func() {}
+	return changeSetRun{}
 }
 
 // start begins deciding the change set of req as the requester in ctx, under
@@ -159,7 +185,7 @@ func (s *ChangeSetShadow) start(ctx context.Context, req changeSetRequest) conte
 	running := s.running
 	duration := s.metrics.duration
 	go func() {
-		allowed, reasons, err := s.decide(running, req)
+		allowed, reasons, uncached, err := s.decide(running, req)
 		// The request stopped the evaluation when its context is canceled; a
 		// result that comes after that, error or not, is not a duration sample.
 		if !errors.Is(running.Err(), context.Canceled) {
@@ -171,25 +197,23 @@ func (s *ChangeSetShadow) start(ctx context.Context, req changeSetRequest) conte
 		if err == nil || errors.Is(running.Err(), context.DeadlineExceeded) {
 			err = running.Err()
 		}
-		s.result <- shadowResult{allowed: allowed, reasons: reasons, err: err}
+		s.result <- shadowResult{allowed: allowed, reasons: reasons, err: err, uncached: uncached}
 	}()
 	return s.cancel
 }
 
-// decided records the Authorizer's answer to a permission check of the write.
-// final is false for a check that another check of the same write follows.
-func (s *ChangeSetShadow) decided(ctx context.Context, err error, final bool) {
-	switch {
-	case apierrors.IsForbidden(err):
-		s.compare(ctx, false)
-	case err == nil && final:
-		s.compare(ctx, true)
+// checked records a denied permission check of the write as the Authorizer's
+// decision. Allowed checks wait for the write's changeSetRun.passed.
+func (s *ChangeSetShadow) checked(ctx context.Context, err error) {
+	if apierrors.IsForbidden(err) {
+		s.finish(ctx, false)
 	}
 }
 
-// decide must only read s.authorizer and s.producer: it runs in its own
-// goroutine.
-func (s *ChangeSetShadow) decide(ctx context.Context, req changeSetRequest) (allowed bool, reasons []string, err error) {
+// decide must only read s.authorizer, s.uncached and s.producer: it runs in
+// its own goroutine. For a denied change set it also returns the label of the
+// uncached decision, when s.uncached is set.
+func (s *ChangeSetShadow) decide(ctx context.Context, req changeSetRequest) (allowed bool, reasons []string, uncached string, err error) {
 	// The evaluation must not change the response, not even by panicking.
 	defer func() {
 		if r := recover(); r != nil {
@@ -199,30 +223,47 @@ func (s *ChangeSetShadow) decide(ctx context.Context, req changeSetRequest) (all
 
 	requester, ok := authlib.AuthInfoFrom(ctx)
 	if !ok {
-		return false, nil, errors.New("no auth info in context")
+		return false, nil, "", errors.New("no auth info in context")
 	}
 	cs, err := s.producer.changeSet(ctx, req)
 	if err != nil {
-		return false, nil, err
+		return false, nil, "", err
 	}
 	decision, err := s.authorizer.Decide(ctx, requester, cs)
 	if err != nil {
-		return false, nil, err
+		return false, nil, "", err
 	}
-	// The change set is allowed only when every change is.
-	allowed = true
+	allowed, reasons = allChanges(cs, decision)
+	if allowed || s.uncached == nil {
+		return allowed, reasons, "", nil
+	}
+	// A denial from cached permissions may not hold without the caches: the
+	// metric measures it, and the decision stays the cached one.
+	uncached = "error"
+	if fresh, err := s.uncached.Decide(ctx, requester, cs); err == nil {
+		freshAllowed, _ := allChanges(cs, fresh)
+		uncached = decisionLabel(freshAllowed)
+	}
+	return allowed, reasons, uncached, nil
+}
+
+// allChanges reports whether decision allows every change of cs, with the
+// reasons of the changes it denies.
+func allChanges(cs authz.ChangeSet, decision authz.Decision) (bool, []string) {
+	allowed := true
+	var reasons []string
 	for _, c := range cs.Changes {
 		if result := decision.Results[c.ID]; !result.Allowed {
 			allowed = false
 			reasons = append(reasons, result.Reason)
 		}
 	}
-	return allowed, reasons, nil
+	return allowed, reasons
 }
 
-// compare waits for the evaluation, at most until its timeout, and records the
-// Authorizer's decision against it once.
-func (s *ChangeSetShadow) compare(ctx context.Context, current bool) {
+// finish waits for the evaluation, at most until its timeout, and records the
+// Authorizer's decision, current, against it. Only the first call records.
+func (s *ChangeSetShadow) finish(ctx context.Context, current bool) {
 	if s.result == nil || s.compared {
 		return
 	}
@@ -243,6 +284,9 @@ func (s *ChangeSetShadow) compare(ctx context.Context, current bool) {
 		return
 	}
 	s.metrics.decisions.WithLabelValues(op, decisionLabel(current), decisionLabel(res.allowed)).Inc()
+	if res.uncached != "" {
+		s.metrics.denials.WithLabelValues(op, res.uncached).Inc()
+	}
 	if current != res.allowed {
 		logging.FromContext(ctx).Info("change set authorization disagrees with the current authorization",
 			"operation", op, "path", s.request.path, "original_path", s.request.originalPath,
@@ -266,11 +310,15 @@ func (s *ChangeSetShadow) wait() (shadowResult, bool) {
 	}
 }
 
-// countError counts an evaluation that failed or timed out, and logs it at
-// debug level.
+// countError counts an evaluation that did not decide, and logs it at debug
+// level. A conflict is counted apart from failures: it is an expected outcome
+// of the new path, not a failure to evaluate.
 func (s *ChangeSetShadow) countError(ctx context.Context, err error) {
 	reason := "error"
-	if errors.Is(err, context.DeadlineExceeded) {
+	switch {
+	case errors.Is(err, ErrFolderConflict) || errors.Is(err, ErrResourceConflict):
+		reason = "conflict"
+	case errors.Is(err, context.DeadlineExceeded):
 		reason = "timeout"
 	}
 	s.metrics.errors.WithLabelValues(string(s.request.operation), reason).Inc()
@@ -293,43 +341,41 @@ type shadowedAuthorizer struct {
 }
 
 // startChangeSet starts the evaluation of req.
-func (a *shadowedAuthorizer) startChangeSet(ctx context.Context, req changeSetRequest) context.CancelFunc {
-	return a.shadow.start(ctx, req)
+func (a *shadowedAuthorizer) startChangeSet(ctx context.Context, req changeSetRequest) changeSetRun {
+	return changeSetRun{shadow: a.shadow, cancel: a.shadow.start(ctx, req)}
 }
 
 // AuthorizeResource is the permission check of a file write, delete or move.
 func (a *shadowedAuthorizer) AuthorizeResource(ctx context.Context, parsed *ParsedResource, verb string) error {
 	err := a.Authorizer.AuthorizeResource(ctx, parsed, verb)
-	// A file move checks the original resource first, then the new one.
-	final := a.shadow.request.operation != ChangeSetMoveFile || verb != utils.VerbDelete
-	a.shadow.decided(ctx, err, final)
+	a.shadow.checked(ctx, err)
 	return err
 }
 
 // AuthorizeCreateFolder is the permission check of a folder create.
 func (a *shadowedAuthorizer) AuthorizeCreateFolder(ctx context.Context, path string) error {
 	err := a.Authorizer.AuthorizeCreateFolder(ctx, path)
-	a.shadow.decided(ctx, err, true)
+	a.shadow.checked(ctx, err)
 	return err
 }
 
 // AuthorizeUpdateFolder is the permission check of a folder metadata update.
 func (a *shadowedAuthorizer) AuthorizeUpdateFolder(ctx context.Context, path string) error {
 	err := a.Authorizer.AuthorizeUpdateFolder(ctx, path)
-	a.shadow.decided(ctx, err, true)
+	a.shadow.checked(ctx, err)
 	return err
 }
 
 // AuthorizeDeleteByPath is the permission check of a directory delete.
 func (a *shadowedAuthorizer) AuthorizeDeleteByPath(ctx context.Context, path string) error {
 	err := a.Authorizer.AuthorizeDeleteByPath(ctx, path)
-	a.shadow.decided(ctx, err, true)
+	a.shadow.checked(ctx, err)
 	return err
 }
 
 // AuthorizeMoveByPath is the permission check of a directory move.
 func (a *shadowedAuthorizer) AuthorizeMoveByPath(ctx context.Context, sourcePath, targetPath string) error {
 	err := a.Authorizer.AuthorizeMoveByPath(ctx, sourcePath, targetPath)
-	a.shadow.decided(ctx, err, true)
+	a.shadow.checked(ctx, err)
 	return err
 }

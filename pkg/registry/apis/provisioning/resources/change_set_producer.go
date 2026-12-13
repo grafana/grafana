@@ -48,6 +48,29 @@ const maxFolderDepth = 128
 // changes the same change ID.
 var ErrConflictingChange = errors.New("conflicting changes with the same ID")
 
+// ChangeSetOperation is the files API write a change set is derived from.
+type ChangeSetOperation string
+
+const (
+	ChangeSetWriteFile    ChangeSetOperation = "write_file"
+	ChangeSetDeleteFile   ChangeSetOperation = "delete_file"
+	ChangeSetMoveFile     ChangeSetOperation = "move_file"
+	ChangeSetCreateFolder ChangeSetOperation = "create_folder"
+	ChangeSetUpdateFolder ChangeSetOperation = "update_folder"
+	ChangeSetDeleteFolder ChangeSetOperation = "delete_folder"
+	ChangeSetMoveFolder   ChangeSetOperation = "move_folder"
+)
+
+// changeSetRequest is a files API write as the producer needs it: the
+// operation, the branch it writes to, its paths, and the new file content.
+type changeSetRequest struct {
+	operation    ChangeSetOperation
+	ref          string
+	path         string
+	originalPath string
+	data         []byte
+}
+
 // ChangeSetProducer derives the change set of a files API write for the change
 // set authorizer. Use one producer per request, so that its destinations, its
 // directory facts and its reads come from one SetResolver.
