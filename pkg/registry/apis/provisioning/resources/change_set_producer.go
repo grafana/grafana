@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
 	"slices"
+	"strings"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -34,6 +36,13 @@ var ErrFolderConflict = errors.New("folder belongs to another manager")
 // resource that this repository may not modify, as the writer's ownership check
 // (CheckResourceOwnership) decides it.
 var ErrResourceConflict = errors.New("resource belongs to another manager")
+
+// errNotAResource is wrapped by parseResource when data declares no resource
+// that a resource file can hold.
+var errNotAResource = errors.New("not a resource file")
+
+// maxFolderDepth bounds the walk up a stored folder's parents.
+const maxFolderDepth = 128
 
 // ErrConflictingChange is returned when a write would give two different
 // changes the same change ID.
@@ -319,7 +328,9 @@ func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz
 	}
 	// A folder was found: it is deleted from its stored parent.
 	uid := f.UID
+	deleted := uid
 	if from == nil {
+		deleted = ""
 		// No folder of this repository: as DeleteFile does for a resource that
 		// is not stored, the delete is named by the hash of the directory's
 		// path, in the folder of its parent directory. When that directory has
@@ -333,7 +344,96 @@ func (p *ChangeSetProducer) DeleteFolder(ctx context.Context, dir string) (authz
 	if err := b.add(authz.Change{ID: "folder:" + dir, Action: authz.ActionDelete, Resource: FolderResource.GroupResource(), Name: uid, Path: dir, From: from}); err != nil {
 		return authz.ChangeSet{}, err
 	}
+	// The folder delete covers what storage keeps inside that folder only.
+	if err := b.resourcesOutside(ctx, dir, deleted); err != nil {
+		return authz.ChangeSet{}, err
+	}
 	return b.set, nil
+}
+
+// resourcesOutside adds a delete of each stored resource that a file in dir
+// declares on the configured branch, when storage keeps it outside the folder
+// tree of folder: a folder delete covers what is inside that tree only. folder
+// is empty when the delete removes no stored folder. A file that declares no
+// resource has nothing in storage to delete.
+func (b *changeSetBuilder) resourcesOutside(ctx context.Context, dir, folder string) error {
+	revision, err := b.p.view.Revision(ctx)
+	if err != nil {
+		return err
+	}
+	entries, err := b.p.reader.ReadTree(ctx, revision)
+	if err != nil {
+		return fmt.Errorf("read tree: %w", err)
+	}
+	for _, entry := range entries {
+		if !entry.Blob || !strings.HasPrefix(entry.Path, dir) || path.Base(entry.Path) == folderMetadataFileName || IsPathSupported(entry.Path) != nil {
+			continue
+		}
+		info, err := b.p.read(ctx, entry.Path)
+		if err != nil {
+			return fmt.Errorf("read %q: %w", entry.Path, err)
+		}
+		res, err := b.p.parseResource(ctx, entry.Path, info.Data)
+		if errors.Is(err, errNotAResource) || errors.Is(err, ErrMissingName) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if res.stored == nil {
+			continue
+		}
+		inside, err := b.p.inFolderTree(ctx, res, folder)
+		if err != nil {
+			return err
+		}
+		if inside {
+			continue
+		}
+		if err := b.deleteResource(ctx, "delete:"+entry.Path, entry.Path, res); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// inFolderTree reports whether storage keeps res in folder or in a folder below
+// it. A kind without a folder is in no folder tree.
+func (p *ChangeSetProducer) inFolderTree(ctx context.Context, res *fileResource, folder string) (bool, error) {
+	if folder == "" || !res.folderScoped {
+		return false, nil
+	}
+	loc, err := res.storedLocation()
+	if err != nil {
+		return false, err
+	}
+	client, _, err := p.clients.Folder(ctx)
+	if err != nil {
+		return false, fmt.Errorf("get folder client: %w", err)
+	}
+	current := loc.Folder
+	for range maxFolderDepth {
+		switch current {
+		case folder:
+			return true, nil
+		case "":
+			return false, nil
+		}
+		parent, err := p.stored(ctx, client, current)
+		if err != nil {
+			return false, err
+		}
+		// A folder that storage no longer has ends the walk outside the tree.
+		if parent == nil {
+			return false, nil
+		}
+		meta, err := utils.MetaAccessor(parent)
+		if err != nil {
+			return false, fmt.Errorf("get stored metadata: %w", err)
+		}
+		current = foldermodel.ToLegacyFolderUID(meta.GetFolder())
+	}
+	return false, fmt.Errorf("folder %q is nested deeper than %d folders", loc.Folder, maxFolderDepth)
 }
 
 // MoveFolder is a move of the directory 'from' to 'to'. A folder whose
@@ -590,11 +690,11 @@ func (p *ChangeSetProducer) readResource(ctx context.Context, path string) (*fil
 func (p *ChangeSetProducer) parseResource(ctx context.Context, path string, data []byte) (*fileResource, error) {
 	obj, gvk, _, err := ParseFileResource(ctx, &repository.FileInfo{Path: path, Data: data})
 	if err != nil {
-		return nil, fmt.Errorf("parse %q: %w", path, err)
+		return nil, fmt.Errorf("parse %q: %w: %w", path, errNotAResource, err)
 	}
 	// Folders change through their directories, not through resource files.
 	if gvk.GroupKind() == FolderKind.GroupKind() {
-		return nil, fmt.Errorf("%q declares a folder", path)
+		return nil, fmt.Errorf("%q declares a folder: %w", path, errNotAResource)
 	}
 	client, gvr, err := p.clients.ForKind(ctx, *gvk)
 	if err != nil {

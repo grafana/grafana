@@ -1157,3 +1157,61 @@ func TestChangeSetProducer_DirectoryOfAnotherManager(t *testing.T) {
 		}, cs, err)
 	})
 }
+
+func TestChangeSetProducer_DeleteFolderResourcesOutside(t *testing.T) {
+	sub := ParseFolder("team/sub/", locationRepo).ID
+	setup := func(t *testing.T) *producerTest {
+		tt := newProducerTest(t, provisioning.SyncTargetTypeInstance, "team/", "team/sub/", "other/")
+		tt.synced(t, teamUID, "team/")
+		tt.folders.folders[sub] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, sub, "team/sub/"), teamUID)
+		tt.folders.folders["elsewhere"] = newManagedAncestorFolder(t, tt.cfg, "elsewhere", "elsewhere/")
+		for name, folder := range map[string]string{"in": teamUID, "nested": sub, "out": "elsewhere", "x": "elsewhere"} {
+			tt.storeIn(t, name, folder)
+		}
+		tt.repo.files["team/in.json"] = dashboardFile("in")
+		tt.repo.files["team/sub/nested.json"] = dashboardFile("nested")
+		tt.repo.files["team/out.json"] = dashboardFile("out")
+		tt.repo.files["team/unstored.json"] = dashboardFile("unstored")
+		tt.repo.files["team/README.md"] = []byte("# team")
+		tt.repo.files["team/broken.json"] = []byte("{")
+		tt.repo.files["other/x.json"] = dashboardFile("x")
+		tt.repo.files["team/p.json"] = playlistFile("p")
+		playlist := &unstructured.Unstructured{}
+		playlist.SetName("p")
+		playlist.SetGroupVersionKind(schema.GroupVersionKind{Group: "playlist.grafana.app", Version: "v0alpha1", Kind: "Playlist"})
+		meta, err := utils.MetaAccessor(playlist)
+		require.NoError(t, err)
+		meta.SetManagerProperties(utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: tt.cfg.Name})
+		tt.playlists.folders["p"] = playlist
+		return tt
+	}
+
+	t.Run("a directory delete also deletes the resources of its files that storage keeps outside its folder tree", func(t *testing.T) {
+		cs, err := setup(t).producerOn("feat", nil).DeleteFolder(t.Context(), "team/")
+		requireChanges(t, []authz.Change{
+			{ID: "folder:team/", Action: authz.ActionDelete, Resource: folderGR, Name: teamUID, Path: "team/", From: at(observedAt(""))},
+			{ID: "delete:team/out.json", Action: authz.ActionDelete, Resource: dashboardGR, Name: "out", Path: "team/out.json", From: at(observedAt("elsewhere"))},
+			{ID: "delete:team/p.json", Action: authz.ActionDelete, Resource: playlistResource.GroupResource(), Name: "p", Path: "team/p.json", From: at(authz.Location{Provenance: authz.ProvenanceObserved})},
+		}, cs, err)
+	})
+
+	t.Run("a directory delete without a stored folder deletes every stored resource of its files", func(t *testing.T) {
+		tt := setup(t)
+		delete(tt.folders.folders, teamUID)
+		tt.folders.folders[sub] = inFolder(t, newManagedAncestorFolder(t, tt.cfg, sub, "team/sub/"), "")
+		cs, err := tt.producerOn("feat", nil).DeleteFolder(t.Context(), "team/")
+		require.NoError(t, err)
+		ids := make([]string, 0, len(cs.Changes))
+		for _, c := range cs.Changes {
+			ids = append(ids, c.ID)
+		}
+		require.Equal(t, []string{"folder:team/", "delete:team/in.json", "delete:team/out.json", "delete:team/p.json", "delete:team/sub/nested.json"}, ids)
+	})
+
+	t.Run("a resource of another manager in such a file is an ownership conflict", func(t *testing.T) {
+		tt := setup(t)
+		tt.storeManagedBy(t, "out", "elsewhere", &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "other-repo"})
+		_, err := tt.producerOn("feat", nil).DeleteFolder(t.Context(), "team/")
+		require.ErrorIs(t, err, ErrResourceConflict)
+	})
+}
