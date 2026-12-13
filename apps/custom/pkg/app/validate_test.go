@@ -212,6 +212,62 @@ func TestValidateCustomKind(t *testing.T) {
 			mutate:  func(k *customv0alpha1.CustomKind) { folderScoped := true; k.Spec.FolderScoped = &folderScoped },
 			wantErr: "spec.folderScoped isn't supported yet",
 		},
+		"search endpoints disabled": {
+			mutate: func(k *customv0alpha1.CustomKind) {
+				k.Spec.Search = &customv0alpha1.CustomKindKindSearch{Endpoint: new(false), Trash: new(false), Hybrid: new(false), Global: new(false)}
+			},
+		},
+		"hybrid search": {
+			mutate: func(k *customv0alpha1.CustomKind) {
+				k.Spec.Search = &customv0alpha1.CustomKindKindSearch{Hybrid: new(true)}
+			},
+			wantErr: "spec.search.hybrid isn't supported yet",
+		},
+		"trash search": {
+			mutate: func(k *customv0alpha1.CustomKind) {
+				k.Spec.Search = &customv0alpha1.CustomKindKindSearch{Trash: new(true)}
+			},
+			wantErr: "spec.search.trash isn't supported yet",
+		},
+		"global search": {
+			mutate: func(k *customv0alpha1.CustomKind) {
+				k.Spec.Search = &customv0alpha1.CustomKindKindSearch{Global: new(true)}
+			},
+			wantErr: "spec.search.global isn't supported yet",
+		},
+		"ui without routes": {
+			// Labels and icon need no plugin: they don't link anywhere.
+			mutate: func(k *customv0alpha1.CustomKind) {
+				k.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{
+					Provisioning: &customv0alpha1.CustomKindKindProvisioning{Enabled: new(false)},
+					Ui:           &customv0alpha1.CustomKindKindUI{Icon: new("cube"), Label: new("widget"), LabelPlural: new("widgets")},
+				}
+			},
+		},
+		"ui icon not an icon name": {
+			mutate: func(k *customv0alpha1.CustomKind) {
+				k.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{Ui: &customv0alpha1.CustomKindKindUI{Icon: new("<b>")}}
+			},
+			wantErr: "spec.extensions.ui.icon",
+		},
+		"ui label empty": {
+			mutate: func(k *customv0alpha1.CustomKind) {
+				k.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{Ui: &customv0alpha1.CustomKindKindUI{Label: new("")}}
+			},
+			wantErr: "spec.extensions.ui.label must be 1 to 63 characters",
+		},
+		"ui plural label too long": {
+			mutate: func(k *customv0alpha1.CustomKind) {
+				k.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{Ui: &customv0alpha1.CustomKindKindUI{LabelPlural: new(strings.Repeat("w", 64))}}
+			},
+			wantErr: "spec.extensions.ui.labelPlural must be 1 to 63 characters",
+		},
+		"ui route without a plugin": {
+			mutate: func(k *customv0alpha1.CustomKind) {
+				k.Spec.Extensions = &customv0alpha1.CustomKindKindExtensions{Ui: &customv0alpha1.CustomKindKindUI{CreateRoute: new("/a/inventory/widgets/new")}}
+			},
+			wantErr: "spec.extensions.ui routes need a custom API with a plugin",
+		},
 		"wrong version": {
 			mutate:  func(k *customv0alpha1.CustomKind) { k.Spec.Versions[0].Name = "v1" },
 			wantErr: "exactly one version, v0alpha1, is required",

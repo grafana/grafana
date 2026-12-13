@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"path"
 	"regexp"
 	"strings"
 
@@ -24,7 +25,20 @@ const (
 	maxKindNameLength = 31
 )
 
-var kindNamePattern = regexp.MustCompile(`^[A-Z][a-zA-Z0-9]*$`)
+const (
+	maxUILabelLength = 63
+	maxUIRouteLength = 255
+	routeNameParam   = "{name}"
+)
+
+var (
+	kindNamePattern = regexp.MustCompile(`^[A-Z][a-zA-Z0-9]*$`)
+	iconNamePattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
+	// routePattern is what a UI route may contain besides {name}: a plain path,
+	// with no escapes, query or fragment for a user interface to resolve
+	// differently than admission does.
+	routePattern = regexp.MustCompile(`^[A-Za-z0-9/._~-]+$`)
+)
 
 // Store reads the stored definitions admission checks against.
 type Store interface {
@@ -256,6 +270,9 @@ func (v *validator) validateCustomKind(ctx context.Context, req *app.AdmissionRe
 	if manifests.HasAdmission(obj) && manifests.APIPlugin(api) == "" {
 		return fmt.Errorf("spec.admission needs a custom API with a plugin to send the hooks to; custom API %q has none", api.Name)
 	}
+	if err := validateUIRoutes(obj, api); err != nil {
+		return err
+	}
 	if err := v.requireOwner(ctx, api); err != nil {
 		return err
 	}
@@ -307,6 +324,12 @@ func validateCustomKindFields(obj *customv0alpha1.CustomKind) error {
 	if spec.FolderScoped != nil && *spec.FolderScoped {
 		return errors.New("spec.folderScoped isn't supported yet")
 	}
+	if err := validateSearch(spec.Search); err != nil {
+		return err
+	}
+	if err := validateUI(spec.Extensions); err != nil {
+		return err
+	}
 	if want := manifests.KindName(spec.Api, spec.Resource); obj.Name != want {
 		return fmt.Errorf("name must be %q (<spec.api>.<spec.resource>)", want)
 	}
@@ -335,6 +358,101 @@ func validateCustomKindFields(obj *customv0alpha1.CustomKind) error {
 	}
 	if err := manifest.Validate(); err != nil {
 		return err
+	}
+	return nil
+}
+
+// validateSearch refuses the search endpoints runtime kinds can't serve yet.
+func validateSearch(s *customv0alpha1.CustomKindKindSearch) error {
+	if s == nil {
+		return nil
+	}
+	// Storage serves trash search only for the kinds it allows, which runtime
+	// kinds aren't, so the router never mounts the endpoint.
+	if s.Trash != nil && *s.Trash {
+		return errors.New("spec.search.trash isn't supported yet")
+	}
+	// Serving hybrid search needs embeddings, and runtime kinds declare none.
+	if s.Hybrid != nil && *s.Hybrid {
+		return errors.New("spec.search.hybrid isn't supported yet")
+	}
+	// Storage builds the namespace-wide index from published manifests, which
+	// leave out runtime groups, and checks its results by RBAC roles, which
+	// runtime groups don't have: the kind would never be searched.
+	if s.Global != nil && *s.Global {
+		return errors.New("spec.search.global isn't supported yet")
+	}
+	return nil
+}
+
+// validateUI checks the UI extension's fields that don't depend on the
+// CustomAPI. validateUIRoutes checks the routes.
+func validateUI(e *customv0alpha1.CustomKindKindExtensions) error {
+	if e == nil || e.Ui == nil {
+		return nil
+	}
+	ui := e.Ui
+	if ui.Icon != nil && !iconNamePattern.MatchString(*ui.Icon) {
+		return fmt.Errorf("spec.extensions.ui.icon %q must match %s", *ui.Icon, iconNamePattern)
+	}
+	for _, label := range []struct {
+		field string
+		value *string
+	}{{"label", ui.Label}, {"labelPlural", ui.LabelPlural}} {
+		if label.value == nil {
+			continue
+		}
+		if *label.value == "" || len(*label.value) > maxUILabelLength {
+			return fmt.Errorf("spec.extensions.ui.%s must be 1 to %d characters", label.field, maxUILabelLength)
+		}
+	}
+	return nil
+}
+
+// validateUIRoutes requires the UI extension's routes to be pages of the
+// CustomAPI's plugin, as user interfaces only follow a kind's routes to its
+// own plugin's pages. An API without a plugin has no pages to link to.
+func validateUIRoutes(obj *customv0alpha1.CustomKind, api *customv0alpha1.CustomAPI) error {
+	ext := obj.Spec.Extensions
+	if ext == nil || ext.Ui == nil || (ext.Ui.Route == nil && ext.Ui.CreateRoute == nil) {
+		return nil
+	}
+	plugin := manifests.APIPlugin(api)
+	if plugin == "" {
+		return fmt.Errorf("spec.extensions.ui routes need a custom API with a plugin whose pages they link to; custom API %q has none", api.Name)
+	}
+	if route := ext.Ui.Route; route != nil {
+		if !strings.Contains(*route, routeNameParam) {
+			return fmt.Errorf("spec.extensions.ui.route must contain %s", routeNameParam)
+		}
+		if err := validatePluginPage(plugin, strings.ReplaceAll(*route, routeNameParam, "name"), len(*route)); err != nil {
+			return fmt.Errorf("spec.extensions.ui.route: %w", err)
+		}
+	}
+	if route := ext.Ui.CreateRoute; route != nil {
+		if err := validatePluginPage(plugin, *route, len(*route)); err != nil {
+			return fmt.Errorf("spec.extensions.ui.createRoute: %w", err)
+		}
+	}
+	return nil
+}
+
+// validatePluginPage checks that p, with any {name} replaced, is a clean path
+// under /a/<plugin>/.
+func validatePluginPage(plugin, p string, length int) error {
+	prefix := "/a/" + plugin + "/"
+	if length > maxUIRouteLength {
+		return fmt.Errorf("must be at most %d characters", maxUIRouteLength)
+	}
+	if !routePattern.MatchString(p) {
+		return fmt.Errorf("must be a path of letters, digits, /, ., _, ~ and -, with %s as its only parameter", routeNameParam)
+	}
+	clean := path.Clean(p)
+	if p != clean && p != clean+"/" {
+		return errors.New("must be a clean path, without empty, . or .. segments")
+	}
+	if !strings.HasPrefix(p, prefix) || len(p) == len(prefix) {
+		return fmt.Errorf("must be a page of plugin %q, under %s", plugin, prefix)
 	}
 	return nil
 }
