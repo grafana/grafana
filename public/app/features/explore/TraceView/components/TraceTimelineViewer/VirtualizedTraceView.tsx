@@ -35,7 +35,7 @@ import { getColorByKey } from '../utils/color-generator';
 import { getServiceColorKey, getServiceDisplayName } from '../utils/service-name';
 import { countSummarySpans } from '../utils/summary-span';
 
-import ListView, { type ListViewHandle } from './ListView';
+import ListView, { type ListViewHandle, type VisibleRows } from './ListView';
 import { SpanBarRow } from './SpanBarRow';
 import { type TraceFlameGraphs } from './SpanDetail';
 import type DetailState from './SpanDetail/DetailState';
@@ -538,13 +538,12 @@ const VirtualizedTraceView = memo(function VirtualizedTraceView(props: Virtualiz
     );
   };
 
-  const renderRow = (key: string, style: React.CSSProperties, index: number, attrs: {}) => {
+  const renderRow = (key: string, style: React.CSSProperties, index: number, attrs: {}, visibleRows: VisibleRows) => {
     const { isDetail, span, spanIndex } = rowStates[index];
 
     // Compute the list of currently visible span IDs to pass to the row renderers.
-    const listView = listViewRef.current;
-    const start = Math.max((listView?.getTopVisibleIndex() || 0) - BUFFER_SIZE, 0);
-    const end = (listView?.getBottomVisibleIndex() || 0) + BUFFER_SIZE;
+    const start = Math.max(visibleRows.getTopVisibleIndex() - BUFFER_SIZE, 0);
+    const end = visibleRows.getBottomVisibleIndex() + BUFFER_SIZE;
     const visibleSpanIds = getVisibleSpanIds(start, end);
 
     return isDetail

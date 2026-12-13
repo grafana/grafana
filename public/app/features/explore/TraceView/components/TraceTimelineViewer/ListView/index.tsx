@@ -61,7 +61,8 @@ export type TListViewProps = {
     itemKey: string,
     style: Record<string, string | number>,
     index: number,
-    attributes: Record<string, string>
+    attributes: Record<string, string>,
+    visibleRows: VisibleRows
   ) => ReactNode;
   /**
    * `className` for the HTMLElement that holds the items.
@@ -107,6 +108,24 @@ export type ListViewHandle = {
   getRowPosition: (index: number) => { height: number; y: number };
   scrollToIndex: (index: number, headerHeight: number) => void;
 };
+
+/** The visible-row queries, read from the render in progress rather than the last committed handle. */
+export type VisibleRows = Pick<ListViewHandle, 'getTopVisibleIndex' | 'getBottomVisibleIndex'>;
+
+/** The scroll position and size last measured, shared with the row renderer while it renders. */
+class Viewport {
+  top = -1;
+  height = -1;
+  first = 0;
+  last = 0;
+
+  update(top: number, height: number, first: number, last: number) {
+    this.top = top;
+    this.height = height;
+    this.first = first;
+    this.last = last;
+  }
+}
 
 function measureRows(
   holder: HTMLDivElement,
@@ -160,7 +179,7 @@ export default function ListView({
   const wrapper = useRef<HTMLDivElement>(null);
   const itemHolder = useRef<HTMLDivElement>(null);
   const windowOffset = useRef(0);
-  const viewport = useRef({ top: -1, height: -1, first: 0, last: 0 });
+  const [viewport] = useState(() => new Viewport());
   const [positions] = useState(() => new Positions(200));
   const [knownHeights] = useState(() => new Map<string, number>());
   const [drawn, setDrawn] = useState({ start: 0, end: Math.min(initialDraw, dataLength) - 1 });
@@ -176,10 +195,13 @@ export default function ListView({
   positions.profileData(dataLength);
   positions.calcHeights(end, getHeight, start || -1);
 
+  const getTopVisibleIndex = () => positions.findFloorIndex(viewport.top, getHeight);
+  const getBottomVisibleIndex = () => positions.findFloorIndex(viewport.top + viewport.height, getHeight);
+
   useImperativeHandle(ref, () => ({
-    getViewHeight: () => viewport.current.height,
-    getTopVisibleIndex: () => positions.findFloorIndex(viewport.current.top, getHeight),
-    getBottomVisibleIndex: () => positions.findFloorIndex(viewport.current.top + viewport.current.height, getHeight),
+    getViewHeight: () => viewport.height,
+    getTopVisibleIndex,
+    getBottomVisibleIndex,
     getRowPosition: (index) => positions.getRowPosition(index, getHeight),
     scrollToIndex(index, headerHeight) {
       if (!scrollElement || !itemHolder.current) {
@@ -202,15 +224,15 @@ export default function ListView({
       const top = windowScroller ? window.scrollY : (scrollElement?.scrollTop ?? 0);
       const height = windowScroller ? window.innerHeight - windowOffset.current : (scrollElement?.clientHeight ?? 0);
       // Measuring new rows can change the estimates. Keep the drawn window stable until the viewport moves.
-      if (source === 'scroll' || top !== viewport.current.top || height !== viewport.current.height) {
-        viewport.current = {
+      if (source === 'scroll' || top !== viewport.top || height !== viewport.height) {
+        viewport.update(
           top,
           height,
-          first: positions.findFloorIndex(top, getHeight),
-          last: positions.findFloorIndex(top + height, getHeight),
-        };
+          positions.findFloorIndex(top, getHeight),
+          positions.findFloorIndex(top + height, getHeight)
+        );
       }
-      const { first, last } = viewport.current;
+      const { first, last } = viewport;
       if (Math.max(0, first - viewBufferMin) < start || Math.min(dataLength - 1, last + viewBufferMin) > end) {
         nextStart = Math.max(0, first - viewBuffer);
         nextEnd = Math.min(dataLength - 1, last + viewBuffer);
@@ -262,11 +284,14 @@ export default function ListView({
     positionList('layout', Boolean(changed));
   });
 
+  const visibleRows = { getTopVisibleIndex, getBottomVisibleIndex };
   const items = [];
   for (let i = start; i <= end; i++) {
     const { y: top, height } = positions.getRowPosition(i, getHeight);
     const itemKey = getKeyFromIndex(i);
-    items.push(itemRenderer(itemKey, { height, top, position: 'absolute' }, i, { 'data-item-key': itemKey }));
+    items.push(
+      itemRenderer(itemKey, { height, top, position: 'absolute' }, i, { 'data-item-key': itemKey }, visibleRows)
+    );
   }
   return (
     <div

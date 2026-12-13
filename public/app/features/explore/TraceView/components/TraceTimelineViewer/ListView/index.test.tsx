@@ -140,3 +140,59 @@ describe('<ListView /> in another window', () => {
     iframe.remove();
   });
 });
+
+describe('<ListView /> visible rows while rows are added', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+  });
+
+  it('answers the row renderer from the render in progress', () => {
+    const scrollElement = document.createElement('div');
+    const withKeys = (keys: string[]) => ({
+      dataLength: keys.length,
+      getIndexFromKey: (key: string) => keys.indexOf(key),
+      getKeyFromIndex: (index: number) => {
+        if (index >= keys.length) {
+          throw new Error('no row ' + index);
+        }
+        return keys[index];
+      },
+    });
+    const bottomIndexes: number[] = [];
+    const itemRenderer: TListViewProps['itemRenderer'] = (itemKey, styles, itemIndex, attrs, visibleRows) => {
+      bottomIndexes.push(visibleRows.getBottomVisibleIndex());
+      return (
+        <Item key={itemKey} style={styles} {...attrs} data-testid="item">
+          {itemIndex}
+        </Item>
+      );
+    };
+    const listProps = {
+      ...props,
+      windowScroller: false,
+      itemRenderer,
+      itemHeightGetter: () => 10,
+      viewBuffer: 100,
+      viewBufferMin: 50,
+    };
+    const oldKeys = Array.from({ length: 30 }, (_, i) => 'old' + i);
+    const { rerender } = render(<ListView {...listProps} {...withKeys(oldKeys)} scrollElement={scrollElement} />);
+    scrollElement.scrollTop = 2500;
+    fireEvent.scroll(scrollElement);
+    act(() => {
+      jest.runOnlyPendingTimers();
+    });
+
+    // 1,000 unmeasured rows now come before the rows that were scrolled to.
+    const newKeys = [...Array.from({ length: 1000 }, (_, i) => 'new' + i), ...oldKeys];
+    bottomIndexes.length = 0;
+    rerender(<ListView {...listProps} {...withKeys(newKeys)} scrollElement={scrollElement} />);
+    expect(bottomIndexes[0]).toBeGreaterThan(200);
+  });
+});
