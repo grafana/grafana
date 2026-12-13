@@ -167,6 +167,20 @@ func TestConvertNumericWideSnapshot(t *testing.T) {
 		require.ErrorIs(t, err, ErrSeriesMustBeWide)
 	})
 
+	t.Run("ragged numeric frame is still rejected", func(t *testing.T) {
+		// frame.Rows() only reflects the first field; a later field with
+		// more values must not be silently truncated to its first value.
+		frames := []*data.Frame{
+			data.NewFrame("",
+				data.NewField("a", nil, []float64{1}),
+				data.NewField("b", nil, []float64{3, 4}),
+			),
+		}
+
+		_, _, err := converter.Convert(t.Context(), "grafana-servicenow-datasource", frames)
+		require.ErrorIs(t, err, ErrSeriesMustBeWide)
+	})
+
 	t.Run("number table with null label and value cells does not panic or zero-fill", func(t *testing.T) {
 		frames := []*data.Frame{
 			data.NewFrame("",
