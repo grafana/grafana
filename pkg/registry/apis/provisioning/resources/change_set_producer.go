@@ -30,6 +30,11 @@ var ErrNoStoredLocation = errors.New("no stored location")
 // another manager manages or that has no manager: the write cannot use it.
 var ErrFolderConflict = errors.New("folder belongs to another manager")
 
+// ErrResourceConflict is returned when a write would change or delete a stored
+// resource that this repository may not modify, as the writer's ownership check
+// (CheckResourceOwnership) decides it.
+var ErrResourceConflict = errors.New("resource belongs to another manager")
+
 // ErrConflictingChange is returned when a write would give two different
 // changes the same change ID.
 var ErrConflictingChange = errors.New("conflicting changes with the same ID")
@@ -396,6 +401,9 @@ func (b *changeSetBuilder) write(ctx context.Context, id, path string, res *file
 	c := authz.Change{ID: id, Action: authz.ActionCreate, Resource: res.resource, Name: res.name, Path: path, To: to}
 	// A resource in storage is updated from its stored folder.
 	if res.stored != nil {
+		if err := b.p.ownershipConflict(ctx, res.stored); err != nil {
+			return err
+		}
 		from, err := res.storedLocation()
 		if err != nil {
 			return err
@@ -425,6 +433,9 @@ func (b *changeSetBuilder) displaced(ctx context.Context, path string, res *file
 	if current.sameResource(res) || current.stored == nil {
 		return nil
 	}
+	if err := b.p.ownershipConflict(ctx, current.stored); err != nil {
+		return err
+	}
 	from, err := current.storedLocation()
 	if err != nil {
 		return err
@@ -438,7 +449,10 @@ func (b *changeSetBuilder) deleteResource(ctx context.Context, id, path string, 
 	var err error
 	switch {
 	case res.stored != nil:
-		// In storage: deleted from its stored folder.
+		// In storage: deleted from its stored folder, when this repository may.
+		if err := b.p.ownershipConflict(ctx, res.stored); err != nil {
+			return err
+		}
 		from, err = res.storedLocation()
 	case res.folderScoped:
 		// Not in storage: deleted in the folder of the directory that holds it,
@@ -616,6 +630,17 @@ func (p *ChangeSetProducer) parseResource(ctx context.Context, path string, data
 		return nil, err
 	}
 	return res, nil
+}
+
+// ownershipConflict returns ErrResourceConflict when the writer's ownership
+// check refuses obj to this repository: another manager's resource that does
+// not allow edits, or an unmanaged one outside a migration.
+func (p *ChangeSetProducer) ownershipConflict(ctx context.Context, obj *unstructured.Unstructured) error {
+	err := CheckResourceOwnership(ctx, obj, obj.GetName(), utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: p.repo.Name})
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrResourceConflict, err)
+	}
+	return nil
 }
 
 // stored returns the object called name, read as the provisioning identity, or

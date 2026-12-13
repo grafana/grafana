@@ -66,12 +66,22 @@ func (tt *producerTest) producer() *ChangeSetProducer {
 // storeIn stores the dashboard name in folder.
 func (tt *producerTest) storeIn(t *testing.T, name, folder string) {
 	t.Helper()
+	tt.storeManagedBy(t, name, folder, &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: tt.cfg.Name})
+}
+
+// storeManagedBy stores the dashboard name in folder, with manager, or with no
+// manager when it is nil.
+func (tt *producerTest) storeManagedBy(t *testing.T, name, folder string, manager *utils.ManagerProperties) {
+	t.Helper()
 	obj := &unstructured.Unstructured{}
 	obj.SetName(name)
 	obj.SetGroupVersionKind(DashboardKind)
 	meta, err := utils.MetaAccessor(obj)
 	require.NoError(t, err)
 	meta.SetFolder(folder)
+	if manager != nil {
+		meta.SetManagerProperties(*manager)
+	}
 	tt.stored.folders[name] = obj
 }
 
@@ -1047,4 +1057,58 @@ func TestChangeSetProducer_MissingBranch(t *testing.T) {
 		require.True(t, isMissing(repository.ErrFileNotFound))
 		require.False(t, isMissing(gone))
 	})
+}
+
+func TestChangeSetProducer_Ownership(t *testing.T) {
+	otherRepo := &utils.ManagerProperties{Kind: utils.ManagerKindRepo, Identity: "other-repo"}
+	editable := &utils.ManagerProperties{Kind: utils.ManagerKindTerraform, Identity: "tf", AllowsEdits: true}
+
+	for name, tc := range map[string]struct {
+		manager  *utils.ManagerProperties
+		conflict bool
+	}{
+		"a resource of another repository":                {manager: otherRepo, conflict: true},
+		"an unmanaged resource":                           {manager: nil, conflict: true},
+		"a resource of another manager that allows edits": {manager: editable, conflict: false},
+	} {
+		check := func(t *testing.T, err error) {
+			t.Helper()
+			if tc.conflict {
+				require.ErrorIs(t, err, ErrResourceConflict)
+				return
+			}
+			require.NoError(t, err)
+		}
+
+		t.Run("an update of "+name, func(t *testing.T) {
+			tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+			tt.storeManagedBy(t, "d", "", tc.manager)
+			_, err := tt.producer().WriteFile(t.Context(), "d.json", dashboardFile("d"))
+			check(t, err)
+		})
+
+		t.Run("a delete of "+name, func(t *testing.T) {
+			tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+			tt.repo.files["d.json"] = dashboardFile("d")
+			tt.storeManagedBy(t, "d", "", tc.manager)
+			_, err := tt.producer().DeleteFile(t.Context(), "d.json")
+			check(t, err)
+		})
+
+		t.Run("a rename of a file that declares "+name, func(t *testing.T) {
+			tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+			tt.repo.files["d.json"] = dashboardFile("d")
+			tt.storeManagedBy(t, "d", "", tc.manager)
+			_, err := tt.producer().MoveFile(t.Context(), "d.json", "e.json", dashboardFile("e"))
+			check(t, err)
+		})
+
+		t.Run("a write over a file that declares "+name, func(t *testing.T) {
+			tt := newProducerTest(t, provisioning.SyncTargetTypeInstance)
+			tt.repo.files["d.json"] = dashboardFile("old")
+			tt.storeManagedBy(t, "old", "", tc.manager)
+			_, err := tt.producer().WriteFile(t.Context(), "d.json", dashboardFile("new"))
+			check(t, err)
+		})
+	}
 }
