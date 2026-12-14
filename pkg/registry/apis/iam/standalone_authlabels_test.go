@@ -74,7 +74,7 @@ func TestUnifiedAuthLabels(t *testing.T) {
 	}}
 	provider := unifiedAuthLabels{storage: func() rest.Storage { return lister }}
 
-	got, err := provider.GetAuthModules(context.Background(), "default", []iamv0.GetSearchUsersUserHit{{Name: "a"}, {Name: "b"}, {Name: "c"}})
+	got, err := provider.GetAuthModules(t.Context(), "default", []iamv0.GetSearchUsersUserHit{{Name: "a"}, {Name: "b"}, {Name: "c"}})
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{"a": "oauth_github", "b": "oauth_google"}, got)
 	require.Equal(t, []string{"a", "b", "c"}, lister.selectors)
@@ -103,7 +103,7 @@ func TestStandaloneAuthLabelsSelector(t *testing.T) {
 				legacy:   legacy,
 				enabled:  func() bool { return tc.enabled },
 			}
-			got, err := s.GetAuthModules(context.Background(), "default", hits)
+			got, err := s.GetAuthModules(t.Context(), "default", hits)
 			require.NoError(t, err)
 			require.Equal(t, map[string]string{"a": tc.want}, got)
 		})
@@ -117,7 +117,7 @@ func TestUnifiedAuthLabelsListFollowsPages(t *testing.T) {
 			"a": {authInfo("ldap", 10), authInfo("saml", 20), authInfo("oauth_github", 30), authInfo("oauth_google", 5)},
 		},
 	}
-	got, err := unifiedAuthLabels{storage: func() rest.Storage { return lister }}.GetAuthModules(context.Background(), "default", []iamv0.GetSearchUsersUserHit{{Name: "a"}})
+	got, err := unifiedAuthLabels{storage: func() rest.Storage { return lister }}.GetAuthModules(t.Context(), "default", []iamv0.GetSearchUsersUserHit{{Name: "a"}})
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{"a": "oauth_github"}, got)
 	require.Equal(t, 4, lister.lists)
