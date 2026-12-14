@@ -54,7 +54,7 @@ refs:
 {{< shared id="traces-viz" >}}
 
 Traces visualizations let you follow a request as it traverses the services in your infrastructure.
-The traces visualization displays traces data in a diagram that allows you to easily interpret it. Traces visualizations currently render one trace traversal based on the traceID used in TraceQL or using a variable.
+The traces visualization displays the spans of a single trace in a diagram. Use it to investigate one request by its trace ID, either entered directly in a query or supplied through a dashboard variable.
 
 {{< /shared >}}
 
@@ -67,6 +67,12 @@ For more information about traces and how to use them, refer to the following do
 {{< figure src="/media/docs/grafana/panels-visualizations/screenshot-traces-visualization-11.5.png" max-width= "700px" alt="Screenshot of the trace view" >}}
 
 {{< docs/play title="Traces Panel" url="https://play.grafana.org/d/edodkfmj0tce8f/" >}}
+
+## When to use the traces visualization
+
+For example, to investigate a slow request, copy its trace ID from a log entry. Select a Tempo data source, choose the **Trace ID** query type, and enter that ID. Use the **Traces** visualization to inspect the spans and identify where the request spends time.
+
+A trace search returns a list of matching traces, not the span data needed to display each trace. The traces visualization doesn't render the details of all search results together. To browse matching traces, display the search results in a [table visualization](#add-traceql-with-table-visualizations), then [select a trace to view its details](#use-a-variable-to-add-other-links-to-traces).
 
 ## Add a panel with tracing visualizations
 
