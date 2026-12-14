@@ -179,6 +179,30 @@ describe('buildListRedirectUrl — search param migration', () => {
   });
 });
 
+describe('buildListRedirectUrl — expression datasources', () => {
+  it('drops a dataSource param pointing at the expression datasource (__expr__)', () => {
+    // The expression datasource is included in `all: true` lists but the destination filter
+    // explicitly rejects its UID. Forwarding it would land the user on an error page.
+    const dsMapWithExpr = new Map([...dsMap, ['__expr__', '__expr__']]);
+    const result = buildListRedirectUrl('?dataSource=__expr__', dsMapWithExpr);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('datasource');
+  });
+
+  it('drops a datasource:__expr__ search token by UID passthrough', () => {
+    // Direct UID passthrough — map doesn't contain __expr__ as a name, but __expr__ matches the
+    // UID shape so the UID branch would otherwise pass it through.
+    const result = buildListRedirectUrl('?search=datasource%3A__expr__', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('datasource');
+  });
+
+  it('drops the legacy expression UID -100 and __ml__ too', () => {
+    expect(buildListRedirectUrl('?search=datasource%3A-100', dsMap).droppedKeys).toContain('datasource');
+    expect(buildListRedirectUrl('?search=datasource%3A__ml__', dsMap).droppedKeys).toContain('datasource');
+  });
+});
+
 describe('buildListRedirectUrl — refused characters', () => {
   it('drops title words with * or % and reports rule, keeping the rest', () => {
     // The new parser rejects wildcards in title text — forwarding them would show an error page.
@@ -198,6 +222,15 @@ describe('buildListRedirectUrl — refused characters', () => {
     const result = buildListRedirectUrl('?search=label%3Ateam%3D~api.*', dsMap);
     expect(searchOf(result)).toContain('label:team=~api.*');
     expect(result.droppedKeys).not.toContain('label');
+  });
+
+  it('drops a non-regex label whose value happens to contain =~ substring plus *', () => {
+    // A key=value where the value literally contains both "=~" and "*" — the operator is `=`
+    // (non-regex), so the destination parser still rejects the wildcard. Substring-sniffing
+    // for `=~` would have treated this as regex and let it through.
+    const result = buildListRedirectUrl('?queryString={path%3D"/api%3D~*"}', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('label');
   });
 
   it('drops queryString labels with wildcard values', () => {

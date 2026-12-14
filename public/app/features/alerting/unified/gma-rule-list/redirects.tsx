@@ -11,7 +11,7 @@ import { LoadingPlaceholder } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 
 import { RuleSource, type RulesFilter, getSearchFilterFromQuery } from '../search/rulesSearchParser';
-import { parsePromQLStyleMatcherLooseSafe } from '../utils/matchers';
+import { parseMatcher, parsePromQLStyleMatcherLooseSafe } from '../utils/matchers';
 import { withTimeout } from '../utils/promise';
 
 import {
@@ -51,8 +51,9 @@ interface DataSourceResolution {
  *     are mapped onto the typed filter each target page accepts, via `setFilters` + its schema.
  *     Filters the target page has no slot for are dropped with one warning that lists the keys only.
  *   - Search tokens win over standalone params for the same filter.
- *   - Data source names resolve to UIDs through the loaded data source list; unresolved names warn,
- *     unless the DS list failed to load, in which case names pass through unchanged.
+ *   - Data source names resolve to UIDs through the loaded data source list; unresolved names warn.
+ *     When the DS list failed to load, values that would already be acceptable to the destination
+ *     parser (UID-shaped and not an expression UID) pass through; everything else is dropped.
  *   - view=list is forwarded (bookmarked list mode); view=groups is dropped.
  */
 export function RedirectOldListPage() {
@@ -183,9 +184,13 @@ export function buildListRedirectUrl(
 
   // Name match first (old URLs always wrote names); UID passthrough is a fallback for hand-edited URLs.
   // A name that collides with another datasource's UID is still treated as the name.
+  // The resolved value must also pass the destination's UID check — a name that happens to
+  // resolve to an expression UID (`__expr__`, `-100`, `__ml__`) would be rejected downstream.
   const knownUids = new Set(dataSourceNameToUid.values());
-  const resolveDs = (ref: string): string | undefined =>
-    dataSourceNameToUid.get(ref) ?? (knownUids.has(ref) ? ref : undefined);
+  const resolveDs = (ref: string): string | undefined => {
+    const resolved = dataSourceNameToUid.get(ref) ?? (knownUids.has(ref) ? ref : undefined);
+    return resolved && isAcceptableDatasourceUid(resolved) ? resolved : undefined;
+  };
 
   const shared = buildSharedChanges(legacyFilter, urlParams, resolveDs, dropped, options);
   const alertOnly = buildAlertOnlyChanges(legacyFilter, urlParams, dropped, isRecording);
@@ -232,11 +237,10 @@ function buildSharedChanges(
     const uid = resolveDs(ref);
     if (uid) {
       out.push(uid);
-    } else if (options.preserveUnknownDatasources && isUidShaped(ref)) {
-      // DS list errored; forward the user's value only when it's UID-shaped. The destination
-      // filter rejects anything else (names with spaces or punctuation) as 'invalid', so
-      // preserving them would land the user on an error page — dropping with a warning is
-      // less bad.
+    } else if (options.preserveUnknownDatasources && isAcceptableDatasourceUid(ref)) {
+      // DS list errored; forward the user's value only when the destination parser would accept it.
+      // Names with spaces, punctuation, or expression UIDs would land on an error page instead of
+      // a usable list — dropping with a warning is less bad.
       out.push(ref);
     } else {
       warnings.add('datasource');
@@ -384,22 +388,35 @@ function matcherOp(isEqual: boolean, isRegex: boolean): string {
 }
 
 /**
- * Mirrors the destination parser's UID validation: the `datasource:` filter only accepts values
- * matching `[A-Za-z0-9_-]+`. Names with spaces or punctuation fail.
+ * Mirrors the destination parser's `isQueryDatasourceUid` in sharedFilters.ts: the `datasource:`
+ * filter accepts values matching `[A-Za-z0-9_-]+` and rejects the expression datasource UIDs.
+ * Keeping the sets in sync here prevents a redirect from landing the user on an error page.
  */
-function isUidShaped(value: string): boolean {
-  return /^[A-Za-z0-9_-]+$/.test(value);
+const EXPRESSION_DATASOURCE_UIDS: ReadonlySet<string> = new Set(['__expr__', '-100', '__ml__']);
+function isAcceptableDatasourceUid(value: string): boolean {
+  return /^[A-Za-z0-9_-]+$/.test(value) && !EXPRESSION_DATASOURCE_UIDS.has(value);
 }
 
 /**
  * Mirrors the destination parser's `isRejectedLabel` check: a `*` in a non-regex label matcher
  * (`=` or `!=`) is a wildcard the new rule search refuses. Regex matchers (`=~`, `!~`) and the
  * `exists`/`absent` shapes get the value through unchanged.
+ *
+ * Parses the matcher properly rather than substring-matching for `=~`/`!~` — a non-regex value
+ * can legitimately contain those characters (e.g. `path="/api=~*"` is a `=` matcher whose value
+ * happens to contain `=~`), and the destination still rejects the wildcard there.
  */
 function hasWildcardInNonRegexLabel(raw: string): boolean {
-  // Order matters: `=~` and `!~` are two-char ops that start with `=`/`!`. Check the longer forms first.
-  if (raw.includes('=~') || raw.includes('!~')) {
+  let matcher;
+  try {
+    matcher = parseMatcher(raw);
+  } catch {
+    // Unparseable here means the destination will reject it anyway; leave the drop decision to
+    // the caller rather than second-guessing with a string scan.
     return false;
   }
-  return raw.includes('*');
+  if (matcher.isRegex) {
+    return false;
+  }
+  return matcher.name.includes('*') || matcher.value.includes('*');
 }
