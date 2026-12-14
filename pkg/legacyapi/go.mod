@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/pkg/legacyapi
 
-go 1.27.4
+go 1.27.5
 
 require (
 	github.com/grafana/grafana/apps/dashboard v0.0.0-20261203213209-25074e43ccdb
