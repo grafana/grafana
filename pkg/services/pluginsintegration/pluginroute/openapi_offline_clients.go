@@ -32,6 +32,18 @@ func (offlineClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsR
 	return nil, errOffline
 }
 
+func (offlineClientV3) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	return nil, errOffline
+}
+
+func (offlineClientV3) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	return nil, errOffline
+}
+
+func (offlineClientV3) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+	return nil, errOffline
+}
+
 var errOffline = apierrors.NewServiceUnavailable("the plugin backend is not running")
 
 var _ resourcepb.ResourceIndexClient = offlineSearchClient{}

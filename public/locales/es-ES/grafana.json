@@ -7518,6 +7518,14 @@
     "placeholder": "Seleccionar dashboard",
     "unknown-dashboard": "Dashboard desconocido ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "Esta fuente de datos no admite filtros.",
@@ -8019,11 +8027,6 @@
       },
       "resource-validation-error-title": "No se pueden guardar los cambios",
       "save-and-overwrite": "Guardar y sobrescribir"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Añadir transformación"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} por <person />",
@@ -13835,7 +13838,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Optimiza el rendimiento con información de seguimiento k6 y sintética",
-      "title": "Pruebas y síntesis"
+      "title": ""
     },
     "upgrading": {
       "title": "Estadísticas y licencia"
@@ -16571,6 +16574,7 @@
       "min-interval": "Intervalo mínimo",
       "min-interval-tooltip": "Un límite inferior para el intervalo. Se recomienda configurar la frecuencia de escritura (por ejemplo, «1m») si tus datos se guardan cada minuto.",
       "no-limit": "Sin límite",
+      "region-label": "",
       "relative-time": "Tiempo relativo",
       "relative-time-tooltip": "Anula el intervalo de tiempo relativo para paneles individuales. Por ejemplo, para configurar los últimos 5 minutos, utiliza «now-5m».",
       "time-range-max-data-points": "Intervalo de tiempo/puntos de datos máximos",
@@ -16636,6 +16640,14 @@
       "card-click": "Seleccionar tarjeta {{id}}",
       "card-multi-select": "Incluir la tarjeta {{id}} en la selección masiva",
       "data": "Datos",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Seleccionar...",
       "footer-select-label": "Seleccionar varios elementos",
       "more-add-options": "",
@@ -18299,12 +18311,6 @@
     "empty": {
       "add-transformation-body": "Las transformaciones permiten cambiar los datos de varias maneras antes de que se muestre tu visualización.<br/>Esto incluye unir datos, cambiar el nombre de los campos, hacer cálculos, formatear datos para mostrar y mucho más.",
       "add-transformation-header": "Añadir una transformación"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Las transformaciones permiten cambiar los datos de varias maneras antes de que se muestre tu visualización.<br/>Esto incluye unir datos, cambiar el nombre de los campos, hacer cálculos, formatear datos para mostrar y mucho más.",
-        "add-transformation-header": "Iniciar la transformación de datos"
-      }
     }
   },
   "transformers": {

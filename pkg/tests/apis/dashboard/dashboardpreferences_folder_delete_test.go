@@ -222,6 +222,9 @@ func TestIntegrationDashboardPreferencesFolderDeleteFinalizer(t *testing.T) {
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		DisableAnonymous:     true,
 		EnableFeatureToggles: []string{featuremgmt.FlagGrafanaDashboardPreferences, featuremgmt.FlagFolderAsyncCascadeDeleteThroughController},
+		// The test releases the finalizer itself; the in-process controller would release an empty
+		// folder first and race the test's checks of the terminating folder.
+		DisableControllers: true,
 	})
 	t.Cleanup(helper.Shutdown)
 
