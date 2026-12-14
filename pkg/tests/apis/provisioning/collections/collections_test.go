@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -113,17 +114,17 @@ func TestIntegrationProvisioning_JobValidationCollectionGroup(t *testing.T) {
 				},
 			}
 
-			_, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
+			created, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
 			if tt.wantAccepted {
-				// This suite disables the export flag, so admission refuses the job after it
-				// validates the spec. Only the flag error means that the spec passed validation.
-				if err != nil {
-					require.True(t, apierrors.IsInvalid(err), "job naming a member of the collection should pass validation, got: %v", err)
-					require.Contains(t, err.Error(), "provisioningExport feature flag")
-					return
-				}
-				// Best-effort: the delete races the controller's status update.
-				_ = helper.Jobs.Resource.Delete(t.Context(), name, metav1.DeleteOptions{})
+				require.NoError(t, err, "job naming a member of the collection should pass admission")
+				// The job name comes from the repository and the action, so the next accepted job
+				// can only be created after this one is gone. The delete can race with the
+				// controller's status update, so it retries until the job is not found.
+				require.Eventually(t, func() bool {
+					_ = helper.Jobs.Resource.Delete(t.Context(), created.GetName(), metav1.DeleteOptions{})
+					_, getErr := helper.Jobs.Resource.Get(t.Context(), created.GetName(), metav1.GetOptions{})
+					return apierrors.IsNotFound(getErr)
+				}, 10*time.Second, 100*time.Millisecond, "the accepted job should be deleted")
 				return
 			}
 
