@@ -1,13 +1,13 @@
 import { useMemo, useCallback, useState } from 'react';
-import { type InputProps } from 'react-select';
+import { type GroupBase } from 'react-select';
 
 import { type SelectableValue, type TimeZone, InternalTimeZones } from '@grafana/data';
 import { canonicalZoneName, getTimeZonesAt } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 
 import { pickDataAttributes } from '../../utils/dataAttributes';
-import { CustomInput } from '../Select/CustomInput';
 import { Select } from '../Select/Select';
+import { SelectContainer, type SelectContainerProps } from '../Select/SelectContainer';
 
 import { TimeZoneGroup } from './TimeZonePicker/TimeZoneGroup';
 import { CompactTimeZoneOption, WideTimeZoneOption, type SelectableZone } from './TimeZonePicker/TimeZoneOption';
@@ -25,13 +25,14 @@ export interface Props {
   inputId?: string;
   menuShouldPortal?: boolean;
   openMenuOnFocus?: boolean;
-  // Any `data-*` attribute is forwarded to the input. JSX accepts undeclared hyphenated attributes, and a
+  // Any `data-*` attribute is forwarded to the select box. JSX accepts undeclared hyphenated attributes, and a
   // `data-*` index signature here would stop interface-typed props such as `StandardEditorProps` from fitting,
   // which breaks registering this component as an options editor.
 }
 
 /**
- * Renders any `data-*` attribute, for example `data-analytics-id`, on the time zone input.
+ * Renders any `data-*` attribute, for example `data-analytics-id`, on the select box, which holds the selected value,
+ * the search input and the dropdown indicator.
  *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/date-time-pickers-timezonepicker--docs
  */
@@ -78,18 +79,25 @@ export const TimeZonePicker = (props: Props) => {
       options={groupedTimeZones}
       onChange={onChangeTz}
       onBlur={onBlur}
-      components={{ Option: TimeZoneOption, Group: TimeZoneGroup, Input: TimeZoneInput }}
+      components={{ Option: TimeZoneOption, Group: TimeZoneGroup, SelectContainer: TimeZoneSelectContainer }}
       disabled={disabled}
       aria-label={t('time-picker.zone.select-aria-label', 'Time zone picker')}
     />
   );
 };
 
-// Select doesn't render data attributes, so read them back from its props. Select already handles
-// `data-testid` itself: it tags the container and derives the input's test id from it.
-const TimeZoneInput = (props: InputProps) => {
+type TimeZoneSelectContainerProps = SelectContainerProps<
+  SelectableValue<string>,
+  boolean,
+  GroupBase<SelectableValue<string>>
+>;
+
+// Select doesn't render data attributes, so read them back from its props. They go on the box rather than the input,
+// so a click anywhere in it, such as on the selected value or the dropdown indicator, lands inside the tagged element.
+// Select already handles `data-testid` itself, on the value container and the input.
+const TimeZoneSelectContainer = (props: TimeZoneSelectContainerProps) => {
   const { 'data-testid': _testId, ...dataAttributes } = pickDataAttributes(props.selectProps);
-  return <CustomInput {...props} {...dataAttributes} />;
+  return <SelectContainer {...props} innerProps={{ ...props.innerProps, ...dataAttributes }} />;
 };
 
 interface SelectableZoneGroup extends SelectableValue<string> {

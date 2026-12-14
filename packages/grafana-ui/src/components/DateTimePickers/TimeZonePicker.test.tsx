@@ -138,18 +138,23 @@ describe('TimeZonePicker', () => {
     expect(onChange).toHaveBeenCalledWith('Europe/Stockholm');
   });
 
-  it('forwards data attributes to the time zone input only', () => {
-    const { container } = render(<TimeZonePicker onChange={jest.fn()} data-analytics-id="tz_picker" />);
+  it('forwards data attributes to the select box, around every part people click', () => {
+    const { container } = render(
+      <TimeZonePicker value="Europe/Stockholm" onChange={jest.fn()} data-analytics-id="tz_picker" />
+    );
 
-    expect(screen.getByRole('combobox')).toHaveAttribute('data-analytics-id', 'tz_picker');
-    expect(container.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+    const tagged = container.querySelectorAll('[data-analytics-id="tz_picker"]');
+    expect(tagged).toHaveLength(1);
+    expect(tagged[0]).toContainElement(screen.getByRole('combobox'));
+    expect(tagged[0]).toContainElement(screen.getByText('Stockholm'));
+    expect(tagged[0]).toContainElement(container.querySelector('svg'));
   });
 
   it('does not forward props that are not data attributes', () => {
     const spreadProps = { title: 'Spread title', isSearchable: false, 'data-analytics-id': 'tz_picker' };
     const { container } = render(<TimeZonePicker onChange={jest.fn()} {...spreadProps} />);
 
-    expect(screen.getByRole('combobox')).toHaveAttribute('data-analytics-id', 'tz_picker');
+    expect(screen.getByRole('combobox').closest('[data-analytics-id="tz_picker"]')).toBeInTheDocument();
     expect(screen.getByRole('combobox')).not.toHaveAttribute('readonly');
     expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
   });
