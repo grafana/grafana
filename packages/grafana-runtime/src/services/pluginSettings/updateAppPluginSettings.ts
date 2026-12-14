@@ -36,11 +36,68 @@ async function updateLegacySettings(pluginId: string, data: Partial<PluginMeta>)
   invalidateAPIDiscovery();
 }
 
-async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<PluginMeta>): Promise<v0alpha1Settings> {
+const appSettingsUrl = (pluginId: string, apiVersion: string) =>
+  `/apis/${pluginId}/${apiVersion}/namespaces/${getNamespace()}/app`;
+
+/** Creating the settings enables the app. */
+async function createAppPluginSettings(
+  pluginId: string,
+  apiVersion: string,
+  data: Partial<PluginMeta>
+): Promise<v0alpha1Settings> {
+  const secure = inlineSecureValuesMapper(undefined, data);
+  logPluginSettingsDebug('PluginSettings: creating plugin settings', { pluginId });
+  const created = await getBackendSrv()
+    .post<v0alpha1Settings>(appSettingsUrl(pluginId, apiVersion), {
+      apiVersion: `${pluginId}/${apiVersion}`,
+      kind: 'Settings',
+      metadata: { name: 'instance' },
+      spec: data.jsonData ?? {},
+      ...(Object.keys(secure).length > 0 ? { secure } : {}),
+    })
+    .catch((err) => {
+      logPluginSettingsError('PluginSettings: creating plugin settings failed', err, { pluginId });
+      return Promise.reject(err);
+    });
+  invalidateAPIDiscovery();
+  return created;
+}
+
+/** Deleting the settings disables the app. */
+async function deleteAppPluginSettings(pluginId: string, apiVersion: string): Promise<void> {
+  logPluginSettingsDebug('PluginSettings: deleting plugin settings', { pluginId });
+  await getBackendSrv()
+    .delete(`${appSettingsUrl(pluginId, apiVersion)}/instance`)
+    .catch((err) => {
+      logPluginSettingsError('PluginSettings: deleting plugin settings failed', err, { pluginId });
+      return Promise.reject(err);
+    });
+  invalidateAPIDiscovery();
+}
+
+/**
+ * Returns the updated settings, or undefined when the update leaves the app disabled.
+ */
+async function internalUpdateAppPluginSettings(
+  pluginId: string,
+  data: Partial<PluginMeta>,
+  autoEnabled: boolean
+): Promise<v0alpha1Settings | undefined> {
   const apiVersion = await getApiVersion();
-  const { metadata, ...stored } = await refetchCachedAppSettings(pluginId, false, apiVersion);
+  const current = await refetchCachedAppSettings(pluginId, false, apiVersion);
+  if (!current) {
+    // Settings do not exist, so the app is disabled.
+    return data.enabled === false ? undefined : createAppPluginSettings(pluginId, apiVersion, data);
+  }
+
+  const { metadata, ...stored } = current;
   const storedSpec = stored.spec;
   const wrapped = isWrappedSettingsSpec(storedSpec);
+  if (!wrapped && data.enabled === false && !autoEnabled) {
+    // Flat settings exist only while the app is enabled.
+    await deleteAppPluginSettings(pluginId, apiVersion);
+    return undefined;
+  }
   const spec = settingsSpecMapper(wrapped ? storedSpec : { enabled: true, jsonData: storedSpec }, data);
 
   // compare() emits a remove op for every stored field missing from the update, so the update
@@ -57,7 +114,7 @@ async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<P
   logPluginSettingsDebug('PluginSettings: updating plugin settings', { pluginId });
 
   const updated = await getBackendSrv()
-    .patch<v0alpha1Settings>(`/apis/${pluginId}/${apiVersion}/namespaces/${getNamespace()}/app/instance`, patch, {
+    .patch<v0alpha1Settings>(`${appSettingsUrl(pluginId, apiVersion)}/instance`, patch, {
       validatePath: true,
       headers: {
         'Content-Type': 'application/json-patch+json',
@@ -86,7 +143,8 @@ async function internalUpdateAppPluginSettings(pluginId: string, data: Partial<P
  * - An omitted `enabled` keeps the stored value.
  * - `secureJsonFields[key] === false` removes the key when `secureJsonData` has no new value for it.
  * Writes preserve the format read from the server. Flat settings store `jsonData` directly in
- * `spec` and ignore the separate `enabled` input, since these apps are always enabled.
+ * `spec`, and exist only while the app is enabled: updating an app without settings creates them,
+ * and `enabled: false` deletes them, except for auto-enabled apps, which are always enabled.
  *
  * When the flag is disabled, or the plugin metadata is not found, the update goes to the legacy
  * endpoint. Then an omitted `enabled` disables the app and `secureJsonFields` is ignored, so pass
@@ -115,9 +173,13 @@ export async function updateAppPluginSettings(pluginId: string, data: Partial<Pl
     return mapper(meta.spec);
   }
 
-  const updatedSettings = await internalUpdateAppPluginSettings(pluginId, data);
+  const updatedSettings = await internalUpdateAppPluginSettings(
+    pluginId,
+    data,
+    meta.spec.pluginJson.autoEnabled ?? false
+  );
   const cacheKey = getCacheKey(pluginId);
-  replaceCachedPromise(cacheKey, updatedSettings); // add updated settings to cache
+  replaceCachedPromise(cacheKey, updatedSettings); // add updated settings, or their absence, to cache
   const mapper = getSettingsMapper();
   return mapper(meta.spec, updatedSettings);
 }
