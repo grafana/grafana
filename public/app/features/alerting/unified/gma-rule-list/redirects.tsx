@@ -91,7 +91,13 @@ function RedirectingPage() {
  */
 async function resolveDataSources(): Promise<DataSourceResolution> {
   try {
-    const items = await withTimeout(getDataSourceInstanceList(), DATA_SOURCE_RESOLUTION_TIMEOUT_MS, () => timedOut());
+    // `all: true` — the default filter drops any datasource lacking one of
+    // {metrics, annotations, tracing, logs, alerting}. The old rule list resolved names against
+    // the full instance set, so matching that here keeps rules on uncommon datasource types from
+    // being silently dropped as "unresolved".
+    const items = await withTimeout(getDataSourceInstanceList({ all: true }), DATA_SOURCE_RESOLUTION_TIMEOUT_MS, () =>
+      timedOut()
+    );
     return { items, errored: false };
   } catch (error) {
     getLogger('features.alerting').logWarning('Failed to load data sources for /alerting/list redirect', {

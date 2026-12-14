@@ -10,10 +10,11 @@ import { RedirectOldListPage, __resetPublishedToastKeysForTests } from './redire
 // Control the promise `getDataSourceInstanceList` returns per-test without touching the real cache.
 // Module-exported bindings are read-only, so jest.mock with a factory is required (spyOn fails).
 let dsListPromise: Promise<DataSourceInstanceListItem[]>;
+const getDsListMock = jest.fn((_filters?: unknown) => dsListPromise);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
-  getDataSourceInstanceList: () => dsListPromise,
+  getDataSourceInstanceList: (filters?: unknown) => getDsListMock(filters),
 }));
 
 // Reads the live router location rather than the global locationService — jest.mock's module
@@ -44,9 +45,16 @@ async function waitForNavigation(): Promise<void> {
 describe('RedirectOldListPage', () => {
   beforeEach(() => {
     __resetPublishedToastKeysForTests();
+    getDsListMock.mockClear();
     dsListPromise = Promise.resolve([
       { uid: 'prom-uid', type: 'prometheus', name: 'Prometheus', meta: {} as DataSourceInstanceListItem['meta'] },
     ]);
+  });
+
+  it('asks for the full instance list ({ all: true }) so uncommon datasource types still resolve', async () => {
+    renderAt('/alerting/list');
+    await waitForNavigation();
+    expect(getDsListMock).toHaveBeenCalledWith({ all: true });
   });
 
   it('preserves the URL hash on the destination', async () => {
