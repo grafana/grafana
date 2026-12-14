@@ -2449,7 +2449,7 @@ importers:
         version: 4.4.0
       downshift:
         specifier: ^9.0.6
-        version: 9.5.0(react@19.3.1)
+        version: 9.5.3(react@19.3.1)
       hoist-non-react-statics:
         specifier: ^3.3.2
         version: 3.3.2
@@ -9597,8 +9597,8 @@ packages:
   downsample@1.4.0:
     resolution: {integrity: sha512-teYPhUPxqwtyICt47t1mP/LjhbRV/ghuKb/LmFDbcZ0CjqFD31tn6rVLZoeCEa1xr8+f2skW8UjRiLiGIKQE4w==}
 
-  downshift@9.5.0:
-    resolution: {integrity: sha512-3a7DhJgV9qS30gALEXs/bS0O1MzvtUHHBrhtaNIHLp6dYE0S5e9wr26KAMzcuqWUW8JlltUR0THg4Ys3AmFs9Q==}
+  downshift@9.5.3:
+    resolution: {integrity: sha512-3cQw2OEQ9QcFGyvz+EM6jjVZhn8CXVcjn3XEN8kJJTrN68xnggGBfx6EDBeWvgJQ079Q+Q5nS/ypQAzf1IfUCQ==}
     peerDependencies:
       react: '>=16.12.0'
 
@@ -23021,7 +23021,7 @@ snapshots:
 
   downsample@1.4.0: {}
 
-  downshift@9.5.0(react@19.3.1):
+  downshift@9.5.3(react@19.3.1):
     dependencies:
       '@babel/runtime': 7.29.7
       compute-scroll-into-view: 3.1.1
