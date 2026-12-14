@@ -1,6 +1,7 @@
 import {
   type DisplayProcessor,
   type FieldDisplay,
+  FieldType,
   formattedValueToString,
   getDisplayProcessor,
   type GrafanaTheme2,
@@ -15,7 +16,10 @@ import { type ComparisonInput } from './comparison';
 
 // Boolean and date units describe a reading, so a difference between two of them would read as a state or a
 // timestamp. Dates are in milliseconds, so their difference is shown as a duration. Booleans get no unit.
-function getChangeUnit(unit: string | undefined): string | undefined {
+function getChangeUnit(unit: string | undefined, type: FieldType): string | undefined {
+  if (type === FieldType.time) {
+    return 'dtdurationms';
+  }
   if (unit?.startsWith('bool')) {
     return undefined;
   }
@@ -65,9 +69,11 @@ export function getComparisonInput(
     // A difference is not one of the mapped values, so it is formatted with the unit and decimals only. With a
     // mapping from 0 to 10 to "OK", a change from 20 to 25 would otherwise read "+OK".
     const changeDisplay = getDisplayProcessor({
+      // A time field is always shown as a timestamp, so the difference is formatted as a number field.
       field: {
         ...field,
-        config: { ...field.config, mappings: undefined, unit: getChangeUnit(field.config.unit) },
+        type: FieldType.number,
+        config: { ...field.config, mappings: undefined, unit: getChangeUnit(field.config.unit, field.type) },
       },
       theme,
       timeZone,

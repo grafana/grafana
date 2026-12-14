@@ -136,6 +136,27 @@ describe('getComparisonInput', () => {
     expect(input.absoluteText).toBe('2 minutes');
   });
 
+  it('shows the change of a time field as a duration, with or without a unit', () => {
+    const timeValue = (unit?: string) => {
+      const frame = toDataFrame({
+        fields: [{ name: 'when', type: FieldType.time, values: [0, 120000], config: unit ? { unit } : {} }],
+      });
+      return getFieldDisplayValues({
+        data: [frame],
+        reduceOptions: { calcs: ['lastNotNull'], values: false, fields: '/.*/' },
+        fieldConfig: { defaults: unit ? { unit } : {}, overrides: [] },
+        replaceVariables: (v: string) => v,
+        percentChange: true,
+        theme,
+      })[0];
+    };
+
+    for (const unit of [undefined, 'dateTimeAsIso', 'time:YYYY-MM-DD']) {
+      const input = getComparisonInput(timeValue(unit), theme, 'utc', undefined);
+      expect(input?.absoluteText).toBe('2 minutes');
+    }
+  });
+
   it('returns undefined when there is no percent change', () => {
     const value = displayValue([1, 2]);
     value.display.percentChange = undefined;
