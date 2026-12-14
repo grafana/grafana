@@ -410,7 +410,7 @@ importers:
         version: 2.16.0(@types/react@19.3.3)(react-redux@9.3.1(@types/react@19.3.3)(react@19.3.1)(redux@5.0.1))(react@19.3.1)
       '@tanstack/react-virtual':
         specifier: ^3.5.1
-        version: 3.14.32(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 3.14.34(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@visx/event':
         specifier: 3.12.0
         version: 3.12.0
@@ -2431,7 +2431,7 @@ importers:
         version: 3.32.1(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-virtual':
         specifier: ^3.5.1
-        version: 3.14.32(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 3.14.34(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@types/lodash':
         specifier: ^4.17.25
         version: 4.17.28
@@ -2452,7 +2452,7 @@ importers:
         version: 4.4.0
       downshift:
         specifier: ^9.0.6
-        version: 9.5.0(react@19.3.1)
+        version: 9.5.3(react@19.3.1)
       hoist-non-react-statics:
         specifier: ^3.3.2
         version: 3.3.2
@@ -6934,8 +6934,8 @@ packages:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
-  '@tanstack/react-virtual@3.14.32':
-    resolution: {integrity: sha512-ptjGbGvyEm8zhdO8gdqLIz7QsS6cbWy5TRd6mhmir+U64Ka8NHa1qb6s6DSe97y/2eaU7WOxTA64DiooomXDbw==}
+  '@tanstack/react-virtual@3.14.34':
+    resolution: {integrity: sha512-RxK8QJ84ZEiJvsH0Mcxkd2QvTDKkUpVxzlYj3cLm9pzjnkdKx79467YytZcNzA7hns6mjMuSHKsoMweQ0SNusA==}
     peerDependencies:
       react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
       react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -6943,8 +6943,8 @@ packages:
   '@tanstack/virtual-core@3.17.8':
     resolution: {integrity: sha512-BfEvehNpOT75r5Ksc5xW6NZuXujTfb7nlSEyVu4XHG3gdxNg1KqXruWbDewXOUaUYIo4oRbSfkjIajz4MAT8tA==}
 
-  '@tanstack/virtual-core@3.19.17':
-    resolution: {integrity: sha512-oPqgWxdEaEVPdksi76yQ0IuLWA/mPv/ThES3pbTVicrnHOhDAYJMWOrigfPwgTZO0LrebMM/TEW8/VqZWpNCrw==}
+  '@tanstack/virtual-core@3.20.0':
+    resolution: {integrity: sha512-rCoZM0eKlBOwhpZu9Ai/RRyGV4E8z4IrPRYB4wikodOAm70Ty322FEILocX/ZFC8x4AwUBbD7nC4DSDO0gZ93A==}
 
   '@testing-library/dom@10.4.1':
     resolution: {integrity: sha512-o4PXJQidqJl82ckFaXUeoAW+XysPLauYI43Abki5hABd853iMhitooc6znOnczgbTYmEP6U6/y1ZyKAIsvMKGg==}
@@ -9600,8 +9600,8 @@ packages:
   downsample@1.4.0:
     resolution: {integrity: sha512-teYPhUPxqwtyICt47t1mP/LjhbRV/ghuKb/LmFDbcZ0CjqFD31tn6rVLZoeCEa1xr8+f2skW8UjRiLiGIKQE4w==}
 
-  downshift@9.5.0:
-    resolution: {integrity: sha512-3a7DhJgV9qS30gALEXs/bS0O1MzvtUHHBrhtaNIHLp6dYE0S5e9wr26KAMzcuqWUW8JlltUR0THg4Ys3AmFs9Q==}
+  downshift@9.5.3:
+    resolution: {integrity: sha512-3cQw2OEQ9QcFGyvz+EM6jjVZhn8CXVcjn3XEN8kJJTrN68xnggGBfx6EDBeWvgJQ079Q+Q5nS/ypQAzf1IfUCQ==}
     peerDependencies:
       react: '>=16.12.0'
 
@@ -16727,7 +16727,7 @@ snapshots:
       '@grafana/schema': link:packages/grafana-schema
       '@grafana/ui': link:packages/grafana-ui
       '@leeoniya/ufuzzy': 1.0.19
-      '@tanstack/react-virtual': 3.14.32(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-virtual': 3.14.34(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       history: 4.10.1(patch_hash=59f0d46e6f153d50eca0dd02e201978d26ff20d01917acd8ba8e7769d585b15d)
       lodash: 4.18.1
       react: 19.3.1
@@ -20234,15 +20234,15 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
-  '@tanstack/react-virtual@3.14.32(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@tanstack/react-virtual@3.14.34(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@tanstack/virtual-core': 3.19.17
+      '@tanstack/virtual-core': 3.20.0
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
   '@tanstack/virtual-core@3.17.8': {}
 
-  '@tanstack/virtual-core@3.19.17': {}
+  '@tanstack/virtual-core@3.20.0': {}
 
   '@testing-library/dom@10.4.1':
     dependencies:
@@ -23024,7 +23024,7 @@ snapshots:
 
   downsample@1.4.0: {}
 
-  downshift@9.5.0(react@19.3.1):
+  downshift@9.5.3(react@19.3.1):
     dependencies:
       '@babel/runtime': 7.29.7
       compute-scroll-into-view: 3.1.1
@@ -25946,7 +25946,7 @@ snapshots:
   kbar@1.1.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       '@radix-ui/react-portal': 1.2.0(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tanstack/react-virtual': 3.14.32(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@tanstack/react-virtual': 3.14.34(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       fast-equals: 2.0.4
       fuse.js: 7.5.0
       react: 19.3.1
