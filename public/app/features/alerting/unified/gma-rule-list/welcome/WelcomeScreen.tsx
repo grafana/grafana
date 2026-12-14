@@ -22,6 +22,7 @@ import { ALERTING_PATHS } from '../../utils/navigation';
 import dataSourceRulesImage from './images/data-source-rules.svg';
 import foldersImage from './images/folders.svg';
 import intervalsImage from './images/intervals.svg';
+import introImage from './images/intro.svg';
 import pagesImage from './images/pages.svg';
 import savedSearchesImage from './images/saved-searches.svg';
 
@@ -171,8 +172,27 @@ function useShouldShowWelcome() {
 }
 
 function getSlides(hasExternalSources: boolean): SplashFeature[] {
-  const badgeText = t('alerting.gma-rule-list.welcome.badge', 'NEW');
+  const badgeText = t('alerting.gma-rule-list.welcome.badge', 'NEW ALERTING RULE LIST');
   const slides: SplashFeature[] = [
+    {
+      id: 'intro',
+      icon: 'list-ui-alt',
+      badgeText,
+      accentColor: 'dark-orange',
+      title: t('alerting.gma-rule-list.welcome.intro.title', 'Meet the new alert rule list'),
+      subtitle: t(
+        'alerting.gma-rule-list.welcome.intro.subtitle',
+        'Alert rules and recording rules now have a list built for Grafana-managed rules'
+      ),
+      bullets: [
+        t(
+          'alerting.gma-rule-list.welcome.intro.bullet-features',
+          'Browse by folder, filter your search, and save searches you use often'
+        ),
+        t('alerting.gma-rule-list.welcome.intro.bullet-next', 'The next slides explain what changed'),
+      ],
+      heroImageUrl: introImage,
+    },
     {
       id: 'intervals',
       icon: 'clock-nine',
@@ -242,8 +262,8 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
   ];
 
   if (hasExternalSources) {
-    // Missing rules are the change users notice first, so it leads.
-    slides.unshift({
+    // Missing rules are the change users notice first, so it comes right after the intro.
+    slides.splice(1, 0, {
       id: 'data-source-rules',
       icon: 'eye-slash',
       badgeText,

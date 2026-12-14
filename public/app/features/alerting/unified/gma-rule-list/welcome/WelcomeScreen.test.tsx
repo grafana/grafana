@@ -70,11 +70,12 @@ beforeEach(() => {
 });
 
 describe('WelcomeScreen', () => {
-  it('walks through the four changes when there are no data source rule sources', async () => {
+  it('walks through an intro and the four changes when there are no data source rule sources', async () => {
     render(<WelcomeScreen />);
 
     expect(await ui.dialog.find()).toBeInTheDocument();
     expect(await slideTitles()).toEqual([
+      'Meet the new alert rule list',
       'Evaluation groups are gone',
       'Browse your rules by folder',
       'One page each for alert rules and recording rules',
@@ -83,7 +84,7 @@ describe('WelcomeScreen', () => {
     expect(ui.importRules.query()).not.toBeInTheDocument();
   });
 
-  it('opens on a slide about data source-managed rules, with import and install buttons, when external rule sources exist', async () => {
+  it('follows the intro with a slide about data source-managed rules, with import and install buttons, when external rule sources exist', async () => {
     grantUserPermissions([
       AccessControlAction.AlertingRuleCreate,
       AccessControlAction.AlertingProvisioningSetStatus,
@@ -93,7 +94,7 @@ describe('WelcomeScreen', () => {
     setupExternalRulesSource();
     render(<WelcomeScreen />);
 
-    await ui.dialog.find();
+    await userEvent.click(await ui.lastSlide(2).find());
 
     expect(ui.title.get()).toHaveTextContent('Data source-managed rules are no longer supported');
     expect(ui.importRules.get()).toHaveAttribute('href', '/alerting/import-datasource-managed-rules');
@@ -104,7 +105,7 @@ describe('WelcomeScreen', () => {
     setupExternalRulesSource();
     render(<WelcomeScreen />);
 
-    await ui.dialog.find();
+    await userEvent.click(await ui.lastSlide(2).find());
 
     expect(ui.importRules.get()).toBeInTheDocument();
     expect(ui.installPlugin.query()).not.toBeInTheDocument();
@@ -118,7 +119,7 @@ describe('WelcomeScreen', () => {
     expect(ui.dialog.query()).not.toBeInTheDocument();
     expect(reportInteractionMock).toHaveBeenCalledWith('grafana_alerting_gma_welcome_button_clicked', {
       button: 'get_started',
-      slide: 'intervals',
+      slide: 'intro',
     });
 
     unmount();
@@ -134,7 +135,9 @@ describe('WelcomeScreen', () => {
     await userEvent.click(ui.close.get());
 
     expect(ui.dialog.query()).not.toBeInTheDocument();
-    expect(reportInteractionMock).toHaveBeenCalledWith('grafana_alerting_gma_welcome_dismissed', { slide: 'folders' });
+    expect(reportInteractionMock).toHaveBeenCalledWith('grafana_alerting_gma_welcome_dismissed', {
+      slide: 'intervals',
+    });
   });
 
   it("stays open after Read what's new, but not on the next visit", async () => {
@@ -147,7 +150,7 @@ describe('WelcomeScreen', () => {
     expect(ui.dialog.get()).toBeInTheDocument();
     expect(reportInteractionMock).toHaveBeenCalledWith('grafana_alerting_gma_welcome_button_clicked', {
       button: 'read_whats_new',
-      slide: 'intervals',
+      slide: 'intro',
     });
 
     unmount();

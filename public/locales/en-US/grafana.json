@@ -1787,7 +1787,7 @@
       },
       "welcome": {
         "aria-label": "What's new in the alert rule list",
-        "badge": "NEW",
+        "badge": "NEW ALERTING RULE LIST",
         "close": "Close",
         "data-source-rules": {
           "bullet-import": "Import them to Grafana to manage them here",
@@ -1809,6 +1809,12 @@
           "bullet-legacy": "Admins can turn groups into folders on the Legacy groups tab",
           "subtitle": "Each rule now has its own evaluation interval",
           "title": "Evaluation groups are gone"
+        },
+        "intro": {
+          "bullet-features": "Browse by folder, filter your search, and save searches you use often",
+          "bullet-next": "The next slides explain what changed",
+          "subtitle": "Alert rules and recording rules now have a list built for Grafana-managed rules",
+          "title": "Meet the new alert rule list"
         },
         "pages": {
           "bullet-filters": "Each page has its own search and filters",
