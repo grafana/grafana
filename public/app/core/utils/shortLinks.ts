@@ -177,10 +177,11 @@ export function getLogsPermalinkRange(
   const prevLog = getPreviousLog(row, allLogs, sortOrder);
 
   if (sortOrder === LogsSortOrder.Ascending) {
-    // The query goes forward from `from`, so the range has to start at the previous log instead
+    // The query goes forward from `from`, so the range has to start at the previous log instead.
+    // The log can also be after the end of the range when scrolling into the future, so the end is extended to include it.
     return {
       from: new Date(prevLog ? prevLog.timeEpochMs : Math.min(absoluteRange.from, row.timeEpochMs - 1)).toISOString(),
-      to: new Date(absoluteRange.to).toISOString(),
+      to: new Date(Math.max(absoluteRange.to, row.timeEpochMs + 1)).toISOString(),
     };
   }
 

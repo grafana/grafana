@@ -306,6 +306,16 @@ describe('getLogsPermalinkRange', () => {
       });
     });
 
+    it('extends the range end when the log line is after the range', () => {
+      const late = createLogRow({ uid: 'late', timeEpochMs: 1111115555555 });
+
+      // `rows` holds a log line before it, so the range start is that one's
+      expect(getLogsPermalinkRange(late, [...rows, late], range, LogsSortOrder.Ascending)).toEqual({
+        from: '2005-03-18T02:35:33.333Z',
+        to: '2005-03-18T03:12:35.556Z',
+      });
+    });
+
     it('slides the range start when the log line is before the range and there is no previous log line', () => {
       expect(
         getLogsPermalinkRange(row, [row], { from: 1111112222223, to: 1111114444444 }, LogsSortOrder.Ascending)
