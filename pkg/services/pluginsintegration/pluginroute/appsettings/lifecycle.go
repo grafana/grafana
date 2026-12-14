@@ -4,6 +4,7 @@ import (
 	"context"
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	"k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
@@ -61,8 +62,45 @@ func (s *lifecycleStorage) List(ctx context.Context, opts *internalversion.ListO
 			return obj, nil
 		}
 	}
+	// An empty result also means the saved settings were filtered out by the
+	// selectors, so only synthesize when nothing is saved at all.
+	if _, err := s.Storage.Get(ctx, apppluginV0.INSTANCE_NAME, &metav1.GetOptions{}); err == nil {
+		return obj, nil
+	} else if !apierrors.IsNotFound(err) {
+		return nil, err
+	}
 	list.Items = append(list.Items, *empty)
 	return list, nil
+}
+
+// Update lets a client read-modify-write the synthetic settings of an
+// auto-enabled plugin. The synthetic object carries resourceVersion "0", which
+// the storage rejects as an upsert, so it is dropped when nothing is saved yet.
+func (s *lifecycleStorage) Update(ctx context.Context, name string, objInfo rest.UpdatedObjectInfo, createValidation rest.ValidateObjectFunc, updateValidation rest.ValidateObjectUpdateFunc, forceAllowCreate bool, options *metav1.UpdateOptions) (runtime.Object, bool, error) {
+	if s.autoEnabled && name == apppluginV0.INSTANCE_NAME {
+		objInfo = &syntheticVersionInfo{UpdatedObjectInfo: objInfo, storage: s.Storage}
+	}
+	return s.Storage.Update(ctx, name, objInfo, createValidation, updateValidation, forceAllowCreate, options)
+}
+
+type syntheticVersionInfo struct {
+	rest.UpdatedObjectInfo
+	storage grafanarest.Storage
+}
+
+func (i *syntheticVersionInfo) UpdatedObject(ctx context.Context, oldObj runtime.Object) (runtime.Object, error) {
+	obj, err := i.UpdatedObjectInfo.UpdatedObject(ctx, oldObj)
+	if err != nil || obj == nil {
+		return obj, err
+	}
+	acc, err := meta.Accessor(obj)
+	if err != nil || acc.GetResourceVersion() != "0" {
+		return obj, nil
+	}
+	if _, err := i.storage.Get(ctx, apppluginV0.INSTANCE_NAME, &metav1.GetOptions{}); apierrors.IsNotFound(err) {
+		acc.SetResourceVersion("")
+	}
+	return obj, nil
 }
 
 func (s *lifecycleStorage) Delete(ctx context.Context, name string, validate rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
