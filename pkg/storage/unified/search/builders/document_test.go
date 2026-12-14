@@ -215,6 +215,39 @@ func TestDashboardDocumentBuilderDatasourceReferences(t *testing.T) {
 	assert.Equal(t, []string{"loki", "prometheus"}, doc.Fields[DASHBOARD_DS_TYPES])
 }
 
+func TestDashboardDocumentBuilderWithoutDatasourceTable(t *testing.T) {
+	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
+	store := db.NewTestStore(t)
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
+		_, err := sess.Exec("DROP TABLE data_source")
+		return err
+	})
+	require.NoError(t, err)
+
+	key := &resourcepb.ResourceKey{Namespace: "stacks-13", Group: "dashboard.grafana.app", Resource: "dashboards", Name: "example"}
+	infos, err := All(iamTestRegistry(t), store, nil)
+	require.NoError(t, err)
+	idx := slices.IndexFunc(infos, func(info resource.DocumentBuilderInfo) bool {
+		return info.GroupResource.Group == key.Group && info.GroupResource.Resource == key.Resource
+	})
+	require.NotEqual(t, -1, idx)
+	builder, err := infos[idx].Namespaced(t.Context(), key.Namespace, nil)
+	require.NoError(t, err)
+
+	value := []byte(`{
+		"metadata":{"name":"example","namespace":"stacks-13"},
+		"spec":{"elements":{"p":{"kind":"Panel","spec":{"data":{"spec":{"queries":[
+			{"kind":"PanelQuery","spec":{"query":{"kind":"DataQuery","group":"prometheus","datasource":{"name":"prom-uid"}}}}
+		]}}}}}}
+	}`)
+	doc, err := builder.BuildDocument(t.Context(), key, 1, value)
+	require.NoError(t, err)
+	require.Equal(t, resource.ResourceReferences{
+		{Group: "prometheus", Kind: "DataSource", Name: "prom-uid", Relation: "depends-on"},
+	}, doc.References)
+	assert.Equal(t, []string{"prometheus"}, doc.Fields[DASHBOARD_DS_TYPES])
+}
+
 func TestDashboardDocumentBuilderResolvesV2DefaultDatasourceSelector(t *testing.T) {
 	builder := DashboardDocumentBuilder{DatasourceLookup: dashboard.CreateDatasourceLookup([]*dashboard.DatasourceQueryResult{
 		{UID: "prom-a", Name: "A Prometheus", Type: "prometheus"},

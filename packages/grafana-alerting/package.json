@@ -108,7 +108,7 @@
   "peerDependencies": {
     "@grafana/data": ">=13.2 <14",
     "@grafana/runtime": ">=13.2 <14",
-    "@grafana/ui": ">=13.2 <14",
+    "@grafana/ui": ">=13.2 <14 || ^100.0.0",
     "msw": "^2.0.0",
     "react": ">=19",
     "react-dom": ">=19"

@@ -7455,6 +7455,14 @@
     "placeholder": "ダッシュボードを選択",
     "unknown-dashboard": "不明なダッシュボード（{{uid}}）"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "このデータソースはフィルターをサポートしていません。",
@@ -7956,11 +7964,6 @@
       },
       "resource-validation-error-title": "変更を保存できません",
       "save-and-overwrite": "保存して上書き"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "変換を追加"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "<person />が{{timeAgo}}に実施",
@@ -13718,7 +13721,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "k6と合成モニタリングの洞察でパフォーマンスを最適化する",
-      "title": "テストと合成"
+      "title": ""
     },
     "upgrading": {
       "title": "統計とライセンス"
@@ -16422,6 +16425,7 @@
       "min-interval": "最小間隔",
       "min-interval-tooltip": "間隔の下限。データが毎分書き込まれる場合は、書き込み頻度に合わせて1分に設定することをお勧めします。",
       "no-limit": "制限なし",
+      "region-label": "",
       "relative-time": "相対時間",
       "relative-time-tooltip": "個々のパネルの相対時間範囲を上書きします。例えば、過去5分に設定するには、now-5mを使用します。",
       "time-range-max-data-points": "時間範囲/最大データポイント",
@@ -16486,6 +16490,14 @@
       "card-click": "カード{{id}}を選択",
       "card-multi-select": "カード{{id}}を一括選択に含める",
       "data": "データ",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "選択",
       "footer-select-label": "複数の項目を選択",
       "more-add-options": "",
@@ -18140,12 +18152,6 @@
     "empty": {
       "add-transformation-body": "変換を使用すると、視覚化の表示前にさまざまな方法でデータを変更できます。<br/>これには、データの結合、フィールド名の変更、計算、表示用のデータのフォーマットなどが含まれます。",
       "add-transformation-header": "変換を追加"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "変換を使用すると、視覚化の表示前にさまざまな方法でデータを変更できます。<br/>これには、データの結合、フィールド名の変更、計算、表示用のデータのフォーマットなどが含まれます。",
-        "add-transformation-header": "データの変換を開始"
-      }
     }
   },
   "transformers": {
