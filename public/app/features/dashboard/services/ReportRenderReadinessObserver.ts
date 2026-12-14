@@ -4,39 +4,47 @@ import { registerPerformanceObserver } from './performanceUtils';
 import { sendRenderComplete } from './sendRenderComplete';
 
 const TEXT_PANEL_RENDER_STATE = 'data-text-panel-render-state';
-const unreadyTextFrame = `iframe[${TEXT_PANEL_RENDER_STATE}]:not([${TEXT_PANEL_RENDER_STATE}="ready"])`;
+const loadingTextFrame = `iframe[${TEXT_PANEL_RENDER_STATE}="loading"]`;
+
+// Like notebook exports, print a partial report before the renderer's default readiness timeout.
+const TEXT_FRAME_FALLBACK_MS = 20_000;
 
 /**
- * Scene profiling tracks the host panel render, not asynchronous content inside Text v2 frames.
+ * Signals the image renderer through its chromedp binding when a render target is ready to capture.
+ * The dashboard_view profile covers queries and host panel rendering, but not asynchronous content
+ * inside Text v2 frames.
  */
 export class ReportRenderReadinessObserver implements performanceUtils.ScenePerformanceObserver {
-  private textFrameObserver?: MutationObserver;
+  private waitingForTextFrames = false;
 
   onDashboardInteractionComplete = (data: performanceUtils.DashboardInteractionCompleteData): void => {
     if (
       data.interactionType !== 'dashboard_view' ||
-      typeof window.__grafanaImageRendererMessageChannel !== 'function'
+      typeof window.__grafanaImageRendererMessageChannel !== 'function' ||
+      this.waitingForTextFrames
     ) {
       return;
     }
 
-    this.textFrameObserver?.disconnect();
-    this.textFrameObserver = undefined;
-
-    if (!document.querySelector(unreadyTextFrame)) {
+    if (!document.querySelector(loadingTextFrame)) {
       sendRenderComplete(true);
       return;
     }
 
-    // Any completion message starts capture, even on failure. Let the renderer time out if a frame stays unready.
-    this.textFrameObserver = new MutationObserver(() => {
-      if (!document.querySelector(unreadyTextFrame)) {
-        this.textFrameObserver?.disconnect();
-        this.textFrameObserver = undefined;
-        sendRenderComplete(true);
+    this.waitingForTextFrames = true;
+    const print = () => {
+      observer.disconnect();
+      clearTimeout(fallbackTimer);
+      this.waitingForTextFrames = false;
+      sendRenderComplete(true);
+    };
+    const observer = new MutationObserver(() => {
+      if (!document.querySelector(loadingTextFrame)) {
+        print();
       }
     });
-    this.textFrameObserver.observe(document.body, {
+    const fallbackTimer = setTimeout(print, TEXT_FRAME_FALLBACK_MS);
+    observer.observe(document.body, {
       attributeFilter: [TEXT_PANEL_RENDER_STATE],
       childList: true,
       subtree: true,

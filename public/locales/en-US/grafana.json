@@ -18029,6 +18029,7 @@
       "per-row": "Per row"
     },
     "sandbox": {
+      "capture-unavailable": "Text panel content could not be rendered",
       "diagram-error": "Diagram could not be rendered",
       "title": "Text panel content"
     },

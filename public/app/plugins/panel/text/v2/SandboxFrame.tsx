@@ -1,7 +1,9 @@
+import { css } from '@emotion/css';
 import type { MermaidConfig } from 'mermaid';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { textUtil } from '@grafana/data';
+import { t } from '@grafana/i18n';
 
 import { loadSandboxMermaid, loadSandboxRuntime } from './loadSandboxRuntime';
 import {
@@ -106,28 +108,40 @@ function FrameDocument(props: SandboxFrameProps & { onRecreate: () => void }) {
     }
   }, [onHeight, dimensions]);
 
+  const showCapturePlaceholder =
+    sandboxState.status !== 'ready' && typeof window.__grafanaImageRendererMessageChannel === 'function';
+
   return (
-    <iframe
-      ref={iframeRef}
-      title={title}
-      sandbox={
-        protectedFrame
-          ? 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation'
-          : undefined
-      }
-      referrerPolicy={protectedFrame ? 'no-referrer' : undefined}
-      data-text-content-height={dimensions.contentHeight || undefined}
-      data-text-panel-render-state={sandboxState.status}
-      style={{
-        width: '100%',
-        height: Math.max(dimensions.height, minHeight),
-        border: 0,
-        // Inline frames leave a baseline gap below, which overflows a container sized to the frame.
-        display: 'block',
-      }}
-    />
+    <>
+      <iframe
+        ref={iframeRef}
+        title={title}
+        sandbox={
+          protectedFrame
+            ? 'allow-scripts allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation'
+            : undefined
+        }
+        referrerPolicy={protectedFrame ? 'no-referrer' : undefined}
+        data-text-content-height={dimensions.contentHeight || undefined}
+        data-text-panel-render-state={sandboxState.status}
+        style={{
+          width: '100%',
+          height: Math.max(dimensions.height, minHeight),
+          border: 0,
+          // Inline frames leave a baseline gap below, which overflows a container sized to the frame.
+          display: 'block',
+        }}
+      />
+      {showCapturePlaceholder && (
+        <span className={capturePlaceholderStyle}>
+          {t('textng.sandbox.capture-unavailable', 'Text panel content could not be rendered')}
+        </span>
+      )}
+    </>
   );
 }
+
+const capturePlaceholderStyle = css({ position: 'absolute', insetBlockStart: 0, insetInlineStart: 0 });
 
 function useFrameRuntime({
   html,

@@ -108,15 +108,39 @@ describe('report capture', () => {
     expect(renderer).toHaveBeenCalledWith(JSON.stringify({ type: 'REPORT_RENDER_COMPLETE', data: { success: true } }));
   });
 
-  it('withholds completion when a text frame reaches its watchdog without rendering', async () => {
+  it('prints the panel error with the rest of the report when a frame fails', async () => {
+    render(<SandboxFrame {...props()} />);
+    await frame();
+    observer.onDashboardInteractionComplete(dashboardViewComplete);
+    expect(renderer).not.toHaveBeenCalled();
+
+    await act(async () => jest.advanceTimersByTime(WATCHDOG_TIMEOUT_MS));
+    expect(renderer).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Text panel content could not be rendered')).toBeVisible();
+  });
+
+  it('prints after 20 seconds even if a replacement frame is still loading', async () => {
     const options = props();
-    render(<SandboxFrame {...options} />);
+    const { rerender } = render(<SandboxFrame key="first" {...options} />);
     await frame();
     observer.onDashboardInteractionComplete(dashboardViewComplete);
 
-    await act(async () => jest.advanceTimersByTime(WATCHDOG_TIMEOUT_MS));
-    expect(options.onState).toHaveBeenLastCalledWith({ status: 'error', resources: [] });
+    await act(async () => jest.advanceTimersByTime(10_000));
+    rerender(<SandboxFrame key="replacement" {...options} />);
+    const replacement = await frame();
+    observer.onDashboardInteractionComplete(dashboardViewComplete);
+
+    await act(async () => jest.advanceTimersByTime(9_999));
     expect(renderer).not.toHaveBeenCalled();
+
+    await act(async () => jest.advanceTimersByTime(1));
+    expect(renderer).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Text panel content could not be rendered')).toBeVisible();
+
+    notify(replacement, 'ready');
+    await act(async () => notify(replacement, 'rendered'));
+    expect(renderer).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('Text panel content could not be rendered')).not.toBeInTheDocument();
   });
 });
 
