@@ -29,7 +29,9 @@ func (s *RemoteServer) loadIdentity(ctx context.Context, ns types.NamespaceInfo,
 	identity = &authzv1.LegacyPermissionIdentity{Type: subject.Type, Groups: slices.Clone(subject.Groups), OrgRole: string(types.RoleNone)}
 	if types.IdentityType(subject.Type) == types.TypeAnonymous {
 		if orgID > 0 {
-			identity.OrgRole = s.loader.cfg.Anonymous.OrgRole
+			// The process config is not the tenant's config. Use the role that the standalone
+			// RBAC service gives anonymous users, until the server reads tenant settings.
+			identity.OrgRole = string(types.RoleViewer)
 		}
 		return identity, nil
 	}
