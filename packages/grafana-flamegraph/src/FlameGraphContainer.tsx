@@ -8,10 +8,10 @@ import { type DataFrame, type GrafanaTheme2 } from '@grafana/data';
 import { ThemeContext } from '@grafana/ui';
 
 import { type GetExtraContextMenuButtonsFunction } from './FlameGraph/FlameGraphContextMenu';
-import { FlameGraphDataContainer } from './FlameGraph/dataTransform';
+import { FlameGraphDataContainer, type LevelItem } from './FlameGraph/dataTransform';
 import FlameGraphHeader from './FlameGraphHeader';
 import FlameGraphPane from './FlameGraphPane';
-import { ProgressiveDataContainer } from './Progressive/ProgressiveDataContainer';
+import { findClosestItem, ProgressiveDataContainer } from './Progressive/ProgressiveDataContainer';
 import { ProgressiveModel } from './Progressive/ProgressiveModel';
 import { type ProfileProjectionSource } from './Progressive/types';
 import { MIN_WIDTH_FOR_SPLIT_VIEW, FLAMEGRAPH_CONTAINER_HEIGHT } from './constants';
@@ -209,8 +209,8 @@ const FlameGraphContainer = ({
   }, []);
 
   const focusedItemIndexes = useMemo(
-    () => getFocusedItemIndexes(focusedItems, dataContainer),
-    [focusedItems, dataContainer]
+    () => getFocusedItemIndexes(focusedItems, dataContainer, Boolean(keepFocusOnDataChange)),
+    [focusedItems, dataContainer, keepFocusOnDataChange]
   );
 
   const styles = getStyles(theme, Boolean(fillHeight));
@@ -383,18 +383,22 @@ const subscribeToNothing = () => () => {};
 
 function getFocusedItemIndexes(
   focusedItems: FocusedItems | undefined,
-  dataContainer: FlameGraphDataContainer | undefined
+  dataContainer: FlameGraphDataContainer | undefined,
+  keepFocusOnDataChange: boolean
 ): number[] | undefined {
   if (!focusedItems) {
     return undefined;
   }
   const { itemIndexes, container } = focusedItems;
-  if (
-    container === dataContainer ||
-    !(dataContainer instanceof ProgressiveDataContainer) ||
-    !dataContainer.isRevisionOf(container)
-  ) {
+  if (container === dataContainer || !container || !dataContainer) {
     return itemIndexes;
+  }
+  if (!(dataContainer instanceof ProgressiveDataContainer) || !dataContainer.isRevisionOf(container)) {
+    if (!(dataContainer instanceof ProgressiveDataContainer) && !(container instanceof ProgressiveDataContainer)) {
+      return itemIndexes;
+    }
+    const item = keepFocusOnDataChange ? findItemByIndexes(container, itemIndexes) : undefined;
+    return item && findClosestItem(container, item, dataContainer)?.itemIndexes;
   }
 
   const remapped: number[] = [];
@@ -407,6 +411,23 @@ function getFocusedItemIndexes(
     remapped.push(current);
   }
   return remapped;
+}
+
+function findItemByIndexes(container: FlameGraphDataContainer, itemIndexes: number[]): LevelItem | undefined {
+  if (container instanceof ProgressiveDataContainer) {
+    return container.getItem(itemIndexes[0]);
+  }
+  for (const level of container.getLevels()) {
+    for (const item of level) {
+      if (
+        item.itemIndexes.length === itemIndexes.length &&
+        item.itemIndexes.every((index, i) => index === itemIndexes[i])
+      ) {
+        return item;
+      }
+    }
+  }
+  return undefined;
 }
 
 /**

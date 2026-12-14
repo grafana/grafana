@@ -372,6 +372,32 @@ export class ProgressiveDataContainer extends FlameGraphDataContainer {
   }
 }
 
+export function findClosestItem(
+  previous: FlameGraphDataContainer,
+  item: LevelItem,
+  current: FlameGraphDataContainer
+): LevelItem | undefined {
+  const path: string[] = [];
+  let node = item;
+  while (node.parents?.length) {
+    path.push(previous.getLabel(node.itemIndexes[0]));
+    node = node.parents[0];
+  }
+  if (node !== previous.getLevels()[0]?.[0]) {
+    return undefined;
+  }
+
+  let found = current.getLevels()[0]?.[0];
+  for (let i = path.length - 1; found && i >= 0; i--) {
+    const child = found.children.find((c) => current.getLabel(c.itemIndexes[0]) === path[i]);
+    if (!child) {
+      break;
+    }
+    found = child;
+  }
+  return found;
+}
+
 function invertLevels(levels: LevelItem[][]): LevelItem[][] {
   const last = levels.length - 1;
   for (const level of levels) {

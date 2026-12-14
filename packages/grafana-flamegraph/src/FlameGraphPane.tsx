@@ -8,7 +8,7 @@ import FlameGraphCallTreeContainer from './CallTree/FlameGraphCallTreeContainer'
 import FlameGraph from './FlameGraph/FlameGraph';
 import { type GetExtraContextMenuButtonsFunction } from './FlameGraph/FlameGraphContextMenu';
 import { type FlameGraphDataContainer } from './FlameGraph/dataTransform';
-import { ProgressiveDataContainer } from './Progressive/ProgressiveDataContainer';
+import { findClosestItem, ProgressiveDataContainer } from './Progressive/ProgressiveDataContainer';
 import FlameGraphTopTableContainer from './TopTable/FlameGraphTopTableContainer';
 import { FLAMEGRAPH_CONTAINER_HEIGHT } from './constants';
 import { useColorScheme } from './hooks';
@@ -141,10 +141,14 @@ const FlameGraphPane = ({
     }
 
     if (dataContainer && focusedItemData) {
-      const item = dataContainer.getNodesWithLabel(focusedItemData.label)?.[0];
+      const item =
+        previousDataContainer &&
+        (dataContainer instanceof ProgressiveDataContainer || previousDataContainer instanceof ProgressiveDataContainer)
+          ? findClosestItem(previousDataContainer, focusedItemData.item, dataContainer)
+          : dataContainer.getNodesWithLabel(focusedItemData.label)?.[0];
 
       if (item) {
-        setFocusedItemData({ ...focusedItemData, item });
+        setFocusedItemData({ ...focusedItemData, label: dataContainer.getLabel(item.itemIndexes[0]), item });
 
         const levels = dataContainer.getLevels();
         const totalViewTicks = levels.length ? levels[0][0].value : 0;

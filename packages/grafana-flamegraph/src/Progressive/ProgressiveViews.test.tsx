@@ -1,12 +1,12 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRef } from 'react';
+import { type ReactElement, useRef } from 'react';
 
 import { createTheme } from '@grafana/data';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 
 import FlameGraphContainer from '../FlameGraphContainer';
-import { UNRESOLVED_REPORT_DELAY } from '../constants';
+import { PIXELS_PER_LEVEL, UNRESOLVED_REPORT_DELAY } from '../constants';
 
 import { FakeSource, flush, flushTimersWith, fnode, seedFrame, type SeedNode } from './testHelpers';
 
@@ -68,6 +68,41 @@ async function renderFlameGraph(seed: SeedNode, source: FakeSource, options: { d
     );
   });
   await act(flush);
+}
+
+async function renderRefreshable(source: FakeSource, keepFocusOnDataChange = true) {
+  const view = (projectionSource: FakeSource) => (
+    <FlameGraphContainer
+      data={seedFrame(truncated)}
+      getTheme={getTheme}
+      projectionSource={projectionSource}
+      keepFocusOnDataChange={keepFocusOnDataChange}
+    />
+  );
+  let rerender: (ui: ReactElement) => void;
+  await act(async () => {
+    rerender = render(view(source)).rerender;
+  });
+  await act(flush);
+  return async (next: FakeSource) => {
+    await act(async () => rerender(view(next)));
+    await act(flush);
+  };
+}
+
+const CANVAS_WIDTH = 1000;
+
+async function focusBlock(user: ReturnType<typeof userEvent.setup>, at: number, level: number) {
+  const click = new MouseEvent('click', { bubbles: true });
+  Object.defineProperty(click, 'offsetX', { get: () => at * CANVAS_WIDTH });
+  Object.defineProperty(click, 'offsetY', { get: () => level * PIXELS_PER_LEVEL + PIXELS_PER_LEVEL / 2 });
+  fireEvent(screen.getByTestId('flameGraph'), click);
+  await user.click(screen.getByText('Focus block'));
+  await act(flush);
+}
+
+function focusedShare() {
+  return screen.queryByText(/% of total$/)?.textContent?.trim();
 }
 
 async function reportDemand() {
@@ -376,6 +411,58 @@ describe('progressive loading in views', () => {
     await reportDemand();
 
     expect(source.requests).toEqual([]);
+  });
+
+  describe('when the profile is refreshed', () => {
+    let clientWidth: jest.SpyInstance;
+
+    beforeEach(() => {
+      mockBoundingClientRect({ width: 1600, height: 600, right: 1600, bottom: 600 });
+      clientWidth = jest.spyOn(HTMLCanvasElement.prototype, 'clientWidth', 'get').mockReturnValue(CANVAS_WIDTH);
+    });
+
+    afterEach(() => {
+      clientWidth.mockRestore();
+    });
+
+    it('keeps the focus on the same node', async () => {
+      const source = new FakeSource();
+      const refresh = await renderRefreshable(source);
+      await act(() => source.respond([], rootBatch));
+      await focusBlock(user, 0.75, 1);
+      expect(focusedShare()).toBe('30% of total');
+
+      await refresh(new FakeSource());
+
+      expect(focusedShare()).toBe('30% of total');
+    });
+
+    it('focuses the closest loaded node until the focused one is loaded again', async () => {
+      const source = new FakeSource();
+      const refresh = await renderRefreshable(source);
+      await act(() => source.respond([], rootBatch));
+      await focusBlock(user, 0.5, 2);
+      expect(focusedShare()).toBe('20% of total');
+
+      const next = new FakeSource();
+      await refresh(next);
+      expect(focusedShare()).toBe('60% of total');
+
+      await act(() => next.respond([], rootBatch));
+      expect(focusedShare()).toBe('20% of total');
+    });
+
+    it('drops the focus when keepFocusOnDataChange is off', async () => {
+      const source = new FakeSource();
+      const refresh = await renderRefreshable(source, false);
+      await act(() => source.respond([], rootBatch));
+      await focusBlock(user, 0.75, 1);
+      expect(focusedShare()).toBe('30% of total');
+
+      await refresh(new FakeSource());
+
+      expect(focusedShare()).toBeUndefined();
+    });
   });
 
   it('computes diff percentages from the totals of each side', async () => {
