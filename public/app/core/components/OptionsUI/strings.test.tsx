@@ -213,6 +213,41 @@ describe('StringArrayEditor', () => {
     expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['', 'two']);
   });
 
+  it('removes the clicked row when a cleared row above it is removed on blur', async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor initial={['one', 'two', 'three']} />);
+
+    await user.clear(screen.getByDisplayValue('one'));
+    await user.click(screen.getByRole('button', { name: 'Remove two' }));
+
+    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['three']);
+  });
+
+  it('removes the clicked row when the parent has not passed back the blur removal yet', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    render(
+      <StringArrayEditor value={['one', 'two', 'three']} onChange={onChange} item={baseItem} context={emptyContext} />
+    );
+
+    await user.clear(screen.getByDisplayValue('one'));
+    await user.click(screen.getByRole('button', { name: 'Remove two' }));
+
+    expect(onChange).toHaveBeenLastCalledWith(['three']);
+  });
+
+  it('moves focus to the next row value when tabbing out of a cleared row', async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor initial={['one', 'two', 'three']} />);
+
+    await user.clear(screen.getByDisplayValue('one'));
+    await user.tab();
+    await user.tab();
+
+    expect(screen.getByDisplayValue('two')).toHaveFocus();
+    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['two', 'three']);
+  });
+
   it('adds a new string from the add row on Enter', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();

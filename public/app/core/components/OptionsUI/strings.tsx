@@ -11,17 +11,18 @@ type Props = StandardEditorProps<string[], StringFieldConfigSettings>;
 type ValueChangeEvent = React.KeyboardEvent<HTMLInputElement> | React.FocusEvent<HTMLInputElement>;
 
 interface StringArrayRowProps {
+  id: string;
   value: string;
   index: number;
   className: string;
-  onValueChange: (e: ValueChangeEvent, index: number) => void;
-  onRemove: (index: number) => void;
+  onValueChange: (e: ValueChangeEvent, id: string) => void;
+  onRemove: (id: string) => void;
 }
 
-// Rows are keyed by index so they never remount, which would drop focus from the remove button.
+// Rows are keyed by a stable id, so removing one row never moves focus or a click onto another row.
 // The input stays uncontrolled while typing and is synced here when the value changes from outside,
-// for example after a removal shifts the rows or the parent resets the value.
-const StringArrayRow = ({ value, index, className, onValueChange, onRemove }: StringArrayRowProps) => {
+// for example when the parent resets the value.
+const StringArrayRow = ({ id, value, index, className, onValueChange, onRemove }: StringArrayRowProps) => {
   const inputRef = useRef<HTMLInputElement>(null);
 
   useLayoutEffect(() => {
@@ -35,8 +36,8 @@ const StringArrayRow = ({ value, index, className, onValueChange, onRemove }: St
       ref={inputRef}
       className={className}
       defaultValue={value}
-      onBlur={(e) => onValueChange(e, index)}
-      onKeyDown={(e) => onValueChange(e, index)}
+      onBlur={(e) => onValueChange(e, id)}
+      onKeyDown={(e) => onValueChange(e, id)}
       suffix={
         <IconButton
           name="trash-alt"
@@ -48,13 +49,13 @@ const StringArrayRow = ({ value, index, className, onValueChange, onRemove }: St
                 })
               : t('options-ui.strings.remove-item-aria-label', 'Remove item {{index}}', { index: index + 1 })
           }
-          onClick={() => onRemove(index)}
+          onClick={() => onRemove(id)}
           onBlur={(e) => {
             // A cleared row stays while focus moves to this button. Remove it once focus leaves the row.
             const input = inputRef.current;
             const leftRow = !(e.relatedTarget instanceof Node && input?.parentElement?.contains(e.relatedTarget));
             if (input && !input.value.trim() && leftRow) {
-              onRemove(index);
+              onRemove(id);
             }
           }}
         />
@@ -63,21 +64,78 @@ const StringArrayRow = ({ value, index, className, onValueChange, onRemove }: St
   );
 };
 
+interface Rows {
+  values: string[];
+  ids: string[];
+  nextId: number;
+}
+
+interface RowState {
+  // The rows that match the current value prop.
+  confirmed: Rows;
+  // Rows we sent with onChange that the parent has not passed back yet.
+  pending: Rows | null;
+}
+
+const sameValues = (a: string[], b: string[]) => a.length === b.length && a.every((v, i) => v === b[i]);
+
+// Keep ids by position when the value changes from outside, adding or dropping them at the end.
+const syncRows = (rows: Rows, value: string[]): Rows => {
+  const ids = rows.ids.slice(0, value.length);
+  let nextId = rows.nextId;
+  while (ids.length < value.length) {
+    ids.push(String(nextId++));
+  }
+  return { values: [...value], ids, nextId };
+};
+
+const withoutIndex = <T,>(list: T[], idx: number) => list.filter((_, i) => i !== idx);
+
 export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
   const [showAdd, setShowAdd] = useState(false);
   const styles = useStyles2(getStyles);
+  const [rowState, setRowState] = useState<RowState>(() => ({
+    confirmed: syncRows({ values: [], ids: [], nextId: 0 }, value),
+    pending: null,
+  }));
+
+  let { confirmed } = rowState;
+  if (!sameValues(confirmed.values, value)) {
+    const { pending } = rowState;
+    confirmed = pending && sameValues(pending.values, value) ? pending : syncRows(confirmed, value);
+    setRowState({ confirmed, pending: null });
+  }
+
+  // The latest rows, including any change sent to the parent but not passed back yet. Handlers use it
+  // so a second event right after a removal (for example a click after a blur) still finds its row.
+  const latest = useRef<Rows>(confirmed);
+  useLayoutEffect(() => {
+    latest.current = confirmed;
+  }, [confirmed]);
+
+  const commit = useCallback(
+    (next: Rows) => {
+      latest.current = next;
+      setRowState((state) => ({ ...state, pending: next }));
+      onChange(next.values);
+    },
+    [onChange]
+  );
 
   const onRemoveString = useCallback(
-    (index: number) => {
-      const copy = [...value];
-      copy.splice(index, 1);
-      onChange(copy);
+    (id: string) => {
+      const rows = latest.current;
+      const idx = rows.ids.indexOf(id);
+      if (idx < 0) {
+        return;
+      }
+      commit({ ...rows, values: withoutIndex(rows.values, idx), ids: withoutIndex(rows.ids, idx) });
     },
-    [value, onChange]
+    [commit]
   );
 
   const onValueChange = useCallback(
-    (e: ValueChangeEvent, idx: number) => {
+    (e: ValueChangeEvent, id: string | null) => {
       if ('key' in e) {
         if (e.key !== 'Enter') {
           return;
@@ -85,19 +143,25 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
       }
 
       // Form event, or Enter
+      const rows = latest.current;
       const v = e.currentTarget.value.trim();
-      if (idx < 0) {
+      if (id === null) {
         if (v) {
           e.currentTarget.value = ''; // reset last value
-          onChange([...value, v]);
+          commit({ values: [...rows.values, v], ids: [...rows.ids, String(rows.nextId)], nextId: rows.nextId + 1 });
         }
         setShowAdd(false);
         return;
       }
 
+      const idx = rows.ids.indexOf(id);
+      if (idx < 0) {
+        return;
+      }
+
       if (!v) {
         // Clicking this row's remove button blurs the input first. Leave the row in place so the click
-        // removes it, instead of the rows shifting and the click hitting the next one.
+        // removes it.
         if (
           !('key' in e) &&
           e.relatedTarget instanceof Node &&
@@ -105,15 +169,15 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
         ) {
           return;
         }
-        return onRemoveString(idx);
+        return onRemoveString(id);
       }
 
       e.currentTarget.value = v;
-      const copy = [...value];
-      copy[idx] = v;
-      onChange(copy);
+      const values = [...rows.values];
+      values[idx] = v;
+      commit({ ...rows, values });
     },
-    [value, onChange, onRemoveString]
+    [commit, onRemoveString]
   );
 
   const placeholder = item.settings?.placeholder || 'Add text';
@@ -122,7 +186,8 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
     <div>
       {value.map((v, index) => (
         <StringArrayRow
-          key={index}
+          key={confirmed.ids[index]}
+          id={confirmed.ids[index]}
           value={v || ''}
           index={index}
           className={styles.textInput}
@@ -137,8 +202,8 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
           className={styles.textInput}
           placeholder={placeholder}
           defaultValue={''}
-          onBlur={(e) => onValueChange(e, -1)}
-          onKeyDown={(e) => onValueChange(e, -1)}
+          onBlur={(e) => onValueChange(e, null)}
+          onKeyDown={(e) => onValueChange(e, null)}
           suffix={<Icon name="plus-circle" />}
         />
       ) : (
