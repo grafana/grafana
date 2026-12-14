@@ -83,7 +83,7 @@ describe('WelcomeScreen', () => {
     expect(ui.importRules.query()).not.toBeInTheDocument();
   });
 
-  it('adds a slide about data source-managed rules, with import and install buttons, when external rule sources exist', async () => {
+  it('opens on a slide about data source-managed rules, with import and install buttons, when external rule sources exist', async () => {
     grantUserPermissions([
       AccessControlAction.AlertingRuleCreate,
       AccessControlAction.AlertingProvisioningSetStatus,
@@ -93,7 +93,7 @@ describe('WelcomeScreen', () => {
     setupExternalRulesSource();
     render(<WelcomeScreen />);
 
-    await userEvent.click(await ui.lastSlide(5).find());
+    await ui.dialog.find();
 
     expect(ui.title.get()).toHaveTextContent("Data source-managed rules aren't listed");
     expect(ui.importRules.get()).toHaveAttribute('href', '/alerting/import-datasource-managed-rules');
@@ -104,7 +104,7 @@ describe('WelcomeScreen', () => {
     setupExternalRulesSource();
     render(<WelcomeScreen />);
 
-    await userEvent.click(await ui.lastSlide(5).find());
+    await ui.dialog.find();
 
     expect(ui.importRules.get()).toBeInTheDocument();
     expect(ui.installPlugin.query()).not.toBeInTheDocument();

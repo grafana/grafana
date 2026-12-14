@@ -242,7 +242,8 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
   ];
 
   if (hasExternalSources) {
-    slides.push({
+    // Missing rules are the change users notice first, so it leads.
+    slides.unshift({
       id: 'data-source-rules',
       icon: 'eye-slash',
       badgeText,
