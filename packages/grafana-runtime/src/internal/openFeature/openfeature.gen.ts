@@ -222,6 +222,8 @@ export const FlagKeys = {
   GrafanaDashboardsAutoHeightPanels: "grafana.dashboardsAutoHeightPanels",
   /** Enables the draft dashboard lifecycle: new dashboards can be created as drafts that stay hidden from list and search until they are published */
   GrafanaDraftDashboards: "grafana.draftDashboards",
+  /** Shows the Drilldown home page with the services from the Knowledge Graph at /drilldown */
+  GrafanaDrilldownFrontDoor: "grafana.drilldownFrontDoor",
   /** Check for the existence of logs when linking from the Trace View */
   GrafanaDynamicTraceToLogs: "grafana.dynamicTraceToLogs",
   /** Enables UI changes for integrations that require a scope to always be selected (for example, hides the scope selector's Remove all button) */
@@ -1588,6 +1590,17 @@ export const useFlagGrafanaDashboardsAutoHeightPanels = (options?: ReactFlagEval
  */
 export const useFlagGrafanaDraftDashboards = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.draftDashboards", false, options).value;
+};
+
+/**
+ * Shows the Drilldown home page with the services from the Knowledge Graph at /drilldown
+ *
+ * **Details:**
+ * - flag key: `grafana.drilldownFrontDoor`
+ * - default value: `false`
+ */
+export const useFlagGrafanaDrilldownFrontDoor = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.drilldownFrontDoor", false, options).value;
 };
 
 /**

@@ -3723,6 +3723,15 @@ var (
 			Expression:  "false",
 			Generate:    Generate{Go: true},
 		},
+		{
+			Name:         "grafana.drilldownFrontDoor",
+			Description:  "Shows the Drilldown home page with the services from the Knowledge Graph at /drilldown",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaObservabilityMetricsSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
 
 		// tl;dr: name your new flag `component.featureName`, specify Go and/or React generation targets, and use with OpenFeature!
 		//
