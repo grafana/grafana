@@ -49,6 +49,14 @@ const StringArrayRow = ({ value, index, className, onValueChange, onRemove }: St
               : t('options-ui.strings.remove-item-aria-label', 'Remove item {{index}}', { index: index + 1 })
           }
           onClick={() => onRemove(index)}
+          onBlur={(e) => {
+            // A cleared row stays while focus moves to this button. Remove it once focus leaves the row.
+            const input = inputRef.current;
+            const leftRow = !(e.relatedTarget instanceof Node && input?.parentElement?.contains(e.relatedTarget));
+            if (input && !input.value.trim() && leftRow) {
+              onRemove(index);
+            }
+          }}
         />
       }
     />

@@ -190,6 +190,29 @@ describe('StringArrayEditor', () => {
     expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['two']);
   });
 
+  it('removes a cleared row when focus tabs past its remove button', async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor initial={['one', 'two']} />);
+
+    await user.clear(screen.getByDisplayValue('one'));
+    await user.tab();
+    expect(screen.getByRole('button', { name: 'Remove one' })).toHaveFocus();
+    await user.tab();
+
+    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['two']);
+  });
+
+  it('keeps a cleared row when focus moves from its remove button back to the input', async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor initial={['one', 'two']} />);
+
+    await user.clear(screen.getByDisplayValue('one'));
+    await user.tab();
+    await user.tab({ shift: true });
+
+    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['', 'two']);
+  });
+
   it('adds a new string from the add row on Enter', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();
