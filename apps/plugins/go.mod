@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/apps/plugins
 
-go 1.26.11
+go 1.26.12
 
 replace github.com/grafana/grafana => ../..
 
