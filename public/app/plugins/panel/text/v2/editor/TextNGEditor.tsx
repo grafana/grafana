@@ -35,8 +35,8 @@ import { catchTemplateError, interpolateTemplate, MAX_CSS_CHARS, type RowWindow 
 import { getInterpolateFormat, transformContent, getCodeMirrorLanguage, TRANSPARENT_EDITOR_THEME } from '../utils';
 
 import { TextNGEditorFooter } from './TextNGEditorFooter';
+import { TextNGEditorToolbar } from './TextNGEditorToolbar';
 import { TextNGFeedbackButton } from './TextNGFeedbackButton';
-import { TextNGFormatToolbar } from './TextNGFormatToolbar';
 import { displayCompletion } from './displayCompletion';
 import { getEditorLayoutStyles } from './editorLayout';
 import { getThemeVariableSuggestions } from './themeVariableSuggestions';
@@ -150,13 +150,12 @@ export function TextNGEditor({
   const toolbarPanel = useMemo(() => showPanel.of(() => ({ dom: panelHost, top: true })), [panelHost]);
   const templateExtensions = useMemo(() => (mode === TextMode.Code ? [] : [toolbarPanel]), [mode, toolbarPanel]);
   const cssExtensions = useMemo(() => [toolbarPanel, cssExtension], [toolbarPanel]);
-  const files = [
-    {
-      value: 'template',
-      label: t('textng.editor.mode-html', 'HTML'),
-    },
-    { value: 'css', label: t('textng.editor.css-file', 'CSS') },
-  ] satisfies Array<{ value: EditorFile; label: string }>;
+  const sharedEditorProps = {
+    height: '100%',
+    lineWrapping: true,
+    theme: transparent ? TRANSPARENT_EDITOR_THEME : undefined,
+    variableCompletionOptions,
+  };
   const editingCss = file === 'css' && mode === TextMode.HTML;
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
@@ -390,54 +389,39 @@ export function TextNGEditor({
             onBlur={commitDraft}
             onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
           >
-            {mode !== TextMode.Code &&
-              createPortal(
-                <div className={styles.editorToolbar}>
-                  {!editingCss && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
-                  {mode === TextMode.HTML && (
-                    <div className={styles.filePicker}>
-                      <RadioButtonGroup
-                        options={files}
-                        value={file}
-                        onChange={(next: EditorFile) => {
-                          setFile(next);
-                          onFileChange?.(next);
-                        }}
-                        aria-label={t('textng.editor.edit-file', 'Edit file')}
-                        size="sm"
-                      />
-                    </div>
-                  )}
-                </div>,
-                panelHost
-              )}
+            {createPortal(
+              <TextNGEditorToolbar
+                mode={mode}
+                file={file}
+                editorContainerRef={editorContainerRef}
+                onFileChange={(next) => {
+                  setFile(next);
+                  onFileChange?.(next);
+                }}
+              />,
+              panelHost
+            )}
             {editingCss ? (
               <CodeMirrorEditor
+                {...sharedEditorProps}
                 key="css"
                 value={css ?? ''}
                 onChange={(value) => onCssChange?.(value)}
                 extensions={cssExtensions}
-                theme={transparent ? TRANSPARENT_EDITOR_THEME : undefined}
                 variableSuggestions={themeSuggestions}
-                variableCompletionOptions={variableCompletionOptions}
-                height="100%"
-                lineWrapping
                 aria-label={t('textng.editor.css-file', 'CSS')}
               />
             ) : (
               <CodeMirrorEditor
+                {...sharedEditorProps}
                 value={draft}
                 onChange={handleDraftChange}
                 language={editorLanguage}
                 variableSuggestions={suggestions}
-                variableCompletionOptions={variableCompletionOptions}
                 publicCompletionSources={completionSources}
                 extensions={templateExtensions}
-                lineWrapping
                 basicSetup={basicSetup}
-                height="100%"
                 aria-label={t('textng.editor.aria-label-content', 'Text content')}
-                theme={transparent ? TRANSPARENT_EDITOR_THEME : undefined}
               />
             )}
           </div>
@@ -483,15 +467,6 @@ const getStyles = (theme: GrafanaTheme2) => ({
   // Clears PanelChrome's floating drag/menu widget, shown here when the panel has no title.
   toolbarRowGuard: css({
     paddingRight: theme.spacing(12),
-  }),
-  filePicker: css({ marginInlineStart: 'auto' }),
-  editorToolbar: css({
-    fontFamily: theme.typography.fontFamily,
-    display: 'flex',
-    minHeight: theme.spacing(theme.components.height.md + 1),
-    alignItems: 'center',
-    gap: theme.spacing(0.5),
-    padding: theme.spacing(0.5, 1),
   }),
   modePicker: css({
     marginLeft: 'auto',
