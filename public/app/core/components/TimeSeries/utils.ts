@@ -697,6 +697,8 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
 
   builder.setStackingGroups(stackingGroups);
 
+  const stackingGroupOf = (seriesIdx: number) => stackingGroups.findIndex((group) => group.series.includes(seriesIdx));
+
   const mightShowValues = frame.fields.some((field, i) => {
     if (i === 0) {
       return false;
@@ -749,7 +751,12 @@ export const preparePlotConfigBuilder: UPlotConfigPrepFn = ({
           const barOffset =
             barOffsets[seriesIdx] ??
             barOffsets.find(
-              (offset, i) => offset != null && u.series[i].show && barLayoutKeys[i] === barLayoutKeys[seriesIdx]
+              (offset, i) =>
+                offset != null &&
+                u.series[i].show &&
+                barLayoutKeys[i] === barLayoutKeys[seriesIdx] &&
+                // bar width follows the spacing of the points a stacking group has values at
+                stackingGroupOf(i) === stackingGroupOf(seriesIdx)
             );
           const plotLeft = u.bbox.left;
           const plotRight = plotLeft + u.bbox.width;

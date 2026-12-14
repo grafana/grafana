@@ -715,16 +715,17 @@ describe('show values', () => {
     // Values stay off the y-axis ticks, so that the only text matching a value is its label.
     function makeBarsFrame(
       barAlignment: BarAlignment,
-      series: number[][],
+      series: Array<Array<number | undefined>>,
       stacked = false,
       times?: number[],
-      showValues?: boolean[]
+      showValues?: boolean[],
+      groups?: string[]
     ): DataFrame {
       const custom = (i: number) => ({
         drawStyle: GraphDrawStyle.Bars,
         barAlignment,
         showValues: showValues?.[i] ?? true,
-        stacking: stacked ? { mode: StackingMode.Normal, group: 'A' } : undefined,
+        stacking: stacked ? { mode: StackingMode.Normal, group: groups?.[i] ?? 'A' } : undefined,
       });
       const frame = createDataFrame({
         fields: [
@@ -876,6 +877,28 @@ describe('show values', () => {
       expect(labels).toHaveLength(2);
       expect(labels[0]).toBeCloseTo(barCenters[0], 0);
       expect(labels[1]).toBeCloseTo(barCenters[1], 0);
+    });
+
+    it('takes the bar offset of a stacked series from its own stacking group', async () => {
+      // the second group has a value at every other point, so its bars are wider than the first group's
+      const frame = makeBarsFrame(
+        BarAlignment.After,
+        [
+          [11, 23, 37, 41],
+          [13, undefined, 17, undefined],
+          [0, undefined, 0, undefined],
+        ],
+        true,
+        undefined,
+        undefined,
+        ['A', 'B', 'B']
+      );
+      const { labels, barCenters } = await drawBars(frame, ['11', '23', '37', '41', '13', '17']);
+
+      expect(barCenters).toHaveLength(6);
+      expect(labels.slice(0, 6)).toEqual(barCenters);
+      expect(labels[6]).toBeCloseTo(barCenters[4], 0);
+      expect(labels[7]).toBeCloseTo(barCenters[5], 0);
     });
   });
 });
