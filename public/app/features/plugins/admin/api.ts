@@ -143,6 +143,7 @@ async function getPluginVersion(id: string, version: string): Promise<Version | 
       grafanaDependency: v.grafanaDependency,
       angularDetected: v.angularDetected,
       status: v.status,
+      hasDocumentation: v.hasDocumentation,
     };
   } catch (error) {
     if (isFetchError(error)) {
@@ -169,6 +170,7 @@ async function getPluginVersions(id: string, isPublished: boolean): Promise<Vers
       grafanaDependency: v.grafanaDependency,
       angularDetected: v.angularDetected,
       status: v.status,
+      hasDocumentation: v.hasDocumentation,
     }));
   } catch (error) {
     if (isFetchError(error)) {

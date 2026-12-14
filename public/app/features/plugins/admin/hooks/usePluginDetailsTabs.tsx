@@ -4,13 +4,15 @@ import { useLocation } from 'react-router-dom-v5-compat';
 import { type GrafanaPlugin, type NavModelItem, PluginIncludeType, PluginType } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
-import { useFlagDatasourceConnectionsTab } from '@grafana/runtime/internal';
+import { useFlagDatasourceConnectionsTab, useFlagGrafanaPluginCatalogDocs } from '@grafana/runtime/internal';
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { usePluginConfig } from '../hooks/usePluginConfig';
 import { type CatalogPlugin, PluginTabIds, PluginTabLabels } from '../types';
+
+import { useDocsVersion } from './useDocsVersion';
 
 type ReturnType = {
   error: Error | undefined;
@@ -40,6 +42,8 @@ export const usePluginDetailsTabs = (
   const defaultTab = useDefaultPage(plugin, pluginConfig);
   const isPublished = Boolean(plugin?.isPublished);
   const isDatasourceConnectionsTabEnabled = useFlagDatasourceConnectionsTab();
+  const isCatalogDocsEnabled = useFlagGrafanaPluginCatalogDocs();
+  const docsVersion = useDocsVersion(plugin);
 
   const currentPageId = getCurrentPageId(isNarrowScreen, defaultTab, pageId);
 
@@ -74,6 +78,16 @@ export const usePluginDetailsTabs = (
         icon: 'camera',
         url: `${pathname}?page=${PluginTabIds.SCREENSHOTS}`,
         active: PluginTabIds.SCREENSHOTS === currentPageId,
+      });
+    }
+
+    if (isPublished && isCatalogDocsEnabled && docsVersion) {
+      navModelChildren.push({
+        text: PluginTabLabels.DOCUMENTATION,
+        id: PluginTabIds.DOCUMENTATION,
+        icon: 'book',
+        url: `${pathname}?page=${PluginTabIds.DOCUMENTATION}`,
+        active: PluginTabIds.DOCUMENTATION === currentPageId,
       });
     }
 
@@ -161,6 +175,8 @@ export const usePluginDetailsTabs = (
     isNarrowScreen,
     loading,
     isDatasourceConnectionsTabEnabled,
+    isCatalogDocsEnabled,
+    docsVersion,
   ]);
 
   const navModel: NavModelItem = {

@@ -16,14 +16,18 @@ func TestPluginSetIncludesV3Services(t *testing.T) {
 	require.Contains(t, services, "v3-admit")
 	require.Contains(t, services, "v3-convert")
 	require.Contains(t, services, "v3-route")
+	require.Contains(t, services, "v3-data")
+	require.Contains(t, services, "v3-diagnostics")
 }
 
 func TestLoadClientV3(t *testing.T) {
 	t.Run("loads the available services", func(t *testing.T) {
 		protocol := &testClientProtocol{plugins: map[string]any{
-			"v3-admit":   pluginv3.NewAdmissionServiceClient(nil),
-			"v3-convert": pluginv3.NewConversionServiceClient(nil),
-			"v3-route":   pluginv3.NewRouteServiceClient(nil),
+			"v3-admit":       pluginv3.NewAdmissionServiceClient(nil),
+			"v3-convert":     pluginv3.NewConversionServiceClient(nil),
+			"v3-route":       pluginv3.NewRouteServiceClient(nil),
+			"v3-data":        pluginv3.NewDataServiceClient(nil),
+			"v3-diagnostics": pluginv3.NewDiagnosticsServiceClient(nil),
 		}}
 
 		client := loadClientV3(protocol)

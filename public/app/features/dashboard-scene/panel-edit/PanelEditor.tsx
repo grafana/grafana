@@ -10,8 +10,10 @@ import {
   NewSceneObjectAddedEvent,
   PanelBuilders,
   type SceneComponentProps,
+  type SceneDataProvider,
   type SceneObject,
   SceneDataTransformer,
+  sceneGraph,
   SceneObjectBase,
   type SceneObjectRef,
   type SceneObjectState,
@@ -28,6 +30,7 @@ import { saveLibPanel } from 'app/features/library-panels/state/api';
 import { vizSuggestionsTracker } from 'app/features/panel/components/VizTypePicker/interactions';
 import { createDefaultQuery } from 'app/features/query/state/queryDefaults';
 
+import { ConditionalRenderingGroup } from '../conditional-rendering/group/ConditionalRenderingGroup';
 import { DashboardSceneChangeTracker } from '../saving/DashboardSceneChangeTracker';
 import { type LibraryPanelBehavior } from '../scene/LibraryPanelBehavior';
 import { UNCONFIGURED_PANEL_PLUGIN_ID } from '../scene/UnconfiguredPanel';
@@ -42,7 +45,7 @@ import { getUpdatedHoverHeader } from '../scene/panel-timerange/utils';
 import { type DashboardLayoutItem, isDashboardLayoutItem } from '../scene/types/DashboardLayoutItem';
 import { serializeAutoGridItem } from '../serialization/layoutSerializers/AutoGridLayoutSerializer';
 import { vizPanelToPanel } from '../serialization/transformSceneToSaveModel';
-import { DashboardEditActionEvent } from '../sidebar/events';
+import { DashboardEditActionEvent, type DashboardEditActionEventPayload } from '../sidebar/events';
 import { SIDEBAR_COLLAPSED_KEY } from '../sidebar/shared';
 import { clearDefaultQuery } from '../utils/clearDefaultQuery';
 import { findVizPanelByKey } from '../utils/findVizPanel';
@@ -113,6 +116,8 @@ interface PanelLayoutSnapshot extends SceneObjectState {
   body?: VizPanel;
   repeatedPanels?: VizPanel[];
   variableName?: string;
+  conditionalRendering?: ConditionalRenderingGroup;
+  repeatedConditionalRendering?: ConditionalRenderingGroup[];
 }
 
 export class PanelEditor extends SceneObjectBase<PanelEditorState> {
@@ -123,6 +128,7 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
 
   private _layoutItemState?: PanelLayoutSnapshot;
   private _layoutItemAdHocTransformations?: AdHocTransformationsByPanelKey;
+  private _editActions: DashboardEditActionEventPayload[] = [];
   private _layoutItem: DashboardLayoutItem;
   private _originalSaveModel!: Panel;
   private _reloadBaseline!: ReturnType<PanelEditor['getReloadModel']>;
@@ -189,6 +195,9 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
       this._layoutItem.subscribeToEvent(DashboardEditActionEvent, ({ payload }) => {
         // TODO add support for undo/redo within panel edit
         payload.perform();
+        if (isInConditionalRendering(payload.source)) {
+          this._editActions.push(payload);
+        }
       })
     );
 
@@ -250,7 +259,7 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
   }
 
   private commitChanges() {
-    if (!this.state.isDirty && !this._changesHaveBeenMade) {
+    if (this._discardSummary || (!this.state.isDirty && !this._changesHaveBeenMade)) {
       // Nothing to commit
       return;
     }
@@ -264,29 +273,48 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
     }
 
     const layoutItem = this._layoutItem;
-    const changedState = layoutItem.state;
+
+    if (layoutItem instanceof DashboardGridItem) {
+      layoutItem.handleEditChange();
+    }
+
+    // Temp fix for old edit mode
+    if (layoutItem instanceof DashboardGridItem && !isDashboardNewLayoutsEnabled()) {
+      return;
+    }
+
+    const layoutState: PanelLayoutSnapshot = layoutItem.state;
+    const changedState = sceneUtils.cloneSceneObjectState(layoutState, {
+      repeatedPanels: layoutState.repeatedPanels,
+      repeatedConditionalRendering: layoutState.repeatedConditionalRendering,
+    });
+    shareData(layoutState.body?.state.$data, changedState.body?.state.$data);
     const changedAdHocTransformations = collectAdHocTransformations(layoutItem);
     const originalState = this._layoutItemState!;
     const originalAdHocTransformations = this._layoutItemAdHocTransformations;
-
-    // Temp fix for old edit mode
-    if (this._layoutItem instanceof DashboardGridItem && !isDashboardNewLayoutsEnabled()) {
-      this._layoutItem.handleEditChange();
-      return;
-    }
+    const editActions = this._editActions;
+    this._editActions = [];
+    let isApplied = true;
 
     const editAction = new DashboardEditActionEvent({
       meta: { actionId: 'panel.edit' },
       description: t('dashboard.edit-actions.panel-edit', 'Panel changes'),
-      source: this._layoutItem,
+      source: layoutItem,
       perform: () => {
         // Because panel edit makes changes directly to layout item & panel
         // we only need to do this in case we want to re-perform after undo
-        if (layoutItem.state !== changedState) {
-          setLayoutItemState(layoutItem, changedState, changedAdHocTransformations);
+        if (isApplied) {
+          return;
         }
+        isApplied = true;
+        editActions.forEach((action) => action.perform());
+        setLayoutItemState(layoutItem, changedState, changedAdHocTransformations);
       },
-      undo: () => setLayoutItemState(layoutItem, originalState, originalAdHocTransformations),
+      undo: () => {
+        isApplied = false;
+        undoEditActions(editActions);
+        setLayoutItemState(layoutItem, originalState, originalAdHocTransformations);
+      },
     });
 
     // sadly we cannot publish this event directly here as the main dashboard edit / undo system
@@ -323,9 +351,9 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
 
   public hasUnsavedLibraryPanelChanges(): boolean {
     const panel = this.getPanel();
-    // Discard replaces the panel in the layout while the editor is still open.
     return (
       getLibraryPanelBehavior(panel) !== undefined &&
+      !this._discardSummary &&
       findVizPanelByKey(getDashboardSceneFor(this), panel.state.key) === panel &&
       (Boolean(this.state.isDirty) ||
         !deepEqual(this._reloadBaseline.libraryContent, this.getLibraryPanelContent(panel)))
@@ -396,6 +424,7 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
     this._reloadBaseline = reloadModel;
     this._originalSaveModel = vizPanelToPanel(panel);
     this._layoutItemState = layoutState;
+    this._editActions = [];
   }
 
   /**
@@ -470,10 +499,7 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
     const panel = this.state.panelRef.resolve();
 
     if (skipDataQuery) {
-      if (this.state.dataPane) {
-        locationService.partial({ tab: null }, true);
-        this.setState({ dataPane: undefined });
-      }
+      this.removeDataPane();
 
       if (panel.state.$data) {
         panel.setState({ $data: undefined });
@@ -509,6 +535,13 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
           }),
         });
       }
+    }
+  }
+
+  private removeDataPane() {
+    if (this.state.dataPane) {
+      locationService.partial({ tab: null }, true);
+      this.setState({ dataPane: undefined });
     }
   }
 
@@ -551,8 +584,11 @@ export class PanelEditor extends SceneObjectBase<PanelEditorState> {
       dashboard.removePanel(panel);
     } else {
       // Revert any layout element changes
+      this.removeDataPane();
+      undoEditActions(this._editActions);
       setLayoutItemState(this._layoutItem, this._layoutItemState!, this._layoutItemAdHocTransformations);
     }
+    this._editActions = [];
   }
 
   /**
@@ -719,10 +755,11 @@ function cloneLibraryContentForInstance(publishedPanel: VizPanel, instance: VizP
 
 function setLayoutItemState(
   layoutItem: DashboardLayoutItem,
-  state: PanelLayoutSnapshot,
+  snapshot: PanelLayoutSnapshot,
   baseline?: AdHocTransformationsByPanelKey
 ) {
   const adHocTransformations = collectAdHocTransformations(layoutItem);
+  const state = getRestoredLayoutItemState(layoutItem, snapshot);
   const libraryPanel = state.body && getLibraryPanelBehavior(state.body);
   if (libraryPanel && state.variableName && layoutItem instanceof DashboardGridItem) {
     // Start repeat sizing from the live height so variable expansion does not move neighbours twice.
@@ -731,6 +768,9 @@ function setLayoutItemState(
   } else {
     layoutItem.setState(state);
   }
+  if (layoutItem instanceof DashboardGridItem) {
+    sceneGraph.getLayout(layoutItem)?.forceRender();
+  }
   if (libraryPanel && layoutItem instanceof AutoGridItem) {
     layoutItem.handleEditChange();
     const { body, conditionalRendering, repeatedConditionalRendering, repeatedPanels } = layoutItem.state;
@@ -738,6 +778,68 @@ function setLayoutItemState(
     repeatedConditionalRendering?.forEach((group, index) => group.setTarget(repeatedPanels?.[index]));
   }
   restoreAdHocTransformations(layoutItem, adHocTransformations, baseline);
+}
+
+function getRestoredLayoutItemState(layoutItem: DashboardLayoutItem, snapshot: PanelLayoutSnapshot) {
+  const { body, conditionalRendering }: PanelLayoutSnapshot = layoutItem.state;
+  const { repeatedPanels, repeatedConditionalRendering } = snapshot;
+  const kept: PanelLayoutSnapshot = { repeatedPanels, repeatedConditionalRendering };
+
+  if (body && snapshot.body && body.state.key === snapshot.body.state.key) {
+    restoreVizPanelState(body, snapshot.body);
+    kept.body = body;
+  }
+
+  if (conditionalRendering && conditionalRendering.state.key === snapshot.conditionalRendering?.state.key) {
+    kept.conditionalRendering = conditionalRendering;
+  }
+
+  const state = sceneUtils.cloneSceneObjectState(snapshot, kept);
+  return { ...getRemovedKeys(layoutItem.state, state), ...state };
+}
+
+function restoreVizPanelState(panel: VizPanel, snapshot: VizPanel) {
+  const { menu } = panel.state;
+  const state = sceneUtils.cloneSceneObjectState(snapshot.state, menu ? { menu } : undefined);
+  shareData(snapshot.state.$data, state.$data);
+
+  panel.setState({ ...getRemovedKeys(panel.state, state), ...state });
+
+  const plugin = panel.getPlugin();
+  if (plugin && plugin.meta.id !== state.pluginId) {
+    panel.changePluginType(state.pluginId, state.options, state.fieldConfig);
+  }
+}
+
+function shareData(source: SceneDataProvider | undefined, target: SceneDataProvider | undefined) {
+  while (source && target) {
+    if (target.state.data) {
+      target.setState({ data: source.state.data });
+    }
+    source = source.state.$data;
+    target = target.state.$data;
+  }
+}
+
+function getRemovedKeys(current: SceneObjectState, next: SceneObjectState) {
+  return Object.fromEntries(
+    Object.keys(current)
+      .filter((key) => !(key in next))
+      .map((key) => [key, undefined])
+  );
+}
+
+function undoEditActions(actions: DashboardEditActionEventPayload[]) {
+  [...actions].reverse().forEach((action) => action.undo());
+}
+
+function isInConditionalRendering(object: SceneObject) {
+  for (let current: SceneObject | undefined = object; current; current = current.parent) {
+    if (current instanceof ConditionalRenderingGroup) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function buildPanelEditScene(panel: VizPanel, isNewPanel = false): PanelEditor {

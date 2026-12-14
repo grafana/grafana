@@ -57,7 +57,8 @@ const MAX_TRASH_PAGES = 8;
  * us about from every other one.
  */
 type TrashFetchResult =
-  { failed: false; items: ResultItem[]; truncated: boolean } | { failed: true; unavailable: boolean };
+  | { failed: false; items: ResultItem[]; truncated: boolean }
+  | { failed: true; unavailable: boolean };
 
 /**
  * The UI's sort values mapped onto trash fields. `deletedby-*` sorts on the deleter's UID
