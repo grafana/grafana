@@ -117,6 +117,7 @@ function FrameDocument(props: SandboxFrameProps & { onRecreate: () => void }) {
       }
       referrerPolicy={protectedFrame ? 'no-referrer' : undefined}
       data-text-content-height={dimensions.contentHeight || undefined}
+      data-text-panel-render-state={sandboxState.status}
       style={{
         width: '100%',
         height: Math.max(dimensions.height, minHeight),

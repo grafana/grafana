@@ -3,22 +3,44 @@ import { type performanceUtils } from '@grafana/scenes';
 import { registerPerformanceObserver } from './performanceUtils';
 import { sendRenderComplete } from './sendRenderComplete';
 
+const TEXT_PANEL_RENDER_STATE = 'data-text-panel-render-state';
+const unreadyTextFrame = `iframe[${TEXT_PANEL_RENDER_STATE}]:not([${TEXT_PANEL_RENDER_STATE}="ready"])`;
+
 /**
- * Performance observer that signals to the grafana-image-renderer when a dashboard
- * has finished rendering all panels for report capture.
- *
- * Sends a `REPORT_RENDER_COMPLETE` message via the `window.__grafanaImageRendererMessageChannel`
- * chromedp binding when a `dashboard_view` interaction completes, meaning all panels have gone
- * through the full lifecycle (queries, transforms, field config, rendering).
- *
- * This observer is only registered for report routes to avoid any overhead on
- * normal dashboard usage.
+ * Scene profiling tracks the host panel render, not asynchronous content inside Text v2 frames.
  */
 export class ReportRenderReadinessObserver implements performanceUtils.ScenePerformanceObserver {
+  private textFrameObserver?: MutationObserver;
+
   onDashboardInteractionComplete = (data: performanceUtils.DashboardInteractionCompleteData): void => {
-    if (data.interactionType === 'dashboard_view') {
-      sendRenderComplete(true);
+    if (
+      data.interactionType !== 'dashboard_view' ||
+      typeof window.__grafanaImageRendererMessageChannel !== 'function'
+    ) {
+      return;
     }
+
+    this.textFrameObserver?.disconnect();
+    this.textFrameObserver = undefined;
+
+    if (!document.querySelector(unreadyTextFrame)) {
+      sendRenderComplete(true);
+      return;
+    }
+
+    // Any completion message starts capture, even on failure. Let the renderer time out if a frame stays unready.
+    this.textFrameObserver = new MutationObserver(() => {
+      if (!document.querySelector(unreadyTextFrame)) {
+        this.textFrameObserver?.disconnect();
+        this.textFrameObserver = undefined;
+        sendRenderComplete(true);
+      }
+    });
+    this.textFrameObserver.observe(document.body, {
+      attributeFilter: [TEXT_PANEL_RENDER_STATE],
+      childList: true,
+      subtree: true,
+    });
   };
 }
 

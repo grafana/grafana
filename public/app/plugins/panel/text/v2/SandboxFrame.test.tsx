@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 
+import { type performanceUtils } from '@grafana/scenes';
+import { ReportRenderReadinessObserver } from 'app/features/dashboard/services/ReportRenderReadinessObserver';
+
 import { SandboxFrame, type SandboxFrameProps, WATCHDOG_TIMEOUT_MS } from './SandboxFrame';
 import { TextSandbox } from './TextSandbox';
 import { loadSandboxMermaid, loadSandboxRuntime } from './loadSandboxRuntime';
@@ -63,6 +66,59 @@ beforeEach(() => {
   jest.mocked(loadSandboxMermaid).mockClear();
 });
 afterEach(() => jest.useRealTimers());
+
+describe('report capture', () => {
+  const dashboardViewComplete = {
+    interactionType: 'dashboard_view',
+    duration: 1234,
+  } as performanceUtils.DashboardInteractionCompleteData;
+  const renderer = jest.fn();
+  let observer: ReportRenderReadinessObserver;
+
+  beforeEach(() => {
+    observer = new ReportRenderReadinessObserver();
+    window.__grafanaImageRendererMessageChannel = renderer;
+  });
+
+  afterEach(() => {
+    delete window.__grafanaImageRendererMessageChannel;
+    renderer.mockClear();
+  });
+
+  it('signals completion only after all text frames have rendered', async () => {
+    render(
+      <>
+        <SandboxFrame {...props()} />
+        <SandboxFrame {...props({ title: 'Second text frame' })} />
+      </>
+    );
+    const first = await frame();
+    const second = screen.getByTitle<HTMLIFrameElement>('Second text frame');
+    notify(first, 'ready');
+    notify(second, 'ready');
+
+    observer.onDashboardInteractionComplete(dashboardViewComplete);
+    expect(renderer).not.toHaveBeenCalled();
+
+    await act(async () => notify(first, 'rendered'));
+    expect(renderer).not.toHaveBeenCalled();
+
+    await act(async () => notify(second, 'rendered'));
+    expect(renderer).toHaveBeenCalledTimes(1);
+    expect(renderer).toHaveBeenCalledWith(JSON.stringify({ type: 'REPORT_RENDER_COMPLETE', data: { success: true } }));
+  });
+
+  it('withholds completion when a text frame reaches its watchdog without rendering', async () => {
+    const options = props();
+    render(<SandboxFrame {...options} />);
+    await frame();
+    observer.onDashboardInteractionComplete(dashboardViewComplete);
+
+    await act(async () => jest.advanceTimersByTime(WATCHDOG_TIMEOUT_MS));
+    expect(options.onState).toHaveBeenLastCalledWith({ status: 'error', resources: [] });
+    expect(renderer).not.toHaveBeenCalled();
+  });
+});
 
 it.each([
   { name: 'protected', policy: textSandboxPolicy([], '/public/fonts/') },
