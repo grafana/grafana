@@ -1,0 +1,77 @@
+import { type ReactNode, useState } from 'react';
+import { Navigate, useLocation } from 'react-router-dom-v5-compat';
+
+import { Trans, t } from '@grafana/i18n';
+import { reportInteraction } from '@grafana/runtime';
+import { useFlagDashboardNotebooks, useFlagGrafanaBrowseResourcesRedirect } from '@grafana/runtime/internal';
+import { Banner, Stack, TextLink } from '@grafana/ui';
+import { BROWSE_RESOURCES_APP_ID } from 'app/core/appPluginIds';
+import { pluginPageId, withAppSubUrl } from 'app/core/navtree/utils';
+import { NOTEBOOKS_BASE_URL } from 'app/features/notebook/urls';
+import { useSelector } from 'app/types/store';
+
+const resourcesPath = `/a/${BROWSE_RESOURCES_APP_ID}/resources`;
+const feedbackUrl =
+  'https://docs.google.com/forms/d/e/1FAIpQLSfPLxaENjtUGv2-d7Eb2R-DsT-YDquEs4EzmKM3GvuMdKQC0A/viewform';
+const lists = {
+  dashboards: { path: '/dashboards', type: 'dashboard' },
+  notebooks: { path: NOTEBOOKS_BASE_URL, type: 'notebook' },
+};
+
+export function BrowseResourcesRedirect({ from, children }: { from: keyof typeof lists; children: ReactNode }) {
+  const enabled = useFlagGrafanaBrowseResourcesRedirect();
+  const notebooksEnabled = useFlagDashboardNotebooks();
+  const appUrl = useSelector((state) => state.navIndex[pluginPageId(BROWSE_RESOURCES_APP_ID)]?.url);
+  const { search, hash } = useLocation();
+
+  if (!enabled || appUrl !== withAppSubUrl(resourcesPath) || (from === 'notebooks' && !notebooksEnabled)) {
+    return children;
+  }
+
+  // A saved search, Starred, or a link back to the original list needs the original page.
+  const params = new URLSearchParams(search);
+  if (hash || Array.from(params.keys()).some((key) => key !== 'orgId')) {
+    return children;
+  }
+
+  params.set('type', lists[from].type);
+  params.set('redirectedFrom', from);
+  return <Navigate replace to={{ pathname: resourcesPath, search: params.toString() }} />;
+}
+
+export function BrowseResourcesNotice() {
+  const enabled = useFlagGrafanaBrowseResourcesRedirect();
+  const { pathname, search } = useLocation();
+  const [dismissed, setDismissed] = useState(false);
+  const params = new URLSearchParams(search);
+  const from = params.get('redirectedFrom');
+
+  if (!enabled || dismissed || pathname !== resourcesPath || (from !== 'dashboards' && from !== 'notebooks')) {
+    return null;
+  }
+
+  const original = new URLSearchParams({ browse: 'classic' });
+  const orgId = params.get('orgId');
+  if (orgId) {
+    original.set('orgId', orgId);
+  }
+
+  return (
+    <Banner variant="info" onRemove={() => setDismissed(true)}>
+      <Stack wrap="wrap" alignItems="center">
+        <Trans i18nKey="browse-resources.redirect.experiment">We’re testing a new way to browse resources.</Trans>
+        <TextLink
+          href={`${lists[from].path}?${original}`}
+          onClick={() => reportInteraction('grafana_resources_redirect_return_clicked', { from })}
+        >
+          {from === 'dashboards'
+            ? t('browse-resources.redirect.dashboards', 'Use the original Dashboards page')
+            : t('browse-resources.redirect.notebooks', 'Use the original Notebooks page')}
+        </TextLink>
+        <TextLink href={feedbackUrl} external>
+          <Trans i18nKey="browse-resources.redirect.feedback">Give feedback</Trans>
+        </TextLink>
+      </Stack>
+    </Banner>
+  );
+}

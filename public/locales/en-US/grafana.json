@@ -5170,6 +5170,14 @@
       }
     }
   },
+  "browse-resources": {
+    "redirect": {
+      "dashboards": "Use the original Dashboards page",
+      "experiment": "We’re testing a new way to browse resources.",
+      "feedback": "Give feedback",
+      "notebooks": "Use the original Notebooks page"
+    }
+  },
   "candlestick": {
     "additional-fields-options": {
       "label-ignore": "Ignore",
