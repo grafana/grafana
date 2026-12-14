@@ -1,5 +1,6 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { PINNED_FLAGS } from '../utils/pinnedFlags';
 import { applyScopes, openScopesSelector, selectScope, setupScopeRoutes } from '../utils/scope-helpers';
 import { testScopesWithRedirect } from '../utils/scopes';
 
@@ -9,6 +10,7 @@ test.use({
   },
   openFeature: {
     flags: {
+      ...PINNED_FLAGS,
       scopeFilters: true,
       reloadDashboardsOnParamsChange: true,
     },

@@ -1,12 +1,20 @@
 import { test, type Locator } from '@playwright/test';
 
-import { PageObject } from './PageObject';
+import { EditActions } from './EditActions';
+import { PageObject, type PageObjectArgs } from './PageObject';
 
 /**
  * Tab bar of a tabs layout (top-level or nested in a row).
  * Pass `rows.getContent(...)` as `scope` to look up a tab inside a specific row.
  */
 export class Tabs extends PageObject {
+  private readonly editActions: EditActions;
+
+  constructor(args: PageObjectArgs) {
+    super(args);
+    this.editActions = new EditActions(args);
+  }
+
   /**
    * Returns all rendered tab title elements in DOM order, including nested tabs
    * @param scope container to search within, defaults to the whole page
@@ -59,5 +67,24 @@ export class Tabs extends PageObject {
         }
       });
     }
+  }
+
+  /**
+   * Rests the pointer on the tab title, which opens the tab's edit actions popover, and returns the popover
+   * @param scope container to search within, defaults to the whole page
+   */
+  async openActionsPopover(tabTitle: string, scope?: Locator): Promise<Locator> {
+    return test.step(`Open the edit actions popover of tab "${tabTitle}"`, () =>
+      this.editActions.openPopover(this.getTitle(tabTitle, scope)));
+  }
+
+  /**
+   * Opens the tab's settings in the sidebar via its edit actions popover
+   * @param scope container to search within, defaults to the whole page
+   */
+  async openSettings(tabTitle: string, scope?: Locator) {
+    await test.step(`Open settings of tab "${tabTitle}"`, async () => {
+      await this.editActions.clickAction(this.getTitle(tabTitle, scope), 'Tab settings');
+    });
   }
 }

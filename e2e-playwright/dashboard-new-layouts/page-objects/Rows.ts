@@ -1,9 +1,17 @@
 import { type Locator, test } from '@playwright/test';
 
-import { PageObject } from './PageObject';
+import { EditActions } from './EditActions';
+import { PageObject, type PageObjectArgs } from './PageObject';
 
 /** A row of a rows layout in the dashboard canvas */
 export class Rows extends PageObject {
+  private readonly editActions: EditActions;
+
+  constructor(args: PageObjectArgs) {
+    super(args);
+    this.editActions = new EditActions(args);
+  }
+
   /** Returns the row wrapper, including its header and panels */
   getContainer(rowTitle: string): Locator {
     return this.getByGrafanaSelector(this.selectors.components.DashboardRow.wrapper(rowTitle));
@@ -69,6 +77,19 @@ export class Rows extends PageObject {
         }
       });
     }
+  }
+
+  /** Rests the pointer on the row title, which opens the row's edit actions popover, and returns the popover */
+  async openActionsPopover(rowTitle: string): Promise<Locator> {
+    return test.step(`Open the edit actions popover of row "${rowTitle}"`, () =>
+      this.editActions.openPopover(this.getTitle(rowTitle)));
+  }
+
+  /** Opens the row's settings in the sidebar via its edit actions popover */
+  async openSettings(rowTitle: string) {
+    await test.step(`Open settings of row "${rowTitle}"`, async () => {
+      await this.editActions.clickAction(this.getTitle(rowTitle), 'Row settings');
+    });
   }
 
   /** Collapses an expanded row, expands a collapsed one */

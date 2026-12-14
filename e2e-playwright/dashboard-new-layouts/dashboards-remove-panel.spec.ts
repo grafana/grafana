@@ -18,6 +18,7 @@ test.describe(
 
       const panelTitle = /^Panel #1$/;
       await panels.selectByTitle(panelTitle);
+      await panels.openSettings(panelTitle);
 
       await sidebar.deleteSelection();
 
@@ -40,7 +41,7 @@ test.describe(
 
       const panelTitles = [/^Panel #1$/, /^Panel #2$/, /^Panel #3$/];
       await panels.selectByTitle(panelTitles);
-      await sidebar.deleteSelection();
+      await panels.clickActionsPopoverButton(panelTitles[2], 'Delete');
 
       await expect(page.getByRole('dialog', { name: 'Multiple panels' })).toBeVisible();
       await dashboardPage.getByGrafanaSelector(selectors.pages.ConfirmModal.delete).click();

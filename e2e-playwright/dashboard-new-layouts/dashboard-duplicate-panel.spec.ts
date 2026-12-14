@@ -15,11 +15,12 @@ test.describe(
       const panelTitle = 'Unique';
 
       await panels.selectByTitle(oldPanelTitle);
+      await panels.openSettings(oldPanelTitle);
       await sidebar.panelOptions.setTitle(panelTitle);
 
       await expect(panels.getPanels(panelTitle)).toHaveCount(1);
 
-      await panels.selectMenuItem(panelTitle, ['More...', 'Duplicate']);
+      await panels.clickActionsPopoverButton(panelTitle, 'Duplicate');
 
       await expect(panels.getPanels(panelTitle)).toHaveCount(2);
 

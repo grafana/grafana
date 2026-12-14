@@ -28,6 +28,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     canvas,
   }) => {
     await importDashboardWithRow(page, selectors, controls, canvas, 'Row presentation');
+    await await rows.openSettings('New row');
 
     const rowTitle = 'New row';
     const row = rows.getContainer(rowTitle);
@@ -88,6 +89,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
 
     await controls.enterEditMode();
     await rows.select(rowTitle);
+    await rows.openSettings(rowTitle);
     await expect(fillScreen).toBeChecked();
     await expect(hideHeader).toBeChecked();
     await expectRowHeaderToBeMarkedAsHidden(title);
@@ -104,6 +106,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
   }) => {
     await test.step('Prepare a dashboard with two rows', async () => {
       await importDashboardWithRow(page, selectors, controls, canvas, 'Row collapse state');
+      await await rows.openSettings('New row');
       await sidebar.rowOptions.setTitle('Overview');
       await addRow(canvas, rows, sidebar, 'Details');
       await flows.dashboards.saveDashboard(page, controls, { reloadPageAfterSave: false });
@@ -177,6 +180,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     }) => {
       await test.step('Prepare a dashboard with a row below the initial viewport', async () => {
         await importDashboardWithRow(page, selectors, controls, canvas, 'Row links');
+        await await rows.openSettings('New row');
         await sidebar.rowOptions.setTitle('Overview');
         await addRow(canvas, rows, sidebar, 'Details');
         await flows.dashboards.saveDashboard(page, controls, { reloadPageAfterSave: false });
@@ -268,6 +272,7 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     await controls.enterEditMode();
 
     await panels.getPanel(SUBTITLED_PANEL_TITLE).getByText(SUBTITLE, { exact: true }).click();
+    await panels.openSettings(SUBTITLED_PANEL_TITLE);
 
     // The sidebar shows the options of what is selected, and the panel's title is only among a panel's
     await expect(sidebar.panelOptions.getTitleInput()).toHaveValue(SUBTITLED_PANEL_TITLE);

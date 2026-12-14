@@ -1,5 +1,8 @@
 import { test, expect, type DashboardPage, type DashboardPageArgs, type E2ESelectorGroups } from '@grafana/plugin-e2e';
 
+import { clickPanelAction } from '../utils/panel-actions';
+import { PINNED_FLAGS } from '../utils/pinnedFlags';
+
 const DASHBOARD_UID = 'gdev-view-panel-tests';
 
 // Separate user to isolate changes from other tests
@@ -9,6 +12,7 @@ test.use({
   },
   openFeature: {
     flags: {
+      ...PINNED_FLAGS,
       'grafana.viewPanelPane': true,
     },
   },
@@ -22,7 +26,7 @@ test.describe('View panel', { tag: ['@dashboards'] }, () => {
       'View panel'
     );
 
-    await dashboardPage.getByGrafanaSelector(selectors.components.ViewPanelSidePane.goBackButton).click();
+    await clickPanelAction(dashboardPage, selectors, 'Time series panel', 'Restore size (v)');
     await expect(dashboardPage.getByGrafanaSelector(selectors.components.Sidebar.headerTitle)).not.toBeVisible();
   });
 
@@ -103,7 +107,7 @@ test.describe('View panel', { tag: ['@dashboards'] }, () => {
     expect(headerTitles).toEqual(['method=GET', 'method=POST']);
 
     // Go back to dashboard
-    await dashboardPage.getByGrafanaSelector(selectors.components.ViewPanelSidePane.goBackButton).click();
+    await clickPanelAction(dashboardPage, selectors, 'method=GET', 'Restore size (v)');
 
     // Verify fanout param is removed
     await expect(page).toHaveURL((url) => url.searchParams.has('fanout') === false);
@@ -117,10 +121,7 @@ async function openTestDashboardAndEnterViewPanel(
   const dashboardPage = await gotoDashboardPage({ uid: DASHBOARD_UID });
 
   const timeSeriesPanelTitle = 'Time series panel';
-  const panelTitle = dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.title(timeSeriesPanelTitle));
-  await panelTitle.hover();
-  await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menu(timeSeriesPanelTitle)).click();
-  await dashboardPage.getByGrafanaSelector(selectors.components.Panels.Panel.menuItems('View')).click();
+  await clickPanelAction(dashboardPage, selectors, timeSeriesPanelTitle, 'Expand (v)');
 
   return dashboardPage;
 }

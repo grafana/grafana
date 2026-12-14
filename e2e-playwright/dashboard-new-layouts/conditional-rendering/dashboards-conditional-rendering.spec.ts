@@ -39,6 +39,7 @@ test.describe(
       // add a query result rule
       await controls.enterEditMode();
       await panels.selectByTitle('Panel 1');
+      await panels.openSettings('Panel 1');
 
       await conditionalRenderingOptions.queryResult.addRule('No data');
       await conditionalRenderingOptions.selectVisibility('hide');
@@ -48,6 +49,7 @@ test.describe(
       // assert that the rule is still configured in the sidebar after save and reload
       await controls.enterEditMode();
       await panels.selectByTitle('Panel 1');
+      await panels.openSettings('Panel 1');
 
       await expect(conditionalRenderingOptions.getVisibilityRadio('hide')).toBeChecked();
       await expect(conditionalRenderingOptions.queryResult.getRuleSelect()).toHaveValue('No data');
@@ -88,6 +90,7 @@ test.describe(
       // add a template variable rule
       await controls.enterEditMode();
       await panels.selectByTitle('Panel 2');
+      await panels.openSettings('Panel 2');
 
       await conditionalRenderingOptions.selectVisibility('hide');
       await conditionalRenderingOptions.templateVariable.addRule('letter', '=', 'beta');
@@ -97,6 +100,7 @@ test.describe(
       // assert that the rule is still configured in the sidebar after save and reload
       await controls.enterEditMode();
       await panels.selectByTitle('Panel 2');
+      await panels.openSettings('Panel 2');
 
       await expect(conditionalRenderingOptions.getVisibilityRadio('hide')).toBeChecked();
       await expect(conditionalRenderingOptions.templateVariable.getRuleNameSelect()).toHaveValue('letter');
@@ -135,6 +139,7 @@ test.describe(
       // add a timerange rule
       await controls.enterEditMode();
       await rows.select('Row B');
+      await rows.openSettings('Row B');
 
       await conditionalRenderingOptions.selectVisibility('hide');
       await conditionalRenderingOptions.timeRange.addRule('5 minutes');
@@ -144,6 +149,7 @@ test.describe(
       // assert that the rule is still configured in the sidebar after save and reload
       await controls.enterEditMode();
       await rows.select('Row B');
+      await rows.openSettings('Row B');
 
       await expect(conditionalRenderingOptions.getVisibilityRadio('hide')).toBeChecked();
       // the control is a Select, not a Combobox so we don't assert on the value, we assert on the text
@@ -182,6 +188,7 @@ test.describe(
 
       await controls.enterEditMode();
       await tabs.select('Tab A');
+      await tabs.openSettings('Tab A');
 
       // a single rule leaves no choice, so no match selector is shown
       await conditionalRenderingOptions.selectVisibility('hide');
@@ -218,6 +225,7 @@ test.describe(
       // assert that the variable rule survived save and reload, and that the removed one is gone
       await controls.enterEditMode();
       await tabs.select('Tab A');
+      await tabs.openSettings('Tab A');
 
       await expect(conditionalRenderingOptions.getVisibilityRadio('hide')).toBeChecked();
       await expect(conditionalRenderingOptions.templateVariable.getRuleNameSelect()).toHaveValue('letter');
@@ -252,6 +260,7 @@ test.describe(
 
       // verify row rules
       await rows.select('Row A');
+      await rows.openSettings('Row A');
       await sidebar.rowOptions.conditionalRenderingOptions.getAddRuleButton().click();
 
       let addRuleOptions = page.getByRole('listbox');
@@ -262,6 +271,7 @@ test.describe(
 
       // verify tab rules
       await tabs.select('Tab one');
+      await tabs.openSettings('Tab one');
       await sidebar.tabOptions.conditionalRenderingOptions.getAddRuleButton().click();
 
       addRuleOptions = page.getByRole('listbox');
@@ -272,6 +282,7 @@ test.describe(
 
       // verify panel rules
       await panels.selectByTitle('Panel 1');
+      await panels.openSettings('Panel 1');
       await sidebar.panelOptions.conditionalRenderingOptions.getAddRuleButton().click();
 
       addRuleOptions = page.getByRole('listbox');
@@ -285,6 +296,7 @@ test.describe(
 
       // verify row rules after variable deletion
       await rows.select('Row A');
+      await rows.openSettings('Row A');
       await sidebar.rowOptions.conditionalRenderingOptions.getAddRuleButton().click();
 
       addRuleOptions = page.getByRole('listbox');
@@ -298,6 +310,7 @@ test.describe(
 
       // verify tab rules after variable deletion
       await tabs.select('Tab one');
+      await tabs.openSettings('Tab one');
       await sidebar.tabOptions.conditionalRenderingOptions.getAddRuleButton().click();
 
       addRuleOptions = page.getByRole('listbox');
@@ -311,6 +324,7 @@ test.describe(
 
       // verify panel rules after variable deletion
       await panels.selectByTitle('Panel 1');
+      await panels.openSettings('Panel 1');
       await sidebar.panelOptions.conditionalRenderingOptions.getAddRuleButton().click();
 
       addRuleOptions = page.getByRole('listbox');
@@ -356,6 +370,7 @@ test.describe(
       // the row is selectable
       await rowAHiddenWrapper.hover();
       await rows.select('Row A');
+      await rows.openSettings('Row A');
       await expect(sidebar.rowOptions.getTitleInput()).toHaveValue('Row A');
 
       // the tab is on the canvas, greyed, with the overlay tooltip on the title icon
@@ -372,6 +387,7 @@ test.describe(
       // the tab is selectable
       await tabOneHiddenWrapper.hover();
       await tabs.select('Tab one');
+      await tabs.openSettings('Tab one');
       await expect(sidebar.tabOptions.getTitleInput()).toHaveValue('Tab one');
 
       // the panel is on the canvas and greyed
@@ -385,6 +401,7 @@ test.describe(
       // the panel is selectable
       await panel3HiddenWrapper.hover();
       await panels.selectByTitle('Panel 3');
+      await panels.openSettings('Panel 3');
       await expect(sidebar.panelOptions.getTitleInput()).toHaveValue('Panel 3');
 
       // the content outline lists them with the eye-slash marker
@@ -432,6 +449,7 @@ test.describe(
       // add a template variable rule
       await controls.enterEditMode();
       await panels.selectByTitle('Panel alpha');
+      await panels.openSettings('Panel alpha');
 
       await conditionalRenderingOptions.selectVisibility('hide');
       await conditionalRenderingOptions.templateVariable.addRule('letter', '=', 'beta');
@@ -447,6 +465,7 @@ test.describe(
       // assert that the rule is still configured in the sidebar after save and reload
       await controls.enterEditMode();
       await panels.selectByTitle('Panel alpha');
+      await panels.openSettings('Panel alpha');
 
       await expect(conditionalRenderingOptions.getVisibilityRadio('hide')).toBeChecked();
       await expect(conditionalRenderingOptions.templateVariable.getRuleNameSelect()).toHaveValue('letter');

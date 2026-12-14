@@ -2,6 +2,9 @@ import { test, type Locator } from '@playwright/test';
 
 import { PageObject } from './PageObject';
 
+// Buttons of the panel actions popover. The value is the button's accessible name.
+type PopoverButton = 'Panel settings' | 'Duplicate' | 'Delete';
+
 /**
  * The dashboard panels in the edit canvas: whole panels, headers, bodies, selection.
  * Plural getters return every match (assert counts, narrow in the spec);
@@ -119,18 +122,31 @@ export class Panels extends PageObject {
   }
 
   /**
-   * Opens the panel menu and clicks through to the given menu item
-   * @param menuPath each segment is the item's label, e.g. ['More...', 'Duplicate']
+   * Rests the pointer on the panel header to open its actions popover and clicks one of its buttons.
+   * With several panels selected the popover offers the bulk actions, so hover one of the selected panels.
+   * @param panelTitle title of the panel to hover
+   * @param button the button's accessible name
    */
-  async selectMenuItem(panelTitle: string, menuPath: string[]) {
-    await test.step(`Select menu item "${menuPath.join(' > ')}" on panel "${panelTitle}"`, async () => {
-      await this.getByGrafanaSelector(this.selectors.components.Panels.Panel.menu(panelTitle)).click({ force: true });
-
-      for (const item of menuPath.slice(0, -1)) {
-        await this.getByGrafanaSelector(this.selectors.components.Panels.Panel.menuItems(item)).hover();
-      }
-
-      await this.getByGrafanaSelector(this.selectors.components.Panels.Panel.menuItems(menuPath.at(-1)!)).click();
+  async clickActionsPopoverButton(panelTitle: string | RegExp, button: PopoverButton) {
+    await test.step(`Click "${button}" in the actions popover of panel "${panelTitle}"`, async () => {
+      await this.clickPopoverButtonOf(this.getHeader(panelTitle), button);
     });
+  }
+
+  /** Opens the panel's settings in the sidebar via its actions popover */
+  async openSettings(panelTitle: string | RegExp) {
+    await this.clickActionsPopoverButton(panelTitle, 'Panel settings');
+  }
+
+  /** Opens the settings in the sidebar of the panel at this index via its actions popover */
+  async openSettingsByIndex(panelIndex: number) {
+    await test.step(`Open settings of panel at index ${panelIndex}`, async () => {
+      await this.clickPopoverButtonOf(this.getHeaders().nth(panelIndex), 'Panel settings');
+    });
+  }
+
+  private async clickPopoverButtonOf(header: Locator, button: PopoverButton) {
+    await header.hover();
+    await this.getActionsPopover().getByRole('button', { name: button, exact: true }).click();
   }
 }

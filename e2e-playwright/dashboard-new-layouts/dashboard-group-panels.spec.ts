@@ -97,6 +97,7 @@ test.describe(
 
         // First test individual row deletion
         await rows.select('New row 1');
+        await rows.openSettings('New row 1');
         await sidebar.deleteSelection({ confirm: true });
 
         // Verify 2nd row is deleted
@@ -154,8 +155,10 @@ test.describe(
         await expectRowVisibility('New row', rows, 'visible');
 
         // Duplicate the new row
+        await rows.openSettings('New row');
         await sidebar.duplicateSelection();
         await panels.selectByIndex(0);
+        await panels.openSettingsByIndex(0);
         await sidebar.deleteSelection({ confirm: true }); // remove a panel from the 1st row
 
         await expectRowVisibility('New row', rows, 'visible');
@@ -302,9 +305,11 @@ test.describe(
         await controls.enterEditMode();
 
         await tabs.select('New tab 2');
+        await tabs.openSettings('New tab 2');
         await sidebar.deleteSelection({ confirm: true });
 
         await tabs.select('New tab 1');
+        await tabs.openSettings('New tab 1');
         await sidebar.deleteSelection({ confirm: true });
 
         await expect(tabs.getTitle('New tab 1')).toBeHidden();
@@ -340,6 +345,7 @@ test.describe(
         await expect(tabs.getTitle('New tab')).toBeVisible();
 
         // Duplicate tab twice
+        await tabs.openSettings('New tab');
         await sidebar.duplicateSelection();
         await sidebar.duplicateSelection();
 
