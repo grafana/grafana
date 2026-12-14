@@ -922,8 +922,9 @@ describe('<PanelActionsWrapper />', () => {
 
       async function renderWithQuickEdits({
         isEditing,
+        sidebarShown = true,
         ...state
-      }: { isEditing: boolean } & Partial<ConstructorParameters<typeof DashboardScene>[0]>) {
+      }: { isEditing: boolean; sidebarShown?: boolean } & Partial<ConstructorParameters<typeof DashboardScene>[0]>) {
         const panel = createPanel({
           pluginId: 'with-quick-edits',
           options: { legend: { showLegend: true } },
@@ -938,10 +939,24 @@ describe('<PanelActionsWrapper />', () => {
         });
         const dashboard = createDashboard(panel, { isEditing, ...state });
         dashboard.setInitialSaveModel(transformSceneToSaveModel(dashboard));
-        deactivate = activateFullSceneTree(dashboard);
+        deactivate = sidebarShown ? activateFullSceneTree(dashboard) : activateWithoutSidebar(dashboard);
         renderWrapper(panel, { isEditing });
         await hoverAndRest(screen.getByTestId('reference-child'));
         return { dashboard, panel, user: userEvent.setup() };
+      }
+
+      /** Like activateFullSceneTree, but the sidebar stays inactive, as when the dashboard renders without it. */
+      function activateWithoutSidebar(dashboard: DashboardScene) {
+        const { $variables, sidebar } = dashboard.state;
+        const handlers = $variables ? [activateFullSceneTree($variables)] : [];
+        const skipped = new Set<unknown>([sidebar, $variables]);
+        dashboard.forEachChild((child) => {
+          if (!skipped.has(child)) {
+            handlers.push(activateFullSceneTree(child));
+          }
+        });
+        handlers.push(dashboard.activate());
+        return () => handlers.forEach((handler) => handler());
       }
 
       test('in edit mode, Quick edits leads the panel actions', async () => {
@@ -1053,6 +1068,23 @@ describe('<PanelActionsWrapper />', () => {
         expect(dashboard.state.isEditing).toBe(true);
         expect(dashboard.state.sidebar.state.undoStack.map(({ description }) => description)).toEqual([
           'Standard options: Min',
+        ]);
+      });
+
+      test("in view mode, a quick edit is made while the sidebar isn't shown, as in full kiosk mode", async () => {
+        // The sidebar performs edits, and full kiosk mode renders the dashboard without it.
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false, sidebarShown: false });
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+        await user.click(
+          within(screen.getByRole('dialog', { name: 'Legend' })).getByRole('switch', { name: 'Visibility' })
+        );
+
+        expect(panel.state.options).toEqual({ legend: { showLegend: false } });
+        expect(dashboard.state.isEditing).toBe(true);
+        expect(dashboard.state.sidebar.state.undoStack.map(({ description }) => description)).toEqual([
+          'Legend: Visibility',
         ]);
       });
 

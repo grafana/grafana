@@ -102,13 +102,17 @@ export function useQuickEdits(panel: VizPanel, enabled = true): QuickEdits {
  */
 function inEditMode(panel: VizPanel, write: () => void) {
   const root = panel.getRoot();
-  if (isDashboardScene(root) && !(root.state.isEditing && canManuallyEditDashboard(root.state))) {
-    const entered = dashboardModesEnabled()
-      ? root.setDashboardMode('edit', 'manual_change')
-      : root.onEnterEditMode('user', 'manual_change');
-    if (!entered) {
-      return;
+  if (isDashboardScene(root)) {
+    if (!(root.state.isEditing && canManuallyEditDashboard(root.state))) {
+      const entered = dashboardModesEnabled()
+        ? root.setDashboardMode('edit', 'manual_change')
+        : root.onEnterEditMode('user', 'manual_change');
+      if (!entered) {
+        return;
+      }
     }
+    // The sidebar performs edits, and it isn't rendered everywhere quick edits are, such as in full kiosk mode.
+    root.activateSidebar();
   }
   write();
 }
