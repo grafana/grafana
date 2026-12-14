@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom-v5-compat';
 import { Trans, t } from '@grafana/i18n';
 import { config, reportInteraction } from '@grafana/runtime';
 import { useFlagDashboardNotebooks, useFlagGrafanaBrowseResourcesRedirect } from '@grafana/runtime/internal';
-import { Banner, Box, Button, IconButton, Stack, Text, TextLink } from '@grafana/ui';
+import { Banner, Box, Button, Stack, Text, TextLink } from '@grafana/ui';
 import { BROWSE_RESOURCES_APP_ID } from 'app/core/appPluginIds';
 import { pluginPageId, withAppSubUrl } from 'app/core/navtree/utils';
 import { canReadNotebooks } from 'app/features/notebook/permissions';
@@ -156,19 +156,37 @@ export function BrowseResourcesNotice() {
 }
 
 function ReturnFeedback({ from }: { from: List }) {
-  const [visible, setVisible] = useState(() => !getPreference('feedback'));
+  const [step, setStep] = useState<'ask' | 'thanks' | 'hidden'>(() => (getPreference('feedback') ? 'hidden' : 'ask'));
   const reported = useRef(false);
 
   useEffect(() => {
-    if (visible && !reported.current) {
+    if (step === 'ask' && !reported.current) {
       reported.current = true;
       rememberPreference('feedback', 'shown');
       reportInteraction('grafana_resources_redirect_feedback_shown', { from });
     }
-  }, [from, visible]);
+  }, [from, step]);
 
-  if (!visible) {
+  useEffect(() => {
+    if (step !== 'thanks') {
+      return;
+    }
+    const timeout = window.setTimeout(() => setStep('hidden'), 3000);
+    return () => window.clearTimeout(timeout);
+  }, [step]);
+
+  if (step === 'hidden') {
     return null;
+  }
+
+  if (step === 'thanks') {
+    return (
+      <Box shrink={0} marginX={0.5} marginBottom={0.5}>
+        <Banner compact variant="success">
+          <Trans i18nKey="browse-resources.feedback.thanks">Thanks for helping improve Resources!</Trans>
+        </Banner>
+      </Box>
+    );
   }
 
   const reasons = {
@@ -180,30 +198,31 @@ function ReturnFeedback({ from }: { from: List }) {
   };
 
   return (
-    <Box shrink={0} paddingX={2} paddingY={1}>
-      <Stack alignItems="center" wrap="wrap" gap={1}>
-        <Text weight="medium">
-          <Trans i18nKey="browse-resources.feedback.question">Why did you switch back?</Trans>
-        </Text>
-        {Object.entries(reasons).map(([reason, label]) => (
-          <Button
-            key={reason}
-            size="sm"
-            variant="secondary"
-            onClick={() => {
-              setVisible(false);
-              reportInteraction('grafana_resources_redirect_feedback_submitted', { from, reason });
-            }}
-          >
-            {label}
-          </Button>
-        ))}
-        <IconButton
-          name="times"
-          aria-label={t('browse-resources.feedback.dismiss', 'Dismiss question')}
-          onClick={() => setVisible(false)}
-        />
-      </Stack>
+    <Box shrink={0} marginX={0.5} marginBottom={0.5}>
+      <Banner
+        variant="neutral"
+        icon="comment-alt"
+        title={t('browse-resources.feedback.question', 'Why did you switch back?')}
+        buttonContent={t('browse-resources.feedback.skip', 'Skip')}
+        onRemove={() => setStep('hidden')}
+      >
+        <Box paddingTop={0.5}>
+          <Stack wrap="wrap" gap={1}>
+            {Object.entries(reasons).map(([reason, label]) => (
+              <Button
+                key={reason}
+                variant="secondary"
+                onClick={() => {
+                  setStep('thanks');
+                  reportInteraction('grafana_resources_redirect_feedback_submitted', { from, reason });
+                }}
+              >
+                {label}
+              </Button>
+            ))}
+          </Stack>
+        </Box>
+      </Banner>
     </Box>
   );
 }

@@ -5172,13 +5172,14 @@
   },
   "browse-resources": {
     "feedback": {
-      "dismiss": "Dismiss question",
       "find": "Couldn’t find something",
       "layout": "Prefer classic",
       "missing": "Missing feature",
       "other": "Other",
       "question": "Why did you switch back?",
-      "slow": "Too slow"
+      "skip": "Skip",
+      "slow": "Too slow",
+      "thanks": "Thanks for helping improve Resources!"
     },
     "redirect": {
       "classic-dashboards": "Classic dashboards",

@@ -84,7 +84,10 @@ describe('Browse resources redirect', () => {
     expect(screen.getByText(`Original ${from}`)).toBeInTheDocument();
     expect(locationService.getLocation().search).toBe('?browse=classic&orgId=7');
     expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_return_clicked', { from });
+    expect(screen.getByRole('region', { name: 'Why did you switch back?' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Missing feature' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Thanks for helping improve Resources!');
+    expect(screen.queryByRole('button', { name: 'Missing feature' })).not.toBeInTheDocument();
     expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_feedback_submitted', {
       from,
       reason: 'missing_feature',
@@ -126,7 +129,12 @@ describe('Browse resources redirect', () => {
   it('asks only once across both lists', async () => {
     const first = setup('/dashboards');
     await first.user.click(screen.getByRole('link', { name: 'Classic dashboards' }));
-    await first.user.click(screen.getByRole('button', { name: 'Dismiss question' }));
+    await first.user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(reportInteraction).not.toHaveBeenCalledWith(
+      'grafana_resources_redirect_feedback_submitted',
+      expect.anything()
+    );
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByText('Original dashboards')).toBeInTheDocument();
     expect(screen.queryByText('Why did you switch back?')).not.toBeInTheDocument();
     first.unmount();
