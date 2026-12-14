@@ -1049,7 +1049,7 @@ describe('Timestamp controls and panel options', () => {
     expect(onOptionsChange).toHaveBeenCalledWith(expect.objectContaining({ showTime: false }));
   });
 
-  it('keeps both showTime and timestampResolution when showing nanosecond timestamps in the panel editor', async () => {
+  it('ends with timestamps shown at the chosen resolution when showing nanosecond timestamps in the panel editor', async () => {
     const onOptionsChange = jest.fn();
     setupTimestamps(CoreApp.PanelEditor, onOptionsChange, false);
 
@@ -1059,6 +1059,24 @@ describe('Timestamp controls and panel options', () => {
     expect(onOptionsChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ showTime: true, timestampResolution: 'ns' })
     );
+  });
+
+  it('passes the caller onLogOptionsChange through untouched outside the panel editor', async () => {
+    const onLogOptionsChange = jest.fn();
+    jest.spyOn(grafanaUI, 'usePanelContext').mockReturnValue({
+      eventsScope: 'global',
+      eventBus: new EventBusSrv(),
+      app: CoreApp.Dashboard,
+    });
+    logListMock.mockClear();
+    const { rerender, props } = setup({ options: { ...defaultProps.options, onLogOptionsChange } }, true);
+    await screen.findByText('logline text');
+
+    rerender(<LogsPanel {...props} options={{ ...props.options, showTime: true }} />);
+
+    const handlers = logListMock.mock.calls.map(([listProps]) => listProps.onLogOptionsChange);
+    expect(handlers.length).toBeGreaterThan(1);
+    expect(new Set(handlers)).toEqual(new Set([onLogOptionsChange]));
   });
 
   it('does not update the panel options from the dashboard', async () => {

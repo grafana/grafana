@@ -141,8 +141,6 @@ interface LogsPanelProps extends PanelProps<Options> {
    */
 }
 
-const PANEL_EDITOR_PERSISTED_OPTIONS: LogListOptions[] = ['showTime', 'timestampResolution'];
-
 export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChange, height, id }: LogsPanelProps) => {
   const {
     allowDownload,
@@ -404,22 +402,21 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
     }
   }, [options.displayedFields]);
 
-  // Consecutive changes (e.g. showTime + timestampResolution) can fire before props update,
-  // so merge into a ref instead of spreading a possibly stale `options`.
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
-
   const handleLogOptionsChange = useCallback(
     (option: LogListOptions, value: string | boolean | string[]) => {
       if (isOnLogOptionsChange(onLogOptionsChange)) {
         onLogOptionsChange(option, value);
       }
-      if (app === CoreApp.PanelEditor && PANEL_EDITOR_PERSISTED_OPTIONS.includes(option)) {
-        optionsRef.current = { ...optionsRef.current, [option]: value };
-        onOptionsChange(optionsRef.current);
+      if (app !== CoreApp.PanelEditor) {
+        return;
+      }
+      if (option === 'showTime' && typeof value === 'boolean') {
+        onOptionsChange({ ...options, showTime: value });
+      } else if (option === 'timestampResolution' && (value === 'ms' || value === 'ns')) {
+        onOptionsChange({ ...options, showTime: true, timestampResolution: value });
       }
     },
-    [app, onLogOptionsChange, onOptionsChange]
+    [app, onLogOptionsChange, onOptionsChange, options]
   );
 
   const loadMoreLogs = useCallback(
@@ -495,6 +492,15 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
     ? options.setDisplayedFields
     : setDisplayedFields;
 
+  // The wrapper changes identity with `options`, which re-triggers effects in the list context,
+  // so outside the panel editor the caller's callback is passed through untouched.
+  const logOptionsChangeHandler =
+    app === CoreApp.PanelEditor
+      ? handleLogOptionsChange
+      : isOnLogOptionsChange(onLogOptionsChange)
+        ? onLogOptionsChange
+        : undefined;
+
   const detailsMode = detailsModeProp ? detailsModeProp : app === CoreApp.Dashboard ? 'inline' : undefined;
 
   return (
@@ -558,7 +564,7 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
             onClickShowField={displayedFields !== undefined ? onClickShowField : undefined}
             onClickHideField={displayedFields !== undefined ? onClickHideField : undefined}
             onLogLineHover={onLogRowHover}
-            onLogOptionsChange={handleLogOptionsChange}
+            onLogOptionsChange={logOptionsChangeHandler}
             onOpenContext={onOpenContext}
             onPermalinkClick={showPermaLink() ? onPermalinkClick : undefined}
             permalinkedLogId={getLogsPanelState()?.logs?.id ?? undefined}
