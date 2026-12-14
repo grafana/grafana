@@ -148,15 +148,6 @@ class DataSourceWithBackend<
   userStorage: UserStorage;
   datasourceInstanceSettings: DataSourceInstanceSettings<TOptions>;
 
-  /**
-   * The data source can pass partial results to consumers that ask for them with
-   * DataQueryRequest.partialResults. Set it to true only when nothing that handles the responses of query() assumes
-   * each response is complete, such as a transform that changes frames in place or a cache of results.
-   *
-   * @alpha
-   */
-  protected supportsPartialResults = false;
-
   constructor(instanceSettings: DataSourceInstanceSettings<TOptions>) {
     super(instanceSettings);
     this.userStorage = new UserStorage(instanceSettings.type);
@@ -375,9 +366,8 @@ class DataSourceWithBackend<
           // answers instead (fetch() refreshes the session on a 401). Once the server answered, the query
           // is not sent again: the error is shown with the frames received so far.
           const { Accept: _accept, ...headers } = req.headers ?? {};
-          // Partial results go only to consumers that asked for them, from data sources that handle them. Others get
-          // one response, as for a regular query.
-          const partialResults = this.supportsPartialResults && Boolean(request.partialResults);
+          // Partial results go only to consumers that asked for them. Others get one response, as for a regular query.
+          const partialResults = Boolean(request.partialResults);
           return toChunkedDataQueryResponse(getBackendSrv().chunked(req), queries, () => unary({ ...req, headers }), {
             partialResults,
           }).pipe(

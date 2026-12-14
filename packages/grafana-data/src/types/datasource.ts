@@ -684,9 +684,8 @@ export interface DataQueryRequest<TQuery extends DataQuery = DataQuery> {
   liveStreaming?: boolean;
 
   /**
-   * The consumer accepts partial results. A data source that receives its response in parts, and supports partial
-   * results, may then emit the data it has so far, as responses with LoadingState.Loading that share one key, before
-   * the complete response.
+   * The consumer accepts partial results. A data source that receives its response in parts may then emit the data
+   * it has so far, as responses with LoadingState.Loading that share one key, before the complete response.
    * Leave it unset when the first response is taken as the result, or when every response is collected.
    */
   partialResults?: boolean;
