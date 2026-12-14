@@ -54,6 +54,9 @@ export declare global {
      */
     __grafanaImageRendererMessageChannel?: (message: string) => void;
 
+    /** Unix milliseconds. The renderer dispatches grafana-image-renderer-readiness-deadline after setting it. */
+    __grafanaImageRendererReadinessDeadline?: number;
+
     /**
      * Set by Grafana to indicate support for the render binding protocol.
      * The image renderer can check this to decide whether to use this mechanism or a fallback.

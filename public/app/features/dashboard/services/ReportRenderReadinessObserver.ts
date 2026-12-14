@@ -6,8 +6,10 @@ import { sendRenderComplete } from './sendRenderComplete';
 const TEXT_PANEL_RENDER_STATE = 'data-text-panel-render-state';
 const loadingTextFrame = `iframe[${TEXT_PANEL_RENDER_STATE}="loading"]`;
 
-// Like notebook exports, print a partial report before the renderer's default readiness timeout.
 const TEXT_FRAME_FALLBACK_MS = 20_000;
+const READINESS_DEADLINE_EVENT = 'grafana-image-renderer-readiness-deadline';
+// Leave time for the browser to run the timer and deliver the binding message.
+const RENDERER_MARGIN_MS = 1_000;
 
 /**
  * Signals the image renderer through its chromedp binding when a render target is ready to capture.
@@ -32,23 +34,43 @@ export class ReportRenderReadinessObserver implements performanceUtils.ScenePerf
     }
 
     this.waitingForTextFrames = true;
+    const fallbackAt = Date.now() + TEXT_FRAME_FALLBACK_MS;
+    let fallbackTimer: ReturnType<typeof setTimeout>;
+
     const print = () => {
       observer.disconnect();
+      window.removeEventListener(READINESS_DEADLINE_EVENT, scheduleFallback);
       clearTimeout(fallbackTimer);
       this.waitingForTextFrames = false;
       sendRenderComplete(true);
+    };
+    const scheduleFallback = () => {
+      const deadline = window.__grafanaImageRendererReadinessDeadline;
+      const printAt =
+        deadline !== undefined && Number.isFinite(deadline)
+          ? Math.min(fallbackAt, deadline - RENDERER_MARGIN_MS)
+          : fallbackAt;
+      const remaining = printAt - Date.now();
+      clearTimeout(fallbackTimer);
+      if (remaining <= 0) {
+        print();
+      } else {
+        fallbackTimer = setTimeout(print, remaining);
+      }
     };
     const observer = new MutationObserver(() => {
       if (!document.querySelector(loadingTextFrame)) {
         print();
       }
     });
-    const fallbackTimer = setTimeout(print, TEXT_FRAME_FALLBACK_MS);
     observer.observe(document.body, {
       attributeFilter: [TEXT_PANEL_RENDER_STATE],
       childList: true,
       subtree: true,
     });
+    // The renderer starts its readiness clock after scrolling, which can finish after dashboard_view.
+    window.addEventListener(READINESS_DEADLINE_EVENT, scheduleFallback);
+    scheduleFallback();
   };
 }
 
