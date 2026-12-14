@@ -549,6 +549,34 @@ func TestExternalIndexAppliesVerifiedUpdatesDespiteReadFailure(t *testing.T) {
 	})
 }
 
+func TestExternalIndexRemovesStaleHitsWhenBuilderCannotLoad(t *testing.T) {
+	key := dashboardType("ns")
+	storage := &reconcileStorage{multiTypeStorage: multiTypeStorage{
+		live: map[NamespacedResource][]string{key: {"moved"}},
+	}}
+	server := globalTestServer(t, storage, &mockSearchBackend{})
+	info := server.builders.lookup[key.Group][key.Resource]
+	info.Builder = nil
+	info.Namespaced = func(context.Context, string, BlobSupport) (DocumentBuilder, error) {
+		return nil, errors.New("datasource lookup unavailable")
+	}
+	server.builders.lookup[key.Group][key.Resource] = info
+
+	synctest.Test(t, func(t *testing.T) {
+		index := &MockResourceIndex{}
+		names := []string{"deleted", "moved"}
+		retry, err := server.applyExternalIndexUpdates(t.Context(), index, key, names)
+		require.NoError(t, err)
+		require.Equal(t, names, storage.read, "builder failure must not skip the storage reads")
+		require.Equal(t, []string{"moved"}, retry, "only the live resource needs a retry")
+		require.Len(t, index.bulkItems, len(names))
+		for i, item := range index.bulkItems {
+			require.Equal(t, ActionDelete, item.Action)
+			require.Equal(t, names[i], item.Key.Name)
+		}
+	})
+}
+
 type stalledIndexBlob struct{ BlobSupport }
 
 func (stalledIndexBlob) GetResourceBlob(ctx context.Context, _ *resourcepb.ResourceKey, _ *utils.BlobInfo, _ bool) (*resourcepb.GetBlobResponse, error) {

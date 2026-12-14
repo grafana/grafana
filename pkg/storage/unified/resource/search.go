@@ -1132,16 +1132,9 @@ func (s *searchServer) startExternalIndexMaintenance(ctx context.Context, backen
 
 func (s *searchServer) applyExternalIndexUpdates(ctx context.Context, index ResourceIndex, key NamespacedResource, names []string) ([]string, error) {
 	logger := s.log.New("namespace", key.Namespace, "resource", key.GroupResource())
-	builder, err := retryExternalIndexPreparation(ctx, func() (DocumentBuilder, error) {
+	builder, builderErr := retryExternalIndexPreparation(ctx, func() (DocumentBuilder, error) {
 		return s.builders.get(ctx, key)
 	})
-	if err != nil {
-		if ctx.Err() != nil {
-			return nil, ctx.Err()
-		}
-		logger.Warn("failed to prepare external search document builder", "error", err)
-		return names, nil
-	}
 	var retry []string
 	items := make([]*BulkIndexItem, 0, len(names))
 	for _, name := range names {
@@ -1149,7 +1142,7 @@ func (s *searchServer) applyExternalIndexUpdates(ctx context.Context, index Reso
 			return nil, err
 		}
 		k := &resourcepb.ResourceKey{Namespace: key.Namespace, Group: key.Group, Resource: key.Resource, Name: name}
-		item, err := s.prepareExternalIndexUpdate(ctx, builder, k)
+		item, err := s.prepareExternalIndexUpdate(ctx, k, builder, builderErr)
 		if err != nil {
 			logger.Warn("failed to prepare external search document", "name", name, "error", err)
 			retry = append(retry, name)
@@ -1168,10 +1161,10 @@ func (s *searchServer) applyExternalIndexUpdates(ctx context.Context, index Reso
 	return retry, index.BulkIndex(&BulkIndexRequest{Items: items, Path: IndexPathUpdate})
 }
 
-func (s *searchServer) prepareExternalIndexUpdate(ctx context.Context, builder DocumentBuilder, key *resourcepb.ResourceKey) (*BulkIndexItem, error) {
+func (s *searchServer) prepareExternalIndexUpdate(ctx context.Context, key *resourcepb.ResourceKey, builder DocumentBuilder, builderErr error) (*BulkIndexItem, error) {
 	request := BatchReadRequest{ReadRequest: &resourcepb.ReadRequest{Key: key}}
 	// A failed body read can stop a storage batch. Read keys independently so one
-	// failure cannot prevent removing another dashboard's stale hit.
+	// failure cannot prevent removing another resource's stale hit.
 	reads, err := s.storage.BatchReadResource(ctx, []BatchReadRequest{request}, false)
 	if err != nil {
 		return nil, err
@@ -1188,7 +1181,11 @@ func (s *searchServer) prepareExternalIndexUpdate(ctx context.Context, builder D
 		if response.Error.Code == http.StatusNotFound && response.ResourceVersion == 0 {
 			return remove, nil
 		}
-		return nil, fmt.Errorf("read dashboard: %s", response.Error.Message)
+		return nil, fmt.Errorf("read resource: %s", response.Error.Message)
+	}
+	if builderErr != nil {
+		// The resource may have moved even if we cannot build a replacement yet.
+		return remove, fmt.Errorf("load document builder: %w", builderErr)
 	}
 	doc, err := buildCompleteExternalDocument(ctx, builder, key, response.ResourceVersion, response.Value)
 	if err != nil {
