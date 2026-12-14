@@ -88,6 +88,15 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
       }
 
       if (!v) {
+        // Clicking this row's remove button blurs the input first. Leave the row in place so the click
+        // removes it, instead of the rows shifting and the click hitting the next one.
+        if (
+          !('key' in e) &&
+          e.relatedTarget instanceof Node &&
+          e.currentTarget.parentElement?.contains(e.relatedTarget)
+        ) {
+          return;
+        }
         return onRemoveString(idx);
       }
 

@@ -180,6 +180,16 @@ describe('StringArrayEditor', () => {
     expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['oneX', 'two']);
   });
 
+  it('removes only the cleared row when its remove button is clicked', async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor initial={['one', 'two']} />);
+
+    await user.clear(screen.getByDisplayValue('one'));
+    await user.click(screen.getByRole('button', { name: 'Remove one' }));
+
+    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['two']);
+  });
+
   it('adds a new string from the add row on Enter', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();
