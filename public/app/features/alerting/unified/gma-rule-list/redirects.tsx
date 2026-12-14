@@ -33,18 +33,6 @@ const TARGET_PATH: Record<RuleKind, string> = {
   recording: '/alerting/rules/recording',
 };
 
-/**
- * Redirect /alerting/list to the GMA alert or recording rules page, migrating legacy URL params.
- *
- * Decisions:
- *   - Target page is recording when ?ruleType=recording OR the ?search= has a `type:recording` token.
- *   - Legacy standalone params (dataSource, alertState, queryString) and old search tokens
- *     are mapped onto the typed filter each target page accepts, via `setFilters` + its schema.
- *     Filters the target page has no slot for are dropped with one warning that lists the keys only.
- *   - Search tokens win over standalone params for the same filter.
- *   - Data source names resolve to UIDs through the loaded data source list; unresolved names warn.
- *   - view=list is forwarded (bookmarked list mode); view=groups is dropped.
- */
 const DATA_SOURCE_RESOLUTION_TIMEOUT_MS = 5_000;
 
 // Module-local cache so React's Suspense retries get the same promise identity — otherwise
@@ -66,6 +54,20 @@ function getDataSourceResolution(): Promise<DataSourceResolution> {
   return cachedResolution;
 }
 
+/**
+ * Redirect /alerting/list to the GMA alert or recording rules page, migrating legacy URL params.
+ *
+ * Decisions:
+ *   - Target page is recording when the ?search= has a `type:recording` token (search wins) or
+ *     when the standalone ?ruleType=recording param is set.
+ *   - Legacy standalone params (dataSource, alertState, queryString) and old search tokens
+ *     are mapped onto the typed filter each target page accepts, via `setFilters` + its schema.
+ *     Filters the target page has no slot for are dropped with one warning that lists the keys only.
+ *   - Search tokens win over standalone params for the same filter.
+ *   - Data source names resolve to UIDs through the loaded data source list; unresolved names warn,
+ *     unless the DS list failed to load, in which case names pass through unchanged.
+ *   - view=list is forwarded (bookmarked list mode); view=groups is dropped.
+ */
 export function RedirectOldListPage() {
   return (
     <Suspense fallback={<RedirectingPage />}>
