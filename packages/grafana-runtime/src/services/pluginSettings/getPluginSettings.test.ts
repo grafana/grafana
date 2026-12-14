@@ -108,6 +108,17 @@ describe('settings', () => {
         expect(response).toMatchObject({ id: 'myorg-test-app', enabled: false, jsonData: {}, secureJsonFields: {} });
       });
 
+      it('maps missing settings to an enabled app when the app is auto-enabled', async () => {
+        const autoEnabled = { ...myOrgTestAppMeta, spec: { ...myOrgTestAppMeta.spec } };
+        autoEnabled.spec.pluginJson = { ...myOrgTestAppMeta.spec.pluginJson, autoEnabled: true };
+        getPluginMetaFromCacheMock.mockResolvedValue(autoEnabled);
+        backendSrv.get = jest.fn().mockRejectedValue({ status: 404, data: { message: 'not found' } });
+
+        const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
+
+        expect(response).toMatchObject({ enabled: true, autoEnabled: true, jsonData: {} });
+      });
+
       it.each([500, 403])('rejects when the settings request fails with %s', async (status) => {
         backendSrv.get = jest.fn().mockRejectedValue({ status, data: { message: 'failed' } });
 
