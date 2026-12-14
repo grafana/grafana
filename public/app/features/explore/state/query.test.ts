@@ -466,6 +466,20 @@ describe('runLoadMoreLogsQueries', () => {
     expect(queryResponse.error?.message).toBe('Loki timed out');
     expect(queryResponse.logsResult).toBe(logsResultBefore);
   });
+
+  it('shows the first error when its failed request reports only an errors list', async () => {
+    const { dispatch, getState, query } = setup();
+    const errors = [{ message: 'Loki timed out' }, { message: 'Too many outstanding requests' }];
+    query.mockReturnValue(of({ data: [], state: LoadingState.Error, errors }));
+
+    await dispatch(runLoadMoreLogsQueries({ exploreId: 'left', absoluteRange: { from: 1_000, to: 20_000 } }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    const { queryResponse } = getState().explore.panes.left!;
+    expect(queryResponse.state).toBe(LoadingState.Error);
+    expect(queryResponse.error?.message).toBe('Loki timed out');
+    expect(queryResponse.errors).toEqual(errors);
+  });
 });
 
 describe('includeAdditionalLogs', () => {

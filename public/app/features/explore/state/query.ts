@@ -930,7 +930,9 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
       mergeMap(([data, correlations]) => {
         // Keeps the logs already shown, with the error displayed alongside them.
         if (data.state === LoadingState.Error) {
-          return of({ ...queryResponse, state: LoadingState.Error, error: data.error, errors: data.errors });
+          // Explore's error banner reads only `error`.
+          const error = data.error ?? data.errors?.[0];
+          return of({ ...queryResponse, state: LoadingState.Error, error, errors: data.errors });
         }
         // For query splitting, otherwise duplicates results
         if (data.state !== LoadingState.Done) {
