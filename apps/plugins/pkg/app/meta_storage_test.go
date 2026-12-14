@@ -235,6 +235,14 @@ func TestMetaStorage_Get_ResolutionFailures(t *testing.T) {
 			wantCause:  "Unavailable",
 		},
 		{
+			// A grafana.com client timeout unwraps to DeadlineExceeded but the request itself is still live.
+			name:       "provider timeout is not a request deadline",
+			res:        meta.Failed(meta.FailureUnavailable, "timeout", fmt.Errorf("request to grafana.com failed: %w", context.DeadlineExceeded)),
+			wantCode:   503,
+			wantReason: metav1.StatusReasonServiceUnavailable,
+			wantCause:  "Unavailable",
+		},
+		{
 			name:       "invalid metadata",
 			res:        meta.Failed(meta.FailureInvalid, "conversion", errors.New("bad manifest")),
 			wantCode:   422,

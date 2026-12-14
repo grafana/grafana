@@ -280,9 +280,11 @@ func (s *MetaStorage) Get(ctx context.Context, name string, options *metav1.GetO
 		return nil, apierrors.NewNotFound(gr, plugin.Spec.Id)
 	default:
 		err = resolutionErr(res)
-		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-			logger.Warn("Fetch plugin metadata request ended before completion", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "error", err)
-			return nil, wrapStorageError(fmt.Errorf("failed to fetch plugin metadata: %w", err), "get", s.gr, name)
+		// Check the request context, not the error chain: a grafana.com client timeout also unwraps to
+		// context.DeadlineExceeded but is a provider failure that must stay a 503.
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			logger.Warn("Fetch plugin metadata request ended before completion", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "error", ctxErr)
+			return nil, wrapStorageError(fmt.Errorf("failed to fetch plugin metadata: %w", ctxErr), "get", s.gr, name)
 		}
 		logger.Error("Failed to fetch plugin metadata", "pluginId", plugin.Spec.Id, "version", plugin.Spec.Version, "reason", res.Reason, "error", err)
 		return nil, newResolutionError(s.gr, name, res)
