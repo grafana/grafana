@@ -281,7 +281,7 @@ For more information, refer to [Apply overrides to nested table fields](#apply-o
 
 ### Panel options
 
-{{< docs/shared lookup="visualizations/panel-options.md" source="grafana" version="<GRAFANA_VERSION>" >}}
+{{< docs/shared lookup="visualizations/panel-options-2.md" source="grafana" version="<GRAFANA_VERSION>" >}}
 
 ### Table options
 
@@ -289,6 +289,7 @@ For more information, refer to [Apply overrides to nested table fields](#apply-o
 | Option               | Description                                               |
 | -------------------- | --------------------------------------------------------- |
 | Show table header    | Show or hide column names imported from your data source. |
+| Show row numbers     | Display row numbers on the left side of the table. For more information, refer to [Show row numbers](#show-row-numbers). |
 | Frozen columns       | Freeze columns starting from the left side of the table. Enter a value to set how many columns are frozen. |
 | Cell height          | Set the height of the cell. Choose from **Small**, **Medium**, or **Large**. |
 | Zebra striping       | Alternate the background color of every other row. |
@@ -302,6 +303,16 @@ For more information, refer to [Apply overrides to nested table fields](#apply-o
 | Wrap text            | Enables text wrapping for cell content. |
 | Wrap header text     | Enables text wrapping for column headers. |
 <!-- prettier-ignore-end -->
+
+#### Show row numbers
+
+Enable **Show row numbers** to display row positions on the left side of the table.
+Numbers start at `1`, reflect the displayed order after sorting and filtering, and continue across pages.
+
+For nested tables, each nested table starts its own sequence at `1`, and footer rows aren't numbered.
+Expanding a parent row doesn't change the parent numbers.
+
+The row number isn't a data field and can't be resized or unpinned.
 
 ### Table footer options
 
@@ -395,7 +406,7 @@ The colored background cell type has the following options:
 | ------ | ----------- |
 | Background display mode | Choose between **Basic** and **Gradient**. |
 | Apply to entire row | Toggle the switch on to apply the background color that's configured for the cell to the whole row. When more than one field has this option enabled (for example, when it's set through the panel-level cell type or through overrides that target multiple fields), the row uses the color from the first (leftmost) matching column. |
-| Cell value inspect | <p>Enables value inspection from table cells. When the switch is toggled on, cells display a menu icon on hover. Click the menu and select **Inspect value** to open a drawer which contains two tabs: **Plain text** and **Code editor**.</p><p>Grafana attempts to automatically detect the type of data in the cell and opens the drawer with the associated tab showing. However, you can switch back and forth between tabs.</p> |
+| Cell value inspect | <p>Enables value inspection from table cells. When the switch is toggled on, cells display a menu icon on hover. Click the menu and select **Inspect value** to open a drawer which contains two tabs: **Plain text** and **Code editor**.</p><p>Grafana attempts to automatically detect the type of data in the cell and opens the drawer with the associated tab showing. However, you can switch back and forth between tabs.</p><p>Valid JSON objects and arrays stored as strings also open in the **Code editor** tab. Invalid JSON and scalar values remain plain text.</p> |
 | Tooltip from field | Toggle on the **Tooltip from field** switch to use the values from another field (or column) in a tooltip. For more information, refer to the [Tooltip from field](#tooltip-from-field). |
 | Styling from field | Toggle on the **Styling from field** switch to apply the styling from another field (or column). The referenced field must contain CSS properties formatted in JSON object syntax (for example, `{"name":"John"}`). For more information, refer to the [Styling from field](#styling-from-field). |
 <!-- prettier-ignore-end -->
@@ -461,6 +472,7 @@ You can color sparklines using thresholds by setting the field's color scheme to
 ![Table using sparkline cell type](/media/docs/grafana/panels-visualizations/screenshot-table-as-sparkline-v11.3.png)
 
 The sparkline cell type options are described in the following table.
+
 For more detailed information about all of the sparkline styling options (except **Hide value**), refer to the [time series graph styles documentation](ref:graph-styles).
 
 <!-- prettier-ignore-start -->
@@ -468,6 +480,7 @@ For more detailed information about all of the sparkline styling options (except
 | ------------------- | --------------------------------------------------------------------------------------------- |
 | Hide value          | Toggle the switch on or off to display or hide the cell value on the sparkline. |
 | Show hover tooltip  | Toggle the switch on or off to display or hide the cell value in a tooltip when you hover your cursor over the line. |
+| Enable time range selection  | Toggle the switch on and you can set the dashboard time range by dragging across a sparkline to select an interval. This option requires time-based data and is disabled for fields with data links or actions. |
 | Style               | Choose whether to display your time-series data as **Lines**, **Bars**, or **Points**. You can use overrides to combine multiple styles in the same graph. |
 | Line interpolation  | How the graph interpolates the series line. Choose from:<ul><li>**Linear** - Points are joined by straight lines.</li><li>**Smooth** - Points are joined by curved lines that smooths transitions between points.</li><li>**Step before** - The line is displayed as steps between points. Points are rendered at the end of the step.</li><li>**Step after** - The line is displayed as steps between points. Points are rendered at the beginning of the step.</li></ul> |
 | Line width          | The thickness of the series lines or the outline for bars using the **Line width** slider. |

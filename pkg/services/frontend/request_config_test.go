@@ -1,7 +1,6 @@
 package frontend
 
 import (
-	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"testing"
@@ -377,7 +376,7 @@ func TestNewFSRequestConfig(t *testing.T) {
 
 		// The client-built nav tree reads these at boot, so they cannot wait for
 		// the bootdata call that the full settings would come from
-		config, err := NewFSRequestConfig(context.Background(), cfg, license, newPluginsCDN(), false)
+		config, err := NewFSRequestConfig(t.Context(), cfg, license, newPluginsCDN(), false)
 		require.NoError(t, err)
 
 		assert.Nil(t, config.FullFrontendSettings)
@@ -390,7 +389,7 @@ func TestNewFSRequestConfig(t *testing.T) {
 		cfg := newCfg()
 		license := &licensing.OSSLicensingService{Cfg: cfg}
 
-		config, err := NewFSRequestConfig(context.Background(), cfg, license, newPluginsCDN(), false)
+		config, err := NewFSRequestConfig(t.Context(), cfg, license, newPluginsCDN(), false)
 		require.NoError(t, err)
 
 		assert.Nil(t, config.FullFrontendSettings)
@@ -408,7 +407,7 @@ func TestNewFSRequestConfig(t *testing.T) {
 			SignedInUser: &user.SignedInUser{},
 			Logger:       log.NewNopLogger(),
 		}
-		ctx := ctxkey.Set(context.Background(), reqCtx)
+		ctx := ctxkey.Set(t.Context(), reqCtx)
 
 		config, err := NewFSRequestConfig(ctx, cfg, license, newPluginsCDN(), true)
 		require.NoError(t, err)

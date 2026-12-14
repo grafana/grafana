@@ -33,7 +33,7 @@ func TestManagerAdapter_Starting(t *testing.T) {
 			Core:               {},
 		})
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.StartAsync(ctx)
@@ -60,7 +60,7 @@ func TestManagerAdapter_Starting(t *testing.T) {
 			Core:               {},
 		})
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.StartAsync(ctx)
@@ -90,7 +90,7 @@ func TestManagerAdapter_Starting(t *testing.T) {
 			BackgroundServices: {},
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.StartAsync(ctx)
@@ -116,7 +116,7 @@ func TestManagerAdapter_Starting(t *testing.T) {
 			BackgroundServices: {Core},
 		})
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.starting(ctx)
@@ -139,7 +139,7 @@ func TestManagerAdapter_Starting(t *testing.T) {
 			Core:               {},
 		})
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.starting(ctx)
@@ -164,7 +164,7 @@ func TestManagerAdapter_Starting(t *testing.T) {
 			Core:               {},
 		})
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.starting(ctx)
@@ -188,7 +188,7 @@ func TestManagerAdapter_Running(t *testing.T) {
 			Core:               {},
 		})
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.StartAsync(ctx)
@@ -208,7 +208,7 @@ func TestManagerAdapter_Stopping(t *testing.T) {
 			BackgroundServices: {},
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		// Initialize the manager first - need to go through starting to initialize manager
@@ -229,7 +229,7 @@ func TestManagerAdapter_Stopping(t *testing.T) {
 			BackgroundServices: {},
 		}
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.starting(ctx)
@@ -252,7 +252,7 @@ func TestManagerAdapter_Run(t *testing.T) {
 		mockBasicService := &mockBasicService{}
 		adapter.NamedService = mockBasicService
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.Run(ctx)
@@ -269,7 +269,7 @@ func TestManagerAdapter_Run(t *testing.T) {
 		mockBasicService := &mockBasicService{startAsyncError: expectedErr}
 		adapter.NamedService = mockBasicService
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.Run(ctx)
@@ -287,7 +287,7 @@ func TestManagerAdapter_Run(t *testing.T) {
 		mockBasicService := &mockBasicService{awaitTerminatedError: expectedErr}
 		adapter.NamedService = mockBasicService
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.Run(ctx)
@@ -306,7 +306,7 @@ func TestManagerAdapter_Shutdown(t *testing.T) {
 		mockBasicService := &mockBasicService{}
 		adapter.NamedService = mockBasicService
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.Shutdown(ctx, "test shutdown")
@@ -323,7 +323,7 @@ func TestManagerAdapter_Shutdown(t *testing.T) {
 		mockBasicService := &mockBasicService{awaitTerminatedError: expectedErr}
 		adapter.NamedService = mockBasicService
 
-		ctx, cancel := context.WithTimeout(context.Background(), testTimeout)
+		ctx, cancel := context.WithTimeout(t.Context(), testTimeout)
 		defer cancel()
 
 		err := adapter.Shutdown(ctx, "test shutdown")

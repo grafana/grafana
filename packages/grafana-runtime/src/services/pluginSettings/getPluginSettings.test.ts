@@ -31,7 +31,7 @@ describe('settings', () => {
   });
 
   beforeEach(() => {
-    jest.clearAllMocks();
+    jest.resetAllMocks();
     invalidateCachedPromisesCache();
     backendSrv = {
       chunked: jest.fn(),
@@ -71,6 +71,35 @@ describe('settings', () => {
     });
 
     describe('getPluginSettings', () => {
+      it.each([
+        { name: 'flat app data', spec: { apiUrl: 'https://example.com', nested: { key: 'value' } } },
+        { name: 'empty app data', spec: {} },
+        { name: 'a non-boolean app setting named enabled', spec: { enabled: 'custom' } },
+        { name: 'a boolean app setting named enabled', spec: { enabled: false, apiUrl: 'https://example.com' } },
+        { name: 'an app setting named jsonData', spec: { jsonData: { key: 'value' } } },
+        { name: 'an app setting named pinned', spec: { pinned: true } },
+      ])('loads $name as jsonData for an enabled app', async ({ spec }) => {
+        backendSrv.get = jest.fn().mockResolvedValue({ ...myOrgTestAppSettings, spec });
+
+        const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
+
+        expect(response).toMatchObject({
+          enabled: true,
+          secureJsonFields: { apiKey: true, password: true },
+        });
+        expect(response.jsonData).toStrictEqual(spec);
+        expect(response).not.toHaveProperty('pinned');
+      });
+
+      it.each([true, false])('preserves enabled=%s when wrapped settings omit empty jsonData', async (enabled) => {
+        backendSrv.get = jest.fn().mockResolvedValue({ ...myOrgTestAppSettings, spec: { enabled } });
+
+        const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
+
+        expect(response.enabled).toBe(enabled);
+        expect(response.jsonData).toStrictEqual({});
+      });
+
       it('should fetch settings from new apis when cache is empty', async () => {
         const response = await getPluginSettings(myOrgTestAppSettings.metadata.name);
 
@@ -165,6 +194,13 @@ describe('settings', () => {
           validatePath: true,
         });
       });
+
+      it('should reject invalid plugin IDs without making a request', async () => {
+        await expect(getPluginSettings('text/secret?x=')).rejects.toThrow('Invalid plugin ID \"text/secret?x=\"');
+
+        expect(backendSrv.get).not.toHaveBeenCalled();
+        expect(getPluginMetaFromCacheMock).not.toHaveBeenCalled();
+      });
     });
   });
 
@@ -225,6 +261,13 @@ describe('settings', () => {
         backendSrv.get = jest.fn().mockRejectedValue(error);
 
         await expect(getPluginSettings(legacyMyOrgTestAppSettings.id)).rejects.toEqual({ ...error, isHandled: true });
+      });
+
+      it('should reject invalid plugin IDs without making a request', async () => {
+        await expect(getPluginSettings('text/secret?x=')).rejects.toThrow('Invalid plugin ID \"text/secret?x=\"');
+
+        expect(backendSrv.get).not.toHaveBeenCalled();
+        expect(getPluginMetaFromCacheMock).not.toHaveBeenCalled();
       });
     });
   });
@@ -287,6 +330,13 @@ describe('settings', () => {
         backendSrv.get = jest.fn().mockRejectedValue(error);
 
         await expect(getPluginSettings(legacyMyOrgTestAppSettings.id)).rejects.toEqual({ ...error, isHandled: true });
+      });
+
+      it('should reject invalid plugin IDs without making a request', async () => {
+        await expect(getPluginSettings('text/secret?x=')).rejects.toThrow('Invalid plugin ID \"text/secret?x=\"');
+
+        expect(backendSrv.get).not.toHaveBeenCalled();
+        expect(getPluginMetaFromCacheMock).not.toHaveBeenCalled();
       });
     });
   });

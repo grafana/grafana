@@ -34,7 +34,7 @@ func TestEncryptionStoreImpl_DataKeyLifecycle(t *testing.T) {
 	globalStore, err := ProvideGlobalDataKeyStorage(database.ProvideDatabase(testDB, tracer), tracer, nil)
 	require.NoError(t, err)
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// Define a data key whose lifecycle we will test
 	dataKey := &contracts.SecretDataKey{

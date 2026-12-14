@@ -14,7 +14,7 @@ import { type Playlist, useDeletePlaylistMutation, useListPlaylistQuery } from '
 
 import { PlaylistPageList } from './PlaylistPageList';
 import { StartModal } from './StartModal';
-import { searchPlaylists, useCanWritePlaylists } from './utils';
+import { PLAYLISTS_URL, searchPlaylists, useCanWritePlaylists } from './utils';
 
 export const PlaylistPage = () => {
   const canWrite = useCanWritePlaylists();
@@ -104,6 +104,7 @@ export const PlaylistPage = () => {
                   resource={playlistToDelete}
                   title={playlistToDelete.spec?.title ?? ''}
                   action="delete"
+                  redirectUrl={PLAYLISTS_URL}
                   onDismiss={onDismissDelete}
                 />
               ) : (
@@ -112,6 +113,7 @@ export const PlaylistPage = () => {
                   confirmText={t('playlist-page.delete-modal.confirm-text', 'Delete')}
                   body={t('playlist-page.delete-modal.body', 'Are you sure you want to delete {{name}} playlist?', {
                     name: playlistToDelete.spec?.title,
+                    interpolation: { escapeValue: false },
                   })}
                   onConfirm={onDeletePlaylist}
                   isOpen={Boolean(playlistToDelete)}

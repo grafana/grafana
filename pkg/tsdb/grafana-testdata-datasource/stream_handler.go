@@ -61,6 +61,10 @@ func (s *Service) RunStream(ctx context.Context, request *backend.RunStreamReque
 		return s.sims.RunStream(ctx, request, sender)
 	}
 
+	if strings.HasPrefix(request.Path, burstStreamPrefix) {
+		return runBurstStream(sender)
+	}
+
 	var conf testStreamConfig
 	switch {
 	case request.Path == "random-2s-stream":
@@ -86,6 +90,26 @@ func (s *Service) RunStream(ctx context.Context, request *backend.RunStreamReque
 		return fmt.Errorf("testdata plugin does not support path: %s", request.Path)
 	}
 	return s.runTestStream(ctx, request.Path, conf, sender)
+}
+
+const (
+	// burstStreamPrefix matches paths like "burst-stream" or "burst-stream-<id>";
+	// distinct suffixes give distinct channels, so each run starts a new stream.
+	burstStreamPrefix = "burst-stream"
+	BurstStreamFrames = 5
+)
+
+// runBurstStream sends all of its frames as soon as the stream starts and then
+// finishes, like a search that already has its full result. It exercises
+// subscribers that would miss publications sent before they are subscribed.
+func runBurstStream(sender *backend.StreamSender) error {
+	for i := range BurstStreamFrames {
+		frame := data.NewFrame("burst", data.NewField("seq", nil, []int64{int64(i + 1)}))
+		if err := sender.SendFrame(frame, data.IncludeAll); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 type testStreamConfig struct {

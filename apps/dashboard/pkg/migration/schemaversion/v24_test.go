@@ -1,7 +1,6 @@
 package schemaversion
 
 import (
-	"context"
 	"testing"
 )
 
@@ -63,7 +62,7 @@ func TestV24TablePanelMigration(t *testing.T) {
 				"panels":        []interface{}{tt.input},
 			}
 
-			err := V24(context.Background(), dashboard)
+			err := V24(t.Context(), dashboard)
 			if err != nil {
 				t.Fatalf("V24 migration failed: %v", err)
 			}

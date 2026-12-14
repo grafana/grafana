@@ -116,7 +116,7 @@ export const ConfirmConversionModal = ({ importPayload, isOpen, onDismiss }: Mod
       );
       return emptyObject;
     }
-  }, [importSource, yamlFile]);
+  }, [importSource, yamlFile, appNotification]);
 
   // filter the rules to be imported from the datasource
   const { filteredConfig: rulerRulesToPayload, someRulesAreSkipped } = useMemo(() => {
@@ -172,6 +172,7 @@ export const ConfirmConversionModal = ({ importPayload, isOpen, onDismiss }: Mod
         targetDatasourceUid: targetDatasourceUID,
         // Imported rules stay editable in the UI.
         disableProvenance: true,
+        source: 'wizard',
       }).unwrap();
 
       const isRootFolder = isEmpty(targetFolder?.uid);

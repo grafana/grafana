@@ -1,7 +1,6 @@
 package statsimpl
 
 import (
-	"context"
 	"fmt"
 	"testing"
 
@@ -38,7 +37,7 @@ func TestGetResourceCountsErrors(t *testing.T) {
 			client.On("GetStats", mock.Anything, mock.Anything).Return(tc.response, tc.err).Once()
 			service := &sqlStatsService{unifiedStorage: client, namespacer: func(int64) string { return "default" }}
 
-			counts, err := service.getResourceCounts(context.Background(), []*org.OrgDTO{{ID: 1}, {ID: 2}, {ID: 3}}, []string{"folder.grafana.app/folders"})
+			counts, err := service.getResourceCounts(t.Context(), []*org.OrgDTO{{ID: 1}, {ID: 2}, {ID: 3}}, []string{"folder.grafana.app/folders"})
 			require.Error(t, err)
 			require.Nil(t, counts)
 			require.ErrorIs(t, err, st.Err())

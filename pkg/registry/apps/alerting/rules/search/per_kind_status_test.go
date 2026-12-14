@@ -97,7 +97,6 @@ func TestPerKindSearch_totalsProjection(t *testing.T) {
 			q := &Query{Namespace: "default", Resource: alertrule.ResourceInfo.GroupResource(), Fields: fields, Limit: 10}
 			response, err := index.Search(ctx, nil, buildUnifiedRequest(q), nil, nil)
 			require.NoError(t, err)
-			require.Nil(t, response.Error)
 			result, err := NewUnifiedClient(&fakeIndex{resp: response}).Search(ctx, q)
 			require.NoError(t, err)
 			require.Len(t, result.Hits, 1)
@@ -198,11 +197,11 @@ func legacyStatusHandler(t *testing.T, rule *ngmodels.AlertRule) (*Handler, *log
 	rule.OrgID = 1
 	store := statusSearchStore{rule: rule}
 	logger := &logtest.Fake{}
-	service := legacy.NewLegacyRuleService(store, fakes.NewFakeProvisioningStore(), nil, nil, nil,
-		60, logger, nil, statusSearchAccessControl{}, nil)
-	client := NewLegacyClient(*service)
+	service := legacy.New(store, fakes.NewFakeProvisioningStore(), nil, nil, nil,
+		60, logger, nil, statusSearchAccessControl{}, nil, nil)
+	client := NewLegacyClient(service.Searcher())
 	client.logger = logger
-	ctx := identity.WithRequester(context.Background(), &identity.StaticRequester{OrgID: 1, UserID: 1})
+	ctx := identity.WithRequester(t.Context(), &identity.StaticRequester{OrgID: 1, UserID: 1})
 	return NewHandler(selectorForBackend(alertrule.ResourceInfo.GroupResource(), client), selectorForBackend(recordingrule.ResourceInfo.GroupResource(), client)), logger, ctx
 }
 

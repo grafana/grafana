@@ -27,7 +27,7 @@ import (
 )
 
 func TestPluginStorage_CreateCreatesChildren(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorage(t, parentStorage, map[string][]string{
 		"parent-app:1.0.0": {"child-a", "child-b"},
@@ -42,7 +42,7 @@ func TestPluginStorage_CreateCreatesChildren(t *testing.T) {
 }
 
 func TestPluginStorage_UpdateReconcilesChildren(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(childPlugin("default", "child-a", "1.0.0", "parent-app"))
 	parentStorage.set(childPlugin("default", "child-b", "1.0.0", "parent-app"))
@@ -66,7 +66,7 @@ func TestPluginStorage_UpdateReconcilesChildren(t *testing.T) {
 }
 
 func TestPluginStorage_DeleteCascadesToChildren(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(childPlugin("default", "child-a", "1.0.0", "parent-app"))
 	parentStorage.set(childPlugin("default", "child-b", "1.0.0", "parent-app"))
@@ -83,7 +83,7 @@ func TestPluginStorage_DeleteCascadesToChildren(t *testing.T) {
 }
 
 func TestPluginStorage_CreateStampsAppliedChildren(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorage(t, parentStorage, map[string][]string{
 		"parent-app:1.0.0": {"child-a", "child-b"},
@@ -101,7 +101,7 @@ func TestPluginStorage_CreateStampsAppliedChildren(t *testing.T) {
 // --- Create edge cases ---
 
 func TestPluginStorage_CreateMetaUnavailable_OmitsAnnotation(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorageWithProvider(t, parentStorage, &fakeMetaProvider{err: fmt.Errorf("metadata unavailable")})
 
@@ -117,7 +117,7 @@ func TestPluginStorage_CreateMetaUnavailable_OmitsAnnotation(t *testing.T) {
 }
 
 func TestPluginStorage_CreateMetaNotFound_OmitsAnnotation(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorageWithProvider(t, parentStorage, &fakeMetaProvider{err: meta.ErrMetaNotFound})
 
@@ -132,7 +132,7 @@ func TestPluginStorage_CreateMetaNotFound_OmitsAnnotation(t *testing.T) {
 }
 
 func TestPluginStorage_CreateEmptyChildren_StampsEmpty(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorage(t, parentStorage, map[string][]string{
 		"parent-app:1.0.0": {},
@@ -150,7 +150,7 @@ func TestPluginStorage_CreateEmptyChildren_StampsEmpty(t *testing.T) {
 }
 
 func TestPluginStorage_CreateAlreadyExists_PropagatesError(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(plugin("default", "parent-app", "1.0.0", ""))
 	storage := newTestPluginStorage(t, parentStorage, map[string][]string{
@@ -167,7 +167,7 @@ func TestPluginStorage_CreateAlreadyExists_PropagatesError(t *testing.T) {
 // --- Update edge cases ---
 
 func TestPluginStorage_UpdateChildPlugin_SkipsCascade(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(childPlugin("default", "child", "1.0.0", "parent-app"))
 	storage := newTestPluginStorage(t, parentStorage, map[string][]string{
@@ -186,7 +186,7 @@ func TestPluginStorage_UpdateChildPlugin_SkipsCascade(t *testing.T) {
 }
 
 func TestPluginStorage_UpdateMetaUnavailable_PreservesAnnotation(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(childPlugin("default", "child-a", "1.0.0", "parent-app"))
 	parentStorage.set(childPlugin("default", "child-b", "1.0.0", "parent-app"))
@@ -208,7 +208,7 @@ func TestPluginStorage_UpdateMetaUnavailable_PreservesAnnotation(t *testing.T) {
 }
 
 func TestPluginStorage_UpdateSameVersion_UpsertsChildAndDoesNotDelete(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(childPlugin("default", "child-a", "1.0.0", "parent-app"))
 	parentStorage.set(parentPluginWithApplied("default", "parent-app", "1.0.0", "child-a"))
@@ -227,7 +227,7 @@ func TestPluginStorage_UpdateSameVersion_UpsertsChildAndDoesNotDelete(t *testing
 }
 
 func TestPluginStorage_UpdateNoPreviousApplied_StampsNew(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(plugin("default", "parent-app", "1.0.0", ""))
 	storage := newTestPluginStorage(t, parentStorage, map[string][]string{
@@ -249,7 +249,7 @@ func TestPluginStorage_UpdateNoPreviousApplied_StampsNew(t *testing.T) {
 // meta-failed Update leaves the desired set unknown, so cleanup must be skipped
 // rather than treating "no annotation" as "no children" and wiping them.
 func TestPluginStorage_UpdateMetaUnavailableNoPriorAnnotation_PreservesChildren(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(childPlugin("default", "child-a", "1.0.0", "parent-app"))
 	parentStorage.set(plugin("default", "parent-app", "1.0.0", ""))
@@ -268,7 +268,7 @@ func TestPluginStorage_UpdateMetaUnavailableNoPriorAnnotation_PreservesChildren(
 // --- Delete edge cases ---
 
 func TestPluginStorage_DeleteChildPlugin_SkipsCascade(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	// child carries a misleading applied-children annotation; cascade must
 	// still be skipped because the target itself is a child.
@@ -287,7 +287,7 @@ func TestPluginStorage_DeleteChildPlugin_SkipsCascade(t *testing.T) {
 }
 
 func TestPluginStorage_DeleteParentNoAnnotation_NoCascade(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(plugin("default", "parent-app", "1.0.0", ""))
 	parentStorage.set(childPlugin("default", "child-a", "1.0.0", "parent-app"))
@@ -302,7 +302,7 @@ func TestPluginStorage_DeleteParentNoAnnotation_NoCascade(t *testing.T) {
 }
 
 func TestPluginStorage_DeleteToleratesMissingChild(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(parentPluginWithApplied("default", "parent-app", "1.0.0", "child-a", "child-b"))
 	parentStorage.set(childPlugin("default", "child-a", "1.0.0", "parent-app"))
@@ -316,7 +316,7 @@ func TestPluginStorage_DeleteToleratesMissingChild(t *testing.T) {
 }
 
 func TestPluginStorage_DeleteNonExistentParent_ReturnsNotFound(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorage(t, parentStorage, nil)
 
@@ -326,7 +326,7 @@ func TestPluginStorage_DeleteNonExistentParent_ReturnsNotFound(t *testing.T) {
 }
 
 func TestPluginStorage_SkipsChildPluginWrites(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorage(t, parentStorage, map[string][]string{
 		"child:1.0.0": {"grandchild"},
@@ -340,7 +340,7 @@ func TestPluginStorage_SkipsChildPluginWrites(t *testing.T) {
 }
 
 func TestPluginStorage_CreatedChildrenHaveParentLabel(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorage(t, parentStorage, map[string][]string{
 		"parent-app:1.0.0": {"child-a"},
@@ -358,7 +358,7 @@ func TestPluginStorage_CreatedChildrenHaveParentLabel(t *testing.T) {
 }
 
 func TestPluginStorage_CreateCreatesDependency(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorageWithProvider(t, parentStorage, &fakeMetaProvider{
 		dependencies: map[string][]string{
@@ -382,7 +382,7 @@ func TestPluginStorage_CreateCreatesDependency(t *testing.T) {
 }
 
 func TestPluginStorage_CreateDependencyAppReconcilesOwnRelations(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorageWithProvider(t, parentStorage, &fakeMetaProvider{
 		children: map[string][]string{
@@ -410,7 +410,7 @@ func TestPluginStorage_CreateDependencyAppReconcilesOwnRelations(t *testing.T) {
 }
 
 func TestPluginStorage_CreateUpdatesExistingDependency(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	dependency := plugin("default", "dependency-panel", "2.1.1", "")
 	dependency.Annotations = map[string]string{install.PluginInstallSourceAnnotation: install.SourcePluginStore}
@@ -436,7 +436,7 @@ func TestPluginStorage_CreateUpdatesExistingDependency(t *testing.T) {
 }
 
 func TestPluginStorage_CreateDependencyAlreadyExistsAddsParent(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.beforeCreate = func(ctx context.Context, plugin *pluginsv0alpha1.Plugin) error {
 		if plugin.Name != "dependency-panel" {
@@ -462,7 +462,7 @@ func TestPluginStorage_CreateDependencyAlreadyExistsAddsParent(t *testing.T) {
 }
 
 func TestPluginStorage_UpdateDependencyAlreadyCurrentSkipsUpdate(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(dependencyPlugin("default", "dependency-panel", dependencyPluginVersion, install.SourceDependencyPlugin, "parent-app"))
 	parentStorage.set(parentPluginWithAppliedDependencies("default", "parent-app", "1.0.0", "dependency-panel"))
@@ -481,7 +481,7 @@ func TestPluginStorage_UpdateDependencyAlreadyCurrentSkipsUpdate(t *testing.T) {
 }
 
 func TestPluginStorage_CreateMarksIndependentlyInstalledDependency(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	storage := newTestPluginStorageWithProvider(t, parentStorage, &fakeMetaProvider{
 		children: map[string][]string{
@@ -526,7 +526,7 @@ func TestPluginStorage_CreateMarksIndependentlyInstalledDependency(t *testing.T)
 }
 
 func TestPluginStorage_UpdateReconcilesDependencies(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(dependencyPlugin("default", "dependency-a", "", install.SourceDependencyPlugin, "parent-app"))
 	parentStorage.set(dependencyPlugin("default", "dependency-b", "", install.SourceDependencyPlugin, "parent-app"))
@@ -551,7 +551,7 @@ func TestPluginStorage_UpdateReconcilesDependencies(t *testing.T) {
 }
 
 func TestPluginStorage_UpdateSharedDependencyRemovesOnlyParent(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(dependencyPlugin("default", "dependency-panel", "", install.SourceDependencyPlugin, "parent-app", "other-app"))
 	parentStorage.set(parentPluginWithAppliedDependencies("default", "parent-app", "1.0.0", "dependency-panel"))
@@ -571,7 +571,7 @@ func TestPluginStorage_UpdateSharedDependencyRemovesOnlyParent(t *testing.T) {
 }
 
 func TestPluginStorage_UpdateDirectDependencyRemovesMarkerButKeepsPlugin(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(dependencyPlugin("default", "dependency-panel", "2.1.1", install.SourcePluginStore, "parent-app"))
 	parentStorage.set(parentPluginWithAppliedDependencies("default", "parent-app", "1.0.0", "dependency-panel"))
@@ -600,7 +600,7 @@ func TestPluginStorage_UpdateDirectDependencyRemovesMarkerButKeepsPlugin(t *test
 // verifies the app-suffix fast path only applies to child plugins: a plugin
 // whose ID does not end in "-app" can still own dependencies.
 func TestPluginStorage_CreateNonAppPlugin_ReconcilesDependenciesButSkipsChildren(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	provider := &fakeMetaProvider{
 		children: map[string][]string{
@@ -630,7 +630,7 @@ func TestPluginStorage_CreateNonAppPlugin_ReconcilesDependenciesButSkipsChildren
 // TestPluginStorage_UpdateNonAppPlugin_ReconcilesDependenciesButSkipsChildren
 // is the Update counterpart.
 func TestPluginStorage_UpdateNonAppPlugin_ReconcilesDependenciesButSkipsChildren(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(plugin("default", "grafana-foo-datasource", "1.0.0", ""))
 	provider := &fakeMetaProvider{
@@ -657,7 +657,7 @@ func TestPluginStorage_UpdateNonAppPlugin_ReconcilesDependenciesButSkipsChildren
 }
 
 func TestPluginStorage_CreateNonAppPluginWithoutDependenciesSkipsDependencyList(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	provider := &fakeMetaProvider{}
 	storage := newTestPluginStorageWithProvider(t, parentStorage, provider)
@@ -674,7 +674,7 @@ func TestPluginStorage_CreateNonAppPluginWithoutDependenciesSkipsDependencyList(
 }
 
 func TestPluginStorage_DeleteNonAppPluginRemovesDependencyParent(t *testing.T) {
-	ctx := request.WithNamespace(context.Background(), "default")
+	ctx := request.WithNamespace(t.Context(), "default")
 	parentStorage := newFakePluginRESTStorage()
 	parentStorage.set(dependencyPlugin("default", "dependency-panel", "", install.SourceDependencyPlugin, "grafana-foo-datasource"))
 	parentStorage.set(parentPluginWithAppliedDependencies("default", "grafana-foo-datasource", "1.0.0", "dependency-panel"))
@@ -712,16 +712,16 @@ func TestPluginStorage_DecoratorWrapsDefaultProvider(t *testing.T) {
 
 	store := storage.(*genericregistry.Store)
 	parent := plugin("default", "parent-app", "1.0.0", "")
-	finish, err := store.BeginCreate(context.Background(), parent, &metav1.CreateOptions{})
+	finish, err := store.BeginCreate(t.Context(), parent, &metav1.CreateOptions{})
 	require.NoError(t, err)
-	finish(context.Background(), true)
+	finish(t.Context(), true)
 	require.Equal(t, "child", parent.Annotations[appliedChildrenAnnotation])
 	store.AfterCreate(parent, &metav1.CreateOptions{})
 
 	updated := plugin("default", "parent-app", "1.0.0", "")
-	finish, err = store.BeginUpdate(context.Background(), updated, plugin("default", "parent-app", "0.9.0", ""), &metav1.UpdateOptions{})
+	finish, err = store.BeginUpdate(t.Context(), updated, plugin("default", "parent-app", "0.9.0", ""), &metav1.UpdateOptions{})
 	require.NoError(t, err)
-	finish(context.Background(), true)
+	finish(t.Context(), true)
 	require.Equal(t, "child", updated.Annotations[appliedChildrenAnnotation])
 	store.AfterUpdate(updated, &metav1.UpdateOptions{})
 	store.AfterDelete(updated, &metav1.DeleteOptions{})
@@ -751,17 +751,17 @@ func TestPluginStorage_DecoratorRunsForNonAppPlugin(t *testing.T) {
 
 	store := storage.(*genericregistry.Store)
 	ds := plugin("default", "grafana-foo-datasource", "1.0.0", "")
-	finish, err := store.BeginCreate(context.Background(), ds, &metav1.CreateOptions{})
+	finish, err := store.BeginCreate(t.Context(), ds, &metav1.CreateOptions{})
 	require.NoError(t, err)
-	finish(context.Background(), true)
+	finish(t.Context(), true)
 	require.NotContains(t, ds.Annotations, appliedChildrenAnnotation,
 		"a non-app plugin must not be stamped with applied-children")
 	store.AfterCreate(ds, &metav1.CreateOptions{})
 
 	updated := plugin("default", "grafana-foo-datasource", "2.0.0", "")
-	finish, err = store.BeginUpdate(context.Background(), updated, plugin("default", "grafana-foo-datasource", "1.0.0", ""), &metav1.UpdateOptions{})
+	finish, err = store.BeginUpdate(t.Context(), updated, plugin("default", "grafana-foo-datasource", "1.0.0", ""), &metav1.UpdateOptions{})
 	require.NoError(t, err)
-	finish(context.Background(), true)
+	finish(t.Context(), true)
 	require.NotContains(t, updated.Annotations, appliedChildrenAnnotation)
 	store.AfterUpdate(updated, &metav1.UpdateOptions{})
 	store.AfterDelete(updated, &metav1.DeleteOptions{})

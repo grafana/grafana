@@ -85,7 +85,7 @@ func TestKVWatchSeedFallback(t *testing.T) {
 					require.Equal(t, oldRV+1, floor)
 				}
 				require.Equal(t, floor, srv.mostRecentRV.Load())
-				require.Zero(t, b.cache.events.len, "a failed read must not install a partial seed")
+				require.Empty(t, b.cache.rings, "a failed read must not install a partial seed")
 				require.Equal(t, 1, logger.WarnLogs.Calls)
 				require.Contains(t, logger.WarnLogs.Message, "empty watch cache")
 				require.Contains(t, logger.WarnLogs.Args, floor)
@@ -194,7 +194,7 @@ func TestKVWatchSeedPendingThresholdSkipsSeedLoad(t *testing.T) {
 	}
 	started := make(chan result, 1)
 	go func() {
-		seed, stream, err := backend.watchWriteEventsWithSeed(ctx, nil)
+		seed, stream, err := backend.watchWriteEventsWithSeed(ctx, nil, nil)
 		started <- result{seed: seed, stream: stream, err: err}
 	}()
 
@@ -253,7 +253,7 @@ func TestKVWatchSeedFallbackPreservesBufferedEvents(t *testing.T) {
 				}
 				started := make(chan result, 1)
 				go func() {
-					seed, stream, err := backend.watchWriteEventsWithSeed(ctx, nil)
+					seed, stream, err := backend.watchWriteEventsWithSeed(ctx, nil, nil)
 					started <- result{seed, stream, err}
 				}()
 				<-probe.reading
@@ -289,4 +289,56 @@ func TestKVWatchSeedFallbackPreservesBufferedEvents(t *testing.T) {
 			})
 		})
 	}
+}
+
+type gatedKeysKV struct {
+	KV
+	armed   atomic.Bool
+	entered chan struct{}
+	release chan struct{}
+}
+
+func (k *gatedKeysKV) Keys(ctx context.Context, section string, opts ListOptions) iter.Seq2[string, error] {
+	if !k.armed.Load() {
+		return k.KV.Keys(ctx, section, opts)
+	}
+	return func(yield func(string, error) bool) {
+		k.entered <- struct{}{}
+		<-k.release
+		for key, err := range k.KV.Keys(ctx, section, opts) {
+			if !yield(key, err) {
+				return
+			}
+		}
+	}
+}
+
+func TestKVWatchStreamClosesAfterFloorRaiseReturns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		backend, sub, _, _ := setupSeededNATSWatch(t)
+		gated := &gatedKeysKV{KV: backend.eventStore.kv, entered: make(chan struct{}, 1), release: make(chan struct{})}
+		backend.eventStore.kv = gated
+
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
+		_, stream, err := backend.watchWriteEventsWithSeed(ctx, newRaisedFloors(), nil)
+		require.NoError(t, err)
+
+		gated.armed.Store(true)
+		reconnectFakeSubscriber(sub)
+		<-gated.entered
+
+		cancel()
+		synctest.Wait()
+		closedEarly := false
+		select {
+		case <-stream:
+			closedEarly = true
+		default:
+		}
+		close(gated.release)
+		for range stream {
+		}
+		require.False(t, closedEarly, "stream closed while the floor raise was still reading storage")
+	})
 }

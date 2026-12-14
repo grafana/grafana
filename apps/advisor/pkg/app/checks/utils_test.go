@@ -55,7 +55,7 @@ func TestGetNamespaces(t *testing.T) {
 					return orgs, nil
 				},
 			}
-			result, err := GetNamespaces(context.Background(), tt.stackID, fakeOrgService)
+			result, err := GetNamespaces(t.Context(), tt.stackID, fakeOrgService)
 			if tt.expectedErr != "" {
 				assert.EqualError(t, err, tt.expectedErr)
 			} else {

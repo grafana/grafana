@@ -5,8 +5,10 @@ import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
 import { type Playlist } from 'app/api/clients/playlist/v1';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import { addKinds } from 'app/core/kinds/coreKinds';
 
 import { useGetResourceRepositoryView } from '../../hooks/useGetResourceRepositoryView';
+import { pluginKind } from '../../mocks/factories';
 import { setupProvisioningMswServer } from '../../mocks/server';
 
 import {
@@ -100,8 +102,6 @@ type DrawerOverrides = {
   resource?: SaveProvisionedResourceDrawerProps['resource'];
   title?: string;
   action?: 'update' | 'delete';
-  onWriteSuccess?: () => void;
-  onBranchSuccess?: SaveProvisionedResourceDrawerProps['onBranchSuccess'];
 };
 
 function setup(props: DrawerOverrides = {}) {
@@ -110,6 +110,7 @@ function setup(props: DrawerOverrides = {}) {
       resource={mockPlaylist}
       title={mockPlaylist.spec?.title ?? ''}
       action="update"
+      redirectUrl="/redirect-target"
       onDismiss={jest.fn()}
       {...props}
     />
@@ -136,7 +137,7 @@ describe('SaveProvisionedResourceDrawer', () => {
       expect(screen.getByRole('textbox', { name: /comment/i })).toBeInTheDocument();
     });
 
-    it('commits the resource body for the write workflow and navigates to the list', async () => {
+    it('commits the resource body for the write workflow and navigates to the redirect URL', async () => {
       server.use(
         http.put(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
           capturedRequest = { url: new URL(request.url), body: await request.json() };
@@ -160,26 +161,10 @@ describe('SaveProvisionedResourceDrawer', () => {
         metadata: { name: 'playlist-uid' },
         spec: { title: 'Test Playlist', interval: '5m', items: [{ type: 'dashboard_by_uid', value: 'abc' }] },
       });
-      // Default post-commit navigation goes to the kind's list route.
-      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/playlists'));
+      await waitFor(() => expect(mockNavigate).toHaveBeenCalledWith('/redirect-target'));
     });
 
-    it('runs a caller-supplied onWriteSuccess instead of the default navigation', async () => {
-      const onWriteSuccess = jest.fn();
-      server.use(
-        http.put(`${BASE}/repositories/:name/files/*`, () =>
-          HttpResponse.json({ path: 'playlists/test-playlist.json', resource: { upsert: {} } })
-        )
-      );
-
-      const { user } = setup({ onWriteSuccess });
-      await user.click(await screen.findByRole('button', { name: /^save$/i }));
-
-      await waitFor(() => expect(onWriteSuccess).toHaveBeenCalled());
-    });
-
-    it('sends the ref and runs onBranchSuccess for the branch workflow', async () => {
-      const onBranchSuccess = jest.fn();
+    it('sends the ref and navigates to the redirect URL with the pull request params for the branch workflow', async () => {
       // workflows[0] === 'branch' makes the branch (PR) workflow the default.
       mockRepoView({ repository: { ...mockRepository, workflows: ['branch'] } });
       server.use(
@@ -194,12 +179,18 @@ describe('SaveProvisionedResourceDrawer', () => {
         })
       );
 
-      const { user } = setup({ onBranchSuccess });
+      const { user } = setup();
       await user.click(await screen.findByRole('button', { name: /^save$/i }));
 
       await waitFor(() => expect(capturedRequest).not.toBeNull());
       expect(requireCapturedRequest(capturedRequest).url.searchParams.get('ref')).toBeTruthy();
-      await waitFor(() => expect(onBranchSuccess).toHaveBeenCalled());
+      await waitFor(() =>
+        expect(mockNavigate).toHaveBeenCalledWith(
+          expect.stringMatching(
+            /^\/redirect-target\?new_pull_request_url=https%3A%2F%2Fexample\.com%2Fpr%2F1&repo_type=git&action=update/
+          )
+        )
+      );
     });
 
     it('shows an error alert when the commit fails', async () => {
@@ -256,6 +247,7 @@ describe('SaveProvisionedResourceDrawer', () => {
           title={newPlaylist.spec?.title ?? ''}
           action="create"
           repositoryName="test-repo"
+          redirectUrl="/redirect-target"
           onDismiss={jest.fn()}
         />
       );
@@ -286,6 +278,7 @@ describe('SaveProvisionedResourceDrawer', () => {
           title={newPlaylist.spec?.title ?? ''}
           action="create"
           repositoryName="test-repo"
+          redirectUrl="/redirect-target"
           onDismiss={jest.fn()}
         />
       );
@@ -372,7 +365,48 @@ describe('SaveProvisionedResourceDrawer', () => {
     });
   });
 
-  it('renders nothing and warns in dev when the resource is not a registered provisioning kind', () => {
+  it('opens for a plugin kind with its label and commits under its lowercased kind', async () => {
+    addKinds([pluginKind]);
+    server.use(
+      http.put(`${BASE}/repositories/:name/files/*`, async ({ request }) => {
+        capturedRequest = { url: new URL(request.url), body: await request.json() };
+        return HttpResponse.json({ path: 'things/my-thing.json', resource: { upsert: {} } });
+      })
+    );
+
+    const thing = {
+      apiVersion: 'example.ext.grafana.app/v1alpha1',
+      kind: 'Thing',
+      metadata: {
+        name: 'thing-1',
+        annotations: {
+          'grafana.app/managedBy': 'repo',
+          'grafana.app/managerId': 'test-repo',
+          'grafana.app/sourcePath': 'things/my-thing.json',
+        },
+      },
+      spec: { title: 'My thing' },
+      secure: { token: { name: 'thing-token' } },
+      status: { ready: true },
+    };
+    const { user } = setup({ title: 'My thing', resource: thing });
+
+    expect(await screen.findByRole('heading', { name: /save provisioned plugin thing/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^save$/i }));
+
+    await waitFor(() => expect(capturedRequest).not.toBeNull());
+    const { url, body } = requireCapturedRequest(capturedRequest);
+    expect(url.searchParams.get('message')).toBe('Save thing: My thing');
+    expect(body).toEqual({
+      apiVersion: 'example.ext.grafana.app/v1alpha1',
+      kind: 'Thing',
+      metadata: { name: 'thing-1' },
+      spec: { title: 'My thing' },
+      secure: { token: { name: 'thing-token' } },
+    });
+  });
+
+  it('renders nothing and warns in dev when the resource kind is not in the kind registry', () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     // The resource's apiVersion/kind don't resolve to a registry entry, so the resolver bails out.
     setup({

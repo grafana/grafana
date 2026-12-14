@@ -2,7 +2,6 @@ package dashboard
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"os"
 	"path"
@@ -16,7 +15,7 @@ import (
 func TestGdevReadSummaries(t *testing.T) {
 	devdash := "../../../../../devenv/dev-dashboards/panel-graph/"
 
-	ctx := context.Background()
+	ctx := t.Context()
 	reader := GetEntitySummaryBuilder()
 	failed := make([]string, 0, 10)
 
@@ -53,7 +52,7 @@ func TestGdevReadSummaries(t *testing.T) {
 
 				if !bytes.Equal(out, golden) {
 					failed = append(failed, uid)
-					err = os.WriteFile(gpath, out, 0600) // #nosec G122 -- test golden-file regeneration on operator-controlled paths
+					err = os.WriteFile(gpath, out, 0o600) // #nosec G122 -- test golden-file regeneration on operator-controlled paths
 					if err != nil {
 						return err
 					}
@@ -72,7 +71,7 @@ func TestReadSummaries(t *testing.T) {
 		"with-library-panels",
 	}
 
-	ctx := context.Background()
+	ctx := t.Context()
 	reader := GetEntitySummaryBuilder()
 	failed := make([]string, 0, 10)
 
@@ -103,7 +102,7 @@ func TestReadSummaries(t *testing.T) {
 
 		if !bytes.Equal(out, golden) {
 			failed = append(failed, name)
-			err = os.WriteFile(gpath, out, 0600)
+			err = os.WriteFile(gpath, out, 0o600)
 			if err != nil {
 				require.NoError(t, err, "error writing snapshot: "+fpath)
 			}

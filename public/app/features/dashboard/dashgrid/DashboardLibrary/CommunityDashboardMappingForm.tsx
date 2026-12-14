@@ -1,7 +1,7 @@
 import { useBooleanFlagValue } from '@openfeature/react-sdk';
 import { useEffect, useMemo, useState } from 'react';
 
-import { type DataSourceInstanceSettings } from '@grafana/data';
+import { type DataSourceInstanceListItem } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { useDataSourceInstanceList } from '@grafana/runtime';
 import { Stack, Text, Button, Alert, Field, Input, Box } from '@grafana/ui';
@@ -29,7 +29,7 @@ interface Props {
 interface UserSelectedDatasourceMappings {
   name: string;
   pluginId: string;
-  datasource: DataSourceInstanceSettings | undefined;
+  datasource: DataSourceInstanceListItem | undefined;
 }
 
 export const CommunityDashboardMappingForm = ({
@@ -108,7 +108,7 @@ export const CommunityDashboardMappingForm = ({
     }, {});
   });
 
-  const onDatasourceSelect = (inputName: string, datasource: DataSourceInstanceSettings) => {
+  const onDatasourceSelect = (inputName: string, datasource: DataSourceInstanceListItem) => {
     setUserSelectedDsMappings((prev) => ({
       ...prev,
       [inputName]: {

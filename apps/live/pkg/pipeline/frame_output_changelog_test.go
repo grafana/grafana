@@ -1,7 +1,6 @@
 package pipeline
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -36,7 +35,7 @@ func TestChangeLogOutput_NoPreviousFrame_SingleRow(t *testing.T) {
 
 	frame := data.NewFrame("test", f1, f2)
 
-	channelFrames, err := outputter.OutputFrame(context.Background(), Vars{}, frame)
+	channelFrames, err := outputter.OutputFrame(t.Context(), Vars{}, frame)
 	require.NoError(t, err)
 
 	require.Len(t, channelFrames, 1)
@@ -75,7 +74,7 @@ func TestChangeLogOutput_NoPreviousFrame_MultipleRows(t *testing.T) {
 
 	frame := data.NewFrame("test", f1, f2)
 
-	channelFrames, err := outputter.OutputFrame(context.Background(), Vars{}, frame)
+	channelFrames, err := outputter.OutputFrame(t.Context(), Vars{}, frame)
 	require.NoError(t, err)
 	require.Len(t, channelFrames, 1)
 	changeFrame := channelFrames[0].Frame

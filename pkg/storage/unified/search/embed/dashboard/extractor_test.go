@@ -1,7 +1,6 @@
 package dashboard
 
 import (
-	"context"
 	"encoding/json"
 	"os"
 	"strings"
@@ -20,6 +19,30 @@ func TestExtractor_Resource(t *testing.T) {
 
 func TestExtractor_Version(t *testing.T) {
 	require.Equal(t, 2, New().Version())
+}
+
+func TestExtractor_DraftMetadataDoesNotChangeContent(t *testing.T) {
+	for _, body := range []string{
+		`{"metadata":{"labels":{"grafana.app/lifecycle":"draft"}},"spec":{"uid":"dash","title":"Dashboard","panels":[{"id":1,"title":"Panel"}]}}`,
+		`{"apiVersion":"dashboard.grafana.app/v2beta1","metadata":{"name":"dash","labels":{"grafana.app/lifecycle":"draft"}},"spec":{"title":"Dashboard","elements":{"one":{"kind":"Panel","spec":{"id":1,"title":"Panel"}}}}}`,
+	} {
+		draft, err := New().Extract(t.Context(), &resourcepb.ResourceKey{Name: "dash"}, []byte(body), "")
+		require.NoError(t, err)
+		require.Len(t, draft, 1)
+		var metadata map[string]any
+		require.NoError(t, json.Unmarshal(draft[0].Metadata, &metadata))
+		require.Equal(t, "draft", metadata["lifecycle"])
+		var published map[string]any
+		require.NoError(t, json.Unmarshal([]byte(body), &published))
+		delete(published["metadata"].(map[string]any), "labels")
+		value, err := json.Marshal(published)
+		require.NoError(t, err)
+		items, err := New().Extract(t.Context(), &resourcepb.ResourceKey{Name: "dash"}, value, "")
+		require.NoError(t, err)
+		require.Len(t, items, 1)
+		require.Equal(t, draft[0].Content, items[0].Content)
+		require.NotContains(t, string(items[0].Metadata), "lifecycle")
+	}
 }
 
 func TestExtractor_Classic(t *testing.T) {
@@ -67,7 +90,7 @@ func TestExtractor_Classic(t *testing.T) {
 	}
 	value, _ := json.Marshal(body)
 
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Resource: "dashboards", Name: "dash-uid-1"}, value, "Production")
 	require.NoError(t, err)
 	require.Len(t, items, 2)
@@ -115,7 +138,7 @@ func TestExtractor_CollapsedRow(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "dash-collapsed"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -176,7 +199,7 @@ func TestExtractor_V2_Structural(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "v2-dash"}, value, "Engineering")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -242,7 +265,7 @@ func TestExtractor_V2_RowLayout(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "v2-rows"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -259,7 +282,7 @@ func TestExtractor_DashboardWithoutPanels(t *testing.T) {
 		"title": "Empty",
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "empty"}, value, "")
 	require.NoError(t, err)
 	assert.Empty(t, items)
@@ -277,7 +300,7 @@ func TestExtractor_MissingUIDFallsBackToKeyName(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "from-key"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -303,7 +326,7 @@ func TestExtractor_SQLQueries(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "sql-dash"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -329,7 +352,7 @@ func TestExtractor_CapsHugePanelContent(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "huge-dash"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -355,7 +378,7 @@ func TestExtractor_LongDescriptionKeepsQuery(t *testing.T) {
 		},
 	}
 	value, _ := json.Marshal(body)
-	items, err := New().Extract(context.Background(),
+	items, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "desc-dash"}, value, "")
 	require.NoError(t, err)
 	require.Len(t, items, 1)
@@ -374,7 +397,7 @@ func TestTruncateUTF8_RuneBoundary(t *testing.T) {
 }
 
 func TestExtractor_InvalidJSON(t *testing.T) {
-	_, err := New().Extract(context.Background(),
+	_, err := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Name: "bad"}, []byte(`{not json`), "")
 	require.Error(t, err)
 }
@@ -383,7 +406,7 @@ func TestExtractorV2Dash(t *testing.T) {
 	value, err := os.ReadFile("testdata/v2dash.json")
 	require.NoError(t, err)
 
-	items, extractErr := New().Extract(context.Background(),
+	items, extractErr := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Resource: "dashboards", Name: "ow8csz6"}, value, "")
 	require.NoError(t, extractErr)
 	require.Len(t, items, 2)
@@ -429,7 +452,7 @@ func TestExtractorV1Dash(t *testing.T) {
 	value, err := os.ReadFile("testdata/v1dash.json")
 	require.NoError(t, err)
 
-	items, extractErr := New().Extract(context.Background(),
+	items, extractErr := New().Extract(t.Context(),
 		&resourcepb.ResourceKey{Resource: "dashboards", Name: "p_YnyR34k"},
 		value, "")
 	require.NoError(t, extractErr)

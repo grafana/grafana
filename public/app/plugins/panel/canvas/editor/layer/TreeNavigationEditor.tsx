@@ -22,6 +22,10 @@ import { getTreeData, onNodeDrop, type TreeElement } from './tree';
 
 let allowSelection = true;
 
+const setAllowSelection = (allow = true) => {
+  allowSelection = allow;
+};
+
 export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, TreeViewEditorProps, Options>) => {
   const canvasPanelNesting = useFlagCanvasPanelNesting();
   const [treeData, setTreeData] = useState(getTreeData(item?.settings?.scene.root));
@@ -35,15 +39,9 @@ export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, Tree
 
   const selectedBgColor = theme.colors.primary.border;
   const { settings } = item;
-  const selection = useMemo(
-    () => (settings?.selected ? settings.selected.map((v) => v?.getName()) : []),
-    [settings?.selected]
-  );
-
-  const selectionByUID = useMemo(
-    () => (settings?.selected ? settings.selected.map((v) => v?.UID) : []),
-    [settings?.selected]
-  );
+  const selected = settings?.selected;
+  const selection = useMemo(() => (selected ? selected.map((v) => v?.getName()) : []), [selected]);
+  const selectionByUID = useMemo(() => (selected ? selected.map((v) => v?.UID) : []), [selected]);
 
   useEffect(() => {
     setTreeData(getTreeData(item?.settings?.scene.root, selection, selectedBgColor));
@@ -112,10 +110,6 @@ export const TreeNavigationEditor = ({ item }: StandardEditorProps<unknown, Tree
         }}
       />
     );
-  };
-
-  const setAllowSelection = (allow = true) => {
-    allowSelection = allow;
   };
 
   const onClearSelection = () => {

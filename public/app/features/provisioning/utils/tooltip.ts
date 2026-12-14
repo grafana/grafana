@@ -2,7 +2,6 @@ import { t } from '@grafana/i18n';
 
 /**
  * Returns the tooltip text for a resource managed by a repository.
- * Shared by ManagedDashboardNavBarBadge and FolderRepo.
  */
 export function getManagedByRepositoryTooltip(title?: string): string {
   if (!title) {
@@ -27,6 +26,10 @@ export const getReadOnlyTooltipText = ({ isLocal = false }) => {
       );
 };
 
+export function getReadOnlyRepositoryTooltip(): string {
+  return t('provisioning.config-form.description-read-only', "Resources can't be modified through Grafana.");
+}
+
 export function getOrphanedRepositoryTooltip(): string {
   return t('provisioning.orphaned-repository-tooltip', 'Repository not found');
 }
@@ -37,4 +40,12 @@ export function getOrphanedRepositoryTooltip(): string {
  */
 export function getManagedReadOnlyTooltip(): string {
   return t('provisioning.managed-read-only-tooltip', 'This resource is managed externally and is read-only');
+}
+
+/** Tooltip for the root folder of a folder repository, which can be neither moved nor deleted. */
+export function getRepositoryRootFolderTooltip(): string {
+  return t(
+    'provisioning.repository-root-folder-tooltip',
+    "This folder is the root of a repository and can't be moved or deleted"
+  );
 }

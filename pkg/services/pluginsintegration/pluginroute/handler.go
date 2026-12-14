@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"mime"
 	"net/http"
 	"slices"
 	"strings"
@@ -16,10 +17,12 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/runtime/serializer"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/authorization/union"
 	discoveryendpoint "k8s.io/apiserver/pkg/endpoints/discovery/aggregated"
+	"k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/generic"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 	serverstorage "k8s.io/apiserver/pkg/server/storage"
@@ -56,16 +59,21 @@ import (
 type StorageProvider func(*runtime.Scheme, serializer.CodecFactory, []schema.GroupVersion) (generic.RESTOptionsGetter, error)
 
 type Options struct {
-	PluginInfo      plugins.Info
-	Storage         StorageProvider
-	PluginClient    appsettings.PluginClient
-	ClientV3        appclientv3.Client
-	ContextProvider appsettings.PluginContextWrapper
-	Decrypter       decrypt.DecryptService
-	AccessChecker   pluginaccesscontrol.AppAccessChecker
+	PluginInfo          plugins.Info
+	Storage             StorageProvider
+	PluginClient        appsettings.PluginClient
+	ClientV3            appclientv3.Client
+	ContextProvider     appsettings.PluginContextWrapper
+	Decrypter           decrypt.DecryptService
+	AccessChecker       pluginaccesscontrol.AppAccessChecker
+	NamespaceAuthorizer authorizer.Authorizer
 	// AccessClient runs the access checks a manifest declares on its routes.
 	// A route that declares one is refused without it.
-	AccessClient     authlib.AccessChecker
+	AccessClient authlib.AccessChecker
+	// OwnedBy reports whether an access policy owns the group, which grants it
+	// every verb on the group's kinds. Set it for a group made at runtime,
+	// whose name a token's permissions can't hold in advance.
+	OwnedBy          func(identity.Requester) bool
 	HybridAPIEnabled bool
 	KeysAPIEnabled   bool
 	Search           resourcepb.ResourceIndexClient
@@ -178,9 +186,13 @@ func NewAppSettingsHandler(plugin definition.PluginDefinition, opts Options) (*H
 	if reg == nil {
 		reg = prometheus.NewRegistry()
 	}
+	namespaceAuthorizer := opts.NamespaceAuthorizer
+	if namespaceAuthorizer == nil {
+		namespaceAuthorizer = apiserverauthorizer.NewNamespaceAuthorizer()
+	}
 	authz, err := union.New(
 		union.NamedAuthorizer{AuthorizerName: "impersonation", Authorizer: apiserverauthorizer.NewImpersonationAuthorizer()},
-		union.NamedAuthorizer{AuthorizerName: "namespace", Authorizer: apiserverauthorizer.NewNamespaceAuthorizer()},
+		union.NamedAuthorizer{AuthorizerName: "namespace", Authorizer: namespaceAuthorizer},
 		union.NamedAuthorizer{AuthorizerName: "plugin", Authorizer: b.GetAuthorizer()},
 	)
 	if err != nil {
@@ -208,6 +220,12 @@ func NewAppSettingsHandler(plugin definition.PluginDefinition, opts Options) (*H
 
 func denyPluginAccess(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
 	return authorizer.DecisionDeny, "no plugin access checker is configured", nil
+}
+
+// longRunningRoutes is implemented by a builder whose routes can declare that
+// they are long-running.
+type longRunningRoutes interface {
+	withLongRunningRoutes(base request.LongRunningRequestCheck) request.LongRunningRequestCheck
 }
 
 // newServerHandler builds an API server for one group builder, backed by the
@@ -243,11 +261,20 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 	config.AggregatedDiscoveryGroupManager = discoveryendpoint.NewResourceManager("apis")
 	config.Authorization.Authorizer = authz
 	config.Authentication.Authenticator = apiserverauthenticator.NewAuthenticator()
+	if routes, ok := b.(longRunningRoutes); ok {
+		config.LongRunningFunc = routes.withLongRunningRoutes(config.LongRunningFunc)
+	}
 	if err := builder.SetupConfig(scheme, config, builders, opts.BuildVersion,
 		chain, gvs,
 		[]common.GetOpenAPIDefinitions{appsdkapiserver.GetCommonOpenAPIDefinitions}, reg, resources); err != nil {
 		return nil, fmt.Errorf("%s: setup config: %w", group, err)
 	}
+	// SetupConfig enables v2 by default; PrepareRun would generate an unused
+	// document for every group. The router supports only v3 and never routes v2
+	// to these handlers. V2 is intentionally unsupported here: do not add eager,
+	// lazy, or placeholder v2 handlers. Keep v3 enabled for discovery and the
+	// structural schemas used by resource installation and server-side apply.
+	config.OpenAPIConfig = nil
 	server, err := config.Complete().New(group, genericapiserver.NewEmptyDelegate())
 	if err != nil {
 		return nil, fmt.Errorf("%s: new server: %w", group, err)
@@ -280,14 +307,14 @@ func newServerHandler(b builder.APIGroupBuilder, opts Options, reg prometheus.Re
 	}); err != nil {
 		return nil, fmt.Errorf("%s: build group: %w", group, err)
 	}
-	info.NegotiatedSerializer = grafanarest.DefaultNoProtobufNegotiatedSerializer(codecs)
+	info.NegotiatedSerializer = listKindPreserving{typeMetaDefaulting{grafanarest.DefaultNoProtobufNegotiatedSerializer(codecs)}}
 	if err := server.InstallAPIGroup(&info); err != nil {
 		return nil, fmt.Errorf("%s: install group: %w", group, err)
 	}
 	if err := builder.AugmentWebServicesWithCustomRoutes(server.Handler.GoRestfulContainer, builders, reg, resources); err != nil {
 		return nil, fmt.Errorf("%s: install custom routes: %w", group, err)
 	}
-	// OpenAPI is installed by PrepareRun, even though this server is never Run.
+	// OpenAPI v3 is installed by PrepareRun, even though this server is never Run.
 	server.PrepareRun()
 	installed = true
 	return &Handler{Handler: server.Handler, destroy: server.Destroy}, nil
@@ -390,8 +417,25 @@ func (b *manifestBuilder) buildHandlerChain(builders []builder.APIGroupBuilder, 
 		if b.documents != nil {
 			next = b.documents(delegate)
 		}
-		return chain(b.routeMux(next, reg), c)
+		return strategicMergeAsMergePatch(chain(b.routeMux(next, reg), c))
 	}
+}
+
+// strategicMergeAsMergePatch serves a strategic merge patch as a JSON merge
+// patch. A manifest's kinds are unstructured, which the apiserver refuses a
+// strategic merge patch for, and it is the type the frontend clients send by
+// default. A kind has no patch strategies, so the two differ only in that a
+// merge patch replaces a list.
+func strategicMergeAsMergePatch(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPatch {
+			mediaType, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if err == nil && mediaType == string(types.StrategicMergePatchType) {
+				r.Header.Set("Content-Type", mime.FormatMediaType(string(types.MergePatchType), params))
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func UnifiedStorage(client resource.ResourceClient, secrets secret.InlineSecureValueSupport, configProvider apistore.RestConfigProvider) StorageProvider {

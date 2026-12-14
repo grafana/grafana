@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 
-import { type DataSourceInstanceListItem, type DataSourceInstanceSettings } from '@grafana/data';
+import { type DataSourceInstanceListItem, type DataSourceInstanceSettings, type ScopedVars } from '@grafana/data';
 
 import { RuntimeDataSource } from '../RuntimeDataSource';
 import { setBackendSrv } from '../backendSrv';
@@ -163,6 +163,53 @@ describe('useDataSourceInstanceListItem', () => {
     await waitFor(() => expect(result.current.item?.name).toBe('Bravo'));
   });
 
+  describe('with a template variable ref', () => {
+    let globalDs = 'uid-alpha';
+
+    beforeEach(() => {
+      globalDs = 'uid-alpha';
+      setTemplateSrv({
+        ...templateSrv,
+        replace: (value?: string, scopedVars?: ScopedVars) =>
+          value?.replace('${ds}', String(scopedVars?.ds?.value ?? globalDs)) ?? '',
+      } as unknown as TemplateSrv);
+    });
+
+    afterEach(() => {
+      setTemplateSrv(templateSrv);
+    });
+
+    it('interpolates the ref with scopedVars', async () => {
+      const { result } = renderHook(() =>
+        useDataSourceInstanceListItem('${ds}', { ds: { text: 'Bravo', value: 'uid-bravo' } })
+      );
+
+      await waitFor(() => expect(result.current.item?.name).toBe('Bravo'));
+    });
+
+    it('refetches when the scopedVars value changes', async () => {
+      const { result, rerender } = renderHook(
+        ({ value }) => useDataSourceInstanceListItem('${ds}', { ds: { text: value, value } }),
+        { initialProps: { value: 'uid-alpha' } }
+      );
+      await waitFor(() => expect(result.current.item?.name).toBe('Alpha'));
+
+      rerender({ value: 'uid-bravo' });
+
+      await waitFor(() => expect(result.current.item?.name).toBe('Bravo'));
+    });
+
+    it('refetches when the value of a global variable changes', async () => {
+      const { result, rerender } = renderHook(() => useDataSourceInstanceListItem('${ds}'));
+      await waitFor(() => expect(result.current.item?.name).toBe('Alpha'));
+
+      globalDs = 'uid-bravo';
+      rerender();
+
+      await waitFor(() => expect(result.current.item?.name).toBe('Bravo'));
+    });
+  });
+
   it('refetches with the same ref when the cache is reloaded', async () => {
     const { result } = renderHook(() => useDataSourceInstanceListItem('uid-alpha'));
     await waitFor(() => expect(result.current.item?.name).toBe('Alpha'));
@@ -261,6 +308,32 @@ describe('useDataSourceInstanceList', () => {
     await act(() => reloadDataSourceInstanceSettings());
 
     await waitFor(() => expect(result.current.items.map((item) => item.name)).toEqual(['Charlie']));
+  });
+
+  it('re-fetches the data source variable entries when the value of a variable changes', async () => {
+    const loki = ds({ id: 3, uid: 'uid-loki', name: 'Loki', type: 'loki' });
+    setDataSourceInstanceSettings({ ...fixtures, Loki: loki }, 'Bravo');
+    const variable = { type: 'datasource', name: 'ds', current: { value: 'uid-alpha' } };
+    setTemplateSrv({ ...templateSrv, getVariables: () => [variable] } as unknown as TemplateSrv);
+
+    try {
+      const { result, rerender } = renderHook(() => useDataSourceInstanceList({ variables: true }));
+      const variableEntry = () => result.current.items.find((item) => item.uid === '${ds}');
+      await waitFor(() => expect(variableEntry()?.type).toBe('test-db'));
+
+      // An unchanged value keeps the loaded items
+      const itemsBeforeChange = result.current.items;
+      rerender();
+      await act(async () => {});
+      expect(result.current.items).toBe(itemsBeforeChange);
+
+      variable.current = { value: 'uid-loki' };
+      rerender();
+
+      await waitFor(() => expect(variableEntry()?.type).toBe('loki'));
+    } finally {
+      setTemplateSrv(templateSrv);
+    }
   });
 
   it('keeps the same items reference across re-renders while loading', async () => {

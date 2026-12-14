@@ -2,7 +2,7 @@ import { css } from '@emotion/css';
 import { type FormEvent, Fragment, useCallback } from 'react';
 
 import {
-  type DataSourceInstanceSettings,
+  type DataSourceInstanceListItem,
   type GrafanaTheme2,
   type MetricFindValue,
   type SelectableValue,
@@ -24,7 +24,7 @@ import { VariableLegend } from './VariableLegend';
 
 export interface AdHocVariableFormProps {
   datasource?: DataSourceRef;
-  onDataSourceChange: (dsSettings: DataSourceInstanceSettings) => void;
+  onDataSourceChange: (dsSettings: DataSourceInstanceListItem) => void;
   allowCustomValue?: boolean;
   enableGroupBy?: boolean;
   infoText?: string;
@@ -89,6 +89,7 @@ export function AdHocVariableForm({
           tooltip={infoText}
         >
           <DataSourcePicker
+            journeySurface="variable_editor"
             current={datasource}
             onChange={onDataSourceChange}
             width={inline ? undefined : 30}

@@ -202,9 +202,6 @@ export interface CurrentUserDTO {
   permissions?: Record<string, boolean>;
   analytics: AnalyticsSettings;
   authenticatedBy: string;
-
-  /** @deprecated Use theme instead */
-  lightTheme: boolean;
 }
 
 /**
@@ -315,6 +312,7 @@ export interface GrafanaConfig {
   grafanaJavascriptAgent: GrafanaJavascriptAgentConfig;
   geomapDefaultBaseLayerConfig?: MapLayerOptions;
   geomapDisableCustomBaseLayer: boolean;
+  geomapCartoApiKey?: string;
   unifiedAlertingEnabled: boolean;
   unifiedAlerting: UnifiedAlertingConfig;
   navigation: NavigationConfig;
