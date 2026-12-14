@@ -31,6 +31,7 @@ import { type Options } from './panelcfg.gen';
 import { AnnotationsPlugin } from './plugins/AnnotationsPlugin';
 import { ExemplarsPlugin, getVisibleLabels } from './plugins/ExemplarsPlugin';
 import { OutsideRangePlugin } from './plugins/OutsideRangePlugin';
+import { filterAnnotationsBySeriesVisibility } from './plugins/annotations/seriesVisibility';
 import { getXAnnotationFrames } from './plugins/utils';
 import { getPrepareTimeseriesSuggestion } from './suggestions';
 import { getComparisonFieldPairs, getTimezones, prepareGraphableFields } from './utils';
@@ -140,6 +141,11 @@ export const TimeSeriesPanel = ({
     [getFiltersBasedOnGrouping, onAddAdHocFilters]
   );
 
+  const visibleAnnotations = useMemo(
+    () => filterAnnotationsBySeriesVisibility(data.annotations, frames),
+    [data.annotations, frames]
+  );
+
   if (!frames?.length || suggestions) {
     return (
       <PanelDataErrorView
@@ -167,7 +173,7 @@ export const TimeSeriesPanel = ({
       replaceVariables={replaceVariables}
       dataLinkPostProcessor={dataLinkPostProcessor}
       cursorSync={cursorSync}
-      annotationLanes={options.annotations?.multiLane ? getXAnnotationFrames(data.annotations).length : undefined}
+      annotationLanes={options.annotations?.multiLane ? getXAnnotationFrames(visibleAnnotations).length : undefined}
       onPinnedToSidebarChange={onPinnedToSidebarChange}
     >
       {(uplotConfig, alignedFrame) => {
@@ -239,7 +245,7 @@ export const TimeSeriesPanel = ({
                 <AnnotationsPlugin
                   replaceVariables={replaceVariables}
                   options={options.annotations}
-                  annotations={data.annotations}
+                  annotations={visibleAnnotations}
                   config={uplotConfig}
                   timeZone={timeZone}
                   newRange={newAnnotationRange}

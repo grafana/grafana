@@ -70,6 +70,33 @@ function createAnnotations(times: number[]): DataFrame[] {
   ];
 }
 
+/** series pod=a is visible, pod=b is hidden the way a legend click hides it */
+function createPodSeries(): DataFrame {
+  const [series] = createSeries(T06, T11);
+  const [time, value] = series.fields;
+
+  return {
+    ...series,
+    fields: [
+      time,
+      { ...value, labels: { pod: 'a' } },
+      {
+        ...value,
+        name: 'other',
+        state: {},
+        labels: { pod: 'b' },
+        config: { ...value.config, custom: { ...value.config.custom, hideFrom: { viz: true } } },
+      },
+    ],
+  };
+}
+
+function createTaggedAnnotations(tags: string[][]): DataFrame {
+  const [annotations] = createAnnotations(ANNOTATION_TIMES.slice(0, tags.length));
+  annotations.fields.push({ name: 'tags', type: FieldType.other, config: {}, values: tags });
+  return annotations;
+}
+
 function createTimeRange(from: number, to: number): TimeRange {
   return { from: dateTime(from), to: dateTime(to), raw: { from: dateTime(from), to: dateTime(to) } };
 }
@@ -79,13 +106,15 @@ function panel({
   annotations,
   timeRange,
   structureRev = 1,
+  panelOptions = options,
 }: {
   series: DataFrame[];
   annotations: DataFrame[];
   timeRange: TimeRange;
   structureRev?: number;
+  panelOptions?: Options;
 }) {
-  const props = getPanelProps<Options>(options, {
+  const props = getPanelProps<Options>(panelOptions, {
     // A constant structureRev keeps GraphNG on the same config builder (and so the same uPlot instance) across
     // rerenders, the way a dashboard keeps it when only the data values or time range change.
     data: { state: LoadingState.Done, series, annotations, timeRange, structureRev },
@@ -232,5 +261,31 @@ describe('AnnotationsPlugin with a real uPlot instance', () => {
 
     await waitFor(() => expect(document.querySelector('.u-axis')).not.toBe(firstAxis));
     await waitFor(() => expect(getMarkers()).toHaveLength(5));
+  });
+
+  describe('series hidden through the legend', () => {
+    it('hides their annotations', async () => {
+      const annotations = createTaggedAnnotations([['a'], ['b'], ['pod:b'], ['deploy'], []]);
+
+      render(panel({ series: [createPodSeries()], annotations: [annotations], timeRange: createTimeRange(T06, T11) }));
+
+      await waitFor(() => expect(getMarkers()).toHaveLength(3));
+    });
+
+    it('closes the lane of a fully hidden annotation frame in multi-lane mode', async () => {
+      const frames = [createTaggedAnnotations([['b']]), createTaggedAnnotations([['a']])];
+
+      render(
+        panel({
+          series: [createPodSeries()],
+          annotations: frames,
+          timeRange: createTimeRange(T06, T11),
+          panelOptions: { ...options, annotations: { multiLane: true } },
+        })
+      );
+
+      await waitFor(() => expect(getMarkers()).toHaveLength(1));
+      expect(getMarkers()[0].style.top).toBe('0px');
+    });
   });
 });
