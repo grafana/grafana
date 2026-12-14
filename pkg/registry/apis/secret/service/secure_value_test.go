@@ -1,12 +1,14 @@
 package service_test
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel/trace/noop"
+	"golang.org/x/sync/errgroup"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
@@ -17,6 +19,8 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resource/kv"
+	"github.com/grafana/grafana/pkg/storage/unified/sql/db/dbimpl"
 )
 
 func TestCrud(t *testing.T) {
@@ -707,4 +711,62 @@ func TestSQLiteMigrationTransaction(t *testing.T) {
 	value, err = sut.EncryptionManager.Decrypt(ctx, ns, stored.EncryptedPayload, contracts.EncryptionOption{SkipCache: true})
 	require.NoError(t, err)
 	require.Equal(t, "v1", string(value))
+}
+
+func TestSQLiteMigrationConcurrentBulkAndSecrets(t *testing.T) {
+	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
+	ctx := t.Context()
+	sut := testutils.Setup(t)
+	provider, err := dbimpl.ProvideResourceDB(sut.SQLStore, setting.NewCfg(), nil)
+	require.NoError(t, err)
+	db, err := provider.Init(ctx)
+	require.NoError(t, err)
+	store, err := kv.NewSQLKV(db.SqlDB(), db.DriverName())
+	require.NoError(t, err)
+	tx, err := db.SqlDB().BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+
+	// As in the in-process bulk stream, the consumer imports the previous
+	// resource while the producer creates the next resource's secret.
+	const count = 12
+	rows := make(chan kv.DataImportRow)
+	group, streamCtx := errgroup.WithContext(ctx)
+	group.Go(func() error {
+		bulkCtx := kv.ContextWithDBTX(streamCtx, tx)
+		for row := range rows {
+			if err := store.(*kv.SqlKV).InsertDataImportBatch(bulkCtx, []kv.DataImportRow{row}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	group.Go(func() error {
+		defer close(rows)
+		migrationCtx := resource.ContextWithTransaction(streamCtx, tx)
+		for i := range count {
+			name := fmt.Sprintf("secret-%d", i)
+			sv, err := sut.CreateSv(migrationCtx, func(opts *testutils.CreateSvConfig) {
+				opts.Sv.Name = name
+			})
+			if err != nil {
+				return err
+			}
+			select {
+			case rows <- kv.DataImportRow{GUID: name, KeyPath: "unified/data/" + name, Value: []byte(sv.Name)}:
+			case <-streamCtx.Done():
+				return streamCtx.Err()
+			}
+		}
+		return nil
+	})
+	require.NoError(t, group.Wait())
+	require.NoError(t, tx.Commit())
+
+	secrets, err := sut.SecureValueMetadataStorage.List(ctx, "ns1")
+	require.NoError(t, err)
+	require.Len(t, secrets, count)
+	var imported int
+	require.NoError(t, db.SqlDB().QueryRowContext(ctx, "SELECT COUNT(*) FROM resource_history").Scan(&imported))
+	require.Equal(t, count, imported)
 }
