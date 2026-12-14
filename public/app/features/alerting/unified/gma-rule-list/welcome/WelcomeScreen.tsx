@@ -50,7 +50,7 @@ export function WelcomeScreen() {
   };
 
   const footer = (
-    <>
+    <Stack direction="column" gap={2} flex={1}>
       <SplashScreenNav
         activeIndex={activeIndex}
         total={total}
@@ -58,7 +58,7 @@ export function WelcomeScreen() {
         onNext={goToNext}
         onGoTo={setActiveIndex}
       />
-      <Stack direction="row" gap={1}>
+      <Stack direction="row" gap={1} justifyContent="flex-end">
         {activeSlide.id === 'data-source-rules' && canImportRulesToGMA() ? (
           <LinkButton
             href={ALERTING_PATHS.IMPORT_DATASOURCE_MANAGED_RULES}
@@ -84,7 +84,7 @@ export function WelcomeScreen() {
           <Trans i18nKey="alerting.gma-rule-list.welcome.get-started">Get started</Trans>
         </Button>
       </Stack>
-    </>
+    </Stack>
   );
 
   return (
