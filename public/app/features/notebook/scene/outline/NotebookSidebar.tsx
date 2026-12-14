@@ -7,6 +7,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { Sidebar, useSidebar, useStyles2, useTheme2 } from '@grafana/ui';
 
+import { NotebookCreatePageButton } from '../../export/NotebookCreatePageButton';
 import { type NotebookScene } from '../NotebookScene';
 
 import { NotebookOutline } from './NotebookOutline';
@@ -68,6 +69,13 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
         )}
         <Sidebar.Toolbar>
           <div className={styles.viewGroup}>
+            {scene.state.uid && (
+              <NotebookCreatePageButton
+                uid={scene.state.uid}
+                getSpec={async () => scene.autosave.getSpecAsSaved()}
+                flushPendingChanges={() => scene.autosave.awaitPendingSave()}
+              />
+            )}
             <Sidebar.Button
               icon="list-ui-alt"
               onClick={() => setIsOutlineOpen(!isOutlineOpen)}
