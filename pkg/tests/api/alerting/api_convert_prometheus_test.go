@@ -1188,7 +1188,6 @@ func TestIntegrationConvertPrometheusEndpoints_Delete(t *testing.T) {
 func TestIntegrationConvertPrometheusEndpoints_Editor(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
-
 		testinfra.SQLiteIntegrationTest(t)
 
 		dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
@@ -1242,7 +1241,6 @@ func TestIntegrationConvertPrometheusEndpoints_Editor(t *testing.T) {
 func TestIntegrationConvertPrometheusEndpoints_GroupLabels(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	forEachWritePath(t, func(t *testing.T, featureToggles []string) {
-
 		testinfra.SQLiteIntegrationTest(t)
 
 		dir, gpath := testinfra.CreateGrafDir(t, testinfra.GrafanaOpts{
