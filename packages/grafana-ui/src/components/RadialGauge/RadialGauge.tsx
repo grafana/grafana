@@ -84,6 +84,7 @@ export interface RadialGaugeProps {
 /**
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/plugins-radialgauge--docs
  */
+/** @deprecated The gauge panel maintains its own radial gauge implementation. */
 export function RadialGauge(props: RadialGaugeProps) {
   const {
     width = 256,
