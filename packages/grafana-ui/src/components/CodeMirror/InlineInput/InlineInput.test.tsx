@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 
 import { createTheme, VariableOrigin } from '@grafana/data';
 
-import { CodeMirrorInlineInput as PublicCodeMirrorInlineInput } from '../../../index';
+import { CodeMirrorInlineInput as UnstableCodeMirrorInlineInput } from '../../../unstable';
 
 import { CodeMirrorInlineInput, singleLineFilter, stripNewlinesOnPaste } from './InlineInput';
 
@@ -98,8 +98,8 @@ describe('stripNewlinesOnPaste', () => {
 describe('CodeMirrorInlineInput', () => {
   const theme = createTheme();
 
-  it('renders the supplied value and accessible name through the public export', async () => {
-    render(<PublicCodeMirrorInlineInput value="https://example.com" onChange={jest.fn()} aria-label="URL" />);
+  it('renders the supplied value and accessible name through the unstable export', async () => {
+    render(<UnstableCodeMirrorInlineInput value="https://example.com" onChange={jest.fn()} aria-label="URL" />);
     expect(await screen.findByRole('textbox', { name: 'URL' })).toHaveTextContent('https://example.com');
   });
 
@@ -109,7 +109,7 @@ describe('CodeMirrorInlineInput', () => {
     const suggestion = { value: 'region', label: 'Region', origin: VariableOrigin.Template };
     const options = { separators: ['='], getInsertText: () => '${region:queryparam}' };
     const { rerender } = render(
-      <PublicCodeMirrorInlineInput
+      <UnstableCodeMirrorInlineInput
         value="tag="
         onChange={onChange}
         variableSuggestions={[suggestion]}
@@ -122,7 +122,7 @@ describe('CodeMirrorInlineInput', () => {
     await screen.findByRole('option', { name: /Region/, selected: true });
 
     rerender(
-      <PublicCodeMirrorInlineInput
+      <UnstableCodeMirrorInlineInput
         value="tag="
         onChange={onChange}
         variableSuggestions={[suggestion]}
@@ -138,7 +138,7 @@ describe('CodeMirrorInlineInput', () => {
     const onChange = jest.fn();
     const variableSuggestions = [] as const;
     const { rerender } = render(
-      <PublicCodeMirrorInlineInput
+      <UnstableCodeMirrorInlineInput
         value="${region} ${job} ${incomplete"
         onChange={onChange}
         variableSuggestions={variableSuggestions}
@@ -153,11 +153,11 @@ describe('CodeMirrorInlineInput', () => {
     });
 
     rerender(
-      <PublicCodeMirrorInlineInput value="${server}" onChange={onChange} variableSuggestions={variableSuggestions} />
+      <UnstableCodeMirrorInlineInput value="${server}" onChange={onChange} variableSuggestions={variableSuggestions} />
     );
     expect(textbox.querySelector('.cm-variable')).toHaveTextContent('${server}');
 
-    rerender(<PublicCodeMirrorInlineInput value="${server}" onChange={onChange} />);
+    rerender(<UnstableCodeMirrorInlineInput value="${server}" onChange={onChange} />);
     expect(textbox.querySelector('.cm-variable')).toBeNull();
   });
 

@@ -13,6 +13,8 @@ export * from './utils/skeleton';
 
 export { CodeMirrorEditor } from './components/CodeMirror/CodeEditorLazy';
 export { CodeMirrorDiffEditor } from './components/CodeMirror/DiffEditor/DiffEditorLazy';
+export { CodeMirrorInlineInput } from './components/CodeMirror/InlineInput/InlineInputLazy';
+export type { CodeMirrorInlineInputProps } from './components/CodeMirror/InlineInput/InlineInput';
 export { CODE_MIRROR_LANGUAGES } from './components/CodeMirror/languages';
 export type {
   CodeMirrorBasicSetup,
