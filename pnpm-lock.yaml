@@ -602,7 +602,7 @@ importers:
         version: 1.0.0(react@19.3.1)
       react-hook-form:
         specifier: ^7.49.2
-        version: 7.62.0(react@19.3.1)
+        version: 7.93.0(@types/react@19.3.3)(react@19.3.1)
       react-inlinesvg:
         specifier: ^4.6.0
         version: 4.6.0(react@19.3.1)
@@ -2494,7 +2494,7 @@ importers:
         version: 1.0.0(react@19.3.1)
       react-hook-form:
         specifier: ^7.49.2
-        version: 7.62.0(react@19.3.1)
+        version: 7.93.0(@types/react@19.3.3)(react@19.3.1)
       react-inlinesvg:
         specifier: ^4.6.0
         version: 4.6.0(react@19.3.1)
@@ -13163,11 +13163,15 @@ packages:
     peerDependencies:
       react: ^16.3.0 || ^17.0.0-0 || ^18.0.0-0 || ^19.0.0-0
 
-  react-hook-form@7.62.0:
-    resolution: {integrity: sha512-7KWFejc98xqG/F4bAxpL41NB3o1nnvQO1RWZT3TqRZYL8RryQETGfEdVnJN2fy1crCiBLLjkRBVK05j24FxJGA==}
+  react-hook-form@7.93.0:
+    resolution: {integrity: sha512-2SOCGeOwo6l9e9ztFj43WaqfxHYmum0hPtESqbfLxMJVdcDtHk6SU0Jp5ErBDNYilCO6hRJeMu79cqZuMQAhsA==}
     engines: {node: '>=18.0.0'}
     peerDependencies:
+      '@types/react': '*'
       react: ^16.8.0 || ^17 || ^18 || ^19
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   react-i18next@17.0.15:
     resolution: {integrity: sha512-7uYpx/oBkesLto7cOzOmfITlUBaXHCAcFahmgETMfWr8nbbWRRnVGvz8wsH/xpbNcyoH+NpCcnOQEqWPMO6/hw==}
@@ -27747,9 +27751,11 @@ snapshots:
       highlight-words-core: 2.0.0
       react: 19.3.1
 
-  react-hook-form@7.62.0(react@19.3.1):
+  react-hook-form@7.93.0(@types/react@19.3.3)(react@19.3.1):
     dependencies:
       react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.3
 
   react-i18next@17.0.15(@typescript/typescript6@6.0.2)(i18next@27.2.11(@typescript/typescript6@6.0.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
