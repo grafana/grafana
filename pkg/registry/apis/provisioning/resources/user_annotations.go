@@ -51,6 +51,9 @@ var userAnnotationsUnderGrafanaDomain = map[string]struct{}{
 	// Chosen in the dashboard settings. Leaving it out of files makes saving a
 	// new selection fail with "nothing to commit", and the next sync drops it.
 	AnnoKeyUseCrossDashboardVariables: {},
+	// Asks for the default permissions when the dashboard is created at the root. Kept in files
+	// so the request stays explicit in the repository and applies wherever the file is synced.
+	utils.AnnoKeyGrantPermissions: {},
 }
 
 // omitAnnotationFromFile reports whether Git Sync ignores the annotation in
@@ -98,9 +101,9 @@ func annotationsForGrafana(path string, obj map[string]any) (map[string]string, 
 	for key, v := range rawAnnotations(obj) {
 		value, isString := v.(string)
 		switch {
-		case isString && (key == utils.AnnoKeyMessage || key == utils.AnnoKeyGrantPermissions):
-			// Inputs for this write, kept as before Git Sync filtered annotations;
-			// annotationsForFile leaves them out of files.
+		case isString && key == utils.AnnoKeyMessage:
+			// Input for this write, kept as before Git Sync filtered annotations;
+			// annotationsForFile leaves it out of files.
 			annotations[key] = value
 		case omitAnnotationFromFile(key):
 		case !isString && v != nil:
@@ -113,8 +116,8 @@ func annotationsForGrafana(path string, obj map[string]any) (map[string]string, 
 }
 
 // annotationsForFile returns the user annotations of obj to write to the file at path (storage to
-// Git). It leaves out the keys omitAnnotationFromFile ignores, the message and the permissions
-// request included, and the values that are not strings. Nulls are written as empty strings.
+// Git). It leaves out the keys omitAnnotationFromFile ignores, the message included, and the
+// values that are not strings. Nulls are written as empty strings.
 func annotationsForFile(path string, obj map[string]any) map[string]string {
 	// Folder manifests hold no annotations: a _folder.json keeps only the folder's name and title,
 	// so none is written to it.
@@ -130,6 +133,25 @@ func annotationsForFile(path string, obj map[string]any) map[string]string {
 		annotations[key] = value
 	}
 	return annotations
+}
+
+// keepGrantPermissions copies the committed file's request for default permissions into an update
+// that leaves it out. Storage never saves the annotation, so a client that sends back the stored
+// resource, like the dashboard editor, cannot include it, and the request would vanish from Git.
+func keepGrantPermissions(committed, updated *unstructured.Unstructured) {
+	value, ok := rawAnnotations(committed.Object)[utils.AnnoKeyGrantPermissions].(string)
+	if !ok {
+		return
+	}
+	annotations := updated.GetAnnotations()
+	if _, set := annotations[utils.AnnoKeyGrantPermissions]; set {
+		return
+	}
+	if annotations == nil {
+		annotations = map[string]string{}
+	}
+	annotations[utils.AnnoKeyGrantPermissions] = value
+	updated.SetAnnotations(annotations)
 }
 
 // rawAnnotations returns the annotations map of obj without converting it, because a non-string

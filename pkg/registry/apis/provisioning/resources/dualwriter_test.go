@@ -2345,3 +2345,71 @@ func TestDualReadWriter_FileSizeLimit(t *testing.T) {
 		}
 	})
 }
+
+func TestKeepCommittedGrantPermissions(t *testing.T) {
+	const path = "dashboard.json"
+
+	committed := &repository.FileInfo{Path: path, Data: []byte(`{
+		"apiVersion": "dashboard.grafana.app/v1",
+		"kind": "Dashboard",
+		"metadata": {"name": "dash", "annotations": {"grafana.app/grant-permissions": "default"}},
+		"spec": {"title": "Dashboard"}
+	}`)}
+
+	newParsed := func(gvk schema.GroupVersionKind, annotations map[string]string) *ParsedResource {
+		obj := &unstructured.Unstructured{Object: map[string]any{"metadata": map[string]any{"name": "dash"}}}
+		obj.SetGroupVersionKind(gvk)
+		obj.SetAnnotations(annotations)
+		return &ParsedResource{Obj: obj, GVK: gvk}
+	}
+
+	t.Run("a dashboard update that leaves the request out keeps the committed one", func(t *testing.T) {
+		rw := repository.NewMockReaderWriter(t)
+		rw.On("Read", mock.Anything, path, "").Return(committed, nil)
+
+		parsed := newParsed(DashboardKind, map[string]string{"example.com/owner": "team-a"})
+		dw := &DualReadWriter{repo: rw}
+		require.NoError(t, dw.keepCommittedGrantPermissions(t.Context(), parsed, path, ""))
+		require.Equal(t, map[string]string{
+			"example.com/owner":           "team-a",
+			utils.AnnoKeyGrantPermissions: utils.AnnoGrantPermissionsDefault,
+		}, parsed.Obj.GetAnnotations())
+	})
+
+	t.Run("an update that sends the request does not read the file", func(t *testing.T) {
+		rw := repository.NewMockReaderWriter(t)
+
+		parsed := newParsed(DashboardKind, map[string]string{utils.AnnoKeyGrantPermissions: utils.AnnoGrantPermissionsDefault})
+		dw := &DualReadWriter{repo: rw}
+		require.NoError(t, dw.keepCommittedGrantPermissions(t.Context(), parsed, path, ""))
+		rw.AssertNotCalled(t, "Read", mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	t.Run("other kinds do not read the file", func(t *testing.T) {
+		rw := repository.NewMockReaderWriter(t)
+
+		parsed := newParsed(schema.GroupVersionKind{Group: "playlist.grafana.app", Version: "v0alpha1", Kind: "Playlist"}, nil)
+		dw := &DualReadWriter{repo: rw}
+		require.NoError(t, dw.keepCommittedGrantPermissions(t.Context(), parsed, path, ""))
+		rw.AssertNotCalled(t, "Read", mock.Anything, mock.Anything, mock.Anything)
+		require.Empty(t, parsed.Obj.GetAnnotations())
+	})
+
+	t.Run("a new file has nothing to keep", func(t *testing.T) {
+		rw := repository.NewMockReaderWriter(t)
+		rw.On("Read", mock.Anything, path, "").Return(nil, repository.ErrFileNotFound)
+
+		parsed := newParsed(DashboardKind, nil)
+		dw := &DualReadWriter{repo: rw}
+		require.NoError(t, dw.keepCommittedGrantPermissions(t.Context(), parsed, path, ""))
+		require.Empty(t, parsed.Obj.GetAnnotations())
+	})
+
+	t.Run("a failed read fails the update", func(t *testing.T) {
+		rw := repository.NewMockReaderWriter(t)
+		rw.On("Read", mock.Anything, path, "").Return(nil, assert.AnError)
+
+		dw := &DualReadWriter{repo: rw}
+		require.ErrorIs(t, dw.keepCommittedGrantPermissions(t.Context(), newParsed(DashboardKind, nil), path, ""), assert.AnError)
+	})
+}

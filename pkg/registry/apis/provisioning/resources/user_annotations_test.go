@@ -17,7 +17,6 @@ func TestOmitAnnotationFromFile(t *testing.T) {
 		utils.AnnoKeyFolder,
 		utils.AnnoKeyBlob,
 		utils.AnnoKeyMessage,
-		utils.AnnoKeyGrantPermissions,
 		utils.AnnoKeyManagerKind,
 		utils.AnnoKeyManagerIdentity,
 		utils.AnnoKeyManagerAllowsEdits,
@@ -50,6 +49,7 @@ func TestOmitAnnotationFromFile(t *testing.T) {
 
 	user := []string{
 		AnnoKeyUseCrossDashboardVariables,
+		utils.AnnoKeyGrantPermissions,
 		"team",
 		"/foo",
 		"",
@@ -124,12 +124,24 @@ func TestAnnotationsForGrafana(t *testing.T) {
 	t.Run("keeps the write inputs for the Grafana write", func(t *testing.T) {
 		obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
 			utils.AnnoKeyMessage:          "Save from API",
-			utils.AnnoKeyGrantPermissions: true, // not a string, so not kept, and ignored like its key
+			utils.AnnoKeyGrantPermissions: utils.AnnoGrantPermissionsDefault,
 			utils.AnnoKeyCreatedBy:        "user:1",
 		}}}
 		annotations, dropped := annotationsForGrafana("dash.json", obj)
 		require.Zero(t, dropped)
-		require.Equal(t, map[string]string{utils.AnnoKeyMessage: "Save from API"}, annotations)
+		require.Equal(t, map[string]string{
+			utils.AnnoKeyMessage:          "Save from API",
+			utils.AnnoKeyGrantPermissions: utils.AnnoGrantPermissionsDefault,
+		}, annotations)
+	})
+
+	t.Run("reports a permissions request that is not a string", func(t *testing.T) {
+		obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+			utils.AnnoKeyGrantPermissions: true,
+		}}}
+		annotations, dropped := annotationsForGrafana("dash.json", obj)
+		require.Equal(t, 1, dropped, "a user annotation, so it is reported like the others")
+		require.Empty(t, annotations)
 	})
 }
 
@@ -149,7 +161,8 @@ func TestAnnotationsForFile(t *testing.T) {
 		"example.com/owner":               "team-a",
 		"example.com/empty":               "",
 		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
-	}, annotationsForFile("dash.json", obj), "write inputs and Grafana metadata never reach the file")
+		utils.AnnoKeyGrantPermissions:     utils.AnnoGrantPermissionsDefault,
+	}, annotationsForFile("dash.json", obj), "the message and Grafana metadata never reach the file")
 	require.Len(t, rawAnnotations(obj), before, "the object is left unchanged")
 	require.Empty(t, annotationsForFile("dash.json", map[string]any{"metadata": map[string]any{"name": "dash"}}))
 	require.Nil(t, annotationsForFile("team/_folder.json", obj), "folder manifests hold no annotations")
@@ -174,6 +187,60 @@ func TestHasRemovedAnnotations(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			require.Equal(t, tt.want, HasRemovedAnnotations(tt.path, withAnnotations(tt.original), kept))
+		})
+	}
+}
+
+func TestKeepGrantPermissions(t *testing.T) {
+	withAnnotations := func(annotations map[string]any) *unstructured.Unstructured {
+		obj := map[string]any{"metadata": map[string]any{"name": "dash"}}
+		if annotations != nil {
+			obj["metadata"].(map[string]any)["annotations"] = annotations
+		}
+		return &unstructured.Unstructured{Object: obj}
+	}
+
+	for _, tt := range []struct {
+		name      string
+		committed map[string]any
+		updated   map[string]any
+		want      map[string]string
+	}{
+		{
+			name:      "an update that leaves the request out keeps the committed one",
+			committed: map[string]any{utils.AnnoKeyGrantPermissions: utils.AnnoGrantPermissionsDefault},
+			updated:   map[string]any{"example.com/owner": "team-a"},
+			want:      map[string]string{"example.com/owner": "team-a", utils.AnnoKeyGrantPermissions: utils.AnnoGrantPermissionsDefault},
+		},
+		{
+			name:      "an update without annotations keeps the committed request",
+			committed: map[string]any{utils.AnnoKeyGrantPermissions: utils.AnnoGrantPermissionsDefault},
+			want:      map[string]string{utils.AnnoKeyGrantPermissions: utils.AnnoGrantPermissionsDefault},
+		},
+		{
+			name:      "an update that sends its own value keeps it",
+			committed: map[string]any{utils.AnnoKeyGrantPermissions: utils.AnnoGrantPermissionsDefault},
+			updated:   map[string]any{utils.AnnoKeyGrantPermissions: ""},
+			want:      map[string]string{utils.AnnoKeyGrantPermissions: ""},
+		},
+		{
+			name:    "nothing committed, nothing kept",
+			updated: map[string]any{"example.com/owner": "team-a"},
+			want:    map[string]string{"example.com/owner": "team-a"},
+		},
+		{
+			name:      "a committed value that is not a string is not kept",
+			committed: map[string]any{utils.AnnoKeyGrantPermissions: true},
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			updated := withAnnotations(tt.updated)
+			keepGrantPermissions(withAnnotations(tt.committed), updated)
+			if tt.want == nil {
+				require.Empty(t, updated.GetAnnotations())
+				return
+			}
+			require.Equal(t, tt.want, updated.GetAnnotations())
 		})
 	}
 }

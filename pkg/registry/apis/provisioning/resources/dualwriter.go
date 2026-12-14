@@ -10,6 +10,7 @@ import (
 
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -374,6 +375,9 @@ func (r *DualReadWriter) createOrUpdate(ctx context.Context, create bool, opts D
 		if err := r.keepCommittedSecureValues(ctx, parsed, opts.Path, opts.Ref); err != nil {
 			return nil, err
 		}
+		if err := r.keepCommittedGrantPermissions(ctx, parsed, opts.Path, opts.Ref); err != nil {
+			return nil, err
+		}
 	}
 
 	// Guard what will be written, so the restored values are checked too.
@@ -685,6 +689,9 @@ func (r *DualReadWriter) moveFile(ctx context.Context, opts DualWriteOptions) (*
 	if len(opts.Data) > 0 && newParsed.Repo.Type.AllowsSecureValues() {
 		keepPlaintextSecureValues(parsed.Obj, newParsed.Obj)
 	}
+	if len(opts.Data) > 0 && newParsed.GVK.GroupKind() == DashboardKind.GroupKind() {
+		keepGrantPermissions(parsed.Obj, newParsed.Obj)
+	}
 
 	// This path writes the resource to storage below, so it is guarded whether or
 	// not the caller supplied content: relocating a file that already carries a
@@ -916,23 +923,52 @@ func (r *DualReadWriter) keepCommittedSecureValues(ctx context.Context, parsed *
 		return nil
 	}
 
-	committed, err := r.readWithRefFallback(ctx, path, ref)
-	if err != nil {
-		// Nothing to keep, and an oversized file must stay replaceable by one that fits.
-		if errors.Is(err, repository.ErrFileNotFound) || errors.Is(err, repository.ErrRefNotFound) ||
-			apierrors.IsNotFound(err) || apierrors.IsRequestEntityTooLargeError(err) {
-			return nil
-		}
-		return fmt.Errorf("read committed file: %w", err)
-	}
-
-	obj, _, _, parseErr := ParseFileResource(ctx, committed)
-	if parseErr != nil {
-		// Not a resource we can read, so it holds no secure values to keep.
-		return nil
+	obj, err := r.readCommittedResource(ctx, path, ref)
+	if err != nil || obj == nil {
+		return err
 	}
 
 	keepPlaintextSecureValues(obj, parsed.Obj)
 
 	return nil
+}
+
+// keepCommittedGrantPermissions restores the committed request for default permissions of a
+// dashboard when the update leaves it out (see keepGrantPermissions).
+func (r *DualReadWriter) keepCommittedGrantPermissions(ctx context.Context, parsed *ParsedResource, path, ref string) error {
+	if parsed.GVK.GroupKind() != DashboardKind.GroupKind() {
+		return nil
+	}
+	if _, set := parsed.Obj.GetAnnotations()[utils.AnnoKeyGrantPermissions]; set {
+		return nil
+	}
+
+	obj, err := r.readCommittedResource(ctx, path, ref)
+	if err != nil || obj == nil {
+		return err
+	}
+
+	keepGrantPermissions(obj, parsed.Obj)
+
+	return nil
+}
+
+// readCommittedResource returns the resource committed at path, or nil when there is none to read.
+func (r *DualReadWriter) readCommittedResource(ctx context.Context, path, ref string) (*unstructured.Unstructured, error) {
+	committed, err := r.readWithRefFallback(ctx, path, ref)
+	if err != nil {
+		// Nothing to keep, and an oversized file must stay replaceable by one that fits.
+		if errors.Is(err, repository.ErrFileNotFound) || errors.Is(err, repository.ErrRefNotFound) ||
+			apierrors.IsNotFound(err) || apierrors.IsRequestEntityTooLargeError(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read committed file: %w", err)
+	}
+
+	obj, _, _, parseErr := ParseFileResource(ctx, committed)
+	if parseErr != nil {
+		// Not a resource we can read, so it holds nothing to keep.
+		return nil, nil
+	}
+	return obj, nil
 }
