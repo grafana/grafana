@@ -92,28 +92,65 @@ export function BrowseResourcesNotice() {
   const enabled = useFlagGrafanaBrowseResourcesRedirect();
   const { pathname, search, state } = useLocation();
   const notebooksEnabled = useFlagDashboardNotebooks();
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissedFor, setDismissedFor] = useState<List>();
   const params = new URLSearchParams(search);
   const from: unknown = state?.browseResourcesFrom;
 
   if (
     !enabled ||
-    dismissed ||
     pathname !== resourcesPath ||
     (from !== 'dashboards' && from !== 'notebooks') ||
     params.get('type') !== lists[from].type ||
     params.has('folder') ||
     params.has('view') ||
-    (from === 'notebooks' && (!notebooksEnabled || !canReadNotebooks())) ||
-    getPreference(from)
+    (from === 'notebooks' && (!notebooksEnabled || !canReadNotebooks()))
   ) {
     return null;
   }
 
+  const preference = getPreference(from);
+  if (preference === 'classic') {
+    return null;
+  }
+  const collapsed = dismissedFor === from || preference === 'dismissed';
   const original = new URLSearchParams({ browse: 'classic' });
   const orgId = params.get('orgId');
   if (orgId) {
     original.set('orgId', orgId);
+  }
+
+  const classicLink = (
+    <Link
+      to={`${lists[from].path}?${original}`}
+      state={{ browseResourcesReturn: from }}
+      onClick={(event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+          return;
+        }
+        rememberPreference(from, 'classic');
+        reportInteraction('grafana_resources_redirect_return_clicked', { from });
+      }}
+    >
+      {collapsed ? (
+        <Text color="link" variant="bodySmall">
+          <Trans i18nKey="browse-resources.redirect.switch-to-classic">Switch to classic</Trans>
+        </Text>
+      ) : (
+        <Text color="link">
+          {from === 'dashboards'
+            ? t('browse-resources.redirect.classic-dashboards', 'Classic dashboards')
+            : t('browse-resources.redirect.classic-notebooks', 'Classic notebooks')}
+        </Text>
+      )}
+    </Link>
+  );
+
+  if (collapsed) {
+    return (
+      <Box shrink={0} marginX={2} marginBottom={0.5}>
+        <Stack justifyContent="flex-end">{classicLink}</Stack>
+      </Box>
+    );
   }
 
   return (
@@ -122,30 +159,14 @@ export function BrowseResourcesNotice() {
         variant="info"
         onRemove={() => {
           rememberPreference(from, 'dismissed');
-          setDismissed(true);
+          setDismissedFor(from);
         }}
       >
         <Stack alignItems="center" wrap="wrap" columnGap={2} rowGap={0.5}>
           {from === 'dashboards'
             ? t('browse-resources.redirect.dashboards', 'Dashboards now open in Resources.')
             : t('browse-resources.redirect.notebooks', 'Notebooks now open in Resources.')}
-          <Link
-            to={`${lists[from].path}?${original}`}
-            state={{ browseResourcesReturn: from }}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
-                return;
-              }
-              rememberPreference(from, 'classic');
-              reportInteraction('grafana_resources_redirect_return_clicked', { from });
-            }}
-          >
-            <Text color="link">
-              {from === 'dashboards'
-                ? t('browse-resources.redirect.classic-dashboards', 'Classic dashboards')
-                : t('browse-resources.redirect.classic-notebooks', 'Classic notebooks')}
-            </Text>
-          </Link>
+          {classicLink}
           <TextLink href={feedbackUrl} external>
             <Trans i18nKey="browse-resources.redirect.feedback">Give feedback</Trans>
           </TextLink>

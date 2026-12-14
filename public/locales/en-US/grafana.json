@@ -5186,7 +5186,8 @@
       "classic-notebooks": "Classic notebooks",
       "dashboards": "Dashboards now open in Resources.",
       "feedback": "Give feedback",
-      "notebooks": "Notebooks now open in Resources."
+      "notebooks": "Notebooks now open in Resources.",
+      "switch-to-classic": "Switch to classic"
     }
   },
   "candlestick": {

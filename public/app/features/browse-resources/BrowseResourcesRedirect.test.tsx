@@ -109,18 +109,41 @@ describe('Browse resources redirect', () => {
     expect(screen.getByRole('link', { name: /^Classic / })).toBeInTheDocument();
   });
 
-  it('remembers dismissal without disabling redirects or hiding the notice for the other list', async () => {
-    const first = setup('/dashboards');
+  it.each(['dashboards', 'notebooks'])('keeps a compact way back after dismissing the %s banner', async (from) => {
+    const first = setup('/' + from);
     await first.user.click(screen.getByRole('button', { name: 'Close banner' }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /Classic |Give feedback/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Switch to classic' })).toHaveAttribute(
+      'href',
+      '/' + from + '?browse=classic'
+    );
+    await first.user.click(screen.getByRole('link', { name: 'All resources' }));
+    expect(screen.queryByRole('link', { name: 'Switch to classic' })).not.toBeInTheDocument();
     first.unmount();
 
-    const next = setup('/dashboards');
+    const next = setup('/' + from + '?orgId=7');
     expect(locationService.getLocation().pathname).toBe(resources);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Classic |Give feedback/ })).not.toBeInTheDocument();
+    await next.user.click(screen.getByRole('link', { name: 'Switch to classic' }));
+    expect(screen.getByText('Original ' + from)).toBeInTheDocument();
+    expect(locationService.getLocation().search).toBe('?browse=classic&orgId=7');
+    expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_return_clicked', { from });
+    expect(screen.getByRole('region', { name: 'Why did you switch back?' })).toBeInTheDocument();
     next.unmount();
+
+    setup('/' + from);
+    expect(screen.getByText('Original ' + from)).toBeInTheDocument();
+  });
+
+  it('keeps dismissal specific to the list and the redirect entry', async () => {
+    const first = setup('/dashboards');
+    await first.user.click(screen.getByRole('button', { name: 'Close banner' }));
+    await first.user.click(screen.getByRole('link', { name: 'Open folder' }));
+    expect(screen.queryByRole('link', { name: 'Switch to classic' })).not.toBeInTheDocument();
+    await first.user.click(screen.getByRole('link', { name: 'Switch to dashboards' }));
+    expect(screen.queryByRole('link', { name: 'Switch to classic' })).not.toBeInTheDocument();
+    first.unmount();
 
     setup('/notebooks');
     expect(screen.getByRole('button', { name: 'Close banner' })).toBeInTheDocument();
@@ -152,7 +175,7 @@ describe('Browse resources redirect', () => {
       expect(screen.getByText('Notebooks now open in Resources.')).toBeInTheDocument();
       await user.click(screen.getByRole('link', { name }));
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: /Classic |Give feedback/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Classic |Give feedback|Switch to classic/ })).not.toBeInTheDocument();
     }
   );
 
@@ -225,6 +248,6 @@ describe('Browse resources redirect', () => {
   ] as const)('omits the notice for %s with the flag set to %s', (search, enabled) => {
     setup(resources + search, { enabled });
     expect(screen.getByText('Resources list')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Classic |Give feedback/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Classic |Give feedback|Switch to classic/ })).not.toBeInTheDocument();
   });
 });
