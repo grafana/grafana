@@ -118,6 +118,7 @@ export function TableFlat(props: TableNGProps) {
     tableRefreshEnabled = false,
     contentAwareWidthsEnabled = tableRefreshEnabled,
     jsonSyntaxHighlightingEnabled = tableRefreshEnabled,
+    autoDetectJsonEnabled = tableRefreshEnabled,
     preventHorizontalOverflow = false,
     zebraStriping = false,
     showRowNumbers = false,
@@ -377,7 +378,11 @@ export function TableFlat(props: TableNGProps) {
       if (ev.target instanceof HTMLElement && ev.target.closest('a[aria-haspopup], .rdg-cell')?.matches('a')) {
         const rowIdx = row.__index;
         setTooltipState({
-          coords: { clientX: ev.clientX, clientY: ev.clientY },
+          coords: {
+            clientX: ev.clientX,
+            clientY: ev.clientY,
+            contextElement: ev.target.closest('.rdg-cell') ?? ev.target,
+          },
           links: getCellLinks(field, rowIdx),
           actions: getCellActions(field, rowIdx),
         });
@@ -635,6 +640,7 @@ export function TableFlat(props: TableNGProps) {
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      autoDetectJsonEnabled,
       onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       showTypeIcons,
@@ -668,6 +674,7 @@ export function TableFlat(props: TableNGProps) {
       disableKeyboardEvents,
       hoverOverflow,
       disableSanitizeHtml,
+      autoDetectJsonEnabled,
       onTimeRangeSelected,
       jsonSyntaxHighlightingEnabled,
       showTypeIcons,

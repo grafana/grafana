@@ -55,6 +55,13 @@ func (t *tenantConfigProvider) GetSections(ctx context.Context, sections ...stri
 				Operator: metav1.LabelSelectorOpIn,
 				Values:   sections,
 			},
+			// Skip unified-storage layer since we only want to use the settings service as a
+			// config.ini equivalent
+			{
+				Key:      "source",
+				Operator: metav1.LabelSelectorOpNotIn,
+				Values:   []string{"us"},
+			},
 		},
 	})
 	if err != nil {

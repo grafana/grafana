@@ -3,6 +3,7 @@ package userk8s
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -15,13 +16,18 @@ import (
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/infra/log/logtest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/contexthandler/ctxkey"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
@@ -2693,6 +2699,60 @@ func TestUserK8sService_GetProfile(t *testing.T) {
 			if !tt.expectProfile.CreatedAt.IsZero() {
 				assert.Equal(t, tt.expectProfile.CreatedAt.UTC(), result.CreatedAt.UTC())
 			}
+		})
+	}
+}
+
+type directoryTestLogger struct{ logtest.Fake }
+
+func (l *directoryTestLogger) FromContext(context.Context) log.Logger { return l }
+
+func TestUserK8sService_SearchFailureTelemetry(t *testing.T) {
+	const sentinel = "sentinel IAM backend error detail"
+	const searchQuery = "sentinel IAM query"
+	const safeError = "k8s user search request failed"
+	for _, isShadow := range []bool{false, true} {
+		t.Run(fmt.Sprintf("shadow=%t", isShadow), func(t *testing.T) {
+			svc, ctx := setupServiceAndCtx(t, svcTestSetup{
+				requesterOrgID: 1,
+				serverResponse: func(w http.ResponseWriter, r *http.Request) {
+					assert.Equal(t, searchQuery, r.URL.Query().Get("query"))
+					http.Error(w, sentinel, http.StatusInternalServerError)
+				},
+			})
+			logger := &directoryTestLogger{}
+			exporter := tracetest.NewInMemoryExporter()
+			svc.logger = logger
+			svc.tracer = tracing.InitializeTracerForTest(tracing.WithSpanProcessor(sdktrace.NewSimpleSpanProcessor(exporter)))
+			if isShadow {
+				ctx = shadow.WithContext(ctx)
+			}
+			_, err := svc.Search(ctx, &user.SearchUsersQuery{Query: searchQuery})
+			require.ErrorContains(t, err, sentinel)
+
+			require.Equal(t, 1, logger.ErrorLogs.Calls)
+			assert.Equal(t, safeError, logger.ErrorLogs.Message)
+			spans := exporter.GetSpans()
+			require.Len(t, spans, 1)
+			span := spans[0]
+			require.Equal(t, "user.search", span.Name)
+			require.Equal(t, codes.Error, span.Status.Code)
+			require.Len(t, span.Events, 1)
+			logEntry := fmt.Sprint(logger.ErrorLogs)
+			spanEvent := fmt.Sprint(span.Events[0].Attributes)
+			if isShadow {
+				assert.Empty(t, logger.ErrorLogs.Ctx)
+				assert.NotContains(t, logEntry, sentinel)
+				assert.Equal(t, safeError, span.Status.Description)
+				assert.NotContains(t, spanEvent, sentinel)
+				assert.Contains(t, spanEvent, safeError)
+				assert.Empty(t, span.Attributes)
+				return
+			}
+			assert.Contains(t, logEntry, sentinel)
+			assert.Contains(t, span.Status.Description, sentinel)
+			assert.Contains(t, spanEvent, sentinel)
+			assert.Contains(t, fmt.Sprint(span.Attributes), searchQuery)
 		})
 	}
 }

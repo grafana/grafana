@@ -245,7 +245,7 @@ func TestHybridSearchLongQueriesReturnConciseErrors(t *testing.T) {
 		{"global", func(h *HybridHandler) http.HandlerFunc {
 			return h.GlobalHybridSearchFor(nil, nil, authorizer.AuthorizerFunc(func(context.Context, authorizer.Attributes) (authorizer.Decision, string, error) {
 				return authorizer.DecisionAllow, "", nil
-			}), []searchv0.HybridSearchResource{{Group: testKind.group, Resource: testKind.resource}})
+			}), []searchv0.HybridSearchResource{{Group: testKind.group, Resource: testKind.resource}}, nil)
 		}},
 	} {
 		for _, tc := range []struct {
