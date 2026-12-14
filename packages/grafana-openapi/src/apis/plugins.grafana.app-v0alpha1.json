@@ -2291,6 +2291,24 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/MetaOperatorState"
             }
+          },
+          "resolution": {
+            "description": "Present when the plugin's metadata could not be resolved. The spec is then empty, so identify\nthe plugin by metadata.name and check this before reading anything else.",
+            "type": "object",
+            "required": ["reason", "message", "retryable"],
+            "properties": {
+              "message": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string",
+                "enum": ["NotFound", "Unavailable", "Invalid"]
+              },
+              "retryable": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false

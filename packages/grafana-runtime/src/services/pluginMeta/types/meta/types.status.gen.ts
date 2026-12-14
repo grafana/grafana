@@ -18,6 +18,13 @@ export const defaultOperatorState = (): OperatorState => ({
 });
 
 export interface Status {
+	// Present when the plugin's metadata could not be resolved. The spec is then empty, so identify
+	// the plugin by metadata.name and check this before reading anything else.
+	resolution?: {
+		reason: "NotFound" | "Unavailable" | "Invalid";
+		message: string;
+		retryable: boolean;
+	};
 	// operatorStates is a map of operator ID to operator state evaluations.
 	// Any operator which consumes this kind SHOULD add its state evaluation information to this field.
 	operatorStates?: Record<string, OperatorState>;

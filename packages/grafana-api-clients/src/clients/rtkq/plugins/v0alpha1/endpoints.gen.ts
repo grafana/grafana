@@ -935,6 +935,13 @@ export type MetaStatus = {
   operatorStates?: {
     [key: string]: MetaOperatorState;
   };
+  /** Present when the plugin's metadata could not be resolved. The spec is then empty, so identify
+    the plugin by metadata.name and check this before reading anything else. */
+  resolution?: {
+    message: string;
+    reason: 'NotFound' | 'Unavailable' | 'Invalid';
+    retryable: boolean;
+  };
 };
 export type Meta = {
   /** APIVersion defines the versioned schema of this representation of an object. Servers should convert recognized schemas to the latest internal value, and may reject unrecognized values. More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources */
