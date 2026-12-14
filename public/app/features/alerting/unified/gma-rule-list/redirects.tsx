@@ -1,5 +1,6 @@
-import { Suspense, use, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Navigate, useLocation } from 'react-router-dom-v5-compat';
+import { useAsync } from 'react-use';
 
 import { isDefaultRoutingTreeName } from '@grafana/alerting/unstable';
 import { AppEvents, type DataSourceInstanceListItem } from '@grafana/data';
@@ -35,23 +36,9 @@ const TARGET_PATH: Record<RuleKind, string> = {
 
 const DATA_SOURCE_RESOLUTION_TIMEOUT_MS = 5_000;
 
-// Module-local cache so React's Suspense retries get the same promise identity — otherwise
-// use() would suspend forever, re-fetching on every replay.
-let cachedResolution: Promise<DataSourceResolution> | undefined;
-
 interface DataSourceResolution {
   items: DataSourceInstanceListItem[];
   errored: boolean;
-}
-
-// Exported only for tests, so a test can reset between runs.
-export function __resetDataSourceResolutionCacheForTests(): void {
-  cachedResolution = undefined;
-}
-
-function getDataSourceResolution(): Promise<DataSourceResolution> {
-  cachedResolution ??= resolveDataSources();
-  return cachedResolution;
 }
 
 /**
@@ -69,22 +56,22 @@ function getDataSourceResolution(): Promise<DataSourceResolution> {
  *   - view=list is forwarded (bookmarked list mode); view=groups is dropped.
  */
 export function RedirectOldListPage() {
-  return (
-    <Suspense fallback={<RedirectingPage />}>
-      <RedirectOldListPageInner />
-    </Suspense>
-  );
-}
-
-function RedirectOldListPageInner() {
   const { search, hash } = useLocation();
-  const { items, errored } = use(getDataSourceResolution());
+  const { value: resolution } = useAsync(resolveDataSources, []);
+
+  // The fallback matches the route proxy's pattern — up to this point the page shows "Redirecting…"
+  // rather than a blank frame, and the redirect only commits once the data source list is settled.
+  if (!resolution) {
+    return <RedirectingPage />;
+  }
 
   const nameToUid = new Map<string, string>();
-  for (const item of items) {
+  for (const item of resolution.items) {
     nameToUid.set(item.name, item.uid);
   }
-  const { url, droppedKeys } = buildListRedirectUrl(search, nameToUid, { preserveUnknownDatasources: errored });
+  const { url, droppedKeys } = buildListRedirectUrl(search, nameToUid, {
+    preserveUnknownDatasources: resolution.errored,
+  });
   return (
     <>
       <DroppedFiltersToast droppedKeys={droppedKeys} />
