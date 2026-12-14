@@ -30,14 +30,14 @@ describe('PreferenceRow', () => {
     expect(screen.getByText('Grafana default')).toBeInTheDocument();
     // Field renders the description inside the label.
     expect(screen.getByLabelText(/^Preload panels/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Revert to Grafana default' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Revert Preload panels to Grafana default' })).not.toBeInTheDocument();
   });
 
   it('shows where a set value comes from and reverts it', async () => {
     const { user, onRevert } = setup({ source: { kind: 'set', tierLabel: 'Main Org.' } });
 
     expect(screen.getByText('Set for Main Org.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Revert to Grafana default' }));
+    await user.click(screen.getByRole('button', { name: 'Revert Preload panels to Grafana default' }));
     expect(onRevert).toHaveBeenCalledTimes(1);
   });
 
@@ -45,7 +45,7 @@ describe('PreferenceRow', () => {
     setup({ source: { kind: 'set', tierLabel: 'Main Org.' }, readOnly: true });
 
     expect(screen.getByText('Set for Main Org.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Revert to Grafana default' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Revert Preload panels to Grafana default' })).not.toBeInTheDocument();
   });
 
   it('marks an unsaved change', () => {

@@ -64,8 +64,7 @@ export function PreferenceRow({
           <IconButton
             name="history-alt"
             size="sm"
-            aria-label={t('org.dashboard-preferences.row.revert', 'Revert to Grafana default')}
-            tooltip={t('org.dashboard-preferences.row.revert', 'Revert to Grafana default')}
+            tooltip={t('org.dashboard-preferences.row.revert', 'Revert {{label}} to Grafana default', { label })}
             onClick={onRevert}
           />
         )}
