@@ -45,7 +45,14 @@ function setup(url: string, { enabled = true, installed = true, notebooks = true
   );
 }
 
-afterEach(() => setTestFlags({}));
+const originalWidth = window.innerWidth;
+
+afterEach(() => {
+  jest.restoreAllMocks();
+  window.innerWidth = originalWidth;
+  window.sessionStorage.clear();
+  setTestFlags({});
+});
 
 describe('Browse resources redirect', () => {
   it.each([
@@ -59,9 +66,75 @@ describe('Browse resources redirect', () => {
     expect(locationService.getSearchObject()).toEqual({ orgId: '7', type, redirectedFrom: from });
     expect(screen.getByRole('link', { name: /Give feedback/ })).toHaveAttribute('target', '_blank');
 
-    await user.click(screen.getByRole('link', { name: `Use the original ${label} page` }));
+    expect(screen.getByText(`${label} now open in Resources.`)).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Use classic view' }));
     expect(screen.getByText(`Original ${from}`)).toBeInTheDocument();
     expect(locationService.getLocation().search).toBe('?browse=classic&orgId=7');
+  });
+
+  it.each(['dashboards', 'notebooks'])('keeps %s in classic view until the tab session ends', async (list) => {
+    const first = setup('/' + list);
+    await first.user.click(screen.getByRole('link', { name: 'Use classic view' }));
+    first.unmount();
+
+    const next = setup('/' + list);
+    expect(screen.getByText('Original ' + list)).toBeInTheDocument();
+    next.unmount();
+
+    window.sessionStorage.clear();
+    setup('/' + list);
+    expect(screen.getByRole('link', { name: 'Use classic view' })).toBeInTheDocument();
+  });
+
+  it('remembers dismissal without disabling redirects or hiding the notice for the other list', async () => {
+    const first = setup('/dashboards');
+    await first.user.click(screen.getByRole('button', { name: 'Close banner' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    first.unmount();
+
+    const next = setup('/dashboards');
+    expect(locationService.getLocation().pathname).toBe(resources);
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    next.unmount();
+
+    setup('/notebooks');
+    expect(screen.getByText('Notebooks now open in Resources.')).toBeInTheDocument();
+  });
+
+  it('lets someone try notebooks after choosing classic dashboards', async () => {
+    const first = setup('/dashboards');
+    await first.user.click(screen.getByRole('link', { name: 'Use classic view' }));
+    first.unmount();
+
+    setup('/notebooks');
+    expect(screen.getByText('Notebooks now open in Resources.')).toBeInTheDocument();
+  });
+
+  it.each(['dashboards', 'notebooks'])('keeps the original %s list on small screens', (list) => {
+    window.innerWidth = 390;
+    setup('/' + list);
+    expect(screen.getByText('Original ' + list)).toBeInTheDocument();
+  });
+
+  it('redirects from the medium breakpoint up', () => {
+    window.innerWidth = 768;
+    const first = setup('/dashboards');
+    expect(screen.getByText('Original dashboards')).toBeInTheDocument();
+    first.unmount();
+
+    window.innerWidth = 769;
+    setup('/dashboards');
+    expect(locationService.getLocation().pathname).toBe(resources);
+  });
+
+  it('still opens the classic URL when the preference cannot be saved', async () => {
+    const { user } = setup('/notebooks');
+    jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('Storage full');
+    });
+    await user.click(screen.getByRole('link', { name: 'Use classic view' }));
+    expect(screen.getByText('Original notebooks')).toBeInTheDocument();
+    expect(locationService.getLocation().search).toBe('?browse=classic');
   });
 
   it.each([

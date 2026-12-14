@@ -5172,10 +5172,10 @@
   },
   "browse-resources": {
     "redirect": {
-      "dashboards": "Use the original Dashboards page",
-      "experiment": "We’re testing a new way to browse resources.",
+      "classic": "Use classic view",
+      "dashboards": "Dashboards now open in Resources.",
       "feedback": "Give feedback",
-      "notebooks": "Use the original Notebooks page"
+      "notebooks": "Notebooks now open in Resources."
     }
   },
   "candlestick": {
