@@ -1,9 +1,11 @@
+import { StrictMode } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 import { render, screen, waitFor } from 'test/test-utils';
 
-import { type DataSourceInstanceListItem } from '@grafana/data';
+import { AppEvents, type DataSourceInstanceListItem } from '@grafana/data';
+import { appEvents } from 'app/core/app_events';
 
-import { RedirectOldListPage } from './redirects';
+import { RedirectOldListPage, __resetPublishedToastKeysForTests } from './redirects';
 
 // Control the promise `getDataSourceInstanceList` returns per-test without touching the real cache.
 // Module-exported bindings are read-only, so jest.mock with a factory is required (spyOn fails).
@@ -41,6 +43,7 @@ async function waitForNavigation(): Promise<void> {
 
 describe('RedirectOldListPage', () => {
   beforeEach(() => {
+    __resetPublishedToastKeysForTests();
     dsListPromise = Promise.resolve([
       { uid: 'prom-uid', type: 'prometheus', name: 'Prometheus', meta: {} as DataSourceInstanceListItem['meta'] },
     ]);
@@ -79,5 +82,29 @@ describe('RedirectOldListPage', () => {
     await waitForNavigation();
     // preserveUnknownDatasources keeps the user's value rather than dropping the filter with a warning.
     expect(currentLocation()).toBe('/alerting/rules/alert?search=datasource%3Aprometheus');
+  });
+
+  it('fires the dropped-filters toast only once under StrictMode (simulating the dev double-mount)', async () => {
+    const publish = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
+    try {
+      // StrictMode mounts, unmounts, and mounts again in dev — a per-instance useRef guard would
+      // reset on the remount and let the toast fire twice. The module-level dedup prevents that.
+      render(
+        <StrictMode>
+          <RedirectOldListPage />
+          <LocationProbe />
+        </StrictMode>,
+        { historyOptions: { initialEntries: ['/alerting/list?search=group%3Amy-group'] } }
+      );
+
+      await waitForNavigation();
+
+      const warningCalls = publish.mock.calls.filter(
+        ([event]) => (event as { type: string }).type === AppEvents.alertWarning.name
+      );
+      expect(warningCalls).toHaveLength(1);
+    } finally {
+      publish.mockRestore();
+    }
   });
 });

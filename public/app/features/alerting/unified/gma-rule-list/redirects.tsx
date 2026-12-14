@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Navigate, useLocation } from 'react-router-dom-v5-compat';
 import { useAsync } from 'react-use';
 
@@ -105,16 +105,27 @@ function timedOut(): Error {
   return new Error('Timed out resolving data sources for the /alerting/list redirect');
 }
 
-// Side-effect isolated from render: publishing during render fires the toast twice in StrictMode
-// and on any re-render before <Navigate> navigates. Guarded with a ref so the effect's own double-
-// invocation in StrictMode dev doesn't double the toast within a single mount cycle.
+// Module-scoped so StrictMode's dev-only unmount/remount cycle — which resets any useRef guard —
+// still sees the previous publish and skips the duplicate. Keyed by the content of the toast,
+// so a subsequent redirect with a different set of dropped filters publishes as normal.
+const publishedToastKeys = new Set<string>();
+
+// Exported only for tests, so each test starts with a clean slate.
+export function __resetPublishedToastKeysForTests(): void {
+  publishedToastKeys.clear();
+}
+
 function DroppedFiltersToast({ droppedKeys }: { droppedKeys: string[] }) {
-  const published = useRef(false);
   useEffect(() => {
-    if (published.current || droppedKeys.length === 0) {
+    if (droppedKeys.length === 0) {
       return;
     }
-    published.current = true;
+    // Sorted so the same dropped set under different insertion orders still dedupes to one toast.
+    const key = [...droppedKeys].sort().join(',');
+    if (publishedToastKeys.has(key)) {
+      return;
+    }
+    publishedToastKeys.add(key);
     appEvents.publish({
       type: AppEvents.alertWarning.name,
       payload: [
