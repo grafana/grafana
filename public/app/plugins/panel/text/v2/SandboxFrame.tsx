@@ -1,4 +1,3 @@
-import { css } from '@emotion/css';
 import type { MermaidConfig } from 'mermaid';
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
@@ -24,6 +23,7 @@ import {
 } from './sandboxProtocol';
 
 export const WATCHDOG_TIMEOUT_MS = 15_000;
+const MIN_FRAME_HEIGHT = 1;
 
 type FullRenderCommand = Omit<RenderCommand, 'revision'> & { globalCss: string };
 
@@ -108,11 +108,17 @@ function FrameDocument(props: SandboxFrameProps & { onRecreate: () => void }) {
     }
   }, [onHeight, dimensions]);
 
+  // contentHeight measures element children only and can be zero for unwrapped text.
   const showCapturePlaceholder =
-    sandboxState.status !== 'ready' && typeof window.__grafanaImageRendererMessageChannel === 'function';
+    sandboxState.status !== 'ready' &&
+    dimensions.height === MIN_FRAME_HEIGHT &&
+    typeof window.__grafanaImageRendererMessageChannel === 'function';
 
   return (
     <>
+      {showCapturePlaceholder && (
+        <div>{t('textng.sandbox.capture-unavailable', 'Text panel content could not be rendered')}</div>
+      )}
       <iframe
         ref={iframeRef}
         title={title}
@@ -132,16 +138,9 @@ function FrameDocument(props: SandboxFrameProps & { onRecreate: () => void }) {
           display: 'block',
         }}
       />
-      {showCapturePlaceholder && (
-        <span className={capturePlaceholderStyle}>
-          {t('textng.sandbox.capture-unavailable', 'Text panel content could not be rendered')}
-        </span>
-      )}
     </>
   );
 }
-
-const capturePlaceholderStyle = css({ position: 'absolute', insetBlockStart: 0, insetInlineStart: 0 });
 
 function useFrameRuntime({
   html,
@@ -153,7 +152,7 @@ function useFrameRuntime({
 }: SandboxFrameProps & { onRecreate: () => void }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [sandboxState, setSandboxState] = useState<TextSandboxState>({ status: 'loading', resources: [] });
-  const [dimensions, setDimensions] = useState({ height: 1, contentHeight: 0 });
+  const [dimensions, setDimensions] = useState({ height: MIN_FRAME_HEIGHT, contentHeight: 0 });
   const [channel] = useState(randomId);
   // srcdoc inherits deployment CSP, so reuse Grafana's server nonce when one is present.
   const [nonce] = useState(() => document.querySelector<HTMLScriptElement>('script[nonce]')?.nonce || randomId());

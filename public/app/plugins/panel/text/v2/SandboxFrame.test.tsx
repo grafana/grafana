@@ -119,6 +119,20 @@ describe('report capture', () => {
     expect(screen.getByText('Text panel content could not be rendered')).toBeVisible();
   });
 
+  it('keeps already-rendered text free of the placeholder when the frame later fails', async () => {
+    render(<SandboxFrame {...props({ html: 'Plain text', policy: undefined })} />);
+    const element = await frame();
+    notify(element, 'ready');
+    notify(element, 'resize', { height: 24, contentHeight: 0 });
+    observer.onDashboardInteractionComplete(dashboardViewComplete);
+    expect(renderer).not.toHaveBeenCalled();
+
+    await act(async () => notify(element, 'error'));
+    expect(renderer).toHaveBeenCalledTimes(1);
+    expect(element).toBeVisible();
+    expect(screen.queryByText('Text panel content could not be rendered')).not.toBeInTheDocument();
+  });
+
   it('prints after 20 seconds even if a replacement frame is still loading', async () => {
     const options = props();
     const { rerender } = render(<SandboxFrame key="first" {...options} />);
@@ -142,6 +156,17 @@ describe('report capture', () => {
     expect(renderer).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('Text panel content could not be rendered')).not.toBeInTheDocument();
   });
+});
+
+it('does not show the capture placeholder on a dashboard without the renderer binding', async () => {
+  const options = props();
+  render(<SandboxFrame {...options} />);
+  expect(await frame()).toBeVisible();
+  expect(screen.queryByText('Text panel content could not be rendered')).not.toBeInTheDocument();
+
+  await act(async () => jest.advanceTimersByTime(WATCHDOG_TIMEOUT_MS));
+  expect(options.onState).toHaveBeenLastCalledWith({ status: 'error', resources: [] });
+  expect(screen.queryByText('Text panel content could not be rendered')).not.toBeInTheDocument();
 });
 
 it.each([
