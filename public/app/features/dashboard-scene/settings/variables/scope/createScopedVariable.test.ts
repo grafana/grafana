@@ -9,7 +9,7 @@ import { fetchPredefinedVariables, getPredefinedOrigin, toControlSourceRef } fro
 import { activateFullSceneTree } from '../../../utils/test-utils';
 
 import { createScopedVariable } from './createScopedVariable';
-import { getVariableCreateScope, setVariableCreateScope } from './variableCreateScope';
+import { getVariableCreateScope, isCreatingScopedVariable, setVariableCreateScope } from './variableCreateScope';
 
 jest.mock('app/store/store', () => ({
   ...jest.requireActual('app/store/store'),
@@ -25,10 +25,10 @@ const dispatchMock = jest.mocked(dispatch);
 const fetchPredefinedVariablesMock = jest.mocked(fetchPredefinedVariables);
 const initiateSpy = jest.spyOn(dashboardAPIv2beta1.endpoints.createVariable, 'initiate');
 
-function sharedEnv(origin: Parameters<typeof toControlSourceRef>[0]): VariableKind {
+function sharedEnv(origin: Parameters<typeof toControlSourceRef>[0], name = 'env'): VariableKind {
   return {
     kind: 'CustomVariable',
-    spec: { ...defaultCustomVariableSpec(), name: 'env', query: 'dev,prod', origin: toControlSourceRef(origin) },
+    spec: { ...defaultCustomVariableSpec(), name, query: 'dev,prod', origin: toControlSourceRef(origin) },
   };
 }
 
@@ -162,5 +162,70 @@ describe('createScopedVariable', () => {
 
     expect(initiateSpy).not.toHaveBeenCalled();
     expect(set.state.variables.includes(env)).toBe(true);
+  });
+
+  it.each`
+    desc         | change
+    ${'edited'}  | ${(env: CustomVariable) => env.setState({ query: 'a,b' })}
+    ${'deleted'} | ${(env: CustomVariable, set: SceneVariableSet) => set.setState({ variables: set.state.variables.filter((v) => v !== env) })}
+  `('does not opt in when the variable is $desc while the request runs', async ({ change }) => {
+    fetchPredefinedVariablesMock.mockResolvedValue([sharedEnv({ type: 'folder', folderUid: 'folder-a' })]);
+    const { env, set, dashboard } = setup();
+    dispatchMock.mockReturnValue({
+      unwrap: () => {
+        change(env, set);
+        return Promise.resolve({});
+      },
+    });
+
+    expect(await createScopedVariable(env, 'folder')).toBe(false);
+
+    expect(useCrossDashboardVariablesAnnotation(dashboard)).toBeUndefined();
+  });
+
+  it('keeps the edited dashboard copy when the variable is edited while the request runs', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([sharedEnv({ type: 'folder', folderUid: 'folder-a' })]);
+    const { env, set } = setup();
+    dispatchMock.mockReturnValue({
+      unwrap: () => {
+        env.setState({ query: 'a,b' });
+        return Promise.resolve({});
+      },
+    });
+
+    await createScopedVariable(env, 'folder');
+
+    expect(set.state.variables.includes(env)).toBe(true);
+    expect(env.state.query).toBe('a,b');
+  });
+
+  it('opts in to both variables when two creates overlap', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([
+      sharedEnv({ type: 'folder', folderUid: 'folder-a' }),
+      sharedEnv({ type: 'folder', folderUid: 'folder-a' }, 'other'),
+    ]);
+    const { env, other, dashboard } = setup();
+
+    const results = await Promise.all([createScopedVariable(env, 'folder'), createScopedVariable(other, 'folder')]);
+
+    expect(results).toEqual([true, true]);
+    expect(useCrossDashboardVariablesAnnotation(dashboard)).toBe('{"global":"none","folder":["env","other"]}');
+  });
+
+  it('marks the variable as being created until the create finishes', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([sharedEnv({ type: 'folder', folderUid: 'folder-a' })]);
+    const { env } = setup();
+    let duringRequest: boolean | undefined;
+    dispatchMock.mockReturnValue({
+      unwrap: () => {
+        duringRequest = isCreatingScopedVariable(env.state.key);
+        return Promise.resolve({});
+      },
+    });
+
+    await createScopedVariable(env, 'folder');
+
+    expect(duringRequest).toBe(true);
+    expect(isCreatingScopedVariable(env.state.key)).toBe(false);
   });
 });

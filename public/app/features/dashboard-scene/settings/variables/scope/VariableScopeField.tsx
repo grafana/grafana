@@ -1,5 +1,4 @@
 import { css } from '@emotion/css';
-import { useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
@@ -18,7 +17,7 @@ import { isNewDashboard } from '../../../saving/shared';
 import { getPredefinedOrigin } from '../../../utils/predefinedVariables';
 
 import { createScopedVariable, getScopedVariableDashboard, type ScopedVariableDashboard } from './createScopedVariable';
-import { type VariableCreateScope, useVariableCreateScope } from './variableCreateScope';
+import { type VariableCreateScope, useIsCreatingScopedVariable, useVariableCreateScope } from './variableCreateScope';
 
 /**
  * Whether a new variable can be created as a global or folder variable from the dashboard.
@@ -59,6 +58,7 @@ function useScopedVariableState(variable: SceneVariable) {
   const dashboard = getScopedVariableDashboard(variable);
   const { name, key } = variable.useState();
   const [chosenScope, setScope] = useVariableCreateScope(key);
+  const isCreating = useIsCreatingScopedVariable(key);
   const allowGlobal = canManageGlobalVariables();
   const folderUid = dashboard ? getFolderScopeUid(dashboard) : undefined;
   const { data: folder } = useGetCombinedFolderQuery(folderUid);
@@ -112,11 +112,13 @@ function useScopedVariableState(variable: SceneVariable) {
     isChecking: isChecking || isCheckingFolder,
     nameTakenError,
     name,
+    isCreating,
   };
 }
 
 export function VariableScopeField({ variable }: { variable: SceneVariable }) {
-  const { scope, setScope, allowGlobal, allowFolder, folderTitle, nameTakenError } = useScopedVariableState(variable);
+  const { scope, setScope, allowGlobal, allowFolder, folderTitle, nameTakenError, isCreating } =
+    useScopedVariableState(variable);
 
   if (!allowGlobal && !allowFolder) {
     return null;
@@ -156,6 +158,7 @@ export function VariableScopeField({ variable }: { variable: SceneVariable }) {
             options={options}
             value={scope}
             onChange={setScope}
+            disabled={isCreating}
             data-testid={selectors.components.PanelEditor.ElementEditPane.variableScope}
           />
         </div>
@@ -177,25 +180,17 @@ export function VariableScopeField({ variable }: { variable: SceneVariable }) {
 
 export function CreateScopedVariableFooter({ variable }: { variable: SceneVariable }) {
   const styles = useStyles2(getStyles);
-  const { scope, setScope, isChecking, nameTakenError, name } = useScopedVariableState(variable);
-  const [isCreating, setIsCreating] = useState(false);
+  const { scope, setScope, isChecking, nameTakenError, name, isCreating } = useScopedVariableState(variable);
 
   if (scope === 'dashboard') {
     return null;
   }
 
   const onCreate = async () => {
-    setIsCreating(true);
-    let created = false;
     try {
-      created = await createScopedVariable(variable, scope);
+      await createScopedVariable(variable, scope);
     } catch (error) {
       console.error('Failed to create the shared variable', error);
-    } finally {
-      // On success the variable is gone and this footer has unmounted.
-      if (!created) {
-        setIsCreating(false);
-      }
     }
   };
 

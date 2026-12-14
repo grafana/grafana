@@ -7126,6 +7126,7 @@
         "remove": "Remove",
         "required-by": "Required by {{names}}",
         "scope": {
+          "changed-while-creating": "Created {{name}}, but the variable changed while it was being created, so this dashboard was not opted in to it.",
           "create-description": "Creates the variable now. Save the dashboard to keep it opted in here.",
           "create-folder": "Create folder variable",
           "create-global": "Create global variable",

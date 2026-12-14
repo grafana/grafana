@@ -21,7 +21,7 @@ import {
 import { fetchPredefinedVariables, getPredefinedOrigin, isPredefinedOrigin } from '../../../utils/predefinedVariables';
 import { dropPredefinedVariableNamed, restoreUnshadowedPredefinedVariables } from '../utils';
 
-import { clearVariableCreateScope } from './variableCreateScope';
+import { clearVariableCreateScope, setCreatingScopedVariable } from './variableCreateScope';
 
 type SharedScope = 'folder' | 'global';
 
@@ -56,6 +56,16 @@ export function getScopedVariableDashboard(variable: SceneVariable): ScopedVaria
  * discarding the dashboard brings back the dashboard copy and leaves the shared variable in place.
  */
 export async function createScopedVariable(variable: SceneVariable, scope: SharedScope): Promise<boolean> {
+  const key = variable.state.key;
+  setCreatingScopedVariable(key, true);
+  try {
+    return await runCreateScopedVariable(variable, scope);
+  } finally {
+    setCreatingScopedVariable(key, false);
+  }
+}
+
+async function runCreateScopedVariable(variable: SceneVariable, scope: SharedScope): Promise<boolean> {
   const set = variable.parent;
   const dashboard = getScopedVariableDashboard(variable);
   if (!(set instanceof SceneVariableSet) || !dashboard) {
@@ -69,12 +79,12 @@ export async function createScopedVariable(variable: SceneVariable, scope: Share
     return false;
   }
 
-  // Serialize a clone so the live variable keeps its parent while the request is in flight.
-  const [kind] = sceneVariablesSetToSchemaV2Variables(new SceneVariableSet({ variables: [variable.clone()] }), true);
+  const kind = serializeVariable(variable);
   if (!kind?.spec.name) {
     return false;
   }
   const name = kind.spec.name;
+  const sentDefinition = getDefinition(kind);
 
   try {
     // The endpoint reports success and failure itself.
@@ -112,17 +122,37 @@ export async function createScopedVariable(variable: SceneVariable, scope: Share
     return false;
   }
 
+  // The editor stays usable while the request runs. If the variable was edited, deleted or its
+  // add was undone in the meantime, removing it now would lose that change.
+  const current = serializeVariable(variable);
+  if (!set.state.variables.includes(variable) || !current || getDefinition(current) !== sentDefinition) {
+    dispatch(
+      notifyApp(
+        createErrorNotification(
+          t(
+            'dashboard.sidebar.variable.scope.changed-while-creating',
+            'Created {{name}}, but the variable changed while it was being created, so this dashboard was not opted in to it.',
+            { name }
+          )
+        )
+      )
+    );
+    return false;
+  }
+
   removeDashboardCopy(set, variable, scope);
 
   const localVariableNames = sceneGraph
     .getVariables(dashboard)
     .state.variables.filter((v) => !isPredefinedOrigin(v.state.origin))
     .map((v) => v.state.name);
-  const current = parseUseCrossDashboardVariablesFromHost(dashboard) ?? { global: 'none', folder: 'none' };
+  // From here to the opt-in write there is no await, so overlapping creates cannot read the
+  // same selection and drop each other's names.
+  const selection = parseUseCrossDashboardVariablesFromHost(dashboard) ?? { global: 'none', folder: 'none' };
   // allNamesInScope is only read when unchecking. Pinning keeps a shared data source variable
   // that the new one points at selected.
   const next = withDependenciesSelected(
-    toggleSelectionName(current, scope, name, true, []),
+    toggleSelectionName(selection, scope, name, true, []),
     candidates,
     localVariableNames
   );
@@ -169,4 +199,18 @@ function removeDashboardCopy(set: SceneVariableSet, variable: SceneVariable, sco
       set.setState({ variables });
     },
   });
+}
+
+// A clone keeps the live variable's parent intact.
+function serializeVariable(variable: SceneVariable) {
+  const [kind] = sceneVariablesSetToSchemaV2Variables(new SceneVariableSet({ variables: [variable.clone()] }), true);
+  return kind;
+}
+
+/** The variable's definition without its selected value and loaded options, which change as options load. */
+function getDefinition(kind: NonNullable<ReturnType<typeof serializeVariable>>): string {
+  const definition = Object.fromEntries(
+    Object.entries(kind.spec).filter(([field]) => field !== 'current' && field !== 'options')
+  );
+  return JSON.stringify({ kind: kind.kind, spec: definition });
 }

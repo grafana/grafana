@@ -13,7 +13,7 @@ import { activateFullSceneTree } from '../../../utils/test-utils';
 
 import { CreateScopedVariableFooter, VariableScopeField, canCreateScopedVariable } from './VariableScopeField';
 import { createScopedVariable } from './createScopedVariable';
-import { setVariableCreateScope } from './variableCreateScope';
+import { setCreatingScopedVariable, setVariableCreateScope } from './variableCreateScope';
 
 jest.mock('app/api/clients/folder/v1beta1/hooks', () => ({
   useGetCombinedFolderQuery: (uid?: string) => ({
@@ -169,6 +169,16 @@ describe('VariableScopeField', () => {
         'This folder already has a variable named env, which this dashboard would use instead of a global one'
       )
     ).toBeInTheDocument();
+  });
+
+  it('locks the scope while the variable is being created', () => {
+    const { env } = setup();
+    setVariableCreateScope(env.state.key, 'folder');
+    setCreatingScopedVariable(env.state.key, true);
+    render(<VariableScopeField variable={env} />);
+
+    expect(screen.getByRole('radio', { name: 'Dashboard' })).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Global' })).toBeDisabled();
   });
 });
 
