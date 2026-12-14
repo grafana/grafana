@@ -1,8 +1,10 @@
 import { mockToolkitActionCreator } from 'test/core/redux/mocks';
-import { render, screen } from 'test/test-utils';
+import { act, render, screen } from 'test/test-utils';
 
 import { type NavModel } from '@grafana/data';
 import { setBackendSrv } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { ModalRoot } from '@grafana/ui';
 import { type Organization } from 'app/types/organization';
 
@@ -103,5 +105,36 @@ describe('Render', () => {
     await user.click(screen.getByRole('button', { name: 'Save preferences' }));
 
     expect(await screen.findByText('Confirm preferences update')).toBeInTheDocument();
+  });
+});
+
+describe('Dashboards tab', () => {
+  beforeEach(() => {
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+  });
+
+  afterEach(async () => {
+    // setTestFlags fires OpenFeature events that update the still-mounted page.
+    await act(async () => {
+      setTestFlags({});
+    });
+  });
+
+  it('shows General and Dashboards tabs with the flag on', async () => {
+    setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: true });
+    setup({ organization: { name: 'Cool org', id: 1 } });
+
+    expect(await screen.findByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
+    const dashboards = screen.getByRole('tab', { name: 'Dashboards' });
+    expect(dashboards).toHaveAttribute('aria-selected', 'false');
+    expect(dashboards).toHaveAttribute('href', '/org/dashboards');
+  });
+
+  it('shows no tabs with the flag off', async () => {
+    setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: false });
+    setup({ organization: { name: 'Cool org', id: 1 } });
+
+    expect(await screen.findByDisplayValue('Cool org')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
 });
