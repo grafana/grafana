@@ -50,6 +50,11 @@ function selectorOf(target: Target, state: PanelState): string | undefined {
   return target.status === 'resolved' && target.filters.length > 0 ? selectorText(target.filters) : undefined;
 }
 
+// A number tile needs about 190px for its title, figure and sparkline. Three columns of 2fr, 1fr and 1fr give a tile a
+// quarter of the card, so the card needs about 800px, and two equal columns need about 420px.
+const CARD_TWO_COLUMNS = 800;
+const CARD_ONE_COLUMN = 420;
+
 const NO_NAMES: ReadonlyMap<string, string> = new Map();
 
 // The names the user knows the data sources by. Until they load, and for a uid the data source service does not
@@ -175,57 +180,59 @@ export function ServicePanels({ targets, states }: ServicePanelsProps) {
   const profiles = selectorOf(targets.profile, states.profiles);
 
   return (
-    <div className={styles.grid}>
-      <div className={styles.traces}>
-        <SeriesPanel
-          title={t('drilldown.panels.traces-title', 'Traces')}
-          icon="gf-traces"
-          subtitle={t('drilldown.panels.traces-subtitle', 'Spans per minute by status')}
-          state={states.traces}
-          appearance={{
-            unit: 'short',
-            draw: 'bars',
-            order: ['ok', 'error'],
-            labels: { ok: t('drilldown.panels.traces-ok', 'OK'), error: t('drilldown.panels.traces-error', 'Error') },
-            colors: { ok: 'blue', error: 'red' },
-          }}
-          emptyText={tracesEmptyText(traces, sourceOf(targets.trace, names))}
-          openLabel={t('drilldown.panels.traces-open', 'View traces')}
-          openUrl={linkTo('traces', targets.trace, states.traces)}
-        />
-      </div>
-      <StatPanel
-        title={t('drilldown.panels.metrics-title', 'Metrics')}
-        icon="chart-line"
-        caption={t('drilldown.panels.metrics-caption', 'p95 latency')}
-        state={states.metrics}
-        format={format('s')}
-        emptyText={metricsEmptyText(metrics, sourceOf(targets.metric, names))}
-        openLabel={t('drilldown.panels.metrics-open', 'View metrics')}
-        openUrl={linkTo('metrics', targets.metric, states.metrics)}
-      />
-      <StatPanel
-        title={t('drilldown.panels.logs-title', 'Logs')}
-        icon="gf-logs"
-        caption={t('drilldown.panels.logs-caption', 'Error lines per minute')}
-        state={states.logs}
-        format={format('short')}
-        tone={(value) => (value > 0 ? 'error' : 'neutral')}
-        emptyText={logsEmptyText(logs, sourceOf(targets.log, names))}
-        openLabel={t('drilldown.panels.logs-open', 'View logs')}
-        openUrl={linkTo('logs', targets.log, states.logs, { level: LOG_PANEL_LEVEL })}
-      />
-      <div className={styles.profiles}>
+    <div className={styles.container}>
+      <div className={styles.grid}>
+        <div className={styles.traces}>
+          <SeriesPanel
+            title={t('drilldown.panels.traces-title', 'Traces')}
+            icon="gf-traces"
+            subtitle={t('drilldown.panels.traces-subtitle', 'Spans per minute by status')}
+            state={states.traces}
+            appearance={{
+              unit: 'short',
+              draw: 'bars',
+              order: ['ok', 'error'],
+              labels: { ok: t('drilldown.panels.traces-ok', 'OK'), error: t('drilldown.panels.traces-error', 'Error') },
+              colors: { ok: 'blue', error: 'red' },
+            }}
+            emptyText={tracesEmptyText(traces, sourceOf(targets.trace, names))}
+            openLabel={t('drilldown.panels.traces-open', 'View traces')}
+            openUrl={linkTo('traces', targets.trace, states.traces)}
+          />
+        </div>
         <StatPanel
-          title={t('drilldown.panels.profiles-title', 'Profiles')}
-          icon="fire"
-          caption={t('drilldown.panels.profiles-caption', 'CPU cores')}
-          state={states.profiles}
-          format={formatCores}
-          emptyText={profilesEmptyText(profiles, sourceOf(targets.profile, names))}
-          openLabel={t('drilldown.panels.profiles-open', 'View profiles')}
-          openUrl={linkTo('profiles', targets.profile, states.profiles)}
+          title={t('drilldown.panels.metrics-title', 'Metrics')}
+          icon="chart-line"
+          caption={t('drilldown.panels.metrics-caption', 'p95 latency')}
+          state={states.metrics}
+          format={format('s')}
+          emptyText={metricsEmptyText(metrics, sourceOf(targets.metric, names))}
+          openLabel={t('drilldown.panels.metrics-open', 'View metrics')}
+          openUrl={linkTo('metrics', targets.metric, states.metrics)}
         />
+        <StatPanel
+          title={t('drilldown.panels.logs-title', 'Logs')}
+          icon="gf-logs"
+          caption={t('drilldown.panels.logs-caption', 'Error lines per minute')}
+          state={states.logs}
+          format={format('short')}
+          tone={(value) => (value > 0 ? 'error' : 'neutral')}
+          emptyText={logsEmptyText(logs, sourceOf(targets.log, names))}
+          openLabel={t('drilldown.panels.logs-open', 'View logs')}
+          openUrl={linkTo('logs', targets.log, states.logs, { level: LOG_PANEL_LEVEL })}
+        />
+        <div className={styles.profiles}>
+          <StatPanel
+            title={t('drilldown.panels.profiles-title', 'Profiles')}
+            icon="fire"
+            caption={t('drilldown.panels.profiles-caption', 'CPU cores')}
+            state={states.profiles}
+            format={formatCores}
+            emptyText={profilesEmptyText(profiles, sourceOf(targets.profile, names))}
+            openLabel={t('drilldown.panels.profiles-open', 'View profiles')}
+            openUrl={linkTo('profiles', targets.profile, states.profiles)}
+          />
+        </div>
       </div>
     </div>
   );
@@ -233,14 +240,17 @@ export function ServicePanels({ targets, states }: ServicePanelsProps) {
 
 function getStyles(theme: GrafanaTheme2) {
   return {
+    // The grid follows the width of the card and not the window, because the card is narrower than the window
+    // whenever the menu is docked or the page sits beside other content.
+    container: css({ containerType: 'inline-size' }),
     grid: css({
       display: 'grid',
       gap: theme.spacing(2),
       gridTemplateColumns: 'minmax(0, 2fr) repeat(2, minmax(0, 1fr))',
-      [theme.breakpoints.down('lg')]: {
+      [theme.breakpoints.container.down(CARD_TWO_COLUMNS)]: {
         gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
       },
-      [theme.breakpoints.down('sm')]: {
+      [theme.breakpoints.container.down(CARD_ONE_COLUMN)]: {
         gridTemplateColumns: 'minmax(0, 1fr)',
       },
     }),
@@ -248,7 +258,7 @@ function getStyles(theme: GrafanaTheme2) {
     traces: css({
       gridRow: 'span 2',
       minWidth: 0,
-      [theme.breakpoints.down('lg')]: {
+      [theme.breakpoints.container.down(CARD_TWO_COLUMNS)]: {
         gridColumn: '1 / -1',
         gridRow: 'auto',
       },
@@ -257,7 +267,7 @@ function getStyles(theme: GrafanaTheme2) {
     profiles: css({
       gridColumn: 'span 2',
       minWidth: 0,
-      [theme.breakpoints.down('sm')]: {
+      [theme.breakpoints.container.down(CARD_ONE_COLUMN)]: {
         gridColumn: 'auto',
       },
     }),
