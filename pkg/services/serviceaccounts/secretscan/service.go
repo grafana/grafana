@@ -86,9 +86,7 @@ func hasExpired(expiration *int64) bool {
 		return false
 	}
 
-	v := time.Unix(*expiration, 0)
-
-	return (v).Before(time.Now())
+	return *expiration <= time.Now().Unix()
 }
 
 // CheckTokens checks for leaked tokens.

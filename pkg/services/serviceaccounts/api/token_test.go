@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -223,4 +224,16 @@ func TestServiceAccountsAPI_DeleteToken(t *testing.T) {
 			require.NoError(t, res.Body.Close())
 		})
 	}
+}
+
+func TestHasExpiredBoundary(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		now := time.Now().Unix()
+		future := now + 1
+
+		assert.False(t, hasExpired(nil))
+		assert.False(t, hasExpired(&future))
+		// Same boundary as authn: expires == now is already rejected, so it must be expired.
+		assert.True(t, hasExpired(&now))
+	})
 }

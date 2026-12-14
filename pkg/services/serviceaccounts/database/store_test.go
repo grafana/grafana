@@ -2,6 +2,7 @@ package database
 
 import (
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/stretchr/testify/assert"
@@ -11,6 +12,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/kvstore"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/apikey"
 	"github.com/grafana/grafana/pkg/services/apikey/apikeyimpl"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/org/orgimpl"
@@ -746,4 +748,44 @@ func TestIntegrationServiceAccountsStoreImpl_EnableServiceAccounts(t *testing.T)
 			require.Equal(t, tc.wantStates, fetchStates())
 		})
 	}
+}
+
+func TestIntegrationServiceAccountsStoreImpl_SearchOrgServiceAccountsExpiredTokenBoundary(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	storeDB, store := setupTestDatabase(t)
+	users, orgID := tests.SetupUsersServiceAccounts(t, storeDB, store.cfg, []tests.TestUser{
+		{Name: "sa-expired-now", Role: string(org.RoleNone), Login: "sa-1-expired-now", IsServiceAccount: true},
+		{Name: "sa-expired-later", Role: string(org.RoleNone), Login: "sa-1-expired-later", IsServiceAccount: true},
+	})
+	keys := tests.SetupApiKeys(t, storeDB, store.cfg, []tests.TestApiKey{
+		{Name: "expired-now", OrgId: orgID, Key: "expired-now-key", ServiceAccountID: &users[0].ID},
+		{Name: "expired-later", OrgId: orgID, Key: "expired-later-key", ServiceAccountID: &users[1].ID},
+	})
+
+	synctest.Test(t, func(t *testing.T) {
+		expires := []int64{time.Now().Unix(), time.Now().Unix() + 1}
+		for i, key := range keys {
+			err := store.sqlStore.WithDbSession(t.Context(), func(sess *db.Session) error {
+				_, err := sess.ID(key.ID).Update(&apikey.APIKey{Expires: &expires[i]})
+				return err
+			})
+			require.NoError(t, err)
+		}
+
+		got, err := store.SearchOrgServiceAccounts(t.Context(), &serviceaccounts.SearchOrgServiceAccountsQuery{
+			OrgID:  orgID,
+			Filter: serviceaccounts.FilterOnlyExpiredTokens,
+			SignedInUser: &user.SignedInUser{
+				OrgID:       orgID,
+				Permissions: map[int64]map[string][]string{orgID: {serviceaccounts.ActionRead: {serviceaccounts.ScopeAll}}},
+			},
+		})
+		require.NoError(t, err)
+
+		// Same boundary as authn: a token expiring at exactly now is already rejected.
+		require.Equal(t, int64(1), got.TotalCount)
+		require.Len(t, got.ServiceAccounts, 1)
+		require.Equal(t, users[0].ID, got.ServiceAccounts[0].Id)
+	})
 }

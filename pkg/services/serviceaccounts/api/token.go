@@ -42,8 +42,8 @@ func hasExpired(expiration *int64) bool {
 	if expiration == nil {
 		return false
 	}
-	v := time.Unix(*expiration, 0)
-	return (v).Before(time.Now())
+	// Same boundary as authn: a token expires when expires <= now.
+	return *expiration <= time.Now().Unix()
 }
 
 const sevenDaysAhead = 7 * 24 * time.Hour

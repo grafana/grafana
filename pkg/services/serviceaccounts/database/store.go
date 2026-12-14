@@ -391,9 +391,10 @@ func (s *ServiceAccountsStoreImpl) SearchOrgServiceAccounts(ctx context.Context,
 		case serviceaccounts.FilterOnlyExpiredTokens:
 			now := time.Now().Unix()
 			// we do a subquery to remove duplicates coming from joining in api_keys, if we find more than one api key that has expired
+			// expires <= now, the same boundary under which authn rejects the token
 			whereConditions = append(
 				whereConditions,
-				"(SELECT count(*) FROM api_key WHERE api_key.service_account_id = org_user.user_id AND api_key.expires < ?) > 0")
+				"(SELECT count(*) FROM api_key WHERE api_key.service_account_id = org_user.user_id AND api_key.expires <= ?) > 0")
 			whereParams = append(whereParams, now)
 		case serviceaccounts.FilterOnlyDisabled:
 			whereConditions = append(
