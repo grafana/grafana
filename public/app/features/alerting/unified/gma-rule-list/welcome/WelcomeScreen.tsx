@@ -10,9 +10,13 @@ import { ModalBase } from '@grafana/ui/internal';
 import { SplashScreenNav } from 'app/core/components/SplashScreenModal/SplashScreenNav';
 import { SplashScreenSlide } from 'app/core/components/SplashScreenModal/SplashScreenSlide';
 import { type SplashFeature, getSplashScreenConfig } from 'app/core/components/SplashScreenModal/splashContent';
+import { contextSrv } from 'app/core/services/context_srv';
+import { AccessControlAction } from 'app/types/accessControl';
 
 import { canImportRulesToGMA } from '../../components/import-to-gma/useCanImportToGMA';
 import { useDataSourcesForRules } from '../../hooks/useDataSourcesForRules';
+import { useRouteProxyActive } from '../../plugin-proxy/withRouteProxy';
+import { SupportedPlugin } from '../../types/pluginBridges';
 import { ALERTING_PATHS } from '../../utils/navigation';
 
 import dataSourceRulesImage from './images/data-source-rules.svg';
@@ -26,12 +30,13 @@ const BLOG_POST_URL = 'https://grafana.com/blog/';
 
 const DISMISSED_KEY = 'gmaOnlyListWelcomeDismissed';
 
-type WelcomeButton = 'get_started' | 'read_whats_new' | 'import_data_source_rules';
+type WelcomeButton = 'get_started' | 'read_whats_new' | 'import_data_source_rules' | 'install_plugin';
 
 /** Shown once per user on the GMA-only Alert rules and Recording rules pages. */
 export function WelcomeScreen() {
   const { shouldShow, dismiss, markSeen } = useShouldShowWelcome();
   const { items: externalSources, isLoading } = useDataSourcesForRules();
+  const pluginActive = useRouteProxyActive();
   const [activeIndex, setActiveIndex] = useState(0);
   const styles = useStyles2(getStyles);
 
@@ -55,6 +60,11 @@ export function WelcomeScreen() {
     button === 'read_whats_new' ? markSeen() : dismiss();
   };
 
+  const onDataSourceRulesSlide = activeSlide.id === 'data-source-rules';
+  const showImport = onDataSourceRulesSlide && canImportRulesToGMA();
+  const showInstall =
+    onDataSourceRulesSlide && !pluginActive && contextSrv.hasPermission(AccessControlAction.PluginsInstall);
+
   const footer = (
     <Stack direction="column" gap={2} flex={1}>
       <SplashScreenNav
@@ -65,15 +75,25 @@ export function WelcomeScreen() {
         onGoTo={setActiveIndex}
       />
       <Stack direction="row" gap={1} justifyContent="flex-end">
-        {activeSlide.id === 'data-source-rules' && canImportRulesToGMA() ? (
+        {showImport && (
           <LinkButton
             href={ALERTING_PATHS.IMPORT_DATASOURCE_MANAGED_RULES}
             variant="secondary"
             onClick={() => onButton('import_data_source_rules')}
           >
-            <Trans i18nKey="alerting.gma-rule-list.welcome.import">Import data source rules</Trans>
+            <Trans i18nKey="alerting.gma-rule-list.welcome.import">Import to Grafana</Trans>
           </LinkButton>
-        ) : (
+        )}
+        {showInstall && (
+          <LinkButton
+            href={`/plugins/${SupportedPlugin.PrometheusAlerting}`}
+            variant="secondary"
+            onClick={() => onButton('install_plugin')}
+          >
+            <Trans i18nKey="alerting.gma-rule-list.welcome.install-plugin">Install the plugin</Trans>
+          </LinkButton>
+        )}
+        {!showImport && !showInstall && (
           <LinkButton
             href={BLOG_POST_URL}
             target="_blank"
@@ -224,18 +244,22 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
   if (hasExternalSources) {
     slides.push({
       id: 'data-source-rules',
-      icon: 'download-alt',
+      icon: 'eye-slash',
       badgeText,
       accentColor: 'primary',
-      title: t('alerting.gma-rule-list.welcome.data-source-rules.title', 'Bring in your data source-managed rules'),
+      title: t('alerting.gma-rule-list.welcome.data-source-rules.title', "Data source-managed rules aren't listed"),
       subtitle: t(
         'alerting.gma-rule-list.welcome.data-source-rules.subtitle',
-        'This list shows Grafana-managed rules only'
+        'They keep running in your data sources'
       ),
       bullets: [
         t(
           'alerting.gma-rule-list.welcome.data-source-rules.bullet-import',
-          'Import rules from your data sources to manage them here'
+          'Import them to Grafana to manage them here'
+        ),
+        t(
+          'alerting.gma-rule-list.welcome.data-source-rules.bullet-plugin',
+          'Or install the Prometheus Alerting plugin to see them'
         ),
       ],
       heroImageUrl: dataSourceRulesImage,

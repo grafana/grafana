@@ -32,7 +32,8 @@ const ui = {
   close: byRole('button', { name: 'Close' }),
   getStarted: byRole('button', { name: 'Get started' }),
   readWhatsNew: byRole('link', { name: /Read what's new/ }),
-  importRules: byRole('link', { name: 'Import data source rules' }),
+  importRules: byRole('link', { name: 'Import to Grafana' }),
+  installPlugin: byRole('link', { name: 'Install the plugin' }),
   slideCounter: byRole('tab'),
   lastSlide: (n: number) => byRole('tab', { name: `Go to slide ${n}` }),
 };
@@ -82,14 +83,31 @@ describe('WelcomeScreen', () => {
     expect(ui.importRules.query()).not.toBeInTheDocument();
   });
 
-  it('adds a data source rules slide with an import button when external rule sources exist', async () => {
+  it('adds a slide about data source-managed rules, with import and install buttons, when external rule sources exist', async () => {
+    grantUserPermissions([
+      AccessControlAction.AlertingRuleCreate,
+      AccessControlAction.AlertingProvisioningSetStatus,
+      AccessControlAction.AlertingRuleExternalRead,
+      AccessControlAction.PluginsInstall,
+    ]);
     setupExternalRulesSource();
     render(<WelcomeScreen />);
 
     await userEvent.click(await ui.lastSlide(5).find());
 
-    expect(ui.title.get()).toHaveTextContent('Bring in your data source-managed rules');
+    expect(ui.title.get()).toHaveTextContent("Data source-managed rules aren't listed");
     expect(ui.importRules.get()).toHaveAttribute('href', '/alerting/import-datasource-managed-rules');
+    expect(ui.installPlugin.get()).toHaveAttribute('href', '/plugins/grafana-prometheusalerting-app');
+  });
+
+  it('offers no plugin install to users who cannot install plugins', async () => {
+    setupExternalRulesSource();
+    render(<WelcomeScreen />);
+
+    await userEvent.click(await ui.lastSlide(5).find());
+
+    expect(ui.importRules.get()).toBeInTheDocument();
+    expect(ui.installPlugin.query()).not.toBeInTheDocument();
   });
 
   it('closes on Get started and stays closed on the next visit', async () => {

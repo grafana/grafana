@@ -1790,9 +1790,10 @@
         "badge": "NEW",
         "close": "Close",
         "data-source-rules": {
-          "bullet-import": "Import rules from your data sources to manage them here",
-          "subtitle": "This list shows Grafana-managed rules only",
-          "title": "Bring in your data source-managed rules"
+          "bullet-import": "Import them to Grafana to manage them here",
+          "bullet-plugin": "Or install the Prometheus Alerting plugin to see them",
+          "subtitle": "They keep running in your data sources",
+          "title": "Data source-managed rules aren't listed"
         },
         "folders": {
           "bullet-list": "Switch to the list view to search across all folders",
@@ -1801,7 +1802,8 @@
           "title": "Browse your rules by folder"
         },
         "get-started": "Get started",
-        "import": "Import data source rules",
+        "import": "Import to Grafana",
+        "install-plugin": "Install the plugin",
         "intervals": {
           "bullet-kept": "Every rule keeps the interval of the group it was in",
           "bullet-legacy": "Admins can turn groups into folders on the Legacy groups tab",
