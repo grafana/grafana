@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom-v5-compat';
+import { Link, Route, Routes } from 'react-router-dom-v5-compat';
 import { render, screen } from 'test/test-utils';
 
 import { locationService, reportInteraction } from '@grafana/runtime';
@@ -39,6 +39,9 @@ function setup(url: string, { enabled = true, installed = true, notebooks = true
           <>
             <BrowseResourcesNotice />
             Resources list
+            <Link to={resources + '?type=dashboard'}>Switch to dashboards</Link>
+            <Link to={resources + '?type=notebook&folder=team'}>Open folder</Link>
+            <Link to={resources}>All resources</Link>
           </>
         }
       />
@@ -73,14 +76,14 @@ describe('Browse resources redirect', () => {
 
     expect(locationService.getLocation().pathname).toBe(resources);
     expect(locationService.getHistory().action).toBe('REPLACE');
-    expect(locationService.getSearchObject()).toEqual({ orgId: '7', type, redirectedFrom: from });
+    expect(locationService.getSearchObject()).toEqual({ orgId: '7', type });
     expect(screen.getByRole('link', { name: /Give feedback/ })).toHaveAttribute('target', '_blank');
 
     expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_started', { from });
     await user.click(screen.getByRole('link', { name: `Classic ${from}` }));
     expect(screen.getByText(`Original ${from}`)).toBeInTheDocument();
     expect(locationService.getLocation().search).toBe('?browse=classic&orgId=7');
-    expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_return_clicked', { from, target: from });
+    expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_return_clicked', { from });
     await user.click(screen.getByRole('button', { name: 'Missing feature' }));
     expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_feedback_submitted', {
       from,
@@ -105,22 +108,23 @@ describe('Browse resources redirect', () => {
 
   it('remembers dismissal without disabling redirects or hiding the notice for the other list', async () => {
     const first = setup('/dashboards');
-    await first.user.click(screen.getByRole('button', { name: 'Dismiss tip' }));
-    expect(screen.queryByRole('button', { name: 'Dismiss tip' })).not.toBeInTheDocument();
+    await first.user.click(screen.getByRole('button', { name: 'Close banner' }));
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Classic |Give feedback/ })).not.toBeInTheDocument();
     first.unmount();
 
     const next = setup('/dashboards');
     expect(locationService.getLocation().pathname).toBe(resources);
-    expect(screen.queryByRole('button', { name: 'Dismiss tip' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Classic |Give feedback/ })).not.toBeInTheDocument();
     next.unmount();
 
     setup('/notebooks');
-    expect(screen.getByRole('button', { name: 'Dismiss tip' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close banner' })).toBeInTheDocument();
   });
 
-  it('keeps the classic link after dismissal and asks only once across both lists', async () => {
+  it('asks only once across both lists', async () => {
     const first = setup('/dashboards');
-    await first.user.click(screen.getByRole('button', { name: 'Dismiss tip' }));
     await first.user.click(screen.getByRole('link', { name: 'Classic dashboards' }));
     await first.user.click(screen.getByRole('button', { name: 'Dismiss question' }));
     expect(screen.getByText('Original dashboards')).toBeInTheDocument();
@@ -133,24 +137,16 @@ describe('Browse resources redirect', () => {
     expect(screen.queryByText('Why did you switch back?')).not.toBeInTheDocument();
   });
 
-  it('opts out the selected type while attributing the redirect to the starting list', async () => {
-    const { user, unmount } = setup(resources + '?redirectedFrom=notebooks&type=dashboard');
-    await user.click(screen.getByRole('link', { name: 'Classic dashboards' }));
-    expect(screen.getByText('Original dashboards')).toBeInTheDocument();
-    expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_return_clicked', {
-      from: 'notebooks',
-      target: 'dashboards',
-    });
-    expect(reportInteraction).not.toHaveBeenCalledWith('grafana_resources_redirect_started', expect.anything());
-    unmount();
-    setup('/notebooks');
-    expect(screen.getByRole('link', { name: 'Classic notebooks' })).toBeInTheDocument();
-  });
-
-  it('does not offer disabled notebooks as a return destination', () => {
-    setup(resources + '?redirectedFrom=dashboards&type=notebook', { notebooks: false });
-    expect(screen.queryByRole('link', { name: 'Classic notebooks' })).not.toBeInTheDocument();
-  });
+  it.each(['Switch to dashboards', 'Open folder', 'All resources'])(
+    'removes the whole banner on plugin navigation: %s',
+    async (name) => {
+      const { user } = setup('/notebooks');
+      expect(screen.getByText('Notebooks now open in Resources.')).toBeInTheDocument();
+      await user.click(screen.getByRole('link', { name }));
+      expect(screen.queryByRole('status')).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Classic |Give feedback/ })).not.toBeInTheDocument();
+    }
+  );
 
   it('lets someone try notebooks after choosing classic dashboards', async () => {
     const first = setup('/dashboards');
@@ -158,7 +154,7 @@ describe('Browse resources redirect', () => {
     first.unmount();
 
     setup('/notebooks');
-    expect(screen.getByRole('button', { name: 'Dismiss tip' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Close banner' })).toBeInTheDocument();
   });
 
   it.each(['dashboards', 'notebooks'])('keeps the original %s list on small screens', (list) => {
@@ -215,11 +211,12 @@ describe('Browse resources redirect', () => {
 
   it.each([
     ['?type=dashboard', true],
+    ['?type=dashboard&redirectedFrom=dashboards', true],
     ['?redirectedFrom=https://example.org', true],
     ['?redirectedFrom=notebooks', false],
   ] as const)('omits the notice for %s with the flag set to %s', (search, enabled) => {
     setup(resources + search, { enabled });
     expect(screen.getByText('Resources list')).toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Classic |Give feedback/ })).not.toBeInTheDocument();
   });
 });

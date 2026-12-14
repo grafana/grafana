@@ -5183,9 +5183,9 @@
     "redirect": {
       "classic-dashboards": "Classic dashboards",
       "classic-notebooks": "Classic notebooks",
-      "dismiss": "Dismiss tip",
+      "dashboards": "Dashboards now open in Resources.",
       "feedback": "Give feedback",
-      "tip": "Use the All tab to search across resource types."
+      "notebooks": "Notebooks now open in Resources."
     }
   },
   "candlestick": {

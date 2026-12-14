@@ -4,7 +4,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom-v5-compat';
 import { Trans, t } from '@grafana/i18n';
 import { config, reportInteraction } from '@grafana/runtime';
 import { useFlagDashboardNotebooks, useFlagGrafanaBrowseResourcesRedirect } from '@grafana/runtime/internal';
-import { Box, Button, IconButton, Stack, Text, TextLink } from '@grafana/ui';
+import { Banner, Box, Button, IconButton, Stack, Text, TextLink } from '@grafana/ui';
 import { BROWSE_RESOURCES_APP_ID } from 'app/core/appPluginIds';
 import { pluginPageId, withAppSubUrl } from 'app/core/navtree/utils';
 import { canReadNotebooks } from 'app/features/notebook/permissions';
@@ -71,7 +71,6 @@ export function BrowseResourcesRedirect({ from, children }: { from: List; childr
   }
 
   params.set('type', lists[from].type);
-  params.set('redirectedFrom', from);
   return <RedirectToResources from={from} search={params.toString()} />;
 }
 
@@ -84,25 +83,33 @@ function RedirectToResources({ from, search }: { from: List; search: string }) {
     }
   }, [from]);
 
-  return <Navigate replace to={{ pathname: resourcesPath, search }} />;
+  // Keep the notice on the redirect's history entry. Shared URLs and later plugin navigation
+  // should not carry the classic links along with them.
+  return <Navigate replace to={{ pathname: resourcesPath, search }} state={{ browseResourcesFrom: from }} />;
 }
 
 export function BrowseResourcesNotice() {
   const enabled = useFlagGrafanaBrowseResourcesRedirect();
-  const { pathname, search } = useLocation();
+  const { pathname, search, state } = useLocation();
   const notebooksEnabled = useFlagDashboardNotebooks();
-  const [dismissed, setDismissed] = useState<List>();
+  const [dismissed, setDismissed] = useState(false);
   const params = new URLSearchParams(search);
-  const from = params.get('redirectedFrom');
+  const from: unknown = state?.browseResourcesFrom;
 
-  if (!enabled || pathname !== resourcesPath || (from !== 'dashboards' && from !== 'notebooks')) {
+  if (
+    !enabled ||
+    dismissed ||
+    pathname !== resourcesPath ||
+    (from !== 'dashboards' && from !== 'notebooks') ||
+    params.get('type') !== lists[from].type ||
+    params.has('folder') ||
+    params.has('view') ||
+    (from === 'notebooks' && (!notebooksEnabled || !canReadNotebooks())) ||
+    getPreference(from)
+  ) {
     return null;
   }
 
-  // On All and other types, keep an explicitly named way back to the starting list.
-  const type = params.get('type');
-  const target = type === 'dashboard' ? 'dashboards' : type === 'notebook' ? 'notebooks' : from;
-  const canReturn = target === 'dashboards' || (notebooksEnabled && canReadNotebooks());
   const original = new URLSearchParams({ browse: 'classic' });
   const orgId = params.get('orgId');
   if (orgId) {
@@ -110,47 +117,40 @@ export function BrowseResourcesNotice() {
   }
 
   return (
-    <Box shrink={0} paddingX={2} paddingY={0.5}>
-      <Stack alignItems="center" wrap="wrap" columnGap={2} rowGap={0.5}>
-        {type && dismissed !== from && !getPreference(from) && (
-          <Stack alignItems="center">
-            <Text color="secondary">
-              <Trans i18nKey="browse-resources.redirect.tip">Use the All tab to search across resource types.</Trans>
-            </Text>
-            <IconButton
-              name="times"
-              aria-label={t('browse-resources.redirect.dismiss', 'Dismiss tip')}
-              onClick={() => {
-                rememberPreference(from, 'dismissed');
-                setDismissed(from);
-              }}
-            />
-          </Stack>
-        )}
-        <Box grow={1} />
-        <TextLink href={feedbackUrl} external>
-          <Trans i18nKey="browse-resources.redirect.feedback">Give feedback</Trans>
-        </TextLink>
-        {canReturn && (
+    <Box shrink={0} marginX={0.5} marginBottom={0.5}>
+      <Banner
+        variant="info"
+        onRemove={() => {
+          rememberPreference(from, 'dismissed');
+          setDismissed(true);
+        }}
+      >
+        <Stack alignItems="center" wrap="wrap" columnGap={2} rowGap={0.5}>
+          {from === 'dashboards'
+            ? t('browse-resources.redirect.dashboards', 'Dashboards now open in Resources.')
+            : t('browse-resources.redirect.notebooks', 'Notebooks now open in Resources.')}
           <Link
-            to={`${lists[target].path}?${original}`}
-            state={{ browseResourcesReturn: target }}
+            to={`${lists[from].path}?${original}`}
+            state={{ browseResourcesReturn: from }}
             onClick={(event) => {
               if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
                 return;
               }
-              rememberPreference(target, 'classic');
-              reportInteraction('grafana_resources_redirect_return_clicked', { from, target });
+              rememberPreference(from, 'classic');
+              reportInteraction('grafana_resources_redirect_return_clicked', { from });
             }}
           >
             <Text color="link">
-              {target === 'dashboards'
+              {from === 'dashboards'
                 ? t('browse-resources.redirect.classic-dashboards', 'Classic dashboards')
                 : t('browse-resources.redirect.classic-notebooks', 'Classic notebooks')}
             </Text>
           </Link>
-        )}
-      </Stack>
+          <TextLink href={feedbackUrl} external>
+            <Trans i18nKey="browse-resources.redirect.feedback">Give feedback</Trans>
+          </TextLink>
+        </Stack>
+      </Banner>
     </Box>
   );
 }
