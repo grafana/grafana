@@ -1798,6 +1798,16 @@
           "addToNav": {
             "type": "boolean"
           },
+          "available": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaIncludeAvailableFlag"
+              }
+            ]
+          },
           "component": {
             "type": "string"
           },
@@ -1832,6 +1842,22 @@
             ]
           },
           "uid": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaIncludeAvailableFlag": {
+        "type": "object",
+        "required": [
+          "flag",
+          "fallback"
+        ],
+        "properties": {
+          "fallback": {
+            "type": "boolean"
+          },
+          "flag": {
             "type": "string"
           }
         },
