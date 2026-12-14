@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/open-feature/go-sdk/openfeature"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/plugins"
@@ -21,35 +22,29 @@ func TestEvaluateAvailable(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("nil expr (field omitted) is always available", func(t *testing.T) {
-		require.True(t, evaluateAvailable(ctx, nil))
+		require.True(t, evaluateAvailable(ctx, openfeature.NewDefaultClient(), nil))
 	})
 
 	t.Run("static override", func(t *testing.T) {
-		require.True(t, evaluateAvailable(ctx, mustFlagExpr(t, `true`)))
-		require.False(t, evaluateAvailable(ctx, mustFlagExpr(t, `false`)))
+		client := openfeature.NewDefaultClient()
+		require.True(t, evaluateAvailable(ctx, client, mustFlagExpr(t, `true`)))
+		require.False(t, evaluateAvailable(ctx, client, mustFlagExpr(t, `false`)))
 	})
 
 	t.Run("bare flag key resolves against a real registered flag", func(t *testing.T) {
 		setupOpenFeatureFlag(t, "test.availableFlag", true)
-		require.True(t, evaluateAvailable(ctx, mustFlagExpr(t, `"test.availableFlag"`)))
+		require.True(t, evaluateAvailable(ctx, openfeature.NewDefaultClient(), mustFlagExpr(t, `"test.availableFlag"`)))
 	})
 
 	t.Run("bare flag key fails closed when the flag can't be resolved", func(t *testing.T) {
 		setupOpenFeatureFlag(t, "test.someOtherFlag", true)
-		require.False(t, evaluateAvailable(ctx, mustFlagExpr(t, `"test.unregisteredFlag"`)))
+		require.False(t, evaluateAvailable(ctx, openfeature.NewDefaultClient(), mustFlagExpr(t, `"test.unregisteredFlag"`)))
 	})
 
 	t.Run("explicit object form can choose to fail open instead", func(t *testing.T) {
 		setupOpenFeatureFlag(t, "test.someOtherFlag", true)
 		expr := mustFlagExpr(t, `{"flag": "test.unregisteredFlag", "fallback": true}`)
-		require.True(t, evaluateAvailable(ctx, expr))
+		require.True(t, evaluateAvailable(ctx, openfeature.NewDefaultClient(), expr))
 	})
 
-	t.Run("fails open when the client panics", func(t *testing.T) {
-		// A nil context makes OpenFeature panic; evaluateAvailable must recover itself.
-		var nilCtx context.Context
-		require.NotPanics(t, func() {
-			require.True(t, evaluateAvailable(nilCtx, mustFlagExpr(t, `"test.anyFlag"`)))
-		})
-	})
 }

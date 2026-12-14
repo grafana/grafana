@@ -53,9 +53,16 @@ func TestFlagExpr_UnmarshalJSON(t *testing.T) {
 		require.Error(t, json.Unmarshal([]byte(`{"fallback": true}`), &f))
 	})
 
-	t.Run("neither bool, string, nor object is rejected", func(t *testing.T) {
-		var f FlagExpr
-		require.Error(t, json.Unmarshal([]byte(`42`), &f))
+	t.Run("malformed values are rejected", func(t *testing.T) {
+		for _, raw := range []string{`42`, `[]`, `{}`, `{"flag": ""}`} {
+			var f FlagExpr
+			require.Error(t, json.Unmarshal([]byte(raw), &f), raw)
+		}
+	})
+
+	t.Run("a malformed include fails the whole plugin.json decode", func(t *testing.T) {
+		var inc Includes
+		require.Error(t, json.Unmarshal([]byte(`{"name": "x", "available": {}}`), &inc))
 	})
 
 	t.Run("decoding a string into an instance previously decoded as a bool clears Static", func(t *testing.T) {
