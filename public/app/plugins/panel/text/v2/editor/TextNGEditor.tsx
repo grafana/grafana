@@ -418,6 +418,7 @@ export function TextNGEditor({
                 value={css ?? ''}
                 onChange={(value) => onCssChange?.(value)}
                 extensions={cssExtensions}
+                theme={transparent ? TRANSPARENT_EDITOR_THEME : undefined}
                 variableSuggestions={themeSuggestions}
                 variableCompletionOptions={variableCompletionOptions}
                 height="100%"
