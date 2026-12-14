@@ -670,6 +670,11 @@ describe('v1 dashboard API', () => {
       });
 
       it('does not report draft events when updating a dashboard', async () => {
+        // The update response carries the labels the request was stored with
+        mockPut.mockImplementationOnce((_url, body) => ({
+          ...saveDashboardResponse,
+          metadata: { ...saveDashboardResponse.metadata, labels: body.metadata.labels },
+        }));
         const api = new K8sDashboardAPI();
         await api.saveDashboard({
           dashboard: { title: 'Existing dashboard', uid: 'adh59cn', schemaVersion: 0 },
