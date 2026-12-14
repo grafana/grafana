@@ -22,8 +22,10 @@ keeps its enabled flag, which `create` sets and `delete` clears with the
 While the API is alpha, unified storage objects saved with the earlier wrapped spec
 (`enabled` next to `jsonData`) are not migrated or converted on read. They are served as
 settings that contain those keys, so one saved with `enabled: false` is listed as an
-enabled object. No migration copies legacy settings into unified storage; writes are
-mirrored by the dual writer.
+enabled object. The optional legacy migration copies enabled `plugin_setting` rows
+and saved settings for auto-enabled plugins into unified storage, recreating their
+secure values. It fails if stored secrets cannot be decrypted. Before migration,
+writes can be mirrored by the dual writer.
 
 Unified storage saves all app settings in the `plugins.grafana.app` group and
 `app` resource, with the plugin ID as the object name. The settings API continues

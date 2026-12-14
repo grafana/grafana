@@ -53,6 +53,41 @@ func TestIntegrationAppPluginSettingsWithManifest(t *testing.T) {
 	testIntegrationAppPluginSettings(t, "app-sdk-manifest.json")
 }
 
+func TestIntegrationAutoEnabledAppPluginSettings(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	for _, mode := range []rest.DualWriterMode{rest.Mode0, rest.Mode2, rest.Mode5} {
+		t.Run(fmt.Sprintf("DualWriterMode %d", mode), func(t *testing.T) {
+			helper := setupHelperWithPlugin(t, mode, testAppSetup{autoEnabled: true})
+			client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvrSettings})
+			ctx := t.Context()
+			current, err := client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
+			require.NoError(t, err)
+			require.Equal(t, "0", current.GetResourceVersion())
+			stale := current.DeepCopy()
+
+			current.Object["spec"] = map[string]any{"url": "https://dry-run.example.com"}
+			_, err = client.Resource.Update(ctx, current, metav1.UpdateOptions{DryRun: []string{metav1.DryRunAll}})
+			require.NoError(t, err)
+			current, err = client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
+			require.NoError(t, err)
+			require.Equal(t, "0", current.GetResourceVersion())
+
+			patch := []byte(`[{"op":"test","path":"/metadata/resourceVersion","value":"0"},{"op":"add","path":"/spec/url","value":"https://patched.example.com"}]`)
+			current, err = client.Resource.Patch(ctx, instanceName, types.JSONPatchType, patch, metav1.PatchOptions{})
+			require.NoError(t, err)
+			require.Equal(t, map[string]any{"url": "https://patched.example.com"}, current.Object["spec"])
+			_, err = client.Resource.Update(ctx, stale, metav1.UpdateOptions{})
+			require.True(t, apierrors.IsConflict(err), "a stale synthetic object must not overwrite saved settings: %v", err)
+
+			current.Object["spec"] = map[string]any{"url": "https://updated.example.com"}
+			_, err = client.Resource.Update(ctx, current, metav1.UpdateOptions{})
+			require.NoError(t, err)
+			err = client.Resource.Delete(ctx, instanceName, metav1.DeleteOptions{})
+			require.True(t, apierrors.IsBadRequest(err), err)
+		})
+	}
+}
+
 func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, features ...string) {
 	t.Helper()
 	testutil.SkipIntegrationTestInShortMode(t)
@@ -420,6 +455,7 @@ func setupHelperFull(t *testing.T, mode rest.DualWriterMode, manifestFile string
 
 // testAppSetup changes the test app before Grafana loads it.
 type testAppSetup struct {
+	autoEnabled bool
 	// manifestFile is a testdata manifest to install.
 	manifestFile string
 	// manifest is installed as the app's manifest, in place of manifestFile.
@@ -471,13 +507,18 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 		require.NoError(t, os.WriteFile(manifestDst, manifest, 0o600)) //nolint:gosec // the copy of the plugin this test made
 	}
 
-	if setup.routes != nil {
+	if setup.routes != nil || setup.autoEnabled {
 		pluginJSON := filepath.Join(testAppDst, "plugin.json")
 		raw, err := os.ReadFile(pluginJSON) //nolint:gosec // the copy of plugin.json this test made
 		require.NoError(t, err)
 		var plugin map[string]any
 		require.NoError(t, json.Unmarshal(raw, &plugin))
-		plugin["routes"] = setup.routes
+		if setup.routes != nil {
+			plugin["routes"] = setup.routes
+		}
+		if setup.autoEnabled {
+			plugin["autoEnabled"] = true
+		}
 		raw, err = json.Marshal(plugin)
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(pluginJSON, raw, 0o600))

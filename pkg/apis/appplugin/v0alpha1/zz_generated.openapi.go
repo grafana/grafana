@@ -105,8 +105,8 @@ func schema_pkg_apis_appplugin_v0alpha1_Settings(ref common.ReferenceCallback) c
 					},
 					"spec": {
 						SchemaProps: spec.SchemaProps{
-							Default: map[string]interface{}{},
-							Ref:     ref(commonv0alpha1.Unstructured{}.OpenAPIModelName()),
+							Description: "Spec is the plugin's settings (its jsonData). An object that exists is enabled, so creating it installs the plugin and deleting it removes it.",
+							Ref:         ref(commonv0alpha1.Unstructured{}.OpenAPIModelName()),
 						},
 					},
 					"secure": {

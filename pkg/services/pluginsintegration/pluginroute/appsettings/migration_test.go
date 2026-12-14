@@ -104,3 +104,27 @@ func TestMigrateSettings(t *testing.T) {
 	require.Empty(t, byName["no-data-app"].Secure)
 	require.Equal(t, map[string]any{"kept": true}, byName["auto-app"].Spec.Object)
 }
+
+type failedDecryptionSettings struct {
+	pluginsettings.Service
+}
+
+func (failedDecryptionSettings) DecryptedValues(*pluginsettings.DTO) map[string]string {
+	return map[string]string{}
+}
+
+func TestMigrateSettings_DecryptionFailure(t *testing.T) {
+	settings := failedDecryptionSettings{Service: &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{
+		"enabled-app": {PluginID: "enabled-app", OrgID: 1, Enabled: true,
+			SecureJSONData: map[string][]byte{"apiKey": []byte("encrypted")}},
+	}}}
+	stream := &recordingStream{}
+	secrets := &recordingSecrets{}
+	m := &settingsMigrator{settings: settings, plugins: pluginstore.NewFakePluginStore(), secrets: secrets}
+	err := m.MigrateSettings(t.Context(), 1, migrations.MigrateOptions{
+		Namespace: "default", Progress: func(int, string) {},
+	}, stream)
+	require.ErrorContains(t, err, "decrypting secret")
+	require.Empty(t, stream.sent, "settings must not be migrated without their secrets")
+	require.Empty(t, secrets.created)
+}

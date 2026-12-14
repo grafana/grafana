@@ -102,7 +102,11 @@ func (s *savedStorage) List(context.Context, *internalversion.ListOptions) (runt
 }
 
 func (s *savedStorage) Update(ctx context.Context, _ string, objInfo rest.UpdatedObjectInfo, _ rest.ValidateObjectFunc, _ rest.ValidateObjectUpdateFunc, _ bool, _ *metav1.UpdateOptions) (runtime.Object, bool, error) {
-	obj, err := objInfo.UpdatedObject(ctx, nil)
+	old := &apppluginV0.Settings{}
+	if s.existing {
+		old = s.saved
+	}
+	obj, err := objInfo.UpdatedObject(ctx, old)
 	s.updated = obj
 	return obj, !s.existing, err
 }
@@ -136,9 +140,41 @@ func TestLifecycleStorage_AutoEnabledUpdateOfSyntheticSettings(t *testing.T) {
 	require.True(t, created)
 	require.Empty(t, inner.updated.(*apppluginV0.Settings).ResourceVersion, "the synthetic version is not sent as an upsert precondition")
 
-	inner.existing, inner.saved = true, &apppluginV0.Settings{}
+	inner.existing, inner.saved = true, &apppluginV0.Settings{ObjectMeta: metav1.ObjectMeta{UID: synthetic.(*apppluginV0.Settings).UID, ResourceVersion: "42"}}
 	stale := synthetic.DeepCopyObject()
 	_, _, err = store.Update(ctx, "instance", rest.DefaultUpdatedObjectInfo(stale), nil, nil, false, nil)
+	require.True(t, apierrors.IsConflict(err), "a stale synthetic object must not overwrite saved settings: %v", err)
+}
+
+func TestLifecycleStorage_AutoEnabledUpdateChecksUID(t *testing.T) {
+	ctx := request.WithNamespace(t.Context(), "default")
+	inner := &savedStorage{}
+	store := &lifecycleStorage{Storage: inner, pluginID: "test-app", autoEnabled: true}
+	synthetic, err := store.Get(ctx, "instance", nil)
 	require.NoError(t, err)
-	require.Equal(t, "0", inner.updated.(*apppluginV0.Settings).ResourceVersion, "saved settings keep the client's version")
+	synthetic.(*apppluginV0.Settings).ResourceVersion = "42"
+	inner.existing, inner.saved = true, &apppluginV0.Settings{ObjectMeta: metav1.ObjectMeta{UID: "another-instance", ResourceVersion: "42"}}
+	_, _, err = store.Update(ctx, "instance", rest.DefaultUpdatedObjectInfo(synthetic), nil, nil, false, nil)
+	require.True(t, apierrors.IsConflict(err), "deferring the synthetic UID check must still enforce it: %v", err)
+}
+
+func TestLifecycleStorage_AutoEnabledUpdateReceivesSyntheticSettings(t *testing.T) {
+	ctx := request.WithNamespace(t.Context(), "default")
+	inner := &savedStorage{}
+	store := &lifecycleStorage{Storage: inner, pluginID: "test-app", autoEnabled: true}
+	info := rest.DefaultUpdatedObjectInfo(nil, func(ctx context.Context, _, old runtime.Object) (runtime.Object, error) {
+		settings := old.(*apppluginV0.Settings)
+		require.Equal(t, "instance", settings.Name)
+		require.Equal(t, "default", settings.Namespace)
+		require.NotEmpty(t, settings.UID, "PATCH requires an existing object")
+		require.Equal(t, "0", settings.ResourceVersion)
+		updated := settings.DeepCopy()
+		updated.Spec.Object["url"] = "https://example.com"
+		return updated, nil
+	})
+	obj, created, err := store.Update(ctx, "instance", info, nil, nil, false, nil)
+	require.NoError(t, err)
+	require.True(t, created)
+	require.Empty(t, obj.(*apppluginV0.Settings).ResourceVersion)
+	require.Equal(t, "https://example.com", obj.(*apppluginV0.Settings).Spec.Object["url"])
 }

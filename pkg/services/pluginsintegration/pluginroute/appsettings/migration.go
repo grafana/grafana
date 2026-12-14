@@ -165,6 +165,13 @@ func (m *settingsMigrator) settingsObject(ctx context.Context, orgId int64, name
 	}
 
 	decrypted := m.settings.DecryptedValues(ps)
+	// The legacy service logs decryption failures and returns an empty map.
+	// Refuse to complete migration if that would silently discard stored secrets.
+	for key, encrypted := range ps.SecureJSONData {
+		if _, ok := decrypted[key]; len(encrypted) > 0 && !ok {
+			return nil, fmt.Errorf("decrypting secret %q of %s: no decrypted value returned", key, pluginID)
+		}
+	}
 	objRef := common.ObjectReference{
 		APIGroup:   apppluginV0.GROUP,
 		APIVersion: apppluginV0.VERSION,
