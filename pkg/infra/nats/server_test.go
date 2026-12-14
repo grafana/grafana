@@ -36,7 +36,7 @@ func TestServer(t *testing.T) {
 	t.Run("is disabled when NATS is off", func(t *testing.T) {
 		s, _ := newTestServer(t, setting.NATSSettings{Enabled: false})
 		require.True(t, s.IsDisabled())
-		require.ErrorIs(t, s.Health(context.Background()), ErrDisabled)
+		require.ErrorIs(t, s.Health(t.Context()), ErrDisabled)
 	})
 
 	t.Run("external mode runs no embedded server", func(t *testing.T) {
@@ -49,13 +49,13 @@ func TestServer(t *testing.T) {
 		// External mode runs no embedded server; the configured URLs reach the broker.
 		require.True(t, s.IsDisabled())
 		require.Equal(t, []string{"nats://example:4222"}, ep.URLs())
-		require.NoError(t, s.Health(context.Background()))
+		require.NoError(t, s.Health(t.Context()))
 	})
 
 	t.Run("dskit lifecycle is a no-op when disabled", func(t *testing.T) {
 		s, _ := newTestServer(t, setting.NATSSettings{Enabled: false})
 
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, s.StartAsync(ctx))
 		require.NoError(t, s.AwaitRunning(ctx))
 		require.Equal(t, services.Running, s.State())
@@ -69,7 +69,7 @@ func TestServer(t *testing.T) {
 		s, _ := newTestServer(t, setting.NATSSettings{Enabled: true, Mode: setting.NATSModeEmbedded})
 		require.False(t, s.IsDisabled())
 		// Embedded server has not been started by Run yet.
-		require.Error(t, s.Health(context.Background()))
+		require.Error(t, s.Health(t.Context()))
 	})
 }
 

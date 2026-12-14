@@ -13,6 +13,8 @@ import { KioskMode } from 'app/types/dashboard';
 
 import { type RouteDescriptor } from '../../navigation/types';
 
+import { clampMenuWidth, DEFAULT_MENU_WIDTH } from './MegaMenu/menuWidth';
+import { getNavExperimentPayload } from './MegaMenu/navExperiment';
 import { type ReturnToPreviousProps } from './ReturnToPrevious/ReturnToPrevious';
 
 export interface AppChromeState {
@@ -21,8 +23,11 @@ export interface AppChromeState {
   pageNav?: NavModelItem;
   actions?: React.ReactNode;
   breadcrumbActions?: React.ReactNode;
+  sidePanel?: { full: React.ReactNode; compact: React.ReactNode };
   megaMenuOpen: boolean;
   megaMenuDocked: boolean;
+  /** In pixels. Only applied while `grafana.megaMenuResizable` is on. */
+  megaMenuWidth: number;
   /** The undocked mega menu is open only while the pointer rests on its toggle or on the menu itself. */
   megaMenuPeek?: boolean;
   kioskMode: KioskMode | null;
@@ -34,6 +39,7 @@ export interface AppChromeState {
 }
 
 export const DOCKED_LOCAL_STORAGE_KEY = 'grafana.navigation.docked';
+export const MENU_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.menuWidth';
 const DOCKED_MENU_OPEN_LOCAL_STORAGE_KEY = 'grafana.navigation.open';
 /** Long enough that a pointer passing over the toggle on its way elsewhere does not open the menu. */
 export const MEGA_MENU_PEEK_OPEN_DELAY = 150;
@@ -63,7 +69,7 @@ export class AppChromeService {
 
   private megaMenuDocked = Boolean(
     window.innerWidth >= config.theme2.breakpoints.values.xl &&
-      store.getBool(DOCKED_LOCAL_STORAGE_KEY, Boolean(window.innerWidth >= config.theme2.breakpoints.values.xl))
+    store.getBool(DOCKED_LOCAL_STORAGE_KEY, Boolean(window.innerWidth >= config.theme2.breakpoints.values.xl))
   );
   private megaMenuPeekTimer?: ReturnType<typeof setTimeout>;
   private megaMenuPeekHeldOff = false;
@@ -78,6 +84,7 @@ export class AppChromeService {
     sectionNav: placeholderSectionNav(),
     megaMenuOpen: this.megaMenuDocked && store.getBool(DOCKED_MENU_OPEN_LOCAL_STORAGE_KEY, true),
     megaMenuDocked: this.megaMenuDocked,
+    megaMenuWidth: this.storedMegaMenuWidth(),
     kioskMode: null,
     layout: PageLayoutType.Canvas,
     returnToPrevious: this.returnToPreviousData,
@@ -126,6 +133,13 @@ export class AppChromeService {
       this.state.next(newState);
     }
   }
+
+  public setSidePanel = (sidePanel: AppChromeState['sidePanel']) => {
+    const current = this.state.getValue();
+    if (current.sidePanel !== sidePanel) {
+      this.state.next({ ...current, sidePanel });
+    }
+  };
 
   public setReturnToPrevious = (returnToPrevious: ReturnToPreviousProps) => {
     const previousPage = this.state.getValue().returnToPrevious;
@@ -176,6 +190,19 @@ export class AppChromeService {
     return useObservable(this.state, this.state.getValue());
   }
 
+  private storedMegaMenuWidth(): number {
+    const stored = Number(store.get(MENU_WIDTH_LOCAL_STORAGE_KEY));
+    return Number.isFinite(stored) && stored > 0 ? clampMenuWidth(stored) : DEFAULT_MENU_WIDTH;
+  }
+
+  public setMegaMenuWidth = (width: number, updatePersistedState = true) => {
+    const clamped = clampMenuWidth(width);
+    if (updatePersistedState) {
+      store.set(MENU_WIDTH_LOCAL_STORAGE_KEY, clamped);
+    }
+    this.update({ megaMenuWidth: clamped });
+  };
+
   public setMegaMenuOpen = (newOpenState: boolean, updatePersistedState = true) => {
     this.clearMegaMenuPeekTimer();
     const { megaMenuDocked } = this.state.getValue();
@@ -184,6 +211,7 @@ export class AppChromeService {
     }
     reportInteraction('grafana_mega_menu_open', {
       state: newOpenState,
+      ...getNavExperimentPayload(),
     });
     this.update({
       megaMenuOpen: newOpenState,
@@ -198,7 +226,7 @@ export class AppChromeService {
     if (updatePersistedState) {
       store.set(DOCKED_LOCAL_STORAGE_KEY, newDockedState);
     }
-    reportInteraction('grafana_mega_menu_docked', { state: newDockedState });
+    reportInteraction('grafana_mega_menu_docked', { state: newDockedState, ...getNavExperimentPayload() });
     this.update({
       megaMenuDocked: newDockedState,
       megaMenuPeek: false,

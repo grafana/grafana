@@ -1,8 +1,7 @@
 import { attempt, compact, isString } from 'lodash';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 
 import { isDefaultRoutingTreeName } from '@grafana/alerting';
-import type { Matcher } from 'app/plugins/datasource/alertmanager/types';
 import type { PromRuleDTO, PromRuleGroupDTO } from 'app/types/unified-alerting-dto';
 
 import { resolveNamedPolicyName } from '../../components/notification-policies/useNotificationPolicyRoute';
@@ -11,7 +10,7 @@ import { labelsMatchMatchers } from '../../utils/alertmanager';
 import { Annotation } from '../../utils/constants';
 import { getDatasourceAPIUid } from '../../utils/datasource';
 import { fuzzyMatches } from '../../utils/fuzzySearch';
-import { parseMatcher } from '../../utils/matchers';
+import { looseParseMatcher } from '../../utils/matchers';
 import { isPluginProvidedRule, prometheusRuleType, ruleUsesDefaultPolicy } from '../../utils/rules';
 import { normalizeHealth } from '../components/util';
 
@@ -278,15 +277,6 @@ export function dataSourceNamesFilter(rule: PromRuleDTO, filterState: RulesFilte
   }
 
   return true;
-}
-
-function looseParseMatcher(matcherQuery: string): Matcher | undefined {
-  try {
-    return parseMatcher(matcherQuery);
-  } catch {
-    // Try to createa a matcher than matches all values for a given key
-    return { name: matcherQuery, value: '', isRegex: true, isEqual: true };
-  }
 }
 
 // Memoize the function to avoid calling getDatasourceAPIUid for the filter values multiple times

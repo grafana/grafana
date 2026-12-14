@@ -1,12 +1,10 @@
 import { renderHook } from '@testing-library/react';
 import { useLocation } from 'react-router-dom-v5-compat';
 
-import { config } from '@grafana/runtime';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import {
-  getNotificationConfigNavId,
   isTabActive,
   useContactPointsNav,
   useNotificationConfigNav,
@@ -49,22 +47,12 @@ jest.mock('app/core/services/context_srv', () => ({
 const mockHasPermission = contextSrv.hasPermission as jest.Mock;
 
 describe('useNotificationConfigNav', () => {
-  const originalFeatureToggles = config.featureToggles;
-
   beforeEach(() => {
     jest.clearAllMocks();
     mockLocation('/alerting/notifications');
   });
 
-  afterEach(() => {
-    config.featureToggles = originalFeatureToggles;
-  });
-
-  describe('when alertingNavigationV2 is enabled', () => {
-    beforeEach(() => {
-      config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: true };
-    });
-
+  describe('with tabbed navigation', () => {
     it('should return navId notification-config', () => {
       mockHasPermission.mockReturnValue(true);
 
@@ -268,37 +256,6 @@ describe('useNotificationConfigNav', () => {
       expect(result.current.pageNav?.children).toBeUndefined();
     });
   });
-
-  describe('when alertingNavigationV2 is disabled', () => {
-    beforeEach(() => {
-      config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: false };
-    });
-
-    it('should return the legacy navId', () => {
-      const { result } = renderHook(() => useNotificationConfigNav());
-
-      expect(result.current.navId).toBe('receivers');
-      expect(result.current.pageNav).toBeUndefined();
-    });
-  });
-});
-
-describe('getNotificationConfigNavId', () => {
-  const originalFeatureToggles = config.featureToggles;
-
-  afterEach(() => {
-    config.featureToggles = originalFeatureToggles;
-  });
-
-  it('should return notification-config when V2 is enabled', () => {
-    config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: true };
-    expect(getNotificationConfigNavId()).toBe('notification-config');
-  });
-
-  it('should return receivers when V2 is disabled', () => {
-    config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: false };
-    expect(getNotificationConfigNavId()).toBe('receivers');
-  });
 });
 
 describe('isTabActive', () => {
@@ -339,23 +296,13 @@ describe('isTabActive', () => {
 });
 
 describe('consolidated navigation hooks', () => {
-  const originalFeatureToggles = config.featureToggles;
-
   beforeEach(() => {
     jest.clearAllMocks();
     mockLocation('/alerting/notifications');
     mockHasPermission.mockReturnValue(true);
   });
 
-  afterEach(() => {
-    config.featureToggles = originalFeatureToggles;
-  });
-
-  describe('when alertingNavigationV2 is enabled', () => {
-    beforeEach(() => {
-      config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: true };
-    });
-
+  describe('with tabbed navigation', () => {
     it('useContactPointsNav should return notification-config navId', () => {
       const { result } = renderHook(() => useContactPointsNav());
       expect(result.current.navId).toBe('notification-config');
@@ -374,32 +321,6 @@ describe('consolidated navigation hooks', () => {
     it('useTimeIntervalsNav should return notification-config navId', () => {
       const { result } = renderHook(() => useTimeIntervalsNav());
       expect(result.current.navId).toBe('notification-config');
-    });
-  });
-
-  describe('when alertingNavigationV2 is disabled', () => {
-    beforeEach(() => {
-      config.featureToggles = { ...originalFeatureToggles, alertingNavigationV2: false };
-    });
-
-    it('useContactPointsNav should return receivers navId', () => {
-      const { result } = renderHook(() => useContactPointsNav());
-      expect(result.current.navId).toBe('receivers');
-    });
-
-    it('useNotificationPoliciesNav should return am-routes navId', () => {
-      const { result } = renderHook(() => useNotificationPoliciesNav());
-      expect(result.current.navId).toBe('am-routes');
-    });
-
-    it('useTemplatesNav should return receivers navId', () => {
-      const { result } = renderHook(() => useTemplatesNav());
-      expect(result.current.navId).toBe('receivers');
-    });
-
-    it('useTimeIntervalsNav should return am-routes navId', () => {
-      const { result } = renderHook(() => useTimeIntervalsNav());
-      expect(result.current.navId).toBe('am-routes');
     });
   });
 });

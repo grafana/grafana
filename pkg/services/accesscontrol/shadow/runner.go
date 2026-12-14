@@ -164,12 +164,14 @@ func (r *Runner) Run(ctx context.Context, observer Observer, primary func(), pre
 	if !safely(background, observer, work.Snapshot) {
 		return
 	}
+	// The snapshot callback can close over caller-owned results.
+	work.Snapshot = nil
 
 	launched = true
 	go func() {
 		defer func() { <-r.inFlight }()
 
-		shadowCtx, cancel := context.WithTimeout(background, r.timeout)
+		shadowCtx, cancel := context.WithTimeout(WithContext(background), r.timeout)
 		defer cancel()
 
 		safely(

@@ -2,7 +2,6 @@ package integrationtypeschema
 
 import (
 	"bytes"
-	"context"
 	"embed"
 	"encoding/json"
 	"os"
@@ -46,7 +45,7 @@ func TestIntegrationTypeSchemaList(t *testing.T) {
 	})
 
 	t.Run("list should return all integration type schemas with K8s wrapper", func(t *testing.T) {
-		listRes, err := client.Resource.List(context.Background(), metav1.ListOptions{})
+		listRes, err := client.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 
 		got, err := json.MarshalIndent(listRes, "", "  ")
@@ -80,7 +79,7 @@ func TestIntegrationTypeSchemaList_AllowedIntegrationsFlipsCanCreate(t *testing.
 		},
 	})
 
-	listRes, err := client.Resource.List(context.Background(), metav1.ListOptions{})
+	listRes, err := client.Resource.List(t.Context(), metav1.ListOptions{})
 	require.NoError(t, err)
 
 	got, err := json.Marshal(listRes)

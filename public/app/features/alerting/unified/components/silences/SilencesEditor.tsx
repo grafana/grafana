@@ -246,6 +246,7 @@ export const SilencesEditor = ({
           <div className={styles.silencePeriod}>
             <SilencePeriod />
             <Field
+              noMargin
               label={t('alerting.silences-editor.label-duration', 'Duration')}
               invalid={!!formState.errors.duration}
               error={
@@ -287,42 +288,46 @@ export const SilencesEditor = ({
 
           <MatchersField scopedToRule={Boolean(ruleUid)} />
 
-          <Field
-            label={t('alerting.silences-editor.label-comment', 'Comment')}
-            required
-            error={formState.errors.comment?.message}
-            invalid={!!formState.errors.comment}
-          >
-            <TextArea
-              {...register('comment', {
-                required: { value: true, message: t('alerting.silences-editor.message.required', 'Required.') },
-              })}
-              rows={5}
-              placeholder={t(
-                'alerting.silences-editor.comment-placeholder-details-about-the-silence',
-                'Details about the silence'
-              )}
-              id="comment"
-            />
-          </Field>
-          {!userLogged && (
+          <Box display="flex" direction="column" gap={2} marginBottom={2}>
             <Field
-              label={t('alerting.silences-editor.label-created-by', 'Created By')}
+              noMargin
+              label={t('alerting.silences-editor.label-comment', 'Comment')}
               required
-              error={formState.errors.createdBy?.message}
-              invalid={!!formState.errors.createdBy}
+              error={formState.errors.comment?.message}
+              invalid={!!formState.errors.comment}
             >
-              <Input
-                {...register('createdBy', {
+              <TextArea
+                {...register('comment', {
                   required: { value: true, message: t('alerting.silences-editor.message.required', 'Required.') },
                 })}
+                rows={5}
                 placeholder={t(
-                  'alerting.silences-editor.placeholder-whos-creating-the-silence',
-                  "Who's creating the silence"
+                  'alerting.silences-editor.comment-placeholder-details-about-the-silence',
+                  'Details about the silence'
                 )}
+                id="comment"
               />
             </Field>
-          )}
+            {!userLogged && (
+              <Field
+                noMargin
+                label={t('alerting.silences-editor.label-created-by', 'Created By')}
+                required
+                error={formState.errors.createdBy?.message}
+                invalid={!!formState.errors.createdBy}
+              >
+                <Input
+                  {...register('createdBy', {
+                    required: { value: true, message: t('alerting.silences-editor.message.required', 'Required.') },
+                  })}
+                  placeholder={t(
+                    'alerting.silences-editor.placeholder-whos-creating-the-silence',
+                    "Who's creating the silence"
+                  )}
+                />
+              </Field>
+            )}
+          </Box>
           {canPreview && (
             <SilencedInstancesPreview
               amSourceName={alertManagerSourceName}
@@ -395,6 +400,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
     gap: theme.spacing(1),
     maxWidth: theme.breakpoints.values.sm,
     paddingTop: theme.spacing(2),
+    paddingBottom: theme.spacing(2),
   }),
 });
 

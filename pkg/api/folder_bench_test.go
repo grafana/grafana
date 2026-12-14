@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"math/rand"
@@ -185,7 +184,7 @@ func setupDB(b testing.TB) benchScenario {
 
 	userIDs := make([]int64, 0, TEAM_MEMBER_NUM)
 	for i := range TEAM_MEMBER_NUM {
-		u, err := userSvc.Create(context.Background(), &user.CreateUserCommand{
+		u, err := userSvc.Create(b.Context(), &user.CreateUserCommand{
 			OrgID: orgID,
 			Login: fmt.Sprintf("user%d", i),
 		})
@@ -245,7 +244,7 @@ func setupDB(b testing.TB) benchScenario {
 			Created: now,
 		})
 	}
-	err = db.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err = db.WithDbSession(b.Context(), func(sess *sqlstore.DBSession) error {
 		_, err := sess.BulkInsert("team", teams, opts)
 		require.NoError(b, err)
 
@@ -372,7 +371,7 @@ func setupDB(b testing.TB) benchScenario {
 		}
 	}
 
-	err = db.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+	err = db.WithDbSession(b.Context(), func(sess *sqlstore.DBSession) error {
 		_, err := sess.BulkInsert("folder", folders, opts)
 		require.NoError(b, err)
 

@@ -2,14 +2,14 @@ import { css, cx } from '@emotion/css';
 import { type JSX, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { useAsync } from 'react-use';
 
-import { type GrafanaTheme2, locationUtil } from '@grafana/data';
+import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { locationService } from '@grafana/runtime';
 import { useFlagGrafanaPanelActionsPopover } from '@grafana/runtime/internal';
 import { type VizPanel, type VizPanelMenu } from '@grafana/scenes';
-import { Dropdown, ElementSelectionContext, IconButton, useStyles2, useTheme2 } from '@grafana/ui';
-import { PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
+import { Dropdown, ElementSelectionContext, Icon, IconButton, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
+import { getFocusStyles, PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
 
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
@@ -18,7 +18,12 @@ import { tryGetExploreUrlForPanel } from '../../utils/urlBuilders';
 import { getPanelIdForVizPanel } from '../../utils/utils-panels';
 import { type DashboardScene } from '../DashboardScene';
 import { VizPanelHeaderActions } from '../VizPanelHeaderActions';
-import { canManuallyEditDashboard, dashboardModesEnabled, isViewingDashboard } from '../dashboardModes';
+import {
+  canManuallyEditDashboard,
+  dashboardModesEnabled,
+  getDashboardMode,
+  isViewingDashboard,
+} from '../dashboardModes';
 import { useSelectionCountFor } from '../layouts-shared/useIsMultiSelection';
 import { PanelGroupByPicker } from '../panel-actions/PanelGroupByAction/PanelGroupByAction';
 import { isDashboardSceneLike, isFullDashboardEditing } from '../types/dashboard';
@@ -32,8 +37,7 @@ import {
   usePanelActionsOverlays,
 } from './PanelActionsOverlayContext';
 import { PanelEditActionsBulk, PanelEditActionsWrapper } from './PanelEditActions';
-
-const POPOVER_OFFSET = { mainAxis: -8, alignmentAxis: 8 };
+import { PanelActionsWithQuickEdits, useOffersQuickEdits } from './PanelQuickEditActions';
 
 type PanelActionItem = 'view' | 'restore' | 'edit' | 'explore' | 'settings' | 'duplicate' | 'delete' | 'more_actions';
 
@@ -89,7 +93,6 @@ function PanelActionsPopoverWrapper({
   children: JSX.Element;
 }) {
   const theme = useTheme2();
-  const styles = useStyles2(getStyles);
   const { getPortalRoot, getSidebarShiftPadding } = useEditActionsLayout();
   const { viewPanel } = dashboard.useState();
   const { menu } = panel.useState();
@@ -129,12 +132,10 @@ function PanelActionsPopoverWrapper({
           openOnTap
           keepOpen={hasOpenOverlay || isGroupByPickerOpen}
           placement="top-end"
-          offset={POPOVER_OFFSET}
           portalRoot={getPortalRoot}
           zIndex={theme.zIndex.dropdown}
           shiftPadding={getSidebarShiftPadding}
           ariaLabel={t('dashboard-scene.panel-actions-popover.aria-label', 'Panel actions')}
-          actionsClassName={styles.actions}
         >
           {children}
         </EditActionsPopover>
@@ -183,6 +184,7 @@ function PanelActions({
 
   const isExpanded = Boolean(viewPanel);
   const isRepeat = isRepeatCloneOrChildOf(panel);
+  const offersQuickEdits = useOffersQuickEdits(panel) && isEditing;
   // Like isEditEntryBlocked, which the panel menu checks: on small screens, editing can't be started from here.
   const isEditEntryBlocked = useIsMobileEditDeprecated() && !isEditing;
   // Like the panel menu: no Edit in composer mode, where only the Composer session writes.
@@ -208,8 +210,14 @@ function PanelActions({
 
   const report = useCallback(
     (item: PanelActionItem) =>
-      DashboardInteractions.panelActionClicked(item, panelId, 'actions_popover', panel.state.pluginId),
-    [panel, panelId]
+      DashboardInteractions.panelActionClicked(
+        item,
+        panelId,
+        'actions_popover',
+        panel.state.pluginId,
+        getDashboardMode(dashboard.state)
+      ),
+    [panel, panelId, dashboard]
   );
 
   const onToggleExpand = () => {
@@ -223,18 +231,12 @@ function PanelActions({
   };
 
   const onEdit = () => {
+    // Reported before the switch, so the click carries the mode it was made in.
+    report('edit');
     if (dashboardModesEnabled() && isViewingDashboard(dashboard.state)) {
-      dashboard.setDashboardMode('edit', 'panel_menu');
+      dashboard.setDashboardMode('edit', 'panel_actions_popover');
     }
-    DashboardInteractions.panelActionClicked('edit', panelId, 'actions_popover', panel.state.pluginId);
     locationService.partial({ editPanel: panelId, viewPanel: undefined });
-  };
-
-  const onExplore = () => {
-    if (exploreUrl) {
-      report('explore');
-      locationService.push(locationUtil.stripBaseFromUrl(exploreUrl));
-    }
   };
 
   const onSettings = () => {
@@ -244,6 +246,8 @@ function PanelActions({
 
   const onRemove = () => {
     report('delete');
+    // Same element type name the sidebar and the panel edit actions report, so removals stay comparable across them.
+    DashboardInteractions.trackDeleteDashboardElement('panel', 'actions_popover');
     if (isExpanded) {
       locationService.partial({ viewPanel: undefined });
     }
@@ -264,14 +268,14 @@ function PanelActions({
       <>
         {hoverHeader && <div ref={onHoverSlotChange} className={styles.headerSlot} />}
         {showsHoverSlotItems && <ActionsSeparator />}
-        <PanelEditActionsBulk panel={panel} />
+        <PanelEditActionsBulk panel={panel} source="actions_popover" />
         {hoverHeader && hasDragHandle && <ActionsSeparator className={styles.dragHandleSeparator} />}
         {hoverHeader && <div ref={onDragHandleSlotChange} className={styles.headerSlot} />}
       </>
     );
   }
 
-  return (
+  const actions = (
     <>
       {hoverHeader && <div ref={onHoverSlotChange} className={styles.headerSlot} />}
 
@@ -296,14 +300,11 @@ function PanelActions({
         />
       )}
 
-      {canExplore && (
-        <IconButton
-          name="compass"
-          size="md"
-          className={actionStyles.action}
-          tooltip={t('dashboard-scene.panel-actions-popover.explore', 'Explore (p x)')}
-          tooltipPlacement="top"
-          onClick={onExplore}
+      {canExplore && exploreUrl && (
+        <ExploreLink
+          href={exploreUrl}
+          label={t('dashboard-scene.panel-actions-popover.explore', 'Explore (p x)')}
+          onClick={() => report('explore')}
         />
       )}
 
@@ -392,18 +393,37 @@ function PanelActions({
       )}
     </>
   );
+
+  if (!offersQuickEdits) {
+    return actions;
+  }
+  return (
+    <PanelActionsWithQuickEdits panel={panel} spacing="panel-actions">
+      {actions}
+    </PanelActionsWithQuickEdits>
+  );
+}
+
+/**
+ * A link rather than a button, like the panel menu's Explore item, so it can be opened in a new tab with a middle click
+ * or from the browser's link menu. Grafana's app-wide link handling turns plain clicks into in-app navigation.
+ */
+function ExploreLink({ href, label, onClick }: { href: string; label: string; onClick: () => void }) {
+  const styles = useStyles2(getStyles);
+  const actionStyles = useStyles2(getActionStyles);
+
+  return (
+    <Tooltip content={label} placement="top">
+      <a href={href} aria-label={label} className={cx(actionStyles.action, styles.link)} onClick={onClick}>
+        <Icon name="compass" size="md" />
+      </a>
+    </Tooltip>
+  );
 }
 
 function ActionsSeparator({ className }: { className?: string }) {
-  const styles = useStyles2(getStyles);
   const actionStyles = useStyles2(getActionStyles);
-  return (
-    <div
-      role="separator"
-      aria-orientation="vertical"
-      className={cx(actionStyles.actionsDivider, styles.separator, className)}
-    />
-  );
+  return <div role="separator" aria-orientation="vertical" className={cx(actionStyles.actionsDivider, className)} />;
 }
 
 /**
@@ -448,23 +468,22 @@ function useIsGroupByPickerOpen(panel: VizPanel): boolean {
 }
 
 const getStyles = (theme: GrafanaTheme2) => ({
-  actions: css({
-    gap: theme.spacing(1),
-    padding: theme.spacing(1),
-    // The popover offset alone sets the 8px overlap with the panel's top edge.
-    top: 0,
-  }),
   moreActions: css({
     display: 'inline-flex',
+  }),
+  // Matches the icon buttons next to it.
+  link: css({
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: theme.shape.radius.default,
+    '&:focus-visible': getFocusStyles(theme),
   }),
   // The drag handle is hidden on small screens, where panels can't be dragged, so its separator is hidden with it.
   dragHandleSeparator: css({
     [theme.breakpoints.down('md')]: {
       display: 'none',
     },
-  }),
-  separator: css({
-    backgroundColor: theme.colors.border.strong,
   }),
   headerSlot: css({
     // Header items join the toolbar's flex layout and 8px gap; items that render nothing leave no gap.

@@ -2,7 +2,6 @@ package store_test
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"strings"
 	"testing"
@@ -25,7 +24,7 @@ const baseIntervalSeconds = 10
 func TestIntegration_CompressedAlertRuleStateOperations(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, _, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
 
 	const mainOrgID int64 = 1
@@ -135,6 +134,159 @@ func TestIntegration_CompressedAlertRuleStateOperations(t *testing.T) {
 	}
 }
 
+func TestIntegration_ListAlertInstancesByRuleUIDs(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	ctx := t.Context()
+	ng, _, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
+
+	rule1 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	rule2 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	rule3 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	otherOrgRule := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 2)
+
+	for _, rule := range []*models.AlertRule{rule1, rule2, rule3, otherOrgRule} {
+		instance := models.AlertInstanceGen(
+			models.InstanceMuts.WithOrgID(rule.OrgID),
+			models.InstanceMuts.WithRuleUID(rule.UID),
+			models.InstanceMuts.WithLabelsHash("hash-"+rule.UID),
+		)
+		require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule.GetKeyWithGroup(), []models.AlertInstance{*instance}))
+	}
+
+	ruleUIDsOf := func(instances []*models.AlertInstance) []string {
+		uids := make([]string, 0, len(instances))
+		for _, instance := range instances {
+			uids = append(uids, instance.RuleUID)
+		}
+		return uids
+	}
+
+	testCases := []struct {
+		name     string
+		query    models.ListAlertInstancesQuery
+		expected []string
+	}{
+		{
+			name:     "several rule UIDs",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUIDs: []string{rule1.UID, rule3.UID}},
+			expected: []string{rule1.UID, rule3.UID},
+		},
+		{
+			name:     "RuleUID and RuleUIDs are combined",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUID: rule2.UID, RuleUIDs: []string{rule3.UID}},
+			expected: []string{rule2.UID, rule3.UID},
+		},
+		{
+			name:     "no rule UIDs returns every rule in the org",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1},
+			expected: []string{rule1.UID, rule2.UID, rule3.UID},
+		},
+		{
+			name:     "rule UIDs of another org are not returned",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUIDs: []string{rule2.UID, otherOrgRule.UID}},
+			expected: []string{rule2.UID},
+		},
+		{
+			name:     "other org",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 2},
+			expected: []string{otherOrgRule.UID},
+		},
+		{
+			name:     "unknown rule UID",
+			query:    models.ListAlertInstancesQuery{RuleOrgID: 1, RuleUIDs: []string{"unknown"}},
+			expected: []string{},
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			instances, err := ng.InstanceStore.ListAlertInstances(ctx, &tc.query)
+			require.NoError(t, err)
+			require.ElementsMatch(t, tc.expected, ruleUIDsOf(instances))
+		})
+	}
+}
+
+// Under MySQL's default REPEATABLE READ, INSERT ... ON DUPLICATE KEY UPDATE takes a lock on the primary key
+// supremum pseudo-record, so an open upsert of one rule blocked the state write of every other rule.
+func TestIntegration_SaveAlertInstancesForRule_DoesNotBlockOnOtherRulesMySQL(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	if !db.IsTestDbMySQL() {
+		t.Skip("lock behaviour is specific to MySQL")
+	}
+
+	ctx := t.Context()
+	ng, dbstore, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
+
+	rule1 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+	rule2 := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
+
+	instancesFor := func(ruleUID string) []models.AlertInstance {
+		return []models.AlertInstance{
+			*models.AlertInstanceGen(
+				models.InstanceMuts.WithOrgID(1),
+				models.InstanceMuts.WithRuleUID(ruleUID),
+				models.InstanceMuts.WithLabelsHash("hash"),
+			),
+		}
+	}
+	require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule1.GetKeyWithGroup(), instancesFor(rule1.UID)))
+	require.NoError(t, ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule2.GetKeyWithGroup(), instancesFor(rule2.UID)))
+
+	holderHasLock := make(chan struct{})
+	releaseHolder := make(chan struct{})
+	holderDone := make(chan error, 1)
+	go func() {
+		holderDone <- dbstore.SQLStore.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+			_, err := sess.Exec(
+				"INSERT INTO alert_rule_state (org_id, rule_uid, data, updated_at) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE data = VALUES(data), updated_at = VALUES(updated_at)",
+				1, rule1.UID, []byte("held"), time.Now(),
+			)
+			close(holderHasLock)
+			<-releaseHolder
+			return err
+		})
+	}()
+	t.Cleanup(func() {
+		select {
+		case <-releaseHolder:
+		default:
+			close(releaseHolder)
+		}
+		<-holderDone
+	})
+	<-holderHasLock
+
+	saveDone := make(chan error, 1)
+	go func() {
+		saveDone <- ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule2.GetKeyWithGroup(), instancesFor(rule2.UID))
+	}()
+
+	select {
+	case err := <-saveDone:
+		require.NoError(t, err)
+	case <-time.After(10 * time.Second):
+		require.Fail(t, "saving the state of one rule is blocked by an open write of another rule")
+	}
+
+	// updated_at has second precision, so saves of identical state in the same second change no row.
+	// The test connection string has no clientFoundRows, so they report 0 affected rows.
+	unchanged := instancesFor(rule2.UID)
+	for range 5 {
+		unchangedDone := make(chan error, 1)
+		go func() {
+			unchangedDone <- ng.InstanceStore.SaveAlertInstancesForRule(ctx, rule2.GetKeyWithGroup(), unchanged)
+		}()
+		select {
+		case err := <-unchangedDone:
+			require.NoError(t, err)
+		case <-time.After(10 * time.Second):
+			require.Fail(t, "saving unchanged state is blocked by an open write of another rule")
+		}
+	}
+}
+
 // containsHash is a helper function to check if an instance with
 // a given labels hash exists in the list of alert instances.
 func containsHash(t *testing.T, instances []*models.AlertInstance, hash string) {
@@ -152,7 +304,7 @@ func containsHash(t *testing.T, instances []*models.AlertInstance, hash string) 
 func TestIntegration_ProtoInstanceDBStore_VerifyCompressedData(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
 
 	alertRule := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)
@@ -218,7 +370,7 @@ func decompressAlertInstances(compressed []byte) ([]*pb.AlertInstance, error) {
 func TestIntegration_RecordingSeriesInRuleState(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	ng, dbstore, ruleStore := tests.SetupTestEnv(t, baseIntervalSeconds)
 
 	recording := tests.CreateTestAlertRule(t, ctx, ruleStore, 60, 1)

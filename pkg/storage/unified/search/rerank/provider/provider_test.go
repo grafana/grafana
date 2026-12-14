@@ -51,7 +51,7 @@ func TestProvideReranker_BedrockUsesConfiguredHedgeDelay(t *testing.T) {
 			cfg.RerankHedgeDelay = tc.delay
 			scorer, err := ProvideReranker(cfg, nil)
 			require.NoError(t, err)
-			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 			defer cancel()
 			scores, err := scorer.Score(ctx, "q", []string{"a"})
 			require.NoError(t, err)

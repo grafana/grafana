@@ -10,6 +10,7 @@ import (
 
 	"github.com/golang/snappy"
 	"github.com/grafana/grafana/pkg/services/sqlstore"
+	"github.com/grafana/grafana/pkg/services/sqlstore/migrator"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
@@ -44,8 +45,16 @@ func (st ProtoInstanceDBStore) ListAlertInstances(ctx context.Context, cmd *mode
 
 		addToQuery("SELECT * FROM alert_rule_state WHERE org_id = ?", cmd.RuleOrgID)
 
+		uids := make([]any, 0, len(cmd.RuleUIDs)+1)
 		if cmd.RuleUID != "" {
-			addToQuery(" AND rule_uid = ?", cmd.RuleUID)
+			uids = append(uids, cmd.RuleUID)
+		}
+		for _, uid := range cmd.RuleUIDs {
+			uids = append(uids, uid)
+		}
+		if len(uids) > 0 {
+			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(uids)), ",")
+			addToQuery(" AND rule_uid IN ("+placeholders+")", uids...)
 		}
 
 		// Execute query to get compressed instances
@@ -102,6 +111,12 @@ func (st ProtoInstanceDBStore) SaveAlertInstancesForRule(ctx context.Context, ke
 	compressedAlertInstances, err := convertAndCompressAlertInstances(instances)
 	if err != nil {
 		return fmt.Errorf("failed to compress alert instances: %w", err)
+	}
+
+	if st.SQLStore.GetDBType() == migrator.MySQL {
+		return st.SQLStore.WithDbSession(ctx, func(sess *sqlstore.DBSession) error {
+			return st.updateThenUpsertCompressedAlertInstances(sess, key.OrgID, key.UID, compressedAlertInstances, time.Now())
+		})
 	}
 
 	return st.SQLStore.WithTransactionalDbSession(ctx, func(sess *sqlstore.DBSession) error {
@@ -257,6 +272,34 @@ func (st ProtoInstanceDBStore) upsertCompressedAlertInstances(sess *sqlstore.DBS
 	_, err := sess.SQL(upsertSQL, params...).Query()
 
 	return err
+}
+
+// Under REPEATABLE READ, ON DUPLICATE KEY UPDATE locks the primary key supremum, which blocks writes of unrelated rules.
+// The UPDATE and the fallback upsert must be separate autocommit statements, or concurrent first writes of new rules deadlock.
+// Without clientFoundRows, an UPDATE of an unchanged row reports 0 rows, so a missing row is confirmed with a plain SELECT.
+func (st ProtoInstanceDBStore) updateThenUpsertCompressedAlertInstances(sess *sqlstore.DBSession, orgID int64, ruleUID string, compressedData []byte, timestamp time.Time) error {
+	res, err := sess.Exec("UPDATE alert_rule_state SET data = ?, updated_at = ? WHERE org_id = ? AND rule_uid = ?", compressedData, timestamp, orgID, ruleUID)
+	if err != nil {
+		return err
+	}
+
+	affected, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected > 0 {
+		return nil
+	}
+
+	exists, err := sess.SQL("SELECT 1 FROM alert_rule_state WHERE org_id = ? AND rule_uid = ?", orgID, ruleUID).Exist()
+	if err != nil {
+		return err
+	}
+	if exists {
+		return nil
+	}
+
+	return st.upsertCompressedAlertInstances(sess, orgID, ruleUID, compressedData, timestamp)
 }
 
 func compressAlertInstances(instances []*pb.AlertInstance) ([]byte, error) {

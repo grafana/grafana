@@ -14,6 +14,7 @@ import { type RecoverToNewBranch } from 'app/features/provisioning/types';
 import { SavePendingChangesForm } from '../lifecycle/SavePendingChangesForm';
 import { savesPendingChanges } from '../lifecycle/pendingChangesSave';
 import { type DashboardScene } from '../scene/DashboardScene';
+import { getAnnotationsWithPredefinedVariableValues } from '../utils/persistUseCrossDashboardVariables';
 import {
   formatPredefinedVariablesAnnotationLabel,
   getPredefinedVariablesAnnotation,
@@ -152,7 +153,11 @@ function SaveDashboardDrawerComponent({ model }: SceneComponentProps<SaveDashboa
   }
 
   const initialAnnotation = dashboard.getInitialState()?.meta.k8s?.annotations?.[AnnoKeyUseCrossDashboardVariables];
-  const currentAnnotation = getPredefinedVariablesAnnotation(dashboard);
+  // With "Update default variable values" on, the save also writes the global/folder values.
+  const currentAnnotation =
+    (saveVariables
+      ? getAnnotationsWithPredefinedVariableValues(dashboard)?.[AnnoKeyUseCrossDashboardVariables]
+      : undefined) ?? getPredefinedVariablesAnnotation(dashboard);
 
   const renderForm = () => {
     if (saveDashboardTemplate) {
@@ -169,8 +174,9 @@ function SaveDashboardDrawerComponent({ model }: SceneComponentProps<SaveDashboa
       }
     }
 
-    // Pending changes are saved through the plugin that keeps them; a copy of them is a new dashboard.
-    if (!saveAsCopy && savesPendingChanges(dashboard)) {
+    // Pending changes are saved through the plugin that keeps them, unless a repository keeps the
+    // dashboard: they are committed to it then, as any other change is. A copy of them is a new dashboard.
+    if (!saveAsCopy && target !== 'repository' && savesPendingChanges(dashboard)) {
       return <SavePendingChangesForm dashboard={dashboard} changeInfo={changeInfo} drawer={model} />;
     }
 

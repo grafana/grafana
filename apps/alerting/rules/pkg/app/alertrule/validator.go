@@ -20,7 +20,7 @@ func validateGroupLabels(r *model.AlertRule, oldObject *model.AlertRule, action 
 	if oldObject != nil {
 		oldLabels = oldObject.Labels
 	}
-	return util.ValidateGroupLabels(r.Labels, oldLabels, action)
+	return util.ValidateGroupLabels(r.Labels, oldLabels, action, util.GroupWritesRequested(r.Annotations))
 }
 
 func validateFolderAndSequenceMembership(ctx context.Context, r *model.AlertRule, oldRule *model.AlertRule, action resource.AdmissionAction, cfg config.RuntimeConfig) error {
@@ -41,18 +41,18 @@ func validateFolderAndSequenceMembership(ctx context.Context, r *model.AlertRule
 		}
 	}
 
-	if action == resource.AdmissionActionUpdate && oldRule != nil && cfg.MembershipResolver != nil {
+	if action == resource.AdmissionActionUpdate && oldRule != nil && cfg.ResolveSequenceMemberships != nil {
 		oldFolderUID := ""
 		if oldRule.Annotations != nil {
 			oldFolderUID = oldRule.Annotations[model.FolderAnnotationKey]
 		}
 		if oldFolderUID != folderUID {
-			memberships, err := cfg.MembershipResolver.Resolve(ctx, []string{r.Name})
+			_, memberships, err := cfg.ResolveSequenceMemberships(ctx, r.Namespace, nil, []string{r.Name})
 			if err != nil {
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", r.Name, err)
 			}
-			if memberships[r.Name].Found {
-				return fmt.Errorf("cannot move rule %q to folder %q because it belongs to rule sequence %q", r.Name, folderUID, memberships[r.Name].SequenceUID)
+			if seq, ok := memberships[r.Name]; ok {
+				return fmt.Errorf("cannot move rule %q to folder %q because it belongs to rule sequence %q", r.Name, folderUID, seq)
 			}
 		}
 	}
@@ -90,13 +90,13 @@ func ValidateDelete(cfg config.RuntimeConfig) validation.ValidateFunc[*model.Ale
 			}
 		}
 		oldRule := req.OldObject
-		if cfg.MembershipResolver != nil {
-			memberships, err := cfg.MembershipResolver.Resolve(ctx, []string{oldRule.Name})
+		if cfg.ResolveSequenceMemberships != nil {
+			_, memberships, err := cfg.ResolveSequenceMemberships(ctx, oldRule.Namespace, nil, []string{oldRule.Name})
 			if err != nil {
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", oldRule.Name, err)
 			}
-			if memberships[req.OldObject.Name].Found {
-				return fmt.Errorf("cannot delete rule %q because it belongs to rule sequence %q", oldRule.Name, memberships[oldRule.Name].SequenceUID)
+			if seq, ok := memberships[req.OldObject.Name]; ok {
+				return fmt.Errorf("cannot delete rule %q because it belongs to rule sequence %q", oldRule.Name, seq)
 			}
 		}
 		return nil
@@ -127,8 +127,15 @@ func ValidateWrite(cfg config.RuntimeConfig) validation.ValidateFunc[*model.Aler
 			}
 		}
 
-		if len(r.Spec.Title) > model.AlertRuleMaxTitleLength {
-			return fmt.Errorf("alert rule title is too long. Max length is %d", model.AlertRuleMaxTitleLength)
+		// The name can't change, so an existing rule is not re-checked against rules added later.
+		if req.Action == resource.AdmissionActionCreate {
+			if err := util.ValidateRuleName(r.Name); err != nil {
+				return err
+			}
+		}
+
+		if err := util.ValidateTitle("alert rule", r.Spec.Title); err != nil {
+			return err
 		}
 
 		if err := util.ValidateInterval(cfg.BaseEvaluationInterval, &r.Spec.Trigger.Interval); err != nil {

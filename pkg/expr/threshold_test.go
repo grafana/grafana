@@ -1,7 +1,6 @@
 package expr
 
 import (
-	"context"
 	"encoding/json"
 	"maps"
 	"math"
@@ -828,7 +827,7 @@ func TestThresholdExecute(t *testing.T) {
 			}
 			for _, name := range keys {
 				t.Run(name, func(t *testing.T) {
-					result, err := cmd.Execute(context.Background(), time.Now(), mathexp.Vars{
+					result, err := cmd.Execute(t.Context(), time.Now(), mathexp.Vars{
 						"A": newResults(input[name]),
 					}, tracing.InitializeTracerForTest(), nil)
 					require.NoError(t, err)
