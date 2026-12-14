@@ -56,7 +56,7 @@ interface DataSourceResolution {
  *   - view=list is forwarded (bookmarked list mode); view=groups is dropped.
  */
 export function RedirectOldListPage() {
-  const { search, hash } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const { value: resolution } = useAsync(resolveDataSources, []);
 
   // The fallback matches the route proxy's pattern — up to this point the page shows "Redirecting…"
@@ -74,7 +74,7 @@ export function RedirectOldListPage() {
   });
   return (
     <>
-      <DroppedFiltersToast droppedKeys={droppedKeys} />
+      <DroppedFiltersToast sourceUrl={`${pathname}${search}`} droppedKeys={droppedKeys} />
       <Navigate replace to={`${url}${hash}`} />
     </>
   );
@@ -106,26 +106,24 @@ function timedOut(): Error {
 }
 
 // Module-scoped so StrictMode's dev-only unmount/remount cycle — which resets any useRef guard —
-// still sees the previous publish and skips the duplicate. Keyed by the content of the toast,
-// so a subsequent redirect with a different set of dropped filters publishes as normal.
-const publishedToastKeys = new Set<string>();
+// still sees the previous publish and skips the duplicate. Keyed by the redirected URL, so a later
+// redirect with a different URL still fires even when it drops the same set of filters.
+const toastedForUrl = new Set<string>();
 
 // Exported only for tests, so each test starts with a clean slate.
 export function __resetPublishedToastKeysForTests(): void {
-  publishedToastKeys.clear();
+  toastedForUrl.clear();
 }
 
-function DroppedFiltersToast({ droppedKeys }: { droppedKeys: string[] }) {
+function DroppedFiltersToast({ sourceUrl, droppedKeys }: { sourceUrl: string; droppedKeys: string[] }) {
   useEffect(() => {
     if (droppedKeys.length === 0) {
       return;
     }
-    // Sorted so the same dropped set under different insertion orders still dedupes to one toast.
-    const key = [...droppedKeys].sort().join(',');
-    if (publishedToastKeys.has(key)) {
+    if (toastedForUrl.has(sourceUrl)) {
       return;
     }
-    publishedToastKeys.add(key);
+    toastedForUrl.add(sourceUrl);
     appEvents.publish({
       type: AppEvents.alertWarning.name,
       payload: [
@@ -137,7 +135,7 @@ function DroppedFiltersToast({ droppedKeys }: { droppedKeys: string[] }) {
       ],
     });
     // Empty deps: the toast belongs to this one redirect; a later re-render with a different
-    // droppedKeys would mean the URL changed, which is a different story.
+    // sourceUrl would mean the user went somewhere else and this component unmounted.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return null;

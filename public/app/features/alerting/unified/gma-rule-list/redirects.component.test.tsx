@@ -107,4 +107,26 @@ describe('RedirectOldListPage', () => {
       publish.mockRestore();
     }
   });
+
+  it('fires the dropped-filters toast again on a different source URL, even with the same dropped keys', async () => {
+    // The dedup is keyed by the URL that triggered the redirect, so a later redirect from a
+    // different URL still tells the user why filters disappeared.
+    const publish = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
+    try {
+      const { unmount } = renderAt('/alerting/list?search=group%3Afirst');
+      await waitForNavigation();
+
+      unmount();
+
+      renderAt('/alerting/list?search=group%3Asecond');
+      await waitForNavigation();
+
+      const warningCalls = publish.mock.calls.filter(
+        ([event]) => (event as { type: string }).type === AppEvents.alertWarning.name
+      );
+      expect(warningCalls).toHaveLength(2);
+    } finally {
+      publish.mockRestore();
+    }
+  });
 });
