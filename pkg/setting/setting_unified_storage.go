@@ -214,9 +214,9 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 		// parse dualWriter modes from the section
 		dualWriterMode := section.Key("dualWriterMode").MustInt(0)
 
-		// parse EnableMigration from resource section
+		// The app settings wildcard selects a writer mode and has no resource to migrate.
 		enableMigration := MigratedUnifiedResources[resourceName]
-		if section.HasKey("enableMigration") {
+		if resourceName != AppPluginSettingsWildcard && section.HasKey("enableMigration") {
 			enableMigration = section.Key("enableMigration").MustBool(MigratedUnifiedResources[resourceName])
 		}
 

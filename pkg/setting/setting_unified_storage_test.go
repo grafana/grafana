@@ -1220,3 +1220,17 @@ func TestUnifiedStorageConfigSharedAppSettings(t *testing.T) {
 	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.other.grafana.app").DualWriterMode)
 	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("other.late-app").DualWriterMode)
 }
+
+func TestUnifiedStorageConfigAppWildcardIgnoresMigration(t *testing.T) {
+	cfg := NewCfg()
+	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: "../../conf/defaults.ini"}))
+	wildcard := cfg.Raw.Section("unified_storage.app.*-app")
+	wildcard.Key("dualWriterMode").SetValue("2")
+	wildcard.Key("enableMigration").SetValue("true")
+	cfg.setUnifiedStorageConfig()
+
+	want := UnifiedStorageConfig{DualWriterMode: rest.Mode2}
+	require.Equal(t, want, cfg.UnifiedStorage[AppPluginSettingsWildcard])
+	require.Equal(t, want, cfg.UnifiedStorageConfig("app.example-app"))
+	require.NotContains(t, cfg.UnifiedStorage, AppPluginSettingsResource)
+}

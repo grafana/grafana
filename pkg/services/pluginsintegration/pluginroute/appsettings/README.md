@@ -36,5 +36,6 @@ It also covers plugins loaded after startup with IDs such as `grafana-example`.
 
 Without the shared section, a plugin-specific section takes precedence over
 the wildcard. For plugins loaded after startup, the wildcard matches only IDs
-ending in `-app`. Only the dual writer mode is inherited. This setting does
-not migrate existing data.
+ending in `-app`. The wildcard supports only `dualWriterMode`. Grafana ignores
+`enableMigration` in that section. Changing the writer mode does not migrate
+existing data.
