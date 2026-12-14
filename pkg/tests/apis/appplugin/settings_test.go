@@ -77,44 +77,42 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 			// the resulting object. Each subtest calls this to establish its own baseline.
 			writeSettings := func(t *testing.T) *unstructured.Unstructured {
 				t.Helper()
-				_, err := client.Resource.Update(ctx, &unstructured.Unstructured{
+				settings := &unstructured.Unstructured{
 					Object: map[string]any{
 						"apiVersion": testAppID + "/v0alpha1",
 						"kind":       "Settings",
 						"metadata":   map[string]any{"name": instanceName},
-						"spec": map[string]any{
-							"enabled":  true,
-							"jsonData": map[string]any{"url": "https://api.example.com"},
-						},
+						"spec":       map[string]any{"url": "https://api.example.com"},
 						"secure": map[string]any{
 							"apiKey": map[string]any{"create": "my-secret-value"},
 						},
 					},
-				}, metav1.UpdateOptions{})
+				}
+				// Settings that exist are enabled, so the first write creates them.
+				_, err := client.Resource.Create(ctx, settings, metav1.CreateOptions{})
+				if apierrors.IsAlreadyExists(err) {
+					_, err = client.Resource.Update(ctx, settings, metav1.UpdateOptions{})
+				}
 				require.NoError(t, err)
 				obj, err := client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
 				require.NoError(t, err)
 				return obj
 			}
 
+			// The settings of a plugin exist once it is installed, which creating them does.
+			t.Run("settings do not exist until they are created", func(t *testing.T) {
+				_, err := client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
+				require.True(t, apierrors.IsNotFound(err), "expected not found, got %v", err)
+
+				list, err := client.Resource.List(ctx, metav1.ListOptions{})
+				require.NoError(t, err)
+				require.Empty(t, list.Items)
+
+			})
+
 			t.Run("patch updates settings using resourceVersion test", func(t *testing.T) {
-				var current *unstructured.Unstructured
-				var err error
-				if mode == rest.Mode5 {
-					current = writeSettings(t)
-				} else {
-					current, err = client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
-					require.NoError(t, err)
-				}
-
+				current := writeSettings(t)
 				require.NotEmpty(t, current.GetResourceVersion(), "PATCH test op needs a resourceVersion")
-
-				enabledValue := true
-				expectedJSONData := any(nil)
-				if mode == rest.Mode5 {
-					enabledValue = false
-					expectedJSONData = map[string]any{"url": "https://api.example.com"}
-				}
 
 				patchData, err := json.Marshal([]map[string]any{
 					{
@@ -124,8 +122,8 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 					},
 					{
 						"op":    "replace",
-						"path":  "/spec/enabled",
-						"value": enabledValue,
+						"path":  "/spec/url",
+						"value": "https://patched.example.com",
 					},
 				})
 				require.NoError(t, err)
@@ -141,63 +139,35 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 
 				spec, ok := obj.Object["spec"].(map[string]any)
 				require.True(t, ok)
-				require.Equal(t, enabledValue, spec["enabled"])
-				require.Equal(t, expectedJSONData, spec["jsonData"])
+				require.Equal(t, map[string]any{"url": "https://patched.example.com"}, spec)
 			})
 
 			t.Run("patch with stale resourceVersion test fails after separate update", func(t *testing.T) {
-				var current *unstructured.Unstructured
-				var err error
-				if mode == rest.Mode5 {
-					current = writeSettings(t)
-				} else {
-					current, err = client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
-					require.NoError(t, err)
-				}
-
+				current := writeSettings(t)
 				staleRV := current.GetResourceVersion()
 				require.NotEmpty(t, staleRV, "stale patch test needs an initial resourceVersion")
 
-				updateSpec := map[string]any{
-					"enabled":  true,
-					"jsonData": nil,
-				}
-				if mode == rest.Mode5 {
-					updateSpec = map[string]any{
-						"enabled":  false,
-						"jsonData": map[string]any{"url": "https://updated.example.com"},
-					}
-				}
-
-				_, err = client.Resource.Update(ctx, &unstructured.Unstructured{
-					Object: map[string]any{
-						"apiVersion": testAppID + "/v0alpha1",
-						"kind":       "Settings",
-						"metadata":   map[string]any{"name": instanceName},
-						"spec":       updateSpec,
-					},
-				}, metav1.UpdateOptions{})
-				require.NoError(t, err)
-
-				var latest *unstructured.Unstructured
-				require.Eventually(t, func() bool {
-					latest, err = client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
-					require.NoError(t, err)
-					if latest.GetResourceVersion() != staleRV {
-						return true
-					}
-
-					updateSpec["enabled"] = !(updateSpec["enabled"].(bool))
-					_, err = client.Resource.Update(ctx, &unstructured.Unstructured{
+				update := func(url string) {
+					_, err := client.Resource.Update(ctx, &unstructured.Unstructured{
 						Object: map[string]any{
 							"apiVersion": testAppID + "/v0alpha1",
 							"kind":       "Settings",
 							"metadata":   map[string]any{"name": instanceName},
-							"spec":       updateSpec,
+							"spec":       map[string]any{"url": url},
 						},
 					}, metav1.UpdateOptions{})
 					require.NoError(t, err)
-					return false
+				}
+
+				// The legacy resource version has a precision of a millisecond, so
+				// update until it advances.
+				n := 0
+				require.Eventually(t, func() bool {
+					n++
+					update(fmt.Sprintf("https://updated-%d.example.com", n))
+					latest, err := client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
+					require.NoError(t, err)
+					return latest.GetResourceVersion() != staleRV
 				}, 3*time.Second, 25*time.Millisecond, "separate update should advance resourceVersion")
 
 				patchData, err := json.Marshal([]map[string]any{
@@ -208,8 +178,8 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 					},
 					{
 						"op":    "replace",
-						"path":  "/spec/enabled",
-						"value": true,
+						"path":  "/spec/url",
+						"value": "https://stale.example.com",
 					},
 				})
 				require.NoError(t, err)
@@ -225,8 +195,7 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 
 				spec, ok := obj.Object["spec"].(map[string]any)
 				require.True(t, ok)
-				require.Equal(t, true, spec["enabled"])
-				require.Equal(t, map[string]any{"url": "https://api.example.com"}, spec["jsonData"])
+				require.Equal(t, map[string]any{"url": "https://api.example.com"}, spec)
 
 				// Secure values are top-level and must be returned as opaque name references, never raw values.
 				secure, ok := obj.Object["secure"].(map[string]any)
@@ -294,10 +263,7 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 						"apiVersion": testAppID + "/v0alpha1",
 						"kind":       "Settings",
 						"metadata":   map[string]any{"name": instanceName},
-						"spec": map[string]any{
-							"enabled":  true,
-							"jsonData": map[string]any{"url": "https://api.example.com"},
-						},
+						"spec":       map[string]any{"url": "https://api.example.com"},
 						"secure": map[string]any{
 							"apiKey": map[string]any{"name": existingName},
 						},
@@ -368,6 +334,48 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 				}
 			})
 
+			t.Run("delete removes the settings and create restores them", func(t *testing.T) {
+				writeSettings(t)
+
+				require.NoError(t, client.Resource.Delete(ctx, instanceName, metav1.DeleteOptions{}))
+				_, err := client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
+				require.True(t, apierrors.IsNotFound(err), "expected not found, got %v", err)
+				list, err := client.Resource.List(ctx, metav1.ListOptions{})
+				require.NoError(t, err)
+				require.Empty(t, list.Items)
+
+				obj := writeSettings(t)
+				require.Equal(t, map[string]any{"url": "https://api.example.com"}, obj.Object["spec"])
+			})
+
+			// Creating and deleting settings installs and removes the plugin, which needs
+			// plugins:install.
+			t.Run("editor and viewer cannot create or delete settings", func(t *testing.T) {
+				require.NoError(t, client.Resource.Delete(ctx, instanceName, metav1.DeleteOptions{}))
+				for _, user := range []apis.User{helper.Org1.Editor, helper.Org1.Viewer} {
+					t.Run(string(user.Identity.GetOrgRole()), func(t *testing.T) {
+						c := helper.GetResourceClient(apis.ResourceClientArgs{User: user, GVR: gvrSettings})
+						_, err := c.Resource.Create(ctx, &unstructured.Unstructured{Object: map[string]any{
+							"apiVersion": testAppID + "/v0alpha1",
+							"kind":       "Settings",
+							"metadata":   map[string]any{"name": instanceName},
+							"spec":       map[string]any{"url": "https://other.example.com"},
+						}}, metav1.CreateOptions{})
+						require.True(t, apierrors.IsForbidden(err), "expected forbidden, got %v", err)
+					})
+				}
+				writeSettings(t)
+				for _, user := range []apis.User{helper.Org1.Editor, helper.Org1.Viewer} {
+					t.Run(string(user.Identity.GetOrgRole()), func(t *testing.T) {
+						c := helper.GetResourceClient(apis.ResourceClientArgs{User: user, GVR: gvrSettings})
+						err := c.Resource.Delete(ctx, instanceName, metav1.DeleteOptions{})
+						require.True(t, apierrors.IsForbidden(err), "expected forbidden, got %v", err)
+					})
+				}
+				_, err := client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
+				require.NoError(t, err, "the settings are kept")
+			})
+
 			// Writing settings needs plugins:write, as for the legacy settings endpoint.
 			t.Run("editor and viewer cannot update settings", func(t *testing.T) {
 				writeSettings(t)
@@ -381,18 +389,18 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 							"apiVersion": testAppID + "/v0alpha1",
 							"kind":       "Settings",
 							"metadata":   map[string]any{"name": instanceName},
-							"spec":       map[string]any{"enabled": true, "jsonData": map[string]any{"url": "https://other.example.com"}},
+							"spec":       map[string]any{"url": "https://other.example.com"},
 						}}, metav1.UpdateOptions{})
 						require.True(t, apierrors.IsForbidden(err), "expected forbidden, got %v", err)
 
 						_, err = c.Resource.Patch(ctx, instanceName, types.MergePatchType,
-							[]byte(`{"spec":{"enabled":false}}`), metav1.PatchOptions{})
+							[]byte(`{"spec":{"url":"https://other.example.com"}}`), metav1.PatchOptions{})
 						require.True(t, apierrors.IsForbidden(err), "expected forbidden, got %v", err)
 					})
 				}
 				obj, err := client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
 				require.NoError(t, err)
-				url, _, _ := unstructured.NestedString(obj.Object, "spec", "jsonData", "url")
+				url, _, _ := unstructured.NestedString(obj.Object, "spec", "url")
 				require.Equal(t, "https://api.example.com", url, "the settings are unchanged")
 			})
 		})

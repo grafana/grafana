@@ -11,6 +11,14 @@ handler chain, so they are authenticated and authorized like `app`, and dispatch
 on the request info the chain adds. They are not listed in discovery;
 `PostProcessOpenAPI` documents them.
 
+The object's `spec` is the plugin's settings (its `jsonData`), with no enabled flag:
+settings that exist are enabled. Creating them installs the plugin and deleting
+them removes it, which both need the `plugins:install` permission, while updating
+them needs `plugins:write` on the plugin. Updating settings that do not exist creates them. The settings of an `autoEnabled` plugin always
+exist, even when none are saved, and deleting them is an error. Legacy storage
+keeps its enabled flag, which `create` sets and `delete` clears with the
+`jsonData` and secure values kept.
+
 Unified storage saves all app settings in the `plugins.grafana.app` group and
 `app` resource, with the plugin ID as the object name. The settings API continues
 to serve each plugin's group with the name `instance`; storage translates the

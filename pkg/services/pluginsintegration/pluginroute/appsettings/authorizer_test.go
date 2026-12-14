@@ -91,12 +91,14 @@ func TestGetAuthorizerPermissions(t *testing.T) {
 		permissions                  map[string][]string
 		readOnly, missingWriteAccess bool
 		appDecision, writeDecision   authorizer.Decision
+		installDecision              authorizer.Decision // create and delete
 	}{
-		{name: "app access", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}}, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny},
-		{name: "settings write access", permissions: map[string][]string{pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}}, appDecision: authorizer.DecisionDeny, writeDecision: authorizer.DecisionAllow},
-		{name: "another plugin", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:other-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:other-app"}}, appDecision: authorizer.DecisionDeny, writeDecision: authorizer.DecisionDeny},
-		{name: "read-only with write permission", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}}, readOnly: true, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny},
-		{name: "missing write access control", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}}, missingWriteAccess: true, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny},
+		{name: "app access", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}}, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny, installDecision: authorizer.DecisionDeny},
+		{name: "settings write access", permissions: map[string][]string{pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}}, appDecision: authorizer.DecisionDeny, writeDecision: authorizer.DecisionAllow, installDecision: authorizer.DecisionDeny},
+		{name: "install access", permissions: map[string][]string{pluginaccesscontrol.ActionInstall: nil}, appDecision: authorizer.DecisionDeny, writeDecision: authorizer.DecisionDeny, installDecision: authorizer.DecisionAllow},
+		{name: "another plugin", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:other-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:other-app"}}, appDecision: authorizer.DecisionDeny, writeDecision: authorizer.DecisionDeny, installDecision: authorizer.DecisionDeny},
+		{name: "read-only with write permission", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}, pluginaccesscontrol.ActionInstall: nil}, readOnly: true, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny, installDecision: authorizer.DecisionDeny},
+		{name: "missing write access control", permissions: map[string][]string{pluginaccesscontrol.ActionAppAccess: {"plugins:id:test-app"}, pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}, pluginaccesscontrol.ActionInstall: nil}, missingWriteAccess: true, appDecision: authorizer.DecisionAllow, writeDecision: authorizer.DecisionDeny, installDecision: authorizer.DecisionDeny},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ac := settingsPermissionAccessControl{permissions: tc.permissions}
@@ -105,10 +107,16 @@ func TestGetAuthorizerPermissions(t *testing.T) {
 				opts.AccessControl = nil
 			}
 			auth := newSettingsAuthorizer("test-app", pluginaccesscontrol.NewAppAccessChecker(ac), opts)
-			for _, verb := range []string{"create", "update", "patch", "delete", "deletecollection"} {
+			for verb, want := range map[string]authorizer.Decision{
+				"create":           tc.installDecision,
+				"delete":           tc.installDecision,
+				"deletecollection": tc.installDecision,
+				"update":           tc.writeDecision,
+				"patch":            tc.writeDecision,
+			} {
 				decision, _, err := auth.Authorize(ctx, authorizer.AttributesRecord{Verb: verb, Resource: "app", Name: "instance", ResourceRequest: true})
 				require.NoError(t, err)
-				require.Equal(t, tc.writeDecision, decision, "%s settings", verb)
+				require.Equal(t, want, decision, "%s settings", verb)
 			}
 			for _, attr := range []authorizer.AttributesRecord{
 				{Verb: "get", Resource: "app", Name: "instance", ResourceRequest: true},

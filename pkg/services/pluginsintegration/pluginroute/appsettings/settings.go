@@ -18,6 +18,7 @@ import (
 	"k8s.io/apiserver/pkg/registry/rest"
 	"k8s.io/apiserver/pkg/util/dryrun"
 
+	claims "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/resource"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -87,6 +88,9 @@ type legacySettingsWriter interface {
 
 type settingsStorage struct {
 	pluginID string
+	// autoEnabled plugins are always enabled: their settings exist even when
+	// none are saved, whatever the saved row says, and cannot be deleted.
+	autoEnabled bool
 	// pluginSettings also implements legacySettingsWriter unless the store is read-only.
 	pluginSettings LegacySettingsReader // TODO we may need a caching version
 	resourceInfo   *utils.ResourceInfo
@@ -104,6 +108,13 @@ func NewLegacySettingsStore(group string, pluginID string, pluginSettings plugin
 func NewReadOnlyLegacySettingsStore(pluginID string, reader LegacySettingsReader) grafanarest.Storage {
 	// Hide any write method the reader's concrete type has.
 	return newLegacySettingsStore(pluginID, pluginID, struct{ LegacySettingsReader }{reader})
+}
+
+// setAutoEnabled makes the store always serve settings, as for plugins that
+// are always enabled. It is set where the store is registered, as the
+// provider of the store does not know the plugin's definition.
+func (s *settingsStorage) setAutoEnabled(autoEnabled bool) {
+	s.autoEnabled = autoEnabled
 }
 
 func newLegacySettingsStore(group string, pluginID string, reader LegacySettingsReader) *settingsStorage {
@@ -145,7 +156,11 @@ func (s *settingsStorage) Get(ctx context.Context, name string, _ *metav1.GetOpt
 	if name != apppluginV0.INSTANCE_NAME {
 		return nil, apierrors.NewNotFound(s.resourceInfo.GroupResource(), name)
 	}
-	return s.get(ctx)
+	obj, err := s.get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return obj, nil
 }
 
 func (s *settingsStorage) List(ctx context.Context, opts *internalversion.ListOptions) (runtime.Object, error) {
@@ -159,14 +174,18 @@ func (s *settingsStorage) List(ctx context.Context, opts *internalversion.ListOp
 			}
 		}
 	}
+	out := &apppluginV0.SettingsList{
+		ListMeta: metav1.ListMeta{ResourceVersion: getLegacySettingsResourceVersion(nil)},
+		Items:    []apppluginV0.Settings{},
+	}
 	obj, err := s.get(ctx)
+	if apierrors.IsNotFound(err) {
+		return out, nil // not installed
+	}
 	if err != nil {
 		return nil, err
 	}
-	out := &apppluginV0.SettingsList{
-		ListMeta: metav1.ListMeta{ResourceVersion: obj.ResourceVersion},
-		Items:    []apppluginV0.Settings{},
-	}
+	out.ResourceVersion = obj.ResourceVersion
 	if opts != nil {
 		if opts.LabelSelector != nil && !opts.LabelSelector.Matches(labels.Set(obj.Labels)) {
 			return out, nil
@@ -179,20 +198,28 @@ func (s *settingsStorage) List(ctx context.Context, opts *internalversion.ListOp
 	return out, nil
 }
 
+// newEmptySettings is the settings of a plugin that has none saved.
+func newEmptySettings(nsInfo claims.NamespaceInfo, pluginID string) *apppluginV0.Settings {
+	return &apppluginV0.Settings{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:            apppluginV0.INSTANCE_NAME,
+			Namespace:       nsInfo.Value,
+			UID:             getLegacySettingsUID(nsInfo.OrgID, pluginID),
+			ResourceVersion: getLegacySettingsResourceVersion(nil),
+		},
+		Spec: common.Unstructured{Object: map[string]any{}},
+	}
+}
+
+// get returns the settings of an enabled plugin, and NotFound otherwise. A
+// plugin is enabled when its saved row is, or always for auto-enabled plugins.
 func (s *settingsStorage) get(ctx context.Context) (*apppluginV0.Settings, error) {
 	nsInfo, err := request.NamespaceInfoFrom(ctx, true)
 	if err != nil {
 		return nil, err
 	}
 
-	obj := &apppluginV0.Settings{
-		ObjectMeta: metav1.ObjectMeta{
-			Name:            apppluginV0.INSTANCE_NAME,
-			Namespace:       nsInfo.Value,
-			UID:             getLegacySettingsUID(nsInfo.OrgID, s.pluginID),
-			ResourceVersion: getLegacySettingsResourceVersion(nil),
-		},
-	}
+	obj := newEmptySettings(nsInfo, s.pluginID)
 
 	ps, err := s.pluginSettings.GetPluginSettingByPluginID(ctx, &pluginsettings.GetByPluginIDArgs{
 		PluginID: s.pluginID,
@@ -205,39 +232,52 @@ func (s *settingsStorage) get(ctx context.Context) (*apppluginV0.Settings, error
 		}
 		return nil, fmt.Errorf("failed to get plugin settings: %w", err)
 	}
-	if ps != nil {
-		// Only the settings subresources need the values, so decrypt when they ask.
-		pluginsettings.WithDecryptedValues(ctx, func(ctx context.Context) (map[string]string, error) {
-			values := map[string]string{}
-			for k, v := range s.pluginSettings.DecryptedValues(ctx, ps) {
-				// Secrets removed before removals deleted the key are stored as an
-				// encrypted empty string.
-				if v != "" {
-					values[k] = v
-				}
-			}
-			return values, nil
-		})
+	if ps == nil || (!ps.Enabled && !s.autoEnabled) {
+		if s.autoEnabled {
+			return obj, nil
+		}
+		return nil, apierrors.NewNotFound(s.resourceInfo.GroupResource(), apppluginV0.INSTANCE_NAME)
+	}
 
-		secureValues := resource.InlineSecureValues{}
-		for k, v := range ps.SecureJSONData {
-			if len(v) > 0 {
-				secureValues[k] = resource.InlineSecureValue{Name: getLegacySecureValueName(s.pluginID, k)}
+	// Only the settings subresources need the values, so decrypt when they ask.
+	pluginsettings.WithDecryptedValues(ctx, func(ctx context.Context) (map[string]string, error) {
+		values := map[string]string{}
+		for k, v := range s.pluginSettings.DecryptedValues(ctx, ps) {
+			// Secrets removed before removals deleted the key are stored as an
+			// encrypted empty string.
+			if v != "" {
+				values[k] = v
 			}
 		}
+		return values, nil
+	})
 
-		obj.SetCreationTimestamp(metav1.NewTime(ps.Updated))
-		obj.SetResourceVersion(getLegacySettingsResourceVersion(ps))
-
-		obj.Spec.Enabled = ps.Enabled
-		obj.Spec.JsonData = common.Unstructured{Object: ps.JSONData}
-
-		obj.Secure = secureValues
+	secureValues := resource.InlineSecureValues{}
+	for k, v := range ps.SecureJSONData {
+		if len(v) > 0 {
+			secureValues[k] = resource.InlineSecureValue{Name: getLegacySecureValueName(s.pluginID, k)}
+		}
 	}
+
+	obj.SetCreationTimestamp(metav1.NewTime(ps.Updated))
+	obj.SetResourceVersion(getLegacySettingsResourceVersion(ps))
+	if ps.JSONData != nil {
+		obj.Spec.Object = ps.JSONData
+	}
+	obj.Secure = secureValues
 	return obj, nil
 }
 
+// Create enables the plugin in the namespace.
 func (s *settingsStorage) Create(ctx context.Context, obj runtime.Object, createValidation rest.ValidateObjectFunc, options *metav1.CreateOptions) (runtime.Object, error) {
+	if _, err := s.writer(); err != nil {
+		return nil, err
+	}
+	if _, err := s.get(ctx); err == nil {
+		return nil, apierrors.NewAlreadyExists(s.resourceInfo.GroupResource(), apppluginV0.INSTANCE_NAME)
+	} else if !apierrors.IsNotFound(err) {
+		return nil, err
+	}
 	if createValidation != nil {
 		if err := createValidation(ctx, obj); err != nil {
 			return nil, err
@@ -247,11 +287,20 @@ func (s *settingsStorage) Create(ctx context.Context, obj runtime.Object, create
 	return s.save(ctx, obj, isDryRun)
 }
 
+// Update creates the settings, which enables the plugin, when there are none.
 func (s *settingsStorage) Update(ctx context.Context, name string, objInfo rest.UpdatedObjectInfo, createValidation rest.ValidateObjectFunc, updateValidation rest.ValidateObjectUpdateFunc, _ bool, options *metav1.UpdateOptions) (runtime.Object, bool, error) {
 	if _, err := s.writer(); err != nil {
 		return nil, false, err
 	}
+	created := false
 	old, err := s.Get(ctx, name, nil)
+	if apierrors.IsNotFound(err) && name == apppluginV0.INSTANCE_NAME {
+		nsInfo, nsErr := request.NamespaceInfoFrom(ctx, true)
+		if nsErr != nil {
+			return nil, false, nsErr
+		}
+		old, err, created = newEmptySettings(nsInfo, s.pluginID), nil, true
+	}
 	if err != nil {
 		return nil, false, err
 	}
@@ -261,7 +310,11 @@ func (s *settingsStorage) Update(ctx context.Context, name string, objInfo rest.
 		return nil, false, err
 	}
 
-	if updateValidation != nil {
+	if created && createValidation != nil {
+		if err := createValidation(ctx, updated); err != nil {
+			return nil, false, err
+		}
+	} else if updateValidation != nil {
 		if err := updateValidation(ctx, updated, old); err != nil {
 			return nil, false, err
 		}
@@ -269,12 +322,54 @@ func (s *settingsStorage) Update(ctx context.Context, name string, objInfo rest.
 
 	isDryRun := options != nil && dryrun.IsDryRun(options.DryRun)
 	obj, err := s.save(ctx, updated, isDryRun)
-	return obj, false, err
+	return obj, created, err
 }
 
-func (s *settingsStorage) Delete(_ context.Context, _ string, _ rest.ValidateObjectFunc, _ *metav1.DeleteOptions) (runtime.Object, bool, error) {
-	return nil, false, apierrors.NewMethodNotSupported(s.resourceInfo.GroupResource(), "delete")
+// Delete disables the plugin in the namespace. The legacy settings have no
+// delete, so the row stays, with its jsonData and secure values.
+func (s *settingsStorage) Delete(ctx context.Context, name string, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
+	writer, err := s.writer()
+	if err != nil {
+		return nil, false, err
+	}
+	if s.autoEnabled {
+		return nil, false, errAutoEnabledDelete
+	}
+	old, err := s.Get(ctx, name, nil)
+	if err != nil {
+		return nil, false, err
+	}
+	settings := old.(*apppluginV0.Settings)
+	if deleteValidation != nil {
+		if err := deleteValidation(ctx, settings); err != nil {
+			return nil, false, err
+		}
+	}
+	if options != nil && dryrun.IsDryRun(options.DryRun) {
+		return settings, true, nil
+	}
+
+	nsInfo, err := request.NamespaceInfoFrom(ctx, true)
+	if err != nil {
+		return nil, false, err
+	}
+	if err := writer.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
+		PluginID: s.pluginID,
+		OrgID:    nsInfo.OrgID,
+		Enabled:  false,
+		JSONData: settings.Spec.Object,
+	}); err != nil {
+		if errors.Is(err, pluginsettings.ErrPluginSettingConflict) {
+			return nil, false, apierrors.NewConflict(s.resourceInfo.GroupResource(), apppluginV0.INSTANCE_NAME, err)
+		}
+		return nil, false, fmt.Errorf("failed to disable plugin settings: %w", err)
+	}
+	return settings, true, nil
 }
+
+// errAutoEnabledDelete is returned when deleting the settings of a plugin that
+// is always enabled.
+var errAutoEnabledDelete = apierrors.NewBadRequest("auto-enabled plugins cannot be deleted")
 
 func (s *settingsStorage) DeleteCollection(_ context.Context, _ rest.ValidateObjectFunc, _ *metav1.DeleteOptions, _ *internalversion.ListOptions) (runtime.Object, error) {
 	return nil, apierrors.NewMethodNotSupported(s.resourceInfo.GroupResource(), "deletecollection")
@@ -342,8 +437,8 @@ func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun
 	if err := writer.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
 		PluginID:       s.pluginID,
 		OrgID:          nsInfo.OrgID,
-		Enabled:        p.Spec.Enabled,
-		JSONData:       p.Spec.JsonData.Object,
+		Enabled:        true, // settings that exist are enabled
+		JSONData:       p.Spec.Object,
 		SecureJSONData: toSecureJSONData(p.Secure),
 	}); err != nil {
 		if errors.Is(err, pluginsettings.ErrPluginSettingDataTooLarge) {
