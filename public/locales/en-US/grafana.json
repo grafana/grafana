@@ -5171,11 +5171,21 @@
     }
   },
   "browse-resources": {
+    "feedback": {
+      "dismiss": "Dismiss question",
+      "find": "Couldn’t find something",
+      "layout": "Prefer classic",
+      "missing": "Missing feature",
+      "other": "Other",
+      "question": "Why did you switch back?",
+      "slow": "Too slow"
+    },
     "redirect": {
-      "classic": "Use classic view",
-      "dashboards": "Dashboards now open in Resources.",
+      "classic-dashboards": "Classic dashboards",
+      "classic-notebooks": "Classic notebooks",
+      "dismiss": "Dismiss tip",
       "feedback": "Give feedback",
-      "notebooks": "Notebooks now open in Resources."
+      "tip": "Use the All tab to search across resource types."
     }
   },
   "candlestick": {
