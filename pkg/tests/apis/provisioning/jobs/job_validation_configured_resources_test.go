@@ -142,16 +142,11 @@ func TestIntegrationProvisioning_JobValidationConfiguredResources(t *testing.T) 
 
 			_, err := helper.Jobs.Resource.Create(t.Context(), jobObj, metav1.CreateOptions{})
 			if tt.wantAccepted {
-				// Spec validation runs before the authorizer. The config-added kind is not served, so
-				// the authorizer can still refuse the job. Only an Invalid error means that spec
-				// validation rejected the job.
-				if err != nil {
-					require.False(t, apierrors.IsInvalid(err), "job referencing a configured kind should pass validation, got: %v", err)
-					return
-				}
-				// Best-effort cleanup: the job controller reconciles the new job concurrently, so a
-				// delete can race with a status update. Admission acceptance is the assertion here.
-				_ = helper.Jobs.Resource.Delete(t.Context(), name, metav1.DeleteOptions{})
+				// Spec validation runs before the authorizer. An Invalid error would be spec validation failed instead. The config-added kind is not served,
+				// so the authorizer refuses the job.
+				require.Error(t, err, "the authorizer should refuse a kind that is not served")
+				require.True(t, apierrors.IsForbidden(err), "job referencing a configured kind should pass validation and be refused by the authorizer, got: %v", err)
+				require.Contains(t, err.Error(), "examples.example.grafana.app is forbidden")
 				return
 			}
 
