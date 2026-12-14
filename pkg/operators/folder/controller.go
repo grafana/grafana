@@ -75,6 +75,10 @@ type InProcessDeps struct {
 	// LegacyDB is the server's own database, which holds the alert rules and library panels of the
 	// stack the server runs. The registered factory is not used in-process: it may need remote clients.
 	LegacyDB legacysql.LegacyDatabaseProvider
+	// RegisterWake, when set, lets the server's folder API queue a folder it marks terminating, so a
+	// delete does not wait for the next re-list. It is not used when NATS is enabled. The controller
+	// unregisters before it stops.
+	RegisterWake func(wake func(namespace, name string)) (unregister func())
 }
 
 // openLegacyDB hands out the server's database, which the server owns and closes.
@@ -152,6 +156,12 @@ func build(rt *runner.Runtime, in *InProcessDeps) (*runner.Parts, error) {
 		controller := cascadedelete.NewDefaultControllerWithOptions(router, searchClient, controllerOptions, handlers...)
 		// Run shuts the queue down itself, but only once the workers start; every earlier return needs it too.
 		defer controller.ShutDown()
+		// With NATS, deltas already deliver the delete; the wake only stands in for a missing watch.
+		if in != nil && in.RegisterWake != nil && !nats.Enabled(rt.Subscriber) {
+			// Run shuts the queue down before this unregisters, so a wake can arrive after; the queue
+			// drops it. On an early return, this runs before the deferred ShutDown.
+			defer in.RegisterWake(controller.Wake)()
+		}
 		handler := controller.Handler()
 
 		var reg cache.ResourceEventHandlerRegistration

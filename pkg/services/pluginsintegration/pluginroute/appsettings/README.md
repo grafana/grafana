@@ -23,5 +23,19 @@ it under the plugin ID. In single-tenant Grafana, `appplugins.registerAPIServer`
 also turns on the router middleware, since only the router serves settings. The embedded API server
 no longer registers it.
 
-The router resolves wildcard settings storage configuration at startup, before the
-shared dual-write service starts serving requests.
+To set the dual writer mode for all app plugins, use the shared storage resource in `custom.ini`:
+
+```ini
+[unified_storage.app.plugins.grafana.app]
+dualWriterMode = 2
+```
+
+The shared section overrides both plugin-specific sections and the legacy
+`[unified_storage.app.*-app]` wildcard, even when the shared mode is `0`.
+It also covers plugins loaded after startup with IDs such as `grafana-example`.
+
+Without the shared section, a plugin-specific section takes precedence over
+the wildcard. For plugins loaded after startup, the wildcard matches only IDs
+ending in `-app`. The wildcard supports only `dualWriterMode`. Grafana ignores
+`enableMigration` in that section. Changing the writer mode does not migrate
+existing data.

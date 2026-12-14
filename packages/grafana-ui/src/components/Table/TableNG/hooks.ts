@@ -68,9 +68,11 @@ import {
   buildNestedColumnWidthsMap,
   buildHeaderHeightMeasurers,
   compileFrameToRecords,
-  createTypographyContext,
   extractPixelValue,
+  getTypographyContext,
+  getTypographyContextCacheGeneration,
   isFieldFilterable,
+  subscribeToTypographyContextCache,
 } from './utils';
 
 export function useFilteredRows(rows: TableRow[], fields: Field[]) {
@@ -1032,14 +1034,22 @@ const pickColWidths = (fields: Field[], availWidth: number, contentAware?: Conte
  * by the flat and nested tables so the memoization lives in one place.
  */
 export function useTypographyCtx(theme: GrafanaTheme2): TypographyCtx {
+  const generation = useSyncExternalStore(
+    subscribeToTypographyContextCache,
+    getTypographyContextCacheGeneration,
+    getTypographyContextCacheGeneration
+  );
+
+  // The generation dependency recomputes measurements after web fonts finish loading.
   return useMemo(
     () =>
-      createTypographyContext(
-        theme.typography.fontSize,
-        theme.typography.fontFamily,
-        extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize
-      ),
-    [theme]
+      getTypographyContext(theme, {
+        fontSize: theme.typography.fontSize,
+        fontFamily: theme.typography.fontFamily,
+        letterSpacing: extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [theme, generation]
   );
 }
 
@@ -1049,15 +1059,23 @@ export function useTypographyCtx(theme: GrafanaTheme2): TypographyCtx {
  * column must be) and the height path (how many lines a wrapped label takes) measure with this one.
  */
 export function useHeaderTypographyCtx(theme: GrafanaTheme2): TypographyCtx {
+  const generation = useSyncExternalStore(
+    subscribeToTypographyContextCache,
+    getTypographyContextCacheGeneration,
+    getTypographyContextCacheGeneration
+  );
+
+  // The generation dependency recomputes measurements after web fonts finish loading.
   return useMemo(
     () =>
-      createTypographyContext(
-        theme.typography.fontSize,
-        theme.typography.fontFamily,
-        extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize,
-        theme.typography.fontWeightMedium
-      ),
-    [theme]
+      getTypographyContext(theme, {
+        fontSize: theme.typography.fontSize,
+        fontFamily: theme.typography.fontFamily,
+        letterSpacing: extractPixelValue(theme.typography.body.letterSpacing!) * theme.typography.fontSize,
+        fontWeight: theme.typography.fontWeightMedium,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [theme, generation]
   );
 }
 

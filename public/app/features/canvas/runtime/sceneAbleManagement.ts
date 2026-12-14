@@ -7,7 +7,7 @@ import { CONNECTION_ANCHOR_DIV_ID } from 'app/plugins/panel/canvas/components/co
 import {
   CONNECTION_VERTEX_ID,
   CONNECTION_VERTEX_ADD_ID,
-} from 'app/plugins/panel/canvas/components/connections/Connections';
+} from 'app/plugins/panel/canvas/components/connections/constants';
 import { VerticalConstraint, HorizontalConstraint } from 'app/plugins/panel/canvas/panelcfg.gen';
 
 import { dimensionViewable, constraintViewable, settingsViewable } from './ables';
