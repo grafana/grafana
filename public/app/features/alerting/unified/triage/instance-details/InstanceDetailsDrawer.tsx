@@ -17,7 +17,6 @@ import {
   LoadingPlaceholder,
   Stack,
   Text,
-  TextLink,
   useStyles2,
   useTheme2,
 } from '@grafana/ui';
@@ -32,10 +31,8 @@ import { InstanceSilenceForm } from '../../components/silences/InstanceSilenceFo
 import { isNotificationHistoryEnabled } from '../../featureToggles';
 import { isAlertQueryOfAlertData } from '../../rule-editor/formProcessing';
 import { useIsStateHistoryAvailable } from '../../utils/config';
-import { GRAFANA_RULES_SOURCE_NAME } from '../../utils/constants';
 import { labelsToMatchersParam } from '../../utils/matchers';
 import { stringifyErrorLike } from '../../utils/misc';
-import { groups, rulesNav } from '../../utils/navigation';
 import { useWorkbenchContext } from '../WorkbenchContext';
 
 import { DrawerTimeRangeInfoBanner } from './DrawerTimeRangeInfoBanner';
