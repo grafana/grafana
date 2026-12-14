@@ -3436,16 +3436,19 @@
     {
       "metadata": {
         "name": "grafana.dashboardSidebarExplicitOpen",
-        "resourceVersion": "1794214035595",
-        "creationTimestamp": "2026-11-09T08:47:15Z"
+        "resourceVersion": "1797257872791",
+        "creationTimestamp": "2026-11-09T08:47:15Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-14 14:17:52.791705 +0000 UTC"
+        }
       },
       "spec": {
         "description": "In dashboard edit mode, opens the sidebar only through explicit user actions and keeps it closed until explicitly reopened",
-        "stage": "experimental",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
         "hideFromDocs": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {
@@ -4003,16 +4006,19 @@
     {
       "metadata": {
         "name": "grafana.panelActionsPopover",
-        "resourceVersion": "1792493817898",
-        "creationTimestamp": "2026-10-20T10:56:57Z"
+        "resourceVersion": "1797257872791",
+        "creationTimestamp": "2026-10-20T10:56:57Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-14 14:17:52.791705 +0000 UTC"
+        }
       },
       "spec": {
         "description": "Replaces the dashboard panel menu button and hover widget with a panel actions popover in view and edit mode",
-        "stage": "experimental",
+        "stage": "GA",
         "codeowner": "@grafana/dashboards-squad",
         "frontend": true,
         "hideFromDocs": true,
-        "expression": "false"
+        "expression": "true"
       }
     },
     {

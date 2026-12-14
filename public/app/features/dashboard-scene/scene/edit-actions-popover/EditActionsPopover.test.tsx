@@ -479,6 +479,9 @@ describe('<EditActionsPopover />', () => {
     }
 
     test('with grafana.panelActionsPopover off, it opens after the pointer rests for 225ms and fades in', async () => {
+      await act(async () => {
+        setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: false });
+      });
       const { elements } = renderEditActionsPopover();
 
       await hoverAndWait(elements.children(), PANEL_ACTIONS_POPOVER_REST_DURATION_MS);
@@ -492,9 +495,6 @@ describe('<EditActionsPopover />', () => {
     });
 
     test('with grafana.panelActionsPopover on, it opens after the pointer rests for 150ms, without a fade', async () => {
-      await act(async () => {
-        setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true });
-      });
       const { elements } = renderEditActionsPopover();
 
       await hoverAndWait(elements.children(), PANEL_ACTIONS_POPOVER_REST_DURATION_MS);

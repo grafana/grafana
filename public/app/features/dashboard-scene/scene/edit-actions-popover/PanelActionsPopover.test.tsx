@@ -230,10 +230,6 @@ describe('<PanelActionsWrapper />', () => {
   });
 
   describe('when grafana.panelActionsPopover is on', () => {
-    beforeEach(async () => {
-      await setPanelActionsPopoverFlag(true);
-    });
-
     test('in view mode, Edit, Explore, Expand and More actions are shown, with Edit and Explore grouped', async () => {
       const panel = createPanel();
       createDashboard(panel);
@@ -253,7 +249,7 @@ describe('<PanelActionsWrapper />', () => {
 
     test('in view mode on a small screen with mobile edit deprecation, Edit is not shown, like in the panel menu', async () => {
       await act(async () => {
-        setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true, [FlagKeys.GrafanaMobileEditDeprecation]: true });
+        setTestFlags({ [FlagKeys.GrafanaMobileEditDeprecation]: true });
       });
       setMobileViewport();
       const panel = createPanel();
@@ -453,10 +449,6 @@ describe('<PanelActionsWrapper />', () => {
     });
 
     test('when explicit sidebar opening is enabled, clicking Settings opens the panel settings', async () => {
-      setTestFlags({
-        [FlagKeys.GrafanaPanelActionsPopover]: true,
-        [FlagKeys.GrafanaDashboardSidebarExplicitOpen]: true,
-      });
       const panel = createPanel();
       const dashboard = createDashboard(panel, { isEditing: true });
       const user = userEvent.setup();
@@ -470,10 +462,6 @@ describe('<PanelActionsWrapper />', () => {
     });
 
     test('when explicit sidebar opening is enabled, Settings in a repeated row opens the source panel settings', async () => {
-      setTestFlags({
-        [FlagKeys.GrafanaPanelActionsPopover]: true,
-        [FlagKeys.GrafanaDashboardSidebarExplicitOpen]: true,
-      });
       const { dashboard, panel } = buildDashboardWithRepeatedRow();
       const user = userEvent.setup();
 
@@ -525,7 +513,6 @@ describe('<PanelActionsWrapper />', () => {
     test('clicking Edit while viewing switches to edit mode, crediting the popover, and reports the view mode it was clicked in', async () => {
       await act(async () => {
         setTestFlags({
-          [FlagKeys.GrafanaPanelActionsPopover]: true,
           [FlagKeys.GrafanaDashboardPreviewMode]: true,
           dashboardNewLayouts: true,
         });
@@ -872,7 +859,7 @@ describe('<PanelActionsWrapper />', () => {
         // The active dashboard applies the edits, and its keyboard shortcuts unsubscribe from app events on deactivate.
         jest.mocked(appEvents.subscribe).mockReturnValue(new Subscription());
         await act(async () => {
-          setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true, [FlagKeys.GrafanaPanelQuickEdits]: true });
+          setTestFlags({ [FlagKeys.GrafanaPanelQuickEdits]: true });
         });
       });
 

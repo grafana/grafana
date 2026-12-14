@@ -83,8 +83,6 @@ describe('AutoGridResizeIntercept', () => {
 });
 
 describe('AutoGridResizeIntercept with explicit sidebar opening enabled', () => {
-  testWithFlags({ 'grafana.dashboardSidebarExplicitOpen': true });
-
   it('when choosing Edit auto layout with the sidebar closed, opens the container settings', async () => {
     const { scene, item } = buildResizeInterceptScene();
     const { actions } = renderResizeIntercept(item);

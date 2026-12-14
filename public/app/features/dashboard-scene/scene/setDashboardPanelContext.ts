@@ -52,7 +52,7 @@ export function setDashboardPanelContext(vizPanel: VizPanel, context: PanelConte
 
   context.adHocTransformations = vizPanel.getRuntimeTransformations();
 
-  if (getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, false)) {
+  if (getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelActionsPopover, true)) {
     // Keeps the series limit control from @grafana/scenes visible on untitled panels, instead of moving it into the popover
     context.forceVisibleHeader = () => isSeriesLimitShown(vizPanel);
   }

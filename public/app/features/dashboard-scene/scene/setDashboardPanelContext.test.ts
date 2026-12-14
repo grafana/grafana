@@ -228,6 +228,9 @@ describe('setDashboardPanelContext', () => {
     }
 
     it('is not provided while the panel actions popover flag is off', () => {
+      getBooleanValueFn.mockImplementation((key: string, defaultValue: boolean) =>
+        key === FlagKeys.GrafanaPanelActionsPopover ? false : defaultValue
+      );
       const { context } = buildTestScene({});
 
       expect(context.forceVisibleHeader).toBeUndefined();
@@ -239,9 +242,6 @@ describe('setDashboardPanelContext', () => {
       { desc: 'fewer series than the limit', seriesLimit: 2, seriesCount: 1, expected: false },
       { desc: 'no series limit', seriesLimit: undefined, seriesCount: 3, expected: false },
     ])('is $expected for a panel with $desc', ({ seriesLimit, seriesCount, expected }) => {
-      getBooleanValueFn.mockImplementation((key: string, defaultValue: boolean) =>
-        key === FlagKeys.GrafanaPanelActionsPopover ? true : defaultValue
-      );
       const { vizPanel, context } = buildTestScene({});
       vizPanel.setState({ seriesLimit });
       setSeriesCount(vizPanel, seriesCount);
