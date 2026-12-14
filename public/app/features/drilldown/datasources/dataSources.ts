@@ -25,7 +25,10 @@ export const SIGNAL_TYPES: Record<Signal, string[]> = {
   profiles: ['grafana-pyroscope-datasource'],
 };
 
-/** The chosen data sources live in the URL as variables, the same `var-` form the Drilldown apps read. */
+/**
+ * The chosen data sources live in the URL as one `var-ds-<signal>` variable each. The names belong to this page: the
+ * Drilldown apps read `var-ds`, and Profiles Drilldown `var-dataSource`, which the links fill with the chosen uid.
+ */
 export const dataSourceParam = (signal: Signal) => `var-ds-${signal}`;
 
 export type DataSourceChoices = Partial<Record<Signal, string>>;
