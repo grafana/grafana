@@ -86,54 +86,43 @@ func (s *ServiceAccountsStoreImpl) UpdateServiceAccount(
 	orgId, serviceAccountId int64,
 	saForm *serviceaccounts.UpdateServiceAccountForm,
 ) (*serviceaccounts.ServiceAccountProfileDTO, error) {
-	updatedUser := &serviceaccounts.ServiceAccountProfileDTO{}
+	var updatedUser *serviceaccounts.ServiceAccountProfileDTO
+	query := &serviceaccounts.GetServiceAccountQuery{OrgID: orgId, ID: serviceAccountId}
 
-	err := s.sqlStore.WithTransactionalDbSession(ctx, func(sess *db.Session) error {
+	err := s.sqlStore.InTransaction(ctx, func(ctx context.Context) error {
 		var err error
-		updatedUser, err = s.RetrieveServiceAccount(ctx, &serviceaccounts.GetServiceAccountQuery{OrgID: orgId, ID: serviceAccountId})
+		updatedUser, err = s.RetrieveServiceAccount(ctx, query)
+		if err != nil || (saForm.Name == nil && saForm.Role == nil && saForm.IsDisabled == nil) {
+			return err
+		}
+
+		err = s.sqlStore.WithDbSession(ctx, func(sess *db.Session) error {
+			updateTime := time.Now()
+			if saForm.Role != nil {
+				orgUser := org.OrgUser{Role: *saForm.Role, Updated: updateTime}
+				if _, err := sess.Where("org_id = ? AND user_id = ?", orgId, serviceAccountId).Update(&orgUser); err != nil {
+					return err
+				}
+			}
+
+			// GET reads updatedAt from user.updated, even for role-only changes.
+			user := user.User{Updated: updateTime}
+			if saForm.IsDisabled != nil {
+				user.IsDisabled = *saForm.IsDisabled
+				sess.UseBool("is_disabled")
+			}
+			if saForm.Name != nil {
+				user.Name = *saForm.Name
+			}
+			_, err := sess.ID(serviceAccountId).Update(&user)
+			return err
+		})
 		if err != nil {
 			return err
 		}
 
-		if saForm.Name == nil && saForm.Role == nil && saForm.IsDisabled == nil {
-			return nil
-		}
-
-		updateTime := time.Now()
-		if saForm.Role != nil {
-			var orgUser org.OrgUser
-			orgUser.Role = *saForm.Role
-			orgUser.Updated = updateTime
-
-			if _, err := sess.Where("org_id = ? AND user_id = ?", orgId, serviceAccountId).Update(&orgUser); err != nil {
-				return err
-			}
-
-			updatedUser.Role = string(*saForm.Role)
-		}
-
-		if saForm.Name != nil || saForm.IsDisabled != nil {
-			user := user.User{
-				Updated: updateTime,
-			}
-
-			if saForm.IsDisabled != nil {
-				user.IsDisabled = *saForm.IsDisabled
-				updatedUser.IsDisabled = *saForm.IsDisabled
-				sess.UseBool("is_disabled")
-			}
-
-			if saForm.Name != nil {
-				user.Name = *saForm.Name
-				updatedUser.Name = *saForm.Name
-			}
-
-			if _, err := sess.ID(serviceAccountId).Update(&user); err != nil {
-				return err
-			}
-		}
-
-		return nil
+		updatedUser, err = s.RetrieveServiceAccount(ctx, query)
+		return err
 	})
 
 	return updatedUser, err

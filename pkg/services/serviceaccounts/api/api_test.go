@@ -1,25 +1,31 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/api/routing"
+	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/infra/usagestats"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/services/serviceaccounts"
+	"github.com/grafana/grafana/pkg/services/serviceaccounts/manager"
 	satests "github.com/grafana/grafana/pkg/services/serviceaccounts/tests"
 	"github.com/grafana/grafana/pkg/services/user"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/util/testutil"
 	"github.com/grafana/grafana/pkg/web/webtest"
 )
 
@@ -244,6 +250,58 @@ func TestServiceAccountsAPI_UpdateServiceAccount(t *testing.T) {
 
 			assert.Equal(t, tt.expectedCode, res.StatusCode)
 			require.NoError(t, res.Body.Close())
+		})
+	}
+}
+
+func TestIntegrationServiceAccountsAPI_UpdateServiceAccountTimestamp(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	cfg := setting.NewCfg()
+	store := db.NewTestStore(t, db.WithCfg(cfg))
+	sa := satests.SetupUserServiceAccount(t, store, cfg, satests.TestUser{Login: "timestamp-test", IsServiceAccount: true})
+	server := setupTests(t, func(api *ServiceAccountsAPI) {
+		var err error
+		api.service, err = manager.ProvideServiceAccountsService(cfg, &usagestats.NoopUsageStats{}, store, nil, nil, nil, nil, api.accesscontrolService, api.permissionService, nil)
+		require.NoError(t, err)
+	})
+	path := fmt.Sprintf("/api/serviceaccounts/%d", sa.ID)
+	scope := accesscontrol.GetResourceScope(serviceaccounts.ScopeServiceAccountRoot, fmt.Sprint(sa.ID))
+	caller := &user.SignedInUser{OrgID: sa.OrgID, OrgRole: org.RoleAdmin, Permissions: map[int64]map[string][]string{
+		sa.OrgID: {serviceaccounts.ActionRead: {scope}, serviceaccounts.ActionWrite: {scope}},
+	}}
+
+	for _, tc := range []struct{ name, patch string }{
+		{name: "rename", patch: `{"name":"renamed"}`},
+		{name: "role only", patch: `{"role":"Editor"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			oldUpdated := time.Date(2022, time.January, 1, 0, 0, 0, 0, time.UTC)
+			require.NoError(t, store.WithDbSession(t.Context(), func(sess *db.Session) error {
+				_, err := sess.ID(sa.ID).Cols("updated").Update(&user.User{Updated: oldUpdated})
+				return err
+			}))
+
+			patch := server.NewRequest(http.MethodPatch, path, strings.NewReader(tc.patch))
+			webtest.RequestWithSignedInUser(patch, caller)
+			res, err := server.SendJSON(patch)
+			require.NoError(t, err)
+			defer res.Body.Close()
+			require.Equal(t, http.StatusOK, res.StatusCode)
+			var updated UpdateServiceAccountResponse
+			require.NoError(t, json.NewDecoder(res.Body).Decode(&updated.Body))
+			require.NotNil(t, updated.Body.ServiceAccount)
+
+			get := server.NewGetRequest(path)
+			webtest.RequestWithSignedInUser(get, caller)
+			res, err = server.Send(get)
+			require.NoError(t, err)
+			defer res.Body.Close()
+			require.Equal(t, http.StatusOK, res.StatusCode)
+			var retrieved serviceaccounts.ServiceAccountProfileDTO
+			require.NoError(t, json.NewDecoder(res.Body).Decode(&retrieved))
+			assert.True(t, retrieved.Updated.After(oldUpdated), "GET updatedAt did not advance: %v", retrieved.Updated)
+			assert.Equal(t, retrieved.Updated, updated.Body.ServiceAccount.Updated)
 		})
 	}
 }
