@@ -5,16 +5,25 @@ import (
 	"encoding/json"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace/noop"
 
 	"github.com/grafana/grafana-app-sdk/resource"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	apppluginV0 "github.com/grafana/grafana/pkg/apis/appplugin/v0alpha1"
 	"github.com/grafana/grafana/pkg/plugins"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/encryption/manager"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/inline"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/testutils"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginsettings"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
+	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/migrations"
+	unifiedresource "github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
@@ -127,4 +136,82 @@ func TestMigrateSettings_DecryptionFailure(t *testing.T) {
 	require.ErrorContains(t, err, "decrypting secret")
 	require.Empty(t, stream.sent, "settings must not be migrated without their secrets")
 	require.Empty(t, secrets.created)
+}
+
+func TestMigrateSettings_SQLiteTransaction(t *testing.T) {
+	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
+	tracer := noop.NewTracerProvider().Tracer("test")
+	cfg := setting.NewCfg()
+	cfg.SecretsManagement.DataKeysCacheTTL = time.Hour
+	cache := manager.ProvideOSSDataKeyCache(tracer, cfg)
+	tu := testutils.Setup(t, testutils.WithMutateCfg(func(cfg *testutils.SetupConfig) {
+		cfg.DataKeyCache = cache
+	}))
+	ctx := testutils.CreateUserAuthContext(t.Context(), "default", nil)
+	settings := &pluginsettings.FakePluginSettings{Plugins: map[string]*pluginsettings.DTO{
+		"enabled-app": {PluginID: "enabled-app", OrgID: 1, Enabled: true,
+			SecureJSONData: map[string][]byte{"apiKey": []byte("plain")}},
+	}}
+	m := &settingsMigrator{
+		settings: settings,
+		plugins:  pluginstore.NewFakePluginStore(),
+		secrets:  inline.NewLocalInlineSecureValueService(tracer, tu.SecureValueService, nil),
+	}
+	db := tu.SQLStore.GetEngine().DB().DB
+	_, err := db.ExecContext(ctx, "CREATE TABLE app_settings_migration_lock (id INTEGER)")
+	require.NoError(t, err)
+
+	var previousSecret string
+	for _, attempt := range []string{"rollback", "commit", "rollback replacement", "replace"} {
+		if !t.Run(attempt, func(t *testing.T) {
+			tx, err := db.BeginTx(ctx, nil)
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = tx.Rollback() })
+			_, err = tx.ExecContext(ctx, "INSERT INTO app_settings_migration_lock VALUES (1)")
+			require.NoError(t, err)
+			txCtx := unifiedresource.ContextWithTransaction(ctx, tx)
+			stream := &recordingStream{}
+			require.NoError(t, m.MigrateSettings(txCtx, 1, migrations.MigrateOptions{
+				Namespace: "default", Progress: func(int, string) {},
+			}, stream))
+			require.Len(t, stream.sent, 1)
+			obj := &apppluginV0.Settings{}
+			require.NoError(t, json.Unmarshal(stream.sent[0].Value, obj))
+			name := obj.Secure["apiKey"].Name
+			sv, err := tu.SecureValueService.Read(txCtx, xkube.Namespace("default"), name)
+			require.NoError(t, err)
+			stored, err := tu.EncryptedValueStorage.Get(txCtx, xkube.Namespace("default"), name, sv.Status.Version)
+			require.NoError(t, err)
+			value, err := tu.EncryptionManager.Decrypt(txCtx, xkube.Namespace("default"), stored.EncryptedPayload, contracts.EncryptionOption{})
+			require.NoError(t, err)
+			require.Equal(t, "plain", string(value))
+			_, cached, err := cache.GetById(ctx, "default", stored.DataKeyID)
+			require.NoError(t, err)
+			require.False(t, cached, "uncommitted keys must not enter the cache through encryption or decryption")
+			if attempt == "rollback" || attempt == "rollback replacement" {
+				require.NoError(t, tx.Rollback())
+				_, err = tu.SecureValueService.Read(ctx, xkube.Namespace("default"), name)
+				require.ErrorIs(t, err, contracts.ErrSecureValueNotFound)
+				if previousSecret != "" {
+					_, err = tu.SecureValueService.Read(ctx, xkube.Namespace("default"), previousSecret)
+					require.NoError(t, err, "rolling back cleanup must preserve the previous secret")
+				}
+				return
+			}
+			require.NoError(t, tx.Commit())
+			stored, err = tu.EncryptedValueStorage.Get(ctx, xkube.Namespace("default"), name, sv.Status.Version)
+			require.NoError(t, err)
+			// Bypass the cache to prove the key survived the transaction alongside the secret.
+			value, err = tu.EncryptionManager.Decrypt(ctx, xkube.Namespace("default"), stored.EncryptedPayload, contracts.EncryptionOption{SkipCache: true})
+			require.NoError(t, err)
+			require.Equal(t, "plain", string(value))
+			if previousSecret != "" {
+				_, err = tu.SecureValueService.Read(ctx, xkube.Namespace("default"), previousSecret)
+				require.ErrorIs(t, err, contracts.ErrSecureValueNotFound)
+			}
+			previousSecret = name
+		}) {
+			return
+		}
+	}
 }
