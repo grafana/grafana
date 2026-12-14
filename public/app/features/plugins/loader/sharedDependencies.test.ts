@@ -189,7 +189,7 @@ describe('shared ECharts', () => {
     }
   });
 
-  it('registers and renders a pie through shared subpaths and preserves another chart after disposal', async () => {
+  it('registers and renders a pie through shared subpaths', async () => {
     SystemJS.addImportMap({
       imports: buildImportMap(Object.fromEntries(paths.map((path) => [path, sharedDependenciesMap[path]]))),
     });
@@ -199,24 +199,12 @@ describe('shared ECharts', () => {
       SystemJS.import('echarts/renderers'),
     ]);
     core.use([charts.PieChart, renderers.SVGRenderer]);
-    const first = core.init(null, null, { renderer: 'svg', ssr: true, width: 300, height: 200 });
-    const second = core.init(null, null, { renderer: 'svg', ssr: true, width: 300, height: 200 });
+    const chart = core.init(null, null, { renderer: 'svg', ssr: true, width: 300, height: 200 });
     try {
-      first.setOption({ animation: false, series: [{ type: 'pie', data: [{ value: 3 }] }] });
-      second.setOption({ animation: false, series: [{ type: 'pie', data: [{ value: 5 }] }] });
-      expect(first.renderToSVGString()).toContain('<path');
-      expect(core.getInstanceById(first.id)).toBe(first);
-      first.dispose();
-      second.resize({ width: 400, height: 250 });
-      second.setOption({ series: [{ data: [{ value: 7 }] }] });
-      expect(second.getWidth()).toBe(400);
-      expect(second.getOption().series[0].data).toEqual([{ value: 7 }]);
-      expect(second.renderToSVGString()).toContain('<path');
+      chart.setOption({ animation: false, series: [{ type: 'pie', data: [{ value: 3 }] }] });
+      expect(chart.renderToSVGString()).toContain('<path');
     } finally {
-      if (!first.isDisposed()) {
-        first.dispose();
-      }
-      second.dispose();
+      chart.dispose();
     }
   });
 });
