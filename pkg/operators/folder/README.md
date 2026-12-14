@@ -29,7 +29,7 @@ Two identities are involved, and each needs its own permissions.
 
 ### The user who deletes the folder
 
-The controller deletes the contents as its own identity, so with the toggle on the folders API checks the requester's access to the contents on every delete, forced or not, before the folder is marked terminating. A folder that is already terminating, and a subfolder the controller deletes under one, are not checked again. A requester without any of these gets a `403`, and the folder is left untouched.
+The controller deletes the contents as its own identity, so with the toggle on the folders API checks the requester's access to the contents on every delete, forced or not, before the folder is marked terminating. A folder that is already terminating, and a subfolder the controller deletes under one, whether as itself or as the requester recorded on that folder, are not checked again. A requester without any of these gets a `403`, and the folder is left untouched.
 
 In addition to the permission to delete the folder itself, the requester needs:
 
