@@ -2361,6 +2361,17 @@
           }
         }
       },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind": {
+        "type": "object",
+        "properties": {
+          "ConditionalRenderingTimeRangeSizeKind": {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingTimeRangeSizeKind"
+          },
+          "ConditionalRenderingVariableKind": {
+            "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKind"
+          }
+        }
+      },
       "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableSpec": {
         "type": "object",
         "required": [
@@ -3661,6 +3672,14 @@
           "hidden"
         ],
         "properties": {
+          "conditionalRendering": {
+            "description": "When set, the query only runs while the group evaluates to visible",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryConditionalRenderingGroupKind"
+              }
+            ]
+          },
           "hidden": {
             "type": "boolean",
             "default": false
@@ -3754,6 +3773,10 @@
           "text"
         ],
         "properties": {
+          "placement": {
+            "description": "Placement can be used to display the prompt somewhere else on the dashboard other than above the visualisations. Only prompts saved on the dashboard have a controls menu to be placed in. Rows and tabs ignore it.",
+            "type": "string"
+          },
           "sources": {
             "description": "The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on.",
             "type": "array",
@@ -3787,6 +3810,52 @@
                 "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardElementReference"
               }
             ]
+          }
+        }
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryConditionalRenderingGroupKind": {
+        "description": "Conditional rendering group of a panel query. Same as ConditionalRenderingGroupKind without the data item, which cannot be evaluated for a query since it would depend on the data that the query produces.",
+        "type": "object",
+        "required": [
+          "kind",
+          "spec"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "default": ""
+          },
+          "spec": {
+            "default": {},
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryConditionalRenderingGroupSpec"
+              }
+            ]
+          }
+        }
+      },
+      "com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardQueryConditionalRenderingGroupSpec": {
+        "type": "object",
+        "required": [
+          "visibility",
+          "condition",
+          "items"
+        ],
+        "properties": {
+          "condition": {
+            "type": "string",
+            "default": ""
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.dashboard.pkg.apis.dashboard.v2.DashboardConditionalRenderingVariableKindOrConditionalRenderingTimeRangeSizeKind"
+            }
+          },
+          "visibility": {
+            "type": "string",
+            "default": ""
           }
         }
       },

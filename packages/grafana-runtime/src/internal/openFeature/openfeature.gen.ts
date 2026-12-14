@@ -28,6 +28,8 @@ export const FlagKeys = {
   AlertingLegacyGroupsMigration: "alerting.legacyGroupsMigration",
   /** Enable manually starting an Assistant investigation from the alert instance drawer. */
   AlertingManualAssistantInvestigation: "alerting.manualAssistantInvestigation",
+  /** Enable published findings in the Optimizer tab on the alert quality page. */
+  AlertingOptimizer: "alerting.optimizer",
   /** Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them. */
   AlertingRuleQuality: "alerting.ruleQuality",
   /** Enable fixing alert rule quality issues with Grafana Assistant on the alert quality page. */
@@ -40,8 +42,6 @@ export const FlagKeys = {
   AlertingRuleReviews: "alerting.ruleReviews",
   /** Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source */
   AlertingSyncExternalAlertmanager: "alerting.syncExternalAlertmanager",
-  /** Show the Assistant Watchers banner on the alert rule list. Watchers are only available in Grafana Cloud. */
-  AlertingWatchersBanner: "alerting.watchersBanner",
   /** Enables enhanced stat mode for the Alert List panel with thresholds, value mappings, and linking */
   AlertingAlertListPanelEnhancements: "alertingAlertListPanelEnhancements",
   /** Rule backtesting API for alerting */
@@ -62,8 +62,6 @@ export const FlagKeys = {
   AlertingListViewV2PreviewToggle: "alertingListViewV2PreviewToggle",
   /** Enables the migration wizard UI to migrate alert rules and notification resources from external sources to Grafana Alerting */
   AlertingMigrationWizardUI: "alertingMigrationWizardUI",
-  /** Enables the new Alerting navigation structure with improved menu grouping */
-  AlertingNavigationV2: "alertingNavigationV2",
   /** Uses Prometheus rules as the primary source of truth for ruler-enabled data sources */
   AlertingPrometheusRulesPrimary: "alertingPrometheusRulesPrimary",
   /** Enables the UI functionality to recover and view deleted alert rules */
@@ -110,7 +108,7 @@ export const FlagKeys = {
   CrashDetection: "crashDetection",
   /** Enables creating alert rules from a panel using a drawer UI */
   CreateAlertRuleFromPanel: "createAlertRuleFromPanel",
-  /** Enables Critical User Journey (CUJ) tracking */
+  /** Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking */
   CujTracking: "cujTracking",
   /** Copies the annotations a dashboard panel shows into a notebook when the panel is added to it */
   DashboardNotebookAnnotations: "dashboard.notebookAnnotations",
@@ -130,8 +128,6 @@ export const FlagKeys = {
   DashboardTemplates: "dashboardTemplates",
   /** Enables the Assistant button in the dashboard templates card */
   DashboardTemplatesAssistantButton: "dashboardTemplatesAssistantButton",
-  /** Enables undo/redo in dynamic dashboards */
-  DashboardUndoRedo: "dashboardUndoRedo",
   /** Enables dashboard validator app to run compatibility checks between a dashboard and data source */
   DashboardValidatorApp: "dashboardValidatorApp",
   /** Stops an open dashboard from subscribing to Grafana Live save notices */
@@ -202,6 +198,8 @@ export const FlagKeys = {
   GrafanaCmdkHybridSearchSkipRerank: "grafana.cmdkHybridSearchSkipRerank",
   /** Enables using the Config From Query Results transformation's Dynamic Field Name option */
   GrafanaConfigFromQueryDynamicName: "grafana.configFromQueryDynamicName",
+  /** Enables Critical User Journey (CUJ) tracking */
+  GrafanaCujTracking: "grafana.cujTracking",
   /** Enables custom dashboard templates for enterprise */
   GrafanaCustomDashboardTemplates: "grafana.customDashboardTemplates",
   /** Allows users to customise the mega menu by hiding top-level navigation items they are not interested in */
@@ -254,6 +252,8 @@ export const FlagKeys = {
   GrafanaLogsInfiniteScrollTop: "grafana.logsInfiniteScrollTop",
   /** Opens the mega menu over the page while the pointer rests on its toggle, and docks it when the toggle is clicked on wide screens. The toggle in the docked menu's header closes it, in place of the footer's dock button */
   GrafanaMegaMenuPeekAndDock: "grafana.megaMenuPeekAndDock",
+  /** Lets users resize the mega menu by dragging a handle on its edge */
+  GrafanaMegaMenuResizable: "grafana.megaMenuResizable",
   /** Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports */
   GrafanaMobileEditDeprecation: "grafana.mobileEditDeprecation",
   /** Enables multi-tenant fallback behavior */
@@ -286,6 +286,8 @@ export const FlagKeys = {
   GrafanaPanelPluginTransformations: "grafana.panelPluginTransformations",
   /** Adds quick edits for a panel's most-changed options to the panel edit popover in dashboard edit mode */
   GrafanaPanelQuickEdits: "grafana.panelQuickEdits",
+  /** Shows a Documentation tab on the plugin details page for plugins that ship catalog docs */
+  GrafanaPluginCatalogDocs: "grafana.pluginCatalogDocs",
   /** Pass React elements in plugin extension props by reference */
   GrafanaPluginExtensionReactElementProps: "grafana.pluginExtensionReactElementProps",
   /** Nest app plugin navigation items in the mega menu based on their URL path hierarchy */
@@ -426,23 +428,17 @@ export const FlagKeys = {
   SqlExpressionsColumnAutoComplete: "sqlExpressionsColumnAutoComplete",
   /** Enables option to position series names above bars in the state timeline panel */
   StateTimelineNameAboveBars: "stateTimeline.nameAboveBars",
-  /** Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page */
+  /** Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page */
   SuggestedDashboards: "suggestedDashboards",
   /** Enables the 'Customize with Assistant' button on suggested dashboard cards */
   SuggestedDashboardsAssistantButton: "suggestedDashboardsAssistantButton",
-  /** Sizes TableNG auto-width columns to fit their content instead of distributing evenly */
-  TableAutoColumnWidths: "table.autoColumnWidths",
   /** Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT) */
   TableInspectDataTableNG: "table.inspectDataTableNG",
-  /** Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height */
-  TablePaginationPageSize: "table.paginationPageSize",
-  /** Enables the refreshed table experience: reworked column headers and ad hoc column interactions */
+  /** Enables the refreshed table experience: reworked column headers and column interactions */
   TableRefresh: "table.refresh",
-  /** Catch-all toggle for new features developed as part of the Q3 table panel refresh */
-  TableRefreshNewFeatures: "table.refreshNewFeatures",
   /** Enables shared crosshair in table panel */
   TableSharedCrosshair: "tableSharedCrosshair",
-  /** Enables the new features in text panel */
+  /** Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect. */
   TextNewFeatures: "text.newFeatures",
   /** Show transformation quick-start cards in empty transformations state */
   TransformationsEmptyPlaceholder: "transformationsEmptyPlaceholder",
@@ -532,6 +528,17 @@ export const useFlagAlertingManualAssistantInvestigation = (options?: ReactFlagE
 };
 
 /**
+ * Enable published findings in the Optimizer tab on the alert quality page.
+ *
+ * **Details:**
+ * - flag key: `alerting.optimizer`
+ * - default value: `false`
+ */
+export const useFlagAlertingOptimizer = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.optimizer", false, options).value;
+};
+
+/**
  * Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them.
  *
  * **Details:**
@@ -595,17 +602,6 @@ export const useFlagAlertingRuleReviews = (options?: ReactFlagEvaluationOptions)
  */
 export const useFlagAlertingSyncExternalAlertmanager = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.syncExternalAlertmanager", false, options).value;
-};
-
-/**
- * Show the Assistant Watchers banner on the alert rule list. Watchers are only available in Grafana Cloud.
- *
- * **Details:**
- * - flag key: `alerting.watchersBanner`
- * - default value: `false`
- */
-export const useFlagAlertingWatchersBanner = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("alerting.watchersBanner", false, options).value;
 };
 
 /**
@@ -716,17 +712,6 @@ export const useFlagAlertingListViewV2PreviewToggle = (options?: ReactFlagEvalua
  */
 export const useFlagAlertingMigrationWizardUI = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alertingMigrationWizardUI", false, options).value;
-};
-
-/**
- * Enables the new Alerting navigation structure with improved menu grouping
- *
- * **Details:**
- * - flag key: `alertingNavigationV2`
- * - default value: `true`
- */
-export const useFlagAlertingNavigationV2 = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("alertingNavigationV2", true, options).value;
 };
 
 /**
@@ -844,10 +829,10 @@ export const useFlagAssistantDashboardPlanEditing = (options?: ReactFlagEvaluati
  *
  * **Details:**
  * - flag key: `assistant.dashboardPlanning`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagAssistantDashboardPlanning = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("assistant.dashboardPlanning", false, options).value;
+  return useFlag("assistant.dashboardPlanning", true, options).value;
 };
 
 /**
@@ -983,7 +968,7 @@ export const useFlagCreateAlertRuleFromPanel = (options?: ReactFlagEvaluationOpt
 };
 
 /**
- * Enables Critical User Journey (CUJ) tracking
+ * Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking
  *
  * **Details:**
  * - flag key: `cujTracking`
@@ -1090,17 +1075,6 @@ export const useFlagDashboardTemplates = (options?: ReactFlagEvaluationOptions):
  */
 export const useFlagDashboardTemplatesAssistantButton = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("dashboardTemplatesAssistantButton", false, options).value;
-};
-
-/**
- * Enables undo/redo in dynamic dashboards
- *
- * **Details:**
- * - flag key: `dashboardUndoRedo`
- * - default value: `true`
- */
-export const useFlagDashboardUndoRedo = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("dashboardUndoRedo", true, options).value;
 };
 
 /**
@@ -1489,6 +1463,17 @@ export const useFlagGrafanaConfigFromQueryDynamicName = (options?: ReactFlagEval
 };
 
 /**
+ * Enables Critical User Journey (CUJ) tracking
+ *
+ * **Details:**
+ * - flag key: `grafana.cujTracking`
+ * - default value: `false`
+ */
+export const useFlagGrafanaCujTracking = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.cujTracking", false, options).value;
+};
+
+/**
  * Enables custom dashboard templates for enterprise
  *
  * **Details:**
@@ -1537,10 +1522,10 @@ export const useFlagGrafanaDashboardComposer = (options?: ReactFlagEvaluationOpt
  *
  * **Details:**
  * - flag key: `grafana.dashboardGlobalVariables`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaDashboardGlobalVariables = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.dashboardGlobalVariables", false, options).value;
+  return useFlag("grafana.dashboardGlobalVariables", true, options).value;
 };
 
 /**
@@ -1775,14 +1760,25 @@ export const useFlagGrafanaMegaMenuPeekAndDock = (options?: ReactFlagEvaluationO
 };
 
 /**
+ * Lets users resize the mega menu by dragging a handle on its edge
+ *
+ * **Details:**
+ * - flag key: `grafana.megaMenuResizable`
+ * - default value: `false`
+ */
+export const useFlagGrafanaMegaMenuResizable = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.megaMenuResizable", false, options).value;
+};
+
+/**
  * Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports
  *
  * **Details:**
  * - flag key: `grafana.mobileEditDeprecation`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaMobileEditDeprecation = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.mobileEditDeprecation", false, options).value;
+  return useFlag("grafana.mobileEditDeprecation", true, options).value;
 };
 
 /**
@@ -1948,6 +1944,17 @@ export const useFlagGrafanaPanelPluginTransformations = (options?: ReactFlagEval
  */
 export const useFlagGrafanaPanelQuickEdits = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.panelQuickEdits", false, options).value;
+};
+
+/**
+ * Shows a Documentation tab on the plugin details page for plugins that ship catalog docs
+ *
+ * **Details:**
+ * - flag key: `grafana.pluginCatalogDocs`
+ * - default value: `false`
+ */
+export const useFlagGrafanaPluginCatalogDocs = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.pluginCatalogDocs", false, options).value;
 };
 
 /**
@@ -2120,10 +2127,10 @@ export const useFlagGrafanaViewPanelPane = (options?: ReactFlagEvaluationOptions
  *
  * **Details:**
  * - flag key: `grafana.visualDesignRefresh`
- * - default value: `false`
+ * - default value: `true`
  */
 export const useFlagGrafanaVisualDesignRefresh = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.visualDesignRefresh", false, options).value;
+  return useFlag("grafana.visualDesignRefresh", true, options).value;
 };
 
 /**
@@ -2721,7 +2728,7 @@ export const useFlagStateTimelineNameAboveBars = (options?: ReactFlagEvaluationO
 };
 
 /**
- * Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page
+ * Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page
  *
  * **Details:**
  * - flag key: `suggestedDashboards`
@@ -2743,17 +2750,6 @@ export const useFlagSuggestedDashboardsAssistantButton = (options?: ReactFlagEva
 };
 
 /**
- * Sizes TableNG auto-width columns to fit their content instead of distributing evenly
- *
- * **Details:**
- * - flag key: `table.autoColumnWidths`
- * - default value: `false`
- */
-export const useFlagTableAutoColumnWidths = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.autoColumnWidths", false, options).value;
-};
-
-/**
  * Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT)
  *
  * **Details:**
@@ -2765,18 +2761,7 @@ export const useFlagTableInspectDataTableNG = (options?: ReactFlagEvaluationOpti
 };
 
 /**
- * Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height
- *
- * **Details:**
- * - flag key: `table.paginationPageSize`
- * - default value: `false`
- */
-export const useFlagTablePaginationPageSize = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.paginationPageSize", false, options).value;
-};
-
-/**
- * Enables the refreshed table experience: reworked column headers and ad hoc column interactions
+ * Enables the refreshed table experience: reworked column headers and column interactions
  *
  * **Details:**
  * - flag key: `table.refresh`
@@ -2784,17 +2769,6 @@ export const useFlagTablePaginationPageSize = (options?: ReactFlagEvaluationOpti
  */
 export const useFlagTableRefresh = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("table.refresh", false, options).value;
-};
-
-/**
- * Catch-all toggle for new features developed as part of the Q3 table panel refresh
- *
- * **Details:**
- * - flag key: `table.refreshNewFeatures`
- * - default value: `false`
- */
-export const useFlagTableRefreshNewFeatures = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.refreshNewFeatures", false, options).value;
 };
 
 /**
@@ -2809,7 +2783,7 @@ export const useFlagTableSharedCrosshair = (options?: ReactFlagEvaluationOptions
 };
 
 /**
- * Enables the new features in text panel
+ * Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect.
  *
  * **Details:**
  * - flag key: `text.newFeatures`

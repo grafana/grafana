@@ -1,4 +1,5 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import {
   FieldType,
@@ -95,6 +96,25 @@ describe('VisualizationSuggestionCard', () => {
     );
 
     expect(withoutProp.innerHTML).toBe(withFalseProp.innerHTML);
+  });
+
+  it('hides the tooltip when the suggestions list is scrolled', async () => {
+    render(
+      <div style={{ overflow: 'auto' }} data-testid="suggestion-list">
+        <VisualizationSuggestionCard
+          data={mockData}
+          suggestion={{ ...baseSuggestion, description: 'Suggestion description' }}
+          width={100}
+        />
+      </div>
+    );
+
+    await userEvent.hover(screen.getByLabelText('Time series'));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Suggestion description');
+
+    fireEvent.scroll(screen.getByTestId('suggestion-list'));
+
+    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
   });
 
   describe('maxSeries series-slicing', () => {

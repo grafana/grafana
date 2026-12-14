@@ -17,6 +17,7 @@ import { usePanelPluginMetasMap } from '@grafana/runtime/internal';
 
 import { type DashboardQueryResult, type QueryResponse } from '../../service/types';
 import { DashboardSearchItemType } from '../../types';
+import { type SearchResultsSelection } from '../selection';
 
 import { SearchResultsTable } from './SearchResultsTable';
 
@@ -46,9 +47,7 @@ describe('SearchResultsTable', () => {
   });
 
   const mockOnTagSelected = jest.fn();
-  const mockClearSelection = jest.fn();
-  const mockSelectionToggle = jest.fn();
-  const mockSelection = jest.fn();
+  const mockSelection: SearchResultsSelection = { isSelected: jest.fn(), toggle: jest.fn(), clear: jest.fn() };
   const mockKeyboardEvents = new Subject<React.KeyboardEvent>();
 
   describe('when there is data', () => {
@@ -91,14 +90,37 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
       );
       const table = await screen.findByRole('table', { name: 'Search results table' });
       expect(table).toBeInTheDocument();
+    });
+
+    it.each([
+      { name: 'keeps a row selectable without a disabled reason', reason: undefined, disabled: false },
+      {
+        name: 'disables a row, but not select-all, when the caller gives a reason',
+        reason: 'Not selectable',
+        disabled: true,
+      },
+    ])('$name', async ({ reason, disabled }) => {
+      render(
+        <SearchResultsTable
+          keyboardEvents={mockKeyboardEvents}
+          response={mockSearchResult}
+          onTagSelected={mockOnTagSelected}
+          selection={{ ...mockSelection, disabledReason: reason ? () => reason : undefined }}
+          height={1000}
+          width={1000}
+        />
+      );
+      await screen.findByRole('table', { name: 'Search results table' });
+
+      const [header, row] = screen.getAllByRole('checkbox');
+      expect(header).toBeEnabled();
+      expect(row).toHaveProperty('disabled', disabled);
     });
 
     it('has the correct row headers', async () => {
@@ -108,8 +130,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -127,8 +147,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -161,7 +179,6 @@ describe('SearchResultsTable', () => {
           keyboardEvents={mockKeyboardEvents}
           response={response}
           onTagSelected={mockOnTagSelected}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -178,8 +195,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -227,7 +242,6 @@ describe('SearchResultsTable', () => {
       render(
         <SearchResultsTable
           response={response}
-          clearSelection={mockClearSelection}
           onTagSelected={mockOnTagSelected}
           onClickItem={onClickItem}
           keyboardEvents={mockKeyboardEvents}
@@ -304,8 +318,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -349,7 +361,6 @@ describe('SearchResultsTable', () => {
           keyboardEvents={mockKeyboardEvents}
           response={mockPanelSearchResult}
           onTagSelected={mockOnTagSelected}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -405,8 +416,6 @@ describe('SearchResultsTable', () => {
           onTagSelected={mockOnTagSelected}
           onDatasourceChange={jest.fn()}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -468,8 +477,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -488,8 +495,6 @@ describe('SearchResultsTable', () => {
           response={mockSearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -528,8 +533,6 @@ describe('SearchResultsTable', () => {
           response={mockEmptySearchResult}
           onTagSelected={mockOnTagSelected}
           selection={mockSelection}
-          selectionToggle={mockSelectionToggle}
-          clearSelection={mockClearSelection}
           height={1000}
           width={1000}
         />
@@ -567,7 +570,6 @@ describe('SearchResultsTable', () => {
     render(
       <SearchResultsTable
         response={response}
-        clearSelection={mockClearSelection}
         onTagSelected={mockOnTagSelected}
         keyboardEvents={mockKeyboardEvents}
         height={1000}
@@ -577,5 +579,86 @@ describe('SearchResultsTable', () => {
 
     expect(await screen.findByText('Dashboard')).toBeInTheDocument();
     expect(screen.getByText('Folder')).toBeInTheDocument();
+  });
+
+  describe('when a row has no UID', () => {
+    /** One dashboard row per UID. A row with no UID stands for a panel, or for a placeholder of a search still loading. */
+    function rowsOf(uids: Array<string | null>, overrides: Partial<QueryResponse> = {}): QueryResponse {
+      const frame = toDataFrame({
+        fields: [
+          { name: 'kind', values: uids.map(() => 'dashboard') },
+          { name: 'uid', values: uids },
+          { name: 'name', values: uids.map((uid) => uid ?? '') },
+          { name: 'url', values: uids.map(() => '/d/dash') },
+          { name: 'tags', type: FieldType.other, values: uids.map(() => []) },
+          { name: 'location', values: uids.map(() => '') },
+        ],
+      });
+      const [dataFrame] = applyFieldOverrides({
+        data: [frame],
+        fieldConfig: { defaults: {}, overrides: [] },
+        replaceVariables: (value) => value,
+        theme: createTheme(),
+      });
+
+      return {
+        view: new DataFrameView<DashboardQueryResult>(dataFrame),
+        totalRows: frame.length,
+        isItemLoaded: () => true,
+        loadMoreItems: jest.fn(),
+        ...overrides,
+      };
+    }
+
+    it('selects only the rows that have a UID from the header checkbox', async () => {
+      const toggle = jest.fn();
+      render(
+        <SearchResultsTable
+          response={rowsOf(['dash', null])}
+          selection={{ ...mockSelection, isSelected: () => false, toggle }}
+          onTagSelected={mockOnTagSelected}
+          keyboardEvents={mockKeyboardEvents}
+          height={1000}
+          width={1000}
+        />
+      );
+
+      await userEvent.click((await screen.findAllByRole('checkbox'))[0]);
+
+      expect(toggle.mock.calls).toEqual([['dashboard', 'dash']]);
+    });
+
+    it('shows the header checkbox as checked once every row that has a UID is selected', async () => {
+      render(
+        <SearchResultsTable
+          response={rowsOf(['dash', null])}
+          selection={{ ...mockSelection, isSelected: (kind, uid) => kind === '*' || uid === 'dash' }}
+          onTagSelected={mockOnTagSelected}
+          keyboardEvents={mockKeyboardEvents}
+          height={1000}
+          width={1000}
+        />
+      );
+
+      expect((await screen.findAllByRole('checkbox'))[0]).toBeChecked();
+    });
+
+    it('skips a row that has no UID when it selects rows as they load', async () => {
+      const toggle = jest.fn();
+      render(
+        <SearchResultsTable
+          response={rowsOf(['dash', null], { isItemLoaded: () => false, loadMoreItems: async () => {} })}
+          // Answers yes only to the probe that makes the table select rows as they load
+          selection={{ ...mockSelection, isSelected: (kind) => kind === '*', toggle }}
+          onTagSelected={mockOnTagSelected}
+          keyboardEvents={mockKeyboardEvents}
+          height={1000}
+          width={1000}
+        />
+      );
+
+      await waitFor(() => expect(toggle).toHaveBeenCalledWith('dashboard', 'dash'));
+      expect(toggle).not.toHaveBeenCalledWith('dashboard', null);
+    });
   });
 });

@@ -9,6 +9,7 @@ import { AnnoKeyUseCrossDashboardVariables } from 'app/features/apiserver/types'
 import { validationSrv } from 'app/features/manage-dashboards/services/ValidationSrv';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { getAnnotationsWithPredefinedVariableValues } from '../utils/persistUseCrossDashboardVariables';
 
 import { FolderDescription } from './FolderDescription';
 import { type SaveDashboardDrawer } from './SaveDashboardDrawer';
@@ -63,7 +64,7 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
   const { errors, isValid } = formState;
   const formValues = watch();
 
-  const { state, onSaveDashboard } = useSaveDashboard(false);
+  const { state, onSaveDashboard } = useSaveDashboard();
 
   const [contentSent, setContentSent] = useState<{ title?: string; folderUid?: string }>({});
 
@@ -129,7 +130,9 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
 
     // Only forward the selection annotation. Spreading full getK8SMetadata() would include
     // name/resourceVersion and turn Save As into an update of the source dashboard.
+    // Like the dashboard's own variables, the copy keeps the global/folder values on screen.
     const useCrossDashboardVariables =
+      getAnnotationsWithPredefinedVariableValues(dashboard)?.[AnnoKeyUseCrossDashboardVariables] ??
       dashboard.state.meta.k8s?.annotations?.[AnnoKeyUseCrossDashboardVariables] ??
       dashboard.serializer.getK8SMetadata()?.annotations?.[AnnoKeyUseCrossDashboardVariables];
 
@@ -173,14 +176,21 @@ export function SaveDashboardAsForm({ dashboard, changeInfo, drawer, isHeld }: P
     </Button>
   );
 
-  const saveButton = (overwrite: boolean) => {
-    return (
-      <SaveButton isValid={isValid} isLoading={state.loading} disabled={isHeld} onSave={onSave} overwrite={overwrite} />
-    );
-  };
   const SaveAndPublishButton = getDraftDashboardExtension()?.isEnabled()
     ? getDraftDashboardExtension()?.SaveAndPublishButton
     : undefined;
+  const saveButton = (overwrite: boolean) => {
+    return (
+      <SaveButton
+        isValid={isValid}
+        isLoading={state.loading}
+        disabled={isHeld}
+        onSave={onSave}
+        overwrite={overwrite}
+        asDraft={SaveAndPublishButton !== undefined}
+      />
+    );
+  };
 
   function renderFooter(error?: Error) {
     const formValuesMatchContentSent =

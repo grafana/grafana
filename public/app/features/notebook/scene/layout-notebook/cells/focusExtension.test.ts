@@ -1,7 +1,7 @@
 import { EditorSelection, EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 
-import { navigationKeymap } from './focusExtension';
+import { backspaceKeymap, navigationKeymap } from './focusExtension';
 
 // CodeMirror's own state/view layer (unlike the React-wrapped, lazily loaded editor component) runs
 // fine outside a browser, so navigationKeymap's boundary detection is tested directly against a real
@@ -20,8 +20,8 @@ function createView(doc: string, pos: number, selectionEnd = pos) {
   return { view, onNavigate };
 }
 
-function pressKey(view: EditorView, key: string) {
-  view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+function pressKey(view: EditorView, key: string, init?: KeyboardEventInit) {
+  view.contentDOM.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
 }
 
 describe('navigationKeymap', () => {
@@ -71,5 +71,43 @@ describe('navigationKeymap', () => {
     pressKey(view, 'ArrowDown');
 
     expect(onNavigate).not.toHaveBeenCalled();
+  });
+});
+
+describe('backspaceKeymap', () => {
+  function createBackspaceView(doc: string) {
+    const onBackspace = jest.fn();
+    const view = new EditorView({
+      state: EditorState.create({
+        doc,
+        extensions: [backspaceKeymap(onBackspace)],
+      }),
+      parent: document.createElement('div'),
+    });
+    return { view, onBackspace };
+  }
+
+  it('calls onBackspace on unmodified Backspace when the document is empty', () => {
+    const { view, onBackspace } = createBackspaceView('');
+
+    pressKey(view, 'Backspace');
+
+    expect(onBackspace).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores modified Backspace even when the document is empty', () => {
+    const { view, onBackspace } = createBackspaceView('');
+
+    pressKey(view, 'Backspace', { ctrlKey: true });
+
+    expect(onBackspace).not.toHaveBeenCalled();
+  });
+
+  it('ignores Backspace while the document still has text', () => {
+    const { view, onBackspace } = createBackspaceView('one');
+
+    pressKey(view, 'Backspace');
+
+    expect(onBackspace).not.toHaveBeenCalled();
   });
 });

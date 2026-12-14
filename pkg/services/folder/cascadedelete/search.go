@@ -7,6 +7,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -14,8 +15,9 @@ import (
 )
 
 var (
-	folderGVR    = foldersv1.FolderResourceInfo.GroupVersionResource()
-	dashboardGVR = dashv1.DashboardResourceInfo.GroupVersionResource()
+	folderGVR       = foldersv1.FolderResourceInfo.GroupVersionResource()
+	dashboardGVR    = dashv1.DashboardResourceInfo.GroupVersionResource()
+	libraryPanelGVR = dashv0.LibraryPanelResourceInfo.GroupVersionResource()
 )
 
 // searchChildLister finds direct children through the unified search index.
@@ -35,6 +37,8 @@ func (l *searchChildLister) ListChildren(ctx context.Context, namespace, folderU
 		gvr = folderGVR
 	case ChildDashboard:
 		gvr = dashboardGVR
+	case ChildLibraryPanel:
+		gvr = libraryPanelGVR
 	default:
 		return nil, 0, fmt.Errorf("unsupported child kind %q", kind)
 	}

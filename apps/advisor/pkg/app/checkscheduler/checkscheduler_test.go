@@ -413,6 +413,8 @@ func metadataGetterFromClient(c *MockClient) metadata.Getter {
 						Namespace:         item.GetNamespace(),
 						Name:              item.GetName(),
 						CreationTimestamp: item.GetCreationTimestamp(),
+						Labels:            item.GetLabels(),
+						Annotations:       item.GetAnnotations(),
 					},
 				})
 			}

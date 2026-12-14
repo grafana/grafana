@@ -16,8 +16,6 @@ import { t } from '@grafana/i18n';
 
 import { type Options, RenderMode, TextMode } from '../panelcfg.gen';
 
-import { isTextNewFeaturesEnabled } from './utils';
-
 export const MAX_TEMPLATE_FIELDS = 50;
 export const MAX_LIST_ROWS = 50;
 
@@ -47,7 +45,6 @@ export const textSuggestionsSupplier: VisualizationSuggestionsSupplier<Options> 
   const frames = dataSummary.rawFrames ?? [];
 
   if (
-    !isTextNewFeaturesEnabled() ||
     !dataSummary.hasData ||
     frames.length !== 1 ||
     DEDICATED_VISUALIZATIONS.some((type) => dataSummary.hasPreferredVisualisationType(type))

@@ -1,6 +1,7 @@
 import { css, keyframes } from '@emotion/css';
 import {
   autoUpdate,
+  type ElementProps,
   flip,
   FloatingFocusManager,
   FloatingPortal,
@@ -165,7 +166,27 @@ export function EditActionsPopover({
     // waits until the user’s cursor is at rest over the reference element before opening
     restMs: isActionsPopoverEnabled ? PANEL_ACTIONS_POPOVER_REST_DURATION_MS : WAIT_FOR_MOUSE_REST_DURATION_MS,
   });
-  const focus = useFocus(context, { enabled: isEnabled && keyboardAccessible, visibleOnly: true });
+  const focusInteraction = useFocus(context, { enabled: isEnabled && keyboardAccessible, visibleOnly: true });
+  // Clicking an element in edit mode selects it, which first blurs what has focus, e.g. the panel just clicked. That
+  // blur would read as the user leaving, so a popover the pointer is still on stays open. Hover closes it on leaving.
+  const focus = useMemo<ElementProps>(() => {
+    const { reference } = focusInteraction;
+    if (!reference?.onBlur) {
+      return focusInteraction;
+    }
+    const { onBlur } = reference;
+    return {
+      ...focusInteraction,
+      reference: {
+        ...reference,
+        onBlur: (event: React.FocusEvent<Element>) => {
+          if (!event.currentTarget.matches(':hover')) {
+            onBlur(event);
+          }
+        },
+      },
+    };
+  }, [focusInteraction]);
   // Touch only: keyboard opening is handled by useFocus, and the default key handlers would swallow Space and Enter
   // for every control inside the reference.
   const tap = useClick(context, {
@@ -176,6 +197,16 @@ export function EditActionsPopover({
   });
   const dismiss = useDismiss(context, { enabled: isEnabled && (keyboardAccessible || openOnTap) });
   const { getReferenceProps, getFloatingProps } = useInteractions([hover, focus, tap, dismiss]);
+  // A reference can stop pointerdown from bubbling, as a panel's header does to start a drag or a selection. The
+  // interactions then never learn the pointer type, and a mouse click counts as a tap that opens the popover for good,
+  // so it would not close when the pointer leaves. Passing pointerdown on during capture tells them the type.
+  const { onPointerDown: onPointerDownForType } = getReferenceProps();
+  const onPointerDownCapture = (event: React.PointerEvent) => {
+    children.props.onPointerDownCapture?.(event);
+    if (typeof onPointerDownForType === 'function') {
+      onPointerDownForType(event);
+    }
+  };
   // Keep a ref already set on the child (e.g. DashboardGridItem.containerRef).
   const mergedRef = useMergeRefs([refs.setReference, children.props.ref]);
 
@@ -289,7 +320,7 @@ export function EditActionsPopover({
     <>
       {cloneElement(children, {
         // Passing the child's own props lets the interaction handlers chain with, not replace, its handlers.
-        ...getReferenceProps({ ...children.props, ref: mergedRef }),
+        ...getReferenceProps({ ...children.props, ref: mergedRef, onPointerDownCapture }),
         'data-edit-actions-id': context.floatingId,
       })}
       {showPopover && keyboardAccessible && (

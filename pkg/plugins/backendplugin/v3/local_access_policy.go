@@ -160,24 +160,29 @@ func (e *localExchanger) signForPolicy(ctx context.Context, policy LocalAccessPo
 		Namespace:       req.Namespace,
 		ServiceIdentity: LocalServiceIdentity(policy.PluginID),
 	}
+	// Like a token exchange, the restriction narrows only what is delegated.
+	delegated := policy.DelegatedPermissions
+	if len(req.RestrictedDelegatedPermissions) > 0 {
+		delegated = slices.DeleteFunc(slices.Clone(delegated), func(p string) bool {
+			return !slices.Contains(req.RestrictedDelegatedPermissions, p)
+		})
+	}
 	lifetime := localTokenTTL
 	if req.Subject == nil && req.SubjectToken == "" {
 		claims.Permissions = policy.Permissions
+		// As a cloud access policy's tokens do, the plugin's own tokens also carry
+		// what the policy delegates, so the plugin can check that it may act on
+		// behalf of callers as its manifest needs. Grafana grants the plugin's own
+		// identity only its permissions.
+		claims.DelegatedPermissions = delegated
 	} else {
-		// Like a token exchange, the restriction narrows only what is delegated.
-		permissions := policy.DelegatedPermissions
-		if len(req.RestrictedDelegatedPermissions) > 0 {
-			permissions = slices.DeleteFunc(slices.Clone(permissions), func(p string) bool {
-				return !slices.Contains(req.RestrictedDelegatedPermissions, p)
-			})
-		}
 		// Empty delegated permissions remove the caller's RBAC permissions, but
 		// the identity would still carry the caller's org role, which some APIs
 		// check instead. Delegating nothing must not produce a usable token.
-		if len(permissions) == 0 {
+		if len(delegated) == 0 {
 			return "", fmt.Errorf("%w: no permissions to delegate", ErrLocalAccessDenied)
 		}
-		claims.DelegatedPermissions = permissions
+		claims.DelegatedPermissions = delegated
 	}
 	if req.Subject != nil {
 		actor, err := actorFromSubject(req.Subject, req.Namespace)

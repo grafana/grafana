@@ -262,7 +262,8 @@ func TestUnattendedDelegationSettingsApplyOnlyToSubjectRequests(t *testing.T) {
 						require.Equal(t, []string{"dashboard.grafana.app/dashboards:get"}, claims.Rest.DelegatedPermissions)
 					case "service":
 						require.Equal(t, manifestGrant, claims.Rest.Permissions)
-						require.Empty(t, claims.Rest.DelegatedPermissions)
+						// The policy's own delegated permissions, untouched by the unattended settings.
+						require.Equal(t, append([]string{"plugins.app:access"}, manifestGrant...), claims.Rest.DelegatedPermissions)
 					case "subjectToken":
 						require.Empty(t, claims.Rest.Permissions)
 						require.Equal(t, append([]string{"plugins.app:access"}, manifestGrant...), claims.Rest.DelegatedPermissions)

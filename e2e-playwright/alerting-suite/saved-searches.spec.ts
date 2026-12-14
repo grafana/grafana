@@ -8,7 +8,6 @@ test.use({
   featureToggles: {
     alertingListViewV2: true,
     alertingFilterV2: true,
-    alertingSavedSearches: true,
   },
 });
 

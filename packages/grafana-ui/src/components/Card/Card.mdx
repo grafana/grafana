@@ -1,36 +1,93 @@
-import { ArgTypes } from '@storybook/addon-docs/blocks';
+import { ArgTypes, Canvas } from '@storybook/addon-docs/blocks';
 import { Card } from './Card';
+import * as CardStories from './Card.story';
 
 # Card
 
 ## When to use
 
-Use `Card` to group a title and related information about one item, such as a dashboard or data source. Use `href` when the card opens a page.
+Use `Card` to group a title and related information about one item, such as a dashboard or data source.
 
 ## Never use for
 
-Use `TextLink` for a standalone text link. Use `Button` for a standalone action.
+- **A standalone link.** Use `TextLink`.
+- **A standalone action.** Use `Button`.
 
 ## Do's and don'ts
 
-Put the title in `Card.Heading`. Put separate controls in `Card.Actions` or `Card.SecondaryActions` so they stay outside the heading link.
+Use `Card.Heading` for the title, `Card.Description` for explanatory text, `Card.Meta` for details such as a folder name, and `Card.Figure` for an icon or image. Put a [TagList](?path=/docs/information-taglist--docs) in `Card.Tags` to display tags. Place the `Card` subcomponents directly inside `Card` so it can lay them out.
+
+`href` makes the card a link. `onClick` makes the heading a button. `Card.Actions` and `Card.SecondaryActions` hold separate controls.
+
+Keep links and buttons out of `Card.Heading`. Use `isCompact` to reduce the card's padding in dense layouts.
 
 ## Usage
 
 ```tsx
 import { Card } from '@grafana/ui';
 
-<Card href="/dashboards">
-  <Card.Heading>Dashboards</Card.Heading>
-  <Card.Description>Browse dashboards by folder.</Card.Description>
+<Card href="/d/service-health">
+  <Card.Heading>Service health</Card.Heading>
+  <Card.Description>Track error rates and request latency.</Card.Description>
+  <Card.Meta>Folder: Operations</Card.Meta>
 </Card>;
 ```
 
+<Canvas of={CardStories.Basic} />
+
+### Navigation
+
+<Canvas of={CardStories.AsALink} />
+
+### Actions
+
+Clicking within `Card.Meta` does not trigger the card's default action.
+
+<Canvas of={CardStories.AsAButton} />
+
+<Canvas of={CardStories.ActionCards} />
+
+### Metadata
+
+Pass separate strings as expressions or as an array. When passing an array of elements, give each element a stable `key`.
+
+```tsx
+<Card.Meta>{['Folder: Operations', 'Updated 2 hours ago']}</Card.Meta>
+```
+
+```tsx
+<Card.Meta>{[<span key="folder">Folder: Operations</span>, <span key="updated">Updated 2 hours ago</span>]}</Card.Meta>
+```
+
+<Canvas of={CardStories.MultipleMetadataElements} />
+
+<Canvas of={CardStories.ComplexMetadataElements} />
+
+Set `separator` on `Card.Meta` to change the separator between items.
+
+<Canvas of={CardStories.MultipleMetadataWithCustomSeparator} />
+
+### Tags
+
+<Canvas of={CardStories.Tags} />
+
+### Lists
+
+<Canvas of={CardStories.InsideAListItem} />
+
+### Media
+
+<Canvas of={CardStories.WithMediaElements} />
+
+### Combined content
+
+<Canvas of={CardStories.Full} />
+
 ## Accessibility
 
-When you set both `href` and `disabled`, the heading keeps its link role and accessible name. The link is marked disabled, has no destination, and is skipped when tabbing.
+For navigation, `Card.Heading` renders a native link. For an enabled action, it renders a native button.
 
-Use descriptive heading text. For an icon-only heading link, pass `aria-label` to `Card.Heading` to name the link.
+When you set both `href` and `disabled`, the heading keeps its link role and accessible name. The link is marked disabled, has no destination, and is skipped when tabbing.
 
 If the card is selectable, the radio gets its accessible name from the disabled heading link. Give each option a distinct heading or label. If the heading is empty and has no label, the radio uses "option."
 

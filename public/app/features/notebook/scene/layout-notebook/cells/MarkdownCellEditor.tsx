@@ -2,7 +2,7 @@ import { insertNewlineContinueMarkup, insertNewlineContinueMarkupCommand } from 
 import { syntaxTree } from '@codemirror/language';
 import { Prec, type Extension } from '@codemirror/state';
 import { keymap, type KeyBinding, type EditorView } from '@codemirror/view';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { t } from '@grafana/i18n';
 import { useTheme2 } from '@grafana/ui';
@@ -10,7 +10,7 @@ import { InternalCodeMirrorEditor } from '@grafana/ui/internal';
 import { type CellContentKind } from 'app/features/notebook/types';
 
 import { MarkdownFormatToolbar } from './MarkdownFormatToolbar';
-import { navigationKeymap, scrollMarginExtension } from './focusExtension';
+import { backspaceKeymap, navigationKeymap, scrollMarginExtension } from './focusExtension';
 import {
   enclosingListKind,
   markdownLivePreview,
@@ -46,6 +46,8 @@ export interface MarkdownCellEditorProps {
   onSubmit?: (remainder: string, marker?: string) => void;
   /** ArrowUp/ArrowDown once the caret has nowhere further to go inside this cell. See navigationKeymap. */
   onNavigate?: (direction: 'up' | 'down') => void;
+  /** Backspace on an empty document asks the layout to delete this cell and move the caret. */
+  onBackspace?: () => void;
   focusExtension?: Extension[];
 }
 
@@ -55,6 +57,7 @@ export function MarkdownCellEditor({
   placeholder,
   onSubmit,
   onNavigate,
+  onBackspace,
   focusExtension,
 }: MarkdownCellEditorProps) {
   const theme = useTheme2();
@@ -65,14 +68,21 @@ export function MarkdownCellEditor({
 
   const contentText = content.kind === 'Markdown' ? content.spec.text : '';
   const [text, setText] = useState(contentText);
-  const lastEmittedText = useRef(contentText);
-  if (contentText !== lastEmittedText.current) {
+  const [prevContentText, setPrevContentText] = useState(contentText);
+  if (contentText !== prevContentText) {
     setText(contentText);
-    lastEmittedText.current = contentText;
+    setPrevContentText(contentText);
   }
 
   const onSubmitRef = useRef(onSubmit);
-  onSubmitRef.current = onSubmit;
+  const onNavigateRef = useRef(onNavigate);
+  const onBackspaceRef = useRef(onBackspace);
+  useEffect(() => {
+    onSubmitRef.current = onSubmit;
+    onNavigateRef.current = onNavigate;
+    onBackspaceRef.current = onBackspace;
+  });
+
   const hasOnSubmit = Boolean(onSubmit);
   const enterExt = useMemo(() => {
     const bindings: KeyBinding[] = [
@@ -151,8 +161,6 @@ export function MarkdownCellEditor({
 
   // Same ref-backed pattern as onSubmitRef above: onNavigate's identity changes every render, but
   // whether this cell has the behavior at all doesn't.
-  const onNavigateRef = useRef(onNavigate);
-  onNavigateRef.current = onNavigate;
   const hasOnNavigate = Boolean(onNavigate);
   const navigateExt = useMemo(() => {
     if (!hasOnNavigate) {
@@ -160,6 +168,14 @@ export function MarkdownCellEditor({
     }
     return navigationKeymap((direction) => onNavigateRef.current?.(direction));
   }, [hasOnNavigate]);
+
+  const hasOnBackspace = Boolean(onBackspace);
+  const backspaceExt = useMemo(() => {
+    if (!hasOnBackspace) {
+      return [];
+    }
+    return backspaceKeymap(() => onBackspaceRef.current?.());
+  }, [hasOnBackspace]);
 
   if (content.kind !== 'Markdown') {
     return null;
@@ -177,11 +193,18 @@ export function MarkdownCellEditor({
         indentWithTab={false}
         placeholder={placeholder}
         theme={livePreview.theme}
-        extensions={[livePreview.extensions, scrollMargin, ...enterExt, ...navigateExt, ...(focusExtension ?? [])]}
+        extensions={[
+          livePreview.extensions,
+          scrollMargin,
+          ...enterExt,
+          ...navigateExt,
+          ...backspaceExt,
+          ...(focusExtension ?? []),
+        ]}
         aria-label={t('notebook.cell.markdown.aria-label-editor', 'Markdown')}
         onChange={(value) => {
           setText(value);
-          lastEmittedText.current = value;
+          setPrevContentText(value);
           onChange({ kind: 'Markdown', spec: { ...content.spec, text: value } });
         }}
       />

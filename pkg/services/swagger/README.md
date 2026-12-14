@@ -48,6 +48,7 @@ The page loads its bundle from `public/build-swagger`, which the normal frontend
 | `/swagger-ui` | Deprecated, redirects to `/swagger`          |
 | `/public/*`   | The swagger bundle and the OpenAPI spec files |
 | `/apis/discovery/*`, `/openapi/v3`, `/openapi/v3/*` | The router's discovery documents and OpenAPI specs, proxied (standalone only, when `[swagger] router_url` is set) |
+| `/` | The pods page, with `[swagger] router_pods_dns`. Otherwise the router status page, with `default_view = status`. Otherwise a 404 (standalone only) |
 | `/pods`, `/pods/<ip>/...` | Per-pod router pages (standalone only, when `[swagger] router_pods_dns` is set) |
 | `/metrics`    | Prometheus metrics (standalone only)         |
 | `/-/health`   | Liveness check (standalone only)             |
@@ -94,7 +95,10 @@ Router pods build their routes from their own source, so they should agree but c
 | `router_pods_dns`             | The headless Service's DNS name. It resolves to one address per pod. Resolved at most every 5 seconds. |
 | `router_pods_tls_server_name` | The name the pods' certificates are for, when `router_url` is `https`: a pod is reached by IP. |
 
-- `/pods` lists each pod with whether it is ready, and the groups that the pods don't all serve from the same source and key.
-- `/pods/<ip>/swagger?router=status` is the same page as `/swagger`, reading from that pod. The page's URLs are all relative, so it needs no change under the prefix. Only an address that the DNS name currently resolves to is served, and each pod is reached on the port of `router_url`. Anything else is a 404, so a request can't name another host.
+- `/` and `/pods` list each pod with how it is doing: whether it is ready, its reconciler's phase and last run, its load failures, and the groups whose breaker is not ok. Below that, the groups that the pods don't all serve from the same source and key are laid out with what each pod serves them from. The pods are named by what each reports in its status (`POD_NAME`), or by address for a router that doesn't report one.
+- `/pods/<ip>/` is that pod's status page, and `/pods/<ip>/swagger?router=manifests` its manifests. The page's URLs are all relative, so it needs no change under the prefix, and the links on the pods page are relative too, so a proxy in front can mount the server at a path such as `/router/status/`. Only an address that the DNS name currently resolves to is served, and each pod is reached on the port of `router_url`. Anything else is a 404, so a request can't name another host.
 
-The pod pages are labeled by IP.
+The router's Service answers from whichever pod the load balancer picks, so a status read there changes from one refresh to the next. That is why `/` lists the pods when there are pods to list. The Service's own view stays at `/swagger?router=status`.
+
+Without `router_pods_dns`, `default_view = status` makes `/` the status page of the router at `router_url`, so its URL needs no query. `default_view` takes only `status`, and the page needs a frontend that reads it from the page's `swagger-default-view` tag.
+

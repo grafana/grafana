@@ -84,9 +84,9 @@ func hasCascadeFinalizerOnDelete(ctx context.Context, f *foldersv1.Folder) bool 
 	return hasCascadeDeleteFinalizer(f)
 }
 
-// cascadeFinalizerDeleteStrategy applies the finalizer decision carried by the context. The store
-// calls CheckGracefulDelete inside the write that sets the deletion timestamp, and skips it for
-// folders already terminating, so the finalizer changes together with the delete or not at all.
+// cascadeFinalizerDeleteStrategy applies the finalizer and requester decisions carried by the context.
+// The store calls CheckGracefulDelete inside the write that sets the deletion timestamp, and skips it
+// for folders already terminating, so they change together with the delete or not at all.
 type cascadeFinalizerDeleteStrategy struct {
 	rest.RESTDeleteStrategy
 }
@@ -97,6 +97,9 @@ func (cascadeFinalizerDeleteStrategy) CheckGracefulDelete(ctx context.Context, o
 	if f, ok := obj.(*foldersv1.Folder); ok {
 		if present, ok := cascadeFinalizerOnDelete(ctx); ok {
 			setCascadeDeleteFinalizer(f, present)
+		}
+		if requester, ok := cascadeRequesterFromContext(ctx); ok {
+			setCascadeDeleteRequester(f, requester)
 		}
 	}
 	return false

@@ -260,7 +260,8 @@ func (c *jobsConnector) AuthorizeJobCreate(ctx context.Context, job *provisionin
 
 // authorizeJobCreate runs every authorization check required to queue a job for a repository.
 func (c *jobsConnector) authorizeJobCreate(ctx context.Context, repo repository.Repository, cfg *provisioning.Repository, spec provisioning.JobSpec) error {
-	if spec.Action == provisioning.JobActionPull || spec.Action == provisioning.JobActionTest {
+	if spec.Action == provisioning.JobActionPull || spec.Action == provisioning.JobActionTest ||
+		spec.Action == provisioning.JobActionPush || spec.Action == provisioning.JobActionMigrate {
 		if err := c.authorizeAdminJob(ctx, cfg); err != nil {
 			return err
 		}
@@ -392,7 +393,7 @@ func (c *jobsConnector) authorizeJob(ctx context.Context, repo repository.Reposi
 		}
 	case provisioning.JobActionPull, provisioning.JobActionPullRequest, provisioning.JobActionFixFolderMetadata, provisioning.JobActionTest:
 		// Read-only / no-op operations don't require pre-flight resource authorization.
-		// Pull and test are authorized inline in handleCreateJob (admin-only).
+		// Pull and test are admin-only. authorizeJobCreate checks this.
 	case provisioning.JobActionReleaseResources, provisioning.JobActionDeleteResources:
 		// Orphan cleanup actions are handled separately via handleOrphanCleanupJob
 		// and never reach authorizeJob.
@@ -469,7 +470,8 @@ func (c *jobsConnector) authorizeResourceRefs(ctx context.Context, authorizer re
 //
 // We check repositories:write (an admin-only RBAC action) rather than
 // jobs:create, because jobs:create is granted to Editor and would let editors
-// trigger admin-restricted jobs (pull, releaseResources, deleteResources).
+// trigger admin-restricted jobs (pull, test, push, migrate, releaseResources,
+// deleteResources).
 // The fallback role still allows admins whose RBAC isn't explicitly set up.
 func (c *jobsConnector) authorizeAdminJob(ctx context.Context, cfg *provisioning.Repository) error {
 	return c.access.WithFallbackRole(authlib.RoleAdmin).Check(ctx, authlib.CheckRequest{
@@ -481,14 +483,8 @@ func (c *jobsConnector) authorizeAdminJob(ctx context.Context, cfg *provisioning
 }
 
 // authorizePushJob checks that the requesting user may read every supported
-// resource type. A push job only exports resources to the repository (it reads
-// them and writes files to git); it never creates or deletes Grafana resources,
-// so read permission is sufficient.
-//
-// This runs at job creation time while the user's identity is still in the
-// request context, since the job executes later as the provisioning service
-// identity (which can read everything) — without this check a user could export
-// resources they are not allowed to read.
+// resource type. It runs at job creation time, while the user's identity is
+// still in the request context.
 func (c *jobsConnector) authorizePushJob(ctx context.Context, repo repository.Repository, cfg *provisioning.Repository) error {
 	authorizer, err := c.newJobAuthorizer(ctx, repo, cfg)
 	if err != nil {

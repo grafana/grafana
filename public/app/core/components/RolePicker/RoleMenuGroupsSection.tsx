@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useRef, useState } from 'react';
 
 import { useStyles2, getSelectStyles, useTheme2 } from '@grafana/ui';
 import { isNotDelegatable } from 'app/core/utils/roles';
@@ -7,6 +7,7 @@ import { type Role } from 'app/types/accessControl';
 import { RoleMenuGroupOption } from './RoleMenuGroupOption';
 import { RoleMenuOption } from './RoleMenuOption';
 import { RolePickerSubMenu } from './RolePickerSubMenu';
+import { SUB_MENU_CLOSE_DELAY_MS } from './constants';
 import { getStyles } from './styles';
 
 interface RoleMenuGroupsSectionProps {
@@ -56,15 +57,32 @@ export const RoleMenuGroupsSection = forwardRef<HTMLDivElement, RoleMenuGroupsSe
     const selectStyles = getSelectStyles(theme);
     const styles = useStyles2(getStyles);
 
-    const onOpenSubMenu = useCallback((value: string) => {
-      setOpenedMenuGroup(value);
-      setShowSubMenu(true);
+    const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+    const cancelSubMenuClose = useCallback(() => {
+      clearTimeout(closeTimer.current);
+      closeTimer.current = undefined;
     }, []);
 
+    useEffect(() => cancelSubMenuClose, [cancelSubMenuClose]);
+
+    const onOpenSubMenu = useCallback(
+      (value: string) => {
+        cancelSubMenuClose();
+        setOpenedMenuGroup(value);
+        setShowSubMenu(true);
+      },
+      [cancelSubMenuClose]
+    );
+
     const onCloseSubMenu = useCallback(() => {
-      setShowSubMenu(false);
-      setOpenedMenuGroup('');
-    }, []);
+      cancelSubMenuClose();
+      closeTimer.current = setTimeout(() => {
+        closeTimer.current = undefined;
+        setShowSubMenu(false);
+        setOpenedMenuGroup('');
+      }, SUB_MENU_CLOSE_DELAY_MS);
+    }, [cancelSubMenuClose]);
 
     return (
       <div>

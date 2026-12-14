@@ -29,13 +29,13 @@ func (s *elasticsearchAdapter) indexMetadata(generation string) map[string]strin
 	}
 }
 
-func (s *elasticsearchAdapter) indexExists(ctx context.Context, generation string) (bool, error) {
+func (s *elasticsearchAdapter) indexExists(ctx context.Context, target indexTarget) (bool, error) {
 	var indexes map[string]struct {
 		Mappings struct {
 			Meta map[string]string `json:"_meta"`
 		} `json:"mappings"`
 	}
-	err := s.backend.JSON(ctx, http.MethodGet, "/"+s.backend.Index+"/_mapping", nil, &indexes)
+	err := s.backend.JSON(ctx, http.MethodGet, "/"+target.name+"/_mapping", nil, &indexes)
 	if err != nil {
 		var httpErr *HTTPError
 		if errors.As(err, &httpErr) && httpErr.Status == http.StatusNotFound {
@@ -43,11 +43,11 @@ func (s *elasticsearchAdapter) indexExists(ctx context.Context, generation strin
 		}
 		return false, elasticsearchRPCError(err)
 	}
-	concrete, ok := indexes[s.backend.Index]
+	concrete, ok := indexes[target.name]
 	if len(indexes) != 1 || !ok {
-		return false, status.Error(codes.FailedPrecondition, "configured name must identify one concrete index, not an alias")
+		return false, status.Error(codes.FailedPrecondition, "index name must identify one concrete index, not an alias")
 	}
-	for key, want := range s.indexMetadata(generation) {
+	for key, want := range s.indexMetadata(target.generation) {
 		if concrete.Mappings.Meta[key] != want {
 			return false, status.Error(codes.FailedPrecondition, "index was not created for this Grafana scope and schema")
 		}
@@ -55,8 +55,8 @@ func (s *elasticsearchAdapter) indexExists(ctx context.Context, generation strin
 	return true, nil
 }
 
-func (s *elasticsearchAdapter) requireIndex(ctx context.Context, generation string) error {
-	exists, err := s.indexExists(ctx, generation)
+func (s *elasticsearchAdapter) requireIndex(ctx context.Context, target indexTarget) error {
+	exists, err := s.indexExists(ctx, target)
 	if err != nil {
 		return err
 	}
@@ -67,11 +67,11 @@ func (s *elasticsearchAdapter) requireIndex(ctx context.Context, generation stri
 }
 
 func (s *elasticsearchAdapter) EnsureIndex(ctx context.Context, req *enginepb.EnsureIndexRequest) (*emptypb.Empty, error) {
-	generation, err := s.checkScope(req.GetIndexScope())
+	target, err := s.indexForScope(req.GetIndexScope())
 	if err != nil {
 		return nil, err
 	}
-	exists, err := s.indexExists(ctx, generation)
+	exists, err := s.indexExists(ctx, target)
 	if err != nil {
 		return nil, err
 	}
@@ -80,13 +80,13 @@ func (s *elasticsearchAdapter) EnsureIndex(ctx context.Context, req *enginepb.En
 	}
 	if !exists {
 		mapping := indexMapping(s.indexOptions.Fields, s.indexOptions.Key)
-		mapping["mappings"].(elasticsearchObject)["_meta"] = s.indexMetadata(generation)
-		if err := s.backend.JSON(ctx, http.MethodPut, "/"+s.backend.Index, mapping, nil); err != nil {
+		mapping["mappings"].(elasticsearchObject)["_meta"] = s.indexMetadata(target.generation)
+		if err := s.backend.JSON(ctx, http.MethodPut, "/"+target.name, mapping, nil); err != nil {
 			if req.GetRequireNew() {
 				return nil, elasticsearchRPCError(err)
 			}
 			// A concurrent ensure can win. Accept it only if it created our index.
-			if exists, verifyErr := s.indexExists(ctx, generation); verifyErr != nil || !exists {
+			if exists, verifyErr := s.indexExists(ctx, target); verifyErr != nil || !exists {
 				return nil, elasticsearchRPCError(err)
 			}
 		}
@@ -95,7 +95,7 @@ func (s *elasticsearchAdapter) EnsureIndex(ctx context.Context, req *enginepb.En
 }
 
 func (s *elasticsearchAdapter) WriteDocuments(ctx context.Context, req *enginepb.WriteDocumentsRequest) (*emptypb.Empty, error) {
-	generation, err := s.checkScope(req.GetIndexScope())
+	target, err := s.indexForScope(req.GetIndexScope())
 	if err != nil {
 		return nil, err
 	}
@@ -106,7 +106,7 @@ func (s *elasticsearchAdapter) WriteDocuments(ctx context.Context, req *enginepb
 	if err != nil {
 		return nil, err
 	}
-	if err := s.requireIndex(ctx, generation); err != nil {
+	if err := s.requireIndex(ctx, target); err != nil {
 		return nil, err
 	}
 	if len(deleted) == 0 {
@@ -118,7 +118,7 @@ func (s *elasticsearchAdapter) WriteDocuments(ctx context.Context, req *enginepb
 			Result string `json:"result"`
 		} `json:"items"`
 	}
-	if err := s.backend.Request(ctx, http.MethodPost, "/"+s.backend.Index+"/_bulk?refresh=wait_for", "application/x-ndjson", body, &result); err != nil {
+	if err := s.backend.Request(ctx, http.MethodPost, "/"+target.name+"/_bulk?refresh=wait_for", "application/x-ndjson", body, &result); err != nil {
 		return nil, elasticsearchRPCError(err)
 	}
 	if len(result.Items) != len(deleted) {

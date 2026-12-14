@@ -13,9 +13,11 @@ import (
 func TestIntegrationSharedScopeIsImmutableAndRetryable(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	b := backend.(*pgvectorBackend)
+	provisioned := make([]string, 0, 2)
 	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_scope_articles_external`)
-		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_scope_race_external`)
+		for _, key := range provisioned {
+			_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS `+subtreeName(key))
+		}
 		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DELETE FROM embedding_collections WHERE group_name = 'scope.example.com'`)
 	})
 
@@ -32,43 +34,48 @@ func TestIntegrationSharedScopeIsImmutableAndRetryable(t *testing.T) {
 	c, err := b.EnsureCollectionWithScope(ctx, "scope.example.com", "scope-articles", true, ScopeShared)
 	require.NoError(t, err)
 	require.Equal(t, ScopeShared, c.Scope)
+	provisioned = append(provisioned, c.PartitionKey)
 	_, err = b.EnsureCollection(ctx, "scope.example.com", "scope-articles", true)
 	require.ErrorIs(t, err, ErrCollectionScopeMismatch)
 	_, err = b.EnsureCollectionWithScope(ctx, "scope.example.com", "scope-articles", false, ScopeShared)
 	require.Error(t, err)
 
 	// A catalog row left by interrupted provisioning is repaired on retry.
-	_, err = engine.DB().ExecContext(ctx, `DROP TABLE embeddings_scope_articles_external`)
+	_, err = engine.DB().ExecContext(ctx, `DROP TABLE `+subtreeName(c.PartitionKey))
 	require.NoError(t, err)
 	_, err = b.EnsureCollectionWithScope(ctx, "scope.example.com", "scope-articles", true, ScopeShared)
 	require.NoError(t, err)
 
 	var wg sync.WaitGroup
 	errs := make([]error, 4)
+	raced := make([]Collection, 4)
 	for i := range errs {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
-			_, errs[i] = b.EnsureCollectionWithScope(ctx, "scope.example.com", "scope-race", true, ScopeShared)
+			raced[i], errs[i] = b.EnsureCollectionWithScope(ctx, "scope.example.com", "scope-race", true, ScopeShared)
 		}(i)
 	}
 	wg.Wait()
-	for _, err := range errs {
+	for i, err := range errs {
 		require.NoError(t, err)
+		require.Equal(t, raced[0].PartitionKey, raced[i].PartitionKey)
 	}
+	provisioned = append(provisioned, raced[0].PartitionKey)
 	require.Equal(t, 1, rawCount(t, engine, `SELECT count(*) FROM embedding_collections WHERE group_name = 'scope.example.com' AND resource = 'scope-race' AND scope = 'shared'`))
 }
 
 func TestIntegrationDeleteNamespacePreservesSharedPartition(t *testing.T) {
 	backend, engine, ctx := setupIntegrationTest(t)
 	b := backend.(*pgvectorBackend)
-	t.Cleanup(func() {
-		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DELETE FROM vector_promoted WHERE namespace = $1 AND resource = 'scope_cleanup_external'`, SharedNamespace)
-		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DROP TABLE IF EXISTS embeddings_scope_cleanup_external`)
-		_, _ = engine.DB().ExecContext(context.WithoutCancel(t.Context()), `DELETE FROM embedding_collections WHERE group_name = 'scope-cleanup.example.com'`)
-	})
 	c, err := b.EnsureCollectionWithScope(ctx, "scope-cleanup.example.com", "scope-cleanup", true, ScopeShared)
 	require.NoError(t, err)
+	t.Cleanup(func() {
+		cleanupCtx := context.WithoutCancel(t.Context())
+		_, _ = engine.DB().ExecContext(cleanupCtx, `DELETE FROM vector_promoted WHERE namespace = $1 AND resource = $2`, SharedNamespace, c.PartitionKey)
+		_, _ = engine.DB().ExecContext(cleanupCtx, `DROP TABLE IF EXISTS `+subtreeName(c.PartitionKey))
+		_, _ = engine.DB().ExecContext(cleanupCtx, `DELETE FROM embedding_collections WHERE group_name = 'scope-cleanup.example.com'`)
+	})
 	for _, resource := range []string{testResource, c.PartitionKey} {
 		require.NoError(t, backend.Upsert(ctx, []Vector{{Namespace: SharedNamespace, Resource: resource, UID: "same-uid", Title: "Title", Content: "content", Metadata: json.RawMessage(`{}`), Embedding: makeEmbedding(0.2, 0.2), Model: testModel}}))
 		_, err = engine.DB().ExecContext(ctx, `INSERT INTO vector_promoted (namespace, resource) VALUES ($1, $2) ON CONFLICT DO NOTHING`, SharedNamespace, resource)

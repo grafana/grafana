@@ -60,8 +60,13 @@ func BenchmarkBleveBuildIndexStorageSelection(b *testing.B) {
 // not measure real authorization service latency.
 func BenchmarkBlevePostRankExactCount(b *testing.B) {
 	for _, total := range []int{1000, 5000, 10000} {
+		limits := []int64{10, 50}
+		if total == 1000 {
+			// The default overfetch makes the first window cover every match.
+			limits = append(limits, 200)
+		}
 		for _, visible := range []int{0, 10, 50, 100} {
-			for _, limit := range []int64{10, 50} {
+			for _, limit := range limits {
 				for _, exact := range []bool{false, true} {
 					if visible == 0 && exact {
 						continue // Both modes already exhaust every match when all access is denied.
@@ -96,7 +101,8 @@ func benchmarkPostRankExactCount(b *testing.B, total, visible int, limit int64, 
 	res, err := index.Search(ctx, ac, q, nil, nil)
 	require.NoError(b, err)
 	require.Len(b, res.Rows, min(int(limit), total*visible/100))
-	if exact || visible == 0 {
+	// A scan that cannot fill the page exhausts every match.
+	if exact || total*visible/100 < int(limit) {
 		require.True(b, res.TotalHitsExact)
 		require.Equal(b, int64(total*visible/100), res.TotalHits)
 	} else {
@@ -114,6 +120,62 @@ func benchmarkPostRankExactCount(b *testing.B, total, visible int, limit int64, 
 	b.StopTimer()
 	b.ReportMetric(float64(ac.checked)/float64(b.N), "candidates/op")
 	b.ReportMetric(float64(ac.batchChecks)/float64(b.N), "auth-batches/op")
+}
+
+// BenchmarkBlevePostRankPage measures post-rank searches returning every
+// column, for pages that take all, part or little of the matches, at several
+// shares of authorized hits.
+func BenchmarkBlevePostRankPage(b *testing.B) {
+	ctx := authlib.WithAuthInfo(b.Context(), &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace})
+	for _, tc := range []struct {
+		docs   int
+		limits []int64
+	}{
+		{docs: 10000, limits: []int64{10000, 500, 200, 50}},
+		{docs: 5000, limits: []int64{1000}},
+	} {
+		index := newTestDashboardsIndexAuthz(b, int64(tc.docs), search.PostRankAuthzConfig{})
+		require.NoError(b, index.BulkIndex(&resource.BulkIndexRequest{Items: singlePassDocs(tc.docs)}))
+		for _, limit := range tc.limits {
+			// Allowed share of the folders: 10% (most hits denied), 50%, 97%.
+			for _, allowed := range []int{10, 50, 97} {
+				b.Run(fmt.Sprintf("docs=%d/limit=%d/allowed=%d%%", tc.docs, limit, allowed), func(b *testing.B) {
+					ac := allowedFolders(allowed)
+					q := listQuery(limit)
+					res, err := index.Search(ctx, ac, q, nil, nil)
+					require.NoError(b, err)
+					require.Len(b, res.Rows, min(int(limit), tc.docs*allowed/100))
+					b.ReportAllocs()
+					b.ResetTimer()
+					for range b.N {
+						if _, err := index.Search(ctx, ac, q, nil, nil); err != nil {
+							b.Fatal(err)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+// singlePassDocs spreads docs over 100 folders, folder-00 to folder-99.
+func singlePassDocs(n int) []*resource.BulkIndexItem {
+	docs := make([]*resource.BulkIndexItem, n)
+	for i := range docs {
+		d := newDocWithTags(fmt.Sprintf("doc-%05d", i), fmt.Sprintf("folder-%02d", i%100), []string{"prod", fmt.Sprintf("svc-%d", i%7)})
+		d.Doc.Description = fmt.Sprintf("dashboard number %d with a description of typical length", i)
+		docs[i] = d
+	}
+	return docs
+}
+
+// allowedFolders allows the first n of the 100 folders, about n% of the docs.
+func allowedFolders(n int) *countingAccessClient {
+	folders := make(map[string]bool, n)
+	for i := range n {
+		folders[fmt.Sprintf("folder-%02d", i)] = true
+	}
+	return &countingAccessClient{allowedFolders: folders}
 }
 
 func benchmarkBuildIndex(b *testing.B, docs int, fileThreshold int64) {

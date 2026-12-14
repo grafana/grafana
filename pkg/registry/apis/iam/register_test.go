@@ -34,6 +34,7 @@ import (
 	legacyiamv0 "github.com/grafana/grafana/pkg/apis/iam/v0alpha1"
 	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	iamauthorizer "github.com/grafana/grafana/pkg/registry/apis/iam/authorizer"
@@ -505,7 +506,7 @@ func TestNewAPIService_AuthorizesAuthInfo(t *testing.T) {
 		{name: "missing identity", verb: "list", namespace: "stacks-11", noIdentity: true, want: authorizer.DecisionDeny},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			ctx := context.Background()
+			ctx := t.Context()
 			switch {
 			case tc.anonymous:
 				ctx = identity.WithRequester(ctx, &identity.StaticRequester{Type: authlib.TypeAnonymous, Namespace: "stacks-11"})
@@ -529,7 +530,7 @@ func TestNewAPIService_AuthorizesAuthInfo(t *testing.T) {
 	// so the branch's own namespace check is the only thing that stops a
 	// tenant-scoped token from listing every tenant's AuthInfo.
 	t.Run("tenant token is denied the cluster-wide list by this branch", func(t *testing.T) {
-		ctx := authlib.WithAuthInfo(context.Background(), serviceToken("stacks-11", readPermission))
+		ctx := authlib.WithAuthInfo(t.Context(), serviceToken("stacks-11", readPermission))
 		decision, reason, err := b.GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{
 			ResourceRequest: true, APIGroup: "iam.grafana.app", Resource: "authinfos",
 			Verb: "list", Namespace: "",
@@ -788,6 +789,36 @@ func TestNewAPIService_WiresUserPreferencesCleanup(t *testing.T) {
 
 		require.Nil(t, b.userPreferences)
 	})
+}
+
+type fakeSettingService struct {
+	settingsvc.Service
+}
+
+func TestNewAPIService_AppliesSSOConfigProviderWrapper(t *testing.T) {
+	calls := 0
+	NewAPIService(
+		nil,
+		nil,
+		legacysql.NewDatabaseProvider(nil),
+		&NoopApiInstaller[*iamv0.RoleBinding]{ResourceInfo: iamv0.RoleBindingInfo},
+		&NoopApiInstaller[*iamv0.Role]{ResourceInfo: iamv0.RoleInfo},
+		&NoopApiInstaller[*iamv0.GlobalRole]{ResourceInfo: iamv0.GlobalRoleInfo},
+		&NoopApiInstaller[*iamv0.TeamLBACRule]{ResourceInfo: iamv0.TeamLBACRuleInfo},
+		nil,
+		prometheus.NewRegistry(),
+		nil,
+		nil,
+		tracing.InitializeTracerForTest(),
+		resourcepermission.NewMappersRegistry(),
+		fakeSettingService{},
+		Features{SSOSettingsAPI: true},
+		WithSSOConfigProvider(func(p configprovider.ConfigProvider) configprovider.ConfigProvider {
+			calls++
+			return p
+		}),
+	)
+	require.Equal(t, 1, calls)
 }
 
 type recordingTokenExchanger struct {

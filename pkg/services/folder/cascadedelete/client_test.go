@@ -25,6 +25,7 @@ import (
 	clientrest "k8s.io/client-go/rest"
 	k8stesting "k8s.io/client-go/testing"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	pending "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1alpha1"
@@ -172,6 +173,10 @@ func unstructuredDashboard(name string, terminating bool, finalizers ...string) 
 	return childObject(dashv1.DashboardResourceInfo.GroupVersionKind(), name, terminating, finalizers...)
 }
 
+func unstructuredPanel(name string, terminating bool, finalizers ...string) *unstructured.Unstructured {
+	return childObject(dashv0.LibraryPanelResourceInfo.GroupVersionKind(), name, terminating, finalizers...)
+}
+
 func moved(u *unstructured.Unstructured) *unstructured.Unstructured {
 	u.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "elsewhere"})
 	return u
@@ -202,6 +207,7 @@ func TestDynamicClients_Delete(t *testing.T) {
 		plain DeleteOutcome
 	}{
 		{kind: ChildDashboard, gvr: dashboardGVR, obj: unstructuredDashboard, plain: DeleteOutcomeDeleted},
+		{kind: ChildLibraryPanel, gvr: libraryPanelGVR, obj: unstructuredPanel, plain: DeleteOutcomeDeleted},
 		{kind: ChildFolder, gvr: folderGVR, obj: unstructuredFolder, plain: DeleteOutcomePending},
 	} {
 		t.Run(string(tc.kind), func(t *testing.T) {

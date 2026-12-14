@@ -9,6 +9,8 @@ import (
 	"k8s.io/kube-openapi/pkg/validation/spec"
 )
 
+const preserveUnknownFields = "x-kubernetes-preserve-unknown-fields"
+
 // newSchemaValidator expands refs that kube-openapi's validator cannot resolve.
 func newSchemaValidator(kindSchema spec.Schema, defs map[string]common.OpenAPIDefinition) validation.SchemaValidator {
 	expanded := expandSchemaRefs(schemaRoot(kindSchema), defs, map[string]bool{})
@@ -54,7 +56,11 @@ func expandSchemaRefs(s spec.Schema, defs map[string]common.OpenAPIDefinition, e
 			out.Properties[k] = expandSchemaRefs(v, defs, expanding)
 		}
 	}
-	if s.AdditionalProperties != nil && s.AdditionalProperties.Schema != nil {
+	// Open maps keep additionalProperties in discovery for clients. The server
+	// accepts arbitrary values here, matching the CRD schema.
+	if hasOpenMapValues(s) {
+		out.AdditionalProperties = nil
+	} else if s.AdditionalProperties != nil && s.AdditionalProperties.Schema != nil {
 		ap := *s.AdditionalProperties
 		sub := expandSchemaRefs(*ap.Schema, defs, expanding)
 		ap.Schema = &sub
@@ -85,6 +91,25 @@ func expandSchemaRefs(s spec.Schema, defs map[string]common.OpenAPIDefinition, e
 		out.Not = &sub
 	}
 	return out
+}
+
+// hasOpenMapValues recognizes true, {}, and {"type":"object"} when the
+// schema marks the map open. Maps with value constraints retain their schema.
+func hasOpenMapValues(s spec.Schema) bool {
+	ap := s.AdditionalProperties
+	preserve, _ := s.Extensions[preserveUnknownFields].(bool)
+	if ap == nil || !preserve {
+		return false
+	}
+	if ap.Schema == nil {
+		return ap.Allows
+	}
+	value := *ap.Schema
+	if len(value.Type) > 0 && !slices.Equal(value.Type, []string{"object"}) {
+		return false
+	}
+	value.Type = nil
+	return isEmptySchema(value)
 }
 
 func expandSchemaSlice(in []spec.Schema, defs map[string]common.OpenAPIDefinition, expanding map[string]bool) []spec.Schema {
