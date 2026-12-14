@@ -20,7 +20,7 @@ It differs from the standalone operator in a few ways:
 
 - It reaches the folders and dashboards APIs through the server's loopback config, so `folders_server_url`, `dashboards_server_url` and the `[operator]` token settings do not apply.
 - It uses the server's unified storage client, searching as each namespace's service identity.
-- Without a watch it re-lists folder keys every 10 seconds, so a delete can take that long to be seen. When `[nats]` is enabled, NATS deltas deliver changes and the re-list drops to the 10-minute recovery interval. Subfolders it has just deleted are queued directly, so a nested delete does not wait for a re-list per level.
+- Without NATS, a delete through the server's own folder API is queued in the controller as soon as the folder is marked terminating; with `[nats]` enabled, NATS deltas deliver it instead. Subfolders it has just deleted are queued directly, so a nested delete does not wait for a re-list per level. Anything else is seen on the re-list of folder keys: every 10 seconds without a watch, or the 10-minute recovery interval when `[nats]` is enabled and NATS deltas deliver changes. A folder the folder API wakes while its retry is pending waits for that retry.
 - Legacy-database kinds such as alert rules and library panels come from the same registered factory, so they are covered only where it is registered and `[legacy_databases]` is configured.
 
 ## Permissions
@@ -29,7 +29,7 @@ Two identities are involved, and each needs its own permissions.
 
 ### The user who deletes the folder
 
-The controller deletes the contents as its own identity, so with the toggle on the folders API checks the requester's access to the contents on every delete, forced or not, before the folder is marked terminating. A folder that is already terminating, and a subfolder the controller deletes under one, are not checked again. A requester without any of these gets a `403`, and the folder is left untouched.
+The controller deletes the contents as its own identity, so with the toggle on the folders API checks the requester's access to the contents on every delete, forced or not, before the folder is marked terminating. A folder that is already terminating, and a subfolder the controller deletes under one, whether as itself or as the requester recorded on that folder, are not checked again. A requester without any of these gets a `403`, and the folder is left untouched.
 
 In addition to the permission to delete the folder itself, the requester needs:
 

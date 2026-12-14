@@ -1,8 +1,8 @@
 import { Trans, t } from '@grafana/i18n';
 import { ConfirmModal } from '@grafana/ui';
 import { useAppNotification } from 'app/core/copy/appNotification';
-import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
 import { DashboardInteractions } from 'app/features/dashboard-scene/utils/interactions';
+import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
 
 export interface RevertDashboardModalProps {
   hideModal: () => void;

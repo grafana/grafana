@@ -92,6 +92,7 @@ declare module "@openfeature/core" {
     | "alertingEnrichmentAssistantInvestigations"
     | "alerting.dataSourceManagedRouteProxy"
     | "alerting.manualAssistantInvestigation"
+    | "alerting.optimizer"
     | "alerting.ruleReviews"
     | "alerting.ruleQuality"
     | "alerting.ruleQualityTeamPolicies"
@@ -223,7 +224,8 @@ declare module "@openfeature/core" {
     | "grafana.logsInfiniteScrollTop"
     | "grafana.dashboardQuestions"
     | "grafana.bootdataAnalytics"
-    | "grafana.pluginCatalogDocs";
+    | "grafana.pluginCatalogDocs"
+    | "grafana.cujTracking";
   export type NumberFlagKey = never;
   export type StringFlagKey = never;
   export type ObjectFlagKey =

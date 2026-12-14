@@ -28,6 +28,8 @@ export const FlagKeys = {
   AlertingLegacyGroupsMigration: "alerting.legacyGroupsMigration",
   /** Enable manually starting an Assistant investigation from the alert instance drawer. */
   AlertingManualAssistantInvestigation: "alerting.manualAssistantInvestigation",
+  /** Enable published findings in the Optimizer tab on the alert quality page. */
+  AlertingOptimizer: "alerting.optimizer",
   /** Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them. */
   AlertingRuleQuality: "alerting.ruleQuality",
   /** Enable fixing alert rule quality issues with Grafana Assistant on the alert quality page. */
@@ -106,7 +108,7 @@ export const FlagKeys = {
   CrashDetection: "crashDetection",
   /** Enables creating alert rules from a panel using a drawer UI */
   CreateAlertRuleFromPanel: "createAlertRuleFromPanel",
-  /** Enables Critical User Journey (CUJ) tracking */
+  /** Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking */
   CujTracking: "cujTracking",
   /** Copies the annotations a dashboard panel shows into a notebook when the panel is added to it */
   DashboardNotebookAnnotations: "dashboard.notebookAnnotations",
@@ -196,6 +198,8 @@ export const FlagKeys = {
   GrafanaCmdkHybridSearchSkipRerank: "grafana.cmdkHybridSearchSkipRerank",
   /** Enables using the Config From Query Results transformation's Dynamic Field Name option */
   GrafanaConfigFromQueryDynamicName: "grafana.configFromQueryDynamicName",
+  /** Enables Critical User Journey (CUJ) tracking */
+  GrafanaCujTracking: "grafana.cujTracking",
   /** Enables custom dashboard templates for enterprise */
   GrafanaCustomDashboardTemplates: "grafana.customDashboardTemplates",
   /** Allows users to customise the mega menu by hiding top-level navigation items they are not interested in */
@@ -521,6 +525,17 @@ export const useFlagAlertingLegacyGroupsMigration = (options?: ReactFlagEvaluati
  */
 export const useFlagAlertingManualAssistantInvestigation = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.manualAssistantInvestigation", false, options).value;
+};
+
+/**
+ * Enable published findings in the Optimizer tab on the alert quality page.
+ *
+ * **Details:**
+ * - flag key: `alerting.optimizer`
+ * - default value: `false`
+ */
+export const useFlagAlertingOptimizer = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.optimizer", false, options).value;
 };
 
 /**
@@ -953,7 +968,7 @@ export const useFlagCreateAlertRuleFromPanel = (options?: ReactFlagEvaluationOpt
 };
 
 /**
- * Enables Critical User Journey (CUJ) tracking
+ * Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking
  *
  * **Details:**
  * - flag key: `cujTracking`
@@ -1445,6 +1460,17 @@ export const useFlagGrafanaCmdkHybridSearchSkipRerank = (options?: ReactFlagEval
  */
 export const useFlagGrafanaConfigFromQueryDynamicName = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.configFromQueryDynamicName", false, options).value;
+};
+
+/**
+ * Enables Critical User Journey (CUJ) tracking
+ *
+ * **Details:**
+ * - flag key: `grafana.cujTracking`
+ * - default value: `false`
+ */
+export const useFlagGrafanaCujTracking = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.cujTracking", false, options).value;
 };
 
 /**
