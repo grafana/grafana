@@ -7644,6 +7644,14 @@
     "placeholder": "Выбрать дашборд",
     "unknown-dashboard": "Неизвестный дашборд ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "Этот источник данных не поддерживает фильтры.",
@@ -8145,11 +8153,6 @@
       },
       "resource-validation-error-title": "Не удается сохранить изменения",
       "save-and-overwrite": "Сохранить и перезаписать"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Добавить преобразование"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} <person />",
@@ -14069,7 +14072,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Оптимизация производительности с помощью аналитики, полученной из k6 и синтетического мониторинга",
-      "title": "Тестирование и синтетический мониторинг"
+      "title": ""
     },
     "upgrading": {
       "title": "Статистика и лицензия"
@@ -16869,6 +16872,7 @@
       "min-interval": "Мин. интервал",
       "min-interval-tooltip": "Нижний предел интервала. Рекомендуется установить частоту записи, например 1 мин, если ваши данные записываются каждую минуту.",
       "no-limit": "Без ограничения",
+      "region-label": "",
       "relative-time": "Относительное время",
       "relative-time-tooltip": "Переопределяет относительный временной диапазон для отдельных панелей. Например, чтобы установить интервал «Последние 5 минут», используйте значение «текущий момент-5мин».",
       "time-range-max-data-points": "Временной диапазон / макс. количество точек данных",
@@ -16936,6 +16940,14 @@
       "card-click": "Выбрать карту {{id}}",
       "card-multi-select": "Добавьте карточку {{id}} в групповое выделение",
       "data": "Данные",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Выбрать…",
       "footer-select-label": "Выделить несколько элементов",
       "more-add-options": "",
@@ -18617,12 +18629,6 @@
     "empty": {
       "add-transformation-body": "С помощью преобразований вы можете различными способами изменять данные перед визуализацией.<br/>Доступны такие операции, как объединение сведений, переименование полей, выполнение расчетов, форматирование данных для отображения и многое другое.",
       "add-transformation-header": "Добавьте преобразование"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "С помощью преобразований вы можете различными способами изменять данные перед визуализацией.<br/>Доступны такие операции, как объединение сведений, переименование полей, выполнение расчетов, форматирование данных для отображения и многое другое.",
-        "add-transformation-header": "Начните преобразовывать данные"
-      }
     }
   },
   "transformers": {
