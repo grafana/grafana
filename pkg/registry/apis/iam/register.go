@@ -212,7 +212,7 @@ func RegisterAPIService(
 		features:        features,
 		userPreferences: dashboardpreferences.ProvideUserCleaner(restConfig),
 	}
-	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, authInfoStore)
+	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, user.NewLoginStoreAuthLabels(authInfoStore))
 	builder.teamSearchHandler = team.NewSearchHandler(tracing, builder.teamSearchClient, accessClient)
 
 	apiregistration.RegisterAPI(builder)
@@ -427,6 +427,7 @@ func NewAPIService(
 	}
 	builder.standaloneUserSearchLegacy = user.NewNamespaceScopedLegacySearchClient(
 		orgimpl.NewOrgUserSearcher(dbProvider), tracingService, nil, accessClient, builder.hiddenUsers)
+	builder.standaloneAuthLabels = user.NewLoginStoreAuthLabels(authinfoimpl.NewLabelStore(dbProvider))
 	return builder
 }
 
