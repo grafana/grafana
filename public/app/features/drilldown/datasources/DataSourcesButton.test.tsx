@@ -15,18 +15,21 @@ jest.mock('@grafana/runtime', () => ({
 const pickerMock = jest.mocked(DataSourcePicker);
 const partial = jest.spyOn(locationService, 'partial').mockImplementation(() => {});
 
-function renderButton(search = '') {
-  return render(<DataSourcesButton />, { historyOptions: { initialEntries: [`/drilldown${search}`] } });
+function renderButton(search = '', knowledgeGraph = true) {
+  return render(<DataSourcesButton knowledgeGraph={knowledgeGraph} />, {
+    historyOptions: { initialEntries: [`/drilldown${search}`] },
+  });
 }
 
 beforeEach(() => {
   partial.mockClear();
   pickerMock.mockReset();
-  pickerMock.mockImplementation(({ inputId, type, current, placeholder, onChange, onClear }) => (
+  pickerMock.mockImplementation(({ inputId, type, current, noDefault, placeholder, onChange, onClear }) => (
     <div
       data-testid={`picker-${inputId}`}
       data-type={JSON.stringify(type)}
-      data-current={String(current)}
+      data-current={typeof current === 'string' ? current : JSON.stringify(current)}
+      data-no-default={String(noDefault)}
       title={placeholder}
     >
       <button onClick={() => onChange({ uid: `${inputId}-chosen` } as DataSourceInstanceSettings)}>
@@ -62,6 +65,44 @@ describe('DataSourcesButton', () => {
       'title',
       'Set by the Knowledge Graph for each service'
     );
+  });
+
+  it('starts each picker empty when a Knowledge Graph chooses', async () => {
+    const { user } = renderButton('', true);
+    await user.click(screen.getByRole('button', { name: 'Data sources' }));
+
+    for (const signal of ['metrics', 'logs', 'traces', 'profiles']) {
+      const picker = screen.getByTestId(`picker-drilldown-data-source-${signal}`);
+      expect(picker.dataset.current).toBe('null');
+      expect(picker.dataset.noDefault).toBe('true');
+    }
+  });
+
+  it('starts each picker on the default data source of its type when there is no Knowledge Graph', async () => {
+    const { user } = renderButton('?var-ds-logs=loki-9', false);
+    await user.click(screen.getByRole('button', { name: 'Data sources' }));
+
+    const current = ['metrics', 'logs', 'traces', 'profiles'].map(
+      (signal) => screen.getByTestId(`picker-drilldown-data-source-${signal}`).dataset.current
+    );
+    expect(current).toEqual([
+      '{"type":"prometheus"}',
+      'loki-9',
+      '{"type":"tempo"}',
+      '{"type":"grafana-pyroscope-datasource"}',
+    ]);
+    expect(screen.getByTestId('picker-drilldown-data-source-metrics').dataset.noDefault).toBe('false');
+  });
+
+  it('writes nothing for a default it only shows, and writes a pick over it', async () => {
+    const { user } = renderButton('', false);
+    await user.click(screen.getByRole('button', { name: 'Data sources' }));
+    expect(screen.getByRole('button', { name: 'Apply' })).toBeDisabled();
+
+    await user.click(screen.getByRole('button', { name: 'choose drilldown-data-source-logs' }));
+    await user.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(partial).toHaveBeenCalledWith({ 'var-ds-logs': 'drilldown-data-source-logs-chosen' }, undefined);
   });
 
   it('shows the data source the URL names for a signal', async () => {

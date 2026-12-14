@@ -40,7 +40,7 @@ function DrilldownFrontDoor() {
   const gates = useHomeGates();
 
   return (
-    <Page navId="drilldown" renderTitle={gates.status === 'ready' ? renderDrilldownTitle : undefined}>
+    <Page navId="drilldown" renderTitle={(title) => renderDrilldownTitle(title, gates.status === 'ready')}>
       <Page.Contents>
         {gates.status === 'ready' ? <KnowledgeGraphHome kgDatasourceUid={gates.kgDatasourceUid} /> : <SignalTiles />}
       </Page.Contents>

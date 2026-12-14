@@ -39,7 +39,11 @@ jest.mock('@grafana/assistant', () => ({
 }));
 
 jest.mock('./datasources/DataSourcesButton', () => ({
-  renderDrilldownTitle: (title: string) => <button>Data sources for {title}</button>,
+  renderDrilldownTitle: (title: string, knowledgeGraph: boolean) => (
+    <button>
+      Data sources for {title} {knowledgeGraph ? 'with' : 'without'} the Knowledge Graph
+    </button>
+  ),
 }));
 jest.mock('./datasources/useDataSourceChoices', () => ({ useDataSourceChoices: jest.fn() }));
 jest.mock('./gates/useHomeGates', () => ({ useHomeGates: jest.fn() }));
@@ -147,19 +151,23 @@ describe('DrilldownHomePage', () => {
     expect(gatesMock).toHaveBeenCalled();
   });
 
-  it('puts the Data sources button in the page title once the gates are ready, and not before', () => {
+  it('puts the Data sources button in the page title, told that the Knowledge Graph is there once the gates are ready', () => {
     setup();
-    expect(screen.getByRole('button', { name: 'Data sources for Drilldown' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Data sources for Drilldown with the Knowledge Graph' })
+    ).toBeInTheDocument();
   });
 
   it.each([{ status: 'loading' as const }, { status: 'unavailable' as const }])(
-    'has no Data sources button while the gates are $status',
+    'still has the Data sources button while the gates are $status, told that there is no Knowledge Graph',
     (gates) => {
       gatesMock.mockReturnValue(gates);
 
       render(<DrilldownHomePage />);
 
-      expect(screen.queryByRole('button', { name: /Data sources/ })).not.toBeInTheDocument();
+      expect(
+        screen.getByRole('button', { name: 'Data sources for Drilldown without the Knowledge Graph' })
+      ).toBeInTheDocument();
     }
   );
 
