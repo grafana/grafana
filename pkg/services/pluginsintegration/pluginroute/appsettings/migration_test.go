@@ -109,7 +109,7 @@ type failedDecryptionSettings struct {
 	pluginsettings.Service
 }
 
-func (failedDecryptionSettings) DecryptedValues(*pluginsettings.DTO) map[string]string {
+func (failedDecryptionSettings) DecryptedValues(context.Context, *pluginsettings.DTO) map[string]string {
 	return map[string]string{}
 }
 

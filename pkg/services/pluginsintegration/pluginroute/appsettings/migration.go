@@ -164,7 +164,7 @@ func (m *settingsMigrator) settingsObject(ctx context.Context, orgId int64, name
 		obj.CreationTimestamp = metav1.NewTime(ps.Updated)
 	}
 
-	decrypted := m.settings.DecryptedValues(ps)
+	decrypted := m.settings.DecryptedValues(ctx, ps)
 	// The legacy service logs decryption failures and returns an empty map.
 	// Refuse to complete migration if that would silently discard stored secrets.
 	for key, encrypted := range ps.SecureJSONData {

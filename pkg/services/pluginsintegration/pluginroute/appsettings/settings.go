@@ -94,8 +94,8 @@ type settingsStorage struct {
 	// pluginSettings also implements legacySettingsWriter unless the store is read-only.
 	pluginSettings LegacySettingsReader // TODO we may need a caching version
 	resourceInfo   *utils.ResourceInfo
-	// rejectEnabledChanges fails writes that change the stored spec.enabled,
-	// and writes that create disabled settings.
+	// rejectEnabledChanges prevents MT writes from enabling or disabling
+	// existing plugin settings.
 	rejectEnabledChanges bool
 }
 
@@ -345,6 +345,10 @@ func (s *settingsStorage) Delete(ctx context.Context, name string, deleteValidat
 			return nil, false, err
 		}
 	}
+	if s.rejectEnabledChanges {
+		return nil, false, apierrors.NewBadRequest("plugins cannot be disabled through this API")
+	}
+
 	if options != nil && dryrun.IsDryRun(options.DryRun) {
 		return settings, true, nil
 	}
@@ -382,9 +386,10 @@ func (s *settingsStorage) writer() (legacySettingsWriter, error) {
 	return nil, apierrors.NewMethodNotSupported(s.resourceInfo.GroupResource(), "update")
 }
 
-// checkEnabled accepts enabled when it matches the stored settings, or when
-// no settings are stored and enabled is true.
-func (s *settingsStorage) checkEnabled(ctx context.Context, orgID int64, enabled bool) error {
+// enabledForWrite preserves the legacy flag for auto-enabled plugins. The MT
+// store cannot change plugin state because the owning instance does not receive
+// its PluginStateChangedEvent.
+func (s *settingsStorage) enabledForWrite(ctx context.Context, orgID int64) (bool, error) {
 	ps, err := s.pluginSettings.GetPluginSettingByPluginID(ctx, &pluginsettings.GetByPluginIDArgs{
 		PluginID: s.pluginID,
 		OrgID:    orgID,
@@ -392,20 +397,17 @@ func (s *settingsStorage) checkEnabled(ctx context.Context, orgID int64, enabled
 	if err != nil && !errors.Is(err, pluginsettings.ErrPluginSettingNotFound) {
 		// The apiserver reads status only from an unwrapped APIStatus error.
 		if _, ok := err.(apierrors.APIStatus); ok {
-			return err
+			return false, err
 		}
-		return fmt.Errorf("failed to get plugin settings: %w", err)
+		return false, fmt.Errorf("failed to get plugin settings: %w", err)
 	}
 	if ps == nil {
-		if !enabled {
-			return apierrors.NewBadRequest("new settings must set spec.enabled to true")
-		}
-		return nil
+		return true, nil
 	}
-	if ps.Enabled != enabled {
-		return apierrors.NewBadRequest("spec.enabled cannot be changed through this API")
+	if !ps.Enabled && !s.autoEnabled {
+		return false, apierrors.NewBadRequest("plugins cannot be enabled through this API")
 	}
-	return nil
+	return ps.Enabled, nil
 }
 
 func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun bool) (*apppluginV0.Settings, error) {
@@ -424,8 +426,10 @@ func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun
 		return nil, err
 	}
 
+	enabled := true
 	if s.rejectEnabledChanges {
-		if err := s.checkEnabled(ctx, nsInfo.OrgID, p.Spec.Enabled); err != nil {
+		enabled, err = s.enabledForWrite(ctx, nsInfo.OrgID)
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -437,7 +441,7 @@ func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun
 	if err := writer.UpdatePluginSetting(ctx, &pluginsettings.UpdateArgs{
 		PluginID:       s.pluginID,
 		OrgID:          nsInfo.OrgID,
-		Enabled:        true, // settings that exist are enabled
+		Enabled:        enabled,
 		JSONData:       p.Spec.Object,
 		SecureJSONData: toSecureJSONData(p.Secure),
 	}); err != nil {

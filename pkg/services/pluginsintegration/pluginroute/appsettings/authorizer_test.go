@@ -164,21 +164,23 @@ func TestGetAuthorizerWriteChecker(t *testing.T) {
 		checked = append(checked, pluginID)
 		return authorizer.DecisionDeny, "denied by the write checker", nil
 	}
-	for _, tc := range []struct {
-		name     string
-		readOnly bool
-		checks   int
-	}{
-		{name: "writable", checks: 1},
-		{name: "read-only", readOnly: true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			checked = nil
-			auth := newSettingsAuthorizer("test-app", pluginaccesscontrol.NewAppAccessChecker(ac), Options{AccessControl: ac, WriteChecker: writeChecker, ReadOnly: tc.readOnly})
-			decision, _, err := auth.Authorize(ctx, authorizer.AttributesRecord{Verb: "update", Resource: "app", Name: "instance", ResourceRequest: true})
-			require.NoError(t, err)
-			require.Equal(t, authorizer.DecisionDeny, decision)
-			require.Len(t, checked, tc.checks)
-		})
+	for _, verb := range []string{"create", "update", "patch", "delete", "deletecollection"} {
+		for _, tc := range []struct {
+			name     string
+			readOnly bool
+			checks   int
+		}{
+			{name: "writable", checks: 1},
+			{name: "read-only", readOnly: true},
+		} {
+			t.Run(verb+"/"+tc.name, func(t *testing.T) {
+				checked = nil
+				auth := newSettingsAuthorizer("test-app", pluginaccesscontrol.NewAppAccessChecker(ac), Options{AccessControl: ac, WriteChecker: writeChecker, ReadOnly: tc.readOnly})
+				decision, _, err := auth.Authorize(ctx, authorizer.AttributesRecord{Verb: verb, Resource: "app", Name: "instance", ResourceRequest: true})
+				require.NoError(t, err)
+				require.Equal(t, authorizer.DecisionDeny, decision)
+				require.Len(t, checked, tc.checks)
+			})
+		}
 	}
 }

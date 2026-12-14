@@ -55,3 +55,11 @@ the wildcard. For plugins loaded after startup, the wildcard matches only IDs
 ending in `-app`. The wildcard supports only `dualWriterMode`. Grafana ignores
 `enableMigration` in that section. Changing the writer mode does not migrate
 existing data.
+
+The router resolves the shared settings storage configuration (`[unified_storage.app.plugins.grafana.app]`) at startup, before the
+shared dual-write service starts serving requests.
+
+The namespaced MT store preserves its lifecycle restrictions: it can create missing
+settings enabled and update existing enabled settings, but cannot enable disabled
+settings or delete settings. Auto-enabled plugins keep their stored legacy flag on
+updates. The cloud loader supplies a write checker for MT authorization.
