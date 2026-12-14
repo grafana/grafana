@@ -37,7 +37,7 @@ require (
 	github.com/go-openapi/swag/typeutils v0.29.3 // indirect
 	github.com/go-openapi/swag/yamlutils v0.29.3 // indirect
 	github.com/google/gnostic-models v0.7.1 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.65.0 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.65.1-0.20261211183652-6a60168ba421 // indirect
 	github.com/hashicorp/errwrap v1.1.0 // indirect
 	github.com/hashicorp/go-multierror v1.1.1 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
@@ -74,3 +74,6 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
+
+// Pin the unreleased SDK until its release tag is available.
+replace github.com/grafana/grafana-app-sdk => github.com/grafana/grafana-app-sdk v0.62.2-0.20261211183652-6a60168ba421

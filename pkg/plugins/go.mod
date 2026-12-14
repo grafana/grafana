@@ -63,7 +63,7 @@ require (
 	github.com/google/gnostic-models v0.7.1 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.65.0 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.65.1-0.20261211183652-6a60168ba421 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
 	github.com/grafana/pyroscope-go/godeltaprof v0.1.12 // indirect
 	github.com/grpc-ecosystem/go-grpc-middleware/providers/prometheus v1.1.1 // indirect
@@ -132,3 +132,6 @@ require (
 )
 
 replace github.com/grafana/grafana/pkg/apimachinery => ../apimachinery
+
+// Pin the unreleased SDK until its release tag is available.
+replace github.com/grafana/grafana-app-sdk => github.com/grafana/grafana-app-sdk v0.62.2-0.20261211183652-6a60168ba421

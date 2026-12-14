@@ -6,7 +6,7 @@ require (
 	cuelang.org/go v0.17.1
 	github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94
 	github.com/grafana/grafana-app-sdk v0.65.0
-	github.com/grafana/grafana-app-sdk/logging v0.65.0
+	github.com/grafana/grafana-app-sdk/logging v0.65.1-0.20261211183652-6a60168ba421
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3
 	github.com/grafana/grafana/pkg/apimachinery v0.0.0-20261124135737-97bc0de877b4
 	github.com/hashicorp/golang-lru/v2 v2.0.7
@@ -132,3 +132,6 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
+
+// Pin the unreleased SDK until its release tag is available.
+replace github.com/grafana/grafana-app-sdk => github.com/grafana/grafana-app-sdk v0.62.2-0.20261211183652-6a60168ba421

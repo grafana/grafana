@@ -51,7 +51,7 @@ require (
 	github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94 // indirect
 	github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 // indirect
 	github.com/grafana/grafana-app-sdk v0.65.0 // indirect
-	github.com/grafana/grafana-app-sdk/logging v0.65.0 // indirect
+	github.com/grafana/grafana-app-sdk/logging v0.65.1-0.20261211183652-6a60168ba421 // indirect
 	github.com/grafana/grafana-plugin-sdk-go v0.303.3 // indirect
 	github.com/grafana/otel-profiling-go v0.7.0 // indirect
 	github.com/grafana/pyroscope-go/godeltaprof v0.1.12 // indirect
@@ -121,3 +121,6 @@ require (
 	sigs.k8s.io/structured-merge-diff/v6 v6.4.2 // indirect
 	sigs.k8s.io/yaml v1.6.0 // indirect
 )
+
+// Pin the unreleased SDK until its release tag is available.
+replace github.com/grafana/grafana-app-sdk => github.com/grafana/grafana-app-sdk v0.62.2-0.20261211183652-6a60168ba421

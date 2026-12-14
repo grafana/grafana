@@ -113,10 +113,10 @@ github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94 h1:IfWBnRU/O
 github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94/go.mod h1:SbL0IDzpCoLNCEPRzj+YxQnWfelyKagbjcjVS5gkyuw=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 h1:rwDtKOQ5KHVRRenS+nvAwPbyUsJM4oDUtiXpX5YPrOA=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600/go.mod h1:yrs6e5IkcA0luNJDbqWTc26jO+4egqd0avrB40dvOE0=
-github.com/grafana/grafana-app-sdk v0.65.0 h1:Y3ged/JfyAl5P8lr04ixLneiFNsl2qfQemn/gpGBS4I=
-github.com/grafana/grafana-app-sdk v0.65.0/go.mod h1:rKkbFFHYDVmo8TCFe0LeqFlSMmhcsxNQtFXftkk8lFE=
-github.com/grafana/grafana-app-sdk/logging v0.65.0 h1:JpuGb8saJQz7l0vS3f2N+AJNucl9YNdpxTwqhd5M0wM=
-github.com/grafana/grafana-app-sdk/logging v0.65.0/go.mod h1:Sg99J1Rps+ANs9k1G/bGUtEnxeOZBG8GgABQg7dMkKc=
+github.com/grafana/grafana-app-sdk v0.62.2-0.20261211183652-6a60168ba421 h1:ZdS0eHF1DDXoJklmvOJnjQR9DtBcmaDF/o8KOOAdzko=
+github.com/grafana/grafana-app-sdk v0.62.2-0.20261211183652-6a60168ba421/go.mod h1:6eOho/8k957c/r1CnWfQ0BmyZeB7bKytHyj3JIa+g9E=
+github.com/grafana/grafana-app-sdk/logging v0.65.1-0.20261211183652-6a60168ba421 h1:upeXe+GszkqylmtjvKcU0kDfLnZ7dkwnCEPp/LykGUg=
+github.com/grafana/grafana-app-sdk/logging v0.65.1-0.20261211183652-6a60168ba421/go.mod h1:Sg99J1Rps+ANs9k1G/bGUtEnxeOZBG8GgABQg7dMkKc=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3 h1:y+7srYQh/ifsEP8V8aqMDqcPTgh3Txvd6ElcFK1gYAk=
 github.com/grafana/grafana-plugin-sdk-go v0.303.3/go.mod h1:RcLmeqT/wCdyFqOF35Qqfcz3ZB6i4OwvFtvqIj2SnWk=
 github.com/grafana/otel-profiling-go v0.7.0 h1:Q6CBLSgAnYmNQNNrj4ipG0S/K/K8iazA9E4kYRzZf0I=
@@ -228,8 +228,8 @@ go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.7
 go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc v0.72.0/go.mod h1:A+EVhDakAj1waJBPhmTszZaSr08ww8MRRKy1nB1rqck=
 go.opentelemetry.io/contrib/instrumentation/net/http/httptrace/otelhttptrace v0.72.0 h1:jva1c3z2ZFEQ5sTvnLG2tBALNehO+QvdXKQii6eKRoo=
 go.opentelemetry.io/contrib/instrumentation/net/http/httptrace/otelhttptrace v0.72.0/go.mod h1:3pjFS5EnOVfjvYO6/NMdtJFHFQR+8uiGtrZ965nZP4w=
-go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0 h1:LxwW/9ctSCv+QkE/cLR7M91ZIkXNMqJtEMi1vCw9U8s=
-go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.72.0/go.mod h1:tOsftB4SslBwwErVEPaenU2RpThXWPIU8DoJHEC4dyw=
+go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0 h1:WE8m2HQ/GJ4YrD6Czhz2SD8mk+pw3MDW6auqxuWZKb0=
+go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp v0.73.0/go.mod h1:2YNorYTbKlfeMUPprpE1dtb9A2xcxD52UebsYJRVY1w=
 go.opentelemetry.io/contrib/propagators/jaeger v1.47.0 h1:2lDw6AKPV33/7Qw9oN5YdxuSJIlUz7q3tkfSlJX5rh0=
 go.opentelemetry.io/contrib/propagators/jaeger v1.47.0/go.mod h1:y1ORt/QAquBL+O3I06KE7iMENp9p05iBqaV4xNF3J7k=
 go.opentelemetry.io/contrib/samplers/jaegerremote v0.38.0 h1:8aH+9AGEhOpbDKahZkwWcxiwoMYH+rlRRz5nD33ttrI=

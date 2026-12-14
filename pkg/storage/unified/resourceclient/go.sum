@@ -35,8 +35,8 @@ github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94 h1:IfWBnRU/O
 github.com/grafana/authlib/types v0.0.0-20261207032310-3013ee7e3f94/go.mod h1:SbL0IDzpCoLNCEPRzj+YxQnWfelyKagbjcjVS5gkyuw=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600 h1:rwDtKOQ5KHVRRenS+nvAwPbyUsJM4oDUtiXpX5YPrOA=
 github.com/grafana/dskit v0.0.0-20260907092321-7585a53bb600/go.mod h1:yrs6e5IkcA0luNJDbqWTc26jO+4egqd0avrB40dvOE0=
-github.com/grafana/grafana-app-sdk/logging v0.65.0 h1:JpuGb8saJQz7l0vS3f2N+AJNucl9YNdpxTwqhd5M0wM=
-github.com/grafana/grafana-app-sdk/logging v0.65.0/go.mod h1:Sg99J1Rps+ANs9k1G/bGUtEnxeOZBG8GgABQg7dMkKc=
+github.com/grafana/grafana-app-sdk/logging v0.65.1-0.20261211183652-6a60168ba421 h1:upeXe+GszkqylmtjvKcU0kDfLnZ7dkwnCEPp/LykGUg=
+github.com/grafana/grafana-app-sdk/logging v0.65.1-0.20261211183652-6a60168ba421/go.mod h1:Sg99J1Rps+ANs9k1G/bGUtEnxeOZBG8GgABQg7dMkKc=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260930143952-2d0116f02123 h1:KxBHO/6r6J0QF10PdP9b/mKsN0wDy4EFovyknU4CcRQ=
 github.com/grafana/grafana/pkg/apimachinery v0.0.0-20260930143952-2d0116f02123/go.mod h1:2L3E8xEvJSJNKGQGWaJb3Dgd6QPRdjTZLQqKPlEgTQ0=
 github.com/grafana/grafana/pkg/storage/unified/resourcepb v0.0.0-20260930143952-2d0116f02123 h1:N/PDC5wt8hSfBI0ywlAAxCbOC76TUdLDWc3wFLHcxrs=

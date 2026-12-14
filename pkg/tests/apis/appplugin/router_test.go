@@ -100,7 +100,7 @@ func TestIntegrationPluginsOverRouter(t *testing.T) {
 		if info, ok := httpadapter.RouteInfoFromContext(r.Context()); ok {
 			receivedRoute.Store(info)
 		}
-		parent := httpadapter.ParentFromContext(r.Context())
+		parent := httpadapter.ResourceFromContext(r.Context())
 		secureValues := parent.GetDecryptedSecureValues()
 		if secureValues == nil {
 			secureValues = map[string]string{}
