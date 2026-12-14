@@ -21,7 +21,7 @@ const lists = {
 
 type List = keyof typeof lists;
 
-type PreferenceKey = List | 'feedback';
+type PreferenceKey = List | `feedback.${List}`;
 
 function preferenceKey(from: PreferenceKey) {
   return `grafana.browseResourcesRedirect.${from}`;
@@ -176,13 +176,15 @@ export function BrowseResourcesNotice() {
 }
 
 function ReturnFeedback({ from }: { from: List }) {
-  const [step, setStep] = useState<'ask' | 'thanks' | 'hidden'>(() => (getPreference('feedback') ? 'hidden' : 'ask'));
+  const [step, setStep] = useState<'ask' | 'thanks' | 'hidden'>(() =>
+    getPreference(`feedback.${from}`) ? 'hidden' : 'ask'
+  );
   const reported = useRef(false);
 
   useEffect(() => {
     if (step === 'ask' && !reported.current) {
       reported.current = true;
-      rememberPreference('feedback', 'shown');
+      rememberPreference(`feedback.${from}`, 'shown');
       reportInteraction('grafana_resources_redirect_feedback_shown', { from });
     }
     if (step !== 'thanks') {

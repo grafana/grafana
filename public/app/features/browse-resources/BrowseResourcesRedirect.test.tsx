@@ -18,7 +18,10 @@ jest.mock('app/features/notebook/permissions', () => ({ canReadNotebooks: () => 
 
 const resources = '/a/grafana-unifiedresourceview-app/resources';
 
-function setup(url: string, { enabled = true, installed = true, notebooks = true } = {}) {
+function setup(
+  url: string | ReturnType<typeof locationService.getLocation>,
+  { enabled = true, installed = true, notebooks = true } = {}
+) {
   setTestFlags({
     [FlagKeys.GrafanaBrowseResourcesRedirect]: enabled,
     [FlagKeys.DashboardNotebooks]: notebooks,
@@ -116,7 +119,7 @@ describe('Browse resources redirect', () => {
     expect(screen.getByText('Original dashboards')).toBeInTheDocument();
   });
 
-  it('tracks the compact return after dismissal, skips feedback and only asks once per tab', async () => {
+  it('tracks compact returns and asks once per list per tab, even after Skip', async () => {
     const first = setup('/notebooks');
     await first.user.click(closeBanner());
     await first.user.click(classic());
@@ -128,12 +131,20 @@ describe('Browse resources redirect', () => {
       ['grafana_resources_redirect_return_clicked', { from: 'notebooks', surface: 'compact' }],
       ['grafana_resources_redirect_feedback_shown', { from: 'notebooks' }],
     ]);
+    const returnEntry = locationService.getLocation();
     first.unmount();
+
+    const reload = setup(returnEntry);
+    expect(screen.getByText('Original notebooks')).toBeInTheDocument();
+    expect(screen.queryByText('Why did you switch back?')).not.toBeInTheDocument();
+    reload.unmount();
 
     const other = setup('/dashboards');
     await other.user.click(classic());
-    expect(screen.getByText('Original dashboards')).toBeInTheDocument();
-    expect(screen.queryByText('Why did you switch back?')).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Why did you switch back?' })).toBeInTheDocument();
+    expect(reportInteraction).toHaveBeenLastCalledWith('grafana_resources_redirect_feedback_shown', {
+      from: 'dashboards',
+    });
   });
 
   it('keeps the selected list in classic view until the tab session ends', async () => {
