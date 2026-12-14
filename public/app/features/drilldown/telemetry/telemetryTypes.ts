@@ -29,6 +29,7 @@ export interface TelemetryConfig {
 }
 
 export type SignalConfigs =
-  { status: 'ok'; configs: TelemetryConfig[] } | { status: 'error'; message: string; httpStatus?: number };
+  | { status: 'ok'; configs: TelemetryConfig[] }
+  | { status: 'error'; message: string; httpStatus?: number };
 
 export type AllSignalConfigs = Record<TelemetrySignal, SignalConfigs>;

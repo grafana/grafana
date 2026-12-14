@@ -7,7 +7,9 @@ import { fetchStackReadiness } from '../kg/stackStatus';
 import { findKnowledgeGraphDatasource } from './kgDatasource';
 
 export type HomeGates =
-  { status: 'loading' } | { status: 'unavailable' } | { status: 'ready'; kgDatasourceUid: string };
+  | { status: 'loading' }
+  | { status: 'unavailable' }
+  | { status: 'ready'; kgDatasourceUid: string };
 
 /**
  * Recommendations and Your services need the Grafana Assistant and a Knowledge Graph that is ready to

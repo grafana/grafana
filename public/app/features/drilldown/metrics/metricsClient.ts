@@ -5,7 +5,8 @@ import { getBackendSrv, isFetchError } from '@grafana/runtime';
  * not set one. It holds a datasource name, which `config.datasources` maps to a uid.
  */
 export type PrometheusSetting =
-  { status: 'ok'; name?: string } | { status: 'error'; message: string; httpStatus?: number };
+  | { status: 'ok'; name?: string }
+  | { status: 'error'; message: string; httpStatus?: number };
 
 /**
  * Reads `GET api-server/v1/config/datasource/prometheus` through the Knowledge Graph datasource, the setting
