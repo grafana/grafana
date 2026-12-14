@@ -26,6 +26,7 @@ jest.mock('app/features/variables-management/useVariableNameCollisionCheck', () 
 }));
 
 jest.mock('./createScopedVariable', () => ({
+  ...jest.requireActual('./createScopedVariable'),
   createScopedVariable: jest.fn(),
 }));
 

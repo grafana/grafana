@@ -33,6 +33,7 @@ import {
   type EditableDashboardElementInfo,
   isEditableDashboardElement,
 } from '../../scene/types/EditableDashboardElement';
+import { getDashboardSceneLike } from '../../scene/types/dashboard';
 import { VariableDisplaySelect } from '../../settings/variables/components/VariableDisplaySelect';
 import { getEditableVariableDefinition } from '../../settings/variables/editableVariablesRegistry';
 import {
@@ -44,7 +45,6 @@ import { confirmDeleteVariable, confirmRemovePredefinedVariable } from '../../si
 import { dashboardSceneGraph } from '../../utils/dashboardSceneGraph';
 import { getTopPlacementLabel } from '../../utils/getTopPlacementLabel';
 import { getPredefinedOrigin, type PredefinedControlSourceRef } from '../../utils/predefinedVariables';
-import { getDashboardSceneFor } from '../../utils/utils';
 
 import { openChangeVariableTypePane } from './VariableTypeSelectionPane';
 import { CreateScopedVariableFooter, VariableScopeField, canCreateScopedVariable } from './scope/VariableScopeField';
@@ -293,7 +293,7 @@ function ScopedVariableFooter({ variable }: { variable: SceneVariable }) {
 }
 
 function NewScopedVariableFooter({ variable }: { variable: SceneVariable }) {
-  const { isNewElement } = getDashboardSceneFor(variable).state.sidebar.useState();
+  const { isNewElement } = getDashboardSceneLike(variable).state.sidebar.useState();
 
   return isNewElement ? <CreateScopedVariableFooter variable={variable} /> : null;
 }

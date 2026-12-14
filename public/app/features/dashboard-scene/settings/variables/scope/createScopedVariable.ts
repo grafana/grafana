@@ -9,20 +9,43 @@ import { buildVariableResource } from 'app/features/variables-management/utils';
 import { dispatch } from 'app/store/store';
 
 import { edit } from '../../../actions/utils/edit';
+import { type DashboardSceneLike, isDashboardSceneLike } from '../../../scene/types/dashboard';
 import { sceneVariablesSetToSchemaV2Variables } from '../../../serialization/sceneVariablesSetToSchemaV2Variables';
 import { toggleSelectionName, withDependenciesSelected } from '../../../utils/crossDashboardVariablesSelection';
 import { DashboardInteractions } from '../../../utils/interactions';
 import {
+  type CrossDashboardVariablesHost,
   parseUseCrossDashboardVariablesFromHost,
   persistUseCrossDashboardVariables,
 } from '../../../utils/persistUseCrossDashboardVariables';
 import { fetchPredefinedVariables, getPredefinedOrigin, isPredefinedOrigin } from '../../../utils/predefinedVariables';
-import { getDashboardSceneFor } from '../../../utils/utils';
 import { dropPredefinedVariableNamed, restoreUnshadowedPredefinedVariables } from '../utils';
 
 import { clearVariableCreateScope } from './variableCreateScope';
 
 type SharedScope = 'folder' | 'global';
+
+// A structural type rather than DashboardScene, which this module must not import (circular dependency).
+export type ScopedVariableDashboard = DashboardSceneLike &
+  CrossDashboardVariablesHost & {
+    managedResourceCannotBeEdited: () => boolean;
+  };
+
+function isScopedVariableDashboard(obj: unknown): obj is ScopedVariableDashboard {
+  return (
+    isDashboardSceneLike(obj) &&
+    'managedResourceCannotBeEdited' in obj &&
+    'refreshPredefinedVariables' in obj &&
+    'serializer' in obj
+  );
+}
+
+/** The dashboard, when the variable is a dashboard-level variable (not a row or tab one). */
+export function getScopedVariableDashboard(variable: SceneVariable): ScopedVariableDashboard | undefined {
+  const set = variable.parent;
+  const owner = set instanceof SceneVariableSet ? set.parent : undefined;
+  return isScopedVariableDashboard(owner) ? owner : undefined;
+}
 
 /**
  * Turns a dashboard variable that is still being created into a global or folder variable:
@@ -34,11 +57,11 @@ type SharedScope = 'folder' | 'global';
  */
 export async function createScopedVariable(variable: SceneVariable, scope: SharedScope): Promise<boolean> {
   const set = variable.parent;
-  if (!(set instanceof SceneVariableSet)) {
+  const dashboard = getScopedVariableDashboard(variable);
+  if (!(set instanceof SceneVariableSet) || !dashboard) {
     return false;
   }
 
-  const dashboard = getDashboardSceneFor(variable);
   // The root folder ('' or 'general') has no folder scope.
   const metaFolderUid = dashboard.state.meta.folderUid;
   const folderUid = isRootFolderUID(metaFolderUid) ? undefined : metaFolderUid;

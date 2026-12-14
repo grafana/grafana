@@ -5,7 +5,7 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
-import { LocalValueVariable, type SceneVariable, SceneVariableSet } from '@grafana/scenes';
+import { LocalValueVariable, type SceneVariable } from '@grafana/scenes';
 import { Button, Field, FieldValidationMessage, RadioButtonGroup, Stack, Text, useStyles2 } from '@grafana/ui';
 import { useGetCombinedFolderQuery } from 'app/api/clients/folder/v1beta1/hooks';
 import { contextSrv } from 'app/core/services/context_srv';
@@ -15,16 +15,10 @@ import { canManageGlobalVariables } from 'app/features/variables-management/util
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { isNewDashboard } from '../../../saving/shared';
-import { DashboardScene } from '../../../scene/DashboardScene';
 import { getPredefinedOrigin } from '../../../utils/predefinedVariables';
 
-import { createScopedVariable } from './createScopedVariable';
+import { createScopedVariable, getScopedVariableDashboard, type ScopedVariableDashboard } from './createScopedVariable';
 import { type VariableCreateScope, useVariableCreateScope } from './variableCreateScope';
-
-function getVariableDashboard(variable: SceneVariable): DashboardScene | undefined {
-  const set = variable.parent;
-  return set instanceof SceneVariableSet && set.parent instanceof DashboardScene ? set.parent : undefined;
-}
 
 /**
  * Whether a new variable can be created as a global or folder variable from the dashboard.
@@ -37,7 +31,7 @@ export function canCreateScopedVariable(variable: SceneVariable): boolean {
   if (variable instanceof LocalValueVariable || getPredefinedOrigin(variable.state.origin)) {
     return false;
   }
-  const dashboard = getVariableDashboard(variable);
+  const dashboard = getScopedVariableDashboard(variable);
   if (!dashboard) {
     return false;
   }
@@ -56,13 +50,13 @@ export function canCreateScopedVariable(variable: SceneVariable): boolean {
  * A new dashboard's folder is not final until its first save (Save as picks it), and a
  * dashboard in the root folder has none, so neither offers the folder scope.
  */
-function getFolderScopeUid(dashboard: DashboardScene): string | undefined {
+function getFolderScopeUid(dashboard: ScopedVariableDashboard): string | undefined {
   const { meta } = dashboard.state;
   return !isNewDashboard(dashboard.state) && !isRootFolderUID(meta.folderUid) ? meta.folderUid : undefined;
 }
 
 function useScopedVariableState(variable: SceneVariable) {
-  const dashboard = getVariableDashboard(variable);
+  const dashboard = getScopedVariableDashboard(variable);
   const { name, key } = variable.useState();
   const [chosenScope, setScope] = useVariableCreateScope(key);
   const allowGlobal = canManageGlobalVariables();
