@@ -150,7 +150,9 @@ describe('NotebookExportMenu', () => {
 
     await user.click(screen.getByRole('menuitem', { name: 'Export as PDF' }));
 
-    expect(await screen.findByText('Failed to export notebook')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Your latest changes could not be saved, so the export was cancelled')
+    ).toBeInTheDocument();
     expect(mockNavigateToNotebookPdf).not.toHaveBeenCalled();
     expect(tab.close).toHaveBeenCalled();
     expect(mockExported).not.toHaveBeenCalled();
