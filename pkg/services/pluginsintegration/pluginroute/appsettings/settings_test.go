@@ -485,12 +485,12 @@ func TestSettingsDelete(t *testing.T) {
 	}
 	storage := newTestStorage(plugins)
 
-	obj, deleted, err := storage.Delete(ctx, "instance", nil, &metav1.DeleteOptions{DryRun: []string{metav1.DryRunAll}})
+	_, deleted, err := storage.Delete(ctx, "instance", nil, &metav1.DeleteOptions{DryRun: []string{metav1.DryRunAll}})
 	require.NoError(t, err)
 	require.True(t, deleted)
 	require.True(t, plugins["test-app"].Enabled, "a dry run does not disable the plugin")
 
-	obj, deleted, err = storage.Delete(ctx, "instance", nil, nil)
+	obj, deleted, err := storage.Delete(ctx, "instance", nil, nil)
 	require.NoError(t, err)
 	require.True(t, deleted)
 	require.Equal(t, map[string]any{"key": "value"}, obj.(*apppluginV0.Settings).Spec.Object)

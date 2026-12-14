@@ -107,7 +107,6 @@ func testIntegrationAppPluginSettings(t *testing.T, manifestFile string, feature
 				list, err := client.Resource.List(ctx, metav1.ListOptions{})
 				require.NoError(t, err)
 				require.Empty(t, list.Items)
-
 			})
 
 			t.Run("patch updates settings using resourceVersion test", func(t *testing.T) {
