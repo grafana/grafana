@@ -299,6 +299,20 @@ func TestExpandTemplate(t *testing.T) {
 		},
 		expected: "foo has value NaN",
 	}, {
+		name: "string value is expanded through String and stays NaN as a number",
+		text: "{{ $values.D.String }} {{ $values.D }} {{ $values.D.Value }}",
+		alertInstance: eval.Result{
+			Values: map[string]eval.NumberValueCapture{
+				"D": {
+					Var:              "D",
+					Labels:           data.Labels{},
+					StringValue:      new("error log line"),
+					IsDatasourceNode: true,
+				},
+			},
+		},
+		expected: "error log line error log line NaN",
+	}, {
 		name: "$value is expanded into a number for a single datasource query",
 		text: `
 			current $value is: {{ $value }}

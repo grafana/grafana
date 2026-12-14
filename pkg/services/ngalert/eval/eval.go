@@ -466,6 +466,10 @@ type NumberValueCapture struct {
 	Type             string // Expression type (reduce, threshold, classic_conditions, etc.)
 
 	Value *float64
+
+	// StringValue holds the text of a query that returned one string value.
+	// Value stays nil for such a capture because the text has no numeric form.
+	StringValue *string
 }
 
 func IsNoData(res backend.DataResponse) bool {
@@ -498,7 +502,7 @@ func queryDataResponseToExecutionResults(c models.Condition, execResp *backend.Q
 		}
 	}
 
-	captureFn := func(refID string, datasourceType expr.NodeType, labels data.Labels, value *float64) {
+	captureFn := func(refID string, datasourceType expr.NodeType, labels data.Labels, value *float64, stringValue *string) {
 		m := captures[refID]
 		if m == nil {
 			m = make(map[data.Fingerprint]NumberValueCapture)
@@ -514,6 +518,7 @@ func queryDataResponseToExecutionResults(c models.Condition, execResp *backend.Q
 			Var:              refID,
 			IsDatasourceNode: datasourceType == expr.TypeDatasourceNode,
 			Value:            value,
+			StringValue:      stringValue,
 			Labels:           labels.Copy(),
 			Type:             exprType,
 		}
@@ -552,14 +557,21 @@ func queryDataResponseToExecutionResults(c models.Condition, execResp *backend.Q
 		// for each frame within each response, the response can contain several data types including time-series data.
 		// For now, we favour simplicity and only care about single scalar values.
 		for _, frame := range res.Frames {
-			if len(frame.Fields) != 1 || frame.Fields[0].Type() != data.FieldTypeNullableFloat64 {
+			if len(frame.Fields) == 1 && frame.Fields[0].Type() == data.FieldTypeNullableFloat64 {
+				var v *float64
+				if frame.Fields[0].Len() == 1 {
+					v = frame.At(0, 0).(*float64) // type checked above
+				}
+				captureFn(refID, datasourceType, frame.Fields[0].Labels, v, nil)
 				continue
 			}
-			var v *float64
-			if frame.Fields[0].Len() == 1 {
-				v = frame.At(0, 0).(*float64) // type checked above
+			// A single string value is captured for annotation templating.
+			// An optional time field may sit beside it.
+			if field, ok := singleStringField(frame); ok && field.Len() == 1 {
+				if s, ok := stringFieldValue(field); ok {
+					captureFn(refID, datasourceType, field.Labels, nil, &s)
+				}
 			}
-			captureFn(refID, datasourceType, frame.Fields[0].Labels, v)
 		}
 
 		if refID == c.Condition {
@@ -572,6 +584,41 @@ func queryDataResponseToExecutionResults(c models.Condition, execResp *backend.Q
 	attachCaptureValues(result.Condition, captures)
 
 	return result
+}
+
+// singleStringField returns the only string field of frame when every other
+// field is a time field.
+func singleStringField(frame *data.Frame) (*data.Field, bool) {
+	var found *data.Field
+	for _, field := range frame.Fields {
+		switch field.Type() {
+		case data.FieldTypeString, data.FieldTypeNullableString:
+			if found != nil {
+				return nil, false
+			}
+			found = field
+		case data.FieldTypeTime, data.FieldTypeNullableTime:
+		default:
+			return nil, false
+		}
+	}
+	return found, found != nil
+}
+
+// stringFieldValue returns the first value of a string field. It reports
+// false when that value is null.
+func stringFieldValue(field *data.Field) (string, bool) {
+	switch v := field.At(0).(type) {
+	case string:
+		return v, true
+	case *string:
+		if v == nil {
+			return "", false
+		}
+		return *v, true
+	default:
+		return "", false
+	}
 }
 
 // FindConditionError extracts the error from a query response that caused the given condition to fail.

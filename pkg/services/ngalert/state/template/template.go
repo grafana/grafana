@@ -44,10 +44,14 @@ func (l Labels) String() string {
 type Value struct {
 	Labels           Labels
 	Value            float64
+	stringValue      *string
 	isDatasourceNode bool
 }
 
 func (v Value) String() string {
+	if v.stringValue != nil {
+		return *v.stringValue
+	}
 	return strconv.FormatFloat(v.Value, 'f', -1, 64)
 }
 
@@ -66,6 +70,7 @@ func NewValues(captures map[string]eval.NumberValueCapture) map[string]Value {
 		values[refID] = Value{
 			Labels:           Labels(capture.Labels),
 			Value:            f,
+			stringValue:      capture.StringValue,
 			isDatasourceNode: capture.IsDatasourceNode,
 		}
 	}
@@ -105,7 +110,11 @@ func NewData(labels map[string]string, res eval.Result) Data {
 	}
 
 	if datasourceNodeCount == 1 {
-		value = datasourceNodeValue.Value
+		if datasourceNodeValue.stringValue != nil {
+			value = *datasourceNodeValue.stringValue
+		} else {
+			value = datasourceNodeValue.Value
+		}
 	}
 
 	return Data{
