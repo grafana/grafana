@@ -3,15 +3,20 @@ package service_test
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace/noop"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/encryption/manager"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/testutils"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
 
 func TestCrud(t *testing.T) {
@@ -648,4 +653,58 @@ func Test_SetAsActive(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, k2.Name, keeperName)
 	})
+}
+
+func TestSQLiteMigrationTransaction(t *testing.T) {
+	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
+	ctx := t.Context()
+	cfg := setting.NewCfg()
+	cfg.SecretsManagement.DataKeysCacheTTL = time.Hour
+	cache := manager.ProvideOSSDataKeyCache(noop.NewTracerProvider().Tracer("test"), cfg)
+	sut := testutils.Setup(t, testutils.WithMutateCfg(func(opts *testutils.SetupConfig) {
+		opts.DataKeyCache = cache
+	}))
+	db := sut.SQLStore.GetEngine().DB().DB
+	owner := common.ObjectReference{
+		APIGroup: "datasource.grafana.app", APIVersion: "v0alpha1",
+		Kind: "DataSource", Name: "test-ds", Namespace: "ns1",
+	}
+	ns := xkube.Namespace(owner.Namespace)
+
+	// Take SQLite's write lock before the secret service runs, as the migrator does.
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, "CREATE TABLE migration_lock (id INTEGER)")
+	require.NoError(t, err)
+	migrationCtx := resource.ContextWithTransaction(ctx, tx)
+	require.NoError(t, sut.SecureValueService.DeleteAllFromGroup(migrationCtx, ns, owner.APIGroup))
+	create := func(opts *testutils.CreateSvConfig) {
+		opts.Sv.OwnerReferences = []metav1.OwnerReference{owner.ToOwnerReference()}
+	}
+	sv, err := sut.CreateSv(migrationCtx, create)
+	require.NoError(t, err)
+	stored, err := sut.EncryptedValueStorage.Get(migrationCtx, ns, sv.Name, sv.Status.Version)
+	require.NoError(t, err)
+	value, err := sut.EncryptionManager.Decrypt(migrationCtx, ns, stored.EncryptedPayload, contracts.EncryptionOption{})
+	require.NoError(t, err)
+	require.Equal(t, "v1", string(value))
+	_, cached, err := cache.GetById(ctx, owner.Namespace, stored.DataKeyID)
+	require.NoError(t, err)
+	require.False(t, cached, "uncommitted keys must stay out of the cache")
+	require.NoError(t, tx.Rollback())
+	_, err = sut.SecureValueService.Read(ctx, ns, sv.Name)
+	require.ErrorIs(t, err, contracts.ErrSecureValueNotFound)
+
+	retry, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = retry.Rollback() }()
+	sv, err = sut.CreateSv(resource.ContextWithTransaction(ctx, retry), create)
+	require.NoError(t, err)
+	require.NoError(t, retry.Commit())
+	stored, err = sut.EncryptedValueStorage.Get(ctx, ns, sv.Name, sv.Status.Version)
+	require.NoError(t, err)
+	value, err = sut.EncryptionManager.Decrypt(ctx, ns, stored.EncryptedPayload, contracts.EncryptionOption{SkipCache: true})
+	require.NoError(t, err)
+	require.Equal(t, "v1", string(value))
 }
