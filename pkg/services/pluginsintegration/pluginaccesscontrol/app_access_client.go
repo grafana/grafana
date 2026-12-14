@@ -21,13 +21,8 @@ func NewAppAccessCheckerWithClient(client types.AccessClient) AppAccessChecker {
 		return nil
 	}
 	return func(ctx context.Context, user identity.Requester, id string) (authorizer.Decision, string, error) {
-		ns := request.NamespaceValue(ctx)
+		ns := concreteNamespace(ctx)
 		if ns == "" {
-			if info, ok := request.RequestInfoFrom(ctx); ok {
-				ns = info.Namespace
-			}
-		}
-		if ns == "" || ns == "*" {
 			return authorizer.DecisionDeny, "a concrete namespace is required", nil
 		}
 		// An access policy is decided by its token's permissions alone. Users get
@@ -55,6 +50,67 @@ func NewAppAccessCheckerWithClient(client types.AccessClient) AppAccessChecker {
 		}
 		return authorizer.DecisionAllow, "", nil
 	}
+}
+
+// NewSettingsWriteCheckerWithClient checks settings writes with AuthZ's Check,
+// which maps create, update and patch on plugins.grafana.app/app/<plugin ID> to
+// plugins:write on plugins:id:<plugin ID>: the permission of the legacy endpoint
+// that updates plugin settings.
+//
+// Unlike app access, a user's check keeps the calling service's delegated
+// permissions, so a service writes settings for a user only if its token
+// allows that.
+func NewSettingsWriteCheckerWithClient(client types.AccessClient) AppAccessChecker {
+	if client == nil {
+		return nil
+	}
+	return func(ctx context.Context, user identity.Requester, id string) (authorizer.Decision, string, error) {
+		ns := concreteNamespace(ctx)
+		if ns == "" {
+			return authorizer.DecisionDeny, "a concrete namespace is required", nil
+		}
+		info, ok := request.RequestInfoFrom(ctx)
+		if !ok {
+			return authorizer.DecisionDeny, "request info is required", nil
+		}
+		switch info.Verb {
+		case utils.VerbCreate, utils.VerbUpdate, utils.VerbPatch:
+		default:
+			return authorizer.DecisionDeny, "unsupported settings write", nil
+		}
+		if types.IsIdentityType(user.GetIdentityType(), types.TypeAccessPolicy) {
+			if !authzlib.CheckServicePermissions(user, id, appv0.APP_RESOURCE_NAME, info.Verb).Allowed {
+				return authorizer.DecisionDeny, "token does not allow this settings write", nil
+			}
+			return authorizer.DecisionAllow, "", nil
+		}
+		rsp, err := client.Check(ctx, user, types.CheckRequest{
+			Verb:      info.Verb,
+			Group:     appv0.GROUP,
+			Resource:  appv0.APP_RESOURCE_NAME,
+			Namespace: ns,
+			Name:      id,
+		}, "")
+		if err != nil || !rsp.Allowed {
+			return authorizer.DecisionDeny, "settings write denied", err
+		}
+		return authorizer.DecisionAllow, "", nil
+	}
+}
+
+// concreteNamespace returns the request's namespace, or "" when it names none
+// or every namespace.
+func concreteNamespace(ctx context.Context) string {
+	ns := request.NamespaceValue(ctx)
+	if ns == "" {
+		if info, ok := request.RequestInfoFrom(ctx); ok {
+			ns = info.Namespace
+		}
+	}
+	if ns == "*" {
+		return ""
+	}
+	return ns
 }
 
 // Authlib's client denies a user's Check, without contacting AuthZ, unless the
