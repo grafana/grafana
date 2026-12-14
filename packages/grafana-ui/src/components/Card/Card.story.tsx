@@ -275,9 +275,8 @@ export const Full: StoryFn<typeof Card> = (args) => {
     <Card noMargin {...args}>
       <Card.Heading>Card title</Card.Heading>
       <Card.Description>
-        Description, body text. Greetings! Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod
-        tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco
-        laboris nisi ut aliquip ex ea commodo consequat.
+        Description, body text. Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor
+        incididunt ut labore et dolore magna aliqua.
       </Card.Description>
       <Card.Meta>
         {['Subtitle', 'Meta info 1', 'Meta info 2']}
