@@ -55,7 +55,7 @@ export interface SandboxFrameProps {
   /** Sanitized when protected; legacy HTML respects the administrator's sanitizer setting. */
   html: string;
   globalCss: string;
-  customCSS?: string;
+  css?: string;
   /** Omitted, not empty, for panels without dataframes. */
   policy?: string;
   mermaid?: MermaidConfig;
@@ -132,7 +132,7 @@ function FrameDocument(props: SandboxFrameProps & { onRecreate: () => void }) {
 function useFrameRuntime({
   html,
   globalCss,
-  customCSS,
+  css,
   policy,
   mermaid,
   diagramError = 'Diagram could not be rendered',
@@ -154,11 +154,11 @@ function useFrameRuntime({
       type: 'render',
       html,
       globalCss,
-      customCSS,
+      css,
       mermaid,
       diagramError,
     }),
-    [channel, html, globalCss, customCSS, mermaid, diagramError]
+    [channel, html, globalCss, css, mermaid, diagramError]
   );
   const latestCommand = useRef(command);
   useLayoutEffect(() => {
@@ -391,7 +391,7 @@ function createFrameController({
       next.mermaid !== renderCommand.mermaid ||
       next.diagramError !== renderCommand.diagramError;
     const cssChanged = next.globalCss !== renderCommand.globalCss;
-    const panelCssChanged = next.customCSS !== renderCommand.customCSS;
+    const panelCssChanged = next.css !== renderCommand.css;
     if (!contentChanged && !cssChanged && !panelCssChanged) {
       return true;
     }
@@ -410,7 +410,7 @@ function createFrameController({
           revision,
           styleRevision: ++styleRevision,
           globalCss: cssChanged ? renderCommand.globalCss : undefined,
-          customCSS: renderCommand.customCSS,
+          css: renderCommand.css,
         };
         iframe.contentWindow?.postMessage(styles, targetOrigin);
       }

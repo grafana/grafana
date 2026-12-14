@@ -1,3 +1,5 @@
+/** @jsx jsx */
+import { jsx } from '@emotion/react';
 import { act, render, screen } from '@testing-library/react';
 
 import { textUtil, toDataFrame } from '@grafana/data';
@@ -42,35 +44,35 @@ it('protects even a zero-row dataframe and synchronously changes rendering mode 
 });
 
 it('keeps CSS protected when frames disappear and restores legacy rendering when CSS is cleared', () => {
-  const customCSS = 'p { color: red; }';
-  const { rerender } = render(<TextSandbox html="<p>Hello</p>" customCSS={customCSS} />);
-  expect(mount.mock.calls.at(-1)![0].customCSS).toBe(customCSS);
-  rerender(<TextSandbox html="<p>Hello</p>" customCSS={customCSS} hasData={false} />);
-  expect(mount.mock.calls.at(-1)![0].customCSS).toBe(customCSS);
+  const css = 'p { color: red; }';
+  const { rerender } = render(<TextSandbox html="<p>Hello</p>" css={css} />);
+  expect(mount.mock.calls.at(-1)![0].css).toBe(css);
+  rerender(<TextSandbox html="<p>Hello</p>" css={css} hasData={false} />);
+  expect(mount.mock.calls.at(-1)![0].css).toBe(css);
   expect(mount.mock.calls.at(-1)![0].policy).toContain("default-src 'none'");
   rerender(<TextSandbox html="<p>Hello</p>" hasData={false} />);
-  expect(mount.mock.calls.at(-1)![0].customCSS).toBeUndefined();
+  expect(mount.mock.calls.at(-1)![0].css).toBeUndefined();
   expect(mount.mock.calls.at(-1)![0].policy).toBeUndefined();
 });
 
 it('keeps a no-query panel protected when configured CSS interpolates to an empty string', () => {
   const props = createProps((value) => (value === '$style' ? '' : value), {
-    options: { mode: TextMode.HTML, content: '<p>Hello</p>', customCSS: '$style' },
+    options: { mode: TextMode.HTML, content: '<p>Hello</p>', css: '$style' },
     data: createData([]),
   });
   render(<TextNGPanel {...props} />);
-  expect(mount.mock.calls.at(-1)![0].customCSS).toBe('');
+  expect(mount.mock.calls.at(-1)![0].css).toBe('');
   expect(mount.mock.calls.at(-1)![0].policy).toContain("default-src 'none'");
 });
 
 it('protects and styles a saved HTML panel with no query frames', () => {
   const props = createProps((content) => content, {
-    options: { mode: TextMode.HTML, content: '<p onclick="alert(1)">Hello</p>', customCSS: 'p { color: red; }' },
+    options: { mode: TextMode.HTML, content: '<p onclick="alert(1)">Hello</p>', css: 'p { color: red; }' },
     data: createData([]),
   });
   render(<TextNGPanel {...props} />);
   expect(mount.mock.calls.at(-1)![0].html).toBe('<p>Hello</p>');
-  expect(mount.mock.calls.at(-1)![0].customCSS).toBe('p { color: red; }');
+  expect(mount.mock.calls.at(-1)![0].css).toBe('p { color: red; }');
   expect(mount.mock.calls.at(-1)![0].policy).toContain("default-src 'none'");
 });
 

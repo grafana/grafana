@@ -22,7 +22,7 @@ describe('TextNGPanel edit mode', () => {
   it('shows the rendered content while the editor is loading', async () => {
     const props = createProps((str: string) => str.replace('$color', 'red'), {
       data: createData([toDataFrame({ fields: [] })]),
-      options: { content: '# Hello', mode: TextMode.Markdown, customCSS: 'p { color: $color; }' },
+      options: { content: '# Hello', mode: TextMode.Markdown, css: 'p { color: $color; }' },
     });
 
     renderPanel(props, CoreApp.PanelEditor);
@@ -30,7 +30,7 @@ describe('TextNGPanel edit mode', () => {
     // Before the lazy editor chunk resolves, the fallback must show rendered content, not a blank body.
     expect(screen.getByTestId('TextNGPanel-converted-content').innerHTML).toContain('Hello');
 
-    expect(jest.mocked(SandboxFrame).mock.calls.at(-1)![0].customCSS).toBe('p { color: red; }');
+    expect(jest.mocked(SandboxFrame).mock.calls.at(-1)![0].css).toBeUndefined();
 
     expect(await screen.findByTestId('TextNGEditor')).toBeInTheDocument();
     expect(screen.queryByTestId('TextNGPanel-converted-content')).not.toBeInTheDocument();

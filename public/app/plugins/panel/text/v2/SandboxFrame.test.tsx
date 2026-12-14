@@ -1,3 +1,5 @@
+/** @jsx jsx */
+import { jsx } from '@emotion/react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { StrictMode } from 'react';
 
@@ -815,14 +817,14 @@ it('sends panel CSS edits and removal without advancing the content revision', a
   const element = await frame();
   const postMessage = jest.spyOn(element.contentWindow!, 'postMessage').mockImplementation(() => {});
   notify(element, 'ready');
-  for (const [index, customCSS] of ['p{color:blue}', undefined].entries()) {
-    rerender(<SandboxFrame {...options} customCSS={customCSS} />);
+  for (const [index, css] of ['p{color:blue}', undefined].entries()) {
+    rerender(<SandboxFrame {...options} css={css} />);
     expect(postMessage).toHaveBeenLastCalledWith(
       expect.objectContaining({
         type: 'styles',
         revision: 0,
         styleRevision: index + 1,
-        customCSS,
+        css,
         globalCss: undefined,
       }),
       '*'
@@ -887,7 +889,8 @@ it('recreates legacy documents on content changes to discard script side effects
 
 it('rechecks late blocked reports against the latest panel stylesheet and HTML', async () => {
   const options = props();
-  const { rerender } = render(<SandboxFrame {...options} customCSS="p { background: url(https://old.test/bg); }" />);
+  const css = 'p { background: url(https://old.test/bg); }';
+  const { rerender } = render(<SandboxFrame {...options} css={css} />);
   const old = await frame();
   notify(old, 'ready');
   rerender(<SandboxFrame {...options} />);
@@ -904,9 +907,8 @@ it('rechecks late blocked reports against the latest panel stylesheet and HTML',
 
 it('clears stale consent reports when a panel stylesheet is removed', async () => {
   const options = props();
-  const { rerender } = render(
-    <SandboxFrame {...options} customCSS="p { background: url(https://blocked.test/bg); }" />
-  );
+  const css = 'p { background: url(https://blocked.test/bg); }';
+  const { rerender } = render(<SandboxFrame {...options} css={css} />);
   const element = await frame();
   notify(element, 'ready');
   notify(element, 'blocked', { resources: [{ directive: 'img-src', origin: 'https://blocked.test' }] });

@@ -1,6 +1,8 @@
 import { css as cssLanguage } from '@codemirror/lang-css';
 import { showPanel } from '@codemirror/view';
 import { css, cx } from '@emotion/css';
+/** @jsx jsx */
+import { jsx } from '@emotion/react';
 import { useMergeRefs } from '@floating-ui/react';
 import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
@@ -59,7 +61,7 @@ export type EditorFile = 'template' | 'css';
 export interface TextNGEditorProps {
   initialFile?: EditorFile;
   onFileChange?: (file: EditorFile) => void;
-  customCSS?: string;
+  css?: string;
   renderedCSS?: string;
   onCssChange?: (value: string) => void;
   content: string;
@@ -107,7 +109,7 @@ const PREVIEW_DEBOUNCE_MS = 150;
 export function TextNGEditor({
   initialFile = 'template',
   onFileChange,
-  customCSS,
+  css,
   renderedCSS,
   onCssChange,
   content,
@@ -152,14 +154,11 @@ export function TextNGEditor({
   const files = [
     {
       value: 'template',
-      label:
-        mode === TextMode.Markdown
-          ? t('textng.editor.mode-markdown', 'Markdown')
-          : t('textng.editor.mode-html', 'HTML'),
+      label: t('textng.editor.mode-html', 'HTML'),
     },
     { value: 'css', label: t('textng.editor.css-file', 'CSS') },
   ] satisfies Array<{ value: EditorFile; label: string }>;
-  const editingCss = file === 'css' && mode !== TextMode.Code;
+  const editingCss = file === 'css' && mode === TextMode.HTML;
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
   const draftRef = useRef(content);
@@ -333,7 +332,7 @@ export function TextNGEditor({
       <div ref={previewFillRef} className={styles.fullHeight}>
         <TextNGHtmlView
           html={previewHtml}
-          customCSS={renderedCSS}
+          css={renderedCSS}
           hasData={Boolean(series?.length)}
           minHeight={previewFillHeight}
           consent={consent}
@@ -368,7 +367,7 @@ export function TextNGEditor({
         </Stack>
       </div>
 
-      {!isCode && Math.max(customCSS?.length ?? 0, renderedCSS?.length ?? 0) > MAX_CSS_CHARS && (
+      {mode === TextMode.HTML && Math.max(css?.length ?? 0, renderedCSS?.length ?? 0) > MAX_CSS_CHARS && (
         <Alert
           severity="warning"
           title={t(
@@ -396,25 +395,27 @@ export function TextNGEditor({
               createPortal(
                 <div className={styles.editorToolbar}>
                   {!editingCss && <TextNGFormatToolbar mode={mode} editorContainerRef={editorContainerRef} />}
-                  <div className={styles.filePicker}>
-                    <RadioButtonGroup
-                      options={files}
-                      value={file}
-                      onChange={(next: EditorFile) => {
-                        setFile(next);
-                        onFileChange?.(next);
-                      }}
-                      aria-label={t('textng.editor.edit-file', 'Edit file')}
-                      size="sm"
-                    />
-                  </div>
+                  {mode === TextMode.HTML && (
+                    <div className={styles.filePicker}>
+                      <RadioButtonGroup
+                        options={files}
+                        value={file}
+                        onChange={(next: EditorFile) => {
+                          setFile(next);
+                          onFileChange?.(next);
+                        }}
+                        aria-label={t('textng.editor.edit-file', 'Edit file')}
+                        size="sm"
+                      />
+                    </div>
+                  )}
                 </div>,
                 panelHost
               )}
             {editingCss ? (
               <CodeMirrorEditor
                 key="css"
-                value={customCSS ?? ''}
+                value={css ?? ''}
                 onChange={(value) => onCssChange?.(value)}
                 extensions={cssExtensions}
                 variableSuggestions={themeSuggestions}

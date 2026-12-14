@@ -2,7 +2,7 @@ import { TextSandbox, type TextSandboxProps } from './TextSandbox';
 
 interface Props {
   html: string;
-  customCSS?: string;
+  css?: string;
   className?: string;
   testId?: string;
   hasData?: boolean;

@@ -391,13 +391,12 @@ describe('TextNGEditor', () => {
     });
   });
 
-  it('keeps the stylesheet accessible after switching from HTML to Markdown', async () => {
+  it('returns to the template after switching from HTML to Markdown', async () => {
     setup('hello', TextMode.HTML);
     await enterWriteMode();
     await userEvent.click(screen.getByRole('radio', { name: 'CSS' }));
     await selectMode('Markdown');
-    expect(screen.getByRole('textbox', { name: 'CSS' })).toBeVisible();
-    await userEvent.click(screen.getByRole('radio', { name: 'Markdown' }));
+    expect(screen.queryByRole('radio', { name: 'CSS' })).not.toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'Text content' })).toHaveValue('hello');
   });
 

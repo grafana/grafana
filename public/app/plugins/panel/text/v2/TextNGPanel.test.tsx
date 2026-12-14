@@ -278,16 +278,16 @@ describe('TextNGPanel', () => {
 
       expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
       expect(await screen.findByRole('textbox')).toHaveTextContent('# Hello');
-      expect(screen.getByRole('radio', { name: 'Markdown' })).toBeChecked();
+      expect(screen.queryByRole('radio', { name: 'CSS' })).not.toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
     });
 
     it.each([
       ['source', 'x'.repeat(100_001), 'short'],
       ['expanded', '$style', 'x'.repeat(100_001)],
-    ])('warns when the %s stylesheet exceeds the limit', async (_, customCSS, expanded) => {
-      const props = createProps((value) => (value === customCSS.slice(0, 100_000) ? expanded : value), {
-        options: { mode: TextMode.HTML, customCSS },
+    ])('warns when the %s stylesheet exceeds the limit', async (_, css, expanded) => {
+      const props = createProps((value) => (value === css.slice(0, 100_000) ? expanded : value), {
+        options: { mode: TextMode.HTML, css },
       });
       renderPanel(props, CoreApp.PanelEditor);
       expect(await screen.findByText(/Only the first 100,000 characters of CSS/)).toBeVisible();
@@ -341,6 +341,21 @@ describe('TextNGPanel', () => {
         renderPanel(createProps(replaceVariablesMock, { options }), CoreApp.PanelEditor);
         expect(await screen.findByRole('radio', { name: 'Split' })).toBeChecked();
       });
+    });
+
+    it('removes the HTML stylesheet from options when switching to Markdown', async () => {
+      const onOptionsChange = jest.fn();
+      setup(
+        createProps(replaceVariablesMock, {
+          options: { content: 'hello', mode: TextMode.HTML, css: 'p { color: red }' },
+          onOptionsChange,
+        }),
+        CoreApp.PanelEditor
+      );
+
+      await userEvent.click(await screen.findByRole('button', { name: /^Text mode/ }));
+      await userEvent.click(screen.getByRole('menuitemradio', { name: 'Markdown' }));
+      expect(onOptionsChange).toHaveBeenCalledWith({ content: 'hello', mode: TextMode.Markdown, frameIndex: 0 });
     });
 
     it('merges a language change made in the editor into the existing code options', async () => {

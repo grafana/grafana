@@ -1,4 +1,6 @@
 import { css, cx } from '@emotion/css';
+/** @jsx jsx */
+import { jsx } from '@emotion/react';
 import { lazy, memo, Suspense, useEffect, useMemo, useState, type Ref } from 'react';
 import { useDebounce } from 'react-use';
 
@@ -97,9 +99,10 @@ export function TextNGPanel(props: Props) {
     () => ({ panelId: data.request?.panelId ?? id, panelTitle: title, dashboardUid: data.request?.dashboardUID }),
     [data.request?.panelId, data.request?.dashboardUID, id, title]
   );
-  const renderedCSS = options.customCSS
-    ? replaceVariables(options.customCSS.slice(0, MAX_CSS_CHARS), {}, 'raw')
-    : undefined;
+  const renderedCSS =
+    options.mode === TextMode.HTML && options.css
+      ? replaceVariables(options.css.slice(0, MAX_CSS_CHARS), {}, 'raw')
+      : undefined;
   const content = options.content ?? defaultOptions.content ?? '';
   const renderMode = options.renderMode;
 
@@ -263,7 +266,7 @@ export function TextNGPanel(props: Props) {
     <Suspense
       fallback={
         <EditorLoadingFallback
-          customCSS={renderedCSS}
+          css={renderedCSS}
           options={options}
           renderMode={renderMode}
           series={series}
@@ -277,9 +280,9 @@ export function TextNGPanel(props: Props) {
       <TextNGEditor
         initialFile={editorFileByPanel.get(eventBus)}
         onFileChange={(file) => editorFileByPanel.set(eventBus, file)}
-        customCSS={options.customCSS}
+        css={options.css}
         renderedCSS={renderedCSS}
-        onCssChange={(customCSS) => onOptionsChange({ ...options, customCSS })}
+        onCssChange={(css) => onOptionsChange({ ...options, css })}
         splitSize={splitSizeByPanel.get(eventBus)}
         onSplitSizeChange={(size) => splitSizeByPanel.set(eventBus, size)}
         content={content}
@@ -309,7 +312,7 @@ export function TextNGPanel(props: Props) {
   ) : (
     <TextNGView
       {...processed}
-      customCSS={renderedCSS}
+      css={renderedCSS}
       code={options.code}
       fitContent={fitContentOn}
       contentRef={contentRef}
@@ -371,7 +374,7 @@ interface ProcessedContent extends RenderedContent {
 }
 
 interface TextNGViewProps extends ProcessedContent {
-  customCSS?: string;
+  css?: string;
   code: Options['code'];
   fitContent?: boolean;
   contentRef?: Ref<HTMLDivElement>;
@@ -389,7 +392,7 @@ const TextNGView = memo(function TextNGView({
   contentRef,
   transparent,
   hasData,
-  customCSS,
+  css,
   consent,
 }: TextNGViewProps) {
   const styles = useStyles2(getStyles);
@@ -424,7 +427,7 @@ const TextNGView = memo(function TextNGView({
   const rendered = (
     <TextNGHtmlView
       html={content}
-      customCSS={customCSS}
+      css={css}
       hasData={hasData}
       minHeight={fitContent ? undefined : fillHeight}
       consent={consent}
@@ -451,7 +454,7 @@ const TextNGView = memo(function TextNGView({
 // Only mounted while the lazy editor chunk loads, so the extra processing runs
 // at most once per edit session.
 function EditorLoadingFallback({
-  customCSS,
+  css,
   options,
   renderMode,
   series,
@@ -460,7 +463,7 @@ function EditorLoadingFallback({
   hasFooter,
   transparent,
 }: {
-  customCSS?: string;
+  css?: string;
   options: Options;
   renderMode?: RenderMode;
   series: DataFrame[];
@@ -489,7 +492,7 @@ function EditorLoadingFallback({
             !isCode && layout.htmlPreviewPane
           )}
         >
-          <TextNGView {...rendered} customCSS={customCSS} code={options.code} transparent={transparent} />
+          <TextNGView {...rendered} css={css} code={options.code} transparent={transparent} />
         </div>
       </div>
       {(isCode || hasFooter) && <Stack minHeight={theme.components.height.md} />}
@@ -500,8 +503,13 @@ function EditorLoadingFallback({
 function applyEditorChange(options: Options, change: TextNGEditorChange): Options {
   const { content, mode = options.mode, codeLanguage, showLineNumbers } = change;
 
+  const nextOptions = { ...options, content, mode };
+  if (mode !== TextMode.HTML) {
+    delete nextOptions.css;
+  }
+
   if (codeLanguage === undefined && showLineNumbers === undefined) {
-    return { ...options, content, mode };
+    return nextOptions;
   }
 
   const code: CodeOptions = {
@@ -511,7 +519,7 @@ function applyEditorChange(options: Options, change: TextNGEditorChange): Option
     showLineNumbers: showLineNumbers ?? options.code?.showLineNumbers ?? false,
   };
 
-  return { ...options, content, mode, code };
+  return { ...nextOptions, code };
 }
 
 function renderPanelContent(

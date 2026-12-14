@@ -1,3 +1,5 @@
+/** @jsx jsx */
+import { jsx } from '@emotion/react';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { textUtil } from '@grafana/data';
@@ -19,7 +21,7 @@ import { getSandboxCss } from './sandboxStyles';
 
 export interface TextSandboxProps {
   html: string;
-  customCSS?: string;
+  css?: string;
   /** Any dataframe, even with zero rows, enables protection; custom CSS also enables protection. */
   hasData?: boolean;
   testId?: string;
@@ -29,16 +31,8 @@ export interface TextSandboxProps {
   consent?: { panelId?: number; panelTitle: string; dashboardUid?: string };
 }
 
-export function TextSandbox({
-  html,
-  customCSS,
-  hasData = true,
-  testId,
-  className,
-  minHeight,
-  consent,
-}: TextSandboxProps) {
-  const protectedContent = hasData || customCSS !== undefined;
+export function TextSandbox({ html, css, hasData = true, testId, className, minHeight, consent }: TextSandboxProps) {
+  const protectedContent = hasData || css !== undefined;
   const theme = useTheme2();
   const host = useRef<HTMLDivElement>(null);
   const consentKey = useId();
@@ -92,7 +86,7 @@ export function TextSandbox({
           <SandboxFrame
             html={sanitizedHtml}
             globalCss={globalCss}
-            customCSS={customCSS?.slice(0, MAX_CSS_CHARS)}
+            css={css?.slice(0, MAX_CSS_CHARS)}
             policy={protectedContent ? textSandboxPolicy(origins, fontRoot) : undefined}
             mermaid={mermaid}
             diagramError={t('textng.sandbox.diagram-error', 'Diagram could not be rendered')}

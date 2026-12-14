@@ -23,7 +23,7 @@ export interface RenderCommand {
   revision: number;
   type: 'render';
   html: string;
-  customCSS?: string;
+  css?: string;
   /** Required for the first render; omitted on updates to retain the document's stylesheet. */
   globalCss?: string;
   mermaid?: MermaidConfig;
@@ -50,7 +50,7 @@ export interface StylesCommand {
   revision: number;
   styleRevision: number;
   globalCss?: string;
-  customCSS?: string;
+  css?: string;
 }
 
 export type FrameNotification =

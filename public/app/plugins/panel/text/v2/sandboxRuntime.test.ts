@@ -362,12 +362,12 @@ describe('sandbox runtime', () => {
     initialize(policy);
     violation(CSP_CHECK_URL);
     await flush();
-    const customCSS = '@import url("https://styles.test/theme.css");';
-    message({ ...command, customCSS });
+    const css = '@import url("https://styles.test/theme.css");';
+    message({ ...command, css });
     await flush();
     const [shared, panel, layout] = document.head.querySelectorAll('style');
     expect(shared.textContent).toBe(command.globalCss);
-    expect(panel.textContent).toBe(customCSS);
+    expect(panel.textContent).toBe(css);
     expect(layout.textContent).toContain('html,body');
     message({ ...command, revision: 1 });
     expect(panel.isConnected).toBe(false);
@@ -382,7 +382,7 @@ describe('sandbox runtime', () => {
     const details = document.querySelector('details')!;
     details.open = true;
     const styles = { ...command, type: 'styles', globalCss: undefined, styleRevision: 1 };
-    message({ ...styles, customCSS: 'summary { color: green; }' });
+    message({ ...styles, css: 'summary { color: green; }' });
     const panelStyle = document.head.querySelectorAll('style')[1];
     expect(panelStyle.textContent).toBe('summary { color: green; }');
     message({ ...styles, styleRevision: 2 });
@@ -501,7 +501,7 @@ describe('sandbox runtime', () => {
     expect(renderer).toHaveBeenCalledTimes(1);
     const cancelled = renderer.mock.calls[0][2];
     expect(cancelled()).toBe(false);
-    message({ ...command, type: 'styles', revision: 1, styleRevision: 1, customCSS: 'p{color:blue}' });
+    message({ ...command, type: 'styles', revision: 1, styleRevision: 1, css: 'p{color:blue}' });
     await flush();
     expect(cancelled()).toBe(false);
     expect(renderer).toHaveBeenCalledTimes(1);

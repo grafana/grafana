@@ -235,14 +235,14 @@ function applyStyles(css: string) {
   }
 }
 
-function applyPanelStyles(customCSS?: string) {
-  if (customCSS && policy !== undefined) {
+function applyPanelStyles(css?: string) {
+  if (css && policy !== undefined) {
     if (!panelStyle) {
       panelStyle = document.createElement('style');
       style!.after(panelStyle);
     }
-    if (panelStyle.textContent !== customCSS) {
-      panelStyle.textContent = customCSS;
+    if (panelStyle.textContent !== css) {
+      panelStyle.textContent = css;
     }
   } else {
     panelStyle?.remove();
@@ -254,7 +254,7 @@ async function updateStyles(command: StylesCommand) {
   if (command.globalCss !== undefined) {
     applyStyles(command.globalCss);
   }
-  applyPanelStyles(command.customCSS);
+  applyPanelStyles(command.css);
   await document.fonts.ready;
   if (!disposed && revision === command.revision && styleRevision === command.styleRevision) {
     measure();
@@ -266,7 +266,7 @@ async function render(command: RenderCommand) {
   if (command.globalCss !== undefined) {
     applyStyles(command.globalCss);
   }
-  applyPanelStyles(command.customCSS);
+  applyPanelStyles(command.css);
   content?.remove();
   content = document.createElement('div');
   content.className = 'markdown-html';
@@ -325,7 +325,7 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
       !Number.isSafeInteger(command.styleRevision) ||
       command.styleRevision <= styleRevision ||
       (command.globalCss !== undefined && typeof command.globalCss !== 'string') ||
-      (command.customCSS !== undefined && typeof command.customCSS !== 'string')
+      (command.css !== undefined && typeof command.css !== 'string')
     ) {
       return;
     }
@@ -349,7 +349,7 @@ function onMessage(event: MessageEvent<RenderCommand | MermaidCommand | StylesCo
     command.revision <= revision ||
     (policy === undefined && revision >= 0) ||
     typeof command.html !== 'string' ||
-    (command.customCSS !== undefined && typeof command.customCSS !== 'string') ||
+    (command.css !== undefined && typeof command.css !== 'string') ||
     (command.globalCss === undefined ? globalCss === undefined : typeof command.globalCss !== 'string')
   ) {
     return;

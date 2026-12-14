@@ -56,7 +56,7 @@ export const defaultCodeOptions: Partial<CodeOptions> = {
 export interface Options {
   code?: CodeOptions;
   content: string;
-  customCSS?: string;
+  css?: string;
   /**
    * Index of the selected frame, when the query returns more than one
    */
