@@ -79,7 +79,10 @@ function RedirectToResources({ from, search }: { from: List; search: string }) {
   useEffect(() => {
     if (!reported.current) {
       reported.current = true;
-      reportInteraction('grafana_resources_redirect_started', { from });
+      reportInteraction('grafana_resources_redirect_started', {
+        from,
+        surface: getPreference(from) === 'dismissed' ? 'compact' : 'banner',
+      });
     }
   }, [from]);
 
@@ -128,20 +131,15 @@ export function BrowseResourcesNotice() {
           return;
         }
         rememberPreference(from, 'classic');
-        reportInteraction('grafana_resources_redirect_return_clicked', { from });
+        reportInteraction('grafana_resources_redirect_return_clicked', {
+          from,
+          surface: collapsed ? 'compact' : 'banner',
+        });
       }}
     >
-      {collapsed ? (
-        <Text color="link" variant="bodySmall">
-          <Trans i18nKey="browse-resources.redirect.switch-to-classic">Switch to classic</Trans>
-        </Text>
-      ) : (
-        <Text color="link">
-          {from === 'dashboards'
-            ? t('browse-resources.redirect.classic-dashboards', 'Classic dashboards')
-            : t('browse-resources.redirect.classic-notebooks', 'Classic notebooks')}
-        </Text>
-      )}
+      <Text color="link" variant={collapsed ? 'bodySmall' : undefined}>
+        <Trans i18nKey="browse-resources.redirect.switch-to-classic-view">Switch to classic view</Trans>
+      </Text>
     </Link>
   );
 
@@ -159,6 +157,7 @@ export function BrowseResourcesNotice() {
         variant="info"
         onRemove={() => {
           rememberPreference(from, 'dismissed');
+          reportInteraction('grafana_resources_redirect_banner_dismissed', { from });
           setDismissedFor(from);
         }}
       >

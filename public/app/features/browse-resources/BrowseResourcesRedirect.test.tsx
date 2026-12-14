@@ -79,11 +79,15 @@ describe('Browse resources redirect', () => {
     expect(locationService.getSearchObject()).toEqual({ orgId: '7', type });
     expect(screen.getByRole('link', { name: /Give feedback/ })).toHaveAttribute('target', '_blank');
 
-    expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_started', { from });
-    await user.click(screen.getByRole('link', { name: `Classic ${from}` }));
+    expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_started', { from, surface: 'banner' });
+    await user.click(screen.getByRole('link', { name: 'Switch to classic view' }));
     expect(screen.getByText(`Original ${from}`)).toBeInTheDocument();
     expect(locationService.getLocation().search).toBe('?browse=classic&orgId=7');
-    expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_return_clicked', { from });
+    expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_return_clicked', {
+      from,
+      surface: 'banner',
+    });
+    expect(reportInteraction).toHaveBeenLastCalledWith('grafana_resources_redirect_feedback_shown', { from });
     expect(screen.getByRole('region', { name: 'Why did you switch back?' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Missing feature' }));
     expect(screen.getByRole('status')).toHaveTextContent('Thanks for helping improve Resources!');
@@ -97,7 +101,7 @@ describe('Browse resources redirect', () => {
 
   it.each(['dashboards', 'notebooks'])('keeps %s in classic view until the tab session ends', async (list) => {
     const first = setup('/' + list);
-    await first.user.click(screen.getByRole('link', { name: /^Classic / }));
+    await first.user.click(screen.getByRole('link', { name: 'Switch to classic view' }));
     first.unmount();
 
     const next = setup('/' + list);
@@ -106,29 +110,38 @@ describe('Browse resources redirect', () => {
 
     window.sessionStorage.clear();
     setup('/' + list);
-    expect(screen.getByRole('link', { name: /^Classic / })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Switch to classic view' })).toBeInTheDocument();
   });
 
   it.each(['dashboards', 'notebooks'])('keeps a compact way back after dismissing the %s banner', async (from) => {
     const first = setup('/' + from);
     await first.user.click(screen.getByRole('button', { name: 'Close banner' }));
+    expect(reportInteraction).toHaveBeenLastCalledWith('grafana_resources_redirect_banner_dismissed', { from });
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Classic |Give feedback/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Switch to classic' })).toHaveAttribute(
+    expect(screen.queryByRole('link', { name: /Give feedback/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Switch to classic view' })).toHaveAttribute(
       'href',
       '/' + from + '?browse=classic'
     );
     await first.user.click(screen.getByRole('link', { name: 'All resources' }));
-    expect(screen.queryByRole('link', { name: 'Switch to classic' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Switch to classic view' })).not.toBeInTheDocument();
     first.unmount();
 
     const next = setup('/' + from + '?orgId=7');
+    expect(reportInteraction).toHaveBeenLastCalledWith('grafana_resources_redirect_started', {
+      from,
+      surface: 'compact',
+    });
     expect(locationService.getLocation().pathname).toBe(resources);
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    await next.user.click(screen.getByRole('link', { name: 'Switch to classic' }));
+    await next.user.click(screen.getByRole('link', { name: 'Switch to classic view' }));
     expect(screen.getByText('Original ' + from)).toBeInTheDocument();
     expect(locationService.getLocation().search).toBe('?browse=classic&orgId=7');
-    expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_return_clicked', { from });
+    expect(reportInteraction).toHaveBeenCalledWith('grafana_resources_redirect_return_clicked', {
+      from,
+      surface: 'compact',
+    });
+    expect(reportInteraction).toHaveBeenLastCalledWith('grafana_resources_redirect_feedback_shown', { from });
     expect(screen.getByRole('region', { name: 'Why did you switch back?' })).toBeInTheDocument();
     next.unmount();
 
@@ -136,13 +149,26 @@ describe('Browse resources redirect', () => {
     expect(screen.getByText('Original ' + from)).toBeInTheDocument();
   });
 
+  it('distinguishes a switch immediately after dismissal from a repeat redirect', async () => {
+    const { user } = setup('/notebooks');
+    await user.click(screen.getByRole('button', { name: 'Close banner' }));
+    await user.click(screen.getByRole('link', { name: 'Switch to classic view' }));
+    await user.click(screen.getByRole('button', { name: 'Skip' }));
+    expect(jest.mocked(reportInteraction).mock.calls).toEqual([
+      ['grafana_resources_redirect_started', { from: 'notebooks', surface: 'banner' }],
+      ['grafana_resources_redirect_banner_dismissed', { from: 'notebooks' }],
+      ['grafana_resources_redirect_return_clicked', { from: 'notebooks', surface: 'compact' }],
+      ['grafana_resources_redirect_feedback_shown', { from: 'notebooks' }],
+    ]);
+  });
+
   it('keeps dismissal specific to the list and the redirect entry', async () => {
     const first = setup('/dashboards');
     await first.user.click(screen.getByRole('button', { name: 'Close banner' }));
     await first.user.click(screen.getByRole('link', { name: 'Open folder' }));
-    expect(screen.queryByRole('link', { name: 'Switch to classic' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Switch to classic view' })).not.toBeInTheDocument();
     await first.user.click(screen.getByRole('link', { name: 'Switch to dashboards' }));
-    expect(screen.queryByRole('link', { name: 'Switch to classic' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Switch to classic view' })).not.toBeInTheDocument();
     first.unmount();
 
     setup('/notebooks');
@@ -151,7 +177,7 @@ describe('Browse resources redirect', () => {
 
   it('asks only once across both lists', async () => {
     const first = setup('/dashboards');
-    await first.user.click(screen.getByRole('link', { name: 'Classic dashboards' }));
+    await first.user.click(screen.getByRole('link', { name: 'Switch to classic view' }));
     await first.user.click(screen.getByRole('button', { name: 'Skip' }));
     expect(reportInteraction).not.toHaveBeenCalledWith(
       'grafana_resources_redirect_feedback_submitted',
@@ -163,7 +189,7 @@ describe('Browse resources redirect', () => {
     first.unmount();
 
     const next = setup('/notebooks');
-    await next.user.click(screen.getByRole('link', { name: 'Classic notebooks' }));
+    await next.user.click(screen.getByRole('link', { name: 'Switch to classic view' }));
     expect(screen.getByText('Original notebooks')).toBeInTheDocument();
     expect(screen.queryByText('Why did you switch back?')).not.toBeInTheDocument();
   });
@@ -175,13 +201,13 @@ describe('Browse resources redirect', () => {
       expect(screen.getByText('Notebooks now open in Resources.')).toBeInTheDocument();
       await user.click(screen.getByRole('link', { name }));
       expect(screen.queryByRole('status')).not.toBeInTheDocument();
-      expect(screen.queryByRole('link', { name: /Classic |Give feedback|Switch to classic/ })).not.toBeInTheDocument();
+      expect(screen.queryByRole('link', { name: /Give feedback|Switch to classic view/ })).not.toBeInTheDocument();
     }
   );
 
   it('lets someone try notebooks after choosing classic dashboards', async () => {
     const first = setup('/dashboards');
-    await first.user.click(screen.getByRole('link', { name: /^Classic / }));
+    await first.user.click(screen.getByRole('link', { name: 'Switch to classic view' }));
     first.unmount();
 
     setup('/notebooks');
@@ -210,7 +236,7 @@ describe('Browse resources redirect', () => {
     jest.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('Storage full');
     });
-    await user.click(screen.getByRole('link', { name: /^Classic / }));
+    await user.click(screen.getByRole('link', { name: 'Switch to classic view' }));
     expect(screen.getByText('Original notebooks')).toBeInTheDocument();
     expect(locationService.getLocation().search).toBe('?browse=classic');
   });
@@ -223,6 +249,7 @@ describe('Browse resources redirect', () => {
     '/dashboards?browse=classic',
   ])('keeps the original view at %s', (url) => {
     setup(url);
+    expect(reportInteraction).not.toHaveBeenCalled();
     expect(screen.queryByText('Why did you switch back?')).not.toBeInTheDocument();
     expect(screen.getByText('Original dashboards')).toBeInTheDocument();
   });
@@ -247,7 +274,8 @@ describe('Browse resources redirect', () => {
     ['?redirectedFrom=notebooks', false],
   ] as const)('omits the notice for %s with the flag set to %s', (search, enabled) => {
     setup(resources + search, { enabled });
+    expect(reportInteraction).not.toHaveBeenCalled();
     expect(screen.getByText('Resources list')).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Classic |Give feedback|Switch to classic/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Give feedback|Switch to classic view/ })).not.toBeInTheDocument();
   });
 });

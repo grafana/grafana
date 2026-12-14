@@ -5182,12 +5182,10 @@
       "thanks": "Thanks for helping improve Resources!"
     },
     "redirect": {
-      "classic-dashboards": "Classic dashboards",
-      "classic-notebooks": "Classic notebooks",
       "dashboards": "Dashboards now open in Resources.",
       "feedback": "Give feedback",
       "notebooks": "Notebooks now open in Resources.",
-      "switch-to-classic": "Switch to classic"
+      "switch-to-classic-view": "Switch to classic view"
     }
   },
   "candlestick": {
