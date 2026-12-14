@@ -1044,7 +1044,7 @@ describe('toChunkedDataQueryResponse', () => {
 
       expect(emitted.fields).toHaveLength(1);
       expect(emitted.fields[0].values).toEqual([1]);
-      expect(responses.at(-1)!.data[0].fields.map((f) => f.values)).toEqual([
+      expect((responses.at(-1)!.data[0] as DataFrame).fields.map((f) => f.values)).toEqual([
         [1, 2],
         [0, 5],
       ]);
