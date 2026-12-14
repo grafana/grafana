@@ -42,6 +42,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/metrics/metricutil"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed"
 	"github.com/grafana/grafana/pkg/storage/unified/search/embed/embedder"
@@ -2576,7 +2577,12 @@ func (s *searchServer) getOrCreateIndexFrom(ctx context.Context, stats *SearchSt
 
 			idx, err = s.buildWithBackend(ctx, backend, key, unknownBuildSize, reason, false, lastImportTime, BuildIndexOptions{})
 			if err != nil {
-				return nil, s.hideIndexFailure(ctx, span, key, reason, fmt.Errorf("error building search index, %w", err), "failed to build search index")
+				err = fmt.Errorf("error building search index, %w", err)
+				if !resourceutil.OnlyCancellationErrors(err) {
+					s.log.FromContext(ctx).Error("Failed to build search index", "namespace", key.Namespace, "group", key.Group, "resource", key.Resource, "reason", reason, "error", err)
+				}
+				span.RecordError(err)
+				return nil, asIndexFailure(err, "failed to build search index")
 			}
 			if idx == nil {
 				return nil, fmt.Errorf("nil index after build")
@@ -2611,8 +2617,9 @@ func (s *searchServer) getOrCreateIndexFrom(ctx context.Context, stats *SearchSt
 	start := time.Now()
 	rv, err := idx.UpdateIndex(ctx)
 	if err != nil {
-		err = s.hideIndexFailure(ctx, span, key, reason, fmt.Errorf("failed to update index to guarantee strong consistency: %w", err), "failed to update search index")
-		return nil, tracing.Error(span, err)
+		// The index logs a failed update once for all the searches waiting on it.
+		_ = tracing.Error(span, fmt.Errorf("failed to update index to guarantee strong consistency: %w", err))
+		return nil, asIndexFailure(err, "failed to update search index")
 	}
 	elapsed := time.Since(start)
 	stats.AddIndexUpdateTime(elapsed)
@@ -2621,18 +2628,6 @@ func (s *searchServer) getOrCreateIndexFrom(ctx context.Context, stats *SearchSt
 	span.AddEvent("Index updated")
 
 	return idx, nil
-}
-
-// hideIndexFailure returns err with a generic message for clients when its cause
-// could expose internal details, and logs and records the cause instead.
-func (s *searchServer) hideIndexFailure(ctx context.Context, span trace.Span, key NamespacedResource, reason string, err error, message string) error {
-	hidden, ok := asIndexFailure(err, message)
-	if !ok {
-		return err
-	}
-	s.log.FromContext(ctx).Error(message, "namespace", key.Namespace, "group", key.Group, "resource", key.Resource, "reason", reason, "error", err)
-	span.RecordError(err)
-	return hidden
 }
 
 // globalIndexBuildWaitChan fires when a search has waited long enough for a

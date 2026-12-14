@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
@@ -1509,37 +1510,74 @@ func TestGetOrCreateIndexFailureMessage(t *testing.T) {
 		buildErr    error
 		updateErr   error
 		wantCode    int32
+		wantReason  metav1.StatusReason
 		wantMessage string
 	}{
 		{
 			name:        "build failures are not shown to clients",
 			buildErr:    sqlErr,
 			wantCode:    http.StatusInternalServerError,
+			wantReason:  metav1.StatusReasonInternalError,
 			wantMessage: "failed to build search index",
 		},
 		{
 			name:        "build failures joined with a cancellation are not shown to clients",
 			buildErr:    errors.Join(sqlErr, context.Canceled),
 			wantCode:    http.StatusInternalServerError,
+			wantReason:  metav1.StatusReasonInternalError,
 			wantMessage: "failed to build search index",
 		},
 		{
 			name:        "update failures are not shown to clients",
 			updateErr:   sqlErr,
 			wantCode:    http.StatusInternalServerError,
+			wantReason:  metav1.StatusReasonInternalError,
 			wantMessage: "failed to update search index",
 		},
 		{
-			name:        "failures meant for clients keep their message",
-			buildErr:    StatusError(NewServiceUnavailableError("try later")),
+			name:        "gRPC failures keep their code but not their message",
+			buildErr:    status.Error(codes.Unavailable, "dial tcp 10.0.0.1:9000: connection refused"),
 			wantCode:    http.StatusServiceUnavailable,
-			wantMessage: "try later",
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "timeouts keep their code but not their message",
+			updateErr:   fmt.Errorf("query data_source: %w", context.DeadlineExceeded),
+			wantCode:    http.StatusGatewayTimeout,
+			wantMessage: "failed to update search index",
+		},
+		{
+			name:        "results built from unclassified errors are not shown to clients",
+			buildErr:    GRPCStatusError(AsErrorResult(sqlErr)),
+			wantCode:    http.StatusInternalServerError,
+			wantReason:  metav1.StatusReasonInternalError,
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "results meant for clients joined with a cancellation and a failure are not shown to clients",
+			buildErr:    errors.Join(GRPCStatusError(NewServiceUnavailableError("try later")), context.Canceled, sqlErr),
+			wantCode:    http.StatusServiceUnavailable,
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "unknown gRPC failures are internal errors",
+			buildErr:    status.Error(codes.Unknown, "dial tcp 10.0.0.1:9000: connection refused"),
+			wantCode:    http.StatusInternalServerError,
+			wantReason:  metav1.StatusReasonInternalError,
+			wantMessage: "failed to build search index",
 		},
 		{
 			name:        "cancellations stay cancellations",
 			buildErr:    context.Canceled,
 			wantCode:    499,
-			wantMessage: "error building search index, context canceled",
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "failures meant for clients keep their message",
+			buildErr:    StatusError(NewServiceUnavailableError("try later")),
+			wantCode:    http.StatusServiceUnavailable,
+			wantReason:  metav1.StatusReasonServiceUnavailable,
+			wantMessage: "try later",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1562,9 +1600,20 @@ func TestGetOrCreateIndexFailureMessage(t *testing.T) {
 				require.ErrorIs(t, err, tc.updateErr)
 			}
 
-			res := AsErrorResult(StatusErrorFromGRPC(rpcErrorFrom(err)))
+			// What a remote client receives: the gRPC server sends status.Convert of the handler's error.
+			wire := status.Convert(rpcErrorFrom(err)).Err()
+			res := AsErrorResult(StatusErrorFromGRPC(wire))
+			require.Equal(t, grpcCodeFromErrorResult(res), status.Code(wire))
 			require.Equal(t, tc.wantCode, res.Code)
+			require.Equal(t, string(tc.wantReason), res.Reason)
 			require.Equal(t, tc.wantMessage, res.Message)
+
+			// An in-process client receives the handler's error itself, so its message
+			// may come from a different conversion, but it must not expose the cause either.
+			local := AsErrorResult(StatusErrorFromGRPC(rpcErrorFrom(err)))
+			require.Equal(t, tc.wantCode, local.Code)
+			require.NotContains(t, local.Message, "data_source")
+			require.NotContains(t, local.Message, "10.0.0.1")
 		})
 	}
 }
