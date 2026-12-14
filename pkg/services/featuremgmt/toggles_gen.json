@@ -2208,6 +2208,21 @@
     },
     {
       "metadata": {
+        "name": "datasources.querier.chunkedPartialResults",
+        "resourceVersion": "1797239863542",
+        "creationTimestamp": "2026-12-14T09:17:43Z"
+      },
+      "spec": {
+        "description": "Show the data of a chunked query response on panels and in Explore as it arrives",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-datasources-core-services",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "datasources.querier.newName",
         "resourceVersion": "1789554268270",
         "creationTimestamp": "2026-09-09T08:20:47Z"

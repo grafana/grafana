@@ -35,6 +35,15 @@ interface RefAccumulator {
   closed: Set<string>;
 }
 
+const DEFAULT_PARTIAL_RESULTS_INTERVAL_MS = 500;
+
+export interface ChunkedResponseOptions {
+  /** Emit the frames received so far while the stream is read, before the complete response. */
+  partialResults?: boolean;
+  /** The shortest time between two partial responses. */
+  partialResultsIntervalMs?: number;
+}
+
 /** The value of `meta.continues` on the first chunk of a frame that adds fields to an earlier frame. */
 interface FrameContinuation {
   frameId: string;
@@ -282,6 +291,21 @@ function joinContinuation(
   };
 }
 
+/**
+ * A copy of `frame` that rows can be added to without changing `frame`: new fields with their own arrays. The
+ * copy has no field state, which caches things computed from the values, such as calcs.
+ */
+function copyFrame(frame: DataFrame): DataFrame {
+  return {
+    ...frame,
+    fields: frame.fields.map(({ state: _state, ...field }) => ({
+      ...field,
+      values: field.values.slice(),
+      nanos: field.nanos?.slice(),
+    })),
+  };
+}
+
 function isJSONLResponse(response: FetchResponse<Uint8Array | undefined>): boolean {
   return response.ok && (response.headers?.get?.('content-type') ?? '').toLowerCase().includes('jsonl');
 }
@@ -322,12 +346,20 @@ function concat(parts: Uint8Array[]): Uint8Array {
  *   query refreshes the session and sends the request again.
  * - When the server did not stream (it falls back to one JSON body for requests it cannot
  *   stream, and returns JSON for failures) the body is handled like a regular query response.
+ * - With `partialResults`, the frames received so far are also emitted while the stream is read, at most
+ *   every `partialResultsIntervalMs`, as responses with LoadingState.Loading and no errors. Every response
+ *   then has the same key, so that each one replaces the one before it in runRequest. A frame that was
+ *   emitted is never changed afterwards: rows that arrive later go to a copy of it.
  */
 export function toChunkedDataQueryResponse(
   chunks: Observable<FetchResponse<Uint8Array | undefined>>,
   queries?: DataQuery[],
-  fallback?: () => Observable<DataQueryResponse>
+  fallback?: () => Observable<DataQueryResponse>,
+  options: ChunkedResponseOptions = {}
 ): Observable<DataQueryResponse> {
+  const { partialResults = false, partialResultsIntervalMs = DEFAULT_PARTIAL_RESULTS_INTERVAL_MS } = options;
+  // The key of every response of this request, when it emits partial results.
+  const key = partialResults ? `chunked-${(queries ?? []).map((q) => q.refId).join(',')}` : undefined;
   return new Observable((subscriber) => {
     const decoder = new TextDecoder();
     // The text of the line that has not been terminated yet.
@@ -351,6 +383,10 @@ export function toChunkedDataQueryResponse(
     let done = false;
     let subscription: Subscription | undefined;
     let fallbackSubscription: Subscription | undefined;
+    // Frames that were emitted, and so must not change any more.
+    const emitted = new WeakSet<DataFrame>();
+    let lastPartialAt = 0;
+    let partialTimer: ReturnType<typeof setTimeout> | undefined;
 
     const toResponse = (): DataQueryResponse => {
       const data: DataFrame[] = [];
@@ -363,6 +399,9 @@ export function toChunkedDataQueryResponse(
         data,
         state: errors.length > 0 ? LoadingState.Error : LoadingState.Done,
       };
+      if (key) {
+        result.key = key;
+      }
       if (errors.length > 0) {
         result.error = errors[0];
         result.errors = [...errors];
@@ -371,6 +410,43 @@ export function toChunkedDataQueryResponse(
         result.traceIds = traceIds;
       }
       return result;
+    };
+
+    // The frame with `frameKey`, copied first if it was emitted, so that it can be changed.
+    const writableFrame = (acc: RefAccumulator, frameKey: string): DataFrame | undefined => {
+      const frame = acc.frames.get(frameKey);
+      if (!frame || !emitted.has(frame)) {
+        return frame;
+      }
+      const copy = copyFrame(frame);
+      acc.frames.set(frameKey, copy);
+      return copy;
+    };
+
+    const emitPartial = () => {
+      partialTimer = undefined;
+      if (done) {
+        return;
+      }
+      lastPartialAt = Date.now();
+      const partial = toResponse();
+      partial.data.forEach((frame) => emitted.add(frame));
+      // Errors are reported with the complete response, so that a partial one never shows one too early.
+      subscriber.next({ ...partial, state: LoadingState.Loading, error: undefined, errors: undefined });
+    };
+
+    // Emits the frames received so far soon, but at most once every partialResultsIntervalMs. Waiting for the
+    // next tick also groups the records of the network chunks that arrive together into one response.
+    const schedulePartial = () => {
+      if (!partialResults || !started || done || partialTimer) {
+        return;
+      }
+      partialTimer = setTimeout(emitPartial, Math.max(0, lastPartialAt + partialResultsIntervalMs - Date.now()));
+    };
+
+    const stopPartials = () => {
+      clearTimeout(partialTimer);
+      partialTimer = undefined;
     };
 
     const accumulatorFor = (refId: string): RefAccumulator => {
@@ -392,7 +468,7 @@ export function toChunkedDataQueryResponse(
 
       // A later chunk with the frame ID of a frame that has started adds rows to that frame, whether
       // or not it repeats the schema. The rows are decoded with the schema of the first chunk.
-      const frame = event.frameId ? acc.frames.get(event.frameId) : undefined;
+      const frame = event.frameId ? writableFrame(acc, event.frameId) : undefined;
       const schema = event.frameId ? acc.schemas.get(event.frameId) : undefined;
       if (frame && schema) {
         if (json.data) {
@@ -414,7 +490,7 @@ export function toChunkedDataQueryResponse(
       // Only a chunk with a frame ID can continue a frame: later chunks refer to a frame by its ID.
       const continues = event.frameId ? continuationOf(json.schema.meta) : undefined;
       if (continues) {
-        const earlier = acc.frames.get(continues.frameId);
+        const earlier = writableFrame(acc, continues.frameId);
         if (acc.closed.has(continues.frameId)) {
           throw new Error(`frame ${frameKey} continues frame ${continues.frameId}, which was already continued`);
         }
@@ -469,6 +545,7 @@ export function toChunkedDataQueryResponse(
         return;
       }
       done = true;
+      stopPartials();
       // Stop reading the chunked request.
       subscription?.unsubscribe();
       // Only a request that got no response yet, or a 401 as its first response, runs as a regular query.
@@ -531,6 +608,7 @@ export function toChunkedDataQueryResponse(
           }
 
           handleText(decoder.decode(response.data, { stream: true }), response);
+          schedulePartial();
         } catch (err) {
           fail(err);
         }
@@ -566,6 +644,7 @@ export function toChunkedDataQueryResponse(
           }
 
           done = true;
+          stopPartials();
           subscriber.next(toResponse());
           subscriber.complete();
         } catch (err) {
@@ -575,6 +654,7 @@ export function toChunkedDataQueryResponse(
     });
 
     return () => {
+      stopPartials();
       subscription?.unsubscribe();
       fallbackSubscription?.unsubscribe();
     };
