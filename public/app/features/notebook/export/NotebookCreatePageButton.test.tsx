@@ -165,7 +165,7 @@ describe('NotebookCreatePageButton', () => {
     await choose(user, 'Create page as a presentation');
 
     expect(
-      await screen.findByText('Your latest changes could not be saved, so the export was cancelled')
+      await screen.findByText('Your latest changes could not be saved, so the page was not created')
     ).toBeInTheDocument();
     expect(mockOpenAssistant).not.toHaveBeenCalled();
     expect(mockExported).not.toHaveBeenCalled();

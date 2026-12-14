@@ -7,7 +7,7 @@ import pagesSvg from 'img/icons/unicons/pages.svg';
 /** The `pages` icon painted with the theme's AI gradient, so it reads as a page the Assistant makes. */
 export function PagesIcon() {
   const styles = useStyles2(getStyles);
-  // The test id Grafana's Icon gives `pages`. 
+  // The test id Grafana's Icon gives `pages`.
   return <span className={styles.icon} aria-hidden data-testid="icon-pages" />;
 }
 

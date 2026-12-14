@@ -33,13 +33,13 @@ export function NotebookCreatePageButton({ uid, getSpec, flushPendingChanges }: 
   }
 
   const onCreatePage = async (kind: NotebookPageKind) => {
-    // Its own handling: a failed save is not a failed export, and the reader needs to know their latest
+    // Its own handling: a failed save is not a failed page creation, and the reader needs to know their latest
     // edits are not in the notebook the Skill would read.
     try {
       await flushPendingChanges();
     } catch (error) {
       notifyApp.error(
-        t('notebooks.export.save-error', 'Your latest changes could not be saved, so the export was cancelled')
+        t('notebooks.create-page.save-error', 'Your latest changes could not be saved, so the page was not created')
       );
       return;
     }
@@ -49,7 +49,7 @@ export function NotebookCreatePageButton({ uid, getSpec, flushPendingChanges }: 
       openAssistant(notebookPageAssistantProps(uid, spec, kind));
       NotebookAnalytics.exported(uid, NOTEBOOK_EXPORT_DESTINATION.PAGE, NOTEBOOK_EXPORT_SOURCE.NOTEBOOK_TOOLBAR);
     } catch (error) {
-      notifyApp.error(t('notebooks.export.error', 'Failed to export notebook'));
+      notifyApp.error(t('notebooks.create-page.error', 'Failed to create page'));
     }
   };
 

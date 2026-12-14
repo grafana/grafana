@@ -14236,9 +14236,11 @@
     },
     "create-page": {
       "context-title": "Notebook: {{title}}",
+      "error": "Failed to create page",
       "exec-summary": "Create page as an executive summary",
       "menu": "Create page with Assistant",
       "presentation": "Create page as a presentation",
+      "save-error": "Your latest changes could not be saved, so the page was not created",
       "title": "Page"
     },
     "delete": {
