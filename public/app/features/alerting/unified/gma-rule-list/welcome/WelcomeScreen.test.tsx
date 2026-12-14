@@ -95,7 +95,7 @@ describe('WelcomeScreen', () => {
 
     await ui.dialog.find();
 
-    expect(ui.title.get()).toHaveTextContent("Data source-managed rules aren't listed");
+    expect(ui.title.get()).toHaveTextContent('Data source-managed rules are no longer supported');
     expect(ui.importRules.get()).toHaveAttribute('href', '/alerting/import-datasource-managed-rules');
     expect(ui.installPlugin.get()).toHaveAttribute('href', '/plugins/grafana-prometheusalerting-app');
   });

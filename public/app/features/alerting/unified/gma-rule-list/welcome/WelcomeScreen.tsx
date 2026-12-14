@@ -248,10 +248,13 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
       icon: 'eye-slash',
       badgeText,
       accentColor: 'primary',
-      title: t('alerting.gma-rule-list.welcome.data-source-rules.title', "Data source-managed rules aren't listed"),
+      title: t(
+        'alerting.gma-rule-list.welcome.data-source-rules.title',
+        'Data source-managed rules are no longer supported'
+      ),
       subtitle: t(
         'alerting.gma-rule-list.welcome.data-source-rules.subtitle',
-        'They keep running in your data sources'
+        "Your data sources keep running them, but you can't view or edit them here"
       ),
       bullets: [
         t(

@@ -1792,8 +1792,8 @@
         "data-source-rules": {
           "bullet-import": "Import them to Grafana to manage them here",
           "bullet-plugin": "Or install the Prometheus Alerting plugin to see them",
-          "subtitle": "They keep running in your data sources",
-          "title": "Data source-managed rules aren't listed"
+          "subtitle": "Your data sources keep running them, but you can't view or edit them here",
+          "title": "Data source-managed rules are no longer supported"
         },
         "folders": {
           "bullet-list": "Switch to the list view to search across all folders",
