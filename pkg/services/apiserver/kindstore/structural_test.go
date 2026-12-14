@@ -206,9 +206,11 @@ func TestStructuralSchemaLeavesDefinitions(t *testing.T) {
 // each value against that schema.
 func TestPruneKeepsOpenObjects(t *testing.T) {
 	for name, open := range map[string]string{
-		"true":         `true`,
-		"empty object": `{"type":"object"}`,
-		"empty":        `{}`,
+		"true":                    `true`,
+		"empty object":            `{"type":"object"}`,
+		"empty":                   `{}`,
+		"vendor metadata":         `{"type":"object","x-catalog-ref":{"kind":"Team"}}`,
+		"untyped vendor metadata": `{"x-catalog-type":"relationship"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, err := structuralFor(t, `{
