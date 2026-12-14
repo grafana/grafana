@@ -21,8 +21,11 @@ import (
 func (hs *HTTPServer) registerPlaylistAPI(apiRoute routing.RouteRegister) {
 	handler := &legacyplaylists.Handler{
 		// The API server serves the requests through the router, so the
-		// playlist API is reached wherever it is served.
-		API: http.HandlerFunc(hs.clientConfigProvider.DirectlyServeHTTP),
+		// playlist API is reached wherever it is served. It is called per
+		// request, as servers without an API server register routes too.
+		API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hs.clientConfigProvider.DirectlyServeHTTP(w, r)
+		}),
 		Namespace: func(r *http.Request) string {
 			requester, err := identity.GetRequester(r.Context())
 			if err != nil {
