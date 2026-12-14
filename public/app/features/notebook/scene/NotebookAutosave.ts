@@ -707,6 +707,14 @@ export class NotebookAutosave extends StateManagerBase<NotebookAutosaveState> {
   }
 
   /**
+   * The notebook as the server holds it once pending changes are written, for a caller that reads the
+   * saved notebook alongside it. A reader's time range or panel look is left out, as a save leaves it out.
+   */
+  public getSpecAsSaved(): NotebookSpec {
+    return this.buildSpecToSave();
+  }
+
+  /**
    * The spec a save would send: the scene as it is, except for the parts a reader owns rather than the
    * notebook, which stay as they were saved. Time settings are one, panel viz configs are the other.
    */

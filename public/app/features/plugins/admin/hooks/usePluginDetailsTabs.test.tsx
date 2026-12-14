@@ -151,6 +151,58 @@ describe('usePluginDetailsTabs', () => {
     expect(result.current.activePageId).toBe('overview');
   });
 
+  describe('documentation tab', () => {
+    const makePlugin = (hasDocumentation: boolean, hasScreenshots = true): CatalogPlugin => ({
+      ...mockPlugin,
+      installedVersion: '1.0.0',
+      details: {
+        changelog: '<p>changes</p>',
+        screenshots: hasScreenshots ? [{ name: 'shot', path: 'img/shot.png' }] : null,
+        versions: [
+          { version: '1.0.0', createdAt: '2023-01-01', isCompatible: true, grafanaDependency: null, hasDocumentation },
+        ],
+      } as CatalogPlugin['details'],
+    });
+
+    const getTabIds = (plugin: CatalogPlugin) => {
+      const { result } = renderHook(() => usePluginDetailsTabs(plugin, undefined, false), { wrapper });
+      return result.current.navModel.children?.map((tab) => tab.id);
+    };
+
+    beforeEach(() => {
+      mockUsePluginConfig.mockReturnValue({ loading: false, error: undefined, value: mockPluginConfig });
+    });
+
+    it('includes the documentation tab right after the screenshots when the flag is on and docs exist', () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+
+      const ids = getTabIds(makePlugin(true));
+
+      expect(ids?.indexOf('screenshots')).toBeGreaterThanOrEqual(0);
+      expect(ids?.indexOf('documentation')).toBe((ids?.indexOf('screenshots') ?? -2) + 1);
+    });
+
+    it('puts the documentation tab right after the changelog when there are no screenshots', () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+
+      const ids = getTabIds(makePlugin(true, false));
+
+      expect(ids).not.toContain('screenshots');
+      expect(ids?.indexOf('changelog')).toBeGreaterThanOrEqual(0);
+      expect(ids?.indexOf('documentation')).toBe((ids?.indexOf('changelog') ?? -2) + 1);
+    });
+
+    it('omits the documentation tab when the flag is off', () => {
+      expect(getTabIds(makePlugin(true))).not.toContain('documentation');
+    });
+
+    it('omits the documentation tab when the flag is on but there is no docs version', () => {
+      setTestFlags({ [FlagKeys.GrafanaPluginCatalogDocs]: true });
+
+      expect(getTabIds(makePlugin(false))).not.toContain('documentation');
+    });
+  });
+
   describe('data source connections tab', () => {
     const datasourcePlugin = { ...mockPlugin, type: PluginType.datasource };
 
