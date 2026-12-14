@@ -20,7 +20,7 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resource/kv"
-	"github.com/grafana/grafana/pkg/storage/unified/sql/db/dbimpl"
+	"github.com/grafana/grafana/pkg/storage/unified/sql/db/migrations"
 )
 
 func TestCrud(t *testing.T) {
@@ -717,13 +717,13 @@ func TestSQLiteMigrationConcurrentBulkAndSecrets(t *testing.T) {
 	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
 	ctx := t.Context()
 	sut := testutils.Setup(t)
-	provider, err := dbimpl.ProvideResourceDB(sut.SQLStore, setting.NewCfg(), nil)
+	// Use the secrets test engine even when GF_DATABASE_TYPE configures a separate database.
+	engine := sut.SQLStore.GetEngine()
+	require.NoError(t, migrations.MigrateResourceStore(ctx, engine, setting.NewCfg()))
+	db := engine.DB().DB
+	store, err := kv.NewSQLKV(db, engine.Dialect().DriverName())
 	require.NoError(t, err)
-	db, err := provider.Init(ctx)
-	require.NoError(t, err)
-	store, err := kv.NewSQLKV(db.SqlDB(), db.DriverName())
-	require.NoError(t, err)
-	tx, err := db.SqlDB().BeginTx(ctx, nil)
+	tx, err := db.BeginTx(ctx, nil)
 	require.NoError(t, err)
 	defer func() { _ = tx.Rollback() }()
 
@@ -767,6 +767,6 @@ func TestSQLiteMigrationConcurrentBulkAndSecrets(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, secrets, count)
 	var imported int
-	require.NoError(t, db.SqlDB().QueryRowContext(ctx, "SELECT COUNT(*) FROM resource_history").Scan(&imported))
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM resource_history").Scan(&imported))
 	require.Equal(t, count, imported)
 }
