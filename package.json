@@ -275,7 +275,7 @@
     "@grafana/aws-sdk": "^0.13.0",
     "@grafana/data": "workspace:*",
     "@grafana/e2e-selectors": "workspace:*",
-    "@grafana/echarts-initializer": "git+https://github.com/grafana/dataviz.git#f6fc80cec45ea0ad71771271c396759de51bef7c&path:/plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime",
+    "@grafana/viz-ui": "git+https://github.com/grafana/dataviz.git#82d1ea2231d68a141804bf4d7be825fa8e178ede&path:/plugins/packages/@plugins/grafana-echarts/src/lib/echarts/runtime",
     "@grafana/faro-core": "2.15.0-alpha.0",
     "@grafana/faro-instrumentation-replay": "2.15.0-alpha.0",
     "@grafana/faro-web-sdk": "2.15.0-alpha.0",

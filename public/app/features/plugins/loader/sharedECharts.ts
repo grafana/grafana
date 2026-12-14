@@ -4,7 +4,7 @@ import * as core from 'echarts/core';
 import * as features from 'echarts/features';
 import * as renderers from 'echarts/renderers';
 
-import { initializeECharts } from '@grafana/echarts-initializer';
+import { initializeECharts } from '@grafana/viz-ui';
 
 initializeECharts(core);
 

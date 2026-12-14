@@ -12,7 +12,7 @@ function graph(name) {
   return JSON.parse(inflateSync(Buffer.from(encoded, 'base64')));
 }
 const modules = graph('moduleGraph').modules.filter((module) =>
-  /\/node_modules\/(echarts|zrender|@grafana\/echarts-initializer)\//.test(module.path)
+  /\/node_modules\/(echarts|zrender|@grafana\/viz-ui)\//.test(module.path)
 );
 const ids = new Set(modules.map((module) => module.id));
 const chunks = graph('chunkGraph').chunks.filter((chunk) => chunk.modules.some((id) => ids.has(id)));
