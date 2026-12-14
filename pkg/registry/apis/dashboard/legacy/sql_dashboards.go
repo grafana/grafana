@@ -19,7 +19,6 @@ import (
 	dashboardV0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashboardV1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
 	foldersV1beta1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1beta1"
-	"github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/infra/log"
@@ -1074,30 +1073,13 @@ func parseLibraryPanelRow(p panel) (dashboardV0.LibraryPanel, error) {
 			CreationTimestamp: metav1.NewTime(p.Created),
 			ResourceVersion:   strconv.FormatInt(p.Updated.UnixMicro(), 10),
 		},
-		Spec: dashboardV0.LibraryPanelSpec{},
 	}
 
-	status := &dashboardV0.LibraryPanelStatus{
-		Missing: v0alpha1.Unstructured{},
-	}
-	err := json.Unmarshal(p.Model, &item.Spec)
+	spec, status, err := libraryelements.LegacyModelToLibraryPanel(p.Name, p.Model)
 	if err != nil {
 		return item, err
 	}
-	err = json.Unmarshal(p.Model, &status.Missing)
-	if err != nil {
-		return item, err
-	}
-
-	// the panel title used in dashboards and title of the library panel can differ
-	// in the old model blob, the panel title is specified as "title", and the library panel title is
-	// in "libraryPanel.name", or as the column in the db.
-	item.Spec.PanelTitle = item.Spec.Title
-	item.Spec.Title = p.Name
-
-	if item.Spec.Title != p.Name {
-		status.Warnings = append(status.Warnings, fmt.Sprintf("title mismatch (expected: %s)", p.Name))
-	}
+	item.Spec = spec
 	if item.Spec.Description != p.Description {
 		status.Warnings = append(status.Warnings, fmt.Sprintf("description mismatch (expected: %s)", p.Description))
 	}
@@ -1105,11 +1087,6 @@ func parseLibraryPanelRow(p panel) (dashboardV0.LibraryPanel, error) {
 		status.Warnings = append(status.Warnings, fmt.Sprintf("type mismatch (expected: %s)", p.Type))
 	}
 	item.Status = status
-
-	// Remove the properties we are already showing
-	for _, k := range []string{"type", "pluginVersion", "title", "description", "options", "fieldConfig", "datasource", "targets", "links", "transparent", "libraryPanel", "id", "gridPos"} {
-		delete(status.Missing.Object, k)
-	}
 
 	meta, err := utils.MetaAccessor(&item)
 	if err != nil {

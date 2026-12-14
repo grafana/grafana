@@ -138,7 +138,14 @@ var libraryPanelSpecKeys = []string{"type", "pluginVersion", "title", "descripti
 func LegacyModelToLibraryPanel(name string, legacyModel json.RawMessage) (v0alpha1.LibraryPanelSpec, *v0alpha1.LibraryPanelStatus, error) {
 	spec := v0alpha1.LibraryPanelSpec{}
 	status := &v0alpha1.LibraryPanelStatus{}
-	if err := json.Unmarshal(legacyModel, &spec); err != nil {
+	// Shadow the alpha envelope fields. In raw panel JSON these names are
+	// plugin settings of any JSON type and belong in status.missing instead.
+	model := struct {
+		*v0alpha1.LibraryPanelSpec
+		PanelTitle           json.RawMessage `json:"panelTitle"`
+		AdditionalProperties json.RawMessage `json:"additionalProperties"`
+	}{LibraryPanelSpec: &spec}
+	if err := json.Unmarshal(legacyModel, &model); err != nil {
 		return spec, status, fmt.Errorf("invalid library panel model: %w", err)
 	}
 	if err := json.Unmarshal(legacyModel, &status.Missing); err != nil {

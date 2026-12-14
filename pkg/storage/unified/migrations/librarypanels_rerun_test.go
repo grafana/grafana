@@ -56,15 +56,24 @@ func testLibraryPanelMigrationRerun(t *testing.T, enableKV bool) {
 	ac := acmock.New() // nolint:staticcheck
 	ac.EvaluateFunc = func(context.Context, identity.Requester, accesscontrol.Evaluator) (bool, error) { return true, nil }
 	library := libraryelements.ProvideService(env.Cfg, env.SQLStore, nil, nil, nil, ac, nil, nil, nil)
+	createNeighbor := func(uid string) {
+		t.Helper()
+		_, err := library.CreateElement(t.Context(), helper.Org1.Admin.Identity, model.CreateLibraryElementCommand{
+			UID: uid, Name: uid, Kind: 1, Model: json.RawMessage(`{"type":"text","title":"Neighbor"}`),
+		})
+		require.NoError(t, err)
+	}
+	createNeighbor("before")
 	panel, err := library.CreateElement(t.Context(), helper.Org1.Admin.Identity, model.CreateLibraryElementCommand{
 		UID:  "rerun-panel",
 		Name: "Library title",
 		Kind: 1,
 		Model: json.RawMessage(`{"type":"text","title":"Display title",
-			"options":{"content":"from SQL"},
+			"options":{"content":"from SQL"},"additionalProperties":"plugin setting",
 			"maxDataPoints":200,"repeat":"host","hideTimeOverride":false}`),
 	})
 	require.NoError(t, err)
+	createNeighbor("after")
 	alphaInfo := dashv0.LibraryPanelResourceInfo
 	alpha := helper.GetResourceClient(apis.ResourceClientArgs{
 		User: helper.Org1.Admin, Namespace: "default", GVR: alphaInfo.GroupVersionResource(),
@@ -107,7 +116,7 @@ func testLibraryPanelMigrationRerun(t *testing.T, enableKV bool) {
 		})
 		require.NoError(t, err)
 		require.Empty(t, result.Rejected)
-		require.EqualValues(t, 1, result.Processed)
+		require.EqualValues(t, 3, result.Processed)
 		require.EqualValues(t, 200, getSetting())
 
 		got, err := alpha.Resource.Get(t.Context(), panel.UID, metav1.GetOptions{})
@@ -116,13 +125,26 @@ func testLibraryPanelMigrationRerun(t *testing.T, enableKV bool) {
 		settings, found, err := unstructured.NestedMap(got.Object, "spec", "additionalProperties")
 		require.NoError(t, err)
 		require.True(t, found)
-		require.Equal(t, map[string]any{"maxDataPoints": int64(200), "repeat": "host", "hideTimeOverride": false}, settings)
+		require.Equal(t, map[string]any{
+			"maxDataPoints": int64(200), "repeat": "host", "hideTimeOverride": false,
+			"additionalProperties": "plugin setting",
+		}, settings)
 		fallback, found, err := unstructured.NestedMap(got.Object, "status", "missing")
 		require.NoError(t, err)
 		require.True(t, found)
 		require.Equal(t, settings, fallback)
 		items, err := beta.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
-		require.Len(t, items.Items, 1)
+		names := make([]string, 0, len(items.Items))
+		for _, item := range items.Items {
+			names = append(names, item.GetName())
+			value, found, err := unstructured.NestedString(item.Object, "spec", "panel", "additionalProperties")
+			require.NoError(t, err)
+			require.Equal(t, item.GetName() == panel.UID, found)
+			if found {
+				require.Equal(t, "plugin setting", value)
+			}
+		}
+		require.ElementsMatch(t, []string{"before", panel.UID, "after"}, names)
 	}
 }

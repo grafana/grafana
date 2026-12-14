@@ -154,13 +154,14 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 			beta := helper.GetResourceClient(apis.ResourceClientArgs{
 				User: helper.Org1.Admin, Namespace: "default", GVR: dashv1beta1.LibraryPanelResourceInfo.GroupVersionResource(),
 			})
-			t.Run("preserve plugin integers across create and update", func(t *testing.T) {
+			t.Run("preserve plugin settings across create and update", func(t *testing.T) {
 				const id = int64(9007199254740993)
 				in := &unstructured.Unstructured{Object: map[string]any{
 					"apiVersion": dashv1beta1.APIVERSION, "kind": "LibraryPanel",
 					"metadata": map[string]any{"name": "panel-integers"},
 					"spec": map[string]any{"title": "Library", "panel": map[string]any{
 						"type": "text", "options": map[string]any{"counter": id}, "futureCounter": id,
+						"title": "Display", "panelTitle": false, "additionalProperties": []any{id},
 						"targets": []any{map[string]any{"refId": "A", "queryIDs": []any{id, -id}}},
 					}},
 				}}
@@ -174,6 +175,9 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 					require.NoError(t, err)
 					require.True(t, found)
 					require.Equal(t, want, panel["futureCounter"])
+					require.Equal(t, "Display", panel["title"])
+					require.Equal(t, false, panel["panelTitle"])
+					require.Equal(t, []any{id}, panel["additionalProperties"])
 					require.Equal(t, map[string]any{"counter": id}, panel["options"])
 					require.Equal(t, []any{map[string]any{"refId": "A", "queryIDs": []any{id, -id}}}, panel["targets"])
 					return got
