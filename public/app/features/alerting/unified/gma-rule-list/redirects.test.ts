@@ -184,6 +184,21 @@ describe('buildListRedirectUrl — search token wins over standalone param', () 
     expect(searchOf(buildListRedirectUrl('?search=state%3Afiring&alertState=pending', dsMap))).toBe('state:firing');
   });
 
+  it('search state:unknown (recognised by the old parser but not mappable) drops with a warning and does not fall through to the alertState param', () => {
+    // The user expressed a state in the search — the new page has no equivalent for `unknown`.
+    // Using the standalone alertState would silently substitute a different value.
+    const result = buildListRedirectUrl('?search=state%3Aunknown&alertState=firing', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('state');
+    expect(result.droppedKeys).not.toContain('alertState');
+  });
+
+  it('search state:unknown with no alertState drops state with a warning', () => {
+    const result = buildListRedirectUrl('?search=state%3Aunknown', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('state');
+  });
+
   it('search datasource: wins over dataSource param', () => {
     expect(searchOf(buildListRedirectUrl('?search=datasource%3Aloki&dataSource=prometheus', dsMap))).toBe(
       'datasource:loki-uid'

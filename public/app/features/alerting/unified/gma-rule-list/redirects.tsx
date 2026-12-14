@@ -288,9 +288,12 @@ function buildAlertOnlyChanges(
 ): Partial<Record<AlertOnlyKey, string[]>> {
   const changes: Partial<Record<AlertOnlyKey, string[]>> = {};
 
-  const stateFromSearch = legacyFilter.ruleState ? mapLegacyState(legacyFilter.ruleState) : undefined;
-  if (stateFromSearch) {
-    if (isRecording) {
+  // The search owns the state filter whenever the old parser recognised a `state:` token, even
+  // when the value has no equivalent on the new page (e.g. `state:unknown`). Falling through to the
+  // standalone alertState param would silently substitute a different value for the user's intent.
+  if (legacyFilter.ruleState) {
+    const stateFromSearch = mapLegacyState(legacyFilter.ruleState);
+    if (isRecording || !stateFromSearch) {
       warnings.add('state');
     } else {
       changes.state = [stateFromSearch];
