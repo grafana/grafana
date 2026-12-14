@@ -14,11 +14,10 @@ import { type CodeMirrorEditorProps } from '../types';
 import { useShallowStable } from '../useStableProps';
 import { createVariableCompletionSource } from '../variableCompletion';
 
-export interface CodeMirrorInlineInputProps
-  extends Pick<
-    CodeMirrorEditorProps,
-    'value' | 'onChange' | 'placeholder' | 'variableCompletionOptions' | 'aria-label' | 'aria-labelledby'
-  > {
+export interface CodeMirrorInlineInputProps extends Pick<
+  CodeMirrorEditorProps,
+  'value' | 'onChange' | 'placeholder' | 'variableCompletionOptions' | 'aria-label' | 'aria-labelledby'
+> {
   /** Complete variable references are highlighted when a suggestions list is supplied, even if it is empty. */
   variableSuggestions?: CodeMirrorEditorProps['variableSuggestions'];
   /**
