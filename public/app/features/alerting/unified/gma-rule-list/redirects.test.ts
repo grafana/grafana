@@ -179,6 +179,34 @@ describe('buildListRedirectUrl — search param migration', () => {
   });
 });
 
+describe('buildListRedirectUrl — refused characters', () => {
+  it('drops title words with * or % and reports rule, keeping the rest', () => {
+    // The new parser rejects wildcards in title text — forwarding them would show an error page.
+    const result = buildListRedirectUrl('?search=cpu*%20disk-full%20load%25', dsMap);
+    expect(searchOf(result)).toBe('disk-full');
+    expect(result.droppedKeys).toContain('rule');
+  });
+
+  it('drops non-regex label values containing * and reports label, keeping other labels', () => {
+    const result = buildListRedirectUrl('?search=label%3Aenv%3Dprod%20label%3Ateam%3D*', dsMap);
+    expect(searchOf(result)).toContain('label:env=prod');
+    expect(searchOf(result)).not.toContain('*');
+    expect(result.droppedKeys).toContain('label');
+  });
+
+  it('keeps regex label values containing * (the new parser accepts wildcards in regex)', () => {
+    const result = buildListRedirectUrl('?search=label%3Ateam%3D~api.*', dsMap);
+    expect(searchOf(result)).toContain('label:team=~api.*');
+    expect(result.droppedKeys).not.toContain('label');
+  });
+
+  it('drops queryString labels with wildcard values', () => {
+    const result = buildListRedirectUrl('?queryString={team%3D"*"}', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('label');
+  });
+});
+
 describe('buildListRedirectUrl — search token wins over standalone param', () => {
   it('search state: wins over alertState param', () => {
     expect(searchOf(buildListRedirectUrl('?search=state%3Afiring&alertState=pending', dsMap))).toBe('state:firing');

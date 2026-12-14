@@ -243,17 +243,28 @@ function buildSharedChanges(
     addDsRef(standaloneDs, dsUids);
   }
 
-  const labels: string[] = [...legacyFilter.labels];
+  const rawLabels: string[] = [...legacyFilter.labels];
   const queryString = urlParams.get('queryString');
   if (queryString) {
     for (const matcher of parsePromQLStyleMatcherLooseSafe(queryString)) {
-      labels.push(`${matcher.name}${matcherOp(matcher.isEqual, matcher.isRegex)}${matcher.value}`);
+      rawLabels.push(`${matcher.name}${matcherOp(matcher.isEqual, matcher.isRegex)}${matcher.value}`);
     }
   }
+  // The destination parser refuses `*` in a non-regex label's key or value; forwarding it would
+  // show an error page instead of filtering. Drop just the offending matchers and warn.
+  const labels = rawLabels.filter((raw) => !hasWildcardInNonRegexLabel(raw));
+  if (labels.length !== rawLabels.length) {
+    warnings.add('label');
+  }
 
-  const rule: string[] = [...legacyFilter.freeFormWords];
+  const rawRule: string[] = [...legacyFilter.freeFormWords];
   if (legacyFilter.ruleName) {
-    rule.push(legacyFilter.ruleName);
+    rawRule.push(legacyFilter.ruleName);
+  }
+  // Same for title words — the destination parser refuses `*` and `%` (treated as wildcards).
+  const rule = rawRule.filter((word) => !/[*%]/.test(word));
+  if (rule.length !== rawRule.length) {
+    warnings.add('rule');
   }
 
   const changes: Partial<Record<SharedFilterKey, string[]>> = {};
@@ -359,4 +370,17 @@ function matcherOp(isEqual: boolean, isRegex: boolean): string {
     return isEqual ? '=~' : '!~';
   }
   return isEqual ? '=' : '!=';
+}
+
+/**
+ * Mirrors the destination parser's `isRejectedLabel` check: a `*` in a non-regex label matcher
+ * (`=` or `!=`) is a wildcard the new rule search refuses. Regex matchers (`=~`, `!~`) and the
+ * `exists`/`absent` shapes get the value through unchanged.
+ */
+function hasWildcardInNonRegexLabel(raw: string): boolean {
+  // Order matters: `=~` and `!~` are two-char ops that start with `=`/`!`. Check the longer forms first.
+  if (raw.includes('=~') || raw.includes('!~')) {
+    return false;
+  }
+  return raw.includes('*');
 }
