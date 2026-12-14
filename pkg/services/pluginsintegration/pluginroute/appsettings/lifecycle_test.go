@@ -47,6 +47,23 @@ func TestLifecycleStorage_AutoEnabledServesUnsavedSettings(t *testing.T) {
 	require.Empty(t, list.(*apppluginV0.SettingsList).Items)
 }
 
+func TestLifecycleStorage_AutoEnabledCannotBeCreated(t *testing.T) {
+	ctx := request.WithNamespace(t.Context(), "default")
+	for _, saved := range []bool{false, true} {
+		plugins := map[string]*pluginsettings.DTO{}
+		if saved {
+			plugins["test-app"] = &pluginsettings.DTO{PluginID: "test-app", OrgID: 1, Enabled: true}
+		}
+		store := newTestLifecycle(plugins, true)
+		for _, opts := range []*metav1.CreateOptions{nil, {DryRun: []string{metav1.DryRunAll}}} {
+			_, err := store.Create(ctx, &apppluginV0.Settings{}, nil, opts)
+			require.True(t, apierrors.IsAlreadyExists(err), err)
+		}
+		_, exists := plugins["test-app"]
+		require.Equal(t, saved, exists)
+	}
+}
+
 func TestLifecycleStorage_AutoEnabledCannotBeDeleted(t *testing.T) {
 	ctx := request.WithNamespace(t.Context(), "default")
 	plugins := map[string]*pluginsettings.DTO{"test-app": {PluginID: "test-app", OrgID: 1, Enabled: true}}

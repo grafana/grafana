@@ -35,6 +35,13 @@ var (
 	_ rest.Watcher        = (*lifecycleStorage)(nil)
 )
 
+func (s *lifecycleStorage) Create(ctx context.Context, obj runtime.Object, validate rest.ValidateObjectFunc, opts *metav1.CreateOptions) (runtime.Object, error) {
+	if s.autoEnabled {
+		return nil, apierrors.NewAlreadyExists(schema.GroupResource{Group: s.pluginID, Resource: apppluginV0.APP_RESOURCE_NAME}, apppluginV0.INSTANCE_NAME)
+	}
+	return s.Storage.Create(ctx, obj, validate, opts)
+}
+
 func (s *lifecycleStorage) Get(ctx context.Context, name string, opts *metav1.GetOptions) (runtime.Object, error) {
 	obj, err := s.Storage.Get(ctx, name, opts)
 	if s.autoEnabled && apierrors.IsNotFound(err) && name == apppluginV0.INSTANCE_NAME {

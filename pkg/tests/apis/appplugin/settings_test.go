@@ -65,6 +65,19 @@ func TestIntegrationAutoEnabledAppPluginSettings(t *testing.T) {
 			require.Equal(t, "0", current.GetResourceVersion())
 			stale := current.DeepCopy()
 
+			for _, opts := range []metav1.CreateOptions{{}, {DryRun: []string{metav1.DryRunAll}}} {
+				settings := current.DeepCopy()
+				settings.SetResourceVersion("")
+				settings.SetUID("")
+				settings.Object["spec"] = map[string]any{"url": "https://create.example.com"}
+				_, err := client.Resource.Create(ctx, settings, opts)
+				require.True(t, apierrors.IsAlreadyExists(err), "auto-enabled settings already exist, including during dry-run: %v", err)
+			}
+			current, err = client.Resource.Get(ctx, instanceName, metav1.GetOptions{})
+			require.NoError(t, err)
+			require.Equal(t, "0", current.GetResourceVersion())
+			require.Empty(t, current.Object["spec"])
+
 			current.Object["spec"] = map[string]any{"url": "https://dry-run.example.com"}
 			_, err = client.Resource.Update(ctx, current, metav1.UpdateOptions{DryRun: []string{metav1.DryRunAll}})
 			require.NoError(t, err)
