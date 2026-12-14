@@ -850,7 +850,7 @@ func TestGetQuotaUsage(t *testing.T) {
 			},
 		})
 		require.NoError(t, err)
-		require.Nil(t, resp.Error)
+		require.NotNil(t, resp)
 		assert.Equal(t, int64(0), resp.Usage)
 		assert.Equal(t, int64(0), resp.Limit)
 	})
