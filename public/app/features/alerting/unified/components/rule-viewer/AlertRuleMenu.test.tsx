@@ -2,6 +2,7 @@ import { render, screen, testWithFeatureToggles, userEvent, waitFor } from 'test
 import { byLabelText, byRole } from 'testing-library-selector';
 
 import { useAssistant } from '@grafana/assistant';
+import { type PluginExtensionLink, PluginExtensionTypes } from '@grafana/data';
 import { GrafanaEdition } from '@grafana/data/internal';
 import { config, setPluginLinksHook } from '@grafana/runtime';
 import AlertRuleMenu from 'app/features/alerting/unified/components/rule-viewer/AlertRuleMenu';
@@ -91,10 +92,8 @@ jest.mock('../../hooks/ruleGroup/usePauseAlertRule', () => ({
 
 const server = setupMswServer();
 
-const mockPluginLinksHook = jest.fn(() => ({
-  links: [],
-  isLoading: false,
-}));
+const noPluginLinks = () => ({ links: [] as PluginExtensionLink[], isLoading: false });
+const mockPluginLinksHook = jest.fn(noPluginLinks);
 setPluginLinksHook(mockPluginLinksHook);
 
 setupDataSources();
@@ -1586,6 +1585,44 @@ describe('AlertRuleMenu', () => {
         await openMenu();
         expect(ui.menuItems.analyzeRule.query()).not.toBeInTheDocument();
       });
+    });
+  });
+
+  describe('Plugin actions', () => {
+    afterEach(() => {
+      mockPluginLinksHook.mockImplementation(noPluginLinks);
+    });
+
+    it('links a plugin action that only has a path to that path', async () => {
+      mockPluginLinksHook.mockReturnValue({
+        links: [
+          {
+            id: 'slo-dashboard',
+            pluginId: 'grafana-slo-app',
+            title: 'SLO Dashboard',
+            description: '',
+            type: PluginExtensionTypes.link,
+            path: '/d/slo',
+          },
+        ],
+        isLoading: false,
+      });
+      const { identifier, groupIdentifier } = createDefaultRuleSetup();
+      const promRule = mockPromAlertingRule({ labels: { __grafana_origin: 'plugin/grafana-slo-app' } });
+
+      render(
+        <AlertRuleMenu
+          promRule={promRule}
+          identifier={identifier}
+          groupIdentifier={groupIdentifier}
+          handleSilence={handleSilence}
+          handleDelete={handleDelete}
+          handleDuplicateRule={handleDuplicateRule}
+        />
+      );
+      await openMenu();
+
+      expect(await screen.findByRole('menuitem', { name: 'SLO Dashboard' })).toHaveAttribute('href', '/d/slo');
     });
   });
 

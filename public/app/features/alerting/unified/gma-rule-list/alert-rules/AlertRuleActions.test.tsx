@@ -24,7 +24,11 @@ function pluginLink(pluginId: string, title: string): PluginExtensionLink {
 }
 
 setPluginLinksHook(() => ({
-  links: [pluginLink('grafana-slo-app', 'Edit this SLO'), pluginLink('other-app', 'Other plugin action')],
+  links: [
+    pluginLink('grafana-slo-app', 'Edit this SLO'),
+    { ...pluginLink('grafana-slo-app', 'SLO Dashboard'), onClick: undefined, path: '/d/slo', openInNewTab: true },
+    pluginLink('other-app', 'Other plugin action'),
+  ],
   isLoading: false,
 }));
 
@@ -190,6 +194,17 @@ describe('AlertRuleActions', () => {
     await userEvent.click(screen.getByRole('button', { name: 'More' }));
     expect(await screen.findByRole('menuitem', { name: 'Edit this SLO' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Other plugin action' })).not.toBeInTheDocument();
+  });
+
+  it('links a plugin action that only has a path to that path, in a new tab when the plugin asks for one', async () => {
+    const rule = ruleWithPerms();
+    rule.spec.labels = { __grafana_origin: 'plugin/grafana-slo-app' };
+    renderActions(rule);
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    const dashboardLink = await screen.findByRole('menuitem', { name: 'SLO Dashboard' });
+    expect(dashboardLink).toHaveAttribute('href', '/d/slo');
+    expect(dashboardLink).toHaveAttribute('target', '_blank');
   });
 
   it('shows no plugin actions for a rule no plugin created', async () => {

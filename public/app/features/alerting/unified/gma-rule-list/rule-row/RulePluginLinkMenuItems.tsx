@@ -13,7 +13,14 @@ export function RulePluginLinkMenuItems({ rule }: { rule: AlertRule | RecordingR
     <>
       <Menu.Divider />
       {links.map((link) => (
-        <Menu.Item key={link.id} label={link.title} icon={link.icon} onClick={link.onClick} />
+        <Menu.Item
+          key={link.id}
+          label={link.title}
+          icon={link.icon}
+          url={link.path}
+          target={link.openInNewTab ? '_blank' : undefined}
+          onClick={link.onClick}
+        />
       ))}
     </>
   );

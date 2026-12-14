@@ -198,7 +198,14 @@ const AlertRuleMenuItems = ({
         <>
           <Menu.Divider />
           {ruleExtensionLinks.map((extension) => (
-            <Menu.Item key={extension.id} label={extension.title} icon={extension.icon} onClick={extension.onClick} />
+            <Menu.Item
+              key={extension.id}
+              label={extension.title}
+              icon={extension.icon}
+              url={extension.path}
+              target={extension.openInNewTab ? '_blank' : undefined}
+              onClick={extension.onClick}
+            />
           ))}
         </>
       )}
