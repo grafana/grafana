@@ -31,10 +31,7 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	ctx, runner, _, query := newMemoryPostRankSearch(t)
 	key := runner.key
 	registry := resource.NewSearchFieldsRegistry(nil, nil, nil)
-	_, revision, _ := registry.ForKey(key)
-	scope := grpcTestScope(key)
-	scope.Indexes[0].SchemaRevision = revision
-	service := &grpcTestEngine{scope: scope}
+	service := &grpcTestEngine{}
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	require.NoError(t, err)
 	server := grpc.NewServer()
@@ -49,16 +46,14 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, conn.Close()) })
 	metrics := resource.ProvideIndexMetrics(nil)
-	grpcBackend, err := newGRPCSearchBackend(enginepb.NewSearchEngineClient(conn), key, scope.Indexes[0].Generation, registry, PostRankAuthzConfig{MaxWindow: 2}, metrics)
-	require.NoError(t, err)
 	var enabled atomic.Bool
 	backend := &routedSearchBackend{
 		SearchBackend: bleve,
+		engine:        enginepb.NewSearchEngineClient(conn),
+		registry:      registry,
+		postRank:      PostRankAuthzConfig{MaxWindow: 2},
+		metrics:       metrics,
 		enabled:       func(namespace string) bool { return namespace == key.Namespace && enabled.Load() },
-		newRemote: func(requested resource.NamespacedResource) (*grpcSearchBackend, error) {
-			require.Equal(t, key, requested)
-			return grpcBackend, nil
-		},
 	}
 	t.Cleanup(backend.Stop)
 
@@ -83,9 +78,12 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	require.Same(t, local, backend.GetIndex(key))
 
 	enabled.Store(true)
-	selected, err := backend.RemoteBackendForSearch(key, query)
+	selected, err := backend.RemoteBackendForSearch(ctx, nil, key, query)
 	require.NoError(t, err)
-	require.Same(t, grpcBackend, selected)
+	require.IsType(t, &grpcSearchBackend{}, selected)
+	service.mu.Lock()
+	service.scope = proto.CloneOf(selected.(*grpcSearchBackend).index.scope)
+	service.mu.Unlock()
 	var next *resource.BulkIndexItem
 	var fromRV int64
 	remote, err := selected.BuildIndex(ctx, key, 2, "test", build, func(_ context.Context, idx resource.ResourceIndex, from int64) (int64, int, error) {
@@ -173,7 +171,7 @@ func TestGRPCSearchBackendRoutesBuildUpdateAndSearch(t *testing.T) {
 	service.mu.Unlock()
 	require.EqualValues(t, 13, applied, "the timed-out batch applied, but later writes did not")
 	enabled.Store(false)
-	selected, err = backend.RemoteBackendForSearch(key, query)
+	selected, err = backend.RemoteBackendForSearch(ctx, nil, key, query)
 	require.NoError(t, err)
 	require.Nil(t, selected)
 	require.Same(t, local, backend.GetIndex(key))

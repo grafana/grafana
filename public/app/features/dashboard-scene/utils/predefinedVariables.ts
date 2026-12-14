@@ -15,13 +15,21 @@ import { predefinedVariablesCache } from './cache';
  * persisted dashboard spec and out of the editable variables list.
  */
 
+/** The definition's own `current`, kept so the dashboard can tell a saved override from the default. */
+export type PredefinedVariableCurrent = {
+  text: string | string[];
+  value: string | string[];
+};
+
 interface GlobalControlSourceRef {
   type: 'global';
+  defaultCurrent?: PredefinedVariableCurrent;
 }
 
 interface FolderControlSourceRef {
   type: 'folder';
   folderUid: string;
+  defaultCurrent?: PredefinedVariableCurrent;
 }
 
 export type PredefinedControlSourceRef = GlobalControlSourceRef | FolderControlSourceRef;

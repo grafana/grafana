@@ -1,20 +1,10 @@
 import { FieldConfigProperty, PanelOptionsEditorBuilder, standardEditorsRegistry, toDataFrame } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
 
 import { type Options, RenderMode } from '../panelcfg.gen';
 
 import { textNGPanelOptions } from './module';
 import { MAX_RENDERED_ROWS } from './renderContent';
-
-beforeEach(() => {
-  setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
 
 // addSelect resolves its editor from the registry, which app.ts normally seeds.
 standardEditorsRegistry.setInit(getAllOptionEditors);
@@ -87,23 +77,13 @@ describe('textNGPanelOptions', () => {
 
       expect(getItem(path).showIf?.(perRow, data)).toBe(true);
     });
-
-    it('is hidden when the grafana.newTextPanel flag is off, even with rows', () => {
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: false });
-      const data = [toDataFrame({ fields: [{ name: 'a', values: [1] }] })];
-
-      expect(getItem(path).showIf?.(perRow, data)).toBe(false);
-    });
   });
 });
 
 describe('field config', () => {
-  async function getFieldConfigIds(newFeatures: boolean) {
+  async function getFieldConfigIds() {
     let ids: string[] = [];
     await jest.isolateModulesAsync(async () => {
-      const { setTestFlags } = await import('@grafana/test-utils/unstable');
-      setTestFlags({ [FlagKeys.GrafanaNewTextPanel]: newFeatures });
-
       const { standardFieldConfigEditorRegistry } = await import('@grafana/data');
       standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
 
@@ -113,17 +93,13 @@ describe('field config', () => {
     return ids;
   }
 
-  it('registers only the field config options that macros read', async () => {
-    expect(await getFieldConfigIds(true)).toEqual([
+  it('registers supported field config', async () => {
+    expect(await getFieldConfigIds()).toEqual([
       FieldConfigProperty.Unit,
       FieldConfigProperty.Decimals,
       FieldConfigProperty.NoValue,
       FieldConfigProperty.Mappings,
       FieldConfigProperty.Thresholds,
     ]);
-  });
-
-  it('registers no field config at all when the grafana.newTextPanel flag is off', async () => {
-    expect(await getFieldConfigIds(false)).toEqual([]);
   });
 });

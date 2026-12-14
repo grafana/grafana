@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"context"
 	"net/http"
 	"testing"
 
@@ -29,9 +30,16 @@ type managedObjectsTestBackend struct {
 	t *testing.T
 }
 
-func (b managedObjectsTestBackend) RemoteBackendForSearch(NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error) {
+func (b managedObjectsTestBackend) RemoteBackendForSearch(context.Context, KV, NamespacedResource, *resourcepb.ResourceSearchRequest) (SearchBackend, error) {
 	b.t.Error("managed objects must not select the remote search backend")
 	return nil, nil
+}
+
+var _ externalSearchBackend = managedObjectsTestBackend{}
+
+func (b managedObjectsTestBackend) PublishInitialExternalIndex(context.Context, KV, NamespacedResource, func(context.Context, ResourceIndex) (int64, error)) error {
+	b.t.Error("managed objects must not publish an external search index")
+	return nil
 }
 
 func TestListManagedObjectsUsesDiscovery(t *testing.T) {

@@ -125,6 +125,22 @@ func TestSimpleServer(t *testing.T) {
 		require.Equal(t, "cluster-scoped name may not be a namespace", result.Message)
 	})
 
+	t.Run("reserved names block creates but not updates of stored objects", func(t *testing.T) {
+		value := fmt.Appendf(nil, `{"apiVersion":"playlist.grafana.app/v0alpha1","kind":"Playlist","metadata":{"name":"search","namespace":"default"}}`)
+		key := &resourcepb.ResourceKey{Group: "playlist.grafana.app", Resource: "reservedtest", Namespace: "default", Name: "search"}
+		user, ok := authlib.AuthInfoFrom(ctx)
+		require.True(t, ok)
+		srv := server
+
+		_, failure := srv.newEvent(ctx, user, key, 0, value, nil)
+		require.NotNil(t, failure)
+		require.Equal(t, "name is reserved", failure.Message)
+
+		event, failure := srv.newEvent(ctx, user, key, 100, value, value)
+		require.Nil(t, failure)
+		require.NotNil(t, event)
+	})
+
 	t.Run("playlist happy CRUD paths", func(t *testing.T) {
 		raw := []byte(`{
     		"apiVersion": "playlist.grafana.app/v0alpha1",

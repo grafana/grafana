@@ -24,7 +24,6 @@ export const AnnotationAlertState = ({ alertState }: Props) => {
 
 const getStyles = (theme: GrafanaTheme2) => ({
   alertState: css({
-    paddingRight: theme.spacing(1),
     fontWeight: theme.typography.fontWeightMedium,
   }),
 });

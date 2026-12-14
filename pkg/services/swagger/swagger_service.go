@@ -2,6 +2,7 @@ package swagger
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"path"
@@ -41,6 +42,9 @@ type swaggerService struct {
 
 	// routerProxy is nil unless [swagger] router_url is set.
 	routerProxy *routerProxy
+	// defaultView is [swagger] default_view: what / serves, when it isn't the
+	// pods page. Empty serves nothing at /.
+	defaultView string
 }
 
 // ProvideSwaggerService builds the standalone swagger-server target, which runs
@@ -59,6 +63,12 @@ func ProvideSwaggerService(cfg *setting.Cfg, features featuremgmt.FeatureToggles
 }
 
 func (s *swaggerService) start(ctx context.Context) error {
+	view := s.cfg.SectionWithEnvOverrides(routerProxySection).Key("default_view").MustString("")
+	if view != "" && view != defaultViewStatus {
+		return fmt.Errorf("[%s] default_view must be empty or %q", routerProxySection, defaultViewStatus)
+	}
+	s.defaultView = view
+
 	proxyCfg, err := readRouterProxyConfig(s.cfg)
 	if err != nil {
 		return err
@@ -193,6 +203,7 @@ func (s *swaggerService) registerRoutes(m *web.Mux) {
 	s.routeGet(m, "/swagger-ui", handleRedirect)
 
 	s.routeGet(m, "/swagger", s.handler.handleRequest)
+	s.routeGet(m, "/", s.handleRoot)
 
 	if s.routerProxy != nil {
 		s.routeGet(m, "/apis/discovery/*", s.routerProxy.ServeHTTP)
@@ -201,5 +212,24 @@ func (s *swaggerService) registerRoutes(m *web.Mux) {
 		if s.routerProxy.pods != nil {
 			s.routeGet(m, podsPath, s.routerProxy.servePods)
 		}
+	}
+}
+
+// handleRoot serves /, which a proxy can mount at a short URL such as
+// /router/status/. Under /pods/<ip>/ it is that pod's status page. Otherwise
+// it is the page listing the pods, when there are pods to list, because the
+// router's Service answers from whichever pod the load balancer picks, so the
+// status read there changes from one refresh to the next. Without pods it is
+// the status page if default_view says so, and a 404 if not.
+func (s *swaggerService) handleRoot(w http.ResponseWriter, r *http.Request) {
+	switch {
+	case podTargetFrom(r.Context()) != nil:
+		s.handler.handleStatus(w, r)
+	case s.routerProxy != nil && s.routerProxy.pods != nil:
+		s.routerProxy.servePods(w, r)
+	case s.defaultView == defaultViewStatus:
+		s.handler.handleStatus(w, r)
+	default:
+		http.NotFound(w, r)
 	}
 }

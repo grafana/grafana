@@ -26,10 +26,8 @@ interface Props {
   id?: string;
 }
 
-export const TableCellOptionEditor = ({ value, onChange, id }: Props) => {
-  const jsonSyntaxHighlightingEnabled = useFlagTableRefresh();
-  const cellType = value.type;
-  const cellDisplayModeOptions: Array<ComboboxOption<TableCellOptions['type']>> = [
+export function getCellDisplayModeOptions(): Array<ComboboxOption<TableCellOptions['type']>> {
+  return [
     { value: TableCellDisplayMode.Auto, label: t('table.cell-types.auto', 'Auto') },
     { value: TableCellDisplayMode.ColorText, label: t('table.cell-types.color-text', 'Colored text') },
     {
@@ -45,6 +43,12 @@ export const TableCellOptionEditor = ({ value, onChange, id }: Props) => {
     { value: TableCellDisplayMode.Image, label: t('table.cell-types.image', 'Image') },
     { value: TableCellDisplayMode.Actions, label: t('table.cell-types.actions', 'Actions') },
   ];
+}
+
+export const TableCellOptionEditor = ({ value, onChange, id }: Props) => {
+  const jsonSyntaxHighlightingEnabled = useFlagTableRefresh();
+  const cellType = value.type;
+  const cellDisplayModeOptions = getCellDisplayModeOptions();
   const currentMode = cellDisplayModeOptions.find((o) => o.value === cellType)!;
 
   let [settingCache, setSettingCache] = useState<Record<string, TableCellOptions>>({});
@@ -54,15 +58,15 @@ export const TableCellOptionEditor = ({ value, onChange, id }: Props) => {
     if (v !== null) {
       // Set the new type of cell starting
       // with default settings
-      value = { type: v.value };
+      let newValue: TableCellOptions = { type: v.value };
 
       // When changing cell type see if there were previously stored
       // settings and merge those with the changed value
-      if (settingCache[value.type] !== undefined && Object.keys(settingCache[value.type]).length > 1) {
-        value = merge({}, value, settingCache[value.type]);
+      if (settingCache[newValue.type] !== undefined && Object.keys(settingCache[newValue.type]).length > 1) {
+        newValue = merge({}, newValue, settingCache[newValue.type]);
       }
 
-      onChange(value);
+      onChange(newValue);
     }
   };
 

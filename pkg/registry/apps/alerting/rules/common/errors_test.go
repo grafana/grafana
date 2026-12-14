@@ -12,6 +12,34 @@ import (
 	rulestore "github.com/grafana/grafana/pkg/services/ngalert/store/rules"
 )
 
+func TestToAPIErrorRuleRejection(t *testing.T) {
+	detail := ngmodels.RuleRejectionDetail{
+		RuleUID:       "uid",
+		FolderUID:     "folder",
+		Title:         "title",
+		MissingFields: []ngmodels.RuleRejectionMissingField{{Field: "annotations.summary", Policies: []ngmodels.RuleRejectionPolicy{{Name: "Platform", UID: "team-a"}}}},
+	}
+	rejection := &ngmodels.RuleRejection{Message: "1 of 1 alert rules do not meet an alert rule quality policy", Details: []ngmodels.RuleRejectionDetail{detail, detail}}
+
+	err := ToAPIError(schema.GroupResource{Group: "rules.alerting.grafana.app", Resource: "alertrules"}, "my-rule", fmt.Errorf("create failed: %w", rejection))
+
+	var statusErr *apierrors.StatusError
+	require.ErrorAs(t, err, &statusErr)
+	require.Equal(t, int32(400), statusErr.Status().Code)
+	require.Equal(t, "create failed: invalid alert rule: 1 of 1 alert rules do not meet an alert rule quality policy", statusErr.Status().Message)
+	causes := statusErr.Status().Details.Causes
+	require.Len(t, causes, 2)
+	for _, cause := range causes {
+		require.Equal(t, CauseTypeRuleQualityPolicyViolation, cause.Type)
+		require.JSONEq(t, `{
+			"ruleUID": "uid",
+			"folderUID": "folder",
+			"title": "title",
+			"missingFields": [{"field": "annotations.summary", "policies": [{"name": "Platform", "uid": "team-a"}]}]
+		}`, cause.Message)
+	}
+}
+
 func TestToAPIError(t *testing.T) {
 	for _, resource := range []string{"alertrules", "recordingrules"} {
 		t.Run(resource, func(t *testing.T) {

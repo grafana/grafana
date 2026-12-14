@@ -178,6 +178,7 @@ func TestRetryableError(t *testing.T) {
 			assert.ErrorIs(t, err, original)
 			if retryErr != nil {
 				assert.Equal(t, 90*time.Second, retryErr.RetryAfter)
+				assert.Equal(t, tt.code == http.StatusTooManyRequests, retryErr.Throttled)
 			}
 		})
 	}
@@ -234,6 +235,7 @@ func TestRestClient_EmbedTexts_ReturnsRetryHint(t *testing.T) {
 	var retryErr *embedder.RetryableError
 	require.ErrorAs(t, err, &retryErr)
 	assert.Equal(t, 90*time.Second, retryErr.RetryAfter)
+	assert.True(t, retryErr.Throttled)
 	var apiErr *openai.Error
 	require.ErrorAs(t, err, &apiErr)
 	assert.Equal(t, http.StatusTooManyRequests, apiErr.StatusCode)

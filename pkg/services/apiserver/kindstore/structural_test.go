@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/validation/spec"
 
@@ -201,9 +202,8 @@ func TestStructuralSchemaLeavesDefinitions(t *testing.T) {
 	require.JSONEq(t, string(before), string(after))
 }
 
-// An open object keeps its values whole, as it does when the kind is served as a
-// custom resource definition, and is published with the extension rather than
-// additionalProperties.
+// Open objects keep their values whole. Maps with a value schema still prune
+// each value against that schema.
 func TestPruneKeepsOpenObjects(t *testing.T) {
 	for name, open := range map[string]string{
 		"true":         `true`,
@@ -213,21 +213,29 @@ func TestPruneKeepsOpenObjects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, err := structuralFor(t, `{
 				"TestKind":{"type":"object","properties":{"spec":{"$ref":"#/components/schemas/spec"}},"required":["spec"]},
-				"spec":{"type":"object","properties":{"config":{"type":"object","additionalProperties":`+open+`}}}
+				"spec":{"type":"object","properties":{
+					"config":{"type":"object","additionalProperties":`+open+`},
+					"typed":{"type":"object","x-kubernetes-preserve-unknown-fields":true,
+						"additionalProperties":{"type":"object","properties":{"kept":{"type":"string"}}}}
+				}}
 			}`)
 			require.NoError(t, err)
 
-			config := map[string]any{"a": map[string]any{"b": "c", "d": []any{map[string]any{"e": 1}}}}
+			config := map[string]any{"a": map[string]any{"b": "c", "d": []any{map[string]any{"e": "value"}}}}
 			obj := &unstructured.Unstructured{Object: map[string]any{
-				"spec": map[string]any{"config": config},
+				"spec": map[string]any{
+					"config": runtime.DeepCopyJSON(config),
+					"typed":  map[string]any{"a": map[string]any{"kept": "yes", "unknown": "dropped"}},
+				},
 			}}
 			s.PrepareForCreate(t.Context(), obj)
-			require.Equal(t, map[string]any{"config": config}, obj.Object["spec"])
+			require.Equal(t, map[string]any{
+				"config": config,
+				"typed":  map[string]any{"a": map[string]any{"kept": "yes"}},
+			}, obj.Object["spec"])
 		})
 	}
 }
-
-const preserveUnknownFields = "x-kubernetes-preserve-unknown-fields"
 
 func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
 	manifest := testManifest(t)
@@ -254,7 +262,8 @@ func TestOpenObjectsArePublishedAsPreserveUnknownFields(t *testing.T) {
 		}
 		if config, ok := def.Schema.Properties["config"]; ok {
 			found = true
-			require.Nil(t, config.AdditionalProperties)
+			require.NotNil(t, config.AdditionalProperties)
+			require.True(t, config.AdditionalProperties.Allows)
 			require.Equal(t, true, config.Extensions[preserveUnknownFields])
 			typed := def.Schema.Properties["typed"]
 			require.NotNil(t, typed.AdditionalProperties)

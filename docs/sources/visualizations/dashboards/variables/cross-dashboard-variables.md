@@ -15,8 +15,6 @@ weight: 150
 
 # Cross-dashboard variables
 
-{{< docs/public-preview product="Cross-dashboard variables" featureFlag="`grafana.dashboardGlobalVariables`" >}}
-
 Unlike variables that are specific to the dashboard in which you build them, you can create _cross-dashboard variables_ for use across multiple dashboards.
 These variables help ensure consistent naming across your organization and eliminate the need to re-create the same variables every time you add a new dashboard.
 
@@ -70,6 +68,8 @@ To create cross-dashboard variables, follow these steps:
 
 <!-- prettier-ignore-end -->
 
+To provision cross-dashboard variables as code, refer to [Provision cross-dashboard variables using Terraform](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/terraform/grafana-resources/terraform-cross-dashboard-variables/).
+
 ## Add cross-dashboard variables to a dashboard
 
 You can choose which cross-dashboard variables to add to dashboards you create.
@@ -93,7 +93,109 @@ To add cross-dashboard variables to a dashboard, follow these steps:
 1. Update variable values as needed.
 1. Click **Save**.
 1. Enter an optional description of your changes and click **Save**.
+
+   To save the variable values you selected for this dashboard, select **Update default variable values** before you save.
+   For more information, refer to [Save dashboard-specific values](#save-dashboard-specific-values).
+
 1. Select **Viewing** in the dashboard mode drop-down list.
 
 After you've added cross-dashboard variables to a dashboard, you can view its settings or remove it by way of the dashboard sidebar.
 To edit the variable, go to **Dashboards > Variables**.
+
+## Save dashboard-specific values
+
+Different dashboards can use different values for the same cross-dashboard variable.
+When you save a value on a dashboard, Grafana stores it with that dashboard.
+The variable definition stays the same, and other dashboards that use the variable keep their own values.
+
+To save dashboard-specific values for cross-dashboard variables, follow these steps:
+
+1. Navigate to the dashboard you want to update.
+1. Select **Editing** in the dashboard mode drop-down list.
+1. Select the values you want for the cross-dashboard variables.
+1. Click **Save**.
+1. Select the **Update default variable values** checkbox.
+
+   The **Changes** tab lists the saved values, along with the scope of each variable.
+
+1. Enter an optional description of your changes and click **Save**.
+
+When the dashboard loads, Grafana uses the first available value for each cross-dashboard variable in the following order:
+
+1. The value in the URL, for example `var-env=prod`.
+1. The value saved on the dashboard.
+1. The default value in the variable definition.
+
+Grafana only saves values that differ from the default value in the variable definition.
+If you later change the default value in the variable definition, dashboards that don't have their own saved value use the new default.
+
+A saved value applies only to the variable it was saved for.
+Grafana ignores the saved value if the dashboard now uses a different variable with the same name.
+For example, this happens when a folder variable with the same name now overrides the global variable, or when you move the dashboard to another folder.
+
+You can save dashboard-specific values for all variable types, but not for filters or group by keys.
+
+When you save a copy of the dashboard with **Save as**, the copy keeps the values currently selected on the dashboard.
+
+## Find and promote shared variables
+
+{{< admonition type="note" >}}
+Promoting shared variables to global variables is currently in public preview. Grafana Labs offers limited support, and breaking changes might occur prior to the feature being made generally available.
+
+To use this feature, enable the `grafana.dashboardVariablesMigration` feature toggle in your Grafana configuration file or contact Support.
+
+This feature is available in [Grafana Enterprise](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/introduction/grafana-enterprise/) and [Grafana Cloud](https://grafana.com/docs/grafana-cloud/).
+{{< /admonition >}}
+
+If you already have many dashboards, the same variable is often defined separately in each one.
+The shared variables tool scans your dashboards, finds variables that are defined identically in more than one dashboard, and recommends promoting them to cross-dashboard variables.
+When you promote a variable, the tool creates a cross-dashboard variable and updates the selected dashboards to reference it instead of their own copies.
+
+The tool remains useful after your initial migration.
+As users in your organization create new dashboards or copy variables between them, you can run the tool again to find new duplicates.
+
+You must have the Admin role to run the tool.
+
+### How the tool groups variables
+
+The tool groups dashboard variables only when they match exactly, not when they're similar.
+For variables to be grouped, they must have the same name and the same definition.
+For query variables, the query must be identical, including any static options defined with it.
+
+The tool lists the 50 variable groups with the most impact, such as variables used in the largest number of dashboards.
+
+If a matching cross-dashboard variable already exists, the tool doesn't create a duplicate.
+Instead, it updates the remaining dashboards to reference the existing variable, and the group shows as partly promoted until all of its dashboards reference it.
+
+By default, the tool will not modify the following dashboards:
+
+- **Read-only dashboards:** Dashboards with the **Editable** setting set to **Read-only** in the dashboard settings.
+- **Provisioned dashboards:** Dashboards managed by provisioning.
+
+### Promote shared variables
+
+To find and promote shared variables, follow these steps:
+
+1. Navigate to **Dashboards > Variables**.
+1. Click **Find shared variables**.
+
+   The tool scans every dashboard in your organization and generates a list of variables for promotion. On instances with many dashboards, the scan can take a few minutes.
+
+1. On the **Shared variables** page, select a variable to promote.
+1. Review the recommended groups.
+1. For the group you want to promote, choose where to create the cross-dashboard variable:
+   - **Globally**: Available to all dashboards in the organization. Click **For all dashboards**.
+   - **In a folder**: Available only to the dashboards in that folder. Click the name of the folder.
+1. Select the dashboards that you want to update.
+1. Click **Promote and update dashboards**.
+
+   The button label includes the number of dashboards being updated.
+
+1. Click **Promote** in the confirmation dialog box.
+1. (Optional) To run the tool again, click **Rescan**.
+
+### Revert a dashboard after a promotion
+
+Promoting a variable saves a new version of each updated dashboard.
+If a dashboard doesn't behave as expected after a promotion, restore its previous version from the dashboard version history.
+For more information, refer to [Manage dashboard version history](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/dashboards/build-dashboards/manage-version-history/).

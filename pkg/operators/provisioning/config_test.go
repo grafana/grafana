@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,6 @@ import (
 	"gopkg.in/ini.v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/util/sets"
 
 	apisprovisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/connection"
@@ -121,14 +121,30 @@ func TestProvisioningRESTClientCarriesTheExchangedToken(t *testing.T) {
 }
 
 // The aggregated server is the router: it publishes the app manifests, and it serves each group
-// that has no server URL. Both requests carry a token for the provisioning audience.
+// that has no server URL. With the router client setting, the manifests request carries a token
+// for the router's discovery audience and each resource request a token for its own group.
 func TestClientsServeManifestKindsFromTheAggregatedServer(t *testing.T) {
+	for name, tc := range map[string]struct {
+		routerClient                  bool
+		manifestsToken, resourceToken string
+	}{
+		"without the router client setting": {false, "Bearer token-for-grafana", "Bearer token-for-" + apisprovisioning.GROUP},
+		"with the router client setting":    {true, "Bearer token-for-discovery", "Bearer token-for-" + stubRouterGroup},
+	} {
+		t.Run(name, func(t *testing.T) {
+			testClientsServeManifestKinds(t, tc.routerClient, tc.manifestsToken, tc.resourceToken)
+		})
+	}
+}
+
+func testClientsServeManifestKinds(t *testing.T, routerClient bool, manifestsToken, resourceToken string) {
 	router := routertest.NewServer(t, map[string]string{
 		"/apis/discovery/v1alpha2/manifests":                          `{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifestList","items":[{"apiVersion":"apps.grafana.app/v1alpha2","kind":"AppManifest","metadata":{"name":"example"},"spec":{"appName":"example","group":"example.ext.grafana.app","versions":[{"name":"v1","served":true,"kinds":[{"kind":"Widget","scope":"Namespaced","extensions":{"provisioning":{"enabled":true}}}]}]}}]}`,
 		"/apis/" + stubRouterGroup + "/v1":                            `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"example.ext.grafana.app/v1","resources":[{"name":"widgets","namespaced":true,"kind":"Widget","verbs":["get","list"]}]}`,
 		"/apis/" + stubRouterGroup + "/v1/namespaces/default/widgets": `{"apiVersion":"example.ext.grafana.app/v1","kind":"WidgetList","items":[]}`,
 	})
 	cfg := newClientsConfig(t, newStubSigner(t).URL, map[string]string{"aggregated_server_url": router.URL})
+	cfg.Cfg.ProvisioningRouterClient = routerClient
 
 	factory, err := cfg.ResourceClients()
 	require.NoError(t, err)
@@ -138,20 +154,24 @@ func TestClientsServeManifestKindsFromTheAggregatedServer(t *testing.T) {
 	clients, err := factory.Clients(t.Context(), "default")
 	require.NoError(t, err)
 	widget := schema.GroupVersionKind{Group: stubRouterGroup, Version: "v1", Kind: "Widget"}
-	require.Contains(t, clients.SupportedResources(), resources.SupportedResource{GroupKind: widget.GroupKind(), Capabilities: sets.New(resources.CapabilityFolder)})
+	require.True(t, slices.ContainsFunc(clients.SupportedResources(), func(supported resources.SupportedResource) bool {
+		return supported.GroupKind == widget.GroupKind() && supported.IsFolderScoped()
+	}), "the manifest registers Widget as folder-scoped")
 
 	client, _, err := clients.ForKind(t.Context(), widget)
 	require.NoError(t, err)
 	_, err = client.List(t.Context(), metav1.ListOptions{})
 	require.NoError(t, err)
 
-	require.Equal(t, "Bearer token-for-grafana", router.AccessToken("/apis/discovery/v1alpha2/manifests"))
-	require.Equal(t, "Bearer token-for-"+apisprovisioning.GROUP, router.AccessToken("/apis/"+stubRouterGroup+"/v1/namespaces/default/widgets"))
+	require.Equal(t, manifestsToken, router.AccessToken("/apis/discovery/v1alpha2/manifests"))
+	require.Equal(t, resourceToken, router.AccessToken("/apis/"+stubRouterGroup+"/v1/namespaces/default/widgets"))
 }
 
 func TestClientsUseTheRouterForDashboardsWithTheRouterClientSetting(t *testing.T) {
 	dashboards := "/apis/dashboard.grafana.app/v1/namespaces/default/dashboards"
 	router := routertest.NewServer(t, map[string]string{
+		"/api":                           `{"kind":"APIVersions","versions":[]}`,
+		"/apis":                          `{"kind":"APIGroupList","apiVersion":"v1","groups":[{"name":"dashboard.grafana.app","versions":[{"groupVersion":"dashboard.grafana.app/v1","version":"v1"}],"preferredVersion":{"groupVersion":"dashboard.grafana.app/v1","version":"v1"}}]}`,
 		"/apis/dashboard.grafana.app/v1": `{"kind":"APIResourceList","apiVersion":"v1","groupVersion":"dashboard.grafana.app/v1","resources":[{"name":"dashboards","namespaced":true,"kind":"Dashboard","verbs":["list"]}]}`,
 		dashboards:                       `{"apiVersion":"dashboard.grafana.app/v1","kind":"DashboardList","items":[]}`,
 	})
@@ -168,6 +188,10 @@ func TestClientsUseTheRouterForDashboardsWithTheRouterClientSetting(t *testing.T
 	require.NoError(t, err)
 
 	require.Equal(t, "Bearer token-for-dashboard.grafana.app", router.AccessToken(dashboards))
+
+	_, _, err = clients.ForKind(t.Context(), schema.GroupVersionKind{Group: resources.DashboardResource.Group, Kind: "Dashboard"})
+	require.NoError(t, err)
+	require.Equal(t, "Bearer token-for-discovery", router.AccessToken("/apis"), "root discovery names no group, so it uses the discovery audience")
 }
 
 func TestClientsRequireTheAggregatedServerWithTheRouterClientSetting(t *testing.T) {
