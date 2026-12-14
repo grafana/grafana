@@ -258,9 +258,12 @@ export const v0alpha1SettingsMapper: SettingsMapper = (spec, settings) => {
     };
   }
 
+  // An app without settings is disabled, unless it is auto-enabled, which is always enabled.
+  const enabled = spec.pluginJson.type === 'app' && specMappings.autoEnabled;
+
   return {
     ...specMappings,
-    enabled: false,
+    enabled,
     jsonData: {},
     secureJsonFields: {},
   };
