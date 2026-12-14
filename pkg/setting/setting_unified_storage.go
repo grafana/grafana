@@ -678,10 +678,7 @@ func explicitlySet(section *ini.Section, key string) bool {
 	return section.HasKey(key) && strings.TrimSpace(section.Key(key).String()) != ""
 }
 
-const (
-	AppPluginSettingsResource = "app.plugins.grafana.app"
-	AppPluginSettingsWildcard = "app.*-app"
-)
+const AppPluginSettingsWildcard = "app.*-app"
 
 // ResolveAppSettingsStorageConfig gives the shared mode precedence over every
 // plugin. Migration settings belong to the shared resource alone.

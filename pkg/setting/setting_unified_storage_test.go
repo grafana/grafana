@@ -1186,9 +1186,9 @@ func TestIgnoredWatchSettings(t *testing.T) {
 	}
 }
 
-func TestUnifiedStorageConfigResolvesAppPluginSettingsResource(t *testing.T) {
+func TestUnifiedStorageConfigResolvesAppPluginSettingsWildcard(t *testing.T) {
 	cfg := &Cfg{UnifiedStorage: map[string]UnifiedStorageConfig{
-		AppPluginSettingsResource:          {DualWriterMode: 1},
+		AppPluginSettingsWildcard:          {DualWriterMode: 1},
 		"app.explicit-app":                 {DualWriterMode: 3},
 		"dashboards.dashboard.grafana.app": {DualWriterMode: 5},
 	}}

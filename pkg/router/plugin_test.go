@@ -533,8 +533,8 @@ func TestInitLocalPluginsResolvesSettingsStorageWildcard(t *testing.T) {
 	}}
 	cfg := setting.NewCfg()
 	cfg.UnifiedStorage = map[string]setting.UnifiedStorageConfig{
-		"app.plugins.grafana.app": {DualWriterMode: 1},
-		"app.explicit-app":        {DualWriterMode: 3},
+		"app.*-app":        {DualWriterMode: 1},
+		"app.explicit-app": {DualWriterMode: 3},
 	}
 	err := initLocalPlugins(t.Context(), PluginLoaderDependencies{PluginSources: source, PluginDependencies: PluginDependencies{Cfg: cfg}})
 	require.NoError(t, err)
