@@ -2,6 +2,7 @@ package appsettings
 
 import (
 	"context"
+	k8serrors "k8s.io/apimachinery/pkg/api/errors"
 	"testing"
 	"time"
 
@@ -83,6 +84,21 @@ func TestGetSettingsUsesCurrentLegacySecretsWithinTheSameSecond(t *testing.T) {
 	values, err = loader(ctx)
 	require.NoError(t, err)
 	require.Equal(t, map[string]string{"token": "new"}, values)
+}
+
+func TestGetSettingsRejectsDisabledPlugins(t *testing.T) {
+	store := NewReadOnlyLegacySettingsStore("example-app", readOnlySettings{map[string]*pluginsettings.DTO{
+		"example-app": {PluginID: "example-app", OrgID: 1, Enabled: false, JSONData: map[string]any{"key": "value"}},
+	}})
+	b := &Builder{
+		group: "example-app",
+		getter: func(ctx context.Context, _ schema.GroupVersionResource, name string) (runtime.Object, error) {
+			return store.Get(ctx, name, nil)
+		},
+	}
+	_, _, err := b.getSettings(request.WithNamespace(t.Context(), "default"))
+	require.True(t, k8serrors.IsBadRequest(err), err)
+	require.ErrorContains(t, err, "plugin is not enabled")
 }
 
 type settingsDecrypter func(context.Context, string, string, ...string) (map[string]decrypt.DecryptResult, error)
