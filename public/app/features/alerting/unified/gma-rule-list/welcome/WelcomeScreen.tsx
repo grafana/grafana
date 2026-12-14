@@ -15,7 +15,6 @@ import { canImportRulesToGMA } from '../../components/import-to-gma/useCanImport
 import { useDataSourcesForRules } from '../../hooks/useDataSourcesForRules';
 import { ALERTING_PATHS } from '../../utils/navigation';
 
-import dataSourceRulesImage from './images/data-source-rules.svg';
 import foldersImage from './images/folders.svg';
 import intervalsImage from './images/intervals.svg';
 import pagesImage from './images/pages.svg';
@@ -238,7 +237,7 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
           'Import rules from your data sources to manage them here'
         ),
       ],
-      heroImageUrl: dataSourceRulesImage,
+      heroImageUrl: '',
     });
   }
 
@@ -257,7 +256,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   modal: css({
     width: '860px',
     maxWidth: '95vw',
-    height: '520px',
+    height: '440px',
     maxHeight: '85vh',
     padding: 0,
     overflow: 'hidden',
