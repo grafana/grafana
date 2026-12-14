@@ -23,6 +23,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -1509,75 +1510,116 @@ func TestGetOrCreateIndexFailureMessage(t *testing.T) {
 		name        string
 		buildErr    error
 		updateErr   error
+		wantGRPC    codes.Code
 		wantCode    int32
 		wantReason  metav1.StatusReason
 		wantMessage string
 	}{
 		{
-			name:        "build failures are not shown to clients",
+			name:        "build failures",
 			buildErr:    sqlErr,
+			wantGRPC:    codes.Internal,
 			wantCode:    http.StatusInternalServerError,
 			wantReason:  metav1.StatusReasonInternalError,
 			wantMessage: "failed to build search index",
 		},
 		{
-			name:        "build failures joined with a cancellation are not shown to clients",
-			buildErr:    errors.Join(sqlErr, context.Canceled),
-			wantCode:    http.StatusInternalServerError,
-			wantReason:  metav1.StatusReasonInternalError,
-			wantMessage: "failed to build search index",
-		},
-		{
-			name:        "update failures are not shown to clients",
+			name:        "update failures",
 			updateErr:   sqlErr,
+			wantGRPC:    codes.Internal,
 			wantCode:    http.StatusInternalServerError,
 			wantReason:  metav1.StatusReasonInternalError,
 			wantMessage: "failed to update search index",
 		},
 		{
-			name:        "gRPC failures keep their code but not their message",
-			buildErr:    status.Error(codes.Unavailable, "dial tcp 10.0.0.1:9000: connection refused"),
-			wantCode:    http.StatusServiceUnavailable,
-			wantMessage: "failed to build search index",
-		},
-		{
-			name:        "timeouts keep their code but not their message",
-			updateErr:   fmt.Errorf("query data_source: %w", context.DeadlineExceeded),
-			wantCode:    http.StatusGatewayTimeout,
-			wantMessage: "failed to update search index",
-		},
-		{
-			name:        "results built from unclassified errors are not shown to clients",
-			buildErr:    GRPCStatusError(AsErrorResult(sqlErr)),
+			name:        "failures joined with a cancellation are failures",
+			buildErr:    errors.Join(sqlErr, context.Canceled),
+			wantGRPC:    codes.Internal,
 			wantCode:    http.StatusInternalServerError,
 			wantReason:  metav1.StatusReasonInternalError,
 			wantMessage: "failed to build search index",
 		},
 		{
-			name:        "results meant for clients joined with a cancellation and a failure are not shown to clients",
+			name:        "results joined with a cancellation and a failure are failures",
 			buildErr:    errors.Join(GRPCStatusError(NewServiceUnavailableError("try later")), context.Canceled, sqlErr),
+			wantGRPC:    codes.Internal,
+			wantCode:    http.StatusInternalServerError,
+			wantReason:  metav1.StatusReasonInternalError,
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "gRPC failures keep their code",
+			buildErr:    status.Error(codes.Unavailable, "dial tcp 10.0.0.1:9000: connection refused"),
+			wantGRPC:    codes.Unavailable,
 			wantCode:    http.StatusServiceUnavailable,
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "gRPC failures keep codes without an exact HTTP equivalent",
+			buildErr:    status.Error(codes.FailedPrecondition, "the initial build did not finish on 10.0.0.1"),
+			wantGRPC:    codes.FailedPrecondition,
+			wantCode:    http.StatusBadRequest,
 			wantMessage: "failed to build search index",
 		},
 		{
 			name:        "unknown gRPC failures are internal errors",
 			buildErr:    status.Error(codes.Unknown, "dial tcp 10.0.0.1:9000: connection refused"),
+			wantGRPC:    codes.Internal,
 			wantCode:    http.StatusInternalServerError,
 			wantReason:  metav1.StatusReasonInternalError,
 			wantMessage: "failed to build search index",
 		},
 		{
-			name:        "cancellations stay cancellations",
-			buildErr:    context.Canceled,
-			wantCode:    499,
+			name:        "results built from unclassified errors",
+			buildErr:    GRPCStatusError(AsErrorResult(sqlErr)),
+			wantGRPC:    codes.Internal,
+			wantCode:    http.StatusInternalServerError,
+			wantReason:  metav1.StatusReasonInternalError,
 			wantMessage: "failed to build search index",
 		},
 		{
-			name:        "failures meant for clients keep their message",
+			name:        "client error results keep their code",
+			buildErr:    GRPCStatusError(&resourcepb.ErrorResult{Code: http.StatusBadRequest, Message: "read blob: no such table: data_source"}),
+			wantGRPC:    codes.InvalidArgument,
+			wantCode:    http.StatusBadRequest,
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "results keep their code and reason",
 			buildErr:    StatusError(NewServiceUnavailableError("try later")),
+			wantGRPC:    codes.Unavailable,
 			wantCode:    http.StatusServiceUnavailable,
 			wantReason:  metav1.StatusReasonServiceUnavailable,
-			wantMessage: "try later",
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "results without a reason keep their code",
+			buildErr:    &apierrors.StatusError{ErrStatus: metav1.Status{Code: http.StatusServiceUnavailable, Message: "dial tcp 10.0.0.1:9000"}},
+			wantGRPC:    codes.Unavailable,
+			wantCode:    http.StatusServiceUnavailable,
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "results joined with a failure",
+			buildErr:    errors.Join(GRPCStatusError(NewServiceUnavailableError("try later")), sqlErr),
+			wantGRPC:    codes.Unavailable,
+			wantCode:    http.StatusServiceUnavailable,
+			wantReason:  metav1.StatusReasonServiceUnavailable,
+			wantMessage: "failed to build search index",
+		},
+		{
+			name:        "timeouts stay timeouts",
+			updateErr:   fmt.Errorf("query data_source: %w", context.DeadlineExceeded),
+			wantGRPC:    codes.DeadlineExceeded,
+			wantCode:    http.StatusGatewayTimeout,
+			wantMessage: "failed to update search index",
+		},
+		{
+			name:        "cancellations stay cancellations",
+			buildErr:    fmt.Errorf("query data_source: %w", context.Canceled),
+			wantGRPC:    codes.Canceled,
+			wantCode:    499,
+			wantMessage: "failed to build search index",
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -1601,9 +1643,10 @@ func TestGetOrCreateIndexFailureMessage(t *testing.T) {
 			}
 
 			// What a remote client receives: the gRPC server sends status.Convert of the handler's error.
-			wire := status.Convert(rpcErrorFrom(err)).Err()
-			res := AsErrorResult(StatusErrorFromGRPC(wire))
-			require.Equal(t, grpcCodeFromErrorResult(res), status.Code(wire))
+			wire := status.Convert(rpcErrorFrom(err))
+			require.Equal(t, tc.wantGRPC, wire.Code())
+			require.Equal(t, tc.wantMessage, wire.Message())
+			res := AsErrorResult(StatusErrorFromGRPC(wire.Err()))
 			require.Equal(t, tc.wantCode, res.Code)
 			require.Equal(t, string(tc.wantReason), res.Reason)
 			require.Equal(t, tc.wantMessage, res.Message)
@@ -1614,6 +1657,7 @@ func TestGetOrCreateIndexFailureMessage(t *testing.T) {
 			require.Equal(t, tc.wantCode, local.Code)
 			require.NotContains(t, local.Message, "data_source")
 			require.NotContains(t, local.Message, "10.0.0.1")
+			require.NotContains(t, local.Message, "try later")
 		})
 	}
 }

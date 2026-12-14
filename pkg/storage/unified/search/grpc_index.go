@@ -16,6 +16,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search/enginepb"
 	"github.com/grafana/grafana/pkg/storage/unified/search/grpcbackend"
@@ -166,7 +167,7 @@ func (i *grpcSearchIndex) UpdateIndex(ctx context.Context) (int64, error) {
 	if err != nil {
 		// Searches get a generic message for a failed update, so the cause is logged
 		// here, where the update runs.
-		if ctx.Err() == nil {
+		if !resourceutil.OnlyCancellationErrors(err) {
 			log.New("search.grpc-backend").FromContext(ctx).Error("Updating of index finished with error", "namespace", i.key.Namespace, "group", i.key.Group, "resource", i.key.Resource, "error", err)
 		}
 		return rv, err

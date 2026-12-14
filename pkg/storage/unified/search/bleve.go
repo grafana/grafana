@@ -4041,6 +4041,8 @@ func (b *bleveIndex) UpdateIndex(ctx context.Context) (int64, error) {
 	b.updaterMu.Lock()
 	if b.updaterShutdown {
 		b.updaterMu.Unlock()
+		// Searches get a generic message for a failed update, so it is logged here.
+		b.logger.Warn("Cannot update closed index")
 		return 0, fmt.Errorf("cannot update index: %w", bleve.ErrorIndexClosed)
 	}
 

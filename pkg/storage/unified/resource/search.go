@@ -2581,7 +2581,6 @@ func (s *searchServer) getOrCreateIndexFrom(ctx context.Context, stats *SearchSt
 				if !resourceutil.OnlyCancellationErrors(err) {
 					s.log.FromContext(ctx).Error("Failed to build search index", "namespace", key.Namespace, "group", key.Group, "resource", key.Resource, "reason", reason, "error", err)
 				}
-				span.RecordError(err)
 				return nil, asIndexFailure(err, "failed to build search index")
 			}
 			if idx == nil {
@@ -2712,9 +2711,12 @@ func (s *searchServer) buildWithOptions(ctx context.Context, nsr NamespacedResou
 	return s.buildWithBackend(ctx, s.search, nsr, size, indexBuildReason, rebuild, lastImportTime, options)
 }
 
-func (s *searchServer) buildWithBackend(ctx context.Context, backend SearchBackend, nsr NamespacedResource, size int64, indexBuildReason string, rebuild bool, lastImportTime time.Time, options BuildIndexOptions) (ResourceIndex, error) {
+func (s *searchServer) buildWithBackend(ctx context.Context, backend SearchBackend, nsr NamespacedResource, size int64, indexBuildReason string, rebuild bool, lastImportTime time.Time, options BuildIndexOptions) (_ ResourceIndex, err error) {
 	ctx, span := tracer.Start(ctx, "resource.searchServer.build")
 	defer span.End()
+	// Recorded here because a search can stop waiting before the build ends, and
+	// clients only get a generic message for the failure.
+	defer func() { recordSpanError(span, err) }()
 
 	span.SetAttributes(
 		attribute.String("namespace", nsr.Namespace),

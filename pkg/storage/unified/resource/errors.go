@@ -326,67 +326,71 @@ func grpcCodeFromReason(reason metav1.StatusReason) (grpccodes.Code, bool) {
 	}
 }
 
-// indexFailureError reports a failed index build or update to clients with a
-// generic message, because the cause can expose internal details such as SQL
-// errors or connection diagnostics. It keeps the cause's gRPC code, so retryable
-// and cancelled calls are still reported as such, and Unwrap keeps the cause for
-// errors.Is.
+// indexFailureError reports a failed index build or update to clients with the
+// status of its cause but a generic message, because the cause's message can
+// expose internal details such as SQL errors or connection diagnostics. Unwrap
+// keeps the cause for errors.Is.
 type indexFailureError struct {
-	message string
-	code    grpccodes.Code
-	cause   error
+	code   grpccodes.Code
+	result *resourcepb.ErrorResult
+	cause  error
 }
 
-func (e *indexFailureError) Error() string { return e.message }
+func (e *indexFailureError) Error() string { return e.result.Message }
 
 func (e *indexFailureError) Unwrap() error { return e.cause }
 
 func (e *indexFailureError) GRPCStatus() *status.Status {
-	res := &resourcepb.ErrorResult{Code: int32(runtime.HTTPStatusFromCode(e.code)), Message: e.message}
-	if res.Code == http.StatusInternalServerError {
-		res.Reason = string(metav1.StatusReasonInternalError)
-	}
-	st, err := status.New(grpcCodeFromErrorResult(res), e.message).WithDetails(res)
+	st, err := status.New(e.code, e.result.Message).WithDetails(e.result)
 	if err != nil {
-		return status.New(e.code, e.message)
+		return status.New(e.code, e.result.Message)
 	}
 	return st
 }
 
-// asIndexFailure replaces the message of err with message, unless err carries a
-// result meant for clients.
+// asIndexFailure replaces the message of err with message, keeping its status.
 func asIndexFailure(err error, message string) error {
-	if isClientResult(err) {
-		return err
+	code, res := indexFailureStatus(err)
+	if code == grpccodes.Unknown {
+		code = grpccodes.Internal
 	}
-	code := grpccodes.Internal
-	if st, ok := status.FromError(err); ok && !hidesFailure(st.Code(), err) {
-		code = st.Code()
-	} else if resourceutil.OnlyCancellationErrors(err) {
-		code = status.FromContextError(err).Code()
+	if res == nil {
+		res = &resourcepb.ErrorResult{}
 	}
-	return &indexFailureError{message: message, code: code, cause: err}
+	if res.Code == 0 {
+		res.Code = int32(runtime.HTTPStatusFromCode(code))
+	}
+	if res.Code == http.StatusInternalServerError && res.Reason == "" {
+		res.Reason = string(metav1.StatusReasonInternalError)
+	}
+	res.Message = message
+	return &indexFailureError{code: code, result: res, cause: err}
 }
 
-// isClientResult reports whether err carries a result meant for clients: one
-// with a reason or a client error code. A result that AsErrorResult built from an
-// unclassified error has neither, and its message is the raw error. A failure
-// joined with a cancellation is reported with its raw message, whatever it carries.
-func isClientResult(err error) bool {
-	isCancellation := errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
-	if st, ok := status.FromError(err); ok {
-		isCancellation = isCancellation || st.Code() == grpccodes.Canceled || st.Code() == grpccodes.DeadlineExceeded
+// indexFailureStatus returns the gRPC code of err and, if err carries one, the
+// HTTP code and reason of its result.
+func indexFailureStatus(err error) (grpccodes.Code, *resourcepb.ErrorResult) {
+	st, isStatus := status.FromError(err)
+	if resourceutil.OnlyCancellationErrors(err) {
+		if isStatus {
+			return st.Code(), nil
+		}
+		return status.FromContextError(err).Code(), nil
 	}
-	if isCancellation && !resourceutil.OnlyCancellationErrors(err) {
-		return false
+	// A failure joined with a cancellation is reported as an internal failure.
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) || (isStatus && hidesFailure(st.Code(), err)) {
+		return grpccodes.Internal, nil
 	}
-	code, reason := int32(0), ""
 	if res := resourceutil.ErrorResultFromGRPCDetails(err); res != nil {
-		code, reason = res.Code, res.Reason
-	} else if apiStatus := apierrors.APIStatus(nil); errors.As(err, &apiStatus) {
-		code, reason = apiStatus.Status().Code, string(apiStatus.Status().Reason)
-	} else {
-		return false
+		return st.Code(), &resourcepb.ErrorResult{Code: res.Code, Reason: res.Reason}
 	}
-	return reason != "" || (code >= http.StatusBadRequest && code < http.StatusInternalServerError)
+	var apiStatus apierrors.APIStatus
+	if errors.As(err, &apiStatus) {
+		res := &resourcepb.ErrorResult{Code: apiStatus.Status().Code, Reason: string(apiStatus.Status().Reason)}
+		return grpcCodeFromErrorResult(res), res
+	}
+	if isStatus {
+		return st.Code(), nil
+	}
+	return grpccodes.Internal, nil
 }
