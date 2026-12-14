@@ -28,6 +28,8 @@ const applyFieldOverridesMock = jest.mocked(grafanaData.applyFieldOverrides);
 
 jest.mock('app/core/services/backend_srv');
 jest.mock('app/core/config', () => ({
+  __esModule: true,
+  ...jest.requireActual('app/core/config'),
   config: { featureToggles: { transformations: true } },
   getConfig: () => ({
     featureToggles: {},

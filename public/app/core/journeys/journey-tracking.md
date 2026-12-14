@@ -80,11 +80,11 @@ The CUJ tracking framework instruments multi-step user workflows with defined st
 
 ## Configuration
 
-Journey tracking is controlled by the `cujTracking` feature toggle:
+Journey tracking is controlled by the `grafana.cujTracking` feature flag:
 
 ```ini
 [feature_toggles]
-cujTracking = true
+grafana.cujTracking = true
 ```
 
 When disabled, all journey API calls resolve to a `NoopJourneyTracker` with zero overhead. No journey code executes, no spans are created, no measurements are emitted.
@@ -518,7 +518,7 @@ See `panelEdit.test.ts` (recordEvent-heavy) and `browseToResource.test.ts` (star
 
    ```ini
    [feature_toggles]
-   cujTracking = true
+   grafana.cujTracking = true
    ```
 
 2. Wire Faro to a Tempo + Loki backend in `conf/custom.ini` (see [Configuration](#configuration) for the `[log.frontend]` block).
@@ -1061,7 +1061,7 @@ A Playwright-driven runner that exercises journeys repeatedly against a local Gr
 **Quick start:**
 
 ```bash
-# Start Grafana (with cujTracking enabled and Faro wired) in another terminal first.
+# Start Grafana (with grafana.cujTracking enabled and Faro wired) in another terminal first.
 node scripts/cuj-smoke.ts --runs 200
 node scripts/cuj-smoke.ts --runs 5 --headed
 node scripts/cuj-smoke.ts --runs 50 --scenario discarded
@@ -1101,7 +1101,7 @@ public/app/core/journeys/
 
 ### Noop Tracker
 
-When the `cujTracking` feature toggle is off, `getJourneyTracker()` returns a `NoopJourneyTracker`. All methods are no-ops. `startJourney` returns a shared `NOOP_HANDLE` with no-op `recordEvent`, `startStep`, `end`, and `setAttributes`. Zero allocation, zero overhead.
+When the `grafana.cujTracking` feature flag is off, `getJourneyTracker()` returns a `NoopJourneyTracker`. All methods are no-ops. `startJourney` returns a shared `NOOP_HANDLE` with no-op `recordEvent`, `startStep`, `end`, and `setAttributes`. Zero allocation, zero overhead.
 
 ### Handle Lifecycle
 
