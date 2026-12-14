@@ -159,7 +159,7 @@ func requireDefinitionRolesDeclared(t *testing.T, features featuremgmt.FeatureTo
 	cfg, err := setting.NewCfgFromBytes([]byte("[router]\ncustom_apis_enabled = true"))
 	require.NoError(t, err)
 	roles := &recordingACService{}
-	_, err = withCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, roles, noRoutesLoader{})
+	_, err = WithCustomAPIs(t.Context(), cfg, PluginDependencies{Features: features}, roles, noRoutesLoader{})
 	require.NoError(t, err)
 
 	grants := map[string][]string{}

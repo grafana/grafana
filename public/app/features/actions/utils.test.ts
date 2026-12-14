@@ -16,7 +16,8 @@ import {
   type InterpolateFunction,
   toDataFrame,
 } from '@grafana/data';
-import { config, getBackendSrv } from '@grafana/runtime';
+import { getBackendSrv } from '@grafana/runtime';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 
 import { TemplateSrv } from '../templating/template_srv';
@@ -284,12 +285,11 @@ describe('Infinity request', () => {
 });
 
 describe('isInfinityActionWithAuth', () => {
-  const originalFeatureToggles = config.featureToggles;
   const infinityAction: Action = { title: 'Infinity action', type: ActionType.Infinity };
   const fetchAction: Action = { title: 'Fetch action', type: ActionType.Fetch };
 
   afterEach(() => {
-    config.featureToggles = originalFeatureToggles;
+    setTestFlags({});
   });
 
   it.each([
@@ -297,18 +297,17 @@ describe('isInfinityActionWithAuth', () => {
     [false, false],
     [undefined, false],
   ])('returns %s when toggle is %s', (toggle, expected) => {
-    config.featureToggles = { ...originalFeatureToggles, vizActionsAuth: toggle };
+    setTestFlags({ vizActionsAuth: toggle ?? false });
     expect(isInfinityActionWithAuth(infinityAction)).toBe(expected);
   });
 
   it('returns false for Fetch action', () => {
-    config.featureToggles = { ...originalFeatureToggles, vizActionsAuth: true };
+    setTestFlags({ vizActionsAuth: true });
     expect(isInfinityActionWithAuth(fetchAction)).toBe(false);
   });
 });
 
 describe('getActions filtering', () => {
-  const originalFeatureToggles = config.featureToggles;
   const mockFrame: DataFrame = { name: 'test', fields: [], length: 0 };
   const mockField: Field = { name: 'test-field', type: FieldType.string, values: [], config: {} };
   const mockReplaceVariables = jest.fn((str) => str);
@@ -325,7 +324,7 @@ describe('getActions filtering', () => {
   };
 
   afterEach(() => {
-    config.featureToggles = originalFeatureToggles;
+    setTestFlags({});
     jest.clearAllMocks();
   });
 
@@ -335,7 +334,7 @@ describe('getActions filtering', () => {
     [false, [infinityAction], 0, []],
     [false, [fetchAction], 1, ['Fetch action']],
   ])('filters correctly when toggle=%s', (toggle, actions, expectedCount, expectedActionTitles) => {
-    config.featureToggles = { ...originalFeatureToggles, vizActionsAuth: toggle };
+    setTestFlags({ vizActionsAuth: toggle ?? false });
 
     const result = getActions(mockFrame, mockField, {}, mockReplaceVariables, actions, {});
 

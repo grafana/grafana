@@ -1,3 +1,4 @@
+import { isEqual } from 'lodash';
 import { useMemo } from 'react';
 
 import {
@@ -13,14 +14,13 @@ import { getVisualizationOptions2 } from 'app/features/dashboard/components/Pane
 
 import { changeViewPanelFieldConfig, changeViewPanelOptions } from '../actions/panel/changeViewPanelOptions';
 import { createPresetApplyHandler } from '../panel-edit/createPresetApplyHandler';
-import type { DashboardScene } from '../scene/DashboardScene';
 import {
   canManuallyEditDashboard,
   dashboardModesEnabled,
   type DashboardMode,
   getDashboardMode,
 } from '../scene/dashboardModes';
-import { isDashboardSceneLike } from '../scene/types/dashboard';
+import { isDashboardScene } from '../scene/types/dashboard';
 
 export interface ResolvedQuickEdit {
   quickEdit: ReturnType<PanelPlugin['getQuickEdits']>[number];
@@ -59,9 +59,12 @@ export function useQuickEdits(panel: VizPanel, enabled = true): QuickEdits {
       currentOptions: options,
       currentFieldConfig: fieldConfig,
       reportInteractionUI: 'quick-edits',
+      // Some editors emit their current value, such as a threshold input on blur, which mustn't enter edit mode.
       onOptionsChange: (next, name, category) =>
+        !isEqual(next, panel.state.options) &&
         inEditMode(panel, () => changeViewPanelOptions(panel, next, name, category)),
       onFieldConfigChange: (next, name, category) =>
+        !isEqual(next, panel.state.fieldConfig) &&
         inEditMode(panel, () => changeViewPanelFieldConfig(panel, next, name, category)),
     });
     const byId = new Map<string, OptionsPaneItemDescriptor>();
@@ -114,11 +117,6 @@ function inEditMode(panel: VizPanel, write: () => void) {
 export function getQuickEditsMode(panel: VizPanel): DashboardMode {
   const root = panel.getRoot();
   return isDashboardScene(root) ? getDashboardMode(root.state) : 'view';
-}
-
-/** Checked without importing DashboardScene at runtime, which imports the panel renderers that hold quick edits. */
-function isDashboardScene(obj: unknown): obj is DashboardScene {
-  return isDashboardSceneLike(obj);
 }
 
 /**

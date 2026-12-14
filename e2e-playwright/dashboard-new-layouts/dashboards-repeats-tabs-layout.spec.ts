@@ -15,12 +15,6 @@ const NEW_TITLE_BASE = 'edited tab rep - ';
 const REPEAT_OPTIONS = [1, 2, 3, 4];
 
 test.use({
-  // the Undo/Redo toolbar buttons are gated by an OpenFeature flag, not a feature toggle
-  openFeature: {
-    flags: {
-      dashboardUndoRedo: true,
-    },
-  },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -128,6 +122,8 @@ test.describe(
       tabs,
       canvas,
     }) => {
+      // import, panel editor round trip, then save
+      test.slow();
       await flows.dashboards.importTestDashboard(
         page,
         selectors,
@@ -302,6 +298,8 @@ test.describe(
     });
 
     test('can view embedded panels in repeated tab', async ({ selectors, page, panels, rows, tabs }) => {
+      // import, then three share-embed round trips to the solo panel view
+      test.slow();
       await flows.dashboards.importTestDashboard(
         page,
         selectors,

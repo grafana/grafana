@@ -1,4 +1,4 @@
-import { type DataSourceInstanceSettings } from '@grafana/data';
+import { type DataSourceInstanceListItem } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { type DataSourceRef } from '@grafana/schema';
@@ -25,10 +25,10 @@ function getCustomDescription(datasourceUid: string) {
 interface BuiltInDataSourceListProps {
   className?: string;
   current: DataSourceRef | string | null | undefined;
-  onChange: (ds: DataSourceInstanceSettings) => void;
+  onChange: (ds: DataSourceInstanceListItem) => void;
   /** The data sources to pick the built-in ones from, already fetched with the list filter flags */
-  dataSources: DataSourceInstanceSettings[];
-  filter?: (ds: DataSourceInstanceSettings) => boolean;
+  dataSources: DataSourceInstanceListItem[];
+  filter?: (ds: DataSourceInstanceListItem) => boolean;
 }
 
 export function BuiltInDataSourceList({

@@ -63,7 +63,7 @@ func newCustomAPIsMode(t *testing.T, name string, standalone bool, store resourc
 		cfg.Target = []string{"router"}
 		features = featuremgmt.WithFeatures()
 	}
-	loader, err := withCustomAPIs(t.Context(), cfg, PluginDependencies{
+	loader, err := WithCustomAPIs(t.Context(), cfg, PluginDependencies{
 		Unified:      store,
 		AccessClient: authlibtypes.FixedAccessClient(true),
 		Features:     features,

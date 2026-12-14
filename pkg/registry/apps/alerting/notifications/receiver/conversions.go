@@ -11,10 +11,13 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	model "github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
+	"github.com/grafana/grafana/pkg/registry/fieldselectors"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	gapiutil "github.com/grafana/grafana/pkg/services/apiserver/utils"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 )
+
+var getAttrs = fieldselectors.BuildGetAttrsFn(kind)
 
 func convertToK8sResources(
 	orgID int64,
@@ -44,8 +47,14 @@ func convertToK8sResources(
 		if err != nil {
 			return nil, err
 		}
-		if selector != nil && !selector.Empty() && !selector.Matches(model.ReceiverSelectableFields(k8sResource)) {
-			continue
+		if selector != nil && !selector.Empty() {
+			_, fieldSet, err := getAttrs(k8sResource)
+			if err != nil {
+				return nil, err
+			}
+			if !selector.Matches(fieldSet) {
+				continue
+			}
 		}
 		result.Items = append(result.Items, *k8sResource)
 	}

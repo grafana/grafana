@@ -13,7 +13,6 @@ import {
   FieldColorModeId,
   type DecimalCount,
 } from '@grafana/data';
-// eslint-disable-next-line import/order
 import {
   AxisPlacement,
   GraphDrawStyle,

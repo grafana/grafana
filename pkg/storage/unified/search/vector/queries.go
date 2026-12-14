@@ -56,7 +56,7 @@ var (
 	sqlQueryCacheInsert                  = mustTemplate("query_cache_insert.sql")
 	sqlRateBucketIncrement               = mustTemplate("rate_bucket_increment.sql")
 	sqlRateBucketSweep                   = mustTemplate("rate_bucket_sweep.sql")
-	sqlVectorCatalogList                 = mustTemplate("vector_catalog_list.sql")
+	sqlVectorCatalogLookup               = mustTemplate("vector_catalog_lookup.sql")
 	sqlVectorCatalogInsert               = mustTemplate("vector_catalog_insert.sql")
 )
 
@@ -300,19 +300,33 @@ func (r *sqlVectorBackfillJobsListRequest) Results() (*sqlVectorBackfillJobsList
 	return &cp, nil
 }
 
-type sqlVectorCatalogListRequest struct {
+type sqlVectorCatalogLookupRequest struct {
 	sqltemplate.SQLTemplate
-	Response *sqlVectorCatalogListResponse
+	GroupName    string
+	Resource     string
+	PartitionKey string
+	Response     *sqlVectorCatalogLookupResponse
 }
 
-func (r *sqlVectorCatalogListRequest) Validate() error { return nil }
+func (r *sqlVectorCatalogLookupRequest) Validate() error {
+	if r.PartitionKey != "" {
+		if r.GroupName != "" || r.Resource != "" {
+			return fmt.Errorf("catalog lookup must use either pair or partition key")
+		}
+		return nil
+	}
+	if r.GroupName == "" || r.Resource == "" {
+		return fmt.Errorf("catalog lookup requires group and resource")
+	}
+	return nil
+}
 
-func (r *sqlVectorCatalogListRequest) Results() (*sqlVectorCatalogListResponse, error) {
+func (r *sqlVectorCatalogLookupRequest) Results() (*sqlVectorCatalogLookupResponse, error) {
 	cp := *r.Response
 	return &cp, nil
 }
 
-type sqlVectorCatalogListResponse struct {
+type sqlVectorCatalogLookupResponse struct {
 	GroupName    string
 	Resource     string
 	PartitionKey string
@@ -427,16 +441,19 @@ func (r *sqlVectorBackfillJobsCompleteRequest) Validate() error {
 type sqlVectorCollectionGetContentResponse struct {
 	Subresource string
 	Content     string
+	Title       string
+	Metadata    []byte
 	Folder      string
 }
 
 type sqlVectorCollectionGetContentRequest struct {
 	sqltemplate.SQLTemplate
-	Resource  string
-	Namespace string
-	Model     string
-	UID       string
-	Response  *sqlVectorCollectionGetContentResponse
+	Resource        string
+	Namespace       string
+	Model           string
+	UID             string
+	IncludeMetadata bool
+	Response        *sqlVectorCollectionGetContentResponse
 }
 
 func (r *sqlVectorCollectionGetContentRequest) Validate() error {
@@ -495,12 +512,13 @@ func (r *vectorSearchFilterArgs) FolderFilterSlice() reflect.Value {
 
 type sqlVectorCollectionSearchRequest struct {
 	sqltemplate.SQLTemplate
-	Resource       string
-	Namespace      string
-	Model          string
-	QueryEmbedding any // pgvector.HalfVector
-	Limit          int64
-	Response       *sqlVectorCollectionSearchResponse
+	Resource           string
+	Namespace          string
+	Model              string
+	QueryEmbedding     any // pgvector.HalfVector
+	DashboardLifecycle DashboardLifecycle
+	Limit              int64
+	Response           *sqlVectorCollectionSearchResponse
 
 	vectorSearchFilterArgs
 }

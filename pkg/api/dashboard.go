@@ -23,6 +23,7 @@ import (
 	"github.com/grafana/grafana/pkg/api/apierrors"
 	"github.com/grafana/grafana/pkg/api/dtos"
 	"github.com/grafana/grafana/pkg/api/response"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/infra/metrics"
@@ -73,9 +74,13 @@ func (hs *HTTPServer) GetDashboard(c *contextmodel.ReqContext) response.Response
 
 	uid := web.Params(c.Req)[":uid"]
 	apiVersion := strings.TrimSpace(c.Req.URL.Query().Get("apiVersion"))
-	dash, rsp := hs.getDashboardHelper(ctx, c.GetOrgID(), uid, apiVersion)
-	if rsp != nil {
-		return rsp
+	dash, manager, err := hs.DashboardService.GetDashboardWithManager(ctx, &dashboards.GetDashboardQuery{
+		UID:              uid,
+		OrgID:            c.GetOrgID(),
+		K8sGetAPIVersion: apiVersion,
+	})
+	if err != nil {
+		return response.Error(http.StatusNotFound, "Dashboard not found", err)
 	}
 
 	publicDashboardEnabled := false
@@ -201,9 +206,28 @@ func (hs *HTTPServer) GetDashboard(c *contextmodel.ReqContext) response.Response
 		meta.FolderUrl = queryResult.GetURL()
 	}
 
-	provisioningData, err := hs.dashboardProvisioningService.GetProvisionedDashboardDataByDashboardID(ctx, dash.ID)
-	if err != nil {
+	if manager != nil && identity.IsRegisteredManagerKind(manager.Kind) {
+		meta.Provisioned = !manager.AllowsEdits
+		// there is no meta.ProvisionedExternalId, i.e. the file path, to set for a registered kind
+	} else if err := hs.setClassicProvisioningMeta(ctx, dash.ID, &meta); err != nil {
 		return response.Error(http.StatusInternalServerError, "Error while checking if dashboard is provisioned", err)
+	}
+
+	// make sure db version is in sync with json model version
+	dash.Data.Set("version", dash.Version)
+
+	dto := dtos.DashboardFullWithMeta{
+		Dashboard: dash.Data,
+		Meta:      meta,
+	}
+
+	return response.JSON(http.StatusOK, dto)
+}
+
+func (hs *HTTPServer) setClassicProvisioningMeta(ctx context.Context, dashboardID int64, meta *dtos.DashboardMeta) error {
+	provisioningData, err := hs.dashboardProvisioningService.GetProvisionedDashboardDataByDashboardID(ctx, dashboardID)
+	if err != nil {
+		return err
 	}
 
 	if provisioningData != nil {
@@ -223,15 +247,7 @@ func (hs *HTTPServer) GetDashboard(c *contextmodel.ReqContext) response.Response
 		}
 	}
 
-	// make sure db version is in sync with json model version
-	dash.Data.Set("version", dash.Version)
-
-	dto := dtos.DashboardFullWithMeta{
-		Dashboard: dash.Data,
-		Meta:      meta,
-	}
-
-	return response.JSON(http.StatusOK, dto)
+	return nil
 }
 
 func (hs *HTTPServer) getAnnotationPermissionsByScope(c *contextmodel.ReqContext, actions *dashboardsV1.AnnotationActions, scope string) {

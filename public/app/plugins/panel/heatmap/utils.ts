@@ -51,6 +51,7 @@ interface PointsBuilderOpts {
 }
 
 interface PrepConfigOpts {
+  initialData: HeatmapData;
   dataRef: RefObject<HeatmapData>;
   theme: GrafanaTheme2;
   timeZone: string;
@@ -68,6 +69,7 @@ interface PrepConfigOpts {
 
 export function prepConfig(opts: PrepConfigOpts) {
   const {
+    initialData,
     dataRef,
     theme,
     timeZone,
@@ -82,17 +84,18 @@ export function prepConfig(opts: PrepConfigOpts) {
     rowsFrame,
   } = opts;
 
+  const data = initialData;
   const yBucketScale = rowsFrame?.yBucketScale;
 
   const xScaleKey = 'x';
   let isTime = true;
 
-  if (dataRef.current?.heatmap?.fields[0].type !== FieldType.time) {
+  if (data?.heatmap?.fields[0].type !== FieldType.time) {
     isTime = false;
   }
 
-  let heatmapType = dataRef.current?.heatmap?.meta?.type;
-  let fillValues = dataRef.current?.heatmapColors?.values;
+  let heatmapType = data?.heatmap?.meta?.type;
+  let fillValues = data?.heatmapColors?.values;
   const exemplarFillColor = theme.visualization.getColorByName(opts.exemplarColor);
 
   let qt: Quadtree;
@@ -179,11 +182,11 @@ export function prepConfig(opts: PrepConfigOpts) {
     incrs = [];
 
     for (let i = 0; i < 10; i++) {
-      incrs.push(i * dataRef.current?.xBucketSize!);
+      incrs.push(i * data?.xBucketSize!);
     }
   }
 
-  let xField = dataRef.current?.heatmap?.fields[0]!;
+  let xField = data?.heatmap?.fields[0]!;
   xField.display ??= getDisplayProcessor({
     field: xField,
     theme,
@@ -204,7 +207,7 @@ export function prepConfig(opts: PrepConfigOpts) {
     ...xAxisConfig,
   });
 
-  const yField = dataRef.current?.heatmap?.fields[1]!;
+  const yField = data?.heatmap?.fields[1]!;
   if (!yField) {
     return builder; // early abort (avoids error)
   }
@@ -212,7 +215,7 @@ export function prepConfig(opts: PrepConfigOpts) {
   const yFieldConfig: FieldConfig | undefined = yField.config?.custom;
   const yScale = yFieldConfig?.scaleDistribution ?? { type: ScaleDistribution.Linear };
   const yAxisReverse = Boolean(yAxisConfig.reverse);
-  const isSparseHeatmap = heatmapType === DataFrameType.HeatmapCells && !isHeatmapCellsDense(dataRef.current?.heatmap!);
+  const isSparseHeatmap = heatmapType === DataFrameType.HeatmapCells && !isHeatmapCellsDense(data?.heatmap!);
 
   const scaleDistribution = (() => {
     if (yBucketScale) {
@@ -227,7 +230,7 @@ export function prepConfig(opts: PrepConfigOpts) {
   const scaleLog = toLogBase(yBucketScale?.log ?? yScale.log);
   const scaleLinearThreshold = yBucketScale?.linearThreshold;
 
-  const isOrdinalY = readHeatmapRowsCustomMeta(dataRef.current?.heatmap).yOrdinalDisplay != null;
+  const isOrdinalY = readHeatmapRowsCustomMeta(data?.heatmap).yOrdinalDisplay != null;
 
   // random to prevent syncing y in other heatmaps
   // TODO: try to match TimeSeries y keygen algo to sync with TimeSeries panels (when not isOrdinalY)
@@ -482,26 +485,16 @@ export function prepConfig(opts: PrepConfigOpts) {
       gap: cellGap,
       hideLE,
       hideGE,
-      xAlign:
-        dataRef.current?.xLayout === HeatmapCellLayout.le
-          ? -1
-          : dataRef.current?.xLayout === HeatmapCellLayout.ge
-            ? 1
-            : 0,
+      xAlign: data?.xLayout === HeatmapCellLayout.le ? -1 : data?.xLayout === HeatmapCellLayout.ge ? 1 : 0,
       yAlign: (() => {
-        const yAlign =
-          dataRef.current?.yLayout === HeatmapCellLayout.le
-            ? -1
-            : dataRef.current?.yLayout === HeatmapCellLayout.ge
-              ? 1
-              : 0;
+        const yAlign = data?.yLayout === HeatmapCellLayout.le ? -1 : data?.yLayout === HeatmapCellLayout.ge ? 1 : 0;
         return yAxisReverse ? (yAlign === -1 ? 1 : yAlign === 1 ? -1 : 0) : yAlign;
       })(),
       ySizeDivisor,
       disp: {
         fill: {
           values: () => fillValues!,
-          index: dataRef.current?.heatmapColors?.palette!,
+          index: data?.heatmapColors?.palette!,
         },
       },
     }),
@@ -536,7 +529,7 @@ export function prepConfig(opts: PrepConfigOpts) {
         },
       },
       exemplarFillColor,
-      isOrdinalY ? dataRef.current.yLayout : undefined
+      isOrdinalY ? data.yLayout : undefined
     ),
     theme,
     scaleKey: '', // facets' scales used (above)

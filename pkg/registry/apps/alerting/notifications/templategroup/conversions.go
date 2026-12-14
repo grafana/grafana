@@ -6,6 +6,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 
 	model "github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
+	"github.com/grafana/grafana/pkg/registry/fieldselectors"
 	gapiutil "github.com/grafana/grafana/pkg/services/apiserver/utils"
 	v1 "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 
@@ -13,12 +14,20 @@ import (
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
+var getAttrs = fieldselectors.BuildGetAttrsFn(kind)
+
 func convertToK8sResources(orgID int64, list []v1.TemplateGroup, namespacer request.NamespaceMapper, selector fields.Selector) (*model.TemplateGroupList, error) {
 	result := &model.TemplateGroupList{}
 	for _, t := range list {
 		item := convertToK8sResource(orgID, t, namespacer)
-		if selector != nil && !selector.Empty() && !selector.Matches(model.TemplateGroupSelectableFields(item)) {
-			continue
+		if selector != nil && !selector.Empty() {
+			_, fieldSet, err := getAttrs(item)
+			if err != nil {
+				return nil, err
+			}
+			if !selector.Matches(fieldSet) {
+				continue
+			}
 		}
 		result.Items = append(result.Items, *item)
 	}

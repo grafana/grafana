@@ -193,7 +193,7 @@ func TestHandleFuncBreakerIgnoresPlain500(t *testing.T) {
 	}
 }
 
-func withGroupHandlerAndBreaker(group string, h http.Handler, cb *groupBreaker) *GrafanaRouter {
+func withGroupHandlerAndBreaker(group string, h http.Handler, cb *GroupBreaker) *GrafanaRouter {
 	s := NewGrafanaRouter(stubLoader{}, nil)
 	s.served[group] = &handlerEntry{handler: h, lastKey: "1", breaker: cb}
 	s.publish(context.Background())
@@ -325,7 +325,7 @@ func (l staticLoader) Notify(context.Context) (<-chan struct{}, error) {
 // a ReadyToTrip that opens on the first one, independent of production
 // thresholds -- these lifecycle tests care about whether trip *state*
 // survives reconcile, not how many failures it takes to get there.
-func tripBreaker(cb *groupBreaker) {
+func tripBreaker(cb *GroupBreaker) {
 	if done, err := cb.Allow(); err == nil {
 		done(errors.New("forced failure"))
 	}
@@ -539,7 +539,7 @@ func TestRouterPreservesFlusherForWatches(t *testing.T) {
 // ResponseWriter only after ServeHTTP returns), so a no-op Flush is correct
 // here, not Unwrap.
 func TestCaptureWriterSupportsFlush(t *testing.T) {
-	rec := newCaptureWriter(maxCachedOpenAPIDocBytes, nil)
+	rec := NewCaptureWriter(maxCachedOpenAPIDocBytes, nil)
 	if err := http.NewResponseController(rec).Flush(); err != nil {
 		t.Errorf("Flush() via ResponseController = %v, want nil (captureWriter must expose a no-op Flush)", err)
 	}
@@ -580,7 +580,7 @@ func TestCallerGone(t *testing.T) {
 	defer cancel()
 	require.ErrorIs(t, callerGone(callerDeadline), errCallerGone)
 
-	routerDeadline, cancel := context.WithTimeoutCause(t.Context(), -time.Second, errRouterDeadline)
+	routerDeadline, cancel := context.WithTimeoutCause(t.Context(), -time.Second, ErrRouterDeadline)
 	defer cancel()
 	require.NoError(t, callerGone(routerDeadline))
 
@@ -619,7 +619,7 @@ func TestDiscoveryFetchDeadlineCountsOnceForPerVersionDiscovery(t *testing.T) {
 		base, err := url.Parse("https://backend.invalid")
 		require.NoError(t, err)
 		hanging := fallbackRoundTripper(func(req *http.Request) (*http.Response, error) {
-			if req.URL.Path == apisPrefix {
+			if req.URL.Path == APIsPrefix {
 				return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{}, Body: http.NoBody, Request: req}, nil
 			}
 			<-req.Context().Done()

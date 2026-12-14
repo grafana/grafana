@@ -90,7 +90,7 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
   const swapStyles = useStyles2(getSwapStyles, spacing);
   const offersQuickEdits = useOffersQuickEdits(panel);
   const [showQuickEdits, setShowQuickEdits] = usePanelQuickEditsView(panel);
-  // Built only once shown, as the popover mounts on every hover in edit mode.
+  // Built only once shown, as the popover mounts on every panel hover.
   const quickEdits = useQuickEdits(panel, showQuickEdits);
   const { holdOpen, getReference } = useEditActionsPopover();
   const [bar, setBar] = useState<HTMLDivElement | null>(null);

@@ -10,6 +10,7 @@ import { useFlagGrafanaPanelActionsPopover } from '@grafana/runtime/internal';
 import { type VizPanel, type VizPanelMenu } from '@grafana/scenes';
 import { Dropdown, ElementSelectionContext, Icon, IconButton, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
 import { getFocusStyles, PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
+import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 
 import { usePanelQuickEditsRequested } from '../../quick-edits/panelQuickEditsView';
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
@@ -19,10 +20,15 @@ import { tryGetExploreUrlForPanel } from '../../utils/urlBuilders';
 import { getPanelIdForVizPanel } from '../../utils/utils-panels';
 import { type DashboardScene } from '../DashboardScene';
 import { VizPanelHeaderActions } from '../VizPanelHeaderActions';
-import { canManuallyEditDashboard, dashboardModesEnabled, isViewingDashboard } from '../dashboardModes';
+import {
+  canManuallyEditDashboard,
+  dashboardModesEnabled,
+  getDashboardMode,
+  isViewingDashboard,
+} from '../dashboardModes';
 import { useSelectionCountFor } from '../layouts-shared/useIsMultiSelection';
 import { PanelGroupByPicker } from '../panel-actions/PanelGroupByAction/PanelGroupByAction';
-import { isDashboardSceneLike, isFullDashboardEditing } from '../types/dashboard';
+import { isDashboardScene, isFullDashboardEditing } from '../types/dashboard';
 
 import { DeleteActionButton, DuplicateActionButton, getActionStyles } from './EditActions';
 import { useEditActionsLayout } from './EditActionsLayoutContext';
@@ -72,11 +78,6 @@ export function hasPanelActionsPopover(panel: VizPanel): boolean {
 function getDashboardScene(panel: VizPanel): DashboardScene | undefined {
   const root = panel.getRoot();
   return isDashboardScene(root) ? root : undefined;
-}
-
-/** Only DashboardScene sets the isDashboardScene marker. */
-function isDashboardScene(obj: unknown): obj is DashboardScene {
-  return isDashboardSceneLike(obj);
 }
 
 function PanelActionsPopoverWrapper({
@@ -190,8 +191,11 @@ function PanelActions({
     dashboard.canEditDashboard() &&
     Boolean(editable) &&
     !isEditEntryBlocked;
-  // Offered wherever Edit is: in view mode the first quick edit switches the dashboard to edit mode.
-  const offersQuickEdits = useOffersQuickEdits(panel) && (isEditing || canEdit);
+  const { isPlaying } = playlistSrv.useState();
+  // Offered wherever Edit is: in view mode the first quick edit switches the dashboard to edit mode. Not while a
+  // playlist plays, which hides the toolbar's Edit, or while a plan is previewed, which can't be left for edit mode.
+  const offersQuickEdits =
+    useOffersQuickEdits(panel) && (isEditing || (canEdit && !isPlaying && !dashboardState.planning));
   useAnswerQuickEditsShortcut(panel, offersQuickEdits);
   // Repeated panels still show Edit and the layout actions, disabled, so their tooltips explain why.
   const showsLayoutActions = Boolean(isEditing);
@@ -210,8 +214,14 @@ function PanelActions({
 
   const report = useCallback(
     (item: PanelActionItem) =>
-      DashboardInteractions.panelActionClicked(item, panelId, 'actions_popover', panel.state.pluginId),
-    [panel, panelId]
+      DashboardInteractions.panelActionClicked(
+        item,
+        panelId,
+        'actions_popover',
+        panel.state.pluginId,
+        getDashboardMode(dashboard.state)
+      ),
+    [panel, panelId, dashboard]
   );
 
   const onToggleExpand = () => {
@@ -225,10 +235,11 @@ function PanelActions({
   };
 
   const onEdit = () => {
+    // Reported before the switch, so the click carries the mode it was made in.
+    report('edit');
     if (dashboardModesEnabled() && isViewingDashboard(dashboard.state)) {
-      dashboard.setDashboardMode('edit', 'panel_menu');
+      dashboard.setDashboardMode('edit', 'panel_actions_popover');
     }
-    DashboardInteractions.panelActionClicked('edit', panelId, 'actions_popover', panel.state.pluginId);
     locationService.partial({ editPanel: panelId, viewPanel: undefined });
   };
 
@@ -239,6 +250,8 @@ function PanelActions({
 
   const onRemove = () => {
     report('delete');
+    // Same element type name the sidebar and the panel edit actions report, so removals stay comparable across them.
+    DashboardInteractions.trackDeleteDashboardElement('panel', 'actions_popover');
     if (isExpanded) {
       locationService.partial({ viewPanel: undefined });
     }
@@ -259,7 +272,7 @@ function PanelActions({
       <>
         {hoverHeader && <div ref={onHoverSlotChange} className={styles.headerSlot} />}
         {showsHoverSlotItems && <ActionsSeparator />}
-        <PanelEditActionsBulk panel={panel} />
+        <PanelEditActionsBulk panel={panel} source="actions_popover" />
         {hoverHeader && hasDragHandle && <ActionsSeparator className={styles.dragHandleSeparator} />}
         {hoverHeader && <div ref={onDragHandleSlotChange} className={styles.headerSlot} />}
       </>

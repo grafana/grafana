@@ -287,7 +287,7 @@ function HostLifecycleActions({
   return draft ? (
     <ConfirmModal
       isOpen
-      title={t('dashboard-scene.lifecycle.discard-draft-title', 'Discard this draft?')}
+      title={t('dashboard-scene.lifecycle.discard-unsaved-title', 'Discard this dashboard?')}
       body={t('dashboard-scene.lifecycle.discard-draft-body', 'It was never saved, so nothing else changes.')}
       confirmText={t('dashboard-scene.lifecycle.discard', 'Discard')}
       onDismiss={() => setConfirmDiscard(false)}
@@ -305,14 +305,14 @@ function HostLifecycleActions({
               await callbacks.current.reload();
             }
           },
-          t('dashboard-scene.lifecycle.discard-draft-failed', "Couldn't discard the draft. Try again.")
+          t('dashboard-scene.lifecycle.discard-unsaved-failed', "Couldn't discard the dashboard. Try again.")
         );
       }}
     />
   ) : (
     <ConfirmModal
       isOpen
-      title={t('dashboard-scene.lifecycle.discard-pending-title', 'Discard your pending changes?')}
+      title={t('dashboard-scene.lifecycle.discard-pending-title', 'Discard your unsaved changes?')}
       body={t('dashboard-scene.lifecycle.discard-pending-body', '“{{title}}” isn’t affected.', {
         title: dashboard.state.title,
       })}
@@ -451,7 +451,7 @@ function PendingChangesBanner({
       <span ref={anchor} hidden />
       <LifecycleAlert
         className={styles.banner}
-        heading={t('dashboard-scene.lifecycle.pending-title', 'Pending changes')}
+        heading={t('dashboard-scene.lifecycle.pending-title', 'Unsaved changes')}
         actions={
           stale ? (
             <>
@@ -494,12 +494,12 @@ function PendingChangesBanner({
         {pending.source
           ? t(
               'dashboard-scene.lifecycle.pending-body-source',
-              'Previewing pending changes {{source}}, only you can see them.',
+              'Previewing unsaved changes {{source}}, only you can see them.',
               {
                 source: pending.source,
               }
             )
-          : t('dashboard-scene.lifecycle.pending-body', 'Previewing pending changes, only you can see them.')}
+          : t('dashboard-scene.lifecycle.pending-body', 'Previewing unsaved changes, only you can see them.')}
         {placement === 'embedded' && (
           <div className={styles.showOriginal}>
             <TextLink
@@ -563,7 +563,7 @@ function PendingChangesBanner({
       {confirm === 'discard' && (
         <ConfirmModal
           isOpen
-          title={t('dashboard-scene.lifecycle.discard-pending-title', 'Discard your pending changes?')}
+          title={t('dashboard-scene.lifecycle.discard-pending-title', 'Discard your unsaved changes?')}
           body={t('dashboard-scene.lifecycle.discard-pending-body', '“{{title}}” isn’t affected.', { title })}
           confirmText={t('dashboard-scene.lifecycle.discard', 'Discard')}
           onDismiss={() => setConfirm(undefined)}
@@ -627,7 +627,7 @@ function NewDashboardBanner({
     <>
       <LifecycleAlert
         className={styles.banner}
-        heading={t('dashboard-scene.lifecycle.draft-title', 'Draft')}
+        heading={t('dashboard-scene.lifecycle.unsaved-title', 'Unsaved dashboard')}
         actions={
           <>
             <Button variant="destructive" fill="outline" size="sm" onClick={() => setConfirmDiscard(true)}>
@@ -647,7 +647,7 @@ function NewDashboardBanner({
       {confirmDiscard && (
         <ConfirmModal
           isOpen
-          title={t('dashboard-scene.lifecycle.discard-draft-title', 'Discard this draft?')}
+          title={t('dashboard-scene.lifecycle.discard-unsaved-title', 'Discard this dashboard?')}
           body={t('dashboard-scene.lifecycle.discard-draft-body', 'It was never saved, so nothing else changes.')}
           confirmText={t('dashboard-scene.lifecycle.discard', 'Discard')}
           onDismiss={() => setConfirmDiscard(false)}
@@ -668,7 +668,7 @@ function NewDashboardBanner({
                   await reload();
                 }
               },
-              t('dashboard-scene.lifecycle.discard-draft-failed', "Couldn't discard the draft. Try again.")
+              t('dashboard-scene.lifecycle.discard-unsaved-failed', "Couldn't discard the dashboard. Try again.")
             );
           }}
         />
@@ -765,7 +765,7 @@ function PendingChangesHint({
     <div className={styles.hint} role="status">
       <span>
         <Trans i18nKey="dashboard-scene.lifecycle.pending-hint">
-          You’re viewing the saved dashboard. It has pending changes that only you can see.
+          You’re viewing the saved dashboard. It has unsaved changes that only you can see.
         </Trans>
       </span>
       <Button variant="secondary" fill="outline" size="sm" onClick={() => showOriginal(uid, id, false, reload)}>

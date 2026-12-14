@@ -295,18 +295,19 @@ func (s *ServiceImpl) handleExpressions(ctx context.Context, user identity.Reque
 	return qdr, nil
 }
 
-// handleQuerySingleDatasource handles one or more queries to a single datasource
-func (s *ServiceImpl) handleQuerySingleDatasource(ctx context.Context, user identity.Requester, parsedReq *parsedRequest) (*backend.QueryDataResponse, error) {
+// singleDatasourceRequest validates that all queries target the same datasource and builds the
+// backend request for them.
+func (s *ServiceImpl) singleDatasourceRequest(parsedReq *parsedRequest) (*backend.QueryDataRequest, *datasources.DataSource, error) {
 	queries := parsedReq.getFlattenedQueries()
 	ds := queries[0].datasource
 	if err := s.dataSourceRequestValidator.Validate(ds.URL, ds.JsonDataMap(), nil); err != nil {
-		return nil, datasources.ErrDataSourceAccessDenied
+		return nil, nil, datasources.ErrDataSourceAccessDenied
 	}
 
 	// ensure that each query passed to this function has the same datasource
 	for _, pq := range queries {
 		if ds.UID != pq.datasource.UID {
-			return nil, fmt.Errorf("all queries must have the same datasource - found %s and %s", ds.UID, pq.datasource.UID)
+			return nil, nil, fmt.Errorf("all queries must have the same datasource - found %s and %s", ds.UID, pq.datasource.UID)
 		}
 	}
 
@@ -317,6 +318,16 @@ func (s *ServiceImpl) handleQuerySingleDatasource(ctx context.Context, user iden
 
 	for _, q := range queries {
 		req.Queries = append(req.Queries, q.query)
+	}
+
+	return req, ds, nil
+}
+
+// handleQuerySingleDatasource handles one or more queries to a single datasource
+func (s *ServiceImpl) handleQuerySingleDatasource(ctx context.Context, user identity.Requester, parsedReq *parsedRequest) (*backend.QueryDataResponse, error) {
+	req, ds, err := s.singleDatasourceRequest(parsedReq)
+	if err != nil {
+		return nil, err
 	}
 
 	qsDsClient, ok, err := s.qsDatasourceClientBuilder.BuildClient(ds.Type, ds.UID)

@@ -8,11 +8,16 @@ import { useCallback, useEffect, useId, useRef, useState, useMemo } from 'react'
 import * as React from 'react';
 import { type Observable } from 'rxjs';
 
-import { type DataSourceInstanceSettings, type GrafanaTheme2, type ScopedVars } from '@grafana/data';
+import { type DataSourceInstanceListItem, type GrafanaTheme2, type ScopedVars } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
-import { type FavoriteDatasources, reportInteraction, useFavoriteDatasources } from '@grafana/runtime';
-import { type DataSourceJsonData, type DataSourceRef } from '@grafana/schema';
+import {
+  type FavoriteDatasources,
+  reportInteraction,
+  useDataSourceInstanceList,
+  useFavoriteDatasources,
+} from '@grafana/runtime';
+import { type DataSourceRef } from '@grafana/schema';
 import {
   Button,
   floatingUtils,
@@ -27,12 +32,11 @@ import {
 } from '@grafana/ui';
 import { useKeyNavigationListener } from 'app/features/search/hooks/useSearchKeyboardSelection';
 
-import { useDatasource, useDatasources } from '../../hooks';
-
 import { DataSourceList } from './DataSourceList';
 import { DataSourceLogo, DataSourceLogoPlaceHolder } from './DataSourceLogo';
 import { DataSourceModal } from './DataSourceModal';
-import { type DataSourceListFilterProps, dataSourceLabel, getListFilters } from './utils';
+import { useDataSourcePickerValue } from './useDataSourcePickerValue';
+import { type DataSourceListFilterProps, findDataSource, getListFilters, isDataSourceMatch } from './utils';
 
 export const INTERACTION_EVENT_NAME = 'dashboards_dspicker_clicked';
 export const INTERACTION_ITEM = {
@@ -45,8 +49,8 @@ export const INTERACTION_ITEM = {
 };
 
 export interface DataSourcePickerProps extends DataSourceListFilterProps {
-  onChange: (ds: DataSourceInstanceSettings) => void;
-  current?: DataSourceInstanceSettings | string | DataSourceRef | null;
+  onChange: (ds: DataSourceInstanceListItem) => void;
+  current?: DataSourceInstanceListItem | string | DataSourceRef | null;
   recentlyUsed?: string[];
   hideTextValue?: boolean;
   width?: number;
@@ -65,7 +69,7 @@ export interface DataSourcePickerProps extends DataSourceListFilterProps {
    * doesn't identify the surface (e.g. the dashboard edit pane); otherwise it is derived from the URL.
    */
   journeySurface?: 'variable_editor' | 'annotation_editor';
-  filter?: (ds: DataSourceInstanceSettings) => boolean;
+  filter?: (ds: DataSourceInstanceListItem) => boolean;
 }
 
 export function DataSourcePicker(props: DataSourcePickerProps) {
@@ -112,12 +116,51 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
   const [markerElement, setMarkerElement] = useState<HTMLInputElement | null>();
   // Used to move the focus to the footer when tabbing from the input
   const [footerRef, setFooterRef] = useState<HTMLElement | null>();
-  const currentDataSourceInstanceSettings = useDatasource(current, props.scopedVars);
-  const currentValue = Boolean(!current && noDefault) ? undefined : currentDataSourceInstanceSettings;
+
+  // Only the static flags: a `filter` callback is a new function on most renders, and each new reference would make
+  // the hook fetch again. The list components apply `filter` themselves.
+  const {
+    items: dataSources,
+    isLoading: isListLoading,
+    error: listError,
+  } = useDataSourceInstanceList(getListFilters(props));
+  const {
+    value: currentValue,
+    label: currentLabel,
+    isLoading: isCurrentLoading,
+    isPending: isCurrentPending,
+  } = useDataSourcePickerValue({ current, scopedVars: props.scopedVars, noDefault, dataSources });
   const prefixIcon =
     filterTerm && isOpen ? <DataSourceLogoPlaceHolder /> : <DataSourceLogo dataSource={currentValue} />;
 
-  const dataSources = useDatasources(getListFilters(props));
+  // Until the lookup resolves for the latest ref, the list and the reselect check use the list entry that the ref
+  // names, so picking it again does not call onChange
+  const listCurrent = useMemo(
+    () => (isCurrentPending ? (findDataSource(dataSources, current) ?? current) : currentValue),
+    [isCurrentPending, dataSources, current, currentValue]
+  );
+  // The advanced modal keeps the onChange it opened with, so the reselect check reads the latest value at click time
+  const listCurrentRef = useRef(listCurrent);
+  useEffect(() => {
+    listCurrentRef.current = listCurrent;
+  }, [listCurrent]);
+
+  const reportOpenDropdown = useCallback((totalConfigured: number) => {
+    reportInteraction(INTERACTION_EVENT_NAME, {
+      item: INTERACTION_ITEM.OPEN_DROPDOWN,
+      creator_team: 'grafana_plugins_catalog',
+      schema_version: '1.0.0',
+      total_configured: totalConfigured,
+    });
+  }, []);
+  // An open before the list has loaded is reported once the count is known.
+  const openReportPendingRef = useRef(false);
+  useEffect(() => {
+    if (!isListLoading && openReportPendingRef.current) {
+      openReportPendingRef.current = false;
+      reportOpenDropdown(dataSources.length);
+    }
+  }, [isListLoading, dataSources.length, reportOpenDropdown]);
   const favoriteDataSources = useFavoriteDatasources();
   const placement = 'bottom-start';
 
@@ -218,7 +261,11 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
           }}
         />
       )}
-      {isLoading ? <Spinner inline /> : <Icon name={isOpen ? 'search' : 'angle-down'} />}
+      {isLoading || isListLoading || isCurrentLoading ? (
+        <Spinner inline />
+      ) : (
+        <Icon name={isOpen ? 'search' : 'angle-down'} />
+      )}
     </>
   );
 
@@ -312,12 +359,11 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
         onClick={() => {
           setShowFocusRing(false);
           openDropdown();
-          reportInteraction(INTERACTION_EVENT_NAME, {
-            item: INTERACTION_ITEM.OPEN_DROPDOWN,
-            creator_team: 'grafana_plugins_catalog',
-            schema_version: '1.0.0',
-            total_configured: dataSources.length,
-          });
+          if (isListLoading) {
+            openReportPendingRef.current = true;
+          } else {
+            reportOpenDropdown(dataSources.length);
+          }
         }}
       >
         <Input
@@ -334,7 +380,7 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
           prefix={currentValue ? prefixIcon : undefined}
           suffix={suffix}
           invalid={invalid}
-          placeholder={hideTextValue ? '' : dataSourceLabel(currentValue) || placeholder}
+          placeholder={hideTextValue || isCurrentLoading ? '' : currentLabel || placeholder}
           onFocus={() => {
             setInputHasFocus(true);
           }}
@@ -363,12 +409,12 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
               style={floatingStyles}
               ref={setFloating}
               footerRef={setFooterRef}
-              current={currentValue}
+              current={listCurrent}
               filterTerm={filterTerm}
               keyboardEvents={keyboardEvents}
               showFocusRing={showFocusRing}
-              onChange={(ds: DataSourceInstanceSettings) => {
-                if (ds.uid !== currentValue?.uid) {
+              onChange={(ds: DataSourceInstanceListItem) => {
+                if (!isDataSourceMatch(ds, listCurrentRef.current)) {
                   closeHandedOff();
                   // Reported before onChange so the journey still ends if onChange throws or navigates
                   reportInteraction(INTERACTION_EVENT_NAME, {
@@ -398,6 +444,8 @@ export function DataSourcePicker(props: DataSourcePickerProps) {
               }}
               onNavigateOutsiteFooter={onNavigateOutsiteFooter}
               dataSources={dataSources}
+              isListLoading={isListLoading}
+              listError={listError}
               favoriteDataSources={favoriteDataSources}
               listboxId={listboxId}
               onActiveItemChange={setActiveItemId}
@@ -438,7 +486,9 @@ interface PickerContentProps extends DataSourcePickerProps {
   onListRendered: (listedCount: number, searched: boolean) => void;
   footerRef: (element: HTMLElement | null) => void;
   onNavigateOutsiteFooter: (e: React.KeyboardEvent<HTMLButtonElement>) => void;
-  dataSources: Array<DataSourceInstanceSettings<DataSourceJsonData>>;
+  dataSources: DataSourceInstanceListItem[];
+  isListLoading: boolean;
+  listError?: Error;
   favoriteDataSources: FavoriteDatasources;
   listboxId: string;
   onActiveItemChange: (id: string | undefined) => void;
@@ -452,6 +502,8 @@ const PickerContent = React.forwardRef<HTMLDivElement, PickerContentProps>((prop
     current,
     filter,
     dataSources,
+    isListLoading,
+    listError,
     favoriteDataSources,
     keyboardEvents,
     listboxId,
@@ -461,7 +513,7 @@ const PickerContent = React.forwardRef<HTMLDivElement, PickerContentProps>((prop
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const changeCallback = useCallback(
-    (ds: DataSourceInstanceSettings) => {
+    (ds: DataSourceInstanceListItem) => {
       onChange(ds);
     },
     [onChange]
@@ -490,6 +542,8 @@ const PickerContent = React.forwardRef<HTMLDivElement, PickerContentProps>((prop
             })
           }
           dataSources={dataSources}
+          isLoading={isListLoading}
+          error={listError}
           scrollRef={scrollRef}
           onRendered={props.onListRendered}
         ></DataSourceList>
@@ -590,7 +644,9 @@ function Footer({ onClose, onChange, ...props }: FooterProps) {
                   onChange(ds);
                   hideModal();
                 },
-                dataSources: props.dataSources,
+                // The modal keeps the props it opened with, so a list that is still loading would never update there.
+                // Without a list the modal fetches its own, which also retries a list that failed to load.
+                dataSources: props.isListLoading || props.listError ? undefined : props.dataSources,
               });
               reportInteraction(INTERACTION_EVENT_NAME, { item: INTERACTION_ITEM.OPEN_ADVANCED_DS_PICKER });
             }}

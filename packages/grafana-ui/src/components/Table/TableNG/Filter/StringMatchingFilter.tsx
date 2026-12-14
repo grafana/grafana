@@ -1,9 +1,9 @@
 import { css } from '@emotion/css';
 import { memoize } from 'micro-memoize';
-import { useMemo, useState, type KeyboardEventHandler, type RefObject } from 'react';
+import { useCallback, useMemo, useState, type KeyboardEventHandler, type RefObject } from 'react';
 
 import { type Field, type GrafanaTheme2, type SelectableValue } from '@grafana/data';
-import { isPillCellField } from '@grafana/data/internal';
+import { isPillCellField } from '@grafana/data/unstable';
 import { t, Trans } from '@grafana/i18n';
 
 import { useStyles2 } from '../../../../themes/ThemeContext';
@@ -111,6 +111,14 @@ export function StringMatchingFilter({
     }
     return { selectedRows: values.length === 0 && !includeMissing ? totalRows : selectedRows, totalRows };
   }, [newFeaturesEnabled, field, rows, values, includeMissing]);
+  const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const setContainerElement = useCallback(
+    (element: HTMLDivElement | null) => {
+      containerRef.current = element;
+      setContainer(element);
+    },
+    [containerRef]
+  );
   const [popupWidth, setPopupWidth] = useState(280);
   const [matchCase, setMatchCase] = useState(false);
   const inputRef = useFilterInputFocus();
@@ -130,7 +138,11 @@ export function StringMatchingFilter({
   };
 
   return (
-    <FilterPopupLayout containerRef={containerRef} width={newFeaturesEnabled ? popupWidth : 320} onKeyDown={onKeyDown}>
+    <FilterPopupLayout
+      containerRef={setContainerElement}
+      width={newFeaturesEnabled ? popupWidth : 320}
+      onKeyDown={onKeyDown}
+    >
       <Stack direction="column" gap={1.5}>
         {!newFeaturesEnabled && field && (
           <Stack alignItems="center">
@@ -153,7 +165,7 @@ export function StringMatchingFilter({
                 value={operator}
                 tooltip={operator.description}
                 narrow
-                root={containerRef.current ?? undefined}
+                root={container ?? undefined}
               />
             }
           />

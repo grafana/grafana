@@ -39,6 +39,9 @@ const EnvPrintOwners = "GRAFANA_COMPAT_PRINT_OWNERS"
 // EnvRole tells a phase which side of the round trip it runs on: "older" or "newer".
 const EnvRole = "GRAFANA_COMPAT_ROLE"
 
+// EnvSameBuild is set to 1 when both sides of a package's round trip use the same test binary.
+const EnvSameBuild = "GRAFANA_COMPAT_SAME_BUILD"
+
 // IsNewer reports whether this phase runs on the newer version. The newer version must
 // keep serving everything the older one wrote. Without EnvRole, as in a local run of a
 // single phase, nothing is held to that.

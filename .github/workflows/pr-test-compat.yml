@@ -1,7 +1,7 @@
 name: Compatibility Tests
 
 # Runs pkg/tests/compat across two Grafana versions sharing one database: this
-# commit and the newest release of the previous minor. See pkg/tests/compat/README.md.
+# commit and the selected older release. See pkg/tests/compat/README.md.
 
 on:
   push:
@@ -12,24 +12,41 @@ on:
       - '**/go.mod'
       - '**/go.sum'
       - apps/**
+      - conf/defaults.ini
+      - pkg/api/accesscontrol.go
+      - pkg/api/annotations*.go
+      - pkg/api/api.go
+      - pkg/api/dashboard.go
+      - pkg/api/dtos/annotations.go
       - pkg/api/folder*.go
+      - pkg/api/http_server.go
       - pkg/apimachinery/**
       - pkg/apiserver/**
       - pkg/apis/**
+      - pkg/components/simplejson/**
       - pkg/registry/apis/**
       - pkg/registry/apps/**
       - pkg/services/accesscontrol/*.go
       - pkg/services/accesscontrol/acimpl/**
       - pkg/services/accesscontrol/database/**
+      - pkg/services/accesscontrol/ossaccesscontrol/dashboard.go
       - pkg/services/accesscontrol/ossaccesscontrol/folder.go
       - pkg/services/accesscontrol/permissioncache/**
       - pkg/services/accesscontrol/permreg/**
       - pkg/services/accesscontrol/resourcepermissions/**
       - pkg/services/apiserver/**
+      - pkg/services/annotations/**
+      - pkg/services/authz/*.go
       - pkg/services/authz/rbac/**
       - pkg/services/dashboards/**
       - pkg/services/folder/**
+      - pkg/services/serviceaccounts/**
       - pkg/services/sqlstore/migrations/**
+      - pkg/services/tag/**
+      - pkg/services/team/**
+      - pkg/services/user/**
+      - pkg/setting/setting.go
+      - pkg/setting/setting_annotations.go
       - pkg/storage/**
       - pkg/tests/apis/helper.go
       - pkg/tests/compat/**
@@ -41,7 +58,7 @@ on:
   workflow_dispatch:
     inputs:
       old_ref:
-        description: Git ref of the older version (defaults to the newest release of the previous minor)
+        description: Git ref of the older version (defaults to the workflow's release selection)
         required: false
         type: string
 

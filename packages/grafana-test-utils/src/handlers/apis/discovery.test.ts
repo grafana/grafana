@@ -80,8 +80,92 @@ describe('API discovery handlers', () => {
     expect(response?.status).toBe(404);
   });
 
-  it('leave aggregated discovery requests to other handlers', async () => {
+  it('leave aggregated discovery requests to other handlers when given no resources', async () => {
     await expect(request('/apis', { headers: { Accept: AGGREGATED_ACCEPT } })).resolves.toBeUndefined();
+  });
+
+  it('answer GET /apis/<group>/<version> with an empty APIResourceList by default', async () => {
+    const body = await (await request('/apis/folder.grafana.app/v1beta1'))?.json();
+
+    expect(body).toEqual({
+      kind: 'APIResourceList',
+      apiVersion: 'v1',
+      groupVersion: 'folder.grafana.app/v1beta1',
+      resources: [],
+    });
+  });
+
+  it.each([
+    ['a group', '/apis/annotation.grafana.app/v0alpha1'],
+    ['a version', '/apis/folder.grafana.app/v0alpha1'],
+    ['an object prototype key', '/apis/constructor/v1'],
+  ])('answer 404 for %s that is not served', async (_, path) => {
+    const response = await request(path);
+
+    expect(response?.status).toBe(404);
+  });
+
+  describe('with resources', () => {
+    const handlers = getAPIDiscoveryHandlers({
+      served: { 'dashboard.grafana.app': ['v1beta1', 'v0alpha1'] },
+      resources: {
+        'dashboard.grafana.app/v1beta1': [
+          {
+            resource: 'dashboards',
+            kind: 'Dashboard',
+            namespaced: true,
+            verbs: ['get', 'list'],
+            subresources: [{ subresource: 'dto', verbs: ['get'] }],
+          },
+        ],
+      },
+    });
+
+    it('list subresources as <resource>/<subresource> entries in the APIResourceList', async () => {
+      const body = await (await request('/apis/dashboard.grafana.app/v1beta1', undefined, handlers))?.json();
+
+      expect(body.resources).toEqual([
+        { name: 'dashboards', kind: 'Dashboard', namespaced: true, verbs: ['get', 'list'] },
+        { name: 'dashboards/dto', kind: 'Dashboard', namespaced: true, verbs: ['get'] },
+      ]);
+    });
+
+    it('answer an aggregated GET /apis with every served group version', async () => {
+      const response = await request('/apis', { headers: { Accept: AGGREGATED_ACCEPT } }, handlers);
+      const body = await response?.json();
+      const responseKind = { group: 'dashboard.grafana.app', version: 'v1beta1', kind: 'Dashboard' };
+
+      expect(response?.headers.get('content-type')).toContain('as=APIGroupDiscoveryList');
+      expect(body.kind).toBe('APIGroupDiscoveryList');
+      expect(body.items).toEqual([
+        {
+          metadata: { name: 'dashboard.grafana.app' },
+          versions: [
+            {
+              version: 'v1beta1',
+              freshness: 'Current',
+              resources: [
+                {
+                  resource: 'dashboards',
+                  responseKind,
+                  scope: 'Namespaced',
+                  verbs: ['get', 'list'],
+                  subresources: [{ subresource: 'dto', responseKind, verbs: ['get'] }],
+                },
+              ],
+            },
+            // Kubernetes leaves out an empty resource list, as for a version that serves routes only.
+            { version: 'v0alpha1', freshness: 'Current' },
+          ],
+        },
+      ]);
+    });
+
+    it('still answer the plain GET /apis with the APIGroupList', async () => {
+      const body = await (await request('/apis', undefined, handlers))?.json();
+
+      expect(body.kind).toBe('APIGroupList');
+    });
   });
 
   it('serve only the given groups', async () => {
