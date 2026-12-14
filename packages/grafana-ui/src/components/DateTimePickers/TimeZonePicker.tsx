@@ -1,9 +1,12 @@
 import { useMemo, useCallback, useState } from 'react';
+import { type InputProps } from 'react-select';
 
 import { type SelectableValue, type TimeZone, InternalTimeZones } from '@grafana/data';
 import { canonicalZoneName, getTimeZonesAt } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 
+import { pickDataAttributes } from '../../utils/dataAttributes';
+import { CustomInput } from '../Select/CustomInput';
 import { Select } from '../Select/Select';
 
 import { TimeZoneGroup } from './TimeZonePicker/TimeZoneGroup';
@@ -22,6 +25,8 @@ export interface Props {
   inputId?: string;
   menuShouldPortal?: boolean;
   openMenuOnFocus?: boolean;
+  /** Custom data attributes (for example `data-analytics-id`), rendered on the time zone input */
+  [key: `data-${string}`]: string | undefined;
 }
 
 /**
@@ -39,7 +44,9 @@ export const TimeZonePicker = (props: Props) => {
     inputId,
     menuShouldPortal = true,
     openMenuOnFocus = false,
+    ...restProps
   } = props;
+  const dataAttributes = pickDataAttributes(restProps);
   const groupedTimeZones = useTimeZones(includeInternal);
   const selected = useSelectedTimeZone(groupedTimeZones, value);
   const TimeZoneOption = width && width <= 45 ? CompactTimeZoneOption : WideTimeZoneOption;
@@ -56,6 +63,7 @@ export const TimeZonePicker = (props: Props) => {
 
   return (
     <Select
+      {...dataAttributes}
       inputId={inputId}
       value={selected}
       placeholder={t('time-picker.zone.select-search-input', 'Type to search (city, abbreviation)')}
@@ -67,11 +75,18 @@ export const TimeZonePicker = (props: Props) => {
       options={groupedTimeZones}
       onChange={onChangeTz}
       onBlur={onBlur}
-      components={{ Option: TimeZoneOption, Group: TimeZoneGroup }}
+      components={{ Option: TimeZoneOption, Group: TimeZoneGroup, Input: TimeZoneInput }}
       disabled={disabled}
       aria-label={t('time-picker.zone.select-aria-label', 'Time zone picker')}
     />
   );
+};
+
+// Select doesn't render data attributes, so read them back from its props. Select already handles
+// `data-testid` itself: it tags the container and derives the input's test id from it.
+const TimeZoneInput = (props: InputProps) => {
+  const { 'data-testid': _testId, ...dataAttributes } = pickDataAttributes(props.selectProps);
+  return <CustomInput {...props} {...dataAttributes} />;
 };
 
 interface SelectableZoneGroup extends SelectableValue<string> {

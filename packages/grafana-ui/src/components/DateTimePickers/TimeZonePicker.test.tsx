@@ -138,6 +138,28 @@ describe('TimeZonePicker', () => {
     expect(onChange).toHaveBeenCalledWith('Europe/Stockholm');
   });
 
+  it('forwards data attributes to the time zone input only', () => {
+    const { container } = render(<TimeZonePicker onChange={jest.fn()} data-analytics-id="tz_picker" />);
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('data-analytics-id', 'tz_picker');
+    expect(container.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+  });
+
+  it('does not forward props that are not data attributes to the time zone input', () => {
+    const spreadProps = { title: 'Spread title', 'data-analytics-id': 'tz_picker' };
+    const { container } = render(<TimeZonePicker onChange={jest.fn()} {...spreadProps} />);
+
+    expect(screen.getByRole('combobox')).toHaveAttribute('data-analytics-id', 'tz_picker');
+    expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
+  });
+
+  it('keeps the Select test ids when data-testid is passed', () => {
+    render(<TimeZonePicker onChange={jest.fn()} data-testid="tz-picker" />);
+
+    expect(screen.getByTestId('tz-picker')).not.toHaveAttribute('role', 'combobox');
+    expect(screen.getByRole('combobox')).toHaveAttribute('data-testid', 'tz-picker-input');
+  });
+
   describe('with internal time zones', () => {
     it('lists Default, Browser Time and UTC at the top', async () => {
       jest.mocked(getTimeZonesAt).mockImplementation(getRealTimeZonesAt);
