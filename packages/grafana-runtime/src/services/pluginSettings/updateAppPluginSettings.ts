@@ -113,9 +113,12 @@ export async function updateAppPluginSettings(pluginId: string, data: Partial<Pl
 
   const apiVersion = await resolveAppPluginAPIVersion(pluginId);
   if (!apiVersion) {
-    logPluginSettingsDebug('PluginSettings: API not served, falling back to updating legacy plugin settings', {
-      pluginId,
-    });
+    logPluginSettingsDebug(
+      'PluginSettings: API not served or discovery could not answer, falling back to updating legacy plugin settings',
+      {
+        pluginId,
+      }
+    );
     await updateLegacySettings(pluginId, data);
     return refetchCachedLegacySettings(pluginId, false);
   }

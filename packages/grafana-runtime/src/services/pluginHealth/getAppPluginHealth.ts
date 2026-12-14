@@ -99,9 +99,12 @@ export async function getAppPluginHealth(
 
   const resolvedApiVersion = apiVersion ?? (await resolveAppPluginAPIVersion(pluginId));
   if (resolvedApiVersion === undefined) {
-    logPluginSettingsDebug('PluginHealth: API not served, falling back to getting legacy plugin health', {
-      pluginId,
-    });
+    logPluginSettingsDebug(
+      'PluginHealth: API not served or discovery could not answer, falling back to getting legacy plugin health',
+      {
+        pluginId,
+      }
+    );
     return getLegacyAppHealth(pluginId, showErrorAlert);
   }
 

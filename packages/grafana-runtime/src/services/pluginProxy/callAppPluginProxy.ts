@@ -95,7 +95,10 @@ export async function callAppPluginProxy<T = unknown>({
 
   const resolvedApiVersion = apiVersion ?? (await resolveAppPluginAPIVersion(pluginId));
   if (resolvedApiVersion === undefined) {
-    logPluginSettingsDebug('PluginProxy: API not served, falling back to calling legacy plugin proxy', { pluginId });
+    logPluginSettingsDebug(
+      'PluginProxy: API not served or discovery could not answer, falling back to calling legacy plugin proxy',
+      { pluginId }
+    );
     return callLegacyPluginProxy<T>({ pluginId, routePath, showErrorAlert });
   }
 

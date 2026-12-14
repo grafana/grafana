@@ -21,7 +21,12 @@ export function invalidatePluginSettingsCache(pluginId: string): void {
   }
 }
 
-/** Drops the plugin settings cached under every key except `keptKey`. */
+/**
+ * Drops the plugin settings cached under every key except `keptKey`. Each settings fetch calls it with
+ * its own key, because discovery can move a plugin between the legacy endpoint and an API version from
+ * one call to the next: the copies cached from the other endpoints are older than the fetch and would
+ * be served once discovery moves the plugin back.
+ */
 export function invalidateOtherPluginSettingsCaches(pluginId: string, keptKey: string): void {
   for (const key of getSettingsCacheKeys(pluginId)) {
     if (key !== keptKey) {

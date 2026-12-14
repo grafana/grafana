@@ -13,10 +13,6 @@ import { logPluginSettingsDebug, logPluginSettingsError } from './logging';
 import { getSettingsMapper } from './mappers/mappers';
 import { type Settings as v0alpha1Settings } from './types';
 
-// Discovery can move a plugin between the legacy endpoint and an API version from one call to the next, so
-// each fetch drops the copies cached from the other endpoints: they are older than this fetch and would be
-// served once discovery moves the plugin back.
-
 export function getLegacySettings(pluginId: string, showErrorAlert?: boolean): Promise<PluginMeta> {
   invalidateOtherPluginSettingsCaches(pluginId, getLegacyCacheKey(pluginId));
   const options = { showErrorAlert, validatePath: true };
@@ -90,9 +86,12 @@ export async function getPluginSettings(pluginId: string, showErrorAlert = false
 
   const apiVersion = await resolveAppPluginAPIVersion(pluginId);
   if (!apiVersion) {
-    logPluginSettingsDebug('PluginSettings: API not served, falling back to getting legacy plugin settings', {
-      pluginId,
-    });
+    logPluginSettingsDebug(
+      'PluginSettings: API not served or discovery could not answer, falling back to getting legacy plugin settings',
+      {
+        pluginId,
+      }
+    );
     return getCachedLegacySettings(pluginId, showErrorAlert);
   }
 

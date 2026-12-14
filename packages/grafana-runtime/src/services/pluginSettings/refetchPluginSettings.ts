@@ -31,9 +31,12 @@ export async function refetchPluginSettings(pluginId: string): Promise<PluginMet
 
   const apiVersion = await resolveAppPluginAPIVersion(pluginId);
   if (!apiVersion) {
-    logPluginSettingsDebug('PluginSettings: API not served, falling back to refetching legacy plugin settings', {
-      pluginId,
-    });
+    logPluginSettingsDebug(
+      'PluginSettings: API not served or discovery could not answer, falling back to refetching legacy plugin settings',
+      {
+        pluginId,
+      }
+    );
     return refetchCachedLegacySettings(pluginId, false);
   }
 
