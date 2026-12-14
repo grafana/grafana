@@ -461,6 +461,95 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 		require.Equal(t, metav1.StatusReasonNotFound, statusError.Status().Reason)
 	})
 
+	t.Run("legacy updates preserve omitted item options and clear an explicit null view", func(t *testing.T) {
+		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+		create := apis.DoRequest(helper, apis.RequestParams{
+			User:   client.Args.User,
+			Method: http.MethodPost,
+			Path:   "/api/playlists",
+			Body: []byte(`{"name":"Configured playlist","interval":"30s","items":[
+				{"type":"dashboard_by_uid","value":"dashboard","interval":"10s","dashboardView":{"queryString":"var-host=prod"}}
+			]}`),
+		}, &playlist.PlaylistDTO{})
+		require.Equal(t, http.StatusOK, create.Response.StatusCode, string(create.Body))
+		uid := create.Result.Uid
+		t.Cleanup(func() {
+			_ = client.Resource.Delete(context.WithoutCancel(t.Context()), uid, metav1.DeleteOptions{})
+		})
+
+		update := func(body string) {
+			t.Helper()
+			response := apis.DoRequest(helper, apis.RequestParams{
+				User:   client.Args.User,
+				Method: http.MethodPut,
+				Path:   "/api/playlists/" + uid,
+				Body:   []byte(body),
+			}, &playlist.PlaylistDTO{})
+			require.Equal(t, http.StatusOK, response.Response.StatusCode, string(response.Body))
+		}
+
+		readItem := func() map[string]any {
+			t.Helper()
+			saved, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
+			require.NoError(t, err)
+			items, found, err := unstructured.NestedSlice(saved.Object, "spec", "items")
+			require.NoError(t, err)
+			require.True(t, found)
+			require.Len(t, items, 1)
+			return items[0].(map[string]any)
+		}
+
+		update(`{"name":"Renamed by legacy client","interval":"30s","items":[
+			{"type":"dashboard_by_uid","value":"dashboard"}
+		]}`)
+		require.Equal(t, map[string]any{
+			"type": "dashboard_by_uid", "value": "dashboard", "interval": "10s",
+			"dashboardView": map[string]any{"queryString": "var-host=prod"},
+		}, readItem())
+
+		update(`{"name":"Renamed by legacy client","interval":"30s","items":[
+			{"type":"dashboard_by_uid","value":"dashboard","dashboardView":null}
+		]}`)
+		require.Equal(t, map[string]any{
+			"type": "dashboard_by_uid", "value": "dashboard", "interval": "10s",
+		}, readItem())
+	})
+
+	t.Run("legacy updates reject ambiguous duplicate options without changing the playlist", func(t *testing.T) {
+		client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvr})
+		request := func(method, path, body string) apis.K8sResponse[playlist.PlaylistDTO] {
+			t.Helper()
+			return apis.DoRequest(helper, apis.RequestParams{
+				User: client.Args.User, Method: method, Path: path, Body: []byte(body),
+			}, &playlist.PlaylistDTO{})
+		}
+
+		create := request(http.MethodPost, "/api/playlists", `{"name":"Duplicate dashboards","interval":"30s","items":[
+			{"type":"dashboard_by_uid","value":"dashboard","interval":"10s"},
+			{"type":"dashboard_by_uid","value":"dashboard","dashboardView":{"queryString":"dtab=Summary"}}
+		]}`)
+		require.Equal(t, http.StatusOK, create.Response.StatusCode, string(create.Body))
+		path := "/api/playlists/" + create.Result.Uid
+		t.Cleanup(func() {
+			_ = client.Resource.Delete(context.WithoutCancel(t.Context()), create.Result.Uid, metav1.DeleteOptions{})
+		})
+
+		rejected := request(http.MethodPut, path, `{"name":"Duplicate dashboards","interval":"30s","items":[
+			{"id":2,"order":2,"type":"dashboard_by_uid","value":"dashboard"}
+		]}`)
+		require.Equal(t, http.StatusBadRequest, rejected.Response.StatusCode, string(rejected.Body))
+		require.Contains(t, string(rejected.Body), "explicitly set interval and dashboardView")
+		require.Equal(t, create.Result.Items, request(http.MethodGet, path, "").Result.Items)
+
+		updated := request(http.MethodPut, path, `{"name":"Duplicate dashboards","interval":"30s","items":[
+			{"type":"dashboard_by_uid","value":"dashboard","interval":null,"dashboardView":{"queryString":"dtab=Summary"}}
+		]}`)
+		require.Equal(t, http.StatusOK, updated.Response.StatusCode, string(updated.Body))
+		require.Equal(t, []playlist.PlaylistItemDTO{{
+			Type: "dashboard_by_uid", Value: "dashboard", DashboardView: &playlist.DashboardView{QueryString: "dtab=Summary"},
+		}}, updated.Result.Items)
+	})
+
 	t.Run("Do CRUD via k8s (and check that legacy api still works)", func(t *testing.T) {
 		t.Skip()
 		client := helper.GetResourceClient(apis.ResourceClientArgs{
