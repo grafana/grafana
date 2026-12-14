@@ -233,6 +233,26 @@ describe('buildListRedirectUrl — refused characters', () => {
     expect(result.droppedKeys).toContain('label');
   });
 
+  it('drops an "exists" label matcher with a wildcard in the key (team*)', () => {
+    // No operator → parseMatcher throws → previous catch let it through, but the destination
+    // reads it as an exists matcher and rejects `*` in the key.
+    const result = buildListRedirectUrl('?search=label%3Ateam*', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('label');
+  });
+
+  it('drops an "absent" label matcher with a wildcard in the key (!team*)', () => {
+    const result = buildListRedirectUrl('?search=label%3A!team*', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('label');
+  });
+
+  it('keeps a plain "exists" label matcher (no wildcard)', () => {
+    const result = buildListRedirectUrl('?search=label%3Ateam', dsMap);
+    expect(searchOf(result)).toContain('label:team');
+    expect(result.droppedKeys).not.toContain('label');
+  });
+
   it('drops queryString labels with wildcard values', () => {
     const result = buildListRedirectUrl('?queryString={team%3D"*"}', dsMap);
     expect(searchOf(result)).toBe('');

@@ -411,9 +411,9 @@ function hasWildcardInNonRegexLabel(raw: string): boolean {
   try {
     matcher = parseMatcher(raw);
   } catch {
-    // Unparseable here means the destination will reject it anyway; leave the drop decision to
-    // the caller rather than second-guessing with a string scan.
-    return false;
+    // No operator — the destination reads this as `exists` (`team`) or `absent` (`!team`), and
+    // still rejects `*` in the key. Fall back to a raw-string check for the wildcard.
+    return raw.includes('*');
   }
   if (matcher.isRegex) {
     return false;
