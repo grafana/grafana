@@ -79,6 +79,7 @@ describe('WelcomeScreen', () => {
       'Evaluation groups are gone',
       'Browse your rules by folder',
       'One page each for alert rules and recording rules',
+      'See your rule sequences',
       'Your saved searches carry over',
     ]);
     expect(ui.importRules.query()).not.toBeInTheDocument();

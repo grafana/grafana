@@ -1822,6 +1822,12 @@
           "title": "One page each for alert rules and recording rules"
         },
         "read-whats-new": "Read what's new",
+        "rule-sequences": {
+          "bullet-open": "Open the sequence from any of its rules to see every step",
+          "bullet-order": "A sequence runs its recording rules, then its alert rules, on one interval",
+          "subtitle": "Rules that run in a sequence show it right in the list",
+          "title": "See your rule sequences"
+        },
         "saved-searches": {
           "bullet-match": "Each search lands on the page for the kind of rule it finds",
           "subtitle": "Compatible saved searches are copied to the new pages",

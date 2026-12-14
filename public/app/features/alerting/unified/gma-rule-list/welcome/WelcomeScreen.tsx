@@ -24,6 +24,7 @@ import foldersImage from './images/folders.svg';
 import intervalsImage from './images/intervals.svg';
 import introImage from './images/intro.svg';
 import pagesImage from './images/pages.svg';
+import ruleSequencesImage from './images/rule-sequences.svg';
 import savedSearchesImage from './images/saved-searches.svg';
 
 // shortcut: placeholder until the blog post is published, swap in its URL then.
@@ -240,6 +241,28 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
       ),
       bullets: [t('alerting.gma-rule-list.welcome.pages.bullet-filters', 'Each page has its own search and filters')],
       heroImageUrl: pagesImage,
+    },
+    {
+      id: 'rule-sequences',
+      icon: 'multi-step',
+      badgeText,
+      accentColor: 'success',
+      title: t('alerting.gma-rule-list.welcome.rule-sequences.title', 'See your rule sequences'),
+      subtitle: t(
+        'alerting.gma-rule-list.welcome.rule-sequences.subtitle',
+        'Rules that run in a sequence show it right in the list'
+      ),
+      bullets: [
+        t(
+          'alerting.gma-rule-list.welcome.rule-sequences.bullet-order',
+          'A sequence runs its recording rules, then its alert rules, on one interval'
+        ),
+        t(
+          'alerting.gma-rule-list.welcome.rule-sequences.bullet-open',
+          'Open the sequence from any of its rules to see every step'
+        ),
+      ],
+      heroImageUrl: ruleSequencesImage,
     },
     {
       id: 'saved-searches',
