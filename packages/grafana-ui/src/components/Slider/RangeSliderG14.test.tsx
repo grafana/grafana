@@ -83,4 +83,12 @@ describe('RangeSliderG14', () => {
     expect(onAfterChange).toHaveBeenCalledTimes(1);
     expect(onAfterChange).toHaveBeenCalledWith([13, 18]);
   });
+
+  it('forwards data attributes to both slider handles', () => {
+    render(<RangeSliderG14 {...sliderProps} value={[12, 18]} data-analytics-id="price_range" />);
+
+    const handles = screen.getAllByRole('slider');
+    expect(handles).toHaveLength(2);
+    handles.forEach((handle) => expect(handle).toHaveAttribute('data-analytics-id', 'price_range'));
+  });
 });

@@ -7455,6 +7455,14 @@
     "placeholder": "Pilih dasbor",
     "unknown-dashboard": "Dasbor tidak dikenal ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "Sumber data ini tidak mendukung filter.",
@@ -7956,11 +7964,6 @@
       },
       "resource-validation-error-title": "Tidak dapat menyimpan perubahan",
       "save-and-overwrite": "Simpan dan timpa"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Tambahkan transformasi"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} oleh<person />",
@@ -13718,7 +13721,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Optimalkan kinerja dengan wawasan k6 dan Pemantauan Sintetis",
-      "title": "Pengujian & sintetis"
+      "title": ""
     },
     "upgrading": {
       "title": "Statistik dan lisensi"
@@ -16422,6 +16425,7 @@
       "min-interval": "Interval minimum",
       "min-interval-tooltip": "Batas bawah untuk interval. Direkomendasikan untuk diatur ke frekuensi data ditulis, misalnya 1m jika data Anda ditulis setiap menit.",
       "no-limit": "Tanpa batas",
+      "region-label": "",
       "relative-time": "Waktu relatif",
       "relative-time-tooltip": "Menimpa rentang waktu yang relevan untuk masing-masing panel. Misalnya, untuk mengonfigurasi 5 menit terakhir, gunakan now-5m.",
       "time-range-max-data-points": "Rentang waktu/titik data maksimum",
@@ -16486,6 +16490,14 @@
       "card-click": "Pilih kartu {{id}}",
       "card-multi-select": "Sertakan kartu {{id}} dalam pilihan massal",
       "data": "Data",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Pilih...",
       "footer-select-label": "Pilih beberapa item",
       "more-add-options": "",
@@ -18140,12 +18152,6 @@
     "empty": {
       "add-transformation-body": "Transformasi memungkinkan data diubah dengan berbagai cara sebelum visualisasi Anda ditampilkan.<br/>Ini termasuk menggabungkan data bersama, mengubah nama bidang, membuat perhitungan, memformat data untuk ditampilkan, dan banyak lagi.",
       "add-transformation-header": "Tambahkan Transformasi"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Transformasi memungkinkan data diubah dengan berbagai cara sebelum visualisasi Anda ditampilkan.<br/>Ini termasuk menggabungkan data bersama, mengubah nama bidang, membuat perhitungan, memformat data untuk ditampilkan, dan banyak lagi.",
-        "add-transformation-header": "Mulai ubah data"
-      }
     }
   },
   "transformers": {

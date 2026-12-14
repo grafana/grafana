@@ -141,60 +141,52 @@ func (h *ProvisioningTestHelper) WithNamespace(t *testing.T, namespace string, u
 	t.Helper()
 	gv := &schema.GroupVersion{Group: "provisioning.grafana.app", Version: "v0alpha1"}
 
-	return &ProvisioningTestHelper{
+	scoped := &ProvisioningTestHelper{
 		ProvisioningPath: h.ProvisioningPath,
 		Namespace:        namespace,
 		K8sTestHelper:    h.K8sTestHelper,
 
-		Repositories: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       provisioning.RepositoryResourceInfo.GroupVersionResource(),
-		}),
-		Connections: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       provisioning.ConnectionResourceInfo.GroupVersionResource(),
-		}),
-		Jobs: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       provisioning.JobResourceInfo.GroupVersionResource(),
-		}),
-		Folders: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       folder.FolderResourceInfo.GroupVersionResource(),
-		}),
-		DashboardsV0: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       dashboardV0.DashboardResourceInfo.GroupVersionResource(),
-		}),
-		DashboardsV1: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       dashboardV1.DashboardResourceInfo.GroupVersionResource(),
-		}),
-		DashboardsV2: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       dashboardsV2.DashboardResourceInfo.GroupVersionResource(),
-		}),
-		DashboardsV2alpha1: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       dashboardsV2alpha1.DashboardResourceInfo.GroupVersionResource(),
-		}),
-		DashboardsV2beta1: h.GetResourceClient(apis.ResourceClientArgs{
-			User:      user,
-			Namespace: namespace,
-			GVR:       dashboardsV2beta1.DashboardResourceInfo.GroupVersionResource(),
-		}),
 		AdminREST:  user.RESTClient(t, gv),
 		EditorREST: user.RESTClient(t, gv),
 		ViewerREST: user.RESTClient(t, gv),
 	}
+	scoped.setClients(user, namespace)
+	return scoped
+}
+
+// NewProvisioningTestHelper attaches the provisioning clients to an existing server and
+// leaves its data alone, for suites that carry data from one server to the next.
+func NewProvisioningTestHelper(t *testing.T, k8sHelper *apis.K8sTestHelper, provisioningPath string) *ProvisioningTestHelper {
+	t.Helper()
+	gv := &schema.GroupVersion{Group: "provisioning.grafana.app", Version: "v0alpha1"}
+
+	h := &ProvisioningTestHelper{
+		ProvisioningPath: provisioningPath,
+		Namespace:        "default", // Default namespace (org1)
+		K8sTestHelper:    k8sHelper,
+
+		AdminREST:  k8sHelper.Org1.Admin.RESTClient(t, gv),
+		EditorREST: k8sHelper.Org1.Editor.RESTClient(t, gv),
+		ViewerREST: k8sHelper.Org1.Viewer.RESTClient(t, gv),
+	}
+	h.setClients(k8sHelper.Org1.Admin, "default") // actually org1
+	return h
+}
+
+// setClients fills the resource clients of the helper for a user in a namespace.
+func (h *ProvisioningTestHelper) setClients(user apis.User, namespace string) {
+	client := func(gvr schema.GroupVersionResource) *apis.K8sResourceClient {
+		return h.GetResourceClient(apis.ResourceClientArgs{User: user, Namespace: namespace, GVR: gvr})
+	}
+	h.Repositories = client(provisioning.RepositoryResourceInfo.GroupVersionResource())
+	h.Connections = client(provisioning.ConnectionResourceInfo.GroupVersionResource())
+	h.Jobs = client(provisioning.JobResourceInfo.GroupVersionResource())
+	h.Folders = client(folder.FolderResourceInfo.GroupVersionResource())
+	h.DashboardsV0 = client(dashboardV0.DashboardResourceInfo.GroupVersionResource())
+	h.DashboardsV1 = client(dashboardV1.DashboardResourceInfo.GroupVersionResource())
+	h.DashboardsV2 = client(dashboardsV2.DashboardResourceInfo.GroupVersionResource())
+	h.DashboardsV2alpha1 = client(dashboardsV2alpha1.DashboardResourceInfo.GroupVersionResource())
+	h.DashboardsV2beta1 = client(dashboardsV2beta1.DashboardResourceInfo.GroupVersionResource())
 }
 
 // Cleanup deletes all provisioning resources in the helper's namespace.
@@ -1762,7 +1754,8 @@ func WithoutExportFeatureFlag(opts *testinfra.GrafanaOpts) {
 	opts.EnableFeatureToggles = filtered
 }
 
-func defaultGrafanaOpts(provisioningPath string) testinfra.GrafanaOpts {
+// DefaultGrafanaOpts configures unified storage and allowed sync targets for provisioning tests.
+func DefaultGrafanaOpts(provisioningPath string) testinfra.GrafanaOpts {
 	return testinfra.GrafanaOpts{
 		EnableFeatureToggles: []string{
 			featuremgmt.FlagProvisioningExport,
@@ -1803,75 +1796,7 @@ func buildProvisioningHelper(t *testing.T, k8sHelper *apis.K8sTestHelper, provis
 
 	k8sHelper.GetEnv().GithubRepoFactory.Client = ghmock.NewMockedHTTPClient()
 
-	repositories := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default", // actually org1
-		GVR:       provisioning.RepositoryResourceInfo.GroupVersionResource(),
-	})
-	connections := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       provisioning.ConnectionResourceInfo.GroupVersionResource(),
-	})
-	jobsClient := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       provisioning.JobResourceInfo.GroupVersionResource(),
-	})
-	foldersClient := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       folder.FolderResourceInfo.GroupVersionResource(),
-	})
-	dashboardsV0 := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       dashboardV0.DashboardResourceInfo.GroupVersionResource(),
-	})
-	dashboardsV1 := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       dashboardV1.DashboardResourceInfo.GroupVersionResource(),
-	})
-	dashboardsV2Client := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       dashboardsV2.DashboardResourceInfo.GroupVersionResource(),
-	})
-	dashboardsV2alpha1Client := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       dashboardsV2alpha1.DashboardResourceInfo.GroupVersionResource(),
-	})
-	dashboardsV2beta1Client := k8sHelper.GetResourceClient(apis.ResourceClientArgs{
-		User:      k8sHelper.Org1.Admin,
-		Namespace: "default",
-		GVR:       dashboardsV2beta1.DashboardResourceInfo.GroupVersionResource(),
-	})
-
-	gv := &schema.GroupVersion{Group: "provisioning.grafana.app", Version: "v0alpha1"}
-	adminClient := k8sHelper.Org1.Admin.RESTClient(t, gv)
-	editorClient := k8sHelper.Org1.Editor.RESTClient(t, gv)
-	viewerClient := k8sHelper.Org1.Viewer.RESTClient(t, gv)
-
-	h := &ProvisioningTestHelper{
-		ProvisioningPath: provisioningPath,
-		Namespace:        "default", // Default namespace (org1)
-		K8sTestHelper:    k8sHelper,
-
-		Repositories:       repositories,
-		Connections:        connections,
-		AdminREST:          adminClient,
-		EditorREST:         editorClient,
-		ViewerREST:         viewerClient,
-		Jobs:               jobsClient,
-		Folders:            foldersClient,
-		DashboardsV0:       dashboardsV0,
-		DashboardsV1:       dashboardsV1,
-		DashboardsV2:       dashboardsV2Client,
-		DashboardsV2alpha1: dashboardsV2alpha1Client,
-		DashboardsV2beta1:  dashboardsV2beta1Client,
-	}
+	h := NewProvisioningTestHelper(t, k8sHelper, provisioningPath)
 
 	// A bootstrap repository is registered at startup and never re-registered, so
 	// wiping it here would leave the test nothing to assert on.
@@ -1884,7 +1809,7 @@ func buildProvisioningHelper(t *testing.T, k8sHelper *apis.K8sTestHelper, provis
 
 func RunGrafana(t *testing.T, options ...GrafanaOption) *ProvisioningTestHelper {
 	provisioningPath := t.TempDir()
-	opts := defaultGrafanaOpts(provisioningPath)
+	opts := DefaultGrafanaOpts(provisioningPath)
 	for _, o := range options {
 		o(&opts)
 	}
@@ -1900,7 +1825,7 @@ func runGrafanaShared(t *testing.T, options ...GrafanaOption) (*ProvisioningTest
 	provisioningPath, err := os.MkdirTemp("", "grafana-provisioning-*") //nolint:usetesting // must outlive the initializing test
 	require.NoError(t, err, "failed to create shared provisioning temp dir")
 
-	opts := defaultGrafanaOpts(provisioningPath)
+	opts := DefaultGrafanaOpts(provisioningPath)
 	for _, o := range options {
 		o(&opts)
 	}
