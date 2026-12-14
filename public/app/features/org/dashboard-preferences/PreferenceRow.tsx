@@ -1,9 +1,8 @@
 import { css, cx } from '@emotion/css';
-import { type ReactElement } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Badge, Field, IconButton, useStyles2 } from '@grafana/ui';
+import { Badge, Field, type FieldProps, IconButton, useStyles2 } from '@grafana/ui';
 
 /** Where a row's value comes from. Other tiers' forms can add kinds, such as a parent folder. */
 export type PreferenceSource = { kind: 'default' } | { kind: 'set'; tierLabel: string };
@@ -18,7 +17,7 @@ export interface PreferenceRowProps {
   onRevert: () => void;
   error?: string;
   /** The control. Field passes it `invalid` and links the label to its id. */
-  children: ReactElement;
+  children: FieldProps['children'];
 }
 
 export function PreferenceRow({
