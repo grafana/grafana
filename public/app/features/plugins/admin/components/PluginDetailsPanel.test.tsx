@@ -200,7 +200,7 @@ describe('PluginDetailsPanel', () => {
     expect(screen.queryByTestId('plugin-details-documentation-link')).not.toBeInTheDocument();
   });
 
-  it('should keep the external documentation link when the docs tab only covers a newer version', () => {
+  it('should only show the external documentation link when the docs tab only covers a newer version', () => {
     render(
       <PluginDetailsPanel
         plugin={mockPlugin}
@@ -209,7 +209,7 @@ describe('PluginDetailsPanel', () => {
       />
     );
 
-    expect(screen.getByTestId('plugin-details-docs-tab-link')).toBeInTheDocument();
+    expect(screen.queryByTestId('plugin-details-docs-tab-link')).not.toBeInTheDocument();
     expect(screen.getByTestId('plugin-details-documentation-link')).toHaveAttribute(
       'href',
       'https://test-plugin.com/docs'

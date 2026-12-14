@@ -40,7 +40,7 @@ type Props = {
 
 export function PluginDetailsPanel(props: Props): React.ReactElement | null {
   const { pluginExtentionsInfo, plugin, width = '250px', docsTab } = props;
-  const docsTabUrl = docsTab && !docsTab.active ? docsTab.url : undefined;
+  const docsTabUrl = docsTab?.hasInAppDocs && !docsTab.active ? docsTab.url : undefined;
   // the in-app docs replace the developer's external documentation link
   const documentationUrl = docsTab?.hasInAppDocs ? undefined : plugin.details?.documentationUrl;
   const [reportAbuseModalOpen, setReportAbuseModalOpen] = useState(false);
