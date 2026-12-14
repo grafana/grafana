@@ -88,7 +88,8 @@ export function getYRange(field: Field): Range.MinMax {
     return [min, max];
   }
 
-  // uPlot would treat the rounded min and max as equal, so widen the range.
+  // uPlot would treat the rounded min and max as equal, so widen the range. The widened range still holds the
+  // original values, which can be outside the rounded ones, for example -0.4 and -0.2 with no decimals.
   if (roundedMin === 0) {
     roundedMax = 1;
   } else if (roundedMin < 0) {
@@ -96,5 +97,5 @@ export function getYRange(field: Field): Range.MinMax {
   } else {
     roundedMax *= 2;
   }
-  return [roundedMin, roundedMax];
+  return [Math.min(roundedMin, min), Math.max(roundedMax, max)];
 }

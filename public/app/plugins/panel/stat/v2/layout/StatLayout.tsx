@@ -211,7 +211,8 @@ const getStyles = (
           // Lines up with the text, and sits on the bottom edge of the panel.
           left: padding,
           bottom: 0,
-          zIndex: 0,
+          // Below the text. The panel isolates its stacking context, so this stays above the panel background.
+          zIndex: -1,
         }
       : {
           flex: 1,

@@ -9,6 +9,8 @@ import { type ChartHover, getXLabels, prepareChartConfig } from './chartConfig';
 import { prepareChartFrame } from './prepareChart';
 
 const LABEL_HEIGHT = 20;
+// Two time labels need this much room side by side, or they overlap.
+const MIN_LABELS_WIDTH = 120;
 
 export interface StatChartProps {
   sparkline: FieldSparkline;
@@ -51,8 +53,8 @@ export const StatChart = memo(
     }, [sparkline, theme, color, showArea, showAxes, bleed, timeZone]);
 
     const labels = useMemo(
-      () => (showAxes ? getXLabels(sparkline, timeZone) : undefined),
-      [showAxes, sparkline, timeZone]
+      () => (showAxes && width >= MIN_LABELS_WIDTH ? getXLabels(sparkline, timeZone) : undefined),
+      [showAxes, width, sparkline, timeZone]
     );
     const plotHeight = labels ? height - LABEL_HEIGHT : height;
 

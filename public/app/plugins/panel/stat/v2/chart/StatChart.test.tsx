@@ -38,6 +38,13 @@ describe('StatChart', () => {
     expect(screen.getAllByText(/^Jan 1/)).toHaveLength(2);
   });
 
+  it('drops the time labels when the chart is too narrow for both', () => {
+    setup({ showAxes: true, timeZone: 'utc', width: 60 });
+
+    expect(screen.queryByText(/^Jan 1/)).not.toBeInTheDocument();
+    expect(screen.getByTestId('stat-chart')).toBeInTheDocument();
+  });
+
   it('has no time labels without axes', () => {
     setup({ showAxes: false, timeZone: 'utc' });
 

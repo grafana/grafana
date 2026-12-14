@@ -60,6 +60,24 @@ describe('getYRange', () => {
     expect(Number(max)).toBeGreaterThan(Number(min));
   });
 
+  it.each([
+    ['negative values that round to zero', [-0.4, -0.2]],
+    ['positive values that round to zero', [0.2, 0.4]],
+    ['negative values that round to the same integer', [-4.6, -4.5]],
+    ['positive values that round to the same integer', [4.5, 4.6]],
+  ])('keeps every sample inside the widened range: %s', (_name, values) => {
+    const { y } = sparkline(values);
+    y.config = { decimals: 0 };
+
+    const [min, max] = getYRange(y);
+
+    expect(Number(max)).toBeGreaterThan(Number(min));
+    values.forEach((v) => {
+      expect(v).toBeGreaterThanOrEqual(Number(min));
+      expect(v).toBeLessThanOrEqual(Number(max));
+    });
+  });
+
   it('respects the configured min and max', () => {
     const { y } = sparkline([5, 6, 7]);
     y.config = { min: 0, max: 100 };
