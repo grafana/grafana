@@ -85,8 +85,15 @@ describe('getComparisonInput', () => {
     expect(input.absoluteText).toBe('10');
   });
 
-  it('returns undefined when nothing changes from zero to zero', () => {
-    expect(getComparisonInput(displayValue([0, 0]), theme, 'utc', undefined)).toBeUndefined();
+  it('keeps the absolute change when nothing changes from zero to zero and the percent is not a number', () => {
+    const value = displayValue([0, 0]);
+    expect(value.display.percentChange).toBeNaN();
+
+    const input = getComparisonInput(value, theme, 'utc', undefined)!;
+
+    expect(input.percentChange).toBeUndefined();
+    expect(input.absoluteChange).toBe(0);
+    expect(input.absoluteText).toBe('0');
   });
 
   it.each([

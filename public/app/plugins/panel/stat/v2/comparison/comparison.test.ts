@@ -71,6 +71,17 @@ describe('getComparisonContent', () => {
     expect(getComparisonContent(flat, 'both', labels).badgeText).toBe('0 (0%)');
   });
 
+  it('says there is no change when the percent is unavailable and the absolute change is zero', () => {
+    const zeroToZero = { absoluteChange: 0, absoluteText: '0' };
+
+    const absolute = getComparisonContent(zeroToZero, 'absolute', labels);
+    expect(absolute.direction).toBe('flat');
+    expect(absolute.badgeText).toBe('0');
+    expect(absolute.tooltipLines[0]).toBe('No change 0');
+    expect(getComparisonContent(zeroToZero, 'percent', labels).badgeText).toBe('0');
+    expect(getComparisonContent(zeroToZero, 'both', labels).badgeText).toBe('0');
+  });
+
   it('shows both values together', () => {
     expect(getComparisonContent(input, 'both', labels).badgeText).toBe('+291 K (6.4%)');
   });

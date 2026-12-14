@@ -47,11 +47,12 @@ export function getComparisonInput(
   timeRange: TimeRange | undefined
 ): ComparisonInput | undefined {
   const percentChange = value.display.percentChange;
-  if (percentChange == null || Number.isNaN(percentChange)) {
+  if (percentChange == null) {
     return undefined;
   }
 
-  // A change from zero is infinite, which has no percent to show. Its absolute change is still valid.
+  // A change from zero is infinite, and from zero to zero it is not a number. Neither has a percent to show, but
+  // the absolute change is still valid.
   const input: ComparisonInput = { percentChange: Number.isFinite(percentChange) ? percentChange : undefined };
 
   const field = value.colIndex != null ? value.view?.dataFrame.fields[value.colIndex] : undefined;
