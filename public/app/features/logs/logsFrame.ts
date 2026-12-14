@@ -1,6 +1,7 @@
 import { type DataFrame, FieldCache, FieldType, type FieldWithIndex, DataFrameType, type Labels } from '@grafana/data';
 
 import { parseLegacyLogsFrame } from './legacyLogsFrame';
+import { logFrameLabelsToLabels } from './logFrameLabels';
 
 // these are like Labels, but their values can be
 // arbitrary structures, not just strings
