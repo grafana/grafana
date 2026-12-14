@@ -24,8 +24,12 @@ export function invalidatePluginSettingsCache(pluginId: string): void {
 /**
  * Drops the plugin settings cached under every key except `keptKey`. Each settings fetch calls it with
  * its own key, because discovery can move a plugin between the legacy endpoint and an API version from
- * one call to the next: the copies cached from the other endpoints are older than the fetch and would
- * be served once discovery moves the plugin back.
+ * one call to the next, and the copies cached from the other endpoints are older than the fetch.
+ *
+ * Without it, for example:
+ * 1. Disabling an app through the API caches `enabled: false` under the API key and resets discovery.
+ * 2. Discovery no longer lists the disabled app's group, so enabling it goes through the legacy endpoint.
+ * 3. Discovery lists the group again, so the next read uses the API key and returns `enabled: false`.
  */
 export function invalidateOtherPluginSettingsCaches(pluginId: string, keptKey: string): void {
   for (const key of getSettingsCacheKeys(pluginId)) {
