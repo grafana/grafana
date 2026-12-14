@@ -86,11 +86,16 @@ export function extraStep(kind: 'identity' | 'workload', full: readonly TargetFi
  * The filters a selector built from the service's own names keeps: the env, and the cluster and namespace the user
  * chose. Those selectors find a service by another name, so without these a same-named service in another
  * environment could answer first, and a panel stops at the first answer.
+ *
+ * The chosen cluster is the service's env, so a config that maps the env already holds it on the config's own label.
+ * The chosen cluster then stays out, because its field is the first candidate and a stream may carry another one,
+ * which these selectors cannot swap. Without a mapped env the chosen cluster is the only guard and stays.
  */
 function keptFilters(roled: readonly RoledFilter[], scope: ScopeChoice): TargetFilter[] {
+  const hasEnv = roled.some(({ role }) => role === 'env');
   return roled.flatMap(({ filter, role }) =>
     role === 'env' ||
-    role === 'cluster' ||
+    (role === 'cluster' && !hasEnv) ||
     (role === 'namespace' && scope.namespace !== undefined && filter.value === scope.namespace)
       ? [filter]
       : []

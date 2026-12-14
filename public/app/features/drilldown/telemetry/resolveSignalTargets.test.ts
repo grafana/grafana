@@ -196,6 +196,40 @@ describe('resolveSignalTargets', () => {
         });
       });
 
+      it('leaves out the chosen cluster when the config maps the env to another label, because the env holds it', () => {
+        const targets = resolveSignalTargets(
+          all({
+            log: {
+              status: 'ok',
+              configs: [config('loki', 'loki-1', { labelMapping: { job: 'job', asserts_env: 'k8s_cluster_name' } })],
+            },
+            trace: {
+              status: 'ok',
+              configs: [
+                config('tempo', 'tempo-1', {
+                  labelMapping: { name: 'span.service_name', asserts_env: 'resource.k8s.cluster.name' },
+                }),
+              ],
+            },
+          }),
+          withNames,
+          { cluster: 'prod' }
+        );
+
+        expect(targets.log).toMatchObject({
+          alternatives: expect.arrayContaining([
+            [label('service_name', 'banking-svc'), label('k8s_cluster_name', 'prod')],
+          ]),
+          keep: [label('k8s_cluster_name', 'prod')],
+        });
+        expect(targets.trace).toMatchObject({
+          alternatives: expect.arrayContaining([
+            [label('resource.service.name', 'banking-svc'), label('resource.k8s.cluster.name', 'prod')],
+          ]),
+          keep: [label('resource.k8s.cluster.name', 'prod')],
+        });
+      });
+
       it('leaves out a namespace the config maps and the user did not choose, and the env a service lacks', () => {
         const targets = resolveSignalTargets(
           all({

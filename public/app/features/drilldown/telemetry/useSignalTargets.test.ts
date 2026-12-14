@@ -367,6 +367,31 @@ describe('useSignalTargets', () => {
       );
     });
 
+    it('does not require a cluster label the config did not map when the env is mapped and a cluster is chosen', async () => {
+      workloadMock.mockResolvedValue({ ...workload, cluster: undefined });
+      configsMock.mockResolvedValue({
+        ...loaded,
+        log: { status: 'ok', configs: [mapping('loki', 'loki-1', { job: 'job', asserts_env: 'k8s_cluster_name' })] },
+      });
+
+      const { result } = renderHook(() => useSignalTargets('kg-1', [router], {}, { cluster: 'ops-eu-south-0' }));
+
+      await waitFor(() =>
+        expect(result.current.status === 'ready' && result.current.targets.get(3)?.log).toMatchObject({
+          alternatives: expect.arrayContaining([
+            [
+              label('namespace', 'grafana-router'),
+              label('container', 'router'),
+              label('k8s_cluster_name', 'ops-eu-south-0'),
+            ],
+          ]),
+        })
+      );
+      const log = result.current.status === 'ready' ? result.current.targets.get(3)?.log : undefined;
+      const workloadStep = log?.status === 'resolved' ? log.alternatives?.at(-1) : undefined;
+      expect(workloadStep?.map((filter) => filter.key)).not.toContain('cluster');
+    });
+
     it('keeps the selectors the target already had before the workload stream', async () => {
       configsMock.mockResolvedValue({
         ...loaded,
