@@ -35,7 +35,7 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
   const styles = useStyles2(getStyles);
   const theme = useTheme2();
   const isMobile = useMedia(`(max-width: ${theme.breakpoints.values.sm}px)`);
-  // One pane at a time, as in the dashboard's sidebar.
+
   const [openPane, setOpenPane] = useState<'outline' | 'comments' | undefined>();
   const isOutlineOpen = openPane === 'outline';
   const isCommentsOpen = openPane === 'comments';
@@ -48,8 +48,6 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
     contentMargin: 1,
     position: 'right',
     persistenceKey: 'notebook',
-    // Docked, the sidebar takes its width from the notebook instead of floating over it. The user's own choice, once
-    // made, is remembered and wins.
     defaultToDocked: true,
     onClosePane: () => setOpenPane(undefined),
     defaultIsHidden: isMobile,
@@ -99,7 +97,7 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
             />
             {commentsAvailable && (
               <Sidebar.Button
-                icon="comment-alt"
+                icon="comment-alt-message"
                 onClick={() => setOpenPane(isCommentsOpen ? undefined : 'comments')}
                 title={t('notebook.sidebar.comments.title', 'Comments')}
                 tooltip={t('notebook.sidebar.comments.tooltip', 'Comments')}
