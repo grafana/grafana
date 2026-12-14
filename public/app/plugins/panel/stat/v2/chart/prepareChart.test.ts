@@ -106,6 +106,21 @@ describe('getMarkedIndex', () => {
     expect(getMarkedIndex(s, prepareChartFrame(s)!)).toBe(2);
   });
 
+  it('marks the selected row when timestamps repeat', () => {
+    // Max picks index 1 (9), which shares its time with index 0 (2).
+    const s = { ...sparkline([2, 9, 3], [1000, 1000, 2000]), highlightIndex: 1 };
+    const frame = prepareChartFrame(s)!;
+
+    expect(frame.fields[1].values[getMarkedIndex(s, frame)]).toBe(9);
+  });
+
+  it('marks the selected row when timestamps repeat and the frame is sorted', () => {
+    const s = { ...sparkline([3, 2, 9], [3000, 1000, 1000]), highlightIndex: 2 };
+    const frame = prepareChartFrame(s)!;
+
+    expect(frame.fields[1].values[getMarkedIndex(s, frame)]).toBe(9);
+  });
+
   it('falls back to the last value when the marked point has no value', () => {
     const s = { ...sparkline([5, null, 18]), highlightIndex: 1 };
 

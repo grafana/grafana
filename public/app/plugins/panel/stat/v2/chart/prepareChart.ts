@@ -63,10 +63,20 @@ export function getLastValueIndex(frame: DataFrame): number {
 export function getMarkedIndex(sparkline: FieldSparkline, frame: DataFrame): number {
   const highlight = sparkline.highlightIndex;
   if (typeof highlight === 'number') {
-    // The frame can be sorted or gain null points, so find the point again by its time.
-    const time = sparkline.x?.values[highlight];
-    const index = time != null ? frame.fields[0].values.indexOf(time) : highlight;
-    const value = frame.fields[1].values[index];
+    // The frame can be sorted or gain null points, so find the point again. Timestamps can repeat, so the time
+    // alone can land on another row. The value picks the row the calculation selected among those.
+    const time = sparkline.x ? sparkline.x.values[highlight] : highlight;
+    const selected = sparkline.y.values[highlight];
+    const times = frame.fields[0].values;
+    const values = frame.fields[1].values;
+    let index = -1;
+    if (time != null) {
+      index = times.findIndex((t, i) => t === time && values[i] === selected);
+      if (index < 0) {
+        index = times.indexOf(time);
+      }
+    }
+    const value = values[index];
     if (index >= 0 && typeof value === 'number' && Number.isFinite(value)) {
       return index;
     }
