@@ -3,6 +3,8 @@ import { render, screen, userEvent } from 'test/test-utils';
 
 import { API_GROUP, API_VERSION, type AlertRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { useAssistant } from '@grafana/assistant';
+import { type PluginExtensionLink, PluginExtensionTypes } from '@grafana/data';
+import { setPluginLinksHook } from '@grafana/runtime';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -16,6 +18,15 @@ jest.mock('@grafana/assistant', () => ({
   useAssistant: jest.fn(),
 }));
 const mockUseAssistant = jest.mocked(useAssistant);
+
+function pluginLink(pluginId: string, title: string): PluginExtensionLink {
+  return { id: title, pluginId, title, description: title, type: PluginExtensionTypes.link, onClick: jest.fn() };
+}
+
+setPluginLinksHook(() => ({
+  links: [pluginLink('grafana-slo-app', 'Edit this SLO'), pluginLink('other-app', 'Other plugin action')],
+  isLoading: false,
+}));
 
 function setAssistantAvailable(isAvailable: boolean) {
   mockUseAssistant.mockReturnValue({
@@ -169,5 +180,23 @@ describe('AlertRuleActions', () => {
     await userEvent.click(await screen.findByRole('menuitem', { name: /Silence notifications/i }));
 
     expect(await screen.findByRole('dialog')).toBeInTheDocument();
+  });
+
+  it("shows only the actions of the plugin that created the rule, not other plugins' actions", async () => {
+    const rule = ruleWithPerms();
+    rule.spec.labels = { __grafana_origin: 'plugin/grafana-slo-app' };
+    renderActions(rule);
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: 'Edit this SLO' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Other plugin action' })).not.toBeInTheDocument();
+  });
+
+  it('shows no plugin actions for a rule no plugin created', async () => {
+    renderActions(ruleWithPerms());
+
+    await userEvent.click(screen.getByRole('button', { name: 'More' }));
+    expect(await screen.findByRole('menuitem', { name: /Copy link/i })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Edit this SLO' })).not.toBeInTheDocument();
   });
 });
