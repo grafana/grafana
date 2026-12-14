@@ -497,6 +497,7 @@ func TestUnprovisionDashboard(t *testing.T) {
 
 	ctx, k8sCliMock := setupK8sDashboardTests(service)
 	dash := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": dashboardv0.APIVERSION,
 		"metadata": map[string]any{
 			"name": "uid",
 			"annotations": map[string]any{
@@ -581,7 +582,8 @@ func TestUnprovisionV2Dashboard(t *testing.T) {
 	// The v2 spec must be written back through the v2 API, which accepts it
 	writtenAsV2 := mock.MatchedBy(func(obj *unstructured.Unstructured) bool {
 		_, hasElements := obj.Object["spec"].(map[string]any)["elements"]
-		return obj.GetAPIVersion() == dashboardv2.APIVERSION && hasElements
+		_, stillManaged := obj.GetAnnotations()[utils.AnnoKeyManagerKind]
+		return obj.GetAPIVersion() == dashboardv2.APIVERSION && hasElements && !stillManaged
 	})
 	k8sCliMock.On("Update", mock.Anything, writtenAsV2, mock.Anything, mock.Anything).Return(dash, nil)
 	k8sCliMock.On("GetNamespace", mock.Anything).Return("default")
