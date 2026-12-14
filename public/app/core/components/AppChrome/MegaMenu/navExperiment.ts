@@ -1,4 +1,5 @@
-import { reportExperimentView } from '@grafana/runtime';
+import { config, reportExperimentView } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 /**
  * Instrumentation for the Configurable Nav A/B experiment (behind `grafana.customizableMegaMenu`).
@@ -15,23 +16,31 @@ export type NavExperimentVariant = 'treatment' | 'control';
 
 let currentVariant: NavExperimentVariant | undefined;
 let hasExposed = false;
+const exposedFlags = new Set<string>();
+
+// Cloud stacks run in a `stacks-<id>` namespace; the warehouse maps the stack to its Cloud org
+function getStackId(): number | undefined {
+  const match = /^stacks-(\d+)$/.exec(config.namespace);
+  return match ? Number(match[1]) : undefined;
+}
 
 export function setNavExperimentVariant(variant: NavExperimentVariant) {
   currentVariant = variant;
 }
 
 /**
- * Extra properties stamped onto the existing KPI interactions so they can be attributed to the
- * experiment variant. The org/tenant identifiers needed to filter to the eligible cohort at
- * analysis time are already attached to every event by the analytics backends, so they aren't
- * duplicated here.
+ * Extra properties stamped onto the mega menu interactions so they can be attributed to the nav
+ * flags and the experiment variant. The in-stack org id the analytics backends attach is not the
+ * Cloud org, so the stack id is stamped here for the warehouse to map to one.
  */
 export function getNavExperimentPayload(): Record<string, unknown> {
-  if (!currentVariant) {
-    return {};
-  }
+  const client = getFeatureFlagClient();
+  const stackId = getStackId();
   return {
-    experiment_nav_customization: currentVariant,
+    nav_info_arch_refresh: client.getBooleanValue(FlagKeys.GrafanaNavigationInfoArchRefresh, false),
+    nav_admin_sub_nav: client.getBooleanValue(FlagKeys.GrafanaNavigationAdminSubNav, false),
+    ...(stackId !== undefined ? { stack_id: stackId } : {}),
+    ...(currentVariant ? { experiment_nav_customization: currentVariant } : {}),
   };
 }
 
@@ -45,4 +54,20 @@ export function reportNavExperimentViewOnce(variant: NavExperimentVariant) {
   }
   hasExposed = true;
   reportExperimentView(NAV_EXPERIMENT_ID, NAV_EXPERIMENT_GROUP, variant);
+}
+
+/**
+ * Fire an exposure event per nav flag, once per page load, so each flag has a denominator per arm.
+ */
+export function reportNavFlagExposuresOnce(flags: { infoArchRefresh: boolean; adminSubNav: boolean }) {
+  const exposures = [
+    ['navigationInfoArchRefresh', flags.infoArchRefresh],
+    ['navigationAdminSubNav', flags.adminSubNav],
+  ] as const;
+  for (const [id, enabled] of exposures) {
+    if (!exposedFlags.has(id)) {
+      exposedFlags.add(id);
+      reportExperimentView(id, NAV_EXPERIMENT_GROUP, enabled ? 'treatment' : 'control');
+    }
+  }
 }

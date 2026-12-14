@@ -597,10 +597,10 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				errNil: false,
 			},
 			{
-				name:   "should not be able to update from provenance api to none",
+				name:   "should be able to update from provenance api to none",
 				from:   models.ProvenanceAPI,
 				to:     models.ProvenanceNone,
-				errNil: false,
+				errNil: true,
 			},
 			{
 				name:   "should not be able to update from provenance file to api",
@@ -614,6 +614,18 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				to:     models.ProvenanceNone,
 				errNil: false,
 			},
+			{
+				name:   "should be able to update from provenance 'converted prometheus' to none",
+				from:   models.ProvenanceConvertedPrometheus,
+				to:     models.ProvenanceNone,
+				errNil: true,
+			},
+			{
+				name:   "should not be able to update from provenance api to 'converted prometheus'",
+				from:   models.ProvenanceAPI,
+				to:     models.ProvenanceConvertedPrometheus,
+				errNil: false,
+			},
 		}
 		for _, test := range tests {
 			t.Run(test.name, func(t *testing.T) {
@@ -624,6 +636,9 @@ func TestIntegrationAlertRuleService(t *testing.T) {
 				_, err = ruleService.UpdateAlertRule(t.Context(), u, rule, models.ProvenanceToManagerProperties(test.to))
 				if test.errNil {
 					require.NoError(t, err)
+					_, stored, err := ruleService.GetAlertRule(t.Context(), u, rule.UID)
+					require.NoError(t, err)
+					require.Equal(t, models.ProvenanceToManagerProperties(test.to), stored)
 				} else {
 					require.Error(t, err)
 					require.True(t, errProvenanceMismatch.Base.Is(err))
@@ -1362,6 +1377,143 @@ func TestUpdateAlertRule(t *testing.T) {
 			})
 			require.Empty(t, updates)
 		})
+
+		t.Run("when there are no changes but the manager is released it should be written", func(t *testing.T) {
+			service, _, provenanceStore, ac := initServiceWithData(t)
+			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+				return false, nil
+			}
+			var authorizedUpdates []int
+			ac.AuthorizeRuleChangesFunc = func(ctx context.Context, user identity.Requester, change *ngrulesvc.GroupDelta) error {
+				authorizedUpdates = append(authorizedUpdates, len(change.Update))
+				return nil
+			}
+
+			rule := models.CopyRule(rules[0])
+			_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+			require.NoError(t, err)
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceAPI))
+
+			_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			require.NoError(t, err)
+			// The rule is authorized as an update once it is known that the manager changes.
+			require.Equal(t, []int{0, 1}, authorizedUpdates)
+
+			_, stored, err := service.GetAlertRule(t.Context(), u, rule.UID)
+			require.NoError(t, err)
+			require.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceNone), stored)
+		})
+
+		t.Run("when there are no changes and the manager is released from a file it should be refused", func(t *testing.T) {
+			service, ruleStore, provenanceStore, ac := initServiceWithData(t)
+			ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+				return false, nil
+			}
+
+			rule := models.CopyRule(rules[0])
+			_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+			require.NoError(t, err)
+			require.NoError(t, provenanceStore.SetProvenance(t.Context(), rule, orgID, models.ProvenanceFile))
+
+			_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+			require.Error(t, err)
+			require.True(t, errProvenanceMismatch.Base.Is(err))
+
+			_, stored, err := service.GetAlertRule(t.Context(), u, rule.UID)
+			require.NoError(t, err)
+			require.Equal(t, models.ProvenanceToManagerProperties(models.ProvenanceFile), stored)
+			require.Empty(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+				a, ok := cmd.([]models.UpdateRule)
+				return a, ok
+			}))
+		})
+
+		for _, storedKind := range []utils.ManagerKind{utils.ManagerKindTerraform, utils.ManagerKindKubectl} {
+			t.Run(fmt.Sprintf("when there are no changes to a rule managed by %s it should be successful", storedKind), func(t *testing.T) {
+				service, ruleStore, provenanceStore, ac := initServiceWithData(t)
+				ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+					return false, nil
+				}
+				// The fake store keeps only the coarse provenance, so return the specific manager directly.
+				provenanceStore.GetManagerPropertiesFunc = func(ctx context.Context, o models.Provisionable, org int64) (utils.ManagerProperties, error) {
+					return utils.ManagerProperties{Kind: storedKind, Identity: "some-identity"}, nil
+				}
+
+				rule := models.CopyRule(rules[0])
+				_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+				require.NoError(t, err)
+
+				// The legacy API sends the coarse classic manager for a rule managed by Terraform or kubectl.
+				_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceAPI))
+				require.NoError(t, err)
+
+				require.Empty(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+					a, ok := cmd.([]models.UpdateRule)
+					return a, ok
+				}))
+				for _, call := range provenanceStore.Calls {
+					require.NotEqual(t, "SetManagerProperties", call.MethodName)
+				}
+			})
+
+			t.Run(fmt.Sprintf("when there are no changes but a rule managed by %s is released it should be written", storedKind), func(t *testing.T) {
+				service, ruleStore, provenanceStore, ac := initServiceWithData(t)
+				ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+					return false, nil
+				}
+				provenanceStore.GetManagerPropertiesFunc = func(ctx context.Context, o models.Provisionable, org int64) (utils.ManagerProperties, error) {
+					return utils.ManagerProperties{Kind: storedKind, Identity: "some-identity"}, nil
+				}
+
+				rule := models.CopyRule(rules[0])
+				_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+				require.NoError(t, err)
+
+				_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+				require.NoError(t, err)
+
+				require.Len(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+					a, ok := cmd.([]models.UpdateRule)
+					return a, ok
+				}), 1)
+				var written []utils.ManagerProperties
+				for _, call := range provenanceStore.Calls {
+					if call.MethodName == "SetManagerProperties" {
+						written = append(written, call.Arguments[3].(utils.ManagerProperties))
+					}
+				}
+				require.Equal(t, []utils.ManagerProperties{{}}, written)
+			})
+		}
+
+		// These managers map to provenance none, the same as a release, so the release must not look unchanged.
+		for _, storedKind := range []utils.ManagerKind{utils.ManagerKindPlugin, utils.ManagerKindGrafana, utils.ManagerKindFileProvisioning, "some-custom-manager"} {
+			t.Run(fmt.Sprintf("when there are no changes and a rule managed by %s is released it should be refused", storedKind), func(t *testing.T) {
+				service, ruleStore, provenanceStore, ac := initServiceWithData(t)
+				ac.CanWriteAllRulesFunc = func(ctx context.Context, user identity.Requester) (bool, error) {
+					return false, nil
+				}
+				provenanceStore.GetManagerPropertiesFunc = func(ctx context.Context, o models.Provisionable, org int64) (utils.ManagerProperties, error) {
+					return utils.ManagerProperties{Kind: storedKind, Identity: "some-identity"}, nil
+				}
+
+				rule := models.CopyRule(rules[0])
+				_, err := service.ruleStore.InsertAlertRules(t.Context(), models.NewUserUID(u), []models.InsertRule{{AlertRule: *rule}})
+				require.NoError(t, err)
+
+				_, err = service.UpdateAlertRule(t.Context(), u, *rule, models.ProvenanceToManagerProperties(models.ProvenanceNone))
+				require.Error(t, err)
+				require.True(t, errProvenanceMismatch.Base.Is(err))
+
+				require.Empty(t, ruleStore.GetRecordedCommands(func(cmd any) (any, bool) {
+					a, ok := cmd.([]models.UpdateRule)
+					return a, ok
+				}))
+				for _, call := range provenanceStore.Calls {
+					require.NotEqual(t, "SetManagerProperties", call.MethodName)
+				}
+			})
+		}
 	})
 
 	// NoGroup-specific tests for UpdateAlertRule
