@@ -3403,15 +3403,6 @@ var (
 			Generate:     Generate{React: true},
 		},
 		{
-			Name:         "datasources.querier.chunkedPartialResults",
-			Description:  "Show the data of a chunked query response on panels and in Explore as it arrives",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaDatasourcesCoreServicesSquad,
-			HideFromDocs: true,
-			Expression:   "false",
-			Generate:     Generate{React: true},
-		},
-		{
 			Name:        "grafana.panelPluginTransformations",
 			Description: "Let panel plugins register system transformations",
 			Stage:       FeatureStageExperimental,
