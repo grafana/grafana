@@ -7455,6 +7455,14 @@
     "placeholder": "选择数据面板",
     "unknown-dashboard": "未知数据面板 ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "此数据源不支持筛选条件。",
@@ -7956,11 +7964,6 @@
       },
       "resource-validation-error-title": "无法保存更改",
       "save-and-overwrite": "保存并覆盖"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "添加转换"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}}由 <person />",
@@ -13718,7 +13721,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "使用 k6 和 Synthetic Monitoring 洞察优化性能。",
-      "title": "测试与合成"
+      "title": ""
     },
     "upgrading": {
       "title": "统计信息和许可证"
@@ -16422,6 +16425,7 @@
       "min-interval": "最小间隔",
       "min-interval-tooltip": "间隔的下限。如果数据每分钟写入一次，建议设置为写入频率，例如 1m。",
       "no-limit": "无限制",
+      "region-label": "",
       "relative-time": "相对时间",
       "relative-time-tooltip": "覆盖单个面板的相对时间范围。例如，要配置过去 5 分钟，请使用 now-5m。",
       "time-range-max-data-points": "时间范围/最大数据点",
@@ -16486,6 +16490,14 @@
       "card-click": "选择卡片 {{id}}",
       "card-multi-select": "将卡片 {{id}} 包含在批量选择中",
       "data": "数据",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "选择...",
       "footer-select-label": "选择多个项目",
       "more-add-options": "",
@@ -18140,12 +18152,6 @@
     "empty": {
       "add-transformation-body": "转换允许在显示可视化之前以各种方式更改数据。<br/>这包括将数据连接在一起、重命名字段、进行计算、设置数据显示格式等。",
       "add-transformation-header": "添加转换"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "转换允许在显示可视化之前以各种方式更改数据。<br/>这包括将数据连接在一起、重命名字段、进行计算、设置数据显示格式等。",
-        "add-transformation-header": "开始转换数据"
-      }
     }
   },
   "transformers": {

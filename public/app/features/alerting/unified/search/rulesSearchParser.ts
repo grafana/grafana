@@ -5,7 +5,7 @@ import {
   type PromRuleType,
   isPromAlertingRuleState,
 } from '../../../../types/unified-alerting-dto';
-import { getRuleHealth, getRuleSource, isPromRuleType } from '../utils/rules';
+import { isPromRuleType } from '../utils/rules';
 
 import * as terms from './search.terms';
 import {
@@ -61,6 +61,32 @@ export enum RuleHealth {
 export enum RuleSource {
   Grafana = 'grafana',
   DataSource = 'datasource',
+}
+
+export function getRuleHealth(health: string): RuleHealth | undefined {
+  switch (health) {
+    case 'ok':
+      return RuleHealth.Ok;
+    case 'nodata':
+      return RuleHealth.NoData;
+    case 'error':
+    case 'err': // Prometheus-compat data sources
+      return RuleHealth.Error;
+    case 'unknown':
+      return RuleHealth.Unknown;
+    default:
+      return undefined;
+  }
+}
+
+function getRuleSource(source: string): RuleSource | undefined {
+  if (source === 'grafana') {
+    return RuleSource.Grafana;
+  }
+  if (source === 'datasource') {
+    return RuleSource.DataSource;
+  }
+  return undefined;
 }
 
 /**

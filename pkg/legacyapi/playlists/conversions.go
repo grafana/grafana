@@ -1,4 +1,4 @@
-package playlist
+package playlists
 
 import (
 	"encoding/json"
@@ -6,9 +6,10 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/util"
 )
 
+// LegacyUpdateCommandToUnstructured converts a legacy command to a playlist
+// resource named cmd.UID.
 func LegacyUpdateCommandToUnstructured(cmd UpdatePlaylistCommand) unstructured.Unstructured {
 	items := make([]map[string]string, 0, len(cmd.Items))
 	for _, item := range cmd.Items {
@@ -25,9 +26,6 @@ func LegacyUpdateCommandToUnstructured(cmd UpdatePlaylistCommand) unstructured.U
 				"items":    items,
 			},
 		},
-	}
-	if cmd.UID == "" {
-		cmd.UID = util.GenerateShortUID()
 	}
 	obj.SetName(cmd.UID)
 	return obj

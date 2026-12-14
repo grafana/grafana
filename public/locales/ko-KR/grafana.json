@@ -7455,6 +7455,14 @@
     "placeholder": "대시보드 선택",
     "unknown-dashboard": "알 수 없는 대시보드({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "이 데이터 소스는 필터를 지원하지 않습니다.",
@@ -7956,11 +7964,6 @@
       },
       "resource-validation-error-title": "변경 사항을 저장할 수 없습니다",
       "save-and-overwrite": "저장 및 덮어쓰기"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "변환 추가"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "<person /> 님({{timeAgo}}에)",
@@ -13718,7 +13721,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "k6 및 합성 모니터링 인사이트로 성능 최적화",
-      "title": "테스트 및 합성"
+      "title": ""
     },
     "upgrading": {
       "title": "통계 및 라이선스"
@@ -16422,6 +16425,7 @@
       "min-interval": "최소 간격",
       "min-interval-tooltip": "간격의 하한. 데이터 기록 빈도에 맞춰 설정하는 것이 좋습니다. 예를 들어, 데이터가 1분마다 기록된다면 1분으로 설정하세요.",
       "no-limit": "한도 없음",
+      "region-label": "",
       "relative-time": "상대 시간",
       "relative-time-tooltip": "개별 패널에 대한 상대 시간 범위를 재정의합니다. 예를 들어, '지난 5분'으로 설정하려면 'now-5m'을 사용합니다.",
       "time-range-max-data-points": "시간 범위/최대 데이터 포인트",
@@ -16486,6 +16490,14 @@
       "card-click": "{{id}} 카드 선택",
       "card-multi-select": "일괄 선택에 카드 {{id}} 포함",
       "data": "데이터",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "선택...",
       "footer-select-label": "여러 항목 선택",
       "more-add-options": "",
@@ -18140,12 +18152,6 @@
     "empty": {
       "add-transformation-body": "변환을 사용하면 시각화 표시 전에 다양한 방법으로 데이터를 변경할 수 있습니다.<br/>여기에는 데이터 병합, 필드 이름 변경, 계산, 표시용 데이터 형식 지정 등이 포함됩니다.",
       "add-transformation-header": "변환 추가"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "변환을 사용하면 시각화 표시 전에 다양한 방법으로 데이터를 변경할 수 있습니다.<br/>여기에는 데이터 병합, 필드 이름 변경, 계산, 표시용 데이터 형식 지정 등이 포함됩니다.",
-        "add-transformation-header": "데이터 변환 시작"
-      }
     }
   },
   "transformers": {

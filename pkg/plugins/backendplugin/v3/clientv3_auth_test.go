@@ -158,3 +158,15 @@ func (c *recordingClientV3) CallRoute(ctx context.Context, _ *pluginv3.CallRoute
 func (c *recordingClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
 	return &pluginv3.ConvertObjectsResponse{}, nil
 }
+
+func (c *recordingClientV3) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	panic("unimplemented")
+}
+
+func (c *recordingClientV3) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	panic("unimplemented")
+}
+
+func (c *recordingClientV3) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+	panic("unimplemented")
+}

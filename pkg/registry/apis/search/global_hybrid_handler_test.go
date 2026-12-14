@@ -83,6 +83,41 @@ func TestGlobalHybridSearchDefaultResources(t *testing.T) {
 	}
 }
 
+func TestGlobalHybridSearchForwardsDashboardLifecycle(t *testing.T) {
+	dashboards := searchv0.HybridSearchResource{Group: "dashboard.grafana.app", Resource: "dashboards"}
+	folders := searchv0.HybridSearchResource{Group: "folder.grafana.app", Resource: "folders"}
+	for _, tc := range []struct {
+		name    string
+		value   string
+		filters []*resourcepb.Requirement
+	}{
+		{name: "omitted"},
+		{name: "draft", value: "draft", filters: []*resourcepb.Requirement{{Key: "lifecycle", Operator: "in", Values: []string{"draft"}}}},
+		{name: "all", value: "all", filters: []*resourcepb.Requirement{{Key: "lifecycle", Operator: "in", Values: []string{"all"}}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &fakeHybridIndexClient{response: &resourcepb.HybridSearchResponse{}}
+			auth := authorizer.AuthorizerFunc(func(context.Context, authorizer.Attributes) (authorizer.Decision, string, error) {
+				return authorizer.DecisionAllow, "", nil
+			})
+			q := hybridQuery()
+			q.Resources = []searchv0.HybridSearchResource{folders, dashboards}
+			if tc.value != "" {
+				q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{tc.value}}}
+			}
+			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer("")).GlobalHybridSearchFor(globalHybridTargets(), nil, auth, nil)
+			w := doHybridRequest(h, hybridBody(t, q), "default", "default")
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			require.NotNil(t, client.request)
+			if tc.filters == nil {
+				assert.Empty(t, client.request.Filters)
+			} else {
+				assert.Equal(t, tc.filters, client.request.Filters)
+			}
+		})
+	}
+}
+
 func TestGlobalHybridSearchRoute(t *testing.T) {
 	client := &fakeHybridIndexClient{response: &resourcepb.HybridSearchResponse{Results: []*resourcepb.HybridSearchResult{
 		{Key: &resourcepb.ResourceKey{Group: "dashboard.grafana.app", Resource: "dashboards", Name: "same-uid"}, Title: "Operations dashboard", Score: 0.9},

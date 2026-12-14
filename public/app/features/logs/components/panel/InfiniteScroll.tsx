@@ -398,17 +398,21 @@ export const InfiniteScroll = ({
 
   const getItemKey = useCallback((index: number) => (logs[index] ? logs[index].uniqueKey : index.toString()), [logs]);
 
+  // `loadMore` is defined, or a previously defined `loadMore` is already in flight.
+  const showLoadMore = Boolean(loadMore) || infiniteLoaderState === 'loading';
+
   // Messages related to the bottom direction are rendered as an extra line at the end of the list.
   const showBottomMessage =
     infiniteLoaderState === 'pre-scroll-bottom' ||
     ((infiniteLoaderState === 'loading' || infiniteLoaderState === 'out-of-bounds') &&
       loadDirection === ScrollDirection.Bottom);
-  const itemCount = logs.length && loadMore && showBottomMessage ? logs.length + 1 : logs.length;
+  const itemCount = logs.length && showLoadMore && showBottomMessage ? logs.length + 1 : logs.length;
 
   const showTopMessage =
-    infiniteLoaderState === 'pre-scroll-top' ||
-    ((infiniteLoaderState === 'loading' || infiniteLoaderState === 'out-of-bounds') &&
-      loadDirection === ScrollDirection.Top);
+    showLoadMore &&
+    (infiniteLoaderState === 'pre-scroll-top' ||
+      ((infiniteLoaderState === 'loading' || infiniteLoaderState === 'out-of-bounds') &&
+        loadDirection === ScrollDirection.Top));
 
   return (
     <>
