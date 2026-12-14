@@ -15,6 +15,12 @@ import { canImportRulesToGMA } from '../../components/import-to-gma/useCanImport
 import { useDataSourcesForRules } from '../../hooks/useDataSourcesForRules';
 import { ALERTING_PATHS } from '../../utils/navigation';
 
+import dataSourceRulesImage from './images/data-source-rules.svg';
+import foldersImage from './images/folders.svg';
+import intervalsImage from './images/intervals.svg';
+import pagesImage from './images/pages.svg';
+import savedSearchesImage from './images/saved-searches.svg';
+
 // shortcut: placeholder until the blog post is published, swap in its URL then.
 const BLOG_POST_URL = 'https://grafana.com/blog/';
 
@@ -164,7 +170,7 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
           'Admins can turn groups into folders on the Legacy groups tab'
         ),
       ],
-      heroImageUrl: '',
+      heroImageUrl: intervalsImage,
     },
     {
       id: 'folders',
@@ -180,7 +186,7 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
         t('alerting.gma-rule-list.welcome.folders.bullet-open', 'Open a folder to see its rules and subfolders'),
         t('alerting.gma-rule-list.welcome.folders.bullet-list', 'Switch to the list view to search across all folders'),
       ],
-      heroImageUrl: '',
+      heroImageUrl: foldersImage,
     },
     {
       id: 'pages',
@@ -193,7 +199,7 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
         'Alert rules and recording rules no longer share a list'
       ),
       bullets: [t('alerting.gma-rule-list.welcome.pages.bullet-filters', 'Each page has its own search and filters')],
-      heroImageUrl: '',
+      heroImageUrl: pagesImage,
     },
     {
       id: 'saved-searches',
@@ -211,7 +217,7 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
           'Each search lands on the page for the kind of rule it finds'
         ),
       ],
-      heroImageUrl: '',
+      heroImageUrl: savedSearchesImage,
     },
   ];
 
@@ -232,7 +238,7 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
           'Import rules from your data sources to manage them here'
         ),
       ],
-      heroImageUrl: '',
+      heroImageUrl: dataSourceRulesImage,
     });
   }
 
