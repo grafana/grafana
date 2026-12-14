@@ -23,7 +23,7 @@ interface PanelEditorUIState {
   mode: DisplayMode;
 }
 
-interface PanelEditorState {
+export interface PanelEditorState {
   /* These are functions as they are mutated later on and redux toolkit will Object.freeze state so
    * we need to store these using functions instead */
   getSourcePanel: () => PanelModel;

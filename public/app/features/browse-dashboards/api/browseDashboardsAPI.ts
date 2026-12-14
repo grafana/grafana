@@ -38,20 +38,20 @@ async function refreshTeamFolders() {
   dispatch(refetchChildren({ parentUID: TEAM_FOLDERS_UID, pageSize: PAGE_SIZE }));
 }
 
-interface DeleteFoldersArgs {
+export interface DeleteFoldersArgs {
   folderUIDs: string[];
 }
 
-interface DeleteDashboardsArgs {
+export interface DeleteDashboardsArgs {
   dashboardUIDs: string[];
 }
 
-interface MoveDashboardsArgs {
+export interface MoveDashboardsArgs {
   destinationUID: string;
   dashboardUIDs: string[];
 }
 
-interface RestoreDashboardArgs {
+export interface RestoreDashboardArgs {
   dashboard: Resource<Dashboard | DashboardV2Spec>;
 }
 

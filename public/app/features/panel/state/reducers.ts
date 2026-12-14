@@ -4,7 +4,7 @@ import { type PanelPlugin } from '@grafana/data';
 
 type RootPanelsState = Record<string, PanelState>;
 
-interface PanelState {
+export interface PanelState {
   plugin?: PanelPlugin;
 }
 

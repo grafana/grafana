@@ -469,7 +469,7 @@ export function hasLibraryPanelsInV1Dashboard(dashboard: Dashboard | undefined):
   });
 }
 
-export const dashboardLog = createLogger('Dashboard');
+export const dashboardLog: ReturnType<typeof createLogger> = createLogger('Dashboard');
 
 /**
  * Checks if there are save changes but not counting time range, refresh rate and default variable value change

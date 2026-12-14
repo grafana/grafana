@@ -16,7 +16,7 @@ import {
   parseQueryToFilter,
 } from './searchParser';
 
-interface RulesFilterBase {
+export interface RulesFilterBase {
   freeFormWords: string[];
   namespace?: string;
   groupName?: string;

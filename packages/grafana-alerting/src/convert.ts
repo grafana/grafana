@@ -26,6 +26,12 @@ export {
   type AlertmanagerUserConfig,
 } from './convert/api/types';
 
+export {
+  type ConvertAlertmanagerOptions,
+  type ConvertRulesFolderOptions,
+  type ConvertRulesOptions,
+} from './convert/api/headers';
+
 // Notification settings
 export {
   type NotificationSettings,

@@ -12,7 +12,7 @@
 export { clearLoggerRegistry, getLogger, initializeLoggersRegistry, setLogger } from './services/logging/registry';
 export { type LoggerSource } from './services/logging/loggers';
 export { defineFeatureEvents } from './analyticsFramework/main';
-export type { EventProperty, Event, EventVariants } from './analyticsFramework/types';
+export type { EventProperty, Event, EventVariants, Exact } from './analyticsFramework/types';
 // Plugins bundling @grafana/plugin-compat < 0.5.0 only look for these here.
 export {
   /** @deprecated Import from `@grafana/runtime` instead. */

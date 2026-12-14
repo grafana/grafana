@@ -1,5 +1,5 @@
 import { type ReducersMapObject } from '@reduxjs/toolkit';
-import { type AnyAction, combineReducers } from 'redux';
+import { type AnyAction, combineReducers, type Reducer, type StateFromReducersMapObject } from 'redux';
 
 import { convertAPI } from '@grafana/alerting/convert';
 import { generatedAPI as legacyAPI } from '@grafana/api-clients/internal/rtkq/legacy';
@@ -67,7 +67,10 @@ export const addReducer = (newReducers: ReducersMapObject) => {
   Object.assign(addedReducers, newReducers);
 };
 
-export const createRootReducer = () => {
+type RootReducersMap = typeof rootReducers;
+
+// The explicit return type keeps the declaration emit from inlining the whole state shape, which is too long for tsc to serialize.
+export const createRootReducer = (): Reducer<StateFromReducersMapObject<RootReducersMap>, AnyAction> => {
   const appReducer = combineReducers({
     ...rootReducers,
     ...addedReducers,
