@@ -560,13 +560,20 @@ func (s *persistentStore) Insert(ctx context.Context, namespace string, spec pro
 	// establish the provisioning identity themselves before calling Insert.
 	job := &provisioning.Job{
 		ObjectMeta: metav1.ObjectMeta{
-			Namespace:   namespace,
+			Namespace: namespace,
+			Labels: map[string]string{
+				LabelRepository: spec.Repository,
+			},
 			Annotations: webhookAttributionFromContext(ctx),
 		},
 		Spec: spec,
 	}
+	// The admission mutator sets the same name and label. An older apiserver does not, and it
+	// rejects a job without a name, so the repository operator must still send them during a rollout.
+	// A test job name has a random part, so the stored name can differ from this one.
+	job.Name = appjobs.GenerateJobName(job)
 
-	// Do not add any mutations or validations here -
+	// Do not add any other mutations or validations here -
 	// Modify the jobs mutator so both endpoints:
 	// /jobs and /repositories/repo/jobs can share the logic
 	created, err := s.client.Jobs(namespace).Create(ctx, job, metav1.CreateOptions{})

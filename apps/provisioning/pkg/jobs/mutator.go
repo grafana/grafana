@@ -43,7 +43,7 @@ func (m *AdmissionMutator) Mutate(ctx context.Context, a admission.Attributes, o
 	// A job without a repository or an action is left for the validator to reject.
 	if job.Spec.Repository != "" && job.Spec.Action != "" {
 		// Generate the job name to prevent duplicates
-		job.Name = generateJobName(job)
+		job.Name = GenerateJobName(job)
 
 		if job.Labels == nil {
 			job.Labels = map[string]string{}
@@ -85,7 +85,7 @@ func (m *AdmissionMutator) Mutate(ctx context.Context, a admission.Attributes, o
 	return nil
 }
 
-func generateJobName(job *provisioning.Job) string {
+func GenerateJobName(job *provisioning.Job) string {
 	repo := job.Spec.Repository
 	switch job.Spec.Action {
 	case provisioning.JobActionMigrate, provisioning.JobActionPull:
