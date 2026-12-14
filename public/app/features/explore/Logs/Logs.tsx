@@ -312,13 +312,13 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   }, [outlineItems, getPinnedLogsCount]);
 
   useEffect(() => {
-    if (loading && !previousLoading && panelState?.logs?.id) {
-      // loading stopped, so we need to remove any permalinked log lines
-      delete panelState.logs.id;
-
+    // previousLoading is undefined on mount, so a permalinked log is only removed when a new query starts after that.
+    if (loading && previousLoading === false && panelState?.logs?.id) {
+      // a new query started, so we need to remove any permalinked log lines
       dispatch(
         changePanelState(exploreId, 'logs', {
-          ...panelState,
+          ...panelState.logs,
+          id: undefined,
         })
       );
     }
@@ -329,7 +329,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     if (!panelState?.logs?.sortOrder) {
       dispatch(
         changePanelState(exploreId, 'logs', {
-          ...panelState,
+          ...panelState?.logs,
           sortOrder: logsSortOrder,
         })
       );
