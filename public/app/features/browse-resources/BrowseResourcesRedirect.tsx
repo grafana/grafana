@@ -4,7 +4,7 @@ import { Navigate, useLocation } from 'react-router-dom-v5-compat';
 import { Trans, t } from '@grafana/i18n';
 import { reportInteraction } from '@grafana/runtime';
 import { useFlagDashboardNotebooks, useFlagGrafanaBrowseResourcesRedirect } from '@grafana/runtime/internal';
-import { Banner, Stack, TextLink } from '@grafana/ui';
+import { Banner, Box, Stack, TextLink } from '@grafana/ui';
 import { BROWSE_RESOURCES_APP_ID } from 'app/core/appPluginIds';
 import { pluginPageId, withAppSubUrl } from 'app/core/navtree/utils';
 import { NOTEBOOKS_BASE_URL } from 'app/features/notebook/urls';
@@ -57,21 +57,24 @@ export function BrowseResourcesNotice() {
   }
 
   return (
-    <Banner variant="info" onRemove={() => setDismissed(true)}>
-      <Stack wrap="wrap" alignItems="center">
-        <Trans i18nKey="browse-resources.redirect.experiment">We’re testing a new way to browse resources.</Trans>
-        <TextLink
-          href={`${lists[from].path}?${original}`}
-          onClick={() => reportInteraction('grafana_resources_redirect_return_clicked', { from })}
-        >
-          {from === 'dashboards'
-            ? t('browse-resources.redirect.dashboards', 'Use the original Dashboards page')
-            : t('browse-resources.redirect.notebooks', 'Use the original Notebooks page')}
-        </TextLink>
-        <TextLink href={feedbackUrl} external>
-          <Trans i18nKey="browse-resources.redirect.feedback">Give feedback</Trans>
-        </TextLink>
-      </Stack>
-    </Banner>
+    // Banner grows to fill its flex parent. Keep the remaining height for the resource list.
+    <Box shrink={0} marginX={0.5} marginBottom={0.5}>
+      <Banner variant="info" onRemove={() => setDismissed(true)}>
+        <Stack wrap="wrap" alignItems="center">
+          <Trans i18nKey="browse-resources.redirect.experiment">We’re testing a new way to browse resources.</Trans>
+          <TextLink
+            href={`${lists[from].path}?${original}`}
+            onClick={() => reportInteraction('grafana_resources_redirect_return_clicked', { from })}
+          >
+            {from === 'dashboards'
+              ? t('browse-resources.redirect.dashboards', 'Use the original Dashboards page')
+              : t('browse-resources.redirect.notebooks', 'Use the original Notebooks page')}
+          </TextLink>
+          <TextLink href={feedbackUrl} external>
+            <Trans i18nKey="browse-resources.redirect.feedback">Give feedback</Trans>
+          </TextLink>
+        </Stack>
+      </Banner>
+    </Box>
   );
 }
