@@ -93,6 +93,7 @@ declare module "@openfeature/core" {
     | "alertingEnrichmentAssistantInvestigations"
     | "alerting.dataSourceManagedRouteProxy"
     | "alerting.manualAssistantInvestigation"
+    | "alerting.optimizer"
     | "alerting.ruleReviews"
     | "alerting.ruleQuality"
     | "alerting.ruleQualityTeamPolicies"

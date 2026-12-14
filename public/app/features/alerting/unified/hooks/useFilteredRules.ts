@@ -3,7 +3,8 @@ import { chain, compact, isEmpty } from 'lodash';
 import { useCallback, useDeferredValue, useEffect, useMemo } from 'react';
 
 import { isDefaultRoutingTreeName } from '@grafana/alerting';
-import { getDataSourceSrv } from '@grafana/runtime';
+import { isExpressionReference, useDataSourceInstanceList } from '@grafana/runtime';
+import { ExpressionDatasourceRef } from '@grafana/runtime/internal';
 import { type CombinedRuleGroup, type CombinedRuleNamespace, type Rule } from 'app/types/unified-alerting';
 import { PromRuleType, type RulerGrafanaRuleDTO, isPromAlertingRuleState } from 'app/types/unified-alerting-dto';
 
@@ -102,12 +103,30 @@ export function useRulesFilter() {
 export const useFilteredRules = (namespaces: CombinedRuleNamespace[], filterState: RulesFilter) => {
   const deferredNamespaces = useDeferredValue(namespaces);
   const deferredFilterState = useDeferredValue(filterState);
+  const { dataSourceNames } = deferredFilterState;
 
-  return useMemo(() => {
-    const filteredRules = filterRules(deferredNamespaces, deferredFilterState);
+  const { items, isLoading, error } = useDataSourceInstanceList({ all: true });
+  const dataSourceUids = useMemo(() => {
+    const selectedNames = new Set(dataSourceNames);
+    const uids = new Set<string>();
 
+    for (const { name, uid } of items) {
+      if (selectedNames.has(name)) {
+        uids.add(uid);
+      }
+    }
+
+    if (selectedNames.has(ExpressionDatasourceRef.name)) {
+      uids.add(ExpressionDatasourceRef.uid);
+    }
+
+    return uids;
+  }, [items, dataSourceNames]);
+
+  const filteredRules = useMemo(() => {
+    const filtered = filterRules(deferredNamespaces, deferredFilterState, dataSourceUids);
     // Totals recalculation is a workaround for the lack of server-side filtering
-    filteredRules.forEach((namespace) => {
+    filtered.forEach((namespace) => {
       namespace.groups.forEach((group) => {
         group.rules.forEach((rule) => {
           if (prometheusRuleType.alertingRule(rule.promRule)) {
@@ -122,13 +141,20 @@ export const useFilteredRules = (namespaces: CombinedRuleNamespace[], filterStat
       });
     });
 
-    return filteredRules;
-  }, [deferredNamespaces, deferredFilterState]);
+    return filtered;
+  }, [deferredNamespaces, deferredFilterState, dataSourceUids]);
+
+  const isDataSourceFilterActive = dataSourceNames.length > 0;
+  const isDataSourceLoading = isDataSourceFilterActive && isLoading;
+  const dataSourceError = isDataSourceFilterActive ? error : undefined;
+
+  return { filteredRules, isLoading: isDataSourceLoading, error: dataSourceError };
 };
 
 export const filterRules = (
   namespaces: CombinedRuleNamespace[],
-  filterState: RulesFilter = { dataSourceNames: [], labels: [], freeFormWords: [] }
+  filterState: RulesFilter = { dataSourceNames: [], labels: [], freeFormWords: [] },
+  dataSourceUids: Set<string> = new Set()
 ): CombinedRuleNamespace[] => {
   let filteredNamespaces = namespaces;
 
@@ -146,13 +172,10 @@ export const filterRules = (
   }
 
   // If a namespace and group have rules that match the rules filters then keep them.
-  const filteredRuleNamespaces: CombinedRuleNamespace[] = [];
+  let filteredRuleNamespaces: CombinedRuleNamespace[] = [];
 
   try {
-    const matches = filteredNamespaces.reduce<CombinedRuleNamespace[]>(reduceNamespaces(filterState), []);
-    matches.forEach((match) => {
-      filteredRuleNamespaces.push(match);
-    });
+    filteredRuleNamespaces = filteredNamespaces.reduce(reduceNamespaces(filterState, dataSourceUids), []);
   } catch (error) {
     logError(new Error('Failed to filter rules', { cause: error }), {
       search: JSON.stringify(filterState),
@@ -162,7 +185,7 @@ export const filterRules = (
   return filteredRuleNamespaces;
 };
 
-const reduceNamespaces = (filterState: RulesFilter) => {
+const reduceNamespaces = (filterState: RulesFilter, dataSourceUids: Set<string>) => {
   return (namespaceAcc: CombinedRuleNamespace[], namespace: CombinedRuleNamespace) => {
     const groupNameFilter = filterState.groupName;
     let filteredGroups = namespace.groups;
@@ -171,7 +194,7 @@ const reduceNamespaces = (filterState: RulesFilter) => {
       filteredGroups = fuzzyFilter(filteredGroups, (g) => g.name, groupNameFilter);
     }
 
-    filteredGroups = filteredGroups.reduce<CombinedRuleGroup[]>(reduceGroups(filterState), []);
+    filteredGroups = filteredGroups.reduce(reduceGroups(filterState, dataSourceUids), []);
 
     if (filteredGroups.length) {
       namespaceAcc.push({
@@ -185,7 +208,7 @@ const reduceNamespaces = (filterState: RulesFilter) => {
 };
 
 // Reduces groups to only groups that have rules matching the filters
-const reduceGroups = (filterState: RulesFilter) => {
+const reduceGroups = (filterState: RulesFilter, dataSourceUids: Set<string>) => {
   const ruleNameQuery = filterState.ruleName ?? filterState.freeFormWords.join(' ');
 
   return (groupAcc: CombinedRuleGroup[], group: CombinedRuleGroup) => {
@@ -265,9 +288,7 @@ const reduceGroups = (filterState: RulesFilter) => {
 
       if ('dataSourceNames' in matchesFilterFor) {
         if (rulerRuleType.grafana.rule(rule.rulerRule)) {
-          const doesNotQueryDs = isQueryingDataSource(rule.rulerRule, filterState);
-
-          if (doesNotQueryDs) {
+          if (queriesAnyDataSource(rule.rulerRule, dataSourceUids)) {
             matchesFilterFor.dataSourceNames = true;
           }
         } else {
@@ -330,22 +351,18 @@ const reduceGroups = (filterState: RulesFilter) => {
         rules: filteredRules,
       });
     }
+
     return groupAcc;
   };
 };
 
-const isQueryingDataSource = (rulerRule: RulerGrafanaRuleDTO, filterState: RulesFilter): boolean => {
-  if (!filterState.dataSourceNames?.length) {
-    return true;
-  }
+const queriesAnyDataSource = (rulerRule: RulerGrafanaRuleDTO, dataSourceUids: Set<string>): boolean => {
+  const matchesExpression = dataSourceUids.has(ExpressionDatasourceRef.uid);
 
-  return !!rulerRule.grafana_alert.data.find((query) => {
-    if (!query.datasourceUid) {
-      return false;
-    }
-    const ds = getDataSourceSrv().getInstanceSettings(query.datasourceUid);
-    return ds?.name && filterState?.dataSourceNames?.includes(ds.name);
-  });
+  return rulerRule.grafana_alert.data.some(
+    ({ datasourceUid }) =>
+      dataSourceUids.has(datasourceUid) || (matchesExpression && isExpressionReference(datasourceUid))
+  );
 };
 
 const RULES_FILTER_KEYS = new Set<string>([

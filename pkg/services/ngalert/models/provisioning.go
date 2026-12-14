@@ -21,6 +21,11 @@ const (
 
 var KnownProvenances = []Provenance{ProvenanceNone, ProvenanceAPI, ProvenanceFile, ProvenanceConvertedPrometheus}
 
+// ManagerIdentityMaxLength is the size, in characters, of the provenance_type.manager_identity column.
+// Databases differ on longer values (error, truncation or storing them as is), so they must be rejected
+// before they are written.
+const ManagerIdentityMaxLength = 190
+
 // Provisionable represents a resource that can be created through a provisioning mechanism, such as Terraform or config file.
 type Provisionable interface {
 	ResourceType() string
@@ -93,4 +98,18 @@ func ProvenanceMatchesManager(p Provenance, stored utils.ManagerProperties) bool
 		return false
 	}
 	return ManagerPropertiesToProvenance(stored) == p
+}
+
+// PreserveStoredManager returns the manager to persist when a write carries the incoming manager.
+//
+// Callers that only know a provenance (the legacy provisioning API, file provisioning) set the
+// classic manager derived from it. If that is just the coarse view of the stored manager, the stored
+// one is kept, so such writes do not replace e.g. {terraform, identity} with classic-api. This is the
+// same rule SetProvenance applies in the store. Any other incoming manager is returned unchanged.
+func PreserveStoredManager(stored, incoming utils.ManagerProperties) utils.ManagerProperties {
+	p := ManagerPropertiesToProvenance(incoming)
+	if incoming == ProvenanceToManagerProperties(p) && ProvenanceMatchesManager(p, stored) {
+		return stored
+	}
+	return incoming
 }

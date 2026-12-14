@@ -1139,6 +1139,7 @@ github.com/gorilla/handlers v1.5.2/go.mod h1:dX+xVpaxdSw+q0Qek8SSsl3dfMk3jNddUkM
 github.com/gorilla/mux v1.8.0/go.mod h1:DVbg23sWSpFRCP0SfiEN6jmj59UnW/n46BH5rLB71So=
 github.com/gorilla/websocket v1.4.2/go.mod h1:YR8l580nyteQvAITg2hZ9XVh4b55+EU/adAjf1fMHhE=
 github.com/grafana/alerting v0.0.0-20261120142630-6b20a0ecf293/go.mod h1:w6WjlRw178k8vWrLk3L0NXgXasSxr21EaPMBuy4ZuBA=
+github.com/grafana/alerting v0.0.0-20261209201650-7cb12b0f06f9/go.mod h1:EvgJ9JpqWRp1exBkQLMkn1SSxGueBxUDDFEzSP6dvLA=
 github.com/grafana/authlib v0.0.0-20260922202713-e3b571f7135d/go.mod h1:1y/QFuWzHw/S70DfBTA9odWcmqd/r/YuCUylNXohIrI=
 github.com/grafana/authlib/types v0.0.0-20260304161757-e152786a5bb4/go.mod h1:j+YTXmAcD4zCNyl4QSNqYSEe/q9KgrH1btodnhK29hI=
 github.com/grafana/cog v0.2.2/go.mod h1:8kbdBnF7hZhp7nB3zojgiHP4A8urY8hJOQulHcVnwDo=
@@ -1194,8 +1195,8 @@ github.com/grafana/otel-profiling-go v0.5.1/go.mod h1:ftN/t5A/4gQI19/8MoWurBEtC6
 github.com/grafana/otel-profiling-go v0.6.0/go.mod h1:cqLIDgNXlnzknJ0WLiEe+JPjZk2MZ4ftMdqRJRWj1ZM=
 github.com/grafana/prometheus-alertmanager v0.25.1-0.20261119191137-fc531ea850e6 h1:bA0hyj0bW8MHJzg3pghx47p4D1QNSLYsdn5VfhhcMsk=
 github.com/grafana/prometheus-alertmanager v0.25.1-0.20261119191137-fc531ea850e6/go.mod h1:OYkHDpWp79xcbKrjR3AnZXIvUpABvtvXlvtPRbWcoIA=
-github.com/grafana/prometheus-alertmanager v0.25.1-0.20261123162241-8851826dab2e h1:OdHRs1C1ps+FvMIaRTpGfWU+pARklbkZUSQ5VpXxY/M=
-github.com/grafana/prometheus-alertmanager v0.25.1-0.20261123162241-8851826dab2e/go.mod h1:OYkHDpWp79xcbKrjR3AnZXIvUpABvtvXlvtPRbWcoIA=
+github.com/grafana/prometheus-alertmanager v0.25.1-0.20261120200018-4e345fbe7d4a h1:O5DicnDdVPSv0LOqZ9yTSqsEjKLAExZOyh+bWGzGPR8=
+github.com/grafana/prometheus-alertmanager v0.25.1-0.20261120200018-4e345fbe7d4a/go.mod h1:OYkHDpWp79xcbKrjR3AnZXIvUpABvtvXlvtPRbWcoIA=
 github.com/grafana/pyroscope-go/godeltaprof v0.1.9/go.mod h1:2+l7K7twW49Ct4wFluZD3tZ6e0SjanjcUUBPVD/UuGU=
 github.com/grafana/schemads v0.2.2/go.mod h1:TX0YfoMxJ8dl1ONXTa+rFk1y3sw1khGwQjB8dKKfzds=
 github.com/grafana/schemads v0.2.3/go.mod h1:TX0YfoMxJ8dl1ONXTa+rFk1y3sw1khGwQjB8dKKfzds=

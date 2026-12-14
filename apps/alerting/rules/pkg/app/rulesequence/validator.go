@@ -62,7 +62,7 @@ func validateFolder(ctx context.Context, cfg config.RuntimeConfig, r *model.Rule
 // not already a member of another sequence.
 func validateMembers(ctx context.Context, cfg config.RuntimeConfig, r *model.RuleSequence, folderUID string) error {
 	// Without a resolver every rule is treated as unowned; a nil map reads as not found.
-	var recordingMemberships, alertMemberships map[string]config.RuleSequenceMembership
+	var recordingMemberships, alertMemberships map[string]string
 	if cfg.ResolveSequenceMemberships != nil {
 		var err error
 		recordingMemberships, alertMemberships, err = cfg.ResolveSequenceMemberships(ctx, r.Namespace, refUIDs(r.Spec.RecordingRules), refUIDs(r.Spec.AlertRules))
@@ -95,8 +95,8 @@ func validateMembers(ctx context.Context, cfg config.RuntimeConfig, r *model.Rul
 		if wantRecording {
 			memberships = recordingMemberships
 		}
-		if m := memberships[ruleUID]; m.Found && m.SequenceUID != "" && m.SequenceUID != r.Name {
-			return fmt.Errorf("rule %q already belongs to rule sequence %q", ruleUID, m.SequenceUID)
+		if seq, ok := memberships[ruleUID]; ok && seq != r.Name {
+			return fmt.Errorf("rule %q already belongs to rule sequence %q", ruleUID, seq)
 		}
 		return nil
 	}
