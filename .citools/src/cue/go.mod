@@ -1,6 +1,6 @@
 module cue
 
-go 1.26.11
+go 1.26.12
 
 tool cuelang.org/go/cmd/cue
 
