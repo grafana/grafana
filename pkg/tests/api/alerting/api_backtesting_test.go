@@ -1,7 +1,6 @@
 package alerting
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"path"
@@ -56,7 +55,7 @@ func TestBacktesting(t *testing.T) {
 			UserID: 1,
 			OrgID:  1,
 		}
-		_, err := env.Server.HTTPServer.DataSourcesService.AddDataSource(context.Background(), dsCmd)
+		_, err := env.Server.HTTPServer.DataSourcesService.AddDataSource(t.Context(), dsCmd)
 		require.NoError(t, err)
 		break
 	}
@@ -100,7 +99,7 @@ func TestBacktesting(t *testing.T) {
 
 		// access control permissions store
 		permissionsStore := resourcepermissions.NewStore(env.Cfg, env.SQLStore, featuremgmt.WithFeatures())
-		_, err := permissionsStore.SetUserResourcePermission(context.Background(),
+		_, err := permissionsStore.SetUserResourcePermission(t.Context(),
 			accesscontrol.GlobalOrgID,
 			accesscontrol.User{ID: testUserId},
 			resourcepermissions.SetResourcePermissionCommand{

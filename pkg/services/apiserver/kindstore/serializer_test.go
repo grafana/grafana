@@ -29,7 +29,7 @@ func TestConversionSerializer(t *testing.T) {
 	gvk := schema.GroupVersionKind{Group: "example-app", Version: "v2", Kind: "TestKind"}
 	raw := []byte(`{"apiVersion":"example-app/v1","kind":"TestKind","metadata":{"name":"test","resourceVersion":"123"},"spec":{"old":"value"}}`)
 	converted := []byte(`{"apiVersion":"example-app/v2","kind":"TestKind","metadata":{"name":"test","resourceVersion":"123"},"spec":{"new":"value"}}`)
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	recorder := &warningRecorder{}
 	ctx = warning.WithWarningRecorder(ctx, recorder)
@@ -157,7 +157,7 @@ func TestConversionSerializerErrors(t *testing.T) {
 			})
 			_, err := New(gvk, app.ManifestVersionKind{Kind: gvk.Kind, Plural: "testkinds", Resource: "testkinds"}, nil, client, opts, nil)
 			require.NoError(t, err)
-			_, err = scoped.Serializer.Decode(context.Background(), []byte(`{"apiVersion":"example-app/v1","kind":"TestKind"}`), nil)
+			_, err = scoped.Serializer.Decode(t.Context(), []byte(`{"apiVersion":"example-app/v1","kind":"TestKind"}`), nil)
 			require.ErrorContains(t, err, tc.want)
 			if tc.err != nil {
 				require.ErrorIs(t, err, tc.err)
@@ -205,7 +205,7 @@ func TestConversionSerializerValidatesResponse(t *testing.T) {
 				if into != nil {
 					before = into.DeepCopyObject()
 				}
-				obj, err := serializer.Decode(context.Background(), raw, into)
+				obj, err := serializer.Decode(t.Context(), raw, into)
 				require.ErrorContains(t, err, tc.want)
 				require.Nil(t, obj)
 				require.Equal(t, before, into)
@@ -263,7 +263,7 @@ func TestConversionSerializerPreservesMetadata(t *testing.T) {
 			expected.Object["spec"] = map[string]any{"new": "value"}
 			expected.Object["status"] = map[string]any{"state": "converted"}
 			for _, into := range []runtime.Object{nil, &unstructured.Unstructured{Object: map[string]any{"stale": true}}} {
-				obj, err := serializer.Decode(context.Background(), raw, into)
+				obj, err := serializer.Decode(t.Context(), raw, into)
 				require.NoError(t, err)
 				require.Equal(t, expected, obj)
 				if into != nil {

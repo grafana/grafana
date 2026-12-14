@@ -1,9 +1,8 @@
-import { css } from '@emotion/css';
 import { sortBy } from 'lodash';
 import { useEffect, useMemo, useRef } from 'react';
 import { useEffectOnce, useToggle } from 'react-use';
 
-import { type GrafanaTheme2, type PanelProps } from '@grafana/data';
+import { type PanelProps } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import { config, TimeRangeUpdatedEvent } from '@grafana/runtime';
 import {
@@ -51,6 +50,7 @@ import { AlertingAction, useAlertingAbility } from '../../../features/alerting/u
 import { getAlertingRule } from '../../../features/alerting/unified/utils/rules';
 import { type AlertingRule, type CombinedRuleWithLocation } from '../../../types/unified-alerting';
 
+import { getStyles } from './styles';
 import {
   GroupMode,
   SortOrder,
@@ -121,6 +121,7 @@ function UnifiedAlertList(props: PanelProps<UnifiedAlertListOptions>) {
 
   const promRulesRequests = useUnifiedAlertingSelector((state) => state.promRules);
   const rulerRulesRequests = useUnifiedAlertingSelector((state) => state.rulerRules);
+  const rulesSourceListError = useUnifiedAlertingSelector((state) => state.rulesSourceList.error);
 
   const somePromRulesDispatched = isAsyncRequestMapSlicePartiallyDispatched(promRulesRequests);
 
@@ -246,8 +247,25 @@ function UnifiedAlertList(props: PanelProps<UnifiedAlertListOptions>) {
 
   const havePreviousResults = Object.values(promRulesRequests).some((state) => state.result);
 
+  // A Grafana-only panel does not use the rules source list, so its error does not apply.
+  const showRulesSourceListError = dataSourceName !== GRAFANA_RULES_SOURCE_NAME && Boolean(rulesSourceListError);
+
   return (
     <ScrollContainer minHeight="100%">
+      {/* The Alert grows to fill a flex column, so it gets a wrapper. */}
+      {showRulesSourceListError && (
+        <div>
+          <Alert
+            severity="warning"
+            title={t(
+              'alertlist.unified-alert-list.title-rules-source-list-error',
+              'Failed to load data source-managed rules'
+            )}
+          >
+            {rulesSourceListError?.message}
+          </Alert>
+        </div>
+      )}
       {havePreviousResults && noAlertsMessage && <div className={styles.noAlertsMessage}>{noAlertsMessage}</div>}
       {havePreviousResults && (
         <section>
@@ -440,103 +458,6 @@ function filterRules(props: PanelProps<UnifiedAlertListOptions>, rules: Combined
 
   return filteredRules;
 }
-
-export const getStyles = (theme: GrafanaTheme2) => ({
-  cardContainer: css({
-    padding: theme.spacing(0.5, 0, 0.25, 0),
-    lineHeight: theme.typography.body.lineHeight,
-    marginBottom: 0,
-  }),
-  alertRuleList: css({
-    display: 'flex',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    listStyleType: 'none',
-  }),
-  alertRuleItem: css({
-    display: 'flex',
-    alignItems: 'center',
-    width: '100%',
-    height: '100%',
-    background: theme.colors.background.secondary,
-    padding: theme.spacing(0.5, 1),
-    borderRadius: theme.shape.radius.default,
-    marginBottom: theme.spacing(0.5),
-
-    gap: theme.spacing(2),
-  }),
-  alertName: css({
-    fontSize: theme.typography.h6.fontSize,
-    fontWeight: theme.typography.fontWeightBold,
-
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  }),
-  alertNameWrapper: css({
-    display: 'flex',
-    flex: 1,
-    flexWrap: 'nowrap',
-    flexDirection: 'column',
-
-    minWidth: '100px',
-  }),
-  alertLabels: css({
-    '> *': {
-      marginRight: theme.spacing(0.5),
-    },
-  }),
-  alertDuration: css({
-    fontSize: theme.typography.bodySmall.fontSize,
-  }),
-  alertRuleItemText: css({
-    fontWeight: theme.typography.fontWeightBold,
-    fontSize: theme.typography.bodySmall.fontSize,
-    margin: 0,
-  }),
-  alertRuleItemTime: css({
-    color: theme.colors.text.secondary,
-    fontWeight: 'normal',
-    whiteSpace: 'nowrap',
-  }),
-  alertRuleItemInfo: css({
-    fontWeight: 'normal',
-    flexGrow: 2,
-    display: 'flex',
-    alignItems: 'flex-end',
-  }),
-  noAlertsMessage: css({
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    height: '100%',
-  }),
-  alertIcon: css({
-    marginRight: theme.spacing(0.5),
-  }),
-  instanceDetails: css({
-    minWidth: '1px',
-    whiteSpace: 'nowrap',
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  }),
-  customGroupDetails: css({
-    marginBottom: theme.spacing(0.5),
-  }),
-  hidden: css({
-    display: 'none',
-  }),
-  statLink: css({
-    display: 'block',
-    width: '100%',
-    height: '100%',
-    textDecoration: 'none',
-    '&:hover': {
-      textDecoration: 'none',
-    },
-  }),
-});
 
 export function UnifiedAlertListPanel(props: PanelProps<UnifiedAlertListOptions>) {
   const [, gmaReadAllowed] = useAlertingAbility(AlertingAction.ViewAlertRule);

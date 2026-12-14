@@ -16,8 +16,8 @@
  */
 
 import { config } from '@grafana/runtime';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 import { setExtensionSidebarFloatingOverride } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
-import { ASSISTANT_PLUGIN_ID } from 'app/core/constants';
 
 import { dashboardComposerEnabled } from '../scene/dashboardModes';
 
@@ -251,7 +251,7 @@ function offer(listener: EnterRequestListener, target: ComposerTarget, request: 
  * Assistant registers.
  */
 function canAssistantHaveComposerApi(): boolean {
-  const matches = (list: string[] | undefined) => Boolean(list?.includes(ASSISTANT_PLUGIN_ID));
+  const matches = (list: string[] | undefined) => Boolean(list?.includes(ASSISTANT_APP_ID));
   const { pluginRestrictedAPIsAllowList: allow, pluginRestrictedAPIsBlockList: block } = config.bootData.settings;
   if (allow && Object.keys(allow).length > 0) {
     return matches(allow.composer);

@@ -1,7 +1,6 @@
 package authinfoimpl
 
 import (
-	"context"
 	"testing"
 
 	"github.com/open-feature/go-sdk/openfeature"
@@ -32,7 +31,7 @@ func TestRedirectStore(t *testing.T) {
 	}{
 		{
 			name: "GetAuthInfo",
-			call: func(s login.Store) error { _, err := s.GetAuthInfo(context.Background(), getAuthInfoQuery); return err },
+			call: func(s login.Store) error { _, err := s.GetAuthInfo(t.Context(), getAuthInfoQuery); return err },
 			on: func(m *authinfotest.MockAuthInfoStore) {
 				m.On("GetAuthInfo", mock.Anything, getAuthInfoQuery).Return(&login.UserAuth{}, nil).Once()
 			},
@@ -40,7 +39,7 @@ func TestRedirectStore(t *testing.T) {
 		{
 			name: "GetUsersRecentlyUsedLabel",
 			call: func(s login.Store) error {
-				_, err := s.GetUsersRecentlyUsedLabel(context.Background(), getUserLabelsQuery)
+				_, err := s.GetUsersRecentlyUsedLabel(t.Context(), getUserLabelsQuery)
 				return err
 			},
 			on: func(m *authinfotest.MockAuthInfoStore) {
@@ -49,35 +48,35 @@ func TestRedirectStore(t *testing.T) {
 		},
 		{
 			name: "GetUserAuthModules",
-			call: func(s login.Store) error { _, err := s.GetUserAuthModules(context.Background(), 1); return err },
+			call: func(s login.Store) error { _, err := s.GetUserAuthModules(t.Context(), 1); return err },
 			on: func(m *authinfotest.MockAuthInfoStore) {
 				m.On("GetUserAuthModules", mock.Anything, int64(1)).Return([]string{}, nil).Once()
 			},
 		},
 		{
 			name: "SetAuthInfo",
-			call: func(s login.Store) error { return s.SetAuthInfo(context.Background(), setAuthInfoCmd) },
+			call: func(s login.Store) error { return s.SetAuthInfo(t.Context(), setAuthInfoCmd) },
 			on: func(m *authinfotest.MockAuthInfoStore) {
 				m.On("SetAuthInfo", mock.Anything, setAuthInfoCmd).Return(nil).Once()
 			},
 		},
 		{
 			name: "UpdateAuthInfo",
-			call: func(s login.Store) error { return s.UpdateAuthInfo(context.Background(), updateAuthInfoCmd) },
+			call: func(s login.Store) error { return s.UpdateAuthInfo(t.Context(), updateAuthInfoCmd) },
 			on: func(m *authinfotest.MockAuthInfoStore) {
 				m.On("UpdateAuthInfo", mock.Anything, updateAuthInfoCmd).Return(nil).Once()
 			},
 		},
 		{
 			name: "DeleteUserAuthInfo",
-			call: func(s login.Store) error { return s.DeleteUserAuthInfo(context.Background(), 1) },
+			call: func(s login.Store) error { return s.DeleteUserAuthInfo(t.Context(), 1) },
 			on: func(m *authinfotest.MockAuthInfoStore) {
 				m.On("DeleteUserAuthInfo", mock.Anything, int64(1)).Return(nil).Once()
 			},
 		},
 		{
 			name: "DeleteAuthInfo",
-			call: func(s login.Store) error { return s.DeleteAuthInfo(context.Background(), deleteAuthInfoCmd) },
+			call: func(s login.Store) error { return s.DeleteAuthInfo(t.Context(), deleteAuthInfoCmd) },
 			on: func(m *authinfotest.MockAuthInfoStore) {
 				m.On("DeleteAuthInfo", mock.Anything, deleteAuthInfoCmd).Return(nil).Once()
 			},
@@ -115,7 +114,7 @@ func TestRedirectStore_K8sCtx(t *testing.T) {
 	t.Run("bare context: injects a service identity using the default org", func(t *testing.T) {
 		s := newStore()
 
-		out := s.k8sCtx(context.Background())
+		out := s.k8sCtx(t.Context())
 
 		requester, err := identity.GetRequester(out)
 		require.NoError(t, err)
@@ -126,7 +125,7 @@ func TestRedirectStore_K8sCtx(t *testing.T) {
 	t.Run("org on ctx but no identity: the synthesized identity uses that org, not the default", func(t *testing.T) {
 		s := newStore()
 		const orgID int64 = 7
-		ctx := identity.WithOrgID(context.Background(), orgID)
+		ctx := identity.WithOrgID(t.Context(), orgID)
 
 		out := s.k8sCtx(ctx)
 
@@ -137,7 +136,7 @@ func TestRedirectStore_K8sCtx(t *testing.T) {
 
 	t.Run("identity already present: ctx passes through unchanged", func(t *testing.T) {
 		s := newStore()
-		ctx, want := identity.WithServiceIdentity(context.Background(), 3)
+		ctx, want := identity.WithServiceIdentity(t.Context(), 3)
 
 		out := s.k8sCtx(ctx)
 

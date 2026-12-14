@@ -50,9 +50,9 @@ func ProvideBootstrapService(cfg *setting.Cfg, builder *APIBuilder) (*BootstrapS
 		s.config = config
 		builder.bootstrapDone = done
 	}
+	// Done is closed on every path, including shutdown before the API is
+	// served, so nothing waits on it forever.
 	s.loopbackService = newLoopbackService(BootstrapServiceName, builder, s.runController)
-	// Closed on every path, including shutdown before the API is served, so
-	// nothing waits on Done forever.
 	s.onStop = s.closeDone
 	return s, nil
 }

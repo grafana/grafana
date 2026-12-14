@@ -78,7 +78,7 @@ func toSecureJSONData(secure resource.InlineSecureValues) map[string]string {
 // that is not tenant-scoped by org ID can take the namespace from the context.
 type LegacySettingsReader interface {
 	GetPluginSettingByPluginID(ctx context.Context, args *pluginsettings.GetByPluginIDArgs) (*pluginsettings.DTO, error)
-	DecryptedValues(ps *pluginsettings.DTO) map[string]string
+	DecryptedValues(ctx context.Context, ps *pluginsettings.DTO) map[string]string
 }
 
 type legacySettingsWriter interface {
@@ -90,6 +90,9 @@ type settingsStorage struct {
 	// pluginSettings also implements legacySettingsWriter unless the store is read-only.
 	pluginSettings LegacySettingsReader // TODO we may need a caching version
 	resourceInfo   *utils.ResourceInfo
+	// rejectEnabledChanges fails writes that change the stored spec.enabled,
+	// and writes that create disabled settings.
+	rejectEnabledChanges bool
 }
 
 func NewLegacySettingsStore(group string, pluginID string, pluginSettings pluginsettings.Service) grafanarest.Storage {
@@ -203,9 +206,25 @@ func (s *settingsStorage) get(ctx context.Context) (*apppluginV0.Settings, error
 		return nil, fmt.Errorf("failed to get plugin settings: %w", err)
 	}
 	if ps != nil {
+		// Only the settings subresources need the values, so decrypt when they ask.
 		pluginsettings.WithDecryptedValues(ctx, func(ctx context.Context) (map[string]string, error) {
-			return s.pluginSettings.DecryptedValues(ps), nil
+			values := map[string]string{}
+			for k, v := range s.pluginSettings.DecryptedValues(ctx, ps) {
+				// Secrets removed before removals deleted the key are stored as an
+				// encrypted empty string.
+				if v != "" {
+					values[k] = v
+				}
+			}
+			return values, nil
 		})
+
+		secureValues := resource.InlineSecureValues{}
+		for k, v := range ps.SecureJSONData {
+			if len(v) > 0 {
+				secureValues[k] = resource.InlineSecureValue{Name: getLegacySecureValueName(s.pluginID, k)}
+			}
+		}
 
 		obj.SetCreationTimestamp(metav1.NewTime(ps.Updated))
 		obj.SetResourceVersion(getLegacySettingsResourceVersion(ps))
@@ -213,12 +232,6 @@ func (s *settingsStorage) get(ctx context.Context) (*apppluginV0.Settings, error
 		obj.Spec.Enabled = ps.Enabled
 		obj.Spec.JsonData = common.Unstructured{Object: ps.JSONData}
 
-		secureValues := make(resource.InlineSecureValues, len(ps.SecureJSONData))
-		for k, v := range ps.SecureJSONData {
-			if len(v) > 0 {
-				secureValues[k] = resource.InlineSecureValue{Name: getLegacySecureValueName(s.pluginID, k)}
-			}
-		}
 		obj.Secure = secureValues
 	}
 	return obj, nil
@@ -274,6 +287,32 @@ func (s *settingsStorage) writer() (legacySettingsWriter, error) {
 	return nil, apierrors.NewMethodNotSupported(s.resourceInfo.GroupResource(), "update")
 }
 
+// checkEnabled accepts enabled when it matches the stored settings, or when
+// no settings are stored and enabled is true.
+func (s *settingsStorage) checkEnabled(ctx context.Context, orgID int64, enabled bool) error {
+	ps, err := s.pluginSettings.GetPluginSettingByPluginID(ctx, &pluginsettings.GetByPluginIDArgs{
+		PluginID: s.pluginID,
+		OrgID:    orgID,
+	})
+	if err != nil && !errors.Is(err, pluginsettings.ErrPluginSettingNotFound) {
+		// The apiserver reads status only from an unwrapped APIStatus error.
+		if _, ok := err.(apierrors.APIStatus); ok {
+			return err
+		}
+		return fmt.Errorf("failed to get plugin settings: %w", err)
+	}
+	if ps == nil {
+		if !enabled {
+			return apierrors.NewBadRequest("new settings must set spec.enabled to true")
+		}
+		return nil
+	}
+	if ps.Enabled != enabled {
+		return apierrors.NewBadRequest("spec.enabled cannot be changed through this API")
+	}
+	return nil
+}
+
 func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun bool) (*apppluginV0.Settings, error) {
 	p, ok := obj.(*apppluginV0.Settings)
 	if !ok {
@@ -290,6 +329,12 @@ func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun
 		return nil, err
 	}
 
+	if s.rejectEnabledChanges {
+		if err := s.checkEnabled(ctx, nsInfo.OrgID, p.Spec.Enabled); err != nil {
+			return nil, err
+		}
+	}
+
 	if isDryRun {
 		return p, nil
 	}
@@ -303,6 +348,9 @@ func (s *settingsStorage) save(ctx context.Context, obj runtime.Object, isDryRun
 	}); err != nil {
 		if errors.Is(err, pluginsettings.ErrPluginSettingDataTooLarge) {
 			return nil, apierrors.NewBadRequest(err.Error())
+		}
+		if errors.Is(err, pluginsettings.ErrPluginSettingConflict) {
+			return nil, apierrors.NewConflict(s.resourceInfo.GroupResource(), apppluginV0.INSTANCE_NAME, err)
 		}
 		return nil, fmt.Errorf("failed to save plugin settings: %w", err)
 	}

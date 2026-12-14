@@ -177,6 +177,20 @@ func TestNewInformerMetrics_NilRegisterer(t *testing.T) {
 	assert.Equal(t, 1.0, testutil.ToFloat64(m.liveEvents.WithLabelValues("jobs", "add")))
 }
 
+// Every controller in a process calls Get on the same instance; registering the
+// collectors a second time on the registry would panic.
+func TestControllerMetrics_RegistersOnce(t *testing.T) {
+	m := NewControllerMetrics(prometheus.NewRegistry())
+
+	relist, freshness := m.Get()
+	require.NotNil(t, relist)
+	require.NotNil(t, freshness)
+
+	relist2, freshness2 := m.Get()
+	require.Same(t, relist, relist2)
+	require.Same(t, freshness, freshness2)
+}
+
 // The rollout is read off this counter, so the labels it reports are part of the
 // contract: a dashboard filtering projection="keys" has to see the keys path and
 // only the keys path.

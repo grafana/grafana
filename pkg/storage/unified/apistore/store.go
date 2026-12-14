@@ -88,6 +88,13 @@ type StorageOptions struct {
 	// Left empty, the serializer receives the object's existing GVK.
 	GVK schema.GroupVersionKind
 
+	// FieldSelectorsAfterDecode keeps field selectors other than metadata.name
+	// and metadata.namespace out of storage requests, so they are matched only
+	// against decoded objects. Set it when the served objects are converted
+	// from the stored ones: storage, and its search index, would compare the
+	// stored values instead.
+	FieldSelectorsAfterDecode bool
+
 	// Serializer overrides encoding and decoding for writes, reads, lists, and watches.
 	// When nil, storage decodes through the configured Kubernetes codec and encodes
 	// through it unless GVK is declared, in which case writes preserve the object's GVK.
@@ -533,12 +540,19 @@ func (s *Storage) Watch(ctx context.Context, key string, opts storage.ListOption
 	defer span.End()
 	k, err := s.getKey(key)
 	if err != nil {
+		if apierrors.IsBadRequest(err) {
+			return nil, err
+		}
 		return watch.NewEmptyWatch(), nil
 	}
 
-	req, predicate, err := toListRequest(k, opts)
+	req, predicate, err := toListRequest(k, opts, s.opts.FieldSelectorsAfterDecode)
 	if err != nil {
-		return watch.NewEmptyWatch(), nil
+		return nil, err
+	}
+	// WatchRequest has no source option and the backend streams live objects.
+	if req.GetSource() == resourcepb.ListRequest_TRASH {
+		return nil, apierrors.NewBadRequest("watch is not supported for trash requests")
 	}
 	if err := s.restrictSharedList(req); err != nil {
 		return nil, err
@@ -638,7 +652,7 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 		return err
 	}
 
-	req, predicate, err := toListRequest(k, opts)
+	req, predicate, err := toListRequest(k, opts, s.opts.FieldSelectorsAfterDecode)
 	if err != nil {
 		return err
 	}
@@ -731,7 +745,8 @@ func (s *Storage) GetList(ctx context.Context, key string, opts storage.ListOpti
 	}
 
 	var remainingItems *int64
-	if rsp.RemainingItemCount > 0 {
+	// Storage counts may include objects excluded by the decoded predicate.
+	if rsp.RemainingItemCount > 0 && predicate.Empty() {
 		remainingItems = &rsp.RemainingItemCount
 	}
 	if err := s.versioner.UpdateList(listObj, uint64(rsp.ResourceVersion), rsp.NextPageToken, remainingItems); err != nil {

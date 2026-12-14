@@ -204,7 +204,7 @@ func Test_ModuleHash(t *testing.T) {
 				pluginscdn.ProvideService(pCfg),
 				signature.ProvideService(pCfg, statickey.New()),
 			)
-			mh := svc.ModuleHash(context.Background(), tc.plugin, "")
+			mh := svc.ModuleHash(t.Context(), tc.plugin, "")
 			require.Equal(t, tc.expModuleHash, mh)
 		})
 	}
@@ -266,7 +266,7 @@ func Test_ModuleHash_Cache(t *testing.T) {
 		_, ok := svc.moduleHashCache.Load(k)
 		require.False(t, ok, "cache should initially be empty")
 
-		mhV1 := svc.ModuleHash(context.Background(), pV1.ID, pV1.Info.Version)
+		mhV1 := svc.ModuleHash(t.Context(), pV1.ID, pV1.Info.Version)
 		pV1Exp := newSRIHash(t, "5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03")
 		require.Equal(t, pV1Exp, mhV1, "returned value should be correct")
 
@@ -282,10 +282,10 @@ func Test_ModuleHash_Cache(t *testing.T) {
 				// different fs for different hash
 				withFS(plugins.NewLocalFS(filepath.Join("../testdata", "module-hash-valid-nested"))),
 			)
-			err := reg.Add(context.Background(), pV2)
+			err := reg.Add(t.Context(), pV2)
 			require.NoError(t, err)
 
-			mhV2 := svc.ModuleHash(context.Background(), pV2.ID, pV2.Info.Version)
+			mhV2 := svc.ModuleHash(t.Context(), pV2.ID, pV2.Info.Version)
 			require.NotEqual(t, mhV2, mhV1, "different version should have different hash")
 			require.Equal(t, newSRIHash(t, "266c19bc148b22ddef2a288fc5f8f40855bda22ccf60be53340b4931e469ae2a"), mhV2)
 		})
@@ -293,7 +293,7 @@ func Test_ModuleHash_Cache(t *testing.T) {
 		t.Run("cache should be used", func(t *testing.T) {
 			// edit cache directly
 			svc.moduleHashCache.Store(k, "hax")
-			require.Equal(t, "hax", svc.ModuleHash(context.Background(), pV1.ID, pV1.Info.Version))
+			require.Equal(t, "hax", svc.ModuleHash(t.Context(), pV1.ID, pV1.Info.Version))
 		})
 	})
 }
@@ -389,7 +389,7 @@ func newPluginRegistry(t *testing.T, ps ...*plugins.Plugin) *pluginRegistry {
 		reg: make(map[string]*plugins.Plugin),
 	}
 	for _, p := range ps {
-		err := reg.Add(context.Background(), p)
+		err := reg.Add(t.Context(), p)
 		require.NoError(t, err)
 	}
 	return reg

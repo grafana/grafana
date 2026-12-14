@@ -1,7 +1,6 @@
 package alerting
 
 import (
-	"context"
 	"embed"
 	"encoding/json"
 	"fmt"
@@ -1779,7 +1778,7 @@ func testIntegrationRuleUpdate(t *testing.T) {
 
 	if setting.IsEnterprise {
 		// add blanket access to data sources.
-		_, err := permissionsStore.SetUserResourcePermission(context.Background(),
+		_, err := permissionsStore.SetUserResourcePermission(t.Context(),
 			1,
 			accesscontrol.User{ID: userID},
 			resourcepermissions.SetResourcePermissionCommand{

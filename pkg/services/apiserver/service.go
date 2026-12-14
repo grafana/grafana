@@ -83,6 +83,11 @@ type RequestRouter interface {
 	// SetUpstream gives the router the started server's handler, so it can
 	// serve the server's groups.
 	SetUpstream(http.Handler)
+
+	// MiddlewareEnabled reports whether the router serves API groups ahead of
+	// the server. It then mounts the remote services itself, replacing the
+	// kubernetes aggregator.
+	MiddlewareEnabled() bool
 }
 
 type service struct {
@@ -296,10 +301,11 @@ func (s *service) RegisterAppInstaller(i appsdkapiserver.AppInstaller) {
 	s.appInstallers = append(s.appInstallers, i)
 }
 
-// applyOpenAPIV2Setting drops the v2 OpenAPI config when a deployment has turned
-// /openapi/v2 off. OpenAPIV3Config is left alone.
+// applyOpenAPIV2Setting disables unused v2 generation by default. Keep v3
+// enabled for Grafana clients and structural schemas; v2 requires an explicit
+// deployment opt-in for compatibility and must not become the default again.
 func applyOpenAPIV2Setting(serverConfig *genericapiserver.RecommendedConfig, apiserverSection *setting.DynamicSection) {
-	if apiserverSection.Key("openapi_v2_enabled").MustBool(true) {
+	if apiserverSection.Key("openapi_v2_enabled").MustBool(false) {
 		return
 	}
 	serverConfig.OpenAPIConfig = nil
@@ -607,8 +613,11 @@ func (s *service) start(ctx context.Context) error {
 	s.options = o
 
 	var runningServer *genericapiserver.GenericAPIServer
-	//nolint:staticcheck // not yet migrated to OpenFeature
-	isKubernetesAggregatorEnabled := s.features.IsEnabledGlobally(featuremgmt.FlagKubernetesAggregator) || s.cfg.EnableKubernetesAggregator
+	isKubernetesAggregatorEnabled := s.cfg.EnableKubernetesAggregator
+	if isKubernetesAggregatorEnabled && s.requestRouter != nil && s.requestRouter.MiddlewareEnabled() {
+		s.log.Info("kubernetes aggregator is not started: the router middleware serves the remote services")
+		isKubernetesAggregatorEnabled = false
+	}
 
 	if isKubernetesAggregatorEnabled {
 		aggregatorServer, err := s.aggregatorRunner.Configure(
@@ -621,7 +630,7 @@ func (s *service) start(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		// we are running with KubernetesAggregator FT set to true but with enterprise unlinked, handle this gracefully
+		// we are running with the kubernetes aggregator enabled but with enterprise unlinked, handle this gracefully
 		if aggregatorServer != nil {
 			runningServer, err = s.aggregatorRunner.Run(ctx, transport, s.stoppedCh)
 			if err != nil {
@@ -629,7 +638,7 @@ func (s *service) start(ctx context.Context) error {
 				return err
 			}
 		} else {
-			// even though the FT is set to true, enterprise isn't linked
+			// even though the aggregator is enabled, enterprise isn't linked
 			isKubernetesAggregatorEnabled = false
 		}
 	}

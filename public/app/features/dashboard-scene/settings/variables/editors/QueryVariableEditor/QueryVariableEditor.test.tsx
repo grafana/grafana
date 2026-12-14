@@ -2,6 +2,7 @@ import { getByRole, render, renderHook, screen, act, waitFor, within } from '@te
 import userEvent from '@testing-library/user-event';
 import * as React from 'react';
 import { lastValueFrom, of } from 'rxjs';
+import { seedDataSources } from 'test/helpers/seedDataSources';
 
 import {
   VariableSupportType,
@@ -42,15 +43,23 @@ import { QueryVariableEditor, Editor } from './QueryVariableEditor';
 import { getQueryVariableOptions } from './getQueryVariableOptions';
 import { useDraftVariable } from './useDraftVariable';
 
-const defaultDatasource = mockDataSource({
-  name: 'Default Test Data Source',
-  type: 'test',
-});
+const defaultDatasource = mockDataSource(
+  {
+    name: 'Default Test Data Source',
+    type: 'test',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
-const promDatasource = mockDataSource({
-  name: 'Prometheus',
-  type: 'prometheus',
-});
+const promDatasource = mockDataSource(
+  {
+    name: 'Prometheus',
+    type: 'prometheus',
+  },
+  // The data source list only holds plugins with at least one capability
+  { metrics: true }
+);
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -78,6 +87,11 @@ jest.mock('@grafana/runtime', () => ({
   })),
   getDataSourceInstanceSettings: jest.fn(async () => ({ ...defaultDatasource })),
 }));
+
+beforeEach(() => {
+  // The picker lists data sources from the async cache
+  seedDataSources([defaultDatasource, promDatasource], { legacySrv: 'none' });
+});
 const runRequestMock = jest.fn().mockReturnValue(
   of<PanelData>({
     state: LoadingState.Done,

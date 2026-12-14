@@ -5,14 +5,28 @@ import {
   formattedValueToString,
   guessDecimals,
   type Field,
+  MappingType,
   type SelectableValue,
+  type ValueMapping,
+  type ValueMappingResult,
 } from '@grafana/data';
-import { getValueSetCandidates, isPillCellField, type ValueSetOptions } from '@grafana/data/internal';
+import { getValueSetCandidates, isPillCellField, type ValueSetOptions } from '@grafana/data/unstable';
 import { t } from '@grafana/i18n';
 
 import { fieldFiltersByElements } from '../transformations/valueFilter';
 import { FilterOperator, type TableRow } from '../types';
 import { getDisplayName } from '../utils';
+
+function mappingResults(mapping: ValueMapping): ValueMappingResult[] {
+  return mapping.type === MappingType.ValueToText ? Object.values(mapping.options) : [mapping.options.result];
+}
+
+/** True when a value mapping shows text that isn't a number, so the column reads as labels. */
+export function hasNonNumericMappedText(field: Field): boolean {
+  return (field.config.mappings ?? []).some((mapping) =>
+    mappingResults(mapping).some(({ text }) => text != null && text.trim() !== '' && !Number.isFinite(Number(text)))
+  );
+}
 
 export function calculateUniqueFieldValues(rows: TableRow[], field?: Field) {
   if (!field || rows.length === 0) {

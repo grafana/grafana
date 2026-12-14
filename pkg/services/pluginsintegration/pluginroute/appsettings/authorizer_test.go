@@ -28,7 +28,7 @@ func TestGetAuthorizer(t *testing.T) {
 	}{
 		{
 			name:             "denies when access control evaluation fails",
-			ctx:              identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1}),
+			ctx:              identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1}),
 			fakeAC:           actest.FakeAccessControl{ExpectedEvaluate: false, ExpectedErr: fmt.Errorf("eval error")},
 			expectedDecision: authorizer.DecisionDeny,
 			expectedReason:   "authorization check failed",
@@ -36,7 +36,7 @@ func TestGetAuthorizer(t *testing.T) {
 		},
 		{
 			name:             "denies when user lacks permission",
-			ctx:              identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1}),
+			ctx:              identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1}),
 			fakeAC:           actest.FakeAccessControl{ExpectedEvaluate: false},
 			expectedDecision: authorizer.DecisionDeny,
 			expectedReason:   "access denied",
@@ -44,7 +44,7 @@ func TestGetAuthorizer(t *testing.T) {
 		},
 		{
 			name:             "allows when user has permission",
-			ctx:              identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1}),
+			ctx:              identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1}),
 			fakeAC:           actest.FakeAccessControl{ExpectedEvaluate: true},
 			expectedDecision: authorizer.DecisionAllow,
 			expectedReason:   "",
@@ -130,7 +130,7 @@ func TestGetAuthorizerPermissions(t *testing.T) {
 
 func TestNewBuilderChecksSettingsWritesWithAccessControl(t *testing.T) {
 	plugin := definition.PluginDefinition{JSONData: plugins.JSONData{ID: "test-app"}}
-	ctx := identity.WithRequester(context.Background(), &user.SignedInUser{UserID: 1, OrgID: 1})
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1})
 	ac := &actest.FakeAccessControl{ExpectedEvaluate: false}
 	b, err := NewBuilder(plugin, struct{ PluginClient }{}, struct{ PluginContextWrapper }{}, nil,
 		func(context.Context, identity.Requester, string) (authorizer.Decision, string, error) {
@@ -145,4 +145,32 @@ func TestNewBuilderChecksSettingsWritesWithAccessControl(t *testing.T) {
 	decision, _, err = b.GetAuthorizer().Authorize(ctx, authorizer.AttributesRecord{Verb: "update", Resource: "app", Name: "instance", ResourceRequest: true})
 	require.NoError(t, err)
 	require.Equal(t, authorizer.DecisionAllow, decision)
+}
+
+func TestGetAuthorizerWriteChecker(t *testing.T) {
+	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{UserID: 1, OrgID: 1})
+	// The legacy write permission alone must not authorize writes once a write checker is set.
+	ac := settingsPermissionAccessControl{permissions: map[string][]string{pluginaccesscontrol.ActionWrite: {"plugins:id:test-app"}}}
+	var checked []string
+	writeChecker := func(_ context.Context, _ identity.Requester, pluginID string) (authorizer.Decision, string, error) {
+		checked = append(checked, pluginID)
+		return authorizer.DecisionDeny, "denied by the write checker", nil
+	}
+	for _, tc := range []struct {
+		name     string
+		readOnly bool
+		checks   int
+	}{
+		{name: "writable", checks: 1},
+		{name: "read-only", readOnly: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checked = nil
+			auth := newSettingsAuthorizer("test-app", pluginaccesscontrol.NewAppAccessChecker(ac), Options{AccessControl: ac, WriteChecker: writeChecker, ReadOnly: tc.readOnly})
+			decision, _, err := auth.Authorize(ctx, authorizer.AttributesRecord{Verb: "update", Resource: "app", Name: "instance", ResourceRequest: true})
+			require.NoError(t, err)
+			require.Equal(t, authorizer.DecisionDeny, decision)
+			require.Len(t, checked, tc.checks)
+		})
+	}
 }

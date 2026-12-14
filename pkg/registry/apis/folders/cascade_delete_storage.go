@@ -12,7 +12,9 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/apiserver/pkg/util/dryrun"
 	"k8s.io/client-go/dynamic"
+	"k8s.io/utils/ptr"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -23,6 +25,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
+	"github.com/grafana/grafana/pkg/services/dashboards/dashboardpreferences"
 	"github.com/grafana/grafana/pkg/services/folder"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -51,19 +54,24 @@ type cascadeDeleteStorage struct {
 	// variableClient resolves the variable apiserver client; nil when none is configured, in which
 	// case variable cleanup is skipped.
 	variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
+	// dashboardPreferencesClient resolves the dashboard preferences apiserver client; nil when none is
+	// configured, in which case dashboard preferences cleanup is skipped.
+	dashboardPreferencesClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error)
 	// contentsDeleter removes alert rules and library elements in each folder; nil when not wired
 	// (e.g. MT), in which case that cleanup is skipped.
 	contentsDeleter FolderContentsDeleter
 	// accessClient authorizes the requester against contained resources before the cascade; nil skips
 	// the pre-flight (e.g. tests).
 	accessClient authlib.AccessClient
+	// waker tells an in-process cascade controller about a folder handed to it; nil wakes nothing.
+	waker *CascadeWaker
 }
 
 // newCascadeDeleteStorage wraps store, re-exposing the watch/deletecollection interfaces the wrapper
 // would otherwise hide. The wrapped store implements both (MT generic store) or neither
 // (folderStorage), so one check keeps the advertised verbs unchanged.
-func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient) grafanarest.Storage {
-	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, contentsDeleter: contentsDeleter, accessClient: accessClient}
+func newCascadeDeleteStorage(store grafanarest.Storage, searcher resourcepb.ResourceIndexClient, dashboardClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), variableClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), dashboardPreferencesClient func(ctx context.Context) (*dynamic.NamespaceableResourceInterface, error), contentsDeleter FolderContentsDeleter, accessClient authlib.AccessClient, waker *CascadeWaker) grafanarest.Storage {
+	base := &cascadeDeleteStorage{Storage: store, searcher: searcher, dashboardClient: dashboardClient, variableClient: variableClient, dashboardPreferencesClient: dashboardPreferencesClient, contentsDeleter: contentsDeleter, accessClient: accessClient, waker: waker}
 	watcher, hasWatch := store.(rest.Watcher)
 	collectionDeleter, hasCollectionDelete := store.(rest.CollectionDeleter)
 	if hasWatch && hasCollectionDelete {
@@ -161,17 +169,11 @@ func (c cascadeCollectionDeleter) firstFinalizerFolder(ctx context.Context, list
 	}
 }
 
-// Delete removes a folder and, when cascade delete is enabled, its entire subtree. A forced delete of
-// a folder with the cascade finalizer is handed to the cascade controller, whether or not the flag is
-// on, once the requester's access to its contents is checked (see checkFolderContentsAccess for the
-// permissions required besides deleting the folder itself). For other folders the subtree is walked
-// depth-first: each folder is stamped with a terminating label on the way down, and folders are
+// Delete removes a folder and, when cascade delete is enabled, its entire subtree. With the async flag
+// on, the delete is handed to the cascade controller through the finalizer. Otherwise the subtree is
+// walked depth-first: each folder is stamped with a terminating label on the way down, and folders are
 // deleted on the way back up once they have no remaining child folders (i.e. leaves first).
 func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
-	if !forceDeleteFromDeleteOptions(options) {
-		return s.Storage.Delete(ctx, name, deleteValidation, options)
-	}
-
 	ns, err := request.NamespaceInfoFrom(ctx, true)
 	if err != nil {
 		return nil, false, err
@@ -183,35 +185,59 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 	if err != nil {
 		return nil, false, err
 	}
-	// The cascade controller owns deletion of a finalizer folder's subtree, so the delete only has to
-	// mark it terminating; walking the subtree here would bypass the controller's batching and status.
-	// The controller deletes the contents as the service identity, so the requester's access to them
-	// must be verified here, before the folder is marked terminating.
-	if f, ok := obj.(*foldersv1.Folder); ok && hasCascadeDeleteFinalizer(f) {
-		user, err := identity.GetRequester(ctx)
-		if err != nil {
+	f, ok := obj.(*foldersv1.Folder)
+	if !ok {
+		return nil, false, fmt.Errorf("obj is not folders.Folder")
+	}
+	// Capture the requester before switching to the service identity, so the access checks run as the
+	// user rather than the service.
+	user, err := identity.GetRequester(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
+	isCascadeSubfolder, err := s.isCascadeSubfolderDelete(ctx, user, parentUID)
+	if err != nil {
+		return nil, false, err
+	}
+	// The controller's subfolder deletes stay async whatever the flag says, so a cascade already handed
+	// over still finishes after the flag is turned off.
+	if folderAsyncCascadeDeleteEnabled(ctx) || isCascadeSubfolder {
+		obj, deleted, err := s.deleteAsync(ctx, ns, f, user, isCascadeSubfolder, deleteValidation, options)
+		if err == nil && !deleted && (options == nil || !dryrun.IsDryRun(options.DryRun)) {
+			s.waker.Wake(ns.Value, name)
+		}
+		return acceptedIfPending(options, obj, deleted, err)
+	}
+	// Whether this delete walks the subtree itself; otherwise only the folder is deleted.
+	walksSubtree := kubernetesFolderCascadeDeleteEnabled(ctx) && forceDeleteFromDeleteOptions(options)
+	// A leftover finalizer is removed so the delete runs synchronously.
+	if hasCascadeDeleteFinalizer(f) {
+		if f.DeletionTimestamp != nil {
+			// Already in the controller's hands: the delete only (re)marks the folder terminating.
+			obj, deleted, err := s.Storage.Delete(ctx, name, deleteValidation, options)
+			return acceptedIfPending(options, obj, deleted, err)
+		}
+		// The requester is authorized up front, as the walk deletes the contents as the service identity.
+		check := s.checkFolderDeleteAccess
+		if walksSubtree {
+			// A delete that walks the subtree needs access to check the contents, not just the folder itself.
+			check = s.checkFolderContentsAccess
+		}
+		if err := check(ctx, user, ns.Value, f.Name, parentUID); err != nil {
 			return nil, false, err
 		}
-		parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
-		exempt, err := s.isCascadeSubfolderDelete(ctx, user, parentUID)
-		if err != nil {
-			return nil, false, err
-		}
-		if !exempt {
-			if err := s.checkFolderContentsAccess(ctx, user, ns.Value, name, parentUID); err != nil {
-				return nil, false, err
-			}
+		if !walksSubtree {
 			// The check used this version's parent, so a concurrent move must fail the delete.
 			if options, err = pinToCheckedVersion(options, f); err != nil {
 				return nil, false, err
 			}
 		}
-		return s.Storage.Delete(ctx, name, deleteValidation, options)
 	}
-	// The folder is force-deleted but has no cascade finalizer (that case returned above), so with
-	// cascade delete disabled there is no subtree to walk: delegate to the regular delete.
-	if !kubernetesFolderCascadeDeleteEnabled(ctx) {
-		return s.Storage.Delete(ctx, name, deleteValidation, options)
+
+	// Delegate when the synchronous cascade flag is disabled or the user is not forcing the deletion.
+	if !walksSubtree {
+		return s.Storage.Delete(withCascadeFinalizerOnDelete(ctx, false), name, deleteValidation, options)
 	}
 	if deleteValidation != nil {
 		if err := deleteValidation(ctx, obj); err != nil {
@@ -222,12 +248,6 @@ func (s *cascadeDeleteStorage) Delete(ctx context.Context, name string, deleteVa
 		return nil, false, err
 	}
 
-	// Capture the requester before switching to the service identity, so the per-folder access checks
-	// in the cascade run as the user rather than the service.
-	user, err := identity.GetRequester(ctx)
-	if err != nil {
-		return nil, false, err
-	}
 	rootParent := ""
 	if meta, mErr := utils.MetaAccessor(obj); mErr == nil {
 		rootParent = meta.GetFolder()
@@ -291,13 +311,22 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 
 	// Check existence before authorization so stale search hits remain idempotent,
 	// but authorize all contained resources before recording or stamping this folder.
-	if _, err := s.Get(ctx, name, &metav1.GetOptions{}); err != nil {
+	walkedObj, err := s.Get(ctx, name, &metav1.GetOptions{})
+	if err != nil {
 		if apierrors.IsNotFound(err) && !requested {
 			return nil, false, nil
 		}
 		return nil, false, err
 	}
+	walked, ok := walkedObj.(*foldersv1.Folder)
+	if !ok {
+		return nil, false, fmt.Errorf("obj is not folders.Folder")
+	}
 	if err := s.checkFolderContentsAccess(ctx, user, namespace, name, parentUID); err != nil {
+		return nil, false, err
+	}
+	// Every write below must reach the folder that was authorized, not one recreated under its name.
+	if options, err = pinUID(options, walked); err != nil {
 		return nil, false, err
 	}
 
@@ -308,16 +337,16 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 		// Establish intent as the original caller before any cascade mutation, not
 		// just before the final folder delete. Keep the captured UID pinned below.
 		deleteOptions, err = writer.preparePendingDelete(identity.WithRequester(ctx, user), name, nil, options)
-		if apierrors.IsNotFound(err) && !requested {
-			return nil, false, nil
-		}
 		if err != nil {
+			if s.walkedGone(ctx, walked, err, requested) {
+				return nil, false, nil
+			}
 			return nil, false, err
 		}
 	}
 
 	if err := s.markTerminating(ctx, name, deleteOptions); err != nil {
-		if apierrors.IsNotFound(err) && !requested {
+		if s.walkedGone(ctx, walked, err, requested) {
 			return nil, false, nil
 		}
 		return nil, false, err
@@ -373,15 +402,82 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 			"folder", name, "has_contents_deleter", s.contentsDeleter != nil, "dry_run", len(options.DryRun) > 0)
 	}
 
+	// Remove this folder's dashboard preferences right before the folder itself, so a failed contents
+	// cleanup above keeps them along with the folder.
+	if err := s.deleteDashboardPreferencesOfFolder(ctx, namespace, name, options); err != nil {
+		return nil, false, err
+	}
+
+	// A terminating folder kept its finalizer through the walk, as the store deletes it once the last
+	// one goes, which would be before its contents were removed. They are gone now, so release it. The
+	// release deletes it, so a delete by name afterwards could only reach a folder created in between.
+	if released, err := s.releaseTerminating(ctx, walked, options); err != nil || released != nil {
+		return released, false, err
+	}
+
 	// Delete this folder last. NotFound is success for children (idempotent), but the requested
-	// folder keeps its missing-resource error.
+	// folder keeps its missing-resource error. The finalizer goes with the delete itself, not the
+	// label update, which managed folders restrict.
 	// TODO: Defer caller-identity execution to a follow-up; retain system execution for
 	// compatibility after the original caller's preflight authorization above.
-	obj, async, err := s.Storage.Delete(ctx, name, rest.ValidateAllObjectFunc, deleteOptions)
-	if apierrors.IsNotFound(err) && !requested {
+	obj, async, err := s.Storage.Delete(withCascadeFinalizerOnDelete(ctx, false), name, rest.ValidateAllObjectFunc, deleteOptions)
+	if s.walkedGone(ctx, walked, err, requested) {
 		return obj, async, nil
 	}
 	return obj, async, err
+}
+
+// releaseTerminating removes the cascade finalizer from the terminating folder the walk started with,
+// which the store then deletes, and returns the deleted folder. It returns nil for a folder that is
+// gone, not terminating or without the finalizer, which are left as they are. A folder with another UID
+// replaced the one that was walked, which is already gone, so it is left alone and walked is returned.
+// A dry run releases nothing.
+func (s *cascadeDeleteStorage) releaseTerminating(ctx context.Context, walked *foldersv1.Folder, options *metav1.DeleteOptions) (runtime.Object, error) {
+	if len(options.DryRun) > 0 {
+		return nil, nil
+	}
+	obj, err := s.Get(ctx, walked.Name, &metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	cur, ok := obj.(*foldersv1.Folder)
+	if !ok {
+		return nil, nil
+	}
+	if cur.UID != walked.UID {
+		return walked, nil
+	}
+	if cur.DeletionTimestamp == nil || !hasCascadeDeleteFinalizer(cur) {
+		return nil, nil
+	}
+	objInfo := rest.DefaultUpdatedObjectInfo(nil, func(_ context.Context, _, oldObj runtime.Object) (runtime.Object, error) {
+		f, ok := oldObj.(*foldersv1.Folder)
+		if !ok {
+			return nil, fmt.Errorf("obj is not folders.Folder")
+		}
+		// Recreated since the read above: the walked folder is gone, and this one is not ours to release.
+		if f.UID != walked.UID {
+			return nil, apierrors.NewNotFound(foldersv1.FolderResourceInfo.GroupResource(), f.Name)
+		}
+		f = f.DeepCopy()
+		setCascadeDeleteFinalizer(f, false)
+		return f, nil
+	})
+	released, _, err := s.Update(ctx, walked.Name, objInfo, nil, nil, false, &metav1.UpdateOptions{})
+	// Released by the controller meanwhile, or replaced, counts as released.
+	if apierrors.IsNotFound(err) {
+		return walked, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if released == nil {
+		return cur, nil
+	}
+	return released, nil
 }
 
 // deleteDashboardsInFolder deletes every dashboard in folderUID via the dashboard apiserver (so its
@@ -497,6 +593,28 @@ func (s *cascadeDeleteStorage) deleteVariablesInFolder(ctx context.Context, name
 	return nil
 }
 
+func (s *cascadeDeleteStorage) deleteDashboardPreferencesOfFolder(ctx context.Context, namespace, folderUID string, options *metav1.DeleteOptions) error {
+	if s.dashboardPreferencesClient == nil {
+		return nil
+	}
+	svc, err := s.dashboardPreferencesClient(ctx)
+	if err != nil {
+		return fmt.Errorf("get dashboard preferences client: %w", err)
+	}
+	if svc == nil {
+		// No dashboard preferences apiserver client configured; nothing to clean up here.
+		return nil
+	}
+	err = dashboardpreferences.DeleteFolderPreferences(ctx, *svc, namespace, folderUID, *cascadeDeleteOptions(options))
+	if errors.Is(err, dashboardpreferences.ErrNotServed) {
+		// Failing the cascade wouldn't help: a dashboard API that doesn't serve dashboard preferences
+		// can't delete them on a retry either.
+		logging.FromContext(ctx).Warn("failed to delete folder dashboard preferences", "namespace", namespace, "folder", folderUID, "error", err)
+		return nil
+	}
+	return err
+}
+
 func (s *cascadeDeleteStorage) variablesInFolder(ctx context.Context, namespace, folderUID string) ([]string, error) {
 	gvr := dashboardV2beta1.VariableResourceInfo.GroupVersionResource()
 
@@ -556,6 +674,9 @@ func pinToCheckedVersion(options *metav1.DeleteOptions, f *foldersv1.Folder) (*m
 		return nil, err
 	}
 	pinned := options.DeepCopy()
+	if pinned == nil {
+		pinned = &metav1.DeleteOptions{}
+	}
 	if pinned.Preconditions == nil {
 		pinned.Preconditions = &metav1.Preconditions{}
 	}
@@ -564,25 +685,165 @@ func pinToCheckedVersion(options *metav1.DeleteOptions, f *foldersv1.Folder) (*m
 	return pinned, nil
 }
 
-// isCascadeSubfolderDelete reports whether a service is deleting a subfolder of a terminating
-// cascade folder: the controller carrying out a delete authorized at the root. Only that is exempt
+// pinUID returns options with the UID of f as a precondition, so a write fails with a conflict if
+// another folder took its name. A UID the caller set must already be f's, or it is a conflict as well.
+func pinUID(options *metav1.DeleteOptions, f *foldersv1.Folder) (*metav1.DeleteOptions, error) {
+	if options != nil && options.Preconditions != nil && options.Preconditions.UID != nil {
+		if err := checkDeletePreconditions(f, &metav1.DeleteOptions{Preconditions: &metav1.Preconditions{UID: options.Preconditions.UID}}); err != nil {
+			return nil, err
+		}
+	}
+	pinned := options.DeepCopy()
+	if pinned == nil {
+		pinned = &metav1.DeleteOptions{}
+	}
+	if pinned.Preconditions == nil {
+		pinned.Preconditions = &metav1.Preconditions{}
+	}
+	uid := f.GetUID()
+	pinned.Preconditions.UID = &uid
+	return pinned, nil
+}
+
+// walkedGone reports whether err means a descendant the walk started with is gone: it was not found, or
+// a UID conflict says another folder took its name. The requested folder keeps its error, and so does a
+// conflict that is not about the UID, which is told apart by reading the folder again.
+func (s *cascadeDeleteStorage) walkedGone(ctx context.Context, walked *foldersv1.Folder, err error, requested bool) bool {
+	if requested || err == nil {
+		return false
+	}
+	if apierrors.IsNotFound(err) {
+		return true
+	}
+	if !apierrors.IsConflict(err) {
+		return false
+	}
+	obj, getErr := s.Get(ctx, walked.Name, &metav1.GetOptions{})
+	if apierrors.IsNotFound(getErr) {
+		return true
+	}
+	cur, ok := obj.(*foldersv1.Folder)
+	return getErr == nil && ok && cur.UID != walked.UID
+}
+
+// isCascadeSubfolderDelete reports whether the cascade controller is deleting a subfolder of a
+// terminating cascade folder, carrying out a delete authorized at the root. The controller calls either
+// as its own access policy or on behalf of the requester recorded on the parent. Only those are exempt
 // from the contents check. A failed parent read is returned so it is not reported as a 403.
 //
-// TODO: this matches any access-policy caller, not the cascade controller itself. Once the requester
-// is recorded on the terminating folder, check subfolder deletes against them and drop this exemption.
+// The access-policy match cannot be dropped yet: cascades started before deletes were made as the
+// requester, or run without delete_as_requester, still delete subfolders as the access policy. It still
+// matches any access-policy caller, not the cascade controller itself.
 func (s *cascadeDeleteStorage) isCascadeSubfolderDelete(ctx context.Context, user identity.Requester, parentUID string) (bool, error) {
-	if parentUID == "" || !user.IsIdentityType(authlib.TypeAccessPolicy) {
+	if parentUID == "" {
+		return false, nil
+	}
+	asService := user.IsIdentityType(authlib.TypeAccessPolicy)
+	caller := cascadeDeleteRequesterOf(user)
+	if !asService && caller == nil {
 		return false, nil
 	}
 	obj, err := s.Get(ctx, parentUID, &metav1.GetOptions{})
 	if apierrors.IsNotFound(err) {
 		return false, nil
 	}
+	// A user's grant may be scoped to the folder being deleted, without read access to its parent; a
+	// requester recorded on the parent can read it, so the user is just not exempt.
+	if !asService && apierrors.IsForbidden(err) {
+		return false, nil
+	}
 	if err != nil {
 		return false, err
 	}
 	parent, ok := obj.(*foldersv1.Folder)
-	return ok && parent.DeletionTimestamp != nil && hasCascadeDeleteFinalizer(parent), nil
+	if !ok || parent.DeletionTimestamp == nil || !hasCascadeDeleteFinalizer(parent) {
+		return false, nil
+	}
+	return asService || isRecordedRequester(parent, caller), nil
+}
+
+func isRecordedRequester(f *foldersv1.Folder, caller *foldersv1.FolderCascadeDeleteRequester) bool {
+	if caller == nil || caller.Identifier == "" || f.Status.CascadeDelete == nil || f.Status.CascadeDelete.Requester == nil {
+		return false
+	}
+	r := f.Status.CascadeDelete.Requester
+	return r.Sub == caller.Sub && r.Identifier == caller.Identifier
+}
+
+// deleteAsync hands f to the cascade controller: the store stamps the finalizer and records the
+// requester in the write that marks the folder terminating. The controller removes the contents as the
+// service identity, so the requester's access to them is checked first, forced or not, and before any
+// write so a rejected delete leaves nothing behind. A terminating folder was already authorized when it
+// was marked. So was a subfolder the controller deletes under a terminating folder, as itself or as the
+// recorded requester, because the root delete was authorized.
+func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.NamespaceInfo, f *foldersv1.Folder, user identity.Requester, isCascadeSubfolderDelete bool, deleteValidation rest.ValidateObjectFunc, options *metav1.DeleteOptions) (runtime.Object, bool, error) {
+	// The store reads nil as an immediate delete; an empty value is equivalent only while the folder strategy ignores the grace period.
+	if options == nil {
+		options = &metav1.DeleteOptions{}
+	}
+	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
+	terminating := f.DeletionTimestamp != nil
+	if !terminating && !isCascadeSubfolderDelete {
+		if err := s.checkFolderContentsAccess(ctx, user, ns.Value, f.Name, parentUID); err != nil {
+			return nil, false, err
+		}
+	}
+	// The contents check and the requester exemption were both decided on this version, so a concurrent
+	// move or a folder that replaced it must fail the delete. The controller deletes with preconditions of
+	// its own; a user may delete by name alone. The pin goes on a copy, as the handler reads the caller's
+	// options to answer 202.
+	pin := !terminating
+	if isCascadeSubfolderDelete {
+		pin = !user.IsIdentityType(authlib.TypeAccessPolicy)
+	}
+	if pin {
+		var err error
+		if options, err = pinToCheckedVersion(options, f); err != nil {
+			return nil, false, err
+		}
+	}
+	if !terminating {
+		// TODO: the store adds the finalizer in the write that starts the delete, and two cases of a
+		// repository-managed folder fail on it. Without the finalizer, apistore rejects the write for an
+		// orphaned folder. For a folder whose repository still exists, apistore routes the write to the
+		// provisioning files endpoint as a PUT of the folder path, which fails with "unsupported file
+		// extension" (also before the requester was recorded here). Both need apistore support, and the
+		// requester is only recorded once the write goes through.
+		ctx = withCascadeFinalizerOnDelete(ctx, true)
+		// The first delete owns the requester. It is written with the finalizer, replacing a leftover
+		// from before; callers that record none (e.g. an access policy) leave it empty.
+		ctx = withCascadeRequesterOnDelete(ctx, cascadeDeleteRequesterOf(user))
+	}
+	return s.Storage.Delete(ctx, f.Name, deleteValidation, options)
+}
+
+// acceptedIfPending makes the handler answer 202 for a folder left terminating: it reads the deprecated
+// OrphanDependents after Delete returns, so set it on the caller's options (not a copy) post-delete.
+func acceptedIfPending(options *metav1.DeleteOptions, obj runtime.Object, deleted bool, err error) (runtime.Object, bool, error) {
+	if err == nil && !deleted && options != nil && !dryrun.IsDryRun(options.DryRun) {
+		options.OrphanDependents = ptr.To(false) //nolint:staticcheck // SA1019: the field the apiserver handler reads to pick 202.
+	}
+	return obj, deleted, err
+}
+
+// checkFolderDeleteAccess denies the request unless the requester may delete the folder. No-op without
+// an access client.
+func (s *cascadeDeleteStorage) checkFolderDeleteAccess(ctx context.Context, user identity.Requester, namespace, name, parentUID string) error {
+	if s.accessClient == nil {
+		return nil
+	}
+	if parentUID == "" {
+		parentUID = folder.GeneralFolderUID
+	}
+	gvr := foldersv1.FolderResourceInfo.GroupVersionResource()
+	resp, err := s.accessClient.Check(ctx, user, authlib.CheckRequest{Namespace: namespace, Verb: utils.VerbDelete, Group: gvr.Group, Resource: gvr.Resource, Name: name}, parentUID)
+	if err != nil {
+		return err
+	}
+	if !resp.Allowed {
+		return apierrors.NewForbidden(foldersv1.FolderResourceInfo.GroupResource(), name, folder.ErrAccessDenied)
+	}
+	return nil
 }
 
 // markTerminating stamps the terminating label on the folder so the in-progress subtree deletion is
@@ -662,7 +923,7 @@ type contentsAccessCheck struct {
 // checkFolderContentsAccess denies the delete unless the requester has:
 //   - alert.rules:delete and dashboards:delete on folderUID
 //   - folders:delete on folderUID, since the folder itself is deleted under the service identity
-//   - folders:write on parentUID, which covers the library elements (General for a root folder)
+//   - folders:write on folderUID, which covers the library elements; parentUID only resolves inheritance (General for a root folder)
 //   - variables:delete on folderUID, only when global variables are enabled
 //
 // parentUID lets folder permissions resolve through inheritance. No-op when no access client is wired

@@ -8,6 +8,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t, Trans } from '@grafana/i18n';
 import {
   useFlagGrafanaMegaMenuPeekAndDock,
+  useFlagGrafanaMegaMenuResizable,
   useFlagGrafanaScopesDashboardsMegaMenu,
   useFlagGrafanaVisualDesignRefresh,
 } from '@grafana/runtime/internal';
@@ -21,12 +22,12 @@ import { MegaMenuExtensionPoint } from './MegaMenuExtensionPoint';
 import { DOCK_MENU_BUTTON_ID, MegaMenuHeader } from './MegaMenuHeader';
 import { MegaMenuItem } from './MegaMenuItem';
 import { MegaMenuPinnedItem } from './MegaMenuPinnedItem';
+import { MegaMenuResizeHandle } from './MegaMenuResizeHandle';
 import { useMegaMenuSectionExtension } from './MegaMenuSectionExtensionPoint';
 import { MegaMenuSkeleton } from './MegaMenuSkeleton';
 import { useNavCustomization } from './hooks';
+import { MENU_WIDTH } from './menuWidth';
 import { useMegaMenuSectionCollapsed, useMegaMenuSectionSplitter } from './useMegaMenuSectionSplitter';
-
-export const MENU_WIDTH = '320px';
 
 export interface Props extends DOMAttributes {
   onClose: () => void;
@@ -71,12 +72,14 @@ export const MegaMenu = memo(
     });
     // Customising the navigation gives it the whole menu.
     const section = editMode ? null : pluginSection;
-    const { containerProps, navProps, separatorProps, sectionProps } = useMegaMenuSectionSplitter(
+    const { containerProps, navProps, separatorProps, sectionProps, sectionShown } = useMegaMenuSectionSplitter(
       section !== null,
       sectionCollapsed
     );
 
     const peekAndDock = useFlagGrafanaMegaMenuPeekAndDock();
+    const resizable = useFlagGrafanaMegaMenuResizable();
+    const navId = useId();
     const showFooter = editMode || (canCustomise && !isLoading) || !peekAndDock;
 
     const handleDockedMenu = () => {
@@ -266,7 +269,11 @@ export const MegaMenu = memo(
     return (
       <div data-testid={selectors.components.NavMenu.Menu} ref={ref} {...restProps}>
         <MegaMenuHeader handleDockedMenu={handleDockedMenu} onClose={onClose} />
-        <nav className={cx(styles.content, state.megaMenuDocked && styles.contentDocked)} aria-label={navLabel}>
+        <nav
+          id={navId}
+          className={cx(styles.content, state.megaMenuDocked && styles.contentDocked)}
+          aria-label={navLabel}
+        >
           <div {...containerProps}>
             <div {...navProps}>
               <div className={styles.scrollArea}>
@@ -290,7 +297,7 @@ export const MegaMenu = memo(
                         </ul>
                       </>
                     )}
-                    <MegaMenuExtensionPoint />
+                    {!sectionShown && <MegaMenuExtensionPoint />}
                   </>
                 </ScrollContainer>
               </div>
@@ -308,6 +315,16 @@ export const MegaMenu = memo(
               </>
             )}
           </div>
+          {/* Below a plugin section, as the navigation's end then sits above the section, out of sight. The divider
+              marks where the section, which scrolls, ends. */}
+          {sectionShown && (
+            <div className={styles.menuAction}>
+              <hr className={cx(styles.dividerLine, styles.menuActionDivider)} />
+              <div>
+                <MegaMenuExtensionPoint />
+              </div>
+            </div>
+          )}
           {showFooter && <hr className={styles.dividerLine} />}
           {showFooter && (
             <div className={cx(styles.footer, editMode && styles.footerEditMode)}>
@@ -342,6 +359,10 @@ export const MegaMenu = memo(
             </div>
           )}
         </nav>
+        {/* After the navigation it resizes, so a screen reader reaches the navigation first. */}
+        {resizable && (
+          <MegaMenuResizeHandle width={state.megaMenuWidth} controls={navId} onWidthChange={chrome.setMegaMenuWidth} />
+        )}
       </div>
     );
   })
@@ -361,6 +382,33 @@ const getStyles = (theme: GrafanaTheme2, visualRefreshEnabled: boolean) => {
     }),
     contentDocked: css({
       paddingTop: theme.spacing(0),
+    }),
+    menuAction: css({
+      flexShrink: 0,
+      // The divider above already leaves room, so the action's own vertical spacing, which suits the end of the
+      // navigation it used to follow, would double the gap.
+      '& > div > *': {
+        marginTop: 0,
+        marginBottom: 0,
+        paddingTop: 0,
+        paddingBottom: 0,
+      },
+      // Room below the action when it ends the menu. A footer divider below it brings its own.
+      '&:last-child > div': {
+        paddingBottom: theme.spacing(1),
+      },
+      // Hidden with its divider while the plugin renders nothing, for example for a user it has nothing to offer.
+      '&:has(> div:empty)': {
+        display: 'none',
+        // The footer divider then follows the section directly, which already leaves room below its last row.
+        '& + hr': {
+          marginTop: 0,
+        },
+      },
+    }),
+    // The section above already leaves room below its last row.
+    menuActionDivider: css({
+      marginTop: 0,
     }),
     scrollArea: css({
       flex: 1,

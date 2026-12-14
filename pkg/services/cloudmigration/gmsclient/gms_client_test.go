@@ -1,7 +1,6 @@
 package gmsclient
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -143,7 +142,7 @@ func Test_ValidateKey(t *testing.T) {
 	t.Run("when the key is valid, it returns no error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		session := cloudmigration.CloudMigrationSession{
 			StackID:     1234,
@@ -177,7 +176,7 @@ func Test_ValidateKey(t *testing.T) {
 	t.Run("when the key invalidated for any reason, it returns a token validation failure", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		session := cloudmigration.CloudMigrationSession{
 			StackID:     1234,
@@ -216,7 +215,7 @@ func Test_StartSnapshot(t *testing.T) {
 	t.Run("when the session is valid, a snapshot result is returned", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		session := cloudmigration.CloudMigrationSession{
 			StackID:     1234,
@@ -267,7 +266,7 @@ func Test_StartSnapshot(t *testing.T) {
 	t.Run("when there is an error in the upstream, it logs and returns the error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		session := cloudmigration.CloudMigrationSession{
 			StackID:     1234,
@@ -309,7 +308,7 @@ func Test_GetSnapshotStatus(t *testing.T) {
 	t.Run("it queries the snapshot status and returns it", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		session := cloudmigration.CloudMigrationSession{
 			StackID:     1234,
@@ -361,7 +360,7 @@ func Test_GetSnapshotStatus(t *testing.T) {
 	t.Run("when there is an error in the upstream, it logs and returns the error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		session := cloudmigration.CloudMigrationSession{
 			StackID:     1234,
@@ -407,7 +406,7 @@ func Test_CreatePresignedUploadUrl(t *testing.T) {
 	t.Run("when the snapshot and session are valid, it returns a presigned url string", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		session := cloudmigration.CloudMigrationSession{
 			StackID:     1234,
@@ -449,7 +448,7 @@ func Test_CreatePresignedUploadUrl(t *testing.T) {
 	t.Run("when there is an error in the upstream, it logs and returns the error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		session := cloudmigration.CloudMigrationSession{
 			StackID:     1234,
@@ -495,7 +494,7 @@ func Test_ReportEvent(t *testing.T) {
 	t.Run("when the session data is valid, it does not log an error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		session := cloudmigration.CloudMigrationSession{
 			StackID:     1234,
@@ -538,7 +537,7 @@ func Test_ReportEvent(t *testing.T) {
 	t.Run("when the session is missing required data, it returns without doing anything", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		event := EventRequestDTO{
 			Event: EventDoneUploadingSnapshot,
@@ -569,7 +568,7 @@ func Test_ReportEvent(t *testing.T) {
 	t.Run("when the upstream server is down, it logs the error", func(t *testing.T) {
 		t.Parallel()
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		session := cloudmigration.CloudMigrationSession{
 			StackID:     1234,

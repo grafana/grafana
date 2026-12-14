@@ -1,7 +1,6 @@
 package github
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -38,7 +37,7 @@ func TestFactoryNew_EnterpriseBaseURL(t *testing.T) {
 	factory := &Factory{}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			c, err := factory.New(context.Background(), resource.RawSecureValue(""), WithCustomServerURL(tt.serverURL))
+			c, err := factory.New(t.Context(), resource.RawSecureValue(""), WithCustomServerURL(tt.serverURL))
 			require.NoError(t, err)
 
 			gc, ok := c.(*githubClient)

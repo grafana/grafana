@@ -1,7 +1,6 @@
 package folder
 
 import (
-	"context"
 	"fmt"
 	"net/http"
 	"testing"
@@ -32,7 +31,7 @@ func TestIntegrationFolderCreateWithHiddenAncestors(t *testing.T) {
 		DisableAnonymous:     true,
 		APIServerStorageType: "unified",
 	})
-	ctx := context.Background()
+	ctx := t.Context()
 	maxDepth := helper.GetEnv().Cfg.MaxNestedFolderDepth
 	require.Greater(t, maxDepth, 1)
 
@@ -138,7 +137,7 @@ func TestIntegrationFolderCreateWithHiddenK6Ancestor(t *testing.T) {
 		DisableAnonymous:     true,
 		APIServerStorageType: "unified",
 	})
-	ctx := context.Background()
+	ctx := t.Context()
 	serviceAccountClient := helper.GetResourceClient(apis.ResourceClientArgs{
 		ServiceAccountToken: helper.OrgB.AdminServiceAccountToken,
 		Namespace:           helper.Namespacer(helper.OrgB.OrgID),

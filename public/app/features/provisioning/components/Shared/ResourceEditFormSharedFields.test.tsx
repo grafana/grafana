@@ -3,13 +3,21 @@ import { type ReactNode } from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { render, renderHook, screen, waitFor } from 'test/test-utils';
 
+import { type KindInfo } from '@grafana/runtime/unstable';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { PROVISIONING_API_BASE as BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
-import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
+import {
+  type RepositoryView,
+  provisioningAPIv0alpha1,
+  useGetRepositoryRefsQuery,
+} from 'app/api/clients/provisioning/v0alpha1';
+import { CORE_KINDS } from 'app/core/kinds/coreKinds';
+import { configureStore } from 'app/store/configureStore';
 
 import { useBranchDropdownOptions } from '../../hooks/useBranchDropdownOptions';
 import { useGetRepositoryFolders } from '../../hooks/useGetRepositoryFolders';
+import { pluginKind } from '../../mocks/factories';
 import { setupProvisioningMswServer } from '../../mocks/server';
 import { type ProvisionedDashboardFormData } from '../../types/form';
 
@@ -59,6 +67,10 @@ interface SetupOptions {
   allowPathEdit?: boolean;
   lockComment?: boolean;
   commitMessage?: string;
+  lockBranch?: boolean;
+  kind?: KindInfo;
+  /** Rendered next to the component, inside the same form and store. */
+  extra?: ReactNode;
 }
 
 function setup(options: SetupOptions = {}) {
@@ -71,6 +83,9 @@ function setup(options: SetupOptions = {}) {
     allowPathEdit,
     lockComment,
     commitMessage,
+    lockBranch,
+    kind = CORE_KINDS.dashboard,
+    extra,
   } = options;
 
   const defaultFormValues: Partial<ProvisionedDashboardFormData> = {
@@ -96,13 +111,20 @@ function setup(options: SetupOptions = {}) {
     allowPathEdit,
     lockComment,
     commitMessage,
+    lockBranch,
   };
 
-  return render(
-    <FormWrapper>
-      <ResourceEditFormSharedFields {...componentProps} resourceType="dashboard" />
-    </FormWrapper>
-  );
+  const store = configureStore();
+  return {
+    ...render(
+      <FormWrapper>
+        <ResourceEditFormSharedFields {...componentProps} kind={kind} />
+        {extra}
+      </FormWrapper>,
+      { store }
+    ),
+    store,
+  };
 }
 
 describe('ResourceEditFormSharedFields', () => {
@@ -226,6 +248,24 @@ describe('ResourceEditFormSharedFields', () => {
       );
     });
 
+    it('should keep the selected branch without the new-branch label until the refs load', () => {
+      const { result } = renderHook(() =>
+        useBranchDropdownOptions({
+          repository: { ...mockRepo.github, branch: 'main' },
+          selectedBranch: 'develop',
+          branchData: undefined,
+          canPushToConfiguredBranch: true,
+          canPushToNonConfiguredBranch: true,
+        })
+      );
+
+      expect(result.current.find((option) => option.value === 'develop')).toEqual({
+        label: 'develop',
+        value: 'develop',
+        description: undefined,
+      });
+    });
+
     it('should not mark selected branch as new when it already exists in repository refs', () => {
       const existingBranch = 'feature/existing-branch';
 
@@ -249,6 +289,53 @@ describe('ResourceEditFormSharedFields', () => {
     });
   });
 
+  describe('Branch list fetch failure', () => {
+    const fetchError = 'Failed to fetch branches';
+
+    // Shares the form's refs cache entry, so once it reports the error the form has seen it too.
+    const RefsErrorProbe = () => {
+      const { isError } = useGetRepositoryRefsQuery({ name: 'test-repo' });
+      return isError ? <span>refs failed</span> : null;
+    };
+
+    beforeEach(() => {
+      server.use(
+        http.get(`${BASE}/repositories/:name/refs`, () => HttpResponse.json({ message: 'forbidden' }, { status: 403 }))
+      );
+    });
+
+    it('does not request branches when only the configured branch is allowed', () => {
+      const { store } = setup({
+        formDefaultValues: { ref: 'main' },
+        repository: { ...mockRepo.github, workflows: ['write'] },
+      });
+
+      const refs = provisioningAPIv0alpha1.endpoints.getRepositoryRefs.select({ name: 'test-repo' })(store.getState());
+      expect(refs.isUninitialized).toBe(true);
+      expect(screen.getByLabelText(/branch/i)).toHaveAttribute('readonly');
+      expect(screen.queryByText(fetchError)).not.toBeInTheDocument();
+    });
+
+    it('hides the error when the branch is locked by the template', async () => {
+      setup({
+        formDefaultValues: { ref: 'grafana/edit' },
+        repository: mockRepo.github,
+        lockBranch: true,
+        extra: <RefsErrorProbe />,
+      });
+
+      expect(await screen.findByText('refs failed')).toBeInTheDocument();
+      expect(screen.getByLabelText(/branch/i)).toHaveAttribute('readonly');
+      expect(screen.queryByText(fetchError)).not.toBeInTheDocument();
+    });
+
+    it('shows the error when the branch can be picked', async () => {
+      setup({ repository: mockRepo.github });
+
+      expect(await screen.findByText(fetchError)).toBeInTheDocument();
+    });
+  });
+
   describe('User Interactions', () => {
     it('should render folder and filename fields for new dashboards', async () => {
       const { user } = setup({ isNew: true });
@@ -258,6 +345,13 @@ describe('ResourceEditFormSharedFields', () => {
 
       await user.type(filenameInput, 'test.json');
       expect(filenameInput).toHaveValue('test.json');
+    });
+
+    it('should render folder and filename fields for a copy of the dashboard kind', () => {
+      setup({ isNew: true, kind: { ...CORE_KINDS.dashboard } });
+
+      expect(screen.getByRole('textbox', { name: /filename/i })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: /folder/i })).toBeInTheDocument();
     });
 
     it.each([
@@ -360,7 +454,7 @@ describe('ResourceEditFormSharedFields', () => {
 
         return (
           <FormProvider {...methods}>
-            <ResourceEditFormSharedFields canPushToConfiguredBranch={true} isNew={true} resourceType="dashboard" />
+            <ResourceEditFormSharedFields canPushToConfiguredBranch={true} isNew={true} kind={CORE_KINDS.dashboard} />
           </FormProvider>
         );
       };
@@ -389,7 +483,7 @@ describe('ResourceEditFormSharedFields', () => {
 
         return (
           <FormProvider {...methods}>
-            <ResourceEditFormSharedFields canPushToConfiguredBranch={true} isNew={true} resourceType="dashboard" />
+            <ResourceEditFormSharedFields canPushToConfiguredBranch={true} isNew={true} kind={CORE_KINDS.dashboard} />
           </FormProvider>
         );
       };
@@ -442,7 +536,7 @@ describe('ResourceEditFormSharedFields', () => {
               <ResourceEditFormSharedFields
                 canPushToConfiguredBranch={false}
                 repository={{ ...mockRepo.github, branch: 'main' }}
-                resourceType="dashboard"
+                kind={CORE_KINDS.dashboard}
               />
               <button type="submit">Submit</button>
             </form>
@@ -496,6 +590,16 @@ describe('ResourceEditFormSharedFields', () => {
       await waitFor(() => {
         expect(screen.getByText('A file with this name already exists at this path')).toBeInTheDocument();
       });
+    });
+
+    it('should show error when a new resource of a plugin kind has a path that already exists', async () => {
+      server.use(http.get(`${BASE}/repositories/:name/files/*`, () => HttpResponse.json({ path: 'existing.json' })));
+
+      const { user } = setup({ isNew: true, kind: pluginKind, repository: mockRepo.github });
+
+      await user.type(screen.getByRole('textbox', { name: /Path/ }), 'things/existing.json');
+
+      expect(await screen.findByText('A file with this name already exists at this path')).toBeInTheDocument();
     });
 
     it('should not show error when file does not exist (404)', async () => {
@@ -643,6 +747,36 @@ describe('ResourceEditFormSharedFields', () => {
           expect.objectContaining({ repositoryName: 'test-repo', ref: 'develop' })
         );
       });
+    });
+
+    it('should not reuse the previous repository branches after switching to a write-only repository', async () => {
+      jest.mocked(useGetRepositoryFolders).mockClear();
+      // Save As keeps a dirty ref across folder changes, so the branch picked in the first repository stays.
+      const Form = ({ repository }: { repository: RepositoryView }) => {
+        const methods = useForm<ProvisionedDashboardFormData>({ defaultValues: { path: '', ref: 'develop' } });
+        return (
+          <FormProvider {...methods}>
+            <ResourceEditFormSharedFields
+              kind={CORE_KINDS.dashboard}
+              canPushToConfiguredBranch
+              isNew
+              repository={repository}
+            />
+          </FormProvider>
+        );
+      };
+
+      const { rerender } = render(<Form repository={mockRepo.github} />);
+      await waitFor(() => {
+        expect(jest.mocked(useGetRepositoryFolders)).toHaveBeenLastCalledWith(
+          expect.objectContaining({ repositoryName: 'test-repo', ref: 'develop' })
+        );
+      });
+
+      rerender(<Form repository={{ ...mockRepo.github, name: 'write-only-repo', workflows: ['write'] }} />);
+      expect(jest.mocked(useGetRepositoryFolders)).toHaveBeenLastCalledWith(
+        expect.objectContaining({ repositoryName: 'write-only-repo', ref: undefined })
+      );
     });
   });
 });

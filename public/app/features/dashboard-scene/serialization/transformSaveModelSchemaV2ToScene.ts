@@ -93,6 +93,11 @@ import {
   transformVariableRefreshToEnumV1,
 } from './transformToV1TypesUtils';
 import { LEGACY_STRING_VALUE_KEY } from './transformToV2TypesUtils';
+import {
+  getIntervalVariableIntervals,
+  getIntervalVariableStartingValue,
+  getTextVariableStartingValue,
+} from './v2VariableStartingValue';
 
 const DEFAULT_DATASOURCE = 'default';
 
@@ -221,7 +226,7 @@ export function transformSaveModelSchemaV2ToScene(
       preload: dashboard.preload,
       questions: deserializeQuestions(dashboard.prompts, dashboard.elements),
       isDirty: false,
-      links: [...(options?.defaultLinks ?? []), ...dashboard.links],
+      links: [...(options?.defaultLinks ?? []), ...(dashboard.links ?? [])],
       meta,
       tags: dashboard.tags,
       title: dashboard.title,
@@ -452,18 +457,8 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       ...(variable.spec.allowCustomValue !== undefined && { allowCustomValue: variable.spec.allowCustomValue }),
     });
   } else if (variable.kind === defaultIntervalVariableKind().kind) {
-    // If query is missing/empty, extract intervals from options instead of using defaults
-    let intervals: string[];
-    if (variable.spec.query) {
-      intervals = getIntervalsFromQueryString(variable.spec.query);
-    } else if (variable.spec.options && variable.spec.options.length > 0) {
-      // Extract intervals from options when query is missing (matches backend behavior)
-      intervals = variable.spec.options.map((opt) => String(opt.value || opt.text)).filter(Boolean);
-    } else {
-      // Fallback to default intervals only if both query and options are missing
-      intervals = getIntervalsFromQueryString('');
-    }
-    const currentInterval = getCurrentValueForOldIntervalModel(variable, intervals);
+    const intervals = getIntervalVariableIntervals(variable);
+    const currentInterval = getIntervalVariableStartingValue(variable, intervals);
     return new IntervalVariable({
       ...commonProperties,
       value: currentInterval,
@@ -483,20 +478,9 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       hide: transformVariableHideToEnumV1(variable.spec.hide),
     });
   } else if (variable.kind === defaultTextVariableKind().kind) {
-    let val;
-    if (!variable?.spec.current?.value) {
-      val = variable.spec.query;
-    } else {
-      if (typeof variable.spec.current.value === 'string') {
-        val = variable.spec.current.value;
-      } else {
-        val = variable.spec.current.value[0];
-      }
-    }
-
     return new TextBoxVariable({
       ...commonProperties,
-      value: val,
+      value: getTextVariableStartingValue(variable),
       skipUrlSync: variable.spec.skipUrlSync,
       hide: transformVariableHideToEnumV1(variable.spec.hide),
     });
@@ -518,35 +502,6 @@ function getDataQueryForVariable(variable: QueryVariableKind) {
   return LEGACY_STRING_VALUE_KEY in variable.spec.query.spec
     ? (variable.spec.query.spec[LEGACY_STRING_VALUE_KEY] ?? '')
     : variable.spec.query.spec;
-}
-
-function getCurrentValueForOldIntervalModel(variable: IntervalVariableKind, intervals: string[]): string {
-  // Handle missing current object or value
-  const currentValue = variable.spec.current?.value;
-  const selectedInterval = Array.isArray(currentValue) ? currentValue[0] : currentValue;
-
-  // If no intervals are available, return empty string (will use default from IntervalVariable)
-  if (intervals.length === 0) {
-    return '';
-  }
-
-  // If no selected interval, return the first valid interval
-  if (!selectedInterval) {
-    return intervals[0];
-  }
-
-  // If auto is eanbled and value is $__auto or older format $__auto_interval_
-  if (variable.spec.auto && selectedInterval.startsWith('$__auto')) {
-    return '$__auto';
-  }
-
-  // Check if the selected interval is valid.
-  if (intervals.includes(selectedInterval)) {
-    return selectedInterval;
-  }
-
-  // If the selected interval is not valid, return the first valid interval.
-  return intervals[0];
 }
 
 function createVariablesForSnapshot(dashboard: DashboardV2Spec): SceneVariableSet {
@@ -608,7 +563,7 @@ function createSnapshotVariable(variable: TypedVariableModelV2): SceneVariable {
   let current: { value: string | string[]; text: string | string[] };
   if (variable.kind === 'IntervalVariable') {
     const intervals = getIntervalsFromQueryString(variable.spec.query);
-    const currentInterval = getCurrentValueForOldIntervalModel(variable, intervals);
+    const currentInterval = getIntervalVariableStartingValue(variable, intervals);
     snapshotVariable = new SnapshotVariable({
       name: variable.spec.name,
       label: variable.spec.label,

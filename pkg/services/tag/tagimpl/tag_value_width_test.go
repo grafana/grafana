@@ -1,7 +1,6 @@
 package tagimpl
 
 import (
-	"context"
 	"errors"
 	"strings"
 	"testing"
@@ -25,14 +24,14 @@ func TestIntegrationSavingLongTagValues(t *testing.T) {
 	longValue := strings.Repeat("Business Units/Technology and Digital/Products and Platforms/", 4)
 	require.Greater(t, len(longValue), 100, "test value must exceed the historical column width")
 
-	tags, err := store.EnsureTagsExist(context.Background(), []*tag.Tag{
+	tags, err := store.EnsureTagsExist(t.Context(), []*tag.Tag{
 		{Key: "grafana_folder", Value: longValue},
 	})
 	require.NoError(t, err)
 	require.Len(t, tags, 1)
 
 	var stored tag.Tag
-	err = ss.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err = ss.WithDbSession(t.Context(), func(sess *db.Session) error {
 		has, err := sess.Table("tag").Where("`key`=? AND `value`=?", "grafana_folder", longValue).Get(&stored)
 		if !has {
 			return errors.New("tag with long value not found")
@@ -52,7 +51,7 @@ func TestIntegrationTagValueColumnWidth(t *testing.T) {
 	case db.IsTestDbMySQL() || db.IsTestDbPostgres():
 		ss := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup
 		var width int64
-		err := ss.WithDbSession(context.Background(), func(sess *db.Session) error {
+		err := ss.WithDbSession(t.Context(), func(sess *db.Session) error {
 			has, err := sess.SQL(
 				`SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS WHERE table_name = 'tag' AND column_name = 'value'`,
 			).Get(&width)

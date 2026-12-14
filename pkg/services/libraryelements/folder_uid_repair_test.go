@@ -69,7 +69,7 @@ func repairInsert(t *testing.T, store db.DB, uid string, folderID int64, folderU
 
 func repairInsertOrg(t *testing.T, store db.DB, orgID int64, uid string, folderID int64, folderUID any) {
 	t.Helper()
-	err := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Exec(`INSERT INTO library_element
 			(org_id, folder_id, folder_uid, uid, name, kind, type, description, model, version, created, created_by, updated, updated_by)
 			VALUES (?, ?, ?, ?, ?, 1, 'timeseries', '', '{}', 1, '2024-01-01', 1, '2024-01-01', 1)`,
@@ -82,7 +82,7 @@ func repairInsertOrg(t *testing.T, store db.DB, orgID int64, uid string, folderI
 func repairStoredFolderID(t *testing.T, store db.DB, uid string) int64 {
 	t.Helper()
 	var got []int64
-	err := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.SQL("SELECT folder_id FROM library_element WHERE uid=?", uid).Find(&got)
 	})
 	require.NoError(t, err)
@@ -97,7 +97,7 @@ func repairStoredUID(t *testing.T, store db.DB, uid string) any {
 		IsNull    bool   `xorm:"is_null"`
 		FolderUID string `xorm:"folder_uid"`
 	}
-	err := store.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := store.WithDbSession(t.Context(), func(sess *db.Session) error {
 		return sess.SQL(`SELECT CASE WHEN folder_uid IS NULL THEN 1 ELSE 0 END AS is_null,
 			COALESCE(folder_uid, '') AS folder_uid FROM library_element WHERE uid=?`, uid).Find(&rows)
 	})
@@ -116,7 +116,7 @@ func TestIntegration_RepairOrg(t *testing.T) {
 		s, store := repairSetup(t, map[int64]string{2: "f2"})
 		repairInsert(t, store, "drifted", 2, "f1")
 
-		require.NoError(t, s.repairOrg(context.Background(), repairOrgID))
+		require.NoError(t, s.repairOrg(t.Context(), repairOrgID))
 		require.Equal(t, "f2", repairStoredUID(t, store, "drifted"))
 	})
 
@@ -124,7 +124,7 @@ func TestIntegration_RepairOrg(t *testing.T) {
 		s, store := repairSetup(t, map[int64]string{2: "f2"})
 		repairInsert(t, store, "consistent", 2, "f2")
 
-		require.NoError(t, s.repairOrg(context.Background(), repairOrgID))
+		require.NoError(t, s.repairOrg(t.Context(), repairOrgID))
 		require.Equal(t, "f2", repairStoredUID(t, store, "consistent"))
 	})
 
@@ -132,7 +132,7 @@ func TestIntegration_RepairOrg(t *testing.T) {
 		s, store := repairSetup(t, map[int64]string{2: "f2"})
 		repairInsert(t, store, "null-root", 0, nil)
 
-		require.NoError(t, s.repairOrg(context.Background(), repairOrgID))
+		require.NoError(t, s.repairOrg(t.Context(), repairOrgID))
 		require.Equal(t, "", repairStoredUID(t, store, "null-root"))
 	})
 
@@ -140,7 +140,7 @@ func TestIntegration_RepairOrg(t *testing.T) {
 		s, store := repairSetup(t, map[int64]string{2: "f2"})
 		repairInsert(t, store, "general-root", 0, folder.GeneralFolderUID)
 
-		require.NoError(t, s.repairOrg(context.Background(), repairOrgID))
+		require.NoError(t, s.repairOrg(t.Context(), repairOrgID))
 		require.Equal(t, "", repairStoredUID(t, store, "general-root"))
 	})
 
@@ -148,7 +148,7 @@ func TestIntegration_RepairOrg(t *testing.T) {
 		s, store := repairSetup(t, map[int64]string{2: "f2"})
 		repairInsert(t, store, "empty-root", 0, "")
 
-		require.NoError(t, s.repairOrg(context.Background(), repairOrgID))
+		require.NoError(t, s.repairOrg(t.Context(), repairOrgID))
 		require.Equal(t, "", repairStoredUID(t, store, "empty-root"))
 	})
 
@@ -159,7 +159,7 @@ func TestIntegration_RepairOrg(t *testing.T) {
 		repairInsert(t, store, "live-uid", 0, "f2")
 		repairInsert(t, store, "dead-uid", 0, "deleted-folder")
 
-		require.NoError(t, s.repairOrg(context.Background(), repairOrgID))
+		require.NoError(t, s.repairOrg(t.Context(), repairOrgID))
 		require.Equal(t, "", repairStoredUID(t, store, "live-uid"))
 		require.Equal(t, "", repairStoredUID(t, store, "dead-uid"))
 		require.Equal(t, int64(0), repairStoredFolderID(t, store, "live-uid"))
@@ -169,7 +169,7 @@ func TestIntegration_RepairOrg(t *testing.T) {
 		s, store := repairSetup(t, nil)
 		repairInsert(t, store, "orphan", 2, "f1")
 
-		require.NoError(t, s.repairOrg(context.Background(), repairOrgID))
+		require.NoError(t, s.repairOrg(t.Context(), repairOrgID))
 		require.Equal(t, "f1", repairStoredUID(t, store, "orphan"))
 	})
 }
@@ -180,21 +180,21 @@ func TestIntegration_Repair_MarksOrgOnce(t *testing.T) {
 	s, store := repairSetup(t, map[int64]string{2: "f2"})
 	repairInsert(t, store, "drifted", 2, "f1")
 
-	require.NoError(t, s.repair(context.Background()))
+	require.NoError(t, s.repair(t.Context()))
 	require.Equal(t, "f2", repairStoredUID(t, store, "drifted"))
 
-	repaired, err := s.isOrgRepaired(context.Background(), repairOrgID)
+	repaired, err := s.isOrgRepaired(t.Context(), repairOrgID)
 	require.NoError(t, err)
 	require.True(t, repaired)
 
 	// A completed pass releases cleanup for every org, including ones created later.
-	allowed, err := s.cleanupAllowed(context.Background())
+	allowed, err := s.cleanupAllowed(t.Context())
 	require.NoError(t, err)
 	require.True(t, allowed)
 
 	// A second pass must skip the org rather than repeat the work.
 	repairInsert(t, store, "later-drift", 2, "f1")
-	require.NoError(t, s.repair(context.Background()))
+	require.NoError(t, s.repair(t.Context()))
 	require.Equal(t, "f1", repairStoredUID(t, store, "later-drift"))
 }
 
@@ -206,9 +206,9 @@ func TestIntegration_Repair_LeavesCleanupGatedWhenAnOrgFails(t *testing.T) {
 	s.folders = &repairFailingFolders{}
 	repairInsert(t, store, "drifted", 2, "f1")
 
-	require.NoError(t, s.repair(context.Background()))
+	require.NoError(t, s.repair(t.Context()))
 
-	allowed, err := s.cleanupAllowed(context.Background())
+	allowed, err := s.cleanupAllowed(t.Context())
 	require.NoError(t, err)
 	require.False(t, allowed, "a partial pass must not release cleanup")
 }

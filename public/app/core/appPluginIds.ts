@@ -14,6 +14,7 @@ export const MAINTENANCE_WINDOWS_APP_ID = 'grafana-maintenancewindows-app';
 export const METRICS_DRILLDOWN_APP_ID = 'grafana-metricsdrilldown-app';
 export const PATHFINDER_APP_ID = 'grafana-pathfinder-app';
 export const SERVICECENTER_APP_ID = 'grafana-servicecenter-app';
+export const SETUPGUIDE_APP_ID = 'grafana-setupguide-app';
 export const SLO_APP_ID = 'grafana-slo-app';
 export const SYNTHETIC_MONITORING_APP_ID = 'grafana-synthetic-monitoring-app';
 

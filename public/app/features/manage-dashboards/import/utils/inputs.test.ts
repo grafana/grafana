@@ -7,8 +7,8 @@ import {
   type Spec as DashboardV2Spec,
 } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { type Dashboard, type Panel, type VariableModel } from '@grafana/schema/dist/esm/veneer/dashboard.types';
-import { ExportFormat } from 'app/features/dashboard/api/types';
 import { ExportDatasourceName, ExportLabel } from 'app/features/dashboard-scene/scene/export/exporters';
+import { ExportFormat } from 'app/features/dashboard/api/types';
 
 import {
   type DashboardInputs,

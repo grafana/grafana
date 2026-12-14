@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"math"
 	"strconv"
 	"time"
 
@@ -22,13 +23,13 @@ import (
 	"github.com/grafana/grafana/pkg/setting"
 )
 
-// backendGRPCSection configures the router's gRPC connections to the plugin
-// deployments listed by plugins_url, core_url and bridge_url.
+// backendGRPCSection configures the router's gRPC connections to remote plugin
+// deployments (RemotePlugins).
 const backendGRPCSection = "router.backend_grpc"
 
-// pluginGRPCConfig configures the router's gRPC connections to plugin
+// PluginGRPCConfig configures the router's gRPC connections to plugin
 // deployments, from the [router.backend_grpc] section.
-type pluginGRPCConfig struct {
+type PluginGRPCConfig struct {
 	Retry     pluginGRPCRetryConfig
 	Connect   pluginGRPCConnectConfig
 	Keepalive pluginGRPCKeepaliveConfig
@@ -73,8 +74,8 @@ type pluginGRPCMessageConfig struct {
 	MaxSendSize int
 }
 
-func defaultPluginGRPCConfig() pluginGRPCConfig {
-	return pluginGRPCConfig{
+func defaultPluginGRPCConfig() PluginGRPCConfig {
+	return PluginGRPCConfig{
 		Retry: pluginGRPCRetryConfig{
 			Max:     3,
 			Backoff: time.Second,
@@ -96,9 +97,9 @@ func defaultPluginGRPCConfig() pluginGRPCConfig {
 	}
 }
 
-// parsePluginGRPCConfig reads the [router.backend_grpc] section, using the
+// ParsePluginGRPCConfig reads the [router.backend_grpc] section, using the
 // defaults for keys that are unset.
-func parsePluginGRPCConfig(cfg *setting.Cfg) (pluginGRPCConfig, error) {
+func ParsePluginGRPCConfig(cfg *setting.Cfg) (PluginGRPCConfig, error) {
 	section := cfg.SectionWithEnvOverrides(backendGRPCSection)
 	c, err := parsePluginGRPCSection(section)
 	if err != nil {
@@ -107,7 +108,7 @@ func parsePluginGRPCConfig(cfg *setting.Cfg) (pluginGRPCConfig, error) {
 	return c, nil
 }
 
-func parsePluginGRPCSection(section *setting.DynamicSection) (pluginGRPCConfig, error) {
+func parsePluginGRPCSection(section *setting.DynamicSection) (PluginGRPCConfig, error) {
 	cfg := defaultPluginGRPCConfig()
 	var err error
 	if cfg.Retry.Max, err = parseUintKey(section, "retry_max", cfg.Retry.Max); err != nil {
@@ -162,7 +163,7 @@ func parsePluginGRPCTLS(section *setting.DynamicSection) (*tls.Config, error) {
 		}
 		return nil, nil
 	}
-	tlsCfg, err := buildAggregateTLSConfig(caFile, insecureSkipVerify)
+	tlsCfg, err := BuildTLSConfig(caFile, insecureSkipVerify)
 	if err != nil {
 		return nil, fmt.Errorf("tls_ca_file: %w", err)
 	}
@@ -173,7 +174,7 @@ func parsePluginGRPCTLS(section *setting.DynamicSection) (*tls.Config, error) {
 // dialOptions returns the options for a connection to a plugin deployment.
 // requestDuration and requestRetries must already be curried with the plugin
 // ID.
-func (c pluginGRPCConfig) dialOptions(requestDuration *prometheus.HistogramVec, requestRetries *prometheus.CounterVec) []grpc.DialOption {
+func (c PluginGRPCConfig) dialOptions(requestDuration *prometheus.HistogramVec, requestRetries *prometheus.CounterVec) []grpc.DialOption {
 	// Plugin deployments expose plaintext gRPC on the internal cluster network,
 	// unless TLS is configured.
 	transportCredentials := insecure.NewCredentials()
@@ -297,6 +298,51 @@ func parsePositiveDurationKey(section *setting.DynamicSection, key string, def t
 		return 0, fmt.Errorf("%s must be a positive duration, got %q", key, value)
 	}
 	return d, nil
+}
+
+// minPollInterval is the shortest poll_interval accepted. A source polls its
+// target for the life of the process, so a sub-second value would only be a
+// typo or a hot loop that hammers the target.
+const minPollInterval = time.Second
+
+// ParsePollIntervalKey reads a poll_interval-style key of at least
+// minPollInterval.
+func ParsePollIntervalKey(section *setting.DynamicSection, key string, def time.Duration) (time.Duration, error) {
+	d, err := parsePositiveDurationKey(section, key, def)
+	if err != nil {
+		return 0, err
+	}
+	if d < minPollInterval {
+		return 0, fmt.Errorf("%s must be a positive duration of at least %s, got %q", key, minPollInterval, section.Key(key).String())
+	}
+	return d, nil
+}
+
+// ParseNonNegativeIntKey reads an integer key. Unlike MustInt, which falls
+// back to the default on a value it can't parse, a typo is an error.
+func ParseNonNegativeIntKey(section *setting.DynamicSection, key string, def int) (int, error) {
+	value := section.Key(key).String()
+	if value == "" {
+		return def, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n < 0 {
+		return 0, fmt.Errorf("%s must be a non-negative integer, got %q", key, value)
+	}
+	return n, nil
+}
+
+// ParseNonNegativeFloatKey is ParseNonNegativeIntKey for a number.
+func ParseNonNegativeFloatKey(section *setting.DynamicSection, key string, def float64) (float64, error) {
+	value := section.Key(key).String()
+	if value == "" {
+		return def, nil
+	}
+	f, err := strconv.ParseFloat(value, 64)
+	if err != nil || f < 0 || math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, fmt.Errorf("%s must be a non-negative number, got %q", key, value)
+	}
+	return f, nil
 }
 
 func parseFractionKey(section *setting.DynamicSection, key string, def float64) (float64, error) {

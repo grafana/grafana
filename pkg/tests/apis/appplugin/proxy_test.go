@@ -1,7 +1,6 @@
 package appplugin
 
 import (
-	"context"
 	"encoding/json"
 	"maps"
 	"net/http"
@@ -58,7 +57,7 @@ func (u *proxyUpstream) take() []string {
 func enableTestApp(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Helper()
 	client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: gvrSettings})
-	_, err := client.Resource.Update(context.Background(), &unstructured.Unstructured{Object: map[string]any{
+	_, err := client.Resource.Update(t.Context(), &unstructured.Unstructured{Object: map[string]any{
 		"apiVersion": testAppID + "/v0alpha1",
 		"kind":       "Settings",
 		"metadata":   map[string]any{"name": instanceName},
@@ -87,7 +86,7 @@ func settingsPaths(t *testing.T, helper *apis.K8sTestHelper) []string {
 // no document may publish it.
 func openAPIPaths(t *testing.T, helper *apis.K8sTestHelper, groupVersion string) []string {
 	t.Helper()
-	raw, err := helper.NewDiscoveryClient().RESTClient().Get().AbsPath("/openapi/v3/apis/" + groupVersion).DoRaw(context.Background())
+	raw, err := helper.NewDiscoveryClient().RESTClient().Get().AbsPath("/openapi/v3/apis/" + groupVersion).DoRaw(t.Context())
 	require.NoError(t, err)
 	require.NotContains(t, string(raw), "x-grafana-proxy", "the %s OpenAPI document publishes where proxy routes forward to", groupVersion)
 	var doc struct {

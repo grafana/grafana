@@ -9,17 +9,19 @@ import (
 	metainternalversion "k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/fields"
+	"k8s.io/apimachinery/pkg/labels"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	"k8s.io/apimachinery/pkg/selection"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/apiserver/pkg/authorization/authorizer"
 	requestK8s "k8s.io/apiserver/pkg/endpoints/request"
 	"k8s.io/apiserver/pkg/registry/rest"
+	"k8s.io/apiserver/pkg/storage"
 
 	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	grafanaregistry "github.com/grafana/grafana/pkg/apiserver/registry/generic"
 	"github.com/grafana/grafana/pkg/services/apiserver/kindstore"
 	gapiutil "github.com/grafana/grafana/pkg/services/apiserver/utils"
 )
@@ -43,10 +45,13 @@ type ownerScopedStore struct {
 	update   func(ctx context.Context, name string, objInfo rest.UpdatedObjectInfo, createValidation rest.ValidateObjectFunc, updateValidation rest.ValidateObjectUpdateFunc, forceAllowCreate bool, options *metav1.UpdateOptions) (runtime.Object, bool, error)
 	newObj   func() runtime.Object
 	resource schema.GroupResource
+	// predicate selects objects as the Store's lists do. Nil selects by
+	// metadata.name alone.
+	predicate func(labels.Selector, fields.Selector) storage.SelectionPredicate
 }
 
 func newOwnerScopedStore(store *kindstore.Store, owned *ownerFromName, access authlib.AccessChecker) *ownerScopedStore {
-	return &ownerScopedStore{Store: store, owned: owned, access: access, stored: store.Get, newList: store.NewList, create: store.Create, update: store.Update, newObj: store.New, resource: store.DefaultQualifiedResource}
+	return &ownerScopedStore{Store: store, owned: owned, access: access, stored: store.Get, newList: store.NewList, create: store.Create, update: store.Update, newObj: store.New, resource: store.DefaultQualifiedResource, predicate: store.PredicateFunc}
 }
 
 // Create authorizes the name in the object, as the authorizer does for a
@@ -115,16 +120,41 @@ func (s *ownerScopedStore) List(ctx context.Context, options *metainternalversio
 	return list, nil
 }
 
-// selectedObjects answers a metadata.name selector: the named object when the
-// caller may get it, as for an explicit organization or team lookup, else none.
-// owned are the objects the caller already owns.
+// selectedObjects answers a field selector from the objects the caller may
+// read. A metadata.name= term also looks up the named object when the caller
+// may get it, as for an explicit organization or team lookup. The rest of the
+// selector filters those objects as the Store's own lists would: the scheme
+// has already refused any field the kind doesn't declare. owned are the
+// objects the caller already owns.
 func (s *ownerScopedStore) selectedObjects(ctx context.Context, selector fields.Selector, owned []runtime.Object) ([]runtime.Object, error) {
-	reqs := selector.Requirements()
-	if len(reqs) != 1 || reqs[0].Field != "metadata.name" || (reqs[0].Operator != selection.Equals && reqs[0].Operator != selection.DoubleEquals) {
-		return nil, apierrors.NewBadRequest("only a metadata.name= fieldSelector is supported")
+	candidates := owned
+	if name, ok := selector.RequiresExactMatch("metadata.name"); ok {
+		named, err := s.namedObject(ctx, name, owned)
+		if err != nil {
+			return nil, err
+		}
+		candidates = named
 	}
-	name := reqs[0].Value
+	predicateFunc := s.predicate
+	if predicateFunc == nil {
+		predicateFunc = grafanaregistry.Matcher
+	}
+	predicate := predicateFunc(labels.Everything(), selector)
+	selected := make([]runtime.Object, 0, len(candidates))
+	for _, obj := range candidates {
+		ok, err := predicate.Matches(obj)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			selected = append(selected, obj)
+		}
+	}
+	return selected, nil
+}
 
+// namedObject is the object called name when the caller may get it, else none.
+func (s *ownerScopedStore) namedObject(ctx context.Context, name string, owned []runtime.Object) ([]runtime.Object, error) {
 	for _, obj := range owned {
 		if m, err := meta.Accessor(obj); err == nil && m.GetName() == name {
 			return []runtime.Object{obj}, nil

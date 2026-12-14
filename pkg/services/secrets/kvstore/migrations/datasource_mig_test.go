@@ -1,7 +1,6 @@
 package migrations
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -57,7 +56,7 @@ func TestIntegrationMigrate(t *testing.T) {
 		dataSourceOrg := int64(1)
 
 		// Add test data source
-		_, err := ds.AddDataSource(context.Background(), &datasources.AddDataSourceCommand{
+		_, err := ds.AddDataSource(t.Context(), &datasources.AddDataSourceCommand{
 			OrgID:  dataSourceOrg,
 			Name:   dataSourceName,
 			Type:   datasources.DS_MYSQL,
@@ -71,42 +70,42 @@ func TestIntegrationMigrate(t *testing.T) {
 
 		// Check if the secret json data was added
 		query := &datasources.GetDataSourceQuery{OrgID: dataSourceOrg, Name: dataSourceName} //nolint:staticcheck // Exercise legacy field compatibility.
-		dataSource, err := ds.GetDataSource(context.Background(), query)
+		dataSource, err := ds.GetDataSource(t.Context(), query)
 		assert.NoError(t, err)
 		assert.NotNil(t, dataSource)
 		assert.NotEmpty(t, dataSource.SecureJsonData)
 
 		// Check if the migration status key is empty
-		value, exist, err := kvStore.Get(context.Background(), 0, secretskvs.DataSourceSecretType, secretMigrationStatusKey)
+		value, exist, err := kvStore.Get(t.Context(), 0, secretskvs.DataSourceSecretType, secretMigrationStatusKey)
 		assert.NoError(t, err)
 		assert.Empty(t, value)
 		assert.False(t, exist)
 
 		// Check that the secret is not present on the secret store
-		value, exist, err = secretsStore.Get(context.Background(), dataSourceOrg, dataSourceName, secretskvs.DataSourceSecretType)
+		value, exist, err = secretsStore.Get(t.Context(), dataSourceOrg, dataSourceName, secretskvs.DataSourceSecretType)
 		assert.NoError(t, err)
 		assert.Empty(t, value)
 		assert.False(t, exist)
 
 		// Run the migration
-		err = migService.Migrate(context.Background())
+		err = migService.Migrate(t.Context())
 		assert.NoError(t, err)
 
 		// Check if the secure json data was maintained for compatibility
 		query = &datasources.GetDataSourceQuery{OrgID: dataSourceOrg, Name: dataSourceName} //nolint:staticcheck // Exercise legacy field compatibility.
-		dataSource, err = ds.GetDataSource(context.Background(), query)
+		dataSource, err = ds.GetDataSource(t.Context(), query)
 		assert.NoError(t, err)
 		assert.NotNil(t, dataSource)
 		assert.NotEmpty(t, dataSource.SecureJsonData)
 
 		// Check if the secret was added to the secret store
-		value, exist, err = secretsStore.Get(context.Background(), dataSourceOrg, dataSourceName, secretskvs.DataSourceSecretType)
+		value, exist, err = secretsStore.Get(t.Context(), dataSourceOrg, dataSourceName, secretskvs.DataSourceSecretType)
 		assert.NoError(t, err)
 		assert.NotEmpty(t, value)
 		assert.True(t, exist)
 
 		// Check if the migration status key was set
-		value, exist, err = kvStore.Get(context.Background(), 0, secretskvs.DataSourceSecretType, secretMigrationStatusKey)
+		value, exist, err = kvStore.Get(t.Context(), 0, secretskvs.DataSourceSecretType, secretMigrationStatusKey)
 		assert.NoError(t, err)
 		assert.Equal(t, compatibleSecretMigrationValue, value)
 		assert.True(t, exist)

@@ -1,7 +1,6 @@
 package common
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -94,7 +93,7 @@ func GetTestHelper(t *testing.T) *apis.K8sTestHelper {
 }
 
 func CreateTestFolder(t *testing.T, helper *apis.K8sTestHelper, folderUID string) {
-	ctx := context.Background()
+	ctx := t.Context()
 	folderClient := NewFolderClient(t, helper.Org1.Admin)
 
 	folder := &folders.Folder{

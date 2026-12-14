@@ -1,7 +1,6 @@
 package testcases
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -78,7 +77,7 @@ func (tc *libraryPanelsTestCase) Setup(t *testing.T, helper *apis.K8sTestHelper)
 	}`)
 	// The folders/dashboards case creates this legacy folder earlier in the suite.
 	folderUID := "child-folder-uid"
-	rich, err := libraryElements.CreateElement(context.Background(), helper.Org1.Admin.Identity,
+	rich, err := libraryElements.CreateElement(t.Context(), helper.Org1.Admin.Identity,
 		model.CreateLibraryElementCommand{
 			Name:      "Library panel name",
 			Kind:      1,
@@ -111,7 +110,7 @@ func (tc *libraryPanelsTestCase) Verify(t *testing.T, helper *apis.K8sTestHelper
 		return
 	}
 
-	got, err := client.Resource.Get(context.Background(), tc.richUID, metav1.GetOptions{})
+	got, err := client.Resource.Get(t.Context(), tc.richUID, metav1.GetOptions{})
 	require.NoError(t, err)
 	data, err := got.MarshalJSON()
 	require.NoError(t, err)

@@ -36,7 +36,7 @@ func (a *AuthorizeFromName) Authorize(ctx context.Context, attr authorizer.Attri
 	}
 
 	// Check if the request includes explicit permissions
-	res := authz.CheckServicePermissions(user, attr.GetAPIGroup(), attr.GetResource(), attr.GetVerb())
+	res := authz.CheckServicePermissions(user, attr.GetAPIGroup(), attr.GetResource(), "", attr.GetVerb())
 	if !res.Allowed {
 		log := logging.FromContext(ctx)
 		log.Info("calling service lacks required permissions",

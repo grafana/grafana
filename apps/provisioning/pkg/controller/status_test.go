@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"sync/atomic"
@@ -107,7 +106,7 @@ func TestRepositoryStatusPatcher_Patch(t *testing.T) {
 			}
 
 			patcher := NewRepositoryStatusPatcher(&client)
-			err := patcher.Patch(context.Background(), tt.repo, tt.patchOperations...)
+			err := patcher.Patch(t.Context(), tt.repo, tt.patchOperations...)
 
 			if tt.expectedError != "" {
 				require.EqualError(t, err, tt.expectedError)
@@ -155,7 +154,7 @@ func TestRepositoryStatusPatcher_Patch_RetriesOnConflict(t *testing.T) {
 			return true, &provisioning.Repository{}, nil
 		})
 
-		err := NewRepositoryStatusPatcher(&c).Patch(context.Background(), repo, ops...)
+		err := NewRepositoryStatusPatcher(&c).Patch(t.Context(), repo, ops...)
 		require.NoError(t, err)
 		require.Equal(t, int32(2), calls.Load(), "patch should retry once after conflict")
 	})
@@ -172,7 +171,7 @@ func TestRepositoryStatusPatcher_Patch_RetriesOnConflict(t *testing.T) {
 			)
 		})
 
-		err := NewRepositoryStatusPatcher(&c).Patch(context.Background(), repo, ops...)
+		err := NewRepositoryStatusPatcher(&c).Patch(t.Context(), repo, ops...)
 		require.Error(t, err)
 		require.ErrorContains(t, err, "unable to update repo with job status")
 		require.Greater(t, calls.Load(), int32(1), "patch should retry at least once before giving up")
@@ -186,7 +185,7 @@ func TestRepositoryStatusPatcher_Patch_RetriesOnConflict(t *testing.T) {
 			return true, nil, fmt.Errorf("boom")
 		})
 
-		err := NewRepositoryStatusPatcher(&c).Patch(context.Background(), repo, ops...)
+		err := NewRepositoryStatusPatcher(&c).Patch(t.Context(), repo, ops...)
 		require.Error(t, err)
 		require.Equal(t, int32(1), calls.Load(), "non-conflict errors should not be retried")
 	})
@@ -209,7 +208,7 @@ func TestRepositoryStatusPatcher_Patch_RetriesOnConflict(t *testing.T) {
 			return true, &provisioning.Repository{}, nil
 		})
 
-		err := NewRepositoryStatusPatcher(&c).Patch(context.Background(), repo, ops...)
+		err := NewRepositoryStatusPatcher(&c).Patch(t.Context(), repo, ops...)
 		require.NoError(t, err)
 		require.Equal(t, int32(2), calls.Load(), "patch should retry once after SQLITE_BUSY")
 	})
