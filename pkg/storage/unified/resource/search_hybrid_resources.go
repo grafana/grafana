@@ -50,17 +50,18 @@ func hybridSearchKeys(req *resourcepb.HybridSearchRequest) ([]*resourcepb.Resour
 // Independent per-resource scores aren't comparable. Interleaving preserves each
 // resource's ordering and keeps one resource from filling the rerank budget.
 func interleaveHybridCandidates(candidates []hybridCandidates) []*resourcepb.HybridSearchResult {
-	results := make([]*resourcepb.HybridSearchResult, 0, maxRerankCandidates)
-	for rank := 0; len(results) < maxRerankCandidates; rank++ {
+	capacity := 0
+	for _, candidate := range candidates {
+		capacity += len(candidate.results)
+	}
+	results := make([]*resourcepb.HybridSearchResult, 0, capacity)
+	for rank := 0; len(results) < capacity; rank++ {
 		before := len(results)
 		for _, candidate := range candidates {
 			if rank < len(candidate.results) {
 				result := candidate.results[rank]
 				result.Score = 1 / float64(rrfK+len(results)+1)
 				results = append(results, result)
-				if len(results) == maxRerankCandidates {
-					break
-				}
 			}
 		}
 		if len(results) == before {

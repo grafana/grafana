@@ -468,7 +468,9 @@ message HybridSearchRequest {
 
 message HybridSearchResponse {
   // Top-k ranked results from lexical and, when configured, semantic search.
-  // Results may be reranked; descending score, one row per resource.
+  // Results may be reranked. Verified Bleve exact-title matches precede
+  // whole-query title phrases, then ordinary results; score orders each tier.
+  // An explicit min_relevance threshold can remove a title match.
   // Request failures are gRPC status errors (e.g. INVALID_ARGUMENT for
   // bad filters), never payload-embedded errors.
   repeated HybridSearchResult results = 1;

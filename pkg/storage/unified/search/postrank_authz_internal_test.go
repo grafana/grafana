@@ -144,6 +144,18 @@ func newMemoryPostRankSearch(t *testing.T) (context.Context, *postRankSearch, *m
 }
 
 func TestPostRankSearchWithQueryBackend(t *testing.T) {
+	t.Run("supplemental lookup stops at candidate budget with a short page", func(t *testing.T) {
+		ctx, runner, backend, req := newMemoryPostRankSearch(t)
+		runner.stopAtBudget = true
+		runner.config.MaxCandidates = 2
+		response := &resourcepb.ResourceSearchResponse{}
+		hits, err := runner.run(ctx, verbAccessClient{}, req, queryRequest{}, nil, response, nil)
+		require.NoError(t, err)
+		require.Equal(t, []string{"doc-00"}, queryHitNames(hits))
+		require.Len(t, backend.requests, 1)
+		require.False(t, response.TotalHitsExact)
+	})
+
 	t.Run("fills a page beyond the counting budget", func(t *testing.T) {
 		ctx, runner, backend, req := newMemoryPostRankSearch(t)
 		response := &resourcepb.ResourceSearchResponse{}

@@ -73,7 +73,8 @@ type HybridSearchFilter struct {
 }
 
 // HybridSearchResults is the response body for per-resource and global hybrid search.
-// Items are ordered by relevance. They are a bounded top-k result set, not an
+// Verified Bleve exact-title matches precede whole-query title phrases, then
+// ordinary results. Relevance orders results within each tier. They are a bounded top-k result set, not an
 // exhaustive list, so the response carries no total count or pagination token.
 //
 // +k8s:deepcopy-gen=true
@@ -91,8 +92,8 @@ type HybridSearchResults struct {
 type HybridSearchResultItem struct {
 	Resource ResourceRef `json:"resource"`
 
-	// Score is opaque: higher scores rank first, but scores are meaningful
-	// only for ordering within this response. Do not compare scores across
+	// Score is opaque: higher scores rank first within a title tier, but
+	// title priority can put a lower score before a higher one. Do not compare scores across
 	// queries or treat them as probabilities or distances.
 	Score float64 `json:"score"`
 

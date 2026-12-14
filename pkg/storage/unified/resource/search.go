@@ -949,6 +949,10 @@ func validateSearchResultFormat(req *resourcepb.ResourceSearchRequest) error {
 // searchWithIndex prepares the request against the same index that executes it,
 // so a concurrent rebuild cannot change the field definitions between the two.
 func (s *searchServer) searchWithIndex(ctx context.Context, req *resourcepb.ResourceSearchRequest, prepare func(ResourceIndex)) (*resourcepb.ResourceSearchResponse, error) {
+	return s.searchWithIndexAction(ctx, req, prepare, nil)
+}
+
+func (s *searchServer) searchWithIndexAction(ctx context.Context, req *resourcepb.ResourceSearchRequest, prepare func(ResourceIndex), action func(ResourceIndex, *SearchIndexes, *SearchStats) (*resourcepb.ResourceSearchResponse, error)) (*resourcepb.ResourceSearchResponse, error) {
 	ctx, span := tracer.Start(ctx, "resource.searchServer.Search")
 	defer span.End()
 
@@ -1009,7 +1013,7 @@ func (s *searchServer) searchWithIndex(ctx context.Context, req *resourcepb.Reso
 	if _, _, err := s.checkSearchServicePermissions(ctx, req, []NamespacedResource{nsr}); err != nil {
 		return nil, permissionError(span, err)
 	}
-	return s.searchIndex(ctx, stats, req, nsr, prepare)
+	return s.searchIndexAction(ctx, stats, req, nsr, prepare, action)
 }
 
 // SearchAccessVerbs are the verbs a search can check for each returned row.
@@ -1122,6 +1126,10 @@ func (s *searchServer) startExternalIndexBuild(ctx context.Context, backend exte
 
 // searchIndex searches the index for nsr, with the indexes req federates.
 func (s *searchServer) searchIndex(ctx context.Context, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex)) (*resourcepb.ResourceSearchResponse, error) {
+	return s.searchIndexAction(ctx, stats, req, nsr, prepare, nil)
+}
+
+func (s *searchServer) searchIndexAction(ctx context.Context, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex), action func(ResourceIndex, *SearchIndexes, *SearchStats) (*resourcepb.ResourceSearchResponse, error)) (*resourcepb.ResourceSearchResponse, error) {
 	backend, buildKey := s.search, nsr.String()
 	if external, ok := s.search.(externalSearchBackend); ok {
 		var sharedKV KV
@@ -1168,6 +1176,9 @@ func (s *searchServer) searchIndex(ctx context.Context, stats *SearchStats, req 
 		if err != nil {
 			return nil, rpcErrorFrom(err)
 		}
+	}
+	if action != nil {
+		return action(idx, indexes, stats)
 	}
 	return idx.Search(ctx, s.access, req, indexes, stats)
 }

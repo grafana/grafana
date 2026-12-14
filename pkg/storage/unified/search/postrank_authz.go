@@ -374,6 +374,7 @@ func parseHitDocInfo(doc *queryHit, resources map[string]string) (docInfo, bool)
 }
 
 type postRankSearch struct {
+	stopAtBudget bool
 	key          resource.NamespacedResource
 	backend      queryBackend
 	config       PostRankAuthzConfig
@@ -452,7 +453,7 @@ func (s *postRankSearch) run(
 	windowReq.AuthzMetadata = authzMetadataWithRanking(offset, countEveryHit, s.mayCountExactly(req, trashAuthz), firstReq)
 	// Existing callers treat a short page as exhaustion. Only count-only scans
 	// and counting beyond a full page may stop at the budget.
-	budgetSpent := func() bool { return candidates >= maxCandidates && page.full() }
+	budgetSpent := func() bool { return s.candidateBudgetSpent(candidates, maxCandidates, &page) }
 windows:
 	for window := 0; ; window++ {
 		res, err := s.backend.Search(ctx, windowReq)
@@ -571,6 +572,10 @@ windows:
 	finalizePostFilter(response, docs, req, firstRes,
 		authorized, exhausted, reverseSort, wantFacets, trashAuthz != nil, agg, stats)
 	return docs, nil
+}
+
+func (s *postRankSearch) candidateBudgetSpent(candidates, maxCandidates int64, page *postRankPage) bool {
+	return candidates >= maxCandidates && (page.full() || s.stopAtBudget)
 }
 
 // Bleve windows do not share a snapshot. Reaching the initial total cannot

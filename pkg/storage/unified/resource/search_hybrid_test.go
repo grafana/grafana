@@ -637,6 +637,26 @@ type fakeSearchBackend struct {
 	idx ResourceIndex
 }
 
+type hybridRoutingBackend struct {
+	*fakeSearchBackend
+	remote      SearchBackend
+	err         error
+	localBuilds int
+}
+
+func (b *hybridRoutingBackend) RemoteBackendForSearch(_ context.Context, _ KV, _ NamespacedResource, _ *resourcepb.ResourceSearchRequest) (SearchBackend, error) {
+	return b.remote, b.err
+}
+
+func (b *hybridRoutingBackend) PublishInitialExternalIndex(_ context.Context, _ KV, _ NamespacedResource, _ func(context.Context, ResourceIndex) (int64, error)) error {
+	return nil
+}
+
+func (b *hybridRoutingBackend) BuildIndex(ctx context.Context, key NamespacedResource, size int64, reason string, build BuildFn, update UpdateFn, rebuild bool, t time.Time, age time.Duration, options BuildIndexOptions) (ResourceIndex, error) {
+	b.localBuilds++
+	return b.fakeSearchBackend.BuildIndex(ctx, key, size, reason, build, update, rebuild, t, age, options)
+}
+
 func (f *fakeSearchBackend) LoadOpenIndexStats(time.Time, time.Duration) ([]ResourceStats, error) {
 	return nil, nil
 }
@@ -672,6 +692,16 @@ type hybridFakeIndex struct {
 	gotManagedByReq *resourcepb.ResourceSearchRequest
 }
 
+type hybridTitleFakeIndex struct {
+	*hybridFakeIndex
+	supplemental []*resourcepb.ResourceSearchResponse
+	titleErr     error
+}
+
+func (h *hybridTitleFakeIndex) SearchHybridTitleCandidates(_ context.Context, _ authlib.AccessClient, _ *resourcepb.ResourceSearchRequest, _ *SearchIndexes, _ *SearchStats) ([]*resourcepb.ResourceSearchResponse, error) {
+	return h.supplemental, h.titleErr
+}
+
 func (h *hybridFakeIndex) Search(_ context.Context, _ authlib.AccessClient, req *resourcepb.ResourceSearchRequest, _ *SearchIndexes, _ *SearchStats) (*resourcepb.ResourceSearchResponse, error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -702,6 +732,108 @@ func newHybridTestServer(lexResp *resourcepb.ResourceSearchResponse, backend *fa
 		s.vectorMetrics = ProvideVectorMetrics(prometheus.NewRegistry())
 	}
 	return s, idx, emb
+}
+
+func TestHybridSearch_TitleLookupKeepsRetainedTitleAndLexicalVote(t *testing.T) {
+	s, ordinary, _ := newHybridTestServer(lexFieldValueResponse(
+		[3]string{"same", "Renamed title", "f"}, [3]string{"ordinary", "Other title", "f"},
+	), &fakeVectorBackend{})
+	s.search = &fakeSearchBackend{idx: &hybridTitleFakeIndex{hybridFakeIndex: ordinary, supplemental: []*resourcepb.ResourceSearchResponse{
+		lexFieldValueResponse([3]string{"same", "literal title", "f"}, [3]string{"new", "literal title", "f"}),
+	}}}
+	resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "literal title", Limit: 3, SkipRerank: true})
+	require.NoError(t, err)
+	require.Len(t, resp.Results, 3)
+	require.Equal(t, "new", resp.Results[0].Key.Name)
+	require.Equal(t, "same", resp.Results[1].Key.Name)
+	require.Equal(t, "Renamed title", resp.Results[1].Title)
+	require.InDelta(t, 1.0/61, resp.Results[1].Score, 1e-12)
+}
+
+func TestHybridSearch_UnavailableTitleLookupKeepsOrdinaryResults(t *testing.T) {
+	s, ordinary, _ := newHybridTestServer(lexFieldValueResponse([3]string{"ordinary", "Ordinary title", "f"}), &fakeVectorBackend{})
+	s.search = &fakeSearchBackend{idx: &hybridTitleFakeIndex{hybridFakeIndex: ordinary, titleErr: status.Error(codes.Unavailable, "title lookup unavailable")}}
+	resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "literal title", SkipRerank: true})
+	require.NoError(t, err)
+	require.Len(t, resp.Results, 1)
+	require.Equal(t, "ordinary", resp.Results[0].Key.Name)
+}
+
+func TestHybridSearch_TitleLookupErrorsFailTheRequest(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		err      error
+		response *resourcepb.ResourceSearchResponse
+		wantCode codes.Code
+	}{
+		{name: "downstream cancellation", err: context.Canceled, wantCode: codes.Internal},
+		{name: "authorization denied", err: status.Error(codes.PermissionDenied, "access check failed"), wantCode: codes.PermissionDenied},
+		{name: "malformed response", response: malformedFieldValueResponse(), wantCode: codes.Internal},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, ordinary, _ := newHybridTestServer(lexFieldValueResponse([3]string{"ordinary", "Ordinary title", "f"}), &fakeVectorBackend{})
+			s.search = &fakeSearchBackend{idx: &hybridTitleFakeIndex{hybridFakeIndex: ordinary, supplemental: []*resourcepb.ResourceSearchResponse{tc.response}, titleErr: tc.err}}
+			resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "literal title", SkipRerank: true})
+			require.Nil(t, resp)
+			require.Equal(t, tc.wantCode, status.Code(err))
+		})
+	}
+}
+
+func TestHybridSearch_RemoteSelectedIndexKeepsExistingOrderAndPendingError(t *testing.T) {
+	local := &hybridFakeIndex{resp: lexFieldValueResponse([3]string{"local", "literal title", "f"})}
+	remote := &hybridFakeIndex{resp: lexFieldValueResponse([3]string{"remote-first", "Ordinary", "f"}, [3]string{"remote-literal", "literal title", "f"})}
+	for _, tc := range []struct {
+		name     string
+		remote   SearchBackend
+		err      error
+		wantCode codes.Code
+	}{
+		{name: "remote result", remote: &fakeSearchBackend{idx: remote}},
+		{name: "pending generation", err: ErrExternalSearchIndexPending, wantCode: codes.Unavailable},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := newHybridTestServer(lexFieldValueResponse(), &fakeVectorBackend{})
+			routing := &hybridRoutingBackend{fakeSearchBackend: &fakeSearchBackend{idx: local}, remote: tc.remote, err: tc.err}
+			s.search = routing
+			resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "literal title", Limit: 2, SkipRerank: true})
+			if tc.wantCode != codes.OK {
+				require.Nil(t, resp)
+				require.Equal(t, tc.wantCode, status.Code(err))
+			} else {
+				require.NoError(t, err)
+				require.Len(t, resp.Results, 2)
+				require.Equal(t, "remote-first", resp.Results[0].Key.Name)
+				require.Equal(t, "remote-literal", resp.Results[1].Key.Name)
+			}
+			require.Zero(t, routing.localBuilds)
+			require.Nil(t, local.gotReq)
+		})
+	}
+}
+
+func TestHybridSearch_TitlePriorityPrecedesRerankerCandidateCap(t *testing.T) {
+	ordinaryRows := make([][3]string, 200)
+	semanticRows := make([]vector.VectorSearchResult, 200)
+	supplementalRows := make([][3]string, 200)
+	for i := range 200 {
+		ordinaryRows[i] = [3]string{fmt.Sprintf("lex-%03d", i), "ordinary", "f"}
+		semanticRows[i] = vector.VectorSearchResult{UID: fmt.Sprintf("sem-%03d", i), Title: "semantic", Content: "semantic"}
+		supplementalRows[i] = [3]string{fmt.Sprintf("title-%03d", i), "literal title extras", "f"}
+	}
+	supplementalRows[0][1] = "Overview: literal title extras"
+	supplementalRows[199][1] = "literal title"
+	s, ordinary, _ := newHybridTestServer(lexFieldValueResponse(ordinaryRows...), &fakeVectorBackend{results: semanticRows})
+	s.search = &fakeSearchBackend{idx: &hybridTitleFakeIndex{hybridFakeIndex: ordinary, supplemental: []*resourcepb.ResourceSearchResponse{lexFieldValueResponse(supplementalRows...)}}}
+	scorer := &fakeRerankScorer{}
+	s.reranker = rerankTestReranker(scorer, rerank.RelevanceThresholds{})
+	resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "literal title", Limit: 200})
+	require.NoError(t, err)
+	require.Len(t, scorer.gotTexts, maxRerankCandidates)
+	require.Equal(t, "literal title", scorer.gotTexts[0])
+	require.Equal(t, "Overview: literal title extras", scorer.gotTexts[1], "a higher-ranked middle phrase stays ahead of a lower-ranked prefix phrase")
+	require.Equal(t, "literal title extras", scorer.gotTexts[2])
+	require.Equal(t, "title-199", resp.Results[0].Key.Name)
 }
 
 func TestHybridSearch_FusesBothLegs(t *testing.T) {
@@ -1731,6 +1863,54 @@ func TestHybridSearch_ExternalFusesBothLegs(t *testing.T) {
 	assert.Nil(t, idx.gotFolderReq)
 	assert.Nil(t, idx.gotManagedByReq)
 	idx.mu.Unlock()
+}
+
+func TestHybridSearch_ExternalOnlyKeepsLexicalOrderForTitleShapedHits(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		skip   bool
+		scorer *fakeRerankScorer
+	}{
+		{name: "no reranker"},
+		{name: "skipped reranker", skip: true, scorer: &fakeRerankScorer{scores: []float64{0.1, 0.9}}},
+		{name: "successful reranker", scorer: &fakeRerankScorer{scores: []float64{0.1, 0.9}}},
+		{name: "failed reranker", scorer: &fakeRerankScorer{err: errors.New("provider unavailable")}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			lexical := &fakeLexicalSearcher{hits: []vector.LexicalHit{{UID: "ordinary", Title: "Ordinary"}, {UID: "literal", Title: "literal title"}}}
+			s, idx, _ := newHybridTestServer(lexFieldValueResponse(), externalBackend())
+			s.externalLexical = lexical
+			if tc.scorer != nil {
+				s.reranker = rerankTestReranker(tc.scorer, rerank.RelevanceThresholds{})
+			}
+			resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: "literal title", SkipRerank: tc.skip, Limit: 2})
+			require.NoError(t, err)
+			require.Len(t, resp.Results, 2)
+			if tc.name == "successful reranker" {
+				require.Equal(t, "literal", resp.Results[0].Key.Name)
+				require.Equal(t, "ordinary", resp.Results[1].Key.Name)
+				require.Equal(t, 0.9, resp.Results[0].Score)
+				require.Equal(t, 0.1, resp.Results[1].Score)
+				require.Equal(t, "literal title", tc.scorer.gotQ)
+				require.Equal(t, []string{"Ordinary", "literal title"}, tc.scorer.gotTexts)
+			} else {
+				require.Equal(t, "ordinary", resp.Results[0].Key.Name)
+				require.Equal(t, "literal", resp.Results[1].Key.Name)
+				require.InDelta(t, 1.0/61, resp.Results[0].Score, 1e-12)
+				require.InDelta(t, 1.0/62, resp.Results[1].Score, 1e-12)
+				if tc.scorer != nil && tc.skip {
+					require.Empty(t, tc.scorer.gotTexts)
+				}
+			}
+			lexical.mu.Lock()
+			require.Equal(t, "literal title", lexical.gotQ.Query)
+			require.Equal(t, 4, lexical.gotQ.Limit)
+			lexical.mu.Unlock()
+			idx.mu.Lock()
+			require.Nil(t, idx.gotReq)
+			idx.mu.Unlock()
+		})
+	}
 }
 
 func TestHybridSearch_ExternalResolvesFolderTitles(t *testing.T) {
