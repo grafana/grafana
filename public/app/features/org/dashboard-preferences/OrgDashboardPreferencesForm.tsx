@@ -58,7 +58,8 @@ function readFieldErrors(error: unknown): FieldErrors | undefined {
       }
     }
   }
-  return errors;
+  // A 422 that names no field here leaves the inline errors as they are; the toast still shows it.
+  return Object.keys(errors).length > 0 ? errors : undefined;
 }
 
 export function OrgDashboardPreferencesForm({

@@ -111,6 +111,33 @@ describe('OrgDashboardPreferencesPage', () => {
         });
       });
 
+      it('adds an interval to the defaults without tripping over defaults below the minimum', async () => {
+        const { user } = renderPage();
+
+        expect(await screen.findByRole('button', { name: 'Remove tag: 1m' })).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Remove tag: 5s' })).not.toBeInTheDocument();
+        await user.type(screen.getByLabelText(/^Refresh intervals/), '3h{enter}');
+        await save(user);
+
+        const saved = mockDashboardPreferences.namespace?.dashboard?.autoRefreshIntervals ?? [];
+        expect(saved).toContain('3h');
+        expect(saved).toContain('1m');
+        expect(saved).not.toContain('5s');
+      });
+
+      it('rejects a newly added interval below the minimum before saving', async () => {
+        setMockDashboardPreferences('namespace', { dashboard: { autoRefreshIntervals: ['1m'] } });
+        const { user } = renderPage();
+
+        await user.type(await screen.findByLabelText(/^Refresh intervals/), '5s{enter}');
+        await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+
+        expect(
+          await screen.findByText('5s is not a valid refresh interval, or is below the minimum refresh interval')
+        ).toBeInTheDocument();
+        expect(mockDashboardPreferences.namespace).toEqual({ dashboard: { autoRefreshIntervals: ['1m'] } });
+      });
+
       it('does not offer auto refresh intervals below the minimum, but keeps the stored one', async () => {
         setMockDashboardPreferences('namespace', { dashboard: { autoRefresh: '10s' } });
         const { user } = renderPage();
@@ -228,6 +255,49 @@ describe('OrgDashboardPreferencesPage', () => {
 
       expect(await screen.findByText('below the minimum refresh interval')).toBeInTheDocument();
       expect(mockDashboardPreferences.namespace).toEqual({ dashboard: { autoRefreshIntervals: ['1m'] } });
+    });
+
+    it('offers auto when it is one of the intervals', async () => {
+      setMockDashboardPreferences('namespace', { dashboard: { autoRefreshIntervals: ['auto', '1m'] } });
+      const { user } = renderPage();
+
+      await user.click(await screen.findByLabelText(/^Auto refresh/));
+
+      expect(screen.getAllByRole('option').map((option) => option.textContent)).toContain('auto');
+    });
+
+    it('keeps field errors when a later 422 names no field', async () => {
+      setMockDashboardPreferences('namespace', { dashboard: { autoRefreshIntervals: ['1m'] } });
+      const causes = [
+        [{ field: 'spec.dashboard.autoRefreshIntervals.0', message: 'below the minimum refresh interval' }],
+        [{ field: 'spec.reset.0', message: 'listed twice' }],
+      ];
+      let call = 0;
+      server.use(
+        http.patch(`${DASHBOARD_PREFERENCES_URL}/:name`, () =>
+          HttpResponse.json(
+            {
+              kind: 'Status',
+              apiVersion: 'v1',
+              metadata: {},
+              status: 'Failure',
+              code: 422,
+              details: { causes: causes[call++] },
+            },
+            { status: 422 }
+          )
+        )
+      );
+      const { user } = renderPage();
+
+      await user.click(await screen.findByLabelText(/^Preload panels/));
+      await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+      expect(await screen.findByText('below the minimum refresh interval')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+      await waitFor(() => expect(call).toBe(2));
+
+      expect(screen.getByText('below the minimum refresh interval')).toBeInTheDocument();
     });
 
     it('is read-only without write permission', async () => {

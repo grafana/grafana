@@ -8,7 +8,7 @@ import {
   type DashboardPreferencesDashboardDefaults,
   type DashboardPreferencesSpec,
 } from 'app/api/clients/dashboard/v2beta1';
-import { contextSrv } from 'app/core/services/context_srv';
+import { AutoRefreshInterval, contextSrv } from 'app/core/services/context_srv';
 
 export type PreferenceField = 'preload' | 'timeRange' | 'autoRefresh' | 'autoRefreshIntervals' | 'cursorSync';
 
@@ -41,7 +41,8 @@ export function getGrafanaDefaults(): DashboardDefaults {
     preload: config.dashboardDefaultPreload,
     timeRange: { from: timeSettings.from, to: timeSettings.to },
     autoRefresh: timeSettings.autoRefresh,
-    autoRefreshIntervals: timeSettings.autoRefreshIntervals,
+    // New dashboards don't get intervals below the minimum, so neither does the form.
+    autoRefreshIntervals: timeSettings.autoRefreshIntervals.filter(isAllowedRefresh),
     cursorSync: 'Off',
   };
 }
@@ -121,7 +122,7 @@ const toMs = (interval: string): number | undefined => {
   }
 };
 
-// The same check new-dashboard seeding uses; share one helper once both are on main.
-// contextSrv only parses an interval when a minimum refresh interval is configured.
+// The API accepts `auto` and any parsable interval at or above the minimum. contextSrv only parses an
+// interval when a minimum is configured, and getValidIntervals reads a minimum fixed at startup.
 export const isAllowedRefresh = (interval: string): boolean =>
-  toMs(interval) !== undefined && contextSrv.isAllowedInterval(interval);
+  interval === AutoRefreshInterval || (toMs(interval) !== undefined && contextSrv.isAllowedInterval(interval));

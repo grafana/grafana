@@ -116,6 +116,21 @@ describe('getGrafanaDefaults', () => {
   });
 });
 
+describe('getGrafanaDefaults with a minimum refresh interval', () => {
+  const original = config.minRefreshInterval;
+  afterEach(() => {
+    config.minRefreshInterval = original;
+  });
+
+  it('leaves out default intervals below the minimum', () => {
+    config.minRefreshInterval = '30s';
+    const intervals = getGrafanaDefaults().autoRefreshIntervals;
+    expect(intervals).not.toContain('5s');
+    expect(intervals).not.toContain('10s');
+    expect(intervals).toContain('30s');
+  });
+});
+
 describe('effectiveIntervals', () => {
   it('uses the set intervals', () => {
     expect(effectiveIntervals({ autoRefreshIntervals: ['1m', '5m'] })).toEqual(['1m', '5m']);
@@ -137,5 +152,10 @@ describe('isAllowedRefresh', () => {
     expect(isAllowedRefresh('5s')).toBe(false);
     expect(isAllowedRefresh('1m')).toBe(true);
     expect(isAllowedRefresh('nonsense')).toBe(false);
+  });
+
+  it('accepts auto, as the API does', () => {
+    config.minRefreshInterval = '10s';
+    expect(isAllowedRefresh('auto')).toBe(true);
   });
 });
