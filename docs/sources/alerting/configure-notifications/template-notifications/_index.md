@@ -34,8 +34,6 @@ Notification templates have these limits:
 - **Appearance:** You can't change an email layout with HTML or CSS, add custom blocks in Slack, or add Adaptive Cards in Microsoft Teams.
 - **Data and delivery:** You can't change the data that a template receives. A template can't change webhook headers or adjust the number, size, or placement of images.
 
-In Grafana Cloud, you can create up to 30 notification templates by default. Template changes can take 1 to 2 minutes to take effect while a background job synchronizes them with storage.
-
 Here's an [example](/docs/grafana/<GRAFANA_VERSION>/alerting/configure-notifications/template-notifications/examples/) that displays the summary and description annotations for each alert in the notification:
 
 ```go
