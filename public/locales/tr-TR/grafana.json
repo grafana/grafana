@@ -7518,6 +7518,14 @@
     "placeholder": "Pano seçin",
     "unknown-dashboard": "Bilinmeyen pano ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "Bu veri kaynağı filtreleri desteklemiyor.",
@@ -8019,11 +8027,6 @@
       },
       "resource-validation-error-title": "Değişiklikler kaydedilemiyor",
       "save-and-overwrite": "Kaydet ve üzerine yaz"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Dönüşüm ekle"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} önce, <person /> tarafından",
@@ -13835,7 +13838,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "K6 ve Hassas İzleme içgörüleri ile performansı optimize edin",
-      "title": "Test etme ve hassas izleme"
+      "title": ""
     },
     "upgrading": {
       "title": "İstatistikler ve lisans"
@@ -16571,6 +16574,7 @@
       "min-interval": "Min. aralık",
       "min-interval-tooltip": "Aralık için alt sınır. Yazma sıklığına ayarlanması önerilir; örneğin verileriniz her dakika yazılıyorsa 1m olarak belirleyin.",
       "no-limit": "Sınır yok",
+      "region-label": "",
       "relative-time": "Göreceli zaman",
       "relative-time-tooltip": "Bireysel paneller için göreceli zaman aralığını geçersiz kılar. Örneğin, Son 5 dakikayı yapılandırmak için now-5m kullanın.",
       "time-range-max-data-points": "Zaman aralığı/maks. veri noktaları",
@@ -16636,6 +16640,14 @@
       "card-click": "{{id}} kartını seçin",
       "card-multi-select": "{{id}} kartını toplu seçime dâhil et",
       "data": "Veri",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Seçin...",
       "footer-select-label": "Birden fazla öge seçin",
       "more-add-options": "",
@@ -18299,12 +18311,6 @@
     "empty": {
       "add-transformation-body": "Dönüştürmeler, görselleştirmeniz gösterilmeden önce verilerin çeşitli şekillerde değiştirilmesine olanak tanır.<br/>Bu; verileri birleştirmeyi, alanları yeniden adlandırmayı, hesaplamalar yapmayı, verileri görüntülemek için biçimlendirmeyi ve daha fazlasını içerir.",
       "add-transformation-header": "Dönüştürme ekle"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Dönüştürmeler, görselleştirmeniz gösterilmeden önce verilerin çeşitli şekillerde değiştirilmesine olanak tanır.<br/>Bu; verileri birleştirmeyi, alanları yeniden adlandırmayı, hesaplamalar yapmayı, verileri görüntülemek için biçimlendirmeyi ve daha fazlasını içerir.",
-        "add-transformation-header": "Verileri dönüştürmeye başlayın"
-      }
     }
   },
   "transformers": {
