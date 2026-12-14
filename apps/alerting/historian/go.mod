@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/apps/alerting/historian
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/go-kit/log v0.2.1
