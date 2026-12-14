@@ -21,13 +21,13 @@ const lists = {
 
 type List = keyof typeof lists;
 
-type Preference = List | 'feedback';
+type PreferenceKey = List | 'feedback';
 
-function preferenceKey(from: Preference) {
+function preferenceKey(from: PreferenceKey) {
   return `grafana.browseResourcesRedirect.${from}`;
 }
 
-function getPreference(from: Preference) {
+function getPreference(from: PreferenceKey) {
   try {
     return window.sessionStorage.getItem(preferenceKey(from));
   } catch {
@@ -35,7 +35,7 @@ function getPreference(from: Preference) {
   }
 }
 
-function rememberPreference(from: Preference, preference: 'dismissed' | 'classic' | 'shown') {
+function rememberPreference(from: PreferenceKey, preference: 'dismissed' | 'classic' | 'shown') {
   try {
     window.sessionStorage.setItem(preferenceKey(from), preference);
   } catch {
@@ -185,15 +185,12 @@ function ReturnFeedback({ from }: { from: List }) {
       rememberPreference('feedback', 'shown');
       reportInteraction('grafana_resources_redirect_feedback_shown', { from });
     }
-  }, [from, step]);
-
-  useEffect(() => {
     if (step !== 'thanks') {
       return;
     }
     const timeout = window.setTimeout(() => setStep('hidden'), 3000);
     return () => window.clearTimeout(timeout);
-  }, [step]);
+  }, [from, step]);
 
   if (step === 'hidden') {
     return null;
