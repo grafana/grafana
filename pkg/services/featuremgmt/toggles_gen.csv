@@ -173,6 +173,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-09-18,alerting.dataSourceManagedRouteProxy,experimental,@grafana/alerting-squad,false,false,true
 2026-07-28,alerting.manualAssistantInvestigation,experimental,@grafana/alerting-squad,false,false,true
 2025-07-16,alertingAIAnalyzeCentralStateHistory,experimental,@grafana/alerting-squad,false,false,false
+2026-12-11,alerting.optimizer,experimental,@grafana/alerting-squad,false,false,true
 2026-10-07,alerting.ruleReviews,experimental,@grafana/alerting-squad,false,false,false
 2026-07-14,alerting.ruleQuality,experimental,@grafana/alerting-squad,false,false,false
 2026-11-13,alerting.ruleQualityTeamPolicies,experimental,@grafana/alerting-squad,false,false,false
@@ -422,7 +423,7 @@ Created,Name,Stage,Owner,requiresDevMode,RequiresRestart,FrontendOnly
 2026-11-19,grafana.panelQuickEdits,experimental,@grafana/dashboards-squad,false,false,true
 2026-11-06,grafana.folderPickerFolderEditAccess,experimental,@grafana/grafana-frontend-navigation,false,false,true
 2026-11-13,grafana.folderPickerSearchFullPath,experimental,@grafana/grafana-frontend-navigation,false,false,true
-2026-10-21,grafana.panelOptionInterpolation,experimental,@grafana/dashboards-squad,false,false,true
+2026-10-21,grafana.panelOptionInterpolation,preview,@grafana/dashboards-squad,false,false,true
 2026-11-09,datasources.gatewayRateLimits,experimental,@grafana/data-sources-plugins,false,false,false
 2026-11-18,datasources.gatewayQueryUsage,experimental,@grafana/data-sources-plugins,false,false,false
 2026-11-11,plugins.disableMTPluginsFallback,experimental,@grafana/grafana-frontend-platform,false,false,true
