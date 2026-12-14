@@ -366,9 +366,13 @@ class DataSourceWithBackend<
           // answers instead (fetch() refreshes the session on a 401). Once the server answered, the query
           // is not sent again: the error is shown with the frames received so far.
           const { Accept: _accept, ...headers } = req.headers ?? {};
-          return toChunkedDataQueryResponse(getBackendSrv().chunked(req), queries, () =>
-            unary({ ...req, headers })
-          ).pipe(
+          // Partial results go only to consumers that asked for them, while the flag rolls them out.
+          const partialResults =
+            Boolean(request.partialResults) &&
+            getFeatureFlagClient().getBooleanValue(FlagKeys.DatasourcesQuerierChunkedPartialResults, false);
+          return toChunkedDataQueryResponse(getBackendSrv().chunked(req), queries, () => unary({ ...req, headers }), {
+            partialResults,
+          }).pipe(
             catchError((err) => {
               const error = toDataQueryError(err);
               return of<DataQueryResponse>({ data: [], error, errors: [error], state: LoadingState.Error });

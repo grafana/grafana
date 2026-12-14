@@ -150,6 +150,8 @@ export const FlagKeys = {
   DatasourcesGatewayGuardrails: "datasources.gatewayGuardrails",
   /** Enable support for query gateway rate limits */
   DatasourcesGatewayRateLimits: "datasources.gatewayRateLimits",
+  /** Show the data of a chunked query response on panels and in Explore as it arrives */
+  DatasourcesQuerierChunkedPartialResults: "datasources.querier.chunkedPartialResults",
   /** Data source query service, use the new name */
   DatasourcesQuerierNewName: "datasources.querier.newName",
   /** Data source query gateway */
@@ -1194,6 +1196,17 @@ export const useFlagDatasourcesGatewayGuardrails = (options?: ReactFlagEvaluatio
  */
 export const useFlagDatasourcesGatewayRateLimits = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("datasources.gatewayRateLimits", false, options).value;
+};
+
+/**
+ * Show the data of a chunked query response on panels and in Explore as it arrives
+ *
+ * **Details:**
+ * - flag key: `datasources.querier.chunkedPartialResults`
+ * - default value: `false`
+ */
+export const useFlagDatasourcesQuerierChunkedPartialResults = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("datasources.querier.chunkedPartialResults", false, options).value;
 };
 
 /**

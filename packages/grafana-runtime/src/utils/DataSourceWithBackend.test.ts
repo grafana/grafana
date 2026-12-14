@@ -1083,6 +1083,50 @@ describe('DataSourceWithBackend', () => {
       );
     });
 
+    it.each([
+      { partialResults: true, flag: true, expected: true },
+      { partialResults: true, flag: false, expected: false },
+      { partialResults: undefined, flag: true, expected: false },
+    ])(
+      'emits partial results only when the request asks for them and the flag is on: %o',
+      async ({ partialResults, flag, expected }) => {
+        mockIsQueryServiceCompatible.mockReturnValue(true);
+        mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
+        mockGetBooleanValue.mockImplementation(
+          (key: string) => key === 'datasources.querier.chunkedPartialResults' && flag
+        );
+        mockChunkedRequest.mockReturnValue(
+          of({
+            data: new TextEncoder().encode('{"refId":"A","frame":{"schema":{"fields":[]},"data":{"values":[]}}}\n'),
+            status: 200,
+            statusText: 'OK',
+            ok: true,
+            headers: new Headers({ 'content-type': 'text/jsonl' }),
+            redirected: false,
+            type: 'basic',
+            url: '/query',
+            config: { url: '/query' },
+          })
+        );
+
+        const { ds } = createMockDatasource();
+        const response = await firstValueFrom(
+          ds.query({
+            maxDataPoints: 10,
+            intervalMs: 5000,
+            app: CoreApp.Dashboard,
+            targets: [{ refId: 'A' }],
+            range: getDefaultTimeRange(),
+            partialResults,
+          } as DataQueryRequest)
+        );
+
+        // Responses of a request with partial results share a key, so that each replaces the one before it.
+        expect(response.key).toBe(expected ? 'chunked-A' : undefined);
+        mockGetBooleanValue.mockReturnValue(false);
+      }
+    );
+
     it('does not add Accept to the headers object of the caller', async () => {
       mockIsQueryServiceCompatible.mockReturnValue(true);
       mockGetObjectValue.mockReturnValue({ types: ['dummy'] });
