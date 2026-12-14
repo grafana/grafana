@@ -2116,7 +2116,7 @@ func createConvertPrometheusSrv(t *testing.T, opts ...convertPrometheusSrvOption
 	if options.groupClients != nil {
 		*options.groupClients = clients
 	}
-	groups := groupwriter.NewWriter(clients, func(int64) string { return "default" }, log.NewNopLogger())
+	groups := groupwriter.NewWriter(clients, func(int64) string { return "default" })
 
 	srv := NewConvertPrometheusSrv(cfg, log.NewNopLogger(), ruleStore, dsCache, alertRuleService, options.featureToggles, options.alertmanager, nil, options.rulerSync, groups, options.requests)
 

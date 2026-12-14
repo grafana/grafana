@@ -7,11 +7,9 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
 	"github.com/grafana/grafana-app-sdk/resource"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
@@ -30,17 +28,8 @@ type Clients struct {
 	Ops        []string
 	DryRuns    []string
 	FailUpdate error
-	// UpdateConflicts rejects that many sequence updates with a conflict, as when the sequence
-	// changed after it was read.
-	UpdateConflicts int
-	FailDelete      error
-	// TerminatingGets keeps a deleted sequence, marked as being deleted, for that many reads, the way
-	// the rules app's finalizer keeps it until the deletion is processed.
-	TerminatingGets int
-	// RuleDelete, when set, is called before a rule is deleted, and an error rejects the delete.
-	RuleDelete func(name string) error
+	FailDelete error
 
-	terminating    map[string]int
 	alertRules     *legacy.AlertRules
 	recordingRules *legacy.RecordingRules
 	user           identity.Requester
@@ -120,14 +109,6 @@ func (c *sequenceClient) Get(_ context.Context, id resource.Identifier) (resourc
 	if !ok {
 		return nil, notFound(v1beta1.RuleSequenceKind(), id.Name)
 	}
-	if n, ok := f.terminating[id.Name]; ok {
-		if n == 0 {
-			delete(f.terminating, id.Name)
-			delete(f.Sequences, id.Name)
-			return nil, notFound(v1beta1.RuleSequenceKind(), id.Name)
-		}
-		f.terminating[id.Name] = n - 1
-	}
 	return seq.Copy(), nil
 }
 
@@ -140,10 +121,6 @@ func (c *sequenceClient) Create(_ context.Context, id resource.Identifier, obj r
 func (c *sequenceClient) Update(_ context.Context, id resource.Identifier, obj resource.Object, _ resource.UpdateOptions) (resource.Object, error) {
 	if c.f.FailUpdate != nil {
 		return nil, c.f.FailUpdate
-	}
-	if c.f.UpdateConflicts > 0 {
-		c.f.UpdateConflicts--
-		return nil, apierrors.NewConflict(v1beta1.RuleSequenceKind().GroupVersionResource().GroupResource(), id.Name, errors.New("the object has been modified"))
 	}
 	c.f.Record("update RuleSequence " + id.Name)
 	c.f.Sequences[id.Name] = obj.Copy().(*v1beta1.RuleSequence)
@@ -159,15 +136,7 @@ func (c *sequenceClient) Delete(_ context.Context, id resource.Identifier, _ res
 		return notFound(v1beta1.RuleSequenceKind(), id.Name)
 	}
 	f.Record("delete RuleSequence " + id.Name)
-	if f.TerminatingGets == 0 {
-		delete(f.Sequences, id.Name)
-		return nil
-	}
-	if f.terminating == nil {
-		f.terminating = map[string]int{}
-	}
-	f.terminating[id.Name] = f.TerminatingGets
-	f.Sequences[id.Name].DeletionTimestamp = &metav1.Time{Time: time.Now()}
+	delete(f.Sequences, id.Name)
 	return nil
 }
 
@@ -283,11 +252,6 @@ func (c *ruleClient) record(dryRun bool, op string) {
 }
 
 func (c *ruleClient) Delete(ctx context.Context, id resource.Identifier, _ resource.DeleteOptions) error {
-	if c.f.RuleDelete != nil {
-		if err := c.f.RuleDelete(id.Name); err != nil {
-			return err
-		}
-	}
 	user := c.requester(ctx)
 	obj, err := c.ops.get(ctx, user, id.Name)
 	if err != nil {

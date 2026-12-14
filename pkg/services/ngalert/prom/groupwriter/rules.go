@@ -308,13 +308,11 @@ func (w *Writer) deleteRule(ctx context.Context, c *clients, r rule, manager uti
 	if err := canDelete(r, manager); err != nil {
 		return err
 	}
-	return w.retryWhileSequenceMember(ctx, func(ctx context.Context) error {
-		err := c.rules[r.kind.Kind()].Delete(ctx, r.id(c.namespace), resource.DeleteOptions{})
-		if apierrors.IsNotFound(err) {
-			return nil
-		}
-		return err
-	})
+	err := c.rules[r.kind.Kind()].Delete(ctx, r.id(c.namespace), resource.DeleteOptions{})
+	if apierrors.IsNotFound(err) {
+		return nil
+	}
+	return err
 }
 
 // canDelete reports whether manager may delete the rule.

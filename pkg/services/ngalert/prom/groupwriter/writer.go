@@ -8,23 +8,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/grafana/grafana-app-sdk/resource"
-	"k8s.io/apimachinery/pkg/util/wait"
-	"k8s.io/client-go/util/retry"
 
 	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
-	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 	"github.com/grafana/grafana/pkg/services/ngalert/prom"
 )
-
-const defaultRetries = 5
-
-var defaultBackoff = wait.Backoff{Duration: 100 * time.Millisecond, Factor: 2, Steps: defaultRetries + 1}
 
 var errRulesAPIUnavailable = errors.New("the rules API is not available")
 
@@ -39,16 +31,12 @@ type GroupKey struct {
 type Writer struct {
 	clients   resource.ClientGenerator
 	namespace request.NamespaceMapper
-	logger    log.Logger
-	backoff   wait.Backoff
 }
 
-func NewWriter(clients resource.ClientGenerator, namespace request.NamespaceMapper, logger log.Logger) *Writer {
+func NewWriter(clients resource.ClientGenerator, namespace request.NamespaceMapper) *Writer {
 	return &Writer{
 		clients:   clients,
 		namespace: namespace,
-		logger:    logger,
-		backoff:   defaultBackoff,
 	}
 }
 
@@ -101,13 +89,13 @@ func (w *Writer) ReplaceGroups(ctx context.Context, orgID int64, groups []*model
 		}
 	}
 	for _, g := range groups {
-		if err := w.trimSequenceWithRetry(ctx, c, orgID, g); err != nil {
+		if err := w.trimSequence(ctx, c, orgID, g); err != nil {
 			return fmt.Errorf("remove dropped rules from the rule sequence of group %q: %w", g.Title, err)
 		}
 		if err := w.writeRules(ctx, c, orgID, g, manager, message); err != nil {
 			return err
 		}
-		if err := w.reconcileSequenceWithRetry(ctx, c, orgID, g, models.ManagerPropertiesToProvenance(manager)); err != nil {
+		if err := w.reconcileSequence(ctx, c, orgID, g, models.ManagerPropertiesToProvenance(manager)); err != nil {
 			return fmt.Errorf("write the rule sequence of group %q: %w", g.Title, err)
 		}
 	}
@@ -190,23 +178,4 @@ func (w *Writer) deleteGroup(ctx context.Context, c *clients, orgID int64, g Gro
 		}
 	}
 	return nil
-}
-
-// retryWhileSequenceMember retries write while rule admission rejects it because a rule still
-// belongs to a sequence. The membership that admission checks is updated asynchronously after a
-// sequence changes, so the rejection is expected for a short while.
-func (w *Writer) retryWhileSequenceMember(ctx context.Context, write func(context.Context) error) error {
-	attempt := 0
-	return w.retry(ctx, v1beta1.IsRuleSequenceMemberError, func() error {
-		if attempt++; attempt > 1 {
-			w.logger.FromContext(ctx).Debug("Retrying rule write rejected while rule sequence membership updates", "attempt", attempt)
-		}
-		return write(ctx)
-	})
-}
-
-// retry runs fn until it succeeds, returns an error that isn't retriable, or runs out of attempts, and
-// returns fn's last error. It stops retrying once ctx is done.
-func (w *Writer) retry(ctx context.Context, retriable func(error) bool, fn func() error) error {
-	return retry.OnError(w.backoff, func(err error) bool { return ctx.Err() == nil && retriable(err) }, fn)
 }

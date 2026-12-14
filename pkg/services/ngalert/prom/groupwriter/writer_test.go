@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"testing"
-	"testing/synctest"
 
 	"github.com/stretchr/testify/require"
 
@@ -44,7 +43,7 @@ func setup(t *testing.T) (*Writer, *groupwritertest.Clients, *fakes.RuleStore) {
 	service := legacy.New(store, fakes.NewFakeProvisioningStore(), nil, quotaOK{}, store, 60, log.NewNopLogger(),
 		&provisioning.NotificationSettingsValidatorProviderFake{}, &acfakes.FakeRuleService{HasAccessFunc: func(context.Context, identity.Requester, ac.Evaluator) (bool, error) { return true, nil }}, nil, func(int64) string { return "default" })
 	clients := groupwritertest.NewClientsWithRules(service, &user.SignedInUser{OrgID: orgID})
-	w := NewWriter(clients, func(int64) string { return "default" }, log.NewNopLogger())
+	w := NewWriter(clients, func(int64) string { return "default" })
 	return w, clients, store
 }
 
@@ -212,28 +211,6 @@ func TestReplaceGroups(t *testing.T) {
 		require.Contains(t, stored(store), "alert")
 	})
 
-	t.Run("retries a sequence write when the sequence changed after it was read", func(t *testing.T) {
-		t.Run("when removing dropped rules", func(t *testing.T) {
-			w, clients, _ := setup(t)
-			w.backoff.Duration = 0
-			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec, alert)}, convertedManager, ""))
-			clients.UpdateConflicts = 1
-
-			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec)}, convertedManager, ""))
-			require.Empty(t, clients.Sequences[seqName].Spec.AlertRules)
-		})
-
-		t.Run("when writing the sequence", func(t *testing.T) {
-			w, clients, _ := setup(t)
-			w.backoff.Duration = 0
-			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec)}, convertedManager, ""))
-			clients.UpdateConflicts = 1
-
-			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 120, rec)}, convertedManager, ""))
-			require.Equal(t, v1beta1.RuleSequencePromDuration("2m"), clients.Sequences[seqName].Spec.Trigger.Interval)
-		})
-	})
-
 	t.Run("a rule of another manager is not deleted", func(t *testing.T) {
 		w, _, store := setup(t)
 		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec, alert)}, convertedManager, ""))
@@ -241,66 +218,6 @@ func TestReplaceGroups(t *testing.T) {
 		err := w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec)}, utils.ManagerProperties{Kind: utils.ManagerKindTerraform}, "")
 		require.True(t, errors.As(err, &errutil.Error{}))
 		require.Contains(t, stored(store), "alert")
-	})
-
-	t.Run("waits for a sequence that is being deleted before writing it again", func(t *testing.T) {
-		w, clients, _ := setup(t)
-		w.backoff.Duration = 0
-		clients.TerminatingGets = 2
-		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec)}, convertedManager, ""))
-		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, alert)}, convertedManager, ""))
-
-		require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec)}, convertedManager, ""))
-		require.NotNil(t, clients.Sequences[seqName])
-		require.Nil(t, clients.Sequences[seqName].DeletionTimestamp)
-	})
-}
-
-func TestRetryWhileSequenceMember(t *testing.T) {
-	memberErr := v1beta1.NewRuleSequenceMemberError("alert", "seq")
-
-	t.Run("retries a delete rejected for sequence membership", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			w, clients, store := setup(t)
-			rec, alert := newRule("rec", true), newRule("alert", false)
-			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec, alert)}, convertedManager, ""))
-			rejections := 2
-			clients.RuleDelete = func(string) error {
-				if rejections == 0 {
-					return nil
-				}
-				rejections--
-				return memberErr
-			}
-
-			require.NoError(t, w.ReplaceGroups(t.Context(), orgID, []*models.AlertRuleGroup{group("g", 60, rec)}, convertedManager, ""))
-			require.NotContains(t, stored(store), "alert")
-		})
-	})
-
-	t.Run("gives up after the retries", func(t *testing.T) {
-		synctest.Test(t, func(t *testing.T) {
-			w, _, _ := setup(t)
-			calls := 0
-			err := w.retryWhileSequenceMember(t.Context(), func(context.Context) error {
-				calls++
-				return memberErr
-			})
-			require.True(t, v1beta1.IsRuleSequenceMemberError(err))
-			require.Equal(t, defaultRetries+1, calls)
-		})
-	})
-
-	t.Run("doesn't retry other errors", func(t *testing.T) {
-		w, _, _ := setup(t)
-		calls := 0
-		boom := errors.New("boom")
-		err := w.retryWhileSequenceMember(t.Context(), func(context.Context) error {
-			calls++
-			return boom
-		})
-		require.ErrorIs(t, err, boom)
-		require.Equal(t, 1, calls)
 	})
 }
 

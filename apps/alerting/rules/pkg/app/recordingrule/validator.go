@@ -87,7 +87,7 @@ func ValidateDelete(cfg config.RuntimeConfig) validation.ValidateFunc[*model.Rec
 				return fmt.Errorf("failed to resolve sequence membership for rule %q: %w", oldRule.Name, err)
 			}
 			if seq, ok := memberships[oldRule.Name]; ok {
-				return model.NewRuleSequenceMemberError(oldRule.Name, seq)
+				return fmt.Errorf("cannot delete rule %q because it belongs to rule sequence %q", oldRule.Name, seq)
 			}
 		}
 		return nil

@@ -104,11 +104,9 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 	})
 
 	t.Run("a member cannot be deleted through the rules API", func(t *testing.T) {
-		// The membership that admission checks is updated asynchronously after the import. A dry run
-		// keeps an attempt made before the update from deleting the rule.
-		require.Eventually(t, func() bool {
-			return v1beta1.IsRuleSequenceMemberError(recClient.Delete(t.Context(), recordingUID, v1.DeleteOptions{DryRun: []string{v1.DryRunAll}}))
-		}, 10*time.Second, 100*time.Millisecond)
+		err := recClient.Delete(t.Context(), recordingUID, v1.DeleteOptions{})
+		require.True(t, apierrors.IsForbidden(err), err)
+		require.ErrorContains(t, err, "belongs to rule sequence")
 	})
 
 	t.Run("a re-import that drops a rule removes it from the sequence", func(t *testing.T) {
@@ -154,12 +152,9 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 	t.Run("deleting the group deletes the sequence", func(t *testing.T) {
 		legacyClient.ConvertPrometheusDeleteRuleGroup(t, "Test Folder", group.Name, nil)
 
-		// The rules app removes the sequence's finalizer once it has processed the deletion.
-		require.Eventually(t, func() bool {
-			_, err := seqClient.Get(t.Context(), seqName, v1.GetOptions{})
-			return apierrors.IsNotFound(err)
-		}, 10*time.Second, 100*time.Millisecond)
-		_, err := recClient.Get(t.Context(), recordingUID, v1.GetOptions{})
+		_, err := seqClient.Get(t.Context(), seqName, v1.GetOptions{})
+		require.True(t, apierrors.IsNotFound(err))
+		_, err = recClient.Get(t.Context(), recordingUID, v1.GetOptions{})
 		require.True(t, apierrors.IsNotFound(err))
 	})
 
@@ -260,7 +255,6 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 
 		after := sequenceOf(t, second.Name)
 		require.NotEqual(t, before.UID, after.UID, "the sequence was updated in place instead of being deleted and created again")
-		require.Nil(t, after.DeletionTimestamp)
 		require.Equal(t, []v0alpha1.RuleSequenceRuleRef{{Name: "replaced-recording-2"}}, after.Spec.RecordingRules)
 		require.Equal(t, before.Spec.AlertingRules, after.Spec.AlertingRules)
 		_, err := recClient.Get(t.Context(), "replaced-recording-1", v1.GetOptions{})
@@ -347,10 +341,8 @@ func TestIntegrationConvertPrometheusRuleSequence(t *testing.T) {
 		require.Equalf(t, http.StatusAccepted, status, body)
 
 		require.NoError(t, seqClient.Delete(t.Context(), seq.Name, v1.DeleteOptions{}))
-		require.Eventually(t, func() bool {
-			_, err := seqClient.Get(t.Context(), seq.Name, v1.GetOptions{})
-			return apierrors.IsNotFound(err)
-		}, 10*time.Second, 100*time.Millisecond)
+		_, err := seqClient.Get(t.Context(), seq.Name, v1.GetOptions{})
+		require.True(t, apierrors.IsNotFound(err))
 	})
 
 	t.Run("a managed group can be imported again as editable", func(t *testing.T) {

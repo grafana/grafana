@@ -2,8 +2,6 @@ package groupwriter
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"reflect"
 	"time"
 
@@ -16,36 +14,10 @@ import (
 	"github.com/grafana/grafana/pkg/services/ngalert/models"
 )
 
-var errSequenceDeleting = errors.New("rule sequence is being deleted")
-
-// A sequence is deleted in two phases: it is gone only after the rules app has processed the
-// deletion, which is also when its membership is updated. getSequence waits for a sequence that is
-// being deleted to be gone.
-func (w *Writer) getSequence(ctx context.Context, c *clients, name string) (*v1beta1.RuleSequence, error) {
-	id := resource.Identifier{Namespace: c.namespace, Name: name}
-	var seq *v1beta1.RuleSequence
-	err := w.retry(ctx, func(err error) bool { return errors.Is(err, errSequenceDeleting) }, func() error {
-		var err error
-		seq, err = c.sequences.Get(ctx, id)
-		if err == nil && seq.DeletionTimestamp != nil {
-			return errSequenceDeleting
-		}
-		return err
-	})
-	if errors.Is(err, errSequenceDeleting) {
-		return nil, fmt.Errorf("rule sequence %q is still being deleted", name)
-	}
-	return seq, err
-}
-
-// trimSequenceWithRetry removes the rules that the group no longer contains, as the same kind, from its sequence.
+// trimSequence removes the rules that the group no longer contains, as the same kind, from its sequence.
 // A rule UID is derived from the rule's position, so a re-import can turn it into the other kind.
-func (w *Writer) trimSequenceWithRetry(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup) error {
-	return w.retryOnConflict(ctx, func() error { return w.trimSequence(ctx, c, orgID, g) })
-}
-
 func (w *Writer) trimSequence(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup) error {
-	seq, err := w.getSequence(ctx, c, SequenceUID(orgID, g.FolderUID, g.Title))
+	seq, err := c.sequences.Get(ctx, resource.Identifier{Namespace: c.namespace, Name: SequenceUID(orgID, g.FolderUID, g.Title)})
 	if apierrors.IsNotFound(err) {
 		return nil
 	}
@@ -66,10 +38,6 @@ func (w *Writer) trimSequence(ctx context.Context, c *clients, orgID int64, g *m
 	return err
 }
 
-func (w *Writer) reconcileSequenceWithRetry(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup, provenance models.Provenance) error {
-	return w.retryOnConflict(ctx, func() error { return w.reconcileSequence(ctx, c, orgID, g, provenance) })
-}
-
 func (w *Writer) reconcileSequence(ctx context.Context, c *clients, orgID int64, g *models.AlertRuleGroup, provenance models.Provenance) error {
 	name := SequenceUID(orgID, g.FolderUID, g.Title)
 	recording, alerting := refs(g)
@@ -83,7 +51,7 @@ func (w *Writer) reconcileSequence(ctx context.Context, c *clients, orgID int64,
 		AlertRules:     alerting,
 	}
 
-	seq, err := w.getSequence(ctx, c, name)
+	seq, err := c.sequences.Get(ctx, resource.Identifier{Namespace: c.namespace, Name: name})
 	if apierrors.IsNotFound(err) {
 		seq = &v1beta1.RuleSequence{
 			ObjectMeta: metav1.ObjectMeta{
@@ -111,12 +79,6 @@ func (w *Writer) reconcileSequence(ctx context.Context, c *clients, orgID int64,
 	}
 	_, err = c.sequences.Update(ctx, seq, resource.UpdateOptions{ResourceVersion: seq.ResourceVersion})
 	return err
-}
-
-// retryOnConflict retries write, which reads the sequence and writes it back, while the sequence changes
-// in between. The rules app adds its finalizer to a sequence shortly after the sequence is created.
-func (w *Writer) retryOnConflict(ctx context.Context, write func() error) error {
-	return w.retry(ctx, apierrors.IsConflict, write)
 }
 
 func deleteSequence(ctx context.Context, c *clients, name string) error {
