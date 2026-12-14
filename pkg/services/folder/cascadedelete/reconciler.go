@@ -125,6 +125,8 @@ type Reconciler struct {
 	// OnSubfolderTerminating, when set, is called with each subfolder a pass leaves terminating,
 	// deleted by the pass or already going. It runs during the pass, so it must not block.
 	OnSubfolderTerminating func(namespace, name string)
+	// Contents, when set, sees what the folder holds once, on the first pass of its cascade.
+	Contents ContentsObserver
 }
 
 // Reconcile deletes up to a batch of f's direct children and records progress in
@@ -148,6 +150,9 @@ func (r *Reconciler) Reconcile(ctx context.Context, f *foldersv1.Folder) (Result
 	now := time.Now().UnixMilli()
 	if status.Started == nil {
 		status.Started = &now
+		// Runs before this pass's deletes. When the pass's status write fails the folder is retried with
+		// Started still unset, so it can log again, possibly after some children are already gone.
+		r.observeContents(ctx, f)
 	}
 
 	// Only the first page of each kind is read up front; progress comes from the hit totals, so a
@@ -261,6 +266,19 @@ func (r *Reconciler) Reconcile(ctx context.Context, f *foldersv1.Folder) (Result
 	default:
 		return Result{}, nil
 	}
+}
+
+func (r *Reconciler) observeContents(ctx context.Context, f *foldersv1.Folder) {
+	if r.Contents == nil {
+		return
+	}
+	handled := make([]string, 0, len(r.Handlers))
+	for _, h := range r.Handlers {
+		if gr := handledGroupResource(h.Kind); gr != "" {
+			handled = append(handled, gr)
+		}
+	}
+	r.Contents.ObserveContents(ctx, f.Namespace, f.Name, handled)
 }
 
 func (r *Reconciler) subfolderTerminating(namespace string, c Child) {
