@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -254,7 +255,7 @@ func TestRequestsTheAPIAsTheCaller(t *testing.T) {
 	require.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "token", got.Header.Get("X-Access-Token"))
 	assert.Empty(t, got.Header.Get("Accept-Encoding"))
-	assert.Empty(t, got.URL.RawQuery, "the legacy query is not passed to the API")
+	assert.False(t, got.URL.Query().Has("query"), "the legacy query is not passed to the API")
 }
 
 func TestRefusals(t *testing.T) {
@@ -278,4 +279,71 @@ func TestRefusals(t *testing.T) {
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
 		assert.Empty(t, api.requests)
 	})
+}
+
+func TestSearchPages(t *testing.T) {
+	const token = "next+/=&"
+	calls := 0
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		params := r.URL.Query()
+		limit, err := strconv.Atoi(params.Get("limit"))
+		require.NoError(t, err)
+		require.Positive(t, limit)
+		require.Equal(t, r.URL.RequestURI(), r.RequestURI)
+		require.False(t, params.Has("query"))
+		switch calls {
+		case 1:
+			require.Empty(t, params.Get("continue"))
+			require.NoError(t, json.NewEncoder(w).Encode(map[string]any{
+				"kind": "PlaylistList", "metadata": map[string]string{"continue": token},
+				"items": []any{playlistObject("a", "Morning", "1"), playlistObject("b", "Evening", "1")},
+			}))
+		case 2:
+			require.Equal(t, token, params.Get("continue"))
+			require.NoError(t, json.NewEncoder(w).Encode(map[string]any{
+				"kind": "PlaylistList", "items": []any{playlistObject("c", "Morning news", "1")},
+			}))
+		default:
+			t.Fatal("unexpected extra page")
+		}
+	})
+	rec := serve(t, newHandler(api), httptest.NewRequest(http.MethodGet, "/api/playlists?query=morn", nil))
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.JSONEq(t, `[{"id":7,"uid":"a","name":"Morning","interval":"5m"},{"id":7,"uid":"c","name":"Morning news","interval":"5m"}]`, rec.Body.String())
+}
+
+func TestSearchLaterPageError(t *testing.T) {
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("continue") == "" {
+			_, _ = io.WriteString(w, `{"kind":"PlaylistList","metadata":{"continue":"next"},"items":[]}`)
+			return
+		}
+		w.WriteHeader(http.StatusGone)
+		_, _ = io.WriteString(w, `{"message":"expired"}`)
+	})
+	rec := serve(t, newHandler(api), httptest.NewRequest(http.MethodGet, "/api/playlists", nil))
+	require.Equal(t, http.StatusGone, rec.Code)
+	require.JSONEq(t, `{"message":"expired"}`, rec.Body.String())
+}
+
+func TestRejectInvalidUID(t *testing.T) {
+	for _, uid := range []string{"a%2Fb", "a%252Fb", "a%5Cb", "%2e%2e"} {
+		api := newFakeAPI()
+		rec := serve(t, newHandler(api), httptest.NewRequest(http.MethodDelete, "/api/playlists/"+uid, nil))
+		require.Equal(t, http.StatusBadRequest, rec.Code, uid)
+		require.Empty(t, api.requests)
+	}
+}
+
+func TestDeleteUpstreamResponse(t *testing.T) {
+	for _, tc := range []struct{ status, want int }{{0, http.StatusInternalServerError}, {http.StatusNoContent, http.StatusOK}} {
+		api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if tc.status != 0 {
+				w.WriteHeader(tc.status)
+			}
+		})
+		rec := serve(t, newHandler(api), httptest.NewRequest(http.MethodDelete, "/api/playlists/a", nil))
+		require.Equal(t, tc.want, rec.Code)
+	}
 }

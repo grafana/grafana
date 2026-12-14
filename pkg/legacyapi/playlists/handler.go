@@ -7,6 +7,7 @@ import (
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
 	"strings"
 
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
@@ -59,27 +60,34 @@ func (h *Handler) Routes() []Route {
 }
 
 func (h *Handler) search(w http.ResponseWriter, r *http.Request) {
-	rsp, ok := h.call(w, r, http.MethodGet, "", nil)
-	if !ok {
-		return
-	}
-	var list unstructured.UnstructuredList
-	if err := list.UnmarshalJSON(rsp.Body); err != nil {
-		writeInternalError(w)
-		return
-	}
-
 	query := strings.ToUpper(r.URL.Query().Get("query"))
 	playlists := []Playlist{}
-	for _, item := range list.Items {
-		p := UnstructuredToLegacyPlaylist(item)
-		if p == nil {
-			continue
+	params := url.Values{"limit": {"100"}}
+	for {
+		rsp, ok := h.call(w, r, http.MethodGet, "", params, nil)
+		if !ok {
+			return
 		}
-		if query != "" && !strings.Contains(strings.ToUpper(p.Name), query) {
-			continue
+		var list unstructured.UnstructuredList
+		if err := list.UnmarshalJSON(rsp.Body); err != nil {
+			writeInternalError(w)
+			return
 		}
-		playlists = append(playlists, *p)
+		for _, item := range list.Items {
+			p := UnstructuredToLegacyPlaylist(item)
+			if p != nil && (query == "" || strings.Contains(strings.ToUpper(p.Name), query)) {
+				playlists = append(playlists, *p)
+			}
+		}
+		next := list.GetContinue()
+		if next == "" {
+			break
+		}
+		if next == params.Get("continue") {
+			writeInternalError(w)
+			return
+		}
+		params.Set("continue", next)
 	}
 	upstream.WriteJSON(w, http.StatusOK, playlists)
 }
@@ -101,7 +109,7 @@ func (h *Handler) delete(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if _, ok := h.call(w, r, http.MethodDelete, uid, nil); ok {
+	if _, ok := h.call(w, r, http.MethodDelete, uid, nil, nil); ok {
 		upstream.WriteJSON(w, http.StatusOK, "")
 	}
 }
@@ -145,7 +153,7 @@ func (h *Handler) write(w http.ResponseWriter, r *http.Request, method, uid stri
 		writeInternalError(w)
 		return
 	}
-	rsp, ok := h.call(w, r, method, uid, body)
+	rsp, ok := h.call(w, r, method, uid, nil, body)
 	if !ok {
 		return
 	}
@@ -162,7 +170,7 @@ func (h *Handler) getPlaylist(w http.ResponseWriter, r *http.Request) (*unstruct
 	if !ok {
 		return nil, false
 	}
-	rsp, ok := h.call(w, r, http.MethodGet, uid, nil)
+	rsp, ok := h.call(w, r, http.MethodGet, uid, nil, nil)
 	if !ok {
 		return nil, false
 	}
@@ -176,7 +184,7 @@ func (h *Handler) getPlaylist(w http.ResponseWriter, r *http.Request) (*unstruct
 
 // call makes a request for the caller's playlists, or the playlist named uid,
 // and writes the error response when the API does not answer with success.
-func (h *Handler) call(w http.ResponseWriter, r *http.Request, method, uid string, body []byte) (*upstream.Response, bool) {
+func (h *Handler) call(w http.ResponseWriter, r *http.Request, method, uid string, query url.Values, body []byte) (*upstream.Response, bool) {
 	namespace := h.Namespace(r)
 	if namespace == "" {
 		upstream.WriteError(w, http.StatusUnauthorized, "Unauthorized")
@@ -186,7 +194,7 @@ func (h *Handler) call(w http.ResponseWriter, r *http.Request, method, uid strin
 	if uid != "" {
 		path += "/" + uid
 	}
-	rsp, err := upstream.Do(h.API, r, method, path, body)
+	rsp, err := upstream.Do(h.API, r, method, path, query, body)
 	if err != nil {
 		writeInternalError(w)
 		return nil, false
@@ -205,11 +213,10 @@ func (h *Handler) newUID() string {
 	return randomUID()
 }
 
-// pathUID reads the playlist UID from the path. Dot segments are refused, since
-// a proxy in front of the API may resolve them to another path.
+// The decoded UID must remain one Kubernetes resource name across proxy hops.
 func pathUID(w http.ResponseWriter, r *http.Request) (string, bool) {
 	uid := r.PathValue("uid")
-	if uid == "" || uid == "." || uid == ".." {
+	if uid == "" || uid == "." || uid == ".." || strings.ContainsAny(uid, `/%\`) {
 		upstream.WriteError(w, http.StatusBadRequest, "invalid playlist uid")
 		return "", false
 	}

@@ -8,6 +8,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/url"
 )
 
 // maxResponse bounds the upstream responses read before answering.
@@ -41,12 +42,13 @@ func (r *Response) Message() string {
 
 // Do sends api a request for path, as the caller of the legacy request r: with
 // r's context and headers. A non-nil body is sent as JSON.
-func Do(api http.Handler, r *http.Request, method, path string, body []byte) (*Response, error) {
+func Do(api http.Handler, r *http.Request, method, path string, query url.Values, body []byte) (*Response, error) {
 	req := r.Clone(r.Context())
 	u := *r.URL
 	u.Path = path
 	u.RawPath = ""
-	u.RawQuery = ""
+	u.RawQuery = query.Encode()
+	u.ForceQuery = false
 	req.URL = &u
 	req.RequestURI = u.RequestURI()
 	req.Method = method
@@ -70,7 +72,7 @@ func Do(api http.Handler, r *http.Request, method, path string, body []byte) (*R
 		return nil, rsp.err
 	}
 	if rsp.status == 0 {
-		rsp.status = http.StatusOK
+		return nil, errors.New("API handler returned without a response")
 	}
 	return &Response{Status: rsp.status, Body: rsp.body.Bytes()}, nil
 }
