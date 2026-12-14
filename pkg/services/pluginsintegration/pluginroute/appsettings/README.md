@@ -19,6 +19,12 @@ exist, even when none are saved, and deleting them is an error. Legacy storage
 keeps its enabled flag, which `create` sets and `delete` clears with the
 `jsonData` and secure values kept.
 
+While the API is alpha, unified storage objects saved with the earlier wrapped spec
+(`enabled` next to `jsonData`) are not migrated or converted on read. They are served as
+settings that contain those keys, so one saved with `enabled: false` is listed as an
+enabled object. No migration copies legacy settings into unified storage; writes are
+mirrored by the dual writer.
+
 Unified storage saves all app settings in the `plugins.grafana.app` group and
 `app` resource, with the plugin ID as the object name. The settings API continues
 to serve each plugin's group with the name `instance`; storage translates the
