@@ -1823,10 +1823,13 @@
         },
         "read-whats-new": "Read what's new",
         "rule-sequences": {
-          "bullet-open": "Open the sequence from any of its rules to see every step",
-          "bullet-order": "A sequence runs its recording rules, then its alert rules, on one interval",
-          "subtitle": "Rules that run in a sequence show it right in the list",
-          "title": "See your rule sequences"
+          "badge": "NEW FEATURE · PUBLIC PREVIEW",
+          "bullet-interval": "The sequence's interval replaces the interval of each rule in it",
+          "bullet-list": "Set them up with the API or Terraform, then find them in the list",
+          "bullet-order": "Recording rules run first, then the alert rules that query their results",
+          "docs": "Read the docs",
+          "subtitle": "A sequence evaluates rules that build on each other, in a set order, on one interval",
+          "title": "Rule sequences"
         },
         "saved-searches": {
           "bullet-match": "Each search lands on the page for the kind of rule it finds",

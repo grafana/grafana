@@ -79,7 +79,7 @@ describe('WelcomeScreen', () => {
       'Evaluation groups are gone',
       'Browse your rules by folder',
       'One page each for alert rules and recording rules',
-      'See your rule sequences',
+      'Rule sequences',
       'Your saved searches carry over',
     ]);
     expect(ui.importRules.query()).not.toBeInTheDocument();
@@ -110,6 +110,19 @@ describe('WelcomeScreen', () => {
 
     expect(ui.importRules.get()).toBeInTheDocument();
     expect(ui.installPlugin.query()).not.toBeInTheDocument();
+  });
+
+  it('links the rule sequences slide to the rule sequences docs', async () => {
+    render(<WelcomeScreen />);
+
+    await userEvent.click(await ui.lastSlide(5).find());
+
+    expect(ui.title.get()).toHaveTextContent('Rule sequences');
+    expect(byRole('link', { name: /Read the docs/ }).get()).toHaveAttribute(
+      'href',
+      'https://grafana.com/docs/grafana/latest/alerting/alerting-rules/rule-sequences/'
+    );
+    expect(ui.readWhatsNew.query()).not.toBeInTheDocument();
   });
 
   it('closes on Get started and stays closed on the next visit', async () => {

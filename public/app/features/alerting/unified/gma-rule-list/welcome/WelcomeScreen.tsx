@@ -30,9 +30,16 @@ import savedSearchesImage from './images/saved-searches.svg';
 // shortcut: placeholder until the blog post is published, swap in its URL then.
 const BLOG_POST_URL = 'https://grafana.com/blog/';
 
+const RULE_SEQUENCES_DOCS_URL = 'https://grafana.com/docs/grafana/latest/alerting/alerting-rules/rule-sequences/';
+
 const DISMISSED_KEY = 'gmaOnlyListWelcomeDismissed';
 
-type WelcomeButton = 'get_started' | 'read_whats_new' | 'import_data_source_rules' | 'install_plugin';
+type WelcomeButton =
+  | 'get_started'
+  | 'read_whats_new'
+  | 'read_rule_sequences_docs'
+  | 'import_data_source_rules'
+  | 'install_plugin';
 
 /** Shown once per user on the GMA-only Alert rules and Recording rules pages. */
 export function WelcomeScreen() {
@@ -58,8 +65,8 @@ export function WelcomeScreen() {
   };
   const onButton = (button: WelcomeButton) => {
     trackWelcomeButtonClicked(button, activeSlide.id);
-    // "Read what's new" opens a new tab, so the screen stays open here; it still counts as seen.
-    button === 'read_whats_new' ? markSeen() : dismiss();
+    // Docs links open a new tab, so the screen stays open here; it still counts as seen.
+    button === 'read_whats_new' || button === 'read_rule_sequences_docs' ? markSeen() : dismiss();
   };
 
   const onDataSourceRulesSlide = activeSlide.id === 'data-source-rules';
@@ -95,7 +102,20 @@ export function WelcomeScreen() {
             <Trans i18nKey="alerting.gma-rule-list.welcome.install-plugin">Install the plugin</Trans>
           </LinkButton>
         )}
-        {!showImport && !showInstall && (
+        {activeSlide.id === 'rule-sequences' && (
+          <LinkButton
+            href={RULE_SEQUENCES_DOCS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            icon="external-link-alt"
+            variant="secondary"
+            fill="outline"
+            onClick={() => onButton('read_rule_sequences_docs')}
+          >
+            <Trans i18nKey="alerting.gma-rule-list.welcome.rule-sequences.docs">Read the docs</Trans>
+          </LinkButton>
+        )}
+        {!showImport && !showInstall && activeSlide.id !== 'rule-sequences' && (
           <LinkButton
             href={BLOG_POST_URL}
             target="_blank"
@@ -245,21 +265,25 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
     {
       id: 'rule-sequences',
       icon: 'multi-step',
-      badgeText,
+      badgeText: t('alerting.gma-rule-list.welcome.rule-sequences.badge', 'NEW FEATURE · PUBLIC PREVIEW'),
       accentColor: 'success',
-      title: t('alerting.gma-rule-list.welcome.rule-sequences.title', 'See your rule sequences'),
+      title: t('alerting.gma-rule-list.welcome.rule-sequences.title', 'Rule sequences'),
       subtitle: t(
         'alerting.gma-rule-list.welcome.rule-sequences.subtitle',
-        'Rules that run in a sequence show it right in the list'
+        'A sequence evaluates rules that build on each other, in a set order, on one interval'
       ),
       bullets: [
         t(
           'alerting.gma-rule-list.welcome.rule-sequences.bullet-order',
-          'A sequence runs its recording rules, then its alert rules, on one interval'
+          'Recording rules run first, then the alert rules that query their results'
         ),
         t(
-          'alerting.gma-rule-list.welcome.rule-sequences.bullet-open',
-          'Open the sequence from any of its rules to see every step'
+          'alerting.gma-rule-list.welcome.rule-sequences.bullet-interval',
+          "The sequence's interval replaces the interval of each rule in it"
+        ),
+        t(
+          'alerting.gma-rule-list.welcome.rule-sequences.bullet-list',
+          'Set them up with the API or Terraform, then find them in the list'
         ),
       ],
       heroImageUrl: ruleSequencesImage,
