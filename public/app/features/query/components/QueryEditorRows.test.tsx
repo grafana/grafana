@@ -9,7 +9,10 @@ import {
   type GetDataSourceListFilters,
   getDataSourceInstance,
   getDataSourceInstanceSettings,
+  getTemplateSrv,
   reportInteraction,
+  setTemplateSrv,
+  type TemplateSrv,
 } from '@grafana/runtime';
 import { type DataSourceRef, type DataQuery } from '@grafana/schema';
 import { mockBoundingClientRect } from '@grafana/test-utils';
@@ -694,16 +697,28 @@ describe('QueryEditorRows', () => {
         { mixed: true }
       );
 
-      render(
-        <QueryEditorRows
-          {...baseProps}
-          dsSettings={mixedSettings}
-          queries={[{ refId: 'A', datasource: { uid: '${ds}', type: 'prometheus' } }]}
-        />
-      );
+      // The row picker resolves `${ds}` in the async cache, through the template service the runtime holds, not the
+      // mocked getTemplateSrv export
+      seedDataSources([mockDataSource({ name: 'Prometheus', uid: 'prom-uid', type: 'prometheus' }), mixedSettings], {
+        legacySrv: 'none',
+      });
+      const previousTemplateSrv: TemplateSrv = jest.requireActual('@grafana/runtime').getTemplateSrv();
+      setTemplateSrv(getTemplateSrv());
 
-      expect(await screen.findByTestId(selectors.components.QueryEditorRows.rows)).toBeInTheDocument();
-      expect(screen.getByPlaceholderText('${ds}')).toBeInTheDocument();
+      try {
+        render(
+          <QueryEditorRows
+            {...baseProps}
+            dsSettings={mixedSettings}
+            queries={[{ refId: 'A', datasource: { uid: '${ds}', type: 'prometheus' } }]}
+          />
+        );
+
+        expect(await screen.findByTestId(selectors.components.QueryEditorRows.rows)).toBeInTheDocument();
+        expect(await screen.findByPlaceholderText('${ds}')).toBeInTheDocument();
+      } finally {
+        setTemplateSrv(previousTemplateSrv);
+      }
     });
 
     it('shows Mixed in the row picker when the query datasource is Mixed', async () => {
@@ -716,6 +731,7 @@ describe('QueryEditorRows', () => {
         const key = typeof ref === 'string' ? ref : ref?.uid;
         return key === MIXED_DATASOURCE_NAME ? mixedSettings : mockDS;
       });
+      seedDataSources([mockDS, mixedSettings], { legacySrv: 'none' });
 
       render(
         <QueryEditorRows
@@ -726,7 +742,7 @@ describe('QueryEditorRows', () => {
       );
 
       expect(await screen.findByTestId(selectors.components.QueryEditorRows.rows)).toBeInTheDocument();
-      expect(screen.getByPlaceholderText(MIXED_DATASOURCE_NAME)).toBeInTheDocument();
+      expect(await screen.findByPlaceholderText(MIXED_DATASOURCE_NAME)).toBeInTheDocument();
     });
 
     it('falls back to mixed group settings when query datasource resolution fails', async () => {
@@ -739,6 +755,7 @@ describe('QueryEditorRows', () => {
         const key = typeof ref === 'string' ? ref : ref?.uid;
         return key === MIXED_DATASOURCE_NAME ? mixedSettings : mockDS;
       });
+      seedDataSources([mockDS, mixedSettings], { legacySrv: 'none' });
 
       render(
         <QueryEditorRows
@@ -749,7 +766,7 @@ describe('QueryEditorRows', () => {
       );
 
       expect(await screen.findByTestId(selectors.components.QueryEditorRows.rows)).toBeInTheDocument();
-      expect(screen.getByPlaceholderText(MIXED_DATASOURCE_NAME)).toBeInTheDocument();
+      expect(await screen.findByPlaceholderText(MIXED_DATASOURCE_NAME)).toBeInTheDocument();
     });
 
     it.each([

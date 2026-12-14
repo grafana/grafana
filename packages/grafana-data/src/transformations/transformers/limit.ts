@@ -30,8 +30,12 @@ export const limitTransformer: DataTransformerInfo<LimitTransformerOptions> = {
           }
         }
 
+        const rowCount = Math.abs(Math.trunc(limit));
+
         return data.map((frame) => {
-          if (frame.length > limit) {
+          if (frame.length > rowCount) {
+            const start = limit < 0 ? frame.length - rowCount : 0;
+            const end = start + rowCount;
             return {
               ...frame,
               fields: frame.fields.map((f) => {
@@ -43,11 +47,11 @@ export const limitTransformer: DataTransformerInfo<LimitTransformerOptions> = {
                     ...f.state,
                     calcs: undefined,
                   },
-                  values:
-                    limit >= 0 ? f.values.slice(0, limit) : f.values.slice(f.values.length + limit, f.values.length),
+                  values: f.values.slice(start, end),
+                  ...(f.nanos ? { nanos: f.nanos.slice(start, end) } : {}),
                 };
               }),
-              length: Math.abs(limit),
+              length: rowCount,
             };
           }
 

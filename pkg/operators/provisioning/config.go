@@ -287,6 +287,11 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 		return nil, fmt.Errorf("failed to convert TLS config for transport: %w", err)
 	}
 
+	discoveryAudience := setting.ExtJWTAccessTokenExpectAudience
+	if c.Cfg.ProvisioningRouterClient {
+		discoveryAudience = setting.RouterDiscoveryAudience
+	}
+
 	for group, url := range apiServerURLs {
 		// Build audiences: always include the group, and add provisioning.GROUP only if different
 		audiences := []string{group}
@@ -298,7 +303,7 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 		}
 		var audienceProvider clientauth.AudienceProvider = clientauth.NewStaticAudienceProvider(audiences...)
 		if group == resources.AnyGroup && c.Cfg.ProvisioningRouterClient {
-			audienceProvider = clientauth.NewRequestGroupAudienceProvider(setting.ExtJWTAccessTokenExpectAudience)
+			audienceProvider = clientauth.NewRequestGroupAudienceProvider(discoveryAudience)
 		}
 
 		config := &rest.Config{
@@ -322,7 +327,7 @@ func (c *ProvisioningRunner) ResourceClients() (resources.ClientFactory, error) 
 
 	c.manifestWatcher, err = resources.NewRemoteManifestWatcher(supportedResourceProvider, c.Registerer, resource.ManifestWatcherConfig{
 		DiscoveryURL:      aggregatedServerURL,
-		DiscoveryAudience: setting.ExtJWTAccessTokenExpectAudience,
+		DiscoveryAudience: discoveryAudience,
 		Exchanger:         tokenExchangeClient,
 		TLS:               &tlsConfig,
 		PollInterval:      time.Minute,

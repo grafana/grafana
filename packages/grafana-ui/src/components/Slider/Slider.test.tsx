@@ -230,4 +230,19 @@ describe('Slider', () => {
     expect(slider).toHaveAttribute('aria-valuenow', '45');
     expect(sliderInput).toHaveValue('45');
   });
+
+  it('forwards data attributes to the slider handle only', () => {
+    const { container } = render(<Slider {...sliderProps} data-analytics-id="tier_selector" />);
+
+    expect(screen.getByRole('slider')).toHaveAttribute('data-analytics-id', 'tier_selector');
+    expect(container.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+  });
+
+  it('does not forward props that are not data attributes to the slider handle', () => {
+    const spreadProps = { title: 'Spread title', 'data-analytics-id': 'tier_selector' };
+    const { container } = render(<Slider {...sliderProps} {...spreadProps} />);
+
+    expect(screen.getByRole('slider')).toHaveAttribute('data-analytics-id', 'tier_selector');
+    expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
+  });
 });

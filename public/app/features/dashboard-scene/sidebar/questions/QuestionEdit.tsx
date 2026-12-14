@@ -2,19 +2,25 @@ import { type FormEvent, useId, useMemo, useRef } from 'react';
 
 import { t } from '@grafana/i18n';
 import { SceneObjectBase, type SceneObjectRef, type SceneObjectState } from '@grafana/scenes';
-import { Field, Input, TextArea } from '@grafana/ui';
+import { Field, Input, Switch, TextArea } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 import { OptionsPaneCategoryDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneCategoryDescriptor';
 import { OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { type SceneQuestion } from '../../questions/types';
-import { getQuestionLabel, getQuestionSelectionId } from '../../questions/utils';
+import {
+  getQuestionLabel,
+  getQuestionSelectionId,
+  isInControlsMenu,
+  withQuestionPlacement,
+} from '../../questions/utils';
 import { useSidebarInputAutoFocus } from '../../scene/layouts-shared/utils';
 import {
   type EditableDashboardElement,
   type EditableDashboardElementInfo,
 } from '../../scene/types/EditableDashboardElement';
+import { DashboardInteractions } from '../../utils/interactions';
 import { getDashboardSceneFor } from '../../utils/utils';
 
 import { QuestionPanelsPicker } from './QuestionPanelsPicker';
@@ -46,8 +52,10 @@ export class QuestionEdit extends SceneObjectBase<QuestionEditState> implements 
     return useQuestionOptions.call(this, isNewElement);
   }
 
+  /** Called from the sidebar header. */
   public onDuplicate() {
     duplicateQuestion(this.getOwner(), this.state.ownerKind, this.state.questionIndex);
+    DashboardInteractions.trackQuestionAction('duplicate', this.state.ownerKind, 'edit_pane');
   }
 
   public onConfirmDelete() {
@@ -157,33 +165,70 @@ function useQuestionOptions(this: QuestionEdit, isNewElement: boolean): OptionsP
   const textId = useId();
   const titleId = useId();
   const sourcesId = useId();
+  const placementId = useId();
 
-  return useMemo(
-    () => [
-      new OptionsPaneCategoryDescriptor({ title: '', id: categoryId })
-        .addItem(
-          new OptionsPaneItemDescriptor({
-            title: '',
-            id: textId,
-            render: () => <QuestionTextInput questionEdit={questionEdit} autoFocus={isNewElement} />,
-          })
-        )
-        .addItem(
-          new OptionsPaneItemDescriptor({
-            title: '',
-            id: titleId,
-            render: () => <QuestionTitleInput questionEdit={questionEdit} />,
-          })
-        )
-        .addItem(
-          new OptionsPaneItemDescriptor({
-            title: '',
-            id: sourcesId,
-            render: () => <QuestionSourcesField questionEdit={questionEdit} />,
-          })
-        ),
-    ],
-    [categoryId, textId, titleId, sourcesId, questionEdit, isNewElement]
+  return useMemo(() => {
+    const category = new OptionsPaneCategoryDescriptor({ title: '', id: categoryId })
+      .addItem(
+        new OptionsPaneItemDescriptor({
+          title: '',
+          id: textId,
+          render: () => <QuestionTextInput questionEdit={questionEdit} autoFocus={isNewElement} />,
+        })
+      )
+      .addItem(
+        new OptionsPaneItemDescriptor({
+          title: '',
+          id: titleId,
+          render: () => <QuestionTitleInput questionEdit={questionEdit} />,
+        })
+      )
+      .addItem(
+        new OptionsPaneItemDescriptor({
+          title: '',
+          id: sourcesId,
+          render: () => <QuestionSourcesField questionEdit={questionEdit} />,
+        })
+      );
+
+    // Only the dashboard has a controls menu to show a question in.
+    if (questionEdit.state.ownerKind === 'dashboard') {
+      category.addItem(
+        new OptionsPaneItemDescriptor({
+          title: t('dashboard.sidebar.questions.show-in-controls-menu', 'Show in controls menu'),
+          id: placementId,
+          render: (descriptor) => <QuestionPlacementSwitch questionEdit={questionEdit} id={descriptor.props.id} />,
+        })
+      );
+    }
+
+    return [category];
+  }, [categoryId, textId, titleId, sourcesId, placementId, questionEdit, isNewElement]);
+}
+
+export function QuestionPlacementSwitch({ questionEdit, id }: { questionEdit: QuestionEdit; id?: string }) {
+  const { ownerRef, questionIndex } = questionEdit.useState();
+  const owner = ownerRef.resolve();
+  const { questions } = owner.useState();
+  const question = questions?.[questionIndex];
+
+  if (!question) {
+    return null;
+  }
+
+  return (
+    <Switch
+      id={id}
+      value={isInControlsMenu(question)}
+      onChange={(event) =>
+        questionActions.update({
+          owner,
+          index: questionIndex,
+          previous: question,
+          next: withQuestionPlacement(question, event.currentTarget.checked),
+        })
+      }
+    />
   );
 }
 
@@ -223,6 +268,12 @@ export function QuestionSourcesField({ questionEdit }: { questionEdit: QuestionE
       index: questionIndex,
       previous: question,
       next: panelIds.length ? { ...rest, sources: panelIds.map((panelId) => ({ panelId })) } : rest,
+    });
+    DashboardInteractions.questionSettingChanged({
+      item: 'change_question_sources',
+      sources_count: panelIds.length,
+      scope: ownerKind,
+      source: 'edit_pane',
     });
   };
 
@@ -292,6 +343,16 @@ function useQuestionStringProp(questionEdit: QuestionEdit, prop: QuestionStringP
           previous: withQuestionProp(question, prop, valueOnFocus.current),
           next: question,
         });
+        DashboardInteractions.questionSettingChanged(
+          prop === 'text'
+            ? { item: 'change_question_text', scope: ownerKind, source: 'edit_pane' }
+            : {
+                item: 'change_question_title',
+                has_title: Boolean(question.title?.trim()),
+                scope: ownerKind,
+                source: 'edit_pane',
+              }
+        );
       }
     },
   };

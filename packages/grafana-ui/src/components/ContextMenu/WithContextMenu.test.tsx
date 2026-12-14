@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { Menu } from '../Menu/Menu';
@@ -206,7 +206,7 @@ describe('WithContextMenu', () => {
       expect(within(otherWindow.document.body).getByRole('menu')).toHaveStyle({ left: '120px', top: '215px' });
 
       // from the pointer: at the press, less that window's scroll
-      const press = new otherWindow.MouseEvent('click', { bubbles: true, detail: 1 });
+      const press = new otherWindow.MouseEvent('click', { bubbles: true, detail: 1, clientX: 30, clientY: 40 });
       Object.defineProperty(press, 'pageX', { value: 30 });
       Object.defineProperty(press, 'pageY', { value: 40 });
       act(() => {
@@ -240,7 +240,7 @@ describe('WithContextMenu', () => {
       expect(within(otherWindow.document.body).getByTestId('menu-item')).toBeInTheDocument();
 
       act(() => {
-        otherWindow.document.body.dispatchEvent(new otherWindow.MouseEvent('mousedown', { bubbles: true }));
+        otherWindow.document.body.dispatchEvent(new otherWindow.MouseEvent('pointerdown', { bubbles: true }));
       });
 
       expect(within(otherWindow.document.body).queryByTestId('menu-item')).not.toBeInTheDocument();
@@ -254,11 +254,32 @@ describe('WithContextMenu', () => {
       const moved = otherWindow.document.body.appendChild(document.createElement('div'));
 
       act(() => {
-        moved.dispatchEvent(new otherWindow.MouseEvent('mousedown', { bubbles: true }));
+        moved.dispatchEvent(new otherWindow.MouseEvent('pointerdown', { bubbles: true }));
       });
 
       expect(within(otherWindow.document.body).queryByTestId('menu-item')).not.toBeInTheDocument();
       unmount();
     });
   });
+});
+
+it.each(['pointer', 'keyboard'])('dismisses on ancestor scroll after %s activation', async (activation) => {
+  render(
+    <div style={{ overflow: 'auto' }} data-testid="scroller">
+      <WithContextMenu renderMenuItems={renderMenuItems}>
+        {({ openMenu }) => (
+          <button onClick={(event) => openMenu(activation === 'keyboard' ? event.currentTarget : event)}>
+            Open links
+          </button>
+        )}
+      </WithContextMenu>
+    </div>
+  );
+  const trigger = screen.getByRole('button');
+  await userEvent.click(trigger);
+  expect(screen.getByRole('menu')).toBeInTheDocument();
+  fireEvent.scroll(screen.getByRole('menu'));
+  expect(screen.getByRole('menu')).toBeInTheDocument();
+  fireEvent.scroll(screen.getByTestId('scroller'));
+  expect(screen.queryByRole('menu')).not.toBeInTheDocument();
 });
