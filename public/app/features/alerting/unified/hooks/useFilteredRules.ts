@@ -13,6 +13,7 @@ import {
   RuleSource,
   type RulesFilter,
   applySearchFilterToQuery,
+  getRuleHealth,
   getSearchFilterFromQuery,
 } from '../search/rulesSearchParser';
 import { labelsMatchMatchers, matcherToMatcherField } from '../utils/alertmanager';
@@ -20,7 +21,6 @@ import { Annotation } from '../utils/constants';
 import { fuzzyFilter } from '../utils/fuzzySearch';
 import { looseParseMatcher, parsePromQLStyleMatcherLooseSafe } from '../utils/matchers';
 import {
-  getRuleHealth,
   isPluginProvidedRule,
   isPromRuleType,
   prometheusRuleType,
