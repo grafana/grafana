@@ -39,7 +39,7 @@ Use `defaultValue` for an uncontrolled `RangeSliderG14`. Later changes to `defau
 
 ### Data attributes
 
-`RangeSlider` and `RangeSliderG14` render any `data-*` attribute, for example `data-analytics-id`, on both slider handles, which are the elements with `role="slider"`.
+`RangeSlider` and `RangeSliderG14` render any `data-*` attribute, for example `data-analytics-id`, on each slider handle, which is an element with `role="slider"`. The slider renders one handle for each value.
 
 ```jsx
 <RangeSlider min={0} max={100} defaultValue={[20, 80]} data-analytics-id="price_range" />
