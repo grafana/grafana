@@ -182,7 +182,14 @@ export const CorrelationHelper = ({ exploreId, correlations }: Props) => {
             <Stack gap={1} direction="row" wrap="wrap" alignItems="center">
               <Trans i18nKey="explore.correlation-helper.label-description-header">Label / Description</Trans>
               {!isLabelDescOpen && !loadingLabel && (
-                <span className={styles.labelCollapseDetails}>{`Label: ${getValues('label') || defaultLabel}`}</span>
+                <span className={styles.labelCollapseDetails}>
+                  <Trans
+                    i18nKey="explore.correlation-helper.label-summary"
+                    values={{ label: getValues('label') || defaultLabel }}
+                  >
+                    Label: {'{{label}}'}
+                  </Trans>
+                </span>
               )}
             </Stack>
           }
@@ -234,7 +241,11 @@ export const CorrelationHelper = ({ exploreId, correlations }: Props) => {
           {transformations.map((transformation, i) => {
             const { type, field, expression, mapValue } = transformation;
             const detailsString = [
-              (mapValue ?? '').length > 0 ? `Variable name: ${mapValue}` : undefined,
+              (mapValue ?? '').length > 0 ? (
+                <Trans i18nKey="explore.correlation-helper.variable-name" values={{ mapValue }}>
+                  Variable name: {'{{mapValue}}'}
+                </Trans>
+              ) : undefined,
               (expression ?? '').length > 0 ? (
                 <Trans i18nKey="explore.correlation-helper.expression" values={{ expression }}>
                   Expression: <code>{'{{expression}}'}</code>
