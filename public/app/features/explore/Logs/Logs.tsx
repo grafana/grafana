@@ -547,7 +547,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           sortOrder: logsSortOrder,
         },
       };
-      urlState.range = getLogsPermalinkRange(row, logRows, absoluteRange);
+      urlState.range = getLogsPermalinkRange(row, logRows, absoluteRange, logsSortOrder);
 
       // append changed urlState to baseUrl
       const serializedState = serializeStateToUrlParam(urlState);

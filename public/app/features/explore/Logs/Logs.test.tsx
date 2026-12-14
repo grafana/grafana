@@ -939,9 +939,10 @@ describe('Logs', () => {
 
       await copyPermalinkFromLogMenu(3);
 
+      // The range ends at the previous (newer) log line, so the permalinked log is within the query limit
       expect(createAndCopyShortLink).toHaveBeenCalledWith(
         expect.stringMatching(
-          'range%22:%7B%22from%22:%222019-01-01T10:00:00.000Z%22,%22to%22:%222019-01-01T16:00:00.000Z%22%7D'
+          'range%22:%7B%22from%22:%222019-01-01T10:00:00.000Z%22,%22to%22:%221970-01-01T00:00:00.002Z%22%7D'
         )
       );
       expect(createAndCopyShortLink).toHaveBeenCalledWith(expect.stringMatching('visualisationType%22:%22logs'));
