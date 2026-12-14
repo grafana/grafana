@@ -10,6 +10,7 @@ import { ItemLabels } from './ItemLabels';
 import { ItemValues } from './ItemValues';
 import { type instantQueryRawVirtualizedListData } from './RawListContainer';
 import RawListItemAttributes from './RawListItemAttributes';
+import { getRawListItemColumnWidth, rawListPaddingToHoldSpaceForCopyIcon } from './rawListLayout';
 
 export interface RawListProps {
   listItemData: instantQueryRawVirtualizedListData;
