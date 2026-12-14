@@ -33,7 +33,7 @@ func NewAppAccessCheckerWithClient(client types.AccessClient) AppAccessChecker {
 			if info, ok := request.RequestInfoFrom(ctx); ok {
 				verb = info.Verb
 			}
-			if !authzlib.CheckServicePermissions(user, id, appv0.APP_RESOURCE_NAME, verb).Allowed {
+			if !authzlib.CheckServicePermissions(user, id, appv0.APP_RESOURCE_NAME, "", verb).Allowed {
 				return authorizer.DecisionDeny, "token does not allow this app operation", nil
 			}
 			return authorizer.DecisionAllow, "", nil
@@ -79,7 +79,7 @@ func NewSettingsWriteCheckerWithClient(client types.AccessClient) AppAccessCheck
 			return authorizer.DecisionDeny, "unsupported settings write", nil
 		}
 		if types.IsIdentityType(user.GetIdentityType(), types.TypeAccessPolicy) {
-			if !authzlib.CheckServicePermissions(user, id, appv0.APP_RESOURCE_NAME, info.Verb).Allowed {
+			if !authzlib.CheckServicePermissions(user, id, appv0.APP_RESOURCE_NAME, "", info.Verb).Allowed {
 				return authorizer.DecisionDeny, "token does not allow this settings write", nil
 			}
 			return authorizer.DecisionAllow, "", nil
