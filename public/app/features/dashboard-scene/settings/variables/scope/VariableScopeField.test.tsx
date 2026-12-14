@@ -69,14 +69,15 @@ afterEach(() => {
 
 describe('canCreateScopedVariable', () => {
   it.each`
-    desc                                                      | options                              | expected
-    ${'an admin in a folder'}                                 | ${{}}                                | ${true}
-    ${'a non-admin who can create variables in a folder'}     | ${{ isAdmin: false }}                | ${true}
-    ${'an admin on a dashboard in the root folder'}           | ${{ folderUid: '' }}                 | ${true}
-    ${'a non-admin on a dashboard in the root folder'}        | ${{ isAdmin: false, folderUid: '' }} | ${false}
-    ${'a non-admin on a dashboard that has never been saved'} | ${{ isAdmin: false, isNew: true }}   | ${false}
-    ${'someone without variables:create'}                     | ${{ canCreate: false }}              | ${false}
-    ${'a dashboard the user cannot save'}                     | ${{ canSave: false }}                | ${false}
+    desc                                                      | options                                     | expected
+    ${'an admin in a folder'}                                 | ${{}}                                       | ${true}
+    ${'a non-admin who can create variables in a folder'}     | ${{ isAdmin: false }}                       | ${true}
+    ${'an admin on a dashboard in the root folder'}           | ${{ folderUid: '' }}                        | ${true}
+    ${'a non-admin on a dashboard in the root folder'}        | ${{ isAdmin: false, folderUid: '' }}        | ${false}
+    ${'a non-admin on a dashboard in the general folder'}     | ${{ isAdmin: false, folderUid: 'general' }} | ${false}
+    ${'a non-admin on a dashboard that has never been saved'} | ${{ isAdmin: false, isNew: true }}          | ${false}
+    ${'someone without variables:create'}                     | ${{ canCreate: false }}                     | ${false}
+    ${'a dashboard the user cannot save'}                     | ${{ canSave: false }}                       | ${false}
   `('returns $expected for $desc', ({ options, expected }) => {
     const { env } = setup(options);
     expect(canCreateScopedVariable(env)).toBe(expected);

@@ -3,6 +3,7 @@ import { sceneGraph, type SceneVariable, SceneVariableSet } from '@grafana/scene
 import { dashboardAPIv2beta1 } from 'app/api/clients/dashboard/v2beta1';
 import { createErrorNotification } from 'app/core/copy/appNotification';
 import { notifyApp } from 'app/core/reducers/appNotification';
+import { isRootFolderUID } from 'app/features/search/constants';
 import { invalidateAfterVariableMutation } from 'app/features/variables-management/cache';
 import { buildVariableResource } from 'app/features/variables-management/utils';
 import { dispatch } from 'app/store/store';
@@ -38,7 +39,9 @@ export async function createScopedVariable(variable: SceneVariable, scope: Share
   }
 
   const dashboard = getDashboardSceneFor(variable);
-  const folderUid = dashboard.state.meta.folderUid;
+  // The root folder ('' or 'general') has no folder scope.
+  const metaFolderUid = dashboard.state.meta.folderUid;
+  const folderUid = isRootFolderUID(metaFolderUid) ? undefined : metaFolderUid;
   if (scope === 'folder' && !folderUid) {
     return false;
   }

@@ -9,6 +9,7 @@ import { LocalValueVariable, type SceneVariable, SceneVariableSet } from '@grafa
 import { Button, Field, FieldValidationMessage, RadioButtonGroup, Stack, Text, useStyles2 } from '@grafana/ui';
 import { useGetCombinedFolderQuery } from 'app/api/clients/folder/v1beta1/hooks';
 import { contextSrv } from 'app/core/services/context_srv';
+import { isRootFolderUID } from 'app/features/search/constants';
 import { useVariableNameCollisionCheck } from 'app/features/variables-management/useVariableNameCollisionCheck';
 import { canManageGlobalVariables } from 'app/features/variables-management/utils';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -57,7 +58,7 @@ export function canCreateScopedVariable(variable: SceneVariable): boolean {
  */
 function getFolderScopeUid(dashboard: DashboardScene): string | undefined {
   const { meta } = dashboard.state;
-  return !isNewDashboard(dashboard.state) && meta.folderUid ? meta.folderUid : undefined;
+  return !isNewDashboard(dashboard.state) && !isRootFolderUID(meta.folderUid) ? meta.folderUid : undefined;
 }
 
 function useScopedVariableState(variable: SceneVariable) {
@@ -82,7 +83,8 @@ function useScopedVariableState(variable: SceneVariable) {
   const { isChecking, collisionError } = useVariableNameCollisionCheck(name, checkedFolderUid);
   // A folder variable wins over a global one of the same name, so this dashboard would get
   // the folder's variable instead of the new global one.
-  const dashboardFolderUid = dashboard?.state.meta.folderUid || undefined;
+  const metaFolderUid = dashboard?.state.meta.folderUid;
+  const dashboardFolderUid = isRootFolderUID(metaFolderUid) ? undefined : metaFolderUid;
   const { isChecking: isCheckingFolder, collisionError: folderCollisionError } = useVariableNameCollisionCheck(
     name,
     scope === 'global' ? dashboardFolderUid : undefined

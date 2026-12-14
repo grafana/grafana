@@ -150,9 +150,13 @@ describe('createScopedVariable', () => {
     ]);
   });
 
-  it('does not send a request for the folder scope when the dashboard has no folder', async () => {
+  it.each`
+    desc                          | folderUid
+    ${'has no folder'}            | ${undefined}
+    ${'is in the general folder'} | ${'general'}
+  `('does not send a request for the folder scope when the dashboard $desc', async ({ folderUid }) => {
     const { env, set, dashboard } = setup();
-    dashboard.setState({ meta: { ...dashboard.state.meta, folderUid: undefined } });
+    dashboard.setState({ meta: { ...dashboard.state.meta, folderUid } });
 
     expect(await createScopedVariable(env, 'folder')).toBe(false);
 
