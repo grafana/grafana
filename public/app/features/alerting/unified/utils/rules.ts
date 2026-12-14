@@ -45,7 +45,6 @@ import {
 
 import { type CombinedRuleNamespace } from '../../../../types/unified-alerting';
 import { type State } from '../components/StateTag';
-import { RuleHealth, RuleSource } from '../search/rulesSearchParser';
 import { RuleFormType, type RuleFormValues } from '../types/rule-form';
 
 import { MATCHER_ALERT_RULE_UID, RULER_NOT_SUPPORTED_MSG } from './constants';
@@ -186,32 +185,6 @@ export function isProvisionedPromRule(promRule: PromRuleDTO): boolean {
 
 export function isProvisionedRuleGroup(group: RulerRuleGroupDTO): boolean {
   return group.rules.some(isProvisionedRule);
-}
-
-export function getRuleHealth(health: string): RuleHealth | undefined {
-  switch (health) {
-    case 'ok':
-      return RuleHealth.Ok;
-    case 'nodata':
-      return RuleHealth.NoData;
-    case 'error':
-    case 'err': // Prometheus-compat data sources
-      return RuleHealth.Error;
-    case 'unknown':
-      return RuleHealth.Unknown;
-    default:
-      return undefined;
-  }
-}
-
-export function getRuleSource(source: string): RuleSource | undefined {
-  if (source === 'grafana') {
-    return RuleSource.Grafana;
-  }
-  if (source === 'datasource') {
-    return RuleSource.DataSource;
-  }
-  return undefined;
 }
 
 export function getPendingPeriod(rule: CombinedRule): string | undefined {

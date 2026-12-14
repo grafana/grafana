@@ -7455,6 +7455,14 @@
     "placeholder": "選擇儀表板",
     "unknown-dashboard": "未知儀表板（{{uid}} 個）"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "此資料來源不支援篩選條件。",
@@ -7956,11 +7964,6 @@
       },
       "resource-validation-error-title": "無法儲存變更",
       "save-and-overwrite": "儲存並覆寫"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "新增轉換"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "<person />在 {{timeAgo}}前",
@@ -13718,7 +13721,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "利用 k6 及合成監控深入解析來最佳化效能",
-      "title": "測試與合成"
+      "title": ""
     },
     "upgrading": {
       "title": "統計資料與授權"
@@ -16422,6 +16425,7 @@
       "min-interval": "最小間隔",
       "min-interval-tooltip": "間隔的下限。建議設定為寫入頻率，例如，如果您的資料每分鐘寫入一次，則設定為 1 分鐘。",
       "no-limit": "無限制",
+      "region-label": "",
       "relative-time": "相對時間",
       "relative-time-tooltip": "覆寫單個面板的相對時間範圍。例如，要設定最近 5 分鐘，請使用 now-5m。",
       "time-range-max-data-points": "時間範圍/最大資料點",
@@ -16486,6 +16490,14 @@
       "card-click": "選取卡片 {{id}}",
       "card-multi-select": "將卡片 {{id}} 納入批次選取",
       "data": "資料",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "選取…",
       "footer-select-label": "選取多個項目",
       "more-add-options": "",
@@ -18140,12 +18152,6 @@
     "empty": {
       "add-transformation-body": "在顯示視覺化呈現前，轉換功能允許以各種方式變更資料。<br/>這包括連接資料、重新命名欄位、進行計算、格式化資料以便顯示等。",
       "add-transformation-header": "新增轉換"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "在顯示視覺化呈現前，轉換功能允許以各種方式變更資料。<br/>這包括連接資料、重新命名欄位、進行計算、格式化資料以便顯示等。",
-        "add-transformation-header": "開始轉換資料"
-      }
     }
   },
   "transformers": {

@@ -150,6 +150,7 @@ describe('TextNGEditor', () => {
     it('shows only the rendered preview in Preview view', () => {
       setup('# Hello', TextMode.Markdown);
 
+      expect(screen.queryByRole('separator', { name: 'Pane resize widget' })).not.toBeInTheDocument();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
     });
@@ -166,6 +167,7 @@ describe('TextNGEditor', () => {
       await enterWriteMode();
 
       expect(screen.getByRole('textbox')).toHaveValue('# Hello');
+      expect(screen.queryByRole('separator', { name: 'Pane resize widget' })).not.toBeInTheDocument();
       expect(screen.queryByTestId(PREVIEW_TEST_ID)).not.toBeInTheDocument();
     });
 
@@ -173,6 +175,11 @@ describe('TextNGEditor', () => {
       setup('# Hello', TextMode.Markdown);
 
       await enterSplitMode();
+
+      expect(screen.getByRole('separator', { name: 'Pane resize widget' })).toHaveAttribute(
+        'aria-orientation',
+        'vertical'
+      );
 
       expect(screen.getByRole('textbox')).toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID)).toBeInTheDocument();

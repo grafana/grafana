@@ -27,6 +27,7 @@ import (
 
 	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
+	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	pending "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -177,6 +178,10 @@ func unstructuredPanel(name string, terminating bool, finalizers ...string) *uns
 	return childObject(dashv0.LibraryPanelResourceInfo.GroupVersionKind(), name, terminating, finalizers...)
 }
 
+func unstructuredVariable(name string, terminating bool, finalizers ...string) *unstructured.Unstructured {
+	return childObject(dashv2beta1.VariableResourceInfo.GroupVersionKind(), name, terminating, finalizers...)
+}
+
 func moved(u *unstructured.Unstructured) *unstructured.Unstructured {
 	u.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "elsewhere"})
 	return u
@@ -208,6 +213,7 @@ func TestDynamicClients_Delete(t *testing.T) {
 	}{
 		{kind: ChildDashboard, gvr: dashboardGVR, obj: unstructuredDashboard, plain: DeleteOutcomeDeleted},
 		{kind: ChildLibraryPanel, gvr: libraryPanelGVR, obj: unstructuredPanel, plain: DeleteOutcomeDeleted},
+		{kind: ChildVariable, gvr: variableGVR, obj: unstructuredVariable, plain: DeleteOutcomeDeleted},
 		{kind: ChildFolder, gvr: folderGVR, obj: unstructuredFolder, plain: DeleteOutcomePending},
 	} {
 		t.Run(string(tc.kind), func(t *testing.T) {

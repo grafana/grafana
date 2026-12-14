@@ -65,6 +65,7 @@ const TextNGEditor = lazy(() => import('./editor/TextNGEditor').then((m) => ({ d
 // which flattens the `app` getter the dashboard installs and leaves Text stuck in edit mode.
 // So keep it here until that is fixed in scenes, keyed on the event bus: the only handle in
 // PanelProps unique to a panel instance, as ids repeat across dashboards.
+const splitSizeByPanel = new WeakMap<EventBus, number>();
 const viewModeByPanel = new WeakMap<EventBus, ViewMode>();
 
 const editorFileByPanel = new WeakMap<EventBus, EditorFile>();
@@ -122,6 +123,7 @@ export function TextNGPanel(props: Props) {
     if (!isEditing) {
       viewModeByPanel.delete(eventBus);
       editorFileByPanel.delete(eventBus);
+      splitSizeByPanel.delete(eventBus);
     }
   }, [isEditing, eventBus]);
 
@@ -278,6 +280,8 @@ export function TextNGPanel(props: Props) {
         customCSS={options.customCSS}
         renderedCSS={renderedCSS}
         onCssChange={(customCSS) => onOptionsChange({ ...options, customCSS })}
+        splitSize={splitSizeByPanel.get(eventBus)}
+        onSplitSizeChange={(size) => splitSizeByPanel.set(eventBus, size)}
         content={content}
         mode={options.mode}
         showLineNumbers={options.code?.showLineNumbers ?? false}
