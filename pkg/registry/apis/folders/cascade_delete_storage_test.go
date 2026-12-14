@@ -2857,6 +2857,10 @@ func TestCascadeDelete_AlignsFinalizerWithAsyncFlag(t *testing.T) {
 				return req.Verb == utils.VerbDelete && req.Resource == folderGVR.Resource
 			},
 			"its alert rules": func(req authlib.CheckRequest) bool { return req.Resource == cascadeAlertRuleResource },
+			// Checked with global variables off too: the controller may delete them once they are on.
+			"its variables": func(req authlib.CheckRequest) bool {
+				return req.Resource == dashv2beta1.VariableResourceInfo.GroupVersionResource().Resource
+			},
 		} {
 			for optsName, opts := range map[string]*metav1.DeleteOptions{"forced": forceDelete(), "not forced": {}} {
 				t.Run(name+", "+optsName, func(t *testing.T) {
