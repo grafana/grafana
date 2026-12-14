@@ -79,7 +79,7 @@ export function getRuleHealth(health: string): RuleHealth | undefined {
   }
 }
 
-export function getRuleSource(source: string): RuleSource | undefined {
+function getRuleSource(source: string): RuleSource | undefined {
   if (source === 'grafana') {
     return RuleSource.Grafana;
   }
