@@ -99,7 +99,9 @@ func NewData(labels map[string]string, res eval.Result) Data {
 	datasourceNodeCount := 0
 	var datasourceNodeValue Value
 	for _, v := range values {
-		if v.isDatasourceNode {
+		// A string query only carries annotation text. It must not replace
+		// the numeric value that templates read through $value.
+		if v.isDatasourceNode && v.stringValue == nil {
 			datasourceNodeCount++
 			if datasourceNodeCount > 1 {
 				// Multiple datasource nodes found, we'll use the evaluation string
@@ -110,11 +112,7 @@ func NewData(labels map[string]string, res eval.Result) Data {
 	}
 
 	if datasourceNodeCount == 1 {
-		if datasourceNodeValue.stringValue != nil {
-			value = *datasourceNodeValue.stringValue
-		} else {
-			value = datasourceNodeValue.Value
-		}
+		value = datasourceNodeValue.Value
 	}
 
 	return Data{

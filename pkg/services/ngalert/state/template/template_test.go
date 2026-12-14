@@ -134,6 +134,54 @@ func TestNewData(t *testing.T) {
 		data := NewData(map[string]string{}, res)
 		assert.Equal(t, "[ var='A' labels={instance=foo} value=10 ]", data.Value)
 	})
+
+	t.Run("string datasource does not replace the numeric datasource value", func(t *testing.T) {
+		res := eval.Result{
+			EvaluationString: "[ var='A' labels={instance=foo} value=10 ]",
+			Values: map[string]eval.NumberValueCapture{
+				"A": {
+					Var:              "A",
+					IsDatasourceNode: true,
+					Labels:           data.Labels{"instance": "foo"},
+					Value:            new(10.0),
+				},
+				"D": {
+					Var:              "D",
+					IsDatasourceNode: true,
+					Labels:           data.Labels{},
+					StringValue:      new("error log line"),
+				},
+			},
+		}
+
+		data := NewData(map[string]string{}, res)
+		assert.Equal(t, 10.0, data.Value)
+		assert.Equal(t, "error log line", data.Values["D"].String())
+	})
+
+	t.Run("string datasource alone keeps the evaluation string", func(t *testing.T) {
+		res := eval.Result{
+			EvaluationString: "[ var='B' labels={instance=foo} value=10 ]",
+			Values: map[string]eval.NumberValueCapture{
+				"B": {
+					Var:              "B",
+					IsDatasourceNode: false,
+					Labels:           data.Labels{"instance": "foo"},
+					Value:            new(10.0),
+				},
+				"D": {
+					Var:              "D",
+					IsDatasourceNode: true,
+					Labels:           data.Labels{},
+					StringValue:      new("error log line"),
+				},
+			},
+		}
+
+		data := NewData(map[string]string{}, res)
+		assert.Equal(t, "[ var='B' labels={instance=foo} value=10 ]", data.Value)
+		assert.Equal(t, "error log line", data.Values["D"].String())
+	})
 }
 
 // TestDatasourceValueInTemplating tests the behavior of the $value variable in alert templates.
