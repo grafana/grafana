@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor, waitForElementToBeRemoved } from '@testing-library/react';
+import { screen, waitFor, waitForElementToBeRemoved } from '@testing-library/react';
 import { Route, Routes } from 'react-router-dom-v5-compat';
 import { of } from 'rxjs';
 import { render } from 'test/test-utils';
@@ -7,9 +7,8 @@ import { getDefaultTimeRange, LoadingState, type PanelData, type PanelProps } fr
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors as e2eSelectors } from '@grafana/e2e-selectors';
 import { config, setPluginImportUtils, setPluginLinksHook, setRunRequest } from '@grafana/runtime';
-import { FlagKeys, setPanelPluginMetas } from '@grafana/runtime/internal';
+import { setPanelPluginMetas } from '@grafana/runtime/internal';
 import { type Dashboard } from '@grafana/schema';
-import { testWithFlags } from '@grafana/test-utils/unstable';
 import { getRouteComponentProps } from 'app/core/navigation/mocks/routeProps';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { type DashboardDTO, DashboardRoutes } from 'app/types/dashboard';
@@ -141,11 +140,6 @@ const publicDashboardSelector = e2eSelectors.pages.PublicDashboard;
 const publicDashboardSceneSelector = e2eSelectors.pages.PublicDashboardScene;
 
 describe('PublicDashboardScenePage', () => {
-  afterEach(cleanup);
-  // With the popover on, PanelActionsPopoverWrapper is updated while VizPanelRenderer renders, which logs a React
-  // error and fails the test. Pinned off until that is fixed.
-  testWithFlags({ [FlagKeys.GrafanaPanelActionsPopover]: false });
-
   beforeEach(() => {
     config.publicDashboardAccessToken = 'an-access-token';
     getDashboardScenePageStateManager().clearDashboardCache();
