@@ -1019,6 +1019,59 @@ describe.each([false, true])('LogsPanel with controls = %s', (showControls: bool
   });
 });
 
+describe('Timestamp controls and panel options', () => {
+  const setupTimestamps = (app: CoreApp, onOptionsChange: jest.Mock, showTime = true) => {
+    jest.spyOn(grafanaUI, 'usePanelContext').mockReturnValue({
+      eventsScope: 'global',
+      eventBus: new EventBusSrv(),
+      app,
+    });
+    return setup(
+      {
+        options: { ...defaultProps.options, showTime, timestampResolution: 'ms' },
+        onOptionsChange,
+      },
+      true
+    );
+  };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('updates showTime in the panel options when hiding timestamps in the panel editor', async () => {
+    const onOptionsChange = jest.fn();
+    setupTimestamps(CoreApp.PanelEditor, onOptionsChange);
+
+    await userEvent.click(await screen.findByLabelText('Log timestamps'));
+    await userEvent.click(screen.getByText('Hide timestamps'));
+
+    expect(onOptionsChange).toHaveBeenCalledWith(expect.objectContaining({ showTime: false }));
+  });
+
+  it('keeps both showTime and timestampResolution when showing nanosecond timestamps in the panel editor', async () => {
+    const onOptionsChange = jest.fn();
+    setupTimestamps(CoreApp.PanelEditor, onOptionsChange, false);
+
+    await userEvent.click(await screen.findByLabelText('Log timestamps'));
+    await userEvent.click(screen.getByText('Show nanosecond timestamps'));
+
+    expect(onOptionsChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ showTime: true, timestampResolution: 'ns' })
+    );
+  });
+
+  it('does not update the panel options from the dashboard', async () => {
+    const onOptionsChange = jest.fn();
+    setupTimestamps(CoreApp.Dashboard, onOptionsChange);
+
+    await userEvent.click(await screen.findByLabelText('Log timestamps'));
+    await userEvent.click(screen.getByText('Hide timestamps'));
+
+    expect(onOptionsChange).not.toHaveBeenCalled();
+  });
+});
+
 const setup = (propsOverrides?: Partial<LogsPanelProps>, showControls = false) => {
   const props: LogsPanelProps = {
     ...defaultProps,
