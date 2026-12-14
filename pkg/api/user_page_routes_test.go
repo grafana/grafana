@@ -18,7 +18,7 @@ import (
 
 func TestUserPageRoutes(t *testing.T) {
 	server := SetupAPITestServer(t, func(hs *HTTPServer) {
-		hs.RouteRegister = &userPageRouteRegister{RouteRegister: hs.RouteRegister, t: t, index: hs.Index}
+		hs.RouteRegister = &pageRouteRegister{RouteRegister: hs.RouteRegister, t: t, index: hs.Index, prefix: "/admin/users/edit/"}
 	})
 	server.HttpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	for _, page := range []string{"", "/teams", "/roles", "/organizations", "/sessions", "/authentication", "/unknown"} {
@@ -43,17 +43,48 @@ func TestUserPageRoutes(t *testing.T) {
 	}
 }
 
-type userPageRouteRegister struct {
+// pageRouteRegister swaps the index handler of the page routes under prefix for a stub.
+type pageRouteRegister struct {
 	routing.RouteRegister
-	t     *testing.T
-	index web.Handler
+	t      *testing.T
+	index  web.Handler
+	prefix string
 }
 
-func (r *userPageRouteRegister) Get(pattern string, handlers ...web.Handler) {
-	if strings.HasPrefix(pattern, "/admin/users/edit/") {
+func (r *pageRouteRegister) Get(pattern string, handlers ...web.Handler) {
+	if strings.HasPrefix(pattern, r.prefix) {
 		require.Equal(r.t, reflect.ValueOf(r.index).Pointer(), reflect.ValueOf(handlers[len(handlers)-1]).Pointer())
 		// Exercise the registered route and authorization without the unrelated index-rendering dependencies.
 		handlers[len(handlers)-1] = func(c *contextmodel.ReqContext) { c.Resp.WriteHeader(http.StatusOK) }
 	}
 	r.RouteRegister.Get(pattern, handlers...)
+}
+
+func TestOrgDashboardPreferencesPageRoute(t *testing.T) {
+	server := SetupAPITestServer(t, func(hs *HTTPServer) {
+		hs.RouteRegister = &pageRouteRegister{RouteRegister: hs.RouteRegister, t: t, index: hs.Index, prefix: "/org/dashboards"}
+	})
+	server.HttpClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
+	for name, permissions := range map[string]map[string][]string{
+		"org preferences read and write": {accesscontrol.ActionOrgsPreferencesRead: {}, accesscontrol.ActionOrgsPreferencesWrite: {}},
+		"orgs read and write":            {accesscontrol.ActionOrgsRead: {}, accesscontrol.ActionOrgsWrite: {}},
+		"org preferences read only":      {accesscontrol.ActionOrgsPreferencesRead: {}},
+		"no permissions":                 {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			caller := &user.SignedInUser{UserID: 1, OrgID: 1, Permissions: map[int64]map[string][]string{1: permissions}}
+			res, err := server.Send(webtest.RequestWithSignedInUser(server.NewRequest(http.MethodGet, "/org/dashboards", nil), caller))
+			require.NoError(t, err)
+			t.Cleanup(func() { require.NoError(t, res.Body.Close()) })
+
+			// The same access as /org/, the General tab of the same page.
+			if len(permissions) == 2 {
+				require.Equal(t, http.StatusOK, res.StatusCode)
+			} else {
+				require.Equal(t, http.StatusFound, res.StatusCode)
+				require.Equal(t, "/", res.Header.Get("Location"))
+			}
+		})
+	}
 }
