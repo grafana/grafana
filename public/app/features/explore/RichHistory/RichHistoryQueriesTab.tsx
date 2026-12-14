@@ -15,7 +15,7 @@ import {
 } from 'app/core/utils/richHistoryTypes';
 import { type RichHistoryQuery } from 'app/types/explore';
 
-import { getSortOrderOptions } from './RichHistory';
+import { getSortOrderOptions } from 'app/core/utils/richHistory';
 import RichHistoryCard from './RichHistoryCard';
 import { useSeedRichHistoryFilters } from './useSeedRichHistoryFilters';
 

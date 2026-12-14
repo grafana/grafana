@@ -18,14 +18,6 @@ import { RichHistoryQueriesTab } from './RichHistoryQueriesTab';
 import { RichHistorySettingsTab } from './RichHistorySettingsTab';
 import { RichHistoryStarredTab } from './RichHistoryStarredTab';
 
-export const getSortOrderOptions = () =>
-  [
-    { label: t('explore.rich-history.newest-first', 'Newest first'), value: SortOrder.Descending },
-    { label: t('explore.rich-history.oldest-first', 'Oldest first'), value: SortOrder.Ascending },
-    { label: t('explore.rich-history.datasource-a-z', 'Data source A-Z'), value: SortOrder.DatasourceAZ },
-    { label: t('explore.rich-history.datasource-z-a', 'Data source Z-A'), value: SortOrder.DatasourceZA },
-  ].filter((option) => supportedFeatures().availableFilters.includes(option.value));
-
 export interface RichHistoryProps {
   richHistory: RichHistoryQuery[];
   richHistoryTotal?: number;
