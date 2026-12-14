@@ -8,6 +8,7 @@ import { type SavedSearch } from '../../components/saved-searches/savedSearchesS
 import { setupMswServer } from '../../mockApi';
 import AlertRulesPage from '../alert-rules/AlertRulesPage';
 import { alertRuleFactory, folderFactory } from '../mocks/factories';
+import { dismissWelcomeScreen } from '../mocks/handlers';
 import { setupRuleListBackend } from '../mocks/ruleListBackend';
 import RecordingRulesPage from '../recording-rules/RecordingRulesPage';
 import { type RuleKind } from '../shared/ruleKind';
@@ -56,6 +57,7 @@ async function savedSearchNames() {
 
 beforeEach(() => {
   localStorage.clear();
+  dismissWelcomeScreen();
   setupRuleListBackend({
     folders: [folderFactory.build({ metadata: { name: 'folder-1' }, spec: { title: 'Team Alerts' } })],
     alertRules: [

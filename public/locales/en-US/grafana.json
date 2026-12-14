@@ -1784,6 +1784,41 @@
         "recording": "Recording",
         "recovering": "Recovering",
         "unavailable": "Status unavailable"
+      },
+      "welcome": {
+        "aria-label": "What's new in the alert rule list",
+        "badge": "NEW",
+        "close": "Close",
+        "data-source-rules": {
+          "bullet-import": "Import rules from your data sources to manage them here",
+          "subtitle": "This list shows Grafana-managed rules only",
+          "title": "Bring in your data source-managed rules"
+        },
+        "folders": {
+          "bullet-list": "Switch to the list view to search across all folders",
+          "bullet-open": "Open a folder to see its rules and subfolders",
+          "subtitle": "Folders are now the way to organize and find your rules",
+          "title": "Browse your rules by folder"
+        },
+        "get-started": "Get started",
+        "import": "Import data source rules",
+        "intervals": {
+          "bullet-kept": "Every rule keeps the interval of the group it was in",
+          "bullet-legacy": "Admins can turn groups into folders on the Legacy groups tab",
+          "subtitle": "Each rule now has its own evaluation interval",
+          "title": "Evaluation groups are gone"
+        },
+        "pages": {
+          "bullet-filters": "Each page has its own search and filters",
+          "subtitle": "Alert rules and recording rules no longer share a list",
+          "title": "One page each for alert rules and recording rules"
+        },
+        "read-whats-new": "Read what's new",
+        "saved-searches": {
+          "bullet-match": "Each search lands on the page for the kind of rule it finds",
+          "subtitle": "Compatible saved searches are copied to the new pages",
+          "title": "Your saved searches carry over"
+        }
       }
     },
     "grafana-alertmanager-delivery-warning": {

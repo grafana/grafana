@@ -20,6 +20,7 @@ import { RuleListSavedSearchIndicator, RuleListSavedSearches } from '../saved-se
 import { useRuleListSavedSearches } from '../saved-searches/useRuleListSavedSearches';
 import { withSavedSearchesSetup } from '../saved-searches/withSavedSearchesSetup';
 import { useTrackRuleListPageView } from '../shared/analytics';
+import { WelcomeScreen } from '../welcome/WelcomeScreen';
 
 import { AlertRulesFilterSidebar } from './AlertRulesFilterSidebar';
 import { AlertRulesFoldersView } from './AlertRulesFoldersView';
@@ -71,6 +72,7 @@ function AlertRulesPage() {
           </RuleSequenceDrawerProvider>
         </FilterSidebarLayout>
       </Stack>
+      <WelcomeScreen />
     </AlertingPageWrapper>
   );
 }

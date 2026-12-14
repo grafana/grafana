@@ -6,12 +6,13 @@ import server from '@grafana/test-utils/server';
 
 import { setupMswServer } from '../../mockApi';
 import { alertRuleFactory, folderFactory } from '../mocks/factories';
-import { ruleSearchUrl } from '../mocks/handlers';
+import { dismissWelcomeScreen, ruleSearchUrl } from '../mocks/handlers';
 import { type RuleListBackend, setupRuleListBackend } from '../mocks/ruleListBackend';
 
 import AlertRulesPage from './AlertRulesPage';
 
 setupMswServer();
+beforeEach(dismissWelcomeScreen);
 
 const FOLDERS = [folderFactory.build({ metadata: { name: 'folder-1' }, spec: { title: 'Team Alerts' } })];
 
