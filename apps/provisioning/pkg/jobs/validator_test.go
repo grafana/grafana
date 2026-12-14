@@ -94,41 +94,6 @@ func TestValidateJob(t *testing.T) {
 			},
 		},
 		{
-			name: "options for another action",
-			job: &provisioning.Job{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "test-job",
-				},
-				Spec: provisioning.JobSpec{
-					Action:     provisioning.JobActionDelete,
-					Repository: "test-repo",
-					Delete:     &provisioning.DeleteJobOptions{Paths: []string{"a.json"}},
-					Pull:       &provisioning.SyncJobOptions{},
-				},
-			},
-			wantErr: true,
-			validateError: func(t *testing.T, err error) {
-				require.Contains(t, err.Error(), `spec.pull: Forbidden: pull options are not allowed for action "delete"`)
-			},
-		},
-		{
-			name: "options on an orphan cleanup action",
-			job: &provisioning.Job{
-				ObjectMeta: metav1.ObjectMeta{
-					Name: "test-job",
-				},
-				Spec: provisioning.JobSpec{
-					Action:     provisioning.JobActionDeleteResources,
-					Repository: "test-repo",
-					Pull:       &provisioning.SyncJobOptions{},
-				},
-			},
-			wantErr: true,
-			validateError: func(t *testing.T, err error) {
-				require.Contains(t, err.Error(), "spec.pull: Forbidden")
-			},
-		},
-		{
 			name: "pull action without pull options",
 			job: &provisioning.Job{
 				ObjectMeta: metav1.ObjectMeta{
@@ -1478,6 +1443,46 @@ func TestAdmissionValidator_RejectsActionsUsersCannotCreate(t *testing.T) {
 			}
 			require.ErrorContains(t, err, tt.wantErr)
 			require.True(t, apierrors.IsInvalid(err), "should be a 422 so every job action fails the same way")
+		})
+	}
+}
+
+func TestAdmissionValidator_RejectsOptionsForAnotherActionOnCreate(t *testing.T) {
+	tests := []struct {
+		name    string
+		spec    provisioning.JobSpec
+		wantErr string
+	}{
+		{
+			name: "options for another action",
+			spec: provisioning.JobSpec{
+				Action:     provisioning.JobActionDelete,
+				Repository: "test-repo",
+				Delete:     &provisioning.DeleteJobOptions{Paths: []string{"a.json"}},
+				Pull:       &provisioning.SyncJobOptions{},
+			},
+			wantErr: `spec.pull: Forbidden: pull options are not allowed for action "delete"`,
+		},
+		{
+			name: "options on an orphan cleanup action",
+			spec: provisioning.JobSpec{
+				Action:     provisioning.JobActionDeleteResources,
+				Repository: "test-repo",
+				Pull:       &provisioning.SyncJobOptions{},
+			},
+			wantErr: "spec.pull: Forbidden",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			v := NewAdmissionValidator(func() []provisioning.SupportedResource { return nil }, nil, nil)
+			job := &provisioning.Job{ObjectMeta: metav1.ObjectMeta{Name: "test-job"}, Spec: tt.spec}
+
+			err := v.Validate(t.Context(), newAdmissionTestAttributes(job, admission.Create), nil)
+
+			require.ErrorContains(t, err, tt.wantErr)
+			require.True(t, apierrors.IsInvalid(err))
 		})
 	}
 }

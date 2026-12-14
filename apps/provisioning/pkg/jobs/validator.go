@@ -104,8 +104,6 @@ func ValidateJob(job *provisioning.Job, supportedResources []provisioning.Suppor
 		list = append(list, field.Invalid(field.NewPath("spec", "action"), job.Spec.Action, "invalid action"))
 	}
 
-	list = append(list, validateOptionsMatchAction(job.Spec)...)
-
 	return toError(job.Name, list)
 }
 
@@ -466,6 +464,14 @@ func (v *AdmissionValidator) Validate(ctx context.Context, a admission.Attribute
 	// The spec is validated first, so users see spec errors before the gates below.
 	if err := ValidateJob(job, v.supportedResources()); err != nil {
 		return err
+	}
+
+	// The spec cannot change after creation. Jobs created before this check can have options for
+	// another action, and the job driver must still be able to update their status.
+	if a.GetOperation() == admission.Create {
+		if err := toError(job.Name, validateOptionsMatchAction(job.Spec)); err != nil {
+			return err
+		}
 	}
 
 	// Service identities create the jobs that users cannot, such as pull request jobs from webhooks.
