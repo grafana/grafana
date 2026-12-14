@@ -9,7 +9,7 @@ import {
   type GrafanaTheme2,
 } from '@grafana/data';
 import { calculateFontSize, useStyles2 } from '@grafana/ui';
-import { TruncatedText } from '@grafana/ui/internal';
+import { TruncatedText } from '@grafana/ui/unstable';
 
 import { type RadialShape, type RadialTextMode, type RadialGaugeDimensions } from './types';
 
