@@ -676,17 +676,23 @@ func explicitlySet(section *ini.Section, key string) bool {
 	return section.HasKey(key) && strings.TrimSpace(section.Key(key).String()) != ""
 }
 
-// AppPluginSettingsWildcard is a config key that applies to all app plugin settings
-// resources when no plugin-specific override exists. Configure it as:
-//
-//	[unified_storage.app.*-app]
-//	dualWriterMode = 1 // or 5
-const AppPluginSettingsWildcard = "app.*-app"
+const (
+	AppPluginSettingsResource = "app.plugins.grafana.app"
+	AppPluginSettingsWildcard = "app.*-app"
+)
 
-// UnifiedStorageConfig returns the UnifiedStorageConfig for a resource. An app plugin's
-// settings resource ("app.<plugin-id>") without its own entry takes the dual writer mode
-// of AppPluginSettingsWildcard. Plugins can load after startup, so this resolves the
-// wildcard on read instead of writing an entry for each plugin into the shared map.
+// DefaultAppSettingsStorageConfig returns only the dual writer mode. Migration
+// settings belong to the shared resource and must not propagate to each plugin.
+func DefaultAppSettingsStorageConfig(configs map[string]UnifiedStorageConfig) (UnifiedStorageConfig, bool) {
+	cfg, ok := configs[AppPluginSettingsResource]
+	if !ok {
+		cfg, ok = configs[AppPluginSettingsWildcard]
+	}
+	return UnifiedStorageConfig{DualWriterMode: cfg.DualWriterMode}, ok
+}
+
+// UnifiedStorageConfig resolves app settings defaults on read because plugins
+// can load after startup, when the shared map is already in use.
 func (cfg *Cfg) UnifiedStorageConfig(resource string) UnifiedStorageConfig {
 	if cfg.UnifiedStorage == nil {
 		return UnifiedStorageConfig{}
@@ -695,9 +701,8 @@ func (cfg *Cfg) UnifiedStorageConfig(resource string) UnifiedStorageConfig {
 		return config
 	}
 	if strings.HasPrefix(resource, "app.") && strings.HasSuffix(resource, "-app") {
-		if fallback, ok := cfg.UnifiedStorage[AppPluginSettingsWildcard]; ok {
-			return UnifiedStorageConfig{DualWriterMode: fallback.DualWriterMode}
-		}
+		fallback, _ := DefaultAppSettingsStorageConfig(cfg.UnifiedStorage)
+		return fallback
 	}
 	return UnifiedStorageConfig{}
 }

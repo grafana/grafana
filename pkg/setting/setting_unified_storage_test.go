@@ -1200,3 +1200,18 @@ func TestUnifiedStorageConfigResolvesAppPluginSettingsWildcard(t *testing.T) {
 	require.Zero(t, cfg.UnifiedStorageConfig("app.not-a-plugin").DualWriterMode, "the wildcard only matches *-app")
 	require.Empty(t, cfg.UnifiedStorage["app.wildcard-app"], "resolving must not write to the shared map")
 }
+
+func TestUnifiedStorageConfigSharedAppSettings(t *testing.T) {
+	cfg := NewCfg()
+	require.NoError(t, cfg.Load(CommandLineArgs{HomePath: "../../", Config: "../../conf/defaults.ini"}))
+	cfg.Raw.Section("unified_storage.app.plugins.grafana.app").Key("dualWriterMode").SetValue("2")
+	cfg.Raw.Section("unified_storage.app.*-app").Key("dualWriterMode").SetValue("5")
+	cfg.Raw.Section("unified_storage.app.explicit-app").Key("dualWriterMode").SetValue("0")
+	cfg.setUnifiedStorageConfig()
+
+	require.Equal(t, rest.Mode2, cfg.UnifiedStorageConfig("app.late-app").DualWriterMode)
+	require.NotContains(t, cfg.UnifiedStorage, "app.late-app")
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.explicit-app").DualWriterMode)
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.other-datasource").DualWriterMode)
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("other.late-app").DualWriterMode)
+}
