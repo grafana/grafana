@@ -1,5 +1,13 @@
-import { useId, useMemo, useState } from 'react';
-import { type Control, type FieldErrors, type UseFormRegister, useFieldArray } from 'react-hook-form';
+import { useCallback, useId, useMemo, useRef, useState } from 'react';
+import {
+  type Control,
+  type FieldErrors,
+  type UseFormGetValues,
+  type UseFormRegister,
+  type UseFormSetValue,
+  useFieldArray,
+  useWatch,
+} from 'react-hook-form';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
@@ -17,7 +25,7 @@ import { getGrafanaSearcher } from '../search/service/searcher';
 
 import { PlaylistTable } from './PlaylistTable';
 import { usePlaylistItems } from './usePlaylistItems';
-import { isValidInterval } from './utils';
+import { isValidInterval, normalizeDashboardViewQueryString } from './utils';
 
 const DEFAULT_INTERVAL = '5m';
 
@@ -45,13 +53,25 @@ interface ItemsSectionProps {
   control: Control<PlaylistSpec>;
   register: UseFormRegister<PlaylistSpec>;
   errors: FieldErrors<PlaylistSpec>;
+  getValues: UseFormGetValues<PlaylistSpec>;
+  setValue: UseFormSetValue<PlaylistSpec>;
+  onDashboardViewPendingChange: (itemId: string, pending: boolean) => void;
   /** Interval shown on rows without an override, until the global interval is edited. */
   defaultInterval: string;
 }
 
 // Owns the field array so rows keep their interval (and validation) when reordered or removed.
-const PlaylistItemsSection = ({ control, register, errors, defaultInterval }: ItemsSectionProps) => {
-  const { fields, append, remove, move } = useFieldArray({ control, name: 'items' });
+const PlaylistItemsSection = ({
+  control,
+  register,
+  errors,
+  defaultInterval,
+  getValues,
+  setValue,
+  onDashboardViewPendingChange,
+}: ItemsSectionProps) => {
+  const { fields, append, insert, remove, move } = useFieldArray({ control, name: 'items' });
+  const playlistTitle = useWatch({ control, name: 'title' });
   const dashboards = usePlaylistItems(fields);
   const tagOptions = useMemo(() => {
     return () => getGrafanaSearcher().tags({ kind: ['dashboard'] });
@@ -70,6 +90,14 @@ const PlaylistItemsSection = ({ control, register, errors, defaultInterval }: It
     }
   };
 
+  const duplicateItem = (index: number) => {
+    insert(index + 1, getValues(`items.${index}`), { shouldFocus: false });
+  };
+
+  const updateDashboardView = (index: number, queryString: string) => {
+    setValue(`items.${index}.dashboardView`, { queryString }, { shouldDirty: true });
+  };
+
   const moveItem = (src: number, dst: number) => {
     if (src !== dst && fields[src]) {
       move(src, dst);
@@ -84,6 +112,10 @@ const PlaylistItemsSection = ({ control, register, errors, defaultInterval }: It
         register={register}
         errors={errors}
         deleteItem={remove}
+        duplicateItem={duplicateItem}
+        playlistTitle={playlistTitle}
+        updateDashboardView={updateDashboardView}
+        onDashboardViewPendingChange={onDashboardViewPendingChange}
         moveItem={moveItem}
         control={control}
         defaultInterval={defaultInterval}
@@ -121,6 +153,16 @@ export const PlaylistForm = ({
   disableRepositorySelect,
 }: Props) => {
   const [saving, setSaving] = useState(false);
+  const [resolvingDashboardView, setResolvingDashboardView] = useState(false);
+  const pendingDashboardViews = useRef(new Set<string>());
+  const onDashboardViewPendingChange = useCallback((itemId: string, pending: boolean) => {
+    if (pending) {
+      pendingDashboardViews.current.add(itemId);
+    } else {
+      pendingDashboardViews.current.delete(itemId);
+    }
+    setResolvingDashboardView(pendingDashboardViews.current.size > 0);
+  }, []);
   const playlistNameId = useId();
   const playlistIntervalId = useId();
   const { title: name, interval, items: propItems } = playlist.spec || {};
@@ -134,9 +176,19 @@ export const PlaylistForm = ({
     : selectedRepository; // undefined leaves nothing selected (placeholder)
 
   const doSubmit = async (specUpdates: Playlist['spec']) => {
+    if (pendingDashboardViews.current.size > 0) {
+      return;
+    }
     setSaving(true);
     // A cleared per-item interval means "use the playlist interval", so don't persist an empty string.
-    const apiItems = (specUpdates?.items ?? []).map((item) => ({ ...item, interval: item.interval || undefined }));
+    const apiItems = (specUpdates?.items ?? []).map((item) => {
+      const queryString = normalizeDashboardViewQueryString(item.dashboardView?.queryString);
+      return {
+        ...item,
+        interval: item.interval || undefined,
+        dashboardView: queryString ? { queryString } : undefined,
+      };
+    });
     try {
       // The direct-save path navigates away; the provisioned path returns after opening the drawer,
       // so reset `saving` here or the Save button would keep spinning behind the drawer.
@@ -155,9 +207,20 @@ export const PlaylistForm = ({
   };
 
   return (
-    <Form<PlaylistSpec> onSubmit={doSubmit} validateOn="onChange" defaultValues={{ items: propItems ?? [] }}>
-      {({ register, errors, watch, control }) => {
-        const isDisabled = !watch('items')?.length || Object.keys(errors).length > 0;
+    <Form<PlaylistSpec>
+      onSubmit={doSubmit}
+      onSubmitCapture={(event) => {
+        if (pendingDashboardViews.current.size > 0) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+      validateOn="onChange"
+      defaultValues={{ title: name, items: propItems ?? [] }}
+      maxWidth={800}
+    >
+      {({ register, errors, watch, control, getValues, setValue }) => {
+        const isDisabled = !watch('items')?.length || Object.keys(errors).length > 0 || resolvingDashboardView;
         return (
           <>
             <Box display="flex" direction="column" gap={2} marginBottom={2}>
@@ -217,6 +280,9 @@ export const PlaylistForm = ({
               register={register}
               errors={errors}
               defaultInterval={interval || DEFAULT_INTERVAL}
+              getValues={getValues}
+              setValue={setValue}
+              onDashboardViewPendingChange={onDashboardViewPendingChange}
             />
 
             <Stack>

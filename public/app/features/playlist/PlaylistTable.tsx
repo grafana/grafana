@@ -15,6 +15,10 @@ interface Props {
   register: UseFormRegister<PlaylistSpec>;
   errors: FieldErrors<PlaylistSpec>;
   deleteItem: (idx: number) => void;
+  duplicateItem: (index: number) => void;
+  playlistTitle?: string;
+  updateDashboardView: (index: number, queryString: string) => void;
+  onDashboardViewPendingChange: (itemId: string, pending: boolean) => void;
   moveItem: (src: number, dst: number) => void;
   control: Control<PlaylistSpec>;
   /** Placeholder for blank per-item intervals until the global interval is edited. */
@@ -27,6 +31,10 @@ export const PlaylistTable = ({
   register,
   errors,
   deleteItem,
+  duplicateItem,
+  playlistTitle,
+  updateDashboardView,
+  onDashboardViewPendingChange,
   moveItem,
   control,
   defaultInterval,
@@ -50,6 +58,10 @@ export const PlaylistTable = ({
                   register={register}
                   errors={errors}
                   onDelete={deleteItem}
+                  onDuplicate={duplicateItem}
+                  playlistTitle={playlistTitle}
+                  onUpdateDashboardView={updateDashboardView}
+                  onDashboardViewPendingChange={onDashboardViewPendingChange}
                   control={control}
                   defaultInterval={defaultInterval}
                 />

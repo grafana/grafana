@@ -6,6 +6,7 @@ import { type Playlist } from '../../api/clients/playlist/v1';
 import { getGrafanaSearcher } from '../search/service/searcher';
 import { type SearchQuery } from '../search/service/types';
 
+import { PLAYLIST_CUSTOM_VIEW_TITLE_PARAM, PLAYLIST_CUSTOM_VIEW_TOKEN_PARAM } from './customView';
 import { type PlaylistItemUI } from './types';
 
 export const PLAYLISTS_URL = '/playlists';
@@ -30,6 +31,62 @@ export function isValidInterval(interval: string): boolean {
 
 export function useCanWritePlaylists(): boolean {
   return playlistsWriteAccess(useFlagPlaylistsRBAC());
+}
+
+// Playlist/session controls belong to the playback URL, not a portable dashboard view.
+export const PLAYLIST_RUNTIME_QUERY_PARAMS: ReadonlySet<string> = new Set([
+  'kiosk',
+  'autofitpanels',
+  'orgId',
+  'hideLogo',
+  '_dash.hideTimePicker',
+  '_dash.hideVariables',
+  '_dash.hideLinks',
+  '_dash.hidePlaylistNav',
+]);
+
+const DASHBOARD_LINK_PATTERN = /^(?:[a-z][a-z\d+.-]*:\/\/|\/|[^?&#=/]+\/)/i;
+
+export function normalizeDashboardViewQueryString(value?: string): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+
+  const [withoutFragment] = trimmed.split('#', 1);
+  const queryStart = withoutFragment.indexOf('?');
+  const isLink = DASHBOARD_LINK_PATTERN.test(withoutFragment);
+  if (isLink && queryStart === -1) {
+    return undefined;
+  }
+
+  const query = isLink ? withoutFragment.slice(queryStart + 1) : withoutFragment;
+  const params = new URLSearchParams(query);
+  params.delete(PLAYLIST_CUSTOM_VIEW_TOKEN_PARAM);
+  params.delete(PLAYLIST_CUSTOM_VIEW_TITLE_PARAM);
+  params.delete('auth_token');
+  params.delete('forceLogin');
+  for (const key of PLAYLIST_RUNTIME_QUERY_PARAMS) {
+    params.delete(key);
+  }
+  const serialized = params.toString();
+
+  return serialized || undefined;
+}
+
+export function getPlaylistShortLinkUid(value?: string): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed || !DASHBOARD_LINK_PATTERN.test(trimmed)) {
+    return undefined;
+  }
+
+  try {
+    const pathname = new URL(trimmed, 'http://grafana.local').pathname;
+    const match = pathname.match(/(?:^|\/)goto\/([^/]+)\/?$/);
+    return match?.[1] ? decodeURIComponent(match[1]) : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Returns a copy with the dashboards loaded */

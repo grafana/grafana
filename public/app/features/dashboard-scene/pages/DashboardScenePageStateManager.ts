@@ -152,6 +152,7 @@ export interface LoadDashboardOptions {
   urlFolderUid?: string;
   dashboardTemplateUid?: string;
   editTemplate?: boolean;
+  isPlaylistEntry?: boolean;
   defaultVariables?: VariableKind[];
   defaultLinks?: DashboardLink[];
   /**
@@ -493,6 +494,7 @@ abstract class DashboardScenePageStateManagerBase<T>
       }
 
       if (
+        !options.isPlaylistEntry &&
         getFeatureFlagClient().getBooleanValue(FlagKeys.PreserveDashboardStateWhenNavigating, false) &&
         Boolean(options.uid)
       ) {
@@ -678,7 +680,11 @@ export class DashboardScenePageStateManager extends DashboardScenePageStateManag
     // Provisioning previews are cached under the file path (options.uid for this route), which
     // doesn't encode the ref/commit being previewed - reusing that cache could show a stale
     // preview when the same file is revisited at a different ref.
-    const skipSceneCache = options.route === DashboardRoutes.Public || options.route === DashboardRoutes.Provisioning;
+    // Playlist entries each start from the saved dashboard before applying their URL state.
+    const skipSceneCache =
+      options.isPlaylistEntry ||
+      options.route === DashboardRoutes.Public ||
+      options.route === DashboardRoutes.Provisioning;
 
     if (!skipSceneCache) {
       const fromCache = this.getSceneFromCache(options.uid);
@@ -1186,6 +1192,7 @@ export class DashboardScenePageStateManagerV2 extends DashboardScenePageStateMan
     // preview when the same file is revisited at a different ref.
     const pendingChanges = rsp ? shownPendingChanges.get(rsp) : undefined;
     const skipSceneCache =
+      options.isPlaylistEntry ||
       options.route === DashboardRoutes.Public ||
       options.route === DashboardRoutes.Provisioning ||
       Boolean(pendingChanges);

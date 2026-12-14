@@ -7,29 +7,30 @@ import { StateManagerBase } from 'app/core/services/StateManagerBase';
 
 import { type Playlist } from '../../api/clients/playlist/v1';
 
-import { loadDashboards, parseIntervalMs } from './utils';
+import {
+  loadDashboards,
+  normalizeDashboardViewQueryString,
+  parseIntervalMs,
+  PLAYLIST_RUNTIME_QUERY_PARAMS,
+} from './utils';
 
 const DEFAULT_INTERVAL_MS = 5 * 60 * 1000;
-
-const queryParamsToPreserve: { [key: string]: boolean } = {
-  kiosk: true,
-  autofitpanels: true,
-  orgId: true,
-  hideLogo: true,
-  '_dash.hideTimePicker': true,
-  '_dash.hideVariables': true,
-  '_dash.hideLinks': true,
-  '_dash.hidePlaylistNav': true,
-};
 
 export interface PlaylistSrvState {
   isPlaying: boolean;
 }
 
+interface PlaylistEntry {
+  url: string;
+  interval: number;
+  queryString?: string;
+}
+
 export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
   private nextTimeoutId: ReturnType<typeof setTimeout> | undefined;
-  private entries: Array<{ url: string; interval: number }> = [];
+  private entries: PlaylistEntry[] = [];
   private index = 0;
+  private navigationId = 0;
   declare private startUrl: string;
   private numberOfLoops = 0;
   declare private validPlaylistUrl: string;
@@ -44,22 +45,33 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
   private navigateToDashboard(replaceHistoryEntry = false) {
     const entry = this.entries[this.index];
     const queryParams = locationService.getSearchObject();
-    const filteredParams = pickBy(queryParams, (value: unknown, key: string) => queryParamsToPreserve[key]);
-    const nextDashboardUrl = locationUtil.stripBaseFromUrl(entry.url);
+    const filteredParams = pickBy(queryParams, (value: unknown, key: string) => PLAYLIST_RUNTIME_QUERY_PARAMS.has(key));
+    const strippedUrl = locationUtil.stripBaseFromUrl(entry.url);
+    const queryStart = strippedUrl.indexOf('?');
+    const nextDashboardUrl = queryStart === -1 ? strippedUrl : strippedUrl.slice(0, queryStart);
+    const dashboardParams = queryStart === -1 ? {} : urlUtil.parseKeyValue(strippedUrl.slice(queryStart + 1));
 
     this.index++;
     this.validPlaylistUrl = nextDashboardUrl;
     this.nextTimeoutId = setTimeout(() => this.next(), entry.interval);
 
-    const urlWithParams = nextDashboardUrl + '?' + urlUtil.toUrlParams(filteredParams);
+    const destination = {
+      pathname: nextDashboardUrl,
+      search: urlUtil.toUrlParams({
+        ...dashboardParams,
+        ...urlUtil.parseKeyValue(normalizeDashboardViewQueryString(entry.queryString) ?? ''),
+        ...filteredParams,
+      }),
+      state: { playlistNavigationId: ++this.navigationId },
+    };
 
     // When starting the playlist from the PlaylistStartPage component using the playlist URL, we want to replace the
     // history entry to support the back button
     // When starting the playlist from the playlist modal, we want to push a new history entry
     if (replaceHistoryEntry) {
-      locationService.getHistory().replace(urlWithParams);
+      locationService.getHistory().replace(destination);
     } else {
-      locationService.push(urlWithParams);
+      locationService.push(destination);
     }
   }
 
@@ -111,13 +123,13 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
 
     const items = await loadDashboards(playlist.spec.items);
 
-    const entries: Array<{ url: string; interval: number }> = [];
+    const entries: PlaylistEntry[] = [];
     for (const item of items) {
       if (item.dashboards) {
         // A tag item can expand to several dashboards; they all share its interval.
         const interval = parseIntervalMs(item.interval) ?? globalInterval;
         for (const dash of item.dashboards) {
-          entries.push({ url: dash.url, interval });
+          entries.push({ url: dash.url, interval, queryString: item.dashboardView?.queryString });
         }
       }
     }
@@ -128,7 +140,7 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
     }
 
     // No awaits from here on, so the later of two overlapping start() calls cleanly replaces the earlier.
-    this.stop();
+    this.clearPlaybackListeners();
     this.startUrl = startUrl;
     this.index = 0;
     this.entries = entries;
@@ -140,6 +152,11 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
     this.navigateToDashboard(true);
   }
 
+  private clearPlaybackListeners() {
+    this.locationListenerUnsub?.();
+    clearTimeout(this.nextTimeoutId);
+  }
+
   stop() {
     if (!this.state.isPlaying) {
       return;
@@ -148,13 +165,7 @@ export class PlaylistSrv extends StateManagerBase<PlaylistSrvState> {
     this.index = 0;
     this.setState({ isPlaying: false });
 
-    if (this.locationListenerUnsub) {
-      this.locationListenerUnsub();
-    }
-
-    if (this.nextTimeoutId) {
-      clearTimeout(this.nextTimeoutId);
-    }
+    this.clearPlaybackListeners();
 
     if (locationService.getSearchObject().kiosk) {
       locationService.partial({ kiosk: null });
