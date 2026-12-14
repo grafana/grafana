@@ -140,11 +140,18 @@ describe('TimeZonePicker', () => {
 
   it('forwards data attributes to the select box, around every part people click', () => {
     const { container } = render(
-      <TimeZonePicker value="Europe/Stockholm" onChange={jest.fn()} data-analytics-id="tz_picker" />
+      <TimeZonePicker
+        value="Europe/Stockholm"
+        onChange={jest.fn()}
+        data-analytics-id="tz_picker"
+        data-analytics-position="2"
+      />
     );
 
     const tagged = container.querySelectorAll('[data-analytics-id="tz_picker"]');
     expect(tagged).toHaveLength(1);
+    expect(tagged[0]).toHaveAttribute('data-analytics-position', '2');
+    expect(container.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
     expect(tagged[0]).toContainElement(screen.getByRole('combobox'));
     expect(tagged[0]).toContainElement(screen.getByText('Stockholm'));
     expect(tagged[0]).toContainElement(container.querySelector('svg'));
@@ -155,7 +162,8 @@ describe('TimeZonePicker', () => {
     const { container } = render(<TimeZonePicker onChange={jest.fn()} {...spreadProps} />);
 
     expect(screen.getByRole('combobox').closest('[data-analytics-id="tz_picker"]')).toBeInTheDocument();
-    expect(screen.getByRole('combobox')).not.toHaveAttribute('readonly');
+    // A leaked `isSearchable={false}` would swap the search input for a read-only one.
+    expect(screen.getByRole('combobox')).not.toHaveAttribute('aria-readonly', 'true');
     expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
   });
 
