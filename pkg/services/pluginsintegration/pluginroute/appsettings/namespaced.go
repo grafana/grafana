@@ -24,8 +24,8 @@ type NamespaceSettings func(ctx context.Context) (pluginsettings.Service, error)
 // NewLegacySettingsStore. Reads, writes and decryption each use the service
 // resolve returns for the request.
 //
-// It rejects writes that change the stored spec.enabled, and creates settings
-// only with spec.enabled set to true. PluginStateChangedEvent subscribers in
+// It rejects enabling or disabling existing settings, and creates missing
+// settings enabled. PluginStateChangedEvent subscribers in
 // the Grafana instance that owns the namespace do not see its writes.
 func NewNamespacedSettingsStore(pluginID string, resolve NamespaceSettings) grafanarest.Storage {
 	s := newLegacySettingsStore(pluginID, pluginID, namespacedSettings{pluginID: pluginID, resolve: resolve})
