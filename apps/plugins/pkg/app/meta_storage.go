@@ -317,12 +317,9 @@ func newMeta(plugin *pluginsv0alpha1.Plugin, spec pluginsv0alpha1.MetaSpec) *plu
 }
 
 func newUnresolvedMeta(plugin *pluginsv0alpha1.Plugin, res meta.Resolution) *pluginsv0alpha1.Meta {
-	spec := pluginsv0alpha1.NewMetaSpec()
-	spec.PluginJson.Id = plugin.Spec.Id
-	spec.PluginJson.Info.Version = plugin.Spec.Version
-
+	// The spec stays empty so clients that look metas up by spec.pluginJson.id never match an unresolved plugin.
 	reason := resolutionReason(res)
-	m := newMeta(plugin, *spec)
+	m := newMeta(plugin, *pluginsv0alpha1.NewMetaSpec())
 	m.Status.Resolution = &pluginsv0alpha1.MetaV0alpha1StatusResolution{
 		Reason:    reason,
 		Message:   resolutionMessage(res),

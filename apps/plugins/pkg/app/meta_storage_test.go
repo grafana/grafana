@@ -137,20 +137,21 @@ func TestMetaStorage_List_ReportsFailedPlugins(t *testing.T) {
 	tests := []struct {
 		index     int
 		name      string
-		version   string
 		reason    pluginsv0alpha1.MetaV0alpha1StatusResolutionReason
 		retryable bool
 	}{
-		{1, "missing-plugin", "1.0.0", pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonNotFound, false},
-		{2, "down-plugin", "2.0.0", pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonUnavailable, true},
-		{3, "broken-plugin", "1.0.0", pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonInvalid, false},
+		{1, "missing-plugin", pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonNotFound, false},
+		{2, "down-plugin", pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonUnavailable, true},
+		{3, "broken-plugin", pluginsv0alpha1.MetaV0alpha1StatusResolutionReasonInvalid, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			item := list.Items[tt.index]
 			assert.Equal(t, tt.name, item.Name)
-			assert.Equal(t, tt.name, item.Spec.PluginJson.Id)
-			assert.Equal(t, tt.version, item.Spec.PluginJson.Info.Version)
+			// Clients that look metas up by spec.pluginJson.id must never match an unresolved plugin.
+			assert.Empty(t, item.Spec.PluginJson.Id)
+			assert.Empty(t, item.Spec.PluginJson.Type)
+			assert.Empty(t, item.Spec.PluginJson.Info.Version)
 			require.NotNil(t, item.Status.Resolution)
 			assert.Equal(t, tt.reason, item.Status.Resolution.Reason)
 			assert.Equal(t, tt.retryable, item.Status.Resolution.Retryable)

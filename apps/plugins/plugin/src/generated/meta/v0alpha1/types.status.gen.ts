@@ -18,8 +18,8 @@ export const defaultOperatorState = (): OperatorState => ({
 });
 
 export interface Status {
-	// Present when the plugin's metadata could not be resolved. The spec then carries only the
-	// plugin id and version, so check this before reading anything else.
+	// Present when the plugin's metadata could not be resolved. The spec is then empty, so identify
+	// the plugin by metadata.name and check this before reading anything else.
 	resolution?: {
 		reason: "NotFound" | "Unavailable" | "Invalid";
 		message: string;

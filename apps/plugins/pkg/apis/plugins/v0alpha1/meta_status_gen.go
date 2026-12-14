@@ -27,8 +27,8 @@ func (MetastatusOperatorState) OpenAPIModelName() string {
 
 // +k8s:openapi-gen=true
 type MetaStatus struct {
-	// Present when the plugin's metadata could not be resolved. The spec then carries only the
-	// plugin id and version, so check this before reading anything else.
+	// Present when the plugin's metadata could not be resolved. The spec is then empty, so identify
+	// the plugin by metadata.name and check this before reading anything else.
 	Resolution *MetaV0alpha1StatusResolution `json:"resolution,omitempty"`
 	// operatorStates is a map of operator ID to operator state evaluations.
 	// Any operator which consumes this kind SHOULD add its state evaluation information to this field.
