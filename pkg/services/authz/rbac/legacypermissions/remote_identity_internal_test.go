@@ -37,7 +37,8 @@ func TestIntegrationLoadRemoteIdentity(t *testing.T) {
 		return nil
 	}))
 	cfg := setting.NewCfg()
-	cfg.Anonymous.OrgRole = "Viewer"
+	// The server ignores the process anonymous role.
+	cfg.Anonymous.OrgRole = "Editor"
 	server := NewRemoteServer(&Loader{store: permissionStore{database: legacysql.NewDatabaseProvider(sql)}, cfg: cfg}, nil, tracing.InitializeTracerForTest())
 	ns, err := types.ParseNamespace("stacks-1")
 	require.NoError(t, err)
