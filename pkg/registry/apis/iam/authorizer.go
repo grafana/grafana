@@ -114,7 +114,7 @@ func newTeamLBACRuleAuthorizer(base authorizer.Authorizer) authorizer.Authorizer
 		// the exact TeamLBACRule read permission instead of trusting attr to
 		// describe the permission this sensitive operation requires.
 		resource := iamv0.TeamLBACRuleInfo.GroupResource()
-		servicePermission := authzlib.CheckServicePermissions(authInfo, resource.Group, resource.Resource, utils.VerbGet)
+		servicePermission := authzlib.CheckServicePermissions(authInfo, resource.Group, resource.Resource, "", utils.VerbGet)
 		if !servicePermission.ServiceCall {
 			return authorizer.DecisionDeny, "for-subject only accepts direct service calls", nil
 		}
