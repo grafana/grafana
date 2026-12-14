@@ -304,6 +304,24 @@ describe('buildListRedirectUrl — preserveUnknownDatasources (datasource list e
     expect(searchOf(result)).toBe('datasource:team-loki');
     expect(result.droppedKeys).not.toContain('datasource');
   });
+
+  it('drops a dataSource param value the destination parser would refuse (space in name)', () => {
+    // Preserving `My Datasource` would land the user on an error page — the new filter only
+    // accepts the UID shape. Drop it with a warning instead.
+    const result = buildListRedirectUrl('?dataSource=My%20Datasource', new Map(), {
+      preserveUnknownDatasources: true,
+    });
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('datasource');
+  });
+
+  it('drops a datasource: search token with punctuation that the destination parser would refuse', () => {
+    const result = buildListRedirectUrl('?search=datasource%3A%22Team%20Loki%22', new Map(), {
+      preserveUnknownDatasources: true,
+    });
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('datasource');
+  });
 });
 
 describe('buildListRedirectUrl — droppedKeys reporting', () => {

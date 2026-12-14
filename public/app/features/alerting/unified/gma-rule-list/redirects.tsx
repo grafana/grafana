@@ -232,8 +232,11 @@ function buildSharedChanges(
     const uid = resolveDs(ref);
     if (uid) {
       out.push(uid);
-    } else if (options.preserveUnknownDatasources) {
-      // DS list errored; forward the user's value unchanged. The target page will validate it.
+    } else if (options.preserveUnknownDatasources && isUidShaped(ref)) {
+      // DS list errored; forward the user's value only when it's UID-shaped. The destination
+      // filter rejects anything else (names with spaces or punctuation) as 'invalid', so
+      // preserving them would land the user on an error page — dropping with a warning is
+      // less bad.
       out.push(ref);
     } else {
       warnings.add('datasource');
@@ -376,6 +379,14 @@ function matcherOp(isEqual: boolean, isRegex: boolean): string {
     return isEqual ? '=~' : '!~';
   }
   return isEqual ? '=' : '!=';
+}
+
+/**
+ * Mirrors the destination parser's UID validation: the `datasource:` filter only accepts values
+ * matching `[A-Za-z0-9_-]+`. Names with spaces or punctuation fail.
+ */
+function isUidShaped(value: string): boolean {
+  return /^[A-Za-z0-9_-]+$/.test(value);
 }
 
 /**
