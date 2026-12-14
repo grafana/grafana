@@ -1,7 +1,6 @@
 package navtreeimpl
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
 
@@ -19,7 +18,7 @@ func mustFlagExpr(t *testing.T, jsonValue string) *plugins.FlagExpr {
 }
 
 func TestEvaluateAvailable(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 
 	t.Run("nil expr (field omitted) is always available", func(t *testing.T) {
 		require.True(t, evaluateAvailable(ctx, openfeature.NewDefaultClient(), nil))
@@ -46,5 +45,4 @@ func TestEvaluateAvailable(t *testing.T) {
 		expr := mustFlagExpr(t, `{"flag": "test.unregisteredFlag", "fallback": true}`)
 		require.True(t, evaluateAvailable(ctx, openfeature.NewDefaultClient(), expr))
 	})
-
 }
