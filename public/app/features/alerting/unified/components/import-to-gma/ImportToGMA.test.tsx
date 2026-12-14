@@ -179,7 +179,7 @@ jest.mock('./steps/Step1AlertmanagerResources', () => {
 // source is chosen. A test that completes the step instead turns mockSeedRulesSource on, so the import
 // (useImportJob) has the rulesDatasourceUID it needs to fire. The 'yaml' scenario seeds a rules YAML upload
 // instead, for tests that exercise the rules preview.
-let mockRulesScenario: 'datasource' | 'datasource-filtered' | 'yaml' = 'datasource';
+let mockRulesScenario: 'datasource' | 'datasource-filtered' | 'datasource-synthetics' | 'yaml' = 'datasource';
 let mockSeedRulesSource = false;
 // The real step registers the file's validator on the form; the mock does it only when a test sets an error.
 let mockRulesFileError: string | undefined;
@@ -213,12 +213,13 @@ jest.mock('./steps/Step2AlertRules', () => {
           );
           return;
         }
-        if (mockRulesScenario === 'datasource-filtered') {
+        if (mockRulesScenario === 'datasource-filtered' || mockRulesScenario === 'datasource-synthetics') {
+          const synthetics = mockRulesScenario === 'datasource-synthetics';
           setValue('rulesSource', 'datasource');
           setValue('rulesDatasourceUID', 'prometheus-uid');
           setValue('rulesDatasourceName', 'Prometheus');
-          setValue('namespace', 'ns-a');
-          setValue('ruleGroup', 'group-a');
+          setValue('namespace', synthetics ? 'synthetic_monitoring' : 'ns-a');
+          setValue('ruleGroup', synthetics ? 'default' : 'group-a');
           return;
         }
         if (mockSeedRulesSource) {
@@ -1535,6 +1536,17 @@ describe('ImportToGMA wizard — data source rules with a namespace and group fi
             { name: 'group-b', rules: [rule('OtherGroup')] },
           ],
           'ns-b': [{ name: 'group-a', rules: [rule('OtherNamespace')] }],
+          synthetic_monitoring: [
+            {
+              name: 'default',
+              rules: [
+                rule('RenamedLegacy', { namespace: 'synthetic_monitoring', team: 'sre' }),
+                rule('LegacyWithOrigin', { __grafana_origin: 'plugin/other' }),
+                { record: 'instance_job_severity:probe_success:mean5m', expr: 'avg(probe_success)' },
+              ],
+            },
+            { name: 'other', rules: [rule('OtherSyntheticGroup', { namespace: 'synthetic_monitoring' })] },
+          ],
         })
       )
     );
@@ -1544,37 +1556,48 @@ describe('ImportToGMA wizard — data source rules with a namespace and group fi
     mockRulesScenario = 'datasource';
   });
 
-  it('counts, previews and sends the same filtered rules', async () => {
-    let postedBody: unknown;
-    server.use(
-      http.post('/api/convert/prometheus/config/v1/rules', async ({ request }) => {
-        postedBody = await request.json();
-        return HttpResponse.json(convertResponse());
-      })
-    );
-    const { user } = render(<ImportWizardGate />);
+  it.each([
+    { scenario: 'datasource-filtered', count: 1, included: ['Kept'] },
+    {
+      scenario: 'datasource-synthetics',
+      count: 3,
+      included: ['RenamedLegacy', 'LegacyWithOrigin', 'instance_job_severity:probe_success:mean5m'],
+    },
+  ] as const)(
+    'counts, previews and sends the same filtered rules for $scenario',
+    async ({ scenario, count, included }) => {
+      mockRulesScenario = scenario;
+      let postedBody: unknown;
+      server.use(
+        http.post('/api/convert/prometheus/config/v1/rules', async ({ request }) => {
+          postedBody = await request.json();
+          return HttpResponse.json(convertResponse());
+        })
+      );
+      const { user } = render(<ImportWizardGate />);
 
-    await user.click(await screen.findByTestId(selectors.pages.Alerting.ImportToGMA.nextButton));
-    await screen.findByRole('group', { name: /import rules/i });
-    await user.click(screen.getByTestId(selectors.pages.Alerting.ImportToGMA.nextButton));
+      await user.click(await screen.findByTestId(selectors.pages.Alerting.ImportToGMA.nextButton));
+      await screen.findByRole('group', { name: /import rules/i });
+      await user.click(screen.getByTestId(selectors.pages.Alerting.ImportToGMA.nextButton));
 
-    expect(await screen.findByText('Will import 1 rules')).toBeInTheDocument();
+      expect(await screen.findByText(`Will import ${count} rules`)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /preview alert rules/i }));
-    const preview = (await screen.findByTestId<HTMLTextAreaElement>('code-editor')).value;
-    expect(preview).toContain('Kept');
-    expect(preview).not.toMatch(/PluginManaged|OtherGroup|OtherNamespace/);
-    await user.keyboard('{Escape}');
+      await user.click(screen.getByRole('button', { name: /preview alert rules/i }));
+      const preview = (await screen.findByTestId<HTMLTextAreaElement>('code-editor')).value;
+      for (const ruleName of included) {
+        expect(preview).toContain(ruleName);
+      }
+      expect(preview).not.toMatch(/PluginManaged|OtherGroup|OtherNamespace|OtherSyntheticGroup/);
+      await user.keyboard('{Escape}');
 
-    await user.click(await screen.findByRole('button', { name: /start import/i }));
-    const dialog = await screen.findByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: /start import/i }));
+      await user.click(await screen.findByRole('button', { name: /start import/i }));
+      const dialog = await screen.findByRole('dialog');
+      await user.click(within(dialog).getByRole('button', { name: /start import/i }));
 
-    await waitFor(() => expect(postedBody).toBeDefined());
-    expect(JSON.stringify(postedBody)).toContain('Kept');
-    expect(JSON.stringify(postedBody)).not.toMatch(/PluginManaged|OtherGroup|OtherNamespace/);
-    expect(JSON.parse(preview)).toEqual(postedBody);
-  });
+      await waitFor(() => expect(postedBody).toBeDefined());
+      expect(postedBody).toEqual(JSON.parse(preview));
+    }
+  );
 });
 
 describe('ImportToGMA wizard — rules from a YAML file', () => {
