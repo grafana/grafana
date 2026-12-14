@@ -147,6 +147,39 @@ describe('StringArrayEditor', () => {
     expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['one', 'two']);
   });
 
+  it('keeps focus on an edited row remove button after Shift+Tab from the next row', async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor initial={['one', 'two']} />);
+
+    await user.type(screen.getByDisplayValue('one'), 'X');
+    await user.tab();
+    await user.tab();
+    await user.tab({ shift: true });
+
+    expect(screen.getByRole('button', { name: 'Remove oneX' })).toHaveFocus();
+  });
+
+  it('removes an edited row with one click while another row has focus', async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor initial={['one', 'two']} />);
+
+    await user.type(screen.getByDisplayValue('one'), 'X{Enter}');
+    await user.click(screen.getByDisplayValue('two'));
+    await user.click(screen.getByRole('button', { name: 'Remove oneX' }));
+
+    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['two']);
+  });
+
+  it('shows the trimmed text after saving an edit', async () => {
+    const user = userEvent.setup();
+    render(<StatefulEditor initial={['one', 'two']} />);
+
+    await user.type(screen.getByDisplayValue('one'), 'X  ');
+    await user.tab();
+
+    expect(screen.getAllByRole('textbox').map((input) => (input as HTMLInputElement).value)).toEqual(['oneX', 'two']);
+  });
+
   it('adds a new string from the add row on Enter', async () => {
     const user = userEvent.setup();
     const onChange = jest.fn();

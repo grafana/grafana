@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { memo, useState, useCallback } from 'react';
+import { memo, useState, useCallback, useLayoutEffect, useRef } from 'react';
 import * as React from 'react';
 
 import { type StandardEditorProps, type StringFieldConfigSettings, type GrafanaTheme2 } from '@grafana/data';
@@ -8,28 +8,56 @@ import { Button, Icon, IconButton, Input, useStyles2 } from '@grafana/ui';
 
 type Props = StandardEditorProps<string[], StringFieldConfigSettings>;
 
+type ValueChangeEvent = React.KeyboardEvent<HTMLInputElement> | React.FocusEvent<HTMLInputElement>;
+
+interface StringArrayRowProps {
+  value: string;
+  index: number;
+  className: string;
+  onValueChange: (e: ValueChangeEvent, index: number) => void;
+  onRemove: (index: number) => void;
+}
+
+// Rows are keyed by index so they never remount, which would drop focus from the remove button.
+// The input stays uncontrolled while typing and is synced here when the value changes from outside,
+// for example after a removal shifts the rows or the parent resets the value.
+const StringArrayRow = ({ value, index, className, onValueChange, onRemove }: StringArrayRowProps) => {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useLayoutEffect(() => {
+    if (inputRef.current && inputRef.current.value !== value) {
+      inputRef.current.value = value;
+    }
+  }, [value]);
+
+  return (
+    <Input
+      ref={inputRef}
+      className={className}
+      defaultValue={value}
+      onBlur={(e) => onValueChange(e, index)}
+      onKeyDown={(e) => onValueChange(e, index)}
+      suffix={
+        <IconButton
+          name="trash-alt"
+          aria-label={
+            value
+              ? t('options-ui.strings.remove-aria-label', 'Remove {{value}}', {
+                  value,
+                  interpolation: { escapeValue: false },
+                })
+              : t('options-ui.strings.remove-item-aria-label', 'Remove item {{index}}', { index: index + 1 })
+          }
+          onClick={() => onRemove(index)}
+        />
+      }
+    />
+  );
+};
+
 export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
   const [showAdd, setShowAdd] = useState(false);
-  // Rows are keyed by value so removals remount the uncontrolled inputs, but a row edited here keeps
-  // its key so the remount does not drop focus from its remove button after Tab.
-  const [editedRow, setEditedRow] = useState<{ index: number; value: string; key: string }>();
-  // Bumped when the edited row no longer matches the value, so every row remounts with the current text
-  // instead of reusing a preserved key that a later value could collide with.
-  const [keyGeneration, setKeyGeneration] = useState(0);
   const styles = useStyles2(getStyles);
-
-  if (editedRow && value[editedRow.index] !== editedRow.value) {
-    setEditedRow(undefined);
-    setKeyGeneration(keyGeneration + 1);
-  }
-
-  const getRowKey = useCallback(
-    (v: string, index: number) =>
-      editedRow && editedRow.index === index && editedRow.value === v
-        ? editedRow.key
-        : `${keyGeneration}/${index}/${v}`,
-    [editedRow, keyGeneration]
-  );
 
   const onRemoveString = useCallback(
     (index: number) => {
@@ -41,7 +69,7 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
   );
 
   const onValueChange = useCallback(
-    (e: React.KeyboardEvent<HTMLInputElement> | React.FocusEvent<HTMLInputElement>, idx: number) => {
+    (e: ValueChangeEvent, idx: number) => {
       if ('key' in e) {
         if (e.key !== 'Enter') {
           return;
@@ -66,41 +94,25 @@ export const StringArrayEditor = memo(({ value, onChange, item }: Props) => {
       e.currentTarget.value = v;
       const copy = [...value];
       copy[idx] = v;
-      setEditedRow({ index: idx, value: v, key: getRowKey(value[idx], idx) });
       onChange(copy);
     },
-    [value, onChange, onRemoveString, getRowKey]
+    [value, onChange, onRemoveString]
   );
 
   const placeholder = item.settings?.placeholder || 'Add text';
 
   return (
     <div>
-      {value.map((v, index) => {
-        return (
-          <Input
-            className={styles.textInput}
-            key={getRowKey(v, index)}
-            defaultValue={v || ''}
-            onBlur={(e) => onValueChange(e, index)}
-            onKeyDown={(e) => onValueChange(e, index)}
-            suffix={
-              <IconButton
-                name="trash-alt"
-                aria-label={
-                  v
-                    ? t('options-ui.strings.remove-aria-label', 'Remove {{value}}', {
-                        value: v,
-                        interpolation: { escapeValue: false },
-                      })
-                    : t('options-ui.strings.remove-item-aria-label', 'Remove item {{index}}', { index: index + 1 })
-                }
-                onClick={() => onRemoveString(index)}
-              />
-            }
-          />
-        );
-      })}
+      {value.map((v, index) => (
+        <StringArrayRow
+          key={index}
+          value={v || ''}
+          index={index}
+          className={styles.textInput}
+          onValueChange={onValueChange}
+          onRemove={onRemoveString}
+        />
+      ))}
 
       {showAdd ? (
         <Input
