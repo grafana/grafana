@@ -1211,7 +1211,11 @@ func TestUnifiedStorageConfigSharedAppSettings(t *testing.T) {
 
 	require.Equal(t, rest.Mode2, cfg.UnifiedStorageConfig("app.late-app").DualWriterMode)
 	require.NotContains(t, cfg.UnifiedStorage, "app.late-app")
+	require.Equal(t, rest.Mode2, cfg.UnifiedStorageConfig("app.grafana-example").DualWriterMode)
+	require.NotContains(t, cfg.UnifiedStorage, "app.grafana-example")
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.example").DualWriterMode)
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.example-plugin.ext.grafana.app").DualWriterMode)
 	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.explicit-app").DualWriterMode)
-	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.other-datasource").DualWriterMode)
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.other.grafana.app").DualWriterMode)
 	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("other.late-app").DualWriterMode)
 }

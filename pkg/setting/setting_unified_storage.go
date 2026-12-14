@@ -700,11 +700,17 @@ func (cfg *Cfg) UnifiedStorageConfig(resource string) UnifiedStorageConfig {
 	if config, ok := cfg.UnifiedStorage[resource]; ok {
 		return config
 	}
-	if strings.HasPrefix(resource, "app.") && strings.HasSuffix(resource, "-app") {
-		fallback, _ := DefaultAppSettingsStorageConfig(cfg.UnifiedStorage)
-		return fallback
+	id, ok := strings.CutPrefix(resource, "app.")
+	if !ok || !strings.Contains(id, "-") || strings.Contains(id, ".") {
+		return UnifiedStorageConfig{}
 	}
-	return UnifiedStorageConfig{}
+	// The router accepts hyphenated, dot-free app IDs without an -app suffix.
+	// Only the legacy wildcard requires that suffix for plugins loaded later.
+	if _, shared := cfg.UnifiedStorage[AppPluginSettingsResource]; !shared && !strings.HasSuffix(id, "-app") {
+		return UnifiedStorageConfig{}
+	}
+	fallback, _ := DefaultAppSettingsStorageConfig(cfg.UnifiedStorage)
+	return fallback
 }
 
 // EnableMode5 enables migration and sets mode 5 for a resource.

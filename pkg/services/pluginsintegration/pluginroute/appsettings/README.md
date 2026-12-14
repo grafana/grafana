@@ -32,5 +32,7 @@ dualWriterMode = 2
 
 A plugin-specific section such as `[unified_storage.app.example-app]` takes
 precedence, including when its mode is `0`. The legacy `[unified_storage.app.*-app]`
-wildcard still applies when neither section exists. Only the dual writer mode is
+wildcard still applies when neither section exists. For plugins loaded after
+startup, the wildcard matches only IDs ending in `-app`. The shared section
+also covers IDs such as `grafana-example`. Only the dual writer mode is
 inherited. This setting does not migrate existing data.
