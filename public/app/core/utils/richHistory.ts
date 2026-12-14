@@ -20,7 +20,11 @@ import {
   type RichHistoryStorageWarningDetails,
 } from '../history/RichHistoryStorage';
 import { createRetentionPeriodBoundary } from '../history/richHistoryLocalStorageUtils';
-import { getLocalRichHistoryStorage, getRichHistoryStorage, supportedFeatures } from '../history/richHistoryStorageProvider';
+import {
+  getLocalRichHistoryStorage,
+  getRichHistoryStorage,
+  supportedFeatures,
+} from '../history/richHistoryStorageProvider';
 import { notifyApp } from '../reducers/appNotification';
 import { contextSrv } from '../services/context_srv';
 
