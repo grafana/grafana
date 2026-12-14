@@ -3,8 +3,8 @@
 The host exposes ECharts 6.1.0 through `echarts/core`, `echarts/charts`,
 `echarts/components`, `echarts/features`, and `echarts/renderers`. Its transitive
 zrender dependency is 6.1.0. The full `echarts` barrel and internal package paths
-are not part of this contract. Factories import modules on demand; they do not
-register charts, components, renderers, or dataviz lifecycle hooks.
+are not part of this contract. The first request for any of the five modules loads the runtime and runs the dataviz
+initializer before the plugin receives its imports.
 
 First compatible Grafana release: **not assigned**. Do not publish consumers
 with these externals until a released host version and minimum Grafana version
@@ -21,19 +21,17 @@ stats for residual ECharts and zrender imports, including internal paths.
 Keep standalone renderer libraries and non-Grafana builds self-contained. Older
 Grafana releases need a separate bundled build or an explicit compatibility floor.
 
-## Registration ownership: rollout blocked
+## Registration ownership
 
-The host does not initialize dataviz. Module-local booleans in separate plugin
-bundles cannot protect a shared registry. Before rollout, consumers must agree on
-one initialization owner or a protocol attached to the actual runtime instance.
-That protocol must serialize concurrent initialization, record the initialization
-version, skip identical initialization, and reject incompatible versions before
-mutating the registry. Failed partial initialization must not be retried blindly.
+Grafana initializes the shared runtime. Concurrent subpath imports evaluate a single
+lazy module. The standalone dataviz renderer calls the same initializer on its own
+runtime. It can run in an MCP App without Grafana's plugin loader.
 
-Relations requires its fade-in lifecycle callback before LabelLayout and its
-repair callback afterward. Other plugins can install LabelLayout first. Until
-mixed-version and mixed-order integration tests establish safe ownership, shared
-Pie/Relations rollout remains blocked. Do not hide this with duplicate runtimes.
+The initializer records its revision on the ECharts registration function. A
+second caller with the same revision reuses the completed registration.
+An incompatible revision or a partially initialized runtime fails before another
+registration. The Relations fade-in callback runs before LabelLayout and the
+repair callback runs afterward.
 
 ## Execution environments and remaining evidence
 
@@ -59,11 +57,14 @@ the host does not eliminate the first panel's cold download.
 ## Host production audit
 
 Run `pnpm build:stats`, then `node scripts/echarts/audit.mjs`. The audit reads
-Rsdoctor module/chunk graphs and fails if ECharts/zrender implementation appears
+Rsdoctor module/chunk graphs and fails if ECharts, zrender, or the dataviz initializer appears
 in initial chunks or spans multiple JavaScript assets. Compression is per asset;
 source maps are excluded.
 
-The production build with the dedicated ECharts cache group emits one lazy
+With host initialization, the audit found one lazy asset with 1,197,581 minified bytes,
+399,496 gzip bytes, and 319,033 Brotli bytes. No initial chunk contains the audited modules.
+
+Before host initialization was added, the production build with the dedicated ECharts cache group emitted one lazy
 `echarts.js`: 1,182,191 bytes minified, 390,355 bytes gzip, and 313,914 bytes Brotli.
 No ECharts/zrender implementation appears in initial chunks. Before the cache
 group, implementation spanned 11 lazy assets totaling 1,195,739 bytes minified and

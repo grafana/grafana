@@ -77,11 +77,11 @@ export const sharedDependenciesMap = {
   },
   d3: () => import('d3'),
   emotion: () => import('@emotion/css'),
-  'echarts/core': () => import('echarts/core'),
-  'echarts/charts': () => import('echarts/charts'),
-  'echarts/components': () => import('echarts/components'),
-  'echarts/features': () => import('echarts/features'),
-  'echarts/renderers': () => import('echarts/renderers'),
+  'echarts/core': () => import('./sharedECharts').then(({ sharedECharts }) => sharedECharts.core),
+  'echarts/charts': () => import('./sharedECharts').then(({ sharedECharts }) => sharedECharts.charts),
+  'echarts/components': () => import('./sharedECharts').then(({ sharedECharts }) => sharedECharts.components),
+  'echarts/features': () => import('./sharedECharts').then(({ sharedECharts }) => sharedECharts.features),
+  'echarts/renderers': () => import('./sharedECharts').then(({ sharedECharts }) => sharedECharts.renderers),
 
   // bundling grafana-ui in plugins requires sharing i18next state.
   // SystemJS only copies enumerable props, which drops EventEmitter methods (on/off) that

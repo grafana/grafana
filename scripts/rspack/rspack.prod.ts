@@ -44,7 +44,7 @@ export default (env: Env = {}) => {
         minChunks: 1,
         cacheGroups: {
           echarts: {
-            test: /[\\/]node_modules[\\/](echarts|zrender)[\\/]/,
+            test: /[\\/]node_modules[\\/](echarts|zrender|@grafana[\\/]echarts-initializer)[\\/]/,
             chunks: isAppChunk,
             name: 'echarts',
             priority: 30,

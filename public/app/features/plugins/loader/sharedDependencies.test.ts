@@ -189,16 +189,15 @@ describe('shared ECharts', () => {
     }
   });
 
-  it('registers and renders a pie through shared subpaths', async () => {
+  it('renders a host-registered pie through concurrent subpath imports', async () => {
     SystemJS.addImportMap({
       imports: buildImportMap(Object.fromEntries(paths.map((path) => [path, sharedDependenciesMap[path]]))),
     });
-    const [core, charts, renderers] = await Promise.all([
-      SystemJS.import('echarts/core'),
-      SystemJS.import('echarts/charts'),
+    const [renderers, core] = await Promise.all([
       SystemJS.import('echarts/renderers'),
+      SystemJS.import('echarts/core'),
     ]);
-    core.use([charts.PieChart, renderers.SVGRenderer]);
+    core.use([renderers.SVGRenderer]);
     const chart = core.init(null, null, { renderer: 'svg', ssr: true, width: 300, height: 200 });
     try {
       chart.setOption({ animation: false, series: [{ type: 'pie', data: [{ value: 3 }] }] });
