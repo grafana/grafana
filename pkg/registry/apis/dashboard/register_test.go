@@ -787,7 +787,7 @@ func TestCodecPathResourcesRegisterOneVersionPerType(t *testing.T) {
 	assertNoTypeSpansMultipleGVKs(t, scheme)
 }
 
-// commonMultiVersionTypes are known-safe exceptions to assertNoTypeSpansMultipleGVKs: k8s bookkeeping
+// commonMultiVersionTypes are known-safe external version exceptions to assertNoTypeSpansMultipleGVKs: k8s bookkeeping
 // types every group-version registers by convention (never round-trip through Storage.Create), plus
 // v1beta1's documented type aliases to v1 (Dashboard's StorageOptions sets Scheme, so it never takes
 // the codec path, and declares a per-version GVK, so the shared type cannot resolve to the wrong
@@ -819,7 +819,8 @@ func assertNoTypeSpansMultipleGVKs(t *testing.T, scheme *runtime.Scheme) {
 	t.Helper()
 	byType := map[reflect.Type][]schema.GroupVersionKind{}
 	for gvk, typ := range scheme.AllKnownTypes() {
-		if commonMultiVersionTypes[typ] {
+		internal := gvk.Version == runtime.APIVersionInternal
+		if commonMultiVersionTypes[typ] && (!internal || typ == reflect.TypeFor[metav1.InternalEvent]()) {
 			continue
 		}
 		obj, ok := reflect.TypeAssert[runtime.Object](reflect.New(typ))
@@ -829,7 +830,7 @@ func assertNoTypeSpansMultipleGVKs(t *testing.T, scheme *runtime.Scheme) {
 		if unversioned, ok := scheme.IsUnversioned(obj); ok && unversioned {
 			continue // e.g. metav1.Status - genuinely version-independent, not a codec-fallback risk
 		}
-		if gvk.Version == runtime.APIVersionInternal {
+		if internal {
 			kinds, _, err := scheme.ObjectKinds(obj)
 			require.NoError(t, err)
 			require.NotEqualf(t, runtime.APIVersionInternal, kinds[0].Version,
