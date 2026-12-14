@@ -1,12 +1,12 @@
 import { cx } from '@emotion/css';
 import { Global } from '@emotion/react';
-import SliderComponent from '@rc-component/slider';
-import { useState, useCallback, type ChangeEvent, type FocusEvent, useEffect } from 'react';
-import { usePrevious } from 'react-use';
+import SliderComponent, { type SliderProps as RcSliderProps } from '@rc-component/slider';
+import { cloneElement, useState, useCallback, type ChangeEvent, type FocusEvent } from 'react';
 
 import { t } from '@grafana/i18n';
 
 import { useStyles2 } from '../../themes/ThemeContext';
+import { pickDataAttributes } from '../../utils/dataAttributes';
 import { Input } from '../Input/Input';
 
 import { getStyles } from './styles';
@@ -88,7 +88,9 @@ export const Slider = ({
   included,
   inputId,
   showInput = true,
+  ...restProps
 }: SliderProps) => {
+  const dataAttributes = pickDataAttributes(restProps);
   const isHorizontal = orientation === 'horizontal';
   const styles = useStyles2(getStyles, isHorizontal, Boolean(marks));
   const SliderWithTooltip = SliderComponent;
@@ -97,15 +99,13 @@ export const Slider = ({
   const numericValue = clampToAllowedValue(min, max, step, stripAndParseNumber(inputValue));
 
   // State synchronization. This is a hack since we have to maintain our own source of truth for the text input
-  const previousValue = usePrevious(value);
-  const externalValueChanged = value !== previousValue && value !== numericValue;
-  useEffect(() => {
-    if (externalValueChanged && value !== undefined) {
-      // This only causes a re-render if the value is actually different, which should
-      // only happen if the value is externally changed
+  const [previousValue, setPreviousValue] = useState(value);
+  if (value !== previousValue) {
+    setPreviousValue(value);
+    if (value !== numericValue && value !== undefined) {
       setInputValue(String(value));
     }
-  }, [externalValueChanged, value]);
+  }
 
   const dragHandleAriaLabel =
     ariaLabelForHandle ?? t('grafana-ui.slider.drag-handle-aria-label', 'Use arrow keys to change the value');
@@ -157,6 +157,8 @@ export const Slider = ({
     [min, max, step, onChange, onAfterChange]
   );
 
+  const handleRender: RcSliderProps['handleRender'] = (node) => cloneElement(node, dataAttributes);
+
   const sliderInputClassNames = !isHorizontal ? [styles.sliderInputVertical] : [];
   const sliderInputFieldClassNames = !isHorizontal ? [styles.sliderInputFieldVertical] : [];
 
@@ -176,6 +178,7 @@ export const Slider = ({
           ariaLabelForHandle={dragHandleAriaLabel}
           marks={marks}
           included={included}
+          handleRender={handleRender}
         />
 
         {showInput && (

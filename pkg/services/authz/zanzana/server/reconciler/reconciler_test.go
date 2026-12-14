@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync/atomic"
 	"testing"
-	"time"
+	"testing/synctest"
 
 	authzv1 "github.com/grafana/authlib/authz/proto/v1"
 	openfgav1 "github.com/openfga/api/proto/openfga/v1"
@@ -12,12 +12,12 @@ import (
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 
 	"github.com/prometheus/client_golang/prometheus"
 
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/infra/tracing"
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/resources"
 	authzextv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/services/authz/zanzana"
 )
@@ -75,11 +75,14 @@ func (s *stubServer) GetStore(_ context.Context, ns string) (*zanzana.StoreInfo,
 // error, driving reconcileNamespace into its "namespace deleted" branch.
 type notFoundClientFactory struct{}
 
-func (notFoundClientFactory) Clients(_ context.Context, ns string) (resources.ResourceClients, error) {
+func (notFoundClientFactory) ForResource(ctx context.Context, ns string, gvr schema.GroupVersionResource) (dynamic.ResourceInterface, error) {
+	if ns == "" {
+		return (fakeAnonClientFactory{dyn: newGlobalRoleTestClient()}).ForResource(ctx, ns, gvr)
+	}
 	return nil, apierrors.NewNotFound(schema.GroupResource{Resource: "namespaces"}, ns)
 }
 
-func newReconcilerForTest(srv *stubServer, cf resources.ClientFactory) *Reconciler {
+func newReconcilerForTest(srv *stubServer, cf ClientFactory) *Reconciler {
 	return &Reconciler{
 		server:        srv,
 		clientFactory: cf,
@@ -96,7 +99,7 @@ func TestEnsureNamespace_DoesNotCacheDeletedNamespace(t *testing.T) {
 	srv := &stubServer{getStoreResults: []*zanzana.StoreInfo{nil, nil}}
 	r := newReconcilerForTest(srv, notFoundClientFactory{})
 
-	err := r.EnsureNamespace(context.Background(), "deleted-ns")
+	err := r.EnsureNamespace(t.Context(), "deleted-ns")
 	require.ErrorContains(t, err, "store disappeared during reconciliation")
 
 	_, cached := r.ensuredNamespaces.Load("deleted-ns")
@@ -110,7 +113,7 @@ func TestEnsureNamespace_CachesSuccessfulNamespace(t *testing.T) {
 	srv := &stubServer{getStoreResults: []*zanzana.StoreInfo{nil, {ID: "store-1", Name: "good-ns"}}}
 	r := newReconcilerForTest(srv, notFoundClientFactory{})
 
-	require.NoError(t, r.EnsureNamespace(context.Background(), "good-ns"))
+	require.NoError(t, r.EnsureNamespace(t.Context(), "good-ns"))
 
 	_, cached := r.ensuredNamespaces.Load("good-ns")
 	assert.True(t, cached)
@@ -122,7 +125,7 @@ func TestEnsureNamespace_ShortCircuitsOnCachedNamespace(t *testing.T) {
 	r := newReconcilerForTest(srv, notFoundClientFactory{})
 	r.ensuredNamespaces.Store("cached-ns", struct{}{})
 
-	require.NoError(t, r.EnsureNamespace(context.Background(), "cached-ns"))
+	require.NoError(t, r.EnsureNamespace(t.Context(), "cached-ns"))
 	assert.Equal(t, int32(0), srv.getStoreIdx.Load(), "GetStore should not be called for a cached namespace")
 }
 
@@ -136,7 +139,7 @@ func TestEnsureNamespace_ExistingStoreWithoutStateStoreIsReconciled(t *testing.T
 	srv := &stubServer{getStoreResults: []*zanzana.StoreInfo{{ID: "store-1", Name: "existing-ns"}}}
 	r := newReconcilerForTest(srv, notFoundClientFactory{})
 
-	require.ErrorContains(t, r.EnsureNamespace(context.Background(), "existing-ns"), "store disappeared")
+	require.ErrorContains(t, r.EnsureNamespace(t.Context(), "existing-ns"), "store disappeared")
 
 	assert.Equal(t, int32(1), srv.deleteStoreCalls.Load())
 	assert.Equal(t, int32(0), srv.getOrCreateCalls.Load(), "GetOrCreateStore should not be called when store already exists")
@@ -151,7 +154,7 @@ func TestReconcileNamespace_EvictsCacheOnNotFound(t *testing.T) {
 	r := newReconcilerForTest(srv, notFoundClientFactory{})
 	r.ensuredNamespaces.Store("evict-ns", struct{}{})
 
-	_, err := r.reconcileNamespace(context.Background(), "evict-ns")
+	_, err := r.reconcileNamespace(t.Context(), "evict-ns")
 	require.NoError(t, err)
 
 	_, cached := r.ensuredNamespaces.Load("evict-ns")
@@ -187,7 +190,7 @@ func TestQueueAllNamespaces_SkipsAlreadyQueuedNamespaces(t *testing.T) {
 	r.queuedNamespaces.Store("ns-1", struct{}{})
 	r.queuedNamespaces.Store("ns-2", struct{}{})
 
-	r.queueAllNamespaces(context.Background())
+	r.queueAllNamespaces(t.Context())
 
 	// Only ns-3 should have been enqueued; ns-1 and ns-2 were deduped.
 	require.Equal(t, 1, len(r.workQueue))
@@ -215,7 +218,7 @@ func TestQueueAllNamespaces_ReleasesReservationOnContextCancel(t *testing.T) {
 	r.workQueue = make(chan string, 1)
 	r.workQueue <- "filler"
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 
 	r.queueAllNamespaces(ctx)
@@ -238,10 +241,10 @@ func TestQueueAllNamespaces_ReenqueuesAfterDedupEntryCleared(t *testing.T) {
 	r := newReconcilerForTest(srv, notFoundClientFactory{})
 	r.workQueue = make(chan string, 10)
 
-	r.queueAllNamespaces(context.Background())
+	r.queueAllNamespaces(t.Context())
 	require.Equal(t, 2, len(r.workQueue))
 
-	r.queueAllNamespaces(context.Background())
+	r.queueAllNamespaces(t.Context())
 	require.Equal(t, 2, len(r.workQueue), "second tick must not add duplicates")
 
 	// Simulate a worker finishing ns-1: pop from the channel and release
@@ -249,7 +252,7 @@ func TestQueueAllNamespaces_ReenqueuesAfterDedupEntryCleared(t *testing.T) {
 	require.Equal(t, "ns-1", <-r.workQueue)
 	r.queuedNamespaces.Delete("ns-1")
 
-	r.queueAllNamespaces(context.Background())
+	r.queueAllNamespaces(t.Context())
 
 	// Queue should now contain ns-2 (still from tick 1) and ns-1 (re-added on
 	// tick 3). ns-2's reservation is still held, so it was not re-added.
@@ -258,35 +261,38 @@ func TestQueueAllNamespaces_ReenqueuesAfterDedupEntryCleared(t *testing.T) {
 }
 
 func TestRunWorker_ClearsDedupEntryAfterReconcile(t *testing.T) {
-	// The worker must remove the namespace from queuedNamespaces after
-	// reconciliation completes, otherwise it would be permanently locked out
-	// of future cycles.
-	srv := &stubServer{}
-	r := newReconcilerForTest(srv, notFoundClientFactory{})
-	r.workQueue = make(chan string, 10)
+	synctest.Test(t, func(t *testing.T) {
+		// The worker must remove the namespace from queuedNamespaces after
+		// reconciliation completes, otherwise it would be permanently locked out
+		// of future cycles.
+		srv := &stubServer{}
+		r := newReconcilerForTest(srv, notFoundClientFactory{})
+		r.workQueue = make(chan string, 10)
 
-	// Simulate queueAllNamespaces having reserved and enqueued ns-1.
-	r.queuedNamespaces.Store("ns-1", struct{}{})
-	r.workQueue <- "ns-1"
+		// Simulate queueAllNamespaces having reserved and enqueued ns-1.
+		r.queuedNamespaces.Store("ns-1", struct{}{})
+		r.workQueue <- "ns-1"
 
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+		ctx, cancel := context.WithCancel(t.Context())
+		defer cancel()
 
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		r.runWorker(ctx, 0)
-	}()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			r.runWorker(ctx, 0)
+		}()
 
-	require.Eventually(t, func() bool {
+		// Finish reconciliation and release the dedup reservation before checking requeue eligibility.
+		synctest.Wait()
+
 		_, loaded := r.queuedNamespaces.Load("ns-1")
-		return !loaded
-	}, 2*time.Second, 10*time.Millisecond, "worker did not release ns-1 from queuedNamespaces")
+		require.False(t, loaded)
 
-	// notFoundClientFactory drives reconcileNamespace into its "namespace
-	// deleted" branch, which calls DeleteStore exactly once.
-	assert.Equal(t, int32(1), srv.deleteStoreCalls.Load())
+		// notFoundClientFactory drives reconcileNamespace into its "namespace
+		// deleted" branch, which calls DeleteStore exactly once.
+		assert.Equal(t, int32(1), srv.deleteStoreCalls.Load())
 
-	cancel()
-	<-done
+		cancel()
+		<-done
+	})
 }

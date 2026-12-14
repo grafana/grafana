@@ -21,6 +21,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/provisioning"
+	"github.com/grafana/grafana/pkg/services/swagger"
 	"github.com/grafana/grafana/pkg/setting"
 )
 
@@ -42,6 +43,12 @@ func New(opts Options, cfg *setting.Cfg, httpServer *api.HTTPServer, roleRegistr
 	promReg prometheus.Registerer,
 ) (*Server, error) {
 	statsCollectorService.RegisterProviders(usageStatsProvidersRegistry.GetServices())
+
+	// Registered here rather than in pkg/api or as a wire provider, so the swagger
+	// package stays out of both the HTTP API and the OSS and Enterprise wire graphs.
+	swagger.RegisterRoutes(httpServer.RouteRegister, cfg, httpServer.License)
+
+	// Create the server
 	s, err := newServer(opts, cfg, httpServer, roleRegistry, provisioningService, backgroundServiceProvider, tracerProvider, features, promReg)
 	if err != nil {
 		return nil, err
@@ -177,7 +184,7 @@ func (s *Server) writePIDFile() error {
 	}
 
 	// Ensure the required directory structure exists.
-	err := os.MkdirAll(filepath.Dir(s.pidFile), 0700)
+	err := os.MkdirAll(filepath.Dir(s.pidFile), 0o700)
 	if err != nil {
 		s.log.Error("Failed to verify pid directory", "error", err)
 		return fmt.Errorf("failed to verify pid directory: %s", err)
@@ -185,7 +192,7 @@ func (s *Server) writePIDFile() error {
 
 	// Retrieve the PID and write it to file.
 	pid := strconv.Itoa(os.Getpid())
-	if err := os.WriteFile(s.pidFile, []byte(pid), 0644); err != nil {
+	if err := os.WriteFile(s.pidFile, []byte(pid), 0o644); err != nil {
 		s.log.Error("Failed to write pidfile", "error", err)
 		return fmt.Errorf("failed to write pidfile: %s", err)
 	}

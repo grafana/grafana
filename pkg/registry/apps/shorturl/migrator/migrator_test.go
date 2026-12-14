@@ -117,7 +117,7 @@ func TestMigrateShortURLs_ProgressTimingLogs(t *testing.T) {
 
 			stream := &capturingBulkProcessClient{}
 			var progress []progressEvent
-			err = m.MigrateShortURLs(context.Background(), 1, migrations.MigrateOptions{
+			err = m.MigrateShortURLs(t.Context(), 1, migrations.MigrateOptions{
 				Namespace: "default",
 				Progress: func(count int, msg string) {
 					progress = append(progress, progressEvent{count: count, msg: msg})

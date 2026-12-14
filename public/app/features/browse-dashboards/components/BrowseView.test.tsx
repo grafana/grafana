@@ -1,15 +1,16 @@
 import { HttpResponse, http } from 'msw';
-import { act, getByLabelText, render, screen, userEvent, waitFor, within } from 'test/test-utils';
+import { act, cleanup, getByLabelText, render, screen, userEvent, waitFor, within } from 'test/test-utils';
 
 import { selectors } from '@grafana/e2e-selectors';
 import { config, locationService, setBackendSrv } from '@grafana/runtime';
-import { PROVISIONING_API_BASE } from '@grafana/test-utils/handlers';
+import { getCustomSearchHandler, PROVISIONING_API_BASE } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { getFolderFixtures } from '@grafana/test-utils/unstable';
+import { getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 import { ManagerKind } from 'app/features/apiserver/types';
+import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import * as useFolderDocsModule from 'app/features/provisioning/hooks/useFolderDocs';
 import * as useFolderReadmeModule from 'app/features/provisioning/hooks/useFolderReadme';
 import { type DashboardViewItem } from 'app/features/search/types';
@@ -18,6 +19,13 @@ import { AccessControlAction } from 'app/types/accessControl';
 import { fullyLoadedViewItemCollection } from '../fixtures/state.fixtures';
 
 import { BrowseView } from './BrowseView';
+
+jest.mock('app/features/provisioning/hooks/useFolderDocs', () =>
+  makeSpyable('app/features/provisioning/hooks/useFolderDocs')
+);
+jest.mock('app/features/provisioning/hooks/useFolderReadme', () =>
+  makeSpyable('app/features/provisioning/hooks/useFolderReadme')
+);
 
 const [
   mockTree,
@@ -236,12 +244,52 @@ describe('browse-dashboards BrowseView', () => {
     });
   });
 
+  it('locks a plugin-managed folder row, badge and checkbox, only when the plugin does not allow edits', async () => {
+    server.use(
+      getCustomSearchHandler([
+        {
+          resource: 'folders',
+          name: 'locked',
+          title: 'Locked',
+          managedBy: { kind: 'plugin', id: 'my-app', allowEdits: false },
+        },
+        {
+          resource: 'folders',
+          name: 'editable',
+          title: 'Editable',
+          managedBy: { kind: 'plugin', id: 'my-app', allowEdits: true },
+        },
+      ])
+    );
+    render(<BrowseView permissions={mockPermissions} folderUID={undefined} width={WIDTH} height={HEIGHT} />);
+
+    const lockedRow = await screen.findByRole('row', { name: 'Locked' });
+    const editableRow = screen.getByRole('row', { name: 'Editable' });
+    expect(within(lockedRow).getByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
+    expect(within(editableRow).getByTestId('icon-exchange-alt')).toBeInTheDocument();
+    expect(within(editableRow).queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+    expect(within(lockedRow).getByRole('checkbox')).toBeDisabled();
+    expect(within(editableRow).getByRole('checkbox')).toBeEnabled();
+  });
+
   describe('when there is no item in the folder', () => {
     it('shows a CTA for creating a dashboard if the user has editor rights', async () => {
       render(
         <BrowseView permissions={mockPermissions} folderUID={folderB_empty.item.uid} width={WIDTH} height={HEIGHT} />
       );
       expect(await screen.findByText('Create dashboard')).toBeInTheDocument();
+    });
+
+    it('does not show the Create dashboard CTA on mobile when mobileEditDeprecation is enabled', async () => {
+      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      setMobileViewport();
+      render(
+        <BrowseView permissions={mockPermissions} folderUID={folderB_empty.item.uid} width={WIDTH} height={HEIGHT} />
+      );
+      expect(await screen.findByText("This folder doesn't have any dashboards yet")).toBeInTheDocument();
+      expect(screen.queryByText('Create dashboard')).not.toBeInTheDocument();
+      cleanup();
+      setTestFlags({});
     });
 
     it('shows a simple message if the user has viewer rights', async () => {

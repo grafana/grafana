@@ -231,7 +231,7 @@ func TestCheckTypesRegisterer_Run(t *testing.T) {
 				retryAttempts: 1,
 				retryDelay:    0,
 			}
-			err := r.Run(context.Background())
+			err := r.Run(t.Context())
 			if err != nil {
 				if tt.expectedErr == nil {
 					t.Errorf("unexpected error: %v", err)
@@ -353,7 +353,7 @@ func TestCheckTypesRegisterer_CleanupStale(t *testing.T) {
 				retryDelay:    0,
 			}
 
-			err := r.Run(context.Background())
+			err := r.Run(t.Context())
 			if tt.expectedErr != "" {
 				if err == nil {
 					t.Fatalf("expected error containing %q, got nil", tt.expectedErr)
@@ -383,6 +383,15 @@ type mockCheckRegistry struct {
 
 func (m *mockCheckRegistry) Checks() []checks.Check {
 	return m.checks
+}
+
+func (m *mockCheckRegistry) Check(id string) (checks.Check, bool) {
+	for _, c := range m.checks {
+		if c.ID() == id {
+			return c, true
+		}
+	}
+	return nil, false
 }
 
 type mockCheck struct {

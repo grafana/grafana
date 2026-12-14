@@ -1,6 +1,7 @@
 import { capitalize } from 'lodash';
 
 import { isDefaultRoutingTreeName } from '@grafana/alerting';
+import { GRAFANA_FOLDER_LABEL } from '@grafana/alerting/unstable';
 import { AlertState } from '@grafana/data';
 import {
   type Alert,
@@ -44,13 +45,12 @@ import {
 
 import { type CombinedRuleNamespace } from '../../../../types/unified-alerting';
 import { type State } from '../components/StateTag';
-import { RuleHealth, RuleSource } from '../search/rulesSearchParser';
 import { RuleFormType, type RuleFormValues } from '../types/rule-form';
 
-import { GRAFANA_FOLDER_LABEL, MATCHER_ALERT_RULE_UID, RULER_NOT_SUPPORTED_MSG } from './constants';
-import { getRulesSourceName, isGrafanaRulesSource } from './datasource';
+import { MATCHER_ALERT_RULE_UID, RULER_NOT_SUPPORTED_MSG } from './constants';
 import { GRAFANA_ORIGIN_LABEL } from './labels';
 import { type AsyncRequestState } from './redux';
+import { getRulesSourceName, isGrafanaRulesSource } from './rulesSource';
 import { formatPrometheusDuration, safeParsePrometheusDuration } from './time';
 
 /* Grafana managed rules */
@@ -187,32 +187,6 @@ export function isProvisionedRuleGroup(group: RulerRuleGroupDTO): boolean {
   return group.rules.some(isProvisionedRule);
 }
 
-export function getRuleHealth(health: string): RuleHealth | undefined {
-  switch (health) {
-    case 'ok':
-      return RuleHealth.Ok;
-    case 'nodata':
-      return RuleHealth.NoData;
-    case 'error':
-    case 'err': // Prometheus-compat data sources
-      return RuleHealth.Error;
-    case 'unknown':
-      return RuleHealth.Unknown;
-    default:
-      return undefined;
-  }
-}
-
-export function getRuleSource(source: string): RuleSource | undefined {
-  if (source === 'grafana') {
-    return RuleSource.Grafana;
-  }
-  if (source === 'datasource') {
-    return RuleSource.DataSource;
-  }
-  return undefined;
-}
-
 export function getPendingPeriod(rule: CombinedRule): string | undefined {
   if (rulerRuleType.any.recordingRule(rule.rulerRule)) {
     return undefined;
@@ -241,7 +215,9 @@ export interface RulePluginOrigin {
   pluginId: string;
 }
 
-export function getRulePluginOrigin(rule?: Rule | PromRuleDTO | RulerRuleDTO): RulePluginOrigin | undefined {
+export function getRulePluginOrigin(
+  rule?: Rule | PromRuleDTO | RulerRuleDTO | { labels?: Record<string, string> }
+): RulePluginOrigin | undefined {
   if (!rule) {
     return undefined;
   }

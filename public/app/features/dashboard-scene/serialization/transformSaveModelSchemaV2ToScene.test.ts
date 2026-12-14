@@ -1,8 +1,7 @@
-import { waitFor } from '@testing-library/react';
 import { cloneDeep } from 'lodash';
 
-import { type DataSourceInstanceSettings } from '@grafana/data';
-import { config, getDataSourceInstanceSettings } from '@grafana/runtime';
+import { config } from '@grafana/runtime';
+import { FlagKeys } from '@grafana/runtime/internal';
 import {
   behaviors,
   ConstantVariable,
@@ -17,6 +16,7 @@ import {
   type SceneDataTransformer,
   type SceneGridItem,
   SwitchVariable,
+  ScopesVariable,
 } from '@grafana/scenes';
 import { VariableRefresh } from '@grafana/schema';
 import {
@@ -45,12 +45,14 @@ import { type DashboardAnnotationsDataLayer } from '../scene/DashboardAnnotation
 import { DashboardDataLayerSet } from '../scene/DashboardDataLayerSet';
 import { type AutoGridItem } from '../scene/layout-auto-grid/AutoGridItem';
 import { type AutoGridLayoutManager } from '../scene/layout-auto-grid/AutoGridLayoutManager';
+import { type DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
 import { type DefaultGridLayoutManager } from '../scene/layout-default/DefaultGridLayoutManager';
 import { type RowsLayoutManager } from '../scene/layout-rows/RowsLayoutManager';
 import { type TabsLayoutManager } from '../scene/layout-tabs/TabsLayoutManager';
 import { type DashboardLayoutManager } from '../scene/types/DashboardLayoutManager';
 import { dashboardSceneGraph } from '../utils/dashboardSceneGraph';
 import { getQueryRunnerFor } from '../utils/getQueryRunnerFor';
+import { resolveMultiValueOperatorsOnActivate } from '../utils/resolveMultiValueOperatorsOnActivate';
 import { validateVariable, validateVizPanel } from '../v2schema/test-helpers';
 
 import { SnapshotVariable } from './custom-variables/SnapshotVariable';
@@ -91,12 +93,46 @@ jest.mock('@grafana/runtime', () => ({
 }));
 
 describe('transformSaveModelSchemaV2ToScene', () => {
-  beforeAll(() => {
-    config.featureToggles.groupByVariable = true;
-  });
+  it('should merge a default GroupByVariable into the default adhoc variable on the same datasource', () => {
+    const scene = transformSaveModelSchemaV2ToScene(defaultDashboard, {
+      uid: 'dashboard-uid',
+      route: DashboardRoutes.Normal,
+      defaultVariables: [
+        {
+          kind: 'AdhocVariable',
+          group: 'prometheus',
+          datasource: { name: 'prom' },
+          spec: {
+            name: 'defaultFilter',
+            baseFilters: [],
+            filters: [],
+            defaultKeys: [],
+            hide: 'dontHide',
+            skipUrlSync: false,
+            allowCustomValue: true,
+          },
+        },
+        {
+          kind: 'GroupByVariable',
+          group: 'prometheus',
+          datasource: { name: 'prom' },
+          spec: {
+            name: 'defaultGroupBy',
+            current: { text: ['job'], value: ['job'] },
+            options: [],
+            multi: true,
+            hide: 'dontHide',
+            skipUrlSync: false,
+          },
+        },
+      ],
+    });
 
-  afterAll(() => {
-    config.featureToggles.groupByVariable = false;
+    const variables = scene.state.$variables!.state.variables;
+    const filter = variables.find((v) => v.state.name === 'defaultFilter') as AdHocFiltersVariable;
+    expect(filter.state.enableGroupBy).toBe(true);
+    expect(filter.state.filters).toEqual([expect.objectContaining({ key: 'job', operator: 'groupBy' })]);
+    expect(variables.find((v) => v.state.name === 'defaultGroupBy')).toBeUndefined();
   });
 
   it('should initialize the DashboardScene with the model state', () => {
@@ -247,7 +283,9 @@ describe('transformSaveModelSchemaV2ToScene', () => {
     expect(layout.state.grid.state.children.length).toBe(2);
     expect(layout.state.grid.state.children[0].state.key).toBe(`grid-item-${panel.spec.id}`);
     const gridLayoutItemSpec = (dash.layout.spec as GridLayoutSpec).items[0].spec as GridLayoutItemSpec;
-    expect(layout.state.grid.state.children[0].state.width).toBe(gridLayoutItemSpec.width);
+    // panel-1 repeats with no direction, which is horizontal, so it spans the full row
+    expect(layout.state.grid.state.children[0].state.width).toBe(24);
+    expect((layout.state.grid.state.children[0] as DashboardGridItem).state.repeatDirection).toBeUndefined();
     expect(layout.state.grid.state.children[0].state.height).toBe(gridLayoutItemSpec.height);
     expect(layout.state.grid.state.children[0].state.x).toBe(gridLayoutItemSpec.x);
     expect(layout.state.grid.state.children[0].state.y).toBe(gridLayoutItemSpec.y);
@@ -273,6 +311,26 @@ describe('transformSaveModelSchemaV2ToScene', () => {
       ...expectedTransformation.spec,
       topic: undefined,
     });
+  });
+
+  it('loads a dashboard whose v2 save stored links as null', () => {
+    // A dashboard saved at v2 with the list left out of the body is stored with null (#136859)
+    const dashboard = cloneDeep(defaultDashboard);
+    Object.assign(dashboard.spec, { links: null });
+
+    const scene = transformSaveModelSchemaV2ToScene(dashboard);
+
+    expect(scene.state.links).toEqual([]);
+  });
+
+  it('loads the questions saved on the dashboard', () => {
+    const prompts = [{ text: 'What stands out on this dashboard?' }];
+    const scene = transformSaveModelSchemaV2ToScene({
+      ...defaultDashboard,
+      spec: { ...defaultDashboard.spec, prompts },
+    });
+
+    expect(scene.state.questions).toEqual(prompts);
   });
 
   it('should set panel ds if it is mixed DS', () => {
@@ -365,6 +423,14 @@ describe('transformSaveModelSchemaV2ToScene', () => {
     expect(getQueryRunnerFor(vizPanels[0])?.state.datasource?.uid).toBe(MIXED_DATASOURCE_NAME);
   });
 
+  it('does not add a repeat direction when an unchanged dashboard is saved', () => {
+    const scene = transformSaveModelSchemaV2ToScene(defaultDashboard);
+    const changes = scene.serializer.getDashboardChangesFromScene(scene, {});
+
+    const directionDiffs = (changes.diffs.layout ?? []).filter((diff) => diff.path.includes('direction'));
+    expect(directionDiffs).toEqual([]);
+  });
+
   describe('interval variables', () => {
     it('should handle $___auto value', () => {
       const dashboard = cloneDeep(defaultDashboard);
@@ -424,6 +490,44 @@ describe('transformSaveModelSchemaV2ToScene', () => {
     });
   });
 
+  describe('scopes variable', () => {
+    afterEach(() => {
+      setTestFlags({});
+    });
+
+    it('adds a ScopesVariable when the scopeFilters flag is on', () => {
+      setTestFlags({ [FlagKeys.ScopeFilters]: true });
+
+      const scene = transformSaveModelSchemaV2ToScene(cloneDeep(defaultDashboard));
+
+      const variables = scene.state.$variables?.state.variables ?? [];
+      expect(variables.some((v) => v instanceof ScopesVariable)).toBe(true);
+    });
+
+    it('does not add a ScopesVariable when the scopeFilters flag is off', () => {
+      setTestFlags({ [FlagKeys.ScopeFilters]: false });
+
+      const scene = transformSaveModelSchemaV2ToScene(cloneDeep(defaultDashboard));
+
+      const variables = scene.state.$variables?.state.variables ?? [];
+      expect(variables.some((v) => v instanceof ScopesVariable)).toBe(false);
+    });
+
+    it('does not add a ScopesVariable for public dashboards', () => {
+      setTestFlags({ [FlagKeys.ScopeFilters]: true });
+      const originalToken = config.publicDashboardAccessToken;
+      config.publicDashboardAccessToken = 'test-public-token';
+      try {
+        const scene = transformSaveModelSchemaV2ToScene(cloneDeep(defaultDashboard));
+
+        const variables = scene.state.$variables?.state.variables ?? [];
+        expect(variables.some((v) => v instanceof ScopesVariable)).toBe(false);
+      } finally {
+        config.publicDashboardAccessToken = originalToken;
+      }
+    });
+  });
+
   describe('query variables in public dashboard mode', () => {
     it('forces refresh to never when publicDashboardAccessToken is set, regardless of spec refresh', () => {
       const originalToken = config.publicDashboardAccessToken;
@@ -461,18 +565,11 @@ describe('transformSaveModelSchemaV2ToScene', () => {
   });
 
   describe('adhoc variables', () => {
-    it('should resolve supportsMultiValueOperators from the datasource settings', async () => {
-      jest.mocked(getDataSourceInstanceSettings).mockResolvedValueOnce({
-        meta: { multiValueFilterOperators: true },
-      } as DataSourceInstanceSettings);
-      const dashboard = cloneDeep(defaultDashboard);
-      const adhocVar = dashboard.spec.variables.find((v) => v.kind === 'AdhocVariable') as AdhocVariableKind;
-
-      const scene = transformSaveModelSchemaV2ToScene(dashboard);
+    it('should resolve supportsMultiValueOperators when the variable activates', () => {
+      const scene = transformSaveModelSchemaV2ToScene(cloneDeep(defaultDashboard));
 
       const adhocVariable = scene.state.$variables?.getByName('adhocVar') as AdHocFiltersVariable;
-      expect(getDataSourceInstanceSettings).toHaveBeenCalledWith({ type: adhocVar.group });
-      await waitFor(() => expect(adhocVariable.state.supportsMultiValueOperators).toBe(true));
+      expect(adhocVariable.state.$behaviors).toContain(resolveMultiValueOperatorsOnActivate);
     });
 
     it('should convert empty defaultKeys array to undefined', () => {
@@ -595,10 +692,7 @@ describe('transformSaveModelSchemaV2ToScene', () => {
       expect(dataLayers.state.annotationLayers).toHaveLength(0);
     });
 
-    it('should resolve supportsMultiValueOperators for adhoc variables', async () => {
-      jest.mocked(getDataSourceInstanceSettings).mockResolvedValueOnce({
-        meta: { multiValueFilterOperators: true },
-      } as DataSourceInstanceSettings);
+    it('should resolve supportsMultiValueOperators for adhoc variables when they activate', () => {
       const snapshot: DashboardWithAccessInfo<DashboardV2Spec> = {
         ...defaultDashboard,
         metadata: {
@@ -613,7 +707,7 @@ describe('transformSaveModelSchemaV2ToScene', () => {
       const scene = transformSaveModelSchemaV2ToScene(snapshot);
 
       const adhocVariable = scene.state.$variables?.getByName('adhocVar') as AdHocFiltersVariable;
-      await waitFor(() => expect(adhocVariable.state.supportsMultiValueOperators).toBe(true));
+      expect(adhocVariable.state.$behaviors).toContain(resolveMultiValueOperatorsOnActivate);
     });
 
     it('should convert empty defaultKeys array to undefined for adhoc variables', () => {
@@ -744,7 +838,7 @@ describe('transformSaveModelSchemaV2ToScene', () => {
       });
     });
 
-    describe('Editable false dashboard', () => {
+    describe.each([false, undefined])('Read-only dashboard with editable=%s', (editable) => {
       let dashboard: DashboardWithAccessInfo<DashboardV2Spec>;
 
       beforeEach(() => {
@@ -752,7 +846,7 @@ describe('transformSaveModelSchemaV2ToScene', () => {
           ...cloneDeep(defaultDashboard),
           spec: {
             ...defaultDashboard.spec,
-            editable: false,
+            editable,
           },
         };
       });

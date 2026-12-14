@@ -1,9 +1,10 @@
-import path, { dirname, join } from 'node:path';
 import { mergeRsbuildConfig } from '@rsbuild/core';
 import { pluginReact } from '@rsbuild/plugin-react';
-import type { StorybookConfig } from 'storybook-react-rsbuild';
-import { copyAssetsSync } from './copyAssets.ts';
 import { createRequire } from 'node:module';
+import path, { dirname, join } from 'node:path';
+import type { StorybookConfig } from 'storybook-react-rsbuild';
+
+import { copyAssetsSync } from './copyAssets.ts';
 
 const require = createRequire(import.meta.url);
 
@@ -15,6 +16,8 @@ const coreComponentsGlobs: StorybookConfig['stories'] = [
   '../src/DesignPrinciples.mdx',
   '../src/VoiceAndTone.mdx',
   '../src/Accessibility.mdx',
+
+  '../src/components/uPlot/Plot.mdx',
 
   // All the other stories
   '../src/**/*.story.tsx',
@@ -41,13 +44,17 @@ copyAssetsSync();
 const mainConfig: StorybookConfig = {
   stories,
 
-  addons: [getAbsolutePath('@storybook/addon-docs'), getAbsolutePath('@storybook/addon-a11y')],
+  // Playwright owns axe scans in this mode; the addon's automatic scans would race them.
+  addons: [
+    getAbsolutePath('@storybook/addon-docs'),
+    ...(process.env.STORYBOOK_EXTERNAL_A11Y === 'true' ? [] : [getAbsolutePath('@storybook/addon-a11y')]),
+  ],
 
   framework: {
     name: getAbsolutePath('storybook-react-rsbuild'),
     options: {
       builder: {
-        fsCache: true,
+        fsCache: !process.env.CI,
       },
     },
   },

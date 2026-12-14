@@ -11,10 +11,10 @@ import (
 )
 
 func TestQuoteETag(t *testing.T) {
-	got := quoteETag("abc123")
+	got := QuoteETag("abc123")
 	want := `"abc123"`
 	if got != want {
-		t.Errorf("quoteETag(%q) = %q, want %q", "abc123", got, want)
+		t.Errorf("QuoteETag(%q) = %q, want %q", "abc123", got, want)
 	}
 }
 
@@ -127,5 +127,15 @@ func TestBuildOpenAPIV3Index(t *testing.T) {
 	want := "/openapi/v3/apis/dashboard.grafana.app/v0alpha1?hash=10"
 	if entry.ServerRelativeURL != want {
 		t.Errorf("got ServerRelativeURL=%q, want %q", entry.ServerRelativeURL, want)
+	}
+}
+
+// Streaming the hash must give the ETags that hashing one string did.
+func TestHashHexBytesMatchesHashHex(t *testing.T) {
+	if got, want := HashHexBytes([]byte("key"), []byte{0}, []byte("body")), hashHex("key\x00body"); got != want {
+		t.Errorf("HashHexBytes = %q, want %q", got, want)
+	}
+	if got, want := HashHexBytes(), hashHex(""); got != want {
+		t.Errorf("HashHexBytes() = %q, want %q", got, want)
 	}
 }

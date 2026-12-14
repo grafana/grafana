@@ -46,7 +46,7 @@ func TestLDAP_AuthenticateProxy_Disabled(t *testing.T) {
 		tracing.InitializeTracerForTest(),
 	)
 
-	identity, err := c.AuthenticateProxy(context.Background(), &authn.Request{OrgID: 1}, "test", nil)
+	identity, err := c.AuthenticateProxy(t.Context(), &authn.Request{OrgID: 1}, "test", nil)
 	assert.NoError(t, err)
 	assert.Nil(t, identity)
 }
@@ -111,7 +111,7 @@ func TestLDAP_AuthenticateProxy(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			c := setupLDAPTestCase(&tt)
 
-			identity, err := c.AuthenticateProxy(context.Background(), &authn.Request{OrgID: 1}, tt.username, nil)
+			identity, err := c.AuthenticateProxy(t.Context(), &authn.Request{OrgID: 1}, tt.username, nil)
 			assert.ErrorIs(t, err, tt.expectedErr)
 			assert.EqualValues(t, tt.expectedIdentity, identity)
 			assert.Equal(t, tt.expectDisable, tt.disableCalled)
@@ -128,7 +128,7 @@ func TestLDAP_AuthenticatePassword_Disabled(t *testing.T) {
 		tracing.InitializeTracerForTest(),
 	)
 
-	identity, err := c.AuthenticatePassword(context.Background(), &authn.Request{OrgID: 1}, "test", "password")
+	identity, err := c.AuthenticatePassword(t.Context(), &authn.Request{OrgID: 1}, "test", "password")
 	assert.NoError(t, err)
 	assert.Nil(t, identity)
 }
@@ -203,7 +203,7 @@ func TestLDAP_AuthenticatePassword(t *testing.T) {
 		t.Run(tt.desc, func(t *testing.T) {
 			c := setupLDAPTestCase(&tt)
 
-			identity, err := c.AuthenticatePassword(context.Background(), &authn.Request{OrgID: 1}, tt.username, tt.password)
+			identity, err := c.AuthenticatePassword(t.Context(), &authn.Request{OrgID: 1}, tt.username, tt.password)
 			assert.ErrorIs(t, err, tt.expectedErr)
 			assert.EqualValues(t, tt.expectedIdentity, identity)
 			assert.Equal(t, tt.expectDisable, tt.disableCalled)

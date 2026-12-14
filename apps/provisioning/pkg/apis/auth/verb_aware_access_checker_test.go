@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	authlib "github.com/grafana/authlib/types"
-	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,7 +37,7 @@ func TestVerbAwareAccessChecker_DispatchesByVerb(t *testing.T) {
 				&recordingChecker{returnErr: writeErr},
 			)
 
-			err := checker.Check(context.Background(), authlib.CheckRequest{Verb: tt.verb}, "")
+			err := checker.Check(t.Context(), authlib.CheckRequest{Verb: tt.verb}, "")
 
 			if tt.expectReader {
 				assert.Same(t, readErr, err, "expected read checker to be called for verb %q", tt.verb)
@@ -55,7 +54,7 @@ func TestVerbAwareAccessChecker_PassesThroughAllowed(t *testing.T) {
 		&recordingChecker{returnErr: errors.New("should not be called")},
 	)
 
-	require.NoError(t, checker.Check(context.Background(), authlib.CheckRequest{Verb: utils.VerbGet}, ""))
+	require.NoError(t, checker.Check(t.Context(), authlib.CheckRequest{Verb: utils.VerbGet}, ""))
 }
 
 func TestVerbAwareAccessChecker_WithFallbackRoleIsNoOp(t *testing.T) {
@@ -63,7 +62,7 @@ func TestVerbAwareAccessChecker_WithFallbackRoleIsNoOp(t *testing.T) {
 		&recordingChecker{},
 		&recordingChecker{},
 	)
-	withFallback := original.WithFallbackRole(identity.RoleAdmin)
+	withFallback := original.WithFallbackRole(authlib.RoleAdmin)
 
 	assert.Same(t, original, withFallback,
 		"WithFallbackRole on verb-aware checker must not produce a new instance — fallbacks are configured on the inner checkers")
@@ -79,6 +78,6 @@ func (r *recordingChecker) Check(_ context.Context, _ authlib.CheckRequest, _ st
 	return r.returnErr
 }
 
-func (r *recordingChecker) WithFallbackRole(_ identity.RoleType) AccessChecker {
+func (r *recordingChecker) WithFallbackRole(_ authlib.RoleType) AccessChecker {
 	return r
 }

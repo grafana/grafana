@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -13,7 +14,8 @@ import (
 
 const (
 	// Bounds staleness for backends whose resources can change without a key
-	// change, such as a forward backend redeployed with a new kind.
+	// change, such as an aggregate target that serves only legacy discovery,
+	// redeployed with a new kind.
 	discoveryCacheTTL = 5 * time.Minute
 	// A slow backend must not stall discovery for every other group.
 	discoveryFetchTimeout = 5 * time.Second
@@ -65,25 +67,51 @@ func (c *discoveryCache) store(group, key string, d apidiscoveryv2.APIGroupDisco
 }
 
 // fetchDeadline returns the deadline of the fetch for key, starting one if
-// none is in progress.
-func (c *discoveryCache) fetchDeadline(key string) (deadline time.Time, overdue bool) {
+// none is in progress; created reports that it did. The caller that created
+// it owns the entry until the fetch's function deletes it with fetchDone.
+func (c *discoveryCache) fetchDeadline(key string) (deadline time.Time, overdue, created bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if deadline, ok := c.deadlines[key]; ok {
-		return deadline, !time.Now().Before(deadline)
+		return deadline, !time.Now().Before(deadline), false
 	}
 	if c.deadlines == nil {
 		c.deadlines = map[string]time.Time{}
 	}
 	deadline = time.Now().Add(discoveryFetchTimeout)
 	c.deadlines[key] = deadline
-	return deadline, false
+	return deadline, false, true
+}
+
+// overdue counts the fetches still running past their deadline.
+func (c *discoveryCache) overdue() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now, n := time.Now(), 0
+	for _, deadline := range c.deadlines {
+		if !now.Before(deadline) {
+			n++
+		}
+	}
+	return n
 }
 
 func (c *discoveryCache) fetchDone(key string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.deadlines, key)
+}
+
+// releaseDeadline deletes key's entry only if it is still the one with
+// deadline, which the caller registered. By the time a caller that joined a
+// finished fetch gets here, another request may have started a new fetch and
+// registered its own entry, and that one is not the caller's to delete.
+func (c *discoveryCache) releaseDeadline(key string, deadline time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if current, ok := c.deadlines[key]; ok && current.Equal(deadline) {
+		delete(c.deadlines, key)
+	}
 }
 
 // retain drops entries for groups that are no longer served or whose backend changed.
@@ -113,19 +141,25 @@ func (r *GrafanaRouter) groupDiscovery(req *http.Request, name string, entry ser
 		return d
 	}
 	key := name + "\x00" + entry.key
-	deadline, overdue := c.fetchDeadline(key)
+	deadline, overdue, created := c.fetchDeadline(key)
 	if overdue {
 		// The fetch is still running past its deadline. Don't join it: each
 		// caller that joins holds a result channel until the fetch returns,
 		// which for a stuck backend is never.
 		return r.missedDiscovery(name, entry)
 	}
+	var ran atomic.Bool
 	results := c.fetches.DoChan(key, func() (any, error) {
+		ran.Store(true)
 		defer c.fetchDone(key)
 		// Shared by concurrent callers, so one caller leaving must not cancel it.
-		ctx, cancel := context.WithDeadline(context.WithoutCancel(req.Context()), deadline)
+		ctx, cancel := context.WithDeadlineCause(context.WithoutCancel(req.Context()), deadline, ErrRouterDeadline)
 		defer cancel()
-		d, complete := backendDiscovery(req.WithContext(ctx), name, entry)
+		d, complete := backendDiscovery(req.WithContext(ctx), name, entry, func(pluginID, reason string) {
+			if r.onBackendFailure != nil {
+				r.onBackendFailure(name, pluginID, reason)
+			}
+		})
 		if complete {
 			c.store(name, entry.key, d)
 		}
@@ -135,20 +169,34 @@ func (r *GrafanaRouter) groupDiscovery(req *http.Request, name string, entry ser
 	defer timer.Stop()
 	select {
 	case result := <-results:
+		if created && !ran.Load() {
+			// This caller registered the deadline just after the previous fetch
+			// finished, and joined its call as it was ending, so no fetch will
+			// ever delete the entry. Left alone, it would mark the group
+			// overdue for good.
+			c.releaseDeadline(key, deadline)
+		}
 		fetched := result.Val.(fetchedDiscovery)
 		if fetched.complete {
 			r.observeDiscovery(name, discoveryFetched)
 			return fetched.discovery
 		}
-		return r.missedDiscovery(name, entry)
+		if d, found, _ := c.lookup(name, entry.key); found {
+			r.observeDiscovery(name, discoveryStale)
+			return staleDiscovery(d)
+		}
+		// Keep what the fetch did read: an older backend's per-version
+		// discovery can have answered for some versions.
+		r.observeDiscovery(name, discoveryUnavailable)
+		return fetched.discovery
 	case <-timer.C:
 		return r.missedDiscovery(name, entry)
 	}
 }
 
-// missedDiscovery is what a caller serves when the group's fetch failed or
-// missed its deadline: the last cached copy marked stale, or the group's
-// versions alone.
+// missedDiscovery is what a caller serves when the group's fetch missed its
+// deadline, so there is no result to use: the last cached copy marked stale,
+// or the group's versions alone.
 func (r *GrafanaRouter) missedDiscovery(name string, entry servingEntry) apidiscoveryv2.APIGroupDiscovery {
 	if d, found, _ := r.discoveryCache.lookup(name, entry.key); found {
 		r.observeDiscovery(name, discoveryStale)

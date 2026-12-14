@@ -3,7 +3,8 @@ import { isEqual } from 'lodash';
 
 import { CoreApp, type DataQueryRequest } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { config, locationService } from '@grafana/runtime';
+import { locationService } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import {
   behaviors,
   type CancelActivationHandler,
@@ -27,6 +28,7 @@ import { getClosestVizPanel } from 'app/features/dashboard-scene/utils/utils';
 import { getPanelIdForVizPanel } from 'app/features/dashboard-scene/utils/utils-panels';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { CommentsProvider } from '../../comments/CommentsExtension';
 import { NotebookEditSession } from '../analytics/editSession';
 import { NotebookAnalytics } from '../analytics/main';
 import {
@@ -36,6 +38,7 @@ import {
   type NotebookEditSessionEndReason,
   type NotebookEditSessionSource,
 } from '../analytics/types';
+import { NOTEBOOK_KIND } from '../constants';
 import { canEditNotebooks } from '../permissions';
 import { NOTEBOOK_EDIT_PARAM } from '../urls';
 
@@ -56,7 +59,6 @@ export interface NotebookSceneState extends SceneObjectState {
   body: NotebookLayoutManager;
   timePicker: SceneTimePicker;
   refreshPicker: SceneRefreshPicker;
-  hideTimeControls?: boolean;
   overlay?: SceneObject;
   $timeRange: SceneTimeRange;
   /**
@@ -198,6 +200,8 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
       return () => {
         window.removeEventListener('pagehide', onPageHide);
         window.removeEventListener('pageshow', onPageShow);
+        this.commitTitleEdit();
+        stopAutosave?.();
         // A toggle-off already ended the session and turned isEditing back off; this only catches
         // the case where the page itself goes away while a session was still open.
         if (this.state.isEditing) {
@@ -208,8 +212,6 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
           this.setState({ isEditing: false });
           this.state.body.editModeChanged?.(false);
         }
-        this.commitTitleEdit();
-        stopAutosave?.();
         destroyMutationClient();
         timeRangeSub.unsubscribe();
         stateSub.unsubscribe();
@@ -217,6 +219,12 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
         releaseSceneContext(this);
       };
     });
+  }
+
+  // The assistant finds panels through this method on window.__grafanaSceneContext, as it does
+  // on DashboardScene. It uses them to check that a notebook write still renders.
+  public getDashboardPanels() {
+    return this.state.body.getVizPanels();
   }
 
   public enrichDataRequest(source: SceneObject): Partial<DataQueryRequest> {
@@ -516,7 +524,7 @@ export class NotebookScene extends SceneObjectBase<NotebookSceneState> implement
  * middleware on the /public-dashboards/:accessToken routes, which never render a notebook.
  */
 function buildNotebookVariables(): SceneVariableSet | undefined {
-  if (!config.featureToggles.scopeFilters) {
+  if (!getFeatureFlagClient().getBooleanValue(FlagKeys.ScopeFilters, false)) {
     return undefined;
   }
 
@@ -529,14 +537,19 @@ function buildNotebookVariables(): SceneVariableSet | undefined {
  */
 function NotebookSceneRenderer({ model }: SceneComponentProps<NotebookScene>) {
   const styles = useStyles2(getStyles);
-  const { body, overlay } = model.useState();
+  const { body, overlay, uid } = model.useState();
 
+  // The cells' comment buttons (see NotebookCellComments) all belong to this notebook. One that has not
+  // been saved has no uid to comment on yet; the provider stays mounted regardless, so the first save does
+  // not remount the document.
   return (
-    <div className={styles.container}>
-      <NotebookHiddenVariables model={model} />
-      <body.Component model={body} />
-      {overlay && <overlay.Component model={overlay} />}
-    </div>
+    <CommentsProvider target={{ kind: NOTEBOOK_KIND, name: uid ?? '' }}>
+      <div className={styles.container}>
+        <NotebookHiddenVariables model={model} />
+        <body.Component model={body} />
+        {overlay && <overlay.Component model={overlay} />}
+      </div>
+    </CommentsProvider>
   );
 }
 
@@ -570,6 +583,10 @@ const getStyles = () => ({
     display: 'flex',
     flexDirection: 'column',
     flexGrow: 1,
+    // Chrome puts the caret in the editor on the same row when a press lands on selectable blank space beside it,
+    // which focuses the cell. The space around the document is such space; everything inside it stays selectable.
+    userSelect: 'none',
+    '& > *': { userSelect: 'text' },
     // For Ctrl+P only: the PDF export never triggers print media and brings its own layout (see
     // NotebookPdfLayout). Shared width so the two agree on how wide a sheet is.
     '@media print': {

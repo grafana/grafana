@@ -3,6 +3,7 @@ package userk8s
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path"
@@ -15,13 +16,18 @@ import (
 	"github.com/open-feature/go-sdk/openfeature/memprovider"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/codes"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/rest"
 
 	"github.com/grafana/grafana/apps/iam/pkg/apis/iam/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/infra/log/logtest"
 	"github.com/grafana/grafana/pkg/infra/tracing"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/shadow"
 	"github.com/grafana/grafana/pkg/services/apiserver"
 	"github.com/grafana/grafana/pkg/services/contexthandler/ctxkey"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
@@ -1572,6 +1578,47 @@ func TestUserK8sService_Update(t *testing.T) {
 			},
 		},
 		{
+			name:           "resolves the user by UID with a direct get instead of a list",
+			requesterOrgID: 1,
+			cmd:            &user.UpdateUserCommand{UserID: 42, UID: "uid-self", Name: "Jane Doe"},
+			serverResponse: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if r.Method == http.MethodGet {
+					assert.True(t, strings.HasSuffix(r.URL.Path, "/users/uid-self"), "expected a get by name, got %s", r.URL.Path)
+					assert.Empty(t, r.URL.Query().Get("labelSelector"))
+					_ = json.NewEncoder(w).Encode(v0alpha1.User{
+						TypeMeta:   metav1.TypeMeta{APIVersion: v0alpha1.GroupVersion.Identifier(), Kind: "User"},
+						ObjectMeta: metav1.ObjectMeta{Name: "uid-self", Namespace: "org-1"},
+						Spec:       v0alpha1.UserSpec{Login: "jdoe"},
+					})
+					return
+				}
+				var body map[string]any
+				_ = json.NewDecoder(r.Body).Decode(&body)
+				assert.Equal(t, "Jane Doe", body["spec"].(map[string]any)["title"])
+				_ = json.NewEncoder(w).Encode(v0alpha1.User{
+					TypeMeta:   metav1.TypeMeta{APIVersion: v0alpha1.GroupVersion.Identifier(), Kind: "User"},
+					ObjectMeta: metav1.ObjectMeta{Name: "uid-self", Namespace: "org-1"},
+				})
+			},
+		},
+		{
+			name:           "returns not found when the UID does not exist",
+			requesterOrgID: 1,
+			cmd:            &user.UpdateUserCommand{UserID: 42, UID: "missing"},
+			serverResponse: func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusNotFound)
+				_ = json.NewEncoder(w).Encode(metav1.Status{
+					TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Status"},
+					Status:   metav1.StatusFailure,
+					Reason:   metav1.StatusReasonNotFound,
+					Code:     http.StatusNotFound,
+				})
+			},
+			expectErr: true,
+		},
+		{
 			name:           "returns not found when user does not exist",
 			requesterOrgID: 1,
 			cmd:            &user.UpdateUserCommand{UserID: 99},
@@ -1695,6 +1742,34 @@ func TestUserK8sService_Update(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
+		})
+	}
+}
+
+func TestUserK8sService_Update_RejectsPasswordChanges(t *testing.T) {
+	pw := user.Password("new-password-1")
+
+	tests := []struct {
+		name string
+		cmd  *user.UpdateUserCommand
+	}{
+		{name: "new password", cmd: &user.UpdateUserCommand{UserID: 42, Password: &pw}},
+		{name: "old password only", cmd: &user.UpdateUserCommand{UserID: 42, OldPassword: &pw}},
+		{name: "old and new password", cmd: &user.UpdateUserCommand{UserID: 42, OldPassword: &pw, Password: &pw}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, ctx := setupServiceAndCtx(t, svcTestSetup{
+				requesterOrgID: 1,
+				serverResponse: func(w http.ResponseWriter, r *http.Request) {
+					t.Errorf("unexpected request to the API server: %s %s", r.Method, r.URL.Path)
+				},
+			})
+
+			err := svc.Update(ctx, tt.cmd)
+
+			require.ErrorIs(t, err, ErrPasswordUpdateNotSupported)
 		})
 	}
 }
@@ -2628,6 +2703,60 @@ func TestUserK8sService_GetProfile(t *testing.T) {
 	}
 }
 
+type directoryTestLogger struct{ logtest.Fake }
+
+func (l *directoryTestLogger) FromContext(context.Context) log.Logger { return l }
+
+func TestUserK8sService_SearchFailureTelemetry(t *testing.T) {
+	const sentinel = "sentinel IAM backend error detail"
+	const searchQuery = "sentinel IAM query"
+	const safeError = "k8s user search request failed"
+	for _, isShadow := range []bool{false, true} {
+		t.Run(fmt.Sprintf("shadow=%t", isShadow), func(t *testing.T) {
+			svc, ctx := setupServiceAndCtx(t, svcTestSetup{
+				requesterOrgID: 1,
+				serverResponse: func(w http.ResponseWriter, r *http.Request) {
+					assert.Equal(t, searchQuery, r.URL.Query().Get("query"))
+					http.Error(w, sentinel, http.StatusInternalServerError)
+				},
+			})
+			logger := &directoryTestLogger{}
+			exporter := tracetest.NewInMemoryExporter()
+			svc.logger = logger
+			svc.tracer = tracing.InitializeTracerForTest(tracing.WithSpanProcessor(sdktrace.NewSimpleSpanProcessor(exporter)))
+			if isShadow {
+				ctx = shadow.WithContext(ctx)
+			}
+			_, err := svc.Search(ctx, &user.SearchUsersQuery{Query: searchQuery})
+			require.ErrorContains(t, err, sentinel)
+
+			require.Equal(t, 1, logger.ErrorLogs.Calls)
+			assert.Equal(t, safeError, logger.ErrorLogs.Message)
+			spans := exporter.GetSpans()
+			require.Len(t, spans, 1)
+			span := spans[0]
+			require.Equal(t, "user.search", span.Name)
+			require.Equal(t, codes.Error, span.Status.Code)
+			require.Len(t, span.Events, 1)
+			logEntry := fmt.Sprint(logger.ErrorLogs)
+			spanEvent := fmt.Sprint(span.Events[0].Attributes)
+			if isShadow {
+				assert.Empty(t, logger.ErrorLogs.Ctx)
+				assert.NotContains(t, logEntry, sentinel)
+				assert.Equal(t, safeError, span.Status.Description)
+				assert.NotContains(t, spanEvent, sentinel)
+				assert.Contains(t, spanEvent, safeError)
+				assert.Empty(t, span.Attributes)
+				return
+			}
+			assert.Contains(t, logEntry, sentinel)
+			assert.Contains(t, span.Status.Description, sentinel)
+			assert.Contains(t, spanEvent, sentinel)
+			assert.Contains(t, fmt.Sprint(span.Attributes), searchQuery)
+		})
+	}
+}
+
 func TestUserK8sService_Search(t *testing.T) {
 	searchResponse := func(hits ...v0alpha1.GetSearchUsersUserHit) func(http.ResponseWriter, *http.Request) {
 		return func(w http.ResponseWriter, r *http.Request) {
@@ -2886,7 +3015,7 @@ func setupServiceAndCtx(t *testing.T, s svcTestSetup) (*UserK8sService, context.
 
 	ctx := contextWithReqContext()
 	if s.noReqContext {
-		ctx = context.Background()
+		ctx = t.Context()
 	}
 	if !s.noRequester && s.requesterOrgID != 0 {
 		ctx = identity.WithRequester(ctx, &identity.StaticRequester{OrgID: s.requesterOrgID})

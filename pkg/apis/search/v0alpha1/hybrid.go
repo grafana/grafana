@@ -11,8 +11,9 @@ import metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 type HybridSearchQuery struct {
 	metav1.TypeMeta `json:",inline"`
 
-	// Resources is required for global hybrid search and rejected by per-resource
-	// routes. It must be nonempty and contain unique group/resource pairs.
+	// Resources selects unique group/resource pairs for global hybrid search.
+	// On Grafana's HTTP route, omitted or empty uses configured defaults, if any.
+	// Per-resource routes reject it.
 	// +listType=atomic
 	Resources []HybridSearchResource `json:"resources,omitempty"`
 
@@ -58,9 +59,11 @@ type HybridSearchResource struct {
 //
 // +k8s:deepcopy-gen=true
 type HybridSearchFilter struct {
-	// Field is uid or folder for all resources. A single dashboard resource
-	// type additionally supports datasource_uid and language (promql, logql,
-	// traceql or sql). Searches across multiple types support only uid and folder.
+	// Field can be uid for any resource or folder for namespaced resources.
+	// When a search includes dashboards, lifecycle accepts draft (draft dashboards only)
+	// or all (draft and published dashboards). Omitting lifecycle excludes drafts.
+	// In mixed searches, lifecycle applies only to dashboards. Dashboard-only searches
+	// also support datasource_uid and language (promql, logql, traceql or sql).
 	Field string `json:"field"`
 
 	// Values must contain at least one value. Values containing '*' are rejected.
@@ -100,6 +103,9 @@ type HybridSearchResultItem struct {
 	FolderTitle string `json:"folderTitle,omitempty"`
 	// ManagedBy is absent for unmanaged resources or when lookup fails.
 	ManagedBy *HybridSearchManagedBy `json:"managedBy,omitempty"`
+	// Tags from the lexical index. Omitted when unavailable.
+	// +listType=atomic
+	Tags []string `json:"tags,omitempty"`
 
 	// Chunks contains matching text, best first. A lexical-only hit has a
 	// synthesized chunk containing the resource's title.

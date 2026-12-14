@@ -36,6 +36,8 @@ import (
 const (
 	shortCacheTTL = 30 * time.Second
 	longCacheTTL  = 2 * time.Minute
+
+	permissionLookupTimeout = 10 * time.Second
 )
 
 type Service struct {
@@ -48,6 +50,8 @@ type Service struct {
 	userPermissionsEvaluator accesscontrol.UserPermissionsEvaluator
 	userPermissionsResolver  UserPermissionsResolver
 	actionResolver           accesscontrol.ActionResolver
+	legacyScopeResolvers     *accesscontrol.ScopeResolverRegistry
+	legacyScopeNamespace     types.NamespaceFormatter
 	identityStore            legacy.LegacyIdentityStore
 	settings                 Settings
 
@@ -71,7 +75,8 @@ type Service struct {
 }
 
 type UserPermissionsResolver interface {
-	ResolveCurrentUserPermissions(ctx context.Context, user identity.Requester) ([]accesscontrol.Permission, error)
+	ResolveCurrentUserPermissions(ctx context.Context, user identity.Requester, skipCache bool) ([]accesscontrol.Permission, error)
+	ResolvePermissionScopes(context.Context, identity.Requester, []accesscontrol.Permission) ([]accesscontrol.Permission, error)
 }
 
 type Settings struct {
@@ -639,18 +644,21 @@ func validateNamespace(ctx context.Context, nameSpace string) (types.NamespaceIn
 	if nameSpace == "" {
 		return types.NamespaceInfo{}, status.Error(codes.InvalidArgument, "namespace is required")
 	}
+
 	authInfo, has := types.AuthInfoFrom(ctx)
 	if !has {
 		return types.NamespaceInfo{}, status.Error(codes.Internal, "could not get auth info from context")
 	}
+
 	if !types.NamespaceMatches(authInfo.GetNamespace(), nameSpace) {
 		return types.NamespaceInfo{}, status.Error(codes.PermissionDenied, "namespace does not match")
 	}
 
 	ns, err := types.ParseNamespace(nameSpace)
 	if err != nil {
-		return types.NamespaceInfo{}, err
+		return types.NamespaceInfo{}, fmt.Errorf("could not parse namespace: %w", err)
 	}
+
 	return ns, nil
 }
 
@@ -749,7 +757,7 @@ func (s *Service) getUserPermissions(ctx context.Context, ns types.NamespaceInfo
 	}
 
 	userPermKey := userPermCacheKey(ns.Value, userIdentifiers.UID, action, actionSets)
-	res, err, _ := s.sf.Do(userPermKey+"_getUserPermissions", func() (interface{}, error) {
+	return s.sharedPermissionLookup(ctx, userPermKey+"_getUserPermissions", func(ctx context.Context) (map[string]bool, error) {
 		basicRoles, err := s.getUserBasicRole(ctx, ns, userIdentifiers)
 		if err != nil {
 			return nil, err
@@ -785,12 +793,6 @@ func (s *Service) getUserPermissions(ctx context.Context, ns types.NamespaceInfo
 
 		return scopeMap, nil
 	})
-
-	if err != nil {
-		return nil, err
-	}
-
-	return res.(map[string]bool), nil
 }
 
 func (s *Service) getAnonymousPermissions(ctx context.Context, ns types.NamespaceInfo, action string, actionSets []string) (map[string]bool, error) {
@@ -798,7 +800,7 @@ func (s *Service) getAnonymousPermissions(ctx context.Context, ns types.Namespac
 	defer span.End()
 
 	anonPermKey := anonymousPermCacheKey(ns.Value, action, actionSets)
-	res, err, _ := s.sf.Do(anonPermKey+"_getAnonymousPermissions", func() (interface{}, error) {
+	return s.sharedPermissionLookup(ctx, anonPermKey+"_getAnonymousPermissions", func(ctx context.Context) (map[string]bool, error) {
 		permissions, err := s.permissionStore.GetUserPermissions(ctx, ns, store.PermissionsQuery{Action: action, ActionSets: actionSets, Role: s.settings.AnonOrgRole})
 		if err != nil {
 			return nil, err
@@ -807,12 +809,33 @@ func (s *Service) getAnonymousPermissions(ctx context.Context, ns types.Namespac
 		s.permCache.Set(ctx, anonPermKey, scopeMap)
 		return scopeMap, nil
 	})
+}
 
-	if err != nil {
+func (s *Service) sharedPermissionLookup(ctx context.Context, key string, lookup func(context.Context) (map[string]bool, error)) (map[string]bool, error) {
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 
-	return res.(map[string]bool), nil
+	result := s.sf.DoChan(key, func() (any, error) {
+		// The first request supplies the namespace and tracing context. Its cancellation
+		// must not propagate to other callers waiting on the same store lookup.
+		lookupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), permissionLookupTimeout)
+		defer cancel()
+		permissions, err := lookup(lookupCtx)
+		if err != nil && lookupCtx.Err() == context.DeadlineExceeded {
+			return nil, status.Errorf(codes.DeadlineExceeded, "shared permission lookup timed out: %v", err)
+		}
+		return permissions, err
+	})
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case r := <-result:
+		if r.Err != nil {
+			return nil, r.Err
+		}
+		return r.Val.(map[string]bool), nil
+	}
 }
 
 // Renderer permissions are not stored in the database and are instead derived from the action being checked.

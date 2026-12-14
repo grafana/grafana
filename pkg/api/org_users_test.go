@@ -12,10 +12,12 @@ import (
 	"testing"
 	"time"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana/pkg/configprovider"
 	"github.com/grafana/grafana/pkg/services/authn"
 	"github.com/grafana/grafana/pkg/services/authn/authntest"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 
 	"github.com/grafana/grafana/pkg/api/dtos"
@@ -30,6 +32,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol/actest"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/licensing/licensingtest"
 	"github.com/grafana/grafana/pkg/services/login"
 	"github.com/grafana/grafana/pkg/services/login/authinfotest"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -54,7 +57,7 @@ func setUpGetOrgUsersDB(t *testing.T, sqlStore db.DB, cfg *setting.Cfg) {
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(sqlStore), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(sqlStore), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := userimpl.ProvideService(
@@ -63,15 +66,15 @@ func setUpGetOrgUsersDB(t *testing.T, sqlStore db.DB, cfg *setting.Cfg) {
 	)
 	require.NoError(t, err)
 
-	id, err := orgService.GetOrCreate(context.Background(), "testOrg")
+	id, err := orgService.GetOrCreate(t.Context(), "testOrg")
 	require.NoError(t, err)
 	require.Equal(t, testOrgID, id)
 
-	_, err = usrSvc.Create(context.Background(), &user.CreateUserCommand{Email: "testUser@grafana.com", Login: testUserLogin})
+	_, err = usrSvc.Create(t.Context(), &user.CreateUserCommand{Email: "testUser@grafana.com", Login: testUserLogin})
 	require.NoError(t, err)
-	_, err = usrSvc.Create(context.Background(), &user.CreateUserCommand{Email: "user1@grafana.com", Login: "user1"})
+	_, err = usrSvc.Create(t.Context(), &user.CreateUserCommand{Email: "user1@grafana.com", Login: "user1"})
 	require.NoError(t, err)
-	_, err = usrSvc.Create(context.Background(), &user.CreateUserCommand{Email: "user2@grafana.com", Login: "user2"})
+	_, err = usrSvc.Create(t.Context(), &user.CreateUserCommand{Email: "user2@grafana.com", Login: "user2"})
 	require.NoError(t, err)
 }
 
@@ -318,7 +321,7 @@ func TestOrgUsersAPIEndpoint_updateOrgRole(t *testing.T) {
 			})
 			req := server.NewRequest(http.MethodPatch, fmt.Sprintf("/api/orgs/%d/users/%d", userRequesting.OrgID, userRequesting.ID), strings.NewReader(reqBody))
 			req.Header.Set("Content-Type", "application/json")
-			userWithPermissions.OrgRole = identity.RoleAdmin
+			userWithPermissions.OrgRole = authlib.RoleAdmin
 			res, err := server.Send(webtest.RequestWithSignedInUser(req, userWithPermissions))
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedCode, res.StatusCode)
@@ -829,7 +832,9 @@ func TestSearchOrgUsersUsingK8s(t *testing.T) {
 			Cfg: cfg,
 			userService: &usertest.FakeUserService{
 				ExpectedSearchUsers: user.SearchUserQueryResult{TotalCount: 2, Users: hits, Page: 1, PerPage: 50},
+				ExpectedUser:        &user.User{ID: 42, UID: "uid-one", OrgID: 1},
 			},
+			authInfoService: &authinfotest.FakeService{},
 		}
 	}
 	reqCtx := func() *contextmodel.ReqContext {
@@ -884,7 +889,7 @@ func TestSearchOrgUsersUsingK8s(t *testing.T) {
 				{Users: searchHits(500, 1001), TotalCount: 1500, Page: 2, PerPage: 1000},
 			},
 		}
-		hs := &HTTPServer{Cfg: setting.NewCfg(), userService: svc}
+		hs := &HTTPServer{Cfg: setting.NewCfg(), userService: svc, authInfoService: &authinfotest.FakeService{}}
 
 		res, err := hs.searchOrgUsersUsingK8s(reqCtx(), &org.SearchOrgUsersQuery{OrgID: 1})
 		require.NoError(t, err)
@@ -893,20 +898,19 @@ func TestSearchOrgUsersUsingK8s(t *testing.T) {
 		assert.Equal(t, int64(1500), res.TotalCount)
 	})
 
-	// A UserID lookup is a single-page request, not a paged sweep.
-	t.Run("fetches a single page when a UserID is requested", func(t *testing.T) {
+	t.Run("does not search when a UserID is requested", func(t *testing.T) {
 		svc := &pagedUserService{
-			FakeUserService: &usertest.FakeUserService{},
+			FakeUserService: &usertest.FakeUserService{ExpectedUser: &user.User{ID: 5, OrgID: 1}},
 			pages: []user.SearchUserQueryResult{
 				{Users: searchHits(1000, 1), TotalCount: 1500, Page: 1, PerPage: 1000},
 				{Users: searchHits(500, 1001), TotalCount: 1500, Page: 2, PerPage: 1000}, // must not be fetched
 			},
 		}
-		hs := &HTTPServer{Cfg: setting.NewCfg(), userService: svc}
+		hs := &HTTPServer{Cfg: setting.NewCfg(), userService: svc, authInfoService: &authinfotest.FakeService{}}
 
 		res, err := hs.searchOrgUsersUsingK8s(reqCtx(), &org.SearchOrgUsersQuery{OrgID: 1, UserID: 5})
 		require.NoError(t, err)
-		assert.Equal(t, 1, svc.calls, "a UserID lookup must not page through all results")
+		assert.Zero(t, svc.calls, "an exact lookup must not search")
 		require.Len(t, res.OrgUsers, 1)
 		assert.Equal(t, int64(5), res.OrgUsers[0].UserID)
 	})
@@ -1040,6 +1044,404 @@ func TestGetOrgUsersForCurrentOrg_KubernetesUsersRedirect(t *testing.T) {
 	})
 }
 
+func TestGetOrgUsersForCurrentOrg_UserID(t *testing.T) {
+	setupOpenFeatureFlag(t, featuremgmt.FlagKubernetesUsersRedirect, false)
+	for _, value := range []string{"42", "0", "-1", "invalid"} {
+		t.Run(value, func(t *testing.T) {
+			called := false
+			hs := &HTTPServer{
+				Cfg:             setting.NewCfg(),
+				authInfoService: &authinfotest.FakeService{},
+				orgService: &orgtest.FakeOrgService{SearchOrgUsersFn: func(_ context.Context, query *org.SearchOrgUsersQuery) (*org.SearchOrgUsersQueryResult, error) {
+					called = true
+					require.Equal(t, int64(42), query.UserID)
+					require.Equal(t, int64(7), query.OrgID)
+					require.True(t, query.ExcludeHiddenUsers)
+					return &org.SearchOrgUsersQueryResult{OrgUsers: []*org.OrgUserDTO{{UserID: 42, UID: "target"}}}, nil
+				}},
+			}
+			ctx := &contextmodel.ReqContext{
+				Context:      &web.Context{Req: httptest.NewRequest(http.MethodGet, "/api/org/users?userId="+value, nil)},
+				SignedInUser: &user.SignedInUser{OrgID: 7, UserID: 1},
+			}
+			resp := hs.GetOrgUsersForCurrentOrg(ctx).(*response.NormalResponse)
+			if value == "42" {
+				require.Equal(t, http.StatusOK, resp.Status())
+				require.True(t, called)
+			} else {
+				require.Equal(t, http.StatusBadRequest, resp.Status())
+				require.False(t, called)
+			}
+		})
+	}
+}
+
+func TestGetOrgUsersForCurrentOrg_ExactRedirectLookup(t *testing.T) {
+	setupOpenFeatureFlag(t, featuremgmt.FlagKubernetesUsersRedirect, true)
+	for _, parameter := range []string{"userUid=target", "userId=1001"} {
+		t.Run(parameter, func(t *testing.T) {
+			service := &usertest.MockService{}
+			u := &user.User{ID: 1001, UID: "target", OrgID: 7, OrgRole: "Editor", IsProvisioned: true, ExternalAuthInfo: []user.ExternalAuthInfo{{Module: login.LDAPAuthModule}}}
+			if strings.HasPrefix(parameter, "userUid") {
+				service.On("GetByUID", mock.Anything, &user.GetUserByUIDQuery{UID: "target"}).Return(u, nil).Once()
+			} else {
+				service.On("GetByID", mock.Anything, &user.GetUserByIDQuery{ID: 1001}).Return(u, nil).Once()
+			}
+
+			hs := &HTTPServer{Cfg: setting.NewCfg(), userService: service}
+			hs.Cfg.LDAPAuthEnabled = true
+			ctx := &contextmodel.ReqContext{
+				Context: &web.Context{Req: httptest.NewRequest(http.MethodGet, "/api/org/users?"+parameter+"&accesscontrol=true", nil)},
+				SignedInUser: &user.SignedInUser{OrgID: 7, UserID: 1, Permissions: map[int64]map[string][]string{7: {
+					"org.users:write": {"users:id:1001"}, "org.users:remove": {"users:uid:other"},
+					"users.roles:read": {"users:uid:target"},
+				}}},
+			}
+			resp := hs.GetOrgUsersForCurrentOrg(ctx).(*response.NormalResponse)
+			require.Equal(t, http.StatusOK, resp.Status())
+			var result []org.OrgUserDTO
+			require.NoError(t, json.Unmarshal(resp.Body(), &result))
+			require.Len(t, result, 1)
+			require.Equal(t, "target", result[0].UID)
+			require.Equal(t, "Editor", result[0].Role)
+			require.True(t, result[0].IsProvisioned)
+			require.True(t, result[0].IsExternallySynced)
+			require.True(t, result[0].AccessControl["org.users:write"])
+			require.True(t, result[0].AccessControl["users.roles:read"])
+			require.False(t, result[0].AccessControl["org.users:remove"])
+			service.AssertExpectations(t)
+		})
+	}
+}
+
+func TestOrgUserSearchIgnoresUIDOnOtherEndpoints(t *testing.T) {
+	setupOpenFeatureFlag(t, featuremgmt.FlagKubernetesUsersRedirect, true)
+	service := &usertest.FakeUserService{
+		ExpectedUser: &user.User{ID: 3, UID: "viewer", OrgID: 1, OrgRole: "Viewer"},
+		ExpectedSearchUsers: user.SearchUserQueryResult{Users: []*user.UserSearchHitDTO{
+			{ID: 1, Role: "Admin"}, {ID: 2, Role: "Admin"},
+		}, TotalCount: 2, Page: 1, PerPage: 10},
+	}
+	hs := &HTTPServer{Cfg: setting.NewCfg(), userService: service, authInfoService: &authinfotest.FakeService{}}
+	t.Run("last admin guard", func(t *testing.T) {
+		ctx := &contextmodel.ReqContext{
+			Context:      &web.Context{Req: httptest.NewRequest(http.MethodPatch, "/api/org/users/1?userUid=viewer", nil)},
+			SignedInUser: &user.SignedInUser{OrgID: 1, UserID: 1},
+		}
+		other, err := hs.orgHasOtherAdmin(ctx, 1, 1)
+		require.NoError(t, err)
+		require.True(t, other)
+	})
+	t.Run("paged search", func(t *testing.T) {
+		ctx := &contextmodel.ReqContext{
+			Context:      &web.Context{Req: httptest.NewRequest(http.MethodGet, "/api/org/users/search?userUid=viewer&page=1&perpage=10", nil)},
+			SignedInUser: &user.SignedInUser{OrgID: 1, UserID: 1},
+		}
+		resp := hs.SearchOrgUsersWithPaging(ctx).(*response.NormalResponse)
+		require.Equal(t, http.StatusOK, resp.Status())
+		var result org.SearchOrgUsersQueryResult
+		require.NoError(t, json.Unmarshal(resp.Body(), &result))
+		require.Len(t, result.OrgUsers, 2)
+		require.Equal(t, 1, result.Page)
+		require.Equal(t, 10, result.PerPage)
+	})
+}
+
+func TestGetOrgUsersForCurrentOrg_UIDLegacy(t *testing.T) {
+	setupOpenFeatureFlag(t, featuremgmt.FlagKubernetesUsersRedirect, false)
+	service := &usertest.MockService{}
+	hs := &HTTPServer{
+		Cfg: setting.NewCfg(), userService: service, authInfoService: &authinfotest.FakeService{},
+		orgService: &orgtest.FakeOrgService{SearchOrgUsersFn: func(_ context.Context, query *org.SearchOrgUsersQuery) (*org.SearchOrgUsersQueryResult, error) {
+			require.Zero(t, query.UserID)
+			require.Equal(t, "target", query.UserUID)
+			require.Equal(t, int64(7), query.OrgID)
+			require.True(t, query.ExcludeHiddenUsers)
+			return &org.SearchOrgUsersQueryResult{OrgUsers: []*org.OrgUserDTO{}}, nil
+		}},
+	}
+	ctx := &contextmodel.ReqContext{
+		Context:      &web.Context{Req: httptest.NewRequest(http.MethodGet, "/api/org/users?userUid=target", nil)},
+		SignedInUser: &user.SignedInUser{OrgID: 7, UserID: 1},
+	}
+	resp := hs.GetOrgUsersForCurrentOrg(ctx).(*response.NormalResponse)
+	require.Equal(t, http.StatusOK, resp.Status())
+	require.JSONEq(t, "[]", string(resp.Body()))
+	service.AssertExpectations(t)
+}
+
+func TestGetOrgUsersForCurrentOrg_UIDAuthFallback(t *testing.T) {
+	setupOpenFeatureFlag(t, featuremgmt.FlagKubernetesUsersRedirect, true)
+	for _, lookupErr := range []error{nil, errors.New("auth lookup unavailable")} {
+		t.Run(fmt.Sprint(lookupErr), func(t *testing.T) {
+			auth := &authinfotest.MockAuthInfoService{}
+			auth.On("GetUsersRecentlyUsedLabel", mock.Anything, login.GetUserLabelsQuery{UserIDs: []int64{42}}).
+				Return(map[int64]string{42: login.LDAPAuthModule}, lookupErr).Once()
+			hs := &HTTPServer{Cfg: setting.NewCfg(), authInfoService: auth,
+				userService: &usertest.FakeUserService{ExpectedUser: &user.User{ID: 42, UID: "target", OrgID: 7}},
+			}
+			hs.Cfg.LDAPAuthEnabled = true
+			ctx := &contextmodel.ReqContext{
+				Context:      &web.Context{Req: httptest.NewRequest(http.MethodGet, "/api/org/users?userUid=target", nil)},
+				SignedInUser: &user.SignedInUser{OrgID: 7, UserID: 1},
+			}
+			resp := hs.GetOrgUsersForCurrentOrg(ctx).(*response.NormalResponse)
+			if lookupErr != nil {
+				require.Equal(t, http.StatusInternalServerError, resp.Status())
+			} else {
+				require.Equal(t, http.StatusOK, resp.Status())
+				var result []org.OrgUserDTO
+				require.NoError(t, json.Unmarshal(resp.Body(), &result))
+				require.Len(t, result, 1)
+				require.True(t, result[0].IsExternallySynced)
+			}
+			auth.AssertExpectations(t)
+		})
+	}
+}
+
+func TestGetOrgUsersForCurrentOrg_ExactLookupHiddenUsers(t *testing.T) {
+	setupOpenFeatureFlag(t, featuremgmt.FlagKubernetesUsersRedirect, true)
+	for _, lookup := range []string{"userUid=target", "userId=42"} {
+		for _, tc := range []struct {
+			name      string
+			login     string
+			admin     bool
+			hidden    bool
+			wantCount int
+		}{
+			{name: "hidden user excluded", login: "reader", hidden: true},
+			{name: "hidden user sees self", login: "target", hidden: true, wantCount: 1},
+			{name: "server admin sees hidden user", login: "reader", admin: true, hidden: true, wantCount: 1},
+			{name: "visible user included", login: "reader", wantCount: 1},
+		} {
+			t.Run(lookup+"/"+tc.name, func(t *testing.T) {
+				cfg := setting.NewCfg()
+				if tc.hidden {
+					cfg.HiddenUsers = map[string]struct{}{"target": {}}
+				}
+				hs := &HTTPServer{
+					Cfg: cfg, authInfoService: &authinfotest.FakeService{},
+					userService: &usertest.FakeUserService{ExpectedUser: &user.User{
+						ID: 42, UID: "target", Login: "target", OrgID: 7, OrgRole: "Viewer",
+					}},
+				}
+				ctx := &contextmodel.ReqContext{
+					Context:      &web.Context{Req: httptest.NewRequest(http.MethodGet, "/api/org/users?"+lookup, nil)},
+					SignedInUser: &user.SignedInUser{OrgID: 7, UserID: 1, Login: tc.login, IsGrafanaAdmin: tc.admin},
+				}
+				resp := hs.GetOrgUsersForCurrentOrg(ctx).(*response.NormalResponse)
+				require.Equal(t, http.StatusOK, resp.Status())
+				var result []org.OrgUserDTO
+				require.NoError(t, json.Unmarshal(resp.Body(), &result))
+				require.Len(t, result, tc.wantCount)
+				if tc.wantCount > 0 {
+					require.Equal(t, "target", result[0].UID)
+				}
+			})
+		}
+	}
+}
+
+func TestGetOrgUsersForCurrentOrg_UIDRedirectErrors(t *testing.T) {
+	setupOpenFeatureFlag(t, featuremgmt.FlagKubernetesUsersRedirect, true)
+	for _, tc := range []struct {
+		name   string
+		user   *user.User
+		err    error
+		status int
+	}{
+		{name: "missing", err: user.ErrUserNotFound, status: http.StatusOK},
+		{name: "lookup failure", err: errors.New("unavailable"), status: http.StatusInternalServerError},
+		{name: "other organization", user: &user.User{ID: 42, OrgID: 99}, status: http.StatusOK},
+		{name: "service account", user: &user.User{ID: 42, OrgID: 7, IsServiceAccount: true}, status: http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := &usertest.MockService{}
+			service.On("GetByUID", mock.Anything, &user.GetUserByUIDQuery{UID: "target"}).Return(tc.user, tc.err).Once()
+			hs := &HTTPServer{Cfg: setting.NewCfg(), userService: service}
+			ctx := &contextmodel.ReqContext{
+				Context:      &web.Context{Req: httptest.NewRequest(http.MethodGet, "/api/org/users?userUid=target", nil)},
+				SignedInUser: &user.SignedInUser{OrgID: 7, UserID: 1},
+			}
+			resp := hs.GetOrgUsersForCurrentOrg(ctx).(*response.NormalResponse)
+			require.Equal(t, tc.status, resp.Status())
+			if tc.status == http.StatusOK {
+				require.JSONEq(t, "[]", string(resp.Body()))
+			}
+			service.AssertExpectations(t)
+		})
+	}
+}
+
+type lookupUserService struct {
+	usertest.FakeUserService
+	search func(context.Context, *user.SearchUsersQuery) (*user.SearchUserQueryResult, error)
+}
+
+func (s *lookupUserService) Search(ctx context.Context, query *user.SearchUsersQuery) (*user.SearchUserQueryResult, error) {
+	return s.search(ctx, query)
+}
+
+func TestGetOrgUsersForCurrentOrgLookup_KubernetesUsersRedirect(t *testing.T) {
+	for _, tt := range []struct {
+		name            string
+		enforce         bool
+		admin           bool
+		login           string
+		limit           int
+		wantSearchLimit int
+		wantLogins      []string
+	}{
+		{name: "unlicensed lookup uses service identity and hides other hidden users", login: "caller", limit: 10, wantSearchLimit: 12, wantLogins: []string{"visible"}},
+		{name: "licensed lookup keeps caller identity", enforce: true, login: "caller", limit: 10, wantSearchLimit: 10, wantLogins: []string{"visible"}},
+		{name: "hidden callers can see themselves", login: "hidden-self", limit: 10, wantSearchLimit: 12, wantLogins: []string{"hidden-self", "visible"}},
+		{name: "server admins can see hidden users", admin: true, login: "caller", limit: 10, wantSearchLimit: 10, wantLogins: []string{"hidden-self", "hidden-other", "visible"}},
+		{name: "limited lookup fills page after hidden users", login: "caller", limit: 1, wantSearchLimit: 3, wantLogins: []string{"visible"}},
+		{name: "limited hidden caller is trimmed", login: "hidden-self", limit: 1, wantSearchLimit: 3, wantLogins: []string{"hidden-self"}},
+		{name: "limited admin includes hidden users", admin: true, login: "caller", limit: 1, wantSearchLimit: 1, wantLogins: []string{"hidden-self"}},
+		{name: "zero limit uses one default search page", login: "caller", wantSearchLimit: 0, wantLogins: []string{"visible"}},
+		{name: "negative limit uses one default search page", login: "caller", limit: -1, wantSearchLimit: -1, wantLogins: []string{"visible"}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			setupOpenFeatureFlag(t, featuremgmt.FlagKubernetesUsersRedirect, true)
+			cfg := setting.NewCfg()
+			cfg.RBAC.SingleOrganization = true
+			cfg.HiddenUsers = map[string]struct{}{"hidden-self": {}, "hidden-other": {}}
+			license := licensingtest.NewFakeLicensing()
+			license.On("FeatureEnabled", "accesscontrol.enforcement").Return(tt.enforce).Once()
+			t.Cleanup(func() { license.AssertExpectations(t) })
+			caller := &user.SignedInUser{OrgID: 1, UserID: 42, Login: tt.login, IsGrafanaAdmin: tt.admin, Namespace: "org-1"}
+			called := false
+			svc := &lookupUserService{search: func(ctx context.Context, query *user.SearchUsersQuery) (*user.SearchUserQueryResult, error) {
+				called = true
+				require.Equal(t, !tt.enforce, identity.IsServiceIdentity(ctx))
+				requester, err := identity.GetRequester(ctx)
+				require.NoError(t, err)
+				require.Equal(t, caller.OrgID, requester.GetOrgID())
+				require.Equal(t, caller.Namespace, requester.GetNamespace())
+				if tt.enforce {
+					require.Same(t, caller, requester)
+				}
+				require.Same(t, caller, query.SignedInUser)
+				require.Equal(t, caller.OrgID, query.OrgID)
+				require.Equal(t, "lookup", query.Query)
+				require.Equal(t, tt.wantSearchLimit, query.Limit)
+				users := []*user.UserSearchHitDTO{
+					{ID: 42, UID: "self", Login: "hidden-self"},
+					{ID: 43, UID: "other", Login: "hidden-other"},
+					{ID: 44, UID: "visible", Login: "visible"},
+				}
+				if query.Limit > 0 && query.Limit < len(users) {
+					users = users[:query.Limit]
+				}
+				return &user.SearchUserQueryResult{Users: users, TotalCount: 3}, nil
+			}}
+			hs := &HTTPServer{Cfg: cfg, License: license, userService: svc}
+			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/org/users/lookup?query=lookup&limit=%d", tt.limit), nil)
+			req = req.WithContext(identity.WithRequester(req.Context(), caller))
+			ctx := &contextmodel.ReqContext{Context: &web.Context{Req: req}, SignedInUser: caller}
+			resp := hs.GetOrgUsersForCurrentOrgLookup(ctx)
+			require.True(t, called)
+			normalResp, ok := resp.(*response.NormalResponse)
+			require.True(t, ok)
+			require.Equal(t, http.StatusOK, normalResp.Status())
+			var got []dtos.UserLookupDTO
+			require.NoError(t, json.Unmarshal(normalResp.Body(), &got))
+			logins := make([]string, 0, len(got))
+			for _, u := range got {
+				logins = append(logins, u.Login)
+			}
+			require.ElementsMatch(t, tt.wantLogins, logins)
+		})
+	}
+}
+
+func TestGetOrgUsersForCurrentOrgLookup_KubernetesUsersRedirect_Pagination(t *testing.T) {
+	for _, tt := range []struct {
+		name        string
+		limit       int
+		userCount   int
+		hiddenCount int
+		failPage    int
+		enforce     bool
+		wantCount   int
+		wantCalls   int
+	}{
+		{name: "oversized limit is capped", limit: 5000, userCount: 6000, wantCount: 1000, wantCalls: 1},
+		{name: "oversized limit with hidden users is capped", limit: 5000, userCount: 6000, hiddenCount: 2, wantCount: 1000, wantCalls: 2},
+		{name: "licensed lookup uses a single page", limit: 1000, userCount: 1002, hiddenCount: 2, enforce: true, wantCount: 998, wantCalls: 1},
+		{name: "licensed lookup ignores totals that include filtered users", limit: 1000, userCount: 2000, hiddenCount: 1000, enforce: true, wantCalls: 1},
+		{name: "maximum limit with hidden users", limit: 1000, userCount: 1002, hiddenCount: 2, wantCount: 1000, wantCalls: 2},
+		{name: "near maximum trims second page", limit: 999, userCount: 1010, hiddenCount: 2, wantCount: 999, wantCalls: 2},
+		{name: "short final page", limit: 1000, userCount: 1001, hiddenCount: 2, wantCount: 999, wantCalls: 2},
+		{name: "full final page stops at total count", limit: 1000, userCount: 1000, hiddenCount: 2, wantCount: 998, wantCalls: 1},
+		{name: "full visible page needs no more requests", limit: 1000, userCount: 1010, wantCount: 1000, wantCalls: 1},
+		{name: "entire first page hidden", limit: 1000, userCount: 2000, hiddenCount: 1000, wantCount: 1000, wantCalls: 2},
+		{name: "empty directory", limit: 1000, wantCalls: 1},
+		{name: "second page error", limit: 1000, userCount: 1002, hiddenCount: 2, failPage: 2, wantCalls: 2},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			setupOpenFeatureFlag(t, featuremgmt.FlagKubernetesUsersRedirect, true)
+			cfg := setting.NewCfg()
+			cfg.RBAC.SingleOrganization = true
+			cfg.HiddenUsers = make(map[string]struct{})
+			users := searchHits(tt.userCount, 1)
+			for _, u := range users[:tt.hiddenCount] {
+				cfg.HiddenUsers[u.Login] = struct{}{}
+			}
+			license := licensingtest.NewFakeLicensing()
+			license.On("FeatureEnabled", "accesscontrol.enforcement").Return(tt.enforce).Once()
+			t.Cleanup(func() { license.AssertExpectations(t) })
+			caller := &user.SignedInUser{OrgID: 1, Login: "caller", Namespace: "org-1"}
+			calls := 0
+			svc := &lookupUserService{search: func(ctx context.Context, query *user.SearchUsersQuery) (*user.SearchUserQueryResult, error) {
+				calls++
+				require.LessOrEqual(t, calls, tt.wantCalls)
+				require.Equal(t, calls, query.Page)
+				require.Equal(t, 1000, query.Limit)
+				require.Equal(t, !tt.enforce, identity.IsServiceIdentity(ctx))
+				if query.Page == tt.failPage {
+					return nil, errors.New("search failed")
+				}
+				start := (query.Page - 1) * query.Limit
+				end := min(start+query.Limit, len(users))
+				pageUsers := users[start:end]
+				// Searches as the caller can filter users after paging while still counting them.
+				if tt.enforce {
+					visible := make([]*user.UserSearchHitDTO, 0, len(pageUsers))
+					for _, u := range pageUsers {
+						if _, hidden := cfg.HiddenUsers[u.Login]; !hidden {
+							visible = append(visible, u)
+						}
+					}
+					pageUsers = visible
+				}
+				return &user.SearchUserQueryResult{Users: pageUsers, TotalCount: int64(len(users))}, nil
+			}}
+			hs := &HTTPServer{Cfg: cfg, License: license, userService: svc}
+			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/org/users/lookup?limit=%d", tt.limit), nil)
+			req = req.WithContext(identity.WithRequester(req.Context(), caller))
+			ctx := &contextmodel.ReqContext{Context: &web.Context{Req: req}, SignedInUser: caller}
+			resp := hs.GetOrgUsersForCurrentOrgLookup(ctx)
+			require.Equal(t, tt.wantCalls, calls)
+			if tt.failPage > 0 {
+				require.Equal(t, http.StatusInternalServerError, resp.Status())
+				return
+			}
+			require.Equal(t, http.StatusOK, resp.Status())
+			normalResp, ok := resp.(*response.NormalResponse)
+			require.True(t, ok)
+			var got []dtos.UserLookupDTO
+			require.NoError(t, json.Unmarshal(normalResp.Body(), &got))
+			require.Len(t, got, tt.wantCount)
+			for i, u := range got {
+				require.Equal(t, users[tt.hiddenCount+i].Login, u.Login)
+			}
+		})
+	}
+}
+
 func TestUpdateOrgUserForCurrentOrg_KubernetesUsersRedirect(t *testing.T) {
 	permissions := []accesscontrol.Permission{
 		{Action: accesscontrol.ActionOrgUsersRead, Scope: "users:*"},
@@ -1049,8 +1451,8 @@ func TestUpdateOrgUserForCurrentOrg_KubernetesUsersRedirect(t *testing.T) {
 	orgUsersWithTwoAdmins := user.SearchUserQueryResult{
 		TotalCount: 2,
 		Users: []*user.UserSearchHitDTO{
-			{ID: 1, Login: "target", Role: string(identity.RoleAdmin)},
-			{ID: 2, Login: "other", Role: string(identity.RoleAdmin)},
+			{ID: 1, Login: "target", Role: string(authlib.RoleAdmin)},
+			{ID: 2, Login: "other", Role: string(authlib.RoleAdmin)},
 		},
 	}
 
@@ -1081,7 +1483,7 @@ func TestUpdateOrgUserForCurrentOrg_KubernetesUsersRedirect(t *testing.T) {
 
 	sendPatch := func(t *testing.T, server *webtest.Server, role string) int {
 		signedInUser := userWithPermissions(1, permissions)
-		signedInUser.OrgRole = identity.RoleAdmin
+		signedInUser.OrgRole = authlib.RoleAdmin
 		body := fmt.Sprintf(`{"role": %q}`, role)
 		req := server.NewRequest(http.MethodPatch, "/api/org/users/1", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")
@@ -1102,7 +1504,7 @@ func TestUpdateOrgUserForCurrentOrg_KubernetesUsersRedirect(t *testing.T) {
 		require.NotNil(t, d.updateCmd)
 		assert.Equal(t, int64(1), d.updateCmd.UserID)
 		require.NotNil(t, d.updateCmd.OrgRole)
-		assert.Equal(t, string(identity.RoleEditor), *d.updateCmd.OrgRole)
+		assert.Equal(t, string(authlib.RoleEditor), *d.updateCmd.OrgRole)
 	})
 
 	t.Run("returns 500 when the user service update fails", func(t *testing.T) {
@@ -1120,8 +1522,8 @@ func TestUpdateOrgUserForCurrentOrg_KubernetesUsersRedirect(t *testing.T) {
 		d := &deps{searchUsers: user.SearchUserQueryResult{
 			TotalCount: 2,
 			Users: []*user.UserSearchHitDTO{
-				{ID: 1, Login: "target", Role: string(identity.RoleAdmin)},
-				{ID: 2, Login: "other", Role: string(identity.RoleViewer)},
+				{ID: 1, Login: "target", Role: string(authlib.RoleAdmin)},
+				{ID: 2, Login: "other", Role: string(authlib.RoleViewer)},
 			},
 		}}
 		statusCode := sendPatch(t, setup(t, d), "Editor")
@@ -1138,7 +1540,7 @@ func TestUpdateOrgUserForCurrentOrg_KubernetesUsersRedirect(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, statusCode)
 		require.NotNil(t, d.updateCmd)
-		assert.Equal(t, string(identity.RoleAdmin), *d.updateCmd.OrgRole)
+		assert.Equal(t, string(authlib.RoleAdmin), *d.updateCmd.OrgRole)
 	})
 
 	t.Run("keeps using the legacy org service when the flag is disabled", func(t *testing.T) {
@@ -1161,8 +1563,8 @@ func TestRemoveOrgUserForCurrentOrg_KubernetesUsersRedirect(t *testing.T) {
 	orgUsersWithTwoAdmins := user.SearchUserQueryResult{
 		TotalCount: 2,
 		Users: []*user.UserSearchHitDTO{
-			{ID: 1, Login: "target", Role: string(identity.RoleAdmin)},
-			{ID: 2, Login: "other", Role: string(identity.RoleAdmin)},
+			{ID: 1, Login: "target", Role: string(authlib.RoleAdmin)},
+			{ID: 2, Login: "other", Role: string(authlib.RoleAdmin)},
 		},
 	}
 
@@ -1198,7 +1600,7 @@ func TestRemoveOrgUserForCurrentOrg_KubernetesUsersRedirect(t *testing.T) {
 
 	sendDelete := func(t *testing.T, server *webtest.Server) int {
 		signedInUser := userWithPermissions(1, permissions)
-		signedInUser.OrgRole = identity.RoleAdmin
+		signedInUser.OrgRole = authlib.RoleAdmin
 		req := server.NewRequest(http.MethodDelete, "/api/org/users/1", nil)
 		res, err := server.Send(webtest.RequestWithSignedInUser(req, signedInUser))
 		require.NoError(t, err)
@@ -1232,8 +1634,8 @@ func TestRemoveOrgUserForCurrentOrg_KubernetesUsersRedirect(t *testing.T) {
 		d := &deps{singleOrg: true, searchUsers: user.SearchUserQueryResult{
 			TotalCount: 2,
 			Users: []*user.UserSearchHitDTO{
-				{ID: 1, Login: "target", Role: string(identity.RoleAdmin)},
-				{ID: 2, Login: "other", Role: string(identity.RoleViewer)},
+				{ID: 1, Login: "target", Role: string(authlib.RoleAdmin)},
+				{ID: 2, Login: "other", Role: string(authlib.RoleViewer)},
 			},
 		}}
 		statusCode := sendDelete(t, setup(t, d))

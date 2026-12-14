@@ -166,12 +166,12 @@ export const LogsTable = ({
     return (
       !!options.buildLinkToLogLine ||
       !(
-        data?.request?.app !== CoreApp.Dashboard &&
-        data?.request?.app !== CoreApp.PanelEditor &&
-        data?.request?.app !== CoreApp.PanelViewer
+        data.request?.app !== CoreApp.Dashboard &&
+        data.request?.app !== CoreApp.PanelEditor &&
+        data.request?.app !== CoreApp.PanelViewer
       )
     );
-  }, [data?.request?.app, options.buildLinkToLogLine]);
+  }, [data.request?.app, options.buildLinkToLogLine]);
 
   const onPermalinkClick: BuildLinkToLogLine = useCallback(
     (logId: string) => {

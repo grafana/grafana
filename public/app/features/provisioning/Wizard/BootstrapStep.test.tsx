@@ -255,7 +255,7 @@ describe('BootstrapStep', () => {
         data: {
           instance: [
             { group: 'dashboard.grafana.app', count: 5 },
-            { group: 'folders', count: 2 },
+            { group: 'folder.grafana.app', count: 2 },
           ],
         },
         isLoading: false,

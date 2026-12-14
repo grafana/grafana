@@ -111,6 +111,20 @@ describe('usePagination', () => {
     expect(result.current.rowWindow).toBeUndefined();
   });
 
+  it('pages a panel sized to its content at the configured page size, laying it out by content', () => {
+    const { result } = setup({ fitContent: true, height: 0, pageSize: 20 });
+
+    expect(result.current.rowWindow).toEqual({ start: 0, count: 20 });
+    expect(result.current.fitHeight).toBeUndefined();
+  });
+
+  it('fits pages to the cap of a capped panel sized to its content, and lays it out at the cap', () => {
+    const { result } = setup({ fitContent: true, height: 0, fitMaxHeight: 400 });
+
+    expect(result.current.rowWindow).toEqual({ start: 0, count: 15 });
+    expect(result.current.fitHeight).toBe(400);
+  });
+
   it('shows no control when the page holds every row, which is not paging', () => {
     const { result } = setup({ pageSize: 200 });
 
@@ -244,6 +258,22 @@ describe('usePagination', () => {
     const { result } = setup({}, pane);
 
     expect(result.current.rowWindow?.count).toBe(15);
+  });
+
+  it('refits when resizing the preview wraps rows at the same overall panel width', () => {
+    let contentHeight = 750;
+    let previewWidth = 500;
+    const element = measurableBox(() => contentHeight, 300);
+    Object.defineProperty(element, 'clientWidth', { get: () => previewWidth });
+    const { result } = setup({}, element);
+    expect(result.current.rowWindow?.count).toBe(6);
+
+    previewWidth = 250;
+    contentHeight = 600;
+    act(() => {
+      element.dispatchEvent(new Event('text-content-resized'));
+    });
+    expect(result.current.rowWindow?.count).toBe(3);
   });
 
   it('holds the refitted page size instead of measuring its own last measurement again', () => {

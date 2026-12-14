@@ -1,11 +1,13 @@
+import { type WithAccessControlMetadata } from '@grafana/data';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type FolderDTO } from 'app/types/folders';
 
 import { type BrowseDashboardsPermissions } from './types';
 
-function checkFolderPermission(action: AccessControlAction, folderDTO?: FolderDTO) {
-  return folderDTO ? contextSrv.hasPermissionInMetadata(action, folderDTO) : contextSrv.hasPermission(action);
+/** Whether the user holds `action` in `folder`, going by its access info, or anywhere when none is given. */
+export function checkFolderPermission(action: AccessControlAction, folder?: WithAccessControlMetadata) {
+  return folder ? contextSrv.hasPermissionInMetadata(action, folder) : contextSrv.hasPermission(action);
 }
 
 function checkCanCreateFolders(folderDTO?: FolderDTO) {

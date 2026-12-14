@@ -179,7 +179,7 @@ func TestAppAdmission_Admit(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			adm := newAppAdmission(test.manifestData, test.appGetter)
-			err := adm.Admit(context.Background(), test.req, nil)
+			err := adm.Admit(t.Context(), test.req, nil)
 			assert.Equal(t, test.expectedError, err)
 			if test.expectedObj != nil {
 				assert.Equal(t, test.expectedObj, test.req.GetObject())
@@ -347,7 +347,7 @@ func TestAppAdmission_Validate(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			adm := newAppAdmission(test.manifestData, test.appGetter)
-			err := adm.Validate(context.Background(), test.req, nil)
+			err := adm.Validate(t.Context(), test.req, nil)
 			assert.Equal(t, test.expectedError, err)
 		})
 	}
@@ -722,7 +722,7 @@ func TestAppAdmission_ValidateErrorStatus(t *testing.T) {
 	})
 	req := admission.NewAttributesRecord(&resource.UntypedObject{}, nil, TestKind.GroupVersionKind(), "default", "foo", TestKind.GroupVersionResource(), "", admission.Create, &metav1.CreateOptions{}, false, nil)
 
-	err := adm.Validate(context.Background(), req, nil)
+	err := adm.Validate(t.Context(), req, nil)
 	require.Error(t, err)
 	assert.True(t, apierrors.IsInvalid(err))
 	var status apierrors.APIStatus

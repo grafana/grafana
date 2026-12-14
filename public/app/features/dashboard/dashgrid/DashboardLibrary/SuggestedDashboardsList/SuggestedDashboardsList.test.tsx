@@ -1,7 +1,9 @@
 import { act, screen, waitFor } from '@testing-library/react';
 import { render } from 'test/test-utils';
 
+import { openAssistant } from '@grafana/assistant';
 import { locationService } from '@grafana/runtime';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { TrackingProvider } from '../TrackingContext';
 import { fetchCommunityDashboards } from '../api/dashboardLibraryApi';
@@ -11,6 +13,16 @@ import { onUseCommunityDashboard } from '../utils/communityDashboardHelpers';
 import { createMockGnetDashboard, createMockPluginDashboard } from '../utils/test-utils';
 
 import { SuggestedDashboardsList } from './SuggestedDashboardsList';
+
+jest.mock('@grafana/assistant', () => {
+  // The real hook returns the module's openAssistant, so a call from the card at the click shows up here too.
+  const openAssistant = jest.fn();
+  return {
+    ...jest.requireActual('@grafana/assistant'),
+    openAssistant,
+    useAssistant: jest.fn(() => ({ isAvailable: true, openAssistant })),
+  };
+});
 
 jest.mock('../api/dashboardLibraryApi', () => ({
   fetchCommunityDashboards: jest.fn(),
@@ -228,6 +240,37 @@ describe('SuggestedDashboardsList', () => {
           dashboard: expect.objectContaining({ id: 1 }),
           datasourceUid: 'test-ds-uid',
         })
+      );
+    });
+  });
+
+  describe('Customize with Assistant', () => {
+    beforeEach(() => setTestFlags({ suggestedDashboardsAssistantButton: true }));
+
+    afterEach(async () => {
+      await act(async () => {
+        setTestFlags({});
+      });
+    });
+
+    it('opens the Assistant on a community dashboard only once the dashboard opens', async () => {
+      mockFetchCommunityDashboards.mockResolvedValue({ page: 1, pages: 1, items: [communityDashboard1] });
+      const { user } = await setup({ communityDashboards: [communityDashboard1] });
+      await waitFor(() => expect(screen.getByText('Community Dashboard 1')).toBeInTheDocument());
+
+      await user.click(screen.getByRole('button', { name: 'Customize with Assistant: Community Dashboard 1' }));
+
+      await waitFor(() => expect(onUseCommunityDashboard).toHaveBeenCalled());
+      const { assistantSource, onTemplateOpened } = jest.mocked(onUseCommunityDashboard).mock.calls[0][0];
+      expect(assistantSource).toBe('assistant_button');
+      // Fetching the dashboard and mapping its data sources come first; a failed fetch or a cancelled mapping never
+      // gets here.
+      expect(openAssistant).not.toHaveBeenCalled();
+
+      onTemplateOpened?.();
+
+      expect(openAssistant).toHaveBeenCalledWith(
+        expect.objectContaining({ origin: 'dashboard-library/use-dashboard', mode: 'dashboarding', autoSend: true })
       );
     });
   });

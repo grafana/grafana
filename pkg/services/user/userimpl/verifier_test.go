@@ -32,7 +32,7 @@ func TestVerifier_Start(t *testing.T) {
 	verifier := ProvideVerifier(setting.NewCfg(), us, ts, ns, is)
 	t.Run("should error if email already exist for other user", func(t *testing.T) {
 		us.ExpectedUser = &user.User{ID: 1}
-		err := verifier.Start(context.Background(), user.StartVerifyEmailCommand{
+		err := verifier.Start(t.Context(), user.StartVerifyEmailCommand{
 			User:   user.User{ID: 2},
 			Email:  "some@example.com",
 			Action: user.EmailUpdateAction,
@@ -64,7 +64,7 @@ func TestVerifier_Start(t *testing.T) {
 			c.updateCalled = true
 			return nil
 		}
-		err := verifier.Start(context.Background(), user.StartVerifyEmailCommand{
+		err := verifier.Start(t.Context(), user.StartVerifyEmailCommand{
 			User:   user.User{ID: 2},
 			Email:  "some@example.com",
 			Action: user.EmailUpdateAction,
@@ -99,7 +99,7 @@ func TestVerifier_Start(t *testing.T) {
 			c.updateCalled = true
 			return nil
 		}
-		err := verifier.Start(context.Background(), user.StartVerifyEmailCommand{
+		err := verifier.Start(t.Context(), user.StartVerifyEmailCommand{
 			User:   user.User{ID: 2},
 			Email:  "some@example.com",
 			Action: user.EmailUpdateAction,
@@ -131,7 +131,7 @@ func TestVerifier_Complete(t *testing.T) {
 		ts.GetTempUserByCodeFN = func(ctx context.Context, query *tempuser.GetTempUserByCodeQuery) (*tempuser.TempUserDTO, error) {
 			return nil, tempuser.ErrTempUserNotFound
 		}
-		err := verifier.Complete(context.Background(), user.CompleteEmailVerifyCommand{Code: "some-code"})
+		err := verifier.Complete(t.Context(), user.CompleteEmailVerifyCommand{Code: "some-code"})
 		assert.ErrorIs(t, err, errInvalidCode)
 	})
 
@@ -141,7 +141,7 @@ func TestVerifier_Complete(t *testing.T) {
 				Status: tempuser.TmpUserEmailUpdateCompleted,
 			}, nil
 		}
-		err := verifier.Complete(context.Background(), user.CompleteEmailVerifyCommand{Code: "some-code"})
+		err := verifier.Complete(t.Context(), user.CompleteEmailVerifyCommand{Code: "some-code"})
 		assert.ErrorIs(t, err, errInvalidCode)
 	})
 
@@ -152,7 +152,7 @@ func TestVerifier_Complete(t *testing.T) {
 				EmailSent: false,
 			}, nil
 		}
-		err := verifier.Complete(context.Background(), user.CompleteEmailVerifyCommand{Code: "some-code"})
+		err := verifier.Complete(t.Context(), user.CompleteEmailVerifyCommand{Code: "some-code"})
 		assert.ErrorIs(t, err, errInvalidCode)
 	})
 
@@ -164,7 +164,7 @@ func TestVerifier_Complete(t *testing.T) {
 				EmailSentOn: time.Now().Add(-10 * time.Hour),
 			}, nil
 		}
-		err := verifier.Complete(context.Background(), user.CompleteEmailVerifyCommand{Code: "some-code"})
+		err := verifier.Complete(t.Context(), user.CompleteEmailVerifyCommand{Code: "some-code"})
 		assert.ErrorIs(t, err, errExpiredCode)
 	})
 
@@ -178,7 +178,7 @@ func TestVerifier_Complete(t *testing.T) {
 		}
 		us.ExpectedError = user.ErrUserNotFound
 
-		err := verifier.Complete(context.Background(), user.CompleteEmailVerifyCommand{Code: "some-code"})
+		err := verifier.Complete(t.Context(), user.CompleteEmailVerifyCommand{Code: "some-code"})
 		assert.ErrorIs(t, err, user.ErrUserNotFound)
 	})
 
@@ -216,7 +216,7 @@ func TestVerifier_Complete(t *testing.T) {
 			return nil
 		}
 
-		err := verifier.Complete(context.Background(), user.CompleteEmailVerifyCommand{Code: "some-code"})
+		err := verifier.Complete(t.Context(), user.CompleteEmailVerifyCommand{Code: "some-code"})
 		assert.NoError(t, err)
 		assert.True(t, c.updateCalled)
 		assert.True(t, c.updateStatusCalled)
@@ -257,7 +257,7 @@ func TestVerifier_Complete(t *testing.T) {
 			return nil
 		}
 
-		err := verifier.Complete(context.Background(), user.CompleteEmailVerifyCommand{Code: "some-code"})
+		err := verifier.Complete(t.Context(), user.CompleteEmailVerifyCommand{Code: "some-code"})
 		assert.NoError(t, err)
 		assert.True(t, c.updateCalled)
 		assert.True(t, c.updateStatusCalled)

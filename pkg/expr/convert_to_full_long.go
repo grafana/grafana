@@ -3,6 +3,7 @@ package expr
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/grafana/grafana-plugin-sdk-go/data"
@@ -31,6 +32,12 @@ func ConvertToFullLong(frames data.Frames) (data.Frames, error) {
 		return nil, fmt.Errorf("input frame missing FrameMeta.Type")
 	}
 
+	// Prometheus "Both" queries mix instant (numeric-multi) and range (timeseries-multi)
+	// frames in any order. Only the time-series converter keeps the rows of both.
+	if inputType == data.FrameTypeNumericMulti && hasFrameType(frames, data.FrameTypeTimeSeriesMulti) {
+		inputType = data.FrameTypeTimeSeriesMulti
+	}
+
 	switch inputType {
 	case data.FrameTypeNumericMulti:
 		return convertNumericMultiToFullLong(frames)
@@ -56,8 +63,12 @@ func convertNumericWideToFullLong(frames data.Frames) (data.Frames, error) {
 		return nil, fmt.Errorf("expected exactly one frame for wide format, but got %d", len(frames))
 	}
 	inputFrame := frames[0]
-	if inputFrame.Rows() > 1 {
-		return nil, fmt.Errorf("expected no more than one row in the frame, but got %d", inputFrame.Rows())
+	// Check every field: Rows() reads only the first one, and fields merged from
+	// numeric-multi frames can have different lengths.
+	for _, field := range inputFrame.Fields {
+		if field.Len() > 1 {
+			return nil, fmt.Errorf("expected no more than one row in the frame, but field %q has %d rows", field.Name, field.Len())
+		}
 	}
 
 	var (
@@ -125,8 +136,9 @@ func convertNumericWideToFullLong(frames data.Frames) (data.Frames, error) {
 	if hasDisplayCol {
 		fields = append(fields, data.NewField(SQLDisplayFieldName, nil, displayCol))
 	}
+	labelCols := labelColumnNames(labelKeys, fields)
 	for _, k := range labelKeys {
-		fields = append(fields, data.NewField(k, nil, labelValues[k]))
+		fields = append(fields, data.NewField(labelCols[k], nil, labelValues[k]))
 	}
 
 	out := data.NewFrame("", fields...)
@@ -147,7 +159,13 @@ func convertTimeSeriesMultiToFullLong(frames data.Frames) (data.Frames, error) {
 	labelKeysSet := map[string]struct{}{}
 	hasDisplayCol := false
 
-	for _, frame := range frames {
+	for frameIdx, frame := range frames {
+		// Like the dataplane reader, skip frames of other types, such as untyped
+		// exemplar frames, so they do not become metric rows. Keep numeric-multi
+		// frames, which mix in from Prometheus "Both" queries.
+		if frame.Meta == nil || (frame.Meta.Type != data.FrameTypeTimeSeriesMulti && frame.Meta.Type != data.FrameTypeNumericMulti) {
+			continue
+		}
 		var timeField *data.Field
 		for _, f := range frame.Fields {
 			if f.Type() == data.FieldTypeTime {
@@ -156,7 +174,7 @@ func convertTimeSeriesMultiToFullLong(frames data.Frames) (data.Frames, error) {
 			}
 		}
 		if timeField == nil {
-			return nil, fmt.Errorf("missing time field")
+			return nil, fmt.Errorf("frame %d: missing time field", frameIdx)
 		}
 		for _, f := range frame.Fields {
 			if !f.Type().Numeric() {
@@ -235,8 +253,9 @@ func convertTimeSeriesMultiToFullLong(frames data.Frames) (data.Frames, error) {
 	if hasDisplayCol {
 		fields = append(fields, data.NewField(SQLDisplayFieldName, nil, displays))
 	}
+	labelCols := labelColumnNames(labelKeys, fields)
 	for _, k := range labelKeys {
-		fields = append(fields, data.NewField(k, nil, labels[k]))
+		fields = append(fields, data.NewField(labelCols[k], nil, labels[k]))
 	}
 
 	out := data.NewFrame("", fields...)
@@ -360,13 +379,58 @@ func convertTimeSeriesWideToFullLong(frames data.Frames) (data.Frames, error) {
 	if hasDisplayCol {
 		fields = append(fields, data.NewField(SQLDisplayFieldName, nil, displays))
 	}
+	labelCols := labelColumnNames(labelKeys, fields)
 	for _, k := range labelKeys {
-		fields = append(fields, data.NewField(k, nil, labels[k]))
+		fields = append(fields, data.NewField(labelCols[k], nil, labels[k]))
 	}
 
 	out := data.NewFrame("", fields...)
 	out.Meta = &data.FrameMeta{Type: timeseriesFullLongType}
 	return data.Frames{out}, nil
+}
+
+// labelColumnNames maps each label key to the name of its column. A key that
+// matches a generated column gets a "label_" prefix until the name is unique,
+// so SQL can still reference both columns. The SQL engine compares column names
+// without case, so the check does too. Other keys keep their name.
+func labelColumnNames(labelKeys []string, generated []*data.Field) map[string]string {
+	generatedNames := make(map[string]struct{}, len(generated))
+	for _, f := range generated {
+		generatedNames[strings.ToLower(f.Name)] = struct{}{}
+	}
+	taken := make(map[string]struct{}, len(generated)+len(labelKeys))
+	for n := range generatedNames {
+		taken[n] = struct{}{}
+	}
+	for _, k := range labelKeys {
+		taken[strings.ToLower(k)] = struct{}{}
+	}
+
+	names := make(map[string]string, len(labelKeys))
+	for _, k := range labelKeys {
+		name := k
+		if _, clash := generatedNames[strings.ToLower(k)]; clash {
+			name = "label_" + k
+			for {
+				if _, ok := taken[strings.ToLower(name)]; !ok {
+					break
+				}
+				name = "label_" + name
+			}
+			taken[strings.ToLower(name)] = struct{}{}
+		}
+		names[k] = name
+	}
+	return names
+}
+
+func hasFrameType(frames data.Frames, t data.FrameType) bool {
+	for _, f := range frames {
+		if f.Meta != nil && f.Meta.Type == t {
+			return true
+		}
+	}
+	return false
 }
 
 func supportedToLongConversion(inputType data.FrameType) bool {

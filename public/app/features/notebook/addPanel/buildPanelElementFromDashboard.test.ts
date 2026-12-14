@@ -1,6 +1,18 @@
+import {
+  type AnnotationQuery,
+  dataFrameFromJSON,
+  type DataFrameJSON,
+  getDefaultTimeRange,
+  LoadingState,
+  toDataFrame,
+} from '@grafana/data';
 import { getDataSourceInstance } from '@grafana/runtime';
 import {
   CustomVariable,
+  sceneGraph,
+  SceneDataNode,
+  SceneFlexItem,
+  SceneFlexLayout,
   type SceneObject,
   SceneQueryRunner,
   SceneTimeRange,
@@ -12,7 +24,11 @@ import {
 import { type DataQuery } from '@grafana/schema';
 import { LibraryPanelBehavior } from 'app/features/dashboard-scene/scene/LibraryPanelBehavior';
 
-import { buildPanelElementFromDashboard } from './buildPanelElementFromDashboard';
+import {
+  buildPanelAnnotationsFromDashboard,
+  buildPanelElementFromDashboard,
+  hasPanelAnnotations,
+} from './buildPanelElementFromDashboard';
 
 const interpolateVariablesInQueries = jest.fn();
 
@@ -336,5 +352,87 @@ describe('buildPanelElementFromDashboard', () => {
 
       expect(element.kind).toBe('LibraryPanel');
     });
+  });
+});
+
+describe('buildPanelAnnotationsFromDashboard', () => {
+  const builtIn: AnnotationQuery = { name: 'Annotations & Alerts', enable: true, hide: true, iconColor: 'cyan' };
+  const deploys: AnnotationQuery = { name: 'Deploys', enable: true, hide: false, iconColor: 'blue' };
+
+  /** A panel showing these annotation rows, as a layer leaves them after processing. */
+  function panelShowing(rows: Array<{ time: number; text: string; source: AnnotationQuery }>) {
+    const frame = toDataFrame(
+      rows.map((row) => ({ ...row, color: '#00f', type: row.source.name, isRegion: false, panelId: 1 }))
+    );
+    return new VizPanel({
+      $data: new SceneDataNode({
+        data: { state: LoadingState.Done, series: [], timeRange: getDefaultTimeRange(), annotations: [frame] },
+      }),
+    });
+  }
+
+  function frozenRows(snapshot: DataFrameJSON[]) {
+    const frame = dataFrameFromJSON(snapshot[0]);
+    return {
+      fields: frame.fields.map((field) => field.name),
+      texts: frame.fields.find((field) => field.name === 'text')?.values,
+    };
+  }
+
+  it('freezes what the panel shows into one layer per source layer, keeping its name and look', () => {
+    const panel = panelShowing([
+      { time: 1700000000000, text: 'deploy v1', source: deploys },
+      { time: 1700000100000, text: 'manual note', source: builtIn },
+      { time: 1700000200000, text: 'deploy v2', source: deploys },
+    ]);
+
+    const annotations = buildPanelAnnotationsFromDashboard(panel);
+
+    expect(
+      annotations.map(({ spec: { name, enable, hide, iconColor } }) => ({ name, enable, hide, iconColor }))
+    ).toEqual([
+      { name: 'Deploys', enable: true, hide: false, iconColor: 'blue' },
+      { name: 'Annotations & Alerts', enable: true, hide: true, iconColor: 'cyan' },
+    ]);
+    expect(annotations.map((annotation) => frozenRows(annotation.spec.query.spec.snapshot))).toEqual([
+      { fields: ['time', 'text', 'panelId'], texts: ['deploy v1', 'deploy v2'] },
+      { fields: ['time', 'text', 'panelId'], texts: ['manual note'] },
+    ]);
+  });
+
+  it('offers annotations only for a panel that is showing some', () => {
+    expect(hasPanelAnnotations(panelShowing([{ time: 1700000000000, text: 'deploy', source: deploys }]))).toBe(true);
+    expect(hasPanelAnnotations(panelShowing([]))).toBe(false);
+  });
+
+  it("offers none for a panel without data of its own, rather than its dashboard's", () => {
+    const { $data } = panelShowing([{ time: 1700000000000, text: 'deploy', source: deploys }]).state;
+    const text = new VizPanel({ pluginId: 'text' });
+    new SceneFlexLayout({ $data: $data?.clone(), children: [new SceneFlexItem({ body: text })] });
+
+    // The dashboard's annotations are within reach of the panel, just not its own.
+    expect(sceneGraph.getData(text).state.data?.annotations?.[0].length).toBe(1);
+    expect(hasPanelAnnotations(text)).toBe(false);
+    expect(buildPanelAnnotationsFromDashboard(text)).toEqual([]);
+  });
+
+  // Exemplars reach a panel as annotation frames too, but no layer emitted them, so there is nothing to copy.
+  it('offers none for a panel showing only exemplars', () => {
+    const exemplars = toDataFrame({
+      name: 'exemplar',
+      fields: [
+        { name: 'Time', values: [1700000000000] },
+        { name: 'Value', values: [0.42] },
+        { name: 'traceID', values: ['abc123'] },
+      ],
+    });
+    const panel = new VizPanel({
+      $data: new SceneDataNode({
+        data: { state: LoadingState.Done, series: [], timeRange: getDefaultTimeRange(), annotations: [exemplars] },
+      }),
+    });
+
+    expect(hasPanelAnnotations(panel)).toBe(false);
+    expect(buildPanelAnnotationsFromDashboard(panel)).toEqual([]);
   });
 });

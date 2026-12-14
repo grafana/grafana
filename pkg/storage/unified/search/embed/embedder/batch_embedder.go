@@ -138,6 +138,8 @@ type RetryableError struct {
 	Err error
 	// RetryAfter is the provider's suggested minimum delay; zero means no hint.
 	RetryAfter time.Duration
+	// Throttled is set when the provider rejected the call for rate or quota limits.
+	Throttled bool
 }
 
 func (e *RetryableError) Error() string {

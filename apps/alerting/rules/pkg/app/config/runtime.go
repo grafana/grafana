@@ -7,28 +7,18 @@ import (
 
 	"github.com/grafana/grafana-app-sdk/simple"
 
-	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v0alpha1"
+	"github.com/grafana/grafana/apps/alerting/rules/pkg/apis/alerting/v1beta1"
 )
 
 type RuleRef struct {
-	UID       string
-	FolderUID string
-}
-
-type RuleSequenceMembership struct {
-	SequenceUID string
-	Found       bool
+	UID         string
+	FolderUID   string
+	IsRecording bool
 }
 
 var (
 	ErrInvalidRuntimeConfig = errors.New("invalid runtime config provided to alerting/rules app")
 )
-
-// RuleSequenceMembershipResolver resolves which RuleSequence (if any) owns a
-// given set of rule UIDs. Implementations must be safe for concurrent use.
-type RuleSequenceMembershipResolver interface {
-	Resolve(ctx context.Context, uids []string) (map[string]RuleSequenceMembership, error)
-}
 
 // RuntimeConfig holds configuration values needed at runtime by the alerting/rules app from the running Grafana instance.
 type RuntimeConfig struct {
@@ -38,15 +28,20 @@ type RuntimeConfig struct {
 	BaseEvaluationInterval time.Duration
 	// set of strings which are illegal for label keys on rules
 	ReservedLabelKeys             map[string]struct{}
-	NotificationSettingsValidator func(ctx context.Context, notificationSettings v0alpha1.AlertRuleNotificationSettings) error
+	NotificationSettingsValidator func(ctx context.Context, notificationSettings v1beta1.AlertRuleNotificationSettings) error
 	ResolveRuleRef                func(ctx context.Context, uid string) (RuleRef, bool, error)
-	// MembershipResolver is used by admission validators to look up which
-	// RuleSequence (if any) owns a rule UID. The default implementation is a
-	// watch-backed in-memory index that provides O(1) lookups.
-	MembershipResolver RuleSequenceMembershipResolver
-	// WatchNamespace scopes the RuleSequence informer to one namespace. Empty
-	// watches all namespaces (on-prem default); in cloud it must be the stack
-	// namespace, else the all-namespace watch is rejected as a mismatch.
+	// ResolveSequenceMemberships maps each of the given recording and alert rule
+	// UIDs that a RuleSequence in namespace owns to that sequence's name; unowned
+	// UIDs are absent. Each kind gets its own map because a recording rule and an
+	// alert rule can share a name.
+	ResolveSequenceMemberships func(ctx context.Context, namespace string, recordingRuleUIDs, alertRuleUIDs []string) (recording, alerting map[string]string, err error)
+	// AllowDeletingSequenceMembers permits org cleanup to remove rules even when
+	// membership resolution has not observed sequence deletion yet.
+	AllowDeletingSequenceMembers func(context.Context) (bool, error)
+	// WatchNamespace scopes the RuleSequence finalizer cleanup informer to one
+	// namespace. Empty watches all namespaces. An instance that serves a single
+	// namespace must set it, since its storage identity rejects a watch across
+	// all namespaces.
 	WatchNamespace string
 	// The search handlers back the per-kind compatibility routes. They are built
 	// by the registry with access to the alerting services.

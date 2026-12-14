@@ -3,13 +3,11 @@ package pluginroute
 import (
 	"context"
 
-	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"google.golang.org/grpc"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 
 	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
 	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
-	"github.com/grafana/grafana/pkg/registry/apis/appplugin"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
@@ -31,6 +29,18 @@ func (offlineClientV3) CallRoute(context.Context, *pluginv3.CallRouteRequest) (g
 }
 
 func (offlineClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+	return nil, errOffline
+}
+
+func (offlineClientV3) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	return nil, errOffline
+}
+
+func (offlineClientV3) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	return nil, errOffline
+}
+
+func (offlineClientV3) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
 	return nil, errOffline
 }
 
@@ -93,23 +103,4 @@ func (offlineSearchClient) VectorSearch(context.Context, *resourcepb.VectorSearc
 
 func (offlineSearchClient) HybridSearch(context.Context, *resourcepb.HybridSearchRequest, ...grpc.CallOption) (*resourcepb.HybridSearchResponse, error) {
 	return nil, errOffline
-}
-
-var _ appplugin.PluginClient = offlinePluginClient{}
-var _ appplugin.PluginContextWrapper = offlinePluginContext{}
-
-type offlinePluginClient struct{}
-
-func (offlinePluginClient) CheckHealth(context.Context, *backend.CheckHealthRequest) (*backend.CheckHealthResult, error) {
-	return nil, errOffline
-}
-
-func (offlinePluginClient) CallResource(context.Context, *backend.CallResourceRequest, backend.CallResourceResponseSender) error {
-	return errOffline
-}
-
-type offlinePluginContext struct{}
-
-func (offlinePluginContext) PluginContextForApp(ctx context.Context, _ string, _ *backend.AppInstanceSettings) (context.Context, backend.PluginContext, error) {
-	return ctx, backend.PluginContext{}, errOffline
 }

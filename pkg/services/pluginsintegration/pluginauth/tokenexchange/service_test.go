@@ -1,7 +1,6 @@
 package tokenexchange
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -35,7 +34,7 @@ func TestPolicyFor(t *testing.T) {
 	policy := policyFor("example-app", []string{"grafana"}, testManifest)
 	require.Equal(t, v3.LocalAccessPolicy{
 		PluginID:  "example-app",
-		Audiences: []string{"grafana", "example.ext.grafana.app", "dashboard.grafana.app", "folder.grafana.app"},
+		Audiences: []string{"grafana", "example.ext.grafana.app", "apiextensions.k8s.io", "dashboard.grafana.app", "folder.grafana.app"},
 		Permissions: []string{
 			"example.ext.grafana.app:*",
 			"dashboard.grafana.app/dashboards:get",
@@ -58,8 +57,47 @@ func TestPolicyFor(t *testing.T) {
 	require.Empty(t, noGroup.Permissions, "a manifest without a group requests nothing")
 	require.Equal(t, []string{"plugins.app:access"}, noGroup.DelegatedPermissions)
 
+	delegated := policyFor("example-app", []string{"grafana"}, &app.ManifestData{
+		Group: "example.ext.grafana.app",
+		ExtraPermissions: &app.Permissions{
+			AccessKinds: []app.KindPermission{
+				{Group: "folder.grafana.app", Resource: "folders", Actions: []app.KindPermissionAction{"get"}},
+			},
+			DelegatedAccessKinds: []app.KindPermission{
+				{Group: "dashboard.grafana.app", Resource: "dashboards", Actions: []app.KindPermissionAction{"create", "update"}},
+				{Group: "folder.grafana.app", Resource: "folders", Actions: []app.KindPermissionAction{"get", "list"}},
+			},
+		},
+	})
+	require.Equal(t, v3.LocalAccessPolicy{
+		PluginID:  "example-app",
+		Audiences: []string{"grafana", "example.ext.grafana.app", "apiextensions.k8s.io", "folder.grafana.app", "dashboard.grafana.app"},
+		Permissions: []string{
+			"example.ext.grafana.app:*",
+			"folder.grafana.app/folders:get",
+		},
+		DelegatedPermissions: []string{
+			"plugins.app:access",
+			"example.ext.grafana.app:*",
+			"folder.grafana.app/folders:get",
+			"dashboard.grafana.app/dashboards:create",
+			"dashboard.grafana.app/dashboards:update",
+			"folder.grafana.app/folders:list",
+		},
+	}, delegated, "delegated access kinds are only delegated, and overlapping entries are merged")
+
+	delegatedOnly := policyFor("example-app", []string{"grafana"}, &app.ManifestData{
+		Group: "dashboard.grafana.app",
+		ExtraPermissions: &app.Permissions{DelegatedAccessKinds: []app.KindPermission{
+			{Group: "dashboard.grafana.app", Resource: "dashboards", Actions: []app.KindPermissionAction{"get"}},
+		}},
+	})
+	require.Empty(t, delegatedOnly.Permissions, "a manifest with only delegated kinds grants its own identity nothing")
+	require.Equal(t, []string{"plugins.app:access", "dashboard.grafana.app/dashboards:get"}, delegatedOnly.DelegatedPermissions)
+
 	core := policyFor("example-app", []string{"grafana"}, &app.ManifestData{Group: "dashboard.grafana.app"})
 	require.NotContains(t, core.Permissions, "dashboard.grafana.app:*", "a manifest does not own a core group")
+	require.NotContains(t, core.Audiences, "apiextensions.k8s.io", "only plugin groups are served behind that audience")
 }
 
 // newTestServer serves the token exchange as Grafana's HTTP server would.
@@ -88,7 +126,7 @@ func TestSignAccessToken(t *testing.T) {
 	exchange := func(token string, req authnlib.TokenExchangeRequest) (string, error) {
 		client, err := authnlib.NewTokenExchangeClient(authnlib.TokenExchangeConfig{Token: token, TokenExchangeURL: srv.URL})
 		require.NoError(t, err)
-		rsp, err := client.Exchange(context.Background(), req)
+		rsp, err := client.Exchange(t.Context(), req)
 		if err != nil {
 			return "", err
 		}
@@ -99,9 +137,9 @@ func TestSignAccessToken(t *testing.T) {
 	grafana := authnlib.NewAccessTokenVerifier(authnlib.VerifierConfig{AllowedAudiences: []string{"grafana"}}, keys)
 
 	t.Run("signs the plugin's token", func(t *testing.T) {
-		token, err := exchange(capToken, authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"example.ext.grafana.app", "grafana"}})
+		token, err := exchange(capToken, authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"example.ext.grafana.app", "grafana", "apiextensions.k8s.io"}})
 		require.NoError(t, err)
-		claims, err := grafana.Verify(context.Background(), token)
+		claims, err := grafana.Verify(t.Context(), token)
 		require.NoError(t, err)
 		require.Equal(t, "access-policy:example-app", claims.Subject)
 		require.Contains(t, claims.Rest.Permissions, "dashboard.grafana.app/dashboards:list")
@@ -137,7 +175,7 @@ func TestSignAccessToken(t *testing.T) {
 
 		token, err := exchange(capToken, authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"grafana"}})
 		require.NoError(t, err)
-		claims, err := grafana.Verify(context.Background(), token)
+		claims, err := grafana.Verify(t.Context(), token)
 		require.NoError(t, err)
 		require.NotContains(t, claims.Rest.Permissions, "iam.grafana.app/users:list")
 		require.Contains(t, claims.Rest.Permissions, "dashboard.grafana.app/dashboards:list")
@@ -148,7 +186,7 @@ func TestSignAccessToken(t *testing.T) {
 		require.NoError(t, err)
 		token, err := exchange(otherCAP, authnlib.TokenExchangeRequest{Namespace: "*", Audiences: []string{"grafana"}})
 		require.NoError(t, err)
-		claims, err := grafana.Verify(context.Background(), token)
+		claims, err := grafana.Verify(t.Context(), token)
 		require.NoError(t, err)
 		require.Equal(t, "access-policy:other-app", claims.Subject)
 		require.Empty(t, claims.Rest.Permissions)

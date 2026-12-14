@@ -61,6 +61,12 @@ type CurrentUserInfo struct {
 
 	// Email is the email address for the current identity.
 	Email string `json:"email,omitempty"`
+
+	// Username is the login/username attribute for the current identity.
+	Username string `json:"username,omitempty"`
+
+	// The user teams
+	Teams []string `json:"teams,omitempty"`
 }
 
 func (CurrentUserInfo) OpenAPIModelName() string {

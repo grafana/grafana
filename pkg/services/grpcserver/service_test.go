@@ -2,19 +2,181 @@ package grpcserver
 
 import (
 	"context"
+	"io"
 	"net"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
 	"time"
 
+	"github.com/grafana/authlib/authn"
+	"github.com/grafana/authlib/types"
+	"github.com/grafana/dskit/services"
+	goplugin "github.com/hashicorp/go-plugin"
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/health/grpc_health_v1"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
 
+	pluginv3 "github.com/grafana/grafana-app-sdk/plugin/genproto/grafana/plugin/v3"
+	"github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
 	"github.com/grafana/grafana/pkg/infra/log"
+	"github.com/grafana/grafana/pkg/modules"
+	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/setting"
 )
+
+func TestDSKitDrainTimeout(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	cfg := setting.NewCfg()
+	cfg.GRPCServer.GracefulShutdownTimeout = 50 * time.Millisecond
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	svc, err := ProvideDSKitServiceWithListener(cfg, noop.NewTracerProvider().Tracer(""), prometheus.NewRegistry(), "grpc", listener)
+	require.NoError(t, err)
+	t.Cleanup(svc.GetServer().Stop)
+	t.Cleanup(func() {
+		stopCtx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+		defer cancel()
+		require.NoError(t, services.StopAndAwaitTerminated(stopCtx, svc))
+	})
+	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+	conn, err := grpc.NewClient(svc.GetAddress(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close()) })
+	watch, err := grpc_health_v1.NewHealthClient(conn).Watch(ctx, &grpc_health_v1.HealthCheckRequest{})
+	require.NoError(t, err)
+	_, err = watch.Recv()
+	require.NoError(t, err)
+
+	start := time.Now()
+	var drains sync.WaitGroup
+	for range 3 {
+		drains.Go(svc.Drain)
+	}
+	drained := make(chan struct{})
+	go func() {
+		drains.Wait()
+		close(drained)
+	}()
+	select {
+	case <-drained:
+	case <-ctx.Done():
+		t.Fatal("draining did not honor the graceful shutdown timeout")
+	}
+	require.GreaterOrEqual(t, time.Since(start), cfg.GRPCServer.GracefulShutdownTimeout)
+	for err == nil {
+		_, err = watch.Recv()
+	}
+	require.Error(t, err)
+	// The normal module shutdown must not start a second drain or deadlock.
+	require.NoError(t, services.StopAndAwaitTerminated(ctx, svc))
+}
+
+func TestCoreAppsGRPCAuthentication(t *testing.T) {
+	const group, namespace = "test.grafana.app", "default"
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	jwks, err := v3.LocalSigningKeys()
+	require.NoError(t, err)
+	keys := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, jwks)
+	}))
+	t.Cleanup(keys.Close)
+	cfg := setting.NewCfg()
+	cfg.Target = []string{modules.CloudCoreAppsServer}
+	cfg.ExtJWTAuth.JWKSUrl = keys.URL
+
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = listener.Close() })
+	svc, err := ProvideDSKitServiceWithListener(cfg, noop.NewTracerProvider().Tracer(""), withFreshServerMetrics(t), "core-apps-auth-test", listener)
+	require.NoError(t, err)
+	t.Cleanup(svc.GetServer().Stop)
+	keyRetriever, err := v3.LocalKeyRetriever()
+	require.NoError(t, err)
+	opts := grpcplugin.ServeOpts{
+		Authenticator:    authn.NewAccessTokenAuthenticator(authn.NewAccessTokenVerifier(authn.VerifierConfig{AllowedAudiences: []string{group}}, keyRetriever)),
+		ConversionServer: coreAppsIdentityServer{},
+		RouteServer:      coreAppsIdentityServer{},
+	}
+	for _, service := range opts.PluginSet() {
+		require.NoError(t, service.(goplugin.GRPCPlugin).GRPCServer(nil, svc.GetServer()))
+	}
+	require.NoError(t, services.StartAndAwaitRunning(ctx, svc))
+	t.Cleanup(func() {
+		stopCtx, stop := context.WithTimeout(context.WithoutCancel(t.Context()), 5*time.Second)
+		defer stop()
+		require.NoError(t, services.StopAndAwaitTerminated(stopCtx, svc))
+	})
+	conn, err := grpc.NewClient(listener.Addr().String(), grpc.WithTransportCredentials(insecure.NewCredentials()))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, conn.Close()) })
+
+	exchanger, err := v3.LocalTokenExchanger()
+	require.NoError(t, err)
+	token, err := exchanger.Exchange(ctx, authn.TokenExchangeRequest{Audiences: []string{group}, Namespace: namespace})
+	require.NoError(t, err)
+	withToken := metadata.AppendToOutgoingContext(ctx, "x-access-token", token.Token)
+	conversion := pluginv3.NewConversionServiceClient(conn)
+	request := &pluginv3.ConvertObjectsRequest{}
+	request.SetTarget(pluginv3.GroupVersionKind_builder{Group: new(group)}.Build())
+	request.SetNamespace(namespace)
+	resp, err := conversion.ConvertObjects(withToken, request)
+	require.NoError(t, err)
+	require.Equal(t, namespace, resp.GetUid())
+
+	_, err = conversion.ConvertObjects(ctx, request)
+	require.Equal(t, codes.Unauthenticated, status.Code(err))
+	request.SetNamespace("other")
+	_, err = conversion.ConvertObjects(withToken, request)
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+
+	route := &pluginv3.CallRouteRequest{}
+	route.SetGroup(group)
+	route.SetNamespace(namespace)
+	routes := pluginv3.NewRouteServiceClient(conn)
+	stream, err := routes.CallRoute(withToken, route)
+	require.NoError(t, err)
+	chunk, err := stream.Recv()
+	require.NoError(t, err)
+	require.Equal(t, namespace, string(chunk.GetBody()))
+	route.SetGroup("other.grafana.app")
+	stream, err = routes.CallRoute(withToken, route)
+	require.NoError(t, err)
+	_, err = stream.Recv()
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+
+	_, err = grpc_health_v1.NewHealthClient(conn).Check(ctx, &grpc_health_v1.HealthCheckRequest{})
+	require.NoError(t, err)
+}
+
+type coreAppsIdentityServer struct {
+	pluginv3.UnimplementedConversionServiceServer
+	pluginv3.UnimplementedRouteServiceServer
+}
+
+func (coreAppsIdentityServer) ConvertObjects(ctx context.Context, _ *pluginv3.ConvertObjectsRequest) (*pluginv3.ConvertObjectsResponse, error) {
+	info, _ := types.AuthInfoFrom(ctx)
+	resp := &pluginv3.ConvertObjectsResponse{}
+	resp.SetUid(info.GetNamespace())
+	return resp, nil
+}
+
+func (coreAppsIdentityServer) CallRoute(_ *pluginv3.CallRouteRequest, stream grpc.ServerStreamingServer[pluginv3.CallRouteResponse]) error {
+	info, _ := types.AuthInfoFrom(stream.Context())
+	resp := &pluginv3.CallRouteResponse{}
+	resp.SetBody([]byte(info.GetNamespace()))
+	return stream.Send(resp)
+}
 
 func TestGracefulShutdown(t *testing.T) {
 	t.Run("graceful shutdown completes before timeout", func(t *testing.T) {
@@ -37,7 +199,7 @@ func TestGracefulShutdown(t *testing.T) {
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
 		// Start the server in a goroutine
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -61,7 +223,7 @@ func TestGracefulShutdown(t *testing.T) {
 
 		// Make a health check call to ensure server is working
 		healthClient := grpc_health_v1.NewHealthClient(conn)
-		_, err = healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+		_, err = healthClient.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 		require.NoError(t, err)
 
 		// Trigger shutdown
@@ -80,7 +242,7 @@ func TestGracefulShutdown(t *testing.T) {
 			"Shutdown should take some time")
 
 		// Verify server is actually stopped by attempting another call
-		ctx, cancel = context.WithTimeout(context.Background(), 1*time.Second)
+		ctx, cancel = context.WithTimeout(t.Context(), 1*time.Second)
 		defer cancel()
 		_, err = healthClient.Check(ctx, &grpc_health_v1.HealthCheckRequest{})
 		assert.Error(t, err, "Server should not accept new connections after shutdown")
@@ -104,7 +266,7 @@ func TestGracefulShutdown(t *testing.T) {
 
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -128,7 +290,7 @@ func TestGracefulShutdown(t *testing.T) {
 		healthClient := grpc_health_v1.NewHealthClient(conn)
 
 		// Start a watch that simulates a hanging connection
-		streamCtx, streamCancel := context.WithCancel(context.Background())
+		streamCtx, streamCancel := context.WithCancel(t.Context())
 		defer streamCancel()
 
 		stream, err := healthClient.Watch(streamCtx, &grpc_health_v1.HealthCheckRequest{})
@@ -170,7 +332,7 @@ func TestGracefulShutdown(t *testing.T) {
 			server:      grpc.NewServer(),
 		}
 
-		ctx := context.Background()
+		ctx := t.Context()
 		err := service.Run(ctx)
 
 		// Should return error immediately without hanging
@@ -196,7 +358,7 @@ func TestGracefulShutdown(t *testing.T) {
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
 		// Create a context with timeout
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -231,7 +393,7 @@ func TestGracefulShutdown(t *testing.T) {
 
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -255,7 +417,7 @@ func TestGracefulShutdown(t *testing.T) {
 
 			// Make a call to ensure connection is established
 			healthClient := grpc_health_v1.NewHealthClient(conn)
-			_, err = healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+			_, err = healthClient.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 			require.NoError(t, err)
 		}
 
@@ -321,7 +483,7 @@ func TestDelayShutdown(t *testing.T) {
 
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -340,7 +502,7 @@ func TestDelayShutdown(t *testing.T) {
 		defer func() { _ = conn.Close() }()
 
 		healthClient := grpc_health_v1.NewHealthClient(conn)
-		_, err = healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+		_, err = healthClient.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 		require.NoError(t, err)
 
 		// Cancel context to trigger shutdown
@@ -351,7 +513,7 @@ func TestDelayShutdown(t *testing.T) {
 		assert.NoError(t, err)
 
 		// Server should be stopped - new connections should fail
-		checkCtx, checkCancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		checkCtx, checkCancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 		defer checkCancel()
 		_, err = healthClient.Check(checkCtx, &grpc_health_v1.HealthCheckRequest{})
 		assert.Error(t, err, "Server should be stopped after Run() returns with separateShutdown=false")
@@ -375,7 +537,7 @@ func TestDelayShutdown(t *testing.T) {
 
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
 
 		serverDone := make(chan error, 1)
@@ -394,7 +556,7 @@ func TestDelayShutdown(t *testing.T) {
 		defer func() { _ = conn.Close() }()
 
 		healthClient := grpc_health_v1.NewHealthClient(conn)
-		_, err = healthClient.Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+		_, err = healthClient.Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 		require.NoError(t, err)
 
 		// Cancel context
@@ -405,7 +567,7 @@ func TestDelayShutdown(t *testing.T) {
 		assert.NoError(t, err)
 
 		// Server should STILL be running - connections should work
-		checkCtx, checkCancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		checkCtx, checkCancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
 		defer checkCancel()
 		_, err = healthClient.Check(checkCtx, &grpc_health_v1.HealthCheckRequest{})
 		assert.NoError(t, err, "Server should still be running after Run() returns with separateShutdown=true")
@@ -414,7 +576,7 @@ func TestDelayShutdown(t *testing.T) {
 		service.shutdown()
 
 		// Now server should be stopped
-		checkCtx2, checkCancel2 := context.WithTimeout(context.Background(), 500*time.Millisecond)
+		checkCtx2, checkCancel2 := context.WithTimeout(t.Context(), 500*time.Millisecond)
 		defer checkCancel2()
 		_, err = healthClient.Check(checkCtx2, &grpc_health_v1.HealthCheckRequest{})
 		assert.Error(t, err, "Server should be stopped after explicit shutdown() call")
@@ -492,7 +654,7 @@ func BenchmarkGracefulShutdown(b *testing.B) {
 
 		grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(b.Context())
 		serverDone := make(chan error, 1)
 
 		go func() {
@@ -526,7 +688,7 @@ func TestRunUsesProvidedListener(t *testing.T) {
 	}
 	grpc_health_v1.RegisterHealthServer(service.server, &testHealthServer{})
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 
 	serverDone := make(chan error, 1)
@@ -543,7 +705,7 @@ func TestRunUsesProvidedListener(t *testing.T) {
 	require.NoError(t, err)
 	defer func() { _ = conn.Close() }()
 
-	_, err = grpc_health_v1.NewHealthClient(conn).Check(context.Background(), &grpc_health_v1.HealthCheckRequest{})
+	_, err = grpc_health_v1.NewHealthClient(conn).Check(t.Context(), &grpc_health_v1.HealthCheckRequest{})
 	require.NoError(t, err)
 
 	cancel()

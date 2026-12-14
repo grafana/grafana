@@ -32,7 +32,7 @@ func TestInitializer_Initialize(t *testing.T) {
 		stepFunc := BackendClientInitStep(&fakeEnvVarsProvider{}, &fakeBackendProvider{}, pluginfakes.InitializeNoopTracerForTest())
 
 		var err error
-		p, err = stepFunc(context.Background(), p)
+		p, err = stepFunc(t.Context(), p)
 		require.NoError(t, err)
 
 		c, exists := p.Client()
@@ -56,7 +56,7 @@ func TestInitializer_Initialize(t *testing.T) {
 		stepFunc := BackendClientInitStep(&fakeEnvVarsProvider{}, &fakeBackendProvider{}, pluginfakes.InitializeNoopTracerForTest())
 
 		var err error
-		p, err = stepFunc(context.Background(), p)
+		p, err = stepFunc(t.Context(), p)
 		require.NoError(t, err)
 
 		c, exists := p.Client()
@@ -74,7 +74,7 @@ func TestInitializer_Initialize(t *testing.T) {
 		i := BackendClientInitStep(&fakeEnvVarsProvider{}, &fakeBackendProvider{}, pluginfakes.InitializeNoopTracerForTest())
 
 		var err error
-		p, err = i(context.Background(), p)
+		p, err = i(t.Context(), p)
 		require.NoError(t, err)
 
 		c, exists := p.Client()

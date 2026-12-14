@@ -21,18 +21,15 @@ jest.mock('app/store/store', () => ({
   dispatch: jest.fn(),
 }));
 
-jest.mock('app/features/dashboard-scene/utils/predefinedVariables', () => ({
+jest.mock('app/features/dashboard-scene/utils/cache', () => ({
   clearPredefinedVariablesCache: (...args: unknown[]) => clearPredefinedVariablesCacheMock(...args),
-}));
-
-jest.mock('app/features/dashboard-scene/pages/DashboardScenePageStateManager', () => ({
-  getDashboardScenePageStateManager: () => ({
-    clearSceneCache: (...args: unknown[]) => clearSceneCacheMock(...args),
-  }),
+  clearDashboardScenesCache: (...args: unknown[]) => clearSceneCacheMock(...args),
 }));
 
 function makeVariable(specName: string, folderUid?: string): Variable {
   return {
+    apiVersion: 'dashboard.grafana.app/v2beta1',
+    kind: 'Variable',
     metadata: {
       name: folderUid ? `${specName}--${folderUid}` : specName,
       ...(folderUid && { annotations: { [AnnoKeyFolder]: folderUid } }),
