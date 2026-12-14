@@ -253,8 +253,10 @@ function buildSharedChanges(
   }
 
   const rawLabels: string[] = [...legacyFilter.labels];
+  // The queryString param applies only when the search has no label tokens — the old list uses
+  // the same precedence (`useFilteredRules.ts`), so merging would quietly narrow results.
   const queryString = urlParams.get('queryString');
-  if (queryString) {
+  if (queryString && legacyFilter.labels.length === 0) {
     for (const matcher of parsePromQLStyleMatcherLooseSafe(queryString)) {
       rawLabels.push(`${matcher.name}${matcherOp(matcher.isEqual, matcher.isRegex)}${matcher.value}`);
     }

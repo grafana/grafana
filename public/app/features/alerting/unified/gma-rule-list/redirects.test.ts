@@ -233,9 +233,18 @@ describe('buildListRedirectUrl — search token wins over standalone param', () 
     );
   });
 
-  it('search label: and queryString labels are both kept (labels are additive)', () => {
+  it('search label: wins over queryString labels (queryString ignored when search has any label)', () => {
+    // Matches the old list's behaviour: queryString labels apply only when the search had none.
+    // Merging would quietly narrow results — e.g. a bookmark whose search labels were enough
+    // suddenly requires extra matchers.
     const q = searchOf(buildListRedirectUrl('?search=label%3Aenv%3Dprod&queryString={team%3D"api"}', dsMap));
     expect(q).toContain('label:env=prod');
+    expect(q).not.toContain('team=api');
+  });
+
+  it('queryString labels apply when the search has no label tokens', () => {
+    const q = searchOf(buildListRedirectUrl('?search=state%3Afiring&queryString={team%3D"api"}', dsMap));
+    expect(q).toContain('state:firing');
     expect(q).toContain('label:team=api');
   });
 });
