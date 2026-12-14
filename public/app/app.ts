@@ -111,16 +111,16 @@ import { getMessageFromError } from './core/utils/errors';
 import { isFrontendService } from './core/utils/isFrontendService';
 import { startMeasure, stopMeasure } from './core/utils/metrics';
 import { initAlerting } from './features/alerting/unified/initAlerting';
-import { getTimeSrv } from './features/dashboard/services/TimeSrv';
 import { EmbeddedDashboardLazy } from './features/dashboard-scene/embedding/EmbeddedDashboardLazy';
 import { DashboardLevelTimeMacro } from './features/dashboard-scene/scene/DashboardLevelTimeMacro';
 import { isActiveDashboardV2 } from './features/dashboard-scene/scene/types/dashboard';
+import { getTimeSrv } from './features/dashboard/services/TimeSrv';
 import { RuntimeDataSourcePickerShim } from './features/datasources/components/picker/RuntimeDataSourcePickerShim';
 import { dataSource as expressionDatasource } from './features/expressions/ExpressionDatasource';
 import { initGrafanaLive } from './features/live';
+import { PanelScreenshotServiceImpl } from './features/panel-screenshot/PanelScreenshotServiceImpl';
 import { LazyPanelDataErrorView } from './features/panel/components/LazyPanelDataErrorView';
 import { PanelRenderer } from './features/panel/components/PanelRenderer';
-import { PanelScreenshotServiceImpl } from './features/panel-screenshot/PanelScreenshotServiceImpl';
 import { DatasourceSrv } from './features/plugins/datasource_srv';
 import {
   getObservablePluginComponents,
@@ -221,7 +221,7 @@ export class GrafanaApp {
       // This needs to be done after the `initEchoSrv` since it is being used under the hood.
       startMeasure('frontend_app_init');
 
-      if (getFeatureFlagClient().getBooleanValue(FlagKeys.CujTracking, false)) {
+      if (getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCujTracking, false)) {
         setJourneyTracker(new JourneyTrackerImpl());
 
         // Initialize the journey registry (metadata + split triggers)

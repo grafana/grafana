@@ -179,15 +179,15 @@ func TestReadDashboardProjectedFields(t *testing.T) {
 			"data":{"spec":{
 				"transformations":[null,1,{"id":"reduce","id":"merge"},{"id":""},{"id":42}],
 				"queries":[
-					{"datasource":{"uid":"sqlite-1","type":"sqlite-datasource"}},
-					{"datasource":{"uid":42,"type":"ignored"}},
-					{"datasource":{"uid":"sqlite-1"},"datasource":{"uid":"sqlite-2","type":null}},
-					{"datasource":{"uid":"discarded"},"datasource":false}
+					{"spec":{"query":{"group":"ignored","group":"sqlite-datasource","datasource":{"name":"sqlite-1"}}}},
+					{"spec":{"query":{"datasource":{"name":42},"group":"ignored"}}},
+					{"spec":{"datasource":{"uid":"sqlite-1"},"datasource":{"uid":"sqlite-2","type":null}}},
+					{"spec":{"datasource":{"uid":"discarded"},"datasource":false}}
 				]
 			}}
 		}}}
 	}`
-	dash, err := ReadDashboard(strings.NewReader(input), dsLookupForTests())
+	dash, err := ReadDashboard(strings.NewReader(input), &directLookup{})
 	require.NoError(t, err)
 	assert.Equal(t, "first", dash.TimeFrom)
 	assert.Equal(t, "now", dash.TimeTo)
@@ -195,18 +195,23 @@ func TestReadDashboardProjectedFields(t *testing.T) {
 	assert.Equal(t, "library", dash.Panels[0].LibraryPanel)
 	assert.Equal(t, "timeseries", dash.Panels[1].Type)
 	assert.Equal(t, []string{"merge", ""}, dash.Panels[1].Transformer)
-	assert.Equal(t, []DataSourceRef{{UID: "sqlite-1", Type: "sqlite-datasource"}, {UID: "sqlite-2"}}, dash.Panels[1].Datasource)
+	assert.ElementsMatch(t, []DataSourceRef{
+		{UID: "sqlite-1", Type: "sqlite-datasource"},
+		{Type: "ignored"},
+		{UID: "sqlite-2"},
+	}, dash.Panels[1].Datasource)
 }
 
 func TestReadDashboardProjectedDuplicateFields(t *testing.T) {
+	const queries = `"queries":[{"spec":{"datasource":{"uid":"old"}}}]`
 	for _, data := range []string{
-		`{"spec":{"transformations":[{"id":"old"}],"queries":[{"datasource":{"uid":"old"}}]},"spec":{}}`,
-		`{"spec":{"transformations":[{"id":"old"}],"queries":[{"datasource":{"uid":"old"}}]},"spec":null}`,
-		`{"spec":{"transformations":[{"id":"old"}],"transformations":[],"queries":[{"datasource":{"uid":"old"}}],"queries":[]}}`,
-		`{"spec":{"transformations":[{"id":"old"}],"transformations":false,"queries":[{"datasource":{"uid":"old"}}],"queries":false}}`,
+		`{"spec":{"transformations":[{"id":"old"}],` + queries + `},"spec":{}}`,
+		`{"spec":{"transformations":[{"id":"old"}],` + queries + `},"spec":null}`,
+		`{"spec":{"transformations":[{"id":"old"}],"transformations":[],` + queries + `,"queries":[]}}`,
+		`{"spec":{"transformations":[{"id":"old"}],"transformations":false,` + queries + `,"queries":false}}`,
 	} {
 		input := `{"elements":{"panel":{"kind":"Panel","spec":{"data":` + data + `}}}}`
-		dash, err := ReadDashboard(strings.NewReader(input), fuzzNopLookup{})
+		dash, err := ReadDashboard(strings.NewReader(input), &directLookup{})
 		require.NoError(t, err)
 		require.Len(t, dash.Panels, 1)
 		assert.Empty(t, dash.Panels[0].Transformer)

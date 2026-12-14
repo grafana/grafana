@@ -173,8 +173,7 @@
       "external-sync-label": "外部同期",
       "next-sync-label": "次のスケジュールされた同期",
       "not-enabled": "有効になっていません",
-      "sync-button": "ユーザーを同期する",
-      "title": "LDAP同期"
+      "sync-button": "ユーザーを同期する"
     },
     "ldap-sync-info": {
       "title": "LDAP同期"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "エンタープライズライセンス"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "個別ユーザーの設定を管理します。"
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "メールアドレス",
       "label-name": "名前",
       "label-password": "パスワード",
       "label-username": "ユーザー名"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "役割の変更",
       "external-user-tooltip": "このユーザーの組み込みの役割は、認証プロバイダーから同期されているため編集できません。詳細については、<1>Grafana認証ドキュメント</1>を参照してください。",
       "remove-button": "組織から削除",
-      "role-not-editable": "このユーザーの役割は、認証プロバイダーから同期されているため編集できません。詳細については、<1>Grafana認証ドキュメント</1>を参照してください。",
-      "title": "組織"
+      "role-not-editable": "このユーザーの役割は、認証プロバイダーから同期されているため編集できません。詳細については、<1>Grafana認証ドキュメント</1>を参照してください。"
     },
     "user-orgs-modal": {
       "add-button": "ユーザーを組織に追加",
       "cancel-button": "キャンセル"
     },
-    "user-permissions": {
-      "change-button": "変更",
-      "confirmText-change": "変更",
-      "grafana-admin-key": "Grafana管理者",
-      "grafana-admin-no": "いいえ",
-      "grafana-admin-yes": "はい",
-      "title": "権限"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "本当にこのユーザーを削除してもよろしいですか？",
@@ -304,17 +333,10 @@
       "disable-button": "無効のユーザー",
       "edit-button": "編集",
       "enable-button": "ユーザーの有効化",
-      "label-email": "メールアドレス",
-      "label-name": "名前",
       "label-numerical-identifier": "数値ID",
       "label-password": "パスワード",
-      "label-username": "ユーザー名",
-      "title": "ユーザー情報",
       "title-delete-user": "ユーザを削除",
       "title-disable-user": "ユーザーを無効化"
-    },
-    "user-profile-row": {
-      "confirmText-save": "保存"
     },
     "user-sessions": {
       "browser-column": "ブラウザとOS",
@@ -323,8 +345,7 @@
       "ip-column": "IPアドレス",
       "last-seen-column": "最終表示",
       "logged-on-column": "ログイン中",
-      "now": "現在",
-      "title": "セッション"
+      "now": "現在"
     },
     "users-create": {
       "create-button": "ユーザー作成"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Grafana管理者",
-        "title-edit-user": "ユーザーを編集"
+        "title-view-user": ""
       },
       "edit-aria-label": "ユーザーを編集：{{name}}",
       "edit-tooltip": "ユーザーを編集",
@@ -988,7 +1009,6 @@
       "placeholder-search": "検索"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "連絡先を追加",
       "aria-label-export-all": "すべてをエクスポート",
       "export-all": "すべてをエクスポート",
       "text-loading": "読み込み中...",
@@ -6961,6 +6981,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -6976,7 +6997,9 @@
           "panel-count_other": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -7431,6 +7454,14 @@
     "no-options": "ダッシュボードが見つかりませんでした",
     "placeholder": "ダッシュボードを選択",
     "unknown-dashboard": "不明なダッシュボード（{{uid}}）"
+  },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
   },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
@@ -7933,11 +7964,6 @@
       },
       "resource-validation-error-title": "変更を保存できません",
       "save-and-overwrite": "保存して上書き"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "変換を追加"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "<person />が{{timeAgo}}に実施",
@@ -13695,7 +13721,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "k6と合成モニタリングの洞察でパフォーマンスを最適化する",
-      "title": "テストと合成"
+      "title": ""
     },
     "upgrading": {
       "title": "統計とライセンス"
@@ -16399,6 +16425,7 @@
       "min-interval": "最小間隔",
       "min-interval-tooltip": "間隔の下限。データが毎分書き込まれる場合は、書き込み頻度に合わせて1分に設定することをお勧めします。",
       "no-limit": "制限なし",
+      "region-label": "",
       "relative-time": "相対時間",
       "relative-time-tooltip": "個々のパネルの相対時間範囲を上書きします。例えば、過去5分に設定するには、now-5mを使用します。",
       "time-range-max-data-points": "時間範囲/最大データポイント",
@@ -16463,6 +16490,14 @@
       "card-click": "カード{{id}}を選択",
       "card-multi-select": "カード{{id}}を一括選択に含める",
       "data": "データ",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "選択",
       "footer-select-label": "複数の項目を選択",
       "more-add-options": "",
@@ -18117,12 +18152,6 @@
     "empty": {
       "add-transformation-body": "変換を使用すると、視覚化の表示前にさまざまな方法でデータを変更できます。<br/>これには、データの結合、フィールド名の変更、計算、表示用のデータのフォーマットなどが含まれます。",
       "add-transformation-header": "変換を追加"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "変換を使用すると、視覚化の表示前にさまざまな方法でデータを変更できます。<br/>これには、データの結合、フィールド名の変更、計算、表示用のデータのフォーマットなどが含まれます。",
-        "add-transformation-header": "データの変換を開始"
-      }
     }
   },
   "transformers": {

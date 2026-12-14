@@ -173,8 +173,7 @@
       "external-sync-label": "外部同步",
       "next-sync-label": "下一次预定的同步",
       "not-enabled": "未启用",
-      "sync-button": "同步用户",
-      "title": "LDAP 同步"
+      "sync-button": "同步用户"
     },
     "ldap-sync-info": {
       "title": "LDAP 同步"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "企业许可"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "管理单个用户的设置。"
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "电子邮箱",
       "label-name": "名称",
       "label-password": "密码",
       "label-username": "用户名"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "更改角色",
       "external-user-tooltip": "此用户的内置角色不可编辑，因为它是从您的身份验证提供商同步而来的。有关详细信息，请参阅 <1>Grafana 身份验证文档</1>。",
       "remove-button": "从组织中移除",
-      "role-not-editable": "此用户的角色不可编辑，因为它是从您的身份验证提供商同步而来的。有关详细信息，请参阅 <1>Grafana 身份验证文档</1>。",
-      "title": "组织"
+      "role-not-editable": "此用户的角色不可编辑，因为它是从您的身份验证提供商同步而来的。有关详细信息，请参阅 <1>Grafana 身份验证文档</1>。"
     },
     "user-orgs-modal": {
       "add-button": "添加到组织",
       "cancel-button": "取消"
     },
-    "user-permissions": {
-      "change-button": "更改",
-      "confirmText-change": "更改",
-      "grafana-admin-key": "Grafana 管理员",
-      "grafana-admin-no": "否",
-      "grafana-admin-yes": "是",
-      "title": "权限"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "您确认要删除此用户吗？",
@@ -304,17 +333,10 @@
       "disable-button": "禁用用户",
       "edit-button": "编辑",
       "enable-button": "启用用户",
-      "label-email": "电子邮箱",
-      "label-name": "名称",
       "label-numerical-identifier": "数字标识符",
       "label-password": "密码",
-      "label-username": "用户名",
-      "title": "用户信息",
       "title-delete-user": "删除用户",
       "title-disable-user": "禁用用户"
-    },
-    "user-profile-row": {
-      "confirmText-save": "保存"
     },
     "user-sessions": {
       "browser-column": "浏览器和操作系统",
@@ -323,8 +345,7 @@
       "ip-column": "IP 地址",
       "last-seen-column": "最后上线时间",
       "logged-on-column": "已登录",
-      "now": "现在",
-      "title": "会话"
+      "now": "现在"
     },
     "users-create": {
       "create-button": "创建用户"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Grafana 管理员",
-        "title-edit-user": "编辑用户"
+        "title-view-user": ""
       },
       "edit-aria-label": "编辑用户：{{name}}",
       "edit-tooltip": "编辑用户",
@@ -988,7 +1009,6 @@
       "placeholder-search": "搜索"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "添加联络点",
       "aria-label-export-all": "导出全部",
       "export-all": "导出全部",
       "text-loading": "加载中...",
@@ -6961,6 +6981,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -6976,7 +6997,9 @@
           "panel-count_other": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -7431,6 +7454,14 @@
     "no-options": "未找到数据面板",
     "placeholder": "选择数据面板",
     "unknown-dashboard": "未知数据面板 ({{uid}})"
+  },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
   },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
@@ -7933,11 +7964,6 @@
       },
       "resource-validation-error-title": "无法保存更改",
       "save-and-overwrite": "保存并覆盖"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "添加转换"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}}由 <person />",
@@ -13695,7 +13721,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "使用 k6 和 Synthetic Monitoring 洞察优化性能。",
-      "title": "测试与合成"
+      "title": ""
     },
     "upgrading": {
       "title": "统计信息和许可证"
@@ -16399,6 +16425,7 @@
       "min-interval": "最小间隔",
       "min-interval-tooltip": "间隔的下限。如果数据每分钟写入一次，建议设置为写入频率，例如 1m。",
       "no-limit": "无限制",
+      "region-label": "",
       "relative-time": "相对时间",
       "relative-time-tooltip": "覆盖单个面板的相对时间范围。例如，要配置过去 5 分钟，请使用 now-5m。",
       "time-range-max-data-points": "时间范围/最大数据点",
@@ -16463,6 +16490,14 @@
       "card-click": "选择卡片 {{id}}",
       "card-multi-select": "将卡片 {{id}} 包含在批量选择中",
       "data": "数据",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "选择...",
       "footer-select-label": "选择多个项目",
       "more-add-options": "",
@@ -18117,12 +18152,6 @@
     "empty": {
       "add-transformation-body": "转换允许在显示可视化之前以各种方式更改数据。<br/>这包括将数据连接在一起、重命名字段、进行计算、设置数据显示格式等。",
       "add-transformation-header": "添加转换"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "转换允许在显示可视化之前以各种方式更改数据。<br/>这包括将数据连接在一起、重命名字段、进行计算、设置数据显示格式等。",
-        "add-transformation-header": "开始转换数据"
-      }
     }
   },
   "transformers": {

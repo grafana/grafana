@@ -21,6 +21,8 @@ export interface TransformationCardProps {
   showIllustrations?: boolean;
   showPluginState?: boolean;
   showTags?: boolean;
+  /** Defaults to the `TransformTab.newTransform` selector */
+  testId?: string;
   transform: TransformerRegistryItem;
 }
 
@@ -32,6 +34,7 @@ export function TransformationCard({
   showIllustrations,
   showPluginState = true,
   showTags = true,
+  testId,
   transform,
 }: TransformationCardProps) {
   const theme = useTheme2();
@@ -59,7 +62,7 @@ export function TransformationCard({
   return (
     <Card
       className={cardClasses}
-      data-testid={selectors.components.TransformTab.newTransform(transform.name)}
+      data-testid={testId ?? selectors.components.TransformTab.newTransform(transform.name)}
       onClick={() => onClick(transform.id)}
       noMargin
       role={role}

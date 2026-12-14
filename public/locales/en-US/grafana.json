@@ -3361,6 +3361,10 @@
       "checking-data-sources_one": "Checking {{count}} more data source",
       "checking-data-sources_other": "Checking {{count}} more data sources",
       "configure-datasource": "Configure",
+      "data-source-filter": {
+        "error-description": "The selected data sources could not be loaded, so the rules cannot be filtered. Try refreshing the page.",
+        "error-title": "Unable to load data sources"
+      },
       "datasource-managed-notice": {
         "action": "View rules in Prometheus Alerting",
         "body": "Their alert and recording rules are no longer shown here.",
@@ -3448,7 +3452,8 @@
         "switch-button": "Switch to the new list",
         "title": "This version of the alert rule list is deprecated"
       },
-      "expand-all": "Expand all"
+      "expand-all": "Expand all",
+      "loading": "Loading alert rules"
     },
     "rule-list-v2": {
       "import-to-gma": "Import alert rules"
@@ -7518,6 +7523,14 @@
     "placeholder": "Select dashboard",
     "unknown-dashboard": "Unknown dashboard ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "Failed to clear dashboard preferences",
+      "delete-success": "Dashboard preferences cleared",
+      "save-error": "Failed to save dashboard preferences",
+      "save-success": "Dashboard preferences saved"
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "This data source does not support filters.",
@@ -7749,7 +7762,8 @@
       },
       "text": {
         "edit-panel": "Edit panel",
-        "view-panel": "View panel"
+        "view-panel": "View panel",
+        "view-panel-with-title": "View panel {{title}}"
       },
       "title": {
         "dashboard": "Dashboard",
@@ -8019,11 +8033,6 @@
       },
       "resource-validation-error-title": "Unable to save changes",
       "save-and-overwrite": "Save and overwrite"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Add transformation"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} by<person />",
@@ -11282,6 +11291,7 @@
       "legend": {
         "category": "Legend",
         "description-limit": "Limits how many items are shown by default",
+        "description-sort-by": "Sort legend items by name or by a calculation",
         "description-values": "Select values or calculations to show in legend",
         "mode-options": {
           "label-list": "List",
@@ -11291,6 +11301,8 @@
         "name-mode": "Mode",
         "name-overflow": "Overflow",
         "name-placement": "Placement",
+        "name-sort-by": "Sort by",
+        "name-sort-direction": "Sort direction",
         "name-values": "Values",
         "name-visibility": "Visibility",
         "name-width": "Width",
@@ -11298,6 +11310,7 @@
           "label-ellipsis": "Ellipsis",
           "label-wrap": "Wrap"
         },
+        "placeholder-sort-by": "None",
         "placeholder-width": "Auto, px, or % (e.g. 220 or 35%)",
         "placement-options": {
           "label-bottom": "Bottom",
@@ -11307,6 +11320,13 @@
           "hidden": "Hidden",
           "values_one": "{{count}} value",
           "values_other": "{{count}} values"
+        },
+        "sort-by-options": {
+          "label-name": "Name"
+        },
+        "sort-direction-options": {
+          "label-ascending": "Ascending",
+          "label-descending": "Descending"
         }
       },
       "stacking": {
@@ -13588,9 +13608,6 @@
       "subtitle": "Manage server-wide settings and access to resources such as organizations, users, and licenses",
       "title": "Server admin"
     },
-    "agentic-testing": {
-      "title": "Agentic testing"
-    },
     "alert-list-legacy": {
       "title": "Alert rules"
     },
@@ -13958,7 +13975,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Optimize performance with k6 and Synthetic Monitoring insights",
-      "title": "Testing & synthetics"
+      "title": "Testing and Synthetics"
     },
     "upgrading": {
       "title": "Stats and license"
@@ -14352,6 +14369,15 @@
       "error-conflict": "Someone else saved this notebook first.",
       "error-title": "Notebook not saved"
     },
+    "create-page": {
+      "context-title": "Notebook: {{title}}",
+      "error": "Failed to create page",
+      "exec-summary": "Create page as an executive summary",
+      "menu": "Create page with Assistant",
+      "presentation": "Create page as a presentation",
+      "save-error": "Your latest changes could not be saved, so the page was not created",
+      "title": "Page"
+    },
     "delete": {
       "body": "Are you sure you want to delete \"{{title}}\"?",
       "confirm": "Delete",
@@ -14367,7 +14393,8 @@
       "error": "Failed to export notebook",
       "label": "Export",
       "pdf": "Export as PDF",
-      "pdf-popup-blocked": "Your browser blocked the PDF export tab"
+      "pdf-popup-blocked": "Your browser blocked the PDF export tab",
+      "save-error": "Your latest changes could not be saved, so the export was cancelled"
     },
     "history": {
       "add-block": "Add block",
@@ -14558,6 +14585,10 @@
         "placeholder-min": "auto",
         "placeholder-unit": "none"
       }
+    },
+    "strings": {
+      "remove-aria-label": "Remove {{value}}",
+      "remove-item-aria-label": "Remove item {{index}}"
     },
     "units": {
       "clear-tooltip": "Clear unit selection"
@@ -16694,6 +16725,7 @@
       "min-interval": "Min interval",
       "min-interval-tooltip": "A lower limit for the interval. Recommended to be set to write frequency, for example 1m if your data is written every minute.",
       "no-limit": "No limit",
+      "region-label": "Query options",
       "relative-time": "Relative time",
       "relative-time-tooltip": "Overrides the relative time range for individual panels. For example, to configure the Last 5 minutes use now-5m.",
       "time-range-max-data-points": "Time range / max data points",
@@ -16761,6 +16793,14 @@
       "card-click": "Select card {{id}}",
       "card-multi-select": "Include card {{id}} in bulk selection",
       "data": "Data",
+      "drag-announce-cancel": "Reordering cancelled. {{item}} returned to position {{position}} of {{total}}.",
+      "drag-announce-drop": "Dropped {{item}} at position {{position}} of {{total}}.",
+      "drag-announce-move": "Moved {{item}} to position {{position}} of {{total}}.",
+      "drag-announce-outside": "{{item}} is outside the list.",
+      "drag-announce-start": "Picked up {{item}} at position {{position}} of {{total}}.",
+      "drag-handle-instructions": "Press Space to pick up. While dragging, use the arrow keys to move, Space to drop, or Escape to cancel.",
+      "drag-handle-label": "Reorder {{item}}",
+      "drag-item-label": "{{type}} {{name}}",
       "footer-items_one": "{{count}} items",
       "footer-items_other": "{{count}} items",
       "footer-items-alert_one": "{{count}} alerts",
@@ -18422,12 +18462,6 @@
     "empty": {
       "add-transformation-body": "Transformations allow data to be changed in various ways before your visualization is shown.<br/>This includes joining data together, renaming fields, making calculations, formatting data for display, and more.",
       "add-transformation-header": "Add a Transformation"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Transformations allow data to be changed in various ways before your visualization is shown.<br/>This includes joining data together, renaming fields, making calculations, formatting data for display, and more.",
-        "add-transformation-header": "Start transforming data"
-      }
     }
   },
   "transformers": {

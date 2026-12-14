@@ -127,7 +127,7 @@ export class DashboardMigrator {
     // schema version 4 changes
     if (oldVersion < 4 && finalTargetVersion >= 4) {
       // graph migration is handled through the auto migration
-      // see autoMigrateAngular map in public/app/features/dashboard/state/PanelModel.ts
+      // see autoMigrateAngular map in public/app/features/dashboard/state/getPanelPluginToMigrateTo.ts
     }
 
     if (oldVersion < 6 && finalTargetVersion >= 6) {
@@ -212,7 +212,7 @@ export class DashboardMigrator {
     // schema version 9 changes
     if (oldVersion < 9 && finalTargetVersion >= 9) {
       // singlestat panel is automigrated to stat panel
-      // see autoMigrateAngular map in public/app/features/dashboard/state/PanelModel.ts
+      // see autoMigrateAngular map in public/app/features/dashboard/state/getPanelPluginToMigrateTo.ts
     }
 
     // schema version 10 changes

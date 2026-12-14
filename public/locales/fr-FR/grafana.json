@@ -173,8 +173,7 @@
       "external-sync-label": "Synchronisation externe",
       "next-sync-label": "Prochaine synchronisation planifiée",
       "not-enabled": "Non activé",
-      "sync-button": "Synchroniser l'utilisateur",
-      "title": "Synchronisation LDAP"
+      "sync-button": "Synchroniser l'utilisateur"
     },
     "ldap-sync-info": {
       "title": "Synchronisation LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Licence Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Gérez les paramètres pour un utilisateur individuel."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "Adresse e-mail",
       "label-name": "Nom",
       "label-password": "Mot de passe",
       "label-username": "Nom d’utilisateur"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Changer de rôle",
       "external-user-tooltip": "Le rôle intégré de cet utilisateur n’est pas modifiable, car il est synchronisé à partir de votre fournisseur d’authentification. Pour en savoir plus, consultez la <1>Documentation d’authentification de Grafana</1>.",
       "remove-button": "Supprimer de l'organisation",
-      "role-not-editable": "Le rôle de cet utilisateur n’est pas modifiable, car il est synchronisé à partir de votre fournisseur d’authentification. Pour en savoir plus, consultez la <1>Documentation d’authentification de Grafana</1>.",
-      "title": "Organisations"
+      "role-not-editable": "Le rôle de cet utilisateur n’est pas modifiable, car il est synchronisé à partir de votre fournisseur d’authentification. Pour en savoir plus, consultez la <1>Documentation d’authentification de Grafana</1>."
     },
     "user-orgs-modal": {
       "add-button": "Ajouter à l'organisation",
       "cancel-button": "Annuler"
     },
-    "user-permissions": {
-      "change-button": "Changer",
-      "confirmText-change": "Modifier",
-      "grafana-admin-key": "Administrateur Grafana",
-      "grafana-admin-no": "Non",
-      "grafana-admin-yes": "Oui",
-      "title": "Autorisations"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Voulez-vous vraiment supprimer cet utilisateur ?",
@@ -304,17 +333,10 @@
       "disable-button": "Désactiver l'utilisateur",
       "edit-button": "Modifier",
       "enable-button": "Activer l'utilisateur",
-      "label-email": "Adresse e-mail",
-      "label-name": "Nom",
       "label-numerical-identifier": "Identificateur numérique",
       "label-password": "Mot de passe",
-      "label-username": "Nom d’utilisateur",
-      "title": "Informations sur l'utilisateur",
       "title-delete-user": "Supprimer l'utilisateur",
       "title-disable-user": "Désactiver l’utilisateur"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Enregistrer"
     },
     "user-sessions": {
       "browser-column": "Navigateur et système d'exploitation",
@@ -323,8 +345,7 @@
       "ip-column": "Adresse IP",
       "last-seen-column": "Dernière consultation",
       "logged-on-column": "Connecté",
-      "now": "Maintenant",
-      "title": "Sessions"
+      "now": "Maintenant"
     },
     "users-create": {
       "create-button": "Créer un utilisateur"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Administrateur Grafana",
-        "title-edit-user": "Modifier l’utilisateur"
+        "title-view-user": ""
       },
       "edit-aria-label": "Modifier l’utilisateur : {{name}}",
       "edit-tooltip": "Modifier l’utilisateur",
@@ -995,7 +1016,6 @@
       "placeholder-search": "Rechercher"
     },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "ajouter un point de contact",
       "aria-label-export-all": "exporter tout",
       "export-all": "Tout exporter",
       "text-loading": "Chargement en cours...",
@@ -7020,6 +7040,7 @@
         "question-title": "",
         "question-title-description": "",
         "question-title-placeholder": "",
+        "show-in-controls-menu": "",
         "sources": {
           "collapse": "",
           "description-dashboard": "",
@@ -7037,7 +7058,9 @@
           "picked-count_one": "",
           "picked-count_other": ""
         },
-        "title": ""
+        "title": "",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
       },
       "row": {
         "header": {
@@ -7494,6 +7517,14 @@
     "no-options": "Aucun tableau de bord trouvé",
     "placeholder": "Sélectionnez un tableau de bord",
     "unknown-dashboard": "Tableau de bord inconnu ({{uid}})"
+  },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
   },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
@@ -7996,11 +8027,6 @@
       },
       "resource-validation-error-title": "Impossible d’enregistrer les modifications",
       "save-and-overwrite": "Enregistrer et remplacer"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Ajouter une transformation"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} par <person />",
@@ -13812,7 +13838,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Optimisez les performances grâce aux analyses de la surveillance synthétique et k6",
-      "title": "Tests et synthèses"
+      "title": ""
     },
     "upgrading": {
       "title": "Statistiques et licence"
@@ -16548,6 +16574,7 @@
       "min-interval": "Intervalle minimal",
       "min-interval-tooltip": "Une limite inférieure pour l’intervalle. Il est recommandé de définir la fréquence d’écriture, par exemple 1 m si vos données sont écrites toutes les minutes.",
       "no-limit": "Aucune limite",
+      "region-label": "",
       "relative-time": "Heure relative",
       "relative-time-tooltip": "Remplace la plage de temps relative pour chaque panneau. Par exemple, pour configurer les 5 dernières minutes, utilisez now-5m.",
       "time-range-max-data-points": "Plage de temps/points de données max.",
@@ -16613,6 +16640,14 @@
       "card-click": "Sélectionner la carte {{id}}",
       "card-multi-select": "Inclure la carte {{id}} dans la sélection groupée",
       "data": "Données",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Sélectionnez…",
       "footer-select-label": "Sélectionnez plusieurs éléments",
       "more-add-options": "",
@@ -18276,12 +18311,6 @@
     "empty": {
       "add-transformation-body": "Les transformations permettent de modifier les données de différentes manières avant l’affichage de la visualisation.<br/>Cela inclut notamment la jointure de données, le renommage de champs, les calculs, la mise en forme pour l’affichage et bien plus.",
       "add-transformation-header": "Ajouter une transformation"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Les transformations permettent de modifier les données de différentes manières avant l’affichage de la visualisation.<br/>Cela inclut notamment la jointure de données, le renommage de champs, les calculs, la mise en forme pour l’affichage et bien plus.",
-        "add-transformation-header": "Démarrer la transformation des données"
-      }
     }
   },
   "transformers": {
