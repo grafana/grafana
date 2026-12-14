@@ -104,7 +104,7 @@ describe('ServicePanels', () => {
     );
     expect(screen.getByRole('link', { name: 'View logs' })).toHaveAttribute(
       'href',
-      '/a/grafana-lokiexplore-app/explore/service/banking/logs?var-ds=loki-1&from=now-1h&to=now&var-filters=service_name%7C%3D%7C__CV%CE%A9__banking%2Cbanking'
+      '/a/grafana-lokiexplore-app/explore/service/banking/logs?var-ds=loki-1&from=now-1h&to=now&var-filters=service_name%7C%3D%7C__CV%CE%A9__banking%2Cbanking&var-levels=detected_level%7C%3D%7Cerror'
     );
     expect(screen.getByRole('link', { name: 'View profiles' })).toHaveAttribute(
       'href',
@@ -173,7 +173,7 @@ describe('ServicePanels', () => {
 
       expect(screen.getByRole('link', { name: 'View logs' })).toHaveAttribute(
         'href',
-        '/a/grafana-lokiexplore-app/explore/service/banking/logs?var-ds=loki-1&from=now-1h&to=now&var-filters=service_name%7C%3D%7C__CV%CE%A9__banking%2Cbanking'
+        '/a/grafana-lokiexplore-app/explore/service/banking/logs?var-ds=loki-1&from=now-1h&to=now&var-filters=service_name%7C%3D%7C__CV%CE%A9__banking%2Cbanking&var-levels=detected_level%7C%3D%7Cerror'
       );
     });
 

@@ -39,12 +39,17 @@ function streamOf(filters: readonly TargetFilter[]): string | undefined {
   return `{${stream}}${fields.join('')}`;
 }
 
+/** The level the logs panel counts, and the level its link opens Logs Drilldown on. */
+export const LOG_PANEL_LEVEL = 'error';
+
 /**
  * Error-level lines per minute. A target with only field filters has no stream to read and gives undefined.
  */
 export function errorLogCountQuery(filters: readonly TargetFilter[]): string | undefined {
   const stream = streamOf(filters);
-  return stream ? `sum(count_over_time(${stream} | detected_level="error" [${PANEL_STEP_SECONDS}s]))` : undefined;
+  return stream
+    ? `sum(count_over_time(${stream} | detected_level="${LOG_PANEL_LEVEL}" [${PANEL_STEP_SECONDS}s]))`
+    : undefined;
 }
 
 /** The lines of the same stream, whatever their level. A stream with lines and no errors has a count of zero. */

@@ -45,6 +45,33 @@ describe('buildServiceLink', () => {
       );
     });
 
+    it('opens on a detected level when it is given, in the variable Logs Drilldown reads it from', () => {
+      expect(
+        buildServiceLink('logs', target('loki-1', label('service_name', 'banking'), field('pod', 'banking-1')), {
+          level: 'error',
+        })
+      ).toBe(
+        '/a/grafana-lokiexplore-app/explore/service/banking/logs?var-ds=loki-1&from=now-1h&to=now' +
+          '&var-filters=service_name%7C%3D%7C__CV%CE%A9__banking%2Cbanking' +
+          '&var-metadata=pod%7C%3D%7C__CV%CE%A9__banking-1%2Cbanking-1' +
+          '&var-levels=detected_level%7C%3D%7Cerror'
+      );
+    });
+
+    it('leaves the level out of the service picker, which has no stream to filter', () => {
+      expect(buildServiceLink('logs', target('loki-1'), { level: 'error' })).toBe(
+        '/a/grafana-lokiexplore-app/explore?var-ds=loki-1&from=now-1h&to=now'
+      );
+    });
+
+    it('does not add a level to the links of the other apps', () => {
+      const withLevel = buildServiceLink('traces', target('tempo-1', label('resource.service.name', 'banking')), {
+        level: 'error',
+      });
+
+      expect(withLevel).toBe(buildServiceLink('traces', target('tempo-1', label('resource.service.name', 'banking'))));
+    });
+
     it('names the path after the first label when it is not service_name', () => {
       expect(buildServiceLink('logs', target('loki-1', label('app', 'banking')))).toBe(
         '/a/grafana-lokiexplore-app/explore/app/banking/logs?var-ds=loki-1&from=now-1h&to=now' +

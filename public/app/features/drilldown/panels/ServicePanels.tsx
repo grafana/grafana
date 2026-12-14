@@ -6,11 +6,12 @@ import { t } from '@grafana/i18n';
 import { getDataSourceInstanceSettings } from '@grafana/runtime';
 import { useStyles2 } from '@grafana/ui';
 
-import { buildServiceLink, type SignalApp } from '../services/serviceLinks';
+import { buildServiceLink, type LinkOptions, type SignalApp } from '../services/serviceLinks';
 import { type ServiceTargets } from '../telemetry/useSignalTargets';
 
 import { SeriesPanel } from './SeriesPanel';
 import { StatPanel } from './StatPanel';
+import { LOG_PANEL_LEVEL } from './panelQueries';
 import { selectorText } from './selectorText';
 import { type PanelState, type PanelStates } from './usePanelSeries';
 
@@ -28,7 +29,7 @@ const RAW = { interpolation: { escapeValue: false } };
 // A signal opens its drilldown app once the service has a target for it. A target that is not resolved has nothing
 // to open the app on. The app opens on the selector that found the data, because the config's own selector can be
 // the one that found nothing, such as a span.service_name that the spans do not carry, and the app would show none.
-function linkTo(app: SignalApp, target: Target, state: PanelState): string | undefined {
+function linkTo(app: SignalApp, target: Target, state: PanelState, options?: LinkOptions): string | undefined {
   if (target.status !== 'resolved') {
     return undefined;
   }
@@ -37,7 +38,7 @@ function linkTo(app: SignalApp, target: Target, state: PanelState): string | und
     state.status === 'data' && state.selector !== undefined
       ? alternatives.find((filters) => selectorText(filters) === state.selector)
       : undefined;
-  return buildServiceLink(app, matched ? { ...target, filters: matched } : target);
+  return buildServiceLink(app, matched ? { ...target, filters: matched } : target, options);
 }
 
 // What the panel asked its datasource for, so an empty panel says which selectors found nothing. A panel that tried
@@ -212,7 +213,7 @@ export function ServicePanels({ targets, states }: ServicePanelsProps) {
         tone={(value) => (value > 0 ? 'error' : 'neutral')}
         emptyText={logsEmptyText(logs, sourceOf(targets.log, names))}
         openLabel={t('drilldown.panels.logs-open', 'View logs')}
-        openUrl={linkTo('logs', targets.log, states.logs)}
+        openUrl={linkTo('logs', targets.log, states.logs, { level: LOG_PANEL_LEVEL })}
       />
       <div className={styles.profiles}>
         <StatPanel

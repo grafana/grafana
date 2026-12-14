@@ -18,6 +18,8 @@ export interface LinkTarget {
 export interface LinkOptions {
   from?: string;
   to?: string;
+  /** Logs only: the detected level the link opens on, so it shows the lines the panel that links here counts. */
+  level?: string;
 }
 
 const DEFAULT_FROM = 'now-1h';
@@ -27,6 +29,7 @@ const DEFAULT_TO = 'now';
 const LOGS_USER_INPUT_PREFIX = '__CVΩ__';
 
 const LOGS_SERVICE_LABEL = 'service_name';
+const LOGS_LEVEL_LABEL = 'detected_level';
 const PROFILES_SERVICE_LABEL = 'service_name';
 
 // Scenes reads a filter as key|operator|value, with a comma separating a value from its label. Pipes and commas
@@ -68,7 +71,7 @@ function logsFilterParam({ key, value }: TargetFilter): string {
   return `${key}|=|${escapeDelimiters(LOGS_USER_INPUT_PREFIX + value)},${escapeDelimiters(value)}`;
 }
 
-function logsLink(target: LinkTarget, from: string, to: string): string {
+function logsLink(target: LinkTarget, from: string, to: string, level?: string): string {
   const labels = target.filters.filter((filter) => filter.kind === 'label');
   const fields = target.filters.filter((filter) => filter.kind === 'field');
   const common: Param[] = [
@@ -83,11 +86,14 @@ function logsLink(target: LinkTarget, from: string, to: string): string {
     return appUrl('logs', '/explore', common);
   }
   const pathLabel = primary.key === LOGS_SERVICE_LABEL ? 'service' : primary.key;
+  // Logs Drilldown reads the level filter from its own variable, as `detected_level|=|<level>`.
+  const levels: Param[] = level === undefined ? [] : [['var-levels', `${LOGS_LEVEL_LABEL}|=|${escapePipes(level)}`]];
 
   return appUrl('logs', `/explore/${pathLabel}/${logsPathValue(primary.value)}/logs`, [
     ...common,
     ...labels.map((filter): Param => ['var-filters', logsFilterParam(filter)]),
     ...fields.map((filter): Param => ['var-metadata', logsFilterParam(filter)]),
+    ...levels,
   ]);
 }
 
@@ -146,13 +152,13 @@ function profilesLink(target: LinkTarget, from: string, to: string): string {
 
 /** The URL that opens one drilldown app on one service, from the target resolved for that signal. */
 export function buildServiceLink(app: SignalApp, target: LinkTarget, options: LinkOptions = {}): string {
-  const { from = DEFAULT_FROM, to = DEFAULT_TO } = options;
+  const { from = DEFAULT_FROM, to = DEFAULT_TO, level } = options;
 
   const equality: LinkTarget = { ...target, filters: equalityOnly(target.filters) };
 
   switch (app) {
     case 'logs':
-      return logsLink(equality, from, to);
+      return logsLink(equality, from, to, level);
     case 'traces':
       return tracesLink(equality, from, to);
     case 'metrics':
