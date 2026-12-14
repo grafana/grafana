@@ -611,8 +611,7 @@ func TestIntegrationProvisioningApi(t *testing.T) {
 				"details": [{
 					"folderUID": "%s",
 					"title": "rule",
-					"policy": "team-a",
-					"missingFields": ["annotations.summary"]
+					"missingFields": [{"field": "annotations.summary", "policies": [{"name": "Platform", "uid": "team-a"}]}]
 				}]
 			}`, rule.FolderUID), string(response.Body()))
 		})
@@ -3059,7 +3058,7 @@ func (rejectingRuleValidator) ValidateRuleMutations(_ context.Context, rules []*
 	rejection := &models.RuleRejection{Message: "1 of 1 alert rules do not meet an alert rule quality policy"}
 	for _, rule := range rules {
 		rejection.Details = append(rejection.Details, models.RuleRejectionDetail{
-			RuleUID: rule.UID, FolderUID: rule.NamespaceUID, Title: rule.Title, Policy: "team-a", MissingFields: []string{"annotations.summary"},
+			RuleUID: rule.UID, FolderUID: rule.NamespaceUID, Title: rule.Title, MissingFields: []models.RuleRejectionMissingField{{Field: "annotations.summary", Policies: []models.RuleRejectionPolicy{{Name: "Platform", UID: "team-a"}}}},
 		})
 	}
 	return rejection

@@ -775,6 +775,11 @@ func (moa *MultiOrgAlertmanager) saveAndApplyConfig(ctx context.Context, orgID i
 		return fmt.Errorf("failed to serialize to the Alertmanager configuration: %w", err)
 	}
 
+	// This path does not go through the legacy_storage store, so apply the same size limit here before persisting.
+	if err := legacy_storage.CheckConfigSize(cfgToSave, moa.settings.UnifiedAlerting.AlertmanagerMaxConfigSize); err != nil {
+		return err
+	}
+
 	return moa.saveAndApplyCmd(ctx, orgID, am, newSaveAMConfigCmd(string(cfgToSave), orgID, false), ErrorOnInvalidReceivers) // Rollback on error.
 }
 

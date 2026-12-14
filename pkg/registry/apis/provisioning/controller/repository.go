@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -44,7 +45,9 @@ import (
 const loggerName = "provisioning-repository-controller"
 
 const (
-	maxAttempts = 3
+	maxAttempts              = 3
+	runningJobsRetryDelay    = 2 * time.Second
+	deleteErrorHealthMessage = "Repository deletion error"
 )
 
 //go:generate mockery --name finalizerProcessor --structname MockFinalizerProcessor --inpackage --filename finalizer_mock.go --with-expecter
@@ -467,6 +470,15 @@ func (rc *RepositoryController) handleDelete(ctx context.Context, obj *provision
 	// Process any finalizers
 	if len(obj.Finalizers) > 0 {
 		err := rc.finalizer.process(ctx, obj)
+		if errors.Is(err, errJobsRunning) {
+			return err
+		}
+		// The reconcile read can be behind the API server. A NotFound can mean that
+		// another reconcile already finished the deletion.
+		if apierrors.IsNotFound(err) && rc.deletionFinished(ctx, obj) {
+			logger.Info("repository deletion already finished, nothing to do")
+			return nil
+		}
 		if err != nil {
 			rc.deletionMetrics.recordError(deletionStageFinalizers)
 			if statusErr := rc.updateDeleteStatus(ctx, obj, fmt.Errorf("remove finalizers: %w", err)); statusErr != nil {
@@ -489,6 +501,11 @@ func (rc *RepositoryController) handleDelete(ctx context.Context, obj *provision
 			return err
 		})
 		if err != nil {
+			if apierrors.IsNotFound(err) {
+				// Another reconcile finished the deletion first, and it counted it.
+				logger.Info("repository already deleted while removing finalizers")
+				return nil
+			}
 			// This failure (typically RetryOnConflict exhaustion) leaves the
 			// repository in Terminating with its finalizers still attached. It is
 			// outside the finalizer SLO, so meter it here and record it on the
@@ -512,6 +529,19 @@ func (rc *RepositoryController) handleDelete(ctx context.Context, obj *provision
 	}
 
 	return nil
+}
+
+func (rc *RepositoryController) deletionFinished(ctx context.Context, obj *provisioning.Repository) bool {
+	live, err := rc.client.Repositories(obj.GetNamespace()).Get(ctx, obj.GetName(), v1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return true
+	}
+	if err != nil {
+		logging.FromContext(ctx).Warn("cannot read repository to check the deletion", "error", err)
+		return false
+	}
+	// If cache uid ! = latest uid, then a new object was created, so the deletion already finished
+	return live.UID != obj.UID || len(live.Finalizers) == 0
 }
 
 func (rc *RepositoryController) updateDeleteStatus(ctx context.Context, obj *provisioning.Repository, err error) error {
@@ -545,6 +575,29 @@ func (rc *RepositoryController) updateDeleteStatus(ctx context.Context, obj *pro
 			"value": deletion,
 		},
 	)
+}
+
+func (rc *RepositoryController) clearDeleteStatus(ctx context.Context, obj *provisioning.Repository) error {
+	var ops []map[string]interface{}
+	if obj.Status.DeleteError != "" {
+		ops = append(ops, map[string]interface{}{"op": "remove", "path": "/status/deleteError"})
+	}
+	if obj.Status.Deletion != nil {
+		ops = append(ops, map[string]interface{}{"op": "remove", "path": "/status/deletion"})
+	}
+	if slices.Equal(obj.Status.Health.Message, []string{deleteErrorHealthMessage}) {
+		healthyStatus := provisioning.RepositoryHealthStatus{
+			Healthy: true,
+			Checked: obj.Status.Health.Checked,
+		}
+		ops = append(ops, rc.healthPatchIfChanged(obj, healthyStatus)...)
+		readyCondition := buildReadyConditionWithReason(healthyStatus, provisioning.ReasonAvailable)
+		ops = append(ops, BuildConditionPatchOpsFromExisting(obj.Status.Conditions, obj.GetGeneration(), readyCondition)...)
+	}
+	if len(ops) == 0 {
+		return nil
+	}
+	return rc.statusPatcher.Patch(ctx, obj, ops...)
 }
 
 // buildDeletionStatus turns a finalizer failure into the structured
@@ -994,13 +1047,20 @@ func (rc *RepositoryController) process(key string) (repoType string, err error)
 		if err == nil {
 			return repoType, nil
 		}
+		if errors.Is(err, errJobsRunning) {
+			if err := rc.clearDeleteStatus(ctx, obj); err != nil {
+				logger.Warn("failed to clear repository delete error while waiting for running jobs", "error", err)
+			}
+			rc.queue.AddAfter(key, runningJobsRetryDelay)
+			return repoType, nil
+		}
 
 		logger.Warn("unable to delete repository", "error", err)
 		deleteHealthStatus := provisioning.RepositoryHealthStatus{
 			Healthy: false,
 			Error:   provisioning.HealthFailureHealth,
 			Checked: time.Now().UnixMilli(),
-			Message: []string{"Repository deletion error"},
+			Message: []string{deleteErrorHealthMessage},
 		}
 		patchOps := rc.healthPatchIfChanged(obj, deleteHealthStatus)
 		// handleDelete builds the repository to run its finalizers, so the failure
@@ -1256,9 +1316,7 @@ func (rc *RepositoryController) process(key string) (repoType string, err error)
 			if len(tokenOps) > 0 {
 				patchOperations = append(patchOperations, tokenOps...)
 			}
-			// Work on a copy so we don't mutate the shared informer-cache object, and
-			// overwrite the whole value so the stale reference name is cleared too.
-			obj = obj.DeepCopy()
+			// Overwrite the whole value so the stale reference name is cleared too.
 			obj.Secure.Token = resource.InlineSecureValue{Create: token}
 
 			repo, err = rc.repoFactory.Build(ctx, obj)

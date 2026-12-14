@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 	clientrest "k8s.io/client-go/rest"
 
+	"github.com/grafana/grafana/pkg/infra/nats"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	foldercontroller "github.com/grafana/grafana/pkg/operators/folder"
 	"github.com/grafana/grafana/pkg/operators/inprocess"
@@ -51,6 +52,8 @@ func (f *fakeKeys) ListKeys(ctx context.Context) (int64, iter.Seq2[keysapi.Key, 
 type loopback struct {
 	t            *testing.T
 	pendingLists atomic.Int32
+	// folderGets counts reads of folder f1, which the loopback reports as gone.
+	folderGets atomic.Int32
 }
 
 func (l *loopback) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -59,13 +62,34 @@ func (l *loopback) RoundTrip(req *http.Request) (*http.Response, error) {
 		body := `{"apiVersion":"folder.grafana.app/v1alpha1","kind":"PendingFolderDeletionList","items":[]}`
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
 	}
+	if req.Method == http.MethodGet && strings.HasSuffix(req.URL.Path, "/namespaces/default/folders/f1") {
+		l.folderGets.Add(1)
+		body := `{"apiVersion":"v1","kind":"Status","status":"Failure","reason":"NotFound","code":404}`
+		return &http.Response{StatusCode: http.StatusNotFound, Header: http.Header{"Content-Type": {"application/json"}}, Body: io.NopCloser(strings.NewReader(body)), Request: req}, nil
+	}
 	l.t.Errorf("unexpected request: %s %s", req.Method, req.URL)
 	return nil, errors.New("unexpected request")
 }
 
 type fakeSearch struct{ resourcepb.ResourceIndexClient }
 
-func newInProcessService(t *testing.T, keys keysapi.Lister, api *loopback) *inprocess.Service {
+// natsSubscriber is an enabled NATS subscriber whose subscriptions fail, so the informer starts
+// degraded on its re-list.
+type natsSubscriber struct{ nats.Subscriber }
+
+func (natsSubscriber) Enabled() bool { return true }
+
+func (natsSubscriber) Started() <-chan struct{} {
+	started := make(chan struct{})
+	close(started)
+	return started
+}
+
+func (natsSubscriber) Subscribe(context.Context, string, nats.MessageHandler, ...nats.SubscribeOption) (nats.Subscription, error) {
+	return nil, errors.New("no NATS server in this test")
+}
+
+func newInProcessService(t *testing.T, keys keysapi.Lister, api *loopback, registerWake func(func(namespace, name string)) func(), subscriber nats.Subscriber) *inprocess.Service {
 	t.Helper()
 	// The server's own database is injected, so the registered factory must never be asked for one.
 	foldercontroller.WithFactory(t, func(context.Context, *runner.Runtime) (legacysql.LegacyDatabaseProvider, func(), error) {
@@ -73,14 +97,15 @@ func newInProcessService(t *testing.T, keys keysapi.Lister, api *loopback) *inpr
 		return nil, nil, errors.New("unexpected factory call")
 	})
 	op := foldercontroller.NewInProcess(foldercontroller.InProcessDeps{
-		Search:   fakeSearch{},
-		Keys:     keys,
-		LegacyDB: legacysql.NewDatabaseProvider(nil),
+		Search:       fakeSearch{},
+		Keys:         keys,
+		LegacyDB:     legacysql.NewDatabaseProvider(nil),
+		RegisterWake: registerWake,
 	})
 	awaitStart := func(context.Context) (*clientrest.Config, error) {
 		return &clientrest.Config{Host: "https://loopback", Transport: api}, nil
 	}
-	return inprocess.New(op, setting.NewCfg(), prometheus.NewRegistry(), awaitStart, inprocess.Options{Tracer: tracing.NewNoopTracerService()})
+	return inprocess.New(op, setting.NewCfg(), prometheus.NewRegistry(), awaitStart, inprocess.Options{Tracer: tracing.NewNoopTracerService(), Subscriber: subscriber})
 }
 
 func TestInProcessService_Run(t *testing.T) {
@@ -88,7 +113,7 @@ func TestInProcessService_Run(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			keys := &fakeKeys{}
 			api := &loopback{t: t}
-			svc := newInProcessService(t, keys, api)
+			svc := newInProcessService(t, keys, api, nil, nil)
 
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()
@@ -104,10 +129,57 @@ func TestInProcessService_Run(t *testing.T) {
 		})
 	})
 
+	t.Run("a woken delete is reconciled without waiting for a re-list", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			keys := &fakeKeys{}
+			api := &loopback{t: t}
+			var wake func(namespace, name string)
+			var unregistered atomic.Bool
+			svc := newInProcessService(t, keys, api, func(w func(namespace, name string)) func() {
+				wake = w
+				return func() { unregistered.Store(true) }
+			}, nil)
+
+			runErr := make(chan error, 1)
+			go func() { runErr <- svc.Run(t.Context()) }()
+			time.Sleep(time.Second)
+			synctest.Wait()
+			require.NotNil(t, wake, "the controller registers for wakes")
+
+			wake("default", "f1")
+			synctest.Wait()
+			require.Equal(t, int32(1), api.folderGets.Load(), "the woken folder is read at once")
+			require.Equal(t, int32(1), keys.lists.Load(), "no re-list was needed")
+
+			svc.StopAsync()
+			require.NoError(t, <-runErr)
+			require.True(t, unregistered.Load(), "the controller unregisters when it stops")
+		})
+	})
+
+	t.Run("does not register for wakes when NATS delivers deletes", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			var registered atomic.Bool
+			svc := newInProcessService(t, &fakeKeys{}, &loopback{t: t}, func(func(namespace, name string)) func() {
+				registered.Store(true)
+				return func() {}
+			}, natsSubscriber{})
+
+			runErr := make(chan error, 1)
+			go func() { runErr <- svc.Run(t.Context()) }()
+			time.Sleep(time.Second)
+			synctest.Wait()
+			require.False(t, registered.Load())
+
+			svc.StopAsync()
+			require.NoError(t, <-runErr)
+		})
+	})
+
 	t.Run("stops before the first list completes and joins the informer", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			keys := &fakeKeys{block: true}
-			svc := newInProcessService(t, keys, &loopback{t: t})
+			svc := newInProcessService(t, keys, &loopback{t: t}, nil, nil)
 
 			runErr := make(chan error, 1)
 			go func() { runErr <- svc.Run(t.Context()) }()
