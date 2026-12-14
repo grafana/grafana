@@ -1,6 +1,8 @@
 # Folder Controller
 
-Watches `Folder` objects and, for each terminating folder carrying the `folder.grafana.app/controller-cascade-delete` finalizer, deletes its subfolders, dashboards and library panels, and its alert rules where a legacy database is configured, and then releases the finalizer.
+Watches `Folder` objects and, for each terminating folder carrying the `folder.grafana.app/controller-cascade-delete` finalizer, deletes its subfolders, dashboards, global variables and library panels, and its alert rules where a legacy database is configured, and then releases the finalizer.
+
+Global variables are deleted only while `grafana.dashboardGlobalVariables` evaluates to on for the folder's namespace. The controller evaluates it on every pass. While it is off, the controller does not list or delete variables, so a folder is released and its variables stay. An unknown flag reads as off, as in the folders API. Any other evaluation failure, such as a provider that is not ready or a flag value that is not a boolean, keeps the finalizer and retries. The folders API checks the requester's `variables:delete` before every async delete, whatever the flag, since the flag may be on by the time the controller runs.
 
 Folders get the finalizer when they are created, or when their delete starts, with the `folder.asyncCascadeDeleteThroughController` feature toggle on. A delete that starts with the toggle off removes it instead.
 
@@ -29,20 +31,20 @@ Two identities are involved, and each needs its own permissions.
 
 ### The user who deletes the folder
 
-The controller deletes the contents as its own identity, so with the toggle on the folders API checks the requester's access to the contents on every delete, forced or not, before the folder is marked terminating. A folder that is already terminating, and a subfolder the controller deletes under one, are not checked again. A requester without any of these gets a `403`, and the folder is left untouched.
+The controller deletes the contents as its own identity, so with the toggle on the folders API checks the requester's access to the contents on every delete, forced or not, before the folder is marked terminating. A folder that is already terminating, and a subfolder the controller deletes under one, whether as itself or as the requester recorded on that folder, are not checked again. A requester without any of these gets a `403`, and the folder is left untouched.
 
 In addition to the permission to delete the folder itself, the requester needs:
 
 - `alert.rules:delete` on the folder
 - `dashboards:delete` on the folder
 - `folders:write` on the folder, which covers its library panels
-- `variables:delete` on the folder, only when global variables are enabled
+- `variables:delete` on the folder, even when global variables are not enabled, since the controller may delete them once they are
 
 Only the folder being deleted is checked. Folder permissions are inherited and only add up, so they cover its subfolders.
 
 ### The controller
 
-The controller authenticates with its own access token and needs access to the folders and the dashboards servers it is pointed at (`folders_server_url` and `dashboards_server_url` in the `[operator]` section): read and list folders, update folder status and remove the finalizer, delete folders, and read, list and delete dashboards. It also needs to search library panels in unified storage and get and delete them on the dashboard server.
+The controller authenticates with its own access token and needs access to the folders and the dashboards servers it is pointed at (`folders_server_url` and `dashboards_server_url` in the `[operator]` section): read and list folders, update folder status and remove the finalizer, delete folders, and read, list and delete dashboards, and get and delete variables. It also needs to search variables and library panels in unified storage, and get and delete library panels on the dashboard server.
 
 Pending-deletion recovery is on by default (`[operator] pending_deletion_recovery = false` turns it off). It needs `folder.grafana.app/pendingfolderdeletions:get`, `list`, `update` and `delete`, and a folders server that serves the resource. When the folders server does not serve the resource, the controller logs a failed scan every five minutes. When the folders server passes the controller's token on to storage, its delegated permissions must include the same verbs.
 
