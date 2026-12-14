@@ -1,6 +1,8 @@
 import { useState } from 'react';
 
+import { useFlagGrafanaDrilldownFrontDoor } from '@grafana/runtime/internal';
 import { Stack } from '@grafana/ui';
+import { NavLandingPage } from 'app/core/components/NavLandingPage/NavLandingPage';
 import { Page } from 'app/core/components/Page/Page';
 
 import { AskAssistantBar } from './assistant/AskAssistantBar';
@@ -27,6 +29,14 @@ const NO_ENTITIES: readonly KgEntity[] = [];
  * Recommendations, Start from a signal, Your services.
  */
 export function DrilldownHomePage() {
+  const enabled = useFlagGrafanaDrilldownFrontDoor();
+
+  // With the flag off the route shows the landing page it showed before, and the Assistant and Knowledge Graph
+  // lookups below never run.
+  return enabled ? <DrilldownFrontDoor /> : <NavLandingPage navId="drilldown" />;
+}
+
+function DrilldownFrontDoor() {
   const gates = useHomeGates();
 
   return (

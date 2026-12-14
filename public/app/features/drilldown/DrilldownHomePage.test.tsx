@@ -1,7 +1,9 @@
-import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { act, render, screen } from 'test/test-utils';
 
 import { createAssistantContextItem, useAssistant } from '@grafana/assistant';
+import { FlagKeys } from '@grafana/runtime/internal';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { DrilldownHomePage } from './DrilldownHomePage';
 import { useDataSourceChoices } from './datasources/useDataSourceChoices';
@@ -26,6 +28,10 @@ jest.mock('app/core/components/Page/Page', () => {
   Page.Contents = ({ children }: { children: React.ReactNode }) => <div>{children}</div>;
   return { Page };
 });
+
+jest.mock('app/core/components/NavLandingPage/NavLandingPage', () => ({
+  NavLandingPage: ({ navId }: { navId: string }) => <div>Landing page for {navId}</div>,
+}));
 
 jest.mock('@grafana/assistant', () => ({
   ...jest.requireActual('@grafana/assistant'),
@@ -104,6 +110,7 @@ const headings = () => screen.getAllByRole('heading', { level: 2 }).map((heading
 
 describe('DrilldownHomePage', () => {
   beforeEach(() => {
+    setTestFlags({ [FlagKeys.GrafanaDrilldownFrontDoor]: true });
     jest.spyOn(Date, 'now').mockReturnValue(1_700_000_045_000);
     for (const mock of [gatesMock, listMock, targetsMock, choicesMock, search, clearSearch, unpin, openAssistant]) {
       mock.mockReset();
@@ -118,8 +125,26 @@ describe('DrilldownHomePage', () => {
     } as unknown as ReturnType<typeof useAssistant>);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await act(async () => setTestFlags({}));
     jest.restoreAllMocks();
+  });
+
+  it('shows the landing page and looks nothing up while the flag is off', async () => {
+    await act(async () => setTestFlags({ [FlagKeys.GrafanaDrilldownFrontDoor]: false }));
+    setup();
+
+    expect(screen.getByText('Landing page for drilldown')).toBeInTheDocument();
+    expect(gatesMock).not.toHaveBeenCalled();
+    expect(listMock).not.toHaveBeenCalled();
+    expect(screen.queryByRole('heading', { level: 2 })).not.toBeInTheDocument();
+  });
+
+  it('shows the home page, not the landing page, while the flag is on', () => {
+    setup();
+
+    expect(screen.queryByText('Landing page for drilldown')).not.toBeInTheDocument();
+    expect(gatesMock).toHaveBeenCalled();
   });
 
   it('puts the Data sources button in the page title once the gates are ready, and not before', () => {
