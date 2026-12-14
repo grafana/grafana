@@ -1,4 +1,4 @@
-package jobs
+package configuredresources
 
 import (
 	"fmt"
@@ -12,7 +12,6 @@ import (
 
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/pkg/tests/apis/provisioning/common"
-	"github.com/grafana/grafana/pkg/tests/testinfra"
 )
 
 // TestIntegrationProvisioning_JobValidationConfiguredResources verifies that the job admission
@@ -21,17 +20,7 @@ import (
 // while kinds outside the active set (unknown or declared-but-disabled) are rejected. This mirrors
 // the config-driven settings test added alongside the supported-resource set.
 func TestIntegrationProvisioning_JobValidationConfiguredResources(t *testing.T) {
-	helper := common.RunGrafana(t, func(opts *testinfra.GrafanaOpts) {
-		// example.grafana.app/Example is added purely through config (it need not be served:
-		// admission validates the configured descriptor without discovery). playlist is declared
-		// but disabled, so it must not be accepted for export.
-		opts.ProvisioningResources = []string{
-			"folder.grafana.app/Folder:folder",
-			"dashboard.grafana.app/Dashboard:folder",
-			"example.grafana.app/Example",
-			"playlist.grafana.app/Playlist:disabled",
-		}
-	})
+	helper := sharedHelper(t)
 
 	// Creating a Job needs an existing repository, because admission authorizes the job against
 	// it. The repository is never synced. Creating Job objects directly through the resource
