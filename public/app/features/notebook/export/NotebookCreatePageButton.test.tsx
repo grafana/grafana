@@ -170,4 +170,16 @@ describe('NotebookCreatePageButton', () => {
     expect(mockOpenAssistant).not.toHaveBeenCalled();
     expect(mockExported).not.toHaveBeenCalled();
   });
+
+  it('opens the Assistant once when a second kind is chosen while the first is still saving', async () => {
+    let finishSave: () => void = () => {};
+    const { user } = setup(() => new Promise<void>((resolve) => (finishSave = resolve)));
+
+    await choose(user, 'Create page as a presentation');
+    await choose(user, 'Create page as an executive summary');
+    await act(async () => finishSave());
+
+    await waitFor(() => expect(mockOpenAssistant).toHaveBeenCalledTimes(1));
+    expect(mockOpenAssistant.mock.calls[0][0].prompt).toContain('presentation');
+  });
 });

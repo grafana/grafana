@@ -1,3 +1,5 @@
+import { useRef } from 'react';
+
 import { useAssistant } from '@grafana/assistant';
 import { t } from '@grafana/i18n';
 import { useFlagDashboardNotebookCreatePage } from '@grafana/runtime/internal';
@@ -27,12 +29,26 @@ export function NotebookCreatePageButton({ uid, getSpec, flushPendingChanges }: 
   const notifyApp = useAppNotification();
   const createPageEnabled = useFlagDashboardNotebookCreatePage();
   const { isAvailable: assistantAvailable, openAssistant } = useAssistant();
+  const creating = useRef(false);
 
   if (!createPageEnabled || !assistantAvailable || !openAssistant) {
     return null;
   }
 
   const onCreatePage = async (kind: NotebookPageKind) => {
+    // The menu can be reopened while the save is awaited; a second choice would send a second prompt.
+    if (creating.current) {
+      return;
+    }
+    creating.current = true;
+    try {
+      await createPage(kind);
+    } finally {
+      creating.current = false;
+    }
+  };
+
+  const createPage = async (kind: NotebookPageKind) => {
     // Its own handling: a failed save is not a failed page creation, and the reader needs to know their latest
     // edits are not in the notebook the Skill would read.
     try {
