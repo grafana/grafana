@@ -26,18 +26,18 @@ Never put a card inside a card.
 
 Every card has one behavior. Never mix them.
 
-- **Clickable.** Set `href` or `onClick`. The heading becomes a link or a button, and the whole card is the click target. Only clickable cards show a hover state. Don't put other controls in a clickable card.
+- **Clickable.** Set `href` or `onClick`. The heading becomes a link or a button, and the whole card is the click target. An enabled clickable card shows a hover state. Don't put other controls in a clickable card.
 - **Static.** Set neither `href` nor `onClick`. A static card can hold up to two buttons in `Card.Actions`, plus an overflow menu for anything else.
-- **Selectable.** Set `isSelected` and `onClick`. Selectable cards are a single choice from a set, so group them and select one. The selected card gets an accent outline and a filled radio.
+- **Selectable.** Set `isSelected` and `onClick`. Selectable cards are a single choice from a set, so group them and select one. Enabled selectable cards show a hover state too. The selected card gets an accent outline and a filled radio.
 
 ### Fill the slots
 
 - **`Card.Heading`** holds the title only. Keep links and buttons out of it.
 - **`Card.Meta`** holds short details, such as a folder name or an owner. Keep links and buttons out of it.
 - **`Card.Description`** holds a short explanation of about two lines. Put longer text on a detail page.
-- **`Card.Tags`** holds a `Badge` for system status, such as Enabled, Failed or Paused. It holds a `Tag` only for a user-defined or editable value, such as a label.
+- **`Card.Tags`** holds a `Badge` for system status, such as Enabled, Failed or Paused. It holds a `Tag` for short metadata labels, such as environment or category. See the [Tag guidance](?path=/docs/information-tag--docs).
 - **`Card.Figure`** holds an icon, logo, avatar or number. Don't change its width.
-- **`Card.Actions`** holds up to two buttons, and `Card.SecondaryActions` holds the overflow menu. Use them on static cards only.
+- **`Card.Actions`** holds up to two buttons, and `Card.SecondaryActions` holds the overflow menu. Use them on static cards only. Cards in the same view share that view's limit of one primary action. See the [Button guide on primary actions](?path=/docs/inputs-button--docs#primary).
 
 Place the `Card` subcomponents directly inside `Card` so it can lay them out.
 
@@ -94,7 +94,7 @@ import { Card } from '@grafana/ui';
 
 ### Selection
 
-<Canvas of={CardStories.Selectable} />
+Use selectable cards for a single choice where each option needs a card layout. For a single choice that only needs short labels, use [RadioButtonGroup](?path=/docs/inputs-radiobuttongroup--docs).
 
 ### Disabled
 
@@ -122,7 +122,7 @@ Set `separator` on `Card.Meta` to change the separator between items.
 
 ### Tags
 
-Use `Tag` for user-defined values, such as labels.
+Use `Tag` for short metadata labels, such as environment or category.
 
 <Canvas of={CardStories.Tags} />
 

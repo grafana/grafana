@@ -14,7 +14,7 @@ import mdx from './Card.mdx';
 
 const logo = 'https://grafana.com/static/assets/img/apple-touch-icon.png';
 
-const overflowMenu = (
+const getOverflowMenu = (disabled?: boolean) => (
   <Dropdown
     overlay={
       <Menu>
@@ -23,7 +23,7 @@ const overflowMenu = (
       </Menu>
     }
   >
-    <IconButton name="ellipsis-v" tooltip="More actions" />
+    <IconButton name="ellipsis-v" tooltip="More actions" disabled={disabled} />
   </Dropdown>
 );
 
@@ -90,7 +90,7 @@ export const MultipleMetadataWithCustomSeparator: StoryFn<typeof Card> = (args) 
   return (
     <Card noMargin {...args}>
       <Card.Heading>Test dashboard</Card.Heading>
-      <Card.Meta separator={'-'}>Grafana https://ops-us-east4.grafana.net/api/prom</Card.Meta>
+      <Card.Meta separator={'-'}>{['Grafana', 'https://ops-us-east4.grafana.net/api/prom']}</Card.Meta>
     </Card>
   );
 };
@@ -114,7 +114,7 @@ export const Tags: StoryFn<typeof Card> = (args) => {
 
 /**
  * Use a `Badge` in `Card.Tags` for system status, such as Enabled, Failed or Paused.
- * Use a `Tag` only for a user-defined value, such as a label.
+ * Use a `Tag` for short metadata labels, such as environment or category.
  */
 export const Status: StoryFn<typeof Card> = (args) => {
   return (
@@ -221,7 +221,7 @@ export const ActionCards: StoryFn<typeof Card> = (args) => {
           Explore
         </Button>
       </Card.Actions>
-      <Card.SecondaryActions>{overflowMenu}</Card.SecondaryActions>
+      <Card.SecondaryActions>{getOverflowMenu()}</Card.SecondaryActions>
     </Card>
   );
 };
@@ -246,7 +246,7 @@ export const DisabledState: StoryFn<typeof Card> = (args) => {
           Explore
         </Button>
       </Card.Actions>
-      <Card.SecondaryActions>{overflowMenu}</Card.SecondaryActions>
+      <Card.SecondaryActions>{getOverflowMenu(true)}</Card.SecondaryActions>
     </Card>
   );
 };
@@ -296,7 +296,7 @@ export const Full: StoryFn<typeof Card> = (args) => {
           2nd action
         </Button>
       </Card.Actions>
-      <Card.SecondaryActions>{overflowMenu}</Card.SecondaryActions>
+      <Card.SecondaryActions>{getOverflowMenu()}</Card.SecondaryActions>
     </Card>
   );
 };
