@@ -229,7 +229,7 @@ export function InstanceDetailsDrawerTitle({
   );
 }
 
-export interface InstanceLocationProps {
+interface InstanceLocationProps {
   folderTitle: string;
   groupName: string;
   ruleName: string;
@@ -237,7 +237,7 @@ export interface InstanceLocationProps {
   ruleUid?: string;
 }
 
-export function InstanceLocation({ folderTitle, groupName, ruleName, namespaceUid, ruleUid }: InstanceLocationProps) {
+function InstanceLocation({ folderTitle, groupName, ruleName, namespaceUid, ruleUid }: InstanceLocationProps) {
   const groupUrl =
     namespaceUid != null ? groups.detailsPageLink(GRAFANA_RULES_SOURCE_NAME, namespaceUid, groupName) : undefined;
   const ruleViewUrl =
