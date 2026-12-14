@@ -928,6 +928,10 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
 
     newQuerySource = combineLatest([runRequest(datasourceInstance, transaction.request), correlations$]).pipe(
       mergeMap(([data, correlations]) => {
+        // Keeps the logs already shown, with the error displayed alongside them.
+        if (data.state === LoadingState.Error) {
+          return of({ ...queryResponse, state: LoadingState.Error, error: data.error, errors: data.errors });
+        }
         // For query splitting, otherwise duplicates results
         if (data.state !== LoadingState.Done) {
           // While loading, return the previous response and override state, otherwise it's set to Done
@@ -956,7 +960,10 @@ export const runLoadMoreLogsQueries = createAsyncThunk<void, RunLoadMoreLogsQuer
         console.error(error);
       },
       complete() {
-        dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Done }));
+        // Only while still loading, so an Error response isn't overwritten.
+        if (getState().explore.panes[exploreId]?.queryResponse.state === LoadingState.Loading) {
+          dispatch(changeLoadingStateAction({ exploreId, loadingState: LoadingState.Done }));
+        }
       },
     });
   }
