@@ -146,7 +146,6 @@ export const getShareUrlParams = (
 };
 
 // The log that is displayed right before `row`: the closest newer log when sorting by newest first, the closest older one otherwise.
-// It is found by time and uid because the log list passes its own copy of the row and doesn't guarantee the order of the rows.
 function getPreviousLog(row: LogRowModel, allLogs: LogRowModel[], sortOrder: LogsSortOrder): LogRowModel | null {
   const descending = sortOrder === LogsSortOrder.Descending;
   let previous: LogRowModel | null = null;
