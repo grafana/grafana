@@ -22,7 +22,9 @@ jest.mock('app/core/services/context_srv', () => {
   };
 });
 
-const setup = (propOverrides?: object) => {
+const orgSettingsNode = { id: 'org-settings', text: 'Default preferences', url: '/org' };
+
+const setup = (propOverrides?: object, { withNavNode = true } = {}) => {
   setBackendSrv(backendSrv);
   jest.clearAllMocks();
   // needed because SharedPreferences is rendered in the test
@@ -52,7 +54,8 @@ const setup = (propOverrides?: object) => {
     <>
       <OrgDetailsPage {...props} />
       <ModalRoot />
-    </>
+    </>,
+    { preloadedState: { navIndex: withNavNode ? { 'org-settings': orgSettingsNode } : {} } }
   );
 };
 
@@ -128,6 +131,14 @@ describe('Dashboards tab', () => {
     const dashboards = screen.getByRole('tab', { name: 'Dashboards' });
     expect(dashboards).toHaveAttribute('aria-selected', 'false');
     expect(dashboards).toHaveAttribute('href', '/org/dashboards');
+  });
+
+  it('shows no tabs without the org-settings nav node', async () => {
+    setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: true });
+    setup({ organization: { name: 'Cool org', id: 1 } }, { withNavNode: false });
+
+    expect(await screen.findByDisplayValue('Cool org')).toBeInTheDocument();
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
   });
 
   it('shows no tabs with the flag off', async () => {

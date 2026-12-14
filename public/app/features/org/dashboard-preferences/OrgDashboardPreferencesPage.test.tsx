@@ -2,7 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { selectOptionInTest } from 'test/helpers/selectOptionInTest';
 import { act, render, screen, waitFor } from 'test/test-utils';
 
-import { locationService, setBackendSrv } from '@grafana/runtime';
+import { config, locationService, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { DASHBOARD_PREFERENCES_URL } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
@@ -16,8 +16,13 @@ import OrgDashboardPreferencesPage from './OrgDashboardPreferencesPage';
 setBackendSrv(backendSrv);
 setupMockServer();
 
-const renderPage = () =>
-  render(<OrgDashboardPreferencesPage />, { historyOptions: { initialEntries: ['/org/dashboards'] } });
+const orgSettingsNode = { id: 'org-settings', text: 'Default preferences', url: '/org' };
+
+const renderPage = ({ withNavNode = true } = {}) =>
+  render(<OrgDashboardPreferencesPage />, {
+    historyOptions: { initialEntries: ['/org/dashboards'] },
+    preloadedState: { navIndex: withNavNode ? { 'org-settings': orgSettingsNode } : {} },
+  });
 
 const save = async (user: ReturnType<typeof renderPage>['user']) => {
   await user.click(screen.getByRole('button', { name: 'Save preferences' }));
@@ -58,6 +63,65 @@ describe('OrgDashboardPreferencesPage', () => {
   describe('with the flag on', () => {
     beforeEach(() => {
       setTestFlags({ [FlagKeys.GrafanaDashboardPreferences]: true });
+    });
+
+    it('redirects to /org without the org-settings nav node and sends no request', async () => {
+      const requests: string[] = [];
+      server.events.on('request:start', ({ request }) => {
+        requests.push(request.url);
+      });
+
+      renderPage({ withNavNode: false });
+
+      await waitFor(() => expect(locationService.getLocation().pathname).toBe('/org'));
+      expect(requests.filter((url) => url.includes('dashboardpreferences'))).toEqual([]);
+      server.events.removeAllListeners();
+    });
+
+    it('clearing every interval reverts the field', async () => {
+      setMockDashboardPreferences('namespace', { dashboard: { autoRefreshIntervals: ['1m'] } });
+      const { user } = renderPage();
+
+      await user.click(await screen.findByRole('button', { name: 'Remove tag: 1m' }));
+
+      expect(screen.getAllByText('Grafana default')).toHaveLength(5);
+      expect(screen.getByRole('button', { name: 'Remove tag: 5s' })).toBeInTheDocument();
+      await save(user);
+      expect(mockDashboardPreferences.namespace).toEqual({ dashboard: {} });
+    });
+
+    describe('with a minimum refresh interval', () => {
+      const originalMin = config.minRefreshInterval;
+      beforeEach(() => {
+        config.minRefreshInterval = '30s';
+      });
+      afterEach(() => {
+        config.minRefreshInterval = originalMin;
+      });
+
+      it('saves other fields when stored intervals are below a raised minimum', async () => {
+        setMockDashboardPreferences('namespace', { dashboard: { autoRefreshIntervals: ['10s', '1m'] } });
+        const { user } = renderPage();
+
+        await user.click(await screen.findByLabelText(/^Preload panels/));
+        await save(user);
+
+        expect(mockDashboardPreferences.namespace).toEqual({
+          dashboard: { autoRefreshIntervals: ['10s', '1m'], preload: true },
+        });
+      });
+
+      it('does not offer auto refresh intervals below the minimum, but keeps the stored one', async () => {
+        setMockDashboardPreferences('namespace', { dashboard: { autoRefresh: '10s' } });
+        const { user } = renderPage();
+
+        await user.click(await screen.findByLabelText(/^Auto refresh/));
+        const options = screen.getAllByRole('option').map((option) => option.textContent);
+
+        expect(options).toContain('10s');
+        expect(options).toContain('1m');
+        expect(options).not.toContain('5s');
+      });
     });
 
     it('shows the Dashboards tab selected', async () => {

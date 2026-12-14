@@ -2,7 +2,6 @@ import { Navigate } from 'react-router-dom-v5-compat';
 
 import { t } from '@grafana/i18n';
 import { isFetchError } from '@grafana/runtime';
-import { useFlagGrafanaDashboardPreferences } from '@grafana/runtime/internal';
 import { Alert } from '@grafana/ui';
 import { useGetDashboardPreferencesQuery } from 'app/api/clients/dashboard/v2beta1';
 import { Page } from 'app/core/components/Page/Page';
@@ -10,10 +9,10 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { ORG_TIER_NAME, OrgDashboardPreferencesForm } from './OrgDashboardPreferencesForm';
-import { ORG_SETTINGS_URL, useOrgSettingsPageNav } from './orgSettingsNav';
+import { ORG_SETTINGS_URL, useOrgDashboardPreferencesEnabled, useOrgSettingsPageNav } from './orgSettingsNav';
 
 export default function OrgDashboardPreferencesPage() {
-  const enabled = useFlagGrafanaDashboardPreferences();
+  const enabled = useOrgDashboardPreferencesEnabled();
   const pageNav = useOrgSettingsPageNav('dashboards');
   const { data, error, isLoading, refetch } = useGetDashboardPreferencesQuery(
     { name: ORG_TIER_NAME },

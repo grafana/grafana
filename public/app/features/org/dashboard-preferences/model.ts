@@ -110,7 +110,7 @@ export function fieldForErrorPath(path: string): PreferenceField | undefined {
 }
 
 export function effectiveIntervals(values: PreferenceValues): string[] {
-  return values.autoRefreshIntervals ?? getGrafanaDefaults().autoRefreshIntervals;
+  return values.autoRefreshIntervals?.length ? values.autoRefreshIntervals : getGrafanaDefaults().autoRefreshIntervals;
 }
 
 const toMs = (interval: string): number | undefined => {

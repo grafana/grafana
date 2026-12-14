@@ -100,14 +100,21 @@ export function OrgDashboardPreferencesForm({
   const intervals = effectiveIntervals(values);
   const refreshOptions = [
     { label: t('org.dashboard-preferences.auto-refresh.off', 'Off'), value: '' },
-    ...[...new Set([...intervals, ...(shown.autoRefresh ? [shown.autoRefresh] : [])])].map((interval) => ({
-      label: interval,
-      value: interval,
-    })),
+    // Intervals below the minimum aren't offered, but the current value always is.
+    ...[...new Set([...intervals.filter(isAllowedRefresh), ...(shown.autoRefresh ? [shown.autoRefresh] : [])])].map(
+      (interval) => ({
+        label: interval,
+        value: interval,
+      })
+    ),
   ];
 
   const onSave = async () => {
-    const invalid = (values.autoRefreshIntervals ?? []).find((interval) => !isAllowedRefresh(interval));
+    // Like the API, judge only intervals this edit adds, so a raised minimum doesn't block other fields.
+    const storedIntervals = saved.autoRefreshIntervals ?? [];
+    const invalid = (values.autoRefreshIntervals ?? []).find(
+      (interval) => !storedIntervals.includes(interval) && !isAllowedRefresh(interval)
+    );
     if (invalid) {
       setErrors((current) => ({
         ...current,
@@ -237,7 +244,10 @@ export function OrgDashboardPreferencesForm({
             id="dashboard-preferences-intervals"
             tags={shown.autoRefreshIntervals}
             disabled={readOnly}
-            onChange={(tags) => setField('autoRefreshIntervals', tags)}
+            // The API has no empty list: removing the last interval goes back to the default ones.
+            onChange={(tags) =>
+              tags.length ? setField('autoRefreshIntervals', tags) : revertField('autoRefreshIntervals')
+            }
           />
         </PreferenceRow>
       </section>
