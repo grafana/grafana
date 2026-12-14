@@ -1215,7 +1215,8 @@ func TestUnifiedStorageConfigSharedAppSettings(t *testing.T) {
 	require.NotContains(t, cfg.UnifiedStorage, "app.grafana-example")
 	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.example").DualWriterMode)
 	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.example-plugin.ext.grafana.app").DualWriterMode)
-	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.explicit-app").DualWriterMode)
+	require.Equal(t, rest.Mode2, cfg.UnifiedStorageConfig("app.explicit-app").DualWriterMode)
+	require.Equal(t, rest.Mode0, cfg.UnifiedStorage["app.explicit-app"].DualWriterMode, "lookups must not mutate the shared map")
 	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("app.other.grafana.app").DualWriterMode)
 	require.Equal(t, rest.Mode0, cfg.UnifiedStorageConfig("other.late-app").DualWriterMode)
 }

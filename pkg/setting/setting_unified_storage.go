@@ -681,36 +681,33 @@ const (
 	AppPluginSettingsWildcard = "app.*-app"
 )
 
-// DefaultAppSettingsStorageConfig returns only the dual writer mode. Migration
-// settings belong to the shared resource and must not propagate to each plugin.
-func DefaultAppSettingsStorageConfig(configs map[string]UnifiedStorageConfig) (UnifiedStorageConfig, bool) {
-	cfg, ok := configs[AppPluginSettingsResource]
-	if !ok {
-		cfg, ok = configs[AppPluginSettingsWildcard]
+// ResolveAppSettingsStorageConfig gives the shared mode precedence over every
+// plugin. Migration settings belong to the shared resource alone.
+func ResolveAppSettingsStorageConfig(configs map[string]UnifiedStorageConfig, key string) (UnifiedStorageConfig, bool) {
+	if shared, ok := configs[AppPluginSettingsResource]; ok {
+		return UnifiedStorageConfig{DualWriterMode: shared.DualWriterMode}, true
 	}
-	return UnifiedStorageConfig{DualWriterMode: cfg.DualWriterMode}, ok
+	if specific, ok := configs[key]; ok {
+		return specific, true
+	}
+	wildcard, ok := configs[AppPluginSettingsWildcard]
+	return UnifiedStorageConfig{DualWriterMode: wildcard.DualWriterMode}, ok
 }
 
-// UnifiedStorageConfig resolves app settings defaults on read because plugins
-// can load after startup, when the shared map is already in use.
+// UnifiedStorageConfig resolves app settings on read because plugins can load
+// after startup, when the shared map is already in use.
 func (cfg *Cfg) UnifiedStorageConfig(resource string) UnifiedStorageConfig {
-	if cfg.UnifiedStorage == nil {
-		return UnifiedStorageConfig{}
-	}
-	if config, ok := cfg.UnifiedStorage[resource]; ok {
-		return config
-	}
 	id, ok := strings.CutPrefix(resource, "app.")
-	if !ok || !strings.Contains(id, "-") || strings.Contains(id, ".") {
-		return UnifiedStorageConfig{}
+	if !ok || !strings.Contains(id, "-") || strings.Contains(id, ".") || resource == AppPluginSettingsWildcard {
+		return cfg.UnifiedStorage[resource]
 	}
-	// The router accepts hyphenated, dot-free app IDs without an -app suffix.
-	// Only the legacy wildcard requires that suffix for plugins loaded later.
+	// The router also accepts IDs without an -app suffix. Only the legacy
+	// wildcard requires that suffix for plugins loaded after startup.
 	if _, shared := cfg.UnifiedStorage[AppPluginSettingsResource]; !shared && !strings.HasSuffix(id, "-app") {
-		return UnifiedStorageConfig{}
+		return cfg.UnifiedStorage[resource]
 	}
-	fallback, _ := DefaultAppSettingsStorageConfig(cfg.UnifiedStorage)
-	return fallback
+	config, _ := ResolveAppSettingsStorageConfig(cfg.UnifiedStorage, resource)
+	return config
 }
 
 // EnableMode5 enables migration and sets mode 5 for a resource.

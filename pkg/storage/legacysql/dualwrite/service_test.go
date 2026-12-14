@@ -308,6 +308,7 @@ func TestNewConfigBasedMigrationStatusReader(t *testing.T) {
 func TestNewConfigBasedMigrationStatusReaderLateAppSettings(t *testing.T) {
 	cfg := &setting.Cfg{UnifiedStorage: map[string]setting.UnifiedStorageConfig{
 		setting.AppPluginSettingsResource: {DualWriterMode: rest.Mode5},
+		"app.grafana-example":             {DualWriterMode: rest.Mode0},
 	}}
 	reader := NewConfigBasedMigrationStatusReader(cfg)
 	gr := schema.GroupResource{Group: "grafana-example", Resource: "app"}

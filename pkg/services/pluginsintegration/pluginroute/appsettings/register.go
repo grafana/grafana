@@ -215,9 +215,6 @@ func (b *Builder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupInfo
 	return nil
 }
 
-// applyDefaultStorageConfig applies the default unified storage config for this
-// plugin's settings resource if no plugin-specific config exists. This allows operators
-// to set a single DualWriter mode for all app plugins at once.
 func (b *Builder) applyDefaultStorageConfig(opts builder.APIGroupOptions, ri utils.ResourceInfo) {
 	if opts.StorageOpts == nil {
 		return
@@ -225,7 +222,7 @@ func (b *Builder) applyDefaultStorageConfig(opts builder.APIGroupOptions, ri uti
 	applyDefaultSettingsStorageConfig(opts.StorageOpts.UnifiedStorageConfig, ri)
 }
 
-// ApplyDefaultSettingsStorageConfig resolves the default settings storage config
+// ApplyDefaultSettingsStorageConfig resolves the settings storage config
 // for pluginID into cfg. The dual-write service reads the shared config map, so
 // callers that install settings on a copy of it must resolve the default here first.
 func ApplyDefaultSettingsStorageConfig(cfg map[string]setting.UnifiedStorageConfig, pluginID string) {
@@ -237,11 +234,8 @@ func applyDefaultSettingsStorageConfig(cfg map[string]setting.UnifiedStorageConf
 		return
 	}
 	key := ri.GroupResource().String()
-	if _, exists := cfg[key]; exists {
-		return
-	}
-	if fallback, ok := setting.DefaultAppSettingsStorageConfig(cfg); ok {
-		cfg[key] = fallback
+	if config, ok := setting.ResolveAppSettingsStorageConfig(cfg, key); ok {
+		cfg[key] = config
 	}
 }
 
