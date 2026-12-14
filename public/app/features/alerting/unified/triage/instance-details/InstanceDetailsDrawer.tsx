@@ -368,48 +368,6 @@ export function InstanceDetailsDrawer({ ruleUID, instanceLabels, commonLabels, o
   );
 }
 
-export interface InstanceLocationProps {
-  folderTitle: string;
-  groupName: string;
-  ruleName: string;
-  namespaceUid?: string;
-  ruleUid?: string;
-}
-
-export function InstanceLocation({ folderTitle, groupName, ruleName, namespaceUid, ruleUid }: InstanceLocationProps) {
-  const groupUrl =
-    namespaceUid != null ? groups.detailsPageLink(GRAFANA_RULES_SOURCE_NAME, namespaceUid, groupName) : undefined;
-  const ruleViewUrl =
-    ruleUid != null
-      ? rulesNav.detailsPageLink(GRAFANA_RULES_SOURCE_NAME, { uid: ruleUid, ruleSourceName: 'grafana' })
-      : undefined;
-
-  return (
-    <Stack direction="row" alignItems="center" gap={1}>
-      <Icon size="xs" name="folder" />
-      <Stack direction="row" alignItems="center" gap={0.5}>
-        <Text variant="bodySmall">{folderTitle}</Text>
-        <Icon size="sm" name="angle-right" />
-        {groupUrl ? (
-          <TextLink href={groupUrl} variant="bodySmall" color="primary" inline={false}>
-            {groupName}
-          </TextLink>
-        ) : (
-          <Text variant="bodySmall">{groupName}</Text>
-        )}
-        <Icon size="sm" name="angle-right" />
-        {ruleViewUrl ? (
-          <TextLink href={ruleViewUrl} variant="bodySmall" color="primary" inline={false}>
-            {ruleName}
-          </TextLink>
-        ) : (
-          <Text variant="bodySmall">{ruleName}</Text>
-        )}
-      </Stack>
-    </Stack>
-  );
-}
-
 function extractQueryDetails(rule: GrafanaRuleDefinition) {
   const dataQueries = rule.data.filter((query: AlertQuery) => isAlertQueryOfAlertData(query));
 
