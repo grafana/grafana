@@ -1,22 +1,18 @@
-import { AppEvents } from '@grafana/data';
-import { appEvents } from 'app/core/app_events';
-
 import { buildListRedirectUrl } from './redirects';
 
-function params(url: string): URLSearchParams {
-  return new URLSearchParams(url.split('?')[1] ?? '');
+type Result = ReturnType<typeof buildListRedirectUrl>;
+
+function params(result: Result): URLSearchParams {
+  return new URLSearchParams(result.url.split('?')[1] ?? '');
 }
 
-function path(url: string): string {
-  return url.split('?')[0];
+function path(result: Result): string {
+  return result.url.split('?')[0];
 }
 
-function searchOf(url: string): string {
-  return params(url).get('search') ?? '';
+function searchOf(result: Result): string {
+  return params(result).get('search') ?? '';
 }
-
-// A previous test's failed assertion skips its inline mockRestore and leaks the spy into the next test.
-afterEach(() => jest.restoreAllMocks());
 
 const dsMap = new Map<string, string>([
   ['prometheus', 'prom-uid'],
@@ -26,7 +22,7 @@ const dsMap = new Map<string, string>([
 
 describe('buildListRedirectUrl — target page', () => {
   it('routes to alert rules by default', () => {
-    expect(buildListRedirectUrl('', dsMap)).toBe('/alerting/rules/alert');
+    expect(buildListRedirectUrl('', dsMap).url).toBe('/alerting/rules/alert');
   });
 
   it('routes to recording rules when ruleType=recording', () => {
@@ -38,8 +34,16 @@ describe('buildListRedirectUrl — target page', () => {
   });
 
   it('does not forward the type: token (route-scoped now)', () => {
-    const url = buildListRedirectUrl('?search=type%3Arecording', dsMap);
-    expect(searchOf(url)).not.toContain('type:');
+    // Whole-URL assertion locks the target as well as the absence of the token — a bare
+    // `not.toContain('type:')` would pass for any URL on the wrong page.
+    expect(buildListRedirectUrl('?search=type%3Arecording', dsMap).url).toBe('/alerting/rules/recording');
+  });
+
+  it('routes by the search type: token when ruleType= param disagrees (search wins)', () => {
+    expect(buildListRedirectUrl('?ruleType=recording&search=type%3Aalerting', dsMap).url).toBe('/alerting/rules/alert');
+    expect(buildListRedirectUrl('?ruleType=alerting&search=type%3Arecording', dsMap).url).toBe(
+      '/alerting/rules/recording'
+    );
   });
 });
 
@@ -49,19 +53,17 @@ describe('buildListRedirectUrl — legacy param migration', () => {
   });
 
   it('passes a dataSource param through unchanged when its value is already a known UID', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    expect(searchOf(buildListRedirectUrl('?dataSource=prom-uid', dsMap))).toBe('datasource:prom-uid');
-    expect(emit).not.toHaveBeenCalled();
+    const result = buildListRedirectUrl('?dataSource=prom-uid', dsMap);
+    expect(searchOf(result)).toBe('datasource:prom-uid');
+    expect(result.droppedKeys).toEqual([]);
   });
 
-  it('drops dataSource when name does not resolve to a UID, and warns with the key only', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    expect(buildListRedirectUrl('?dataSource=unknown-ds', dsMap)).toBe('/alerting/rules/alert');
-    const payload = emit.mock.calls[0]?.[0]?.payload?.[0] as string | undefined;
-    expect(payload).toBeDefined();
-    expect(payload).toContain('datasource');
-    expect(payload).not.toContain('unknown-ds');
-    emit.mockRestore();
+  it('drops dataSource when name does not resolve to a UID, and reports the key only', () => {
+    const result = buildListRedirectUrl('?dataSource=unknown-ds', dsMap);
+    expect(result.url).toBe('/alerting/rules/alert');
+    expect(result.droppedKeys).toContain('datasource');
+    // No user-supplied values leak out.
+    expect(result.droppedKeys.join(' ')).not.toContain('unknown-ds');
   });
 
   it('converts alertState=firing to state:firing', () => {
@@ -76,13 +78,11 @@ describe('buildListRedirectUrl — legacy param migration', () => {
     expect(searchOf(buildListRedirectUrl('?alertState=inactive', dsMap))).toBe('state:normal');
   });
 
-  it('drops alertState with an unsupported value and warns with the key only', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    expect(buildListRedirectUrl('?alertState=bogus', dsMap)).toBe('/alerting/rules/alert');
-    const payload = emit.mock.calls[0]?.[0]?.payload?.[0] as string | undefined;
-    expect(payload).toContain('alertState');
-    expect(payload).not.toContain('bogus');
-    emit.mockRestore();
+  it('drops alertState with an unsupported value and reports the key only', () => {
+    const result = buildListRedirectUrl('?alertState=bogus', dsMap);
+    expect(result.url).toBe('/alerting/rules/alert');
+    expect(result.droppedKeys).toContain('alertState');
+    expect(result.droppedKeys.join(' ')).not.toContain('bogus');
   });
 
   it('converts queryString label matchers to label: tokens', () => {
@@ -105,11 +105,9 @@ describe('buildListRedirectUrl — legacy param migration', () => {
   });
 
   it('drops view=groups silently', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    const url = buildListRedirectUrl('?view=groups', dsMap);
-    expect(params(url).has('view')).toBe(false);
-    expect(emit).not.toHaveBeenCalled();
-    emit.mockRestore();
+    const result = buildListRedirectUrl('?view=groups', dsMap);
+    expect(params(result).has('view')).toBe(false);
+    expect(result.droppedKeys).toEqual([]);
   });
 });
 
@@ -123,9 +121,9 @@ describe('buildListRedirectUrl — search param migration', () => {
   });
 
   it('passes a datasource:<uid> token through unchanged when the UID is known', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    expect(searchOf(buildListRedirectUrl('?search=datasource%3Aprom-uid', dsMap))).toBe('datasource:prom-uid');
-    expect(emit).not.toHaveBeenCalled();
+    const result = buildListRedirectUrl('?search=datasource%3Aprom-uid', dsMap);
+    expect(searchOf(result)).toBe('datasource:prom-uid');
+    expect(result.droppedKeys).toEqual([]);
   });
 
   it('prefers name lookup over UID passthrough when a value matches both', () => {
@@ -143,14 +141,11 @@ describe('buildListRedirectUrl — search param migration', () => {
     );
   });
 
-  it('warns and drops a datasource:<name> token that does not resolve', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    const url = buildListRedirectUrl('?search=datasource%3Aunknown-ds', dsMap);
-    expect(searchOf(url)).toBe('');
-    const payload = emit.mock.calls[0]?.[0]?.payload?.[0] as string | undefined;
-    expect(payload).toContain('datasource');
-    expect(payload).not.toContain('unknown-ds');
-    emit.mockRestore();
+  it('reports datasource when a search token does not resolve', () => {
+    const result = buildListRedirectUrl('?search=datasource%3Aunknown-ds', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('datasource');
+    expect(result.droppedKeys.join(' ')).not.toContain('unknown-ds');
   });
 
   it('migrates namespace:X to folder:X', () => {
@@ -158,31 +153,22 @@ describe('buildListRedirectUrl — search param migration', () => {
   });
 
   it('drops source:grafana silently (redundant on a GMA-only page)', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    const url = buildListRedirectUrl('?search=source%3Agrafana', dsMap);
-    expect(searchOf(url)).toBe('');
-    expect(emit).not.toHaveBeenCalled();
-    emit.mockRestore();
+    const result = buildListRedirectUrl('?search=source%3Agrafana', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toEqual([]);
   });
 
-  it('warns and drops source:datasource (no datasource-managed rules on this page)', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    const url = buildListRedirectUrl('?search=source%3Adatasource', dsMap);
-    expect(searchOf(url)).toBe('');
-    const payload = emit.mock.calls[0]?.[0]?.payload?.[0] as string | undefined;
-    expect(payload).toContain('source');
-    expect(payload).not.toContain('datasource');
-    emit.mockRestore();
+  it('reports source when source:datasource is used', () => {
+    const result = buildListRedirectUrl('?search=source%3Adatasource', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('source');
   });
 
-  it('warns and drops group: tokens (no group filter on the new pages)', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    const url = buildListRedirectUrl('?search=group%3Amy-group', dsMap);
-    expect(searchOf(url)).toBe('');
-    const payload = emit.mock.calls[0]?.[0]?.payload?.[0] as string | undefined;
-    expect(payload).toContain('group');
-    expect(payload).not.toContain('my-group');
-    emit.mockRestore();
+  it('reports group when a group: token is used', () => {
+    const result = buildListRedirectUrl('?search=group%3Amy-group', dsMap);
+    expect(searchOf(result)).toBe('');
+    expect(result.droppedKeys).toContain('group');
+    expect(result.droppedKeys.join(' ')).not.toContain('my-group');
   });
 
   it('combines search and legacy params', () => {
@@ -211,44 +197,48 @@ describe('buildListRedirectUrl — search token wins over standalone param', () 
   });
 });
 
+describe('buildListRedirectUrl — default policy filter', () => {
+  it('drops policy:user-defined (the default policy) and reports policy', () => {
+    // The new page marks the default policy as unavailable and sends no request, so forwarding it
+    // would land the user on an empty error page. Drop with a warning instead.
+    const result = buildListRedirectUrl('?search=policy%3Auser-defined', dsMap);
+    expect(searchOf(result)).not.toContain('policy:');
+    expect(result.droppedKeys).toContain('policy');
+  });
+});
+
 describe('buildListRedirectUrl — recording target drops alert-only filters', () => {
-  it('drops state and warns', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    const url = buildListRedirectUrl('?ruleType=recording&alertState=firing', dsMap);
-    expect(path(url)).toBe('/alerting/rules/recording');
-    expect(searchOf(url)).not.toContain('state:');
-    const payload = emit.mock.calls[0]?.[0]?.payload?.[0] as string | undefined;
-    expect(payload).toContain('alertState');
-    emit.mockRestore();
+  it('drops state and reports alertState', () => {
+    const result = buildListRedirectUrl('?ruleType=recording&alertState=firing', dsMap);
+    expect(path(result)).toBe('/alerting/rules/recording');
+    expect(searchOf(result)).not.toContain('state:');
+    expect(result.droppedKeys).toContain('alertState');
   });
 
   it('drops dashboard: from the search on recording', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    const url = buildListRedirectUrl('?ruleType=recording&search=dashboard%3Aabc', dsMap);
-    expect(searchOf(url)).not.toContain('dashboard');
-    expect(emit.mock.calls[0]?.[0]?.payload?.[0]).toContain('dashboard');
+    const result = buildListRedirectUrl('?ruleType=recording&search=dashboard%3Aabc', dsMap);
+    expect(searchOf(result)).not.toContain('dashboard');
+    expect(result.droppedKeys).toContain('dashboard');
   });
 
   it('drops contactPoint: from the search on recording', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    const url = buildListRedirectUrl('?ruleType=recording&search=contactPoint%3Aon-call', dsMap);
-    expect(searchOf(url)).not.toContain('contactPoint');
-    expect(emit.mock.calls[0]?.[0]?.payload?.[0]).toContain('contactPoint');
+    const result = buildListRedirectUrl('?ruleType=recording&search=contactPoint%3Aon-call', dsMap);
+    expect(searchOf(result)).not.toContain('contactPoint');
+    expect(result.droppedKeys).toContain('contactPoint');
   });
 
   it('drops policy: from the search on recording', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    const url = buildListRedirectUrl('?ruleType=recording&search=policy%3Ateam-a', dsMap);
-    expect(searchOf(url)).not.toContain('policy');
-    expect(emit.mock.calls[0]?.[0]?.payload?.[0]).toContain('policy');
+    const result = buildListRedirectUrl('?ruleType=recording&search=policy%3Ateam-a', dsMap);
+    expect(searchOf(result)).not.toContain('policy');
+    expect(result.droppedKeys).toContain('policy');
   });
 
   it('keeps filters shared with the recording page (folder, label, datasource, health, plugins)', () => {
-    const url = buildListRedirectUrl(
+    const result = buildListRedirectUrl(
       '?ruleType=recording&search=folder%3Ainfra%20label%3Aenv%3Dprod%20datasource%3Aprometheus%20health%3Aerror%20plugins%3Ahide',
       dsMap
     );
-    const q = searchOf(url);
+    const q = searchOf(result);
     expect(q).toContain('folder:infra');
     expect(q).toContain('label:env=prod');
     expect(q).toContain('datasource:prom-uid');
@@ -257,34 +247,41 @@ describe('buildListRedirectUrl — recording target drops alert-only filters', (
   });
 });
 
-describe('buildListRedirectUrl — warning toast', () => {
-  it('fires a single toast listing every dropped key, with no values', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    buildListRedirectUrl('?search=group%3Amy-group%20source%3Adatasource&alertState=bogus&dataSource=unknown', dsMap);
-    expect(emit).toHaveBeenCalledTimes(1);
-    const payload = emit.mock.calls[0][0].payload[0] as string;
-    expect(payload).toContain('group');
-    expect(payload).toContain('source');
-    expect(payload).toContain('alertState');
-    expect(payload).toContain('datasource');
-    // No user-supplied values in the toast.
-    expect(payload).not.toContain('my-group');
-    expect(payload).not.toContain('bogus');
-    expect(payload).not.toContain('unknown');
-    emit.mockRestore();
+describe('buildListRedirectUrl — preserveUnknownDatasources (datasource list errored)', () => {
+  it('passes the dataSource param value through unchanged and does not drop', () => {
+    const result = buildListRedirectUrl('?dataSource=prometheus', new Map(), { preserveUnknownDatasources: true });
+    expect(searchOf(result)).toBe('datasource:prometheus');
+    expect(result.droppedKeys).not.toContain('datasource');
   });
 
-  it('does not warn when every filter translated cleanly', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    buildListRedirectUrl('?search=state%3Afiring%20namespace%3Ainfra&dataSource=prometheus&alertState=pending', dsMap);
-    expect(emit).not.toHaveBeenCalled();
-    emit.mockRestore();
+  it('passes datasource: search tokens through unchanged and does not drop', () => {
+    const result = buildListRedirectUrl('?search=datasource%3Ateam-loki', new Map(), {
+      preserveUnknownDatasources: true,
+    });
+    expect(searchOf(result)).toBe('datasource:team-loki');
+    expect(result.droppedKeys).not.toContain('datasource');
+  });
+});
+
+describe('buildListRedirectUrl — droppedKeys reporting', () => {
+  it('lists every dropped key once, in insertion order, with no values', () => {
+    const result = buildListRedirectUrl(
+      '?search=group%3Amy-group%20source%3Adatasource&alertState=bogus&dataSource=unknown',
+      dsMap
+    );
+    expect(result.droppedKeys).toEqual(['datasource', 'alertState', 'source', 'group']);
   });
 
-  it('uses the alertWarning event type', () => {
-    const emit = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    buildListRedirectUrl('?search=group%3Afoo', dsMap);
-    expect(emit).toHaveBeenCalledWith(expect.objectContaining({ type: AppEvents.alertWarning.name }));
-    emit.mockRestore();
+  it('returns an empty array when every filter translated cleanly', () => {
+    const result = buildListRedirectUrl(
+      '?search=state%3Afiring%20namespace%3Ainfra&dataSource=prometheus&alertState=pending',
+      dsMap
+    );
+    expect(result.droppedKeys).toEqual([]);
+  });
+
+  it('deduplicates when the same key is dropped from multiple sources', () => {
+    const result = buildListRedirectUrl('?search=datasource%3Aunknown-a%20datasource%3Aunknown-b', dsMap);
+    expect(result.droppedKeys.filter((k) => k === 'datasource')).toHaveLength(1);
   });
 });

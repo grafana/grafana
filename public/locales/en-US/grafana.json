@@ -1622,7 +1622,8 @@
         "search-issues": "Change the search to see results"
       },
       "redirect": {
-        "dropped-filters": "The following filters are no longer supported and were removed: {{keys}}"
+        "dropped-filters": "The following filters are no longer supported and were removed: {{keys}}",
+        "loading": "Redirecting…"
       },
       "routing": {
         "default-policy": "Default policy",

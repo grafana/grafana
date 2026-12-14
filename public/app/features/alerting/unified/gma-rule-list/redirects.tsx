@@ -1,12 +1,17 @@
+import { Suspense, use, useEffect, useRef } from 'react';
 import { Navigate, useLocation } from 'react-router-dom-v5-compat';
 
-import { AppEvents } from '@grafana/data';
+import { isDefaultRoutingTreeName } from '@grafana/alerting/unstable';
+import { AppEvents, type DataSourceInstanceListItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { useDataSourceInstanceList } from '@grafana/runtime';
+import { getDataSourceInstanceList } from '@grafana/runtime';
+import { getLogger } from '@grafana/runtime/unstable';
+import { LoadingPlaceholder } from '@grafana/ui';
 import { appEvents } from 'app/core/app_events';
 
 import { RuleSource, type RulesFilter, getSearchFilterFromQuery } from '../search/rulesSearchParser';
 import { parsePromQLStyleMatcherLooseSafe } from '../utils/matchers';
+import { withTimeout } from '../utils/promise';
 
 import {
   type AlertFilterKey,
@@ -21,9 +26,12 @@ import {
 } from './recording-rules/recordingRuleFilters';
 import { setFilters } from './rule-search/setFilterValues';
 import { type SharedFilterKey } from './rule-search/sharedFilters';
+import { type RuleKind } from './shared/ruleKind';
 
-const ALERT_TARGET = '/alerting/rules/alert';
-const RECORDING_TARGET = '/alerting/rules/recording';
+const TARGET_PATH: Record<RuleKind, string> = {
+  alert: '/alerting/rules/alert',
+  recording: '/alerting/rules/recording',
+};
 
 /**
  * Redirect /alerting/list to the GMA alert or recording rules page, migrating legacy URL params.
@@ -37,69 +45,157 @@ const RECORDING_TARGET = '/alerting/rules/recording';
  *   - Data source names resolve to UIDs through the loaded data source list; unresolved names warn.
  *   - view=list is forwarded (bookmarked list mode); view=groups is dropped.
  */
-export function RedirectOldListPage() {
-  const { search, hash } = useLocation();
-  const { items, isLoading } = useDataSourceInstanceList();
+const DATA_SOURCE_RESOLUTION_TIMEOUT_MS = 5_000;
 
-  if (isLoading) {
-    return null;
-  }
+// Module-local cache so React's Suspense retries get the same promise identity — otherwise
+// use() would suspend forever, re-fetching on every replay.
+let cachedResolution: Promise<DataSourceResolution> | undefined;
+
+interface DataSourceResolution {
+  items: DataSourceInstanceListItem[];
+  errored: boolean;
+}
+
+// Exported only for tests, so a test can reset between runs.
+export function __resetDataSourceResolutionCacheForTests(): void {
+  cachedResolution = undefined;
+}
+
+function getDataSourceResolution(): Promise<DataSourceResolution> {
+  cachedResolution ??= resolveDataSources();
+  return cachedResolution;
+}
+
+export function RedirectOldListPage() {
+  return (
+    <Suspense fallback={<RedirectingPage />}>
+      <RedirectOldListPageInner />
+    </Suspense>
+  );
+}
+
+function RedirectOldListPageInner() {
+  const { search, hash } = useLocation();
+  const { items, errored } = use(getDataSourceResolution());
 
   const nameToUid = new Map<string, string>();
   for (const item of items) {
     nameToUid.set(item.name, item.uid);
   }
-  return <Navigate replace to={`${buildListRedirectUrl(search, nameToUid)}${hash}`} />;
+  const { url, droppedKeys } = buildListRedirectUrl(search, nameToUid, { preserveUnknownDatasources: errored });
+  return (
+    <>
+      <DroppedFiltersToast droppedKeys={droppedKeys} />
+      <Navigate replace to={`${url}${hash}`} />
+    </>
+  );
 }
 
-export function RedirectOldRecentlyDeletedPage() {
-  return <Navigate replace to="/alerting/rules/alert/deleted" />;
+function RedirectingPage() {
+  return <LoadingPlaceholder text={t('alerting.gma-rule-list.redirect.loading', 'Redirecting…')} />;
 }
 
-// Exported for testing.
-export function buildListRedirectUrl(locationSearch: string, dataSourceNameToUid: ReadonlyMap<string, string>): string {
-  const urlParams = new URLSearchParams(locationSearch);
-  const warnings = new Set<string>();
-
-  const legacyFilter = getSearchFilterFromQuery(urlParams.get('search') ?? '');
-
-  const target = pickTarget(urlParams, legacyFilter);
-  const isRecording = target === RECORDING_TARGET;
-
-  // The old UI writes datasource names, so try the name lookup first. Fall back to passing a known UID
-  // through unchanged, for hand-edited URLs or URLs shared from a new page.
-  // Name wins when a value could be either: a datasource named `X` and a different one with UID `X` can
-  // coexist, and the legacy URL meant the name.
-  const knownUids = new Set(dataSourceNameToUid.values());
-  const resolveDs = (ref: string): string | undefined =>
-    dataSourceNameToUid.get(ref) ?? (knownUids.has(ref) ? ref : undefined);
-
-  const shared = buildSharedChanges(legacyFilter, urlParams, resolveDs, warnings);
-  const alertOnly = buildAlertOnlyChanges(legacyFilter, urlParams, warnings, isRecording);
-
-  if (legacyFilter.ruleSource === RuleSource.DataSource) {
-    warnings.add('source');
+/**
+ * Timeout: a request that never comes back would leave the page stuck on the loader. Error: the
+ * filter is still supported, we just couldn't check names — forwarded to the URL builder so it
+ * doesn't warn "no longer supported" for something that is.
+ */
+async function resolveDataSources(): Promise<DataSourceResolution> {
+  try {
+    const items = await withTimeout(getDataSourceInstanceList(), DATA_SOURCE_RESOLUTION_TIMEOUT_MS, () => timedOut());
+    return { items, errored: false };
+  } catch (error) {
+    getLogger('features.alerting').logWarning('Failed to load data sources for /alerting/list redirect', {
+      error: String(error),
+    });
+    return { items: [], errored: true };
   }
-  if (legacyFilter.groupName) {
-    warnings.add('group');
-  }
+}
 
-  const searchString = isRecording
-    ? setFilters<RecordingRuleFilter, RecordingFilterKey>('', recordingRuleSearchSchema, shared)
-    : setFilters<AlertRuleFilter, AlertFilterKey>('', alertRuleSearchSchema, { ...shared, ...alertOnly });
+function timedOut(): Error {
+  return new Error('Timed out resolving data sources for the /alerting/list redirect');
+}
 
-  if (warnings.size > 0) {
+// Side-effect isolated from render: publishing during render fires the toast twice in StrictMode
+// and on any re-render before <Navigate> navigates. Guarded with a ref so the effect's own double-
+// invocation in StrictMode dev doesn't double the toast within a single mount cycle.
+function DroppedFiltersToast({ droppedKeys }: { droppedKeys: string[] }) {
+  const published = useRef(false);
+  useEffect(() => {
+    if (published.current || droppedKeys.length === 0) {
+      return;
+    }
+    published.current = true;
     appEvents.publish({
       type: AppEvents.alertWarning.name,
       payload: [
         t(
           'alerting.gma-rule-list.redirect.dropped-filters',
           'The following filters are no longer supported and were removed: {{keys}}',
-          { keys: [...warnings].join(', ') }
+          { keys: droppedKeys.join(', ') }
         ),
       ],
     });
+    // Empty deps: the toast belongs to this one redirect; a later re-render with a different
+    // droppedKeys would mean the URL changed, which is a different story.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return null;
+}
+
+export function RedirectOldRecentlyDeletedPage() {
+  return <Navigate replace to="/alerting/rules/alert/deleted" />;
+}
+
+export interface RedirectResult {
+  url: string;
+  /** Keys of filters that couldn't be migrated. Reported to the user via a single toast in the component. */
+  droppedKeys: string[];
+}
+
+export interface RedirectOptions {
+  /**
+   * When the data source list failed to load, the UIDs for names can't be resolved. Pass true to
+   * forward the user's value unchanged instead of dropping the datasource filter with a warning —
+   * the filter is still supported, we just couldn't check.
+   */
+  preserveUnknownDatasources?: boolean;
+}
+
+// Exported for testing.
+export function buildListRedirectUrl(
+  locationSearch: string,
+  dataSourceNameToUid: ReadonlyMap<string, string>,
+  options: RedirectOptions = {}
+): RedirectResult {
+  const urlParams = new URLSearchParams(locationSearch);
+  const dropped = new Set<string>();
+
+  const legacyFilter = getSearchFilterFromQuery(urlParams.get('search') ?? '');
+
+  const kind = pickTarget(urlParams, legacyFilter);
+  const isRecording = kind === 'recording';
+  const target = TARGET_PATH[kind];
+
+  // Name match first (old URLs always wrote names); UID passthrough is a fallback for hand-edited URLs.
+  // A name that collides with another datasource's UID is still treated as the name.
+  const knownUids = new Set(dataSourceNameToUid.values());
+  const resolveDs = (ref: string): string | undefined =>
+    dataSourceNameToUid.get(ref) ?? (knownUids.has(ref) ? ref : undefined);
+
+  const shared = buildSharedChanges(legacyFilter, urlParams, resolveDs, dropped, options);
+  const alertOnly = buildAlertOnlyChanges(legacyFilter, urlParams, dropped, isRecording);
+
+  if (legacyFilter.ruleSource === RuleSource.DataSource) {
+    dropped.add('source');
   }
+  if (legacyFilter.groupName) {
+    dropped.add('group');
+  }
+
+  const searchString = isRecording
+    ? setFilters<RecordingRuleFilter, RecordingFilterKey>('', recordingRuleSearchSchema, shared)
+    : setFilters<AlertRuleFilter, AlertFilterKey>('', alertRuleSearchSchema, { ...shared, ...alertOnly });
 
   const outParams = new URLSearchParams();
   if (searchString) {
@@ -109,40 +205,44 @@ export function buildListRedirectUrl(locationSearch: string, dataSourceNameToUid
     outParams.set('view', 'list');
   }
   const qs = outParams.toString();
-  return qs ? `${target}?${qs}` : target;
+  return { url: qs ? `${target}?${qs}` : target, droppedKeys: [...dropped] };
 }
 
-function pickTarget(urlParams: URLSearchParams, legacyFilter: RulesFilter): string {
-  if (urlParams.get('ruleType') === 'recording' || legacyFilter.ruleType === 'recording') {
-    return RECORDING_TARGET;
+function pickTarget(urlParams: URLSearchParams, legacyFilter: RulesFilter): RuleKind {
+  // Consistent with the search-wins rule for every other filter: a `type:` token in the search beats
+  // the standalone ?ruleType= param when the two disagree.
+  if (legacyFilter.ruleType) {
+    return legacyFilter.ruleType === 'recording' ? 'recording' : 'alert';
   }
-  return ALERT_TARGET;
+  return urlParams.get('ruleType') === 'recording' ? 'recording' : 'alert';
 }
 
 function buildSharedChanges(
   legacyFilter: RulesFilter,
   urlParams: URLSearchParams,
   resolveDs: (ref: string) => string | undefined,
-  warnings: Set<string>
+  warnings: Set<string>,
+  options: RedirectOptions
 ): Partial<Record<SharedFilterKey, string[]>> {
-  const dsUids: string[] = [];
-  for (const ref of legacyFilter.dataSourceNames) {
+  const addDsRef = (ref: string, out: string[]) => {
     const uid = resolveDs(ref);
     if (uid) {
-      dsUids.push(uid);
+      out.push(uid);
+    } else if (options.preserveUnknownDatasources) {
+      // DS list errored; forward the user's value unchanged. The target page will validate it.
+      out.push(ref);
     } else {
       warnings.add('datasource');
     }
+  };
+
+  const dsUids: string[] = [];
+  for (const ref of legacyFilter.dataSourceNames) {
+    addDsRef(ref, dsUids);
   }
-  // Standalone dataSource param applies only when the search didn't set one (search wins).
   const standaloneDs = urlParams.get('dataSource');
   if (standaloneDs && legacyFilter.dataSourceNames.length === 0) {
-    const uid = resolveDs(standaloneDs);
-    if (uid) {
-      dsUids.push(uid);
-    } else {
-      warnings.add('datasource');
-    }
+    addDsRef(standaloneDs, dsUids);
   }
 
   const labels: string[] = [...legacyFilter.labels];
@@ -190,7 +290,6 @@ function buildAlertOnlyChanges(
 ): Partial<Record<AlertOnlyKey, string[]>> {
   const changes: Partial<Record<AlertOnlyKey, string[]>> = {};
 
-  // state: search token wins over the standalone alertState param.
   const stateFromSearch = legacyFilter.ruleState ? mapLegacyState(legacyFilter.ruleState) : undefined;
   if (stateFromSearch) {
     if (isRecording) {
@@ -229,7 +328,9 @@ function buildAlertOnlyChanges(
     }
   }
   if (legacyFilter.policy) {
-    if (isRecording) {
+    // The new page marks the default policy as unavailable and sends no request, so forwarding
+    // `policy:user-defined` would land the user on an empty error page. Drop with a warning.
+    if (isRecording || isDefaultRoutingTreeName(legacyFilter.policy)) {
       warnings.add('policy');
     } else {
       changes.policy = [legacyFilter.policy];
