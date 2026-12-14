@@ -92,7 +92,6 @@ export abstract class BigValueLayout {
       fontWeight: VALUE_FONT_WEIGHT,
       lineHeight: LINE_HEIGHT,
       position: 'relative',
-      whiteSpace: 'nowrap',
       zIndex: 1,
     };
 
@@ -227,7 +226,7 @@ export abstract class BigValueLayout {
     }
 
     if (this.justifyCenter) {
-      panelStyles.alignItems = 'center';
+      panelStyles.alignItems = 'safe center';
       panelStyles.flexDirection = 'row';
     }
 
@@ -346,7 +345,7 @@ class WideNoChartLayout extends BigValueLayout {
 
   getPanelStyles() {
     const panelStyles = super.getPanelStyles();
-    panelStyles.alignItems = 'center';
+    panelStyles.alignItems = 'safe center';
     return panelStyles;
   }
 }
@@ -520,7 +519,7 @@ export class StackedWithNoChartLayout extends BigValueLayout {
 
   getPanelStyles() {
     const styles = super.getPanelStyles();
-    styles.alignItems = 'center';
+    styles.alignItems = 'safe center';
     return styles;
   }
 }
