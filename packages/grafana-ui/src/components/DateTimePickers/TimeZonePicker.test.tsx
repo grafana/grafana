@@ -145,15 +145,16 @@ describe('TimeZonePicker', () => {
     expect(container.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
   });
 
-  it('does not forward props that are not data attributes to the time zone input', () => {
-    const spreadProps = { title: 'Spread title', 'data-analytics-id': 'tz_picker' };
+  it('does not forward props that are not data attributes', () => {
+    const spreadProps = { title: 'Spread title', isSearchable: false, 'data-analytics-id': 'tz_picker' };
     const { container } = render(<TimeZonePicker onChange={jest.fn()} {...spreadProps} />);
 
     expect(screen.getByRole('combobox')).toHaveAttribute('data-analytics-id', 'tz_picker');
+    expect(screen.getByRole('combobox')).not.toHaveAttribute('readonly');
     expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
   });
 
-  it('keeps the Select test ids when data-testid is passed', () => {
+  it('applies data-testid the way Select does', () => {
     render(<TimeZonePicker onChange={jest.fn()} data-testid="tz-picker" />);
 
     expect(screen.getByTestId('tz-picker')).not.toHaveAttribute('role', 'combobox');

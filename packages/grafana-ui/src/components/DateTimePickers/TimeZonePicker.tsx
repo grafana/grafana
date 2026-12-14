@@ -25,11 +25,14 @@ export interface Props {
   inputId?: string;
   menuShouldPortal?: boolean;
   openMenuOnFocus?: boolean;
-  /** Custom data attributes (for example `data-analytics-id`), rendered on the time zone input */
-  [key: `data-${string}`]: string | undefined;
+  // Any `data-*` attribute is forwarded to the input. JSX accepts undeclared hyphenated attributes, and a
+  // `data-*` index signature here would stop interface-typed props such as `StandardEditorProps` from fitting,
+  // which breaks registering this component as an options editor.
 }
 
 /**
+ * Renders any `data-*` attribute, for example `data-analytics-id`, on the time zone input.
+ *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/date-time-pickers-timezonepicker--docs
  */
 export const TimeZonePicker = (props: Props) => {
