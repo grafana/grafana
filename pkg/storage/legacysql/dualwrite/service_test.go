@@ -321,7 +321,7 @@ func TestNewConfigBasedMigrationStatusReaderAppSettingsWildcard(t *testing.T) {
 	ctx := t.Context()
 	cfg := &setting.Cfg{
 		UnifiedStorage: map[string]setting.UnifiedStorageConfig{
-			setting.AppPluginSettingsWildcard: {DualWriterMode: rest.Mode5},
+			setting.AppPluginSettingsResource: {DualWriterMode: rest.Mode5},
 			"app.pinned-app":                  {DualWriterMode: rest.Mode1},
 		},
 	}
