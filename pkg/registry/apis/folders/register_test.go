@@ -1064,6 +1064,47 @@ func TestFolderAPIBuilder_Validate_Delete(t *testing.T) {
 	}
 }
 
+func TestFolderAPIBuilder_Validate_TerminatingLabel(t *testing.T) {
+	// The label blocks every write under a folder, so only the server's own cascade may set it.
+	labelled := func(name string) *folders.Folder {
+		return &folders.Folder{
+			Spec:       folders.FolderSpec{Title: "title"},
+			ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-123", Name: name, Labels: map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}},
+		}
+	}
+	plain := func(name string) *folders.Folder {
+		return &folders.Folder{Spec: folders.FolderSpec{Title: "title"}, ObjectMeta: metav1.ObjectMeta{Namespace: "stacks-123", Name: name}}
+	}
+	validate := func(t *testing.T, op admission.Operation, obj, old *folders.Folder) error {
+		b := &FolderAPIBuilder{storage: grafanarest.NewMockStorage(t), maxNestedFolderDepth: 4}
+		var oldObj runtime.Object
+		if old != nil {
+			oldObj = old
+		}
+		return b.Validate(request.WithNamespace(t.Context(), "stacks-123"), admission.NewAttributesRecord(
+			obj, oldObj, folders.SchemeGroupVersion.WithKind("folder"), "stacks-123", obj.Name,
+			folders.SchemeGroupVersion.WithResource("folders"), "", op, nil, false, &user.SignedInUser{},
+		), nil)
+	}
+
+	t.Run("a create cannot set it", func(t *testing.T) {
+		err := validate(t, admission.Create, labelled("f"), nil)
+		require.True(t, apierrors.IsInvalid(err), "got %v", err)
+		require.ErrorContains(t, err, utils.LabelKeyFolderTerminating)
+	})
+
+	t.Run("an update cannot add it", func(t *testing.T) {
+		err := validate(t, admission.Update, labelled("f"), plain("f"))
+		require.True(t, apierrors.IsInvalid(err), "got %v", err)
+	})
+
+	t.Run("an update may keep or remove it", func(t *testing.T) {
+		require.NoError(t, validateTerminatingLabel(labelled("f"), labelled("f")))
+		require.NoError(t, validateTerminatingLabel(plain("f"), labelled("f")), "removing it clears a label a failed cascade left behind")
+		require.NoError(t, validateTerminatingLabel(plain("f"), nil))
+	})
+}
+
 func TestFolderAPIBuilder_Validate_Update(t *testing.T) {
 	tests := []struct {
 		name       string

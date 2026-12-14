@@ -2,12 +2,19 @@ package v1
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	apimachineryvalidation "k8s.io/apimachinery/pkg/api/validation"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/validation/field"
+
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 )
 
 func TestCascadeDeleteFinalizer(t *testing.T) {
@@ -52,4 +59,184 @@ func TestFolderStatusJSON(t *testing.T) {
 		require.True(t, ok)
 		require.Equal(t, f.Status, s)
 	})
+}
+
+func terminatingTestFolder(name, parent string) *Folder {
+	f := NewFolder()
+	f.Name = name
+	if parent != "" {
+		f.Annotations = map[string]string{utils.AnnoKeyFolder: parent}
+	}
+	return f
+}
+
+func markTerminatingLabel(f *Folder) *Folder {
+	f.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+	return f
+}
+
+func folderMeta(t *testing.T, f *Folder) utils.GrafanaMetaAccessor {
+	t.Helper()
+	meta, err := utils.MetaAccessor(f)
+	require.NoError(t, err)
+	return meta
+}
+
+func TestIsTerminating(t *testing.T) {
+	now := metav1.Now()
+	tests := map[string]struct {
+		mutate func(f *Folder)
+		want   bool
+	}{
+		"plain folder":      {mutate: func(*Folder) {}, want: false},
+		"terminating label": {mutate: func(f *Folder) { markTerminatingLabel(f) }, want: true},
+		"terminating label with another value": {mutate: func(f *Folder) {
+			f.Labels = map[string]string{utils.LabelKeyFolderTerminating: "false"}
+		}, want: false},
+		"deletion timestamp and cascade finalizer": {mutate: func(f *Folder) {
+			f.DeletionTimestamp = &now
+			f.Finalizers = []string{CascadeDeleteFinalizer}
+		}, want: true},
+		"deletion timestamp without the cascade finalizer": {mutate: func(f *Folder) {
+			f.DeletionTimestamp = &now
+			f.Finalizers = []string{"other"}
+		}, want: false},
+		"cascade finalizer without a deletion timestamp": {mutate: func(f *Folder) {
+			f.Finalizers = []string{CascadeDeleteFinalizer}
+		}, want: false},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			f := terminatingTestFolder("f", "")
+			tt.mutate(f)
+			require.Equal(t, tt.want, IsTerminating(folderMeta(t, f)))
+		})
+	}
+}
+
+func TestFindTerminating(t *testing.T) {
+	// reader serves folders from tree and records the names it was asked for.
+	reader := func(t *testing.T, tree map[string]*Folder, failOn string, failErr error) (FolderReader, *[]string) {
+		var asked []string
+		return func(_ context.Context, name string) (utils.GrafanaMetaAccessor, error) {
+			asked = append(asked, name)
+			if name == failOn {
+				return nil, failErr
+			}
+			f, ok := tree[name]
+			if !ok {
+				return nil, errors.New("not found: " + name)
+			}
+			return folderMeta(t, f), nil
+		}, &asked
+	}
+	// a (top) <- b <- c
+	chain := func() map[string]*Folder {
+		return map[string]*Folder{
+			"a": terminatingTestFolder("a", ""),
+			"b": terminatingTestFolder("b", "a"),
+			"c": terminatingTestFolder("c", "b"),
+		}
+	}
+
+	t.Run("start itself terminating", func(t *testing.T) {
+		tree := chain()
+		markTerminatingLabel(tree["c"])
+		read, asked := reader(t, tree, "", nil)
+		name, inspected, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		require.NoError(t, err)
+		require.Equal(t, "c", name)
+		require.Equal(t, 1, inspected)
+		require.Empty(t, *asked)
+	})
+
+	t.Run("grandparent terminating", func(t *testing.T) {
+		tree := chain()
+		markTerminatingLabel(tree["a"])
+		read, asked := reader(t, tree, "", nil)
+		name, inspected, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		require.NoError(t, err)
+		require.Equal(t, "a", name)
+		require.Equal(t, 3, inspected)
+		require.Equal(t, []string{"b", "a"}, *asked)
+	})
+
+	t.Run("nothing terminating", func(t *testing.T) {
+		tree := chain()
+		read, _ := reader(t, tree, "", nil)
+		name, inspected, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		require.NoError(t, err)
+		require.Empty(t, name)
+		require.Equal(t, 3, inspected)
+	})
+
+	t.Run("stops at general", func(t *testing.T) {
+		tree := chain()
+		tree["a"].Annotations = map[string]string{utils.AnnoKeyFolder: "general"}
+		read, asked := reader(t, tree, "", nil)
+		name, _, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		require.NoError(t, err)
+		require.Empty(t, name)
+		require.NotContains(t, *asked, "general")
+	})
+
+	t.Run("read error ends the walk", func(t *testing.T) {
+		tree := chain()
+		markTerminatingLabel(tree["a"])
+		readErr := errors.New("boom")
+		read, _ := reader(t, tree, "a", readErr)
+		name, inspected, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		require.ErrorIs(t, err, readErr)
+		require.Empty(t, name)
+		require.Equal(t, 2, inspected)
+	})
+
+	t.Run("cycle ends the walk", func(t *testing.T) {
+		tree := map[string]*Folder{
+			"b": terminatingTestFolder("b", "c"),
+			"c": terminatingTestFolder("c", "b"),
+		}
+		read, asked := reader(t, tree, "", nil)
+		name, _, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
+		require.Error(t, err)
+		require.Empty(t, name)
+		require.Equal(t, []string{"b"}, *asked)
+	})
+}
+
+func TestNewTerminatingError(t *testing.T) {
+	gr := schema.GroupResource{Group: "dashboard.grafana.app", Resource: "dashboards"}
+	requireCause := func(t *testing.T, err error) {
+		t.Helper()
+		var status apierrors.APIStatus
+		require.ErrorAs(t, err, &status)
+		// No field: UIs that list causes would prefix the message with a field path, and folder
+		// deletes have no such field.
+		causes := status.Status().Details.Causes
+		require.Len(t, causes, 1)
+		require.Equal(t, CauseTypeFolderTerminating, causes[0].Type)
+		require.Empty(t, causes[0].Field)
+		require.Contains(t, causes[0].Message, "being deleted")
+	}
+
+	t.Run("the folder itself is being deleted", func(t *testing.T) {
+		err := NewTerminatingError(gr, "d1", "c", false)
+		require.True(t, apierrors.IsConflict(err))
+		require.ErrorContains(t, err, `folder "c" is being deleted`)
+		requireCause(t, err)
+	})
+
+	t.Run("a folder above it is being deleted, which is not named", func(t *testing.T) {
+		// The caller may not be able to read the folders above, so only the one written into is named.
+		err := NewTerminatingError(gr, "d1", "c", true)
+		require.True(t, apierrors.IsConflict(err))
+		require.ErrorContains(t, err, `folder "c" is inside a folder that is being deleted`)
+		requireCause(t, err)
+	})
+}
+
+func TestTerminatingLabelMatchesAPIMachinery(t *testing.T) {
+	// The module pins an apimachinery release older than the label, so it keeps its own copy.
+	require.Equal(t, utils.LabelKeyFolderTerminating, terminatingLabelKey)
+	require.Equal(t, utils.LabelValueFolderTerminating, terminatingLabelValue)
 }

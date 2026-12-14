@@ -10,6 +10,8 @@ import (
 	"uuid"
 
 	authlib "github.com/grafana/authlib/types"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 	apiequality "k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -26,6 +28,7 @@ import (
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	secrets "github.com/grafana/grafana/pkg/storage/unified/apistore/securevalue"
 	"github.com/grafana/grafana/pkg/storage/unified/resourceclient/resourceutil"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -184,7 +187,7 @@ func (s *Storage) prepareObjectForStorage(ctx context.Context, newObject runtime
 	if err := identity.CheckManagerOnCreate(info, obj); err != nil {
 		return v, err
 	}
-	if err := s.ensureRepoManagedByParentFolder(ctx, obj); err != nil {
+	if err := s.ensureParentFolderWritable(ctx, obj, nil); err != nil {
 		return v, err
 	}
 
@@ -328,7 +331,7 @@ func (s *Storage) prepareObjectForUpdate(ctx context.Context, updateObject runti
 		if err = s.verifyFolder(obj); err != nil {
 			return v, err
 		}
-		if err := s.ensureRepoManagedByParentFolder(ctx, obj); err != nil {
+		if err := s.ensureParentFolderWritable(ctx, obj, previous); err != nil {
 			return v, err
 		}
 		v.hasChanged = true
@@ -436,6 +439,123 @@ func (s *Storage) checkManagerOnUpdate(ctx context.Context, info authlib.AuthInf
 	return s.revalidateFolderOnManagerChange(ctx, obj, previous)
 }
 
+// ensureParentFolderWritable checks, on create (previous is nil) and on a move, that obj may be written
+// into its folder: the folder's repository manager must match obj's, and neither the folder tree obj
+// goes into nor the one it leaves may be being deleted. The folder obj goes into is read as the caller.
+func (s *Storage) ensureParentFolderWritable(ctx context.Context, obj, previous utils.GrafanaMetaAccessor) error {
+	if !s.opts.EnableFolderSupport {
+		return nil
+	}
+	var parent utils.GrafanaMetaAccessor
+	if !isRootFolderUID(obj.GetFolder()) {
+		var err error
+		if parent, err = s.getParentFolder(ctx, obj); err != nil {
+			return err
+		}
+		if err := utils.CheckSameRepoManager(parent, obj); err != nil {
+			return err
+		}
+	}
+	return s.checkFolderTreesNotTerminating(ctx, obj, parent, previous)
+}
+
+// checkFolderTreesNotTerminating rejects writing obj into parent's folder tree, or moving it out of
+// previous's, while a folder in that tree is being cascade-deleted: the cascade may already have listed
+// obj for deletion, or would miss what lands there. A folder being deleted cannot move either.
+//
+// Folders other than parent are read as the service identity, so folders the caller cannot see still
+// count. A walk that cannot finish allows the write: the check is best effort, and the cascade
+// controller lists a folder's contents again before releasing it. A dual-write copy of an update legacy
+// storage already accepted is not checked: legacy is the source of truth then, and rejecting the copy
+// would leave the two stores apart.
+func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, parent, previous utils.GrafanaMetaAccessor) error {
+	if grafanarest.IsMirroredUpdate(ctx) {
+		return nil
+	}
+	moving := previous != nil
+	leavesFolder := moving && !isRootFolderUID(previous.GetFolder())
+	movesTerminatingFolder := moving && s.gr == folders.FolderResourceInfo.GroupResource() && folders.IsTerminating(previous)
+	if parent == nil && !leavesFolder && !movesTerminatingFolder {
+		return nil
+	}
+
+	operation := "create"
+	if moving {
+		operation = "move"
+	}
+	ctx, span := tracer.Start(ctx, "apistore.checkFolderTerminating", trace.WithAttributes(
+		attribute.String("resource", s.gr.String()),
+		attribute.String("operation", operation),
+	))
+	defer span.End()
+
+	// Both walks of a move share their reads, as the two trees usually meet below the root.
+	reads := 0
+	known := map[string]utils.GrafanaMetaAccessor{}
+	if parent != nil {
+		known[parent.GetName()] = parent
+	}
+	read := func(ctx context.Context, name string) (utils.GrafanaMetaAccessor, error) {
+		if f, ok := known[name]; ok {
+			return f, nil
+		}
+		reads++
+		f, err := s.readFolderAsService(ctx, obj.GetNamespace(), name)
+		if err == nil {
+			known[name] = f
+		}
+		return f, err
+	}
+	reject := func(folder, terminating string) error {
+		span.SetAttributes(attribute.Int("folder_reads", reads), attribute.String("outcome", "rejected"),
+			attribute.String("terminating_folder", terminating))
+		return folders.NewTerminatingError(s.gr, obj.GetName(), folder, folder != terminating)
+	}
+
+	if movesTerminatingFolder {
+		return reject(previous.GetName(), previous.GetName())
+	}
+	var walkErr error
+	if parent != nil {
+		terminating, _, err := folders.FindTerminating(ctx, parent, read)
+		if terminating != "" {
+			return reject(parent.GetName(), terminating)
+		}
+		walkErr = err
+	}
+	if leavesFolder {
+		old, err := read(ctx, previous.GetFolder())
+		if err == nil {
+			var terminating string
+			terminating, _, err = folders.FindTerminating(ctx, old, read)
+			if terminating != "" {
+				return reject(old.GetName(), terminating)
+			}
+		}
+		walkErr = errors.Join(walkErr, err)
+	}
+
+	span.SetAttributes(attribute.Int("folder_reads", reads))
+	if walkErr != nil {
+		span.SetAttributes(attribute.String("outcome", "error"))
+		logFolderCheckStopped(ctx, walkErr)
+		return nil
+	}
+	span.SetAttributes(attribute.String("outcome", "allowed"))
+	return nil
+}
+
+// logFolderCheckStopped logs why a terminating check could not finish. A folder that is gone is
+// expected, for example when moving out of a deleted folder, so it is only logged at debug level.
+func logFolderCheckStopped(ctx context.Context, err error) {
+	logger := logging.FromContext(ctx)
+	if apierrors.IsNotFound(err) {
+		logger.Debug("Could not check every folder for a delete in progress", "error", err)
+		return
+	}
+	logger.Warn("Could not check every folder for a delete in progress", "error", err)
+}
+
 func (s *Storage) ensureRepoManagedByParentFolder(ctx context.Context, obj utils.GrafanaMetaAccessor) error {
 	if !s.opts.EnableFolderSupport || isRootFolderUID(obj.GetFolder()) {
 		return nil
@@ -450,13 +570,29 @@ func (s *Storage) ensureRepoManagedByParentFolder(ctx context.Context, obj utils
 // getParentFolder reads the folder that contains obj from storage as the caller, so the
 // consistency check fails when the caller cannot read that folder.
 func (s *Storage) getParentFolder(ctx context.Context, obj utils.GrafanaMetaAccessor) (utils.GrafanaMetaAccessor, error) {
-	name := obj.GetFolder()
+	return s.readFolder(ctx, obj.GetNamespace(), obj.GetFolder())
+}
+
+// readFolderAsService reads a folder as the service identity of namespace.
+func (s *Storage) readFolderAsService(ctx context.Context, namespace, name string) (utils.GrafanaMetaAccessor, error) {
+	ns, err := authlib.ParseNamespace(namespace)
+	if err != nil {
+		return nil, err
+	}
+	ctx, _ = identity.WithServiceIdentity(ctx, ns.OrgID, func(r *identity.StaticRequester) {
+		r.Namespace = ns.Value
+	})
+	return s.readFolder(ctx, namespace, name)
+}
+
+// readFolder reads a folder from storage with the identity in ctx.
+func (s *Storage) readFolder(ctx context.Context, namespace, name string) (utils.GrafanaMetaAccessor, error) {
 	gr := folders.FolderResourceInfo.GroupResource()
 	rsp, err := s.store.Read(ctx, &resourcepb.ReadRequest{
 		Key: &resourcepb.ResourceKey{
 			Group:     gr.Group,
 			Resource:  gr.Resource,
-			Namespace: obj.GetNamespace(),
+			Namespace: namespace,
 			Name:      name,
 		},
 	})

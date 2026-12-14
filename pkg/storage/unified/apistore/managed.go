@@ -159,7 +159,8 @@ func (s *Storage) isOrphanedRepositoryRootFolder(ctx context.Context, obj utils.
 // AND
 // 2. One of:
 //   - drops the manager annotations, which releases it from the manager
-//   - marks the resource for delete (i.e. with the folder terminating label), with no spec change
+//   - marks the resource for delete (i.e. with the folder terminating label), or removes that label
+//     again after a failed delete, with no spec change
 //
 // Other updates keep the original error.
 func (s *Storage) allowOrphanedUpdateBypass(ctx context.Context, obj, previous utils.GrafanaMetaAccessor) bool {
@@ -194,7 +195,9 @@ func isMarkForDeleteOnly(obj, previous utils.GrafanaMetaAccessor) bool {
 		return false
 	}
 	terminating := obj.GetLabels()[utils.LabelKeyFolderTerminating] == utils.LabelValueFolderTerminating
-	if !terminating && obj.GetDeletionTimestamp() == nil {
+	// A sync cascade whose walk failed removes the label again, which must not be blocked either.
+	wasTerminating := previous.GetLabels()[utils.LabelKeyFolderTerminating] == utils.LabelValueFolderTerminating
+	if !terminating && !wasTerminating && obj.GetDeletionTimestamp() == nil {
 		return false
 	}
 	return contentUnchanged(obj, previous)

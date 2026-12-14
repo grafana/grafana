@@ -351,6 +351,11 @@ func TestIsMarkForDeleteOnly(t *testing.T) {
 		require.True(t, isMarkForDeleteOnly(managedObject(t, repoManager, "folders/f.json", terminating), labeled))
 	})
 
+	t.Run("removing the terminating label after a failed delete", func(t *testing.T) {
+		labeled := managedObject(t, repoManager, "folders/f.json", terminating)
+		require.True(t, isMarkForDeleteOnly(managedObject(t, repoManager, "folders/f.json", nil), labeled))
+	})
+
 	t.Run("deletion timestamp", func(t *testing.T) {
 		now := v1.Now()
 		require.True(t, isMarkForDeleteOnly(managedObject(t, repoManager, "folders/f.json", func(d *dashboard.Dashboard) {

@@ -14,6 +14,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	"k8s.io/apiserver/pkg/registry/rest"
 
 	authlib "github.com/grafana/authlib/types"
@@ -81,6 +82,22 @@ func validateOwnerReferencesOnManagedFolder(obj *folders.Folder, old *folders.Fo
 
 // the k6 app manages its own subfolders through a service account, so only
 // other identities are kept out of the k6 tree (same rule as k6 visibility)
+// validateTerminatingLabel rejects API writes that set the terminating label (old is nil on create).
+// It blocks every write under the folder, so only the server's cascade, whose writes skip admission,
+// may set it. Keeping it, or removing one a failed cascade left behind, is allowed.
+func validateTerminatingLabel(f, old *folders.Folder) error {
+	if f.Labels[utils.LabelKeyFolderTerminating] != utils.LabelValueFolderTerminating {
+		return nil
+	}
+	if old != nil && old.Labels[utils.LabelKeyFolderTerminating] == utils.LabelValueFolderTerminating {
+		return nil
+	}
+	return apierrors.NewInvalid(folders.FolderResourceInfo.GroupVersionKind().GroupKind(), f.Name, field.ErrorList{
+		field.Forbidden(field.NewPath("metadata", "labels").Key(utils.LabelKeyFolderTerminating),
+			"set by the server when a folder delete starts"),
+	})
+}
+
 func isServiceAccount(ctx context.Context) bool {
 	user, err := identity.GetRequester(ctx)
 	return err == nil && user.IsIdentityType(authlib.TypeServiceAccount)

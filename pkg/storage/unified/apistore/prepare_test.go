@@ -14,6 +14,8 @@ import (
 	"github.com/bwmarrin/snowflake"
 	authlib "github.com/grafana/authlib/types"
 	"github.com/stretchr/testify/require"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"google.golang.org/grpc"
 	grpccodes "google.golang.org/grpc/codes"
 	grpcstatus "google.golang.org/grpc/status"
@@ -33,6 +35,7 @@ import (
 	"github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
+	grafanarest "github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/storage/unified/apistore/versionpolicy"
 	"github.com/grafana/grafana/pkg/storage/unified/resourceclient"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
@@ -1615,4 +1618,253 @@ func TestSemanticComparesTimes(t *testing.T) {
 	require.True(t, apiequality.Semantic.DeepEqual(spec{Start: &start}, spec{Start: &sameInstant}))
 	require.False(t, apiequality.Semantic.DeepEqual(spec{Start: &start}, spec{Start: &later}))
 	require.False(t, apiequality.Semantic.DeepEqual(spec{Start: &start}, spec{}))
+}
+
+type folderRead struct {
+	name      string
+	asService bool
+}
+
+// folderTreeStore serves the folders of tree by name, NotFound otherwise, and records every read.
+func folderTreeStore(t *testing.T, tree ...*folders.Folder) (*folderReadStore, *[]folderRead) {
+	t.Helper()
+	values := map[string][]byte{}
+	for _, f := range tree {
+		f.SetGroupVersionKind(folders.FolderResourceInfo.GroupVersionKind())
+		f.Namespace = "default"
+		value, err := json.Marshal(f)
+		require.NoError(t, err)
+		values[f.Name] = value
+	}
+	var reads []folderRead
+	return &folderReadStore{read: func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+		reads = append(reads, folderRead{name: req.Key.Name, asService: identity.IsServiceIdentity(ctx)})
+		value, ok := values[req.Key.Name]
+		if !ok {
+			return nil, grpcstatus.Error(grpccodes.NotFound, "folder not found")
+		}
+		return &resourcepb.ReadResponse{Value: value, ResourceVersion: 1}, nil
+	}}, &reads
+}
+
+func TestEnsureParentFolderWritable(t *testing.T) {
+	node, err := snowflake.NewNode(rand.Int64N(1024))
+	require.NoError(t, err)
+	ctx := authlib.WithAuthInfo(t.Context(),
+		&identity.StaticRequester{UserID: 1, UserUID: "user-uid", Type: authlib.TypeUser},
+	)
+	folder := func(name, parent string) *folders.Folder {
+		f := &folders.Folder{ObjectMeta: v1.ObjectMeta{Name: name}}
+		if parent != "" {
+			f.Annotations = map[string]string{utils.AnnoKeyFolder: parent}
+		}
+		return f
+	}
+	labelled := func(f *folders.Folder) *folders.Folder {
+		f.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+		return f
+	}
+	finalizing := func(f *folders.Folder) *folders.Folder {
+		now := v1.Now()
+		f.DeletionTimestamp = &now
+		f.Finalizers = []string{folders.CascadeDeleteFinalizer}
+		return f
+	}
+	// newStorage stores dashboards over a folder store holding a (top) <- b <- c, plus x at the top.
+	newStorage := func(t *testing.T, a, b, c *folders.Folder) (*Storage, *[]folderRead) {
+		tree := []*folders.Folder{folder("x", "")}
+		for _, f := range []*folders.Folder{a, b, c} {
+			if f != nil {
+				tree = append(tree, f)
+			}
+		}
+		store, reads := folderTreeStore(t, tree...)
+		return &Storage{
+			gr:         dashv1.DashboardResourceInfo.GroupResource(),
+			serializer: &jsonSerializer{},
+			snowflake:  node,
+			store:      store,
+			opts: StorageOptions{
+				GVK:                 dashv1.DashboardResourceInfo.GroupVersionKind(),
+				EnableFolderSupport: true,
+			},
+		}, reads
+	}
+	dashboardIn := func(t *testing.T, folderUID string) *dashv1.Dashboard {
+		d := &dashv1.Dashboard{ObjectMeta: v1.ObjectMeta{Name: "dash", Namespace: "default", UID: "dash-uid"}}
+		meta, err := utils.MetaAccessor(d)
+		require.NoError(t, err)
+		meta.SetFolder(folderUID)
+		return d
+	}
+	requireTerminating := func(t *testing.T, err error, folderUID string, inherited bool) {
+		t.Helper()
+		require.True(t, apierrors.IsConflict(err), "want a conflict, got %v", err)
+		want := fmt.Sprintf("folder %q is being deleted", folderUID)
+		if inherited {
+			want = fmt.Sprintf("folder %q is inside a folder that is being deleted", folderUID)
+		}
+		require.ErrorContains(t, err, want)
+	}
+
+	t.Run("create into a folder whose grandparent has the terminating label is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		requireTerminating(t, err, "c", true)
+	})
+
+	t.Run("create into a folder whose parent has a deletion timestamp and the cascade finalizer is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), finalizing(folder("b", "a")), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		requireTerminating(t, err, "c", true)
+	})
+
+	t.Run("create into the terminating folder itself is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), labelled(folder("c", "b")))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		requireTerminating(t, err, "c", false)
+	})
+
+	t.Run("create outside the terminating tree is allowed", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "x"))
+		require.NoError(t, err)
+	})
+
+	t.Run("move into a terminating tree is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "c"), dashboardIn(t, "x"))
+		requireTerminating(t, err, "c", true)
+	})
+
+	t.Run("the direct parent is read as the caller and ancestors as the service identity", func(t *testing.T) {
+		s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.NoError(t, err)
+		require.Equal(t, []folderRead{{"c", false}, {"b", true}, {"a", true}}, *reads)
+	})
+
+	t.Run("a missing ancestor ends the walk and allows the write", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), nil, folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.NoError(t, err)
+	})
+
+	t.Run("move out of a terminating tree is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, "c"))
+		requireTerminating(t, err, "c", true)
+	})
+
+	t.Run("move between two folders of the same terminating tree is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "b"), dashboardIn(t, "c"))
+		requireTerminating(t, err, "b", true)
+	})
+
+	t.Run("move out of a folder that no longer exists is allowed", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, "gone"))
+		require.NoError(t, err)
+	})
+
+	t.Run("move from the root reads nothing for the old side", func(t *testing.T) {
+		s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, ""))
+		require.NoError(t, err)
+		require.Equal(t, []folderRead{{"x", false}}, *reads)
+	})
+
+	t.Run("the old folder is read as the service identity", func(t *testing.T) {
+		s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, "c"))
+		require.NoError(t, err)
+		require.Equal(t, []folderRead{{"x", false}, {"c", true}, {"b", true}, {"a", true}}, *reads)
+	})
+
+	t.Run("a dual-write mirror of a move legacy storage accepted is not rejected", func(t *testing.T) {
+		// Legacy is the source of truth in these modes; rejecting the copy would leave the stores apart.
+		s, reads := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(grafanarest.WithMirroredUpdate(ctx), dashboardIn(t, "x"), dashboardIn(t, "c"))
+		require.NoError(t, err)
+		require.Equal(t, []folderRead{{"x", false}}, *reads, "only the existing parent read runs")
+	})
+
+	t.Run("a move between sibling folders reads each folder once", func(t *testing.T) {
+		s, reads := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "b"), dashboardIn(t, "c"))
+		require.NoError(t, err)
+		require.Equal(t, []folderRead{{"b", false}, {"a", true}, {"c", true}}, *reads)
+	})
+
+	t.Run("moving a folder that is itself being deleted is rejected", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), nil, nil)
+		s.gr = folders.FolderResourceInfo.GroupResource()
+		s.opts.GVK = folders.FolderResourceInfo.GroupVersionKind()
+		moving := func(parent string) *folders.Folder {
+			f := folder("f", parent)
+			f.Namespace = "default"
+			f.UID = "f-uid"
+			return f
+		}
+		_, err := s.prepareObjectForUpdate(ctx, moving("x"), labelled(moving("a")))
+		requireTerminating(t, err, "f", false)
+	})
+
+	t.Run("one span per write records the reads the check added", func(t *testing.T) {
+		recorder := tracetest.NewSpanRecorder()
+		previousTracer := tracer
+		tracer = sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test")
+		t.Cleanup(func() { tracer = previousTracer })
+		attrs := func(span sdktrace.ReadOnlySpan) map[string]any {
+			out := map[string]any{}
+			for _, kv := range span.Attributes() {
+				out[string(kv.Key)] = kv.Value.AsInterface()
+			}
+			return out
+		}
+		checkSpans := func() []sdktrace.ReadOnlySpan {
+			var out []sdktrace.ReadOnlySpan
+			for _, span := range recorder.Ended() {
+				if span.Name() == "apistore.checkFolderTerminating" {
+					out = append(out, span)
+				}
+			}
+			return out
+		}
+
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, "c"))
+		require.NoError(t, err)
+		spans := checkSpans()
+		require.Len(t, spans, 1, "a move checks both sides in one span")
+		require.Equal(t, map[string]any{
+			"resource":     "dashboards.dashboard.grafana.app",
+			"operation":    "move",
+			"folder_reads": int64(3), // c, b and a: x was already read for the repo-manager check
+			"outcome":      "allowed",
+		}, attrs(spans[0]))
+
+		s, _ = newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err = s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.Error(t, err)
+		spans = checkSpans()
+		require.Len(t, spans, 2)
+		require.Equal(t, map[string]any{
+			"resource":           "dashboards.dashboard.grafana.app",
+			"operation":          "create",
+			"folder_reads":       int64(2),
+			"outcome":            "rejected",
+			"terminating_folder": "a",
+		}, attrs(spans[1]))
+	})
+
+	t.Run("an update that keeps the folder does not walk", func(t *testing.T) {
+		s, reads := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		updated := dashboardIn(t, "c")
+		updated.Spec.Object = map[string]any{"title": "changed"}
+		_, err := s.prepareObjectForUpdate(ctx, updated, dashboardIn(t, "c"))
+		require.NoError(t, err)
+		require.Empty(t, *reads)
+	})
 }
