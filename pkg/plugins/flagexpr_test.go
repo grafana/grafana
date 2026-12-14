@@ -54,7 +54,7 @@ func TestFlagExpr_UnmarshalJSON(t *testing.T) {
 	})
 
 	t.Run("malformed values are rejected", func(t *testing.T) {
-		for _, raw := range []string{`42`, `[]`, `{}`, `{"flag": ""}`} {
+		for _, raw := range []string{`42`, `[]`, `{}`, `{"flag": ""}`, `{"flag": "x", "typo": true}`} {
 			var f FlagExpr
 			require.Error(t, json.Unmarshal([]byte(raw), &f), raw)
 		}

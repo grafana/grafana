@@ -1676,6 +1676,16 @@
           "addToNav": {
             "type": "boolean"
           },
+          "available": {
+            "oneOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "$ref": "#/components/schemas/MetaIncludeAvailableFlag"
+              }
+            ]
+          },
           "component": {
             "type": "string"
           },
@@ -1700,6 +1710,19 @@
             "enum": ["dashboard", "page", "panel", "datasource"]
           },
           "uid": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "MetaIncludeAvailableFlag": {
+        "type": "object",
+        "required": ["flag", "fallback"],
+        "properties": {
+          "fallback": {
+            "type": "boolean"
+          },
+          "flag": {
             "type": "string"
           }
         },

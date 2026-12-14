@@ -1,6 +1,7 @@
 package plugins
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 )
@@ -53,7 +54,9 @@ func (f *FlagExpr) UnmarshalJSON(data []byte) error {
 	}
 
 	var obj flagExprObject
-	if err := json.Unmarshal(data, &obj); err != nil {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&obj); err != nil {
 		return err
 	}
 	if obj.Flag == "" {
