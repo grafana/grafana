@@ -1,5 +1,4 @@
-/** @jsx jsx */
-import { jsx } from '@emotion/react';
+/* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
 import { act, render, screen } from '@testing-library/react';
 
 import { textUtil, toDataFrame } from '@grafana/data';

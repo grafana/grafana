@@ -1,6 +1,5 @@
+/* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
 import { css, cx } from '@emotion/css';
-/** @jsx jsx */
-import { jsx } from '@emotion/react';
 import { lazy, memo, Suspense, useEffect, useMemo, useState, type Ref } from 'react';
 import { useDebounce } from 'react-use';
 

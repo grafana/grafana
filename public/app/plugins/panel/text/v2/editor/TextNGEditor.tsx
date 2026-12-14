@@ -1,8 +1,7 @@
+/* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
 import { css as cssLanguage } from '@codemirror/lang-css';
 import { showPanel } from '@codemirror/view';
 import { css, cx } from '@emotion/css';
-/** @jsx jsx */
-import { jsx } from '@emotion/react';
 import { useMergeRefs } from '@floating-ui/react';
 import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
