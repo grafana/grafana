@@ -23,6 +23,12 @@ func New(logger log.Logger) *ZanzanaLogger {
 	}
 }
 
+// Level implements logger.Logger. OpenFGA uses it to skip work that only feeds
+// Info or Debug logs; level filtering happens in the wrapped Grafana logger.
+func (l *ZanzanaLogger) Level() zapcore.Level {
+	return zapcore.InfoLevel
+}
+
 // Simple converter for zap logger fields
 func zapFieldsToArgs(fields []zap.Field) []any {
 	// We need to pre-allocated space for key and value
