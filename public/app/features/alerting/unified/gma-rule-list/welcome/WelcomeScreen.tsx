@@ -15,6 +15,7 @@ import { canImportRulesToGMA } from '../../components/import-to-gma/useCanImport
 import { useDataSourcesForRules } from '../../hooks/useDataSourcesForRules';
 import { ALERTING_PATHS } from '../../utils/navigation';
 
+import dataSourceRulesImage from './images/data-source-rules.svg';
 import foldersImage from './images/folders.svg';
 import intervalsImage from './images/intervals.svg';
 import pagesImage from './images/pages.svg';
@@ -237,7 +238,7 @@ function getSlides(hasExternalSources: boolean): SplashFeature[] {
           'Import rules from your data sources to manage them here'
         ),
       ],
-      heroImageUrl: '',
+      heroImageUrl: dataSourceRulesImage,
     });
   }
 
