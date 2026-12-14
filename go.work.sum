@@ -2153,6 +2153,7 @@ k8s.io/code-generator v0.37.2 h1:wfx7G5OkCTJktFu7HkEDTEa6iBYr3RMi2TTC3LBLfOE=
 k8s.io/code-generator v0.37.2/go.mod h1:k24CS91bM7Kk5b776drjJYvvfLT5vceiLeOzTxNsEUc=
 k8s.io/code-generator v0.37.3 h1:aMwkdIF08QAY4ySYVi4dvzHo+2yumVEEVrkvgzPLzoo=
 k8s.io/code-generator v0.37.3/go.mod h1:mI82kS7asHqm1HMRwTMZwQWZK5S4dqcPHi7GOK3O7rY=
+k8s.io/code-generator v0.37.4 h1:6srbwwP2dD2/vYHdcOEds0eTqUsvba8klQRtHPGtoz8=
 k8s.io/code-generator v0.37.4/go.mod h1:ecosyL+e/cB3EzA6xZKzz9+trVA7hcoEGwb1vj1KyZo=
 k8s.io/component-base v0.37.1/go.mod h1:bBrdziT4dreQG5lzTaPVxBwsZe1oxphG+ZVdD56dQWQ=
 k8s.io/gengo v0.0.0-20190128074634-0689ccc1d7d6 h1:4s3/R4+OYYYUKptXPhZKjQ04WJ6EhQQVFdjOFvCazDk=
