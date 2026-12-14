@@ -375,7 +375,8 @@ func TestIntegrationVariablesFlagDisabled(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
-		DisableAnonymous: true,
+		DisableAnonymous:      true,
+		DisableFeatureToggles: []string{"grafana.dashboardGlobalVariables"},
 	})
 	t.Cleanup(helper.Shutdown)
 

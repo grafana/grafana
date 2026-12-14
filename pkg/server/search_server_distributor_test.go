@@ -80,11 +80,30 @@ func TestSearchDistributorReadinessFollowsRing(t *testing.T) {
 	)
 	require.NoError(t, err)
 
-	desc := ring.NewDesc()
-	desc.AddIngester("search-server", "127.0.0.1:12345", "", []uint32{100}, ring.JOINING, time.Now(), false, time.Time{}, nil)
-	require.NoError(t, ringStore.CAS(t.Context(), resource.RingKey, func(interface{}) (interface{}, bool, error) {
-		return desc, false, nil
-	}))
+	// Real search servers heartbeat their ring entries. Do the same so the test
+	// doesn't depend on the initial registration racing the ring watcher startup.
+	lifecycler, err := ring.NewBasicLifecycler(
+		ring.BasicLifecyclerConfig{
+			ID:               "search-server",
+			Addr:             "127.0.0.1:12345",
+			HeartbeatPeriod:  time.Second,
+			HeartbeatTimeout: resource.RingHeartbeatTimeout,
+			NumTokens:        1,
+		},
+		resource.RingName,
+		resource.RingKey,
+		ringStore,
+		ring.BasicLifecyclerDelegate(ring.NewInstanceRegisterDelegate(ring.JOINING, 1)),
+		gokitlog.NewNopLogger(),
+		prometheus.NewRegistry(),
+	)
+	require.NoError(t, err)
+	require.NoError(t, services.StartAndAwaitRunning(t.Context(), lifecycler))
+	t.Cleanup(func() {
+		ctx, cancel := context.WithTimeout(context.WithoutCancel(t.Context()), 10*time.Second)
+		defer cancel()
+		require.NoError(t, services.StopAndAwaitTerminated(ctx, lifecycler))
+	})
 
 	requireAggregateHealthStatus(t, distributor.healthClient, grpc_health_v1.HealthCheckResponse_SERVING)
 }

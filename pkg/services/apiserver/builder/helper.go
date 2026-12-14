@@ -100,6 +100,10 @@ func GetDefaultBuildHandlerChainFunc(builders []APIGroupBuilder, reg prometheus.
 		// DefaultBuildHandlerChain provides many things, notably CORS, HSTS, cache-control, authz and latency tracking
 		handler = genericapiserver.DefaultBuildHandlerChain(handler, c)
 
+		// Must wrap DefaultBuildHandlerChain, so that a timed-out stream ends with a
+		// connection reset and not a clean EOF. See filters.WithAbortPropagation.
+		handler = filters.WithAbortPropagation(handler, c.RequestInfoResolver)
+
 		// Must wrap DefaultBuildHandlerChain: it reports a client disconnect as a 504
 		// timeout, and this rewrites that to 499. See filters.WithCanceledRequestStatus.
 		handler = filters.WithCanceledRequestStatus(handler)
@@ -372,7 +376,7 @@ func InstallAPIs(
 	for group, buildersForGroup := range buildersGroupMap {
 		g := genericapiserver.NewDefaultAPIGroupInfo(group, scheme, metav1.ParameterCodec, codecs)
 		for _, b := range buildersForGroup {
-			if err := installAPIGroupsForBuilder(&g, group, b, apiResourceConfig, scheme, optsGetter, dualWrite, reg, optsregister, storageOpts, features); err != nil {
+			if err := installAPIGroupsForBuilder(&g, group, b, apiResourceConfig, scheme, optsGetter, dualWrite, dualWriteService, reg, optsregister, storageOpts, features); err != nil {
 				return err
 			}
 		}
@@ -393,12 +397,13 @@ func InstallAPIs(
 }
 
 func installAPIGroupsForBuilder(g *genericapiserver.APIGroupInfo, group string, b APIGroupBuilder, apiResourceConfig *serverstorage.ResourceConfig, scheme *runtime.Scheme,
-	optsGetter generic.RESTOptionsGetter, dualWrite grafanarest.DualWriteBuilder, reg prometheus.Registerer, optsregister apistore.StorageOptionsRegister,
+	optsGetter generic.RESTOptionsGetter, dualWrite grafanarest.DualWriteBuilder, dualWriteService dualwrite.Service, reg prometheus.Registerer, optsregister apistore.StorageOptionsRegister,
 	storageOpts *options.StorageOptions, features featuremgmt.FeatureToggles) error {
 	if err := b.UpdateAPIGroupInfo(g, APIGroupOptions{
 		Scheme:              scheme,
 		OptsGetter:          optsGetter,
 		DualWriteBuilder:    dualWrite,
+		DualWriteService:    dualWriteService,
 		MetricsRegister:     reg,
 		StorageOptsRegister: optsregister,
 		StorageOpts:         storageOpts,

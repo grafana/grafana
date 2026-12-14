@@ -28,7 +28,7 @@ func TestValidateStrict_UnknownFields(t *testing.T) {
 		{"mattermost", "route: {receiver: a}\nreceivers:\n  - name: a\n    mattermost_configs: [{}]", []string{"mattermost_configs"}},
 		{"rocketchat", "route: {receiver: a}\nreceivers:\n  - name: a\n    rocketchat_configs: [{}]", []string{"rocketchat_configs"}},
 		{"incidentio", "route: {receiver: a}\nreceivers:\n  - name: a\n    incidentio_configs: [{}]", []string{"incidentio_configs"}},
-		{"discord avatar", "route: {receiver: a}\nreceivers:\n  - name: a\n    discord_configs:\n      - webhook_url: https://example.com\n        avatar_url: https://example.com", []string{"avatar_url"}},
+		{"discord typo", "route: {receiver: a}\nreceivers:\n  - name: a\n    discord_configs:\n      - webhook_url: https://example.com\n        typo_field: x", []string{"typo_field"}},
 		{"webhook payload", "route: {receiver: a}\nreceivers:\n  - name: a\n    webhook_configs:\n      - url: https://example.com\n        payload: template", []string{"payload"}},
 		{"slack app token", "route: {receiver: a}\nreceivers:\n  - name: a\n    slack_configs:\n      - channel: '#alerts'\n        app_token: secret", []string{"app_token"}},
 		{"route labels", "route: {receiver: a, labels: {a: b}}\nreceivers: [{name: a}]", []string{"labels"}},

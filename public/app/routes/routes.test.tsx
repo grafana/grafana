@@ -39,7 +39,7 @@ describe('admin route guards', () => {
     ['/admin/settings', AccessControlAction.SettingsRead],
     ['/admin/users', AccessControlAction.UsersRead],
     ['/admin/users/create', AccessControlAction.UsersCreate],
-    ['/admin/users/edit/:id', AccessControlAction.UsersRead],
+    ['/admin/users/edit/:id/:page?', AccessControlAction.UsersRead],
     ['/admin/orgs', AccessControlAction.OrgsRead],
     ['/admin/orgs/edit/:id', AccessControlAction.OrgsRead],
     ['/admin/stats', AccessControlAction.ActionServerStatsRead],
@@ -58,10 +58,10 @@ describe('admin route guards', () => {
     expect(getRouteRolesGuard(path)()).toEqual([]);
   });
 
-  it('allows /admin/users with org users read permission only', () => {
+  it.each(['/admin/users', '/admin/users/edit/:id/:page?'])('allows %s with org users read permission only', (path) => {
     contextSrv.user.permissions = { [AccessControlAction.OrgUsersRead]: true };
 
-    expect(getRouteRolesGuard('/admin/users')()).toEqual([]);
+    expect(getRouteRolesGuard(path)()).toEqual([]);
   });
 });
 
@@ -243,7 +243,8 @@ describe('create routes of the core kinds', () => {
       const path = CORE_KINDS[kind].getCreateRoute();
 
       expect(path).toBeDefined();
-      expect(getAppRoutes().find((route) => route.path === path)).toBeDefined();
+      // Routes match the path alone, and a create route may carry a query, such as the mode a new notebook opens in
+      expect(getAppRoutes().find((route) => route.path === path?.split('?')[0])).toBeDefined();
     }
   );
 });

@@ -6,8 +6,15 @@ import { Registry, type RegistryItem, textUtil } from '@grafana/data';
 import { config } from '@grafana/runtime';
 import { getPublicOrAbsoluteUrl } from 'app/features/dimensions/resource';
 
-import { defaultStyleConfig, DEFAULT_SIZE, type StyleConfigValues, type StyleMaker } from './types';
-import { getDisplacement } from './utils';
+import {
+  defaultStyleConfig,
+  DEFAULT_SIZE,
+  HorizontalAlign,
+  VerticalAlign,
+  type StyleConfigValues,
+  type StyleMaker,
+  type SymbolAlign,
+} from './types';
 
 interface SymbolMaker extends RegistryItem {
   aliasIds: string[];
@@ -31,6 +38,22 @@ const MarkerShapePath = {
   cross: 'img/icons/marker/cross.svg',
   x: 'img/icons/marker/x-mark.svg',
 };
+
+/** Return a displacment array depending on alignment and icon radius */
+export function getDisplacement(symbolAlign: SymbolAlign, radius: number) {
+  const displacement = [0, 0];
+  if (symbolAlign?.horizontal === HorizontalAlign.Left) {
+    displacement[0] = -radius;
+  } else if (symbolAlign?.horizontal === HorizontalAlign.Right) {
+    displacement[0] = radius;
+  }
+  if (symbolAlign?.vertical === VerticalAlign.Top) {
+    displacement[1] = radius;
+  } else if (symbolAlign?.vertical === VerticalAlign.Bottom) {
+    displacement[1] = -radius;
+  }
+  return displacement;
+}
 
 export function getFillColor(cfg: StyleConfigValues) {
   const opacity = cfg.opacity == null ? 0.8 : cfg.opacity;

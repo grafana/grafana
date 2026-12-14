@@ -111,3 +111,30 @@ func TestAccumulatorErrorStatus(t *testing.T) {
 	_, err = AccumulateJSONLines(strings.NewReader(`{"refId":"A","unknown":"x","error":"unauthorized"}`))
 	require.ErrorContains(t, err, "unsupported property: unknown")
 }
+
+func TestAccumulatorStatusLine(t *testing.T) {
+	t.Run("mid-stream Kubernetes Status line returns error and discards partial frames", func(t *testing.T) {
+		stream := `{"refId":"A","frameId":"1","frame":{"schema":{"name":"table","refId":"A","fields":[{"name":"v","type":"number","typeInfo":{"frame":"int64"}}]},"data":{"values":[[1]]}},"status":200}` + "\n" +
+			`{"kind":"Status","apiVersion":"v1","metadata":{},"status":"Failure","message":"request timed out","reason":"Timeout","details":{"uid":"plugin.timeout"},"code":504}` + "\n"
+		rsp, err := AccumulateJSONLines(strings.NewReader(stream))
+		require.Nil(t, rsp)
+		require.ErrorContains(t, err, "code=504")
+		require.ErrorContains(t, err, "reason=Timeout")
+		require.ErrorContains(t, err, "request timed out")
+	})
+
+	t.Run("Status line without kind still returns error", func(t *testing.T) {
+		stream := `{"status":"Failure","message":"request canceled","code":499}` + "\n"
+		rsp, err := AccumulateJSONLines(strings.NewReader(stream))
+		require.Nil(t, rsp)
+		require.ErrorContains(t, err, "code=499")
+		require.ErrorContains(t, err, "request canceled")
+	})
+
+	t.Run("non-failure Status is rejected", func(t *testing.T) {
+		stream := `{"kind":"Status","status":"Success","code":200}` + "\n"
+		rsp, err := AccumulateJSONLines(strings.NewReader(stream))
+		require.Nil(t, rsp)
+		require.ErrorContains(t, err, "unexpected non-failure Status")
+	})
+}

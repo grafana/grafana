@@ -450,8 +450,8 @@ export type ListDashboardPreferencesApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateDashboardPreferencesApiResponse = /** status 200 OK */
-  | DashboardPreferences
+export type CreateDashboardPreferencesApiResponse =
+  | /** status 200 OK */ DashboardPreferences
   | /** status 201 Created */ DashboardPreferences
   | /** status 202 Accepted */ DashboardPreferences;
 export type CreateDashboardPreferencesApiArg = {
@@ -480,9 +480,8 @@ export type GetDashboardPreferencesApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
 };
-export type ReplaceDashboardPreferencesApiResponse = /** status 200 OK */
-  | DashboardPreferences
-  | /** status 201 Created */ DashboardPreferences;
+export type ReplaceDashboardPreferencesApiResponse =
+  /** status 200 OK */ DashboardPreferences | /** status 201 Created */ DashboardPreferences;
 export type ReplaceDashboardPreferencesApiArg = {
   /** name of the DashboardPreferences */
   name: string;
@@ -513,9 +512,8 @@ export type DeleteDashboardPreferencesApiArg = {
   /** Whether and how garbage collection will be performed. Either this field or OrphanDependents may be set, but not both. The default policy is decided by the existing finalizer set in the metadata.finalizers and the resource-specific default policy. Acceptable values are: 'Orphan' - orphan the dependents; 'Background' - allow the garbage collector to delete the dependents in the background; 'Foreground' - a cascading policy that deletes all dependents in the foreground. */
   propagationPolicy?: string;
 };
-export type UpdateDashboardPreferencesApiResponse = /** status 200 OK */
-  | DashboardPreferences
-  | /** status 201 Created */ DashboardPreferences;
+export type UpdateDashboardPreferencesApiResponse =
+  /** status 200 OK */ DashboardPreferences | /** status 201 Created */ DashboardPreferences;
 export type UpdateDashboardPreferencesApiArg = {
   /** name of the DashboardPreferences */
   name: string;
@@ -556,10 +554,8 @@ export type ListDashboardApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateDashboardApiResponse = /** status 200 OK */
-  | Dashboard
-  | /** status 201 Created */ Dashboard
-  | /** status 202 Accepted */ Dashboard;
+export type CreateDashboardApiResponse =
+  /** status 200 OK */ Dashboard | /** status 201 Created */ Dashboard | /** status 202 Accepted */ Dashboard;
 export type CreateDashboardApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -655,10 +651,8 @@ export type ListNotebookApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateNotebookApiResponse = /** status 200 OK */
-  | Notebook
-  | /** status 201 Created */ Notebook
-  | /** status 202 Accepted */ Notebook;
+export type CreateNotebookApiResponse =
+  /** status 200 OK */ Notebook | /** status 201 Created */ Notebook | /** status 202 Accepted */ Notebook;
 export type CreateNotebookApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -823,10 +817,8 @@ export type ListVariableApiArg = {
   /** Watch for changes to the described resources and return them as a stream of add, update, and remove notifications. Specify resourceVersion. */
   watch?: boolean;
 };
-export type CreateVariableApiResponse = /** status 200 OK */
-  | Variable
-  | /** status 201 Created */ Variable
-  | /** status 202 Accepted */ Variable;
+export type CreateVariableApiResponse =
+  /** status 200 OK */ Variable | /** status 201 Created */ Variable | /** status 202 Accepted */ Variable;
 export type CreateVariableApiArg = {
   /** If 'true', then the output is pretty printed. Defaults to 'false' unless the user-agent indicates a browser or command-line HTTP tool (curl and wget). */
   pretty?: string;
@@ -1661,6 +1653,8 @@ export type DashboardPromptSource = {
   element: DashboardElementReference;
 };
 export type DashboardPrompt = {
+  /** Placement can be used to display the prompt somewhere else on the dashboard other than above the visualisations. Only prompts saved on the dashboard have a controls menu to be placed in. Rows and tabs ignore it. */
+  placement?: string;
   /** The panels to answer it from. Unset for every panel in the dashboard, row, or tab the prompt is saved on. */
   sources?: DashboardPromptSource[];
   /** The prompt that is run. Viewers see it on the dashboard unless it has a title. */

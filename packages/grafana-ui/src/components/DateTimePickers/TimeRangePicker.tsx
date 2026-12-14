@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { autoUpdate, offset, useFloating } from '@floating-ui/react';
+import { autoUpdate, flip, offset, shift, size, useFloating } from '@floating-ui/react';
 import { useDialog } from '@react-aria/dialog';
 import { FocusScope } from '@react-aria/focus';
 import { useOverlay } from '@react-aria/overlays';
@@ -12,7 +12,7 @@ import { t, Trans } from '@grafana/i18n';
 import { type TimeZone } from '@grafana/schema';
 
 import { useStyles2, useTheme2 } from '../../themes/ThemeContext';
-import { getPositioningMiddleware } from '../../utils/floating';
+import { BOUNDARY_ELEMENT_ID, getPositioningMiddleware } from '../../utils/floating';
 import { ButtonGroup } from '../Button/ButtonGroup';
 import { Stack } from '../Layout/Stack/Stack';
 import { getModalStyles } from '../Modal/getModalStyles';
@@ -20,7 +20,7 @@ import { getPortalContainer, Portal } from '../Portal/Portal';
 import { ToolbarButton } from '../ToolbarButton/ToolbarButton';
 import { Tooltip } from '../Tooltip/Tooltip';
 
-import { TimePickerContent } from './TimeRangePicker/TimePickerContent';
+import { TimePickerContent, useIsFullscreen } from './TimeRangePicker/TimePickerContent';
 import { TimeRangePickerContext } from './TimeRangePicker/TimeRangePickerContext';
 import { TimeZoneDescription } from './TimeZonePicker/TimeZoneDescription';
 import { getTimeZoneTitle } from './TimeZonePicker/TimeZoneTitle';
@@ -153,6 +153,8 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
   const theme = useTheme2();
   const isNarrow = useMedia(theme.breakpoints.down('sm').replace('@media ', ''));
   const placement = 'bottom-end';
+  const isFullscreen = useIsFullscreen(widthOverride);
+  const isCompact = (props.compactDesign ?? defaultCompactDesign) === 'tabs' && !isFullscreen;
   const {
     refs: { setFloating, setReference },
     floatingStyles,
@@ -162,7 +164,30 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
     strategy: 'fixed',
     // a transform would misplace fixed children, like the time zone Select menu.
     transform: false,
-    middleware: [offset(4), ...getPositioningMiddleware(placement)],
+    middleware: [
+      offset(4),
+      ...(isCompact && !isNarrow
+        ? [
+            size({
+              padding: 8,
+              boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
+              apply: ({ availableHeight, elements }) => {
+                elements.floating.style.setProperty(
+                  '--time-picker-available-height',
+                  `${Math.max(240, availableHeight)}px`
+                );
+              },
+            }),
+            flip({
+              padding: 8,
+              boundary: document.getElementById(BOUNDARY_ELEMENT_ID) ?? undefined,
+              fallbackStrategy: 'initialPlacement',
+              flipAlignment: false,
+            }),
+            shift({ padding: 8, crossAxis: true }),
+          ]
+        : getPositioningMiddleware(placement)),
+    ],
     whileElementsMounted: autoUpdate,
   });
   const setOverlayRef = useCallback(

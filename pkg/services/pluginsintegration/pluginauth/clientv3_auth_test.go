@@ -5,9 +5,8 @@ import (
 	"testing"
 
 	authnlib "github.com/grafana/authlib/authn"
+	sdkauth "github.com/grafana/grafana-plugin-sdk-go/backend/auth"
 	"github.com/stretchr/testify/require"
-
-	"github.com/grafana/grafana-app-sdk/plugin"
 
 	v3 "github.com/grafana/grafana/pkg/plugins/backendplugin/v3"
 	"github.com/grafana/grafana/pkg/plugins/config"
@@ -89,7 +88,7 @@ func TestClientV3TokenExchanger(t *testing.T) {
 			"a development plugin that skips verification still sees the caller, as before local signing")
 		require.Equal(t, configured, exchangerFor(t, disabled(setting.Dev), "other-app", configured))
 	})
-	for _, key := range []string{plugin.EnvVarGrafanaJWKS, plugin.EnvVarGrafanaJWKSURL} {
+	for _, key := range []string{sdkauth.EnvVarGrafanaJWKS, sdkauth.EnvVarGrafanaJWKSURL} {
 		t.Run("not with "+key+" in the environment", func(t *testing.T) {
 			t.Setenv(key, "from-host")
 			require.Nil(t, exchangerFor(t, dev, "other-app", nil))

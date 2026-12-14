@@ -53,5 +53,9 @@ func errorToResponse(err error) response.Response {
 	if errors.Is(err, models.ErrQuotaReached) {
 		return ErrResp(http.StatusForbidden, err, "")
 	}
+	var rejection *models.RuleRejection
+	if errors.As(err, &rejection) {
+		return validationErrResp(err)
+	}
 	return ErrResp(http.StatusInternalServerError, err, "")
 }

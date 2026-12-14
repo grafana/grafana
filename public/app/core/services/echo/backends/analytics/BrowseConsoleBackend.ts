@@ -10,9 +10,10 @@ import {
   type PageviewEchoEvent,
 } from '@grafana/runtime';
 
-export class BrowserConsoleBackend
-  implements EchoBackend<PageviewEchoEvent | InteractionEchoEvent | ExperimentViewEchoEvent, unknown>
-{
+export class BrowserConsoleBackend implements EchoBackend<
+  PageviewEchoEvent | InteractionEchoEvent | ExperimentViewEchoEvent,
+  unknown
+> {
   options = {};
   supportedEvents = [EchoEventType.Pageview, EchoEventType.Interaction, EchoEventType.ExperimentView];
 

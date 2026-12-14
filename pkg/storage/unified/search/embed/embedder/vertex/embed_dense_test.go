@@ -207,6 +207,7 @@ func TestRetryableError(t *testing.T) {
 			assert.ErrorIs(t, err, original)
 			if retryErr != nil {
 				assert.Zero(t, retryErr.RetryAfter)
+				assert.Equal(t, code == codes.ResourceExhausted, retryErr.Throttled)
 			}
 		})
 	}

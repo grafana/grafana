@@ -352,8 +352,12 @@ export function setPrometheusRules(ds: DataSourceLike, groups: PromRuleGroupDTO[
   server.use(http.get(`/api/prometheus/${ds.uid}/api/v1/rules`, paginatedHandlerFor(groups)));
 }
 
-export function setGrafanaPromRules(groups: GrafanaPromRuleGroupDTO[]) {
-  server.use(http.get(`/api/prometheus/grafana/api/v1/rules`, paginatedHandlerFor(groups)));
+/**
+ * Serves the Grafana Prometheus rules API from `groups`, with the server's folder and group filters.
+ * `groupsPerPage` overrides the page size the request asks for.
+ */
+export function setGrafanaPromRules(groups: GrafanaPromRuleGroupDTO[], options?: { groupsPerPage?: number }) {
+  server.use(http.get(`/api/prometheus/grafana/api/v1/rules`, paginatedHandlerFor(groups, options)));
 }
 
 /**

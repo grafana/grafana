@@ -339,7 +339,7 @@ Content-Type: application/json
 
 {
   "status": "success",
-  "duration": 124
+  "duration": "124ms"
 }
 ```
 

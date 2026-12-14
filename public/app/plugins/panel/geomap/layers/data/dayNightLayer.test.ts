@@ -1,9 +1,9 @@
+import DayNight from 'ol-ext/source/DayNight';
 import type OpenLayersMap from 'ol/Map';
 import { Group as LayerGroup } from 'ol/layer';
 import VectorImage from 'ol/layer/VectorImage';
 import { toLonLat } from 'ol/proj';
 import VectorSource from 'ol/source/Vector';
-import DayNight from 'ol-ext/source/DayNight';
 import { Subscription } from 'rxjs';
 
 import {

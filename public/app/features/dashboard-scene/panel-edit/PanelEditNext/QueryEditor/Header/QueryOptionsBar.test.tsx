@@ -1,9 +1,10 @@
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitForElementToBeRemoved } from '@testing-library/react';
 
 import { InspectTab } from 'app/features/inspector/types';
 
 import { QueryEditorType } from '../../constants';
 import { QueryEditorDetailsSidebar } from '../Body/QueryEditorDetailsSidebar';
+import { QueryOptionsOverlay } from '../QueryOptionsOverlay';
 import { mockQueryOptionsState, renderWithQueryEditorProvider } from '../testUtils';
 import { QueryOptionField } from '../types';
 
@@ -73,12 +74,12 @@ describe('QueryOptionsBar', () => {
       });
     }
 
-    it('opens the sidebar without a focused field from the "Query options" button', async () => {
+    it('opens the sidebar focused on its first field from the "Query options" button', async () => {
       const { user } = renderBar(false);
 
       await user.click(screen.getByRole('button', { name: 'Query options' }));
 
-      expect(openSidebar).toHaveBeenCalledWith();
+      expect(openSidebar).toHaveBeenCalledWith(QueryOptionField.maxDataPoints);
       expect(closeSidebar).not.toHaveBeenCalled();
       expect(trackQueryOptionsToggle).toHaveBeenCalledWith(true);
     });
@@ -123,6 +124,133 @@ describe('QueryOptionsBar', () => {
 
       expect(openSidebar).toHaveBeenCalledWith(QueryOptionField.relativeTime);
       expect(closeSidebar).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('query options sidebar from the keyboard', () => {
+    function renderWithSidebar() {
+      const result = renderWithQueryEditorProvider(
+        <>
+          <QueryOptionsBar />
+          <QueryOptionsOverlay>
+            <button>Edit query</button>
+          </QueryOptionsOverlay>
+        </>,
+        { statefulQueryOptions: true }
+      );
+      return { ...result, toggle: screen.getByRole('button', { name: 'Query options' }) };
+    }
+
+    it.each([
+      { name: 'Enter', key: '{Enter}' },
+      { name: 'Space', key: ' ' },
+    ])('toggles the sidebar open and closed with $name on the "Query options" button', async ({ key }) => {
+      const { user, toggle } = renderWithSidebar();
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      toggle.focus();
+
+      await user.keyboard(key);
+
+      const sidebar = screen.getByRole('region', { name: 'Query options' });
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      expect(toggle).toHaveAttribute('aria-controls', sidebar.id);
+      expect(screen.getByLabelText('Max data points')).toHaveFocus();
+
+      toggle.focus();
+      await user.keyboard(key);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await waitForElementToBeRemoved(sidebar);
+    });
+
+    it('opens the sidebar with Enter on the read-only Interval option, focuses the sidebar and keeps it open on a repeat press', async () => {
+      const { user, toggle } = renderWithSidebar();
+      const interval = screen.getByRole('button', { name: 'Edit Interval' });
+      interval.focus();
+
+      await user.keyboard('{Enter}');
+
+      const sidebar = screen.getByRole('region', { name: 'Query options' });
+      expect(sidebar).toHaveFocus();
+
+      interval.focus();
+      await user.keyboard('{Enter}');
+
+      expect(sidebar).toBeInTheDocument();
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('stays open when Tab moves focus on from the "Query options" button', async () => {
+      const { user, toggle } = renderWithSidebar();
+      toggle.focus();
+      await user.keyboard('{Enter}');
+      toggle.focus();
+
+      await user.tab();
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    });
+
+    it('closes on Escape inside the sidebar, returns focus to the opener and keeps Escape from the global keybindings', async () => {
+      const onDocumentKeyDown = jest.fn();
+      const { user, toggle } = renderWithSidebar();
+      toggle.focus();
+      await user.keyboard('{Enter}');
+      expect(screen.getByLabelText('Max data points')).toHaveFocus();
+      document.addEventListener('keydown', onDocumentKeyDown);
+
+      await user.keyboard('{Escape}');
+      document.removeEventListener('keydown', onDocumentKeyDown);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveFocus();
+      expect(onDocumentKeyDown).not.toHaveBeenCalled();
+    });
+
+    it('returns focus to the opener when Escape closes the sidebar from a field info icon', async () => {
+      const { user, toggle } = renderWithSidebar();
+      toggle.focus();
+      await user.keyboard('{Enter}');
+      await user.click(screen.getByLabelText('Min interval'));
+      // Shift+Tab lands on the field's info icon, a tooltip trigger that is not an input.
+      await user.tab({ shift: true });
+      expect(screen.getByRole('region', { name: 'Query options' })).toContainElement(
+        document.activeElement as HTMLElement
+      );
+      expect(document.activeElement).not.toBeInstanceOf(HTMLInputElement);
+
+      // The first Escape dismisses the icon's tooltip, the second closes the sidebar.
+      await user.keyboard('{Escape}{Escape}');
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveFocus();
+    });
+
+    it('closes on Escape from the "Query options" button without reaching the global keybindings', async () => {
+      const onDocumentKeyDown = jest.fn();
+      const { user, toggle } = renderWithSidebar();
+      toggle.focus();
+      await user.keyboard('{Enter}');
+      toggle.focus();
+      document.addEventListener('keydown', onDocumentKeyDown);
+
+      await user.keyboard('{Escape}');
+      document.removeEventListener('keydown', onDocumentKeyDown);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      expect(toggle).toHaveFocus();
+      expect(onDocumentKeyDown).not.toHaveBeenCalled();
+    });
+
+    it('closes the sidebar on a click outside it', async () => {
+      const { user, toggle } = renderWithSidebar();
+      toggle.focus();
+      await user.keyboard('{Enter}');
+      expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+      await user.click(document.body);
+
+      expect(toggle).toHaveAttribute('aria-expanded', 'false');
     });
   });
 

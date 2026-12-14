@@ -114,7 +114,7 @@ func newTeamLBACRuleAuthorizer(base authorizer.Authorizer) authorizer.Authorizer
 		// the exact TeamLBACRule read permission instead of trusting attr to
 		// describe the permission this sensitive operation requires.
 		resource := iamv0.TeamLBACRuleInfo.GroupResource()
-		servicePermission := authzlib.CheckServicePermissions(authInfo, resource.Group, resource.Resource, utils.VerbGet)
+		servicePermission := authzlib.CheckServicePermissions(authInfo, resource.Group, resource.Resource, "", utils.VerbGet)
 		if !servicePermission.ServiceCall {
 			return authorizer.DecisionDeny, "for-subject only accepts direct service calls", nil
 		}
@@ -182,6 +182,33 @@ func allowListAuthorizer(base authorizer.Authorizer) authorizer.Authorizer {
 			return authorizer.DecisionDeny, "cannot list resource without an identity", nil
 		}
 		return base.Authorize(ctx, attr)
+	})
+}
+
+// newSearchUsersAuthorizer gates the searchUsers route on the caller's users
+// read permission.
+func newSearchUsersAuthorizer(accessClient authlib.AccessClient) authorizer.Authorizer {
+	return authorizer.AuthorizerFunc(func(ctx context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
+		if attr.GetVerb() != utils.VerbGet && attr.GetVerb() != utils.VerbList {
+			return authorizer.DecisionDeny, "searchUsers is read-only", nil
+		}
+		ident, ok := authlib.AuthInfoFrom(ctx)
+		if !ok {
+			return authorizer.DecisionDeny, "", fmt.Errorf("no identity found for request")
+		}
+		res, err := accessClient.Check(ctx, ident, authlib.CheckRequest{
+			Verb:      utils.VerbGet,
+			Group:     iamv0.UserResourceInfo.GroupResource().Group,
+			Resource:  iamv0.UserResourceInfo.GroupResource().Resource,
+			Namespace: attr.GetNamespace(),
+		}, "")
+		if err != nil {
+			return authorizer.DecisionDeny, "", err
+		}
+		if !res.Allowed {
+			return authorizer.DecisionDeny, "requires users read", nil
+		}
+		return authorizer.DecisionAllow, "", nil
 	})
 }
 

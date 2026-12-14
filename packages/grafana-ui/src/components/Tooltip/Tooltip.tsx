@@ -42,13 +42,17 @@ export interface TooltipProps {
    * Set to true if you want the tooltip to stay long enough so the user can move mouse over content to select text or click a link
    */
   interactive?: boolean;
+  /**
+   * Dismiss the tooltip when a scrollable ancestor of the trigger is scrolled
+   */
+  dismissOnScroll?: boolean;
 }
 
 /**
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/overlays-tooltip--docs
  */
 export const Tooltip = forwardRef<HTMLElement, TooltipProps>(
-  ({ children, theme, interactive, show, placement, content }, forwardedRef) => {
+  ({ children, theme, interactive, dismissOnScroll, show, placement, content }, forwardedRef) => {
     const arrowRef = useRef(null);
     const [controlledVisible, setControlledVisible] = useState(show);
     const isOpen = show ?? controlledVisible;
@@ -80,7 +84,7 @@ export const Tooltip = forwardRef<HTMLElement, TooltipProps>(
       move: false,
     });
     const focus = useFocus(context);
-    const dismiss = useDismiss(context);
+    const dismiss = useDismiss(context, { ancestorScroll: dismissOnScroll });
 
     const { getReferenceProps, getFloatingProps } = useInteractions([dismiss, hover, focus]);
 

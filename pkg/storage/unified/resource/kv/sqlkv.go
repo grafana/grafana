@@ -75,7 +75,8 @@ func (k *SqlKV) getQueryBuilder(section string) (*queryBuilder, error) {
 		tableName = "pending_tenant_deletions"
 	case LeasesSection:
 		tableName = "kv_leases"
-	case SearchSnapshotManifestSection:
+	case SearchSnapshotManifestSection, ExternalSearchIndexSection:
+		// Reuse the key/value table; each section has its own key prefix.
 		tableName = "search_snapshot_manifest"
 	case SearchSnapshotDataSection:
 		tableName = "search_snapshot_data"
@@ -552,9 +553,9 @@ func (k *SqlKV) Batch(ctx context.Context, section string, ops []BatchOp) error 
 		return fmt.Errorf("too many operations: %d > %d", len(ops), MaxBatchOps)
 	}
 
-	for _, op := range ops {
-		if op.Mode != BatchOpDelete && len(op.Value) == 0 {
-			return ErrEmptyValue
+	for i, op := range ops {
+		if (op.Mode != BatchOpDelete && len(op.Value) == 0) || (op.Mode == BatchOpCompareAndSwap && len(op.Expected) == 0) {
+			return &BatchError{Err: ErrEmptyValue, Index: i, Op: op}
 		}
 	}
 
@@ -584,6 +585,8 @@ func (k *SqlKV) Batch(ctx context.Context, section string, ops []BatchOp) error 
 			opErr = k.batchPut(ctx, tx, qb, keyPath, op.Value)
 		case BatchOpDelete:
 			opErr = k.batchDeleteOp(ctx, tx, qb, keyPath)
+		case BatchOpCompareAndSwap:
+			opErr = k.batchCompareAndSwap(ctx, tx, qb, keyPath, op.Expected, op.Value)
 		default:
 			opErr = fmt.Errorf("unknown operation mode: %d", op.Mode)
 		}
@@ -604,6 +607,63 @@ func (k *SqlKV) batchPut(ctx context.Context, conn dbtx, qb *queryBuilder, keyPa
 	query, args := qb.buildUpsertQuery(keyPath, value)
 	_, err := conn.ExecContext(ctx, query, args...)
 	return err
+}
+
+// batchCompareAndSwap updates keyPath's value if it still holds expected.
+// On Postgres it can return ErrNotFound for a key another transaction deletes and re-creates while the swap waits for its lock.
+func (k *SqlKV) batchCompareAndSwap(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string, expected, value []byte) error {
+	if k.dialect.Name() == "sqlite" {
+		return k.sqliteCompareAndSwap(ctx, conn, qb, keyPath, expected, value)
+	}
+
+	query, args := qb.buildLockValueQuery(keyPath)
+	var current []byte
+	if err := conn.QueryRowContext(ctx, query, args...).Scan(&current); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	if !bytes.Equal(current, expected) {
+		return ErrCompareAndSwapFailed
+	}
+	// The lock already guards a swap to the same value, and skipping the
+	// UPDATE spares Postgres a new row version.
+	if bytes.Equal(value, expected) {
+		return nil
+	}
+	query, args = qb.buildUpdateDatastoreQuery(keyPath, value)
+	_, err := conn.ExecContext(ctx, query, args...)
+	return err
+}
+
+// sqliteCompareAndSwap writes first so it waits for the write lock: a
+// transaction that reads first can't upgrade its lock while another writer
+// commits, and fails with SQLITE_BUSY instead. Holding the write lock, the
+// follow-up existence check sees the same state as the UPDATE.
+func (k *SqlKV) sqliteCompareAndSwap(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string, expected, value []byte) error {
+	query, args := qb.buildSQLiteCompareAndSwapQuery(keyPath, expected, value)
+	result, err := conn.ExecContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	n, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n > 0 {
+		return nil
+	}
+
+	query, args = qb.buildExistsQuery(keyPath)
+	var exists int
+	if err := conn.QueryRowContext(ctx, query, args...).Scan(&exists); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		return err
+	}
+	return ErrCompareAndSwapFailed
 }
 
 func (k *SqlKV) batchDeleteOp(ctx context.Context, conn dbtx, qb *queryBuilder, keyPath string) error {

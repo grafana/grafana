@@ -1,158 +1,169 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 
-import { API_GROUP, API_VERSION } from '@grafana/api-clients/rtkq/folder/v1beta1';
 import { config } from '@grafana/runtime';
-import { CORE_KINDS } from 'app/core/kinds/coreKinds';
-import { ScopedResourceClient } from 'app/features/apiserver/client';
-import { isProvisionedDashboard as isProvisionedDashboardFromMeta } from 'app/features/browse-dashboards/api/isProvisioned';
-import { type SelectedItemRef, getSelectedItemRefs } from 'app/features/browse-dashboards/utils/dashboards';
-import { getDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
+import {
+  type SelectedItemRef,
+  getSelectedItemRefs,
+  getSelectedSearchRows,
+} from 'app/features/browse-dashboards/utils/dashboards';
 import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsProvisionedInstance';
-import { isItemManagedByRepository, isManagedByRepository } from 'app/features/provisioning/utils/managedResource';
+import { type ManagedResourceItem, isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
+import { type QueryResponse } from 'app/features/search/service/types';
+import { extractManagerFields } from 'app/features/search/service/utils';
 import { useSearchStateManager } from 'app/features/search/state/SearchStateManager';
 import { useSelector } from 'app/types/store';
 
 import { findItem } from '../../browse-dashboards/state/utils';
-import { type DashboardTreeSelection } from '../../browse-dashboards/types';
+import { type BrowseDashboardsState, type DashboardTreeSelection } from '../../browse-dashboards/types';
 
-// Search results don't carry provisioning status yet, so resolve it per selected item.
-export function useSelectionProvisioningStatus(
-  selectedItems: Omit<DashboardTreeSelection, 'panel' | '$all'>,
-  isParentProvisioned: boolean
-) {
+type SelectedItems = Omit<DashboardTreeSelection, 'panel' | '$all'>;
+type SearchRows = QueryResponse['view'];
+/** Who manages each item, by kind and UID. */
+type Answers = Record<SelectedItemRef['kind'], Map<string, ManagedResourceItem>>;
+
+/** What the search rows say about the selected items, with the selection and rows it was read from. */
+interface RowAnswers {
+  selectedItems: SelectedItems;
+  searchRows: SearchRows | undefined;
+  /** From the rows of the search on screen. */
+  current: Answers;
+  /** From rows that are gone, for items that are still selected. */
+  earlier: Answers;
+}
+
+/**
+ * Reads what the search rows say about the selected items. A selection can outlive the search it
+ * was made in, so an answer from rows that are gone is kept while its item stays selected. It is
+ * kept no longer: a row seen while its item was not selected must not answer for it later.
+ */
+function readRowAnswers(
+  previous: RowAnswers | undefined,
+  selectedItems: SelectedItems,
+  searchRows: SearchRows | undefined
+): RowAnswers {
+  const current: Answers = { folder: new Map(), dashboard: new Map() };
+  const earlier: Answers = { folder: new Map(), dashboard: new Map() };
+
+  if (searchRows) {
+    for (const { kind, uid, managedBy } of getSelectedSearchRows(searchRows, selectedItems)) {
+      current[kind].set(uid, extractManagerFields(managedBy));
+    }
+  }
+
+  if (previous) {
+    for (const { kind, uid } of getSelectedItemRefs(selectedItems)) {
+      const answer = previous.current[kind].get(uid) ?? previous.earlier[kind].get(uid);
+      if (answer !== undefined && !current[kind].has(uid)) {
+        earlier[kind].set(uid, answer);
+      }
+    }
+  }
+
+  return { selectedItems, searchRows, current, earlier };
+}
+
+/** Who manages the item according to the browse tree. Undefined when the tree does not hold it. */
+function getTreeManager(
+  { rootItems, childrenByParentUID }: BrowseDashboardsState,
+  kind: SelectedItemRef['kind'],
+  uid: string
+): ManagedResourceItem | undefined {
+  const items = rootItems?.items ?? [];
+  const item = findItem(items, childrenByParentUID, kind, uid);
+  if (!item) {
+    return undefined;
+  }
+
+  // An item that names its repository answers for itself: its folder must not send it to another one
+  if (isItemManagedByRepository(item) && item.managerId) {
+    return item;
+  }
+
+  // A dashboard that names none is provisioned with its folder
+  const parent =
+    kind === 'dashboard' && item.parentUID ? findItem(items, childrenByParentUID, 'folder', item.parentUID) : undefined;
+  return isItemManagedByRepository(parent) ? parent : item;
+}
+
+// One lookup for the status and the repository, so that the two cannot disagree about an item
+function getManager(
+  rowAnswers: RowAnswers,
+  browseState: BrowseDashboardsState,
+  { kind, uid }: SelectedItemRef
+): ManagedResourceItem | undefined {
+  return (
+    rowAnswers.current[kind].get(uid) ?? getTreeManager(browseState, kind, uid) ?? rowAnswers.earlier[kind].get(uid)
+  );
+}
+
+/** The one repository that manages every selected item. Undefined when one names none, or when two differ. */
+function getSharedRepositoryName(rowAnswers: RowAnswers, browseState: BrowseDashboardsState): string | undefined {
+  let shared: string | undefined;
+
+  for (const item of getSelectedItemRefs(rowAnswers.selectedItems)) {
+    const manager = getManager(rowAnswers, browseState, item);
+    const name = isItemManagedByRepository(manager) ? manager?.managerId : undefined;
+    if (!name || (shared && name !== shared)) {
+      return undefined;
+    }
+    shared = name;
+  }
+
+  return shared;
+}
+
+// Each selected item is read from data that is already loaded, and nothing is requested: the
+// search row on screen, else the browse tree, else what a search row said earlier.
+export function useSelectionProvisioningStatus(selectedItems: SelectedItems, isParentProvisioned: boolean) {
   const browseState = useSelector((state) => state.browseDashboards);
   const isProvisionedInstance = useIsProvisionedInstance();
-  const [, stateManager] = useSearchStateManager();
-  const isSearching = stateManager.hasSearchFilters();
+  const [searchState, stateManager] = useSearchStateManager();
+  const searchRows = stateManager.hasSearchFilters() ? searchState.result?.view : undefined;
   const provisioningEnabled = config.provisioningEnabled;
 
-  const [status, setStatus] = useState({ hasProvisioned: false, hasNonProvisioned: false });
-  const [folderCache, setFolderCache] = useState<Record<string, boolean>>({});
-  const [dashboardCache, setDashboardCache] = useState<Record<string, boolean>>({});
+  // Kept in state because it builds on its last value, and adjusted while rendering so that the
+  // status is never one render behind the selection
+  const [lastRowAnswers, setRowAnswers] = useState(() => readRowAnswers(undefined, selectedItems, searchRows));
+  const isStale = lastRowAnswers.selectedItems !== selectedItems || lastRowAnswers.searchRows !== searchRows;
+  const rowAnswers = isStale ? readRowAnswers(lastRowAnswers, selectedItems, searchRows) : lastRowAnswers;
+  if (isStale) {
+    setRowAnswers(rowAnswers);
+  }
 
-  // Create folder resource client for k8s API
-  const folderClient = useMemo(
-    () =>
-      new ScopedResourceClient({
-        group: API_GROUP,
-        version: API_VERSION,
-        resource: CORE_KINDS.folder.resource,
-      }),
-    []
-  );
+  const status = useMemo(() => {
+    // Early returns for simple cases
+    if (isProvisionedInstance || isParentProvisioned) {
+      return { hasProvisioned: true, hasNonProvisioned: false };
+    }
 
-  const findItemInState = useCallback(
-    (kind: SelectedItemRef['kind'], uid: string) => {
-      const item = findItem(browseState.rootItems?.items || [], browseState.childrenByParentUID, kind, uid);
-      return item ? { parentUID: item.parentUID, managedBy: item.managedBy } : undefined;
-    },
-    [browseState]
-  );
+    if (!provisioningEnabled) {
+      return { hasProvisioned: false, hasNonProvisioned: true };
+    }
 
-  const getFolderMeta = useCallback(
-    async (uid: string) => {
-      if (folderCache[uid] !== undefined) {
-        return folderCache[uid];
-      }
-      try {
-        const folder = await folderClient.get(uid);
-        const result = isManagedByRepository(folder);
-        setFolderCache((prev) => ({ ...prev, [uid]: result }));
-        return result;
-      } catch {
-        return false;
-      }
-    },
-    [folderCache, folderClient]
-  );
+    let hasProvisioned = false;
+    let hasNonProvisioned = false;
 
-  const getDashboardMeta = useCallback(
-    async (uid: string) => {
-      if (dashboardCache[uid] !== undefined) {
-        return dashboardCache[uid];
-      }
-      try {
-        const api = await getDashboardAPI();
-        const dto = await api.getDashboardDTO(uid);
-        const result = isProvisionedDashboardFromMeta(dto);
-        setDashboardCache((prev) => ({ ...prev, [uid]: result }));
-        return result;
-      } catch {
-        return false;
-      }
-    },
-    [dashboardCache]
-  );
+    for (const item of getSelectedItemRefs(rowAnswers.selectedItems)) {
+      // An item that nothing knows counts as not provisioned
+      const isProvisioned = isItemManagedByRepository(getManager(rowAnswers, browseState, item));
 
-  const checkItemProvisioning = useCallback(
-    async (kind: SelectedItemRef['kind'], uid: string): Promise<boolean> => {
-      if (isSearching) {
-        return kind === 'folder' ? await getFolderMeta(uid) : await getDashboardMeta(uid);
+      if (isProvisioned) {
+        hasProvisioned = true;
+      } else {
+        hasNonProvisioned = true;
       }
 
-      const item = findItemInState(kind, uid);
-      if (kind === 'folder') {
-        return isItemManagedByRepository(item);
+      if (hasProvisioned && hasNonProvisioned) {
+        // If we have both, we can stop checking
+        break;
       }
+    }
 
-      // Check parent folder first for dashboards
-      const parent = item?.parentUID ? findItemInState('folder', item.parentUID) : undefined;
-      if (isItemManagedByRepository(parent)) {
-        return true;
-      }
+    return { hasProvisioned, hasNonProvisioned };
+  }, [isProvisionedInstance, isParentProvisioned, provisioningEnabled, rowAnswers, browseState]);
 
-      return isItemManagedByRepository(item);
-    },
-    [isSearching, getFolderMeta, getDashboardMeta, findItemInState]
-  );
+  // Read as a bulk action starts, not on every render: it looks every selected item up
+  const getRepositoryName = () => getSharedRepositoryName(rowAnswers, browseState);
 
-  useEffect(() => {
-    const checkProvisioningStatus = async () => {
-      // Early returns for simple cases
-      if (isProvisionedInstance || isParentProvisioned) {
-        setStatus({ hasProvisioned: true, hasNonProvisioned: false });
-        return;
-      }
-
-      if (!provisioningEnabled) {
-        setStatus({ hasProvisioned: false, hasNonProvisioned: true });
-        return;
-      }
-
-      const refs = getSelectedItemRefs(selectedItems);
-
-      // If no items selected
-      if (refs.length === 0) {
-        setStatus({ hasProvisioned: false, hasNonProvisioned: false });
-        return;
-      }
-
-      let hasProvisioned = false;
-      let hasNonProvisioned = false;
-
-      for (const { kind, uid } of refs) {
-        const isProvisioned = await checkItemProvisioning(kind, uid);
-
-        if (isProvisioned) {
-          hasProvisioned = true;
-        } else {
-          hasNonProvisioned = true;
-        }
-
-        if (hasProvisioned && hasNonProvisioned) {
-          // If we have both, we can stop checking
-          break;
-        }
-      }
-
-      setStatus({ hasProvisioned, hasNonProvisioned });
-    };
-
-    checkProvisioningStatus();
-  }, [selectedItems, isProvisionedInstance, isParentProvisioned, checkItemProvisioning, provisioningEnabled]);
-
-  return {
-    hasProvisioned: status.hasProvisioned,
-    hasNonProvisioned: status.hasNonProvisioned,
-  };
+  return { ...status, getRepositoryName };
 }
