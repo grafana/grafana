@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/apps/alerting/alertrulequality
 
-go 1.26.11
+go 1.26.12
 
 require (
 	k8s.io/apimachinery v0.36.2

@@ -1,6 +1,6 @@
 module github.com/grafana/grafana/apps/logsdrilldown
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/grafana/grafana-app-sdk v0.56.6

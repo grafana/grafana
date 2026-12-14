@@ -1,6 +1,6 @@
 module github.com/grafana/grafana
 
-go 1.26.11
+go 1.26.12
 
 // Direct requirements -- every entry needs an owner
 require (
