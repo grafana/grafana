@@ -1889,6 +1889,14 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
 	})
 
+	t.Run("a missing folder on one side of a move does not hide a backend error on the other", func(t *testing.T) {
+		// Destination c sits under a missing b; the source folder x cannot be read.
+		s, _ := newStorage(t, nil, nil, folder("c", "b"))
+		unavailableOn(s.store.(*folderReadStore), "x")
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "c"), dashboardIn(t, "x"))
+		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+	})
+
 	t.Run("a cycle above ends the walk and allows the write", func(t *testing.T) {
 		s, _ := newStorage(t, folder("a", "c"), folder("b", "a"), folder("c", "b"))
 		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))

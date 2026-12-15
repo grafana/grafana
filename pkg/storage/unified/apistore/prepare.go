@@ -515,13 +515,15 @@ func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, paren
 	if movesTerminatingFolder {
 		return reject(previous.GetName(), previous.GetName())
 	}
-	var walkErr error
+	// Each side's walk error is judged on its own: a folder missing on one side must not hide a
+	// backend failure on the other.
+	var walkErrs []error
 	if parent != nil {
 		terminating, _, err := folders.FindTerminating(ctx, parent, read)
 		if terminating != "" {
 			return reject(parent.GetName(), terminating)
 		}
-		walkErr = err
+		walkErrs = append(walkErrs, err)
 	}
 	if leavesFolder {
 		old, err := read(ctx, previous.GetFolder())
@@ -532,18 +534,20 @@ func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, paren
 				return reject(old.GetName(), terminating)
 			}
 		}
-		walkErr = errors.Join(walkErr, err)
+		walkErrs = append(walkErrs, err)
 	}
 
 	span.SetAttributes(attribute.Int("folder_reads", reads))
-	if err := folders.TerminatingCheckError(walkErr); err != nil {
-		span.SetAttributes(attribute.String("outcome", "unavailable"))
-		logging.FromContext(ctx).Warn("Could not check whether the folder tree is being deleted", "error", walkErr)
-		return err
-	}
-	if walkErr != nil {
-		// A folder that is gone is expected, for example when moving out of a deleted folder.
-		logging.FromContext(ctx).Debug("Stopped checking the folder tree early", "error", walkErr)
+	for _, walkErr := range walkErrs {
+		if err := folders.TerminatingCheckError(walkErr); err != nil {
+			span.SetAttributes(attribute.String("outcome", "unavailable"))
+			logging.FromContext(ctx).Warn("Could not check whether the folder tree is being deleted", "error", walkErr)
+			return err
+		}
+		if walkErr != nil {
+			// A folder that is gone is expected, for example when moving out of a deleted folder.
+			logging.FromContext(ctx).Debug("Stopped checking the folder tree early", "error", walkErr)
+		}
 	}
 	span.SetAttributes(attribute.String("outcome", "allowed"))
 	return nil
