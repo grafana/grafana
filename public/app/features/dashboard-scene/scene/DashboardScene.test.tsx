@@ -464,11 +464,6 @@ describe('DashboardScene', () => {
       });
 
       describe('after the window shrinks mid-session', () => {
-        const modesAndMobile = {
-          dashboardNewLayouts: true,
-          'grafana.dashboardPreviewMode': true,
-        };
-
         function startEditingOnDesktop() {
           setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
           const scene = buildTestScene({ meta: { canEdit: true, canSave: true } });
@@ -481,7 +476,6 @@ describe('DashboardScene', () => {
           const scene = startEditingOnDesktop();
           const alertSpy = jest.spyOn(appEvents, 'emit');
           alertSpy.mockClear();
-          setTestFlags(modesAndMobile);
           setMobileViewport();
 
           expect(scene.setDashboardMode('edit')).toBe(true);
@@ -497,7 +491,6 @@ describe('DashboardScene', () => {
           const scene = startEditingOnDesktop();
           expect(scene.setDashboardMode('view')).toBe(true);
           expect(scene.state.isEditing).toBe(true);
-          setTestFlags(modesAndMobile);
           setMobileViewport();
 
           expect(scene.setDashboardMode('edit')).toBe(false);
