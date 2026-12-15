@@ -28,14 +28,14 @@ export function DashboardModePicker({ dashboard }: { dashboard: DashboardScene }
     (!state.editable && mode === 'view') ||
     state.editPanel ||
     state.editview ||
-    state.viewPanel ||
     state.planning;
+  const showModePicker = !hidden && !state.viewPanel;
   useEffect(() => {
-    if (!hidden) {
+    if (showModePicker) {
       dashboard.trackModePickerShown();
     }
-  }, [dashboard, hidden]);
-  if (hidden) {
+  }, [dashboard, showModePicker]);
+  if (!showModePicker) {
     return null;
   }
 

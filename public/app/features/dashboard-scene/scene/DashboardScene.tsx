@@ -1002,7 +1002,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
       this.state.planning ||
       this.state.editPanel ||
       this.state.editview ||
-      (this.state.viewPanel && mode !== 'edit') ||
+      (this.state.viewPanel && mode !== 'edit' && mode !== 'composer') ||
       this.state.layoutOrchestrator.isDragging()
     ) {
       return false;

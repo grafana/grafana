@@ -59,7 +59,7 @@ function renderPicker(configure?: (scene: DashboardScene) => void) {
       uid: 'picker-test',
       version: 1,
       schemaVersion: 39,
-      panels: [],
+      panels: [{ id: 1, type: 'text', title: 'Notes', gridPos: { x: 0, y: 0, w: 12, h: 8 } }],
       annotations: {
         list: [
           {
@@ -98,6 +98,24 @@ it('renders nothing when dashboard preview mode is off', () => {
   setTestFlags({ ...FLAGS, 'grafana.dashboardPreviewMode': false });
   renderPicker();
   expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
+});
+
+it('when a panel is expanded, Composer opens and closes without leaving panel view', async () => {
+  const { scene, user } = renderPicker((dashboard) => dashboard.urlSync?.updateFromUrl({ viewPanel: 'panel-1' }));
+  assistant.mockImplementationOnce(({ uid }) => {
+    ComposerSession.enter(scene);
+    settleComposerEnterRequest(uid);
+  });
+
+  const button = screen.getByRole('button', { name: 'Composer' });
+  expect(screen.queryByRole('button', { name: /^Dashboard mode:/ })).not.toBeInTheDocument();
+  await user.click(button);
+  expect(button).toHaveAttribute('aria-pressed', 'true');
+  expect(scene.state.viewPanel).toBe('panel-1');
+
+  await user.click(button);
+  expect(getDashboardMode(scene.state)).toBe('view');
+  expect(scene.state.viewPanel).toBe('panel-1');
 });
 
 it('no longer lists Composer in the mode menu', async () => {
