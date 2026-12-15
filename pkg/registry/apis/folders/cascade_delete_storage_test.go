@@ -482,7 +482,9 @@ type fakeFolderStorage struct {
 	// beforeUpdate runs at the start of Update, to simulate a concurrent change.
 	beforeUpdate func(name string)
 	// beforeDelete runs at the start of Delete, to simulate a concurrent change.
-	beforeDelete  func()
+	beforeDelete func()
+	// beforeGet runs at the start of Get, to count reads.
+	beforeGet     func(name string)
 	deleteOptions *metav1.DeleteOptions
 	// pageSize, when set, makes List page by name.
 	pageSize  int
@@ -708,6 +710,9 @@ func TestPendingDeleteOptionalInterfaces(t *testing.T) {
 }
 
 func (f *fakeFolderStorage) Get(_ context.Context, name string, _ *metav1.GetOptions) (runtime.Object, error) {
+	if f.beforeGet != nil {
+		f.beforeGet(name)
+	}
 	if err := f.getErr[name]; err != nil {
 		return nil, err
 	}
@@ -1782,19 +1787,46 @@ func TestCascadeDelete_RejectsCollectionDeleteOfFinalizerFolders(t *testing.T) {
 		require.False(t, store.deletedCollection)
 	})
 
-	t.Run("an item under a terminating folder is rejected", func(t *testing.T) {
+	terminatingParent := func() *foldersv1.Folder {
 		parent := newFolder("parent")
 		parent.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
-		child := newFolder("child")
-		child.Annotations = map[string]string{utils.AnnoKeyFolder: "parent"}
-		store := newStore(parent, child)
+		return parent
+	}
+	childOf := func(name, parent string) *foldersv1.Folder {
+		f := newFolder(name)
+		f.Annotations = map[string]string{utils.AnnoKeyFolder: parent}
+		return f
+	}
+
+	t.Run("a selection with a folder under a terminating folder is rejected before anything is deleted", func(t *testing.T) {
+		store := newStore(newFolder("a"), terminatingParent(), childOf("child", "parent"))
+		_, err := deleter(t, store).DeleteCollection(ctxWithNamespace(), nil, &metav1.DeleteOptions{}, nil)
+		require.True(t, apierrors.IsConflict(err), "got %v", err)
+		require.ErrorContains(t, err, `folder "parent" is being deleted`)
+		require.False(t, store.deletedCollection, "underlying collection delete must not run")
+	})
+
+	t.Run("a folder created under a terminating folder after the listing is rejected when it is about to be deleted", func(t *testing.T) {
+		store := newStore(terminatingParent())
 		_, err := deleter(t, store).DeleteCollection(ctxWithNamespace(), nil, &metav1.DeleteOptions{}, nil)
 		require.NoError(t, err)
 		require.NotNil(t, store.collectionValidation)
 
-		err = store.collectionValidation(ctxWithNamespace(), child)
+		err = store.collectionValidation(ctxWithNamespace(), childOf("late", "parent"))
 		require.True(t, apierrors.IsConflict(err), "got %v", err)
-		require.NoError(t, store.collectionValidation(ctxWithNamespace(), parent), "the terminating folder itself is not under one")
+	})
+
+	t.Run("siblings share one read of their parent", func(t *testing.T) {
+		store := newStore(newFolder("parent"), childOf("one", "parent"), childOf("two", "parent"), childOf("three", "parent"))
+		gets := 0
+		store.beforeGet = func(name string) {
+			if name == "parent" {
+				gets++
+			}
+		}
+		_, err := deleter(t, store).DeleteCollection(ctxWithNamespace(), nil, &metav1.DeleteOptions{}, nil)
+		require.NoError(t, err)
+		require.Equal(t, 1, gets, "the preflight reads a shared parent once")
 	})
 
 	t.Run("a finalizer folder on a later page is found", func(t *testing.T) {
