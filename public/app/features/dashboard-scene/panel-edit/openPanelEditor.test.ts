@@ -1,7 +1,6 @@
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
 import { SceneGridLayout, VizPanel } from '@grafana/scenes';
-import { testWithFlags } from '@grafana/test-utils/unstable';
 import { testWithViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 
 import { DashboardScene } from '../scene/DashboardScene';
@@ -43,8 +42,6 @@ describe('openPanelEditor', () => {
   });
 
   describe('when edit entry is blocked on mobile', () => {
-    testWithFlags({ 'grafana.mobileEditDeprecation': true });
-
     testWithViewport('mobile');
 
     it('does not enter edit mode or load the panel editor view', async () => {
