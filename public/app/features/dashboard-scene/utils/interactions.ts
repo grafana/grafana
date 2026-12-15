@@ -197,12 +197,6 @@ export const DashboardInteractions = {
     reportDashboardInteraction('variables_reordered', properties);
   },
 
-  // dashboards_variable_value_changed
-  // when a user changes a variable value from dashboard controls, the controls menu, or a section
-  variableValueChanged: (properties: { type: string }) => {
-    reportDashboardInteraction('variable_value_changed', properties);
-  },
-
   // dashboards_predefined_variables_loaded
   // after global/folder variables are resolved for a V2 dashboard load
   predefinedVariablesLoaded: (properties: {
@@ -237,7 +231,13 @@ export const DashboardInteractions = {
     id: number,
     // actions_popover_menu: the panel menu, opened from "More actions" in the panel actions popover.
     source:
-      'panel' | 'edit_pane' | 'edit_popover' | 'actions_popover' | 'actions_popover_menu' | 'keyboard' | 'panel_editor',
+      | 'panel'
+      | 'edit_pane'
+      | 'edit_popover'
+      | 'actions_popover'
+      | 'actions_popover_menu'
+      | 'keyboard'
+      | 'panel_editor',
     panelType: string,
     // Set by the panel actions popover and its menu, which show in every dashboard mode.
     mode?: DashboardMode
