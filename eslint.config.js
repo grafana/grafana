@@ -625,6 +625,7 @@ module.exports = [
         withBaseRestrictedImportsConfig({
           patterns: [
             ...datavizDefaultImportsRestrictions,
+            selfImportRestriction('@grafana/ui'),
             {
               group: ['@grafana/data'],
               importNames: ['getFieldDisplayName'],
@@ -646,6 +647,7 @@ module.exports = [
         withBaseRestrictedImportsConfig({
           patterns: [
             ...datavizDefaultImportsRestrictions,
+            selfImportRestriction('@grafana/ui'),
             {
               group: ['@grafana/data'],
               importNames: ['getFieldDisplayName'],
