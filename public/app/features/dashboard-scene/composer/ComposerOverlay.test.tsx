@@ -5,6 +5,7 @@ import { createTheme } from '@grafana/data';
 import { locationService } from '@grafana/runtime';
 import { CustomVariable, SceneVariableSet, VizPanel, dataLayers, sceneGraph } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
+import { setExtensionSidebarDockSide } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 
 import { type DashboardScene } from '../scene/DashboardScene';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
@@ -2899,6 +2900,20 @@ describe('tools', () => {
     await act(async () => {});
 
     expect(settled).not.toHaveBeenCalled();
+  });
+
+  it('moves the tools host with the dashboard when the sidebar changes sides without a resize', async () => {
+    setExtensionSidebarDockSide('left');
+    contentRect = { left: 400, top: 0, width: 624, height: 768 };
+    const { session } = setup();
+    const host = session.getToolsHost();
+    await nextFrame();
+    expect(host).toHaveStyle({ left: '400px', width: '624px' });
+
+    contentRect.left = 0;
+    act(() => setExtensionSidebarDockSide('right'));
+    await nextFrame();
+    expect(host).toHaveStyle({ left: '0px', width: '624px' });
   });
 
   it('keeps the tools host out of picking, inside the overlay, and removes it when the session ends', async () => {

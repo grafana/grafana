@@ -6,6 +6,7 @@ import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { Icon, useStyles2 } from '@grafana/ui';
 import { getFocusStyles } from '@grafana/ui/internal';
+import { subscribeToExtensionSidebarPresentation } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 import { FLOATING_DRAG_HANDLE_ATTRIBUTE } from 'app/core/components/AppChrome/ExtensionSidebar/useFloatingDrag';
 
 import { type ComposerSession } from './ComposerSession';
@@ -258,6 +259,8 @@ export function ComposerOverlay({
     };
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
     window.addEventListener('resize', scheduleMeasure);
+    // Switching dock sides can move the dashboard without resizing it. The tools host uses viewport coordinates.
+    const unsubscribe = subscribeToExtensionSidebarPresentation(scheduleMeasure);
     const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(scheduleMeasure);
     const root = rootRef.current;
     if (root) {
@@ -278,6 +281,7 @@ export function ComposerOverlay({
       cancelAnimationFrame(frameRef.current);
       window.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', scheduleMeasure);
+      unsubscribe();
       observer?.disconnect();
     };
   }, [session, scheduleMeasure]);
