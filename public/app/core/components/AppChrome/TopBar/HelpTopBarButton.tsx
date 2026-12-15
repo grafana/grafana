@@ -20,7 +20,7 @@ interface Props {
 
 export const HelpTopBarButton = memo(function HelpTopBarButton({ isSmallScreen }: Props) {
   const enrichedHelpNode = useHelpNode();
-  const { setDockedComponentId, dockedComponentId, availableComponents } = useExtensionSidebarContext();
+  const { setDockedComponentId, isComponentOpen, availableComponents } = useExtensionSidebarContext();
 
   if (!enrichedHelpNode) {
     return null;
@@ -42,7 +42,7 @@ export const HelpTopBarButton = memo(function HelpTopBarButton({ isSmallScreen }
   }
 
   const componentId = getComponentIdFromComponentMeta(interactiveLearningPluginId, 'Interactive learning');
-  const isOpen = dockedComponentId === componentId;
+  const isOpen = isComponentOpen(componentId);
 
   return (
     <ToolbarButton

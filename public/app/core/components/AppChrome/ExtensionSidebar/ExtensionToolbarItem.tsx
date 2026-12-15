@@ -6,7 +6,7 @@ import { NavToolbarSeparator } from '../NavToolbar/NavToolbarSeparator';
 
 import { useExtensionSidebarContext } from './ExtensionSidebarProvider';
 import { ExtensionToolbarItemButton } from './ExtensionToolbarItemButton';
-import { getComponentIdFromComponentMeta, getComponentMetaFromComponentId } from './extensionSidebarUtils';
+import { getComponentIdFromComponentMeta } from './extensionSidebarUtils';
 
 type ComponentWithPluginId = ExtensionInfo & { pluginId: string };
 
@@ -18,14 +18,9 @@ const compactAllowedComponents = ['grafana-assistant-app', 'grafana-assistantonb
 const interactiveLearningPluginIds = ['grafana-pathfinder-app', 'grafana-grafanadocsplugin-app'];
 
 export function ExtensionToolbarItem({ compact }: Props) {
-  const {
-    availableComponents,
-    dockedComponentId: openComponentId,
-    setDockedComponentId,
-    floatingHidden,
-  } = useExtensionSidebarContext();
+  const { availableComponents, isComponentOpen, setDockedComponentId, floatingHidden } = useExtensionSidebarContext();
   // Held hidden, the sidebar reads as closed here, so its button opens (shows) it instead of closing it unseen.
-  const dockedComponentId = floatingHidden ? undefined : openComponentId;
+  const isShown = (componentId: string) => !floatingHidden && isComponentOpen(componentId);
   const fullscreenWorkspaceEnabled = useFlagAssistantFullscreenWorkspace();
 
   // Don't render the toolbar if the only available plugins are interactive learning plugins.
@@ -36,8 +31,6 @@ export function ExtensionToolbarItem({ compact }: Props) {
   if (nonInteractiveLearningPlugins.length === 0) {
     return null;
   }
-
-  const dockedMeta = dockedComponentId ? getComponentMetaFromComponentId(dockedComponentId) : null;
 
   const renderPluginButton = (pluginId: string, components: ComponentWithPluginId[]) => {
     // Don't render any button for the interactive learning plugins.
@@ -54,7 +47,7 @@ export function ExtensionToolbarItem({ compact }: Props) {
     if (components.length === 1) {
       const component = components[0];
       const componentId = getComponentIdFromComponentMeta(pluginId, component.title);
-      const isActive = dockedComponentId === componentId;
+      const isActive = isShown(componentId);
 
       // we now allow more components in the extension sidebar
       // in compact mode we only want to allow the Assistant app right now
@@ -73,7 +66,7 @@ export function ExtensionToolbarItem({ compact }: Props) {
       );
     }
 
-    const isPluginActive = dockedMeta?.pluginId === pluginId;
+    const shownComponent = components.find((c) => isShown(getComponentIdFromComponentMeta(pluginId, c.title)));
     const MenuItems = (
       <Menu>
         {components.map((c) => {
@@ -81,20 +74,20 @@ export function ExtensionToolbarItem({ compact }: Props) {
           return (
             <Menu.Item
               key={id}
-              active={dockedComponentId === id}
+              active={isShown(id)}
               label={c.title}
-              onClick={() => setDockedComponentId(dockedComponentId === id ? undefined : id)}
+              onClick={() => setDockedComponentId(isShown(id) ? undefined : id)}
             />
           );
         })}
       </Menu>
     );
 
-    return isPluginActive ? (
+    return shownComponent ? (
       <ExtensionToolbarItemButton
         key={pluginId}
         isOpen
-        title={dockedMeta?.componentTitle}
+        title={shownComponent.title}
         onClick={() => setDockedComponentId(undefined)}
         pluginId={pluginId}
       />

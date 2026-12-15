@@ -77,7 +77,7 @@ export function AssistantToolbarButtons() {
   const workspaceEnabled = useFlagAssistantFullscreenWorkspace();
   const pageCanvasEnabled = useFlagGrafanaAssistantPageCanvas();
   const isSmallScreen = !useMediaQueryMinWidth('sm');
-  const { availableComponents, dockedComponentId, floatingHidden } = useExtensionSidebarContext();
+  const { availableComponents, isComponentOpen, floatingHidden } = useExtensionSidebarContext();
   // The top bar also renders outside a router, so the location comes from the location service.
   const location = useObservable(locationService.getLocationObservable(), locationService.getLocation());
   const onWorkspace = isAssistantWorkspacePath(location.pathname);
@@ -87,7 +87,7 @@ export function AssistantToolbarButtons() {
     ? getComponentIdFromComponentMeta(ASSISTANT_APP_ID, assistantComponentTitle)
     : undefined;
   // Held hidden, the sidebar reads as closed, so the button shows it instead of closing it unseen.
-  const isOpen = assistantComponentId !== undefined && dockedComponentId === assistantComponentId && !floatingHidden;
+  const isOpen = assistantComponentId !== undefined && isComponentOpen(assistantComponentId) && !floatingHidden;
 
   useRememberPageBeforeWorkspace(workspaceEnabled, location, onWorkspace);
   useCollapseMegaMenuOnWorkspace(workspaceEnabled && onWorkspace);

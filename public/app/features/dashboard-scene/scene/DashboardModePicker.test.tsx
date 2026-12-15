@@ -65,7 +65,7 @@ function sidebarContext(assistant: 'available' | 'missing', docked = false): Ext
     dockedComponentId: docked ? assistantId : undefined,
     setDockedComponentId: jest.fn(),
     slots: { floating: [] },
-    isComponentOpen: jest.fn(),
+    isComponentOpen: (componentId) => docked && componentId === assistantId,
     openComponent: jest.fn(),
     closeComponent: jest.fn(),
     availableComponents:
