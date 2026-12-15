@@ -33,7 +33,7 @@ func (hs *HTTPServer) appSettingsAPIHandler(sub legacyplugins.Subresource) web.H
 	}
 	return func(c *contextmodel.ReqContext) {
 		ctx := c.Req.Context()
-		if !proxyLegacyAppAPIs(ctx) {
+		if !rewriteLegacyAppAPIs(ctx) {
 			return
 		}
 		pluginID := web.Params(c.Req)[":pluginId"]
@@ -111,7 +111,7 @@ func (hs *HTTPServer) appSettingsAPI() *legacyplugins.Handler {
 	}
 }
 
-func proxyLegacyAppAPIs(ctx context.Context) bool {
+func rewriteLegacyAppAPIs(ctx context.Context) bool {
 	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsRewriteLegacyAPIs, false, openfeature.TransactionContext(ctx))
 }
 

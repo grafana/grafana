@@ -222,7 +222,7 @@ func writeLegacySettings(t *testing.T, helper *apis.K8sTestHelper, enabled bool,
 	}, &map[string]any{})
 }
 
-// Compare the original routes with middleware enabled and with proxying requested
+// Compare the original routes with middleware enabled and with rewriting requested
 // without an API. All three must retain the legacy statuses, bodies and writes.
 func TestIntegrationAppPluginLegacyCompatibility(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
@@ -237,8 +237,8 @@ func TestIntegrationAppPluginLegacyCompatibility(t *testing.T) {
 		flags []string
 	}{
 		{name: "original routes", noAPI: true},
-		{name: "router without legacy proxying"},
-		{name: "legacy proxying without router", noAPI: true, flags: []string{featuremgmt.FlagApppluginsRewriteLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests}},
+		{name: "router without legacy rewriting"},
+		{name: "legacy rewriting without router", noAPI: true, flags: []string{featuremgmt.FlagApppluginsRewriteLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream := newProxyUpstream(t)

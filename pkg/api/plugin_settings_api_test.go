@@ -24,7 +24,7 @@ func TestAppSettingsAPIAvailability(t *testing.T) {
 	for _, tc := range []struct {
 		name                                    string
 		register, middleware, standalone, noAPI bool
-		proxyDisabled                           bool
+		rewriteDisabled                         bool
 		want                                    bool
 	}{
 		{name: "router disabled"},
@@ -33,12 +33,12 @@ func TestAppSettingsAPIAvailability(t *testing.T) {
 		{name: "settings and middleware", register: true, middleware: true, want: true},
 		{name: "standalone router", register: true, middleware: true, standalone: true},
 		{name: "no API provider", register: true, noAPI: true},
-		{name: "legacy proxying disabled", register: true, want: true, proxyDisabled: true},
+		{name: "legacy rewriting disabled", register: true, want: true, rewriteDisabled: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			featuremgmt.WithFlagValues(t, map[string]any{
 				featuremgmt.FlagApppluginsRegisterAPIServer:   tc.register,
-				featuremgmt.FlagApppluginsRewriteLegacyAPIs:   !tc.proxyDisabled,
+				featuremgmt.FlagApppluginsRewriteLegacyAPIs:   !tc.rewriteDisabled,
 				featuremgmt.FlagApppluginsHandleProxyRequests: true,
 			})
 			cfg := setting.NewCfg()
@@ -55,7 +55,7 @@ func TestAppSettingsAPIAvailability(t *testing.T) {
 				hs.clientConfigProvider = nil
 			}
 			require.Equal(t, tc.want, hs.appSettingsAPI() != nil)
-			if tc.want && !tc.proxyDisabled {
+			if tc.want && !tc.rewriteDisabled {
 				return
 			}
 
