@@ -575,7 +575,6 @@ function createSource(delivery: TileDelivery | undefined, server: URL) {
   const source = new PMTilesVectorSource({
     attributions: ATTRIBUTION,
     format,
-    maxZoom: MAX_TILE_ZOOM,
     url: new URL('planet.pmtiles', server).href,
   });
   // The source also changes for reasons unrelated to the archive, so keep listening until it leaves `loading`

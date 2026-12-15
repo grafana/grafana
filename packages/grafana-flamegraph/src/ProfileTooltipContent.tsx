@@ -32,7 +32,7 @@ export function ProfileTooltipContent({ label, collapsedCount, children }: Profi
 const getStyles = (theme: GrafanaTheme2) => ({
   tooltipContent: css({
     title: 'tooltipContent',
-    fontSize: theme.typography.sm.fontSize,
+    fontSize: theme.typography.bodySmall.fontSize,
     width: '100%',
   }),
   tooltipName: css({

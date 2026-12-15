@@ -40,7 +40,7 @@ func TestServiceIdentityTokenPermissionsCoverMapper(t *testing.T) {
 
 	// Sanity-check the test setup: a non-TypeAccessPolicy caller should be evaluated
 	// against DelegatedPermissions, and the token must be non-empty.
-	probe := authzlib.CheckServicePermissions(caller, "dashboard.grafana.app", "dashboards", utils.VerbGet)
+	probe := authzlib.CheckServicePermissions(caller, "dashboard.grafana.app", "dashboards", "", utils.VerbGet)
 	assert.False(t, probe.ServiceCall, "test caller must not be a service call so DelegatedPermissions are evaluated")
 	assert.NotEmpty(t, probe.Permissions, "service identity delegated permissions must be populated")
 
@@ -69,7 +69,7 @@ func TestServiceIdentityTokenPermissionsCoverMapper(t *testing.T) {
 
 	for c := range checks {
 		t.Run(fmt.Sprintf("%s/%s:%s", c.group, c.resource, c.verb), func(t *testing.T) {
-			res := authzlib.CheckServicePermissions(caller, c.group, c.resource, c.verb)
+			res := authzlib.CheckServicePermissions(caller, c.group, c.resource, "", c.verb)
 			assert.True(t, res.Allowed,
 				"service identity must allow group=%q resource=%q verb=%q; "+
 					"add %q (or a covering wildcard) to serviceIdentityTokenPermissions in "+
