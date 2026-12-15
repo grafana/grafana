@@ -6,6 +6,7 @@ export const SETTINGS_KEYS = {
   logsSortOrder: 'grafana.explore.logs.sortOrder',
   logContextWrapLogMessage: 'grafana.explore.logs.logContext.wrapLogMessage',
   commonLabels: 'grafana.explore.logs.commonLabels',
+  fillAvailableSpace: 'grafana.explore.logs.fillAvailableSpace',
 };
 
 export const LOGS_TABLE_SETTING_KEYS = {

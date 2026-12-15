@@ -482,7 +482,6 @@ export class Explore extends PureComponent<Props, ExploreState> {
       gap: theme.spacing(1),
       // Takes whatever height is left in the pane; the logs panel inside adapts to it.
       flex: '1 1 0',
-      minHeight: 0,
     });
     return (
       <ContentOutlineItem

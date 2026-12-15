@@ -41,6 +41,7 @@ import { useFlagGrafanaLogsInfiniteScrollTop } from '@grafana/runtime/internal';
 import { type DataQuery, DataTopic, type TableSortByFieldState } from '@grafana/schema';
 import {
   Button,
+  IconButton,
   PanelChrome,
   type PopoverContent,
   RadioButtonGroup,
@@ -235,6 +236,16 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   const toggleLegendRef = useRef<(name: string | undefined, mode: SeriesVisibilityChangeMode) => void>(() => {});
   const [filterLevels, setFilterLevels] = useState<LogLevel[] | undefined>(undefined);
   const infiniteScrollTopEnabled = useFlagGrafanaLogsInfiniteScrollTop();
+
+  const [fillAvailableSpace, setFillAvailableSpace] = useState(() =>
+    store.getBool(SETTINGS_KEYS.fillAvailableSpace, true)
+  );
+  const onToggleFillAvailableSpace = useCallback(() => {
+    setFillAvailableSpace((fill) => {
+      store.set(SETTINGS_KEYS.fillAvailableSpace, !fill);
+      return !fill;
+    });
+  }, []);
 
   const tableHeight = getLogsTableHeight();
   const setWrapperLineWrapStyles = wrapLogMessage || visualisationType === 'table';
@@ -856,7 +867,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           renderedLogsWindow,
         }}
       />
-      <div className={styles.logsPanel}>
+      <div className={fillAvailableSpace ? styles.logsPanelFill : styles.logsPanelFixed}>
         <PanelChrome
           titleItems={[
             visualisationType === 'logs' ? null : (
@@ -869,6 +880,19 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           actions={
             <>
               <div className={styles.visualisationType}>
+                {visualisationType === 'logs' && (
+                  <IconButton
+                    name={fillAvailableSpace ? 'compress-arrows' : 'expand-arrows-alt'}
+                    variant={fillAvailableSpace ? 'primary' : 'secondary'}
+                    aria-pressed={fillAvailableSpace}
+                    tooltip={
+                      fillAvailableSpace
+                        ? t('explore.unthemed-logs.tooltip-fixed-height', 'Use a fixed height')
+                        : t('explore.unthemed-logs.tooltip-fill-space', 'Fill the available space')
+                    }
+                    onClick={onToggleFillAvailableSpace}
+                  />
+                )}
                 <RadioButtonGroup
                   className={styles.visualisationTypeRadio}
                   options={[
@@ -913,7 +937,11 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
             <div
               className={cx(
                 styles.logsSection,
-                visualisationType === 'table' ? styles.logsTable : styles.logsSectionFill
+                visualisationType === 'table'
+                  ? styles.logsTable
+                  : fillAvailableSpace
+                    ? styles.logsSectionFill
+                    : styles.logsSectionFixed
               )}
             >
               {visualisationType === 'table' && hasData && (
@@ -1073,9 +1101,11 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
     }),
     // The panel grows into the height left in the pane. A zero basis keeps the logs list height out of the
     // pane's own height, so the list can shrink along with the window as well as grow.
-    logsPanel: css({
+    logsPanelFill: css({
       flex: '1 1 0',
-      minHeight: 0,
+    }),
+    logsPanelFixed: css({
+      flex: 'none',
     }),
     // PanelChrome fills its parent's height, so the volume needs a wrapper that sizes to its content
     // to avoid claiming the whole pane from the logs panel.
@@ -1091,6 +1121,11 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
       flex: '1 1 0',
       // On short screens the page scrolls instead of squeezing the list until it is unusable.
       minHeight: 300,
+    }),
+    // The list is the same fraction of the viewport whatever else is on screen.
+    logsSectionFixed: css({
+      flex: 'none',
+      height: '80vh',
     }),
     scrollableLogRows: css({
       overflowY: 'scroll',
@@ -1109,6 +1144,7 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
     }),
     visualisationType: css({
       display: 'flex',
+      alignItems: 'center',
       flex: '1',
       justifyContent: 'flex-end',
     }),
