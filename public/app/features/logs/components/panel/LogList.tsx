@@ -294,7 +294,6 @@ const LogListComponent = ({
   timeZone,
 }: LogListComponentProps) => {
   const {
-    app,
     displayedFields,
     dedupStrategy,
     filterLevels,
