@@ -208,6 +208,77 @@ func TestEvaluationRunner_StartStopIdempotency(t *testing.T) {
 	})
 }
 
+func TestEvaluationRunner_HandoverOnShutdown(t *testing.T) {
+	type runnerHarness struct {
+		sched  *testSchedule
+		left   *atomic.Bool
+		cancel context.CancelFunc
+		done   chan error
+	}
+	start := func(t *testing.T, primary bool, handoverPeriod time.Duration) runnerHarness {
+		t.Helper()
+		sched := &testSchedule{}
+		left := &atomic.Bool{}
+		ng := createTestAlertNG(sched, newTestCoordinator(primary))
+		runner := &evaluationRunner{
+			ng:             ng,
+			handoverPeriod: handoverPeriod,
+			leaveCluster:   func() { left.Store(true) },
+		}
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() { done <- runner.run(ctx) }()
+		synctest.Wait()
+		return runnerHarness{sched: sched, left: left, cancel: cancel, done: done}
+	}
+
+	t.Run("primary leaves the cluster and keeps evaluating for the handover period", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			h := start(t, true, 10*time.Second)
+			require.True(t, h.sched.started.Load())
+
+			h.cancel()
+			synctest.Wait()
+			require.True(t, h.left.Load(), "primary should leave the cluster when shutdown starts")
+			require.False(t, h.sched.stopped.Load(), "evaluation should continue during the handover period")
+
+			time.Sleep(9 * time.Second)
+			synctest.Wait()
+			require.False(t, h.sched.stopped.Load(), "evaluation should continue during the handover period")
+
+			time.Sleep(time.Second)
+			synctest.Wait()
+			require.True(t, h.sched.stopped.Load(), "evaluation should stop after the handover period")
+			require.NoError(t, <-h.done)
+		})
+	})
+
+	t.Run("primary stops immediately without a handover period", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			h := start(t, true, 0)
+			require.True(t, h.sched.started.Load())
+
+			h.cancel()
+			synctest.Wait()
+			require.False(t, h.left.Load())
+			require.True(t, h.sched.stopped.Load())
+			require.NoError(t, <-h.done)
+		})
+	})
+
+	t.Run("secondary does not wait for the handover period", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			h := start(t, false, 10*time.Second)
+			require.False(t, h.sched.started.Load())
+
+			h.cancel()
+			synctest.Wait()
+			require.False(t, h.left.Load())
+			require.NoError(t, <-h.done)
+		})
+	})
+}
+
 // TestEvaluationRunner_PersisterIsActive verifies that after the evaluation loop starts,
 // the state persister is functional and saves alert instances when evaluation results
 // are processed.

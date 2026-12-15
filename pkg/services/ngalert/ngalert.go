@@ -809,6 +809,10 @@ func (ng *AlertNG) Run(ctx context.Context) error {
 	if ng.Cfg.UnifiedAlerting.ExecuteAlerts {
 		children.Go(func() error {
 			runner := &evaluationRunner{ng: ng}
+			if ng.Cfg.UnifiedAlerting.HASingleNodeEvaluation {
+				runner.handoverPeriod = ng.Cfg.UnifiedAlerting.HASingleNodeEvaluationHandoverPeriod
+				runner.leaveCluster = ng.MultiOrgAlertmanager.LeaveCluster
+			}
 			return runner.run(subCtx)
 		})
 	}

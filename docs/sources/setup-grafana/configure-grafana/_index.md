@@ -2216,6 +2216,10 @@ For more information, refer to [Single-node evaluation mode](/docs/grafana/<GRAF
 
 The size of the message queue used to broadcast alerts from the primary instance to other instances in single-node evaluation mode. Increase this value if you have many alert rules and see broadcast messages being dropped. The default value is `200`. Only used when `ha_single_node_evaluation` is `true`.
 
+#### `ha_single_node_evaluation_handover_period`
+
+How long the primary instance keeps evaluating alert rules after it leaves the cluster during shutdown. Another instance becomes primary and starts evaluating during this period, so a planned restart doesn't leave a gap in evaluations. Both instances evaluate for a short time. Keep this value shorter than the 30 second shutdown timeout and the pod termination grace period. The default value is `0s`, which disables the handover. Only used when `ha_single_node_evaluation` is `true`.
+
 #### `execute_alerts`
 
 Enable or disable alerting rule execution. The default value is `true`. The alerting UI remains visible.
