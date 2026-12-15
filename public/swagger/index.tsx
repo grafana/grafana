@@ -18,7 +18,6 @@ if (window.nonce) {
 }
 
 import 'swagger-ui-react/swagger-ui.css';
-
 import { createRoot } from 'react-dom/client';
 
 import { ManifestsPage } from './ManifestsPage';
