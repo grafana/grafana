@@ -74,4 +74,23 @@ describe('buildListRedirectUrl', () => {
     expect(url).toBe('/alerting/rules/recording?search=label%3Ateam%3Dapi');
     expect(droppedKeys).toEqual(['state', 'dashboard', 'contactPoint']);
   });
+
+  it('reports rule when a title wildcard is stripped (search=cpu*)', () => {
+    // The destination parser refuses `*` and `%` in title text, so they're stripped — but the
+    // user's search is now cpu, not cpu*, which can broaden or narrow the result silently.
+    const { url, droppedKeys } = buildListRedirectUrl('?search=cpu*', dsMap);
+    expect(url).toBe('/alerting/rules/alert?search=cpu');
+    expect(droppedKeys).toContain('rule');
+  });
+
+  it('reports rule when every title word was wildcard-only (search=*)', () => {
+    const { url, droppedKeys } = buildListRedirectUrl('?search=*', dsMap);
+    expect(url).toBe('/alerting/rules/alert');
+    expect(droppedKeys).toContain('rule');
+  });
+
+  it('does not report rule when title text had no wildcards', () => {
+    const { droppedKeys } = buildListRedirectUrl('?search=cpu%20disk', dsMap);
+    expect(droppedKeys).not.toContain('rule');
+  });
 });

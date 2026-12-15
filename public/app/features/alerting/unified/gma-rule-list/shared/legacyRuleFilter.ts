@@ -68,6 +68,11 @@ function toPageQuery<Filter extends SharedRuleFilter, Key extends string>(
   if (filter.dataSourceNames.some((name) => !dataSourceUids.has(name))) {
     dropped.add('datasource');
   }
+  // Stripping `*` or `%` from title text silently changes the search — report it as a dropped
+  // rule filter so the user knows the bookmark won't match quite what it used to.
+  if (hasTitleWildcards(legacyFilter)) {
+    dropped.add('rule');
+  }
 
   const accepted: Partial<Record<Key, Array<string | undefined>>> = {};
   const pageKeys = new Set<string>();
@@ -117,6 +122,13 @@ function withoutTitleWildcards(filter: RulesFilter): RulesFilter {
     freeFormWords: filter.freeFormWords.map(strip),
     ruleName: filter.ruleName && strip(filter.ruleName),
   };
+}
+
+function hasTitleWildcards(filter: RulesFilter): boolean {
+  const WILDCARDS = /[*%]/;
+  return (
+    Boolean(filter.ruleName && WILDCARDS.test(filter.ruleName)) || filter.freeFormWords.some((w) => WILDCARDS.test(w))
+  );
 }
 
 /**
