@@ -150,6 +150,23 @@ func TestIntegrationBackendPlugins(t *testing.T) {
 		})
 	}
 
+	newTestScenario("Datasource resource subpath preserves the HTTP method and query",
+		options(
+			withIncomingRequest(func(req *http.Request) {
+				req.Method = http.MethodPost
+				req.URL.Path += "/api/labels"
+				req.URL.RawQuery = "limit=10"
+			}),
+		),
+		func(t *testing.T, tsCtx *testScenarioContext) {
+			tsCtx.runCallResourceTest(t, func(req *backend.CallResourceRequest, resp *http.Response) {
+				require.Equal(t, http.StatusOK, resp.StatusCode)
+				require.Equal(t, http.MethodPost, req.Method)
+				require.Equal(t, "api/labels", req.Path)
+				require.Equal(t, "api/labels?limit=10", req.URL)
+			})
+		})
+
 	newTestScenario("Datasource with no custom HTTP settings",
 		options(
 			withIncomingRequest(func(req *http.Request) {

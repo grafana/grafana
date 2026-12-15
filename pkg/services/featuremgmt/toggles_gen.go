@@ -219,10 +219,6 @@ const (
 	// Handle datasource proxy requests through the datasource API group endpoint.
 	FlagDatasourcesApiServerEnableProxyEndpoint = "datasourcesApiServerEnableProxyEndpoint"
 
-	// FlagDatasourcesApiserverEnableResourceEndpointRedirect
-	// redirect datasource resource requests from the legacy API routes to the new datasource api group endpoints.
-	FlagDatasourcesApiserverEnableResourceEndpointRedirect = "datasourcesApiserverEnableResourceEndpointRedirect"
-
 	// FlagCloudWatchBatchQueries
 	// Runs CloudWatch metrics queries as separate batches
 	FlagCloudWatchBatchQueries = "cloudWatchBatchQueries"

@@ -224,11 +224,6 @@ export interface FeatureToggles {
   */
   datasourcesApiServerEnableProxyEndpoint?: boolean;
   /**
-  * redirect datasource resource requests from the legacy API routes to the new datasource api group endpoints.
-  * @default false
-  */
-  datasourcesApiserverEnableResourceEndpointRedirect?: boolean;
-  /**
   * Runs CloudWatch metrics queries as separate batches
   * @default false
   */

@@ -2504,7 +2504,8 @@
       "metadata": {
         "name": "datasourcesApiserverEnableResourceEndpointRedirect",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-03-25T09:36:31Z"
+        "creationTimestamp": "2026-03-25T09:36:31Z",
+        "deletionTimestamp": "2026-12-15T15:25:57Z"
       },
       "spec": {
         "description": "redirect datasource resource requests from the legacy API routes to the new datasource api group endpoints.",
