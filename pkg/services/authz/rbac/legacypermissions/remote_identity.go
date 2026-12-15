@@ -33,6 +33,12 @@ func (s *RemoteServer) loadIdentity(ctx context.Context, ns types.NamespaceInfo,
 		}
 		return identity, nil
 	}
+	if types.IdentityType(subject.Type) == types.TypeRenderService {
+		// AuthN creates this identity only for a render key without a user and with the
+		// Admin role. It has no user row, so the server sets every claim, as LegacyCheck does.
+		identity.Uid, identity.Groups, identity.OrgRole = "0", nil, string(types.RoleAdmin)
+		return identity, nil
+	}
 	sql := store.NewStore(s.loader.store.database, s.tracer)
 	query := store.UserIdentifierQuery{UserUID: subject.Uid}
 	// Match the existing AuthZ subject convention for numeric identifiers.
