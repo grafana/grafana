@@ -66,7 +66,7 @@ interface CommentsImplementation {
   Layer?: ComponentType;
   useAnchor: UseCommentsAnchor;
   /** The comments panel, for a pane of the page's sidebar, which is under the provider. */
-  PanelSlot?: ComponentType;
+  PanelSlot?: ComponentType<{ onClose?: () => void }>;
   /** Whether a provider with comments is mounted, so the page may offer the panel. */
   usePanelAvailable?: () => boolean;
 }
@@ -133,9 +133,10 @@ export function CommentsLayer() {
 
 /**
  * The comments panel, for the pane of a sidebar the page opens. It shows the comments of the nearest
- * `CommentsProvider` above it, so the sidebar must be under the one the document is under.
+ * `CommentsProvider` above it, so the sidebar must be under the one the document is under. `onClose`, which must
+ * be stable, is how the page closes that pane: a cell's button that starts a comment calls it, for the room.
  */
-export function CommentsPanelSlot() {
+export function CommentsPanelSlot({ onClose }: { onClose?: () => void }) {
   const Slot = internal?.PanelSlot;
-  return Slot ? <Slot /> : null;
+  return Slot ? <Slot onClose={onClose} /> : null;
 }

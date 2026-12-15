@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useMedia } from 'react-use';
 
 import { type GrafanaTheme2 } from '@grafana/data';
@@ -40,16 +40,17 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
   const isOutlineOpen = openPane === 'outline';
   const isCommentsOpen = openPane === 'comments';
   const commentsAvailable = useCommentsPanelAvailable();
+  const closePane = useCallback(() => setOpenPane(undefined), []);
   // Held here rather than in the pane, which unmounts whenever it closes.
   const [collapsedState, setCollapsedState] = useState<Record<string, boolean>>({});
 
   const sidebarContext = useSidebar({
-    hasOpenPane: openPane !== undefined,
+    hasOpenPane: isOutlineOpen || (isCommentsOpen && commentsAvailable),
     contentMargin: 1,
     position: 'right',
     persistenceKey: 'notebook',
     defaultToDocked: true,
-    onClosePane: () => setOpenPane(undefined),
+    onClosePane: closePane,
     defaultIsHidden: isMobile,
   });
 
@@ -65,7 +66,7 @@ export function NotebookSidebar({ scene, stickyTop, scrollingChromeHeight = 0 }:
       <Sidebar contextValue={sidebarContext}>
         {isCommentsOpen && commentsAvailable && (
           <Sidebar.OpenPane>
-            <CommentsPanelSlot />
+            <CommentsPanelSlot onClose={closePane} />
           </Sidebar.OpenPane>
         )}
         {isOutlineOpen && (
