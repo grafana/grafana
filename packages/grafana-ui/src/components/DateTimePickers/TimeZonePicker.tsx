@@ -28,9 +28,7 @@ export interface Props {
 }
 
 /**
- * Renders any `data-*` attribute, for example `data-analytics-id`, on the select box, which holds the selected value,
- * the search input and the dropdown indicator. `data-testid` is the exception: it's applied the way `Select` applies it,
- * to the value container and, with an `-input` suffix, to the search input.
+ * Renders `data-*` attributes (for example `data-analytics-id`) on the select box.
  *
  * https://developers.grafana.com/ui/latest/index.html?path=/docs/date-time-pickers-timezonepicker--docs
  */
