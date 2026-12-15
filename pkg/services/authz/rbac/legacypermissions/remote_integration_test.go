@@ -159,13 +159,14 @@ func TestIntegrationRemoteLegacyPermissionsRenderService(t *testing.T) {
 			embedded[ns] = append(embedded[ns], ac.Permission{Action: p.Action, Scope: p.Scope})
 		}
 	}
+	migrated := &observingMigratedResolver{}
 	loader := legacypermissions.NewEnforcedLoader(func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
 		provider := providers[request.NamespaceValue(ctx)]
 		if provider == nil {
 			return nil, status.Error(codes.Internal, "unexpected tenant")
 		}
 		return provider(ctx)
-	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), loaderConfig(true), nil, nil)
+	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), loaderConfig(true), migrated, nil)
 	client := startRemoteReplica(t, loader)
 
 	id := int64(7)
@@ -184,6 +185,7 @@ func TestIntegrationRemoteLegacyPermissionsRenderService(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, ns := range []string{"stacks-1", "stacks-2"} {
+				migrated.requester = nil
 				req := &authzv1.LegacyGetUserPermissionsRequest{Namespace: ns, GlobalOrg: tc.global, NoOrgMembership: tc.noOrg, Identity: tc.identity}
 				permissions, err := tryReceivePermissions(t, client, req)
 				if tc.code != codes.OK {
@@ -191,6 +193,12 @@ func TestIntegrationRemoteLegacyPermissionsRenderService(t *testing.T) {
 					continue
 				}
 				require.NoError(t, err)
+				// Zanzana resolves team grants from groups, so the server must not pass caller groups.
+				require.NotNil(t, migrated.requester)
+				require.Equal(t, "render:0", migrated.requester.GetUID())
+				require.Empty(t, migrated.requester.GetGroups())
+				require.Empty(t, migrated.requester.GetExternalGroups())
+				require.Empty(t, migrated.requester.GetTeams())
 				require.ElementsMatch(t, []ac.Permission{
 					{Action: "dashboards:read", Scope: "dashboards:uid:" + ns + "-Admin"},
 					{Action: "folders:read", Scope: "folders:uid:sharedwithme"},
