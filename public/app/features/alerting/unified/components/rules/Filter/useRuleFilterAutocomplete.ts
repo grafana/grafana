@@ -10,7 +10,6 @@ import { type GrafanaPromRuleGroupDTO } from 'app/types/unified-alerting-dto';
 
 import { prometheusApi } from '../../../api/prometheusApi';
 import { getDataSourcesForRules } from '../../../hooks/useDataSourcesForRules';
-import { getDatasourceAPIUid } from '../../../utils/datasource';
 import { stringifyErrorLike } from '../../../utils/misc';
 
 type FetchGrafanaGroups = ReturnType<typeof prometheusApi.useLazyGetGrafanaGroupsQuery>[0];
@@ -20,18 +19,7 @@ type FetchExternalGroups = ReturnType<typeof prometheusApi.useLazyGetGroupsQuery
 const collator = new Intl.Collator();
 async function getExternalRuleDataSources(dataSourceNames?: string[]) {
   const dataSources = await getDataSourcesForRules();
-  const selectedUids = dataSourceNames?.length
-    ? new Set(
-        dataSourceNames.flatMap((name) => {
-          try {
-            return [getDatasourceAPIUid(name)];
-          } catch {
-            return [];
-          }
-        })
-      )
-    : undefined;
-  return dataSources.filter((ds) => !!ds.url && (!selectedUids || selectedUids.has(ds.uid)));
+  return dataSources.filter((ds) => !!ds.url && (!dataSourceNames?.length || dataSourceNames.includes(ds.name)));
 }
 
 // Cap on how many groups we fetch per source to keep the request fast. Note this limits
