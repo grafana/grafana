@@ -44,11 +44,13 @@ export function MegaMenuUtilityFooter({ onNavigate }: Props) {
   ));
 
   return (
-    // Clicks in the menus bubble up through their portals, so a link anywhere in the footer lands here
+    // Clicks in the menus bubble up through their portals, so a link or action anywhere in the footer lands here
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div
       className={styles.container}
-      onClick={(e) => e.target instanceof Element && e.target.closest('a') && onNavigate?.()}
+      onClick={(e) =>
+        e.target instanceof Element && e.target.closest('a, [role="menuitem"]:not([aria-haspopup])') && onNavigate?.()
+      }
     >
       {adminNode && (
         <MegaMenuFooterLink

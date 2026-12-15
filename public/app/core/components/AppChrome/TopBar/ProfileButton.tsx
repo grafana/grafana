@@ -5,6 +5,7 @@ import { t } from '@grafana/i18n';
 import { ToolbarButton, useStyles2 } from '@grafana/ui';
 import { contextSrv } from 'app/core/services/context_srv';
 
+import { ProfileDrawersProvider } from './ProfileDrawers';
 import { ProfileMenu } from './ProfileMenu';
 
 export interface Props {
@@ -16,14 +17,16 @@ export function ProfileButton({ profileNode, onToggleKioskMode }: Props) {
   const styles = useStyles2(getStyles);
 
   return (
-    <ProfileMenu profileNode={profileNode} onToggleKioskMode={onToggleKioskMode} placement="bottom-end">
-      <ToolbarButton
-        className={styles.profileButton}
-        imgSrc={contextSrv.user.gravatarUrl}
-        imgAlt="User avatar"
-        aria-label={t('navigation.profile.aria-label', 'Profile')}
-      />
-    </ProfileMenu>
+    <ProfileDrawersProvider>
+      <ProfileMenu profileNode={profileNode} onToggleKioskMode={onToggleKioskMode} placement="bottom-end">
+        <ToolbarButton
+          className={styles.profileButton}
+          imgSrc={contextSrv.user.gravatarUrl}
+          imgAlt="User avatar"
+          aria-label={t('navigation.profile.aria-label', 'Profile')}
+        />
+      </ProfileMenu>
+    </ProfileDrawersProvider>
   );
 }
 

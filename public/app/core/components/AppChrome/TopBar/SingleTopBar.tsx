@@ -157,7 +157,7 @@ export const SingleTopBar = memo(function SingleTopBar({
           {!isSmallScreen && <ExtensionToolbarItem compact={isSmallScreen} />}
           {!showToolbarLevel && actions}
           <NavRightButton />
-          <AssistantToolbarButtons />
+          <AssistantToolbarButtons trailingSeparator={!moveTopNavToMegaMenu} />
           {!moveTopNavToMegaMenu && profileNode && (
             <ProfileButton profileNode={profileNode} onToggleKioskMode={onToggleKioskMode} />
           )}

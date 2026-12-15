@@ -3,6 +3,7 @@ import { render } from 'test/test-utils';
 
 import { usePluginComponents } from 'app/features/plugins/extensions/usePluginComponents';
 
+import { ProfileDrawersProvider } from './ProfileDrawers';
 import { ProfileMenu } from './ProfileMenu';
 
 jest.mock('app/features/plugins/extensions/usePluginComponents', () => ({
@@ -19,9 +20,11 @@ describe('ProfileMenu', () => {
 
   it('opens from the trigger it is given', async () => {
     const { user } = render(
-      <ProfileMenu profileNode={profileNode} onToggleKioskMode={jest.fn()} placement="right-end">
-        <button>Profile</button>
-      </ProfileMenu>
+      <ProfileDrawersProvider>
+        <ProfileMenu profileNode={profileNode} onToggleKioskMode={jest.fn()} placement="right-end">
+          <button>Profile</button>
+        </ProfileMenu>
+      </ProfileDrawersProvider>
     );
 
     await user.click(screen.getByRole('button', { name: 'Profile' }));
@@ -32,15 +35,17 @@ describe('ProfileMenu', () => {
 
   it('shows the extra items and the detail line it is given', async () => {
     const { user } = render(
-      <ProfileMenu
-        profileNode={profileNode}
-        onToggleKioskMode={jest.fn()}
-        placement="right-end"
-        detail="Second org"
-        menuItems={<div role="menuitem">Extra item</div>}
-      >
-        <button>Profile</button>
-      </ProfileMenu>
+      <ProfileDrawersProvider>
+        <ProfileMenu
+          profileNode={profileNode}
+          onToggleKioskMode={jest.fn()}
+          placement="right-end"
+          detail="Second org"
+          menuItems={<div role="menuitem">Extra item</div>}
+        >
+          <button>Profile</button>
+        </ProfileMenu>
+      </ProfileDrawersProvider>
     );
 
     await user.click(screen.getByRole('button', { name: 'Profile' }));

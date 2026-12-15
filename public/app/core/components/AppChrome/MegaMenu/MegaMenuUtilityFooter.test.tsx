@@ -11,6 +11,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { getGrafanaSearcher } from 'app/features/search/service/searcher';
 
 import { useOrganizations } from '../OrganizationSwitcher/useOrganizations';
+import { ProfileDrawersProvider } from '../TopBar/ProfileDrawers';
 
 import { MegaMenu } from './MegaMenu';
 import { customisableNavTree } from './__mocks__/fixtures';
@@ -53,19 +54,24 @@ const renderMenu = (
   withProfile = true,
   onClose = () => {}
 ) =>
-  render(<MegaMenu onClose={onClose} />, {
-    preloadedState: {
-      navBarTree,
-      navIndex: {
-        cfg: adminNode,
-        help: { id: 'help', text: 'Help' },
-        ...(withProfile && {
-          profile: { id: 'profile', text: 'Test User', subTitle: 'test.user@example.com', url: '/profile' },
-        }),
-        ...navIndex,
+  render(
+    <ProfileDrawersProvider>
+      <MegaMenu onClose={onClose} />
+    </ProfileDrawersProvider>,
+    {
+      preloadedState: {
+        navBarTree,
+        navIndex: {
+          cfg: adminNode,
+          help: { id: 'help', text: 'Help' },
+          ...(withProfile && {
+            profile: { id: 'profile', text: 'Test User', subTitle: 'test.user@example.com', url: '/profile' },
+          }),
+          ...navIndex,
+        },
       },
-    },
-  });
+    }
+  );
 
 describe('MegaMenu top nav footer', () => {
   const originalOrgId = contextSrv.user.orgId;
@@ -115,6 +121,17 @@ describe('MegaMenu top nav footer', () => {
     await user.click(await screen.findByRole('button', { name: 'Learn' }));
     expect(onClose).not.toHaveBeenCalled();
     await user.click(await screen.findByRole('menuitem', { name: 'Documentation' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the undocked menu when a profile menu action is chosen, so its drawer is not left behind it', async () => {
+    setTestFlags(FOOTER_FLAGS);
+    const onClose = jest.fn();
+    const { user } = renderMenu(customisableNavTree, {}, true, onClose);
+
+    await user.click(await screen.findByRole('button', { name: /^profile/i }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Change theme' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
   });

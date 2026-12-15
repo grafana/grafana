@@ -42,6 +42,7 @@ import { isPageCovered, PAGE_CANVAS_PANE_ID, PageCanvasFrame } from './PageCanva
 import { PageCanvasJoinContext } from './PageCanvas/PageCanvasJoin';
 import { usePageCanvas } from './PageCanvas/usePageCanvas';
 import { ReturnToPrevious } from './ReturnToPrevious/ReturnToPrevious';
+import { ProfileDrawersProvider } from './TopBar/ProfileDrawers';
 import { SingleTopBar } from './TopBar/SingleTopBar';
 import { getChromeHeaderLevelHeight, useChromeHeaderLevels } from './TopBar/useChromeHeaderHeight';
 import { AutoOpenMegaMenuForScopedContent } from './useAutoOpenMegaMenuForScopedContent';
@@ -211,171 +212,177 @@ export function AppChrome({ children }: Props) {
   // We check chromeless twice here instead of having a separate path so {children}
   // doesn't get re-mounted when chromeless goes from true to false.
   return (
-    <div
-      id={floatingUtils.BOUNDARY_ELEMENT_ID}
-      className={classNames('main-view', {
-        'main-view--chrome-hidden': state.chromeless,
-      })}
-    >
-      {!state.chromeless && (
-        <>
-          <LinkButton
-            className={styles.skipLink}
-            href={`#${mainContentId}`}
-            onClick={(e) => {
-              e.preventDefault();
-              document.getElementById(mainContentId)?.focus();
-            }}
+    <ProfileDrawersProvider>
+      <div
+        id={floatingUtils.BOUNDARY_ELEMENT_ID}
+        className={classNames('main-view', {
+          'main-view--chrome-hidden': state.chromeless,
+        })}
+      >
+        {!state.chromeless && (
+          <>
+            <LinkButton
+              className={styles.skipLink}
+              href={`#${mainContentId}`}
+              onClick={(e) => {
+                e.preventDefault();
+                document.getElementById(mainContentId)?.focus();
+              }}
+            >
+              <Trans i18nKey="app-chrome.skip-content-button">Skip to main content</Trans>
+            </LinkButton>
+            {menuDockedAndOpen && (
+              <MegaMenu className={styles.dockedMegaMenu} onClose={() => chrome.setMegaMenuOpen(false)} />
+            )}
+            <header className={cx(styles.topNav, menuDockedAndOpen && styles.topNavMenuDocked)}>
+              <SingleTopBar
+                sectionNav={state.sectionNav.node}
+                pageNav={state.pageNav}
+                onToggleMegaMenu={handleMegaMenu}
+                onToggleKioskMode={chrome.onToggleKioskMode}
+                actions={state.actions}
+                breadcrumbActions={state.breadcrumbActions}
+                scopes={scopes}
+                showToolbarLevel={headerLevels === 2}
+              />
+            </header>
+          </>
+        )}
+        <div className={contentClass}>
+          <div
+            className={cx(styles.panes, { [styles.panesWithSidebar]: isExtensionSidebarOpen || pageCanvas !== null })}
           >
-            <Trans i18nKey="app-chrome.skip-content-button">Skip to main content</Trans>
-          </LinkButton>
-          {menuDockedAndOpen && (
-            <MegaMenu className={styles.dockedMegaMenu} onClose={() => chrome.setMegaMenuOpen(false)} />
-          )}
-          <header className={cx(styles.topNav, menuDockedAndOpen && styles.topNavMenuDocked)}>
-            <SingleTopBar
-              sectionNav={state.sectionNav.node}
-              pageNav={state.pageNav}
-              onToggleMegaMenu={handleMegaMenu}
-              onToggleKioskMode={chrome.onToggleKioskMode}
-              actions={state.actions}
-              breadcrumbActions={state.breadcrumbActions}
-              scopes={scopes}
-              showToolbarLevel={headerLevels === 2}
-            />
-          </header>
-        </>
-      )}
-      <div className={contentClass}>
-        <div className={cx(styles.panes, { [styles.panesWithSidebar]: isExtensionSidebarOpen || pageCanvas !== null })}>
-          {!state.chromeless && !scopesMegaMenuEnabled && (
-            <div
-              className={cx(styles.scopesDashboardsContainer, {
-                [styles.scopesDashboardsContainerDocked]: menuDockedAndOpen,
-              })}
-            >
-              <ErrorBoundaryAlert boundaryName="scopes-dashboards">
-                <ScopesDashboards />
-              </ErrorBoundaryAlert>
-            </div>
-          )}
-          {showSidePanel && (
-            <div
-              className={cx(styles.sidePanelContainer, {
-                [styles.sidePanelContainerDocked]: menuDockedAndOpen,
-                // A sidebar docked on the left comes first, so the panel starts after it.
-                [contentSizeStyles.sidePanelAfterSidebar]: isExtensionSidebarDockedLeft,
-              })}
-            >
-              {state.sidePanel?.full}
-            </div>
-          )}
-          {pageCanvasEnabled ? (
-            <PageCanvasFrame
-              canvas={pageCanvas}
-              pane={pageCanvasPane}
-              className={pageAreaClass}
-              renderPage={renderPage}
-            />
-          ) : (
-            renderPage(false)
-          )}
-          {!state.chromeless &&
-            isExtensionSidebarOpen &&
-            (isSmallScreen ? (
+            {!state.chromeless && !scopesMegaMenuEnabled && (
               <div
-                className={cx(
-                  styles.sidebarContainerFloating,
-                  isExtensionSidebarFloating && [styles.sidebarContainerFloatingBar, contentSizeStyles.floatingWidth],
-                  isExtensionSidebarFloatingHidden && styles.sidebarContainerHidden
-                )}
-                data-testid={EXTENSION_SIDEBAR_FLOATING_TESTID}
-                {...floatingSidebarAttributes}
-              >
-                <ExtensionSidebar />
-              </div>
-            ) : (
-              // Docked on any edge and floating share this container so the extension never remounts: it stays
-              // after the page in the DOM, so the tab order does not change either. Floating only restyles it and
-              // turns off resizing; docking on the left moves it next to the nav, resized from its right edge, and
-              // docking at the bottom moves it below the page, past the nav, resized from its top edge.
-              <Resizable
-                className={cx(styles.sidebarContainer, {
-                  [styles.sidebarContainerDockedLeft]: isExtensionSidebarDockedLeft,
-                  [styles.sidebarContainerDockedBottom]: isExtensionSidebarDockedBottom,
-                  // One key: with no side panel the two classes are the same, and a second key would overwrite the first.
-                  [isExtensionSidebarDockedBottom
-                    ? contentSizeStyles.sidebarAfterNavAndPanel
-                    : contentSizeStyles.sidebarAfterNav]:
-                    isExtensionSidebarDockedLeft || isExtensionSidebarDockedBottom,
-                  [styles.sidebarContainerFloatingBar]: isExtensionSidebarFloating,
-                  [contentSizeStyles.floatingWidth]: isExtensionSidebarFloating,
-                  [styles.sidebarContainerHidden]: isExtensionSidebarFloatingHidden,
+                className={cx(styles.scopesDashboardsContainer, {
+                  [styles.scopesDashboardsContainerDocked]: menuDockedAndOpen,
                 })}
-                // Docked at the bottom it spans the page; on a side, the page's full height.
-                size={
-                  isExtensionSidebarDockedBottom
-                    ? { width: 'auto', height: extensionSidebarHeight }
-                    : { width: extensionSidebarWidth, height: 'auto' }
-                }
-                enable={
-                  isExtensionSidebarFloating
-                    ? false
-                    : isExtensionSidebarDockedLeft
-                      ? { right: true }
-                      : isExtensionSidebarDockedBottom
-                        ? { top: true }
-                        : { left: true }
-                }
-                onResize={(_evt, _direction, ref) => {
-                  const { width, height } = ref.getBoundingClientRect();
-                  if (isExtensionSidebarDockedBottom) {
-                    setExtensionSidebarHeight(height);
-                  } else {
-                    setExtensionSidebarWidth(width);
-                  }
-                }}
-                handleClasses={{
-                  left: dragStyles.dragHandleVertical,
-                  right: dragStyles.dragHandleVertical,
-                  top: dragStyles.dragHandleHorizontal,
-                }}
-                handleStyles={{ left: { left: -7 }, right: { right: -7 }, top: { top: -7 } }}
-                // Floating has its own, lower minimum; an inline min-width would override `floatingWidth`. Docked at
-                // the bottom, the width follows the page and only the height is bounded.
-                minWidth={
-                  isExtensionSidebarFloating || isExtensionSidebarDockedBottom ? undefined : MIN_EXTENSION_SIDEBAR_WIDTH
-                }
-                maxWidth={isExtensionSidebarDockedBottom ? undefined : MAX_EXTENSION_SIDEBAR_WIDTH}
-                minHeight={isExtensionSidebarDockedBottom ? MIN_EXTENSION_SIDEBAR_HEIGHT : undefined}
-                maxHeight={isExtensionSidebarDockedBottom ? getMaxExtensionSidebarHeight(windowHeight) : undefined}
-                {...floatingSidebarAttributes}
               >
-                <ExtensionSidebar />
-              </Resizable>
-            ))}
+                <ErrorBoundaryAlert boundaryName="scopes-dashboards">
+                  <ScopesDashboards />
+                </ErrorBoundaryAlert>
+              </div>
+            )}
+            {showSidePanel && (
+              <div
+                className={cx(styles.sidePanelContainer, {
+                  [styles.sidePanelContainerDocked]: menuDockedAndOpen,
+                  // A sidebar docked on the left comes first, so the panel starts after it.
+                  [contentSizeStyles.sidePanelAfterSidebar]: isExtensionSidebarDockedLeft,
+                })}
+              >
+                {state.sidePanel?.full}
+              </div>
+            )}
+            {pageCanvasEnabled ? (
+              <PageCanvasFrame
+                canvas={pageCanvas}
+                pane={pageCanvasPane}
+                className={pageAreaClass}
+                renderPage={renderPage}
+              />
+            ) : (
+              renderPage(false)
+            )}
+            {!state.chromeless &&
+              isExtensionSidebarOpen &&
+              (isSmallScreen ? (
+                <div
+                  className={cx(
+                    styles.sidebarContainerFloating,
+                    isExtensionSidebarFloating && [styles.sidebarContainerFloatingBar, contentSizeStyles.floatingWidth],
+                    isExtensionSidebarFloatingHidden && styles.sidebarContainerHidden
+                  )}
+                  data-testid={EXTENSION_SIDEBAR_FLOATING_TESTID}
+                  {...floatingSidebarAttributes}
+                >
+                  <ExtensionSidebar />
+                </div>
+              ) : (
+                // Docked on any edge and floating share this container so the extension never remounts: it stays
+                // after the page in the DOM, so the tab order does not change either. Floating only restyles it and
+                // turns off resizing; docking on the left moves it next to the nav, resized from its right edge, and
+                // docking at the bottom moves it below the page, past the nav, resized from its top edge.
+                <Resizable
+                  className={cx(styles.sidebarContainer, {
+                    [styles.sidebarContainerDockedLeft]: isExtensionSidebarDockedLeft,
+                    [styles.sidebarContainerDockedBottom]: isExtensionSidebarDockedBottom,
+                    // One key: with no side panel the two classes are the same, and a second key would overwrite the first.
+                    [isExtensionSidebarDockedBottom
+                      ? contentSizeStyles.sidebarAfterNavAndPanel
+                      : contentSizeStyles.sidebarAfterNav]:
+                      isExtensionSidebarDockedLeft || isExtensionSidebarDockedBottom,
+                    [styles.sidebarContainerFloatingBar]: isExtensionSidebarFloating,
+                    [contentSizeStyles.floatingWidth]: isExtensionSidebarFloating,
+                    [styles.sidebarContainerHidden]: isExtensionSidebarFloatingHidden,
+                  })}
+                  // Docked at the bottom it spans the page; on a side, the page's full height.
+                  size={
+                    isExtensionSidebarDockedBottom
+                      ? { width: 'auto', height: extensionSidebarHeight }
+                      : { width: extensionSidebarWidth, height: 'auto' }
+                  }
+                  enable={
+                    isExtensionSidebarFloating
+                      ? false
+                      : isExtensionSidebarDockedLeft
+                        ? { right: true }
+                        : isExtensionSidebarDockedBottom
+                          ? { top: true }
+                          : { left: true }
+                  }
+                  onResize={(_evt, _direction, ref) => {
+                    const { width, height } = ref.getBoundingClientRect();
+                    if (isExtensionSidebarDockedBottom) {
+                      setExtensionSidebarHeight(height);
+                    } else {
+                      setExtensionSidebarWidth(width);
+                    }
+                  }}
+                  handleClasses={{
+                    left: dragStyles.dragHandleVertical,
+                    right: dragStyles.dragHandleVertical,
+                    top: dragStyles.dragHandleHorizontal,
+                  }}
+                  handleStyles={{ left: { left: -7 }, right: { right: -7 }, top: { top: -7 } }}
+                  // Floating has its own, lower minimum; an inline min-width would override `floatingWidth`. Docked at
+                  // the bottom, the width follows the page and only the height is bounded.
+                  minWidth={
+                    isExtensionSidebarFloating || isExtensionSidebarDockedBottom
+                      ? undefined
+                      : MIN_EXTENSION_SIDEBAR_WIDTH
+                  }
+                  maxWidth={isExtensionSidebarDockedBottom ? undefined : MAX_EXTENSION_SIDEBAR_WIDTH}
+                  minHeight={isExtensionSidebarDockedBottom ? MIN_EXTENSION_SIDEBAR_HEIGHT : undefined}
+                  maxHeight={isExtensionSidebarDockedBottom ? getMaxExtensionSidebarHeight(windowHeight) : undefined}
+                  {...floatingSidebarAttributes}
+                >
+                  <ExtensionSidebar />
+                </Resizable>
+              ))}
+          </div>
         </div>
-      </div>
-      {/* A peek opens a closed docked menu over the page. The overlay stays mounted while docked, so the menu opens in it
+        {/* A peek opens a closed docked menu over the page. The overlay stays mounted while docked, so the menu opens in it
           as it does from undocked, and its dialog does not take focus on mount. */}
-      {!state.chromeless && (megaMenuPeekAndDock || !state.megaMenuDocked) && <AppChromeMenu />}
-      {!state.chromeless && (
-        <Suspense fallback={null}>
-          <CommandPalette />
-        </Suspense>
-      )}
-      {!state.chromeless && isSplashScreenEnabled && <SplashScreenModal />}
-      {!state.chromeless && <LazyFeatureControlFloating />}
-      {scopesMegaMenuEnabled && <AutoOpenMegaMenuForScopedContent chrome={chrome} />}
-      {shouldShowReturnToPrevious && state.returnToPrevious && (
-        <ReturnToPrevious
-          href={state.returnToPrevious.href}
-          title={state.returnToPrevious.title}
-          // Docked at the bottom, the Assistant takes the window's bottom edge; the button stays above it.
-          bottomInset={pageEndsAboveDock ? extensionSidebarHeight : 0}
-        />
-      )}
-    </div>
+        {!state.chromeless && (megaMenuPeekAndDock || !state.megaMenuDocked) && <AppChromeMenu />}
+        {!state.chromeless && (
+          <Suspense fallback={null}>
+            <CommandPalette />
+          </Suspense>
+        )}
+        {!state.chromeless && isSplashScreenEnabled && <SplashScreenModal />}
+        {!state.chromeless && <LazyFeatureControlFloating />}
+        {scopesMegaMenuEnabled && <AutoOpenMegaMenuForScopedContent chrome={chrome} />}
+        {shouldShowReturnToPrevious && state.returnToPrevious && (
+          <ReturnToPrevious
+            href={state.returnToPrevious.href}
+            title={state.returnToPrevious.title}
+            // Docked at the bottom, the Assistant takes the window's bottom edge; the button stays above it.
+            bottomInset={pageEndsAboveDock ? extensionSidebarHeight : 0}
+          />
+        )}
+      </div>
+    </ProfileDrawersProvider>
   );
 }
 

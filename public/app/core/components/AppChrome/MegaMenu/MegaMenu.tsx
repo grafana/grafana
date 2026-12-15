@@ -321,7 +321,7 @@ export const MegaMenu = memo(
           </div>
           {showUtilityRows && (
             <>
-              <hr className={styles.dividerLine} />
+              <hr className={cx(styles.dividerLine, styles.utilityDivider)} />
               <MegaMenuUtilityFooter onNavigate={state.megaMenuDocked ? undefined : onClose} />
             </>
           )}
@@ -417,6 +417,11 @@ const getStyles = (theme: GrafanaTheme2, visualRefreshEnabled: boolean) => {
       },
     }),
     // The section above already leaves room below its last row.
+    // The section above already ends in its own padding, so the divider keeps close to it
+    utilityDivider: css({
+      marginTop: 0,
+      marginBottom: theme.spacing(0.5),
+    }),
     menuActionDivider: css({
       marginTop: 0,
     }),

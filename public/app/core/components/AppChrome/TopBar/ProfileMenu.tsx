@@ -1,6 +1,5 @@
 import { cloneDeep } from 'lodash';
 import { type ReactElement, type ReactNode } from 'react';
-import { useToggle } from 'react-use';
 
 import { type NavModelItem, PluginExtensionPoints } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -11,10 +10,9 @@ import { SETUPGUIDE_APP_ID } from 'app/core/appPluginIds';
 import { clearLoginSectionTitle } from 'app/core/services/loginSectionTitle';
 import { usePluginComponents } from 'app/features/plugins/extensions/usePluginComponents';
 
-import { ThemeSelectorDrawer } from '../../ThemeSelector/ThemeSelectorDrawer';
 import { enrichWithInteractionTracking } from '../MegaMenu/utils';
-import { NewsContainer } from '../News/NewsDrawer';
 
+import { useProfileDrawers } from './ProfileDrawers';
 import { TopNavBarMenu } from './TopNavBarMenu';
 
 export interface ProfileMenuProps {
@@ -38,8 +36,7 @@ export function ProfileMenu({
   children,
 }: ProfileMenuProps) {
   const node = enrichWithInteractionTracking(cloneDeep(profileNode), false);
-  const [showNewsDrawer, onToggleShowNewsDrawer] = useToggle(false);
-  const [showThemeDrawer, onToggleThemeDrawer] = useToggle(false);
+  const { toggleNews, toggleTheme } = useProfileDrawers();
   const { components } = usePluginComponents({
     extensionPointId: PluginExtensionPoints.UserProfileMenu,
   });
@@ -52,18 +49,14 @@ export function ProfileMenu({
     <TopNavBarMenu node={profileNode} detail={detail}>
       <>
         {menuItems}
-        <MenuItem icon="palette" onClick={onToggleThemeDrawer} label={t('profile.change-theme', 'Change theme')} />
+        <MenuItem icon="palette" onClick={toggleTheme} label={t('profile.change-theme', 'Change theme')} />
         <Menu.Item
           icon="monitor"
           onClick={onToggleKioskMode}
           label={t('profile.enable-kiosk-mode', 'Enable kiosk mode')}
         />
         {config.newsFeedEnabled && (
-          <MenuItem
-            icon="rss"
-            onClick={onToggleShowNewsDrawer}
-            label={t('navigation.rss-button', 'Latest from the blog')}
-          />
+          <MenuItem icon="rss" onClick={toggleNews} label={t('navigation.rss-button', 'Latest from the blog')} />
         )}
         {renderLimitedComponents({
           props: {},
@@ -88,12 +81,8 @@ export function ProfileMenu({
   );
 
   return (
-    <>
-      <Dropdown overlay={renderMenu} placement={placement}>
-        {children}
-      </Dropdown>
-      {showNewsDrawer && <NewsContainer onClose={onToggleShowNewsDrawer} />}
-      {showThemeDrawer && <ThemeSelectorDrawer onClose={onToggleThemeDrawer} />}
-    </>
+    <Dropdown overlay={renderMenu} placement={placement}>
+      {children}
+    </Dropdown>
   );
 }
