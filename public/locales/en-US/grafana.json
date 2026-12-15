@@ -14268,6 +14268,7 @@
     "duplicate": {
       "action": "Duplicate",
       "error": "Failed to duplicate notebook",
+      "success": "Notebook duplicated",
       "title": "Copy of {{title}}"
     },
     "export": {

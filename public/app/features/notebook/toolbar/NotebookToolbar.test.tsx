@@ -164,7 +164,7 @@ describe('NotebookToolbar', () => {
     return { ...rendered, scene, history };
   }
 
-  it('duplicates the latest saved notebook, reports one creation and opens the copy for editing', async () => {
+  it('confirms duplication after opening a copy of the latest saved notebook', async () => {
     const hasPermission = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
     setEchoSrv(new Echo());
     const createdEvent = jest.fn();
@@ -178,6 +178,7 @@ describe('NotebookToolbar', () => {
 
     await waitFor(() => expect(history.getLocation().pathname).toBe('/notebooks/nb-copy'));
     expect(history.getLocation().search).toBe('?edit=true&orgId=3');
+    expect(await screen.findByText('Notebook duplicated')).toBeInTheDocument();
     expect(awaitPendingSave).toHaveBeenCalledTimes(1);
     expect(duplicateNotebook).toHaveBeenCalledWith('nb1');
     expect(awaitPendingSave.mock.invocationCallOrder[0]).toBeLessThan(
@@ -210,6 +211,7 @@ describe('NotebookToolbar', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Duplicate' }));
 
     expect(await screen.findByText('Failed to duplicate notebook')).toBeInTheDocument();
+    expect(screen.queryByText('Notebook duplicated')).not.toBeInTheDocument();
     expect(history.getLocation().pathname).toBe('/');
     unsubscribe();
     expect(createdEvent).not.toHaveBeenCalled();

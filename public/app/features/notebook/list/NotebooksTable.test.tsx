@@ -147,14 +147,19 @@ describe('NotebooksTable duplicate', () => {
     jest.restoreAllMocks();
   });
 
-  it('opens the selected row’s copy in edit mode and reports one creation after it succeeds', async () => {
+  it('confirms duplication after opening the selected row’s copy in edit mode', async () => {
     let finishCopy = () => {};
     jest.mocked(duplicateNotebook).mockReturnValue(
       new Promise((resolve) => {
         finishCopy = () => resolve({ uid: 'nb-copy', url: '/notebooks/nb-copy', cellCount: 2 });
       })
     );
-    const { user } = renderTable([row(), row({ uid: 'nb2', title: 'Checkout errors' })]);
+    const { user } = render(
+      <>
+        <AppNotificationList />
+        <NotebooksTable notebooks={[row(), row({ uid: 'nb2', title: 'Checkout errors' })]} onTagClick={jest.fn()} />
+      </>
+    );
     const secondRow = await screen.findByRole('row', { name: /Checkout errors/ });
 
     await user.click(within(secondRow).getByRole('button', { name: 'More actions' }));
@@ -162,9 +167,11 @@ describe('NotebooksTable duplicate', () => {
 
     await waitFor(() => expect(duplicateNotebook).toHaveBeenCalledWith('nb2'));
     expect(createdEvent).not.toHaveBeenCalled();
+    expect(screen.queryByText('Notebook duplicated')).not.toBeInTheDocument();
     finishCopy();
     await waitFor(() => expect(locationService.getLocation().pathname).toBe('/notebooks/nb-copy'));
     expect(locationService.getLocation().search).toBe('?edit=true');
+    expect(await screen.findByText('Notebook duplicated')).toBeInTheDocument();
     expect(createdEvent.mock.calls).toEqual([
       [
         {

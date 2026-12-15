@@ -26,6 +26,7 @@ export function useDuplicateNotebook(source: NotebookDuplicateSource) {
         const created = await duplicateNotebook(uid);
         NotebookAnalytics.createdFromDuplicate(created.uid, source, created.cellCount);
         locationService.push(notebookEditUrl(created.uid));
+        notifyApp.success(t('notebooks.duplicate.success', 'Notebook duplicated'));
       } catch (error) {
         notifyApp.error(
           t('notebooks.duplicate.error', 'Failed to duplicate notebook'),
