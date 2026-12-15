@@ -234,6 +234,9 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 		meta.Includes = make([]pluginsv0alpha1.MetaInclude, 0, len(jsonData.Includes))
 		for _, include := range jsonData.Includes {
 			v0Include := pluginsv0alpha1.MetaInclude{}
+			if include.Slug != "" {
+				v0Include.Slug = &include.Slug
+			}
 			if include.UID != "" {
 				v0Include.Uid = &include.UID
 			}

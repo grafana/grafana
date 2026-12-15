@@ -96,9 +96,12 @@ func (h *Handler) pluginMetadata(r *http.Request, namespace, pluginID string) (*
 			include["slug"] = ""
 			continue
 		}
-		name, _ := include["name"].(string)
-		slug := slugify.Slugify(name)
-		include["slug"] = slug
+		slug, _ := include["slug"].(string)
+		if slug == "" {
+			name, _ := include["name"].(string)
+			slug = slugify.Slugify(name)
+			include["slug"] = slug
+		}
 		if include["defaultNav"] == true {
 			switch include["type"] {
 			case "page":

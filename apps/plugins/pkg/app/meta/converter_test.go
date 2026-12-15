@@ -257,7 +257,7 @@ func TestJsonDataToMetaJSONData(t *testing.T) {
 					DefaultNav: true,
 					Icon:       "dashboard",
 				},
-				{UID: "page-1", Type: "page", Name: "Page 1", Role: authlib.RoleViewer},
+				{UID: "page-1", Type: "page", Name: "Page 1", Slug: "home", Role: authlib.RoleViewer},
 			},
 		}
 
@@ -267,6 +267,9 @@ func TestJsonDataToMetaJSONData(t *testing.T) {
 		assert.Equal(t, pluginsv0alpha1.MetaIncludeTypeDashboard, *meta.Includes[0].Type)
 		assert.Equal(t, pluginsv0alpha1.MetaIncludeRoleAdmin, *meta.Includes[0].Role)
 		assert.Equal(t, pluginsv0alpha1.MetaIncludeRoleViewer, *meta.Includes[1].Role)
+		assert.Nil(t, meta.Includes[0].Slug)
+		require.NotNil(t, meta.Includes[1].Slug)
+		assert.Equal(t, "home", *meta.Includes[1].Slug)
 	})
 
 	t.Run("converts include role types", func(t *testing.T) {

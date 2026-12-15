@@ -211,10 +211,12 @@ func TestSettingsDatasourceMetadata(t *testing.T) {
 }
 
 func TestSettingsNavigationSubpath(t *testing.T) {
-	for _, tc := range []struct{ name, include, want string }{
-		{"page", `{"name":"Overview","type":"page","defaultNav":true}`, "/grafana/plugins/my-app/page/overview"},
-		{"dashboard", `{"name":"Overview","type":"dashboard","uid":"overview","defaultNav":true}`, "/grafana/d/overview"},
-		{"no default navigation", `{"name":"Overview","type":"page"}`, "/grafana"},
+	for _, tc := range []struct{ name, include, want, slug string }{
+		{"page", `{"name":"Overview","type":"page","defaultNav":true}`, "/grafana/plugins/my-app/page/overview", "overview"},
+		{"explicit page slug", `{"name":"Overview","slug":"home","type":"page","defaultNav":true}`, "/grafana/plugins/my-app/page/home", "home"},
+		{"empty page slug", `{"name":"Overview","slug":"","type":"page","defaultNav":true}`, "/grafana/plugins/my-app/page/overview", "overview"},
+		{"dashboard", `{"name":"Overview","type":"dashboard","uid":"overview","defaultNav":true}`, "/grafana/d/overview", "overview"},
+		{"no default navigation", `{"name":"Overview","type":"page"}`, "/grafana", "overview"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -228,7 +230,9 @@ func TestSettingsNavigationSubpath(t *testing.T) {
 			r := httptest.NewRequest(http.MethodGet, "/grafana/api/plugins/my-app/settings", nil)
 			(&Handler{API: api}).Serve(w, r, "default", Call{PluginID: "my-app", Subresource: Settings})
 			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
-			require.Equal(t, tc.want, decode(t, w)["defaultNavUrl"])
+			got := decode(t, w)
+			require.Equal(t, tc.want, got["defaultNavUrl"])
+			require.Equal(t, tc.slug, got["includes"].([]any)[0].(map[string]any)["slug"])
 		})
 	}
 }
