@@ -1816,6 +1816,35 @@ func TestCascadeDelete_RejectsCollectionDeleteOfFinalizerFolders(t *testing.T) {
 		require.True(t, apierrors.IsConflict(err), "got %v", err)
 	})
 
+	t.Run("a walk that failed is not reused for a sibling", func(t *testing.T) {
+		store := newStore(terminatingParent(), childOf("one", "parent"), childOf("two", "parent"))
+		reads := 0
+		store.beforeGet = func(name string) {
+			if name != "parent" {
+				return
+			}
+			reads++
+			if reads == 1 {
+				store.getErr = map[string]error{"parent": errors.New("transient")}
+			} else {
+				store.getErr = nil
+			}
+		}
+		_, err := deleter(t, store).DeleteCollection(ctxWithNamespace(), nil, &metav1.DeleteOptions{}, nil)
+		require.True(t, apierrors.IsConflict(err), "the second sibling reads the parent again, got %v", err)
+		require.False(t, store.deletedCollection)
+	})
+
+	t.Run("the delete backstop sees a delete that started after the preflight", func(t *testing.T) {
+		store := newStore(newFolder("parent"), childOf("child", "parent"))
+		_, err := deleter(t, store).DeleteCollection(ctxWithNamespace(), nil, &metav1.DeleteOptions{}, nil)
+		require.NoError(t, err)
+
+		store.existing["parent"].Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+		err = store.collectionValidation(ctxWithNamespace(), store.existing["child"])
+		require.True(t, apierrors.IsConflict(err), "got %v", err)
+	})
+
 	t.Run("siblings share one read of their parent", func(t *testing.T) {
 		store := newStore(newFolder("parent"), childOf("one", "parent"), childOf("two", "parent"), childOf("three", "parent"))
 		gets := 0
