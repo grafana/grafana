@@ -83,6 +83,16 @@ const getStyles = (theme: GrafanaTheme2) => {
       display: 'flex',
       flexDirection: 'column',
       gap: theme.spacing(1),
+      // Lets the logs panel take the space left below the other panels.
+      flex: 1,
+      minHeight: 0,
+    }),
+    autoSizer: css({
+      label: 'exploreAutoSizer',
+      display: 'flex',
+      flexDirection: 'column',
+      flex: 1,
+      minHeight: 0,
     }),
     queryContainer: css({
       label: 'queryContainer',
@@ -92,6 +102,8 @@ const getStyles = (theme: GrafanaTheme2) => {
       label: 'exploreContainer',
       display: 'flex',
       flexDirection: 'column',
+      // Fills the scroll container, so panels can grow into the space the queries leave free.
+      flexGrow: 1,
       marginBottom: theme.spacing(2),
     }),
     wrapper: css({
@@ -468,6 +480,9 @@ export class Explore extends PureComponent<Props, ExploreState> {
       display: 'flex',
       flexDirection: 'column',
       gap: theme.spacing(1),
+      // Takes whatever height is left in the pane; the logs panel inside adapts to it.
+      flex: '1 1 0',
+      minHeight: 0,
     });
     return (
       <ContentOutlineItem
@@ -762,7 +777,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
                         <ResponseErrorContainer exploreId={exploreId} />
                       </PanelContainer>
                     </ContentOutlineItem>
-                    <AutoSizer onResize={this.onResize} disableHeight>
+                    <AutoSizer className={styles.autoSizer} onResize={this.onResize} disableHeight>
                       {({ width }) => {
                         if (width === 0) {
                           return null;
