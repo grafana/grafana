@@ -367,9 +367,10 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
    * beside it. The container sits in a host that clips what lies above the controls, so an editor never
    * covers them, and Floating UI treats the host as the boundary a popover flips within. An active item's
    * anchor (the open editor) stays at the nearest visible edge while its element is scrolled away or under
-   * the sticky controls; a staged item's is hidden (`display: none`) then. Core does no collision handling
-   * of its own and never reads, styles or clears the content. Null when the item is not set or does not
-   * resolve.
+   * the sticky controls; a staged item's is hidden (`display: none`) then. The container takes no pointer
+   * events, since it sits over the pin: content that should take them sets `pointer-events: auto`. Core does
+   * no collision handling of its own and never reads, styles or clears the content. Null when the item is
+   * not set or does not resolve.
    */
   getAnnotationAnchor(id: string): HTMLElement | null;
   /**

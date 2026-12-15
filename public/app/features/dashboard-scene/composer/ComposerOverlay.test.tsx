@@ -463,6 +463,8 @@ describe('annotations', () => {
     // (28px) pin right of and above the tail.
     expect(pin).toHaveStyle({ left: '200px', top: '350px' });
     expect(anchor).toHaveStyle({ position: 'absolute', left: '214px', top: '336px' });
+    // It sits over the pin, so a click or hover on the pin's centre must reach the pin.
+    expect(anchor).toHaveStyle({ pointerEvents: 'none' });
 
     // Follows the element like the pin does.
     panelRect = { ...panelRect, top: 50 };

@@ -460,7 +460,8 @@ export class ComposerSession<Spec = ComposerDashboardSpec> implements ComposerSe
       anchor = document.createElement('div');
       anchor.dataset.composerAnnotationAnchor = id;
       // Floating UI only observes movement of non-empty anchors. The body scrolls beside the overlay.
-      Object.assign(anchor.style, { position: 'absolute', width: '1px', height: '1px', pointerEvents: 'auto' });
+      // The pixel sits over the pin's centre, so it lets the pointer through; the content takes it back itself.
+      Object.assign(anchor.style, { position: 'absolute', width: '1px', height: '1px', pointerEvents: 'none' });
       this.anchors.set(id, anchor);
       this.anchorHost?.appendChild(anchor);
       this.requestMeasure?.();
