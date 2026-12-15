@@ -20,7 +20,7 @@ func (h *Handler) authorizeSettingsWrite(r *http.Request, namespace, pluginID st
 	// Enabling and disabling are both settings updates in the legacy API.
 	ctx := request.WithNamespace(r.Context(), namespace)
 	ctx = request.WithRequestInfo(ctx, &request.RequestInfo{
-		IsResourceRequest: true, Verb: "update", APIGroup: "plugins.grafana.app", APIVersion: SettingsVersion,
+		IsResourceRequest: true, Verb: "update", APIGroup: "plugins.grafana.app", APIVersion: settingsVersion,
 		Resource: settingsResource, Name: pluginID, Namespace: namespace,
 	})
 	decision, _, err := h.SettingsWriteChecker(ctx, caller, pluginID)

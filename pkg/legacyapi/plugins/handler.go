@@ -59,7 +59,7 @@ type healthCheckResult struct {
 // health answers in the legacy shape: the plugin's status, message and
 // details, with 400 when the plugin is not healthy.
 func (h *Handler) health(w http.ResponseWriter, r *http.Request, namespace string, call Call) {
-	rsp, err := upstream.Do(h.API, r, http.MethodGet, call.APIPath(namespace), nil, nil)
+	rsp, err := upstream.Do(h.API, r, http.MethodGet, call.apiPath(namespace), nil, nil)
 	if err != nil {
 		upstream.WriteError(w, http.StatusInternalServerError, "Failed to check plugin health")
 		return
@@ -90,13 +90,21 @@ func (h *Handler) health(w http.ResponseWriter, r *http.Request, namespace strin
 func resourceRequest(r *http.Request, namespace string, call Call) *http.Request {
 	req := r.Clone(r.Context())
 	u := *r.URL
-	u.Path = call.APIPath(namespace)
+	u.Path = call.apiPath(namespace)
 	u.RawPath = ""
 	// Encoded slashes can be part of a route parameter rather than separators.
-	if rawCall, ok := ParsePath(r.URL.EscapedPath()); ok && call.Path != "" {
-		if decoded, err := url.PathUnescape(rawCall.Path); err == nil && decoded == call.Path {
-			prefix := &url.URL{Path: strings.TrimSuffix(u.Path, call.Path)}
-			u.RawPath = prefix.EscapedPath() + rawCall.Path
+	if call.Path != "" {
+		original := r.URL
+		if parsed, err := url.ParseRequestURI(r.RequestURI); err == nil {
+			original = parsed
+		}
+		rawPath := original.EscapedPath()
+		if start := legacyPathStart(rawPath); start >= 0 {
+			rawCall, _ := ParsePath(rawPath[start:])
+			if decoded, err := url.PathUnescape(rawCall.Path); err == nil && decoded == call.Path {
+				prefix := &url.URL{Path: strings.TrimSuffix(u.Path, call.Path)}
+				u.RawPath = prefix.EscapedPath() + rawCall.Path
+			}
 		}
 	}
 	req.URL = &u

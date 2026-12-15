@@ -103,11 +103,11 @@ func TestStandaloneSettingsWriteAuthorization(t *testing.T) {
 			if tc.want == http.StatusForbidden {
 				require.Empty(t, calls)
 			} else if !tc.enabled {
-				require.Equal(t, []string{"DELETE " + settingsPath}, calls)
+				require.Equal(t, []string{"DELETE " + testSettingsPath}, calls)
 			} else if tc.exists {
-				require.Equal(t, []string{"GET " + settingsPath, "PUT " + settingsPath}, calls)
+				require.Equal(t, []string{"GET " + testSettingsPath, "PUT " + testSettingsPath}, calls)
 			} else {
-				require.Equal(t, []string{"GET " + settingsPath, "POST " + strings.TrimSuffix(settingsPath, "/instance")}, calls)
+				require.Equal(t, []string{"GET " + testSettingsPath, "POST " + strings.TrimSuffix(testSettingsPath, "/instance")}, calls)
 			}
 			require.Equal(t, "Bearer caller-token", r.Header.Get("Authorization"))
 		})

@@ -33,7 +33,7 @@ func (h *Handler) getSettings(r *http.Request, namespace, pluginID string) (*app
 	if namespace == "" || (Call{PluginID: pluginID, Subresource: Settings}).validate() != nil {
 		return nil, &apiError{Status: http.StatusBadRequest, Message: "Invalid plugin request"}
 	}
-	rsp, err := upstream.Do(h.API, r, http.MethodGet, SettingsPath(namespace, pluginID), nil, nil)
+	rsp, err := upstream.Do(h.API, r, http.MethodGet, settingsPath(namespace, pluginID), nil, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (h *Handler) updateSettings(r *http.Request, namespace, pluginID string, en
 	if namespace == "" || (Call{PluginID: pluginID, Subresource: Settings}).validate() != nil {
 		return &apiError{Status: http.StatusBadRequest, Message: "Invalid plugin request"}
 	}
-	path := SettingsPath(namespace, pluginID)
+	path := settingsPath(namespace, pluginID)
 	if !enabled {
 		rsp, err := upstream.Do(h.SettingsWriteAPI, r, http.MethodDelete, path, nil, nil)
 		if err != nil {
@@ -82,7 +82,7 @@ func (h *Handler) updateSettings(r *http.Request, namespace, pluginID string, en
 		method = http.MethodPost
 		path = strings.TrimSuffix(path, "/"+settingsName)
 		obj = map[string]any{
-			"apiVersion": pluginID + "/" + SettingsVersion,
+			"apiVersion": pluginID + "/" + settingsVersion,
 			"kind":       "Settings",
 			"metadata":   map[string]any{"name": settingsName},
 		}

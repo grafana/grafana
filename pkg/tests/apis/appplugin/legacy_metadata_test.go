@@ -58,7 +58,7 @@ func TestIntegrationAppPluginLegacySettingsMetadata(t *testing.T) {
 		require.NotContains(t, response.Body.String(), "my-secret-value")
 		require.Equal(t, []string{
 			"/apis/plugins.grafana.app/v0alpha1/namespaces/" + namespace + "/metas/" + testAppID,
-			legacyplugins.SettingsPath(namespace, testAppID),
+			"/apis/" + testAppID + "/v0alpha1/namespaces/" + namespace + "/app/instance",
 		}, paths)
 	}
 }

@@ -14,10 +14,8 @@ import (
 	"strings"
 )
 
-// SettingsVersion is the app settings API version the legacy endpoints call.
-const SettingsVersion = "v0alpha1"
-
 const (
+	settingsVersion  = "v0alpha1"
 	settingsResource = "app"
 	settingsName     = "instance"
 	legacyPrefix     = "/api/plugins/"
@@ -81,17 +79,15 @@ func ParsePath(p string) (Call, bool) {
 	return call, true
 }
 
-// SettingsPath is the path of an app plugin's settings in the app settings API.
-func SettingsPath(namespace, pluginID string) string {
-	return "/apis/" + pluginID + "/" + SettingsVersion + "/namespaces/" + namespace + "/" + settingsResource + "/" + settingsName
+func settingsPath(namespace, pluginID string) string {
+	return "/apis/" + pluginID + "/" + settingsVersion + "/namespaces/" + namespace + "/" + settingsResource + "/" + settingsName
 }
 
-// APIPath is the path the app settings API serves the call at.
-func (c Call) APIPath(namespace string) string {
+func (c Call) apiPath(namespace string) string {
 	if c.Subresource == Settings {
-		return SettingsPath(namespace, c.PluginID)
+		return settingsPath(namespace, c.PluginID)
 	}
-	p := SettingsPath(namespace, c.PluginID) + "/" + string(c.Subresource)
+	p := settingsPath(namespace, c.PluginID) + "/" + string(c.Subresource)
 	if c.Path != "" {
 		p += "/" + c.Path
 	}

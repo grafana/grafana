@@ -2,6 +2,7 @@ package plugins
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -49,18 +50,18 @@ func TestParsePath(t *testing.T) {
 
 func TestCallAPIPath(t *testing.T) {
 	assert.Equal(t, "/apis/my-app/v0alpha1/namespaces/stacks-1/app/instance",
-		SettingsPath("stacks-1", "my-app"))
+		settingsPath("stacks-1", "my-app"))
 	assert.Equal(t, "/apis/my-app/v0alpha1/namespaces/stacks-1/app/instance/health",
-		Call{PluginID: "my-app", Subresource: Health}.APIPath("stacks-1"))
+		Call{PluginID: "my-app", Subresource: Health}.apiPath("stacks-1"))
 	assert.Equal(t, "/apis/my-app/v0alpha1/namespaces/default/app/instance/resources",
-		Call{PluginID: "my-app", Subresource: Resources}.APIPath("default"))
+		Call{PluginID: "my-app", Subresource: Resources}.apiPath("default"))
 	assert.Equal(t, "/apis/my-app/v0alpha1/namespaces/default/app/instance/resources/a/b",
-		Call{PluginID: "my-app", Subresource: Resources, Path: "a/b"}.APIPath("default"))
+		Call{PluginID: "my-app", Subresource: Resources, Path: "a/b"}.apiPath("default"))
 	assert.Equal(t, "/apis/my-app/v0alpha1/namespaces/default/app/instance/proxy/a/b",
-		Call{PluginID: "my-app", Subresource: Proxy, Path: "a/b"}.APIPath("default"))
+		Call{PluginID: "my-app", Subresource: Proxy, Path: "a/b"}.apiPath("default"))
 }
 
-const settingsPath = "/apis/my-app/v0alpha1/namespaces/default/app/instance"
+const testSettingsPath = "/apis/my-app/v0alpha1/namespaces/default/app/instance"
 
 // fakeAPI serves the settings subresources of my-app, refusing them like the
 // API does when the app is not enabled, and records the requests it gets.
@@ -77,14 +78,14 @@ func (f *fakeAPI) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.requests = append(f.requests, r)
 	f.bodies = append(f.bodies, string(body))
 	switch {
-	case !f.enabled && strings.HasPrefix(r.URL.Path, settingsPath+"/"):
+	case !f.enabled && strings.HasPrefix(r.URL.Path, testSettingsPath+"/"):
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"kind":"Status","message":"plugin is not enabled","code":400}`))
-	case r.URL.Path == settingsPath && f.settings != "":
+	case r.URL.Path == testSettingsPath && f.settings != "":
 		_, _ = w.Write([]byte(f.settings))
-	case r.URL.Path == settingsPath+"/health":
+	case r.URL.Path == testSettingsPath+"/health":
 		f.health(w)
-	case strings.HasPrefix(r.URL.Path, settingsPath+"/resources"):
+	case strings.HasPrefix(r.URL.Path, testSettingsPath+"/resources"):
 		w.Header().Set("X-Plugin", "yes")
 		w.WriteHeader(http.StatusCreated)
 		_, _ = w.Write([]byte("resource " + r.Method + " " + r.URL.Path + "?" + r.URL.RawQuery)) //nolint:gosec // the fake echoes the request it got
@@ -118,11 +119,11 @@ func TestHandlerResources(t *testing.T) {
 
 		assert.Equal(t, http.StatusCreated, rec.Code)
 		assert.Equal(t, "yes", rec.Header().Get("X-Plugin"))
-		assert.Equal(t, "resource POST "+settingsPath+"/resources/items/1?q=x", rec.Body.String())
+		assert.Equal(t, "resource POST "+testSettingsPath+"/resources/items/1?q=x", rec.Body.String())
 
 		require.Len(t, api.requests, 1)
 		resource := api.requests[0]
-		assert.Equal(t, settingsPath+"/resources/items/1?q=x", resource.RequestURI)
+		assert.Equal(t, testSettingsPath+"/resources/items/1?q=x", resource.RequestURI)
 		assert.Equal(t, "gzip", resource.Header.Get("Accept-Encoding"), "the resource call is passed on as is")
 		assert.Equal(t, "payload", api.bodies[0])
 	})
@@ -242,7 +243,7 @@ func TestHandlerUpdateSettings(t *testing.T) {
 				calls++
 				if calls == 1 {
 					require.Equal(t, http.MethodGet, r.Method)
-					require.Equal(t, settingsPath, r.URL.Path)
+					require.Equal(t, testSettingsPath, r.URL.Path)
 					if !exists {
 						w.WriteHeader(http.StatusNotFound)
 						return
@@ -260,12 +261,12 @@ func TestHandlerUpdateSettings(t *testing.T) {
 				require.Equal(t, map[string]any{"remove": true}, secure["remove"])
 				if exists {
 					require.Equal(t, http.MethodPut, r.Method)
-					require.Equal(t, settingsPath, r.URL.Path)
+					require.Equal(t, testSettingsPath, r.URL.Path)
 					require.Equal(t, "123", obj["metadata"].(map[string]any)["resourceVersion"])
 					require.Equal(t, map[string]any{"name": "ref"}, secure["keep"])
 				} else {
 					require.Equal(t, http.MethodPost, r.Method)
-					require.Equal(t, strings.TrimSuffix(settingsPath, "/instance"), r.URL.Path)
+					require.Equal(t, strings.TrimSuffix(testSettingsPath, "/instance"), r.URL.Path)
 				}
 				w.WriteHeader(http.StatusOK)
 			})
@@ -279,7 +280,7 @@ func TestHandlerUpdateSettings(t *testing.T) {
 		for _, status := range []int{http.StatusOK, http.StatusNotFound, http.StatusForbidden} {
 			api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				require.Equal(t, http.MethodDelete, r.Method)
-				require.Equal(t, settingsPath, r.URL.Path)
+				require.Equal(t, testSettingsPath, r.URL.Path)
 				w.WriteHeader(status)
 			})
 			err := (&Handler{API: api, SettingsWriteAPI: api}).updateSettings(httptest.NewRequest(http.MethodPost, "/", nil), "default", "my-app", false, nil, nil)
@@ -295,24 +296,33 @@ func TestHandlerUpdateSettings(t *testing.T) {
 }
 
 func TestHandlerPreservesEscapedPaths(t *testing.T) {
-	for _, path := range []string{
+	for _, endpoint := range []string{
 		"/api/plugins/my-app/resources/items/a%2Fb?q=x%2Fy",
 		"/api/plugin-proxy/my-app/items/a%2Fb?q=x%2Fy",
 	} {
-		t.Run(path, func(t *testing.T) {
-			r := httptest.NewRequest(http.MethodPost, path, strings.NewReader("payload"))
-			call, ok := ParsePath(r.URL.Path)
-			require.True(t, ok)
-			api := http.HandlerFunc(func(w http.ResponseWriter, forwarded *http.Request) {
-				require.Equal(t, settingsPath+"/"+string(call.Subresource)+"/items/a%2Fb?q=x%2Fy", forwarded.RequestURI)
-				require.Equal(t, settingsPath+"/"+string(call.Subresource)+"/items/a%2Fb", forwarded.URL.EscapedPath())
-				w.WriteHeader(http.StatusNoContent)
-			})
-			w := httptest.NewRecorder()
-			(&Handler{API: api}).Serve(w, r, "default", call)
-			require.Equal(t, http.StatusNoContent, w.Code)
-			require.Equal(t, path, r.URL.RequestURI(), "the original request is unchanged")
-		})
+		for _, prefix := range []string{"", "/grafana", "/api/gateway"} {
+			for _, stripped := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s%s/stripped=%t", prefix, endpoint, stripped), func(t *testing.T) {
+					r := httptest.NewRequest(http.MethodPost, prefix+endpoint, strings.NewReader("payload"))
+					call, ok := ParsePath(strings.TrimPrefix(r.URL.Path, prefix))
+					require.True(t, ok)
+					if stripped {
+						r.URL.Path = strings.TrimPrefix(r.URL.Path, prefix)
+					}
+					originalURL, originalURI := r.URL.RequestURI(), r.RequestURI
+					api := http.HandlerFunc(func(w http.ResponseWriter, forwarded *http.Request) {
+						require.Equal(t, testSettingsPath+"/"+string(call.Subresource)+"/items/a%2Fb?q=x%2Fy", forwarded.RequestURI)
+						require.Equal(t, testSettingsPath+"/"+string(call.Subresource)+"/items/a%2Fb", forwarded.URL.EscapedPath())
+						w.WriteHeader(http.StatusNoContent)
+					})
+					w := httptest.NewRecorder()
+					(&Handler{API: api}).Serve(w, r, "default", call)
+					require.Equal(t, http.StatusNoContent, w.Code)
+					require.Equal(t, originalURL, r.URL.RequestURI(), "the original URL is unchanged")
+					require.Equal(t, originalURI, r.RequestURI, "the original request URI is unchanged")
+				})
+			}
+		}
 	}
 }
 

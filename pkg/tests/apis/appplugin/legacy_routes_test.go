@@ -26,7 +26,7 @@ func legacyRequest(helper *apis.K8sTestHelper, path string) apis.K8sResponse[map
 	return apis.DoRequest(helper, apis.RequestParams{User: helper.Org1.Admin, Path: "/api/plugins/" + testAppID + path}, &map[string]any{})
 }
 
-// With appplugins.proxyLegacyAPIs, the legacy health and resources endpoints
+// With appplugins.rewriteLegacyAPIs, the legacy health and resources endpoints
 // of an app plugin load its settings from the API. In unified-only storage the
 // legacy settings table stays empty, so only the API knows the app is enabled.
 func TestIntegrationAppPluginLegacyRoutes(t *testing.T) {
@@ -47,7 +47,7 @@ func TestIntegrationAppPluginLegacyRoutes(t *testing.T) {
 }
 
 // An auto-enabled app serves the legacy endpoints before its settings are
-// saved, as it does without appplugins.proxyLegacyAPIs.
+// saved, as it does without appplugins.rewriteLegacyAPIs.
 func TestIntegrationAppPluginLegacyRoutesAutoEnabled(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
@@ -73,7 +73,7 @@ func requireCallsReachTheApp(t *testing.T, helper *apis.K8sTestHelper) {
 	}
 }
 
-// Without appplugins.proxyLegacyAPIs, the legacy endpoints read the legacy
+// Without appplugins.rewriteLegacyAPIs, the legacy endpoints read the legacy
 // settings table, which does not have the settings the API saved.
 func TestIntegrationAppPluginLegacyRoutesFlagDisabled(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
@@ -107,7 +107,7 @@ func saveTestAppSettings(t *testing.T, helper *apis.K8sTestHelper) {
 	require.NoError(t, err)
 }
 
-// With appplugins.proxyLegacyAPIs, the legacy settings endpoint of an app
+// With appplugins.rewriteLegacyAPIs, the legacy settings endpoint of an app
 // plugin reports the settings the API saved, which the legacy table does not
 // have in unified-only storage.
 func TestIntegrationAppPluginLegacySettings(t *testing.T) {
@@ -162,7 +162,7 @@ func legacyProxyRequest(helper *apis.K8sTestHelper, user apis.User, method, path
 
 // The legacy plugin-proxy endpoint forwards through the settings API's proxy
 // routes, which read the settings the API saved, when both
-// appplugins.proxyLegacyAPIs and appplugins.handleProxyRequests are on.
+// appplugins.rewriteLegacyAPIs and appplugins.handleProxyRequests are on.
 func TestIntegrationAppPluginLegacyProxy(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
@@ -198,7 +198,7 @@ func TestIntegrationAppPluginLegacyProxy(t *testing.T) {
 	})
 
 	for name, flags := range map[string][]string{
-		"without proxyLegacyAPIs":     {featuremgmt.FlagApppluginsHandleProxyRequests},
+		"without rewriteLegacyAPIs":   {featuremgmt.FlagApppluginsHandleProxyRequests},
 		"without handleProxyRequests": {featuremgmt.FlagApppluginsRewriteLegacyAPIs},
 	} {
 		t.Run("reads the legacy table "+name, func(t *testing.T) {

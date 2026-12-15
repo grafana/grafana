@@ -66,7 +66,7 @@ func TestSettingsJoinMetadata(t *testing.T) {
 				switch r.URL.Path {
 				case metadataPath:
 					_, _ = w.Write([]byte(tc.metadata))
-				case settingsPath:
+				case testSettingsPath:
 					w.WriteHeader(tc.settingsStatus)
 					_, _ = w.Write([]byte(`{"spec":{"key":"value"},"secure":{"token":{"name":"private-reference"}}}`))
 				default:
@@ -102,7 +102,7 @@ func TestSettingsJoinMetadata(t *testing.T) {
 			require.NotContains(t, w.Body.String(), "private-reference")
 			require.NotContains(t, w.Body.String(), "private-upstream")
 			require.NotContains(t, got, "iam")
-			require.Equal(t, []string{metadataPath, settingsPath}, paths)
+			require.Equal(t, []string{metadataPath, testSettingsPath}, paths)
 		})
 	}
 }
@@ -252,7 +252,7 @@ func TestSettingsMetadataFallback(t *testing.T) {
 						w.WriteHeader(tc.metadataStatus)
 						return
 					}
-					require.Equal(t, settingsPath, r.URL.Path)
+					require.Equal(t, testSettingsPath, r.URL.Path)
 					w.WriteHeader(tc.settingsStatus)
 				}),
 				MetadataFallback: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

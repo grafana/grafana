@@ -23,7 +23,7 @@ import (
 
 // appSettingsAPIHandler serves the legacy settings, health, resources or proxy endpoint of an
 // app plugin from the app settings API, when that API serves app plugin
-// settings and appplugins.proxyLegacyAPIs is enabled for the request. It
+// settings and appplugins.rewriteLegacyAPIs is enabled for the request. It
 // writes nothing otherwise, or for other plugins, so the legacy handlers after
 // it answer.
 func (hs *HTTPServer) appSettingsAPIHandler(sub legacyplugins.Subresource) web.Handler {
