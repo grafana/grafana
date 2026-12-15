@@ -1,13 +1,14 @@
 import { css } from '@emotion/css';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { useAsync } from 'react-use';
 
 import { locationUtil, type DataSourceSettings, type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { Trans, t } from '@grafana/i18n';
 import { useFavoriteDatasources, type FavoriteDatasources } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient, useDatasourcePluginMetas } from '@grafana/runtime/internal';
-import { EmptyState, LinkButton, TextLink, useStyles2, useTheme2 } from '@grafana/ui';
+import { areAllInstalledDatasourcePluginsKnown, getDatasourcePluginMetas } from '@grafana/runtime/internal';
+import { Alert, EmptyState, LinkButton, TextLink, useStyles2, useTheme2 } from '@grafana/ui';
 import { useQueryParams } from 'app/core/hooks/useQueryParams';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -31,7 +32,7 @@ const LOADING_SKELETON_COUNT = 20;
 const VIRTUAL_LIST_INITIAL_RECT = { width: 0, height: 500 };
 
 export function DataSourcesList() {
-  const { isLoading } = useLoadDataSources();
+  const { isLoading, loadError } = useLoadDataSources();
   const favoriteDataSources = useFavoriteDatasources();
   const [queryParams, updateQueryParams] = useQueryParams();
   const showFavoritesOnly = !!queryParams.starred;
@@ -51,6 +52,7 @@ export function DataSourcesList() {
       dataSources={dataSources}
       dataSourcesCount={dataSourcesCount}
       isLoading={isLoading}
+      loadError={loadError}
       hasCreateRights={hasCreateRights}
       hasWriteRights={hasWriteRights}
       hasExploreRights={hasExploreRights}
@@ -62,27 +64,25 @@ export function DataSourcesList() {
   );
 }
 
-/**
- * Undefined until the installed plugins are known. Only the MT plugin metas list every installed
- * plugin: the boot data metas cover only the plugins of the data sources the user can query.
- */
-function useIsPluginInstalled(): ((type: string) => boolean) | undefined {
-  const usesMTPluginMetas = getFeatureFlagClient().getBooleanValue(FlagKeys.PluginsUseMTPlugins, false);
-  const { value: metas } = useDatasourcePluginMetas();
-
-  return useMemo(() => {
-    if (!usesMTPluginMetas || !metas) {
+/** Undefined unless every installed plugin is known, so that a missing meta means the plugin is not installed. */
+export function useIsPluginInstalled(): ((type: string) => boolean) | undefined {
+  const { value } = useAsync(async () => {
+    if (!(await areAllInstalledDatasourcePluginsKnown())) {
       return undefined;
     }
+    const metas = await getDatasourcePluginMetas();
     const installed = new Set(metas.flatMap((meta) => [meta.id, ...(meta.aliasIDs ?? [])]));
     return (type: string) => installed.has(type);
-  }, [usesMTPluginMetas, metas]);
+  }, []);
+
+  return value;
 }
 
 export type ViewProps = {
   dataSources: DataSourceSettings[];
   dataSourcesCount: number;
   isLoading: boolean;
+  loadError?: string;
   hasCreateRights: boolean;
   hasWriteRights: boolean;
   hasExploreRights: boolean;
@@ -97,6 +97,7 @@ export function DataSourcesListView({
   dataSources: allDataSources,
   dataSourcesCount,
   isLoading,
+  loadError,
   hasCreateRights,
   hasWriteRights,
   hasExploreRights,
@@ -141,6 +142,14 @@ export function DataSourcesListView({
     gap: rowGap,
     initialRect: VIRTUAL_LIST_INITIAL_RECT,
   });
+
+  if (loadError) {
+    return (
+      <Alert severity="error" title={t('data-source-list.load-error.title', "Couldn't load the data sources")}>
+        {loadError}
+      </Alert>
+    );
+  }
 
   if (!isLoading && dataSourcesCount === 0) {
     return (

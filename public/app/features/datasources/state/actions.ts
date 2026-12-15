@@ -45,6 +45,7 @@ import {
   dataSourcePluginsLoaded,
   dataSourcesLoad,
   dataSourcesLoaded,
+  dataSourcesLoadFailed,
   initDataSourceSettingsFailed,
   initDataSourceSettingsSucceeded,
   testDataSourceFailed,
@@ -198,8 +199,12 @@ export function loadDataSources(): ThunkResult<Promise<void>> {
       return;
     }
     dispatch(dataSourcesLoad());
-    const response = await api.getDataSources();
-    dispatch(dataSourcesLoaded(response));
+    try {
+      const response = await api.getDataSources();
+      dispatch(dataSourcesLoaded(response));
+    } catch (err) {
+      dispatch(dataSourcesLoadFailed(getMessageFromError(err)));
+    }
   };
 }
 

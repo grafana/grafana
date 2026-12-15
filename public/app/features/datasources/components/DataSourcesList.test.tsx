@@ -1,13 +1,14 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render } from 'test/test-utils';
 
 import { selectors } from '@grafana/e2e-selectors';
+import { areAllInstalledDatasourcePluginsKnown, getDatasourcePluginMetas } from '@grafana/runtime/internal';
 import { mockBoundingClientRect } from '@grafana/test-utils';
 
-import { getMockDataSource, getMockDataSources } from '../mocks/dataSourcesMocks';
+import { getMockDataSource, getMockDataSourceMeta, getMockDataSources } from '../mocks/dataSourcesMocks';
 
-import { DataSourcesListView, type ViewProps } from './DataSourcesList';
+import { DataSourcesListView, useIsPluginInstalled, type ViewProps } from './DataSourcesList';
 
 // Mock the useFavoriteDatasources hook
 const mockIsFavoriteDatasource = jest.fn();
@@ -29,6 +30,12 @@ jest.mock('@grafana/runtime', () => {
     useFavoriteDatasources: () => mockUseFavoriteDatasources(),
   };
 });
+
+jest.mock('@grafana/runtime/internal', () => ({
+  ...jest.requireActual('@grafana/runtime/internal'),
+  areAllInstalledDatasourcePluginsKnown: jest.fn(),
+  getDatasourcePluginMetas: jest.fn(),
+}));
 
 // Mock the useQueryParams hook
 const mockUpdateQueryParams = jest.fn();
@@ -142,6 +149,14 @@ describe('<DataSourcesList>', () => {
     await waitFor(() => expect(list.children).toHaveLength(20));
   });
 
+  it('should show the load error instead of the empty state', async () => {
+    setup({ dataSources: [], dataSourcesCount: 0, loadError: 'Network error' });
+
+    expect(await screen.findByText("Couldn't load the data sources")).toBeInTheDocument();
+    expect(screen.getByText('Network error')).toBeInTheDocument();
+    expect(screen.queryByText('No data sources defined')).not.toBeInTheDocument();
+  });
+
   it('should have aria-label on list elements', async () => {
     setup();
 
@@ -193,5 +208,42 @@ describe('<DataSourcesList>', () => {
       expect(screen.getByRole('link', { name: 'dataSource-2' })).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'dataSource-1' })).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('useIsPluginInstalled', () => {
+  beforeEach(() => {
+    jest
+      .mocked(getDatasourcePluginMetas)
+      .mockResolvedValue([getMockDataSourceMeta({ id: 'grafana-postgresql-datasource', aliasIDs: ['postgres'] })]);
+  });
+
+  it('should tell the installed plugins and their aliases from the others when every installed plugin is known', async () => {
+    jest.mocked(areAllInstalledDatasourcePluginsKnown).mockResolvedValue(true);
+
+    const { result } = renderHook(() => useIsPluginInstalled());
+
+    await waitFor(() => expect(result.current).toBeDefined());
+    expect(result.current?.('grafana-postgresql-datasource')).toBe(true);
+    expect(result.current?.('postgres')).toBe(true);
+    expect(result.current?.('not-installed')).toBe(false);
+  });
+
+  it('should stay unknown when not every installed plugin is known', async () => {
+    jest.mocked(areAllInstalledDatasourcePluginsKnown).mockResolvedValue(false);
+
+    const { result } = renderHook(() => useIsPluginInstalled());
+
+    await waitFor(() => expect(areAllInstalledDatasourcePluginsKnown).toHaveBeenCalled());
+    expect(result.current).toBeUndefined();
+  });
+
+  it('should stay unknown when the installed plugins cannot be loaded', async () => {
+    jest.mocked(areAllInstalledDatasourcePluginsKnown).mockRejectedValue(new Error('Plugin metas failed to load'));
+
+    const { result } = renderHook(() => useIsPluginInstalled());
+
+    await waitFor(() => expect(areAllInstalledDatasourcePluginsKnown).toHaveBeenCalled());
+    expect(result.current).toBeUndefined();
   });
 });

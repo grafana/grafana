@@ -13,7 +13,9 @@ import {
   dataSourcePluginsLoad,
   dataSourcePluginsLoaded,
   dataSourceSettingsReducer,
+  dataSourcesLoad,
   dataSourcesLoaded,
+  dataSourcesLoadFailed,
   dataSourcesReducer,
   initDataSourceSettingsFailed,
   initDataSourceSettingsSucceeded,
@@ -49,6 +51,24 @@ describe('dataSourcesReducer', () => {
         .givenReducer(dataSourcesReducer, initialState)
         .whenActionIsDispatched(dataSourcesLoaded(dataSources))
         .thenStateShouldEqual({ ...initialState, isLoadingDataSources: false, dataSources, dataSourcesCount: 1 });
+    });
+  });
+
+  describe('when dataSourcesLoadFailed is dispatched', () => {
+    it('then it stops loading and keeps the error', () => {
+      reducerTester<DataSourcesState>()
+        .givenReducer(dataSourcesReducer, { ...initialState, isLoadingDataSources: true })
+        .whenActionIsDispatched(dataSourcesLoadFailed('Network error'))
+        .thenStateShouldEqual({ ...initialState, isLoadingDataSources: false, dataSourcesLoadError: 'Network error' });
+    });
+  });
+
+  describe('when dataSourcesLoad is dispatched after a failed load', () => {
+    it('then it clears the error', () => {
+      reducerTester<DataSourcesState>()
+        .givenReducer(dataSourcesReducer, { ...initialState, dataSourcesLoadError: 'Network error' })
+        .whenActionIsDispatched(dataSourcesLoad())
+        .thenStateShouldEqual({ ...initialState, isLoadingDataSources: true, dataSourcesLoadError: undefined });
     });
   });
 

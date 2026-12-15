@@ -4,6 +4,7 @@ import { lastValueFrom } from 'rxjs';
 import { type DataSourceSettings, type DataSourceJsonData } from '@grafana/data';
 import { config, getDataSourceInstanceList, isFetchError } from '@grafana/runtime';
 import {
+  areAllInstalledDatasourcePluginsKnown,
   type DataSourceConnectionWithMeta,
   FlagKeys,
   getDataSourceConnections,
@@ -58,10 +59,9 @@ function toListDataSourceSettings(connection: DataSourceConnectionWithMeta): Dat
 
 const getApiGroupNotFoundError = (uid: string) => new Error(`Could not find data source group with uid: "${uid}"`);
 
-// The cache drops data sources whose plugin is not installed. Only the MT plugin metas list every
-// installed plugin; the boot data ones cover only the plugins of data sources the user can query.
+// The cache drops data sources whose plugin is not installed, so the group lookup can't tell them apart.
 async function getDataSourceLoadError(uid: string): Promise<Error> {
-  if (!getFeatureFlagClient().getBooleanValue(FlagKeys.PluginsUseMTPlugins, false)) {
+  if (!(await areAllInstalledDatasourcePluginsKnown().catch(() => false))) {
     return getApiGroupNotFoundError(uid);
   }
   const connection = await getDataSourceConnections().then(

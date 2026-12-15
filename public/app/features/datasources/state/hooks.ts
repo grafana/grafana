@@ -52,12 +52,13 @@ export const useLoadDataSources = () => {
   const dispatch = useDispatch();
   const isLoading = useSelector((state) => state.dataSources.isLoadingDataSources);
   const dataSources = useSelector((state) => state.dataSources.dataSources);
+  const loadError = useSelector((state) => state.dataSources.dataSourcesLoadError);
 
   useEffect(() => {
     dispatch(loadDataSources());
   }, [dispatch]);
 
-  return { isLoading, dataSources };
+  return { isLoading, dataSources, loadError };
 };
 
 export const useLoadDataSourcePlugins = () => {

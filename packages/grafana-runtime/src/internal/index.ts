@@ -52,6 +52,7 @@ export {
   setAppPluginMetas,
 } from '../services/pluginMeta/apps';
 export {
+  areAllInstalledDatasourcePluginsKnown,
   getDatasourcePluginMeta,
   getDatasourcePluginMetas,
   setDatasourcePluginMetas,

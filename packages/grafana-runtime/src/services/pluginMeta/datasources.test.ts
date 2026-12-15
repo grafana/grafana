@@ -8,6 +8,7 @@ import { setLogger } from '../logging/registry';
 
 import { FALLBACK_TO_BOOTDATA_ERROR_WARNING, FALLBACK_TO_BOOTDATA_WARNING } from './constants';
 import {
+  areAllInstalledDatasourcePluginsKnown,
   getDatasourcePluginMeta,
   getDatasourcePluginMetas,
   refetchDatasourcePluginMetas,
@@ -97,6 +98,10 @@ describe('when plugins.useMTPlugins flag is enabled', () => {
       expect(result.map((m) => m.id).sort()).toEqual([...datasourceIdsFromApi].sort());
       expect(result.every((m) => m.type === PluginType.datasource)).toBe(true);
       expect(logPluginMetaWarningMock).not.toHaveBeenCalled();
+    });
+
+    it('areAllInstalledDatasourcePluginsKnown should be true', async () => {
+      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(true);
     });
 
     it('getDatasourcePluginMeta should return the mapped meta for a known id', async () => {
@@ -216,6 +221,10 @@ describe('when plugins.useMTPlugins flag is enabled', () => {
       config.datasources = originalConfigDatasources;
     });
 
+    it('areAllInstalledDatasourcePluginsKnown should be false after the fallback to bootdata', async () => {
+      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(false);
+    });
+
     it('should fall back to bootdata when API returns empty', async () => {
       const result = await getDatasourcePluginMetas();
 
@@ -249,6 +258,10 @@ describe('when plugins.useMTPlugins flag is enabled', () => {
 
     afterEach(() => {
       config.datasources = originalConfigDatasources;
+    });
+
+    it('areAllInstalledDatasourcePluginsKnown should be false after the fallback to bootdata', async () => {
+      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(false);
     });
 
     it('should fall back to bootdata when plugin metas fail to load', async () => {
@@ -299,6 +312,16 @@ describe('when plugins.useMTPlugins flag is enabled', () => {
       expect(result).toEqual([prometheusMeta]);
       expect(initPluginMetasMock).not.toHaveBeenCalled();
     });
+
+    it('areAllInstalledDatasourcePluginsKnown should be false after a refetch falls back to bootdata', async () => {
+      refetchPluginMetasMock.mockResolvedValueOnce(v0alpha1Response);
+      await refetchDatasourcePluginMetas();
+      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(true);
+
+      await refetchDatasourcePluginMetas();
+
+      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(false);
+    });
   });
 });
 
@@ -329,6 +352,10 @@ describe('when plugins.useMTPlugins flag is disabled', () => {
 
       expect(result).toEqual(null);
       expect(initPluginMetasMock).not.toHaveBeenCalled();
+    });
+
+    it('areAllInstalledDatasourcePluginsKnown should be false', async () => {
+      expect(await areAllInstalledDatasourcePluginsKnown()).toBe(false);
     });
   });
 

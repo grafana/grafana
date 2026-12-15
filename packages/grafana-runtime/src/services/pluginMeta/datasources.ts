@@ -13,6 +13,7 @@ import type { DatasourcePluginMetas, FrontendSettings, PluginMetasResponse } fro
 
 let datasources: DatasourcePluginMetas = {};
 let datasourcesByAliasIDs: DatasourcePluginMetas = {};
+let fromMTPluginsAPI = false;
 
 function initialized(): boolean {
   return Boolean(Object.keys(datasources).length);
@@ -40,9 +41,10 @@ function resolveAliasIDs(input: DatasourcePluginMetas): DatasourcePluginMetas {
   return byAliasIDs;
 }
 
-function setDatasourcesAndAliases(input: DatasourcePluginMetas) {
+function setDatasourcesAndAliases(input: DatasourcePluginMetas, fromMTPlugins = false) {
   datasources = input;
   datasourcesByAliasIDs = resolveAliasIDs(input);
+  fromMTPluginsAPI = fromMTPlugins;
 }
 
 export function getPluginIdFromDatasourceInstanceType(type: string, name: string) {
@@ -100,7 +102,7 @@ export async function setDatasourcePluginMetasFromResponse(metas: PluginMetasRes
   }
 
   const mapper = getDatasourcePluginMapper();
-  setDatasourcesAndAliases(mapper(metas));
+  setDatasourcesAndAliases(mapper(metas), true);
   logPluginMetaDebug('PluginMeta: initializing datasource plugins cache with meta values', {});
 }
 
@@ -141,6 +143,19 @@ export async function getDatasourcePluginMeta(pluginId: string): Promise<DataSou
   }
 
   return null;
+}
+
+/**
+ * Whether a data source type without a meta means that its plugin is not installed. Only the MT
+ * plugins API lists every installed plugin; the boot data metas, which it can also fall back to,
+ * cover only the plugins of the data sources the user can query.
+ */
+export async function areAllInstalledDatasourcePluginsKnown(): Promise<boolean> {
+  if (!initialized()) {
+    await initDatasourcePluginMetas();
+  }
+
+  return fromMTPluginsAPI && initialized();
 }
 
 export function setDatasourcePluginMetas(override: DatasourcePluginMetas): void {

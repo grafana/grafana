@@ -8868,6 +8868,9 @@
       "button-title": "Add data source",
       "pro-tip": "You can also define data sources through configuration files. <2>Learn more</2>",
       "title": "No data sources defined"
+    },
+    "load-error": {
+      "title": "Couldn't load the data sources"
     }
   },
   "data-source-picker": {

@@ -11,6 +11,7 @@ export interface DataSourcesState {
   dataSource: DataSourceSettings;
   dataSourceMeta: DataSourcePluginMeta;
   isLoadingDataSources: boolean;
+  dataSourcesLoadError?: string;
   isLoadingDataSourcePlugins: boolean;
   plugins: DataSourcePluginMeta[];
   categories: DataSourcePluginCategory[];

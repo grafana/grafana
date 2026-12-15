@@ -22,6 +22,7 @@ import { FlagKeys, setAPIDiscoveryForTesting, setDatasourcePluginMetas } from '@
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { type getBackendSrv } from 'app/core/services/backend_srv';
+import { contextSrv } from 'app/core/services/context_srv';
 import { type ThunkResult, type ThunkDispatch } from 'app/types/store';
 
 import * as api from '../api';
@@ -37,6 +38,7 @@ import {
   type TestDataSourceDependencies,
   initDataSourceSettings,
   loadDataSource,
+  loadDataSources,
   addDataSource,
   updateDataSource,
 } from './actions';
@@ -47,6 +49,8 @@ import {
   testDataSourceSucceeded,
   testDataSourceFailed,
   dataSourceLoaded,
+  dataSourcesLoad,
+  dataSourcesLoadFailed,
 } from './reducers';
 
 jest.mock('../api');
@@ -104,6 +108,27 @@ const failDataSourceTest = async (error: object) => {
 
   return dispatchedActions;
 };
+
+describe('loadDataSources()', () => {
+  let hasPermission: jest.SpyInstance;
+
+  beforeEach(() => {
+    hasPermission = jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    hasPermission.mockRestore();
+  });
+
+  it('should stop loading with the error when the data sources fail to load', async () => {
+    // addDataSource() queues a value it doesn't always consume, which would leak in here.
+    jest.mocked(api.getDataSources).mockReset().mockRejectedValueOnce(new Error('Network error'));
+
+    const dispatchedActions = await thunkTester({}).givenThunk(loadDataSources).whenThunkIsDispatched();
+
+    expect(dispatchedActions).toEqual([dataSourcesLoad(), dataSourcesLoadFailed('Network error')]);
+  });
+});
 
 describe('loadDataSource()', () => {
   it('should resolve to a data-source if a UID was used for fetching', async () => {
