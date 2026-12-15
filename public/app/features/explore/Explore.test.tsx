@@ -244,6 +244,34 @@ describe('Explore', () => {
     expect(screen.getByRole('button', { name: 'Add' })).toBeVisible();
   });
 
+  describe('fitting the logs to the pane', () => {
+    const logsOnly: Partial<Props> = {
+      showNodeGraph: false,
+      showFlameGraph: false,
+      showTrace: false,
+      showCustom: false,
+      showLogsSample: false,
+    };
+
+    it('lets the logs fill the pane when they are the last panel', async () => {
+      setup(logsOnly);
+      await screen.findByTestId(selectors.components.DataSourcePicker.container);
+
+      expect(screen.getByRole('main')).toHaveStyle({ flexGrow: '1' });
+    });
+
+    it.each(['showNodeGraph', 'showFlameGraph', 'showTrace', 'showCustom', 'showLogsSample'] as const)(
+      'keeps the logs at their own height when %s renders a panel after them',
+      async (panelAfterLogs) => {
+        setup({ ...logsOnly, [panelAfterLogs]: true });
+        await screen.findByTestId(selectors.components.DataSourcePicker.container);
+
+        expect(screen.getByRole('main')).toBeInTheDocument();
+        expect(screen.getByRole('main')).not.toHaveStyle({ flexGrow: '1' });
+      }
+    );
+  });
+
   describe('On small screens', () => {
     const windowWidth = global.innerWidth,
       windowHeight = global.innerHeight;
