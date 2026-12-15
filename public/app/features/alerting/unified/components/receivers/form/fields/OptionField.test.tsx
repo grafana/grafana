@@ -627,9 +627,11 @@ describe('OptionField', () => {
       expect(screen.getByText('Secrets')).toBeInTheDocument();
     });
 
-    it('submits dotted header names as literal object keys after editing an entry', async () => {
+    it('preserves an existing dotted header and its configured secret when saving and reopening the form', async () => {
       const user = userEvent.setup();
       const onSubmit = jest.fn();
+      const onResetSecureField = jest.fn();
+      const secureFields = { 'http_config.http_headers.X%2ERequest%2ETrace.secrets': true };
       const defaultValues = {
         test: {
           http_headers: {
@@ -638,16 +640,18 @@ describe('OptionField', () => {
         },
       };
 
-      function TestForm() {
-        const methods = useForm({ defaultValues });
+      function TestForm({ initialValues = defaultValues }: { initialValues?: typeof defaultValues }) {
+        const methods = useForm({ defaultValues: initialValues });
         return (
           <FormProvider {...methods}>
             <form onSubmit={methods.handleSubmit(onSubmit)}>
               <OptionField
                 option={option}
-                defaultValue={defaultValues.test.http_headers}
+                defaultValue={initialValues.test.http_headers}
                 pathPrefix="test."
-                secureFields={{}}
+                secureFieldPathPrefix="http_config."
+                secureFields={secureFields}
+                onResetSecureField={onResetSecureField}
               />
               <button type="submit">Save</button>
             </form>
@@ -655,10 +659,12 @@ describe('OptionField', () => {
         );
       }
 
-      render(<TestForm />);
+      const { unmount } = render(<TestForm />);
 
-      await user.clear(screen.getByDisplayValue('before'));
-      await user.type(screen.getByRole('textbox', { name: 'Values' }), 'after');
+      const valueInput = screen.getByDisplayValue('before');
+      expect(screen.getByDisplayValue('configured')).toBeInTheDocument();
+      await user.clear(valueInput);
+      await user.type(valueInput, 'after');
       await user.click(screen.getByRole('button', { name: 'Save' }));
 
       await waitFor(() => expect(onSubmit).toHaveBeenCalled());
@@ -669,6 +675,19 @@ describe('OptionField', () => {
           },
         },
       });
+
+      const savedValues = JSON.parse(JSON.stringify(onSubmit.mock.calls[0][0]));
+      unmount();
+      render(<TestForm initialValues={savedValues} />);
+
+      expect(screen.getByDisplayValue('X.Request.Trace')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('after')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('configured')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+      expect(onSubmit.mock.calls[1][0]).toEqual(savedValues);
+      expect(onResetSecureField).not.toHaveBeenCalled();
     });
   });
 });
