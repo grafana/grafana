@@ -7,11 +7,11 @@ import { omit } from 'lodash';
 
 import { type RoutingTree, type RoutingTreeRoute } from '@grafana/api-clients/rtkq/notifications.alerting/v1beta1';
 import { arrayUtils } from '@grafana/data';
-import { ROUTES_META_SYMBOL, type Route, type RouteWithID } from 'app/plugins/datasource/alertmanager/types';
+import { type Route, type RouteWithID } from 'app/plugins/datasource/alertmanager/types';
 
 import { type FormAmRoute } from '../types/amroutes';
 
-import { formAmRouteToAmRoute } from './amroutes';
+import { findExistingRoute, formAmRouteToAmRoute } from './amroutes';
 import { ERROR_NEWER_CONFIGURATION } from './k8s/errors';
 
 // add a form submission to the route tree

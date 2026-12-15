@@ -1,8 +1,8 @@
 import { type SelectableValue } from '@grafana/data';
 import {
   MatcherOperator,
-  ROUTES_META_SYMBOL,
   type ObjectMatcher,
+  ROUTES_META_SYMBOL,
   type Route,
   type RouteWithID,
 } from 'app/plugins/datasource/alertmanager/types';
