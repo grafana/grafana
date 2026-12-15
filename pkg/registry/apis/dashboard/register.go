@@ -326,6 +326,23 @@ func (b *DashboardsAPIBuilder) InstallSchema(scheme *runtime.Scheme) error {
 		return err
 	}
 
+	hub := schema.GroupVersion{Group: dashv0.GROUP, Version: runtime.APIVersionInternal}
+	for _, info := range []utils.ResourceInfo{
+		dashv0.DashboardResourceInfo,
+		dashv0.LibraryPanelResourceInfo,
+		dashv1.DashboardResourceInfo,
+		dashv2alpha1.DashboardResourceInfo,
+		dashv2beta1.DashboardResourceInfo,
+		dashv2beta1.VariableResourceInfo,
+		dashv2beta1.NotebookResourceInfo,
+		dashv2beta1.DashboardPreferencesResourceInfo,
+		dashv2.DashboardResourceInfo,
+		dashv2.VariableResourceInfo,
+	} {
+		gvk := info.GroupVersionKind()
+		scheme.AddKnownTypeWithName(hub.WithKind(gvk.Kind+gvk.Version), info.NewFunc())
+	}
+
 	for _, gvk := range []schema.GroupVersionKind{
 		dashv2beta1.VariableResourceInfo.GroupVersionKind(),
 		dashv2.VariableResourceInfo.GroupVersionKind(),
@@ -1352,7 +1369,7 @@ func (b *DashboardsAPIBuilder) storageForVersion(
 		return err
 	}
 	unified.AfterDelete = b.afterDelete
-	unified.UpdateStrategy = dashboardUpdateStrategy{unified.UpdateStrategy}
+	unified.UpdateStrategy = dashboardUpdateStrategy{unified.UpdateStrategy, dashboards.GroupVersion().String()}
 
 	if b.isStandalone {
 		storage[dashboards.StoragePath()] = draftHidingStorage{Store: unified, lifecycleExtras: b.lifecycleExtras}

@@ -272,7 +272,8 @@
       "metadata": {
         "name": "alerting.ruleQualityTeamPolicies",
         "resourceVersion": "1794592743390",
-        "creationTimestamp": "2026-11-13T17:59:03Z"
+        "creationTimestamp": "2026-11-13T17:59:03Z",
+        "deletionTimestamp": "2026-12-08T19:05:15Z"
       },
       "spec": {
         "description": "Enable team-scoped alert rule quality policies, one per team, alongside the org policy.",
@@ -3864,6 +3865,7 @@
         "name": "grafana.mobileEditDeprecation",
         "resourceVersion": "1796653343284",
         "creationTimestamp": "2026-10-21T16:14:15Z",
+        "deletionTimestamp": "2026-12-15T13:05:54Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-12-07 14:22:23.284088 +0000 UTC"
         }
@@ -7376,6 +7378,7 @@
         "name": "transformationsEmptyPlaceholder",
         "resourceVersion": "1795699798510",
         "creationTimestamp": "2025-11-17T13:57:05Z",
+        "deletionTimestamp": "2026-12-09T16:16:21Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-11-26 13:29:58.510529 +0000 UTC"
         }
