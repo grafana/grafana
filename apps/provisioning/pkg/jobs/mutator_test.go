@@ -179,3 +179,102 @@ func TestAdmissionMutator_Mutate_RejectsNonJob(t *testing.T) {
 	mutator := NewAdmissionMutator()
 	require.Error(t, mutator.Mutate(t.Context(), attrs, nil))
 }
+
+func mutateJob(t *testing.T, job *provisioning.Job) {
+	t.Helper()
+	attrs := admission.NewAttributesRecord(
+		job, nil,
+		schema.GroupVersionKind{},
+		"default", "",
+		provisioning.JobResourceInfo.GroupVersionResource(),
+		"", admission.Create, nil, false, nil,
+	)
+	require.NoError(t, NewAdmissionMutator().Mutate(t.Context(), attrs, nil))
+}
+
+func TestAdmissionMutator_Mutate_SetsName(t *testing.T) {
+	tests := []struct {
+		name string
+		spec provisioning.JobSpec
+		want string
+	}{
+		{
+			name: "pull and migrate share one name",
+			spec: provisioning.JobSpec{Repository: "repo", Action: provisioning.JobActionPull},
+			want: "repo-sync",
+		},
+		{
+			name: "migrate uses the same name as pull",
+			spec: provisioning.JobSpec{Repository: "repo", Action: provisioning.JobActionMigrate},
+			want: "repo-sync",
+		},
+		{
+			name: "pull request jobs have one name for each pull request",
+			spec: provisioning.JobSpec{
+				Repository:  "repo",
+				Action:      provisioning.JobActionPullRequest,
+				PullRequest: &provisioning.PullRequestJobOptions{PR: 12},
+			},
+			want: "repo-pr-12",
+		},
+		{
+			name: "other actions have one name for each action",
+			spec: provisioning.JobSpec{Repository: "repo", Action: provisioning.JobActionDelete},
+			want: "repo-delete",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			job := &provisioning.Job{Spec: tt.spec}
+			mutateJob(t, job)
+			assert.Equal(t, tt.want, job.Name)
+		})
+	}
+
+	t.Run("a name from the client is replaced", func(t *testing.T) {
+		job := &provisioning.Job{
+			ObjectMeta: metav1.ObjectMeta{Name: "chosen-by-client"},
+			Spec:       provisioning.JobSpec{Repository: "repo", Action: provisioning.JobActionPull},
+		}
+		mutateJob(t, job)
+		assert.Equal(t, "repo-sync", job.Name)
+	})
+
+	t.Run("test jobs get a different name each time", func(t *testing.T) {
+		first := &provisioning.Job{Spec: provisioning.JobSpec{Repository: "repo", Action: provisioning.JobActionTest}}
+		second := &provisioning.Job{Spec: provisioning.JobSpec{Repository: "repo", Action: provisioning.JobActionTest}}
+		mutateJob(t, first)
+		mutateJob(t, second)
+		assert.NotEqual(t, first.Name, second.Name)
+		assert.Contains(t, first.Name, "repo-test-")
+		assert.Contains(t, second.Name, "repo-test-")
+	})
+
+	t.Run("a job without a repository keeps its name for the validator to reject", func(t *testing.T) {
+		job := &provisioning.Job{
+			ObjectMeta: metav1.ObjectMeta{Name: "chosen-by-client"},
+			Spec:       provisioning.JobSpec{Action: provisioning.JobActionPull},
+		}
+		mutateJob(t, job)
+		assert.Equal(t, "chosen-by-client", job.Name)
+		assert.NotContains(t, job.Labels, LabelRepository)
+	})
+}
+
+func TestAdmissionMutator_Mutate_SetsRepositoryLabel(t *testing.T) {
+	t.Run("the label is set from the spec", func(t *testing.T) {
+		job := &provisioning.Job{Spec: provisioning.JobSpec{Repository: "repo", Action: provisioning.JobActionPull}}
+		mutateJob(t, job)
+		assert.Equal(t, "repo", job.Labels[LabelRepository])
+	})
+
+	t.Run("a label from the client is replaced and other labels stay", func(t *testing.T) {
+		job := &provisioning.Job{
+			ObjectMeta: metav1.ObjectMeta{Labels: map[string]string{LabelRepository: "other", "keep": "me"}},
+			Spec:       provisioning.JobSpec{Repository: "repo", Action: provisioning.JobActionPull},
+		}
+		mutateJob(t, job)
+		assert.Equal(t, map[string]string{LabelRepository: "repo", "keep": "me"}, job.Labels)
+	})
+}
