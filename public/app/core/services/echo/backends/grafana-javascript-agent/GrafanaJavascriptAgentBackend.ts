@@ -9,7 +9,7 @@ import {
   type Instrumentation,
 } from '@grafana/faro-web-sdk';
 import { TracingInstrumentation } from '@grafana/faro-web-tracing';
-import { type EchoBackend, type EchoEvent, EchoEventType } from '@grafana/runtime';
+import { config, type EchoBackend, type EchoEvent, EchoEventType } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { isMtFallbackConfigured } from 'app/core/navigation/mtFallback';
 
@@ -23,6 +23,19 @@ function isCrossOriginIframe() {
     return document.location.hostname !== window.parent.location.hostname;
   } catch (e) {
     return true;
+  }
+}
+
+function isBuiltInLoggingEndpoint(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint, window.location.href);
+    return (
+      url.origin === window.location.origin &&
+      (url.pathname === '/log-grafana-javascript-agent' ||
+        url.pathname === `${config.appSubUrl}/log-grafana-javascript-agent`)
+    );
+  } catch {
+    return false;
   }
 }
 
@@ -67,10 +80,10 @@ export class GrafanaJavascriptAgentBackend implements EchoBackend<
         new FetchTransport({
           url: options.customEndpoint,
           apiKey: options.apiKey,
-          // When session replay is enabled, gzip-compress request bodies via the browser's
-          // CompressionStream — session replay produces the large payloads that benefit most.
-          // Falls back to uncompressed when CompressionStream is unavailable.
-          ...(sessionReplayEnabled ? { requestCompression: true } : {}),
+          // The built-in logging endpoint accepts JSON but does not decompress request bodies.
+          ...(sessionReplayEnabled && !isBuiltInLoggingEndpoint(options.customEndpoint)
+            ? { requestCompression: true }
+            : {}),
         })
       );
     }

@@ -14,10 +14,18 @@ import {
   FrustrationInstrumentation,
 } from '@grafana/faro-web-sdk';
 import { TracingInstrumentation } from '@grafana/faro-web-tracing';
+import { config } from '@grafana/runtime';
 
 import { EchoSrvTransport } from './EchoSrvTransport';
 import { GrafanaJavascriptAgentBackend, TRACKING_URLS } from './GrafanaJavascriptAgentBackend';
 import { type GrafanaJavascriptAgentBackendOptions } from './types';
+
+const mockGetBooleanValue = jest.fn();
+
+jest.mock('@grafana/runtime/internal', () => ({
+  ...jest.requireActual('@grafana/runtime/internal'),
+  getFeatureFlagClient: () => ({ getBooleanValue: mockGetBooleanValue, getObjectValue: () => ({}) }),
+}));
 
 describe('GrafanaJavascriptAgentEchoBackend', () => {
   let mockedSetUser: jest.Mock;
@@ -25,6 +33,7 @@ describe('GrafanaJavascriptAgentEchoBackend', () => {
 
   beforeEach(() => {
     // arrange
+    mockGetBooleanValue.mockReturnValue(false);
     mockedSetUser = jest.fn();
     const mockedInstrumentationsForConfig: Instrumentation[] = [];
     const mockedInstrumentations = {
@@ -106,6 +115,46 @@ describe('GrafanaJavascriptAgentEchoBackend', () => {
     expect(initializeFaroMock.mock.calls[0][0].transports?.[1].getIgnoreUrls()).toEqual([
       '/log-grafana-javascript-agent',
     ]);
+  });
+
+  it.each([
+    ['/log-grafana-javascript-agent', undefined],
+    ['/log-grafana-javascript-agent?source=faro', undefined],
+    [`${window.location.origin}/log-grafana-javascript-agent`, undefined],
+    ['https://collector.example.com/collect/key', true],
+    ['https://collector.example.com/log-grafana-javascript-agent', true],
+  ])('configures compression for endpoint %s', (customEndpoint, requestCompression) => {
+    mockGetBooleanValue.mockReturnValue(true);
+
+    new GrafanaJavascriptAgentBackend({ ...options, customEndpoint });
+
+    const transport = initializeFaroMock.mock.calls[0][0].transports?.[1] as unknown as {
+      options: { requestCompression?: boolean };
+    };
+    expect(transport.options.requestCompression).toBe(requestCompression);
+  });
+
+  it('disables compression for the built-in endpoint under a subpath', () => {
+    const previousSubUrl = config.appSubUrl;
+    config.appSubUrl = '/grafana';
+    mockGetBooleanValue.mockReturnValue(true);
+    try {
+      new GrafanaJavascriptAgentBackend({ ...options, customEndpoint: '/grafana/log-grafana-javascript-agent' });
+      const transport = initializeFaroMock.mock.calls[0][0].transports?.[1] as unknown as {
+        options: { requestCompression?: boolean };
+      };
+      expect(transport.options.requestCompression).toBeUndefined();
+    } finally {
+      config.appSubUrl = previousSubUrl;
+    }
+  });
+
+  it('does not enable compression for a collector when replay is disabled', () => {
+    new GrafanaJavascriptAgentBackend({ ...options, customEndpoint: 'https://collector.example.com/collect/key' });
+    const transport = initializeFaroMock.mock.calls[0][0].transports?.[1] as unknown as {
+      options: { requestCompression?: boolean };
+    };
+    expect(transport.options.requestCompression).toBeUndefined();
   });
 
   it('will initialize GrafanaJavascriptAgent and set user', async () => {
