@@ -263,7 +263,7 @@ const APP_NAV_CONFIG: Record<string, AppNavConfig> = {
     sectionId: NavID.root,
     sortWeight: NavWeight.apps - 1,
     text: 'Resources',
-    icon: 'layers',
+    icon: 'gf-resources',
   },
 
   ////////////////////////

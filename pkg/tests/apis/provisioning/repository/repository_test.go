@@ -1807,6 +1807,7 @@ func TestIntegrationProvisioning_DeleteRepositoryClearsJobQueue(t *testing.T) {
 		Name:       repo,
 		SyncTarget: "folder",
 		SkipSync:   true,
+		Workflows:  []string{"write"},
 	})
 
 	// The remove-pending-jobs finalizer must be present for the queue to be cleared.
@@ -1832,10 +1833,22 @@ func TestIntegrationProvisioning_DeleteRepositoryClearsJobQueue(t *testing.T) {
 		return total
 	}
 
-	// Enqueue several jobs against the repository so the finalizer has queued work
-	// to clear when the repository is deleted.
-	for i := range 5 {
-		helper.CreatePullJob(t, fmt.Sprintf("%s-queued-%02d", repo, i), repo)
+	// Delete and move jobs are authorized against the file they change, so it must exist.
+	// The live job driver may run a job before the next one is created, so each job has its own file.
+	helper.WriteToProvisioningPath(t, "queued-delete.json", common.DashboardJSON("queued-delete", "Queued delete", 1))
+	helper.WriteToProvisioningPath(t, "queued-move.json", common.DashboardJSON("queued-move", "Queued move", 1))
+
+	// Enqueue several kinds of job against the repository so the finalizer has queued work
+	// to clear when the repository is deleted. A repository can queue only one job of each
+	// kind, so the jobs differ by action.
+	for _, spec := range []provisioning.JobSpec{
+		{Action: provisioning.JobActionPull, Pull: &provisioning.SyncJobOptions{}},
+		{Action: provisioning.JobActionDelete, Delete: &provisioning.DeleteJobOptions{Paths: []string{"queued-delete.json"}}},
+		{Action: provisioning.JobActionMove, Move: &provisioning.MoveJobOptions{Paths: []string{"queued-move.json"}, TargetPath: "moved/"}},
+		{Action: provisioning.JobActionFixFolderMetadata},
+	} {
+		spec.Repository = repo
+		helper.CreateJob(t, spec)
 	}
 
 	// Deleting the repository must run the finalizer to completion (proven by the

@@ -1564,7 +1564,6 @@ describe('panelMenuBehavior', () => {
     });
 
     it('drops Copy from the More... submenu when blocked on mobile', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
       setMobileViewport();
       const { menu, panel } = await buildTestScene({});
       panel.getPlugin = () => getPanelPlugin({ skipDataQuery: false });
@@ -1594,7 +1593,6 @@ describe('panelMenuBehavior', () => {
     });
 
     it('drops Edit from the menu when blocked on mobile', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
       setMobileViewport();
       const { scene, menu, panel } = await buildTestScene({});
       scene.setState({ editable: true });
@@ -1607,7 +1605,6 @@ describe('panelMenuBehavior', () => {
     });
 
     it('still offers Edit for a session already in full editing', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
       setMobileViewport();
       const { scene, menu, panel } = await buildTestScene({});
       scene.setState({ editable: true, isEditing: true });
