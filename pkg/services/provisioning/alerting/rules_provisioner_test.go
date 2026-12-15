@@ -116,6 +116,13 @@ func TestRuleProvisionerResolveFolder(t *testing.T) {
 		require.ErrorIs(t, err, folder.ErrInvalidUID)
 	})
 
+	t.Run("rejects the shared with me folder uid", func(t *testing.T) {
+		prov, _ := newTestRuleProvisioner(t)
+
+		_, err := prov.resolveFolder(ctx, groupWithFolder("Shared with me", folder.SharedWithMeFolderUID))
+		require.ErrorIs(t, err, folder.ErrInvalidUID)
+	})
+
 	t.Run("falls back to the title lookup when no uid is set", func(t *testing.T) {
 		prov, _ := newTestRuleProvisioner(t, &folder.Folder{UID: "by-title", Title: "Test", OrgID: 1})
 

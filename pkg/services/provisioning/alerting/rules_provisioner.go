@@ -113,7 +113,9 @@ func (prov *defaultAlertRuleProvisioner) resolveFolder(ctx context.Context, grou
 
 func (prov *defaultAlertRuleProvisioner) getOrCreateFolderByUID(
 	ctx context.Context, uid string, folderFullpath string, orgID int64) (string, error) {
-	if uid == accesscontrol.GeneralFolderUID {
+	// The folder service answers these reserved UIDs with a synthetic folder, so
+	// a successful Get would not mean a real destination exists.
+	if uid == accesscontrol.GeneralFolderUID || uid == folder.SharedWithMeFolderUID {
 		return "", folder.ErrInvalidUID
 	}
 	ctx, user := identity.WithServiceIdentity(ctx, orgID)
