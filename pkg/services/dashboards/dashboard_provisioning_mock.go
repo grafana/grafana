@@ -80,9 +80,9 @@ func (_m *FakeDashboardProvisioning) GetProvisionedDashboardData(ctx context.Con
 	return r0, r1
 }
 
-// GetProvisionedDashboardDataByDashboardID provides a mock function with given fields: ctx, dashboardID
-func (_m *FakeDashboardProvisioning) GetProvisionedDashboardDataByDashboardID(ctx context.Context, dashboardID int64) (*DashboardProvisioning, error) {
-	ret := _m.Called(ctx, dashboardID)
+// GetProvisionedDashboardDataByDashboardID provides a mock function with given fields: ctx, orgID, dashboardID
+func (_m *FakeDashboardProvisioning) GetProvisionedDashboardDataByDashboardID(ctx context.Context, orgID int64, dashboardID int64) (*DashboardProvisioning, error) {
+	ret := _m.Called(ctx, orgID, dashboardID)
 
 	if len(ret) == 0 {
 		panic("no return value specified for GetProvisionedDashboardDataByDashboardID")
@@ -90,19 +90,19 @@ func (_m *FakeDashboardProvisioning) GetProvisionedDashboardDataByDashboardID(ct
 
 	var r0 *DashboardProvisioning
 	var r1 error
-	if rf, ok := ret.Get(0).(func(context.Context, int64) (*DashboardProvisioning, error)); ok {
-		return rf(ctx, dashboardID)
+	if rf, ok := ret.Get(0).(func(context.Context, int64, int64) (*DashboardProvisioning, error)); ok {
+		return rf(ctx, orgID, dashboardID)
 	}
-	if rf, ok := ret.Get(0).(func(context.Context, int64) *DashboardProvisioning); ok {
-		r0 = rf(ctx, dashboardID)
+	if rf, ok := ret.Get(0).(func(context.Context, int64, int64) *DashboardProvisioning); ok {
+		r0 = rf(ctx, orgID, dashboardID)
 	} else {
 		if ret.Get(0) != nil {
 			r0 = ret.Get(0).(*DashboardProvisioning)
 		}
 	}
 
-	if rf, ok := ret.Get(1).(func(context.Context, int64) error); ok {
-		r1 = rf(ctx, dashboardID)
+	if rf, ok := ret.Get(1).(func(context.Context, int64, int64) error); ok {
+		r1 = rf(ctx, orgID, dashboardID)
 	} else {
 		r1 = ret.Error(1)
 	}

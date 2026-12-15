@@ -431,19 +431,12 @@ func TestGetProvisionedDashboardData(t *testing.T) {
 func TestGetProvisionedDashboardDataByDashboardID(t *testing.T) {
 	service := &DashboardServiceImpl{
 		cfg: setting.NewCfg(),
-		orgService: &orgtest.FakeOrgService{
-			ExpectedOrgs: []*org.OrgDTO{{ID: 1}, {ID: 2}},
-		},
 	}
 
 	ctx, k8sCliMock := setupK8sDashboardTests(service)
 	provisioningTimestamp := int64(1234567)
 	k8sCliMock.On("GetNamespace", mock.Anything, mock.Anything).Return("default")
-	k8sCliMock.On("Search", mock.Anything, int64(1), mock.Anything).Return(&resourcepb.ResourceSearchResponse{
-		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
-		Rows:         []*resourcepb.ResourceSearchRow{},
-		TotalHits:    0,
-	}, nil)
+	// Only the given organization is searched: any other Search call fails the mock.
 	k8sCliMock.On("Search", mock.Anything, int64(2), mock.Anything).Return(&resourcepb.ResourceSearchResponse{
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 		Fields: []*resourcepb.ResourceSearchField{
@@ -473,7 +466,7 @@ func TestGetProvisionedDashboardDataByDashboardID(t *testing.T) {
 		},
 		TotalHits: 1,
 	}, nil)
-	dash, err := service.GetProvisionedDashboardDataByDashboardID(ctx, 1)
+	dash, err := service.GetProvisionedDashboardDataByDashboardID(ctx, 2, 1)
 	require.NoError(t, err)
 	require.Equal(t, dash, &dashboards.DashboardProvisioning{
 		ID:          0,
