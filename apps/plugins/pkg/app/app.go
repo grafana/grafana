@@ -79,6 +79,8 @@ type PluginAppInstallerConfig struct {
 	// hooks always use the default provider so pre-commit storage mutations stay
 	// owned by this app.
 	WrapPluginStorageAfterHooks func(base PluginStorageAfterHookProvider) PluginStorageAfterHookProvider
+	// LocalMetaProvider makes metadata depend only on plugins installed in this process.
+	LocalMetaProvider meta.InstalledProvider
 }
 
 func NewPluginsAppInstaller(
@@ -149,8 +151,10 @@ func (p *PluginAppInstaller) InstallAPIs(
 
 	pluginMetaGVR := pluginsv0alpha1.MetaKind().GroupVersionResource()
 	pluginGVR := pluginsv0alpha1.PluginKind().GroupVersionResource()
+	metaStorage := NewMetaStorage(p.config.Logger, p.config.MetaProviderManager, clientFactory)
+	metaStorage.localMetaProvider = p.config.LocalMetaProvider
 	replacedStorage := map[schema.GroupVersionResource]rest.Storage{
-		pluginMetaGVR: NewMetaStorage(p.config.Logger, p.config.MetaProviderManager, clientFactory),
+		pluginMetaGVR: metaStorage,
 	}
 	wrappedStorage := map[schema.GroupVersionResource]func(rest.Storage) (rest.Storage, error){
 		pluginGVR: func(storage rest.Storage) (rest.Storage, error) {
