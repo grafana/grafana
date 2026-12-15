@@ -287,7 +287,7 @@ func TestRouteMux(t *testing.T) {
 	serve(http.MethodPost, root+"namespaces/org-2/testkinds/thing-1/reload")
 	require.NotNil(t, client.req, "kind route reaches the plugin")
 	require.Equal(t, "reload", client.req.GetPath())
-	require.Equal(t, "thing-1", client.req.GetParent().GetName())
+	require.Equal(t, "thing-1", client.req.GetResource().GetName())
 	require.Equal(t, "thing-1", get.gotName)
 
 	serve(http.MethodPut, root+"namespaces/org-2/items/abc")
@@ -444,7 +444,7 @@ func TestVersionRoutesCatchAll(t *testing.T) {
 	serve(root + "namespaces/org-2/testkinds/thing-1/files/deep/er")
 	require.NotNil(t, client.req, "a kind catch-all matches below the object")
 	require.Equal(t, "files/{path:*}", client.req.GetPath())
-	require.Equal(t, "thing-1", client.req.GetParent().GetName())
+	require.Equal(t, "thing-1", client.req.GetResource().GetName())
 
 	// ServeMux lets a catch-all match nothing, so the bare directory with a
 	// trailing slash reaches the route, and without one is redirected to it.
@@ -569,7 +569,7 @@ func TestRouteHandlerRouteInfo(t *testing.T) {
 		require.Equal(t, "v1alpha1", client.req.GetVersion())
 		require.Equal(t, "org-2", client.req.GetNamespace())
 		require.Equal(t, "foobar", client.req.GetPath())
-		require.Nil(t, client.req.GetParent())
+		require.Nil(t, client.req.GetResource())
 	})
 
 	// The plugin is handed the stored object so it does not have to read it back
@@ -600,10 +600,14 @@ func TestRouteHandlerRouteInfo(t *testing.T) {
 		require.Equal(t, gv.WithResource("testkinds"), get.gotGVR)
 		require.Equal(t, "thing-1", get.gotName)
 
-		parent := client.req.GetParent()
+		parent := client.req.GetResource()
 		require.NotNil(t, parent)
 		require.Equal(t, "reload", client.req.GetPath())
 		require.Equal(t, "testkinds", parent.GetResource())
+		require.Equal(t, gv.Group, parent.GetGroup())
+		require.Equal(t, gv.Version, parent.GetVersion())
+		require.Equal(t, "org-2", parent.GetNamespace())
+		require.Equal(t, "TestKind", parent.GetKind())
 		require.Equal(t, "thing-1", parent.GetName())
 		require.Equal(t, "42", parent.GetRv())
 
@@ -622,7 +626,7 @@ func TestRouteHandlerRouteInfo(t *testing.T) {
 			httptest.NewRecorder(), httptest.NewRequest(http.MethodPost, "/reload", nil))
 
 		require.Equal(t, "reload", client.req.GetPath())
-		require.Equal(t, "testkinds", client.req.GetParent().GetResource())
+		require.Equal(t, "testkinds", client.req.GetResource().GetResource())
 		require.Empty(t, get.gotName, "storage is not read when there is no name")
 	})
 
