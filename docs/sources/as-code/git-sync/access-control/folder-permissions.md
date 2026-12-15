@@ -10,7 +10,7 @@ labels:
     - enterprise
     - oss
     - cloud
-title: Git Sync folder permissions
+title: Manage resource access with folder permissions
 menuTitle: Resource access with folder permissions
 weight: 200
 canonical: https://grafana.com/docs/grafana/latest/as-code/git-sync/access-control/folder-permissions/
@@ -41,6 +41,8 @@ Each folder permission lets users do the following:
 ## Modify folder-level permissions
 
 Grafana attaches folder permissions to a folder's **UID**, not to its path in the Git repository. Git Sync stores this UID in the `metadata.name` field of the folder's `_folder.json` metadata file. For the metadata file schema and why it exists, refer to [The Git Sync folder metadata file](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/use-git-sync/#the-git-sync-folder-metadata-file).
+
+The repository's root folder is the exception. In a folder-type repository, the root folder's UID is the name of the `Repository` resource, and Git Sync doesn't read it from `_folder.json`. The root folder carries the default Editor and Viewer permissions, so use the `Repository` resource name when you target it, for example with Terraform.
 
 Because permissions reference the folder UID, keep the following in mind:
 

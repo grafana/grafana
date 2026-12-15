@@ -36,14 +36,19 @@ The following rules apply to Git Sync:
 
 Git Sync operations run as jobs. You need the `provisioning.jobs:create` permission to create any job. Also, **some job actions are restricted to administrators** and require the `provisioning.repositories:write` permission. This restriction prevents Editors from triggering repository-wide operations, even though they have `provisioning.jobs:create`.
 
-The following table lists the admin-only job actions and the permissions they require:
+The following table lists the job actions, the permissions they require, and who can run them:
 
-| Job action                          | Required permission                                                                                                                                                | Who can run it |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
-| Push (export resources to Git)      | `provisioning.jobs:create`, `provisioning.repositories:write`, and read on all supported resource types                                                            | Admins only    |
-| Migrate resources                   | `provisioning.jobs:create`, `provisioning.repositories:write`, read and create on all supported resource types, and delete depending on the sync target and branch | Admins only    |
-| Manual sync (pull from Git)         | `provisioning.jobs:create` and `provisioning.repositories:write`                                                                                                   | Admins only    |
-| Release / delete orphaned resources | `provisioning.jobs:create` and `provisioning.repositories:write`                                                                                                   | Admins only    |
+| Job action                          | Required permission                                                                                                                                                | Who can run it     |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------ |
+| Push (export resources to Git)      | `provisioning.jobs:create`, `provisioning.repositories:write`, and read on all supported resource types                                                            | Admins only        |
+| Migrate resources                   | `provisioning.jobs:create`, `provisioning.repositories:write`, read and create on all supported resource types, and delete depending on the sync target and branch | Admins only        |
+| Manual sync (pull from Git)         | `provisioning.jobs:create` and `provisioning.repositories:write`                                                                                                   | Admins only        |
+| Release / delete orphaned resources | `provisioning.jobs:create` and `provisioning.repositories:write`                                                                                                   | Admins only        |
+| Delete resources                    | `provisioning.jobs:create` and delete on each targeted resource                                                                                                    | Editors and Admins |
+| Move resources                      | `provisioning.jobs:create`, update on each moved resource, and create on the target folder                                                                         | Editors and Admins |
+| Fix folder metadata                 | `provisioning.jobs:create`                                                                                                                                         | Editors and Admins |
+
+Delete, move, and fix folder metadata jobs also need the repository's workflows to allow writes to the target branch, so they aren't available for read-only repositories. Fix folder metadata runs on the whole repository, not on a single folder.
 
 ## Repository subresource access
 
