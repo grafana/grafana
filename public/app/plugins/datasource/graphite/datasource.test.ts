@@ -1944,12 +1944,37 @@ describe('graphiteDatasource', () => {
       const result = ctx.ds.prepareBackendQueries(queries, {});
 
       expect(result).toEqual([
-        { refId: 'A', target: 'metric.a', datasource: ctx.ds.getRef() },
+        { refId: 'A', target: 'metric.a', datasource: { type: 'graphite', uid: 'graphiteUid' } },
         {
           refId: 'B',
           target: 'sumSeries(#A)',
           targetFull: 'sumSeries(metric.a)',
-          datasource: ctx.ds.getRef(),
+          datasource: { type: 'graphite', uid: 'graphiteUid' },
+        },
+      ]);
+    });
+
+    it('interpolates scoped variables', () => {
+      ctx.templateSrv.replace = jest
+        .fn()
+        .mockImplementation((target?: string, scopedVars?: ScopedVars) =>
+          (target ?? '').replaceAll('$metric', scopedVars?.metric?.value)
+        );
+      const queries: GraphiteQuery[] = [
+        { refId: 'A', target: '$metric' },
+        { refId: 'B', target: 'sumSeries(#A)' },
+      ];
+      const scopedVars = { metric: { text: 'scopedValue', value: 'scopedValue' } };
+
+      const result = ctx.ds.prepareBackendQueries(queries, scopedVars);
+
+      expect(result).toEqual([
+        { refId: 'A', target: 'scopedValue', datasource: { type: 'graphite', uid: 'graphiteUid' } },
+        {
+          refId: 'B',
+          target: 'sumSeries(#A)',
+          targetFull: 'sumSeries(scopedValue)',
+          datasource: { type: 'graphite', uid: 'graphiteUid' },
         },
       ]);
     });

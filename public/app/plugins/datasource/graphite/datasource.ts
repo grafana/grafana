@@ -234,8 +234,7 @@ export class GraphiteDatasource
   }
 
   // Server-side expressions send these queries to the backend without `query()`, which resolves
-  // `#A` references. `applyTemplateVariables` sees one query at a time and can't resolve them, so
-  // keep using `interpolateVariablesInQueries`, which gets all of them at once.
+  // `#A` references. `applyTemplateVariables` sees one query at a time, so it can't resolve them.
   prepareBackendQueries(queries: GraphiteQuery[], scopedVars: ScopedVars): GraphiteQuery[] {
     return this.interpolateVariablesInQueries(queries, scopedVars);
   }
