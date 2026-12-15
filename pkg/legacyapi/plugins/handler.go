@@ -1,13 +1,16 @@
 package plugins
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
 
+	"k8s.io/apiserver/pkg/authorization/authorizer"
+
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/legacyapi/internal/upstream"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 )
 
 // Handler answers legacy app plugin calls from the app settings API.
@@ -18,8 +21,8 @@ type Handler struct {
 	// headers.
 	API http.Handler
 	// SettingsWriteChecker checks the caller's scoped plugins:write permission.
-	// Gateways can use pluginaccesscontrol.NewSettingsWriteCheckerWithClient.
-	SettingsWriteChecker pluginaccesscontrol.AppAccessChecker
+	// The host supplies its local permission evaluator or an AuthZ client.
+	SettingsWriteChecker func(context.Context, identity.Requester, string) (authorizer.Decision, string, error)
 	// SettingsWriteAPI uses service credentials (such as an access token) for
 	// the read/create/update/delete sequence after SettingsWriteChecker allows it.
 	// It must replace the caller's credentials before forwarding over HTTP.

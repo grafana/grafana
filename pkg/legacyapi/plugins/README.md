@@ -8,8 +8,8 @@ caller's concrete namespace to `Serve`.
 Settings POST authorization happens inside this package. Configure both:
 
 - `SettingsWriteChecker`: checks `plugins:write` scoped to the target plugin.
-  Grafana uses `pluginaccesscontrol.NewSettingsWriteChecker`; a gateway can use
-  `pluginaccesscontrol.NewSettingsWriteCheckerWithClient` with its AuthZ client.
+  Grafana uses `pluginaccesscontrol.NewSettingsWriteChecker`; a gateway supplies
+  a function that checks this permission with its AuthZ client.
   The handler supplies the namespace and an `update` request info record for
   both enabling and disabling.
 - `SettingsWriteAPI`: an upstream authenticated as the service, with permission

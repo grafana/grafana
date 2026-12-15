@@ -15,27 +15,20 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
-	"github.com/grafana/grafana/pkg/services/accesscontrol"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 )
-
-type permissionAccessControl struct{ accesscontrol.AccessControl }
-
-func (permissionAccessControl) Evaluate(_ context.Context, user identity.Requester, evaluator accesscontrol.Evaluator) (bool, error) {
-	return evaluator.Evaluate(user.GetPermissions()), nil
-}
 
 func TestStandaloneSettingsWriteAuthorization(t *testing.T) {
 	for _, tc := range []struct {
-		name, scope     string
+		name            string
+		decision        authorizer.Decision
 		enabled, exists bool
 		want            int
 	}{
-		{"enable", "plugins:id:my-app", true, false, http.StatusOK},
-		{"update", "plugins:id:my-app", true, true, http.StatusOK},
-		{"disable", "plugins:id:my-app", false, true, http.StatusOK},
-		{"other plugin", "plugins:id:other-app", true, false, http.StatusForbidden},
-		{"no permissions", "", true, false, http.StatusForbidden},
+		{"enable", authorizer.DecisionAllow, true, false, http.StatusOK},
+		{"update", authorizer.DecisionAllow, true, true, http.StatusOK},
+		{"disable", authorizer.DecisionAllow, false, true, http.StatusOK},
+		{"denied", authorizer.DecisionDeny, true, false, http.StatusForbidden},
+		{"no opinion", authorizer.DecisionNoOpinion, true, false, http.StatusForbidden},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var calls []string
@@ -63,8 +56,7 @@ func TestStandaloneSettingsWriteAuthorization(t *testing.T) {
 				pr.Out.Header.Del("Cookie")
 				pr.Out.Header.Del("X-Grafana-Id")
 			}}
-			caller := &identity.StaticRequester{OrgID: 1, Namespace: "default", Permissions: map[int64]map[string][]string{1: {pluginaccesscontrol.ActionWrite: {tc.scope}}}}
-			checker := pluginaccesscontrol.NewSettingsWriteChecker(permissionAccessControl{})
+			caller := &identity.StaticRequester{OrgID: 1, Namespace: "default"}
 			checked := false
 			h := &Handler{
 				API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -83,7 +75,7 @@ func TestStandaloneSettingsWriteAuthorization(t *testing.T) {
 					require.Equal(t, "app", info.Resource)
 					require.Equal(t, "my-app", info.Name)
 					require.Equal(t, "default", info.Namespace)
-					return checker(ctx, user, id)
+					return tc.decision, "", nil
 				},
 				SettingsWriteAPI: serviceAPI,
 			}
