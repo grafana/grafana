@@ -510,7 +510,7 @@ func TestQueryFrames_InvalidJSON(t *testing.T) {
 		} {
 			t.Run(name, func(t *testing.T) {
 				input := data.NewFrame("A", data.NewField("id", nil, []int64{1, 2, 3}), field).SetRefID("A")
-				got, err := db.QueryFrames(context.Background(), &testTracer{}, "B", query, data.Frames{input})
+				got, err := db.QueryFrames(t.Context(), &testTracer{}, "B", query, data.Frames{input})
 				require.NoError(t, err)
 
 				isNull, _ := got.FieldByName("is_null")
@@ -533,7 +533,7 @@ func TestQueryFrames_InvalidJSON(t *testing.T) {
 			data.NewField("payload", nil, []json.RawMessage{json.RawMessage(`{not json`), json.RawMessage(`{"ok":true}`)}),
 			data.NewField("bin", nil, []json.RawMessage{json.RawMessage("\x01"), json.RawMessage("\x02")}),
 		).SetRefID("A")
-		got, err := db.QueryFrames(context.Background(), &testTracer{}, "B", `SELECT COUNT(*) AS n FROM A`, data.Frames{input})
+		got, err := db.QueryFrames(t.Context(), &testTracer{}, "B", `SELECT COUNT(*) AS n FROM A`, data.Frames{input})
 		require.NoError(t, err)
 
 		n, _ := got.Fields[0].ConcreteAt(0)
@@ -557,7 +557,7 @@ func TestQueryFrames_InvalidJSON(t *testing.T) {
 			}),
 		).SetRefID("A")
 
-		got, err := db.QueryFrames(context.Background(), &testTracer{}, "B", query, data.Frames{input})
+		got, err := db.QueryFrames(t.Context(), &testTracer{}, "B", query, data.Frames{input})
 		require.NoError(t, err)
 
 		isNull, idx := got.FieldByName("is_null")
