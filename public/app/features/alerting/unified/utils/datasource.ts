@@ -9,6 +9,7 @@ import {
 } from '@grafana/alerting/internal';
 import { type DataSourceInstanceSettings, type DataSourceJsonData, type DataSourceSettings } from '@grafana/data';
 import { config, getDataSourceSrv } from '@grafana/runtime';
+import { getDataSourceInstanceList } from '@grafana/runtime/unstable';
 import { AlertmanagerChoice } from 'app/plugins/datasource/alertmanager/types';
 import {
   type DataSourceRulesSourceIdentifier as DataSourceRulesSourceIdentifier,
@@ -270,6 +271,7 @@ export function getRulesSourceByName(name: string): RulesSource | undefined {
   return getDataSourceByName(name);
 }
 
+/** @deprecated Use {@link getDatasourceAPIUidAsync} instead. */
 export function getDatasourceAPIUid(dataSourceName: string) {
   if (dataSourceName === GRAFANA_RULES_SOURCE_NAME) {
     return GRAFANA_RULES_SOURCE_NAME;
@@ -280,6 +282,20 @@ export function getDatasourceAPIUid(dataSourceName: string) {
     throw new Error(`Datasource "${dataSourceName}" not found`);
   }
   return ds.uid;
+}
+
+// TODO: Rename to getDatasourceAPIUid after all callers migrate and the synchronous function is removed.
+export async function getDatasourceAPIUidAsync(dataSourceName: string): Promise<string> {
+  if (dataSourceName === GRAFANA_RULES_SOURCE_NAME) {
+    return GRAFANA_RULES_SOURCE_NAME;
+  }
+
+  const dataSources = await getDataSourceInstanceList({ all: true });
+  const dataSource = dataSources.find((item) => item.name === dataSourceName);
+  if (!dataSource) {
+    throw new Error(`Datasource "${dataSourceName}" not found`);
+  }
+  return dataSource.uid;
 }
 
 export function getFirstCompatibleDataSource(): DataSourceInstanceSettings<DataSourceJsonData> | undefined {
