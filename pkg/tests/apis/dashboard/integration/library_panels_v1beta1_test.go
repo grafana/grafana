@@ -424,6 +424,10 @@ func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
 	}{
 		{"data-link", map[string]any{"links": []any{map[string]any{"title": "Docs", "url": "/docs"}}}, ""},
 		{"bad-link", map[string]any{"links": []any{map[string]any{"title": "Docs", "url": int64(42)}}}, "url"},
+		{"ds-string", map[string]any{"datasource": "prom"}, "datasource"},
+		{"ds-variable", map[string]any{"datasource": "$source"}, "datasource"},
+		{"ds-variable-ref", map[string]any{"datasource": map[string]any{"uid": "$source"}}, ""},
+		{"target-ds-string", map[string]any{"targets": []any{map[string]any{"refId": "A", "datasource": "prom"}}}, ""},
 		{"ds-version", map[string]any{"datasource": map[string]any{"uid": "prom", "type": "prometheus", "apiVersion": "v0alpha1"}}, ""},
 		{"bad-ds-version", map[string]any{"datasource": map[string]any{"uid": "prom", "apiVersion": int64(42)}}, "apiVersion"},
 		{"empty-color", map[string]any{"fieldConfig": map[string]any{
