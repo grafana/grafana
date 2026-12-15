@@ -185,7 +185,9 @@ function getLokiTraceTags(rootTags: TraceToLogsTag[], traceSpans: TraceSpan[], t
   for (const tag of rootTags) {
     const labelName = labelNames.get(tag.key);
     if (labelName !== undefined) {
-      valuesByLabel.set(labelName, (valuesByLabel.get(labelName) ?? new Set<string>()).add(String(tag.value)));
+      const values = valuesByLabel.get(labelName) ?? new Set<string>();
+      const value = getLokiTagValue(tag);
+      valuesByLabel.set(labelName, value ? values.add(value) : values);
     }
   }
 
@@ -197,8 +199,9 @@ function getLokiTraceTags(rootTags: TraceToLogsTag[], traceSpans: TraceSpan[], t
     for (const tag of spanTags) {
       const labelName = labelNames.get(tag.key);
       const values = labelName === undefined ? undefined : valuesByLabel.get(labelName);
-      if (labelName !== undefined && values) {
-        values.add(String(tag.value));
+      const value = values ? getLokiTagValue(tag, span.process.serviceName) : undefined;
+      if (labelName !== undefined && values && value) {
+        values.add(value);
         lastSpanWithLabel.set(labelName, spanIndex);
       }
     }
@@ -217,6 +220,11 @@ function getLokiTraceTags(rootTags: TraceToLogsTag[], traceSpans: TraceSpan[], t
   });
 
   return { matchers: matchers.length > 0 ? matchers : undefined, serviceNames: [...serviceNames] };
+}
+
+function getLokiTagValue({ key, value }: TraceToLogsTag, processServiceName?: string) {
+  const text = String(value);
+  return key === 'service.name' && !text ? processServiceName : text;
 }
 
 function escapeRegExp(value: string): string {

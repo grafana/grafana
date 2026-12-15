@@ -409,9 +409,48 @@ describe('getTraceToLogsTraceQuery loki tags', () => {
     ]);
 
     const { query } = getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions);
-    const jobQuery = (query as LokiQuery[]).find((q) => q.refId === 't2l:job:trace_id');
+    const queries = query as LokiQuery[];
+    const jobQuery = queries.find((q) => q.refId === 't2l:job:trace_id');
 
+    expect(queries[0].expr.startsWith('{service_name=~"checkout|payments"} ')).toBe(true);
     expect(jobQuery?.expr.startsWith('{job=~"(.*/)?(checkout|payments)"}')).toBe(true);
+  });
+
+  it('uses the process service name when the root span has an empty service.name', () => {
+    const root = createSpan({
+      spanID: 'root',
+      process: {
+        serviceName: 'load-generator',
+        tags: [
+          { key: 'service.name', value: '' },
+          { key: 'service.namespace', value: 'otel-demo' },
+        ],
+      },
+    });
+    const trace = createTrace([root, createServiceSpan('order', 'checkout', 'root', 'otel-demo')]);
+
+    const { tags } = getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions);
+
+    expect(tags).toBe('service_name=~"load-generator|checkout", service_namespace="otel-demo"');
+  });
+
+  it('leaves out tags that a span has with an empty value', () => {
+    const child = createSpan({
+      spanID: 'order',
+      references: [{ refType: 'CHILD_OF', traceID, spanID: 'root' }],
+      process: {
+        serviceName: 'checkout',
+        tags: [
+          { key: 'service.name', value: 'checkout' },
+          { key: 'service.namespace', value: '' },
+        ],
+      },
+    });
+    const trace = createTrace([createServiceSpan('root', 'load-generator', undefined, 'otel-demo'), child]);
+
+    const { tags } = getTraceToLogsTraceQuery(trace, lokiSettings, defaultOptions);
+
+    expect(tags).toBe('service_name=~"load-generator|checkout"');
   });
 
   it('combines tags for the legacy query when dynamic trace to logs is disabled', () => {
