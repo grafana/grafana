@@ -1,11 +1,10 @@
-import { StrictMode } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 import { render, screen, waitFor } from 'test/test-utils';
 
 import { AppEvents, type DataSourceInstanceListItem } from '@grafana/data';
 import { appEvents } from 'app/core/app_events';
 
-import { RedirectOldListPage, __resetPublishedToastKeysForTests } from './redirects';
+import { RedirectOldListPage } from './redirects';
 
 // Control the promise `getDataSourceInstanceList` returns per-test without touching the real cache.
 // Module-exported bindings are read-only, so jest.mock with a factory is required (spyOn fails).
@@ -44,7 +43,6 @@ async function waitForNavigation(): Promise<void> {
 
 describe('RedirectOldListPage', () => {
   beforeEach(() => {
-    __resetPublishedToastKeysForTests();
     getDsListMock.mockClear();
     dsListPromise = Promise.resolve([
       { uid: 'prom-uid', type: 'prometheus', name: 'Prometheus', meta: {} as DataSourceInstanceListItem['meta'] },
@@ -92,47 +90,19 @@ describe('RedirectOldListPage', () => {
     expect(currentLocation()).toBe('/alerting/rules/alert?search=datasource%3Aprometheus');
   });
 
-  it('fires the dropped-filters toast only once under StrictMode (simulating the dev double-mount)', async () => {
+  it('shows one warning that names the dropped filters', async () => {
     const publish = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
     try {
-      // StrictMode mounts, unmounts, and mounts again in dev — a per-instance useRef guard would
-      // reset on the remount and let the toast fire twice. The module-level dedup prevents that.
-      render(
-        <StrictMode>
-          <RedirectOldListPage />
-          <LocationProbe />
-        </StrictMode>,
-        { historyOptions: { initialEntries: ['/alerting/list?search=group%3Amy-group'] } }
-      );
-
+      renderAt('/alerting/list?search=group%3Amy-group%20source%3Adatasource');
       await waitForNavigation();
 
-      const warningCalls = publish.mock.calls.filter(
+      const warnings = publish.mock.calls.filter(
         ([event]) => (event as { type: string }).type === AppEvents.alertWarning.name
       );
-      expect(warningCalls).toHaveLength(1);
-    } finally {
-      publish.mockRestore();
-    }
-  });
-
-  it('fires the dropped-filters toast again on a different source URL, even with the same dropped keys', async () => {
-    // The dedup is keyed by the URL that triggered the redirect, so a later redirect from a
-    // different URL still tells the user why filters disappeared.
-    const publish = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
-    try {
-      const { unmount } = renderAt('/alerting/list?search=group%3Afirst');
-      await waitForNavigation();
-
-      unmount();
-
-      renderAt('/alerting/list?search=group%3Asecond');
-      await waitForNavigation();
-
-      const warningCalls = publish.mock.calls.filter(
-        ([event]) => (event as { type: string }).type === AppEvents.alertWarning.name
-      );
-      expect(warningCalls).toHaveLength(2);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0][0].payload).toEqual([
+        'The following filters are no longer supported and were removed: group, source',
+      ]);
     } finally {
       publish.mockRestore();
     }
