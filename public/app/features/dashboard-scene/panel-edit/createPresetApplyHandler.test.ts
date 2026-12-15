@@ -15,9 +15,12 @@ jest.mock('@grafana/scenes', () => ({
 
 const mockEdit = jest.mocked(edit);
 
-function buildPanel(fieldConfig: FieldConfigSource = { defaults: { custom: {} }, overrides: [] }) {
+function buildPanel(
+  fieldConfig: FieldConfigSource = { defaults: { custom: {} }, overrides: [] },
+  options: Record<string, unknown> = {}
+) {
   return {
-    state: { fieldConfig, options: {} },
+    state: { fieldConfig, options },
     onFieldConfigChange: jest.fn(),
     onOptionsChange: jest.fn(),
   } as unknown as VizPanel;
@@ -48,6 +51,33 @@ describe('createPresetApplyHandler', () => {
     createPresetApplyHandler(panel)(buildPreset(), panel.state.fieldConfig);
 
     expect(mockEdit).toHaveBeenCalledWith(expect.objectContaining({ description: expect.any(String) }));
+  });
+
+  it('only records changes after merging a partial preset with existing options and field overrides', () => {
+    const panel = buildPanel(
+      {
+        defaults: { unit: 'bytes', custom: { lineWidth: 1, axisPlacement: 'right' } },
+        overrides: [{ matcher: { id: 'byName', options: 'A' }, properties: [{ id: 'decimals', value: 2 }] }],
+      },
+      { legend: { showLegend: true, placement: 'right', calcs: ['max'] } }
+    );
+    const apply = createPresetApplyHandler(panel);
+    apply(buildPreset({ options: { legend: { showLegend: true } } }), panel.state.fieldConfig);
+    expect(mockEdit).not.toHaveBeenCalled();
+
+    apply(buildPreset({ options: { legend: { showLegend: false, calcs: [] } } }), panel.state.fieldConfig);
+    const [action] = mockEdit.mock.calls[0];
+    action.perform();
+    expect(panel.onOptionsChange).toHaveBeenCalledWith(
+      { legend: { showLegend: false, placement: 'right', calcs: [] } },
+      true
+    );
+    action.undo();
+    expect(panel.onOptionsChange).toHaveBeenLastCalledWith(
+      { legend: { showLegend: true, placement: 'right', calcs: ['max'] } },
+      true
+    );
+    expect(panel.onFieldConfigChange).not.toHaveBeenCalled();
   });
 
   describe('perform - merges preset on top of current panel config', () => {

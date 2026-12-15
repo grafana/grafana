@@ -137,16 +137,17 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
                 {t('dashboard-scene.panel-edit-actions.no-quick-edits', "No quick edits for this panel's settings")}
               </Text>
             )}
-            {/* Remounted on each swap, so a card left open closes as the quick edits slide away. */}
-            <HeldQuickEditButtons
-              key={String(showQuickEdits)}
-              panel={panel}
-              quickEdits={quickEdits}
-              getPanelElement={getReference}
-              bar={bar}
-              holdOpen={holdOpen}
-              onCardDismiss={onCardDismiss}
-            />
+            {/* Mounting the buttons preloads the option editors, so wait until the user opens Quick edits. */}
+            {showQuickEdits && (
+              <HeldQuickEditButtons
+                panel={panel}
+                quickEdits={quickEdits}
+                getPanelElement={getReference}
+                bar={bar}
+                holdOpen={holdOpen}
+                onCardDismiss={onCardDismiss}
+              />
+            )}
           </div>
         </div>
       </div>

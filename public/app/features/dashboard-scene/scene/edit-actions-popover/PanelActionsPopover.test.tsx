@@ -21,6 +21,7 @@ import { setTestFlags } from '@grafana/test-utils/unstable';
 import { Dropdown, ElementSelectionContext, IconButton, Menu } from '@grafana/ui';
 import { PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
 import { appEvents } from 'app/core/app_events';
+import { areOptionEditorsPreloaded, preloadOptionEditors } from 'app/core/components/OptionsUI/registry';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 import { ShowConfirmModalEvent } from 'app/types/events';
@@ -59,7 +60,6 @@ jest.mock('@grafana/runtime', () => ({
 }));
 const mockLocationServicePartial = jest.mocked(locationService.partial);
 
-// jsdom has no hover media features, which would turn off the edit actions used when the flag is off.
 // The preset cards render panel previews, which need the full plugin rendering pipeline, so each is a plain button.
 jest.mock('app/features/panel/components/VizTypePicker/VisualizationCardGrid', () => ({
   VisualizationCardGrid: ({
@@ -79,6 +79,16 @@ jest.mock('app/features/panel/components/VizTypePicker/VisualizationCardGrid', (
   ),
 }));
 
+jest.mock('app/core/components/OptionsUI/registry', () => {
+  const registry = jest.requireActual('app/core/components/OptionsUI/registry');
+  return {
+    ...registry,
+    areOptionEditorsPreloaded: jest.fn(registry.areOptionEditorsPreloaded),
+    preloadOptionEditors: jest.fn(registry.preloadOptionEditors),
+  };
+});
+
+// jsdom has no hover media features, which would turn off the edit actions used when the flag is off.
 jest.mock('./EditActionsPopover', () => ({
   ...jest.requireActual('./EditActionsPopover'),
   useHoverPopoverSupported: () => true,
@@ -971,6 +981,19 @@ describe('<PanelActionsWrapper />', () => {
         expect(getToolbarLayout().slice(0, 2)).toEqual(['Quick edits', 'Edit visualization (e)']);
       });
 
+      test('in view mode, editor loading waits until Quick edits opens', async () => {
+        jest.mocked(areOptionEditorsPreloaded).mockReturnValueOnce(false);
+        const { user } = await renderWithQuickEdits({ isEditing: false });
+        const bolt = within(getToolbar()).getByRole('button', { name: 'Quick edits' });
+        expect(preloadOptionEditors).not.toHaveBeenCalled();
+
+        await user.click(bolt);
+        expect(preloadOptionEditors).toHaveBeenCalledTimes(1);
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+        const card = await screen.findByRole('dialog', { name: 'Legend' });
+        expect(within(card).getByRole('switch', { name: 'Visibility' })).toBeChecked();
+      });
+
       test("in view mode, Quick edits is not shown on a dashboard that can't be edited", async () => {
         await renderWithQuickEdits({ isEditing: false, editable: false });
 
@@ -1110,6 +1133,39 @@ describe('<PanelActionsWrapper />', () => {
         expect(dashboard.state.sidebar.state.undoStack.map(({ description }) => description)).toEqual([
           'Apply panel preset',
         ]);
+      });
+
+      test('a matching preset keeps view mode and preserves redo after undoing a change', async () => {
+        presets = [
+          {
+            pluginId: 'with-quick-edits',
+            name: 'Shown legend',
+            hash: 'shown-legend',
+            options: { legend: { showLegend: true } },
+          },
+          {
+            pluginId: 'with-quick-edits',
+            name: 'Hidden legend',
+            hash: 'hidden-legend',
+            options: { legend: { showLegend: false } },
+          },
+        ];
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+        const { sidebar } = dashboard.state;
+
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Style' }));
+        const card = within(await screen.findByRole('dialog', { name: 'Style' }));
+        await user.click(card.getByRole('button', { name: 'Shown legend' }));
+        expect(dashboard.state.isEditing).toBe(false);
+        expect(sidebar.state.undoStack).toHaveLength(0);
+
+        await user.click(card.getByRole('button', { name: 'Hidden legend' }));
+        act(() => sidebar.undoAction());
+        expect(panel.state.options).toEqual({ legend: { showLegend: true } });
+        await user.click(card.getByRole('button', { name: 'Shown legend' }));
+        act(() => sidebar.redoAction());
+        expect(panel.state.options).toEqual({ legend: { showLegend: false } });
       });
 
       test("in view mode, a control that emits the panel's current value leaves the dashboard in view mode", async () => {
