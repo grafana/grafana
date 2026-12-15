@@ -1,6 +1,6 @@
 import { getDataSourceInstance } from '@grafana/runtime';
 
-import { fetchProfileServiceNames } from './pyroscopeLabelValues';
+import { fetchProfileServiceNames, fetchPyroscopeLabelValues } from './pyroscopeLabelValues';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -59,5 +59,27 @@ describe('fetchProfileServiceNames', () => {
     getMock.mockResolvedValue({ getLabelValues: jest.fn().mockRejectedValue(new Error('500')) });
 
     await expect(fetchProfileServiceNames('pyro-1', 1000, 2000)).resolves.toBeUndefined();
+  });
+});
+
+describe('fetchPyroscopeLabelValues', () => {
+  beforeEach(() => {
+    getMock.mockReset();
+    jest.mocked(getDataSourceInstance).mockImplementation(getMock);
+  });
+
+  it('asks the datasource for the values of the label over the window', async () => {
+    const getLabelValues = jest.fn().mockResolvedValue(['banking']);
+    getMock.mockResolvedValue({ getLabelValues });
+
+    await expect(fetchPyroscopeLabelValues('pyro-1', 'app', 1000, 2000)).resolves.toEqual(['banking']);
+
+    expect(getLabelValues).toHaveBeenCalledWith('{}', 'app', 1000, 2000);
+  });
+
+  it('gives undefined when Pyroscope cannot answer', async () => {
+    getMock.mockRejectedValue(new Error('not found'));
+
+    await expect(fetchPyroscopeLabelValues('pyro-1', 'app', 1000, 2000)).resolves.toBeUndefined();
   });
 });
