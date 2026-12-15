@@ -1174,7 +1174,7 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
   /** Asks to save or discard unsaved changes, then runs `done`; Cancel skips it. */
   private offerToSaveComposerEdits(done: () => void) {
     this.clearDirtyIfUnchanged();
-    if (!this.state.isDirty || this.managedResourceCannotBeEdited()) {
+    if (!this.state.isDirty) {
       done();
       return;
     }

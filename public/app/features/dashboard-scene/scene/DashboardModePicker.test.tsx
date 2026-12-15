@@ -15,6 +15,7 @@ import {
   resetExtensionSidebarPresentationForTests,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 import { getComponentIdFromComponentMeta } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarUtils';
+import { AnnoKeyManagerKind, ManagerKind } from 'app/features/apiserver/types';
 import { OpenExtensionSidebarEvent } from 'app/types/events';
 
 import { ComposerSession } from '../composer/ComposerSession';
@@ -490,6 +491,29 @@ describe('while Composer is active', () => {
       expect(await screen.findByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument();
       return opened;
     }
+
+    it('opens Composer on a managed dashboard and prompts before switching to Viewing with unsaved edits', async () => {
+      const { user, scene } = renderPicker((dashboard) => {
+        dashboard.setState({
+          meta: { ...dashboard.state.meta, k8s: { annotations: { [AnnoKeyManagerKind]: ManagerKind.Plugin } } },
+        });
+        dashboard.setDashboardMode('edit', 'picker');
+        dashboard.setState({ isDirty: true, title: 'Unsaved title' });
+      });
+      assistant.mockImplementation(() => {
+        session = ComposerSession.enter(scene);
+      });
+
+      await user.click(screen.getByRole('button', { name: 'Composer' }));
+      expect(composerItem()).toHaveAttribute('aria-pressed', 'true');
+      await user.click(mainButton('Editing'));
+      await user.click(screen.getByRole('menuitemradio', { name: /Viewing/ }));
+
+      expect(await screen.findByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(mainButton('Editing')).toBeInTheDocument();
+      expect(scene.state.title).toBe('Unsaved title');
+    });
 
     it('stays in Composer over Editing with the changes when the prompt is cancelled', async () => {
       const { user, scene } = await chooseViewing();

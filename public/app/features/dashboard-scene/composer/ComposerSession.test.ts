@@ -1,6 +1,6 @@
 import { act } from '@testing-library/react';
 
-import { locationService } from '@grafana/runtime';
+import { config, locationService } from '@grafana/runtime';
 import { AdHocFiltersVariable, sceneGraph } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import {
@@ -8,7 +8,9 @@ import {
   resetExtensionSidebarPresentationForTests,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
 import { KeybindingSet } from 'app/core/services/KeybindingSet';
+import { AnnoKeyManagerKind, ManagerKind } from 'app/features/apiserver/types';
 import { setDashboardMutationClientForTests } from 'app/features/plugins/components/restrictedGrafanaApis/dashboardMutation/dashboardMutationApi';
+import { type DashboardMeta } from 'app/types/dashboard';
 
 import { applyDashboardSpec } from '../actions/dashboard/applyDashboardSpec';
 import { DashboardMutationClient } from '../mutation-api/DashboardMutationClient';
@@ -56,9 +58,10 @@ afterEach(() => {
   deactivate();
   deactivate = () => {};
   setTestFlags({});
+  jest.restoreAllMocks();
 });
 
-function setup() {
+function setup(meta: DashboardMeta = { canEdit: true, canSave: true }) {
   const scene = transformSaveModelToScene({
     dashboard: {
       title: 'Original title',
@@ -89,7 +92,7 @@ function setup() {
         ],
       },
     },
-    meta: { canEdit: true, canSave: true },
+    meta,
   });
   deactivate = scene.activate();
   return scene;
@@ -152,6 +155,24 @@ describe('entering and leaving Composer', () => {
     scene.setState({ meta: { canEdit: false, canSave: false } });
     expect(canEnterComposer(scene)).toEqual({ ok: false, reason: 'no_permission' });
     expect(canEnterComposer(null)).toEqual({ ok: false, reason: 'no_document' });
+  });
+
+  it('includes local Composer edits in a copy without granting write access to the managed dashboard', async () => {
+    jest.replaceProperty(config, 'viewersCanEdit', true);
+    const scene = setup({
+      canEdit: false,
+      canSave: false,
+      k8s: { annotations: { [AnnoKeyManagerKind]: ManagerKind.Plugin } },
+    });
+
+    const session = enter(scene, 'view');
+    const { spec, revision } = await session.readSpec();
+    const outcome = await session.applySpec({ ...spec, tags: ['local'] }, { signal: live(), baseRevision: revision });
+
+    expect(outcome.status).toBe('applied');
+    expect(scene.getSaveAsModel({ title: 'Copy' })).toMatchObject({ tags: ['local'] });
+    expect(scene.state.meta).toMatchObject({ canEdit: false, canSave: false });
+    expect(scene.managedResourceCannotBeEdited()).toBe(true);
   });
 
   it('starts no edit session over Viewing until Assistant edits, which switches it to Editing', async () => {

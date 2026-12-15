@@ -33,7 +33,7 @@ export function canEnterComposer(scene: DashboardScene | null): ComposerEnterChe
   return { ok: true };
 }
 
-/** The edit permission APPLY_SPEC requires, re-checked by the apply gate on every write. */
+/** Like manual edits, Composer changes the local scene. Managed dashboards can still be saved as a copy. */
 export function canStillEdit(scene: DashboardScene): boolean {
-  return isDashboardNewLayoutsEnabled() && scene.canEditDashboard() && !scene.managedResourceCannotBeEdited();
+  return isDashboardNewLayoutsEnabled() && scene.canEditDashboard();
 }
