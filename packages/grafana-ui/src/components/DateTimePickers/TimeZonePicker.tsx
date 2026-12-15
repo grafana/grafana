@@ -93,8 +93,10 @@ type TimeZoneSelectContainerProps = SelectContainerProps<
   GroupBase<SelectableValue<string>>
 >;
 
-// Select doesn't render data attributes, so read them back from its props. They go on the box rather than the input,
-// so a click anywhere in it, such as on the selected value or the dropdown indicator, lands inside the tagged element.
+// Select doesn't render data attributes, so read them back from its props. They go on the box rather than the input
+// because the selected value and the dropdown indicator sit beside the input, not in it, so a press anywhere on the
+// control starts inside the box. Opening the menu redraws the box before the button comes up, so the click that follows
+// can reach an element outside it, or not fire at all.
 // Select already handles `data-testid` itself, on the value container and the input.
 const TimeZoneSelectContainer = (props: TimeZoneSelectContainerProps) => {
   const { 'data-testid': _testId, ...dataAttributes } = pickDataAttributes(props.selectProps);
