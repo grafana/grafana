@@ -18,7 +18,7 @@ Use `Card` to group a title and related information about one item, such as a da
 - **A progress tile, chart or code block.** If the main content is a visualization, it is not a card.
 - **Anything that needs style overrides.** If you must override the card's background, border or width with `className`, use a different component.
 
-Never put a card inside a card.
+Never put a card inside a card. A card groups one item with one purpose. A nested card adds a second item and gives the card more than one click target.
 
 ## Do's and don'ts
 
@@ -26,8 +26,8 @@ Never put a card inside a card.
 
 Every card has one behavior. Never mix them.
 
-- **Clickable.** Set `href` or `onClick`. The heading becomes a link or a button, and the whole card is the click target. An enabled clickable card shows a hover state. Don't put other controls in a clickable card.
-- **Static.** Set neither `href` nor `onClick`. A static card can hold up to two buttons in `Card.Actions`, plus an overflow menu for anything else.
+- **Clickable.** Set `href` or `onClick`. The heading becomes a link or a button, and the whole card is the click target. For an example, see [`PageCard`](https://github.com/grafana/grafana/blob/main/public/app/features/connections/components/PageCard/PageCard.tsx) on the connections page, where the whole card opens one item. An enabled clickable card shows a hover state. Don't put other controls in a clickable card, so each click has one purpose. If the card needs other actions, make it static. Put "Open" in `Card.Actions` and the rest in the overflow menu.
+- **Static.** Set neither `href` nor `onClick`. A static card can hold up to two buttons in `Card.Actions`, plus an overflow menu for anything else. Actions are secondary to the item. More than two compete with the card's main purpose, and the menu makes you rank the rest.
 - **Selectable.** Set `isSelected` and `onClick`. Use it for a single choice from a set. Enabled selectable cards show a hover state too. The selected card gets an accent outline and a filled radio. Each card has its own radio, so arrow keys don't move between cards.
 
 ### Fill the slots
