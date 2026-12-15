@@ -390,9 +390,12 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 		return nil, false, err
 	}
 
-	// Remove the notebooks contained directly in this folder.
-	if err := s.deleteNotebooksInFolder(ctx, namespace, name, options); err != nil {
-		return nil, false, err
+	// Remove the notebooks contained directly in this folder. Skipped while notebooks are off:
+	// their apiserver rejects every delete, which would leave the cascade half done.
+	if dashboardNotebooksEnabled(ctx) {
+		if err := s.deleteNotebooksInFolder(ctx, namespace, name, options); err != nil {
+			return nil, false, err
+		}
 	}
 
 	// Then the alert rules and library elements in this folder. Runs in the request path so a
@@ -627,7 +630,22 @@ func (s *cascadeDeleteStorage) deleteNotebooksInFolder(ctx context.Context, name
 	}
 
 	for _, name := range names {
-		if err := client.Delete(ctx, name, *nbOpts); err != nil && !apierrors.IsNotFound(err) {
+		// The index can lag a move, so confirm the notebook still sits in this folder and pin the
+		// delete to the version just read.
+		nb, err := client.Get(ctx, name, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("get notebook %q: %w", name, err)
+		}
+		if nb.GetAnnotations()[utils.AnnoKeyFolder] != folderUID {
+			continue
+		}
+		delOpts := *nbOpts
+		uid, rv := nb.GetUID(), nb.GetResourceVersion()
+		delOpts.Preconditions = &metav1.Preconditions{UID: &uid, ResourceVersion: &rv}
+		if err := client.Delete(ctx, name, delOpts); err != nil && !apierrors.IsNotFound(err) {
 			return fmt.Errorf("delete notebook %q: %w", name, err)
 		}
 	}
@@ -665,7 +683,6 @@ func (s *cascadeDeleteStorage) notebooksInFolder(ctx context.Context, namespace,
 }
 
 func (s *cascadeDeleteStorage) namesInFolder(ctx context.Context, namespace, folderUID string, gvr schema.GroupVersionResource, kind string) ([]string, error) {
-
 	var (
 		names  []string
 		offset int64

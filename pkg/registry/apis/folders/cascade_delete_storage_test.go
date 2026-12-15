@@ -1323,17 +1323,19 @@ func TestCascadeDelete_DeletesAllVariablesInFolder(t *testing.T) {
 }
 
 func TestCascadeDelete_DeletesAllNotebooksInFolder(t *testing.T) {
-	setKubernetesFolderCascadeDeleteToggle(t, true)
+	setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagKubernetesFolderCascadeDelete: true, featuremgmt.FlagDashboardNotebooks: true})
 	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
-	searcher := &fakeCascadeSearcher{notebooksByFolder: map[string][]string{"root": {"nb-1", "nb-2"}}}
-	notebook := func(name string) *unstructured.Unstructured {
+	// The index still lists nb-moved in "root" although it has since moved elsewhere.
+	searcher := &fakeCascadeSearcher{notebooksByFolder: map[string][]string{"root": {"nb-1", "nb-2", "nb-moved"}}}
+	notebook := func(name, folderUID string) *unstructured.Unstructured {
 		u := &unstructured.Unstructured{}
 		u.SetGroupVersionKind(dashv2beta1.NotebookResourceInfo.GroupVersionKind())
 		u.SetNamespace("default")
 		u.SetName(name)
+		u.SetAnnotations(map[string]string{utils.AnnoKeyFolder: folderUID})
 		return u
 	}
-	s, dyn := newNotebookCascade(store, searcher, notebook("nb-1"), notebook("nb-2"))
+	s, dyn := newNotebookCascade(store, searcher, notebook("nb-1", "root"), notebook("nb-2", "root"), notebook("nb-moved", "other"))
 
 	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
 	require.NoError(t, err)
@@ -1343,6 +1345,27 @@ func TestCascadeDelete_DeletesAllNotebooksInFolder(t *testing.T) {
 		_, err := dyn.Resource(gvr).Namespace("default").Get(ctxWithNamespace(), name, metav1.GetOptions{})
 		require.True(t, apierrors.IsNotFound(err), "notebook %s should be deleted", name)
 	}
+	_, err = dyn.Resource(gvr).Namespace("default").Get(ctxWithNamespace(), "nb-moved", metav1.GetOptions{})
+	require.NoError(t, err, "a notebook that moved out of the folder must survive")
+}
+
+func TestCascadeDelete_LeavesNotebooksAloneWhenNotebooksAreOff(t *testing.T) {
+	setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagKubernetesFolderCascadeDelete: true, featuremgmt.FlagDashboardNotebooks: false})
+	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root")}}
+	searcher := &fakeCascadeSearcher{notebooksByFolder: map[string][]string{"root": {"nb-1"}}}
+	nb := &unstructured.Unstructured{}
+	nb.SetGroupVersionKind(dashv2beta1.NotebookResourceInfo.GroupVersionKind())
+	nb.SetNamespace("default")
+	nb.SetName("nb-1")
+	nb.SetAnnotations(map[string]string{utils.AnnoKeyFolder: "root"})
+	s, dyn := newNotebookCascade(store, searcher, nb)
+
+	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+	require.NoError(t, err)
+
+	gvr := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+	_, err = dyn.Resource(gvr).Namespace("default").Get(ctxWithNamespace(), "nb-1", metav1.GetOptions{})
+	require.NoError(t, err, "the notebook apiserver rejects deletes while notebooks are off, so the sweep must not try")
 }
 
 // recordingContentsDeleter records the folders whose contents were requested for deletion, the

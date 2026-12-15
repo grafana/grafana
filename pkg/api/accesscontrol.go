@@ -363,9 +363,8 @@ func FixedRoleRegistrations(viewersCanEdit, dsPermissionsEnforced bool) []ac.Rol
 	}
 
 	// Notebooks (experimental) live in folders (or at the root) and are authorized through folder
-	// grants: every action is granted on folders:* (like dashboards), which also satisfies the folder
-	// move escalation check. Root notebooks resolve to the General folder, which the folders:*
-	// wildcard also covers.
+	// grants. Like library panels, the all-folders roles go to Admin so Viewers and Editors can be
+	// kept out of restricted folders; they get the General (root) roles, and folder grants for the rest.
 	notebooksReaderRole := ac.RoleRegistration{
 		Role: ac.RoleDTO{
 			Name:        "fixed:notebooks:reader",
@@ -374,6 +373,19 @@ func FixedRoleRegistrations(viewersCanEdit, dsPermissionsEnforced bool) []ac.Rol
 			Description: "Read all notebooks.",
 			Permissions: []ac.Permission{
 				{Action: notebooks.ActionNotebooksRead, Scope: folder.ScopeFoldersAll},
+			},
+		},
+		Grants: []string{string(org.RoleAdmin)},
+	}
+
+	notebooksGeneralReaderRole := ac.RoleRegistration{
+		Role: ac.RoleDTO{
+			Name:        "fixed:notebooks:general.reader",
+			DisplayName: "Reader (root)",
+			Group:       "Notebooks",
+			Description: "Read all notebooks under the root folder.",
+			Permissions: []ac.Permission{
+				{Action: notebooks.ActionNotebooksRead, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID(ac.GeneralFolderUID)},
 			},
 		},
 		Grants: []string{string(org.RoleViewer)},
@@ -389,6 +401,21 @@ func FixedRoleRegistrations(viewersCanEdit, dsPermissionsEnforced bool) []ac.Rol
 				{Action: notebooks.ActionNotebooksWrite, Scope: folder.ScopeFoldersAll},
 				{Action: notebooks.ActionNotebooksDelete, Scope: folder.ScopeFoldersAll},
 				{Action: notebooks.ActionNotebooksCreate, Scope: folder.ScopeFoldersAll},
+			}),
+		},
+		Grants: []string{string(org.RoleAdmin)},
+	}
+
+	notebooksGeneralWriterRole := ac.RoleRegistration{
+		Role: ac.RoleDTO{
+			Name:        "fixed:notebooks:general.writer",
+			DisplayName: "Writer (root)",
+			Group:       "Notebooks",
+			Description: "Create, read, write or delete all notebooks under the root folder.",
+			Permissions: ac.ConcatPermissions(notebooksGeneralReaderRole.Role.Permissions, []ac.Permission{
+				{Action: notebooks.ActionNotebooksWrite, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID(ac.GeneralFolderUID)},
+				{Action: notebooks.ActionNotebooksDelete, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID(ac.GeneralFolderUID)},
+				{Action: notebooks.ActionNotebooksCreate, Scope: folder.ScopeFoldersProvider.GetResourceScopeUID(ac.GeneralFolderUID)},
 			}),
 		},
 		Grants: []string{string(org.RoleEditor)},
@@ -691,7 +718,7 @@ func FixedRoleRegistrations(viewersCanEdit, dsPermissionsEnforced bool) []ac.Rol
 		orgMaintainerRole, teamsCreatorRole, teamsWriterRole, teamsReaderRole, datasourcesExplorerRole,
 		annotationsReaderRole, annotationsWriterRole,
 		dashboardsCreatorRole, dashboardsReaderRole, dashboardsWriterRole,
-		notebooksReaderRole, notebooksWriterRole,
+		notebooksReaderRole, notebooksGeneralReaderRole, notebooksWriterRole, notebooksGeneralWriterRole,
 		foldersCreatorRole, foldersReaderRole, generalFolderReaderRole, foldersWriterRole,
 		publicDashboardsWriterRole, featuremgmtReaderRole, featuremgmtWriterRole, libraryPanelsCreatorRole,
 		libraryPanelsReaderRole, libraryPanelsWriterRole, libraryPanelsGeneralReaderRole, libraryPanelsGeneralWriterRole,

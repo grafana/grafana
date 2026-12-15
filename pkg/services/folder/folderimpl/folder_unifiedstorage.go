@@ -23,6 +23,7 @@ import (
 	dashboardsearch "github.com/grafana/grafana/pkg/services/dashboards/service/search"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	"github.com/grafana/grafana/pkg/services/folder"
+	"github.com/grafana/grafana/pkg/services/notebooks"
 	"github.com/grafana/grafana/pkg/services/search/model"
 	"github.com/grafana/grafana/pkg/services/store/entity"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -585,14 +586,54 @@ func (s *Service) deleteNotebooksInFolders(ctx context.Context, orgID int64, fol
 		return folder.ErrInternal.Errorf("failed to fetch notebooks: %w", err)
 	}
 
+	inFolders := make(map[string]bool, len(folderUIDs))
+	for _, uid := range folderUIDs {
+		inFolders[uid] = true
+	}
 	for _, hit := range hits.Hits {
 		notebookUID := hit.Name
-		err = s.notebookK8sClient.Delete(ctx, notebookUID, orgID, metav1.DeleteOptions{})
+		// The index can lag a move, so confirm the notebook still sits in one of these folders and
+		// pin the delete to the version just read.
+		nb, err := s.notebookK8sClient.Get(ctx, notebookUID, orgID, metav1.GetOptions{})
+		if apierrors.IsNotFound(err) {
+			continue
+		}
+		if err != nil {
+			return folder.ErrInternal.Errorf("failed to get notebook %s: %w", notebookUID, err)
+		}
+		if !inFolders[nb.GetAnnotations()[utils.AnnoKeyFolder]] {
+			continue
+		}
+		uid, rv := nb.GetUID(), nb.GetResourceVersion()
+		err = s.notebookK8sClient.Delete(ctx, notebookUID, orgID, metav1.DeleteOptions{
+			Preconditions: &metav1.Preconditions{UID: &uid, ResourceVersion: &rv},
+		})
 		if err != nil && !apierrors.IsNotFound(err) {
 			return folder.ErrInternal.Errorf("failed to delete notebook %s: %w", notebookUID, err)
 		}
 	}
 	return nil
+}
+
+// checkNotebookDeleteAccess runs before any cleanup: the cascade deletes notebooks as the service
+// identity, so the caller's own right to delete them has to be confirmed first.
+func (s *Service) checkNotebookDeleteAccess(ctx context.Context, user identity.Requester, folderUIDs []string) error {
+	evaluators := make([]accesscontrol.Evaluator, 0, len(folderUIDs))
+	for _, uid := range folderUIDs {
+		evaluators = append(evaluators, accesscontrol.EvalPermission(notebooks.ActionNotebooksDelete, folder.ScopeFoldersProvider.GetResourceScopeUID(uid)))
+	}
+	hasAccess, err := s.accessControl.Evaluate(ctx, user, accesscontrol.EvalAll(evaluators...))
+	if err != nil {
+		return err
+	}
+	if !hasAccess {
+		return fmt.Errorf("delete notebooks in folder: %w", folder.ErrAccessDenied)
+	}
+	return nil
+}
+
+func (s *Service) notebooksEnabled(ctx context.Context) bool {
+	return s.notebookK8sClient != nil && s.features.IsEnabled(ctx, featuremgmt.FlagDashboardNotebooks) //nolint:staticcheck
 }
 
 func (s *Service) Delete(ctx context.Context, cmd *folder.DeleteFolderCommand) error {
@@ -622,6 +663,12 @@ func (s *Service) Delete(ctx context.Context, cmd *folder.DeleteFolderCommand) e
 	// must delete children first, then the parent folder
 	s.log.InfoContext(ctx, "deleting folder with descendants", "org_id", cmd.OrgID, "uid", cmd.UID, "folderUIDs", strings.Join(folders, ","))
 	folders = append(folders, cmd.UID)
+
+	if s.notebooksEnabled(ctx) {
+		if err := s.checkNotebookDeleteAccess(ctx, cmd.SignedInUser, folders); err != nil {
+			return err
+		}
+	}
 
 	if cmd.ForceDeleteRules {
 		if err := s.deleteChildrenInFolder(ctx, cmd.OrgID, folders, cmd.SignedInUser); err != nil {
@@ -700,7 +747,7 @@ func (s *Service) Delete(ctx context.Context, cmd *folder.DeleteFolderCommand) e
 
 	// The notebook apiserver rejects every request while the feature is off, which would otherwise
 	// fail folder deletion for an instance that never used notebooks.
-	if s.notebookK8sClient != nil && s.features.IsEnabled(ctx, featuremgmt.FlagDashboardNotebooks) {
+	if s.notebooksEnabled(ctx) {
 		if err := s.deleteNotebooksInFolders(ctx, cmd.OrgID, folders); err != nil {
 			return err
 		}

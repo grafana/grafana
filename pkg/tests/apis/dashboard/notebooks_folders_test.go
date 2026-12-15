@@ -1,7 +1,7 @@
 package dashboards
 
 import (
-	"context"
+	"net/http"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -27,7 +27,7 @@ import (
 // annotation) keep following the root/General grants.
 func TestIntegrationNotebooksFolderAuthorization(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	ctx := context.Background()
+	ctx := t.Context()
 
 	helper := apis.NewK8sTestHelper(t, testinfra.GrafanaOpts{
 		AppModeProduction:    true,
@@ -101,6 +101,36 @@ func TestIntegrationNotebooksFolderAuthorization(t *testing.T) {
 		toRoot := []byte(`[{"op":"remove","path":"/metadata/annotations/grafana.app~1folder"}]`)
 		_, err = c.Resource.Patch(ctx, created.GetName(), types.JSONPatchType, toRoot, metav1.PatchOptions{})
 		require.NoError(t, err)
+	})
+
+	t.Run("a restricted folder is closed to viewers and editors", func(t *testing.T) {
+		restricted := createFolder("nbfolder-restricted")
+		_, err := createInFolder(admin, "nb-restricted", restricted)
+		require.NoError(t, err)
+
+		// Folders start out open to the Viewer and Editor roles; empty the list to restrict this one.
+		set := apis.DoRequest(helper, apis.RequestParams{
+			User:   helper.Org1.Admin,
+			Method: http.MethodPost,
+			Path:   "/api/folders/" + restricted + "/permissions",
+			Body:   []byte(`{"items":[]}`),
+		}, &map[string]any{})
+		require.Equal(t, http.StatusOK, set.Response.StatusCode, string(set.Body))
+
+		for name, user := range map[string]apis.User{"viewer": helper.Org1.Viewer, "editor": helper.Org1.Editor} {
+			c := client(user)
+			_, err := c.Resource.Get(ctx, "nb-restricted", metav1.GetOptions{})
+			require.True(t, apierrors.IsForbidden(err), "%s read: expected Forbidden, got %v", name, err)
+
+			_, err = createInFolder(c, "nb-"+name+"-restricted", restricted)
+			require.True(t, apierrors.IsForbidden(err), "%s create: expected Forbidden, got %v", name, err)
+
+			err = c.Resource.Delete(ctx, "nb-restricted", metav1.DeleteOptions{})
+			require.True(t, apierrors.IsForbidden(err), "%s delete: expected Forbidden, got %v", name, err)
+		}
+
+		_, err = client(helper.Org1.Admin).Resource.Get(ctx, "nb-restricted", metav1.GetOptions{})
+		require.NoError(t, err, "admin keeps access")
 	})
 
 	t.Run("a grant on one folder does not leak to another", func(t *testing.T) {

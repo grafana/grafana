@@ -21,7 +21,9 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 	"google.golang.org/protobuf/proto"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/selection"
+	"k8s.io/apimachinery/pkg/types"
 	clientrest "k8s.io/client-go/rest"
 
 	dashboardapp "github.com/grafana/grafana/apps/dashboard/pkg/apis"
@@ -1104,6 +1106,11 @@ type folderDeletionSearchClient struct {
 	deleted       []string
 	calls         int
 	responseBytes int
+	// currentFolder is where Get reports every notebook; movedTo overrides it for notebooks the
+	// stale index still lists in the old folder.
+	currentFolder string
+	movedTo       map[string]string
+	preconditions []*metav1.Preconditions
 }
 
 func (c *folderDeletionSearchClient) Search(ctx context.Context, _ int64, req *resourcepb.ResourceSearchRequest) (*resourcepb.ResourceSearchResponse, error) {
@@ -1118,8 +1125,22 @@ func (c *folderDeletionSearchClient) Search(ctx context.Context, _ int64, req *r
 	return res, err
 }
 
-func (c *folderDeletionSearchClient) Delete(_ context.Context, name string, _ int64, _ metav1.DeleteOptions) error {
+func (c *folderDeletionSearchClient) Get(_ context.Context, name string, _ int64, _ metav1.GetOptions, _ ...string) (*unstructured.Unstructured, error) {
+	u := &unstructured.Unstructured{}
+	u.SetName(name)
+	u.SetUID(types.UID("uid-" + name))
+	u.SetResourceVersion("7")
+	folderUID := c.currentFolder
+	if f, ok := c.movedTo[name]; ok {
+		folderUID = f
+	}
+	u.SetAnnotations(map[string]string{utils.AnnoKeyFolder: folderUID})
+	return u, nil
+}
+
+func (c *folderDeletionSearchClient) Delete(_ context.Context, name string, _ int64, opts metav1.DeleteOptions) error {
 	c.deleted = append(c.deleted, name)
+	c.preconditions = append(c.preconditions, opts.Preconditions)
 	return nil
 }
 
@@ -1237,10 +1258,18 @@ func TestDeleteVariablesInFoldersServiceIdentity(t *testing.T) {
 
 func TestDeleteNotebooksInFoldersServiceIdentity(t *testing.T) {
 	cli := newFolderDeletionSearchClient(t, "notebooks", 6, search.PostRankAuthzConfig{})
+	cli.currentFolder = "allowed"
+	cli.movedTo = map[string]string{"resource-00002": "elsewhere"}
 	service := &Service{notebookK8sClient: cli, tracer: noop.NewTracerProvider().Tracer("test")}
 	ctx := identity.WithRequester(t.Context(), &user.SignedInUser{OrgID: 1})
 	require.NoError(t, service.deleteNotebooksInFolders(ctx, 1, []string{"allowed"}))
-	require.Equal(t, []string{"resource-00000", "resource-00002", "resource-00004"}, cli.deleted)
+	// resource-00002 moved out since the index last saw it, so it must survive.
+	require.Equal(t, []string{"resource-00000", "resource-00004"}, cli.deleted)
+	for _, p := range cli.preconditions {
+		require.NotNil(t, p)
+		require.NotNil(t, p.UID)
+		require.Equal(t, "7", *p.ResourceVersion)
+	}
 	_, serviceIdentity := identity.WithServiceIdentity(t.Context(), 1)
 	require.Equal(t, serviceIdentity, cli.requester)
 	require.Equal(t, []string{resource.SEARCH_FIELD_NAME}, cli.fields)
@@ -1492,6 +1521,9 @@ type dashboardDeleteClient struct {
 	badOptions                 bool
 	requester                  identity.Requester
 	badRequester               bool
+	// folder is where Get reports the notebook; pinned allows deletes carrying preconditions.
+	folder string
+	pinned bool
 }
 
 func (c *dashboardDeleteClient) Search(context.Context, int64, *resourcepb.ResourceSearchRequest) (*resourcepb.ResourceSearchResponse, error) {
@@ -1501,11 +1533,18 @@ func (c *dashboardDeleteClient) Search(context.Context, int64, *resourcepb.Resou
 	}
 	return &resourcepb.ResourceSearchResponse{ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES, Rows: rows, TotalHits: int64(len(rows))}, nil
 }
+func (c *dashboardDeleteClient) Get(_ context.Context, name string, _ int64, _ metav1.GetOptions, _ ...string) (*unstructured.Unstructured, error) {
+	u := &unstructured.Unstructured{}
+	u.SetName(name)
+	u.SetAnnotations(map[string]string{utils.AnnoKeyFolder: c.folder})
+	return u, nil
+}
+
 func (c *dashboardDeleteClient) Delete(ctx context.Context, uid string, orgID int64, opts metav1.DeleteOptions) error {
 	requester, _ := identity.GetRequester(ctx)
 	c.mu.Lock()
 	c.calls = append(c.calls, uid)
-	c.badOptions = c.badOptions || orgID != 1 || opts.GracePeriodSeconds != nil || opts.Preconditions != nil
+	c.badOptions = c.badOptions || orgID != 1 || opts.GracePeriodSeconds != nil || (opts.Preconditions != nil && !c.pinned)
 	c.badRequester = c.badRequester || requester != c.requester
 	c.active++
 	c.maximum = max(c.maximum, c.active)
@@ -1622,6 +1661,22 @@ func waitForResult(t *testing.T, done <-chan error) error {
 	}
 }
 
+func TestDeleteFolderRequiresNotebookDeletePermission(t *testing.T) {
+	svc, cli, cmd, ctx := newDashboardDeleteService(t, 2)
+	notebooks := &dashboardDeleteClient{uids: []string{"nb-1"}, folder: "folder", pinned: true}
+	svc.notebookK8sClient = notebooks
+	svc.features = featuremgmt.WithFeatures(featuremgmt.FlagDashboardNotebooks)
+	svc.accessControl = actest.FakeAccessControl{ExpectedEvaluate: false}
+
+	err := svc.Delete(ctx, cmd)
+
+	require.ErrorIs(t, err, folder.ErrAccessDenied)
+	// The check runs before any cleanup, so nothing may have been deleted.
+	require.Empty(t, cli.calls)
+	require.Empty(t, notebooks.calls)
+	require.False(t, svc.unifiedStore.(*dashboardDeleteStore).deleted)
+}
+
 func TestDeleteFolderDeletesNotebooksOnlyWhenEnabled(t *testing.T) {
 	for _, tc := range []struct {
 		name    string
@@ -1634,8 +1689,9 @@ func TestDeleteFolderDeletesNotebooksOnlyWhenEnabled(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			svc, _, cmd, ctx := newDashboardDeleteService(t, 0)
-			notebooks := &dashboardDeleteClient{uids: []string{"nb-1", "nb-2"}}
+			notebooks := &dashboardDeleteClient{uids: []string{"nb-1", "nb-2"}, folder: "folder", pinned: true}
 			svc.notebookK8sClient = notebooks
+			svc.accessControl = actest.FakeAccessControl{ExpectedEvaluate: true}
 			if tc.enabled {
 				svc.features = featuremgmt.WithFeatures(featuremgmt.FlagDashboardNotebooks)
 			} else {
