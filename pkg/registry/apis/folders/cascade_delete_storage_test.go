@@ -1507,26 +1507,38 @@ func TestCascadeDelete_FailedWalkRemovesTheTerminatingLabel(t *testing.T) {
 	}
 }
 
-func TestCascadeDelete_FailedWalkLeavesAnotherWalksLabel(t *testing.T) {
-	// Two sync deletes of one folder share its label: one that fails must not end the other's protection.
-	setKubernetesFolderCascadeDeleteToggle(t, true)
-
-	root := newFolder("root")
-	root.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
-	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": root, "child": newFolder("child")}}
-	searcher := &fakeCascadeSearcher{
-		childrenByParent:   map[string][]string{"root": {"child"}},
-		dashboardsByFolder: map[string][]string{"child": {"dash-1"}},
+func TestCascadeDelete_OneSyncWalkHoldsAFolderAtATime(t *testing.T) {
+	// The label is a lock: a walk that found it already set would share it with a walk that may remove
+	// it on failure, so it refuses instead.
+	terminating := func(name string) *foldersv1.Folder {
+		f := newFolder(name)
+		f.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+		return f
 	}
-	s, dyn := newDashboardCascade(store, searcher, unstructuredDashboard("default", "dash-1"))
-	dyn.PrependReactor("delete", "dashboards", func(k8stesting.Action) (bool, runtime.Object, error) {
-		return true, nil, errors.New("delete failed")
+
+	t.Run("a delete of a folder another walk holds is refused", func(t *testing.T) {
+		setKubernetesFolderCascadeDeleteToggle(t, true)
+		store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": terminating("root")}}
+		s, _ := newDashboardCascade(store, &fakeCascadeSearcher{})
+
+		_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+		require.True(t, apierrors.IsConflict(err), "got %v", err)
+		require.ErrorContains(t, err, "already being deleted")
+		require.Empty(t, store.deleted)
+		require.Equal(t, utils.LabelValueFolderTerminating, store.existing["root"].Labels[utils.LabelKeyFolderTerminating])
 	})
 
-	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
-	require.Error(t, err)
-	require.Equal(t, utils.LabelValueFolderTerminating, store.existing["root"].Labels[utils.LabelKeyFolderTerminating], "another walk stamped root")
-	require.NotContains(t, store.existing["child"].Labels, utils.LabelKeyFolderTerminating, "this walk stamped child")
+	t.Run("a walk that reaches a subfolder another walk holds stops and releases only its own label", func(t *testing.T) {
+		setKubernetesFolderCascadeDeleteToggle(t, true)
+		store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": newFolder("root"), "child": terminating("child")}}
+		s, _ := newDashboardCascade(store, &fakeCascadeSearcher{childrenByParent: map[string][]string{"root": {"child"}}})
+
+		_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+		require.True(t, apierrors.IsConflict(err), "got %v", err)
+		require.Empty(t, store.deleted)
+		require.NotContains(t, store.existing["root"].Labels, utils.LabelKeyFolderTerminating, "this walk stamped root")
+		require.Equal(t, utils.LabelValueFolderTerminating, store.existing["child"].Labels[utils.LabelKeyFolderTerminating], "another walk holds child")
+	})
 }
 
 func TestCascadeDelete_ContentSearchErrorAborts(t *testing.T) {
