@@ -138,7 +138,7 @@ function getPageTitle(isRecordingRule: boolean, clone: boolean) {
     : t('alerting.editor.edit-alert-rule', 'Edit alert rule');
 }
 
-export const defaultPageNav: Partial<NavModelItem> = {
+const defaultPageNav: Partial<NavModelItem> = {
   id: 'alert-rule-view',
 };
 
