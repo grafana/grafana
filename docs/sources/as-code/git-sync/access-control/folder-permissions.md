@@ -35,8 +35,8 @@ When Git Sync creates a top-level provisioned folder, such as the root folder of
 Each folder permission lets users do the following:
 
 - **Folder-level Viewer:** Users can view dashboards and folders, but they can't create, edit, or delete resources.
-- **Folder-level Editor:** Users have all Viewer permissions, and they can create, edit, and delete dashboards, and create subfolders. When an Editor saves dashboard changes, Git Sync commits the changes to the configured branch or saves them to a new branch, depending on the repository's workflow settings.
-- **Folder-level Admin:** Users have all Editor permissions, and they can update folder settings, rename and delete folders, and modify folder permissions. Admins have full control over the folder and all its contents.
+- **Folder-level Editor:** Users have all Viewer permissions, and they can create, edit, and delete dashboards, create subfolders, and rename and delete the folder. When an Editor saves dashboard changes, Git Sync commits the changes to the configured branch or saves them to a new branch, depending on the repository's workflow settings.
+- **Folder-level Admin:** Users have all Editor permissions, and they can modify folder permissions. Admins have full control over the folder and all its contents.
 
 ## Modify folder-level permissions
 
