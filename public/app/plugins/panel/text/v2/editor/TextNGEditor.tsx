@@ -125,7 +125,12 @@ export function TextNGEditor({
 }: TextNGEditorProps) {
   const theme = useTheme2();
   const themeSuggestions = useMemo(() => getThemeVariableSuggestions(theme), [theme]);
-  const { containerProps, primaryProps, secondaryProps, splitterProps } = useSplitter({
+  const {
+    containerProps: { ref: containerRef },
+    primaryProps,
+    secondaryProps,
+    splitterProps,
+  } = useSplitter({
     direction: 'row',
     handleSize: 'sm',
     initialSize: splitSize,
@@ -163,7 +168,7 @@ export function TextNGEditor({
       mode === TextMode.HTML && previewCSS ? renderThemeCSS(previewCSS.slice(0, MAX_CSS_CHARS), theme) : undefined,
     [mode, previewCSS, theme]
   );
-  const committedContent = useRef(content);
+  const [committedContent, setCommittedContent] = useState(content);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const editorPaneRef = useMergeRefs([editorContainerRef, primaryProps.ref]);
   const previewPaneRef = useMergeRefs([previewRef, secondaryProps.ref]);
@@ -174,9 +179,8 @@ export function TextNGEditor({
   const [prevContent, setPrevContent] = useState(content);
   if (content !== prevContent) {
     setPrevContent(content);
-    if (content !== committedContent.current) {
-      committedContent.current = content;
-      draftRef.current = content;
+    if (content !== committedContent) {
+      setCommittedContent(content);
       setDraft(content);
       setPreviewSource(content);
     }
@@ -185,8 +189,12 @@ export function TextNGEditor({
   const [prevView, setPrevView] = useState(view);
   if (prevView !== view) {
     setPrevView(view);
-    setPreviewSource(draftRef.current);
+    setPreviewSource(draft);
   }
+
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   const handleDraftChange = (next: string) => {
     draftRef.current = next;
@@ -195,8 +203,8 @@ export function TextNGEditor({
 
   const commitDraft = () => {
     const next = draftRef.current;
-    if (next !== committedContent.current || cssRef.current !== committedCSS.current) {
-      committedContent.current = next;
+    if (next !== committedContent || cssRef.current !== committedCSS.current) {
+      setCommittedContent(next);
       committedCSS.current = cssRef.current;
       onChange({ content: next, css: cssRef.current });
     }
@@ -204,7 +212,7 @@ export function TextNGEditor({
 
   // Carries the pending draft, so the single options update cannot drop it.
   const changeOption = (change: Omit<TextNGEditorChange, 'content'>) => {
-    committedContent.current = draftRef.current;
+    setCommittedContent(draftRef.current);
     committedCSS.current = cssRef.current;
     onChange({ ...change, css: cssRef.current, content: draftRef.current });
   };
@@ -381,7 +389,7 @@ export function TextNGEditor({
           )}
         />
       )}
-      <div ref={containerProps.ref} className={styles.body}>
+      <div ref={containerRef} className={styles.body}>
         {showEditor && (
           // Outside interactions (Save, Apply, Back) blur the editor on mousedown,
           // so a pending draft is committed before anything reads the options.
