@@ -2,6 +2,7 @@ import { config } from '@grafana/runtime';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import {
   getEffectiveExtensionSidebarPresentation,
+  notifyExtensionSidebarClosed,
   resetExtensionSidebarPresentationForTests,
   setExtensionSidebarPresentation,
 } from 'app/core/components/AppChrome/ExtensionSidebar/extensionSidebarLayout';
@@ -9,6 +10,7 @@ import {
 import {
   addComposerEnterRequestListener,
   clearPendingComposerEnterRequest,
+  didComposerEnterRequestOpenSidebar,
   getPendingComposerEnterTarget,
   getSupportedComposerResources,
   PENDING_REQUEST_TTL_MS,
@@ -174,6 +176,17 @@ describe('a request that floats the sidebar', () => {
     requestComposerEnter(TARGET, { float: true });
     setExtensionSidebarPresentation('docked');
     expect(sidebarPresentation()).toBe('docked');
+    expect(getPendingComposerEnterTarget()).toEqual(TARGET);
+  });
+
+  it('forgets it opened the sidebar once the sidebar closes or shows another extension, and keeps floating', () => {
+    requestComposerEnter(TARGET, { float: true, opensSidebar: true });
+    expect(didComposerEnterRequestOpenSidebar(TARGET.uid)).toBe(true);
+
+    notifyExtensionSidebarClosed();
+
+    expect(didComposerEnterRequestOpenSidebar(TARGET.uid)).toBe(false);
+    expect(sidebarPresentation()).toBe('floating');
     expect(getPendingComposerEnterTarget()).toEqual(TARGET);
   });
 

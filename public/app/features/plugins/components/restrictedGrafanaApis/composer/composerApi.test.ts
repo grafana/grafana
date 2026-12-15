@@ -147,6 +147,20 @@ describe('presentation', () => {
     expect(publish).toHaveBeenCalledWith(expect.any(CloseExtensionSidebarEvent));
   });
 
+  it('leaves the sidebar alone on toolbar exit if the one opened for Composer closed before the session started', async () => {
+    const scene = mountDashboard();
+    requestComposerEnter(DASHBOARD, { float: true, opensSidebar: true });
+    // Closed, or replaced by another extension, while Assistant was still entering.
+    notifyExtensionSidebarClosed();
+    await composerApi.enter(DASHBOARD);
+
+    const publish = jest.spyOn(appEvents, 'publish');
+    scene.leaveComposer();
+
+    expect(scene.state.mode).toBe('view');
+    expect(publish).not.toHaveBeenCalledWith(expect.any(CloseExtensionSidebarEvent));
+  });
+
   it('leaves the sidebar open on toolbar exit if Composer showed in one already open', async () => {
     const scene = mountDashboard();
     requestComposerEnter(DASHBOARD, { float: true });
