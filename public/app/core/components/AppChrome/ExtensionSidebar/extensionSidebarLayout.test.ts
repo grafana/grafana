@@ -28,6 +28,7 @@ import {
   setExtensionSidebarPlacement,
   setExtensionSidebarPresentation,
   setFloatingExtensionSidebarHeightOptions,
+  setOpenExtensionSidebarPlacementSource,
   subscribeToExtensionSidebarPopOut,
   subscribeToExtensionSidebarPresentation,
   subscribeToFloatingExtensionSidebarCollapse,
@@ -535,6 +536,36 @@ describe('extensionSidebarLayout', () => {
 
       expect(listener).toHaveBeenCalledTimes(3);
       listener.mock.calls.forEach(([move]) => expect(move).toBeUndefined());
+    });
+  });
+
+  describe('where an open sidebar shows', () => {
+    beforeEach(() => setTestFlags({ [FLOATING_FLAG]: true, [PLACEMENTS_FLAG]: true }));
+
+    it('is the slot it holds while it is open, and where its picks put it otherwise', () => {
+      setExtensionSidebarPlacement('left', 'chat_menu');
+      setOpenExtensionSidebarPlacementSource((pluginId) => (pluginId === ASSISTANT ? 'bottom' : undefined));
+
+      expect(getExtensionSidebarPlacement(ASSISTANT)).toBe('bottom');
+      expect(getFloatingExtensionSidebarPlacement()).toBe('bottom');
+      expect(getExtensionSidebarPlacement('grafana-pathfinder-app')).toBe('right');
+
+      setOpenExtensionSidebarPlacementSource(undefined);
+      expect(getExtensionSidebarPlacement(ASSISTANT)).toBe('left');
+    });
+
+    it('reports a move from where the picks put the sidebar, not from a slot that has not caught up yet', () => {
+      setExtensionSidebarPlacement('left', 'chat_menu');
+      jest.mocked(reportInteraction).mockClear();
+      setOpenExtensionSidebarPlacementSource(() => 'left');
+
+      setExtensionSidebarPlacement('bottom', 'plugin');
+
+      expect(jest.mocked(reportInteraction)).toHaveBeenCalledWith('grafana_extension_sidebar_placement_changed', {
+        placement: 'bottom',
+        previous_placement: 'left',
+        source: 'plugin',
+      });
     });
   });
 });
