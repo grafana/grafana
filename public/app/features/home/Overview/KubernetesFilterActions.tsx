@@ -10,8 +10,10 @@ import { hasSelection, type KubernetesScope } from '../solutions/kubernetesData'
 import {
   fetchKubernetesLabelValues,
   parseKubernetesFilter,
-  summarizeKubernetesFilter,
+  summarizeKubernetesScope,
+  withinOwned,
 } from '../solutions/kubernetesFilter';
+import { useTeamScope } from '../teamScope/teamScope';
 
 import {
   type CardFilterActionsProps,
@@ -21,6 +23,8 @@ import {
 } from './SolutionFilterActions';
 
 const NO_SCOPE: KubernetesScope = { cluster: '', namespaces: [], nodes: [] };
+// Stable, so the spec built from it is not rebuilt on every render.
+const NO_NAMESPACES: string[] = [];
 
 /** Names of the dimensions a scope sets, for analytics; the values are customer data and never leave the browser. */
 function customizedDimensions(scope: KubernetesScope): string {
@@ -37,25 +41,40 @@ function customizedDimensions(scope: KubernetesScope): string {
   return dimensions.join(',');
 }
 
-const spec: SolutionFilterSpec<KubernetesScope> = {
-  solution: 'kubernetes',
-  parse: parseKubernetesFilter,
-  summarize: summarizeKubernetesFilter,
-  defaultValues: (filter) =>
-    filter ? { cluster: filter.cluster, namespaces: filter.namespaces, nodes: filter.nodes } : NO_SCOPE,
-  hasSelection,
-  customized: customizedDimensions,
-};
+// What the dialog needs of the card's filter. The card stays within the `owned` namespaces, as its
+// queries do, so the gear summarizes what that leaves of a stored filter.
+function kubernetesSpec(owned: string[]): SolutionFilterSpec<KubernetesScope> {
+  return {
+    solution: 'kubernetes',
+    parse: parseKubernetesFilter,
+    summarize: (filter) => summarizeKubernetesScope(withinOwned(filter, owned), owned),
+    defaultValues: (filter) =>
+      filter ? { cluster: filter.cluster, namespaces: filter.namespaces, nodes: filter.nodes } : NO_SCOPE,
+    hasSelection,
+    customized: customizedDimensions,
+  };
+}
 
 export function KubernetesFilterActions({ datasource }: CardFilterActionsProps) {
+  const teamScope = useTeamScope();
+  const owners = teamScope.status === 'on' ? teamScope.owners : null;
+  // The namespaces the owners own are the card's scope until a filter is stored, and what a stored
+  // filter stays within.
+  const { value: owned = NO_NAMESPACES } = useAsync(
+    async () => (owners ? owners.namespaces() : NO_NAMESPACES),
+    [owners]
+  );
+  const spec = useMemo(() => kubernetesSpec(owned), [owned]);
+  const ownedScope = withinOwned(null, owned);
   return (
     <SolutionFilterActions
       spec={spec}
       datasource={datasource}
       openLabel={t('home.solutions.kubernetes.filter.open', 'Filter by cluster, namespace, or node')}
       title={t('home.solutions.kubernetes.filter.title', 'Filter Kubernetes Monitoring')}
+      defaultScope={ownedScope && { scope: ownedScope, summary: summarizeKubernetesScope(ownedScope, owned) }}
     >
-      {(form) => <KubernetesFilterFields datasource={datasource} form={form} />}
+      {(form) => <KubernetesFilterFields datasource={datasource} form={form} within={ownedScope?.namespaces} />}
     </SolutionFilterActions>
   );
 }
@@ -63,9 +82,11 @@ export function KubernetesFilterActions({ datasource }: CardFilterActionsProps) 
 interface KubernetesFilterFieldsProps {
   datasource: DataSourceInstanceListItem;
   form: UseFormReturn<KubernetesScope>;
+  /** The namespaces the card stays within, when it has an owned scope: the only ones to pick from. */
+  within?: string[];
 }
 
-function KubernetesFilterFields({ datasource, form: { control, watch } }: KubernetesFilterFieldsProps) {
+function KubernetesFilterFields({ datasource, form: { control, watch }, within }: KubernetesFilterFieldsProps) {
   const cluster = watch('cluster');
   const clusters = useAsync(() => fetchKubernetesLabelValues(datasource.uid, 'cluster', ''), [datasource.uid]);
   // Namespace and node lists follow the chosen cluster ('' = every cluster).
@@ -76,7 +97,10 @@ function KubernetesFilterFields({ datasource, form: { control, watch } }: Kubern
   const nodes = useAsync(() => fetchKubernetesLabelValues(datasource.uid, 'node', cluster), [datasource.uid, cluster]);
   // A rejected lookup leaves the value undefined: an empty list, with custom entry still allowed.
   const clusterOptions = useMemo(() => toOptions(clusters.value), [clusters.value]);
-  const namespaceOptions = useMemo(() => toOptions(namespaces.value), [namespaces.value]);
+  const namespaceOptions = useMemo(
+    () => toOptions(within ? namespaces.value?.filter((namespace) => within.includes(namespace)) : namespaces.value),
+    [namespaces.value, within]
+  );
   const nodeOptions = useMemo(() => toOptions(nodes.value), [nodes.value]);
 
   return (
@@ -119,7 +143,7 @@ function KubernetesFilterFields({ datasource, form: { control, watch } }: Kubern
               options={namespaceOptions}
               value={field.value}
               isClearable
-              createCustomValue
+              createCustomValue={!within}
               loading={namespaces.loading}
               disabled={namespaces.loading}
               placeholder={t('home.solutions.kubernetes.filter.all-namespaces', 'All namespaces')}

@@ -19,6 +19,8 @@ import { HomePageFrame } from './HomePageFrame';
 import { Overview } from './Overview/Overview';
 import { Recommendations } from './Recommendations/Recommendations';
 import { homepageViewed } from './analytics/main';
+import { ViewedTeamPicker } from './teamScope/ViewedTeamPicker';
+import { TeamScopeProvider, useResolveTeamScope } from './teamScope/teamScope';
 import { useHomepageSolutions } from './useHomepageSolutions';
 
 /**
@@ -26,7 +28,10 @@ import { useHomepageSolutions } from './useHomepageSolutions';
  * late moves nothing above them.
  */
 export default function HomePage() {
-  const solutions = useHomepageSolutions();
+  // On a stack with a Knowledge Graph the homepage keeps to what the viewer's teams own. Resolved
+  // once, here: the hooks below take the scope, and what the page renders reads it from context.
+  const teamScope = useResolveTeamScope();
+  const solutions = useHomepageSolutions(teamScope);
   // Onboarding for org members; anonymous or no-org users can't act on it, so skip the sections and their probes.
   const showSolutions = contextSrv.isSignedIn && contextSrv.user.orgRole !== OrgRole.None;
 
@@ -37,8 +42,8 @@ export default function HomePage() {
   // Persisted filter scopes, one per view; each also drives that view's header pill.
   const [alertsFilter, setAlertsFilter] = useStoredString(ALERTS_FILTER_STORAGE_KEY, '');
   const [incidentsFilter, setIncidentsFilter] = useStoredString(INCIDENTS_FILTER_STORAGE_KEY, '');
-  const alertsData = useFiringAlerts(alertsFilter);
-  const incidentsData = useIncidents(incidentsFilter);
+  const alertsData = useFiringAlerts(alertsFilter, teamScope);
+  const incidentsData = useIncidents(incidentsFilter, teamScope);
   const alertIncidentRef = useRef<AlertIncidentSwitchHandle | null>(null);
 
   // Once per mount, StrictMode replays included. HomeRoute mounts this only when the unified homepage renders.
@@ -51,47 +56,52 @@ export default function HomePage() {
   }, []);
 
   return (
-    <HomePageFrame
-      actions={
-        <HeaderActions alertsData={alertsData} incidentsData={incidentsData} alertIncidentRef={alertIncidentRef} />
-      }
-    >
-      <Stack direction="column" gap={2}>
-        <AssistantInputSlot />
-
-        <HomeGrid columns={2} gap={2}>
-          <ErrorBoundaryAlert boundaryName="home-dashboard-tabs">
-            <DashboardTabs />
-          </ErrorBoundaryAlert>
-          <ErrorBoundaryAlert boundaryName="home-alerts-incidents">
-            <AlertIncidentTabs
-              alertsData={alertsData}
-              incidentsData={incidentsData}
-              alertsFilter={alertsFilter}
-              onAlertsFilterChange={setAlertsFilter}
-              incidentsFilter={incidentsFilter}
-              onIncidentsFilterChange={setIncidentsFilter}
-              switchRef={alertIncidentRef}
-            />
-          </ErrorBoundaryAlert>
-        </HomeGrid>
-
-        {showSolutions && (
+    <TeamScopeProvider value={teamScope}>
+      <HomePageFrame
+        actions={
           <>
-            <ErrorBoundaryAlert boundaryName="home-recommendations">
-              <Recommendations solutions={solutions} />
-            </ErrorBoundaryAlert>
-            <ErrorBoundaryAlert boundaryName="home-overview">
-              <Overview solutions={solutions.solutions} />
-            </ErrorBoundaryAlert>
+            <ViewedTeamPicker />
+            <HeaderActions alertsData={alertsData} incidentsData={incidentsData} alertIncidentRef={alertIncidentRef} />
           </>
-        )}
+        }
+      >
+        <Stack direction="column" gap={2}>
+          <AssistantInputSlot />
 
-        {/* SetupGuide injects assorted sections for Cloud users. */}
-        <Suspense fallback={null}>
-          {renderLimitedComponents({ props: {}, components: extraComponents, pluginId: SETUPGUIDE_APP_ID })}
-        </Suspense>
-      </Stack>
-    </HomePageFrame>
+          <HomeGrid columns={2} gap={2}>
+            <ErrorBoundaryAlert boundaryName="home-dashboard-tabs">
+              <DashboardTabs />
+            </ErrorBoundaryAlert>
+            <ErrorBoundaryAlert boundaryName="home-alerts-incidents">
+              <AlertIncidentTabs
+                alertsData={alertsData}
+                incidentsData={incidentsData}
+                alertsFilter={alertsFilter}
+                onAlertsFilterChange={setAlertsFilter}
+                incidentsFilter={incidentsFilter}
+                onIncidentsFilterChange={setIncidentsFilter}
+                switchRef={alertIncidentRef}
+              />
+            </ErrorBoundaryAlert>
+          </HomeGrid>
+
+          {showSolutions && (
+            <>
+              <ErrorBoundaryAlert boundaryName="home-recommendations">
+                <Recommendations solutions={solutions} />
+              </ErrorBoundaryAlert>
+              <ErrorBoundaryAlert boundaryName="home-overview">
+                <Overview solutions={solutions.overview} />
+              </ErrorBoundaryAlert>
+            </>
+          )}
+
+          {/* SetupGuide injects assorted sections for Cloud users. */}
+          <Suspense fallback={null}>
+            {renderLimitedComponents({ props: {}, components: extraComponents, pluginId: SETUPGUIDE_APP_ID })}
+          </Suspense>
+        </Stack>
+      </HomePageFrame>
+    </TeamScopeProvider>
   );
 }

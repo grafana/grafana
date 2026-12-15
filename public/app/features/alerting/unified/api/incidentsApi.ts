@@ -75,10 +75,20 @@ function isLabelField(field: IncidentFieldDto) {
   return !field.archived && field.domainName === 'labels' && field.slug.toLowerCase() !== 'tags';
 }
 
-function buildActiveIncidentsQuery(filter?: IncidentFieldFilter) {
-  return filter
-    ? `${ACTIVE_INCIDENTS_QUERY} field:${filter.slug}:${quoteQueryValue(filter.value)}`
-    : ACTIVE_INCIDENTS_QUERY;
+function fieldClause({ slug, value }: IncidentFieldFilter) {
+  return `field:${slug}:${quoteQueryValue(value)}`;
+}
+
+// Clauses side by side must all hold; inside or(...) any one of them does.
+function buildActiveIncidentsQuery(filter?: IncidentFieldFilter, anyOf: IncidentFieldFilter[] = []) {
+  const clauses = [ACTIVE_INCIDENTS_QUERY];
+  if (anyOf.length > 0) {
+    clauses.push(`or(${anyOf.map(fieldClause).join(' ')})`);
+  }
+  if (filter) {
+    clauses.push(fieldClause(filter));
+  }
+  return clauses.join(' ');
 }
 
 const labelPairKey = (slug: string, value: string) => `${slug}:${value}`;
@@ -114,12 +124,16 @@ export const incidentsApi = alertingApi.injectEndpoints({
         showErrorAlert: false,
       }),
     }),
-    getActiveIncidents: build.query<ActiveIncidents, { pluginId: string; filter?: IncidentFieldFilter }>({
-      query: ({ pluginId, filter }) => ({
+    // Active incidents that match `filter` and, when `anyOf` is given, at least one of its clauses.
+    getActiveIncidents: build.query<
+      ActiveIncidents,
+      { pluginId: string; filter?: IncidentFieldFilter; anyOf?: IncidentFieldFilter[] }
+    >({
+      query: ({ pluginId, filter, anyOf }) => ({
         url: getProxyApiUrl('/api/v1/IncidentsService.QueryIncidentPreviews', pluginId),
         data: {
           query: {
-            queryString: buildActiveIncidentsQuery(filter),
+            queryString: buildActiveIncidentsQuery(filter, anyOf),
             orderField: 'createdTime',
             orderDirection: 'DESC',
             limit: ACTIVE_INCIDENTS_QUERY_LIMIT,

@@ -8,6 +8,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { ctaClicked } from '../analytics/main';
+import { TEAM_SCOPE_OFF } from '../teamScope/teamScope';
 
 import { FiringAlertsCard } from './FiringAlertsCard';
 import { makeAlert, mockAlerts, mockTeams } from './alertIncidentTabsTestUtils';
@@ -47,7 +48,7 @@ afterEach(() => {
 });
 
 function FiringAlertsCardWithData() {
-  const data = useFiringAlerts();
+  const data = useFiringAlerts('', TEAM_SCOPE_OFF);
   return data.enabled ? <FiringAlertsCard data={data} /> : null;
 }
 

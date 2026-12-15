@@ -10,7 +10,7 @@ import { Badge, Card, Icon, LinkButton, Stack, Text, useStyles2 } from '@grafana
 import { ctaClicked } from '../analytics/main';
 import { LearnMoreLink } from '../solutions/LearnMoreLink';
 import { SolutionStatsRow } from '../solutions/SolutionStatsRow';
-import { type Solution, type SolutionId, type SolutionOffer } from '../solutions/types';
+import { type OverviewSolution, type SolutionOffer } from '../solutions/types';
 
 import { KubernetesFilterActions } from './KubernetesFilterActions';
 import { MetricsFilterActions } from './MetricsFilterActions';
@@ -18,14 +18,14 @@ import { type CardFilterActionsProps } from './SolutionFilterActions';
 import { SyntheticsFilterActions } from './SyntheticsFilterActions';
 
 // Cards whose scope the user can narrow; the control binds the filter to the card's datasource.
-const FILTER_ACTIONS: Partial<Record<SolutionId, ComponentType<CardFilterActionsProps>>> = {
+const FILTER_ACTIONS: Partial<Record<OverviewSolution['id'], ComponentType<CardFilterActionsProps>>> = {
   kubernetes: KubernetesFilterActions,
   metrics: MetricsFilterActions,
   synthetics: SyntheticsFilterActions,
 };
 
 interface SolutionCardProps {
-  solution: Solution;
+  solution: OverviewSolution;
   needsAttention: boolean;
 }
 
@@ -126,7 +126,7 @@ export function SolutionCard({ solution, needsAttention }: SolutionCardProps) {
 }
 
 interface AvailableSolutionCardProps {
-  solution: Solution;
+  solution: OverviewSolution;
   offer: SolutionOffer;
 }
 

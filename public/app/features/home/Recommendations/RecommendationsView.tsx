@@ -9,9 +9,10 @@ import { Badge, Box, Button, Icon, Stack, Text, useStyles2 } from '@grafana/ui';
 import { HomeGrid } from '../HomeGrid';
 import { recommendationsShown } from '../analytics/main';
 import { type Solution, type SolutionId } from '../solutions/types';
+import { useTeamScope } from '../teamScope/teamScope';
 
 import { RecommendationCard } from './RecommendationCard';
-import { RecommendationExisting, RecommendationExistingSkeleton } from './RecommendationExisting';
+import { RecommendationExisting, RecommendationExistingSkeleton, useExistingSolutions } from './RecommendationExisting';
 import { RecommendationPill } from './RecommendationPill';
 import { type BaseRow } from './solutionsMatrix';
 import { type RecommendationItem } from './types';
@@ -37,6 +38,7 @@ export function RecommendationsView({
   solutions,
 }: RecommendationsViewProps) {
   const styles = useStyles2(getStyles);
+  const teamScope = useTeamScope();
 
   // Lazy-mount: a persisted collapsed preference must not fire the Kubernetes queries.
   // Once expanded, stay mounted so collapse/expand never refetches (hidden preserves state).
@@ -46,6 +48,8 @@ export function RecommendationsView({
       setCardsMounted(true);
     }
   }, [collapsed]);
+  // Which solutions have data to show depends on the team scope, so the lookup waits for it too.
+  const existing = useExistingSolutions(solutions, cardsMounted && teamScope.status !== 'pending');
 
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -53,9 +57,12 @@ export function RecommendationsView({
   // The carousel follows the solution displayed on the left card (default selection included);
   // undefined = providers still settling (skeleton holds the column), null = settled with none
   // (the global matrix order stands).
-  const [activeSolution, setActiveSolution] = useState<SolutionId | null>();
+  const activeSolution = existing.loading ? undefined : (existing.selected?.id ?? null);
   const selectionPending = activeSolution === undefined;
   const items = activeSolution != null ? recommendationsBySolution[activeSolution] : recommendations;
+  // Under team scope with none of the stack's data the owners' own, no claim about the stack's data
+  // fits beside the recommendations: they stand alone.
+  const alone = teamScope.status === 'on' && activeSolution === null;
 
   // A solution switch restarts the carousel; layout effect so the reset lands in the same
   // pre-paint pass as the selection commit and the new order never flashes at the old index.
@@ -136,16 +143,18 @@ export function RecommendationsView({
 
       {cardsMounted && (
         <div className={styles.cards} hidden={collapsed}>
-          <HomeGrid columns={hasRecommendations ? 2 : 1} gap={0}>
-            <div className={styles.card}>
-              <RecommendationExisting onSelectionChange={setActiveSolution} solutions={solutions} />
+          <HomeGrid columns={hasRecommendations && !alone ? 2 : 1} gap={0}>
+            {!alone && (
+              <div className={styles.card}>
+                <RecommendationExisting {...existing} />
 
-              {hasRecommendations && (
-                <div className={styles.arrow}>
-                  <Icon name="arrow-right" size="xl" />
-                </div>
-              )}
-            </div>
+                {hasRecommendations && (
+                  <div className={styles.arrow}>
+                    <Icon name="arrow-right" size="xl" />
+                  </div>
+                )}
+              </div>
+            )}
 
             {hasRecommendations &&
               (selectionPending ? (

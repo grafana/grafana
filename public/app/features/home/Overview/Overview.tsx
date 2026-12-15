@@ -10,7 +10,8 @@ import { type IconName, Button, Icon, Stack, Text, Dropdown, Menu, useTheme2, us
 import { useStoredString } from 'app/core/hooks/useStored';
 
 import { ctaClicked } from '../analytics/main';
-import { type Solution } from '../solutions/types';
+import { type OverviewSolution } from '../solutions/types';
+import { useTeamScope } from '../teamScope/teamScope';
 
 import { GetStarted } from './GetStarted';
 import { SolutionGridSkeleton, Solutions } from './Solutions';
@@ -31,11 +32,54 @@ interface Option {
 }
 
 interface OverviewProps {
-  solutions: Solution[];
+  solutions: OverviewSolution[];
+}
+
+/** What differs between an Overview of the whole stack and one kept to what the viewer's teams own. */
+interface OverviewMode {
+  /** Label of the view that holds every card. */
+  allLabel: string;
+  /** What that view says when it has no card. */
+  allEmpty: string;
+  /**
+   * Whether solutions are offered for setup. An Overview that offers none has no Available view,
+   * and its empty view says why it is empty: it opens on that view rather than on Get started, and
+   * stays when it has nothing else to show.
+   */
+  offersSetup: boolean;
+}
+
+// Built per call: t() needs the loaded locale.
+function overviewMode(teamScoped: boolean, unread: boolean): OverviewMode {
+  if (!teamScoped) {
+    return {
+      allLabel: t('home.overview.options.all', 'All solutions'),
+      allEmpty: t('home.overview.empty.all', 'No solutions were found.'),
+      offersSetup: true,
+    };
+  }
+  return {
+    // Every card of an Overview kept to the viewer's teams is their own.
+    allLabel: t('home.overview.options.own', 'Your solutions'),
+    // A card that could not be read is no proof that nothing traces to the teams.
+    allEmpty: unread
+      ? t(
+          'home.overview.empty.ownership-unknown',
+          'The Knowledge Graph could not say what your teams own, so there is nothing to show. Reload the page to try again.'
+        )
+      : t(
+          'home.overview.empty.nothing-owned',
+          'Nothing on this stack is traced to your teams. A card shows here once a team of yours owns a namespace in the Knowledge Graph, or SLOs carry its name as their team label.'
+        ),
+    offersSetup: false,
+  };
 }
 
 export function Overview({ solutions }: OverviewProps) {
-  const { cards, pendingCount } = useOverviewPlacement(solutions);
+  const teamScope = useTeamScope();
+  // While the team scope is unknown, so is what the Overview holds: its cards wait, as skeletons.
+  const { cards, pendingCount, unread } = useOverviewPlacement(solutions, teamScope.status === 'pending');
+  const mode = useMemo(() => overviewMode(teamScope.status === 'on', unread), [teamScope.status, unread]);
   const theme = useTheme2();
   const styles = useStyles2(getStyles);
   const guides = useGuides();
@@ -47,14 +91,8 @@ export function Overview({ solutions }: OverviewProps) {
     () => [
       {
         value: 'all-solutions',
-        label: t('home.overview.options.all', 'All solutions'),
-        content: (
-          <Solutions
-            cards={cards}
-            pendingCount={pendingCount}
-            emptyMessage={t('home.overview.empty.all', 'No solutions were found.')}
-          />
-        ),
+        label: mode.allLabel,
+        content: <Solutions cards={cards} pendingCount={pendingCount} emptyMessage={mode.allEmpty} />,
       },
       {
         value: 'needs-attention',
@@ -78,17 +116,21 @@ export function Overview({ solutions }: OverviewProps) {
           />
         ),
       },
-      {
-        value: 'available-solutions',
-        label: t('home.overview.options.available', 'Available solutions'),
-        content: (
-          <Solutions
-            cards={groups.available}
-            pendingCount={pendingCount}
-            emptyMessage={t('home.overview.empty.available', 'No available solutions to show yet.')}
-          />
-        ),
-      },
+      ...(mode.offersSetup
+        ? [
+            {
+              value: 'available-solutions',
+              label: t('home.overview.options.available', 'Available solutions'),
+              content: (
+                <Solutions
+                  cards={groups.available}
+                  pendingCount={pendingCount}
+                  emptyMessage={t('home.overview.empty.available', 'No available solutions to show yet.')}
+                />
+              ),
+            },
+          ]
+        : []),
       ...(guidesOffered
         ? [
             {
@@ -101,7 +143,7 @@ export function Overview({ solutions }: OverviewProps) {
           ]
         : []),
     ],
-    [cards, pendingCount, groups, guides, guidesOffered]
+    [cards, pendingCount, groups, guides, guidesOffered, mode]
   );
   const [storedRaw, setStored] = useStoredString(HOME_OVERVIEW_OPTION_LOCAL_STORAGE_KEY, '');
   const settled = pendingCount === 0;
@@ -113,7 +155,9 @@ export function Overview({ solutions }: OverviewProps) {
   // then nothing renders, since offers painted now could flip to Get started, and Get started
   // painted now could flip to All solutions once guides settle empty.
   const decided = !!storedRaw || anyLive || optionsSettled;
-  const defaultView = !anyLive && guidesOffered ? GET_STARTED_OPTION_VALUE : options[0].value;
+  // Without a live card the default is Get started, unless the Overview offers nothing to set up:
+  // its empty view then says why it is empty, which the guides would hide.
+  const defaultView = mode.offersSetup && !anyLive && guidesOffered ? GET_STARTED_OPTION_VALUE : options[0].value;
   const option = options.find((o) => o.value === (storedRaw || defaultView)) ?? options[0];
 
   const ref = useRef<HTMLDivElement>(null);
@@ -178,8 +222,9 @@ export function Overview({ solutions }: OverviewProps) {
   const [open, setOpen] = useState(false);
 
   // Every placement settled without a card and the guides settled empty: nothing any filter could
-  // show, so drop the section instead of a heading over an empty-state message.
-  if (settled && cards.length === 0 && !guidesOffered) {
+  // show, so drop the section instead of a heading over an empty-state message. An Overview that
+  // offers nothing to set up stays: its message is why there is no card.
+  if (mode.offersSetup && settled && cards.length === 0 && !guidesOffered) {
     return null;
   }
 
