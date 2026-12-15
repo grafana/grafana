@@ -31,7 +31,7 @@ func (c *LegacyClient) LegacyGetUserPermissions(ctx context.Context, caller type
 	if caller == nil || caller.GetSubject() == "" {
 		return LegacyGetUserPermissionsResponse{}, authzlib.ErrMissingAuthInfo
 	}
-	permission := authzlib.CheckServicePermissions(caller, "authz.grafana.app", "legacyuserpermissions", "get")
+	permission := authzlib.CheckServicePermissions(caller, "authz.grafana.app", "legacyuserpermissions", "", "get")
 	if !permission.ServiceCall || !permission.Allowed {
 		return LegacyGetUserPermissionsResponse{}, ErrLegacyUserPermissionsDenied
 	}

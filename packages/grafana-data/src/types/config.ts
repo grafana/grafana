@@ -312,6 +312,7 @@ export interface GrafanaConfig {
   grafanaJavascriptAgent: GrafanaJavascriptAgentConfig;
   geomapDefaultBaseLayerConfig?: MapLayerOptions;
   geomapDisableCustomBaseLayer: boolean;
+  geomapCartoApiKey?: string;
   unifiedAlertingEnabled: boolean;
   unifiedAlerting: UnifiedAlertingConfig;
   navigation: NavigationConfig;

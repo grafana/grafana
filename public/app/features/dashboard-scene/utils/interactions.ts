@@ -197,12 +197,6 @@ export const DashboardInteractions = {
     reportDashboardInteraction('variables_reordered', properties);
   },
 
-  // dashboards_variable_value_changed
-  // when a user changes a variable value from dashboard controls, the controls menu, or a section
-  variableValueChanged: (properties: { type: string }) => {
-    reportDashboardInteraction('variable_value_changed', properties);
-  },
-
   // dashboards_predefined_variables_loaded
   // after global/folder variables are resolved for a V2 dashboard load
   predefinedVariablesLoaded: (properties: {
@@ -534,10 +528,16 @@ export const DashboardInteractions = {
   },
 
   // Quick edits in the panel edit popover; their changes report through setVisualOption with ui 'quick-edits'.
-  panelQuickEditsShown: (properties: { panel_type: string; panel_id: number }) => {
+  // `mode` is the dashboard's mode as they are used, as the first change from view mode switches to edit mode.
+  panelQuickEditsShown: (properties: { panel_type: string; panel_id: number; mode: DashboardMode }) => {
     reportDashboardInteraction('panel_quick_edits_shown', properties);
   },
-  panelQuickEditOpened: (properties: { quick_edit: string; panel_type: string; panel_id: number }) => {
+  panelQuickEditOpened: (properties: {
+    quick_edit: string;
+    panel_type: string;
+    panel_id: number;
+    mode: DashboardMode;
+  }) => {
     reportDashboardInteraction('panel_quick_edit_opened', properties);
   },
 

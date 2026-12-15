@@ -237,6 +237,30 @@ describe('transformSaveModelToScene', () => {
 
       expect(body.state.isLazy).toBeFalsy();
     });
+
+    it('should load a dashboard whose constant variable references itself', () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      const dashboard = {
+        ...defaultDashboard,
+        title: 'Self-referencing constant',
+        uid: 'test-uid',
+        templating: {
+          list: [{ type: 'constant' as VariableType, name: 'customer', query: 'ACME $customer', hide: 2 }],
+        },
+        panels: [
+          createPanelSaveModel({ title: 'Collection for $customer', gridPos: { x: 0, y: 0, w: 12, h: 8 } }) as Panel,
+        ],
+      };
+
+      const scene = transformSaveModelToScene({ dashboard, meta: {} });
+      const customer = scene.state.$variables?.getByName('customer');
+
+      expect(() => scene.state.$variables?.activate()).not.toThrow();
+      expect(customer?.state.error).toBe('Variable customer is referencing itself');
+      const [panel] = scene.state.body.getVizPanels();
+      expect(panel.interpolate(panel.state.title)).toBe('Collection for ACME $customer');
+      warn.mockRestore();
+    });
   });
 
   describe('scopeMeta', () => {

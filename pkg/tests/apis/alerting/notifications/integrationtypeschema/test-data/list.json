@@ -344,6 +344,54 @@
               },
               {
                 "dependsOn": "",
+                "description": "Templated text outside the embed",
+                "element": "input",
+                "inputType": "text",
+                "label": "Content",
+                "placeholder": "",
+                "propertyName": "content",
+                "required": false,
+                "secure": false,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
+                "description": "Overrides the webhook username",
+                "element": "input",
+                "inputType": "text",
+                "label": "Username",
+                "placeholder": "",
+                "propertyName": "username",
+                "required": false,
+                "secure": false,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
+                "description": "Overrides the webhook avatar",
+                "element": "input",
+                "inputType": "text",
+                "label": "Avatar URL",
+                "placeholder": "",
+                "propertyName": "avatar_url",
+                "required": false,
+                "secure": false,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
                 "description": "Note that `basic_auth` and `bearer_token` options are mutually exclusive.",
                 "element": "subform",
                 "inputType": "",
@@ -10745,6 +10793,22 @@
                 "placeholder": "",
                 "propertyName": "chat",
                 "required": true,
+                "secure": false,
+                "showWhen": {
+                  "field": "",
+                  "is": ""
+                },
+                "validationRule": ""
+              },
+              {
+                "dependsOn": "",
+                "description": "ID of the message thread where to send notifications",
+                "element": "input",
+                "inputType": "number",
+                "label": "Message Thread ID",
+                "placeholder": "",
+                "propertyName": "message_thread_id",
+                "required": false,
                 "secure": false,
                 "showWhen": {
                   "field": "",

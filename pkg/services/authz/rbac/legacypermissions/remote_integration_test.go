@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -22,9 +23,11 @@ import (
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana/pkg/infra/db"
+	"github.com/grafana/grafana/pkg/infra/localcache"
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	ac "github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
+	"github.com/grafana/grafana/pkg/services/authz/legacyclient"
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/legacypermissions"
 	"github.com/grafana/grafana/pkg/services/org"
@@ -108,6 +111,104 @@ func TestIntegrationRemoteLegacyPermissionsGRPC(t *testing.T) {
 	}
 }
 
+func TestIntegrationRemoteLegacyPermissionsRenderService(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	providers := map[string]legacysql.LegacyDatabaseProvider{}
+	embedded := map[string][]ac.Permission{}
+	for _, ns := range []string{"stacks-1", "stacks-2"} {
+		// The tenant has no user, org membership or team rows, so a user lookup fails.
+		sql := db.NewTestStore(t)
+		require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
+			now := time.Now()
+			for _, builtin := range []string{"Admin", "Viewer", ac.RoleGrafanaAdmin} {
+				orgID := int64(1)
+				if builtin == ac.RoleGrafanaAdmin {
+					orgID = ac.GlobalOrgID
+				}
+				role := ac.Role{Name: "basic:" + builtin, UID: "basic-" + builtin, OrgID: orgID, Created: now, Updated: now}
+				if _, err := sess.Insert(&role); err != nil {
+					return err
+				}
+				if _, err := sess.Insert(&ac.Permission{RoleID: role.ID, Action: "dashboards:read", Scope: "dashboards:uid:" + ns + "-" + builtin, Created: now, Updated: now}); err != nil {
+					return err
+				}
+				if _, err := sess.Insert(&ac.BuiltinRole{Role: builtin, OrgID: orgID, RoleID: role.ID, Created: now, Updated: now}); err != nil {
+					return err
+				}
+			}
+			role := ac.Role{Name: "team:tenant", UID: "team-tenant", OrgID: 1, Created: now, Updated: now}
+			if _, err := sess.Insert(&role); err != nil {
+				return err
+			}
+			if _, err := sess.Insert(&ac.Permission{RoleID: role.ID, Action: "dashboards:read", Scope: "dashboards:uid:" + ns + "-team", Created: now, Updated: now}); err != nil {
+				return err
+			}
+			_, err := sess.Insert(&ac.TeamRole{TeamID: 9, OrgID: 1, RoleID: role.ID, Created: now})
+			return err
+		}))
+		providers[ns] = legacysql.NewDatabaseProvider(sql)
+		// The embedded path receives the identity that AuthN creates for the render key.
+		cfg := loaderConfig(true)
+		cfg.StackID = strings.TrimPrefix(ns, "stacks-")
+		embeddedLoader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &enforcementLicense{enabled: true}, nil)
+		result, err := legacypermissions.NewEmbeddedClient(embeddedLoader, cfg).LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller(ns), legacyclient.LegacyGetUserPermissionsRequest{
+			Namespace: ns, Identity: legacyclient.LegacyPermissionIdentity{Type: types.TypeRenderService, UID: "0", OrgRole: "Admin"},
+		})
+		require.NoError(t, err)
+		for _, p := range result.Permissions {
+			embedded[ns] = append(embedded[ns], ac.Permission{Action: p.Action, Scope: p.Scope})
+		}
+	}
+	migrated := &observingMigratedResolver{}
+	loader := legacypermissions.NewEnforcedLoader(func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
+		provider := providers[request.NamespaceValue(ctx)]
+		if provider == nil {
+			return nil, status.Error(codes.Internal, "unexpected tenant")
+		}
+		return provider(ctx)
+	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), loaderConfig(true), migrated, nil)
+	client := startRemoteReplica(t, loader)
+
+	id := int64(7)
+	for _, tc := range []struct {
+		name     string
+		identity *authzv1.LegacyPermissionIdentity
+		global   bool
+		noOrg    bool
+		code     codes.Code
+	}{
+		{name: "render key without a user", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}},
+		{name: "caller claims are ignored", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", InternalId: &id, HasUniqueId: true, OrgRole: "Viewer", IsGrafanaAdmin: true, TeamIds: []int64{9}, Groups: []string{"group"}}},
+		{name: "missing UID", identity: &authzv1.LegacyPermissionIdentity{Type: "render"}},
+		{name: "global org", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, global: true, code: codes.InvalidArgument},
+		{name: "no org membership", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, noOrg: true, code: codes.InvalidArgument},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, ns := range []string{"stacks-1", "stacks-2"} {
+				migrated.requester = nil
+				req := &authzv1.LegacyGetUserPermissionsRequest{Namespace: ns, GlobalOrg: tc.global, NoOrgMembership: tc.noOrg, Identity: tc.identity}
+				permissions, err := tryReceivePermissions(t, client, req)
+				if tc.code != codes.OK {
+					require.Equal(t, tc.code, status.Code(err), err)
+					continue
+				}
+				require.NoError(t, err)
+				// Zanzana resolves team grants from groups, so the server must not pass caller groups.
+				require.NotNil(t, migrated.requester)
+				require.Equal(t, "render:0", migrated.requester.GetUID())
+				require.Empty(t, migrated.requester.GetGroups())
+				require.Empty(t, migrated.requester.GetExternalGroups())
+				require.Empty(t, migrated.requester.GetTeams())
+				require.ElementsMatch(t, []ac.Permission{
+					{Action: "dashboards:read", Scope: "dashboards:uid:" + ns + "-Admin"},
+					{Action: "folders:read", Scope: "folders:uid:sharedwithme"},
+				}, permissions)
+				require.ElementsMatch(t, embedded[ns], permissions)
+			}
+		})
+	}
+}
+
 // startRemoteReplica serves one AuthZ replica over gRPC with the production
 // authentication interceptor. It accepts a fixed test credential.
 func startRemoteReplica(t *testing.T, loader *legacypermissions.Loader) authzv1.LegacyAuthzServiceClient {
@@ -134,17 +235,29 @@ func startRemoteReplica(t *testing.T, loader *legacypermissions.Loader) authzv1.
 // receivePermissions reads the stream to EOF with the test credential.
 func receivePermissions(t *testing.T, client authzv1.LegacyAuthzServiceClient, req *authzv1.LegacyGetUserPermissionsRequest) []ac.Permission {
 	t.Helper()
+	permissions, err := tryReceivePermissions(t, client, req)
+	require.NoError(t, err)
+	return permissions
+}
+
+// tryReceivePermissions reads the stream to EOF with the test credential and returns the first stream error.
+func tryReceivePermissions(t *testing.T, client authzv1.LegacyAuthzServiceClient, req *authzv1.LegacyGetUserPermissionsRequest) ([]ac.Permission, error) {
+	t.Helper()
 	ctx := metadata.NewOutgoingContext(t.Context(), metadata.Pairs("authorization", "test-credential"))
 	//nolint:staticcheck // Exercise the transitional RPC directly, without its wrapper client.
 	stream, err := client.LegacyGetUserPermissions(ctx, req)
-	require.NoError(t, err)
+	if err != nil {
+		return nil, err
+	}
 	permissions := []ac.Permission{}
 	for {
 		chunk, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
-			return permissions
+			return permissions, nil
 		}
-		require.NoError(t, err)
+		if err != nil {
+			return nil, err
+		}
 		for _, p := range chunk.Permissions {
 			permissions = append(permissions, ac.Permission{Action: p.Action, Scope: p.Scope})
 		}
