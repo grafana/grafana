@@ -348,6 +348,60 @@
             "subformOptions": null
           },
           {
+            "element": "input",
+            "inputType": "text",
+            "label": "Content",
+            "description": "Templated text outside the embed",
+            "placeholder": "",
+            "propertyName": "content",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "text",
+            "label": "Username",
+            "description": "Overrides the webhook username",
+            "placeholder": "",
+            "propertyName": "username",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "text",
+            "label": "Avatar URL",
+            "description": "Overrides the webhook avatar",
+            "placeholder": "",
+            "propertyName": "avatar_url",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
             "element": "subform",
             "inputType": "",
             "label": "HTTP Config",
@@ -4878,7 +4932,7 @@
             "element": "key_value_map",
             "inputType": "",
             "label": "Details",
-            "description": "A set of arbitrary key/value pairs that provide further detail about the incident.",
+            "description": "Additional incident details. Use the API or import to set nested values. The editor does not support editing nested values.",
             "placeholder": "",
             "propertyName": "details",
             "selectOptions": null,
@@ -5099,6 +5153,24 @@
             "description": "A cluster or grouping of sources.",
             "placeholder": "",
             "propertyName": "group",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "text",
+            "label": "Timeout",
+            "description": "The maximum time to wait for a PagerDuty request. Use 0s for no additional timeout.",
+            "placeholder": "Use duration format, for example: 1s200ms, 100ms",
+            "propertyName": "timeout",
             "selectOptions": null,
             "showWhen": {
               "field": "",
@@ -11637,6 +11709,24 @@
               "is": ""
             },
             "required": true,
+            "validationRule": "",
+            "secure": false,
+            "dependsOn": "",
+            "subformOptions": null
+          },
+          {
+            "element": "input",
+            "inputType": "number",
+            "label": "Message Thread ID",
+            "description": "ID of the message thread where to send notifications",
+            "placeholder": "",
+            "propertyName": "message_thread_id",
+            "selectOptions": null,
+            "showWhen": {
+              "field": "",
+              "is": ""
+            },
+            "required": false,
             "validationRule": "",
             "secure": false,
             "dependsOn": "",

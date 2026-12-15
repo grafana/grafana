@@ -21,6 +21,30 @@ func TestExtractor_Version(t *testing.T) {
 	require.Equal(t, 2, New().Version())
 }
 
+func TestExtractor_DraftMetadataDoesNotChangeContent(t *testing.T) {
+	for _, body := range []string{
+		`{"metadata":{"labels":{"grafana.app/lifecycle":"draft"}},"spec":{"uid":"dash","title":"Dashboard","panels":[{"id":1,"title":"Panel"}]}}`,
+		`{"apiVersion":"dashboard.grafana.app/v2beta1","metadata":{"name":"dash","labels":{"grafana.app/lifecycle":"draft"}},"spec":{"title":"Dashboard","elements":{"one":{"kind":"Panel","spec":{"id":1,"title":"Panel"}}}}}`,
+	} {
+		draft, err := New().Extract(t.Context(), &resourcepb.ResourceKey{Name: "dash"}, []byte(body), "")
+		require.NoError(t, err)
+		require.Len(t, draft, 1)
+		var metadata map[string]any
+		require.NoError(t, json.Unmarshal(draft[0].Metadata, &metadata))
+		require.Equal(t, "draft", metadata["lifecycle"])
+		var published map[string]any
+		require.NoError(t, json.Unmarshal([]byte(body), &published))
+		delete(published["metadata"].(map[string]any), "labels")
+		value, err := json.Marshal(published)
+		require.NoError(t, err)
+		items, err := New().Extract(t.Context(), &resourcepb.ResourceKey{Name: "dash"}, value, "")
+		require.NoError(t, err)
+		require.Len(t, items, 1)
+		require.Equal(t, draft[0].Content, items[0].Content)
+		require.NotContains(t, string(items[0].Metadata), "lifecycle")
+	}
+}
+
 func TestExtractor_Classic(t *testing.T) {
 	// Classic v1 dashboard with two panels and one row marker. The shared
 	// parser doesn't associate flat-row panels with their row marker, so

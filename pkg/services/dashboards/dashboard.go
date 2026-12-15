@@ -26,6 +26,7 @@ type DashboardService interface {
 	// To fetch a dashboard under root by title should set the folder UID to point to an empty string
 	// eg. new("")
 	GetDashboard(ctx context.Context, query *GetDashboardQuery) (*Dashboard, error)
+	GetDashboardWithManager(ctx context.Context, query *GetDashboardQuery) (*Dashboard, *utils.ManagerProperties, error)
 	GetDashboards(ctx context.Context, query *GetDashboardsQuery) ([]*Dashboard, error) // use sparely only if you truly need dashboard.Data
 	GetDashboardTags(ctx context.Context, query *GetDashboardTagsQuery) ([]*DashboardTagCloudItem, error)
 	GetDashboardUIDByID(ctx context.Context, query *GetDashboardRefByIDQuery) (*DashboardRef, error)

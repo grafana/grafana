@@ -75,7 +75,8 @@ func (k *SqlKV) getQueryBuilder(section string) (*queryBuilder, error) {
 		tableName = "pending_tenant_deletions"
 	case LeasesSection:
 		tableName = "kv_leases"
-	case SearchSnapshotManifestSection:
+	case SearchSnapshotManifestSection, ExternalSearchIndexSection:
+		// Reuse the key/value table; each section has its own key prefix.
 		tableName = "search_snapshot_manifest"
 	case SearchSnapshotDataSection:
 		tableName = "search_snapshot_data"
