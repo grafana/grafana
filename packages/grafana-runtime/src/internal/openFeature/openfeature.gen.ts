@@ -226,6 +226,8 @@ export const FlagKeys = {
   GrafanaDashboardVariablesMigration: "grafana.dashboardVariablesMigration",
   /** Enables the auto-height feature for dashboard panels */
   GrafanaDashboardsAutoHeightPanels: "grafana.dashboardsAutoHeightPanels",
+  /** Uses TableNG for the stable Table component provided to external plugins */
+  GrafanaDeprecationsV14: "grafana.deprecationsV14",
   /** Enables the draft dashboard lifecycle: new dashboards can be created as drafts that stay hidden from list and search until they are published */
   GrafanaDraftDashboards: "grafana.draftDashboards",
   /** Check for the existence of logs when linking from the Trace View */
@@ -436,8 +438,6 @@ export const FlagKeys = {
   SuggestedDashboardsAssistantButton: "suggestedDashboardsAssistantButton",
   /** Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT) */
   TableInspectDataTableNG: "table.inspectDataTableNG",
-  /** Uses TableNG for the stable Table component provided to external plugins */
-  TablePluginTableNG: "table.pluginTableNG",
   /** Enables the refreshed table experience: reworked column headers and column interactions */
   TableRefresh: "table.refresh",
   /** Enables shared crosshair in table panel */
@@ -1621,6 +1621,17 @@ export const useFlagGrafanaDashboardsAutoHeightPanels = (options?: ReactFlagEval
 };
 
 /**
+ * Uses TableNG for the stable Table component provided to external plugins
+ *
+ * **Details:**
+ * - flag key: `grafana.deprecationsV14`
+ * - default value: `false`
+ */
+export const useFlagGrafanaDeprecationsV14 = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("grafana.deprecationsV14", false, options).value;
+};
+
+/**
  * Enables the draft dashboard lifecycle: new dashboards can be created as drafts that stay hidden from list and search until they are published
  *
  * **Details:**
@@ -2773,17 +2784,6 @@ export const useFlagSuggestedDashboardsAssistantButton = (options?: ReactFlagEva
  */
 export const useFlagTableInspectDataTableNG = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("table.inspectDataTableNG", true, options).value;
-};
-
-/**
- * Uses TableNG for the stable Table component provided to external plugins
- *
- * **Details:**
- * - flag key: `table.pluginTableNG`
- * - default value: `false`
- */
-export const useFlagTablePluginTableNG = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("table.pluginTableNG", false, options).value;
 };
 
 /**

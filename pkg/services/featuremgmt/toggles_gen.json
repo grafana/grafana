@@ -3496,6 +3496,21 @@
     },
     {
       "metadata": {
+        "name": "grafana.deprecationsV14",
+        "resourceVersion": "1797343058065",
+        "creationTimestamp": "2026-12-15T13:57:38Z"
+      },
+      "spec": {
+        "description": "Uses TableNG for the stable Table component provided to external plugins",
+        "stage": "experimental",
+        "codeowner": "@grafana/dataviz-squad",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.draftDashboards",
         "resourceVersion": "1794261225944",
         "creationTimestamp": "2026-11-09T21:53:45Z"
@@ -7116,21 +7131,6 @@
       },
       "spec": {
         "description": "Enables configuring a fixed page size for paginated tables instead of deriving it from the panel height",
-        "stage": "experimental",
-        "codeowner": "@grafana/dataviz-squad",
-        "frontend": true,
-        "hideFromDocs": true,
-        "expression": "false"
-      }
-    },
-    {
-      "metadata": {
-        "name": "table.pluginTableNG",
-        "resourceVersion": "1797343058065",
-        "creationTimestamp": "2026-12-15T13:57:38Z"
-      },
-      "spec": {
-        "description": "Uses TableNG for the stable Table component provided to external plugins",
         "stage": "experimental",
         "codeowner": "@grafana/dataviz-squad",
         "frontend": true,

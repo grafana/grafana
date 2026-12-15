@@ -3114,7 +3114,7 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
-			Name:         "table.pluginTableNG",
+			Name:         "grafana.deprecationsV14",
 			Description:  "Uses TableNG for the stable Table component provided to external plugins",
 			Stage:        FeatureStageExperimental,
 			Owner:        grafanaDatavizSquad,
