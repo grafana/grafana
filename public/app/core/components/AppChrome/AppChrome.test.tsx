@@ -28,6 +28,7 @@ import {
   type ExtensionSidebarContextType,
   useExtensionSidebarContext,
 } from './ExtensionSidebar/ExtensionSidebarProvider';
+import { type Slot, type SlotEntry } from './ExtensionSidebar/extensionSidebarSlots';
 import { DOCK_MENU_BUTTON_ID } from './MegaMenu/MegaMenuHeader';
 import { type PageCanvasModel, type PageCanvasProps } from './PageCanvas/types';
 import { SectionSidePanel } from './SectionNav/SectionSidePanel';
@@ -131,7 +132,19 @@ jest.mock('./ExtensionSidebar/ExtensionSidebarProvider', () => ({
 }));
 
 const mockUseMediaQueryMinWidth = jest.mocked(useMediaQueryMinWidth);
-const mockUseExtensionSidebarContext = jest.mocked(useExtensionSidebarContext);
+/** The sidebar context, with the view listing the sidebar that its `isOpen`, `presentation` and `dockSide` describe. */
+const withSlots = (context: ExtensionSidebarContextType): ExtensionSidebarContextType => {
+  if (!context.isOpen) {
+    return context;
+  }
+  const slot: Slot = context.presentation === 'floating' ? 'floating' : context.dockSide;
+  const entry: SlotEntry = { componentId: context.dockedComponentId ?? '', slot };
+  return { ...context, slots: slot === 'floating' ? { floating: [entry] } : { floating: [], [slot]: entry } };
+};
+const mockUseExtensionSidebarContext = {
+  mockReturnValue: (context: ExtensionSidebarContextType) =>
+    jest.mocked(useExtensionSidebarContext).mockReturnValue(withSlots(context)),
+};
 const mockUseScopes = jest.mocked(useScopes);
 const mockUseScopesServices = jest.mocked(useScopesServices);
 
