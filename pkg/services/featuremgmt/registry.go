@@ -771,6 +771,14 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:        "dashboard.notebookCreatePage",
+			Description: "Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
 			Name:        "grafana.dashboardComposer",
 			Description: "Enables Composer mode for editing dashboards with Grafana Assistant",
 			Stage:       FeatureStageExperimental,
@@ -1500,6 +1508,15 @@ var (
 			HideFromDocs: true,
 			Expression:   "false",
 			Generate:     Generate{LegacyGo: true, LegacyFrontend: true},
+		},
+		{
+			Name:         "alerting.optimizer",
+			Description:  "Enable published findings in the Optimizer tab on the alert quality page.",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
 		},
 		{
 			Name:         "alerting.ruleReviews",
@@ -3648,7 +3665,7 @@ var (
 		{
 			Name:        "grafana.panelOptionInterpolation",
 			Description: "Enables setting panel field config options from dashboard variable expressions on v2 dashboards",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
 			Generate:    Generate{React: true},

@@ -1,9 +1,6 @@
 import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 const ASSISTANT_WORKSPACE_URL = `/a/${ASSISTANT_APP_ID}/workspace`;
 
-// `/pages/new` is the workspace opened on the page builder, so it gets the same top bar.
-const WORKSPACE_PATHS = [ASSISTANT_WORKSPACE_URL, `/a/${ASSISTANT_APP_ID}/pages/new`];
-
 // Per browser tab, so Exit Workspace returns where this tab came from.
 const PAGE_BEFORE_WORKSPACE_KEY = 'grafana.assistant.workspace.pageBefore';
 
@@ -20,7 +17,7 @@ interface PageBeforeWorkspace {
 }
 
 export function isAssistantWorkspacePath(pathname: string): boolean {
-  return WORKSPACE_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  return pathname === ASSISTANT_WORKSPACE_URL || pathname.startsWith(`${ASSISTANT_WORKSPACE_URL}/`);
 }
 
 export function workspaceUrlFor(chatId: string | undefined): string {

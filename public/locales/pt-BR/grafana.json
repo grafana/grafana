@@ -7518,6 +7518,14 @@
     "placeholder": "Selecionar painel",
     "unknown-dashboard": "Painel desconhecido ({{uid}})"
   },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
+  },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
       "message-not-supported": "Esta fonte de dados não é compatível com filtros.",
@@ -8019,11 +8027,6 @@
       },
       "resource-validation-error-title": "Não foi possível salvar as alterações",
       "save-and-overwrite": "Salvar e substituir"
-    },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Adicionar transformação"
-      }
     },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} por<person />",
@@ -13835,7 +13838,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Otimize o desempenho com visões k6 e monitorização sintética",
-      "title": "Teste e sintética"
+      "title": ""
     },
     "upgrading": {
       "title": "Estatísticas e licença"
@@ -16571,6 +16574,7 @@
       "min-interval": "Intervalo mínimo",
       "min-interval-tooltip": "Um limite inferior para o intervalo. Recomendamos definir a frequência de gravação. Por exemplo, 1m, se seus dados forem gravados a cada minuto.",
       "no-limit": "Sem limite",
+      "region-label": "",
       "relative-time": "Tempo relativo",
       "relative-time-tooltip": "Substitui o intervalo de tempo relativo para painéis individuais. Por exemplo, para configurar os últimos 5 minutos, use now-5m.",
       "time-range-max-data-points": "Intervalo de tempo/pontos de dados máximos",
@@ -16636,6 +16640,14 @@
       "card-click": "Selecionar cartão {{id}}",
       "card-multi-select": "Incluir cartão {{id}} na seleção em massa",
       "data": "Dados",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Selecionar…",
       "footer-select-label": "Selecionar vários itens",
       "more-add-options": "",
@@ -18299,12 +18311,6 @@
     "empty": {
       "add-transformation-body": "As transformações permitem que os dados sejam alterados de várias formas antes de serem exibidos.<br/>Isso inclui unir dados, renomear campos, fazer cálculos, formatar dados para exibição e muito mais.",
       "add-transformation-header": "Adicionar uma transformação"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "As transformações permitem que os dados sejam alterados de várias formas antes de serem exibidos.<br/>Isso inclui unir dados, renomear campos, fazer cálculos, formatar dados para exibição e muito mais.",
-        "add-transformation-header": "Começar a transformar dados"
-      }
     }
   },
   "transformers": {

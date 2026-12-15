@@ -28,7 +28,10 @@
     "groups": {
       "grafana": {
         "projects": ["tag:release:grafana", "public/app/plugins/*/*"],
-        "projectsRelationship": "fixed"
+        "projectsRelationship": "fixed",
+        "version": {
+          "updateDependents": "never"
+        }
       },
       "independent-release": {
         "projects": ["tag:release:independent"],

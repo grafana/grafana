@@ -263,6 +263,10 @@ func (s *Service) resolveScopeMap(ctx context.Context, ns types.NamespaceInfo, a
 		}
 		resolved, err := scopeResolver(scope)
 		if err != nil {
+			if ctx.Err() != nil {
+				// A canceled lookup must not cache partially resolved scopes.
+				return nil, err
+			}
 			s.logger.FromContext(ctx).Warn("could not resolve scope name", "scope", scope, "error", err)
 			continue // Still want to process other scopes even if one fails.
 		}
