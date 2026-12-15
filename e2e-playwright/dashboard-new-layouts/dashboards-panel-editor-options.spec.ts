@@ -17,7 +17,7 @@ test.describe('Panel options in the new query editor', { tag: ['@dashboards', '@
   }) => {
     test.slow();
     await gotoDashboardPage({});
-    await sidebar.closePane();
+    await sidebar.toolbar.clickButton('Add');
     await flows.variables.addNewGenericVariable(sidebar, controls, { name: 'region', type: 'custom', value: '' }, true);
     await sidebar.variableOptions.custom.openEditor();
     await sidebar.variableOptions.custom.selectFormat('CSV');

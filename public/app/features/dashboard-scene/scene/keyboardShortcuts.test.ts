@@ -16,6 +16,7 @@ import { LS_PANEL_COPY_KEY } from 'app/core/constants';
 import { KeybindingSet } from 'app/core/services/KeybindingSet';
 import { contextSrv } from 'app/core/services/context_srv';
 import { mockLocalStorage } from 'app/features/alerting/unified/testSetup/mockLocalStorage';
+import { setDesktopViewport, setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { duplicatePanel } from '../actions/layout/duplicatePanel';
@@ -519,12 +520,10 @@ describe('setupKeyboardShortcuts', () => {
   describe('edit mode shortcuts, blocked on mobile', () => {
     afterEach(() => {
       setTestFlags({});
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
     });
 
     it('blocks the p v (paste) shortcut and warns instead of pasting', () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+      setMobileViewport();
       jest.spyOn(mockScene, 'canEditDashboard').mockReturnValue(true);
       jest.spyOn(mockScene, 'pastePanel').mockImplementation();
       localStorageMock.setItem(LS_PANEL_COPY_KEY, JSON.stringify({ panelId: 'panel-1' }));
@@ -542,15 +541,14 @@ describe('setupKeyboardShortcuts', () => {
     });
 
     it('enables the p v (paste) shortcut after widening a dashboard opened on mobile', () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+      setMobileViewport();
       jest.spyOn(mockScene, 'canEditDashboard').mockReturnValue(true);
       jest.spyOn(mockScene, 'pastePanel').mockImplementation();
       jest.spyOn(DashboardInteractions, 'trackPastePanelClick').mockImplementation();
       localStorageMock.setItem(LS_PANEL_COPY_KEY, JSON.stringify({ panelId: 'panel-1' }));
 
       setupKeyboardShortcuts(mockScene);
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
+      setDesktopViewport();
       mockScene.setState({ isEditing: true });
       getBinding('p v')!.onTrigger();
 
@@ -558,8 +556,7 @@ describe('setupKeyboardShortcuts', () => {
     });
 
     it('warns instead of opening settings when d s is pressed', () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+      setMobileViewport();
       jest.spyOn(mockScene, 'canEditDashboard').mockReturnValue(true);
       mockScene.setState({ meta: { ...mockScene.state.meta, canSave: true } });
       const partialSpy = jest.spyOn(locationService, 'partial');
@@ -575,8 +572,7 @@ describe('setupKeyboardShortcuts', () => {
     });
 
     it('blocks e shortcut and warns instead of entering edit mode', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+      setMobileViewport();
       jest.spyOn(mockScene, 'canEditDashboard').mockReturnValue(true);
       mockScene.setState({ meta: { ...mockScene.state.meta, canSave: true } });
       jest.mocked(findVizPanelByPathId).mockReturnValue(new VizPanel({ pluginId: 'timeseries' }));
@@ -609,8 +605,7 @@ describe('setupKeyboardShortcuts', () => {
     });
 
     it('blocks the p r (delete) shortcut and warns instead of deleting', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+      setMobileViewport();
       jest.spyOn(mockScene, 'canEditDashboard').mockReturnValue(true);
       jest.mocked(findVizPanelByPathId).mockReturnValue(new VizPanel({ pluginId: 'timeseries' }));
       jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
@@ -631,8 +626,7 @@ describe('setupKeyboardShortcuts', () => {
     });
 
     it('blocks the p d (duplicate) shortcut and warns instead of duplicating', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+      setMobileViewport();
       jest.spyOn(mockScene, 'canEditDashboard').mockReturnValue(true);
       jest.mocked(findVizPanelByPathId).mockReturnValue(new VizPanel({ pluginId: 'timeseries' }));
       jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
@@ -659,8 +653,7 @@ describe('setupKeyboardShortcuts', () => {
         jest.spyOn(mockScene, 'canEditDashboard').mockReturnValue(true);
         jest.mocked(findVizPanelByPathId).mockReturnValue(panel);
         jest.spyOn(DashboardInteractions, 'panelActionClicked').mockImplementation();
-        setTestFlags({ 'grafana.mobileEditDeprecation': true });
-        Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+        setMobileViewport();
         const emitSpy = jest.spyOn(appEvents, 'emit');
 
         setupKeyboardShortcuts(mockScene);
@@ -686,7 +679,7 @@ describe('setupKeyboardShortcuts', () => {
         getBinding('p r')!.onTrigger();
 
         expect(emitSpy).not.toHaveBeenCalled();
-        expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('delete', 1, 'keyboard');
+        expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('delete', 1, 'keyboard', 'text');
       });
 
       it('still duplicates the panel with p d', () => {
@@ -695,7 +688,7 @@ describe('setupKeyboardShortcuts', () => {
         getBinding('p d')!.onTrigger();
 
         expect(emitSpy).not.toHaveBeenCalled();
-        expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('duplicate', 1, 'keyboard');
+        expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('duplicate', 1, 'keyboard', 'text');
         expect(duplicatePanel).toHaveBeenCalled();
       });
 
@@ -714,10 +707,6 @@ describe('setupKeyboardShortcuts', () => {
   });
 
   describe('p c shortcut (copy panel), blocked on mobile', () => {
-    afterEach(() => {
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 1024 });
-    });
-
     it('sets up the p c shortcut', () => {
       setupKeyboardShortcuts(mockScene);
 
@@ -725,8 +714,7 @@ describe('setupKeyboardShortcuts', () => {
     });
 
     it('blocks the copy-panel shortcut on mobile and warns instead of copying', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
-      Object.defineProperty(window, 'innerWidth', { writable: true, configurable: true, value: 375 });
+      setMobileViewport();
       jest.mocked(findVizPanelByPathId).mockReturnValue(new VizPanel({ pluginId: 'timeseries' }));
       jest.spyOn(mockScene, 'copyPanel').mockImplementation();
       const emitSpy = jest.spyOn(appEvents, 'emit');
@@ -936,7 +924,12 @@ describe('setupKeyboardShortcuts', () => {
 
         getBinding('p c')!.onTrigger();
 
-        expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith('copy', expect.any(Number), 'keyboard');
+        expect(DashboardInteractions.panelActionClicked).toHaveBeenCalledWith(
+          'copy',
+          expect.any(Number),
+          'keyboard',
+          'table'
+        );
       });
 
       it('does nothing when no panel is focused', () => {

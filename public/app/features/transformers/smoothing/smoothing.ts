@@ -28,7 +28,7 @@ export const RESOLUTION_LIMITS = {
 const MAX_RESOLUTION_MULTIPLIER = 2;
 
 // converts time and value arrays into valid DataPoints, filtering out null/NaN values
-export const createDataPoints = (timeValues: number[], sourceField: Array<number | null | undefined>): DataPoint[] => {
+const createDataPoints = (timeValues: number[], sourceField: Array<number | null | undefined>): DataPoint[] => {
   return timeValues
     .map((time, index) => ({
       x: time,
@@ -66,7 +66,7 @@ export const calculateMaxSourcePoints = (frames: DataFrame[]): number => {
 };
 
 // performs linear interpolation between two points
-export const linearInterpolate = (leftPoint: DataPoint, rightPoint: DataPoint, targetTime: number): number => {
+const linearInterpolate = (leftPoint: DataPoint, rightPoint: DataPoint, targetTime: number): number => {
   // exact match
   if (leftPoint.x === targetTime) {
     return leftPoint.y;
@@ -86,7 +86,7 @@ export const linearInterpolate = (leftPoint: DataPoint, rightPoint: DataPoint, t
 };
 
 // finds the two points in smoothedData that bracket the targetTime
-export const findBracketingPoints = (
+const findBracketingPoints = (
   smoothedData: DataPoint[],
   targetTime: number,
   lastIndex: number
@@ -115,7 +115,7 @@ export const findBracketingPoints = (
 };
 
 // interpolates smoothed data back to original time points
-export const interpolateToTimePoints = (smoothedData: DataPoint[], timeValues: number[]): number[] => {
+const interpolateToTimePoints = (smoothedData: DataPoint[], timeValues: number[]): number[] => {
   const firstPoint = smoothedData[0];
   const lastPoint = smoothedData[smoothedData.length - 1];
 
@@ -137,7 +137,7 @@ export const interpolateToTimePoints = (smoothedData: DataPoint[], timeValues: n
 };
 
 // smooths a time series by creating a smoothed curve and interpolating back to original time points
-export const interpolateFromSmoothedCurve = (
+const interpolateFromSmoothedCurve = (
   sourceField: Array<number | null | undefined>,
   timeValues: number[],
   resolution: number

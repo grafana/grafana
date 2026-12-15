@@ -17,11 +17,17 @@ const (
 	maxHybridLimit     = 200
 )
 
+var dashboardHybridResource = schema.GroupResource{Group: "dashboard.grafana.app", Resource: "dashboards"}
+
 // TranslateHybridSearchQuery validates the public envelope and scopes the RPC to
 // the mounted resource and the request's namespace. Embedding declarations do not
 // grant filtering capabilities: both search legs must support every filter.
 func TranslateHybridSearchQuery(q *searchv0.HybridSearchQuery, gvr schema.GroupVersionResource, namespace string) (*resourcepb.HybridSearchRequest, field.ErrorList) {
-	errs := validateHybridSearchQuery(q, gvr.GroupResource())
+	return translateResourceHybridSearchQuery(q, gvr, namespace, false)
+}
+
+func translateResourceHybridSearchQuery(q *searchv0.HybridSearchQuery, gvr schema.GroupVersionResource, namespace string, clusterScoped bool) (*resourcepb.HybridSearchRequest, field.ErrorList) {
+	errs := validateHybridSearchQuery(q, gvr.GroupResource(), clusterScoped)
 	if q.Resources != nil {
 		errs = append(errs, field.Forbidden(field.NewPath("resources"), "only supported by global hybrid search"))
 	}
@@ -30,6 +36,11 @@ func TranslateHybridSearchQuery(q *searchv0.HybridSearchQuery, gvr schema.GroupV
 	}
 
 	req := translateHybridSearchQuery(q)
+	if clusterScoped {
+		req.RequireHybridEnabled = true
+		req.Resources = []*resourcepb.HybridSearchRequest_Resource{{Group: gvr.Group, Resource: gvr.Resource}}
+		return req, nil
+	}
 	req.Key = &resourcepb.ResourceKey{ //nolint:staticcheck // Older search servers require key.
 		Namespace: namespace,
 		Group:     gvr.Group,
@@ -45,7 +56,7 @@ func TranslateGlobalHybridSearchQuery(q *searchv0.HybridSearchQuery, namespace s
 	if len(q.Resources) == 1 {
 		gr = schema.GroupResource{Group: q.Resources[0].Group, Resource: q.Resources[0].Resource}
 	}
-	errs := validateHybridSearchQuery(q, gr)
+	errs := validateHybridSearchQuery(q, gr, false)
 	if len(q.Resources) == 0 {
 		errs = append(errs, field.Required(field.NewPath("resources"), "must contain at least one resource type"))
 	}
@@ -83,7 +94,7 @@ func TranslateGlobalHybridSearchQuery(q *searchv0.HybridSearchQuery, namespace s
 	return req, nil
 }
 
-func validateHybridSearchQuery(q *searchv0.HybridSearchQuery, gr schema.GroupResource) field.ErrorList {
+func validateHybridSearchQuery(q *searchv0.HybridSearchQuery, gr schema.GroupResource, clusterScoped bool) field.ErrorList {
 	errs := validateEnvelope(q.TypeMeta, searchv0.KindHybridSearchQuery)
 	if strings.TrimSpace(q.Query) == "" {
 		errs = append(errs, field.Required(field.NewPath("query"), "must not be empty or whitespace"))
@@ -108,7 +119,10 @@ func validateHybridSearchQuery(q *searchv0.HybridSearchQuery, gr schema.GroupRes
 			errs = append(errs, field.Invalid(field.NewPath("minRelevance"), q.MinRelevance, "cannot be combined with skipRerank"))
 		}
 	}
-	return append(errs, validateHybridFilters(q.Filters, gr)...)
+	dashboardTarget := gr == dashboardHybridResource || slices.Contains(q.Resources, searchv0.HybridSearchResource{
+		Group: dashboardHybridResource.Group, Resource: dashboardHybridResource.Resource,
+	})
+	return append(errs, validateHybridFilters(q.Filters, gr, clusterScoped, dashboardTarget)...)
 }
 
 func translateHybridSearchQuery(q *searchv0.HybridSearchQuery) *resourcepb.HybridSearchRequest {
@@ -132,10 +146,16 @@ func translateHybridSearchQuery(q *searchv0.HybridSearchQuery) *resourcepb.Hybri
 	return req
 }
 
-func validateHybridFilters(filters []searchv0.HybridSearchFilter, gr schema.GroupResource) field.ErrorList {
-	allowed := []string{"uid", "folder"}
-	if gr.Group == "dashboard.grafana.app" && gr.Resource == "dashboards" {
-		allowed = append(allowed, "datasource_uid", "language")
+func validateHybridFilters(filters []searchv0.HybridSearchFilter, gr schema.GroupResource, clusterScoped, dashboardTarget bool) field.ErrorList {
+	allowed := []string{"uid"}
+	if !clusterScoped {
+		allowed = append(allowed, "folder")
+		if gr == dashboardHybridResource {
+			allowed = append(allowed, "datasource_uid", "language")
+		}
+		if dashboardTarget {
+			allowed = append(allowed, "lifecycle")
+		}
 	}
 	seen := make(map[string]bool, len(filters))
 	totalValues := 0
@@ -164,6 +184,16 @@ func validateHybridFilters(filters []searchv0.HybridSearchFilter, gr schema.Grou
 			for j, v := range f.Values {
 				if !slices.Contains(languages, v) {
 					errs = append(errs, field.NotSupported(path.Child("values").Index(j), v, languages))
+				}
+			}
+		}
+		if f.Field == "lifecycle" && dashboardTarget && !clusterScoped {
+			if len(f.Values) > 1 {
+				errs = append(errs, field.Invalid(path.Child("values"), f.Values, "must contain exactly one value"))
+			}
+			for j, v := range f.Values {
+				if v != "draft" && v != "all" {
+					errs = append(errs, field.NotSupported(path.Child("values").Index(j), v, []string{"draft", "all"}))
 				}
 			}
 		}

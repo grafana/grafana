@@ -35,6 +35,7 @@ jest.mock('@grafana/runtime', () => ({
     getList: () => [],
     get: () => new Promise(() => {}),
   }),
+  getDataSourceInstance: () => new Promise(() => {}),
 }));
 
 jest.mock('app/features/dashboard-scene/utils/predefinedVariables', () => ({
@@ -58,6 +59,8 @@ const customSpec = {
 } as unknown as VariableSpec;
 
 const folderVariable: Variable = {
+  apiVersion: 'dashboard.grafana.app/v2beta1',
+  kind: 'Variable',
   metadata: {
     name: 'env--folder-a',
     annotations: { [AnnoKeyFolder]: 'folder-a' },
@@ -66,6 +69,8 @@ const folderVariable: Variable = {
 };
 
 const globalVariable: Variable = {
+  apiVersion: 'dashboard.grafana.app/v2beta1',
+  kind: 'Variable',
   metadata: { name: 'env' },
   spec: customSpec,
 };
@@ -129,6 +134,8 @@ describe('VariableEditorView unsupported variable', () => {
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
     const onBack = jest.fn();
     const groupByVariable: Variable = {
+      apiVersion: 'dashboard.grafana.app/v2beta1',
+      kind: 'Variable',
       metadata: { name: 'cluster' },
       spec: { kind: 'GroupByVariable', spec: { name: 'cluster' } } as unknown as VariableSpec,
     };
@@ -180,6 +187,8 @@ function predefined(kind: VariableKind['kind'], name: string): VariableKind {
 }
 
 const queryVariable: Variable = {
+  apiVersion: 'dashboard.grafana.app/v2beta1',
+  kind: 'Variable',
   metadata: { name: 'labels' },
   spec: {
     kind: 'QueryVariable',
@@ -303,6 +312,8 @@ describe('VariableEditorView datasource variable references', () => {
   it('does not load the stored copy of the datasource variable being edited', async () => {
     fetchPredefinedVariablesMock.mockResolvedValue([predefined('DatasourceVariable', 'ds')]);
     const datasourceVariable: Variable = {
+      apiVersion: 'dashboard.grafana.app/v2beta1',
+      kind: 'Variable',
       metadata: { name: 'ds' },
       spec: { kind: 'DatasourceVariable', spec: { name: 'ds', pluginId: 'prometheus' } } as unknown as VariableSpec,
     };

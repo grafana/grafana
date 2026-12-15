@@ -79,11 +79,12 @@ func TestLegacyCheckInternalProfiles(t *testing.T) {
 		t.Run(profile.String(), func(t *testing.T) {
 			ac := acimpl.ProvideAccessControlTest()
 			registry := acimpl.ProvideScopeResolverRegistry(ac)
-			service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(registry, types.OrgNamespaceFormatter)
+			service, scopeResolverErr := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(registry, types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
 
 			// Internal checks must not read user, role, or permission stores.
 			service.store, service.permissionStore = nil, nil
-			client := newEmbeddedLegacyCheckTestClient(service)
+			client := newEmbeddedLegacyCheckTestClient(t, service)
 
 			for _, tc := range tests {
 				t.Run(tc.name, func(t *testing.T) {
@@ -104,8 +105,10 @@ func TestLegacyCheckInternalProfiles(t *testing.T) {
 }
 
 func TestLegacyCheckInternalIdentityValidation(t *testing.T) {
-	service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
-	client := newEmbeddedLegacyCheckTestClient(service)
+	service, scopeResolverErr := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
+	client := newEmbeddedLegacyCheckTestClient(t, service)
 
 	tests := []struct {
 		name   string
@@ -185,14 +188,16 @@ func TestLegacyCheckInternalIdentityRequiresEmbeddedServer(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+			service, scopeResolverErr := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			channel := (&inprocgrpc.Channel{}).WithServerUnaryInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 				_, caller := identity.WithServiceIdentity(ctx, legacyInternalTestOrgID)
 
 				return handler(types.WithAuthInfo(ctx, caller), req)
 			})
 			if tc.embedded {
-				RegisterEmbeddedLegacyCheckServer(channel, service)
+				require.NoError(t, RegisterEmbeddedLegacyCheckServer(channel, service))
 			} else {
 				authzv1.RegisterLegacyAuthzServiceServer(channel, service)
 			}
@@ -213,8 +218,10 @@ func TestLegacyCheckInternalIdentityRequiresEmbeddedServer(t *testing.T) {
 }
 
 func TestLegacyCheckInternalClientPreservesUserGrants(t *testing.T) {
-	service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
-	client := newEmbeddedLegacyCheckTestClient(service)
+	service, scopeResolverErr := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(nil, types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
+	client := newEmbeddedLegacyCheckTestClient(t, service)
 	subject := types.NewTypeID(types.TypeUser, legacyInternalTestUserUID)
 
 	allowed, err := client.LegacyCheck(t.Context(), legacyclient.LegacyCheckRequest{
@@ -283,9 +290,11 @@ func TestLegacyCheckInternalResolverRequester(t *testing.T) {
 			}), tc.requiredActions...))
 
 			registry := acimpl.ProvideScopeResolverRegistry(ac)
-			service := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(registry, types.OrgNamespaceFormatter)
+			service, scopeResolverErr := NewTestService(legacyInternalTestUserUID, nil, nil).WithLegacyScopeResolvers(registry, types.OrgNamespaceFormatter)
+			require.NoError(t, scopeResolverErr)
+
 			service.store, service.permissionStore = nil, nil
-			client := newEmbeddedLegacyCheckTestClient(service)
+			client := newEmbeddedLegacyCheckTestClient(t, service)
 			evaluator := accesscontrol.EvalPermission(tc.action, fmt.Sprintf("users:id:%d", targetUserID))
 			req := internalLegacyRequest(legacyclient.LegacyInternalIdentityService, evaluator)
 
@@ -297,7 +306,9 @@ func TestLegacyCheckInternalResolverRequester(t *testing.T) {
 	}
 }
 
-func newEmbeddedLegacyCheckTestClient(service *Service) *legacyclient.LegacyClient {
+func newEmbeddedLegacyCheckTestClient(t *testing.T, service *Service) *legacyclient.LegacyClient {
+	t.Helper()
+
 	channel := (&inprocgrpc.Channel{}).WithServerUnaryInterceptor(func(ctx context.Context, req any, _ *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (any, error) {
 		ctx = types.WithAuthInfo(ctx, authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{Namespace: "*"},
@@ -305,7 +316,7 @@ func newEmbeddedLegacyCheckTestClient(service *Service) *legacyclient.LegacyClie
 
 		return handler(ctx, req)
 	})
-	RegisterEmbeddedLegacyCheckServer(channel, service)
+	require.NoError(t, RegisterEmbeddedLegacyCheckServer(channel, service))
 
 	return legacyclient.NewLegacyClient(channel, legacyclient.WithLegacyTracerClientOption(service.tracer))
 }

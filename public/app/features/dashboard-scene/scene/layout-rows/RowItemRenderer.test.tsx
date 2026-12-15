@@ -1,4 +1,11 @@
 import { act, screen, waitFor } from '@testing-library/react';
+import { makeDataSourceSettings } from 'test/helpers/makeDataSourceSettings';
+import {
+  type DataSourceFallbackWatcher,
+  seedDataSources,
+  watchDataSourceFallbacks,
+} from 'test/helpers/seedDataSources';
+import { MockDataSourceApi } from 'test/mocks/datasource_srv';
 import { render, userEvent } from 'test/test-utils';
 
 import { selectors } from '@grafana/e2e-selectors';
@@ -14,15 +21,10 @@ import { type DashboardPlanningState } from '../types/dashboard';
 import { RowItem } from './RowItem';
 import { RowsLayoutManager } from './RowsLayoutManager';
 
-jest.mock('@grafana/runtime', () => ({
-  ...jest.requireActual('@grafana/runtime'),
-  getDataSourceSrv: jest.fn(() => ({
-    get: jest.fn().mockResolvedValue({}),
-    getList: jest.fn(),
-    getInstanceSettings: jest.fn(),
-    reload: jest.fn(),
-  })),
-}));
+beforeEach(() => {
+  const settings = makeDataSourceSettings('default-ds', 'Default', 'default-ds-type', { isDefault: true });
+  seedDataSources([{ settings, api: new MockDataSourceApi(settings) }], { legacySrv: 'mock' });
+});
 
 setPluginLinksHook(() => ({ links: [], isLoading: false }));
 
@@ -55,6 +57,16 @@ function renderRow({
   render(<scene.Component model={scene} />);
   return { row, scene };
 }
+
+let dataSourceFallbacks: DataSourceFallbackWatcher;
+
+beforeEach(() => {
+  dataSourceFallbacks = watchDataSourceFallbacks();
+});
+
+afterEach(() => {
+  dataSourceFallbacks.expectNoFallbacks(['instance', 'settings', 'list']);
+});
 
 describe('RowItemRenderer', () => {
   it('stamps data-dashboard-element-key and data-dashboard-element-type on the row header', () => {
@@ -180,6 +192,20 @@ describe('RowItemRenderer', () => {
 
     const copiedUrl = new URL(await navigator.clipboard.readText());
     expect(copiedUrl.searchParams.get('drow')).toBe('Row-2/Row-1');
+  });
+
+  it('styles a nested row title differently from a top-level row title', () => {
+    const nestedRow = new RowItem({ title: 'Inner row', layout: AutoGridLayoutManager.createEmpty() });
+    const outerRow = new RowItem({ title: 'Outer row', layout: new RowsLayoutManager({ rows: [nestedRow] }) });
+    const scene = new DashboardScene({
+      $timeRange: new SceneTimeRange({ from: 'now-6h', to: 'now' }),
+      body: new RowsLayoutManager({ rows: [outerRow] }),
+    });
+    render(<scene.Component model={scene} />);
+
+    const outerTitle = screen.getByTestId(selectors.components.DashboardRow.title('Outer row'));
+    const nestedTitle = screen.getByTestId(selectors.components.DashboardRow.title('Inner row'));
+    expect(nestedTitle.className).not.toBe(outerTitle.className);
   });
 
   it('encodes slashes in row titles so they do not look like nested paths', async () => {

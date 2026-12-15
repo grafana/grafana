@@ -266,6 +266,10 @@ To access values and labels from other fields use:
 | `__data.fields["NameOfField"]`    | Value of field using name instead of index |
 | `__data.fields[1].labels.cluster` | Access labels of another field             |
 
+### Dashboard tabs
+
+Use `${__url_tab_state}` to preserve the selected tabs when a data link opens the same dashboard. The variable adds the URL parameters for the selected tabs, including nested tabs. For example, `/d/<UID>?${__url_time_range}&${__url_tab_state}` preserves both the time range and tab selection.
+
 ### Template variables
 
 When linking to another dashboard that uses template variables, select variable values for whoever clicks the link.
@@ -311,8 +315,8 @@ The following tasks describe how to configure data links and actions.
 To add a data link, follow these steps:
 
 1. Navigate to the panel to which you want to add the data link.
-1. Hover over any part of the panel to display the menu icon in the upper-right corner.
-1. Click the menu icon and select **Edit** to open the panel editor.
+1. Hover over any part of the panel to display the actions tooltip.
+1. Click the **Edit visualization** icon to open the panel editor.
 1. Scroll down to the **Data links and actions** section and expand it.
 1. Click **+ Add link**.
 1. In the dialog box that opens, enter a **Title**.
@@ -342,8 +346,8 @@ To add a data link, follow these steps:
    To add an action, by follow these steps:
 
 1. Navigate to the panel to which you want to add the action.
-1. Hover over any part of the panel to display the menu icon in the upper-right corner.
-1. Click the menu icon and select **Edit** to open the panel editor.
+1. Hover over any part of the panel to display the actions tooltip.
+1. Click the **Edit visualization** icon to open the panel editor.
 1. Scroll down to the **Data links and actions** section and expand it.
 1. Click **+ Add action**.
 1. In the dialog box that opens, define the API call settings:

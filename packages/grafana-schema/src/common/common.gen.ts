@@ -855,6 +855,7 @@ export interface TableBarGaugeCellOptions {
  */
 export interface TableSparklineCellOptions extends GraphFieldConfig {
   hideValue?: boolean;
+  selectTimeRange?: boolean;
   showTooltip?: boolean;
   type: TableCellDisplayMode.Sparkline;
 }
@@ -1077,6 +1078,10 @@ export interface TableOptions {
    */
   showHeader: boolean;
   /**
+   * Whether to show generated row positions. Only applies when `table.refresh` is enabled.
+   */
+  showRowNumbers?: boolean;
+  /**
    * Controls whether the header should show icons for the column types
    */
   showTypeIcons?: boolean;
@@ -1086,7 +1091,7 @@ export interface TableOptions {
   sortBy?: Array<TableSortByFieldState>;
   /**
    * Alternates the background color of every other row. Only applies when the
-   * `table.refreshNewFeatures` feature toggle is enabled.
+   * `table.refresh` feature toggle is enabled.
    */
   zebraStriping?: boolean;
 }
@@ -1096,6 +1101,7 @@ export const defaultTableOptions: Partial<TableOptions> = {
   frameIndex: 0,
   hoverOverflow: true,
   showHeader: true,
+  showRowNumbers: false,
   showTypeIcons: false,
   sortBy: [],
   zebraStriping: false,

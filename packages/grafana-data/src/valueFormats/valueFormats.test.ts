@@ -43,6 +43,7 @@ describe('valueFormats', () => {
     ${'deckbytes'}                     | ${undefined} | ${10000000}                                 | ${'10 GB'}
     ${'megwatt'}                       | ${3}         | ${1000}                                     | ${'1.000 GW'}
     ${'mohm'}                          | ${3}         | ${1000}                                     | ${'1.000 Ω'}
+    ${'dBm'}                           | ${0}         | ${-60}                                      | ${'-60 dBm'}
     ${'kohm'}                          | ${3}         | ${1000}                                     | ${'1.000 MΩ'}
     ${'Mohm'}                          | ${3}         | ${1000}                                     | ${'1.000 GΩ'}
     ${'farad'}                         | ${3}         | ${1000}                                     | ${'1.000 kF'}
@@ -171,6 +172,16 @@ describe('valueFormats', () => {
       expect(disp(NaN).text).toBe('NaN');
       expect(disp(Number.NEGATIVE_INFINITY).text).toBe(negInf);
       expect(disp(Number.POSITIVE_INFINITY).text).toBe(posInf);
+    });
+
+    it.each(['cps', 'reqps', 'opm'])('%s should not show undefined for non number input', (unit) => {
+      const format = getValueFormat(unit);
+      const symbol = format(1).suffix;
+
+      expect(formattedValueToString(format(NaN))).toBe(`NaN${symbol}`);
+      expect(formattedValueToString(format(Number.NEGATIVE_INFINITY))).toBe(`${negInf}${symbol}`);
+      expect(formattedValueToString(format(Number.POSITIVE_INFINITY))).toBe(`${posInf}${symbol}`);
+      expect(formattedValueToString(format(undefined as unknown as number))).toBe('');
     });
   });
 

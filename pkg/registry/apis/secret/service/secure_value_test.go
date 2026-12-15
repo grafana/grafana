@@ -1,16 +1,26 @@
 package service_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/trace/noop"
+	"golang.org/x/sync/errgroup"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	secretv1beta1 "github.com/grafana/grafana/apps/secret/pkg/apis/secret/v1beta1"
 	common "github.com/grafana/grafana/pkg/apimachinery/apis/common/v0alpha1"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
+	"github.com/grafana/grafana/pkg/registry/apis/secret/encryption/manager"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/testutils"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
+	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/unified/resource"
+	"github.com/grafana/grafana/pkg/storage/unified/resource/kv"
+	"github.com/grafana/grafana/pkg/storage/unified/sql/db/migrations"
 )
 
 func TestCrud(t *testing.T) {
@@ -76,6 +86,60 @@ func TestCrud(t *testing.T) {
 		require.Equal(t, name, sv3.Name)
 		require.Equal(t, sv2.Status.Version, sv3.Status.Version)
 		require.Equal(t, "d2", sv3.Spec.Description)
+	})
+
+	t.Run("creating a secure value with a name over the limit fails", func(t *testing.T) {
+		t.Parallel()
+
+		sut := testutils.Setup(t)
+
+		sv := &secretv1beta1.SecureValue{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      strings.Repeat("a", contracts.SecureValueNameMaxLength+1),
+				Namespace: "ns1",
+			},
+			Spec: secretv1beta1.SecureValueSpec{
+				Description: "desc1",
+				Value:       new(secretv1beta1.NewExposedSecureValue("v1")),
+				Decrypters:  []string{"decrypter1"},
+			},
+		}
+
+		_, err := sut.CreateSv(t.Context(), testutils.CreateSvWithSv(sv))
+		var validationErr *contracts.ErrValidateSecureValue
+		require.ErrorAs(t, err, &validationErr)
+	})
+
+	t.Run("updating a secure value with a name over the limit succeeds", func(t *testing.T) {
+		t.Parallel()
+
+		sut := testutils.Setup(t)
+
+		// Secure values created before the name limit existed can't be created through the service anymore,
+		// so the existing version is written straight to the metadata storage.
+		existing := &secretv1beta1.SecureValue{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      strings.Repeat("a", contracts.SecureValueNameMaxLength+7),
+				Namespace: "ns1",
+			},
+			Spec: secretv1beta1.SecureValueSpec{
+				Description: "desc1",
+				Value:       new(secretv1beta1.NewExposedSecureValue("v1")),
+				Decrypters:  []string{"decrypter1"},
+			},
+		}
+		sv1, err := sut.SecureValueMetadataStorage.Create(t.Context(), contracts.SystemKeeperName, existing, "actor-uid")
+		require.NoError(t, err)
+		require.NoError(t, sut.SecureValueMetadataStorage.SetVersionToActive(t.Context(), xkube.Namespace(sv1.Namespace), sv1.Name, sv1.Status.Version, 0))
+
+		input := sv1.DeepCopy()
+		input.Spec.Description = "d2"
+		input.Spec.Value = new(secretv1beta1.NewExposedSecureValue("v2"))
+		sv2, err := sut.UpdateSv(t.Context(), input)
+		require.NoError(t, err)
+		require.Equal(t, sv1.Name, sv2.Name)
+		require.True(t, sv2.Status.Version > sv1.Status.Version)
+		require.Equal(t, "d2", sv2.Spec.Description)
 	})
 
 	t.Run("deleting secure values", func(t *testing.T) {
@@ -593,4 +657,116 @@ func Test_SetAsActive(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, k2.Name, keeperName)
 	})
+}
+
+func TestSQLiteMigrationTransaction(t *testing.T) {
+	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
+	ctx := t.Context()
+	cfg := setting.NewCfg()
+	cfg.SecretsManagement.DataKeysCacheTTL = time.Hour
+	cache := manager.ProvideOSSDataKeyCache(noop.NewTracerProvider().Tracer("test"), cfg)
+	sut := testutils.Setup(t, testutils.WithMutateCfg(func(opts *testutils.SetupConfig) {
+		opts.DataKeyCache = cache
+	}))
+	db := sut.SQLStore.GetEngine().DB().DB
+	owner := common.ObjectReference{
+		APIGroup: "datasource.grafana.app", APIVersion: "v0alpha1",
+		Kind: "DataSource", Name: "test-ds", Namespace: "ns1",
+	}
+	ns := xkube.Namespace(owner.Namespace)
+
+	// Take SQLite's write lock before the secret service runs, as the migrator does.
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	_, err = tx.ExecContext(ctx, "CREATE TABLE migration_lock (id INTEGER)")
+	require.NoError(t, err)
+	migrationCtx := resource.ContextWithTransaction(ctx, tx)
+	require.NoError(t, sut.SecureValueService.DeleteAllFromGroup(migrationCtx, ns, owner.APIGroup))
+	create := func(opts *testutils.CreateSvConfig) {
+		opts.Sv.OwnerReferences = []metav1.OwnerReference{owner.ToOwnerReference()}
+	}
+	sv, err := sut.CreateSv(migrationCtx, create)
+	require.NoError(t, err)
+	stored, err := sut.EncryptedValueStorage.Get(migrationCtx, ns, sv.Name, sv.Status.Version)
+	require.NoError(t, err)
+	value, err := sut.EncryptionManager.Decrypt(migrationCtx, ns, stored.EncryptedPayload, contracts.EncryptionOption{})
+	require.NoError(t, err)
+	require.Equal(t, "v1", string(value))
+	_, cached, err := cache.GetById(ctx, owner.Namespace, stored.DataKeyID)
+	require.NoError(t, err)
+	require.False(t, cached, "uncommitted keys must stay out of the cache")
+	require.NoError(t, tx.Rollback())
+	_, err = sut.SecureValueService.Read(ctx, ns, sv.Name)
+	require.ErrorIs(t, err, contracts.ErrSecureValueNotFound)
+
+	retry, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = retry.Rollback() }()
+	sv, err = sut.CreateSv(resource.ContextWithTransaction(ctx, retry), create)
+	require.NoError(t, err)
+	require.NoError(t, retry.Commit())
+	stored, err = sut.EncryptedValueStorage.Get(ctx, ns, sv.Name, sv.Status.Version)
+	require.NoError(t, err)
+	value, err = sut.EncryptionManager.Decrypt(ctx, ns, stored.EncryptedPayload, contracts.EncryptionOption{SkipCache: true})
+	require.NoError(t, err)
+	require.Equal(t, "v1", string(value))
+}
+
+func TestSQLiteMigrationConcurrentBulkAndSecrets(t *testing.T) {
+	t.Setenv("GRAFANA_TEST_DB", "sqlite3")
+	ctx := t.Context()
+	sut := testutils.Setup(t)
+	// Use the secrets test engine even when GF_DATABASE_TYPE configures a separate database.
+	engine := sut.SQLStore.GetEngine()
+	require.NoError(t, migrations.MigrateResourceStore(ctx, engine, setting.NewCfg()))
+	db := engine.DB().DB
+	store, err := kv.NewSQLKV(db, engine.Dialect().DriverName())
+	require.NoError(t, err)
+	tx, err := db.BeginTx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+
+	// As in the in-process bulk stream, the consumer imports the previous
+	// resource while the producer creates the next resource's secret.
+	const count = 12
+	rows := make(chan kv.DataImportRow)
+	group, streamCtx := errgroup.WithContext(ctx)
+	group.Go(func() error {
+		bulkCtx := kv.ContextWithDBTX(streamCtx, tx)
+		for row := range rows {
+			if err := store.(*kv.SqlKV).InsertDataImportBatch(bulkCtx, []kv.DataImportRow{row}); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	group.Go(func() error {
+		defer close(rows)
+		migrationCtx := resource.ContextWithTransaction(streamCtx, tx)
+		for i := range count {
+			name := fmt.Sprintf("secret-%d", i)
+			sv, err := sut.CreateSv(migrationCtx, func(opts *testutils.CreateSvConfig) {
+				opts.Sv.Name = name
+			})
+			if err != nil {
+				return err
+			}
+			select {
+			case rows <- kv.DataImportRow{GUID: name, KeyPath: "unified/data/" + name, Value: []byte(sv.Name)}:
+			case <-streamCtx.Done():
+				return streamCtx.Err()
+			}
+		}
+		return nil
+	})
+	require.NoError(t, group.Wait())
+	require.NoError(t, tx.Commit())
+
+	secrets, err := sut.SecureValueMetadataStorage.List(ctx, "ns1")
+	require.NoError(t, err)
+	require.Len(t, secrets, count)
+	var imported int
+	require.NoError(t, db.QueryRowContext(ctx, "SELECT COUNT(*) FROM resource_history").Scan(&imported))
+	require.Equal(t, count, imported)
 }

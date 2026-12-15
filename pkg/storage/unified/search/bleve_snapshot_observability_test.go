@@ -23,7 +23,7 @@ func setupSnapshotSpanRecorder(t *testing.T) *tracetest.SpanRecorder {
 	t.Cleanup(func() {
 		tracer = previousTracer
 		otel.SetTracerProvider(previous)
-		require.NoError(t, provider.Shutdown(context.Background()))
+		require.NoError(t, provider.Shutdown(context.WithoutCancel(t.Context())))
 	})
 	return recorder
 }

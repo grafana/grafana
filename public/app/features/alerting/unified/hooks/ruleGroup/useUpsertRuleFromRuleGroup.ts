@@ -1,7 +1,10 @@
 import { produce } from 'immer';
 import { isEqual } from 'lodash';
+import { useCallback } from 'react';
 
+import { generatedAPI as rulesAPIv0alpha1 } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { t } from '@grafana/i18n';
+import { useDispatch } from 'app/types/store';
 import { type EditableRuleIdentifier, type RuleGroupIdentifier } from 'app/types/unified-alerting';
 import { type PostableRuleDTO } from 'app/types/unified-alerting-dto';
 
@@ -18,6 +21,7 @@ import { useProduceNewRuleGroup } from './useProduceNewRuleGroup';
  */
 export function useAddRuleToRuleGroup() {
   const [produceNewRuleGroup] = useProduceNewRuleGroup();
+  const invalidateGmaRuleList = useInvalidateGmaRuleList();
   const [upsertRuleGroup] = alertRuleApi.endpoints.upsertRuleGroupForNamespace.useMutation();
 
   const successMessage = t('alerting.rules.add-rule.success', 'Rule added successfully');
@@ -29,12 +33,13 @@ export function useAddRuleToRuleGroup() {
     const action = addRuleAction({ rule, interval, groupName: ruleGroup.groupName });
     const { newRuleGroupDefinition, rulerConfig } = await produceNewRuleGroup(ruleGroup, [action]);
 
-    const result = upsertRuleGroup({
+    const result = await upsertRuleGroup({
       rulerConfig,
       namespace: namespaceName,
       payload: newRuleGroupDefinition,
       notificationOptions: { successMessage },
     }).unwrap();
+    invalidateGmaRuleList();
 
     return result;
   });
@@ -46,6 +51,7 @@ export function useAddRuleToRuleGroup() {
 export function useUpdateRuleInRuleGroup() {
   const [produceNewRuleGroup] = useProduceNewRuleGroup();
   const [moveRuleToGroup] = useMoveRuleToRuleGroup();
+  const invalidateGmaRuleList = useInvalidateGmaRuleList();
   const [upsertRuleGroup] = alertRuleApi.endpoints.upsertRuleGroupForNamespace.useMutation();
 
   const successMessage = t('alerting.rules.update-rule.success', 'Rule updated successfully');
@@ -64,19 +70,28 @@ export function useUpdateRuleInRuleGroup() {
       // check if the existing rule and the form values have the same rule group identifier
       const sameTargetRuleGroup = isEqual(ruleGroup, targetRuleGroup);
       if (targetRuleGroup && !sameTargetRuleGroup) {
-        const result = moveRuleToGroup.execute(ruleGroup, targetRuleGroup, ruleIdentifier, ruleDefinition, interval);
+        const result = await moveRuleToGroup.execute(
+          ruleGroup,
+          targetRuleGroup,
+          ruleIdentifier,
+          ruleDefinition,
+          interval
+        );
+        invalidateGmaRuleList();
         return result;
       }
 
       const action = updateRuleAction({ identifier: ruleIdentifier, rule: finalRuleDefinition });
       const { newRuleGroupDefinition, rulerConfig } = await produceNewRuleGroup(ruleGroup, [action]);
 
-      return upsertRuleGroup({
+      const result = await upsertRuleGroup({
         rulerConfig,
         namespace: namespaceName,
         payload: newRuleGroupDefinition,
         notificationOptions: { successMessage },
       }).unwrap();
+      invalidateGmaRuleList();
+      return result;
     }
   );
 }
@@ -138,4 +153,12 @@ function copyGrafanaUID(ruleIdentifier: EditableRuleIdentifier, ruleDefinition: 
       draft.grafana_alert.uid = ruleIdentifier.uid;
     }
   });
+}
+
+// The GMA list caches rules from the rules API, a separate RTK Query slice from the ruler API. Tags only invalidate
+// within their own slice, so a ruler save would leave the list showing the old rule.
+// Remove once grouped rules no longer save through the ruler API.
+function useInvalidateGmaRuleList() {
+  const dispatch = useDispatch();
+  return useCallback(() => dispatch(rulesAPIv0alpha1.util.invalidateTags(['AlertRule', 'RecordingRule'])), [dispatch]);
 }

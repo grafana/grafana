@@ -27,6 +27,7 @@ export interface CellTypeRegistryItem extends RegistryItem {
     cell: NotebookCellItem;
     onChange: (content: CellContentKind) => void;
     onNavigate?: (direction: 'up' | 'down') => void;
+    onBackspace?: () => void;
   }>;
 }
 

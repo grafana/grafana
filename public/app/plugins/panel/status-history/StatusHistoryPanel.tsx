@@ -14,11 +14,8 @@ import {
 } from '@grafana/ui';
 import { type TimeRange2, TooltipHoverMode } from '@grafana/ui/internal';
 import { TimelineChart } from 'app/core/components/TimelineChart/TimelineChart';
-import {
-  prepareTimelineFields,
-  prepareTimelineLegendItems,
-  TimelineMode,
-} from 'app/core/components/TimelineChart/utils';
+import { TimelineMode } from 'app/core/components/TimelineChart/timeline';
+import { prepareTimelineFields, prepareTimelineLegendItems } from 'app/core/components/TimelineChart/utils';
 import { getFilterByGroupedLabels } from 'app/features/panel/filters/adhoc';
 
 import { StateTimelineTooltip } from '../state-timeline/StateTimelineTooltip';
@@ -117,7 +114,6 @@ export const StatusHistoryPanel = ({
   return (
     <div className={containerStyles}>
       <TimelineChart
-        theme={theme}
         frames={paginatedFrames}
         structureRev={data.structureRev}
         paginationRev={paginationRev}

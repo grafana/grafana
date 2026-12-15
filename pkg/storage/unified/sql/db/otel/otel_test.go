@@ -23,10 +23,10 @@ var errTest = errors.New("because of reasons")
 func TestContextAttributes(t *testing.T) {
 	t.Parallel()
 
-	// test context. Note that it's perfectly safe to use context.Background()
+	// test context. Note that it is perfectly safe to use t.Context()
 	// and there is no risk of the test blocking at any point because we will
 	// not use the deadline or signal cancellation features of the context
-	ctx := context.Background()
+	ctx := t.Context()
 
 	// test attributes
 	attr1 := attribute.String("the key", "the value")
@@ -297,7 +297,7 @@ func newTestOTelTracer(ctx context.Context, t *testing.T) otelTestTracer {
 		sdktrace.WithSampler(sdktrace.AlwaysSample()),
 	)
 	t.Cleanup(func() {
-		err := provider.Shutdown(ctx)
+		err := provider.Shutdown(context.WithoutCancel(ctx))
 		require.NoError(t, err)
 	})
 	return otelTestTracer{
