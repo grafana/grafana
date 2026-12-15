@@ -3040,6 +3040,15 @@ var (
 			Generate:    Generate{Go: true},
 		},
 		{
+			Name:         "grafana.browseResourcesRedirect",
+			Description:  "Redirects the Dashboards and Notebooks lists to Browse resources when the app is available",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaFrontendNavigation,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:        "grafana.cmdkHybridSearch",
 			Description: "Uses the hybrid (lexical + semantic) search endpoint as the dashboard search backend in the command palette",
 			Stage:       FeatureStageExperimental,
