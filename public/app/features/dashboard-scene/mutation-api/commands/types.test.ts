@@ -53,5 +53,4 @@ describe('requiresEdit, blocked on mobile', () => {
     expect(result.success).toBe(true);
     expect(scene.state.isEditing).toBe(true);
   });
-
 });
