@@ -40,24 +40,24 @@ func legacyPermissionCacheKey(ns types.NamespaceInfo, query store.PermissionsQue
 	return fmt.Sprintf("%s.legacy_perm_%x", ns.Value, digest)
 }
 
-func (s *Service) getLegacyPermissionScopes(ctx context.Context, ns types.NamespaceInfo, query store.PermissionsQuery, skipCache bool) ([]string, error) {
+func (s *Service) getLegacyPermissionScopes(ctx context.Context, ns types.NamespaceInfo, query store.PermissionsQuery, skipCache bool) (scopes []string, cacheHit bool, err error) {
 	// Transaction-local permissions must neither consume nor populate shared entries.
 	cacheable := s.legacyPermCache != nil && !sqlstore.IsInTransaction(ctx)
 	key := legacyPermissionCacheKey(ns, query)
 	if cacheable && !skipCache {
 		if scopes, ok := s.legacyPermCache.Get(ctx, key); ok {
-			return slices.Clone(scopes), nil
+			return slices.Clone(scopes), true, nil
 		}
 	}
 
 	grants, err := s.permissionStore.GetUserPermissions(ctx, ns, query)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 
 	// Legacy evaluation needs original scopes, including the empty string for
 	// action-only grants. An empty slice instead represents no grants at all.
-	scopes := make([]string, 0, len(grants))
+	scopes = make([]string, 0, len(grants))
 	for _, grant := range grants {
 		scopes = append(scopes, grant.Scope)
 	}
@@ -66,5 +66,5 @@ func (s *Service) getLegacyPermissionScopes(ctx context.Context, ns types.Namesp
 		s.legacyPermCache.Set(ctx, key, slices.Clone(scopes))
 	}
 
-	return scopes, nil
+	return scopes, false, nil
 }

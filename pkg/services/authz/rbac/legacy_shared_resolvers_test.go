@@ -121,14 +121,23 @@ func TestLegacyCheckReusesLateFolderRegistration(t *testing.T) {
 	}, folders.queries, "AuthZ reads once per request, independently of Access Control's cache")
 
 	folders.parents = []*folder.Folder{{UID: "moved"}}
-	for _, skipCache := range []bool{false, true} {
-		req.SkipCache = skipCache
-		got, err = s.LegacyCheck(legacyCheckContext(t), req)
-		require.NoError(t, err)
-		want = &authzextv1.LegacyCheckResponse{Allowed: false}
-		require.True(t, proto.Equal(want, got), "want %v, got %v", want, got)
+	for _, tc := range []struct {
+		name        string
+		skipCache   bool
+		wantQueries int
+	}{
+		{name: "cached denial retries fresh", wantQueries: 4},
+		{name: "skip cache evaluates once", skipCache: true, wantQueries: 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req.SkipCache = tc.skipCache
+			got, err := s.LegacyCheck(legacyCheckContext(t), req)
+			require.NoError(t, err)
+			want := &authzextv1.LegacyCheckResponse{Allowed: false}
+			require.True(t, proto.Equal(want, got), "want %v, got %v", want, got)
+			require.Len(t, folders.queries, tc.wantQueries)
+		})
 	}
-	require.Len(t, folders.queries, 4)
 }
 
 func TestLegacyCheckEmbeddedNamespaceIsolation(t *testing.T) {

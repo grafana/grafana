@@ -92,23 +92,30 @@ func TestLegacyResolverLoadsDependenciesAfterFirstResolver(t *testing.T) {
 					legacyPermissionExpression("library.panels:read", "library.panels:uid:one", "library.panels:uid:two"),
 				)
 
-				for attempt := range 2 {
-					resolved = nil
-					permissions.queries = nil
-					got, err := s.LegacyCheck(legacyCheckContext(t), req)
-					require.NoError(t, err)
-					require.True(t, got.GetAllowed())
-					require.Empty(t, got.GetError())
-					require.Equal(t, []string{"datasources:name:one", "library.panels:uid:one", "library.panels:uid:two"}, resolved)
-					actions := make([]string, 0, len(permissions.queries))
-					for _, query := range permissions.queries {
-						actions = append(actions, query.Action)
-					}
-					if attempt == 0 {
-						require.ElementsMatch(t, []string{"datasources:query", "library.panels:read", folder.ActionFoldersRead}, actions)
-					} else {
-						require.Empty(t, actions, "resolver dependencies should reuse the cached grants")
-					}
+				for _, attempt := range []struct {
+					name        string
+					wantActions []string
+				}{
+					{
+						name:        "cold cache",
+						wantActions: []string{"datasources:query", "library.panels:read", folder.ActionFoldersRead},
+					},
+					{name: "warm cache"},
+				} {
+					t.Run(attempt.name, func(t *testing.T) {
+						resolved = nil
+						permissions.queries = nil
+						got, err := s.LegacyCheck(legacyCheckContext(t), req)
+						require.NoError(t, err)
+						require.True(t, got.GetAllowed())
+						require.Empty(t, got.GetError())
+						require.Equal(t, []string{"datasources:name:one", "library.panels:uid:one", "library.panels:uid:two"}, resolved)
+						actions := make([]string, 0, len(permissions.queries))
+						for _, query := range permissions.queries {
+							actions = append(actions, query.Action)
+						}
+						require.ElementsMatch(t, attempt.wantActions, actions)
+					})
 				}
 			})
 		}

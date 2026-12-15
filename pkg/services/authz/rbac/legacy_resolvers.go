@@ -47,6 +47,8 @@ type legacyScopeRequest struct {
 	restrictedActions []string
 	globalIdentity    *legacyGlobalIdentity
 	internalRequester identity.Requester
+	// Includes resolver dependency lookups so a cached denial can be retried fresh.
+	permissionCacheHit *bool
 }
 
 // Evaluate the original expression first. If it denies access, resolve its

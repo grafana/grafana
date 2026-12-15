@@ -336,59 +336,98 @@ func internalLegacyRequest(profile legacyclient.LegacyInternalIdentityProfile, e
 }
 
 func TestLegacyCheckShadowSharesAuthZMetadata(t *testing.T) {
-	for _, firstShadow := range []bool{false, true} {
-		for _, skipCache := range []bool{false, true} {
-			t.Run(fmt.Sprintf("firstShadow=%t/skipCache=%t", firstShadow, skipCache), func(t *testing.T) {
-				service := NewTestService("checked-user", nil, nil)
-				metadata := service.store.(*fakeStore)
-				metadata.basicRole = &store.BasicRole{Role: string(org.RoleViewer)}
-				memberships := service.identityStore.(*fakeIdentityStore)
-				memberships.userTeams = []int64{legacyGrantedTeamID}
-				permissions := &legacyTeamGrantStore{}
-				service.permissionStore = permissions
-				client := newEmbeddedLegacyCheckTestClient(t, service)
+	for _, tc := range []struct {
+		name        string
+		firstShadow bool
+		skipCache   bool
+	}{
+		{name: "primary then shadow with expiry"},
+		{name: "primary then shadow with skip cache", skipCache: true},
+		{name: "shadow then primary with expiry", firstShadow: true},
+		{name: "shadow then primary with skip cache", firstShadow: true, skipCache: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			service := NewTestService("checked-user", nil, nil)
+			metadata := service.store.(*fakeStore)
+			metadata.basicRole = &store.BasicRole{Role: string(org.RoleViewer)}
+			memberships := service.identityStore.(*fakeIdentityStore)
+			memberships.userTeams = []int64{legacyGrantedTeamID}
+			permissions := &legacyTeamGrantStore{}
+			service.permissionStore = permissions
+			client := newEmbeddedLegacyCheckTestClient(t, service)
+			synctest.Test(t, func(t *testing.T) {
+				orgID := int64(12)
+				req := legacyclient.LegacyCheckRequest{
+					Namespace:      "org-12",
+					Subject:        "user:checked-user",
+					RequesterOrgID: &orgID,
+					Evaluator:      accesscontrol.EvalPermission("dashboards:read", "folders:uid:parent"),
+				}
 
-				synctest.Test(t, func(t *testing.T) {
-					orgID := int64(12)
-					req := legacyclient.LegacyCheckRequest{
-						Namespace: "org-12", Subject: "user:checked-user", RequesterOrgID: &orgID,
-						Evaluator: accesscontrol.EvalPermission("dashboards:read", "folders:uid:parent"),
-					}
-					check := func(isShadow, wantAllowed bool, wantQuery store.PermissionsQuery, wantMetadataCalls, wantMembershipCalls int) {
-						t.Helper()
-						ctx := t.Context()
-						if isShadow {
-							ctx = shadow.WithContext(ctx)
-						}
-						allowed, err := client.LegacyCheck(ctx, req)
-						require.NoError(t, err)
-						require.Equal(t, wantAllowed, allowed)
-						require.Equal(t, wantMetadataCalls, metadata.calls)
-						require.Equal(t, wantMembershipCalls, memberships.calls)
-						require.Equal(t, wantQuery, permissions.queries[len(permissions.queries)-1])
-					}
-					initialQuery := store.PermissionsQuery{
-						UserID: 1, TeamIDs: []int64{legacyGrantedTeamID}, Role: string(org.RoleViewer), Action: "dashboards:read",
-					}
-					check(firstShadow, true, initialQuery, 2, 1)
+				firstContext, secondContext := t.Context(), shadow.WithContext(t.Context())
+				if tc.firstShadow {
+					firstContext, secondContext = secondContext, firstContext
+				}
+				type checkResult struct {
+					allowed         bool
+					query           store.PermissionsQuery
+					metadataCalls   int
+					membershipCalls int
+				}
+				check := func(ctx context.Context, want checkResult) {
+					t.Helper()
+					allowed, err := client.LegacyCheck(ctx, req)
+					require.NoError(t, err)
+					require.NotEmpty(t, permissions.queries)
+					require.Equal(t, want, checkResult{
+						allowed:         allowed,
+						query:           permissions.queries[len(permissions.queries)-1],
+						metadataCalls:   metadata.calls,
+						membershipCalls: memberships.calls,
+					})
+				}
+				initial := checkResult{
+					allowed: true,
+					query: store.PermissionsQuery{
+						UserID:  1,
+						TeamIDs: []int64{legacyGrantedTeamID},
+						Role:    string(org.RoleViewer),
+						Action:  "dashboards:read",
+					},
+					metadataCalls:   2,
+					membershipCalls: 1,
+				}
+				check(firstContext, initial)
 
-					metadata.userID = &store.UserIdentifiers{ID: 2, UID: "checked-user"}
-					metadata.basicRole = &store.BasicRole{Role: string(org.RoleEditor)}
-					memberships.userTeams = []int64{}
-					check(!firstShadow, true, initialQuery, 2, 1)
+				// Store changes remain hidden while the shared metadata entries are valid.
+				metadata.userID = &store.UserIdentifiers{ID: 2, UID: "checked-user"}
+				metadata.basicRole = &store.BasicRole{Role: string(org.RoleEditor)}
+				memberships.userTeams = []int64{}
+				check(secondContext, initial)
 
-					if skipCache {
-						req.SkipCache = true
-					} else {
-						time.Sleep(longCacheTTL + time.Nanosecond)
-					}
-					updatedQuery := store.PermissionsQuery{UserID: 2, TeamIDs: []int64{}, Role: string(org.RoleEditor), Action: "dashboards:read"}
-					check(!firstShadow, false, updatedQuery, 4, 2)
-					req.SkipCache = false
-					check(firstShadow, false, updatedQuery, 4, 2)
-				})
+				if tc.skipCache {
+					req.SkipCache = true
+				} else {
+					time.Sleep(longCacheTTL + time.Nanosecond)
+				}
+				updated := checkResult{
+					query: store.PermissionsQuery{
+						UserID:  2,
+						TeamIDs: []int64{},
+						Role:    string(org.RoleEditor),
+						Action:  "dashboards:read",
+					},
+					metadataCalls:   4,
+					membershipCalls: 2,
+				}
+				check(secondContext, updated)
+				req.SkipCache = false
+				// Cached denials reload metadata as well as grants.
+				updated.metadataCalls = 6
+				updated.membershipCalls = 3
+				check(firstContext, updated)
 			})
-		}
+		})
 	}
 }
 
@@ -414,8 +453,10 @@ func TestLegacyCheckShadowCacheIsolation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			metadata.userID = &store.UserIdentifiers{ID: tc.userID, UID: tc.uid}
 			allowed, err := client.LegacyCheck(shadow.WithContext(t.Context()), legacyclient.LegacyCheckRequest{
-				Namespace: types.OrgNamespaceFormatter(tc.orgID), Subject: fmt.Sprintf("user:%s", tc.uid), RequesterOrgID: &tc.orgID,
-				Evaluator: accesscontrol.EvalPermission("dashboards:read", "dashboards:uid:one"),
+				Namespace:      types.OrgNamespaceFormatter(tc.orgID),
+				Subject:        fmt.Sprintf("user:%s", tc.uid),
+				RequesterOrgID: &tc.orgID,
+				Evaluator:      accesscontrol.EvalPermission("dashboards:read", "dashboards:uid:one"),
 			})
 			require.NoError(t, err)
 			require.True(t, allowed)
