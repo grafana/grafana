@@ -169,11 +169,11 @@ describe('TimeZonePicker', () => {
   });
 
   it('applies data-testid the way Select does', () => {
-    const { container } = render(<TimeZonePicker onChange={jest.fn()} data-testid="tz-picker" />);
+    render(<TimeZonePicker onChange={jest.fn()} data-testid="tz-picker" />);
 
     // On the value container: around the input, but not the dropdown indicator beside it.
     expect(screen.getByTestId('tz-picker')).toContainElement(screen.getByRole('combobox'));
-    expect(screen.getByTestId('tz-picker')).not.toContainElement(container.querySelector('svg'));
+    expect(screen.getByTestId('tz-picker')).not.toContainElement(screen.getByTestId('icon-angle-down'));
     expect(screen.getByRole('combobox')).toHaveAttribute('data-testid', 'tz-picker-input');
   });
 
