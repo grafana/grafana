@@ -12,12 +12,14 @@ import { calculationQuickEdit } from '../stat/common';
 import { getShapeOptions } from './options';
 import { defaultOptions, type Options } from './panelcfg.gen';
 
-/** The gauge options people change most, most changed first. */
+/** The gauge options people change most, in the order the built-in panels share; see `setQuickEdits`. */
 export function getGaugeQuickEdits(): Array<PanelQuickEdit<Options>> {
   return [
-    thresholdsQuickEdit(['showThresholdMarkers', 'showThresholdLabels']),
     presetsQuickEdit(),
+    thresholdsQuickEdit(['showThresholdMarkers', 'showThresholdLabels']),
+    unitQuickEdit(),
     rangeQuickEdit(),
+    calculationQuickEdit(),
     {
       id: 'gauge',
       title: t('gauge.quick-edits.gauge', 'Gauge'),
@@ -30,7 +32,5 @@ export function getGaugeQuickEdits(): Array<PanelQuickEdit<Options>> {
         return { text: getShapeOptions().find((option) => option.value === shape)?.label ?? shape };
       },
     },
-    unitQuickEdit(),
-    calculationQuickEdit(),
   ];
 }

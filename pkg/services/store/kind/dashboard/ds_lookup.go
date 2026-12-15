@@ -1,7 +1,10 @@
 package dashboard
 
 import (
+	"cmp"
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/grafana/grafana/pkg/infra/db"
 )
@@ -12,7 +15,7 @@ type DataSourceRef struct {
 }
 
 type DatasourceLookup interface {
-	// ByRef will return the default DS given empty reference (nil ref, or empty ref.uid and ref.type)
+	// ByRef resolves a UID, name, or type. An empty reference uses the default datasource.
 	ByRef(ref *DataSourceRef) *DataSourceRef
 	ByType(dsType string) []DataSourceRef
 }
@@ -45,7 +48,11 @@ func CreateDatasourceLookup(rows []*DatasourceQueryResult) DatasourceLookup {
 	byType := make(map[string][]DataSourceRef, 50)
 	var defaultDS *DataSourceRef
 
-	for _, row := range rows {
+	// A type-only query uses the first match by name if the default is a different type.
+	ordered := slices.SortedStableFunc(slices.Values(rows), func(a, b *DatasourceQueryResult) int {
+		return cmp.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name))
+	})
+	for _, row := range ordered {
 		ref := &DataSourceRef{
 			UID:  row.UID,
 			Type: row.Type,
@@ -63,7 +70,7 @@ func CreateDatasourceLookup(rows []*DatasourceQueryResult) DatasourceLookup {
 	}
 
 	grafanaDs := &DataSourceRef{
-		UID:  "grafana",
+		UID:  specialDSGrafana,
 		Type: "datasource",
 	}
 	if defaultDS == nil {
@@ -76,9 +83,8 @@ func CreateDatasourceLookup(rows []*DatasourceQueryResult) DatasourceLookup {
 		byUID[grafanaDs.UID] = grafanaDs
 	}
 
-	grafanaDsName := "-- Grafana --"
-	if _, ok := byName[grafanaDsName]; !ok {
-		byName[grafanaDsName] = grafanaDs
+	if _, ok := byName[specialDSGrafanaAlias]; !ok {
+		byName[specialDSGrafanaAlias] = grafanaDs
 	}
 
 	return &DsLookup{
@@ -97,31 +103,22 @@ type DsLookup struct {
 }
 
 func (d *DsLookup) ByRef(ref *DataSourceRef) *DataSourceRef {
-	if ref == nil {
+	if ref == nil || (ref.UID == "default" && ref.Type == "") {
 		return d.defaultDS
 	}
-	if ref.UID == "default" && ref.Type == "" {
-		return d.defaultDS
-	}
-
-	key := ""
-	if ref.UID != "" {
-		ds, ok := d.byUID[ref.UID]
-		if ok {
-			return ds
+	if ref.UID == "" {
+		if ref.Type == "" || d.defaultDS.Type == ref.Type {
+			return d.defaultDS
 		}
-		key = ref.UID
+		if matches := d.ByType(ref.Type); len(matches) > 0 {
+			return &matches[0]
+		}
+		return ref
 	}
-	if key == "" {
-		return d.defaultDS
-	}
-	ds, ok := d.byUID[key]
-	if ok {
+	if ds, ok := d.byUID[ref.UID]; ok {
 		return ds
 	}
-
-	ds, ok = d.byName[key]
-	if ok {
+	if ds, ok := d.byName[ref.UID]; ok {
 		return ds
 	}
 
@@ -142,16 +139,17 @@ func LoadDatasourceLookup(ctx context.Context, orgID int64, sql db.DB) (Datasour
 	rows := make([]*DatasourceQueryResult, 0)
 
 	if err := sql.WithDbSession(ctx, func(sess *db.Session) error {
+		// Standalone search servers may run without the legacy data_source table.
+		exists, err := sess.IsTableExist("data_source")
+		if err != nil || !exists {
+			return err
+		}
+
 		sess.Table("data_source").
 			Where("org_id = ?", orgID).
 			Cols("uid", "name", "type", "is_default")
 
-		err := sess.Find(&rows)
-		if err != nil {
-			return err
-		}
-
-		return nil
+		return sess.Find(&rows)
 	}); err != nil {
 		return nil, err
 	}

@@ -5,9 +5,9 @@ import { type ReactNode, useEffect } from 'react';
 import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
 import { render, screen, waitFor, act, getWrapper, within } from 'test/test-utils';
 
-import { type NavModelItem, PluginExtensionTypes } from '@grafana/data';
+import { type NavModelItem, OrgRole, PluginExtensionTypes } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { config, locationService, setBackendSrv, useScopes } from '@grafana/runtime';
+import { config, locationService, setBackendSrv, useScopes, usePluginComponents } from '@grafana/runtime';
 import { getCustomSearchHandler } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { setTestFlags } from '@grafana/test-utils/unstable';
@@ -45,7 +45,7 @@ jest.mock('@grafana/runtime', () => {
     // The Assistant's page canvas component; every other extension point keeps the real hook.
     usePluginComponents: jest.fn((options: { extensionPointId: string }) =>
       options.extensionPointId === 'grafana/page-canvas/v0-alpha'
-        ? { components: [mockPageCanvasComponent], isLoading: false }
+        ? { components: mockPageCanvasPlugin.components, isLoading: false }
         : actual.usePluginComponents(options)
     ),
   };
@@ -57,7 +57,11 @@ const MENU = 'var(--mega-menu-width, 320px)';
 // jsdom computes no padding from `var()`, so this reads the written rule.
 const hasLeftOffset = (el: Element) => /padding-left: (?!0(px)?;)/.test(stylesFor(el));
 
-const mockPageCanvasPlugin: { setCanvas?: PageCanvasProps['setCanvas']; props?: PageCanvasProps } = {};
+const mockPageCanvasPlugin: {
+  setCanvas?: PageCanvasProps['setCanvas'];
+  props?: PageCanvasProps;
+  components: Array<typeof mockPageCanvasComponent>;
+} = { components: [] };
 const mockPageCanvasComponent = Object.assign(
   function PageCanvasPluginStub(props: PageCanvasProps) {
     mockPageCanvasPlugin.setCanvas = props.setCanvas;
@@ -1522,13 +1526,32 @@ describe('AppChrome', () => {
   });
 
   describe('page canvas', () => {
+    const bootUser = config.bootData.user;
+    const requestedPageCanvas = () =>
+      jest
+        .mocked(usePluginComponents)
+        .mock.calls.some(([options]) => options.extensionPointId === 'grafana/page-canvas/v0-alpha');
+
     beforeEach(async () => {
       pageMounts = 0;
       mockPageCanvasPlugin.setCanvas = undefined;
       mockPageCanvasPlugin.props = undefined;
-      await act(async () => {
-        setTestFlags({ 'grafana.assistantPageCanvas': true });
-      });
+      mockPageCanvasPlugin.components = [mockPageCanvasComponent];
+      jest.mocked(usePluginComponents).mockClear();
+      config.bootData.user = { ...bootUser, orgRole: OrgRole.Viewer };
+      setTestFlags({ 'grafana.assistantPageCanvas': true });
+    });
+
+    afterEach(() => {
+      config.bootData.user = bootUser;
+    });
+
+    it('does not load the plugin for a signed-out user', async () => {
+      config.bootData.user = { ...bootUser, orgRole: '' };
+      setup(<Page navId="child1">Children</Page>);
+      expect(await screen.findByText('Children')).toBeInTheDocument();
+      expect(screen.queryByTestId('page-canvas-plugin')).not.toBeInTheDocument();
+      expect(requestedPageCanvas()).toBe(false);
     });
 
     it('keeps the page mounted as the canvas opens, covers it for a pane tab and shows it for a page tab', async () => {

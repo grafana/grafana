@@ -87,8 +87,10 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `secretsManagementAppPlatformUI`      | Enable the secrets management app platform UI                                                                                                            |
 | `secretsKeeperUI`                     | Enable the Secrets Keeper management UI for configuring external secret storage                                                                          |
 | `grafana.secretsReferenceValueUI`     | Enable referencing an existing secret in an active keeper when creating a secure value                                                                   |
+| `suggestedDashboards`                 | Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page                  |
 | `dashboardTemplates`                  | Enables a flow to get started with a new dashboard from a template                                                                                       |
 | `grafana.customDashboardTemplates`    | Enables custom dashboard templates for enterprise                                                                                                        |
+| `suggestedDashboardsAssistantButton`  | Enables the 'Customize with Assistant' button on suggested dashboard cards                                                                               |
 | `alertRuleRestore`                    | Enables the alert rule restore feature                                                                                                                   |
 | `alertingMigrationWizardUI`           | Enables the migration wizard UI to migrate alert rules and notification resources from external sources to Grafana Alerting                              |
 | `azureMonitorLogsBuilderEditor`       | Enables the logs builder mode for the Azure Monitor data source                                                                                          |
@@ -105,6 +107,8 @@ Most [generally available](https://grafana.com/docs/release-life-cycle/#general-
 | `dataviz.tabularNums`                 | Enables tabular numerals for visualization legend values                                                                                                 |
 | `grafana.dynamicTraceToLogs`          | Check for the existence of logs when linking from the Trace View                                                                                         |
 | `grafana.dashboardsAutoHeightPanels`  | Enables the auto-height feature for dashboard panels                                                                                                     |
+| `grafana.panelOptionInterpolation`    | Enables setting panel field config options from dashboard variable expressions on v2 dashboards                                                          |
+| `datasources.jsonQueryDataFormat`     | Requests the JSON data frame wire format from backend plugins for unary QueryData                                                                        |
 
 ## Development feature toggles
 

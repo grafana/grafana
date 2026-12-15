@@ -3,7 +3,7 @@ import { type Dispatch, type SetStateAction, useState } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
-import { FileDropzone, useStyles2, Button, type DropzoneFile, Field } from '@grafana/ui';
+import { Box, FileDropzone, useStyles2, Button, type DropzoneFile, Field } from '@grafana/ui';
 import { SanitizedSVG } from '@grafana/ui/unstable';
 
 import { MediaType } from '../types';
@@ -36,12 +36,16 @@ export const FileUploader = ({ mediaType, setFormData, setUpload, error }: Props
   const [file, setFile] = useState<string>('');
 
   const preview = (
-    <Field label={t('dimensions.file-uploader.preview.label-preview', 'Preview')}>
-      <div className={styles.iconPreview}>
-        {mediaType === MediaType.Icon && <SanitizedSVG src={file} className={styles.img} />}
-        {mediaType === MediaType.Image && <img src={file} alt="Preview of the uploaded file" className={styles.img} />}
-      </div>
-    </Field>
+    <Box marginBottom={2}>
+      <Field noMargin label={t('dimensions.file-uploader.preview.label-preview', 'Preview')}>
+        <div className={styles.iconPreview}>
+          {mediaType === MediaType.Icon && <SanitizedSVG src={file} className={styles.img} />}
+          {mediaType === MediaType.Image && (
+            <img src={file} alt="Preview of the uploaded file" className={styles.img} />
+          )}
+        </div>
+      </Field>
+    </Box>
   );
 
   const onFileRemove = (file: DropzoneFile) => {

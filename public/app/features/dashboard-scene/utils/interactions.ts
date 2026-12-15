@@ -91,6 +91,28 @@ export const DashboardInteractions = {
     reportDashboardInteraction(isNew ? 'created' : 'saved', properties, 'grafana_dashboard');
   },
 
+  // dashboards_draft_created
+  // when a dashboard is first saved with the draft lifecycle label
+  draftCreated: (properties: { dashboardUid: string; createdFrom: DraftCreatedFrom }) => {
+    reportDashboardInteraction('draft_created', properties);
+  },
+
+  // dashboards_created_without_draft_label
+  // when a dashboard is created while draft mode is on, but is saved without the draft lifecycle label
+  createdWithoutDraftLabel: (properties: {
+    dashboardUid: string;
+    createdFrom: DraftCreatedFrom;
+    reason: CreatedWithoutDraftLabelReason;
+  }) => {
+    reportDashboardInteraction('created_without_draft_label', properties);
+  },
+
+  // dashboards_draft_published
+  // when a draft dashboard is published
+  draftPublished: (properties: { dashboardUid: string; publishedFrom: DraftPublishedFrom }) => {
+    reportDashboardInteraction('draft_published', properties);
+  },
+
   // grafana_dashboards_edit_button_clicked
   // when a user clicks the ‘edit’ or ‘make editable’ button in a dashboard view mode
   editButtonClicked: (properties: { outlineExpanded: boolean; dashboardUid?: string }) => {
@@ -197,12 +219,6 @@ export const DashboardInteractions = {
     reportDashboardInteraction('variables_reordered', properties);
   },
 
-  // dashboards_variable_value_changed
-  // when a user changes a variable value from dashboard controls, the controls menu, or a section
-  variableValueChanged: (properties: { type: string }) => {
-    reportDashboardInteraction('variable_value_changed', properties);
-  },
-
   // dashboards_predefined_variables_loaded
   // after global/folder variables are resolved for a V2 dashboard load
   predefinedVariablesLoaded: (properties: {
@@ -233,29 +249,22 @@ export const DashboardInteractions = {
   },
 
   panelActionClicked(
-    item:
-      | 'configure'
-      | 'configure_dropdown'
-      | 'edit'
-      | 'settings'
-      | 'copy'
-      | 'duplicate'
-      | 'delete'
-      | 'view'
-      | 'restore'
-      | 'explore'
-      | 'more_actions'
-      | 'use_library_panel'
-      | 'save_library_panel'
-      | 'unlink_library_panel'
-      | 'replace_library_panel'
-      | 'new_library_panel'
-      | 'rename_library_panel',
+    item: PanelActionClickedItem,
     id: number,
-    source: 'panel' | 'edit_pane' | 'edit_popover' | 'actions_popover' | 'keyboard' | 'panel_editor',
-    panelType: string
+    // actions_popover_menu: the panel menu, opened from "More actions" in the panel actions popover.
+    source:
+      | 'panel'
+      | 'edit_pane'
+      | 'edit_popover'
+      | 'actions_popover'
+      | 'actions_popover_menu'
+      | 'keyboard'
+      | 'panel_editor',
+    panelType: string,
+    // Set by the panel actions popover and its menu, which show in every dashboard mode.
+    mode?: DashboardMode
   ) {
-    reportDashboardInteraction('panel_action_clicked', { item, id, source, panelType });
+    reportDashboardInteraction('panel_action_clicked', { item, id, source, panelType, ...(mode && { mode }) });
   },
 
   // Panel styles copy/paste interactions
@@ -274,10 +283,10 @@ export const DashboardInteractions = {
   ) {
     reportDashboardInteraction('edit_action_clicked', { item: 'add_panel', source, target, action });
   },
-  trackGroupRowClick(source: 'canvas' | 'edit_pane' | 'edit_popover') {
+  trackGroupRowClick(source: 'canvas' | 'edit_pane' | 'edit_popover' | 'actions_popover') {
     reportDashboardInteraction('edit_action_clicked', { item: 'group_row', source });
   },
-  trackGroupTabClick(source: 'canvas' | 'edit_pane' | 'edit_popover') {
+  trackGroupTabClick(source: 'canvas' | 'edit_pane' | 'edit_popover' | 'actions_popover') {
     reportDashboardInteraction('edit_action_clicked', { item: 'group_tab', source });
   },
   trackUngroupClick() {
@@ -290,7 +299,7 @@ export const DashboardInteractions = {
   ) {
     reportDashboardInteraction('edit_action_clicked', { item: 'paste_panel', source, target, action });
   },
-  trackDeleteDashboardElement(elementType: string, source: 'edit_pane' | 'edit_popover') {
+  trackDeleteDashboardElement(elementType: string, source: 'edit_pane' | 'edit_popover' | 'actions_popover') {
     reportDashboardInteraction('edit_action_clicked', { item: `remove_${elementType.toLowerCase()}`, source });
   },
   trackDashboardSectionAction(
@@ -541,10 +550,16 @@ export const DashboardInteractions = {
   },
 
   // Quick edits in the panel edit popover; their changes report through setVisualOption with ui 'quick-edits'.
-  panelQuickEditsShown: (properties: { panel_type: string; panel_id: number }) => {
+  // `mode` is the dashboard's mode as they are used, as the first change from view mode switches to edit mode.
+  panelQuickEditsShown: (properties: { panel_type: string; panel_id: number; mode: DashboardMode }) => {
     reportDashboardInteraction('panel_quick_edits_shown', properties);
   },
-  panelQuickEditOpened: (properties: { quick_edit: string; panel_type: string; panel_id: number }) => {
+  panelQuickEditOpened: (properties: {
+    quick_edit: string;
+    panel_type: string;
+    panel_id: number;
+    mode: DashboardMode;
+  }) => {
     reportDashboardInteraction('panel_quick_edit_opened', properties);
   },
 
@@ -591,8 +606,41 @@ export const DashboardInteractions = {
 
 export type AutoLayoutScope = 'dashboard' | 'row' | 'tab';
 
+/** Where a dashboard create came from. `unknown` is a create whose caller does not say. */
+export type DraftCreatedFrom = 'new_dashboard' | 'template' | 'save_as_copy' | 'pending_changes' | 'import' | 'unknown';
+
+/**
+ * Why a create while draft mode is on was saved without the draft label:
+ * `published` when the user chose to save it published, `label_missing` when the draft label was requested but the
+ * created dashboard does not have it.
+ */
+export type CreatedWithoutDraftLabelReason = 'published' | 'label_missing';
+
+/** Where a draft was published from. The values may change with the UI design decision for the publish action. */
+export type DraftPublishedFrom = 'save_menu' | 'save_drawer' | 'badge_popover' | 'banner';
+
 /** Where a question is saved: on the dashboard, or on a row or tab. */
 export type QuestionScope = 'dashboard' | 'row' | 'tab';
+
+export type PanelActionClickedItem =
+  | 'configure'
+  | 'configure_dropdown'
+  | 'edit'
+  | 'settings'
+  | 'copy'
+  | 'duplicate'
+  | 'delete'
+  | 'view'
+  | 'restore'
+  | 'explore'
+  | 'more_actions'
+  | 'group_by'
+  | 'use_library_panel'
+  | 'save_library_panel'
+  | 'unlink_library_panel'
+  | 'replace_library_panel'
+  | 'new_library_panel'
+  | 'rename_library_panel';
 
 export type PanelSettingItem =
   | 'change_panel_title'
