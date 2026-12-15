@@ -7,7 +7,6 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/internalversion"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/watch"
 	"k8s.io/apiserver/pkg/registry/rest"
 	"k8s.io/apiserver/pkg/util/dryrun"
 	"sigs.k8s.io/structured-merge-diff/v6/fieldpath"
@@ -19,10 +18,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/datasources"
 )
 
-var (
-	errWatchUnsupported            = errors.New("datasource storage does not support watch")
-	errCollectionDeleteUnsupported = errors.New("datasource storage does not support collection delete")
-)
+var errCollectionDeleteUnsupported = errors.New("datasource storage does not support collection delete")
 
 type permissionWrapper struct {
 	grafanarest.Storage
@@ -30,8 +26,17 @@ type permissionWrapper struct {
 	permissionsOnCreation func(context.Context, string) (bool, error)
 }
 
+type watchablePermissionWrapper struct {
+	*permissionWrapper
+	rest.Watcher
+}
+
 func newPermissionWrapper(store grafanarest.Storage, permissions *rpclient.Client, policy func(context.Context, string) (bool, error)) grafanarest.Storage {
-	return &permissionWrapper{Storage: store, permissionClient: permissions, permissionsOnCreation: policy}
+	wrapped := &permissionWrapper{Storage: store, permissionClient: permissions, permissionsOnCreation: policy}
+	if watcher, ok := store.(rest.Watcher); ok {
+		return &watchablePermissionWrapper{wrapped, watcher}
+	}
+	return wrapped
 }
 
 func (s *permissionWrapper) Create(ctx context.Context, obj runtime.Object, validate rest.ValidateObjectFunc, opts *metav1.CreateOptions) (runtime.Object, error) {
@@ -73,14 +78,6 @@ func (s *permissionWrapper) setDefaultsIfEnabled(ctx context.Context, obj runtim
 	if err := s.permissionClient.SetDefault(ctx, meta.GetNamespace(), meta.GetName(), datasources.DefaultDatasourceResourcePermissions(ctx)); err != nil {
 		logging.FromContext(ctx).Error("Failed to set default datasource permissions", "namespace", meta.GetNamespace(), "uid", meta.GetName(), "error", err)
 	}
-}
-
-func (s *permissionWrapper) Watch(ctx context.Context, options *internalversion.ListOptions) (watch.Interface, error) {
-	watcher, ok := s.Storage.(rest.Watcher)
-	if !ok {
-		return nil, errWatchUnsupported
-	}
-	return watcher.Watch(ctx, options)
 }
 
 func (s *permissionWrapper) DeleteCollection(ctx context.Context, validate rest.ValidateObjectFunc, options *metav1.DeleteOptions, listOptions *internalversion.ListOptions) (runtime.Object, error) {
@@ -129,4 +126,4 @@ func (s *permissionWrapper) DeleteReturnsDeletedObject() bool {
 }
 
 var _ grafanarest.Storage = (*permissionWrapper)(nil)
-var _ rest.Watcher = (*permissionWrapper)(nil)
+var _ rest.Watcher = (*watchablePermissionWrapper)(nil)
