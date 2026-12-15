@@ -72,11 +72,18 @@ func TestIntegrationLoadRemoteIdentity(t *testing.T) {
 	supplied.Type = "anonymous"
 	got, err = server.loadIdentity(ctx, ns, supplied, 1)
 	require.NoError(t, err)
+	require.Equal(t, "0", got.Uid)
+	require.Empty(t, got.Groups)
 	require.Equal(t, "Viewer", got.OrgRole)
 	require.Nil(t, got.InternalId)
 	require.False(t, got.IsGrafanaAdmin)
 	require.Empty(t, got.TeamIds)
 	require.False(t, got.HasUniqueId)
+	got, err = server.loadIdentity(ctx, ns, supplied, 0)
+	require.NoError(t, err)
+	require.Empty(t, got.Uid)
+	require.Empty(t, got.Groups)
+	require.Equal(t, "None", got.OrgRole)
 	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.Where("id = ?", 7).Cols("is_admin").Update(&user.User{IsAdmin: true})
 		return err
