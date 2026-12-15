@@ -7125,6 +7125,21 @@
     },
     {
       "metadata": {
+        "name": "table.pluginTableNG",
+        "resourceVersion": "1797343058065",
+        "creationTimestamp": "2026-12-15T13:57:38Z"
+      },
+      "spec": {
+        "description": "Uses TableNG for the stable Table component provided to external plugins",
+        "stage": "experimental",
+        "codeowner": "@grafana/dataviz-squad",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "table.refresh",
         "resourceVersion": "1796244101746",
         "creationTimestamp": "2026-08-18T17:28:38Z",

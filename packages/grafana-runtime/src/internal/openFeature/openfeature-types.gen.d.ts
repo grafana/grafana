@@ -173,6 +173,7 @@ declare module "@openfeature/core" {
     | "assistant.fullscreenWorkspace"
     | "assistant.dashboard.artifacts"
     | "table.refresh"
+    | "table.pluginTableNG"
     | "table.inspectDataTableNG"
     | "dataviz.experimentalColorSchemes"
     | "dataviz.tabularNums"

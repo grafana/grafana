@@ -3114,6 +3114,15 @@ var (
 			Generate:    Generate{React: true},
 		},
 		{
+			Name:         "table.pluginTableNG",
+			Description:  "Uses TableNG for the stable Table component provided to external plugins",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaDatavizSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
+		},
+		{
 			Name:         "table.inspectDataTableNG",
 			Description:  "Enables TableNG in the panel inspector's Data tab, replacing the legacy Table (TableRT)",
 			Stage:        FeatureStageGeneralAvailability,
