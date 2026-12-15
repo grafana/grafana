@@ -115,7 +115,7 @@ When you select **Enable pull request option when saving** in the repository set
 
 ## Protect your branch
 
-Branch protection rules at your Git provider enforce how users make changes to specific branches. Git Sync doesn't detect these rules to decide how to save changes. If you protect the branch that Git Sync targets, clear **Enable push to synchronized branch** in the repository settings. On GitHub, rules that block direct pushes make the repository health check fail while that option is selected.
+Branch protection rules at your Git provider enforce how users make changes to specific branches. Git Sync doesn't detect these rules to decide how to save changes. If you protect the branch that Git Sync targets, clear **Enable push to synchronized branch** in the repository settings. On GitHub, rules that block direct pushes make the repository health check fail while that option is selected. To read these rules, the credentials need read access to the repository administration settings. Without it, the health check might not detect the rules, and direct pushes fail when Git Sync writes the change.
 
 Common use cases for branch protection include:
 
