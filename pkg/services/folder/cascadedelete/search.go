@@ -7,15 +7,19 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/selection"
 
+	dashv0 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v0alpha1"
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
+	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	foldersv1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
 var (
-	folderGVR    = foldersv1.FolderResourceInfo.GroupVersionResource()
-	dashboardGVR = dashv1.DashboardResourceInfo.GroupVersionResource()
+	folderGVR       = foldersv1.FolderResourceInfo.GroupVersionResource()
+	dashboardGVR    = dashv1.DashboardResourceInfo.GroupVersionResource()
+	libraryPanelGVR = dashv0.LibraryPanelResourceInfo.GroupVersionResource()
+	variableGVR     = dashv2beta1.VariableResourceInfo.GroupVersionResource()
 )
 
 // searchChildLister finds direct children through the unified search index.
@@ -35,6 +39,10 @@ func (l *searchChildLister) ListChildren(ctx context.Context, namespace, folderU
 		gvr = folderGVR
 	case ChildDashboard:
 		gvr = dashboardGVR
+	case ChildLibraryPanel:
+		gvr = libraryPanelGVR
+	case ChildVariable:
+		gvr = variableGVR
 	default:
 		return nil, 0, fmt.Errorf("unsupported child kind %q", kind)
 	}
@@ -53,7 +61,7 @@ func (l *searchChildLister) ListChildren(ctx context.Context, namespace, folderU
 		Offset:       offset,
 		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
 	})
-	if err := resource.StatusErrorFromResponse(resp.GetError(), err); err != nil {
+	if err := resource.StatusErrorFromGRPC(err); err != nil {
 		return nil, 0, fmt.Errorf("search %s in folder %q: %w", kind, folderUID, err)
 	}
 	// Rows in another format are not decoded here, so they must not read as an empty folder.

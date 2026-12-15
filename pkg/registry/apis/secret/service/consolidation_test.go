@@ -16,6 +16,7 @@ import (
 	"github.com/grafana/grafana/pkg/registry/apis/secret/service"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/testutils"
 	"github.com/grafana/grafana/pkg/registry/apis/secret/xkube"
+	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
 // mockGlobalEncryptedValueStorage wraps the real storage and allows injecting behavior during ListAll
@@ -37,14 +38,15 @@ func (m *mockGlobalEncryptedValueStorage) CountAll(ctx context.Context, untilTim
 	return m.real.CountAll(ctx, untilTime)
 }
 
-func TestConsolidation(t *testing.T) {
+func TestIntegrationConsolidation(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
 	t.Parallel()
 
 	t.Run("consolidation re-encrypts values but preserves decrypted content", func(t *testing.T) {
 		t.Parallel()
 		sut := testutils.Setup(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		createAuthContext := func(ctx context.Context, namespace string, identityType types.IdentityType) context.Context {
 			return types.WithAuthInfo(ctx, &identity.StaticRequester{
 				Type:      identityType,
@@ -124,7 +126,7 @@ func TestConsolidation(t *testing.T) {
 	t.Run("consolidation with multiple workers preserves decrypted content", func(t *testing.T) {
 		t.Parallel()
 		sut := testutils.Setup(t)
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// Create values in multiple namespaces so multiple finalize goroutines run
 		for _, ns := range []string{"pw-ns1", "pw-ns2", "pw-ns3"} {
@@ -150,7 +152,7 @@ func TestConsolidation(t *testing.T) {
 		t.Parallel()
 		sut := testutils.Setup(t)
 
-		ctx := context.Background()
+		ctx := t.Context()
 		createAuthContext := func(ctx context.Context, namespace string, identityType types.IdentityType) context.Context {
 			return types.WithAuthInfo(ctx, &identity.StaticRequester{
 				Type:      identityType,

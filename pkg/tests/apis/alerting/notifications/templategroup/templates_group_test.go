@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -16,12 +19,15 @@ import (
 	"github.com/grafana/grafana-app-sdk/resource"
 
 	"github.com/grafana/grafana/apps/alerting/notifications/pkg/apis/alertingnotifications/v1beta1"
+	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
+	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
 	ngmodels "github.com/grafana/grafana/pkg/services/ngalert/models"
 	v1model "github.com/grafana/grafana/pkg/services/ngalert/notifier/legacy_storage/v1"
 	"github.com/grafana/grafana/pkg/services/ngalert/store/provenance"
 	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/tests/api/alerting"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/apis/alerting/notifications/common"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -40,7 +46,7 @@ func getTestHelper(t *testing.T) *apis.K8sTestHelper {
 func TestIntegrationResourceIdentifier(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -56,12 +62,40 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 		},
 	}
 
-	t.Run("create should fail if object name is specified", func(t *testing.T) {
+	t.Run("create should fail if object name is not a valid UID", func(t *testing.T) {
+		for _, name := range []string{"Upper_Case", "with:colon", strings.Repeat("a", 41)} {
+			template := newTemplate.Copy().(*v1beta1.TemplateGroup)
+			template.Name = name
+			_, err := client.Create(ctx, template, resource.CreateOptions{})
+			assert.Error(t, err, name)
+			require.Truef(t, errors.IsBadRequest(err), "Expected BadRequest for %q but got %s", name, err)
+		}
+	})
+
+	t.Run("create should fail if object name is the name of the default template", func(t *testing.T) {
 		template := newTemplate.Copy().(*v1beta1.TemplateGroup)
-		template.Name = "new-templateGroup"
+		template.Name = templates.DefaultTemplateName
 		_, err := client.Create(ctx, template, resource.CreateOptions{})
 		assert.Error(t, err)
 		require.Truef(t, errors.IsBadRequest(err), "Expected BadRequest but got %s", err)
+	})
+
+	t.Run("create should use the object name that is specified", func(t *testing.T) {
+		template := newTemplate.Copy().(*v1beta1.TemplateGroup)
+		template.Name = "chosen-name"
+		template.Spec.Title = "chosenTemplateGroup"
+		actual, err := client.Create(ctx, template, resource.CreateOptions{})
+		require.NoError(t, err)
+		require.Equal(t, "chosen-name", actual.Name)
+
+		t.Run("and fail if it is used by another template", func(t *testing.T) {
+			duplicate := newTemplate.Copy().(*v1beta1.TemplateGroup)
+			duplicate.Name = "chosen-name"
+			duplicate.Spec.Title = "anotherTemplateGroup"
+			_, err := client.Create(ctx, duplicate, resource.CreateOptions{})
+			require.Error(t, err)
+			require.Truef(t, errors.IsConflict(err), "Expected Conflict but got %s", err)
+		})
 	})
 
 	var resourceID resource.Identifier
@@ -82,7 +116,7 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 		existingTemplateGroup = actual
 	})
 
-	t.Run("update should rename template if name in the specification changes", func(t *testing.T) {
+	t.Run("update should rename template and keep its name if the title in the specification changes", func(t *testing.T) {
 		if existingTemplateGroup == nil {
 			t.Skip()
 		}
@@ -91,13 +125,28 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 		actual, err := client.Update(ctx, updated, resource.UpdateOptions{})
 		require.NoError(t, err)
 		require.Equal(t, updated.Spec, actual.Spec)
-		require.NotEqualf(t, updated.Name, actual.Name, "Update should change the resource name but it didn't")
+		require.Equalf(t, updated.Name, actual.Name, "Update should keep the resource name but it changed")
 
 		resource, err := client.Get(ctx, actual.GetStaticMetadata().Identifier())
 		require.NoError(t, err)
 		require.Equal(t, actual, resource)
 
 		existingTemplateGroup = actual
+	})
+
+	t.Run("update should fail if the title in the specification is the title of another template", func(t *testing.T) {
+		if existingTemplateGroup == nil {
+			t.Skip()
+		}
+		updated := existingTemplateGroup.Copy().(*v1beta1.TemplateGroup)
+		updated.Spec.Title = "chosenTemplateGroup"
+		_, err := client.Update(ctx, updated, resource.UpdateOptions{})
+		require.Error(t, err)
+		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %s", err)
+
+		actual, err := client.Get(ctx, existingTemplateGroup.GetStaticMetadata().Identifier())
+		require.NoError(t, err)
+		require.Equal(t, existingTemplateGroup.Spec, actual.Spec, "the template must not be changed")
 	})
 
 	var defaultTemplateGroup *v1beta1.TemplateGroup
@@ -113,6 +162,7 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 			Content: defaultDefn.Template,
 			Kind:    v1beta1.TemplateGroupTemplateKindGrafana,
 		}, actual.Spec)
+		require.Equal(t, "system", actual.GetProvenanceStatus())
 		defaultTemplateGroup = actual
 	})
 
@@ -134,12 +184,36 @@ func TestIntegrationResourceIdentifier(t *testing.T) {
 
 		require.Equal(t, newTemplateWithOverlappingName.Spec, actual.Spec) // This is the new template, not the default one.
 	})
+
+	t.Run("resource is addressed by its name and not by the title of another", func(t *testing.T) {
+		target, err := client.Create(ctx, newTemplate.Copy().(*v1beta1.TemplateGroup), resource.CreateOptions{})
+		require.NoError(t, err)
+
+		// A template that is titled with the name of the first one.
+		decoy := newTemplate.Copy().(*v1beta1.TemplateGroup)
+		decoy.Spec.Title = target.Name
+		decoy, err = client.Create(ctx, decoy, resource.CreateOptions{})
+		require.NoError(t, err)
+
+		actual, err := client.Get(ctx, target.GetStaticMetadata().Identifier())
+		require.NoError(t, err)
+		require.Equal(t, target.Name, actual.Name)
+		require.Equal(t, target.Spec.Title, actual.Spec.Title)
+
+		require.NoError(t, client.Delete(ctx, target.GetStaticMetadata().Identifier(), resource.DeleteOptions{}))
+
+		_, err = client.Get(ctx, target.GetStaticMetadata().Identifier())
+		require.Truef(t, errors.IsNotFound(err), "Expected NotFound but got %s", err)
+		actual, err = client.Get(ctx, decoy.GetStaticMetadata().Identifier())
+		require.NoError(t, err)
+		require.Equal(t, decoy.Spec.Title, actual.Spec.Title)
+	})
 }
 
 func TestIntegrationAccessControl(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	org1 := helper.Org1
@@ -370,7 +444,7 @@ func TestIntegrationAccessControl(t *testing.T) {
 func TestIntegrationProvisioning(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	// writer has resource write actions but NO provenance set-status permission.
@@ -443,7 +517,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 		unprov, err := writerClient.Create(ctx, newTemplate("update-unprov"), resource.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = provisionerClient.Delete(ctx, unprov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+			_ = provisionerClient.Delete(context.WithoutCancel(ctx), unprov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		})
 
 		provTmpl := newTemplate("update-prov")
@@ -451,7 +525,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 		prov, err := provisionerClient.Create(ctx, provTmpl, resource.CreateOptions{})
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = provisionerClient.Delete(ctx, prov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+			_ = provisionerClient.Delete(context.WithoutCancel(ctx), prov.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 		})
 
 		t.Run("writer can update resource without provenance", func(t *testing.T) {
@@ -519,7 +593,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 			created, err := provisionerClient.Create(ctx, tmpl, resource.CreateOptions{})
 			require.NoError(t, err)
 			t.Cleanup(func() {
-				_ = provisionerClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+				_ = provisionerClient.Delete(context.WithoutCancel(ctx), created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 			})
 			err = writerClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
 			require.Truef(t, errors.IsForbidden(err), "should get Forbidden error but got %s", err)
@@ -539,7 +613,7 @@ func TestIntegrationProvisioning(t *testing.T) {
 func TestIntegrationOptimisticConcurrency(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
@@ -624,7 +698,7 @@ func TestIntegrationOptimisticConcurrency(t *testing.T) {
 func TestIntegrationPatch(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 
 	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
@@ -684,7 +758,7 @@ func TestIntegrationPatch(t *testing.T) {
 func TestIntegrationListSelector(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -728,7 +802,6 @@ func TestIntegrationListSelector(t *testing.T) {
 	require.Len(t, tmpls.Items, 3) // Includes default template.
 
 	t.Run("should filter by template name", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it") // TODO revisit when custom field selectors are supported
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{"spec.title=" + template1.Spec.Title},
 		})
@@ -747,7 +820,6 @@ func TestIntegrationListSelector(t *testing.T) {
 	})
 
 	t.Run("should filter by multiple filters", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it") // TODO revisit when custom field selectors are supported
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{fmt.Sprintf("metadata.name=%s,spec.title=%s", template2.Name, template2.Spec.Title)},
 		})
@@ -764,8 +836,14 @@ func TestIntegrationListSelector(t *testing.T) {
 		require.Empty(t, list.Items)
 	})
 
+	t.Run("should reject unsupported field", func(t *testing.T) {
+		_, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
+			FieldSelectors: []string{"spec.unknown=value"},
+		})
+		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %v", err)
+	})
+
 	t.Run("should filter by default template name", func(t *testing.T) {
-		t.Skip("disabled until app installer supports it") // TODO revisit when custom field selectors are supported
 		list, err := adminClient.List(ctx, apis.DefaultNamespace, resource.ListOptions{
 			FieldSelectors: []string{"spec.title=" + v1beta1.DefaultTemplateTitle},
 		})
@@ -787,7 +865,7 @@ func TestIntegrationListSelector(t *testing.T) {
 func TestIntegrationKinds(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	helper := getTestHelper(t)
 	client, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
 	require.NoError(t, err)
@@ -816,5 +894,89 @@ func TestIntegrationKinds(t *testing.T) {
 		created.Spec.Kind = v1beta1.TemplateGroupTemplateKindMimir
 		_, err = client.Update(ctx, created, resource.UpdateOptions{})
 		require.Truef(t, errors.IsBadRequest(err), "expected bad request but got %s", err)
+	})
+}
+
+// TestIntegrationTemplateGroupManagerPropertiesRoundTrip verifies that ManagerProperties set via the
+// k8s API survive a round-trip through legacy storage, and that templates provisioned through the
+// legacy API keep their provenance and are exposed via k8s with the classic-API manager shim.
+func TestIntegrationTemplateGroupManagerPropertiesRoundTrip(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	ctx := t.Context()
+	helper := getTestHelper(t)
+
+	adminClient, err := v1beta1.NewTemplateGroupClientFromGenerator(helper.Org1.Admin.GetClientRegistry())
+	require.NoError(t, err)
+	cliCfg := helper.Org1.Admin.NewRestConfig()
+	legacyCli := alerting.NewAlertingLegacyAPIClient(helper.GetEnv().Server.HTTPServer.Listener.Addr().String(), cliCfg.Username, cliCfg.Password)
+
+	t.Run("k8s ManagerKindTerraform survives round-trip through legacy storage", func(t *testing.T) {
+		tmpl := &v1beta1.TemplateGroup{
+			ObjectMeta: v1.ObjectMeta{
+				Namespace: "default",
+				Annotations: map[string]string{
+					utils.AnnoKeyManagerKind:     string(utils.ManagerKindTerraform),
+					utils.AnnoKeyManagerIdentity: "my-terraform-workspace",
+				},
+			},
+			Spec: v1beta1.TemplateGroupSpec{
+				Title:   "mp-terraform",
+				Content: `{{ define "mp-terraform" }} test {{ end }}`,
+				Kind:    v1beta1.TemplateGroupTemplateKindGrafana,
+			},
+		}
+		created, err := adminClient.Create(ctx, tmpl, resource.CreateOptions{})
+		require.NoError(t, err)
+		t.Cleanup(func() {
+			_ = adminClient.Delete(ctx, created.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+		})
+
+		require.Equal(t, string(ngmodels.ProvenanceAPI), created.GetProvenanceStatus(), "create response provenance should reflect terraform->api mapping")
+		require.Equal(t, string(utils.ManagerKindTerraform), created.Annotations[utils.AnnoKeyManagerKind])
+		require.Equal(t, "my-terraform-workspace", created.Annotations[utils.AnnoKeyManagerIdentity])
+
+		legacy, status, body := legacyCli.GetTemplateByNameWithStatus(t, created.Spec.Title)
+		require.Equalf(t, http.StatusOK, status, body)
+		require.Equal(t, definitions.Provenance(ngmodels.ProvenanceAPI), legacy.Provenance, "terraform manager should map to ProvenanceAPI in legacy API")
+
+		retrieved, err := adminClient.Get(ctx, created.GetStaticMetadata().Identifier())
+		require.NoError(t, err)
+		require.Equal(t, string(utils.ManagerKindTerraform), retrieved.Annotations[utils.AnnoKeyManagerKind], "ManagerKindTerraform should survive a fresh read")
+		require.Equal(t, "my-terraform-workspace", retrieved.Annotations[utils.AnnoKeyManagerIdentity], "manager identity should survive a fresh read")
+
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{})
+		require.NoError(t, err)
+		idx := slices.IndexFunc(list.Items, func(i v1beta1.TemplateGroup) bool { return i.Spec.Title == created.Spec.Title })
+		require.GreaterOrEqual(t, idx, 0)
+		require.Equal(t, string(utils.ManagerKindTerraform), list.Items[idx].Annotations[utils.AnnoKeyManagerKind], "ManagerKindTerraform should be present in list results")
+	})
+
+	t.Run("legacy ProvenanceAPI is persisted and maps to ManagerKindClassicAPI when read via k8s", func(t *testing.T) {
+		const name = "mp-legacy-api"
+		created, status, body := legacyCli.PutTemplateWithStatus(t, name, definitions.NotificationTemplateContent{
+			Template: `{{ define "mp-legacy-api" }} test {{ end }}`,
+		})
+		require.Equalf(t, http.StatusAccepted, status, body)
+		require.Equal(t, definitions.Provenance(ngmodels.ProvenanceAPI), created.Provenance)
+
+		legacy, status, body := legacyCli.GetTemplateByNameWithStatus(t, name)
+		require.Equalf(t, http.StatusOK, status, body)
+		require.Equal(t, definitions.Provenance(ngmodels.ProvenanceAPI), legacy.Provenance, "legacy upsert should persist ProvenanceAPI")
+
+		list, err := adminClient.List(ctx, "default", resource.ListOptions{})
+		require.NoError(t, err)
+		idx := slices.IndexFunc(list.Items, func(i v1beta1.TemplateGroup) bool { return i.Spec.Title == name })
+		require.GreaterOrEqual(t, idx, 0, "legacy-created template should be listed via k8s")
+		listed := list.Items[idx]
+		t.Cleanup(func() {
+			_ = adminClient.Delete(ctx, listed.GetStaticMetadata().Identifier(), resource.DeleteOptions{})
+		})
+		require.Equal(t, string(ngmodels.ProvenanceAPI), listed.GetProvenanceStatus())
+		require.Equal(t, string(utils.ManagerKindClassicAPI), listed.Annotations[utils.AnnoKeyManagerKind]) //nolint:staticcheck
+
+		got, err := adminClient.Get(ctx, listed.GetStaticMetadata().Identifier())
+		require.NoError(t, err)
+		require.Equal(t, string(utils.ManagerKindClassicAPI), got.Annotations[utils.AnnoKeyManagerKind]) //nolint:staticcheck
 	})
 }

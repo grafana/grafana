@@ -43,6 +43,9 @@ type AlertsSender interface {
 
 type RecordingWriter interface {
 	WriteDatasource(ctx context.Context, dsUID string, name string, t time.Time, frames data.Frames, orgID int64, extraLabels map[string]string) error
+	// WriteStale ends series written with WriteDatasource. A label set is the full set
+	// of labels that was written, without the metric name.
+	WriteStale(ctx context.Context, dsUID string, name string, t time.Time, orgID int64, labelSets []map[string]string) error
 }
 
 // AlertRuleStopReasonProvider is an interface for determining the reason why an alert rule was stopped.
@@ -90,11 +93,11 @@ type schedule struct {
 	disableGrafanaFolder bool
 	jitterEvaluations    JitterStrategy
 	rrCfg                setting.RecordingRuleSettings
+	seriesBudget         SeriesBudget
 
 	metrics *metrics.Scheduler
 
-	alertsSender    AlertsSender
-	minRuleInterval time.Duration
+	alertsSender AlertsSender
 
 	// schedulableAlertRules contains the alert rules that are considered for
 	// evaluation in the current tick. The evaluation of an alert rule in the
@@ -135,6 +138,10 @@ type SchedulerCfg struct {
 	RecordingWriter        RecordingWriter
 	RuleStopReasonProvider AlertRuleStopReasonProvider
 	FeatureToggles         featuremgmt.FeatureToggles
+
+	// SeriesBudget caps the series tracked for stale markers by all recording rules of this scheduler.
+	// nil counts them without a limit.
+	SeriesBudget SeriesBudget
 }
 
 // NewScheduler returns a new scheduler.
@@ -149,22 +156,25 @@ func NewScheduler(cfg SchedulerCfg, stateManager *state.Manager) *schedule {
 	}
 
 	sch := schedule{
-		registry:               newRuleRegistry(),
-		retryConfig:            cfg.RetryConfig,
-		clock:                  cfg.C,
-		baseInterval:           cfg.BaseInterval,
-		log:                    cfg.Log,
-		evaluatorFactory:       cfg.EvaluatorFactory,
-		ruleStore:              cfg.RuleStore,
-		ruleSequenceStore:      cfg.RuleSequenceStore,
-		metrics:                cfg.Metrics,
-		appURL:                 cfg.AppURL,
-		disableGrafanaFolder:   cfg.DisableGrafanaFolder,
-		jitterEvaluations:      cfg.JitterEvaluations,
-		rrCfg:                  cfg.RecordingRulesCfg,
-		stateManager:           stateManager,
-		minRuleInterval:        cfg.MinRuleInterval,
-		schedulableAlertRules:  alertRulesRegistry{rules: make(map[ngmodels.AlertRuleKey]*ngmodels.AlertRule)},
+		registry:             newRuleRegistry(),
+		retryConfig:          cfg.RetryConfig,
+		clock:                cfg.C,
+		baseInterval:         cfg.BaseInterval,
+		log:                  cfg.Log,
+		evaluatorFactory:     cfg.EvaluatorFactory,
+		ruleStore:            cfg.RuleStore,
+		ruleSequenceStore:    cfg.RuleSequenceStore,
+		metrics:              cfg.Metrics,
+		appURL:               cfg.AppURL,
+		disableGrafanaFolder: cfg.DisableGrafanaFolder,
+		jitterEvaluations:    cfg.JitterEvaluations,
+		rrCfg:                cfg.RecordingRulesCfg,
+		seriesBudget:         cfg.SeriesBudget,
+		stateManager:         stateManager,
+		schedulableAlertRules: alertRulesRegistry{
+			rules:           make(map[ngmodels.AlertRuleKey]*ngmodels.AlertRule),
+			minRuleInterval: cfg.MinRuleInterval,
+		},
 		alertsSender:           cfg.AlertSender,
 		tracer:                 cfg.Tracer,
 		recordingWriter:        cfg.RecordingWriter,
@@ -320,6 +330,7 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		sch.tracer,
 		sch.featureToggles,
 		sch.recordingWriter,
+		sch.seriesBudget,
 		sch.evalAppliedFunc,
 		sch.stopAppliedFunc,
 	)
@@ -339,12 +350,6 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 
 		rf := ruleWithFolder{rule: item, folderTitle: folderTitle}
 		ruleRoutine, newRoutine := sch.registry.getOrCreate(ctx, rf, ruleFactory)
-
-		// enforce minimum evaluation interval
-		if item.IntervalSeconds < int64(sch.minRuleInterval.Seconds()) {
-			logger.Debug("Interval adjusted", "originalInterval", item.IntervalSeconds, "adjustedInterval", sch.minRuleInterval.Seconds())
-			item.IntervalSeconds = int64(sch.minRuleInterval.Seconds())
-		}
 
 		invalidInterval := item.IntervalSeconds%int64(sch.baseInterval.Seconds()) != 0
 
@@ -404,13 +409,16 @@ func (sch *schedule) processTick(ctx context.Context, dispatcherGroup *errgroup.
 		sch.log.Warn("Unable to obtain folder titles for some rules", "missingFolderUIDToRuleUID", missingFolder)
 	}
 
-	// jitter the start time based on the base interval and total scheduled items
-	var step int64
-	if len(readyToRun) > 0 {
-		step = sch.baseInterval.Nanoseconds() / int64(len(readyToRun))
-	}
-
 	sequences := sch.buildSequences(readyToRun, sch.runJobFn)
+
+	// jitter the start time based on the base interval and the number of sequences.
+	// One timer is scheduled per sequence, not per rule: rules in imported groups are
+	// chained into a single sequence, so dividing by len(readyToRun) squeezes
+	// starts into the first fraction of the interval.
+	var step int64
+	if len(sequences) > 0 {
+		step = sch.baseInterval.Nanoseconds() / int64(len(sequences))
+	}
 	sch.runSequences(sequences, step)
 
 	// Stop old routines for rules that got restarted.

@@ -1,7 +1,6 @@
 package expr
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -12,6 +11,7 @@ import (
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/stretchr/testify/require"
 
+	"github.com/grafana/grafana/pkg/api/response"
 	"github.com/grafana/grafana/pkg/expr/metrics"
 	"github.com/grafana/grafana/pkg/expr/ml"
 	"github.com/grafana/grafana/pkg/plugins"
@@ -94,7 +94,7 @@ func TestMLNodeExecute(t *testing.T) {
 		request:   request,
 	}
 
-	result, err := node.Execute(context.Background(), timeNow, nil, s)
+	result, err := node.Execute(t.Context(), timeNow, nil, s)
 
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -148,7 +148,7 @@ func TestMLNodeExecute(t *testing.T) {
 			metrics:       nil,
 		}
 
-		_, err := node.Execute(context.Background(), timeNow, nil, s)
+		_, err := node.Execute(t.Context(), timeNow, nil, s)
 		require.ErrorIs(t, err, errMLPluginDoesNotExist)
 	})
 
@@ -166,7 +166,7 @@ func TestMLNodeExecute(t *testing.T) {
 			metrics:       nil,
 		}
 
-		_, err := node.Execute(context.Background(), timeNow, nil, s)
+		_, err := node.Execute(t.Context(), timeNow, nil, s)
 		require.ErrorIs(t, err, expectedErr)
 	})
 
@@ -187,7 +187,7 @@ func TestMLNodeExecute(t *testing.T) {
 			metrics:       nil,
 		}
 
-		_, err := node.Execute(context.Background(), timeNow, nil, s)
+		_, err := node.Execute(t.Context(), timeNow, nil, s)
 		require.ErrorIs(t, err, errMLPluginDoesNotExist)
 	})
 
@@ -213,8 +213,80 @@ func TestMLNodeExecute(t *testing.T) {
 			request:   request,
 		}
 
-		_, err := node.Execute(context.Background(), timeNow, nil, s)
+		_, err := node.Execute(t.Context(), timeNow, nil, s)
 		require.IsType(t, err, MakeQueryError("A", "", expectedError{}))
 		require.ErrorIs(t, err, cmd.Error)
 	})
+}
+
+type panickingMLCommand struct {
+	ml.FakeCommand
+}
+
+func (c *panickingMLCommand) Execute(time.Time, time.Time, func(string, string, []byte) (response.Response, error)) (*backend.QueryDataResponse, error) {
+	panic("runtime error: invalid memory address or nil pointer dereference")
+}
+
+func TestMLNodeExecutePanicCountsAsFailure(t *testing.T) {
+	s := &Service{
+		pCtxProvider: &fakePluginContextProvider{
+			result: map[string]*backend.AppInstanceSettings{
+				mlPluginID: {JSONData: json.RawMessage(`{ "initialized": true }`)},
+			},
+		},
+		metrics: metrics.NewSSEMetrics(nil),
+	}
+	node := &MLNode{
+		baseNode:  baseNode{refID: "A"},
+		command:   &panickingMLCommand{},
+		TimeRange: RelativeTimeRange{From: -time.Hour},
+		request:   &Request{User: &user.SignedInUser{UserID: 1}},
+	}
+
+	_, err := node.Execute(t.Context(), time.Now(), nil, s)
+	require.ErrorIs(t, err, PanicError)
+	require.ErrorContains(t, err, "[A]")
+	require.NotContains(t, err.Error(), "nil pointer dereference")
+
+	require.Equal(t, 1.0, counterVal(t, s.metrics.DSRequests, "failure", "false", mlPluginID))
+	require.Equal(t, 0.0, counterVal(t, s.metrics.DSRequests, "success", "false", mlPluginID))
+}
+
+func TestMLPluginInitialized(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		settings string
+		want     bool
+	}{
+		{"true", `{"initialized":true}`, true},
+		{"false", `{"initialized":false}`, false},
+		{"missing", `{}`, false},
+		{"null", `{"initialized":null}`, false},
+		{"empty input", ``, false},
+		{"invalid input", `{"initialized":`, false},
+		{"non-object", `[true]`, false},
+		{"case sensitive", `{"Initialized":true}`, false},
+		{"nested field", `{"other":{"initialized":true}}`, false},
+		{"skip nested values", `{"other":[{"x":null}],"initialized":true}`, true},
+		{"first duplicate true", `{"initialized":true,"initialized":false}`, true},
+		{"first duplicate false", `{"initialized":false,"initialized":true}`, false},
+		{"escaped name", `{"initializ\u0065d":true}`, true},
+		{"nonzero number", `{"initialized":1}`, true},
+		{"negative number", `{"initialized":-0.5}`, true},
+		{"zero number", `{"initialized":0}`, false},
+		{"empty string", `{"initialized":""}`, false},
+		{"whitespace string", `{"initialized":" \t\r\n"}`, false},
+		{"zero string", `{"initialized":"0"}`, false},
+		{"nonempty string", `{"initialized":"false"}`, true},
+		{"padded zero string", `{"initialized":" 0 "}`, true},
+		{"empty array", `{"initialized":[]}`, false},
+		{"nonempty array", `{"initialized":[false]}`, true},
+		{"empty object", `{"initialized":{}}`, true},
+		{"nonempty object", `{"initialized":{"x":false}}`, true},
+		{"stop after field", `{"initialized":true,broken}`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			require.Equal(t, tc.want, mlPluginInitialized([]byte(tc.settings)))
+		})
+	}
 }

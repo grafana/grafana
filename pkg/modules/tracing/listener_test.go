@@ -28,7 +28,7 @@ func setupTestTracer(t *testing.T) (*tracetest.InMemoryExporter, *trace.TracerPr
 	otel.SetTracerProvider(tp)
 
 	cleanup := func() {
-		err := tp.Shutdown(context.Background())
+		err := tp.Shutdown(t.Context())
 		require.NoError(t, err)
 	}
 
@@ -38,7 +38,7 @@ func setupTestTracer(t *testing.T) (*tracetest.InMemoryExporter, *trace.TracerPr
 // createTracingContext creates a context with a root span to enable tracing
 func createTracingContext(t *testing.T, tp *trace.TracerProvider) (context.Context, func()) {
 	t.Helper()
-	ctx := context.Background()
+	ctx := t.Context()
 	tracer := tp.Tracer("test-tracer")
 	ctx, rootSpan := tracer.Start(ctx, "test-root")
 
@@ -455,7 +455,7 @@ func TestListener_ContextPropagation(t *testing.T) {
 	defer cleanup()
 
 	// Create a parent context with a span
-	ctx := context.Background()
+	ctx := t.Context()
 	tracer := tp.Tracer("test-tracer")
 	parentCtx, parentSpan := tracer.Start(ctx, "parent-operation")
 	defer parentSpan.End()

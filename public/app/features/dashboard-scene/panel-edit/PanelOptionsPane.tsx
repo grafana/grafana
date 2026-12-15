@@ -1,21 +1,18 @@
 import { css } from '@emotion/css';
-import { useMemo } from 'react';
 import { useToggle } from 'react-use';
 
 import {
   type FieldConfigSource,
-  filterFieldConfigOverrides,
   getPanelOptionsWithDefaults,
   type GrafanaTheme2,
-  isStandardFieldProp,
-  type PanelPluginMeta,
   restoreCustomOverrideRules,
   type SelectableValue,
 } from '@grafana/data';
+import { clearCustomFieldConfig, clearCustomVarMappings } from '@grafana/data/internal';
 import { selectors } from '@grafana/e2e-selectors';
 import { t, Trans } from '@grafana/i18n';
 import { locationService, reportInteraction } from '@grafana/runtime';
-import { useListedPanelPluginMetas } from '@grafana/runtime/internal';
+import { getPanelPluginMetaSync, usePanelPluginMeta } from '@grafana/runtime/internal';
 import {
   type DeepPartial,
   type SceneComponentProps,
@@ -30,6 +27,11 @@ import { OptionFilter } from 'app/features/dashboard/components/PanelEditor/Opti
 import { getPanelPluginNotFound } from 'app/features/panel/components/PanelPluginError';
 import { vizSuggestionsTracker } from 'app/features/panel/components/VizTypePicker/interactions';
 import { type VizTypeChangeDetails } from 'app/features/panel/components/VizTypePicker/types';
+import { createDefaultQuery } from 'app/features/query/state/queryDefaults';
+
+import { clearDefaultQuery } from '../utils/clearDefaultQuery';
+import { getQueryRunnerFor } from '../utils/getQueryRunnerFor';
+import { setQueryRunnerQueries } from '../utils/queryRunnerState';
 
 import { PanelOptions } from './PanelOptions';
 import { PanelVizTypePicker } from './PanelVizTypePicker';
@@ -53,6 +55,8 @@ interface PluginOptionsCache {
 export class PanelOptionsPane extends SceneObjectBase<PanelOptionsPaneState> {
   private _cachedPluginOptions: Record<string, PluginOptionsCache | undefined> = {};
 
+  private _selectedPluginId?: string;
+
   onToggleVizPicker = () => {
     const newState = !this.state.isVizPickerOpen;
 
@@ -60,6 +64,18 @@ export class PanelOptionsPane extends SceneObjectBase<PanelOptionsPaneState> {
       item: INTERACTION_ITEM.TOGGLE_DROPDOWN,
       open: newState,
     });
+
+    if (!newState && (this._selectedPluginId || (this.state.isNewPanel && !this.state.hasPickedViz))) {
+      const panel = this.state.panelRef.resolve();
+      const pluginId = this._selectedPluginId ?? panel.state.pluginId;
+      if (getPanelPluginMetaSync(pluginId)?.skipDefaultQuery) {
+        clearDefaultQuery(panel);
+      }
+    }
+
+    if (!newState) {
+      this._selectedPluginId = undefined;
+    }
 
     this.setState({
       isVizPickerOpen: newState,
@@ -70,6 +86,7 @@ export class PanelOptionsPane extends SceneObjectBase<PanelOptionsPaneState> {
   onChangePanel = (options: VizTypeChangeDetails, panel = this.state.panelRef.resolve()) => {
     const { options: prevOptions, fieldConfig: prevFieldConfig, pluginId: prevPluginId } = panel.state;
     const pluginId = options.pluginId;
+    this._selectedPluginId = pluginId;
 
     reportInteraction(INTERACTION_EVENT_NAME, {
       item: INTERACTION_ITEM.SELECT_PANEL_PLUGIN,
@@ -85,13 +102,7 @@ export class PanelOptionsPane extends SceneObjectBase<PanelOptionsPaneState> {
     );
 
     // clear custom options
-    let newFieldConfig: FieldConfigSource = {
-      defaults: {
-        ...prevFieldConfig.defaults,
-        custom: {},
-      },
-      overrides: filterFieldConfigOverrides(prevFieldConfig.overrides, isStandardFieldProp),
-    };
+    let newFieldConfig: FieldConfigSource = clearCustomFieldConfig(prevFieldConfig);
 
     this._cachedPluginOptions[prevPluginId] = { options: prevOptions, fieldConfig: prevFieldConfig };
 
@@ -103,6 +114,13 @@ export class PanelOptionsPane extends SceneObjectBase<PanelOptionsPaneState> {
     }
 
     panel.changePluginType(pluginId, cachedOptions, newFieldConfig);
+
+    const runner = getQueryRunnerFor(panel);
+    const pluginMeta = getPanelPluginMetaSync(pluginId);
+    if (!pluginMeta?.skipDefaultQuery && !pluginMeta?.skipDataQuery && runner?.state.queries.length === 0) {
+      setQueryRunnerQueries(runner, [createDefaultQuery()]);
+      runner.runQueries();
+    }
 
     if (options.options) {
       panel.onOptionsChange(options.options, true);
@@ -127,7 +145,8 @@ export class PanelOptionsPane extends SceneObjectBase<PanelOptionsPaneState> {
 
       const fieldConfigWithOverrides = {
         defaults: {
-          ...newFieldConfig.defaults,
+          // restored expressions for custom options would override the preset's custom options
+          ...clearCustomVarMappings(newFieldConfig.defaults),
           color,
           custom: presetDefaults?.custom ?? {},
           ...(presetDefaults?.thresholds && { thresholds: presetDefaults.thresholds }),
@@ -180,15 +199,10 @@ function PanelOptionsPaneComponent({ model }: SceneComponentProps<PanelOptionsPa
   const onlyOverrides = listMode === OptionFilter.Overrides;
   const isScrollingLayout = useScrollReflowLimit();
 
-  const { value: listedPlugins = [] } = useListedPanelPluginMetas();
-  const pluginMeta: PanelPluginMeta = useMemo(() => {
-    let meta = listedPlugins.find((p) => p.id === pluginId);
-    if (!meta) {
-      const notFound = getPanelPluginNotFound(`Panel plugin not found (${pluginId})`, true);
-      meta = notFound.meta;
-    }
-    return meta;
-  }, [pluginId, listedPlugins]);
+  const { value: selectedPlugin, loading } = usePanelPluginMeta(pluginId);
+  const pluginMeta = loading
+    ? undefined
+    : (selectedPlugin ?? getPanelPluginNotFound(`Panel plugin not found (${pluginId})`, true).meta);
 
   return (
     <>
@@ -196,16 +210,20 @@ function PanelOptionsPaneComponent({ model }: SceneComponentProps<PanelOptionsPa
         <>
           <div className={styles.top}>
             <Stack gap={1}>
-              <img alt={pluginMeta.name} src={pluginMeta.info.logos.small} className={styles.pluginIcon} />
-              <Text
-                data-testid={selectors.components.PanelEditor.OptionsPane.header}
-                element="h2"
-                variant="body"
-                weight="medium"
-                truncate
-              >
-                {pluginMeta.name}
-              </Text>
+              {pluginMeta && (
+                <>
+                  <img alt={pluginMeta.name} src={pluginMeta.info.logos.small} className={styles.pluginIcon} />
+                  <Text
+                    data-testid={selectors.components.PanelEditor.OptionsPane.header}
+                    element="h2"
+                    variant="body"
+                    weight="medium"
+                    truncate
+                  >
+                    {pluginMeta.name}
+                  </Text>
+                </>
+              )}
               <Button
                 size="sm"
                 fill="text"

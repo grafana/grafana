@@ -11,6 +11,7 @@ import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { type ManagerKind } from '../../apiserver/types';
 import { type DashboardViewItem, type DashboardViewItemKind } from '../types';
 
+import { getIconForKind } from './icons';
 import { type DashboardQueryResult, type SearchQuery, type SearchResultMeta } from './types';
 
 /**
@@ -73,22 +74,6 @@ function delay(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export function getIconForKind(kind: string, isOpen?: boolean): IconName {
-  if (kind === 'dashboard') {
-    return 'apps';
-  }
-
-  if (kind === 'folder') {
-    return isOpen ? 'folder-open' : 'folder';
-  }
-
-  if (kind === 'sharedwithme') {
-    return 'users-alt';
-  }
-
-  return 'question-circle';
-}
-
 export function getIconForItem(item: DashboardViewItemWithUIItems, isOpen?: boolean): IconName {
   if (item && isSharedWithMe(item.uid)) {
     return 'user-arrows';
@@ -129,6 +114,18 @@ export function extractManagerId(managedBy?: ManagedBy | ManagerKind): string | 
   return typeof managedBy === 'object' ? managedBy?.id : undefined;
 }
 
+/** A hit's manager as view item fields; legacy hits carry only the manager kind. */
+export function extractManagerFields(
+  managedBy?: ManagedBy | ManagerKind
+): Pick<DashboardViewItem, 'managedBy' | 'managerId' | 'managerAllowsEdits'> {
+  const manager = typeof managedBy === 'object' ? managedBy : undefined;
+  return {
+    managedBy: extractManagerKind(managedBy),
+    managerId: manager?.id,
+    managerAllowsEdits: manager?.allowEdits,
+  };
+}
+
 export function queryResultToViewItem(
   item: DashboardQueryResult,
   view?: DataFrameView<DashboardQueryResult>
@@ -143,8 +140,7 @@ export function queryResultToViewItem(
     description: item.description,
     url: item.url,
     tags: item.tags ?? [],
-    managedBy: extractManagerKind(item.managedBy),
-    managerId: extractManagerId(item.managedBy),
+    ...extractManagerFields(item.managedBy),
   };
 
   // Set enterprise sort value property

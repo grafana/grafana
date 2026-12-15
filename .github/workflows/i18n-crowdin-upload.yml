@@ -5,7 +5,6 @@ on:
   push:
     paths:
       - 'public/locales/en-US/grafana.json'
-      - 'public/app/plugins/datasource/azuremonitor/locales/en-US/grafana-azure-monitor-datasource.json'
       - 'packages/grafana-sql/src/locales/en-US/grafana-sql.json'
       - 'apps/advisor/pkg/translations/en-US/grafana-advisor.json'
     branches:
@@ -25,7 +24,7 @@ jobs:
           persist-credentials: false
       - name: 'Get vault secrets'
         id: vault-secrets
-        uses: grafana/shared-workflows/actions/get-vault-secrets@main
+        uses: grafana/shared-workflows/actions/get-vault-secrets@9db747257befb42b5a69e806d2eb3f722110e0e0 # get-vault-secrets/v2.2.1
         with:
             # Vault secret paths:
             # - ci/repo/grafana/grafana/grafana-frontend-crowdin-token

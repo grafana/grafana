@@ -1,5 +1,5 @@
 import { Trans } from '@grafana/i18n';
-import { Stack, Text, TextLink } from '@grafana/ui';
+import { Button, Stack, Text, TextLink } from '@grafana/ui';
 import { type AlertmanagerAlert, type Silence } from 'app/plugins/datasource/alertmanager/types';
 
 import { createReturnTo } from '../../hooks/useReturnTo';
@@ -13,9 +13,11 @@ import SilencedAlertsTable from './SilencedAlertsTable';
 interface SilenceViewContentProps {
   silence: Silence;
   silencedAlerts: AlertmanagerAlert[];
+  onUnsilence?: () => void;
+  isExpiring: boolean;
 }
 
-export function SilenceViewContent({ silence, silencedAlerts }: SilenceViewContentProps) {
+export function SilenceViewContent({ silence, silencedAlerts, onUnsilence, isExpiring }: SilenceViewContentProps) {
   const { matchers = [], comment, createdBy, startsAt, endsAt, metadata } = silence;
   const filteredMatchers = matchers.filter((m) => m.name !== MATCHER_ALERT_RULE_UID);
   const returnTo = createReturnTo();
@@ -27,6 +29,14 @@ export function SilenceViewContent({ silence, silencedAlerts }: SilenceViewConte
 
   return (
     <Stack direction="column" gap={2}>
+      {onUnsilence && (
+        <Stack direction="row" justifyContent="flex-end">
+          <Button variant="secondary" icon="bell" disabled={isExpiring} onClick={onUnsilence}>
+            <Trans i18nKey="silences.table.unsilence-button">Unsilence</Trans>
+          </Button>
+        </Stack>
+      )}
+
       {ruleUid && (
         <Stack direction="column" gap={0.5}>
           <Text variant="bodySmall" color="secondary">

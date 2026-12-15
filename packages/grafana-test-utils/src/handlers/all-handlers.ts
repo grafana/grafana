@@ -12,6 +12,7 @@ import appPlatformCollectionsv1alpha1Handlers from './apis/collections.grafana.a
 import appPlatformDashboardv0alpha1Handlers from './apis/dashboard.grafana.app/v0alpha1/handlers';
 import appPlatformDashboardv1beta1Handlers from './apis/dashboard.grafana.app/v1beta1/handlers';
 import appPlatformDashboardv2beta1Handlers from './apis/dashboard.grafana.app/v2beta1/handlers';
+import apiDiscoveryHandlers from './apis/discovery';
 import appPlatformFolderv1beta1Handlers from './apis/folder.grafana.app/v1beta1/handlers';
 import appPlatformIamv0alpha1Handlers from './apis/iam.grafana.app/v0alpha1/handlers';
 import appPlatformPluginsv0alpha1Handlers from './apis/plugins.grafana.app/v0alpha1/handlers';
@@ -20,6 +21,7 @@ import appPlatformProvisioningv0alpha1Handlers from './apis/provisioning.grafana
 import appPlatformQuotasv0alpha1Handlers from './apis/quotas.grafana.app/v0alpha1/handlers';
 import appPlatformScopev0alpha1Handlers from './apis/scope.grafana.app/v0alpha1/handlers';
 import authHandlers from './auth/handlers';
+import gatewayHandlers from './gateway/handlers';
 
 const allHandlers: HttpHandler[] = [
   // Legacy handlers
@@ -28,6 +30,7 @@ const allHandlers: HttpHandler[] = [
   ...dashboardsHandlers,
   ...folderHandlers,
   ...frontendSettingsHandlers,
+  ...gatewayHandlers,
   ...pluginsHandlers,
   ...searchHandlers,
   ...teamsHandlers,
@@ -45,6 +48,7 @@ const allHandlers: HttpHandler[] = [
   ...appPlatformCollectionsv1alpha1Handlers,
   ...appPlatformProvisioningv0alpha1Handlers,
   ...appPlatformScopev0alpha1Handlers,
+  ...apiDiscoveryHandlers,
 ];
 
 export default allHandlers;

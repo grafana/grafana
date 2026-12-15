@@ -2,12 +2,20 @@ import { css, cx } from '@emotion/css';
 import { cloneDeep } from 'lodash';
 import { type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 
-import { type GrafanaTheme2, type PanelData, type PanelPluginVisualizationSuggestion } from '@grafana/data';
+import {
+  type InterpolateFunction,
+  type GrafanaTheme2,
+  type PanelData,
+  type PanelPluginVisualizationSuggestion,
+} from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { config } from '@grafana/runtime';
+import { config, getTemplateSrv } from '@grafana/runtime';
 import { Tooltip, useStyles2 } from '@grafana/ui';
 
 import { PanelRenderer } from '../PanelRenderer';
+
+const replaceVariables: InterpolateFunction = (value, scopedVars, format) =>
+  getTemplateSrv().replace(value, scopedVars, format);
 
 export interface Props extends HTMLAttributes<HTMLDivElement> {
   data: PanelData;
@@ -73,6 +81,7 @@ export function VisualizationSuggestionCard({ data, suggestion, width, className
             pluginId={suggestion.pluginId}
             width={renderWidth}
             height={renderHeight}
+            replaceVariables={replaceVariables}
             options={preview.options}
             fieldConfig={preview.fieldConfig}
           />
@@ -81,7 +90,11 @@ export function VisualizationSuggestionCard({ data, suggestion, width, className
     );
   }
 
-  return <Tooltip content={suggestion.description ?? suggestion.name}>{content}</Tooltip>;
+  return (
+    <Tooltip content={suggestion.description ?? suggestion.name} dismissOnScroll>
+      {content}
+    </Tooltip>
+  );
 }
 
 const getStyles = (theme: GrafanaTheme2) => {

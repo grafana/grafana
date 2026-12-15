@@ -72,7 +72,7 @@ The toolbar provides quick access to frequently used tools and settings.
 
 - **Data source picker** - Select a data source from the dropdown menu, or use absolute time.
 - **Split** - Click to compare visualizations side by side. Refer to [Split and compare](#split-and-compare) for additional detail.
-- **Add** - Click to add your exploration to a dashboard. You can also use this to declare an incident,create a forecast, detect outliers and to run an investigation.
+- **Add** - Click to add your exploration to a dashboard or to a notebook. You can also use this to declare an incident, create a forecast, detect outliers, and run an investigation. Refer to [Add a query from Explore](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/visualizations/notebooks/#add-a-query-from-explore) for more information on adding your exploration to a notebook.
 - **Time picker** - Select a time range form the time picker. You can also enter an absolute time range. Refer to [Time picker](#time-picker) for more information.
 - **Run query** - Click to run your query.
 
@@ -131,9 +131,9 @@ To access Explore:
 
 1. Click on **Explore** in the left side menu.
 
-   To start with an existing query from a dashboard panel, select the Explore option from the Panel menu in the upper right. This opens an Explore page with the panel's query, enabling you to tweak or iterate the query outside your dashboard.
+   To start with an existing query from a dashboard panel, hover over the panel to display the actions tooltip, and then click the **Explore** icon. This opens an Explore page with the panel's query, enabling you to tweak or iterate the query outside your dashboard.
 
-   {{< figure src="/media/docs/grafana/panels-visualizations/screenshot-panel-menu-10.1.png" class="docs-image--no-shadow" caption="Panel menu with Explore option" >}}
+   {{< figure src="/media/docs/grafana/explore/screenshot-panel-menu-v13.4.png" max-width="750px" caption="Panel menu with Explore option" >}}
 
 1. Select a data source from the drop-down in the upper left.
 

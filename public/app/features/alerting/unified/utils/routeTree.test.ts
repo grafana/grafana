@@ -7,15 +7,9 @@ import {
 
 import { type FormAmRoute } from '../types/amroutes';
 
-import { GRAFANA_DATASOURCE_NAME } from './datasource';
-import {
-  addRouteToReferenceRoute,
-  cleanRouteIDs,
-  findRouteInTree,
-  hashRoute,
-  omitRouteFromRouteTree,
-  stabilizeRoute,
-} from './routeTree';
+import { hashRoute, stabilizeRoute } from './amroutes';
+import { GRAFANA_DATASOURCE_NAME } from './constants';
+import { addRouteToReferenceRoute, cleanRouteIDs, findRouteInTree, omitRouteFromRouteTree } from './routeTree';
 
 describe('findRouteInTree', () => {
   it('should find the correct route', () => {

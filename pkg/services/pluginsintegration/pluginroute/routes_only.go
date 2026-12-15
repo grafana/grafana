@@ -71,7 +71,7 @@ func newRoutesOnlyHandler(b *manifestBuilder, reg prometheus.Registerer) (*Handl
 	resolver := &request.RequestInfoFactory{APIPrefixes: sets.NewString("apis")}
 
 	// The API server's defaults for these.
-	longRunning := genericfilters.BasicLongRunningRequestCheck(sets.NewString("watch"), sets.NewString())
+	longRunning := b.withLongRunningRoutes(genericfilters.BasicLongRunningRequestCheck(sets.NewString("watch"), sets.NewString()))
 	const requestTimeout = 60 * time.Second
 
 	handler := b.routeMux(documents(notFound), reg)

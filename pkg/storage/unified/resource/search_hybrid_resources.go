@@ -23,12 +23,12 @@ func hybridSearchKeys(req *resourcepb.HybridSearchRequest) ([]*resourcepb.Resour
 		if req.Namespace != "" || len(req.Resources) > 0 {
 			return nil, invalid("use either key or namespace and resources")
 		}
-		if req.Key.Namespace == "" || req.Key.Group == "" || req.Key.Resource == "" {
+		if req.Key.Group == "" || req.Key.Resource == "" {
 			return nil, invalid("missing namespace, group or resource")
 		}
 		return []*resourcepb.ResourceKey{req.Key}, nil
 	}
-	if req.Namespace == "" || len(req.Resources) == 0 {
+	if len(req.Resources) == 0 || (req.Namespace == "" && len(req.Resources) != 1) {
 		return nil, invalid("namespace and at least one resource are required")
 	}
 	keys := make([]*resourcepb.ResourceKey, 0, len(req.Resources))
@@ -80,8 +80,14 @@ func (s *searchServer) enrichHybridResults(ctx context.Context, namespace string
 	}
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(4)
+	folderResults := make([]*resourcepb.HybridSearchResult, 0, len(results))
+	for _, candidate := range candidates {
+		if !candidate.shared {
+			folderResults = append(folderResults, byResource[GroupResource{Group: candidate.key.Group, Resource: candidate.key.Resource}]...)
+		}
+	}
 	g.Go(func() error {
-		s.resolveFolderTitles(gctx, namespace, results)
+		s.resolveFolderTitles(gctx, namespace, folderResults)
 		return nil
 	})
 	for _, candidate := range candidates {

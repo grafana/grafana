@@ -167,13 +167,13 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 			User: helper.Org1.Admin,
 			GVR:  gvr,
 		})
-		created, err := clientAdmin.Resource.Create(context.Background(),
+		created, err := clientAdmin.Resource.Create(t.Context(),
 			helper.LoadYAMLOrJSONFile("testdata/playlist-generate.yaml"),
 			metav1.CreateOptions{},
 		)
 		require.NoError(t, err)
 		t.Cleanup(func() {
-			_ = clientAdmin.Resource.Delete(context.Background(), created.GetName(), metav1.DeleteOptions{})
+			_ = clientAdmin.Resource.Delete(context.WithoutCancel(t.Context()), created.GetName(), metav1.DeleteOptions{})
 		})
 
 		clientNone := helper.GetResourceClient(apis.ResourceClientArgs{
@@ -183,22 +183,22 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 
 		// Without any RBAC grant, a None-role user is denied all playlist operations.
 		t.Run("None role denied by default", func(t *testing.T) {
-			_, err = clientNone.Resource.Get(context.Background(), created.GetName(), metav1.GetOptions{})
+			_, err = clientNone.Resource.Get(t.Context(), created.GetName(), metav1.GetOptions{})
 			require.Error(t, err)
 
-			_, err = clientNone.Resource.List(context.Background(), metav1.ListOptions{})
+			_, err = clientNone.Resource.List(t.Context(), metav1.ListOptions{})
 			require.Error(t, err)
 
-			_, err = clientNone.Resource.Create(context.Background(),
+			_, err = clientNone.Resource.Create(t.Context(),
 				helper.LoadYAMLOrJSONFile("testdata/playlist-generate.yaml"),
 				metav1.CreateOptions{},
 			)
 			require.Error(t, err)
 
-			_, err = clientNone.Resource.Update(context.Background(), created, metav1.UpdateOptions{})
+			_, err = clientNone.Resource.Update(t.Context(), created, metav1.UpdateOptions{})
 			require.Error(t, err)
 
-			err = clientNone.Resource.Delete(context.Background(), created.GetName(), metav1.DeleteOptions{})
+			err = clientNone.Resource.Delete(t.Context(), created.GetName(), metav1.DeleteOptions{})
 			require.Error(t, err)
 		})
 
@@ -215,7 +215,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 			require.NoError(t, err)
 
 			orgID := noneWithRead.Identity.GetOrgID()
-			err = helper.GetEnv().SQLStore.WithDbSession(context.Background(), func(sess *sqlstore.DBSession) error {
+			err = helper.GetEnv().SQLStore.WithDbSession(t.Context(), func(sess *sqlstore.DBSession) error {
 				roleName := accesscontrol.ManagedUserRoleName(noneUserID)
 				role := &accesscontrol.Role{
 					OrgID:   orgID,
@@ -253,22 +253,22 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 				GVR:  gvr,
 			})
 
-			_, err = clientNoneWithRead.Resource.Get(context.Background(), created.GetName(), metav1.GetOptions{})
+			_, err = clientNoneWithRead.Resource.Get(t.Context(), created.GetName(), metav1.GetOptions{})
 			require.NoError(t, err, "None user with playlists:read should be able to get a playlist")
 
-			_, err = clientNoneWithRead.Resource.List(context.Background(), metav1.ListOptions{})
+			_, err = clientNoneWithRead.Resource.List(t.Context(), metav1.ListOptions{})
 			require.NoError(t, err, "None user with playlists:read should be able to list playlists")
 
-			_, err = clientNoneWithRead.Resource.Create(context.Background(),
+			_, err = clientNoneWithRead.Resource.Create(t.Context(),
 				helper.LoadYAMLOrJSONFile("testdata/playlist-generate.yaml"),
 				metav1.CreateOptions{},
 			)
 			require.Error(t, err, "None user with only playlists:read should not be able to create")
 
-			_, err = clientNoneWithRead.Resource.Update(context.Background(), created, metav1.UpdateOptions{})
+			_, err = clientNoneWithRead.Resource.Update(t.Context(), created, metav1.UpdateOptions{})
 			require.Error(t, err, "None user with only playlists:read should not be able to update")
 
-			err = clientNoneWithRead.Resource.Delete(context.Background(), created.GetName(), metav1.DeleteOptions{})
+			err = clientNoneWithRead.Resource.Delete(t.Context(), created.GetName(), metav1.DeleteOptions{})
 			require.Error(t, err, "None user with only playlists:read should not be able to delete")
 		})
 	})
@@ -280,7 +280,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 			Namespace: "", // << fills in the value org1 is allowed to see!
 			GVR:       gvr,
 		})
-		rsp, err := client.Resource.List(context.Background(), metav1.ListOptions{})
+		rsp, err := client.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Empty(t, rsp.Items)
 
@@ -290,7 +290,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 			Namespace: "default", // actually org1
 			GVR:       gvr,
 		})
-		rsp, err = client.Resource.List(context.Background(), metav1.ListOptions{})
+		rsp, err = client.Resource.List(t.Context(), metav1.ListOptions{})
 		statusError := helper.AsStatusError(err)
 		require.Nil(t, rsp)
 		require.Equal(t, metav1.StatusReasonForbidden, statusError.Status().Reason)
@@ -301,7 +301,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 			Namespace: "org-22", // org 22 does not exist
 			GVR:       gvr,
 		})
-		rsp, err = client.Resource.List(context.Background(), metav1.ListOptions{})
+		rsp, err = client.Resource.List(t.Context(), metav1.ListOptions{})
 		statusError = helper.AsStatusError(err)
 		require.Nil(t, rsp)
 		require.Equal(t, metav1.StatusReasonForbidden, statusError.Status().Reason)
@@ -379,13 +379,13 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 }`
 
 		// List includes the expected result
-		k8sList, err := client.Resource.List(context.Background(), metav1.ListOptions{})
+		k8sList, err := client.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Equal(t, 1, len(k8sList.Items))
 		require.JSONEq(t, expectedResult, client.SanitizeJSON(&k8sList.Items[0], "labels"))
 
 		// Get should return the same result
-		found, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+		found, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 		require.NoError(t, err)
 		require.JSONEq(t, expectedResult, client.SanitizeJSON(found, "labels"))
 
@@ -438,7 +438,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 		require.NoError(t, err)
 
 		// Make sure the changed interval is now returned from k8s
-		found, err = client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+		found, err = client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 		require.NoError(t, err)
 		foundSpec, _, err := unstructured.NestedMap(found.Object, "spec")
 		require.NoError(t, err)
@@ -455,7 +455,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 		}, &playlist.PlaylistDTO{}) // response is empty
 		require.Equal(t, 200, deleteResponse.Response.StatusCode)
 
-		found, err = client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+		found, err = client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 		statusError := helper.AsStatusError(err)
 		require.Nil(t, found)
 		require.Equal(t, metav1.StatusReasonNotFound, statusError.Status().Reason)
@@ -469,7 +469,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 		})
 
 		// Create the playlist "test"
-		first, err := client.Resource.Create(context.Background(),
+		first, err := client.Resource.Create(t.Context(),
 			helper.LoadYAMLOrJSONFile("testdata/playlist-test-create.yaml"),
 			metav1.CreateOptions{},
 		)
@@ -479,7 +479,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 
 		// Create (with name generation) two playlists
 		for range 2 {
-			out, err := client.Resource.Create(context.Background(),
+			out, err := client.Resource.Create(t.Context(),
 				helper.LoadYAMLOrJSONFile("testdata/playlist-generate.yaml"),
 				metav1.CreateOptions{},
 			)
@@ -489,7 +489,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 		slices.Sort(uids) // make list compare stable
 
 		// Check that everything is returned from the List command
-		list, err := client.Resource.List(context.Background(), metav1.ListOptions{})
+		list, err := client.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Equal(t, uids, SortSlice(Map(list.Items, func(item unstructured.Unstructured) string {
 			return item.GetName()
@@ -512,7 +512,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 		}
 
 		// PUT :: Update the title (full payload)
-		updated, err := client.Resource.Update(context.Background(),
+		updated, err := client.Resource.Update(t.Context(),
 			helper.LoadYAMLOrJSONFile("testdata/playlist-test-replace.yaml"),
 			metav1.UpdateOptions{},
 		)
@@ -527,7 +527,7 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 		require.Equal(t, updated.GetResourceVersion(), out.GetResourceVersion())
 
 		// PATCH :: apply only some fields
-		updated, err = client.Resource.Apply(context.Background(), "test",
+		updated, err = client.Resource.Apply(t.Context(), "test",
 			helper.LoadYAMLOrJSONFile("testdata/playlist-test-apply.yaml"),
 			metav1.ApplyOptions{
 				Force:        true,
@@ -545,22 +545,22 @@ func doPlaylistTests(t *testing.T, helper *apis.K8sTestHelper) *apis.K8sTestHelp
 
 		// Now delete all playlist (three)
 		for _, uid := range uids {
-			err := client.Resource.Delete(context.Background(), uid, metav1.DeleteOptions{})
+			err := client.Resource.Delete(t.Context(), uid, metav1.DeleteOptions{})
 			require.NoError(t, err)
 
 			// Second call is not found!
-			err = client.Resource.Delete(context.Background(), uid, metav1.DeleteOptions{})
+			err = client.Resource.Delete(t.Context(), uid, metav1.DeleteOptions{})
 			statusError := helper.AsStatusError(err)
 			require.Equal(t, metav1.StatusReasonNotFound, statusError.Status().Reason)
 
 			// Not found from k8s getter
-			_, err = client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+			_, err = client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 			statusError = helper.AsStatusError(err)
 			require.Equal(t, metav1.StatusReasonNotFound, statusError.Status().Reason)
 		}
 
 		// Check that they are all gone
-		list, err = client.Resource.List(context.Background(), metav1.ListOptions{})
+		list, err = client.Resource.List(t.Context(), metav1.ListOptions{})
 		require.NoError(t, err)
 		require.Empty(t, list.Items)
 	})
@@ -592,7 +592,7 @@ func getFromBothAPIs(t *testing.T,
 ) *unstructured.Unstructured {
 	t.Helper()
 
-	found, err := client.Resource.Get(context.Background(), uid, metav1.GetOptions{})
+	found, err := client.Resource.Get(t.Context(), uid, metav1.GetOptions{})
 	require.NoError(t, err)
 	require.Equal(t, uid, found.GetName())
 

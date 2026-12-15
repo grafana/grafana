@@ -276,12 +276,11 @@ func TestIntegrationHealth(t *testing.T) {
 	})
 }
 
-// TestIntegrationProvisioning_UnhealthyRepositorySkipsJobs verifies the driver's
-// job-skip gate: once a repository's health check reports an authentication
-// failure, work jobs are completed with a warning instead of running the worker
-// against the known-bad credential (which would fail deterministically and count
-// against the job success-rate SLI).
-func TestIntegrationProvisioning_UnhealthyRepositorySkipsJobs(t *testing.T) {
+// TestIntegrationProvisioning_UnhealthyRepositoryRejectsJobs verifies that, once a
+// repository's health check reports an authentication failure, creating a job
+// directly on /jobs is rejected with 424 instead of running the worker against
+// the known-bad credential.
+func TestIntegrationProvisioning_UnhealthyRepositoryRejectsJobs(t *testing.T) {
 	helper := sharedHelper(t)
 
 	const repo = "test-authz-skip-jobs"
@@ -325,7 +324,7 @@ func TestIntegrationProvisioning_UnhealthyRepositorySkipsJobs(t *testing.T) {
 	_, err := helper.Repositories.Resource.Create(t.Context(), repoConfig, metav1.CreateOptions{})
 	require.NoError(t, err, "repository creation should succeed")
 	t.Cleanup(func() {
-		_ = helper.Repositories.Resource.Delete(context.Background(), repo, metav1.DeleteOptions{})
+		_ = helper.Repositories.Resource.Delete(context.WithoutCancel(t.Context()), repo, metav1.DeleteOptions{})
 	})
 
 	// Wait until the health check has run and settled on AuthenticationFailed for
@@ -350,17 +349,41 @@ func TestIntegrationProvisioning_UnhealthyRepositorySkipsJobs(t *testing.T) {
 	}, common.WaitTimeoutDefault, common.WaitIntervalDefault,
 		"repository should become unhealthy with an AuthenticationFailed Ready condition")
 
-	// Create the job directly, bypassing the jobs subresource connector (which
-	// already rejects unhealthy repos with 424), so the driver's in-flight skip
-	// gate is what's exercised. It must complete as a warning without running the
-	// worker against the broken credential.
-	job := helper.CreatePullJob(t, repo+"-job", repo)
-	completed := helper.AwaitJob(t, job)
-	common.RequireJobWarning(t, completed)
-	// Assert the exact skip message so this proves the auth-failure gate fired,
-	// not some other warning that happens to leave the job in a warning state.
-	completedJob := common.MustFromUnstructured[provisioning.Job](t, completed)
-	common.RequireJobWarningContains(t, completedJob, "repository authentication failed - job skipped")
+	// A direct create on /jobs goes through the same admission as the repository
+	// jobs subresource, so an unhealthy repository must be rejected with 424.
+	for name, spec := range map[string]map[string]any{
+		"pull": {
+			"action": string(provisioning.JobActionPull),
+			"pull":   map[string]any{},
+		},
+		"delete": {
+			"action": string(provisioning.JobActionDelete), "delete": map[string]any{
+				"paths": []any{"dashboard.json"},
+			},
+		},
+		"move": {
+			"action": string(provisioning.JobActionMove),
+			"move": map[string]any{
+				"paths":      []any{"dashboard.json"},
+				"targetPath": "moved/",
+			}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			spec["repository"] = repo
+			job := &unstructured.Unstructured{Object: map[string]any{
+				"apiVersion": "provisioning.grafana.app/v0alpha1",
+				"kind":       "Job",
+				"metadata":   map[string]any{"name": repo + "-" + name, "namespace": helper.Namespace},
+				"spec":       spec,
+			}}
+			_, err := helper.Jobs.Resource.Create(t.Context(), job, metav1.CreateOptions{})
+			require.Error(t, err, "job creation should be rejected for an unhealthy repository")
+			var statusErr *k8serrors.StatusError
+			require.ErrorAs(t, err, &statusErr)
+			require.Equal(t, int32(http.StatusFailedDependency), statusErr.Status().Code,
+				"should return 424 Failed Dependency for an unhealthy repository")
+		})
+	}
 }
 
 // parseTestResults extracts TestResults from the API response
@@ -633,8 +656,9 @@ func TestIntegrationProvisioning_ConnectionTestEndpointWithPermissions(t *testin
 
 func TestIntegrationProvisioning_GitRepositoryWritePermissions(t *testing.T) {
 	helper := sharedHelper(t)
+	remote, _ := common.StartPublicGitRemote(t, "git-write-permissions")
 
-	// Use public GitHub repository (grafana-git-sync-demo) via git type - no token needed for read access
+	// Use a public repository via git type - no token needed for read access
 	// This tests that:
 	// - With workflows: write permission check FAILS (we can't write to public repo without token)
 	// - Without workflows: succeeds (only needs read access)
@@ -652,8 +676,8 @@ func TestIntegrationProvisioning_GitRepositoryWritePermissions(t *testing.T) {
 				"title": "Test Git Write Permission Denied",
 				"type":  "git",
 				"git": map[string]any{
-					"url":    "https://github.com/grafana/grafana-git-sync-demo.git",
-					"branch": "integration-test",
+					"url":    remote.URL,
+					"branch": "main",
 				},
 				"workflows": []string{"write"}, // Write workflow configured
 				"sync": map[string]any{
@@ -719,8 +743,8 @@ func TestIntegrationProvisioning_GitRepositoryWritePermissions(t *testing.T) {
 				"title": "Test Git Read-Only",
 				"type":  "git",
 				"git": map[string]any{
-					"url":    "https://github.com/grafana/grafana-git-sync-demo.git",
-					"branch": "integration-test",
+					"url":    remote.URL,
+					"branch": "main",
 				},
 				// No workflows = read-only, no write permission check
 				"sync": map[string]any{
@@ -773,8 +797,8 @@ func TestIntegrationProvisioning_GitRepositoryWritePermissions(t *testing.T) {
 					"title": "Test Git Unhealthy",
 					"type":  "git",
 					"git": map[string]any{
-						"url":    "https://github.com/grafana/grafana-git-sync-demo.git",
-						"branch": "integration-test",
+						"url":    remote.URL,
+						"branch": "main",
 					},
 					"workflows": []string{"write"},
 					"sync": map[string]any{
@@ -823,8 +847,8 @@ func TestIntegrationProvisioning_GitRepositoryWritePermissions(t *testing.T) {
 					"title": "Test Git Healthy Read-Only",
 					"type":  "git",
 					"git": map[string]any{
-						"url":    "https://github.com/grafana/grafana-git-sync-demo.git",
-						"branch": "integration-test",
+						"url":    remote.URL,
+						"branch": "main",
 					},
 					// No workflows = read-only, no write permission needed
 					"sync": map[string]any{

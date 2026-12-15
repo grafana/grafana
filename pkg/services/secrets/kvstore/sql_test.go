@@ -1,8 +1,8 @@
 package kvstore
 
 import (
-	"context"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,6 +12,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/log"
 	"github.com/grafana/grafana/pkg/services/secrets/fakes"
 	"github.com/grafana/grafana/pkg/services/secrets/manager"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/tests/testsuite"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -31,14 +32,33 @@ func TestMain(m *testing.M) {
 	testsuite.Run(m)
 }
 
+func TestIntegrationSecretsKVStoreSQLLargeValue(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+
+	sqlStore := db.NewTestStore(t)
+	secretsService := manager.SetupTestService(t, fakes.NewFakeSecretsStore())
+	kv := NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
+	ctx := t.Context()
+
+	// Once encrypted and base64-encoded, this exceeds the 64 KiB a MySQL TEXT column holds.
+	value := fmt.Sprintf(`{"tlsCACert":%q}`, strings.Repeat("a", 64*1024))
+	require.NoError(t, kv.Set(ctx, 1, "large-datasource", "datasource", value))
+
+	got, ok, err := kv.Get(ctx, 1, "large-datasource", "datasource")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, len(value), len(got), "stored secret was truncated")
+	require.True(t, value == got, "stored secret does not round-trip")
+}
+
 func TestIntegrationSecretsKVStoreSQL(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	sqlStore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 	secretsService := manager.SetupTestService(t, fakes.NewFakeSecretsStore())
-	kv := NewSQLSecretsKVStore(sqlStore, secretsService, log.New("test.logger"))
+	kv := NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
 
-	ctx := context.Background()
+	ctx := t.Context()
 
 	testCases := []*TestCase{
 		{
@@ -169,9 +189,9 @@ func TestIntegrationSecretsKVStoreSQL(t *testing.T) {
 	t.Run("listing existing keys", func(t *testing.T) {
 		sqlStore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		secretsService := manager.SetupTestService(t, fakes.NewFakeSecretsStore())
-		kv := NewSQLSecretsKVStore(sqlStore, secretsService, log.New("test.logger"))
+		kv := NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		namespace, typ := "listtest", "listtest"
 
@@ -244,9 +264,9 @@ func TestIntegrationSecretsKVStoreSQL(t *testing.T) {
 	t.Run("getting all secrets", func(t *testing.T) {
 		sqlStore := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
 		secretsService := manager.SetupTestService(t, fakes.NewFakeSecretsStore())
-		kv := NewSQLSecretsKVStore(sqlStore, secretsService, log.New("test.logger"))
+		kv := NewSQLSecretsKVStore(legacysql.NewDatabaseProvider(sqlStore), secretsService, log.New("test.logger"))
 
-		ctx := context.Background()
+		ctx := t.Context()
 
 		namespace, typ := "listtest", "listtest"
 
