@@ -267,7 +267,6 @@ describe('promotePanelAdHocChanges', () => {
 
   describe('when edit mode is blocked on mobile', () => {
     beforeEach(() => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
       setMobileViewport();
     });
 

@@ -99,7 +99,6 @@ describe('AddToDashboardButton', () => {
     });
 
     it('renders nothing when blocked on mobile', () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
       setMobileViewport();
 
       const { container } = setup(<AddToDashboard exploreId={'left'} />);

@@ -49,7 +49,7 @@ jest.mock('@grafana/runtime', () => ({
 }));
 const mockLocationServicePartial = jest.mocked(locationService.partial);
 
-// jsdom has no hover media features, which would turn off the edit actions used when the flag is off.
+// jsdom has no hover media features, which would turn off the edit actions used on hover-capable devices.
 jest.mock('./EditActionsPopover', () => ({
   ...jest.requireActual('./EditActionsPopover'),
   useHoverPopoverSupported: () => true,
@@ -253,7 +253,7 @@ describe('<PanelActionsWrapper />', () => {
 
     test('in view mode on a small screen with mobile edit deprecation, Edit is not shown, like in the panel menu', async () => {
       await act(async () => {
-        setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true, [FlagKeys.GrafanaMobileEditDeprecation]: true });
+        setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true });
       });
       setMobileViewport();
       const panel = createPanel();

@@ -280,8 +280,7 @@ describe('browse-dashboards BrowseView', () => {
       expect(await screen.findByText('Create dashboard')).toBeInTheDocument();
     });
 
-    it('does not show the Create dashboard CTA on mobile when mobileEditDeprecation is enabled', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
+    it('does not show the Create dashboard CTA on mobile', async () => {
       setMobileViewport();
       render(
         <BrowseView permissions={mockPermissions} folderUID={folderB_empty.item.uid} width={WIDTH} height={HEIGHT} />

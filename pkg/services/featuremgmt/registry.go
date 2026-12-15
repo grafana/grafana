@@ -699,14 +699,6 @@ var (
 			Expression:  "true",
 		},
 		{
-			Name:        "grafana.mobileEditDeprecation",
-			Description: "Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports",
-			Stage:       FeatureStageGeneralAvailability,
-			Generate:    Generate{React: true},
-			Owner:       grafanaDashboardsSquad,
-			Expression:  "true",
-		},
-		{
 			Name:        "dashboards.libraryPanelRepeatFromServerResolution",
 			Description: "Migrates a library panel repeat on the frontend only when the server did not already resolve it, instead of deciding from dashboard sharing state",
 			Stage:       FeatureStageExperimental,

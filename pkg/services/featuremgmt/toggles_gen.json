@@ -3820,6 +3820,7 @@
         "name": "grafana.mobileEditDeprecation",
         "resourceVersion": "1796653343284",
         "creationTimestamp": "2026-10-21T16:14:15Z",
+        "deletionTimestamp": "2026-12-14T19:05:36Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-12-07 14:22:23.284088 +0000 UTC"
         }
