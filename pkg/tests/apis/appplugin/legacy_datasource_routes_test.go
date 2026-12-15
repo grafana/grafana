@@ -26,7 +26,7 @@ func TestIntegrationLegacyDatasourcePluginRoutes(t *testing.T) {
 		var flags []string
 		if proxy {
 			name = "app proxy enabled"
-			flags = []string{featuremgmt.FlagApppluginsProxyLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests}
+			flags = []string{featuremgmt.FlagApppluginsRewriteLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests}
 		}
 		t.Run(name, func(t *testing.T) {
 			helper := setupHelperWithPlugin(t, rest.Mode0, testAppSetup{noBackend: true, noSettingsAPI: !proxy}, flags...)

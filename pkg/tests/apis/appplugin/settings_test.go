@@ -488,7 +488,7 @@ type testAppSetup struct {
 
 func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testAppSetup, extraFeatures ...string) *apis.K8sTestHelper {
 	t.Helper()
-	setup.pluginMetadata = setup.pluginMetadata || (!setup.noSettingsAPI && slices.Contains(extraFeatures, featuremgmt.FlagApppluginsProxyLegacyAPIs))
+	setup.pluginMetadata = setup.pluginMetadata || (!setup.noSettingsAPI && slices.Contains(extraFeatures, featuremgmt.FlagApppluginsRewriteLegacyAPIs))
 	manifestFile := setup.manifestFile
 	withManifest := manifestFile != ""
 

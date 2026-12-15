@@ -71,7 +71,7 @@ func (hs *HTTPServer) appSettingsAPI() *legacyplugins.Handler {
 }
 
 func proxyLegacyAppAPIs(ctx context.Context) bool {
-	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsProxyLegacyAPIs, false, openfeature.TransactionContext(ctx))
+	return openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagApppluginsRewriteLegacyAPIs, false, openfeature.TransactionContext(ctx))
 }
 
 // appSettingsServedByAPI reports whether the router serves app plugin settings.

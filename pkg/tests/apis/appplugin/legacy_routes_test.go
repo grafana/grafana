@@ -28,7 +28,7 @@ func legacyRequest(helper *apis.K8sTestHelper, path string) apis.K8sResponse[map
 func TestIntegrationAppPluginLegacyRoutes(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
-	helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true}, featuremgmt.FlagApppluginsProxyLegacyAPIs)
+	helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true}, featuremgmt.FlagApppluginsRewriteLegacyAPIs)
 
 	for _, path := range legacyRoutePaths {
 		rsp := legacyRequest(helper, path)
@@ -49,7 +49,7 @@ func TestIntegrationAppPluginLegacyRoutesAutoEnabled(t *testing.T) {
 
 	for _, mode := range []rest.DualWriterMode{rest.Mode0, rest.Mode5} {
 		t.Run(fmt.Sprintf("mode %d", mode), func(t *testing.T) {
-			helper := setupHelperWithPlugin(t, mode, testAppSetup{noBackend: true, autoEnabled: true}, featuremgmt.FlagApppluginsProxyLegacyAPIs)
+			helper := setupHelperWithPlugin(t, mode, testAppSetup{noBackend: true, autoEnabled: true}, featuremgmt.FlagApppluginsRewriteLegacyAPIs)
 			requireCallsReachTheApp(t, helper)
 		})
 	}
@@ -110,7 +110,7 @@ func TestIntegrationAppPluginLegacySettings(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	t.Run("reads the settings from the API", func(t *testing.T) {
-		helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true}, featuremgmt.FlagApppluginsProxyLegacyAPIs)
+		helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true}, featuremgmt.FlagApppluginsRewriteLegacyAPIs)
 		for _, user := range []apis.User{helper.Org1.Admin, helper.Org1.Viewer} {
 			rsp := legacySettings(helper, user)
 			require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
@@ -133,7 +133,7 @@ func TestIntegrationAppPluginLegacySettings(t *testing.T) {
 	})
 
 	t.Run("an auto-enabled app is enabled before its settings are saved", func(t *testing.T) {
-		helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true, autoEnabled: true}, featuremgmt.FlagApppluginsProxyLegacyAPIs)
+		helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true, autoEnabled: true}, featuremgmt.FlagApppluginsRewriteLegacyAPIs)
 		rsp := legacySettings(helper, helper.Org1.Admin)
 		require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
 		require.Equal(t, true, (*rsp.Result)["enabled"])
@@ -173,7 +173,7 @@ func TestIntegrationAppPluginLegacyProxy(t *testing.T) {
 	t.Run("forwards with the settings from the API", func(t *testing.T) {
 		upstream := newProxyUpstream(t)
 		helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true, routes: routes(upstream)},
-			featuremgmt.FlagApppluginsProxyLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests)
+			featuremgmt.FlagApppluginsRewriteLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests)
 		viewer, admin := helper.Org1.Viewer, helper.Org1.Admin
 
 		require.Equal(t, http.StatusBadRequest, legacyProxyRequest(helper, viewer, http.MethodGet, "/api/items"),
@@ -195,7 +195,7 @@ func TestIntegrationAppPluginLegacyProxy(t *testing.T) {
 
 	for name, flags := range map[string][]string{
 		"without proxyLegacyAPIs":     {featuremgmt.FlagApppluginsHandleProxyRequests},
-		"without handleProxyRequests": {featuremgmt.FlagApppluginsProxyLegacyAPIs},
+		"without handleProxyRequests": {featuremgmt.FlagApppluginsRewriteLegacyAPIs},
 	} {
 		t.Run("reads the legacy table "+name, func(t *testing.T) {
 			upstream := newProxyUpstream(t)
@@ -234,7 +234,7 @@ func TestIntegrationAppPluginLegacyCompatibility(t *testing.T) {
 	}{
 		{name: "original routes", noAPI: true},
 		{name: "router without legacy proxying"},
-		{name: "legacy proxying without router", noAPI: true, flags: []string{featuremgmt.FlagApppluginsProxyLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests}},
+		{name: "legacy proxying without router", noAPI: true, flags: []string{featuremgmt.FlagApppluginsRewriteLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			upstream := newProxyUpstream(t)
@@ -299,7 +299,7 @@ func TestIntegrationAppPluginLegacySettingsWrites(t *testing.T) {
 			upstream := newProxyUpstream(t)
 			helper := setupHelperWithPlugin(t, mode, testAppSetup{noBackend: true, routes: []map[string]any{
 				{"path": "api/*", "url": upstream.URL + "/api", "headers": []map[string]any{{"name": "X-Upstream", "content": "{{.JsonData.upstream}} {{.SecureJsonData.token}}"}}},
-			}}, featuremgmt.FlagApppluginsProxyLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests)
+			}}, featuremgmt.FlagApppluginsRewriteLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests)
 			denied := apis.DoRequest(helper, apis.RequestParams{
 				User: helper.Org1.Viewer, Method: http.MethodPost, Path: "/api/plugins/" + testAppID + "/settings",
 				Body: []byte(`{"enabled":true}`),
@@ -339,7 +339,7 @@ func TestIntegrationAppPluginLegacyAutoEnabledSettingsWrites(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	for _, mode := range []rest.DualWriterMode{rest.Mode0, rest.Mode5} {
 		t.Run(fmt.Sprintf("mode %d", mode), func(t *testing.T) {
-			helper := setupHelperWithPlugin(t, mode, testAppSetup{noBackend: true, autoEnabled: true}, featuremgmt.FlagApppluginsProxyLegacyAPIs)
+			helper := setupHelperWithPlugin(t, mode, testAppSetup{noBackend: true, autoEnabled: true}, featuremgmt.FlagApppluginsRewriteLegacyAPIs)
 			rsp := writeLegacySettings(t, helper, true, map[string]any{"saved": true}, nil)
 			require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
 			rsp = writeLegacySettings(t, helper, false, nil, nil)

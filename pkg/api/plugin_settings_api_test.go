@@ -36,7 +36,7 @@ func TestAppSettingsAPIAvailability(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			featuremgmt.WithFlagValues(t, map[string]any{
 				featuremgmt.FlagApppluginsRegisterAPIServer:   tc.register,
-				featuremgmt.FlagApppluginsProxyLegacyAPIs:     !tc.proxyDisabled,
+				featuremgmt.FlagApppluginsRewriteLegacyAPIs:   !tc.proxyDisabled,
 				featuremgmt.FlagApppluginsHandleProxyRequests: true,
 			})
 			cfg := setting.NewCfg()
@@ -74,7 +74,7 @@ func TestAppSettingsAPIAvailability(t *testing.T) {
 
 func TestAppSettingsAPIHandlerInterceptsOnlyApps(t *testing.T) {
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagApppluginsRegisterAPIServer,
-		featuremgmt.FlagApppluginsProxyLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests)
+		featuremgmt.FlagApppluginsRewriteLegacyAPIs, featuremgmt.FlagApppluginsHandleProxyRequests)
 	for _, pluginType := range []plugins.Type{plugins.TypeApp, plugins.TypeDataSource} {
 		for _, sub := range []legacyplugins.Subresource{legacyplugins.Health, legacyplugins.Resources, legacyplugins.Proxy} {
 			for _, path := range []string{"", "items/1"} {

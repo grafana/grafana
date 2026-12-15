@@ -22,7 +22,7 @@ import (
 
 func TestIntegrationAppPluginLegacySettingsMetadata(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true, pluginMetadata: true}, featuremgmt.FlagApppluginsProxyLegacyAPIs)
+	helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true, pluginMetadata: true}, featuremgmt.FlagApppluginsRewriteLegacyAPIs)
 
 	// The adapter has only an HTTP upstream, as in a gateway with no plugin store.
 	var paths []string
@@ -65,7 +65,7 @@ func TestIntegrationAppPluginLegacySettingsMetadata(t *testing.T) {
 
 func TestIntegrationLegacyDatasourceSettingsMetadata(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := setupHelperWithPlugin(t, rest.Mode0, testAppSetup{noBackend: true, pluginMetadata: true}, featuremgmt.FlagApppluginsProxyLegacyAPIs)
+	helper := setupHelperWithPlugin(t, rest.Mode0, testAppSetup{noBackend: true, pluginMetadata: true}, featuremgmt.FlagApppluginsRewriteLegacyAPIs)
 	client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: schema.GroupVersionResource{
 		Group: "plugins.grafana.app", Version: "v0alpha1", Resource: "plugins",
 	}})
@@ -104,7 +104,7 @@ func TestIntegrationLegacyDatasourceSettingsMetadata(t *testing.T) {
 
 func TestIntegrationAppPluginLegacySettingsWithoutMetadataPermissions(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
-	helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true, noMetadataRoles: true}, featuremgmt.FlagApppluginsProxyLegacyAPIs)
+	helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true, noMetadataRoles: true}, featuremgmt.FlagApppluginsRewriteLegacyAPIs)
 	for _, user := range []apis.User{helper.Org1.Admin, helper.Org1.Viewer} {
 		namespace := helper.Namespacer(user.Identity.GetOrgID())
 		direct := apis.DoRequest(helper, apis.RequestParams{
@@ -131,7 +131,7 @@ func TestIntegrationAppPluginLegacySettingsWithoutPluginRecord(t *testing.T) {
 			name = "without metadata permissions"
 		}
 		t.Run(name, func(t *testing.T) {
-			helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true, noPluginRecord: true, noMetadataRoles: noRoles}, featuremgmt.FlagApppluginsProxyLegacyAPIs)
+			helper := setupHelperWithPlugin(t, rest.Mode5, testAppSetup{noBackend: true, noPluginRecord: true, noMetadataRoles: noRoles}, featuremgmt.FlagApppluginsRewriteLegacyAPIs)
 			for _, user := range []apis.User{helper.Org1.Admin, helper.Org1.Viewer} {
 				response := legacySettings(helper, user)
 				require.Equal(t, http.StatusOK, response.Response.StatusCode, string(response.Body))

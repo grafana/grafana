@@ -1159,6 +1159,7 @@
         "name": "appplugins.proxyLegacyAPIs",
         "resourceVersion": "1797308364950",
         "creationTimestamp": "2026-12-15T03:37:27Z",
+        "deletionTimestamp": "2026-12-15T12:19:48Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-12-15 04:19:24.950545 +0000 UTC"
         }
@@ -1181,6 +1182,19 @@
         "stage": "experimental",
         "codeowner": "@grafana/grafana-catalog",
         "requiresRestart": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "appplugins.rewriteLegacyAPIs",
+        "resourceVersion": "1797337188581",
+        "creationTimestamp": "2026-12-15T12:19:48Z"
+      },
+      "spec": {
+        "description": "Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-catalog",
         "expression": "false"
       }
     },

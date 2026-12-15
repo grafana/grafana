@@ -2606,7 +2606,7 @@ var (
 			Generate:        Generate{Go: true},
 		},
 		{
-			Name:        "appplugins.proxyLegacyAPIs",
+			Name:        "appplugins.rewriteLegacyAPIs",
 			Description: "Serve legacy app plugin settings, health, resources, and proxy endpoints from the app plugin settings API. Requires router middleware, appplugins.registerAPIServer, and the plugins.grafana.app metadata API",
 			Stage:       FeatureStageExperimental,
 			Owner:       grafanaCatalogSquad,
