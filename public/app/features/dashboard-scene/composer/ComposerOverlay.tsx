@@ -874,15 +874,13 @@ export function ComposerOverlay({
       return element && key ? { element, key } : null;
     };
 
-    /** The variable or layer control under a point in the dashboard controls, which scroll when they are capped. */
+    /**
+     * The variable or layer control a pointer move at a point would land on, in the dashboard controls, which scroll
+     * when they are capped. Only the topmost hit counts, as for a move: a pin or anything else over a control hides it.
+     */
     const controlAt = (x: number, y: number): HTMLElement | null => {
-      for (const element of document.elementsFromPoint(x, y)) {
-        const control = variableAt(element) ?? layerAt(element);
-        if (control) {
-          return control;
-        }
-      }
-      return null;
+      const [top = null] = document.elementsFromPoint(x, y);
+      return variableAt(top) ?? layerAt(top);
     };
 
     // The wheel scrolls the document, or the controls, under a still pointer, which fires no pointer move.

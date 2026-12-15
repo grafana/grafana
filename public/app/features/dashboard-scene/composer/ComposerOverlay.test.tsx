@@ -2754,6 +2754,29 @@ describe('variables', () => {
     await nextFrame();
     expect(screen.queryByTestId('composer-hover')).not.toBeInTheDocument();
   });
+
+  it('outlines no variable that something else covers under a still pointer when the controls scroll', async () => {
+    let scene: DashboardScene | undefined;
+    const { startPick } = setup((s) => {
+      withVariable(s);
+      scene = s;
+    });
+    startPick();
+    const { value } = mountVariableControl(scene!);
+    const control = value.parentElement!;
+    document.elementsFromPoint = () => [value];
+    fireEvent.pointerMove(value, { clientX: 50, clientY: 30 });
+    expect(screen.getByTestId('composer-hover')).toBeInTheDocument();
+
+    // The controls scroll a menu, a pin or another control over the variable: a move there would hit that, not the
+    // variable, so the scroll does not outline the variable either.
+    const cover = document.createElement('div');
+    control.parentElement!.appendChild(cover);
+    document.elementsFromPoint = () => [cover, value];
+    fireEvent.scroll(control.parentElement!);
+    await nextFrame();
+    expect(screen.queryByTestId('composer-hover')).not.toBeInTheDocument();
+  });
 });
 
 describe('pick hint', () => {
