@@ -359,7 +359,8 @@ export function ComposerOverlay({
    * While a menu or picker opened from the panel actions shows, passes a copy of a press Composer takes to the page's
    * body, and says whether one showed. A menu closes on a press outside it, which it listens for on the document, and
    * Composer keeps this press from getting there. From the body, the copy reaches the document and the window, but
-   * neither the dashboard nor React's handlers.
+   * neither the dashboard nor React's handlers. The group by picker closes on the click instead, which it listens for
+   * on the window, where Composer's own listener does not keep it away.
    */
   const passPressToPanelActionsMenus = useCallback(
     (press: PointerEvent): boolean => {
@@ -1001,8 +1002,9 @@ export function ComposerOverlay({
         swallowClickRef.current = false;
         return;
       }
-      // A press that closed a menu opened from the panel actions does only that.
-      const closedMenu = closingMenuRef.current && !isPanelActionsHeld();
+      // A press made while a menu or picker opened from the panel actions showed only closes it. The group by picker
+      // closes on this very click, so whether one still shows now says nothing.
+      const closedMenu = closingMenuRef.current;
       closingMenuRef.current = false;
       if (closedMenu) {
         return;
@@ -1071,7 +1073,6 @@ export function ComposerOverlay({
     session,
     isOnDocumentBody,
     isOverControls,
-    isPanelActionsHeld,
     passPressToPanelActionsMenus,
     toDraft,
     showDraft,

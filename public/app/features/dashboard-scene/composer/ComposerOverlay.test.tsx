@@ -2,13 +2,22 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { render as renderWithProviders } from 'test/test-utils';
 
-import { createTheme } from '@grafana/data';
+import { createTheme, type PanelMenuItem } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { locationService } from '@grafana/runtime';
-import { CustomVariable, SceneVariableSet, VizPanel, VizPanelMenu, dataLayers, sceneGraph } from '@grafana/scenes';
+import {
+  AdHocFiltersVariable,
+  CustomVariable,
+  SceneVariableSet,
+  VizPanel,
+  VizPanelMenu,
+  dataLayers,
+  sceneGraph,
+} from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 
 import { type DashboardScene } from '../scene/DashboardScene';
+import { VizPanelHeaderActions } from '../scene/VizPanelHeaderActions';
 import { EditActionsLayoutProvider } from '../scene/edit-actions-popover/EditActionsLayoutContext';
 import { PanelActionsWrapper } from '../scene/edit-actions-popover/PanelActionsPopover';
 import { DashboardGridItem } from '../scene/layout-default/DashboardGridItem';
@@ -1857,14 +1866,27 @@ describe('hover pass-through', () => {
   });
 
   describe('panel actions', () => {
-    /** The panel actions over the dashboard body, opened by hovering the panel, while a pick with `tool` is pending. */
-    async function setupPanelActions(tool: ComposerTool = 'remove') {
+    /**
+     * The panel actions over the dashboard body, opened by hovering the panel, while a pick with `tool` is pending.
+     * With `groupBy`, the dashboard has a group by variable and the panel menu also opens the panel's group by picker.
+     */
+    async function setupPanelActions(tool: ComposerTool = 'remove', { groupBy = false } = {}) {
       setTestFlags({ ...composerFlags, 'grafana.panelActionsPopover': true });
-      const { scene, session, startPick } = setup();
+      const { scene, session, startPick } = setup((scene) => {
+        if (groupBy) {
+          const filters = new AdHocFiltersVariable({ name: 'filters', enableGroupBy: true, filters: [] });
+          scene.setState({ $variables: new SceneVariableSet({ variables: [filters] }) });
+        }
+      });
       const container = mountDashboardBody();
       const [panel] = scene.state.body.getVizPanels();
       const onInspect = jest.fn();
-      panel.setState({ menu: new VizPanelMenu({ items: [{ text: 'Inspect', onClick: onInspect }] }) });
+      const headerActions = new VizPanelHeaderActions({ isGroupByActionSupported: groupBy });
+      const items: PanelMenuItem[] = [{ text: 'Inspect', onClick: onInspect }];
+      if (groupBy) {
+        items.push({ text: 'Group by…', onClick: () => headerActions.openGroupByPicker() });
+      }
+      panel.setState({ menu: new VizPanelMenu({ items }), headerActions });
       const { user } = renderWithProviders(
         <EditActionsLayoutProvider containerRef={{ current: container }} isDocked={false} isHidden>
           <PanelActionsWrapper panel={panel}>
@@ -1979,6 +2001,30 @@ describe('hover pass-through', () => {
       await user.click(panelRoot!);
 
       await waitFor(() => expect(menuItem()).not.toBeInTheDocument());
+      expect(picked).not.toHaveBeenCalled();
+      expect(session.getOverlayState().picking).toBe(true);
+
+      await user.click(panelRoot!);
+
+      await waitFor(() =>
+        expect(picked).toHaveBeenCalledWith(expect.objectContaining({ ref: { kind: 'panel', panelId: 3 } }))
+      );
+    });
+
+    it('closes the group by picker on a press on the body, which marks nothing, and marks on the next one', async () => {
+      jest
+        .spyOn(AdHocFiltersVariable.prototype, '_getGroupByKeys')
+        .mockResolvedValue([{ label: 'host', value: 'host' }]);
+      const { session, user, moreActions, picked } = await setupPanelActions('remove', { groupBy: true });
+      await user.click(moreActions);
+      await user.click(await screen.findByRole('menuitem', { name: 'Group by…' }));
+      const hostOption = () => screen.queryByRole('checkbox', { name: 'host' });
+      expect(await screen.findByRole('checkbox', { name: 'host' })).toBeInTheDocument();
+
+      // The picker closes on the click, not on the press passed to the document.
+      await user.click(panelRoot!);
+
+      await waitFor(() => expect(hostOption()).not.toBeInTheDocument());
       expect(picked).not.toHaveBeenCalled();
       expect(session.getOverlayState().picking).toBe(true);
 
