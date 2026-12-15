@@ -282,13 +282,8 @@ describe('TextNGPanel', () => {
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
     });
 
-    it.each([
-      ['source', 'x'.repeat(100_001), 'short'],
-      ['expanded', '$style', 'x'.repeat(100_001)],
-    ])('warns when the %s stylesheet exceeds the limit', async (_, css, expanded) => {
-      const props = createProps((value) => (value === css.slice(0, 100_000) ? expanded : value), {
-        options: { mode: TextMode.HTML, css },
-      });
+    it('warns when the stylesheet exceeds the limit', async () => {
+      const props = createProps(replaceVariablesMock, { options: { mode: TextMode.HTML, css: 'x'.repeat(100_001) } });
       renderPanel(props, CoreApp.PanelEditor);
       expect(await screen.findByText(/Only the first 100,000 characters of CSS/)).toBeVisible();
     });
@@ -343,7 +338,7 @@ describe('TextNGPanel', () => {
       });
     });
 
-    it('removes the HTML stylesheet from options when switching to Markdown', async () => {
+    it('preserves the HTML stylesheet in options when switching to Markdown', async () => {
       const onOptionsChange = jest.fn();
       setup(
         createProps(replaceVariablesMock, {
@@ -355,7 +350,12 @@ describe('TextNGPanel', () => {
 
       await userEvent.click(await screen.findByRole('button', { name: /^Text mode/ }));
       await userEvent.click(screen.getByRole('menuitemradio', { name: 'Markdown' }));
-      expect(onOptionsChange).toHaveBeenCalledWith({ content: 'hello', mode: TextMode.Markdown, frameIndex: 0 });
+      expect(onOptionsChange).toHaveBeenCalledWith({
+        content: 'hello',
+        mode: TextMode.Markdown,
+        frameIndex: 0,
+        css: 'p { color: red }',
+      });
     });
 
     it('merges a language change made in the editor into the existing code options', async () => {

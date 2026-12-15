@@ -391,6 +391,15 @@ describe('TextNGEditor', () => {
     });
   });
 
+  it('commits a burst of CSS edits once', async () => {
+    const { onChange } = setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    await userEvent.click(screen.getByRole('radio', { name: 'CSS' }));
+    await userEvent.type(screen.getByRole('textbox', { name: 'CSS' }), 'body');
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ content: 'hello', css: 'body' }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+
   it('returns to the template after switching from HTML to Markdown', async () => {
     setup('hello', TextMode.HTML);
     await enterWriteMode();

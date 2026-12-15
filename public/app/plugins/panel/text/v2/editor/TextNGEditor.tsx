@@ -3,7 +3,7 @@ import { css as cssLanguage } from '@codemirror/lang-css';
 import { showPanel } from '@codemirror/view';
 import { css, cx } from '@emotion/css';
 import { useMergeRefs } from '@floating-ui/react';
-import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { createPortal } from 'react-dom';
 import { useDebounce, useMeasure } from 'react-use';
 
@@ -39,7 +39,7 @@ import { TextNGEditorToolbar } from './TextNGEditorToolbar';
 import { TextNGFeedbackButton } from './TextNGFeedbackButton';
 import { displayCompletion } from './displayCompletion';
 import { getEditorLayoutStyles } from './editorLayout';
-import { getThemeVariableSuggestions } from './themeVariableSuggestions';
+import { getThemeVariableSuggestions, renderThemeCSS } from './themeVariableSuggestions';
 import { reducerCompletion, variableCompletionOptions } from './variableCompletion';
 import { type ViewMode } from './viewMode';
 
@@ -49,6 +49,7 @@ export const PREVIEW_TEST_ID = 'TextNGEditor-preview';
 
 /** Options the editor owns, always sent together with the current content. */
 export interface TextNGEditorChange {
+  css?: string;
   content: string;
   mode?: TextMode;
   codeLanguage?: CodeLanguage;
@@ -61,8 +62,6 @@ export interface TextNGEditorProps {
   initialFile?: EditorFile;
   onFileChange?: (file: EditorFile) => void;
   css?: string;
-  renderedCSS?: string;
-  onCssChange?: (value: string) => void;
   content: string;
   mode: TextMode;
   showLineNumbers: boolean;
@@ -109,8 +108,6 @@ export function TextNGEditor({
   initialFile = 'template',
   onFileChange,
   css,
-  renderedCSS,
-  onCssChange,
   content,
   mode,
   showLineNumbers,
@@ -160,6 +157,22 @@ export function TextNGEditor({
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
   const draftRef = useRef(content);
+  const [cssDraft, setCssDraft] = useState(css);
+  const cssRef = useRef(css);
+  const committedCSS = useRef(css);
+  const [previewCSS, setPreviewCSS] = useState(css);
+  useLayoutEffect(() => {
+    if (committedCSS.current !== css) {
+      committedCSS.current = cssRef.current = css;
+      setCssDraft(css);
+      setPreviewCSS(css);
+    }
+  }, [css]);
+  const renderedCSS = useMemo(
+    () =>
+      mode === TextMode.HTML && previewCSS ? renderThemeCSS(previewCSS.slice(0, MAX_CSS_CHARS), theme) : undefined,
+    [mode, previewCSS, theme]
+  );
   const committedContent = useRef(content);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const editorPaneRef = useMergeRefs([editorContainerRef, primaryProps.ref]);
@@ -192,23 +205,27 @@ export function TextNGEditor({
 
   const commitDraft = () => {
     const next = draftRef.current;
-    if (next !== committedContent.current) {
+    if (next !== committedContent.current || cssRef.current !== committedCSS.current) {
       committedContent.current = next;
-      onChange({ content: next });
+      committedCSS.current = cssRef.current;
+      onChange({ content: next, css: cssRef.current });
     }
   };
 
   // Carries the pending draft, so the single options update cannot drop it.
   const changeOption = (change: Omit<TextNGEditorChange, 'content'>) => {
     committedContent.current = draftRef.current;
-    onChange({ ...change, content: draftRef.current });
+    committedCSS.current = cssRef.current;
+    onChange({ ...change, css: cssRef.current, content: draftRef.current });
   };
 
   // No unmount flush: exits blur (and commit) first, and flushing here could
   // overwrite externally reverted options (e.g. Discard).
-  useDebounce(commitDraft, COMMIT_DEBOUNCE_MS, [draft]);
+  useDebounce(commitDraft, COMMIT_DEBOUNCE_MS, [draft, cssDraft]);
 
   useDebounce(() => setPreviewSource(draftRef.current), PREVIEW_DEBOUNCE_MS, [draft]);
+
+  useDebounce(() => setPreviewCSS(cssRef.current), PREVIEW_DEBOUNCE_MS, [cssDraft]);
 
   const format = getInterpolateFormat(mode, codeLanguage);
   const showPreview = view !== 'write';
@@ -365,7 +382,15 @@ export function TextNGEditor({
         </Stack>
       </div>
 
-      {mode === TextMode.HTML && Math.max(css?.length ?? 0, renderedCSS?.length ?? 0) > MAX_CSS_CHARS && (
+      {editingCss && (
+        <div>
+          {t(
+            'textng.editor.css-protection',
+            'Adding CSS sanitizes HTML and blocks inline scripts and event handlers, including in panels without queries.'
+          )}
+        </div>
+      )}
+      {mode === TextMode.HTML && Math.max(cssDraft?.length ?? 0, renderedCSS?.length ?? 0) > MAX_CSS_CHARS && (
         <Alert
           severity="warning"
           title={t(
@@ -405,8 +430,11 @@ export function TextNGEditor({
               <CodeMirrorEditor
                 {...sharedEditorProps}
                 key="css"
-                value={css ?? ''}
-                onChange={(value) => onCssChange?.(value)}
+                value={cssDraft ?? ''}
+                onChange={(value) => {
+                  cssRef.current = value;
+                  setCssDraft(value);
+                }}
                 extensions={cssExtensions}
                 variableSuggestions={themeSuggestions}
                 aria-label={t('textng.editor.css-file', 'CSS')}

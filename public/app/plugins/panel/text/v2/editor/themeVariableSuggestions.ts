@@ -18,3 +18,20 @@ export function getThemeVariableSuggestions(theme: GrafanaTheme2): VariableSugge
   visit(theme, '__theme');
   return suggestions;
 }
+
+export function renderThemeCSS(source: string, theme: GrafanaTheme2): string {
+  return source.replace(/\$\{__theme((?:\.\w+)+)\}/g, (token, path: string) => {
+    let value: unknown = theme;
+    for (const key of path.slice(1).split('.')) {
+      if (
+        !value ||
+        (typeof value !== 'object' && typeof value !== 'function') ||
+        !Object.prototype.propertyIsEnumerable.call(value, key)
+      ) {
+        return token;
+      }
+      value = Reflect.get(value, key);
+    }
+    return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? String(value) : token;
+  });
+}

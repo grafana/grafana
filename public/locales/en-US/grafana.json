@@ -18062,6 +18062,7 @@
       "aria-label-content": "Text content",
       "aria-label-mode": "Text mode: {{mode}}",
       "css-file": "CSS",
+      "css-protection": "Adding CSS sanitizes HTML and blocks inline scripts and event handlers, including in panels without queries.",
       "css-size-warning": "Only the first 100,000 characters of CSS are applied. This limit also applies after variable expansion.",
       "edit-file": "Edit file",
       "feedback": "Give feedback",

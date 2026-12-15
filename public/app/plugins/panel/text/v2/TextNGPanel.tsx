@@ -43,6 +43,7 @@ import { type TextSandboxProps } from './TextSandbox';
 import { TextSandboxConsentNotice } from './TextSandboxConsentNotice';
 import { type EditorFile, type TextNGEditorChange } from './editor/TextNGEditor';
 import { getEditorLayoutStyles } from './editor/editorLayout';
+import { renderThemeCSS } from './editor/themeVariableSuggestions';
 import { useTextEditorChangeReporter } from './editor/useTextEditorChangeReporter';
 import { DEFAULT_VIEW_MODE, type ViewMode } from './editor/viewMode';
 import { usePagination } from './pagination';
@@ -98,9 +99,10 @@ export function TextNGPanel(props: Props) {
     () => ({ panelId: data.request?.panelId ?? id, panelTitle: title, dashboardUid: data.request?.dashboardUID }),
     [data.request?.panelId, data.request?.dashboardUID, id, title]
   );
+  const theme = useTheme2();
   const renderedCSS =
     options.mode === TextMode.HTML && options.css
-      ? replaceVariables(options.css.slice(0, MAX_CSS_CHARS), {}, 'raw')
+      ? renderThemeCSS(options.css.slice(0, MAX_CSS_CHARS), theme)
       : undefined;
   const content = options.content ?? defaultOptions.content ?? '';
   const renderMode = options.renderMode;
@@ -280,8 +282,6 @@ export function TextNGPanel(props: Props) {
         initialFile={editorFileByPanel.get(eventBus)}
         onFileChange={(file) => editorFileByPanel.set(eventBus, file)}
         css={options.css}
-        renderedCSS={renderedCSS}
-        onCssChange={(css) => onOptionsChange({ ...options, css })}
         splitSize={splitSizeByPanel.get(eventBus)}
         onSplitSizeChange={(size) => splitSizeByPanel.set(eventBus, size)}
         content={content}
@@ -503,8 +503,8 @@ function applyEditorChange(options: Options, change: TextNGEditorChange): Option
   const { content, mode = options.mode, codeLanguage, showLineNumbers } = change;
 
   const nextOptions = { ...options, content, mode };
-  if (mode !== TextMode.HTML) {
-    delete nextOptions.css;
+  if (change.css !== undefined) {
+    nextOptions.css = change.css;
   }
 
   if (codeLanguage === undefined && showLineNumbers === undefined) {
