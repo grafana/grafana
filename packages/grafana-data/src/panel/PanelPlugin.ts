@@ -746,7 +746,7 @@ export class PanelPlugin<
 
   /**
    * @alpha
-   * Return the quick edits for a panel plugin, most used first
+   * Return the panel's quick edits in the display order defined by the plugin.
    */
   getQuickEdits(): Array<PanelQuickEdit<TOptions, TFieldConfigOptions>> {
     return this.quickEditsSupplier?.() ?? [];
