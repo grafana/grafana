@@ -1,4 +1,5 @@
 import { type AlertRule, type RecordingRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
+import { locationUtil } from '@grafana/data';
 import { Menu } from '@grafana/ui';
 import { useK8sRulePluginLinkExtension } from 'app/features/alerting/unified/plugins/useRulePluginLinkExtensions';
 
@@ -17,7 +18,7 @@ export function RulePluginLinkMenuItems({ rule }: { rule: AlertRule | RecordingR
           key={link.id}
           label={link.title}
           icon={link.icon}
-          url={link.path}
+          url={link.path && locationUtil.assureBaseUrl(link.path)}
           target={link.openInNewTab ? '_blank' : undefined}
           onClick={link.onClick}
         />

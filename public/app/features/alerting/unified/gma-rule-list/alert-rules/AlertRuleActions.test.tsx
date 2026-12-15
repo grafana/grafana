@@ -3,7 +3,7 @@ import { render, screen, userEvent } from 'test/test-utils';
 
 import { API_GROUP, API_VERSION, type AlertRule } from '@grafana/api-clients/rtkq/rules.alerting/v0alpha1';
 import { useAssistant } from '@grafana/assistant';
-import { type PluginExtensionLink, PluginExtensionTypes } from '@grafana/data';
+import { type GrafanaConfig, type PluginExtensionLink, PluginExtensionTypes, locationUtil } from '@grafana/data';
 import { setPluginLinksHook } from '@grafana/runtime';
 import { AnnoKeyFolder } from 'app/features/apiserver/types';
 import { AccessControlAction } from 'app/types/accessControl';
@@ -31,6 +31,14 @@ setPluginLinksHook(() => ({
   ],
   isLoading: false,
 }));
+
+function setAppSubUrl(appSubUrl: string) {
+  locationUtil.initialize({
+    config: { appSubUrl } as GrafanaConfig,
+    getVariablesUrlParams: jest.fn(),
+    getTimeRangeForUrl: jest.fn(),
+  });
+}
 
 function setAssistantAvailable(isAvailable: boolean) {
   mockUseAssistant.mockReturnValue({
@@ -98,6 +106,7 @@ describe('AlertRuleActions', () => {
 
   afterEach(() => {
     jest.restoreAllMocks();
+    setAppSubUrl('');
   });
 
   it('shows Edit, Pause and Duplicate with write access to the rule folder and the create permission', async () => {
@@ -196,16 +205,20 @@ describe('AlertRuleActions', () => {
     expect(screen.queryByRole('menuitem', { name: 'Other plugin action' })).not.toBeInTheDocument();
   });
 
-  it('links a plugin action that only has a path to that path, in a new tab when the plugin asks for one', async () => {
-    const rule = ruleWithPerms();
-    rule.spec.labels = { __grafana_origin: 'plugin/grafana-slo-app' };
-    renderActions(rule);
+  it.each(['', '/grafana'])(
+    'links a plugin action that only has a path to that path under app subpath "%s", in a new tab',
+    async (appSubUrl) => {
+      setAppSubUrl(appSubUrl);
+      const rule = ruleWithPerms();
+      rule.spec.labels = { __grafana_origin: 'plugin/grafana-slo-app' };
+      renderActions(rule);
 
-    await userEvent.click(screen.getByRole('button', { name: 'More' }));
-    const dashboardLink = await screen.findByRole('menuitem', { name: 'SLO Dashboard' });
-    expect(dashboardLink).toHaveAttribute('href', '/d/slo');
-    expect(dashboardLink).toHaveAttribute('target', '_blank');
-  });
+      await userEvent.click(screen.getByRole('button', { name: 'More' }));
+      const dashboardLink = await screen.findByRole('menuitem', { name: 'SLO Dashboard' });
+      expect(dashboardLink).toHaveAttribute('href', `${appSubUrl}/d/slo`);
+      expect(dashboardLink).toHaveAttribute('target', '_blank');
+    }
+  );
 
   it('shows no plugin actions for a rule no plugin created', async () => {
     renderActions(ruleWithPerms());

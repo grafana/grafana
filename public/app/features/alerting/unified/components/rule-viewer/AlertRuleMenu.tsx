@@ -2,7 +2,7 @@ import { type PropsOf } from '@emotion/react';
 import { useState } from 'react';
 
 import { useAssistant } from '@grafana/assistant';
-import { AppEvents } from '@grafana/data';
+import { AppEvents, locationUtil } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { config } from '@grafana/runtime';
 import { type Button, type ComponentSize, Dropdown, Menu } from '@grafana/ui';
@@ -202,7 +202,7 @@ const AlertRuleMenuItems = ({
               key={extension.id}
               label={extension.title}
               icon={extension.icon}
-              url={extension.path}
+              url={extension.path && locationUtil.assureBaseUrl(extension.path)}
               target={extension.openInNewTab ? '_blank' : undefined}
               onClick={extension.onClick}
             />
