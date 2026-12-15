@@ -68,7 +68,7 @@ interface Layout {
   items: Record<string, Box>;
   /** Where each annotation's pin tail sits, relative to the overlay; an id without an entry does not resolve. */
   pins: Record<string, { left: number; top: number }>;
-  /** Pins that would sit on top of the sticky controls, or on a control they have scrolled out of sight. */
+  /** Pins that would sit on top of the sticky controls, or on a control's point they have scrolled out of sight. */
   hiddenPins: Set<string>;
   /** The bounds of each annotation's `alsoRefs` that resolve, with their refs, per annotation id. */
   also: Record<string, Array<{ ref: ElementRef; box: Box }>>;
@@ -1348,7 +1348,8 @@ function isBoxOutside(box: Box, overlay: Size) {
  * Where an item's pin tail sits, and whether its pin is hidden. In the dashboard body a pin that would sit on the
  * sticky controls is hidden once its element's top has scrolled under them, but one whose element still starts
  * below them (a screenshot dragged up to the controls) is held just under them instead, so it stays reachable. A
- * variable's or a layer's pin is hidden once the controls have scrolled the control out of sight.
+ * variable's or a layer's pin is hidden once the controls have scrolled its point out of sight, though the rest of
+ * the control may still show.
  */
 function placePin(
   box: Box,
@@ -1358,7 +1359,14 @@ function placePin(
 ): { tail: { left: number; top: number }; hidden: boolean } {
   const tail = pinTail(box, item, layout);
   if (!inBody) {
-    return { tail, hidden: isControlRef(item.ref) && !clipToControls(box, layout) };
+    if (!isControlRef(item.ref)) {
+      return { tail, hidden: false };
+    }
+    // The point, not the tail: the tail is held inside the overlay, so it can show while the point is cut off.
+    const point = box.top + item.point.y * box.height;
+    const pointHidden =
+      Number.isFinite(layout.controlsBottom) && (point < layout.controlsTop || point > layout.controlsBottom);
+    return { tail, hidden: pointHidden || !clipToControls(box, layout) };
   }
   const floor = layout.controlsBottom + pinSize(item.state);
   if (tail.top >= floor) {

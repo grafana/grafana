@@ -2659,6 +2659,22 @@ describe('variables', () => {
     expect(screen.queryByRole('button', { name: 'Comment 1' })).not.toBeInTheDocument();
   });
 
+  it("hides a variable's pin once the controls scroll its top-right corner out of sight, while the rest shows", () => {
+    let scene: DashboardScene | undefined;
+    const { annotate } = setup((s) => {
+      withVariable(s);
+      scene = s;
+    });
+    const control = mountVariableControl(scene!).label.parentElement!;
+    // The controls have scrolled inside their chrome, which shows them from 20px: the variable, from 10px to 50px,
+    // is cut off above, where its pin's point is.
+    wrapInChrome(control.parentElement!, { top: 20 });
+    annotate([item({ id: 'v', ref: { kind: 'variable', name: 'env' }, point: { x: 1, y: 0 } })]);
+
+    expect(screen.getByTestId('composer-annotation-outline-v')).toHaveStyle({ clipPath: 'inset(10px -4px -4px -4px)' });
+    expect(screen.queryByRole('button', { name: 'Comment 1' })).not.toBeInTheDocument();
+  });
+
   it.each([
     { where: 'in view', top: 10, kinds: ['panel', 'variable'] },
     { where: 'scrolled out of sight', top: 100, kinds: ['panel'] },
