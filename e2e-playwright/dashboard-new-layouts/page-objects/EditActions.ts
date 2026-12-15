@@ -3,14 +3,14 @@ import { type Locator, test } from '@playwright/test';
 import { PageObject } from './PageObject';
 
 /**
- * The hover popover of a row or tab in edit mode. The popover is portalled, so it is found through the
- * `data-edit-actions-id` its element carries. Panels use their own popover, see `Panels.getActionsPopover`.
+ * The hover popover of a panel, row or tab. The popover is portalled, so it is found through the
+ * `data-edit-actions-id` its element carries.
  * @typeParam Action the accessible names of the buttons this kind of element offers, declared by its page object
  */
 export class EditActions<Action extends string> extends PageObject {
   /**
    * Rests the pointer on the element, which opens its popover, and returns the popover
-   * @param reference the row title or tab title element, or any element inside the one the popover belongs to
+   * @param reference the panel header, row title or tab title element, or any element inside the one the popover belongs to
    */
   async openPopover(reference: Locator): Promise<Locator> {
     await reference.hover();
@@ -22,7 +22,7 @@ export class EditActions<Action extends string> extends PageObject {
 
   /**
    * Opens the popover of the element and clicks one of its buttons
-   * @param reference the row title or tab title element, or any element inside the one the popover belongs to
+   * @param reference the panel header, row title or tab title element, or any element inside the one the popover belongs to
    * @param action the button's accessible name
    */
   async clickAction(reference: Locator, action: Action) {

@@ -1,9 +1,10 @@
 import { test, type Locator } from '@playwright/test';
 
-import { PageObject } from './PageObject';
+import { EditActions } from './EditActions';
+import { PageObject, type PageObjectArgs } from './PageObject';
 
-// Buttons of the panel actions popover. The value is the button's accessible name.
-type PopoverButton = 'Panel settings' | 'Duplicate' | 'Delete';
+// Buttons of a panel's actions popover, by accessible name. Add a button = one member of this union.
+type PanelAction = 'Panel settings' | 'Duplicate' | 'Delete';
 
 /**
  * The dashboard panels in the edit canvas: whole panels, headers, bodies, selection.
@@ -13,6 +14,13 @@ type PopoverButton = 'Panel settings' | 'Duplicate' | 'Delete';
  * panels inside a specific row or tab.
  */
 export class Panels extends PageObject {
+  private readonly editActions: EditActions<PanelAction>;
+
+  constructor(args: PageObjectArgs) {
+    super(args);
+    this.editActions = new EditActions<PanelAction>(args);
+  }
+
   /**
    * Returns all matching panel `<section>` containers (exact title match)
    * @param scope container to search within, defaults to the whole page
@@ -109,7 +117,10 @@ export class Panels extends PageObject {
     }
   }
 
-  /** Returns the panel actions popover, portalled outside the panel (`grafana.panelActionsPopover`) */
+  /**
+   * Returns the open panel actions popover by its toolbar role, portalled outside the panel (`grafana.panelActionsPopover`).
+   * For asserting on its content or visibility; to click one of its buttons use `clickActionsPopoverButton`.
+   */
   getActionsPopover(): Locator {
     return this.page.getByRole('toolbar', { name: 'Panel actions' });
   }
@@ -127,9 +138,9 @@ export class Panels extends PageObject {
    * @param panelTitle title of the panel to hover
    * @param button the button's accessible name
    */
-  async clickActionsPopoverButton(panelTitle: string | RegExp, button: PopoverButton) {
+  async clickActionsPopoverButton(panelTitle: string | RegExp, button: PanelAction) {
     await test.step(`Click "${button}" in the actions popover of panel "${panelTitle}"`, async () => {
-      await this.clickPopoverButtonOf(this.getHeader(panelTitle), button);
+      await this.editActions.clickAction(this.getHeader(panelTitle), button);
     });
   }
 
@@ -141,12 +152,7 @@ export class Panels extends PageObject {
   /** Opens the settings in the sidebar of the panel at this index via its actions popover */
   async openSettingsByIndex(panelIndex: number) {
     await test.step(`Open settings of panel at index ${panelIndex}`, async () => {
-      await this.clickPopoverButtonOf(this.getHeaders().nth(panelIndex), 'Panel settings');
+      await this.editActions.clickAction(this.getHeaders().nth(panelIndex), 'Panel settings');
     });
-  }
-
-  private async clickPopoverButtonOf(header: Locator, button: PopoverButton) {
-    await header.hover();
-    await this.getActionsPopover().getByRole('button', { name: button, exact: true }).click();
   }
 }
