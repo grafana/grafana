@@ -212,6 +212,18 @@ func TestHybridSearchValidation(t *testing.T) {
 		{"unknown language", func(q *searchv0.HybridSearchQuery) {
 			q.Filters = []searchv0.HybridSearchFilter{{Field: "language", Values: []string{"cypher"}}}
 		}, "filters[0].values[0]"},
+		{"empty lifecycle", func(q *searchv0.HybridSearchQuery) {
+			q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle"}}
+		}, "filters[0].values"},
+		{"multiple lifecycle values", func(q *searchv0.HybridSearchQuery) {
+			q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{"draft", "all"}}}
+		}, "filters[0].values"},
+		{"unsupported lifecycle", func(q *searchv0.HybridSearchQuery) {
+			q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{"published"}}}
+		}, "filters[0].values[0]"},
+		{"duplicate lifecycle", func(q *searchv0.HybridSearchQuery) {
+			q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{"draft"}}, {Field: "lifecycle", Values: []string{"all"}}}
+		}, "filters[1].field"},
 		{"combined filter value limit", func(q *searchv0.HybridSearchQuery) {
 			q.Filters = []searchv0.HybridSearchFilter{{Field: "uid", Values: make([]string, 600)}, {Field: "folder", Values: make([]string, 401)}}
 		}, "filters"},
@@ -341,10 +353,48 @@ func TestHybridSearchDashboardFiltersAreResourceScoped(t *testing.T) {
 			for _, extra := range []searchv0.HybridSearchFilter{
 				{Field: "datasource_uid", Values: []string{"ds"}},
 				{Field: "language", Values: []string{"promql"}},
+				{Field: "lifecycle", Values: []string{"draft"}},
 			} {
 				q.Filters = []searchv0.HybridSearchFilter{extra}
 				_, errs = TranslateHybridSearchQuery(q, gvr, "default")
 				assert.NotEmpty(t, errs, extra.Field)
+			}
+		})
+	}
+}
+
+func TestClusterHybridSearchRejectsDashboardLifecycle(t *testing.T) {
+	q := hybridQuery()
+	q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: []string{"draft"}}}
+	req, errs := translateResourceHybridSearchQuery(q, dashboardsGVR, "", true)
+	require.Nil(t, req)
+	require.Len(t, errs, 1)
+	assert.Equal(t, "filters[0].field", errs[0].Field)
+}
+
+func TestHybridSearchDashboardLifecycleHTTP(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		values []string
+	}{
+		{name: "omitted"},
+		{name: "draft", values: []string{"draft"}},
+		{name: "all", values: []string{"all"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := hybridQuery()
+			if tc.values != nil {
+				q.Filters = []searchv0.HybridSearchFilter{{Field: "lifecycle", Values: tc.values}}
+			}
+			client := &fakeHybridIndexClient{response: &resourcepb.HybridSearchResponse{}}
+			h := NewHybridHandler(client, noop.NewTracerProvider().Tracer(""))
+			w := doHybridRequest(h.HybridSearchFor(testKind), hybridBody(t, q), "default", "default")
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			require.NotNil(t, client.request)
+			if tc.values == nil {
+				assert.Empty(t, client.request.Filters)
+			} else {
+				assert.Equal(t, []*resourcepb.Requirement{{Key: "lifecycle", Operator: "in", Values: tc.values}}, client.request.Filters)
 			}
 		})
 	}

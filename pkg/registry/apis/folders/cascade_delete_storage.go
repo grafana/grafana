@@ -784,7 +784,9 @@ func (s *cascadeDeleteStorage) deleteAsync(ctx context.Context, ns authlib.Names
 	parentUID := f.GetAnnotations()[utils.AnnoKeyFolder]
 	terminating := f.DeletionTimestamp != nil
 	if !terminating && !isCascadeSubfolderDelete {
-		if err := s.checkFolderContentsAccess(ctx, user, ns.Value, f.Name, parentUID); err != nil {
+		// The controller decides whether to delete variables on each pass, after this check, so the
+		// requester needs variables:delete whatever the flag is now.
+		if err := s.checkContentsAccess(ctx, user, ns.Value, f.Name, parentUID, true); err != nil {
 			return nil, false, err
 		}
 	}
@@ -908,7 +910,8 @@ func (s *cascadeDeleteStorage) childFolders(ctx context.Context, namespace, pare
 
 // Legacy folder delete gated contained resources on alert.rules:delete and folders:write; the authz
 // mapper resolves the tuples below to those actions (see pkg/services/authz/rbac/mapper.go).
-// variables:delete is added when global variables are enabled: the cascade deletes variables under a
+// variables:delete is added when global variables are enabled, and always for an async delete, where
+// the controller decides on each pass whether to delete them: the cascade deletes variables under a
 // service identity, so this is the only user-level gate (same reason as the alert-rules check).
 const (
 	cascadeAlertRuleGroup    = "rules.alerting.grafana.app"
@@ -932,6 +935,14 @@ func (s *cascadeDeleteStorage) checkFolderContentsAccess(ctx context.Context, us
 	if s.accessClient == nil {
 		return nil
 	}
+	return s.checkContentsAccess(ctx, user, namespace, folderUID, parentUID, grafanaDashboardGlobalVariablesEnabled(ctx))
+}
+
+// checkContentsAccess is checkFolderContentsAccess with variables:delete checked only when variables is set.
+func (s *cascadeDeleteStorage) checkContentsAccess(ctx context.Context, user identity.Requester, namespace, folderUID, parentUID string, variables bool) error {
+	if s.accessClient == nil {
+		return nil
+	}
 	logging.FromContext(ctx).Debug("Evaluating contained-resource delete permissions", "folder", folderUID)
 	folderGVR := foldersv1.FolderResourceInfo.GroupVersionResource()
 	// Root folders carry an empty parent annotation; RBAC treats "" as no folder context, so a user
@@ -949,7 +960,7 @@ func (s *cascadeDeleteStorage) checkFolderContentsAccess(ctx context.Context, us
 		{authlib.CheckRequest{Namespace: namespace, Verb: utils.VerbDelete, Group: dashGVR.Group, Resource: dashGVR.Resource}, folderUID},
 		{authlib.CheckRequest{Namespace: namespace, Verb: utils.VerbDelete, Group: folderGVR.Group, Resource: folderGVR.Resource, Name: folderUID}, writeParent},
 	}
-	if grafanaDashboardGlobalVariablesEnabled(ctx) {
+	if variables {
 		varGVR := dashboardV2beta1.VariableResourceInfo.GroupVersionResource()
 		checks = append(checks, contentsAccessCheck{
 			req:    authlib.CheckRequest{Namespace: namespace, Verb: utils.VerbDelete, Group: varGVR.Group, Resource: varGVR.Resource},

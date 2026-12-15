@@ -28,15 +28,6 @@ interface AlertVersionHistoryProps {
   rule: RulerGrafanaRuleDTO;
 }
 
-/** List of (top level) properties to exclude from being shown in human readable summary of version changes */
-export const grafanaAlertPropertiesToIgnore: Array<keyof GrafanaRuleDefinition> = [
-  'id',
-  'uid',
-  'updated',
-  'updated_by',
-  'version',
-];
-
 /**
  * Render the version history of a given Grafana managed alert rule, showing different edits
  * and allowing to restore to a previous version.

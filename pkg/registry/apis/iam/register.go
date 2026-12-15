@@ -212,7 +212,7 @@ func RegisterAPIService(
 		features:        features,
 		userPreferences: dashboardpreferences.ProvideUserCleaner(restConfig),
 	}
-	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, authInfoStore)
+	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, user.NewLoginStoreAuthLabels(authInfoStore))
 	builder.teamSearchHandler = team.NewSearchHandler(tracing, builder.teamSearchClient, accessClient)
 
 	apiregistration.RegisterAPI(builder)
@@ -427,6 +427,7 @@ func NewAPIService(
 	}
 	builder.standaloneUserSearchLegacy = user.NewNamespaceScopedLegacySearchClient(
 		orgimpl.NewOrgUserSearcher(dbProvider), tracingService, nil, accessClient, builder.hiddenUsers)
+	builder.standaloneAuthLabels = user.NewLoginStoreAuthLabels(authinfoimpl.NewLabelStore(dbProvider))
 	return builder
 }
 
@@ -452,7 +453,7 @@ func authorizeStandaloneAuthInfo(ctx context.Context, a authorizer.Attributes) (
 	}
 	// get, list and watch all require the authinfos get permission; list is
 	// mapped to get in the check, and a list-only or watch-only grant is denied.
-	if !authzlib.CheckServicePermissions(user, a.GetAPIGroup(), a.GetResource(), utils.VerbGet).Allowed {
+	if !authzlib.CheckServicePermissions(user, a.GetAPIGroup(), a.GetResource(), "", utils.VerbGet).Allowed {
 		return authorizer.DecisionDeny, "calling service lacks authinfos read permission", nil
 	}
 	return authorizer.DecisionAllow, "", nil

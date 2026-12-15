@@ -65,6 +65,8 @@ The package needs:
 - `TestCompatSetup`, `TestCompatUpdate`, and `TestCompatVerify`, each starting Grafana with `compat.NewHelper(t)`,
 - `compat.Served(t, h)` to find the versions the running server serves.
 
+Keep Testcontainers out of compat binaries, even through indirect imports: its package initializer probes other processes before `TestMain`, which triggers the CI runner’s security policy. For local provisioning tests, use `pkg/tests/apis/provisioning/fixture` rather than the Git-server helpers in `provisioning/common`.
+
 Fixture names and values are a contract with older versions, because those versions keep verifying them as they were written.
 Only add fixtures.
 Change or remove a fixture only together with the older versions that check it.
