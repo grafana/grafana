@@ -686,11 +686,15 @@ func (r *DualReadWriter) moveFile(ctx context.Context, opts DualWriteOptions) (*
 		return nil, fmt.Errorf("parse new file: %w", err)
 	}
 
-	if len(opts.Data) > 0 && newParsed.Repo.Type.AllowsSecureValues() {
-		keepPlaintextSecureValues(parsed.Obj, newParsed.Obj)
-	}
-	if len(opts.Data) > 0 && newParsed.GVK.GroupKind() == DashboardKind.GroupKind() {
-		keepGrantPermissions(parsed.Obj, newParsed.Obj)
+	if len(opts.Data) > 0 {
+		if newParsed.Repo.Type.AllowsSecureValues() {
+			keepPlaintextSecureValues(parsed.Obj, newParsed.Obj)
+		}
+		// Only dashboard files can ask for default permissions: Git Sync grants them to folders itself,
+		// and other kinds have none, so their next create would fail with the request.
+		if newParsed.GVK.GroupKind() == DashboardKind.GroupKind() {
+			keepGrantPermissions(parsed.Obj, newParsed.Obj)
+		}
 	}
 
 	// This path writes the resource to storage below, so it is guarded whether or

@@ -146,7 +146,7 @@ func TestAnnotationsForGrafana(t *testing.T) {
 }
 
 func TestAnnotationsForFile(t *testing.T) {
-	obj := map[string]any{"metadata": map[string]any{"annotations": map[string]any{
+	obj := map[string]any{"apiVersion": "dashboard.grafana.app/v1", "kind": "Dashboard", "metadata": map[string]any{"annotations": map[string]any{
 		"example.com/owner":               "team-a",
 		"example.com/empty":               nil,
 		AnnoKeyUseCrossDashboardVariables: `{"global":"all"}`,
@@ -166,6 +166,22 @@ func TestAnnotationsForFile(t *testing.T) {
 	require.Len(t, rawAnnotations(obj), before, "the object is left unchanged")
 	require.Empty(t, annotationsForFile("dash.json", map[string]any{"metadata": map[string]any{"name": "dash"}}))
 	require.Nil(t, annotationsForFile("team/_folder.json", obj), "folder manifests hold no annotations")
+
+	// Storage ignores the request on update, so a file must not keep one the next create rejects.
+	for _, tt := range []struct {
+		name, apiVersion, kind, value string
+	}{
+		{name: "a kind without default permissions", apiVersion: "dashboard.grafana.app/v0alpha1", kind: "LibraryPanel", value: utils.AnnoGrantPermissionsDefault},
+		{name: "a value other than default", apiVersion: "dashboard.grafana.app/v1", kind: "Dashboard", value: "admin"},
+	} {
+		t.Run("leaves out the permissions request of "+tt.name, func(t *testing.T) {
+			obj := map[string]any{"apiVersion": tt.apiVersion, "kind": tt.kind, "metadata": map[string]any{"annotations": map[string]any{
+				"example.com/owner":           "team-a",
+				utils.AnnoKeyGrantPermissions: tt.value,
+			}}}
+			require.Equal(t, map[string]string{"example.com/owner": "team-a"}, annotationsForFile("panel.json", obj))
+		})
+	}
 }
 
 func TestHasRemovedAnnotations(t *testing.T) {
@@ -193,7 +209,7 @@ func TestHasRemovedAnnotations(t *testing.T) {
 
 func TestKeepGrantPermissions(t *testing.T) {
 	withAnnotations := func(annotations map[string]any) *unstructured.Unstructured {
-		obj := map[string]any{"metadata": map[string]any{"name": "dash"}}
+		obj := map[string]any{"apiVersion": "dashboard.grafana.app/v1", "kind": "Dashboard", "metadata": map[string]any{"name": "dash"}}
 		if annotations != nil {
 			obj["metadata"].(map[string]any)["annotations"] = annotations
 		}
@@ -243,4 +259,12 @@ func TestKeepGrantPermissions(t *testing.T) {
 			require.Equal(t, tt.want, updated.GetAnnotations())
 		})
 	}
+
+	t.Run("another resource at the path does not inherit the request", func(t *testing.T) {
+		committed := withAnnotations(map[string]any{utils.AnnoKeyGrantPermissions: utils.AnnoGrantPermissionsDefault})
+		updated := withAnnotations(map[string]any{"example.com/owner": "team-a"})
+		updated.SetName("other-dash")
+		keepGrantPermissions(committed, updated)
+		require.Equal(t, map[string]string{"example.com/owner": "team-a"}, updated.GetAnnotations())
+	})
 }

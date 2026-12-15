@@ -130,15 +130,30 @@ func annotationsForFile(path string, obj map[string]any) map[string]string {
 		if omitAnnotationFromFile(key) || (!isString && v != nil) {
 			continue
 		}
+		if key == utils.AnnoKeyGrantPermissions && !canRequestPermissions(obj, value) {
+			continue
+		}
 		annotations[key] = value
 	}
 	return annotations
 }
 
+// canRequestPermissions reports whether the file of obj can keep a request for default permissions
+// with value. Storage ignores the request on update, so it would accept any other kind or value
+// there and leave a file whose next create fails.
+func canRequestPermissions(obj map[string]any, value string) bool {
+	gk := (&unstructured.Unstructured{Object: obj}).GroupVersionKind().GroupKind()
+	return gk == DashboardKind.GroupKind() && value == utils.AnnoGrantPermissionsDefault
+}
+
 // keepGrantPermissions copies the committed file's request for default permissions into an update
-// that leaves it out. Storage never saves the annotation, so a client that sends back the stored
-// resource, like the dashboard editor, cannot include it, and the request would vanish from Git.
+// of the same resource that leaves it out. Storage never saves the annotation, so a client that
+// sends back the stored resource, like the dashboard editor, cannot include it, and the request
+// would vanish from Git.
 func keepGrantPermissions(committed, updated *unstructured.Unstructured) {
+	if !sameResourceIdentity(committed, updated) {
+		return
+	}
 	value, ok := rawAnnotations(committed.Object)[utils.AnnoKeyGrantPermissions].(string)
 	if !ok {
 		return

@@ -2376,6 +2376,17 @@ func TestKeepCommittedGrantPermissions(t *testing.T) {
 		}, parsed.Obj.GetAnnotations())
 	})
 
+	t.Run("a different dashboard written to the path does not inherit the request", func(t *testing.T) {
+		rw := repository.NewMockReaderWriter(t)
+		rw.On("Read", mock.Anything, path, "").Return(committed, nil)
+
+		parsed := newParsed(DashboardKind, nil)
+		parsed.Obj.SetName("other-dash")
+		dw := &DualReadWriter{repo: rw}
+		require.NoError(t, dw.keepCommittedGrantPermissions(t.Context(), parsed, path, ""))
+		require.Empty(t, parsed.Obj.GetAnnotations())
+	})
+
 	t.Run("an update that sends the request does not read the file", func(t *testing.T) {
 		rw := repository.NewMockReaderWriter(t)
 
