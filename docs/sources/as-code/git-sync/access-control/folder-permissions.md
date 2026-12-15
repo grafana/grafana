@@ -24,7 +24,7 @@ Folder roles grant Grafana permissions, such as `dashboards:read`, `dashboards:w
 
 ## Default folder permissions
 
-When Git Sync creates a provisioned folder, it assigns these default permissions:
+When Git Sync creates a top-level provisioned folder, such as the root folder of a `folder`-type repository, Grafana assigns these default permissions. Nested folders don't get their own permissions. They inherit the permissions of their parent folder:
 
 | Grafana role | Folder permission |
 | ------------ | ----------------- |
