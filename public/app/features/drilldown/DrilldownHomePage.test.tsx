@@ -47,6 +47,9 @@ jest.mock('./datasources/DataSourcesButton', () => ({
 }));
 jest.mock('./datasources/useDataSourceChoices', () => ({ useDataSourceChoices: jest.fn() }));
 jest.mock('./gates/useHomeGates', () => ({ useHomeGates: jest.fn() }));
+jest.mock('./fallback/FallbackRecommendations', () => ({
+  FallbackRecommendations: () => <section data-testid="fallback-recommendations" />,
+}));
 jest.mock('./fallback/FallbackServices', () => ({
   FallbackServices: ({ range }: { range: { startMs: number; endMs: number } }) => (
     <div data-testid="fallback-services">{`fallback services from ${range.startMs} to ${range.endMs}`}</div>
@@ -193,6 +196,7 @@ describe('DrilldownHomePage', () => {
     render(<DrilldownHomePage />);
 
     expect(headings()).toEqual(['Start from a signal']);
+    expect(screen.getByTestId('fallback-recommendations')).toBeInTheDocument();
     // One window for the page: the hour before it opened, rounded to the minute.
     expect(screen.getByTestId('fallback-services')).toHaveTextContent(
       'fallback services from 1699996440000 to 1700000040000'
@@ -205,6 +209,7 @@ describe('DrilldownHomePage', () => {
     setup();
 
     expect(screen.queryByTestId('fallback-services')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('fallback-recommendations')).not.toBeInTheDocument();
   });
 
   it('orders the sections Recommendations, Start from a signal, Your services when the gates are ready', () => {

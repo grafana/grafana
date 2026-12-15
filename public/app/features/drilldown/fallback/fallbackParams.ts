@@ -2,6 +2,7 @@ import { type UrlQueryMap } from '@grafana/data';
 
 import { SIGNALS, type Signal } from '../datasources/dataSources';
 
+import { GRAFANA_ALERTMANAGER } from './firingAlerts';
 import { SERVICE_LABELS } from './labelMap';
 
 /** The signal whose data source services are listed from. */
@@ -10,6 +11,14 @@ export const DISCOVER_SIGNAL_PARAM = 'var-discover-signal';
 export const DISCOVER_LABEL_PARAM = 'var-discover-label';
 /** The label that holds the service name in another signal's data source. */
 export const labelParam = (signal: Signal) => `var-label-${signal}`;
+
+/** The Alertmanager the recommendations read alerts from. */
+export const ALERTS_SOURCE_PARAM = 'var-alerts-source';
+
+/** The Alertmanager named in the URL, else Grafana's own. */
+export function alertsSource(query: UrlQueryMap): string {
+  return text(query[ALERTS_SOURCE_PARAM]) ?? GRAFANA_ALERTMANAGER;
+}
 
 const DEFAULT_SIGNAL: Signal = 'metrics';
 

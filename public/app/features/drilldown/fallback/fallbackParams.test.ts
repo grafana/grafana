@@ -1,4 +1,11 @@
-import { DISCOVER_LABEL_PARAM, DISCOVER_SIGNAL_PARAM, fallbackChoices, labelParam } from './fallbackParams';
+import {
+  ALERTS_SOURCE_PARAM,
+  alertsSource,
+  DISCOVER_LABEL_PARAM,
+  DISCOVER_SIGNAL_PARAM,
+  fallbackChoices,
+  labelParam,
+} from './fallbackParams';
 
 describe('fallbackChoices', () => {
   it('lists services from metrics, with the first label of each signal, when the URL says nothing', () => {
@@ -47,5 +54,17 @@ describe('fallbackChoices', () => {
 
   it('trims a custom label', () => {
     expect(fallbackChoices({ [DISCOVER_LABEL_PARAM]: ' my.label ' }).labels.metrics).toBe('my.label');
+  });
+});
+
+describe('alertsSource', () => {
+  it('is the Grafana Alertmanager when the URL names none, or names it with anything but text', () => {
+    expect(alertsSource({})).toBe('grafana');
+    expect(alertsSource({ [ALERTS_SOURCE_PARAM]: '  ' })).toBe('grafana');
+    expect(alertsSource({ [ALERTS_SOURCE_PARAM]: ['a', 'b'] })).toBe('grafana');
+  });
+
+  it('is the Alertmanager the URL names, trimmed', () => {
+    expect(alertsSource({ [ALERTS_SOURCE_PARAM]: ' am-1 ' })).toBe('am-1');
   });
 });

@@ -8,6 +8,7 @@ import { Page } from 'app/core/components/Page/Page';
 import { AskAssistantBar } from './assistant/AskAssistantBar';
 import { renderDrilldownTitle } from './datasources/DataSourcesButton';
 import { useDataSourceChoices } from './datasources/useDataSourceChoices';
+import { FallbackRecommendations } from './fallback/FallbackRecommendations';
 import { FallbackServices } from './fallback/FallbackServices';
 import { useHomeGates } from './gates/useHomeGates';
 import { type KgEntity } from './kg/kgTypes';
@@ -64,12 +65,16 @@ function usePageRange() {
   return range;
 }
 
-/** The page without a Knowledge Graph: the signal tiles, and the services of the data sources the user picks. */
+/**
+ * The page without a Knowledge Graph: the firing alerts that name a service, the signal tiles, and the services of the
+ * data sources the user picks.
+ */
 function FallbackHome() {
   const range = usePageRange();
 
   return (
     <Stack direction="column" gap={4}>
+      <FallbackRecommendations range={range} />
       <SignalTiles />
       <FallbackServices range={range} />
     </Stack>

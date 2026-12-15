@@ -70,9 +70,33 @@ export async function resolveDatasourceUids(choices: DataSourceChoices): Promise
   return Object.fromEntries(found.flatMap(([signal, uid]) => (uid === undefined ? [] : [[signal, uid]])));
 }
 
-interface Discovery {
+export interface Discovery {
   uids: Partial<Record<Signal, string>>;
   answers: Partial<Record<Signal, DiscoveredServices>>;
+}
+
+/**
+ * Reads the values of the label of each signal from its data source: the one chosen, else the default of its type. A
+ * signal with no data source has no answer.
+ */
+export async function discoverAll(
+  datasourceChoices: DataSourceChoices,
+  labels: Record<Signal, string>,
+  range: PanelRange
+): Promise<Discovery> {
+  const uids = await resolveDatasourceUids(datasourceChoices);
+  const answers = await Promise.all(
+    SIGNALS.map(async (one) => {
+      const datasourceUid = uids[one];
+      return datasourceUid === undefined
+        ? ([one, undefined] as const)
+        : ([one, await discoverServices({ signal: one, datasourceUid, label: labels[one], range })] as const);
+    })
+  );
+  return {
+    uids,
+    answers: Object.fromEntries(answers.flatMap(([one, answer]) => (answer === undefined ? [] : [[one, answer]]))),
+  };
 }
 
 /**
@@ -92,25 +116,10 @@ export function useFallbackServices({
   const labelsKey = JSON.stringify(labels);
   const { startMs, endMs } = range;
 
-  const discovered = useAsync(async (): Promise<Discovery> => {
-    const uids = await resolveDatasourceUids(JSON.parse(choicesKey));
-    const used: Record<Signal, string> = JSON.parse(labelsKey);
-    const answers = await Promise.all(
-      SIGNALS.map(async (one) => {
-        const datasourceUid = uids[one];
-        return datasourceUid === undefined
-          ? ([one, undefined] as const)
-          : ([
-              one,
-              await discoverServices({ signal: one, datasourceUid, label: used[one], range: { startMs, endMs } }),
-            ] as const);
-      })
-    );
-    return {
-      uids,
-      answers: Object.fromEntries(answers.flatMap(([one, answer]) => (answer === undefined ? [] : [[one, answer]]))),
-    };
-  }, [choicesKey, labelsKey, startMs, endMs]);
+  const discovered = useAsync(
+    () => discoverAll(JSON.parse(choicesKey), JSON.parse(labelsKey), { startMs, endMs }),
+    [choicesKey, labelsKey, startMs, endMs]
+  );
 
   return useMemo((): FallbackServicesState => {
     if (discovered.loading) {

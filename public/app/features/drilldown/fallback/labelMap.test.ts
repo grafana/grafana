@@ -1,4 +1,10 @@
-import { matchServiceValue, parseServiceValue, SERVICE_LABELS, translateServiceLabel } from './labelMap';
+import {
+  matchServiceValue,
+  parseServiceValue,
+  SERVICE_LABELS,
+  translateServiceLabel,
+  translateServiceName,
+} from './labelMap';
 
 const eq = (key: string, value: string) => ({ key, value, operator: '=', kind: 'label' });
 
@@ -223,5 +229,48 @@ describe('translateServiceLabel', () => {
 
   it('gives no translation for a blank value', () => {
     expect(translateServiceLabel({ signal: 'metrics', label: 'job', value: '  ' })).toBeUndefined();
+  });
+});
+
+describe('translateServiceName', () => {
+  const values = {
+    metrics: ['hosted-exporters/hosted-exporters-api', 'other/hosted-exporters-api'],
+    logs: ['hosted-exporters/hosted-exporters-api', 'agento11y'],
+    traces: ['hosted-exporters-api', 'agento11y'],
+    profiles: ['ebpf/hosted-exporters/hosted-exporters-api'],
+  };
+
+  it('matches every signal against the values its data source holds, using the namespace to tell services apart', () => {
+    const translation = translateServiceName(
+      { service: 'hosted-exporters-api', namespace: 'hosted-exporters' },
+      values
+    );
+
+    expect(translation.filters).toEqual({
+      metrics: { status: 'found', filter: eq('job', 'hosted-exporters/hosted-exporters-api') },
+      logs: { status: 'found', filter: eq('service_name', 'hosted-exporters/hosted-exporters-api') },
+      traces: { status: 'found', filter: eq('resource.service.name', 'hosted-exporters-api') },
+      profiles: { status: 'found', filter: eq('service_name', 'ebpf/hosted-exporters/hosted-exporters-api') },
+    });
+  });
+
+  it('chooses nothing without a namespace when the service exists in several', () => {
+    const translation = translateServiceName({ service: 'hosted-exporters-api' }, values);
+
+    expect(translation.filters.metrics).toEqual({
+      status: 'ambiguous',
+      label: 'job',
+      values: ['hosted-exporters/hosted-exporters-api', 'other/hosted-exporters-api'],
+    });
+    expect(translation.filters.traces).toEqual({
+      status: 'found',
+      filter: eq('resource.service.name', 'hosted-exporters-api'),
+    });
+  });
+
+  it('leaves a signal unchecked when its values are not available, and uses the labels the user chose', () => {
+    const translation = translateServiceName({ service: 'banking' }, {}, { logs: 'app' });
+
+    expect(translation.filters.logs).toEqual({ status: 'unchecked', filter: eq('app', 'banking') });
   });
 });

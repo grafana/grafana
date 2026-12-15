@@ -9326,6 +9326,15 @@
       "traces": "Traces"
     },
     "fallback": {
+      "alerts-count_one": "{{count}} firing alert names a service",
+      "alerts-count_other": "{{count}} firing alerts name a service",
+      "alerts-empty": "No firing alert names a service right now.",
+      "alerts-error-title": "Could not load the alerts",
+      "alerts-grafana": "Grafana",
+      "alerts-open": "Open",
+      "alerts-open-aria": "Open {{alert}} on {{service}} in a drilldown app",
+      "alerts-source-label": "Alertmanager to read alerts from",
+      "alerts-subtitle": "The most urgent firing alerts that name a service. Open one in a drilldown app.",
       "ambiguous": "Several services match: {{values}}",
       "capped": "The data source holds more values than are listed",
       "capped-detail": "Only the first {{max}} values are read.",

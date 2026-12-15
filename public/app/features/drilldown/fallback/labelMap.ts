@@ -119,13 +119,36 @@ export function translateServiceLabel(
   chosen: Partial<Record<Signal, string>> = {}
 ): Translation | undefined {
   const name = parseServiceValue(picked.signal, picked.label, picked.value);
-  if (name === undefined) {
-    return undefined;
-  }
+  return name === undefined
+    ? undefined
+    : translate(name, valuesBySignal, chosen, {
+        signal: picked.signal,
+        filter: equals(picked.label, picked.value.trim()),
+      });
+}
 
+/**
+ * Translates a service known only by its name, and its namespace when it has one, into the label of every signal. An
+ * alert names its service this way, with no data source it came from, so every signal is matched against the values its
+ * data source holds. The arguments are those of `translateServiceLabel`.
+ */
+export function translateServiceName(
+  name: ServiceName,
+  valuesBySignal: Partial<Record<Signal, readonly string[]>> = {},
+  chosen: Partial<Record<Signal, string>> = {}
+): Translation {
+  return translate(name, valuesBySignal, chosen);
+}
+
+function translate(
+  name: ServiceName,
+  valuesBySignal: Partial<Record<Signal, readonly string[]>>,
+  chosen: Partial<Record<Signal, string>>,
+  own?: { signal: Signal; filter: TargetFilter }
+): Translation {
   const filterIn = (signal: Signal): SignalFilter => {
-    if (signal === picked.signal) {
-      return { status: 'found', filter: equals(picked.label, picked.value.trim()) };
+    if (own !== undefined && signal === own.signal) {
+      return { status: 'found', filter: own.filter };
     }
     const label = chosen[signal] ?? SERVICE_LABELS[signal][0];
     const values = valuesBySignal[signal];
