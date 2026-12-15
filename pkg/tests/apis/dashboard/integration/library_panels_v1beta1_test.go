@@ -156,10 +156,13 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 			})
 			t.Run("preserve plugin settings across create and update", func(t *testing.T) {
 				const id = int64(9007199254740993)
-				targets := []any{map[string]any{
-					"refId": "A", "queryIDs": []any{id, -id}, "maxDataPoints": int64(500),
-					"resultAssertions": map[string]any{"maxFrames": int64(2), "futureOption": true},
-				}}
+				targets := []any{
+					map[string]any{
+						"refId": "A", "queryIDs": []any{id, -id}, "maxDataPoints": int64(500),
+						"resultAssertions": map[string]any{"maxFrames": int64(2), "futureOption": true},
+					},
+					map[string]any{"refId": "B", "maxDataPoints": nil},
+				}
 				in := &unstructured.Unstructured{Object: map[string]any{
 					"apiVersion": dashv1beta1.APIVERSION, "kind": "LibraryPanel",
 					"metadata": map[string]any{"name": "panel-integers"},
@@ -569,6 +572,8 @@ func TestIntegrationLibraryPanelBetaRespectsFieldValidation(t *testing.T) {
 				"spec":{"title":"Library title","panel":{"type":"text","maxPerRow":"legacy","futureSetting":false}}
 			}`), &fixture))
 			fixture.SetName("beta-validation-" + strings.ToLower(mode))
+			targets := []any{map[string]any{"refId": "A", "maxDataPoints": nil}}
+			require.NoError(t, unstructured.SetNestedSlice(fixture.Object, targets, "spec", "panel", "targets"))
 			warnings.Reset()
 			got, err := beta.Create(t.Context(), &fixture, metav1.CreateOptions{FieldValidation: mode})
 			if mode == metav1.FieldValidationStrict {
@@ -586,6 +591,7 @@ func TestIntegrationLibraryPanelBetaRespectsFieldValidation(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, found)
 			require.Equal(t, "legacy", actual["maxPerRow"])
+			require.Equal(t, targets, actual["targets"])
 			require.Equal(t, false, actual["futureSetting"])
 		})
 	}

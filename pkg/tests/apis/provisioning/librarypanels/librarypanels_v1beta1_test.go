@@ -125,7 +125,7 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	require.NoError(t, unstructured.SetNestedField(saved.Object, false, "spec", "panel", "hideTimeOverride"))
 	const queryID = int64(9007199254740993)
 	targets := []any{map[string]any{
-		"refId": "A", "expr": "up", "queryID": queryID,
+		"refId": "A", "expr": "up", "queryID": queryID, "maxDataPoints": nil,
 		"resultAssertions": map[string]any{"maxFrames": int64(2), "futureOption": true},
 		"pluginOptions":    map[string]any{"ids": []any{-queryID, queryID}},
 	}}
@@ -236,6 +236,8 @@ func TestIntegrationLibraryPanelGitExportPreservesLegacySettings(t *testing.T) {
 				"status":{"missing":{"aliasColors":{"series":"red"},"maxDataPoints":200}}
 			}`), &legacy))
 			legacy.SetName(panelName)
+			targets := []any{map[string]any{"refId": "A", "maxDataPoints": nil}}
+			require.NoError(t, unstructured.SetNestedSlice(legacy.Object, targets, "spec", "targets"))
 			_, err = alpha.Resource.Create(t.Context(), &legacy, metav1.CreateOptions{})
 			require.NoError(t, err)
 			legacy.SetName(invalidName)
@@ -268,6 +270,7 @@ func TestIntegrationLibraryPanelGitExportPreservesLegacySettings(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, found)
 			require.Equal(t, int64(200), settings["maxDataPoints"])
+			require.Equal(t, targets, settings["targets"])
 			require.Equal(t, map[string]any{"series": "red"}, settings["aliasColors"])
 
 			// A fresh import checks portability, not just updating an existing object.
@@ -291,6 +294,7 @@ func TestIntegrationLibraryPanelGitExportPreservesLegacySettings(t *testing.T) {
 			require.Equal(t, "historical", copySettings["maxPerRow"])
 			require.Equal(t, counter, copySettings["pluginCounter"])
 			require.Equal(t, int64(200), copySettings["maxDataPoints"])
+			require.Equal(t, targets, copySettings["targets"])
 			require.Equal(t, map[string]any{"series": "red"}, copySettings["aliasColors"])
 		})
 	}

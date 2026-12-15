@@ -3,6 +3,8 @@ package v0alpha1
 import (
 	"encoding/json"
 	"math"
+	"os"
+	"os/exec"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -10,12 +12,27 @@ import (
 	data "github.com/grafana/grafana-plugin-sdk-go/experimental/apis/datasource/v0alpha1"
 )
 
+// The SDK reads GF_PLUGIN_JSON_V2 once at process startup.
+func TestLibraryPanelSDKDecoders(t *testing.T) {
+	exe, err := os.Executable()
+	require.NoError(t, err)
+	for _, v2 := range []string{"false", "true"} {
+		t.Run("GF_PLUGIN_JSON_V2="+v2, func(t *testing.T) {
+			cmd := exec.CommandContext(t.Context(), exe, "-test.run=^TestLibraryPanelQuery")
+			cmd.Env = append(os.Environ(), "GF_PLUGIN_JSON_V2="+v2)
+			out, err := cmd.CombinedOutput()
+			require.NoError(t, err, "%s", out)
+		})
+	}
+}
+
 func TestLibraryPanelQueryKeepsAlphaContract(t *testing.T) {
 	for _, input := range []string{
 		`{"refId":"A","datasource":"$source","intervalMs":1.5,"extra":{"unset":null}}`,
 		`{"refId":"A","datasource":"prom","maxDataPoints":"42"}`,
 		`{"refId":"B","datasource":{"uid":"u","type":"prometheus","apiVersion":"v0alpha1"},"maxDataPoints":23}`,
 		`{"refId":"A","hide":"not a boolean"}`,
+		`{"refId":"A","maxDataPoints":null,"hide":"not a boolean"}`,
 		`{"maxDataPoints":"not a number"}`,
 	} {
 		var sdk data.DataQuery
@@ -41,6 +58,7 @@ func TestLibraryPanelQueryPreservesExplicitAndOmittedFields(t *testing.T) {
 		`{}`,
 		`{"refId":"A","resultAssertions":{"maxFrames":2,"futureOption":true},"timeRange":{"from":"now-5m","extra":42}}`,
 		`{"refId":"B","hide":false,"maxDataPoints":0,"intervalMs":0}`,
+		`{"refId":"C","maxDataPoints":null,"plugin":{"maxDataPoints":42,"unset":null}}`,
 	} {
 		var query LibraryPanelQuery
 		require.NoError(t, json.Unmarshal([]byte(input), &query))

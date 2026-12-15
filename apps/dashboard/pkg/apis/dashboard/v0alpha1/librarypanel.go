@@ -99,12 +99,23 @@ type LibraryPanelQuery struct {
 func (LibraryPanelQuery) OpenAPIModelName() string { return data.DataQuery{}.OpenAPIModelName() }
 
 func (q *LibraryPanelQuery) UnmarshalJSON(b []byte) error {
-	var typed data.DataQuery
-	if err := typed.UnmarshalJSON(b); err != nil {
-		return err
-	}
 	var fields common.Unstructured
 	if err := fields.UnmarshalJSON(b); err != nil {
+		return err
+	}
+	// The older SDK decoder rejects a cleared limit. Omit it only for
+	// validation so both decoders preserve the original null on the wire.
+	if limit, ok := fields.Object["maxDataPoints"]; ok && limit == nil {
+		delete(fields.Object, "maxDataPoints")
+		var err error
+		b, err = fields.MarshalJSON()
+		if err != nil {
+			return err
+		}
+		fields.Object["maxDataPoints"] = nil
+	}
+	var typed data.DataQuery
+	if err := typed.UnmarshalJSON(b); err != nil {
 		return err
 	}
 	// Alpha clients expect an object and an integer even when a legacy

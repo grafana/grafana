@@ -40,7 +40,7 @@ func TestLibraryPanelQueryLimit(t *testing.T) {
 	}{
 		{int64(math.MinInt64), true}, {int64(math.MaxInt64), true}, {float64(42), true}, {"42", true},
 		{1.5, false}, {float64(-9223372036854775809), false}, {float64(1 << 63), false},
-		{"9223372036854775808", false}, {nil, false},
+		{"9223372036854775808", false}, {"", false}, {false, false}, {nil, true},
 	} {
 		beta := &dashv1beta1.LibraryPanel{Spec: dashv1beta1.LibraryPanelSpec{
 			Title: "Library", Panel: map[string]any{"type": "text", "targets": []any{

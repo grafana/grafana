@@ -54,8 +54,8 @@ func ValidateLibraryPanelStorageFields(spec dashv1beta1.LibraryPanelSpec) field.
 		query, _ := target.(map[string]any)
 		path := panelPath.Child("targets").Index(i)
 		checkDatasource(query["datasource"], path.Child("datasource"))
-		if limit, ok := query["maxDataPoints"]; ok && !validQueryLimit(limit) {
-			errs = append(errs, field.Invalid(path.Child("maxDataPoints"), field.OmitValueType{}, "must be a 64-bit integer"))
+		if limit := query["maxDataPoints"]; limit != nil && !validQueryLimit(limit) {
+			errs = append(errs, field.Invalid(path.Child("maxDataPoints"), field.OmitValueType{}, "must be a 64-bit integer or null"))
 		}
 	}
 	return errs

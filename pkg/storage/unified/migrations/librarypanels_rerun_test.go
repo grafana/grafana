@@ -70,6 +70,7 @@ func testLibraryPanelMigrationRerun(t *testing.T, enableKV bool) {
 		Kind: 1,
 		Model: json.RawMessage(`{"type":"text","title":"Display title",
 			"options":{"content":"from SQL"},"additionalProperties":"plugin setting",
+			"targets":[{"refId":"A","maxDataPoints":null}],
 			"maxDataPoints":200,"repeat":"host","hideTimeOverride":false}`),
 	})
 	require.NoError(t, err)
@@ -143,6 +144,9 @@ func testLibraryPanelMigrationRerun(t *testing.T, enableKV bool) {
 			require.Equal(t, item.GetName() == panel.UID, found)
 			if found {
 				require.Equal(t, "plugin setting", value)
+				targets, _, err := unstructured.NestedSlice(item.Object, "spec", "panel", "targets")
+				require.NoError(t, err)
+				require.Equal(t, []any{map[string]any{"refId": "A", "maxDataPoints": nil}}, targets)
 			}
 		}
 		require.ElementsMatch(t, []string{"before", panel.UID, "after"}, names)
