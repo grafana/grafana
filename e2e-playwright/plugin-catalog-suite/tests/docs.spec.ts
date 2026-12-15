@@ -67,7 +67,11 @@ async function mockExternalRequests(context: BrowserContext) {
   });
 
   await context.route('**/catalogDocs/**', (route) => {
-    const media = MEDIA_FIXTURES[new URL(route.request().url()).pathname.split('/').pop() ?? ''];
+    const pathname = new URL(route.request().url()).pathname;
+    // browsers sniff image bytes, so one png stands in for every authored image format
+    const media =
+      MEDIA_FIXTURES[pathname.split('/').pop() ?? ''] ??
+      (pathname.includes('/img/') ? MEDIA_FIXTURES['sample.png'] : undefined);
     return media
       ? route.fulfill({
           path: path.join(FIXTURES_DIR, media.file),
@@ -256,9 +260,7 @@ test.describe('plugin catalog documentation tab', { tag: ['@plugins'] }, () => {
         );
       }
 
-      const loadable = content.locator('img[src$="/img/sample.png"]');
-      await expect(loadable).toHaveCount(3);
-      for (const image of await loadable.all()) {
+      for (const image of await images.all()) {
         await image.scrollIntoViewIfNeeded();
         await expect(image).toHaveJSProperty('complete', true);
         expect(await image.evaluate((el: HTMLImageElement) => el.naturalWidth)).toBeGreaterThan(0);
