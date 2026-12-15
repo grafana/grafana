@@ -1859,6 +1859,12 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		}, attrs(spans[1]))
 	})
 
+	t.Run("a dual-write copy of a create legacy storage accepted is not rejected", func(t *testing.T) {
+		s, _ := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(grafanarest.WithMirroredCreate(ctx), dashboardIn(t, "c"))
+		require.NoError(t, err)
+	})
+
 	t.Run("an update that keeps the folder does not walk", func(t *testing.T) {
 		s, reads := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
 		updated := dashboardIn(t, "c")

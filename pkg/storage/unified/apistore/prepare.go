@@ -465,11 +465,11 @@ func (s *Storage) ensureParentFolderWritable(ctx context.Context, obj, previous 
 //
 // Folders other than parent are read as the service identity, so folders the caller cannot see still
 // count. A walk that cannot finish allows the write: the check is best effort, and the cascade
-// controller lists a folder's contents again before releasing it. A dual-write copy of an update legacy
-// storage already accepted is not checked: legacy is the source of truth then, and rejecting the copy
+// controller lists a folder's contents again before releasing it. A dual-write copy of a create or
+// update legacy storage already accepted is not checked: legacy is the source of truth then, and rejecting the copy
 // would leave the two stores apart.
 func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, parent, previous utils.GrafanaMetaAccessor) error {
-	if grafanarest.IsMirroredUpdate(ctx) {
+	if grafanarest.IsMirroredUpdate(ctx) || grafanarest.IsMirroredCreate(ctx) {
 		return nil
 	}
 	moving := previous != nil
