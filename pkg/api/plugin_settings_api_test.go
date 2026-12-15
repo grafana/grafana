@@ -40,6 +40,7 @@ func TestAppSettingsAPIAvailability(t *testing.T) {
 				featuremgmt.FlagApppluginsHandleProxyRequests: true,
 			})
 			cfg := setting.NewCfg()
+			cfg.AppSubURL = "/grafana"
 			if tc.standalone {
 				cfg.Target = []string{"router"}
 			}
@@ -53,6 +54,9 @@ func TestAppSettingsAPIAvailability(t *testing.T) {
 				hs.clientConfigProvider = nil
 			}
 			require.Equal(t, tc.want, hs.appSettingsAPI() != nil)
+			if tc.want {
+				require.Equal(t, "/grafana", hs.appSettingsAPI().AppSubURL)
+			}
 			if tc.want && !tc.proxyDisabled {
 				return
 			}

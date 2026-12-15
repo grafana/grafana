@@ -39,7 +39,7 @@ func (p *LocalProvider) GetMeta(ctx context.Context, ref PluginRef) (*Result, er
 	}
 
 	moduleHash := p.moduleHashCalc.ModuleHash(ctx, ref.ID, ref.Version)
-	spec := pluginStorePluginToMeta(plugin, moduleHash)
+	spec := PluginStorePluginToMeta(plugin, moduleHash)
 	return &Result{
 		Meta: spec,
 		TTL:  defaultLocalTTL,

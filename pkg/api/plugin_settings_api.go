@@ -2,15 +2,20 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
+	"path"
 
 	"github.com/open-feature/go-sdk/openfeature"
 
+	pluginsv0alpha1 "github.com/grafana/grafana/apps/plugins/pkg/apis/plugins/v0alpha1"
+	"github.com/grafana/grafana/apps/plugins/pkg/app/meta"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	legacyplugins "github.com/grafana/grafana/pkg/legacyapi/plugins"
 	"github.com/grafana/grafana/pkg/router"
 	contextmodel "github.com/grafana/grafana/pkg/services/contexthandler/model"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginroute/appsettings"
 	"github.com/grafana/grafana/pkg/web"
 )
 
@@ -38,7 +43,11 @@ func (hs *HTTPServer) appSettingsAPIHandler(sub legacyplugins.Subresource) web.H
 		if sub == legacyplugins.Resources || sub == legacyplugins.Proxy {
 			call.Path = web.Params(c.Req)["*"]
 		}
-		h.Serve(c.Resp, c.Req, hs.namespacer(c.GetOrgID()), call)
+		r := c.Req
+		if sub == legacyplugins.Settings && r.Method == http.MethodPost {
+			r = r.WithContext(appsettings.WithLegacySettingsWrite(ctx, pluginID))
+		}
+		h.Serve(c.Resp, r, hs.namespacer(c.GetOrgID()), call)
 		if sub == legacyplugins.Settings && c.Req.Method == http.MethodPost && c.Resp.Status() == http.StatusOK {
 			hs.pluginContextProvider.InvalidateSettingsCache(ctx, pluginID)
 		}
@@ -54,7 +63,19 @@ func (hs *HTTPServer) appSettingsAPI() *legacyplugins.Handler {
 		return nil
 	}
 	return &legacyplugins.Handler{
-		API: http.HandlerFunc(hs.clientConfigProvider.DirectlyServeHTTP),
+		AppSubURL: hs.Cfg.AppSubURL,
+		API:       http.HandlerFunc(hs.clientConfigProvider.DirectlyServeHTTP),
+		MetadataFallback: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			plugin, ok := hs.pluginStore.Plugin(r.Context(), path.Base(r.URL.Path))
+			if !ok {
+				http.Error(w, "Plugin not found", http.StatusNotFound)
+				return
+			}
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(&pluginsv0alpha1.Meta{
+				Spec: meta.PluginStorePluginToMeta(plugin, hs.pluginAssets.ModuleHash(r.Context(), plugin)),
+			})
+		}),
 		MetadataAPI: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			caller, err := identity.GetRequester(r.Context())
 			if err != nil {

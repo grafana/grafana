@@ -138,6 +138,8 @@ func TestIntegrationAppPluginLegacySettingsWithoutPluginRecord(t *testing.T) {
 				require.Equal(t, testAppID, (*response.Result)["id"])
 				require.Equal(t, false, (*response.Result)["enabled"])
 			}
+			denied := legacySettings(helper, helper.Org1.None)
+			require.Equal(t, http.StatusForbidden, denied.Response.StatusCode, string(denied.Body))
 			saveTestAppSettings(t, helper)
 			response := legacySettings(helper, helper.Org1.Admin)
 			require.Equal(t, http.StatusOK, response.Response.StatusCode, string(response.Body))

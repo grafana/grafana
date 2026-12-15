@@ -129,7 +129,19 @@ func TestGetAuthorizerPermissions(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, tc.appDecision, decision, "%s %s", attr.Verb, attr.Subresource)
 			}
-			decision, _, err := auth.Authorize(t.Context(), authorizer.AttributesRecord{Verb: "get"})
+			legacyCtx := WithLegacySettingsWrite(ctx, "test-app")
+			for _, verb := range []string{"get", "create", "update", "delete"} {
+				decision, _, err := auth.Authorize(legacyCtx, authorizer.AttributesRecord{Verb: verb, Resource: "app", Name: "instance", ResourceRequest: true})
+				require.NoError(t, err)
+				require.Equal(t, tc.writeDecision, decision, "legacy settings %s", verb)
+			}
+			decision, _, err := auth.Authorize(WithLegacySettingsWrite(ctx, "other-app"), authorizer.AttributesRecord{Verb: "delete", Resource: "app", Name: "instance", ResourceRequest: true})
+			require.NoError(t, err)
+			require.Equal(t, tc.installDecision, decision, "legacy context is scoped to the plugin")
+			decision, _, err = auth.Authorize(legacyCtx, authorizer.AttributesRecord{Verb: "get", Resource: "app", Name: "instance", Subresource: "health", ResourceRequest: true})
+			require.NoError(t, err)
+			require.Equal(t, tc.appDecision, decision, "legacy settings context does not authorize plugin calls")
+			decision, _, err = auth.Authorize(t.Context(), authorizer.AttributesRecord{Verb: "get"})
 			require.Error(t, err)
 			require.Equal(t, authorizer.DecisionDeny, decision, "discovery still requires a requester")
 		})

@@ -47,6 +47,9 @@ func (h *Handler) pluginMetadata(r *http.Request, namespace, pluginID string) (*
 		api = h.API
 	}
 	rsp, err := upstream.Do(api, r, http.MethodGet, metadataPath, nil, nil)
+	if err == nil && rsp.Status == http.StatusNotFound && h.MetadataFallback != nil {
+		rsp, err = upstream.Do(h.MetadataFallback, r, http.MethodGet, metadataPath, nil, nil)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -107,6 +110,7 @@ func (h *Handler) pluginMetadata(r *http.Request, namespace, pluginID string) (*
 			}
 		}
 	}
+	result.DefaultNavURL = path.Join(h.AppSubURL, result.DefaultNavURL)
 	return result, nil
 }
 

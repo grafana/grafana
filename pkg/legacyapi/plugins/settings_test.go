@@ -203,3 +203,62 @@ func TestSettingsDatasourceMetadata(t *testing.T) {
 	require.Equal(t, map[string]any{}, got["secureJsonFields"])
 	require.Empty(t, got["defaultNavUrl"])
 }
+
+func TestSettingsNavigationSubpath(t *testing.T) {
+	for _, tc := range []struct{ name, include, want string }{
+		{"page", `{"name":"Overview","type":"page","defaultNav":true}`, "/grafana/plugins/my-app/page/overview"},
+		{"dashboard", `{"name":"Overview","type":"dashboard","uid":"overview","defaultNav":true}`, "/grafana/d/overview"},
+		{"no default navigation", `{"name":"Overview","type":"page"}`, "/grafana"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path == metadataPath {
+					_, _ = w.Write([]byte(strings.Replace(appMetadata, `{"name":"Overview","type":"page","defaultNav":true}`, tc.include, 1)))
+				} else {
+					w.WriteHeader(http.StatusNotFound)
+				}
+			})
+			w := httptest.NewRecorder()
+			r := httptest.NewRequest(http.MethodGet, "/api/plugins/my-app/settings", nil)
+			(&Handler{API: api, AppSubURL: "/grafana"}).Serve(w, r, "default", Call{PluginID: "my-app", Subresource: Settings})
+			require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+			require.Equal(t, tc.want, decode(t, w)["defaultNavUrl"])
+		})
+	}
+}
+
+func TestSettingsMetadataFallback(t *testing.T) {
+	for _, tc := range []struct {
+		name                                 string
+		metadataStatus, settingsStatus, want int
+		fallback                             bool
+	}{
+		{"missing plugin record", http.StatusNotFound, http.StatusNotFound, http.StatusOK, true},
+		{"settings access still required", http.StatusNotFound, http.StatusForbidden, http.StatusForbidden, true},
+		{"metadata permission denied", http.StatusForbidden, 0, http.StatusForbidden, false},
+		{"metadata unavailable", http.StatusServiceUnavailable, 0, http.StatusServiceUnavailable, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			called := false
+			h := &Handler{
+				API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == metadataPath {
+						w.WriteHeader(tc.metadataStatus)
+						return
+					}
+					require.Equal(t, settingsPath, r.URL.Path)
+					w.WriteHeader(tc.settingsStatus)
+				}),
+				MetadataFallback: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					called = true
+					require.Equal(t, metadataPath, r.URL.Path)
+					_, _ = w.Write([]byte(appMetadata))
+				}),
+			}
+			w := httptest.NewRecorder()
+			h.Serve(w, httptest.NewRequest(http.MethodGet, "/api/plugins/my-app/settings", nil), "default", Call{PluginID: "my-app", Subresource: Settings})
+			require.Equal(t, tc.want, w.Code, w.Body.String())
+			require.Equal(t, tc.fallback, called)
+		})
+	}
+}

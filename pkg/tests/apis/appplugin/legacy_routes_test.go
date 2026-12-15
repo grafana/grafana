@@ -7,11 +7,15 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 
 	"github.com/grafana/grafana/pkg/apiserver/rest"
+	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/org"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
@@ -348,6 +352,49 @@ func TestIntegrationAppPluginLegacyAutoEnabledSettingsWrites(t *testing.T) {
 			settings := legacySettings(helper, helper.Org1.Admin)
 			require.Equal(t, true, (*settings.Result)["enabled"])
 			require.Equal(t, map[string]any{"saved": true}, (*settings.Result)["jsonData"])
+		})
+	}
+}
+
+func TestIntegrationAppPluginLegacySettingsWritePermission(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	for _, tc := range []struct {
+		name    string
+		mode    rest.DualWriterMode
+		rewrite bool
+	}{
+		{name: "legacy", mode: rest.Mode0},
+		{name: "API with legacy storage", mode: rest.Mode0, rewrite: true},
+		{name: "API with unified storage", mode: rest.Mode5, rewrite: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var flags []string
+			if tc.rewrite {
+				flags = append(flags, featuremgmt.FlagApppluginsRewriteLegacyAPIs)
+			}
+			helper := setupHelperWithPlugin(t, tc.mode, testAppSetup{noBackend: true}, flags...)
+			writer := helper.CreateUser("settings-writer", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
+				Actions: []string{pluginaccesscontrol.ActionWrite}, Resource: "plugins", ResourceID: testAppID, ResourceAttribute: "id",
+			}})
+			wrongPlugin := helper.CreateUser("other-plugin-writer", apis.Org1, org.RoleNone, []resourcepermissions.SetResourcePermissionCommand{{
+				Actions: []string{pluginaccesscontrol.ActionWrite}, Resource: "plugins", ResourceID: "other-app", ResourceAttribute: "id",
+			}})
+			for _, enabled := range []bool{true, true, false, true} {
+				body, err := json.Marshal(map[string]any{"enabled": enabled, "jsonData": map[string]any{"saved": true}})
+				require.NoError(t, err)
+				denied := apis.DoRequest(helper, apis.RequestParams{User: wrongPlugin, Method: http.MethodPost, Path: "/api/plugins/" + testAppID + "/settings", Body: body}, new(any))
+				require.Equal(t, http.StatusForbidden, denied.Response.StatusCode, string(denied.Body))
+				response := apis.DoRequest(helper, apis.RequestParams{User: writer, Method: http.MethodPost, Path: "/api/plugins/" + testAppID + "/settings", Body: body}, new(any))
+				require.Equal(t, http.StatusOK, response.Response.StatusCode, string(response.Body))
+				settings := legacySettings(helper, helper.Org1.Admin)
+				require.Equal(t, http.StatusOK, settings.Response.StatusCode, string(settings.Body))
+				require.Equal(t, enabled, (*settings.Result)["enabled"])
+			}
+			if tc.rewrite {
+				client := helper.GetResourceClient(apis.ResourceClientArgs{User: writer, GVR: gvrSettings})
+				err := client.Resource.Delete(t.Context(), instanceName, metav1.DeleteOptions{})
+				require.True(t, apierrors.IsForbidden(err), "direct API deletes still need install permission: %v", err)
+			}
 		})
 	}
 }

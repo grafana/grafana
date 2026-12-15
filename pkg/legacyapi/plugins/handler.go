@@ -11,6 +11,8 @@ import (
 
 // Handler answers legacy app plugin calls from the app settings API.
 type Handler struct {
+	// AppSubURL preserves the deployment prefix in legacy navigation URLs.
+	AppSubURL string
 	// API serves app settings API requests. Handler passes it copies of the
 	// legacy request with their path changed, so it must authenticate them as
 	// the caller of the legacy endpoint: from the request's context or its
@@ -19,6 +21,9 @@ type Handler struct {
 	// MetadataAPI can use a service identity to read public plugin metadata.
 	// When nil, metadata is read through API as the caller.
 	MetadataAPI http.Handler
+	// MetadataFallback can supply local metadata before a Plugin record is synced.
+	// It is used only when the metadata API returns not found.
+	MetadataFallback http.Handler
 }
 
 // Serve delegates authorization to the APIs as the caller of the legacy request.
