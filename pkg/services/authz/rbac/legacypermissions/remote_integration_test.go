@@ -171,13 +171,14 @@ func TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUser(t *testing.T) {
 	// The process anonymous role is not the tenant's role, so the server does not use it.
 	serverCfg := loaderConfig(true)
 	serverCfg.Anonymous.OrgRole = "Editor"
+	migrated := &observingMigratedResolver{}
 	loader := legacypermissions.NewEnforcedLoader(func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
 		provider := providers[request.NamespaceValue(ctx)]
 		if provider == nil {
 			return nil, status.Error(codes.Internal, "unexpected tenant")
 		}
 		return provider(ctx)
-	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), serverCfg, nil, nil)
+	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), serverCfg, migrated, nil)
 	client := startRemoteReplica(t, loader)
 
 	id := int64(7)
@@ -190,10 +191,12 @@ func TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUser(t *testing.T) {
 		code     codes.Code
 		// basicRole is the basic role whose grants the result contains. Empty means none.
 		basicRole string
+		// subject is the identity that the server sends to Zanzana. Empty skips the check.
+		subject string
 	}{
-		{name: "render key without a user", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, basicRole: "Admin"},
-		{name: "render ignores caller claims", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", InternalId: &id, HasUniqueId: true, OrgRole: "Viewer", IsGrafanaAdmin: true, TeamIds: []int64{9}, Groups: []string{"group"}}, basicRole: "Admin"},
-		{name: "render without UID", identity: &authzv1.LegacyPermissionIdentity{Type: "render"}, basicRole: "Admin"},
+		{name: "render key without a user", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, basicRole: "Admin", subject: "render:0"},
+		{name: "render ignores caller claims", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", InternalId: &id, HasUniqueId: true, OrgRole: "Viewer", IsGrafanaAdmin: true, TeamIds: []int64{9}, Groups: []string{"group"}}, basicRole: "Admin", subject: "render:0"},
+		{name: "render without UID", identity: &authzv1.LegacyPermissionIdentity{Type: "render"}, basicRole: "Admin", subject: "render:0"},
 		{name: "render in global org", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, global: true, code: codes.InvalidArgument},
 		{name: "render without org membership", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, noOrg: true, code: codes.InvalidArgument},
 		{name: "anonymous", identity: &authzv1.LegacyPermissionIdentity{Type: "anonymous", Uid: "0", OrgRole: "Viewer"}, basicRole: "Viewer"},
@@ -202,6 +205,7 @@ func TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUser(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, ns := range []string{"stacks-1", "stacks-2"} {
+				migrated.requester = nil
 				req := &authzv1.LegacyGetUserPermissionsRequest{Namespace: ns, GlobalOrg: tc.global, NoOrgMembership: tc.noOrg, Identity: tc.identity}
 				permissions, err := tryReceivePermissions(t, client, req)
 				if tc.code != codes.OK {
@@ -209,6 +213,14 @@ func TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUser(t *testing.T) {
 					continue
 				}
 				require.NoError(t, err)
+				if tc.subject != "" {
+					// Zanzana resolves team grants from groups, so the server must not pass caller groups.
+					require.NotNil(t, migrated.requester)
+					require.Equal(t, tc.subject, migrated.requester.GetUID())
+					require.Empty(t, migrated.requester.GetGroups())
+					require.Empty(t, migrated.requester.GetExternalGroups())
+					require.Empty(t, migrated.requester.GetTeams())
+				}
 				want := []ac.Permission{sharedWithMe}
 				if tc.basicRole != "" {
 					want = append(want, ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:" + ns + "-" + tc.basicRole})
