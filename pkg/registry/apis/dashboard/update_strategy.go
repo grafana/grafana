@@ -31,9 +31,14 @@ func (s dashboardUpdateStrategy) PrepareForUpdate(ctx context.Context, obj, old 
 	if err != nil {
 		return
 	}
-	meta.SetManagedFields(slices.DeleteFunc(slices.Clone(meta.GetManagedFields()), func(entry metav1.ManagedFieldsEntry) bool {
-		return entry.APIVersion != s.apiVersion
-	}))
+	managers := meta.GetManagedFields()
+	if slices.ContainsFunc(managers, func(entry metav1.ManagedFieldsEntry) bool {
+		return entry.APIVersion == s.apiVersion
+	}) {
+		meta.SetManagedFields(slices.DeleteFunc(slices.Clone(managers), func(entry metav1.ManagedFieldsEntry) bool {
+			return entry.APIVersion != s.apiVersion
+		}))
+	}
 	empty := obj.DeepCopyObject()
 	if err := runtime.SetZeroValue(empty); err != nil {
 		return

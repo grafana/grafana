@@ -45,3 +45,21 @@ func TestDashboardUpdateStrategyKeepsOnlyManagersOfTheServedVersion(t *testing.T
 	require.Equal(t, oldManagers, old.ManagedFields, "the stored object must not change")
 	require.Nil(t, updated.Status.Conversion)
 }
+
+func TestDashboardUpdateStrategyKeepsAllManagersWhenNoneUseTheServedVersion(t *testing.T) {
+	strategy := dashboardUpdateStrategy{
+		grafanaregistry.NewStrategy(runtime.NewScheme(), dashv2.DashboardResourceInfo.GroupVersion()),
+		dashv2.APIVERSION,
+	}
+
+	updated := &dashv2.Dashboard{}
+	updated.ManagedFields = []metav1.ManagedFieldsEntry{
+		{Manager: "terraform", Operation: metav1.ManagedFieldsOperationApply, APIVersion: dashv1.APIVERSION},
+		{Manager: "legacy", Operation: metav1.ManagedFieldsOperationUpdate, APIVersion: dashv0.APIVERSION},
+	}
+	managers := slices.Clone(updated.ManagedFields)
+
+	strategy.PrepareForUpdate(t.Context(), updated, updated.DeepCopy())
+
+	require.Equal(t, managers, updated.ManagedFields)
+}
