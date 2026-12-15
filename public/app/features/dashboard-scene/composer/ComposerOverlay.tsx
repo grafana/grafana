@@ -23,24 +23,12 @@ import {
 const TAB_SELECTOR = '[role="tab"]';
 /** The dashboard controls (time picker, refresh, save, share, variables) stay usable in Composer. */
 const CONTROLS_SELECTOR = `[data-testid="${selectors.pages.Dashboard.Controls}"]`;
-/** The panel actions (PanelActionsPopover), portalled into the dashboard container, sometimes over another panel. */
-const PANEL_ACTIONS_SELECTOR = '[data-edit-actions="panel"]';
-/** The panel actions while a menu or picker opened from them shows in another portal. */
-const HELD_PANEL_ACTIONS_SELECTOR = `${PANEL_ACTIONS_SELECTOR}[data-keep-open]`;
-/** The panel's drag handle, which an untitled panel shows in its panel actions. */
-const PANEL_DRAG_HANDLE_SELECTOR = `${PANEL_ACTIONS_SELECTOR} [data-testid="${selectors.components.Panels.Panel.HoverWidget.dragIcon}"]`;
 /** The dashboard body's scroll container in the sidebar layout, a sibling of the overlay. */
 const BODY_SCROLLER_SELECTOR = `[data-testid="${selectors.components.DashboardSidebarSplitter.bodyContainer}"]`;
 /** The extension sidebar, docked or floating: never part of the document Composer annotates. */
 const EXTENSION_SIDEBAR_SELECTOR = '[data-extension-sidebar]';
 /** What keeps its own cursor in Composer: the dashboard controls, and the pins and anchors on the overlay. */
 const OWN_CURSORS = [CONTROLS_SELECTOR, `${CONTROLS_SELECTOR} *`, '[data-composer-capture-exclude] *'].join(', ');
-/** Also the panel actions, while they take their own presses: not while the overlay is paused or capturing. */
-const OWN_CURSORS_WITH_PANEL_ACTIONS = [OWN_CURSORS, PANEL_ACTIONS_SELECTOR, `${PANEL_ACTIONS_SELECTOR} *`].join(', ');
-/** While a pick is pending the drag handle drags nothing, so it does not show the move cursor. */
-const HELD_DRAG_HANDLE_CURSOR = {
-  [`& ${PANEL_DRAG_HANDLE_SELECTOR}, & ${PANEL_DRAG_HANDLE_SELECTOR} *`]: { cursor: 'default' },
-};
 /** A drawn rectangle smaller than this, in CSS pixels on either side, is ignored. */
 const MIN_REGION_SIZE = 8;
 /** How far from the pointer the pick hint sits. */
@@ -103,14 +91,12 @@ const EMPTY_LAYOUT: Layout = {
  * The layer itself takes no pointer events: outlines, the hover outline, the region draft and the hint are
  * drawn on it, so pointer moves and the wheel reach the document underneath (tooltips, crosshairs and hover
  * states keep working). While a pick is pending, presses, clicks and drags on the document body are Composer's: taken on the
- * window in the capture phase before anything underneath sees them, so panel drag, graph drag-to-zoom, and
- * the menus and links in the content never start. With Select on, a click picks the element under it and a press
- * that moves 8px draws a region, or selects the elements it covers when the pick asks for that; with Screenshot, a
- * drag draws a region and a click does nothing. Tab headers, the dashboard controls and the panel actions stay
- * usable, apart from the panel actions' drag handle; a menu opened from the panel actions closes on Escape or a
- * press elsewhere, and that press only closes it. Above the layer sit the annotation pins and the anchors the plugin
- * portals its editor into. All positions are relative to this layer and re-measured on scroll, resize and layout
- * changes.
+ * window in the capture phase before anything underneath sees them, so panel drag, graph drag-to-zoom,
+ * menus and links never start. With Select on, a click picks the element under it and a press that moves
+ * 8px draws a region, or selects the elements it covers when the pick asks for that; with Screenshot, a drag
+ * draws a region and a click does nothing. Tab headers and the dashboard controls stay usable. Above the layer sit the
+ * annotation pins and the anchors the plugin portals its editor into. All positions are relative to this
+ * layer and re-measured on scroll, resize and layout changes.
  */
 export function ComposerOverlay({
   session,
@@ -143,10 +129,6 @@ export function ComposerOverlay({
   const dragStartRef = useRef<{ x: number; y: number; moved: boolean; region: boolean } | null>(null);
   /** A finished or ignored drag swallows the click that follows its pointer-up. */
   const swallowClickRef = useRef(false);
-  /** The press in progress began in the panel actions: the click it ends in is theirs, or picks nothing. */
-  const pressedPanelActionsRef = useRef(false);
-  /** The press in progress came while a menu opened from the panel actions showed: if it closed it, it picks nothing. */
-  const closingMenuRef = useRef(false);
   const [draft, setDraft] = useState<Box | null>(null);
   /**
    * While a Select drag picks elements: the boxes of those it covers so far, outlined as it runs, and whether
@@ -325,54 +307,6 @@ export function ComposerOverlay({
     }
   }, []);
 
-  /** Whether a menu or picker opened from the panel actions shows. */
-  const isPanelActionsHeld = useCallback(
-    () => Boolean(rootRef.current?.parentElement?.querySelector(HELD_PANEL_ACTIONS_SELECTOR)),
-    []
-  );
-
-  /**
-   * Whether an Escape is for the panel actions, or for a menu or picker they opened, portalled outside the container.
-   * Either closes on it and stops it there, before the dashboard's own Escape handlers see it.
-   */
-  const isPanelActionsEscape = useCallback(
-    (target: EventTarget | null): boolean => {
-      const container = rootRef.current?.parentElement;
-      if (!(target instanceof Element) || !container) {
-        return false;
-      }
-      if (container.contains(target)) {
-        return Boolean(target.closest(PANEL_ACTIONS_SELECTOR));
-      }
-      // Focus moves into a menu as it opens; an Escape from the page itself or from beside it is not the menu's.
-      return (
-        isPanelActionsHeld() &&
-        target !== target.ownerDocument.body &&
-        !target.closest(EXTENSION_SIDEBAR_SELECTOR) &&
-        !target.closest(TOOLS_HOST_SELECTOR)
-      );
-    },
-    [isPanelActionsHeld]
-  );
-
-  /**
-   * While a menu or picker opened from the panel actions shows, passes a copy of a press Composer takes to the page's
-   * body, and says whether one showed. A menu closes on a press outside it, which it listens for on the document, and
-   * Composer keeps this press from getting there. From the body, the copy reaches the document and the window, but
-   * neither the dashboard nor React's handlers. The group by picker closes on the click instead, which it listens for
-   * on the window, where Composer's own listener does not keep it away.
-   */
-  const passPressToPanelActionsMenus = useCallback(
-    (press: PointerEvent): boolean => {
-      if (!isPanelActionsHeld()) {
-        return false;
-      }
-      document.body.dispatchEvent(new PointerEvent(press.type, press));
-      return true;
-    },
-    [isPanelActionsHeld]
-  );
-
   useEffect(() => {
     if (!picking) {
       setHovered(null);
@@ -381,11 +315,10 @@ export function ComposerOverlay({
     }
     // Escape cancels a drag and otherwise does nothing: a stray key press must not end the session. It is
     // still swallowed before any other Escape handler (exit edit, close view panel) sees it, except inside an
-    // annotation anchor: that Escape belongs to the plugin's editor. One for the panel actions closes them, or the
-    // menu they opened.
+    // annotation anchor: that Escape belongs to the plugin's editor.
     const onKeyDown = (event: KeyboardEvent) => {
       const fromAnchor = event.target instanceof Node && anchorHostRef.current?.contains(event.target);
-      if (event.key !== 'Escape' || fromAnchor || isPanelActionsEscape(event.target)) {
+      if (event.key !== 'Escape' || fromAnchor) {
         return;
       }
       event.preventDefault();
@@ -400,7 +333,7 @@ export function ComposerOverlay({
       window.removeEventListener('blur', cancelDrag);
       window.removeEventListener('scroll', cancelDrag, { capture: true });
     };
-  }, [picking, cancelDrag, isPanelActionsEscape]);
+  }, [picking, cancelDrag]);
 
   /**
    * The rectangle between the press and the pointer, in viewport coordinates, clamped to the overlay (the
@@ -573,19 +506,12 @@ export function ComposerOverlay({
     if (!picking || paused || capturing || !(drags(tool) || tool === 'remove')) {
       return;
     }
-    /** `closingMenu`: made while a menu or picker opened from the panel actions showed, so it only closes it. */
-    let press: { x: number; y: number; pointerId: number; dragged: boolean; closingMenu: boolean } | undefined;
+    let press: { x: number; y: number; pointerId: number; dragged: boolean } | undefined;
     const onDown = (event: PointerEvent) => {
       const onOwnLayer = event.target instanceof Node && rootRef.current?.contains(event.target);
       press =
         event.button === 0 && !onOwnLayer && isOverControls(event.clientX, event.clientY)
-          ? {
-              x: event.clientX,
-              y: event.clientY,
-              pointerId: event.pointerId,
-              dragged: false,
-              closingMenu: isPanelActionsHeld(),
-            }
+          ? { x: event.clientX, y: event.clientY, pointerId: event.pointerId, dragged: false }
           : undefined;
     };
     const onMove = (event: PointerEvent) => {
@@ -597,8 +523,7 @@ export function ComposerOverlay({
           return;
         }
         press.dragged = true;
-        // One that closed a menu draws and picks nothing, like a drag with Remove; its click is still swallowed.
-        dragStartRef.current = { x: press.x, y: press.y, moved: true, region: drags(tool) && !press.closingMenu };
+        dragStartRef.current = { x: press.x, y: press.y, moved: true, region: drags(tool) };
         // Undo what the press began on the control it started on, such as focus or an open menu.
         const focused = document.activeElement;
         if (focused instanceof HTMLElement && rootRef.current?.parentElement?.contains(focused)) {
@@ -646,19 +571,7 @@ export function ComposerOverlay({
       window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointercancel', onCancel, true);
     };
-  }, [
-    picking,
-    paused,
-    capturing,
-    tool,
-    isOverControls,
-    isPanelActionsHeld,
-    toDraft,
-    showDraft,
-    clearDraft,
-    finishDrag,
-    hideHint,
-  ]);
+  }, [picking, paused, capturing, tool, isOverControls, toDraft, showDraft, clearDraft, finishDrag, hideHint]);
 
   // Outlives the pick the drag resolved, since its click arrives after the pick has ended.
   useEffect(() => {
@@ -668,11 +581,6 @@ export function ComposerOverlay({
         event.preventDefault();
         // Also keeps the annotation-label and variable picks below from treating it as a click.
         event.stopImmediatePropagation();
-        // That also keeps it from the group by picker, which closes on a click outside it that it listens for on the
-        // window. It gets a copy from the page's body instead, which Composer's own click handlers leave alone.
-        if (isPanelActionsHeld()) {
-          document.body.dispatchEvent(new MouseEvent(event.type, event));
-        }
       }
     };
     const onDown = () => {
@@ -685,7 +593,7 @@ export function ComposerOverlay({
       window.removeEventListener('click', onClick, true);
       window.removeEventListener('pointerdown', onDown, true);
     };
-  }, [isPanelActionsHeld]);
+  }, []);
 
   // With Select, a click on an annotation's name or its switch (both are labels) picks it, and the layer is not toggled.
   useEffect(() => {
@@ -753,23 +661,11 @@ export function ComposerOverlay({
     /** A tab header keeps switching tabs, except while a capture renders the current one. */
     const isUsableTab = (target: Element) => !capturing && Boolean(target.closest(TAB_SELECTOR));
     /**
-     * What a target in the panel actions is while they take their own presses and clicks: one of the actions, or the
-     * drag handle, which drags nothing and picks nothing. Null elsewhere, and while the overlay is paused or capturing:
-     * then the panel actions are held like the rest of the body.
-     */
-    const panelActionsAt = (target: EventTarget | null): 'action' | 'drag-handle' | null => {
-      if (paused || capturing || !(target instanceof Element) || !target.closest(PANEL_ACTIONS_SELECTOR)) {
-        return null;
-      }
-      return target.closest(PANEL_DRAG_HANDLE_SELECTOR) ? 'drag-handle' : 'action';
-    };
-    /**
      * On the body, and not where the sticky controls band is: content scrolled under it is covered by it.
-     * The point check covers a target the band does not contain, such as the overlay's own layer. The panel
-     * actions are not part of the body while they take their own presses.
+     * The point check covers a target the band does not contain, such as the overlay's own layer.
      */
     const onBody = (event: MouseEvent): event is MouseEvent & { target: Element } =>
-      isOnDocumentBody(event.target) && !panelActionsAt(event.target) && !isOverControls(event.clientX, event.clientY);
+      isOnDocumentBody(event.target) && !isOverControls(event.clientX, event.clientY);
 
     /** With Select, a variable's control is picked whole, like a panel: its value picker does not open. */
     const variableAt = (target: EventTarget | null): HTMLElement | null => {
@@ -800,14 +696,10 @@ export function ComposerOverlay({
       return Boolean(pick && isDataLayer(pick.ref));
     };
 
-    /**
-     * With Text, a press inside an element selects its text: the browser's default, not the page's handlers. One that
-     * closes a menu opened from the panel actions selects nothing.
-     */
+    /** With Text, a press inside an element selects its text: the browser's default, not the page's handlers. */
     const selectsText = (event: MouseEvent): boolean =>
       tool === 'text' &&
       picking &&
-      !closingMenuRef.current &&
       !paused &&
       !capturing &&
       event.button === 0 &&
@@ -819,34 +711,14 @@ export function ComposerOverlay({
         event.stopPropagation();
         return;
       }
-      if (
-        (onBody(event) && !isUsableTab(event.target)) ||
-        variableAt(event.target) ||
-        panelActionsAt(event.target) === 'drag-handle'
-      ) {
+      if ((onBody(event) && !isUsableTab(event.target)) || variableAt(event.target)) {
         event.preventDefault();
         event.stopPropagation();
       }
     };
 
     const onPointerDown = (event: PointerEvent) => {
-      const panelActions = panelActionsAt(event.target);
-      pressedPanelActionsRef.current = Boolean(panelActions);
-      closingMenuRef.current = false;
-      if (panelActions) {
-        swallowClickRef.current = false;
-        if (panelActions === 'drag-handle') {
-          // No panel drag starts from it while a pick is pending.
-          event.preventDefault();
-          event.stopPropagation();
-        }
-        return;
-      }
-      const variable = variableAt(event.target);
-      if (variable || (onBody(event) && !isUsableTab(event.target))) {
-        closingMenuRef.current = passPressToPanelActionsMenus(event);
-      }
-      if (variable) {
+      if (variableAt(event.target)) {
         // Kept from the value picker; a drag from here still draws a region, through the controls' drag.
         event.preventDefault();
         event.stopPropagation();
@@ -871,9 +743,8 @@ export function ComposerOverlay({
       event.stopPropagation();
       // Any primary-button press may become a drag. With Select a click picks an element and a drag selects
       // what it covers; Screenshot draws a region; with Remove a click marks an element and a drag does
-      // nothing, not even pick on release, as does a drag from a press that closed a menu opened from the
-      // panel actions. Inside the extension sidebar nothing starts, should a host stack the sidebar under the
-      // document.
+      // nothing, not even pick on release. Inside
+      // the extension sidebar nothing starts, should a host stack the sidebar under the document.
       if (
         event.button !== 0 ||
         !picking ||
@@ -883,12 +754,7 @@ export function ComposerOverlay({
       ) {
         return;
       }
-      dragStartRef.current = {
-        x: event.clientX,
-        y: event.clientY,
-        moved: false,
-        region: drags(tool) && !closingMenuRef.current,
-      };
+      dragStartRef.current = { x: event.clientX, y: event.clientY, moved: false, region: drags(tool) };
     };
 
     const onPointerMove = (event: PointerEvent) => {
@@ -1015,34 +881,15 @@ export function ComposerOverlay({
     };
 
     const onClick = (event: MouseEvent) => {
-      const panelActions = panelActionsAt(event.target);
-      const pressedPanelActions = pressedPanelActionsRef.current;
-      pressedPanelActionsRef.current = false;
-      if (panelActions === 'action') {
-        return;
-      }
-      // The drag handle's click, and one that a press in the panel actions ends in elsewhere, pick nothing.
-      if (panelActions || pressedPanelActions) {
-        event.preventDefault();
-        event.stopPropagation();
-        return;
-      }
       const variable = variableAt(event.target);
       if (!variable && (!onBody(event) || isUsableTab(event.target))) {
         return;
       }
-      // Keep clicks meant for Composer away from legends and links in the panel.
+      // Legends, links and panel menus never respond to a click while Composer is open.
       event.preventDefault();
       event.stopPropagation();
       if (swallowClickRef.current) {
         swallowClickRef.current = false;
-        return;
-      }
-      // A press made while a menu or picker opened from the panel actions showed only closes it. The group by picker
-      // closes on this very click, so whether one still shows now says nothing.
-      const closedMenu = closingMenuRef.current;
-      closingMenuRef.current = false;
-      if (closedMenu) {
         return;
       }
       // A capture renders the current tab: nothing changes under it until it settles.
@@ -1109,7 +956,6 @@ export function ComposerOverlay({
     session,
     isOnDocumentBody,
     isOverControls,
-    passPressToPanelActionsMenus,
     toDraft,
     showDraft,
     clearDraft,
@@ -1119,8 +965,8 @@ export function ComposerOverlay({
     boxFor,
   ]);
 
-  // Show the active tool's cursor on the dashboard content, leaving the controls that take their own presses alone:
-  // the dashboard controls, and the panel actions unless the overlay is paused or capturing.
+  // The cursor says what a press does: a crosshair while Select is on, the arrow otherwise, since nothing in
+  // the document body responds to a click. Set on the container, so the dashboard controls keep theirs.
   useEffect(() => {
     const container = rootRef.current?.parentElement;
     if (!container) {
@@ -1128,7 +974,7 @@ export function ComposerOverlay({
     }
     const active = picking && !paused && !capturing;
     const picker = tool === 'text' ? styles.cursorText : tool === 'remove' ? styles.cursorRemove : styles.cursorPicking;
-    const classNames = [active ? picker : paused || capturing ? styles.cursorHeld : styles.cursorInert];
+    const classNames = [active ? picker : styles.cursorInert];
     if (active && pickMode === 'element' && tool !== 'text') {
       classNames.push(styles.cursorPickingVariables);
     }
@@ -1144,7 +990,6 @@ export function ComposerOverlay({
     styles.cursorText,
     styles.cursorRemove,
     styles.cursorInert,
-    styles.cursorHeld,
     styles.cursorPickingVariables,
   ]);
 
@@ -1936,25 +1781,18 @@ function getStyles(theme: GrafanaTheme2) {
       background: 'transparent',
       pointerEvents: 'none',
     }),
-    // On the container the overlay covers, outside the controls that keep their own cursors.
+    // On the container the overlay covers, outside the dashboard controls, which keep their own cursors.
     cursorPicking: css({
-      [`& *:not(${OWN_CURSORS_WITH_PANEL_ACTIONS})`]: { cursor: 'crosshair' },
-      ...HELD_DRAG_HANDLE_CURSOR,
+      [`& *:not(${OWN_CURSORS})`]: { cursor: 'crosshair' },
     }),
     cursorInert: css({
-      [`& *:not(${OWN_CURSORS_WITH_PANEL_ACTIONS})`]: { cursor: 'default' },
-    }),
-    // Paused or capturing: the panel actions are held too.
-    cursorHeld: css({
       [`& *:not(${OWN_CURSORS})`]: { cursor: 'default' },
     }),
     cursorText: css({
-      [`& *:not(${OWN_CURSORS_WITH_PANEL_ACTIONS})`]: { cursor: 'text', userSelect: 'text' },
-      ...HELD_DRAG_HANDLE_CURSOR,
+      [`& *:not(${OWN_CURSORS})`]: { cursor: 'text', userSelect: 'text' },
     }),
     cursorRemove: css({
-      [`& *:not(${OWN_CURSORS_WITH_PANEL_ACTIONS})`]: { cursor: 'pointer' },
-      ...HELD_DRAG_HANDLE_CURSOR,
+      [`& *:not(${OWN_CURSORS})`]: { cursor: 'pointer' },
     }),
     // With Select, variables and annotation layers in the controls are picked like panels.
     cursorPickingVariables: css({

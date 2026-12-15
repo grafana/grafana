@@ -12,6 +12,7 @@ import { Dropdown, ElementSelectionContext, Icon, IconButton, Tooltip, useStyles
 import { getFocusStyles, PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 
+import { useComposerHoldsBody } from '../../composer/useComposerHoldsBody';
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { useIsMobileEditDeprecated } from '../../utils/mobileEditDeprecation';
@@ -97,6 +98,9 @@ function PanelActionsPopoverWrapper({
   const { hasOpenOverlay, setOverlayOpen } = usePanelActionsOverlays();
   // Read in the same render as the menu closing, so opening the picker from the menu never lets the popover close.
   const isGroupByPickerOpen = useIsGroupByPickerOpen(panel);
+  // In Composer the panel actions work only with the Pointer tool, between turns and captures. Otherwise the overlay
+  // takes presses on them, so they are hidden rather than shown unresponsive, which also closes what they opened.
+  const isHeldByComposer = useComposerHoldsBody(dashboard);
 
   const isExpanded = Boolean(viewPanel);
   const headerControls = useMemo(
@@ -123,6 +127,7 @@ function PanelActionsPopoverWrapper({
               onDragHandleSlotChange={setDragHandleSlot}
             />
           }
+          disabled={isHeldByComposer}
           showOutsideEditMode
           keyboardAccessible
           openOnTap
@@ -132,7 +137,6 @@ function PanelActionsPopoverWrapper({
           zIndex={theme.zIndex.dropdown}
           shiftPadding={getSidebarShiftPadding}
           ariaLabel={t('dashboard-scene.panel-actions-popover.aria-label', 'Panel actions')}
-          name="panel"
         >
           {children}
         </EditActionsPopover>
