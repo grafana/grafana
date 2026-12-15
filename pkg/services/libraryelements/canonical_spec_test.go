@@ -66,6 +66,7 @@ func TestCanonicalLibraryPanelSpecRoundTrip(t *testing.T) {
 		"options": {"pluginSpecific": {"enabled": false, "threshold": 42}},
 		"fieldConfig": {"defaults": {}, "overrides": []},
 		"targets": [{"refId": "A", "datasource": "$source", "expr": "up"}],
+		"futureSetting": {"enabled": false},
 		"repeat": "region",
 		"repeatDirection": "v",
 		"timeFrom": "now-6h",
@@ -86,6 +87,7 @@ func TestCanonicalLibraryPanelSpecRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Library title", nested.Title)
 	require.Equal(t, "Panel title", nested.Panel["title"])
+	require.Equal(t, map[string]any{"enabled": false}, nested.Panel["futureSetting"])
 	require.Equal(t, "region", nested.Panel["repeat"])
 	require.Equal(t, "v", nested.Panel["repeatDirection"])
 	require.Equal(t, "now-6h", nested.Panel["timeFrom"])
@@ -107,6 +109,7 @@ func TestCanonicalLibraryPanelSpecRoundTrip(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, original.ObjectMeta, converted.ObjectMeta)
 	require.Equal(t, original.Status.Warnings, converted.Status.Warnings)
+	require.Equal(t, original.Status.Missing, converted.Status.Missing)
 	require.Equal(t, false, converted.Status.Missing.Object["hideTimeOverride"])
 	require.Equal(t, before, original)
 	again, err := ToCanonicalLibraryPanelSpec(converted)
@@ -155,26 +158,6 @@ func TestCanonicalLibraryPanelSpecValidation(t *testing.T) {
 			}
 		})
 	}
-}
-
-func TestCanonicalLibraryPanelSpecPreservesUnknownSettings(t *testing.T) {
-	flat, status, err := LegacyModelToLibraryPanel("Library title", json.RawMessage(`{
-		"type":"text",
-		"futureSetting":{"enabled":false}
-	}`))
-	require.NoError(t, err)
-	original := &dashv0.LibraryPanel{Spec: flat, Status: status}
-
-	nested, err := ToCanonicalLibraryPanelSpec(original)
-	require.NoError(t, err)
-	require.Equal(t, map[string]any{"enabled": false}, nested.Panel["futureSetting"])
-	body, err := json.Marshal(nested)
-	require.NoError(t, err)
-	require.Empty(t, dashv1.ValidateLibraryPanelSpec(body))
-
-	roundTrip, err := nested.ToV0Alpha1(original)
-	require.NoError(t, err)
-	require.Equal(t, original.Status.Missing, roundTrip.Status.Missing)
 }
 
 func TestLibraryPanelVersionConversionsKeepLegacyGraph(t *testing.T) {

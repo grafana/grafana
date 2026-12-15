@@ -214,11 +214,38 @@ func (s *libraryPanelBetaWatchStorage) Watch(ctx context.Context, opts *metainte
 	if err != nil {
 		return nil, err
 	}
-	return watch.Filter(stream, func(event watch.Event) (watch.Event, bool) {
-		obj, err := libraryPanelBetaResult(event.Object, nil)
-		if err != nil {
-			return watch.Event{Type: watch.Error, Object: &apierrors.NewInternalError(err).ErrStatus}, true
+	// Unlike watch.Filter, the forwarder must be able to stop mid-send when
+	// the HTTP handler disconnects without draining the last event.
+	result := make(chan watch.Event)
+	proxy := watch.NewProxyWatcher(result)
+	go func() {
+		defer close(result)
+		defer stream.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-proxy.StopChan():
+				return
+			case event, ok := <-stream.ResultChan():
+				if !ok {
+					return
+				}
+				obj, err := libraryPanelBetaResult(event.Object, nil)
+				if err != nil {
+					event = watch.Event{Type: watch.Error, Object: &apierrors.NewInternalError(err).ErrStatus}
+				} else {
+					event.Object = obj
+				}
+				select {
+				case <-ctx.Done():
+					return
+				case <-proxy.StopChan():
+					return
+				case result <- event:
+				}
+			}
 		}
-		return watch.Event{Type: event.Type, Object: obj}, true
-	}), nil
+	}()
+	return proxy, nil
 }
