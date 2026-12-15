@@ -3106,7 +3106,7 @@ var (
 		},
 		{
 			Name:         "grafana.deprecationsV14",
-			Description:  "Uses TableNG for the stable Table component provided to external plugins",
+			Description:  "Preview replacements for deprecated APIs ahead of Grafana 14",
 			Stage:        FeatureStageExperimental,
 			Owner:        grafanaDatavizSquad,
 			HideFromDocs: true,

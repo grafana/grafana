@@ -226,7 +226,7 @@ export const FlagKeys = {
   GrafanaDashboardVariablesMigration: "grafana.dashboardVariablesMigration",
   /** Enables the auto-height feature for dashboard panels */
   GrafanaDashboardsAutoHeightPanels: "grafana.dashboardsAutoHeightPanels",
-  /** Uses TableNG for the stable Table component provided to external plugins */
+  /** Preview replacements for deprecated APIs ahead of Grafana 14 */
   GrafanaDeprecationsV14: "grafana.deprecationsV14",
   /** Enables the draft dashboard lifecycle: new dashboards can be created as drafts that stay hidden from list and search until they are published */
   GrafanaDraftDashboards: "grafana.draftDashboards",
@@ -1619,7 +1619,7 @@ export const useFlagGrafanaDashboardsAutoHeightPanels = (options?: ReactFlagEval
 };
 
 /**
- * Uses TableNG for the stable Table component provided to external plugins
+ * Preview replacements for deprecated APIs ahead of Grafana 14
  *
  * **Details:**
  * - flag key: `grafana.deprecationsV14`

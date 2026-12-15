@@ -3512,11 +3512,14 @@
     {
       "metadata": {
         "name": "grafana.deprecationsV14",
-        "resourceVersion": "1797343058065",
-        "creationTimestamp": "2026-12-15T13:57:38Z"
+        "resourceVersion": "1797350122925",
+        "creationTimestamp": "2026-12-15T13:57:38Z",
+        "annotations": {
+          "grafana.app/updatedTimestamp": "2026-12-15 15:55:22.925772 +0000 UTC"
+        }
       },
       "spec": {
-        "description": "Uses TableNG for the stable Table component provided to external plugins",
+        "description": "Preview replacements for deprecated APIs ahead of Grafana 14",
         "stage": "experimental",
         "codeowner": "@grafana/dataviz-squad",
         "frontend": true,
