@@ -49,10 +49,10 @@ import {
   notifyExtensionSidebarClosed,
   releaseFloatingExtensionSidebarHolds,
   resolveExtensionSidebarDockSide,
-  resolveExtensionSidebarPresentation,
   setFloatingExtensionSidebarHeightOptions,
   subscribeToExtensionSidebarPresentation,
 } from './extensionSidebarLayout';
+import { reduce, type SlotAction, type SlotEnv, type SlotList } from './extensionSidebarSlots';
 import { EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, getComponentMetaFromComponentId } from './extensionSidebarUtils';
 
 const EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarWidth';
@@ -176,20 +176,25 @@ interface ExtensionSidebarContextProps {
   children: ReactNode;
 }
 
+/** What decides where a sidebar may show: the flags as the provider last rendered them, the picks as they are. */
+const readPicks: SlotEnv['picks'] = (pluginId) => ({
+  presentation: getRequestedExtensionSidebarPresentation(pluginId),
+  dockSide: getRequestedExtensionSidebarDockSide(pluginId),
+});
+
 export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarContextProps) => {
-  const [props, setProps] = useState<Record<string, unknown> | undefined>(undefined);
-  const requestedPresentation = useSyncExternalStore(
-    subscribeToExtensionSidebarPresentation,
-    getRequestedExtensionSidebarPresentation
-  );
-  const floatingOverridden = useSyncExternalStore(
-    subscribeToExtensionSidebarPresentation,
-    isExtensionSidebarFloatingOverridden
-  );
   // Turning the flag off docks a sidebar the user floated; the override (Composer) floats it regardless.
   const canFloat = useFlagGrafanaExtensionSidebarFloating();
   // The left and bottom docks need their own flag on top of floating's.
   const canPlace = useFlagGrafanaExtensionSidebarPlacements() && canFloat;
+  const flags = useRef({ canFloat, canPlace });
+  useLayoutEffect(() => {
+    flags.current = { canFloat, canPlace };
+  });
+  const readEnv = useCallback(
+    (): SlotEnv => ({ ...flags.current, override: isExtensionSidebarFloatingOverridden(), picks: readPicks }),
+    []
+  );
   const requestedDockSide = useSyncExternalStore(
     subscribeToExtensionSidebarPresentation,
     getRequestedExtensionSidebarDockSide
@@ -269,53 +274,87 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     [links, pluginMap]
   );
 
-  // check if the stored docked component is still available
-  let defaultDockedComponentId: string | undefined;
-  if (storedDockedPluginId) {
-    const dockedMeta = getComponentMetaFromComponentId(storedDockedPluginId);
-    if (dockedMeta) {
-      defaultDockedComponentId = storedDockedPluginId;
-    }
-  }
-  const [dockedComponentId, setDockedComponentId] = useState<string | undefined>(defaultDockedComponentId);
-  const dockedPluginId = getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId;
-  const presentation: ExtensionSidebarPresentation = resolveExtensionSidebarPresentation(
-    requestedPresentation,
-    canFloat,
-    dockedPluginId,
-    floatingOverridden
+  // The open sidebars and the slot each holds. Every change to them is an action, applied to the state as it is.
+  const [slots, setSlots] = useState<SlotList>(() => {
+    const dockedMeta = storedDockedPluginId ? getComponentMetaFromComponentId(storedDockedPluginId) : undefined;
+    const componentIds = storedDockedPluginId && dockedMeta ? [storedDockedPluginId] : [];
+    return reduce(
+      [],
+      { type: 'restore', componentIds },
+      { canFloat, canPlace, override: isExtensionSidebarFloatingOverridden(), picks: readPicks }
+    );
+  });
+  // Read before React renders again, so whatever acts right after an action sees where the sidebars are now.
+  const latest = useRef(slots);
+  const dispatch = useCallback(
+    (action: SlotAction) => {
+      const next = reduce(latest.current, action, readEnv());
+      if (next !== latest.current) {
+        latest.current = next;
+        setSlots(next);
+      }
+    },
+    [readEnv]
   );
-  const floatingHidden = dockedComponentId !== undefined && presentation === 'floating' && floatingHeld;
+
+  // The occupant: the only open sidebar, with the slot it holds.
+  const occupant = slots.at(-1);
+  const dockedComponentId = occupant?.componentId;
+  const props = occupant?.props;
+  const dockedPluginId = getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId;
+  const presentation: ExtensionSidebarPresentation = occupant?.slot === 'floating' ? 'floating' : 'docked';
+  const floatingHidden = presentation === 'floating' && floatingHeld;
+
+  // A sidebar moves when the user, its plugin or the Composer override changes its layout, and when a flag changes.
+  const overridden = useRef(isExtensionSidebarFloatingOverridden());
+  useLayoutEffect(
+    () =>
+      subscribeToExtensionSidebarPresentation((move) => {
+        const override = isExtensionSidebarFloatingOverridden();
+        if (override !== overridden.current) {
+          overridden.current = override;
+          dispatch({ type: 'override', on: override });
+        }
+        if (move) {
+          dispatch({ type: 'move', pluginId: move.pluginId, to: move.to });
+        }
+      }),
+    [dispatch]
+  );
+  const flagsSeen = useRef({ canFloat, canPlace });
+  useEffect(() => {
+    if (flagsSeen.current.canFloat !== canFloat || flagsSeen.current.canPlace !== canPlace) {
+      flagsSeen.current = { canFloat, canPlace };
+      dispatch({ type: 'env' });
+    }
+  }, [canFloat, canPlace, dispatch]);
 
   useEffect(() => {
     if (isLoading) {
       return;
     }
-
-    if (dockedComponentId) {
-      const dockedMeta = getComponentMetaFromComponentId(dockedComponentId);
-      if (dockedMeta) {
-        const plugin = availableComponents.get(dockedMeta.pluginId);
-        if (!plugin || !plugin.addedComponents.some((c) => c.title === dockedMeta.componentTitle)) {
-          setDockedComponentId(undefined);
-        }
-      } else {
-        // no component found, so we clear the docked component id
-        setDockedComponentId(undefined);
-      }
-    }
-  }, [isLoading, availableComponents, dockedComponentId]);
+    // A component its plugin no longer offers, or that names none, closes.
+    dispatch({
+      type: 'offered',
+      isOffered: (componentId) => {
+        const meta = getComponentMetaFromComponentId(componentId);
+        const plugin = meta ? availableComponents.get(meta.pluginId) : undefined;
+        return !!meta && !!plugin?.addedComponents.some((c) => c.title === meta.componentTitle);
+      },
+    });
+  }, [isLoading, availableComponents, dockedComponentId, dispatch]);
 
   const setDockedComponentWithProps = useCallback(
     (componentId: string | undefined, props?: Record<string, unknown>) => {
-      // Any request to open it shows a floating sidebar a page holds hidden.
-      if (componentId !== undefined) {
-        releaseFloatingExtensionSidebarHolds();
+      if (componentId === undefined) {
+        dispatch({ type: 'close' });
+        return;
       }
-      setProps(props);
-      setDockedComponentId(componentId);
+      // Any request to open it shows a floating sidebar a page holds hidden.
+      releaseFloatingExtensionSidebarHolds();
+      dispatch({ type: 'open', componentId, props });
     },
-    [setDockedComponentId]
+    [dispatch]
   );
 
   useEffect(() => {
@@ -337,7 +376,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
     };
 
     const closeSidebarHandler = () => {
-      setDockedComponentId(undefined);
+      dispatch({ type: 'close' });
     };
 
     const toggleSidebarHandler = (event: ToggleExtensionSidebarEvent) => {
@@ -362,7 +401,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
       closeSubscription.unsubscribe();
       toggleSubscription.unsubscribe();
     };
-  }, [setDockedComponentWithProps, availableComponents, dockedComponentId, floatingHidden]);
+  }, [setDockedComponentWithProps, dispatch, availableComponents, dockedComponentId, floatingHidden]);
 
   // Closing the sidebar, or replacing its component, ends what lived in it (a Composer session).
   const shownComponentId = useRef(dockedComponentId);
@@ -444,7 +483,11 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
         setFloatingExtensionSidebarHeight: (height) =>
           height === undefined ? removeStoredFloatingHeight() : setStoredFloatingHeight(height),
         presentation,
-        dockSide: resolveExtensionSidebarDockSide(requestedDockSide, canPlace, dockedPluginId),
+        // A floating sidebar docks on the side its plugin picked, once it docks.
+        dockSide:
+          occupant && occupant.slot !== 'floating'
+            ? occupant.slot
+            : resolveExtensionSidebarDockSide(requestedDockSide, canPlace, dockedPluginId),
         floatingHidden,
         props,
       }}
