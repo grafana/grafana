@@ -58,6 +58,10 @@ type StatusReader interface {
 type ProvenanceStore interface {
 	GetProvenances(ctx context.Context, org int64, resourceType string) (map[string]ngmodels.Provenance, error)
 	GetProvenancesByUIDs(ctx context.Context, org int64, resourceType string, uids []string) (map[string]ngmodels.Provenance, error)
+}
+
+// SourceURLStore is an optional extension of ProvenanceStore for callers that also store rule source URLs.
+type SourceURLStore interface {
 	GetSourceURLs(ctx context.Context, org int64, resourceType string) (map[string]string, error)
 	GetSourceURLsByUIDs(ctx context.Context, org int64, resourceType string, uids []string) (map[string]string, error)
 }
@@ -598,14 +602,16 @@ func (ctx *paginationContext) fetchAndFilterPage(log log.Logger, store rulestore
 			} else {
 				maps.Copy(ctx.provenanceRecords, pageProvenances)
 			}
-			pageSourceURLs, err := ctx.provenanceStore.GetSourceURLsByUIDs(ctx.opts.Ctx, ctx.opts.OrgID, (&ngmodels.AlertRule{}).ResourceType(), uids)
-			if err != nil {
-				return pageResult{}, fmt.Errorf("failed to load source URLs: %w", err)
-			}
-			if ctx.sourceURLs == nil {
-				ctx.sourceURLs = pageSourceURLs
-			} else {
-				maps.Copy(ctx.sourceURLs, pageSourceURLs)
+			if urlStore, ok := ctx.provenanceStore.(SourceURLStore); ok {
+				pageSourceURLs, err := urlStore.GetSourceURLsByUIDs(ctx.opts.Ctx, ctx.opts.OrgID, (&ngmodels.AlertRule{}).ResourceType(), uids)
+				if err != nil {
+					return pageResult{}, fmt.Errorf("failed to load source URLs: %w", err)
+				}
+				if ctx.sourceURLs == nil {
+					ctx.sourceURLs = pageSourceURLs
+				} else {
+					maps.Copy(ctx.sourceURLs, pageSourceURLs)
+				}
 			}
 		} else if ctx.provenanceRecords == nil {
 			// Not paginated, fetch all once
@@ -614,9 +620,11 @@ func (ctx *paginationContext) fetchAndFilterPage(log log.Logger, store rulestore
 			if err != nil {
 				return pageResult{}, fmt.Errorf("failed to load provenance: %w", err)
 			}
-			ctx.sourceURLs, err = ctx.provenanceStore.GetSourceURLs(ctx.opts.Ctx, ctx.opts.OrgID, (&ngmodels.AlertRule{}).ResourceType())
-			if err != nil {
-				return pageResult{}, fmt.Errorf("failed to load source URLs: %w", err)
+			if urlStore, ok := ctx.provenanceStore.(SourceURLStore); ok {
+				ctx.sourceURLs, err = urlStore.GetSourceURLs(ctx.opts.Ctx, ctx.opts.OrgID, (&ngmodels.AlertRule{}).ResourceType())
+				if err != nil {
+					return pageResult{}, fmt.Errorf("failed to load source URLs: %w", err)
+				}
 			}
 		}
 	}

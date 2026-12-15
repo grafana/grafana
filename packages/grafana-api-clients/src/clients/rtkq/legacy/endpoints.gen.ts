@@ -5436,6 +5436,9 @@ export type AlertRuleExportIsTheProvisionedFileExportOfModelsAlertRule = {
   notification_settings?: AlertRuleNotificationSettingsExportIsTheProvisionedExportOfModelsNotificationSettings;
   panelId?: number;
   record?: RecordIsTheProvisionedExportOfModelsRecord;
+  /** SourceURL is the external source that owns this provisioned rule.
+    Empty values are omitted so an export without a stored URL is unchanged. */
+  sourceUrl?: string;
   title?: string;
   uid?: string;
 };
