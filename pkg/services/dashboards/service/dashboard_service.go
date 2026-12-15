@@ -711,7 +711,7 @@ func (dr *DashboardServiceImpl) BuildSaveDashboardCommand(ctx context.Context, d
 		dash.FolderUID = folder.UID
 	}
 
-	isParentFolderChanged, err := dr.ValidateDashboardBeforeSave(ctx, dash, dto.Overwrite)
+	isParentFolderChanged, storedManager, err := dr.ValidateDashboardBeforeSave(ctx, dash, dto.Overwrite)
 	if err != nil {
 		return nil, err
 	}
@@ -742,13 +742,9 @@ func (dr *DashboardServiceImpl) BuildSaveDashboardCommand(ctx context.Context, d
 		}
 	}
 
-	if validateProvisionedDashboard {
-		provisionedData, err := dr.GetProvisionedDashboardDataByDashboardID(ctx, dash.ID)
-		if err != nil {
-			return nil, err
-		}
-
-		if provisionedData != nil {
+	if validateProvisionedDashboard && storedManager != nil {
+		kind := storedManager.Kind
+		if kind == utils.ManagerKindClassicFP || identity.IsRegisteredManagerKind(kind) { // nolint:staticcheck
 			return nil, dashboards.ErrDashboardCannotSaveProvisionedDashboard
 		}
 	}
@@ -781,19 +777,20 @@ func (dr *DashboardServiceImpl) BuildSaveDashboardCommand(ctx context.Context, d
 	return cmd, nil
 }
 
-func (dr *DashboardServiceImpl) ValidateDashboardBeforeSave(ctx context.Context, dashboard *dashboards.Dashboard, overwrite bool) (bool, error) {
+func (dr *DashboardServiceImpl) ValidateDashboardBeforeSave(ctx context.Context, dashboard *dashboards.Dashboard, overwrite bool) (bool, *utils.ManagerProperties, error) {
 	ctx, span := tracer.Start(ctx, "dashboards.service.ValidateDashboardBeforesave")
 	defer span.End()
 
 	isParentFolderChanged := false
 
 	var existingById *dashboards.Dashboard
+	var managerById *utils.ManagerProperties
 	var err error
 	if dashboard.ID > 0 {
 		// if ID is set and the dashboard is not found, ErrDashboardNotFound will be returned
-		existingById, err = dr.GetDashboard(ctx, &dashboards.GetDashboardQuery{OrgID: dashboard.OrgID, ID: dashboard.ID})
+		existingById, managerById, err = dr.getDashboardWithManagerThroughK8s(ctx, &dashboards.GetDashboardQuery{OrgID: dashboard.OrgID, ID: dashboard.ID})
 		if err != nil {
-			return false, err
+			return false, nil, err
 		}
 
 		if dashboard.UID == "" {
@@ -803,33 +800,36 @@ func (dr *DashboardServiceImpl) ValidateDashboardBeforeSave(ctx context.Context,
 	dashWithIdExists := (existingById != nil)
 
 	var existingByUid *dashboards.Dashboard
+	var managerByUid *utils.ManagerProperties
 	if dashboard.UID != "" {
-		existingByUid, err = dr.GetDashboard(ctx, &dashboards.GetDashboardQuery{OrgID: dashboard.OrgID, UID: dashboard.UID})
+		existingByUid, managerByUid, err = dr.getDashboardWithManagerThroughK8s(ctx, &dashboards.GetDashboardQuery{OrgID: dashboard.OrgID, UID: dashboard.UID})
 		if err != nil && !errors.Is(err, dashboards.ErrDashboardNotFound) {
-			return false, err
+			return false, nil, err
 		}
 	}
 	dashWithUidExists := (existingByUid != nil)
 
 	if !dashWithIdExists && !dashWithUidExists {
-		return false, nil
+		return false, nil, nil
 	}
 
 	if dashWithIdExists && dashWithUidExists && existingById.ID != existingByUid.ID {
-		return false, dashboards.ErrDashboardWithSameUIDExists
+		return false, nil, dashboards.ErrDashboardWithSameUIDExists
 	}
 
 	existing := existingById
+	manager := managerById
 
 	if !dashWithIdExists && dashWithUidExists {
 		dashboard.SetID(existingByUid.ID)
 		dashboard.SetUID(existingByUid.UID)
 		existing = existingByUid
+		manager = managerByUid
 	}
 
 	if (existing.IsFolder && !dashboard.IsFolder) ||
 		(!existing.IsFolder && dashboard.IsFolder) {
-		return isParentFolderChanged, dashboards.ErrDashboardTypeMismatch
+		return isParentFolderChanged, nil, dashboards.ErrDashboardTypeMismatch
 	}
 
 	if !dashboard.IsFolder && dashboard.FolderUID != existing.FolderUID {
@@ -841,16 +841,16 @@ func (dr *DashboardServiceImpl) ValidateDashboardBeforeSave(ctx context.Context,
 		if overwrite {
 			dashboard.SetVersion(existing.Version)
 		} else {
-			return isParentFolderChanged, dashboards.ErrDashboardVersionMismatch
+			return isParentFolderChanged, nil, dashboards.ErrDashboardVersionMismatch
 		}
 	}
 
 	// do not allow plugin dashboard updates without overwrite flag
 	if existing.PluginID != "" && !overwrite {
-		return isParentFolderChanged, dashboards.UpdatePluginDashboardError{PluginId: existing.PluginID}
+		return isParentFolderChanged, nil, dashboards.UpdatePluginDashboardError{PluginId: existing.PluginID}
 	}
 
-	return isParentFolderChanged, nil
+	return isParentFolderChanged, manager, nil
 }
 
 func (dr *DashboardServiceImpl) canSaveDashboard(ctx context.Context, user identity.Requester, dash *dashboards.Dashboard) (bool, error) {
@@ -1288,6 +1288,10 @@ func (dr *DashboardServiceImpl) SetDefaultPermissions(ctx context.Context, dto *
 
 func (dr *DashboardServiceImpl) GetDashboard(ctx context.Context, query *dashboards.GetDashboardQuery) (*dashboards.Dashboard, error) {
 	return dr.getDashboardThroughK8s(ctx, query)
+}
+
+func (dr *DashboardServiceImpl) GetDashboardWithManager(ctx context.Context, query *dashboards.GetDashboardQuery) (*dashboards.Dashboard, *utils.ManagerProperties, error) {
+	return dr.getDashboardWithManagerThroughK8s(ctx, query)
 }
 
 func (dr *DashboardServiceImpl) GetDashboardUIDByID(ctx context.Context, query *dashboards.GetDashboardRefByIDQuery) (*dashboards.DashboardRef, error) {
@@ -1746,13 +1750,18 @@ func (dr *DashboardServiceImpl) CleanUpDashboard(ctx context.Context, dashboardU
 // -----------------------------------------------------------------------------------------
 
 func (dr *DashboardServiceImpl) getDashboardThroughK8s(ctx context.Context, query *dashboards.GetDashboardQuery) (*dashboards.Dashboard, error) {
+	dash, _, err := dr.getDashboardWithManagerThroughK8s(ctx, query)
+	return dash, err
+}
+
+func (dr *DashboardServiceImpl) getDashboardWithManagerThroughK8s(ctx context.Context, query *dashboards.GetDashboardQuery) (*dashboards.Dashboard, *utils.ManagerProperties, error) {
 	// get uid if not passed in
 	if query.UID == "" {
 		result, err := dr.GetDashboardUIDByID(ctx, &dashboards.GetDashboardRefByIDQuery{
 			ID: query.ID,
 		})
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 
 		query.UID = result.UID
@@ -1766,15 +1775,30 @@ func (dr *DashboardServiceImpl) getDashboardThroughK8s(ctx context.Context, quer
 		if dr.log != nil {
 			dr.log.Debug("k8s returned non-404 error for dashboard", "uid", query.UID, "orgID", query.OrgID, "err", err)
 		}
-		return nil, err
+		return nil, nil, err
 	} else if err != nil || out == nil {
 		if dr.log != nil {
 			dr.log.Debug("k8s returned 404 or nil for dashboard", "uid", query.UID, "orgID", query.OrgID, "k8sErr", err)
 		}
-		return nil, dashboards.ErrDashboardNotFound
+		return nil, nil, dashboards.ErrDashboardNotFound
 	}
 
-	return dr.UnstructuredToLegacyDashboard(ctx, out, query.OrgID)
+	dash, err := dr.UnstructuredToLegacyDashboard(ctx, out, query.OrgID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	obj, err := utils.MetaAccessor(out)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	manager, ok := obj.GetManagerProperties()
+	if !ok {
+		return dash, nil, nil
+	}
+
+	return dash, &manager, nil
 }
 
 func (dr *DashboardServiceImpl) saveProvisionedDashboardThroughK8s(ctx context.Context, cmd *dashboards.SaveDashboardCommand, provisioning *dashboards.DashboardProvisioning, unprovision bool) (*dashboards.Dashboard, error) {

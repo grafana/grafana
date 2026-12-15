@@ -340,7 +340,9 @@ func (r *jobProgressRecorder) updateSummary(result JobResourceResult) {
 		warningMsg := fmt.Sprintf("%s %s", result.Warning().Error(), fileInfo)
 		summary.Warnings = append(summary.Warnings, warningMsg)
 		summary.Warning++
-	} else {
+	}
+	// A resource written without its non-string annotations is a change too.
+	if result.Error() == nil && (result.Warning() == nil || result.WarningReason() == provisioning.ReasonInvalidAnnotations) {
 		switch result.Action() {
 		case repository.FileActionDeleted:
 			summary.Delete++

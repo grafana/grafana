@@ -436,6 +436,16 @@ enable_search = true
 The dashboard search page has been set up to search unified storage. Additionally, all legacy search calls (e.g. `/api/search`) will go to
 unified storage when the dual writer mode is set to 3 or greater. When <= 2, the legacy search api calls will go to legacy storage.
 
+### Dashboard lifecycle in vector and hybrid search
+
+For the internal `dashboard.grafana.app/dashboards` collection, both
+`VectorSearch` and `HybridSearch` exclude drafts by default. A `lifecycle`
+filter with one value, `draft`, selects only drafts; `all` includes both
+states. The filter accepts the existing equality and `in` operators. An
+unlabeled dashboard is published. In a mixed-resource hybrid request, the
+filter affects dashboards only. External collections continue to match a
+`lifecycle` key as literal metadata in single-resource searches.
+
 ### Restrict collection searches to service identities
 
 Externally supplied records may have no corresponding unified-storage resources or user-level authorization rules. When the owning service must apply its own authorization checks before returning results to a user, restrict reads to that service so callers cannot bypass those checks.
@@ -1546,7 +1556,7 @@ Both API labels are empty when a partition has no catalog mapping.
 Samples from before this change have no API labels, so use a time range after all samplers upgrade for logical breakdowns.
 Existing queries that take `max by (resource, model)` and then `sum by (resource)` keep their grouping and replica deduplication.
 
-The `grafana_vector_storage_hybrid_search_duration_seconds` histogram counts HybridSearch server invocations, including calls that fail inside the search server. Its `source` label is `assistant`, `gcx`, `cmdk`, or `unknown`; only an explicit `x-grafana-caller-id` marker selects the first three. The Assistant wire value `grafana-assistant-app` and legacy `assistant` both produce `source="assistant"`. Retries that reach the server each count once. Use the query matching the Prometheus scrape format:
+The `grafana_vector_storage_hybrid_search_duration_seconds` histogram counts HybridSearch server invocations, including calls that fail inside the search server. Its `source` label is `assistant`, `gcx`, `cmdk`, `pages`, or `unknown`. A recognized `x-grafana-caller-id` marker identifies the caller. The Assistant wire value `grafana-assistant-app` and legacy `assistant` both produce `source="assistant"`. Retries that reach the server each count once. Use the query matching the Prometheus scrape format:
 
 ```promql
 sum by (source) (increase(grafana_vector_storage_hybrid_search_duration_seconds_count[1h]))

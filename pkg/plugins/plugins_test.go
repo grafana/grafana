@@ -68,6 +68,18 @@ func (*fakeClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsReq
 	panic("unimplemented")
 }
 
+func (*fakeClientV3) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	panic("unimplemented")
+}
+
+func (*fakeClientV3) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	panic("unimplemented")
+}
+
+func (*fakeClientV3) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+	panic("unimplemented")
+}
+
 func Test_ReadPluginJSON(t *testing.T) {
 	tests := []struct {
 		name       string

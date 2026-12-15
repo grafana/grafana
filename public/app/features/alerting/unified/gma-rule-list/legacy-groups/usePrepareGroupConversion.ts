@@ -15,7 +15,12 @@ import { membershipSearchArg, toMembershipEntries } from '../rule-sequences/rule
 import { type RuleKind } from '../shared/ruleKind';
 
 export type NonConvertibleReason =
-  'provisioned' | 'imported' | 'plugin' | 'sequence' | 'sequence-unknown' | 'permission';
+  | 'provisioned'
+  | 'imported'
+  | 'plugin'
+  | 'sequence'
+  | 'sequence-unknown'
+  | 'permission';
 
 /** Whether one rule can move into the subfolder, and why not when it can't. */
 type MoveCheck = { canMove: true } | { canMove: false; reason: NonConvertibleReason };

@@ -587,6 +587,9 @@ func (srv *ConvertPrometheusSrv) postRuleGroups(c *contextmodel.ReqContext, prom
 		}
 
 		for _, rg := range rgs {
+			if ns == "synthetic_monitoring" && rg.Name == "default" {
+				rg = stampLegacySyntheticsAlerts(rg)
+			}
 			logger.Info("Converting Prometheus rules to Grafana rules", "rules", len(rg.Rules), "folder_uid", namespace.UID, "datasource_uid", ds.UID, "datasource_type", ds.Type)
 			grafanaGroup, err := prom.ConvertRuleGroup(
 				srv.cfg,

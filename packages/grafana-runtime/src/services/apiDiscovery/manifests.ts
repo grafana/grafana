@@ -1,5 +1,6 @@
 import { isObject } from '@grafana/data';
 
+import { deepFreeze } from '../../utils/deepFreeze';
 import { getCachedPromise, invalidateCachedPromise, replaceCachedPromise } from '../../utils/getCachedPromise';
 
 import { entries, field, hasList, isOptionalString } from './fields';
@@ -9,10 +10,12 @@ import { type AppManifest, type AppManifestKind, type AppManifestKindUI, type Ap
 
 const MANIFESTS_URL = '/apis/discovery/v1alpha2/manifests';
 const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
+const NO_MANIFESTS: readonly AppManifest[] = Object.freeze([]);
 
 /**
  * Returns the app manifests the server lists, with the kinds each app defines.
- * Answers are cached until `invalidateAPIDiscovery()` or a page reload.
+ * Answers are cached until `invalidateAPIDiscovery()` or a page reload, and every call until then returns the
+ * same frozen array: copy it before changing it, e.g. `[...manifests].sort()`.
  *
  * Resolves `[]` when the answer is unknown: there is no user session (e.g. a public dashboard), or the
  * request failed or timed out. An unknown answer isn't cached, so the next call asks again. A
@@ -26,10 +29,8 @@ const MANIFESTS_CACHE_KEY = 'grafana-runtime:api-discovery:manifests';
  *
  * @alpha
  */
-export async function getAppManifests(): Promise<AppManifest[]> {
-  return structuredClone(
-    await getCachedPromise(fetchAppManifests, { cacheKey: MANIFESTS_CACHE_KEY, defaultValue: [] })
-  );
+export async function getAppManifests(): Promise<readonly AppManifest[]> {
+  return getCachedPromise(fetchAppManifests, { cacheKey: MANIFESTS_CACHE_KEY, defaultValue: NO_MANIFESTS });
 }
 
 export function invalidateAppManifests(): void {
@@ -47,12 +48,13 @@ export function setAppManifestsForTesting(manifests: readonly AppManifest[]): vo
     throw new Error('setAppManifestsForTesting function can only be called from tests.');
   }
 
-  replaceCachedPromise(MANIFESTS_CACHE_KEY, structuredClone(manifests));
+  // A copy, so the caller's objects stay unfrozen and changing them later doesn't change the answer.
+  replaceCachedPromise(MANIFESTS_CACHE_KEY, deepFreeze(structuredClone(manifests)));
 }
 
-async function fetchAppManifests(): Promise<AppManifest[]> {
+async function fetchAppManifests(): Promise<readonly AppManifest[]> {
   const { items } = await getDiscoveryDocument(MANIFESTS_URL, hasList('items'));
-  return items.map(toAppManifest).filter((manifest) => manifest !== undefined);
+  return deepFreeze(items.map(toAppManifest).filter((manifest) => manifest !== undefined));
 }
 
 function toAppManifest(value: unknown): AppManifest | undefined {
