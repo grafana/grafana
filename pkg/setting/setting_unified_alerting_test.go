@@ -30,6 +30,29 @@ func TestCfg_ReadUnifiedAlertingSettings(t *testing.T) {
 		require.Equal(t, alertingDefaultInitializationTimeout, cfg.UnifiedAlerting.InitializationTimeout)
 	}
 
+	t.Run("alertmanager_max_config_size_bytes", func(t *testing.T) {
+		require.Equal(t, int64(0), cfg.UnifiedAlerting.AlertmanagerMaxConfigSize)
+
+		key := cfg.Raw.Section("unified_alerting").Key("alertmanager_max_config_size_bytes")
+		remoteKey := cfg.Raw.Section("remote.alertmanager").Key("enabled")
+		t.Cleanup(func() {
+			key.SetValue("")
+			remoteKey.SetValue("")
+			require.NoError(t, cfg.ReadUnifiedAlertingSettings(cfg.Raw))
+		})
+
+		key.SetValue("-1")
+		require.Error(t, cfg.ReadUnifiedAlertingSettings(cfg.Raw))
+
+		key.SetValue("2097152")
+		require.NoError(t, cfg.ReadUnifiedAlertingSettings(cfg.Raw))
+		require.Equal(t, int64(0), cfg.UnifiedAlerting.AlertmanagerMaxConfigSize, "limit is ignored without the remote Alertmanager")
+
+		remoteKey.SetValue("true")
+		require.NoError(t, cfg.ReadUnifiedAlertingSettings(cfg.Raw))
+		require.Equal(t, int64(2097152), cfg.UnifiedAlerting.AlertmanagerMaxConfigSize)
+	})
+
 	t.Run("notification history loki_inject_user", func(t *testing.T) {
 		require.False(t, cfg.UnifiedAlerting.NotificationHistory.LokiInjectUser)
 		cfg.Raw.Section("unified_alerting.notification_history").Key("loki_inject_user").SetValue("true")

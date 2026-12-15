@@ -1,5 +1,5 @@
 import { css, cx } from '@emotion/css';
-import { Fragment, useId, useState } from 'react';
+import { useId, useState } from 'react';
 import { usePrevious } from 'react-use';
 
 import {
@@ -126,175 +126,165 @@ export const SeriesEditor = ({ value, onChange, context }: StandardEditorProps<X
       )}
 
       {selectedIdx >= 0 && series != null && (
-        <Fragment key={formKey}>
-          <Box marginBottom={2}>
-            <Field noMargin label={t('xychart.series-editor.label-frame', 'Frame')}>
-              <Select
-                inputId={frameInputId}
-                placeholder={
-                  mapping === SeriesMapping.Auto
-                    ? t('xychart.series-editor.placeholder-all-frames', 'All frames')
-                    : t('xychart.series-editor.placeholder-select-frame', 'Select frame')
-                }
-                isClearable={true}
-                options={context.data.map((frame, index) => ({
-                  value: index,
-                  label: `${getFrameDisplayName(frame, index)} (index: ${index}, rows: ${frame.length})`,
-                }))}
-                value={series.frame?.matcher.options}
-                onChange={(opt) => {
-                  updateSeries(selectedIdx, {
-                    frame:
-                      opt == null
-                        ? undefined
-                        : {
-                            matcher: { id: FrameMatcherID.byIndex, options: Number(opt.value) },
-                          },
-                  });
-                }}
-              />
-            </Field>
-          </Box>
-          <Box marginBottom={2}>
-            <Field noMargin label={t('xychart.series-editor.label-x-field', 'X field')}>
-              <FieldNamePicker
-                id={xFieldInputId}
-                value={typeof series.x?.matcher.options === 'string' ? series.x.matcher.options : undefined}
-                context={editorContext}
-                onChange={(fieldName) => {
-                  updateSeries(selectedIdx, {
-                    x:
-                      fieldName == null
-                        ? undefined
-                        : {
-                            matcher: { id: FieldMatcherID.byName, options: fieldName },
-                          },
-                  });
-                }}
-                item={{
-                  id: 'x',
-                  name: 'x',
-                  settings: {
-                    filter: (field) =>
-                      (mapping === SeriesMapping.Auto ||
-                        field.state?.origin?.frameIndex === series.frame?.matcher.options) &&
-                      (field.type === FieldType.number || field.type === FieldType.time) &&
-                      !field.config.custom?.hideFrom?.viz,
-                    baseNameMode,
-                    placeholderText:
-                      mapping === SeriesMapping.Auto
-                        ? t('xychart.series-editor.placeholder-x-field', 'First number or time field in each frame')
-                        : undefined,
-                  },
-                }}
-              />
-            </Field>
-          </Box>
-          <Box marginBottom={2}>
-            <Field noMargin label={t('xychart.series-editor.label-y-field', 'Y field')}>
-              <FieldNamePicker
-                id={yFieldInputId}
-                value={typeof series.y?.matcher?.options === 'string' ? series.y.matcher.options : undefined}
-                context={editorContext}
-                onChange={(fieldName) => {
-                  updateSeries(selectedIdx, {
-                    y:
-                      fieldName == null
-                        ? undefined
-                        : {
-                            matcher: { id: FieldMatcherID.byName, options: fieldName },
-                          },
-                  });
-                }}
-                item={{
-                  id: 'y',
-                  name: 'y',
-                  settings: {
-                    // TODO: filter out series.y?.exclude.options, series.size.matcher.options, series.color.matcher.options
-                    filter: (field) =>
-                      (mapping === SeriesMapping.Auto ||
-                        field.state?.origin?.frameIndex === series.frame?.matcher.options) &&
-                      field.type === FieldType.number &&
-                      !field.config.custom?.hideFrom?.viz,
-                    baseNameMode,
-                    placeholderText:
-                      mapping === SeriesMapping.Auto
-                        ? t('xychart.series-editor.placeholder-y-field', 'Remaining number fields in each frame')
-                        : undefined,
-                  },
-                }}
-              />
-            </Field>
-          </Box>
-          <Box marginBottom={2}>
-            <Field noMargin label={t('xychart.series-editor.label-size-field', 'Size field')}>
-              <FieldNamePicker
-                id={sizeFieldInputId}
-                value={typeof series.size?.matcher?.options === 'string' ? series.size.matcher.options : undefined}
-                context={editorContext}
-                onChange={(fieldName) => {
-                  updateSeries(selectedIdx, {
-                    size:
-                      fieldName == null
-                        ? undefined
-                        : {
-                            matcher: { id: FieldMatcherID.byName, options: fieldName },
-                          },
-                  });
-                }}
-                item={{
-                  id: 'size',
-                  name: 'size',
-                  settings: {
-                    // TODO: filter out series.y?.exclude.options, series.size.matcher.options, series.color.matcher.options
-                    filter: (field) =>
-                      (mapping === SeriesMapping.Auto ||
-                        field.state?.origin?.frameIndex === series.frame?.matcher.options) &&
-                      field.type === FieldType.number &&
-                      !field.config.custom?.hideFrom?.viz,
-                    baseNameMode,
-                    placeholderText: '',
-                    isClearable: true,
-                  },
-                }}
-              />
-            </Field>
-          </Box>
-          <Box marginBottom={2}>
-            <Field noMargin label={t('xychart.series-editor.label-color-field', 'Color field')}>
-              <FieldNamePicker
-                id={colorFieldInputId}
-                value={typeof series.color?.matcher?.options === 'string' ? series.color.matcher.options : undefined}
-                context={editorContext}
-                onChange={(fieldName) => {
-                  updateSeries(selectedIdx, {
-                    color:
-                      fieldName == null
-                        ? undefined
-                        : {
-                            matcher: { id: FieldMatcherID.byName, options: fieldName },
-                          },
-                  });
-                }}
-                item={{
-                  id: 'color',
-                  name: 'color',
-                  settings: {
-                    // TODO: filter out series.y?.exclude.options, series.size.matcher.options, series.color.matcher.options
-                    filter: (field) =>
-                      (mapping === SeriesMapping.Auto ||
-                        field.state?.origin?.frameIndex === series.frame?.matcher.options) &&
-                      field.type === FieldType.number &&
-                      !field.config.custom?.hideFrom?.viz,
-                    baseNameMode,
-                    placeholderText: '',
-                    isClearable: true,
-                  },
-                }}
-              />
-            </Field>
-          </Box>
-        </Fragment>
+        <Box key={formKey} display="flex" direction="column" gap={2} marginBottom={2}>
+          <Field noMargin label={t('xychart.series-editor.label-frame', 'Frame')}>
+            <Select
+              inputId={frameInputId}
+              placeholder={
+                mapping === SeriesMapping.Auto
+                  ? t('xychart.series-editor.placeholder-all-frames', 'All frames')
+                  : t('xychart.series-editor.placeholder-select-frame', 'Select frame')
+              }
+              isClearable={true}
+              options={context.data.map((frame, index) => ({
+                value: index,
+                label: `${getFrameDisplayName(frame, index)} (index: ${index}, rows: ${frame.length})`,
+              }))}
+              value={series.frame?.matcher.options}
+              onChange={(opt) => {
+                updateSeries(selectedIdx, {
+                  frame:
+                    opt == null
+                      ? undefined
+                      : {
+                          matcher: { id: FrameMatcherID.byIndex, options: Number(opt.value) },
+                        },
+                });
+              }}
+            />
+          </Field>
+          <Field noMargin label={t('xychart.series-editor.label-x-field', 'X field')}>
+            <FieldNamePicker
+              id={xFieldInputId}
+              value={typeof series.x?.matcher.options === 'string' ? series.x.matcher.options : undefined}
+              context={editorContext}
+              onChange={(fieldName) => {
+                updateSeries(selectedIdx, {
+                  x:
+                    fieldName == null
+                      ? undefined
+                      : {
+                          matcher: { id: FieldMatcherID.byName, options: fieldName },
+                        },
+                });
+              }}
+              item={{
+                id: 'x',
+                name: 'x',
+                settings: {
+                  filter: (field) =>
+                    (mapping === SeriesMapping.Auto ||
+                      field.state?.origin?.frameIndex === series.frame?.matcher.options) &&
+                    (field.type === FieldType.number || field.type === FieldType.time) &&
+                    !field.config.custom?.hideFrom?.viz,
+                  baseNameMode,
+                  placeholderText:
+                    mapping === SeriesMapping.Auto
+                      ? t('xychart.series-editor.placeholder-x-field', 'First number or time field in each frame')
+                      : undefined,
+                },
+              }}
+            />
+          </Field>
+          <Field noMargin label={t('xychart.series-editor.label-y-field', 'Y field')}>
+            <FieldNamePicker
+              id={yFieldInputId}
+              value={typeof series.y?.matcher?.options === 'string' ? series.y.matcher.options : undefined}
+              context={editorContext}
+              onChange={(fieldName) => {
+                updateSeries(selectedIdx, {
+                  y:
+                    fieldName == null
+                      ? undefined
+                      : {
+                          matcher: { id: FieldMatcherID.byName, options: fieldName },
+                        },
+                });
+              }}
+              item={{
+                id: 'y',
+                name: 'y',
+                settings: {
+                  // TODO: filter out series.y?.exclude.options, series.size.matcher.options, series.color.matcher.options
+                  filter: (field) =>
+                    (mapping === SeriesMapping.Auto ||
+                      field.state?.origin?.frameIndex === series.frame?.matcher.options) &&
+                    field.type === FieldType.number &&
+                    !field.config.custom?.hideFrom?.viz,
+                  baseNameMode,
+                  placeholderText:
+                    mapping === SeriesMapping.Auto
+                      ? t('xychart.series-editor.placeholder-y-field', 'Remaining number fields in each frame')
+                      : undefined,
+                },
+              }}
+            />
+          </Field>
+          <Field noMargin label={t('xychart.series-editor.label-size-field', 'Size field')}>
+            <FieldNamePicker
+              id={sizeFieldInputId}
+              value={typeof series.size?.matcher?.options === 'string' ? series.size.matcher.options : undefined}
+              context={editorContext}
+              onChange={(fieldName) => {
+                updateSeries(selectedIdx, {
+                  size:
+                    fieldName == null
+                      ? undefined
+                      : {
+                          matcher: { id: FieldMatcherID.byName, options: fieldName },
+                        },
+                });
+              }}
+              item={{
+                id: 'size',
+                name: 'size',
+                settings: {
+                  // TODO: filter out series.y?.exclude.options, series.size.matcher.options, series.color.matcher.options
+                  filter: (field) =>
+                    (mapping === SeriesMapping.Auto ||
+                      field.state?.origin?.frameIndex === series.frame?.matcher.options) &&
+                    field.type === FieldType.number &&
+                    !field.config.custom?.hideFrom?.viz,
+                  baseNameMode,
+                  placeholderText: '',
+                  isClearable: true,
+                },
+              }}
+            />
+          </Field>
+          <Field noMargin label={t('xychart.series-editor.label-color-field', 'Color field')}>
+            <FieldNamePicker
+              id={colorFieldInputId}
+              value={typeof series.color?.matcher?.options === 'string' ? series.color.matcher.options : undefined}
+              context={editorContext}
+              onChange={(fieldName) => {
+                updateSeries(selectedIdx, {
+                  color:
+                    fieldName == null
+                      ? undefined
+                      : {
+                          matcher: { id: FieldMatcherID.byName, options: fieldName },
+                        },
+                });
+              }}
+              item={{
+                id: 'color',
+                name: 'color',
+                settings: {
+                  // TODO: filter out series.y?.exclude.options, series.size.matcher.options, series.color.matcher.options
+                  filter: (field) =>
+                    (mapping === SeriesMapping.Auto ||
+                      field.state?.origin?.frameIndex === series.frame?.matcher.options) &&
+                    field.type === FieldType.number &&
+                    !field.config.custom?.hideFrom?.viz,
+                  baseNameMode,
+                  placeholderText: '',
+                  isClearable: true,
+                },
+              }}
+            />
+          </Field>
+        </Box>
       )}
     </>
   );

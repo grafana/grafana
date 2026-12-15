@@ -79,9 +79,9 @@ func TestPluginSettingsStoreProvider(t *testing.T) {
 				require.Equal(t, http.StatusOK, res.Code, res.Body.String())
 				var got apppluginV0.Settings
 				require.NoError(t, json.Unmarshal(res.Body.Bytes(), &got))
-				require.Equal(t, settings.Plugins[id].JSONData, got.Spec.JsonData.Object)
+				require.Equal(t, settings.Plugins[id].JSONData, got.Spec.Object)
 
-				got.Spec.JsonData.Object["endpoint"] = id + "-updated"
+				got.Spec.Object["endpoint"] = id + "-updated"
 				body, err := json.Marshal(got)
 				require.NoError(t, err)
 				res = serve(http.MethodPut, body)

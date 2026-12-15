@@ -32,6 +32,8 @@ export enum QuickFeedbackType {
  */
 export const DEFAULT_LLM_MODEL: llm.Model = llm.Model.LARGE;
 
+export const STOP_GENERATION_TEXT = 'Stop generating';
+
 /**
  * Sanitize the reply from OpenAI by removing the leading and trailing quotes.
  */

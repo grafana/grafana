@@ -20,9 +20,9 @@ import {
 import { type Dashboard, type Panel, type RowPanel } from '@grafana/schema';
 import { createLogger } from '@grafana/ui';
 import kbn from 'app/core/utils/kbn';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { type RowItem } from 'app/features/dashboard-scene/scene/layout-rows/RowItem';
 import { type TabItem } from 'app/features/dashboard-scene/scene/layout-tabs/TabItem';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
 import { createDefaultQuery } from 'app/features/query/state/queryDefaults';
 import { initialIntervalVariableModelState } from 'app/features/variables/interval/reducer';
 
