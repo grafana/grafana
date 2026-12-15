@@ -91,6 +91,10 @@ const (
 	// Enable export functionality for provisioned resources
 	FlagProvisioningExport = "provisioningExport"
 
+	// FlagProvisioningChangeSetAuthz
+	// Selects how provisioning authorizes the resource changes of files API requests and of move and delete jobs. One of "disabled", "shadow" or "enabled"; any other value means "disabled"
+	FlagProvisioningChangeSetAuthz = "provisioning.changeSetAuthz"
+
 	// FlagAppPlatformSdkNatsInformers
 	// Use Grafana App SDK informers for supported controllers
 	FlagAppPlatformSdkNatsInformers = "appPlatform.sdkNatsInformers"

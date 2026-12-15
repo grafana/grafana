@@ -127,6 +127,10 @@ type APIBuilder struct {
 	maxJobBodySize    int64
 	incrementalPolicy repository.IncrementalSyncPolicy
 
+	// changeSetAuthzModes counts the mode of provisioning.changeSetAuthz that
+	// each files request and job admission runs in.
+	changeSetAuthzModes *changeSetAuthzModes
+
 	// loopbackConfig is the rest config the post-start hook resolved, set
 	// before loopbackReady is closed.
 	loopbackConfig *clientrest.Config
@@ -295,6 +299,8 @@ func NewAPIServerBuilder(deps APIServerDeps) (*APIBuilder, error) {
 		maxJobBodySize:            deps.MaxJobBodySize,
 		loopbackReady:             make(chan struct{}),
 	}
+	// Every registered version builds its own collectors on the shared registry.
+	b.changeSetAuthzModes = newChangeSetAuthzModes(prometheus.WrapRegistererWith(prometheus.Labels{"api_version": deps.GroupVersion.Version}, deps.Registry))
 
 	b.setResourceLister(resources.NewResourceLister(deps.ResourceClient, clients, deps.SupportedResourceProvider.Get()))
 	// The API group and the in-process operators share these, so they are built
@@ -991,7 +997,11 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	// user at creation time and the validator enforces that the recorded author
 	// is immutable.
 	b.admissionHandler.RegisterMutator(provisioning.JobResourceInfo.GetName(), appjobs.NewAdmissionMutator())
-	jobAuthz := appjobs.NewAuthzValidator(NewJobsConnector(b, b, b, nil, b.access, b.clients, performanceEnabled))
+	admissionJobs := NewJobsConnector(b, b, b, nil, b.access, b.clients, performanceEnabled)
+	// Every job is authorized at admission, so only admission counts the mode
+	// of provisioning.changeSetAuthz that a job runs in.
+	admissionJobs.modes = b.changeSetAuthzModes
+	jobAuthz := appjobs.NewAuthzValidator(admissionJobs)
 	b.admissionHandler.RegisterValidator(
 		provisioning.JobResourceInfo.GetName(),
 		appadmission.NewCombinedValidator(
@@ -1066,7 +1076,7 @@ func (b *APIBuilder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupI
 	// folderless repository (see resources.NewFilesAuthorizer). Repository-
 	// level operations remain Admin-gated by authorizeRepositorySubresource.
 	filesAccess := auth.NewVerbAwareAccessChecker(b.accessWithViewer, b.accessWithEditor)
-	storage[provisioning.RepositoryResourceInfo.StoragePath("files")] = WithTimeout(NewFilesConnector(b, b.parsers, b.clients, filesAccess, b.accessWithAdmin, b.maxFileSize), 30*time.Second)
+	storage[provisioning.RepositoryResourceInfo.StoragePath("files")] = WithTimeout(NewFilesConnector(b, b.parsers, b.clients, filesAccess, b.newFilesAuthorizerProvider(filesAccess), b.maxFileSize), 30*time.Second)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("refs")] = WithTimeout(NewRefsConnector(b), 30*time.Second)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("resources")] = WithTimeout(NewListConnector(b, b.resourceLister), 30*time.Second)
 	storage[provisioning.RepositoryResourceInfo.StoragePath("stats")] = WithTimeout(NewStatsConnector(b.resourceLister), 30*time.Second)

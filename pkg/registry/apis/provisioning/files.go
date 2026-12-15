@@ -26,7 +26,7 @@ import (
 type filesConnector struct {
 	getter       RepoGetter
 	access       auth.AccessChecker
-	strictAccess auth.AccessChecker
+	authProvider FilesAuthorizerProvider
 	parsers      resources.ParserFactory
 	clients      resources.ClientFactory
 	// maxFileSize caps the size in bytes of files read from or written to the
@@ -34,13 +34,13 @@ type filesConnector struct {
 	maxFileSize int64
 }
 
-func NewFilesConnector(getter RepoGetter, parsers resources.ParserFactory, clients resources.ClientFactory, access, strictAccess auth.AccessChecker, maxFileSize int64) *filesConnector {
+func NewFilesConnector(getter RepoGetter, parsers resources.ParserFactory, clients resources.ClientFactory, access auth.AccessChecker, authProvider FilesAuthorizerProvider, maxFileSize int64) *filesConnector {
 	return &filesConnector{
 		getter:       getter,
 		parsers:      parsers,
 		clients:      clients,
 		access:       access,
-		strictAccess: strictAccess,
+		authProvider: authProvider,
 		maxFileSize:  maxFileSize,
 	}
 }
@@ -182,7 +182,7 @@ func (c *filesConnector) createDualReadWriter(ctx context.Context, repo reposito
 	}
 
 	folders := resources.NewFolderManager(readWriter, folderClient, resources.NewEmptyFolderTree(), folderGVK)
-	authorizer := resources.NewFilesAuthorizer(repo.Config(), readWriter, c.strictAccess, c.access, clients, folders)
+	authorizer := c.authProvider.FilesAuthorizer(ctx, repo.Config(), readWriter, clients, folders)
 	return resources.NewDualReadWriter(readWriter, parser, folders, authorizer, c.maxFileSize), authorizer, nil
 }
 
