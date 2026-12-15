@@ -173,8 +173,7 @@
       "external-sync-label": "Sinkronisasi eksternal",
       "next-sync-label": "Sinkronisasi terjadwal berikutnya",
       "not-enabled": "Tidak diaktifkan",
-      "sync-button": "Sinkronkan pengguna",
-      "title": "Sinkronisasi LDAP"
+      "sync-button": "Sinkronkan pengguna"
     },
     "ldap-sync-info": {
       "title": "Sinkronisasi LDAP"
@@ -239,21 +238,11 @@
     "upgrade-info": {
       "title": "Lisensi Enterprise"
     },
-    "user-admin-page": {
-      "page-nav": {
-        "subTitle": {
-          "manage-settings-for-an-individual-user": "Kelola pengaturan untuk pengguna individu."
-        }
-      }
-    },
     "user-create-page": {
       "label-email": "Email",
       "label-name": "Nama",
       "label-password": "Kata sandi",
       "label-username": "Nama pengguna"
-    },
-    "user-ldap-sync-info": {
-      "label-ldap": "LDAP"
     },
     "user-list-admin-page-un-connected": {
       "label": {
@@ -280,20 +269,60 @@
       "change-role-button": "Ubah peran",
       "external-user-tooltip": "Peran bawaan pengguna ini tidak dapat diedit karena disinkronkan dari penyedia autentikasi Anda. Lihat <1>dokumen autentikasi Grafana</1> untuk detailnya.",
       "remove-button": "Hapus dari organisasi",
-      "role-not-editable": "Peran pengguna ini tidak dapat diedit karena disinkronkan dari penyedia autentikasi Anda. Lihat <1>dokumen autentikasi Grafana</1> untuk detailnya.",
-      "title": "Organisasi"
+      "role-not-editable": "Peran pengguna ini tidak dapat diedit karena disinkronkan dari penyedia autentikasi Anda. Lihat <1>dokumen autentikasi Grafana</1> untuk detailnya."
     },
     "user-orgs-modal": {
       "add-button": "Tambahkan ke organisasi",
       "cancel-button": "Batalkan"
     },
-    "user-permissions": {
-      "change-button": "Ubah",
-      "confirmText-change": "Ubah",
-      "grafana-admin-key": "Admin Grafana",
-      "grafana-admin-no": "Tidak",
-      "grafana-admin-yes": "Ya",
-      "title": "Izin"
+    "user-overview": {
+      "action-error": "",
+      "assignment": "",
+      "authentication": "",
+      "basic": "",
+      "cancel": "",
+      "created": "",
+      "default": "",
+      "details": "",
+      "direct": "",
+      "disabled": "",
+      "done": "",
+      "edit-field": "",
+      "edit-roles": "",
+      "email": "",
+      "enabled": "",
+      "external-group-mapping": "",
+      "forbidden": "",
+      "grafana-admin": "",
+      "inherited": "",
+      "last-active": "",
+      "load-error": "",
+      "loading": "",
+      "local": "",
+      "login": "",
+      "managed-externally": "",
+      "mapped": "",
+      "name": "",
+      "never": "",
+      "no": "",
+      "no-basic-role": "",
+      "no-teams": "",
+      "not-found": "",
+      "not-member": "",
+      "organizations": "",
+      "origin": "",
+      "provisioned": "",
+      "role": "",
+      "role-options-error": "",
+      "roles": "",
+      "save": "",
+      "sessions": "",
+      "source": "",
+      "status": "",
+      "team-name": "",
+      "teams": "",
+      "title": "",
+      "yes": ""
     },
     "user-profile": {
       "body-delete": "Yakin ingin menghapus pengguna ini?",
@@ -304,17 +333,10 @@
       "disable-button": "Nonaktifkan pengguna",
       "edit-button": "Edit",
       "enable-button": "Aktifkan pengguna",
-      "label-email": "Email",
-      "label-name": "Nama",
       "label-numerical-identifier": "Pengidentifikasi numerik",
       "label-password": "Kata sandi",
-      "label-username": "Nama pengguna",
-      "title": "Informasi pengguna",
       "title-delete-user": "Hapus pengguna",
       "title-disable-user": "Nonaktifkan pengguna"
-    },
-    "user-profile-row": {
-      "confirmText-save": "Simpan"
     },
     "user-sessions": {
       "browser-column": "Browser dan OS",
@@ -323,8 +345,7 @@
       "ip-column": "Alamat IP",
       "last-seen-column": "Terakhir terlihat",
       "logged-on-column": "Masuk",
-      "now": "Sekarang",
-      "title": "Sesi"
+      "now": "Sekarang"
     },
     "users-create": {
       "create-button": "Buat pengguna"
@@ -335,7 +356,7 @@
     "users-table": {
       "columns": {
         "content-grafana-admin": "Admin Grafana",
-        "title-edit-user": "Edit pengguna"
+        "title-view-user": ""
       },
       "edit-aria-label": "Edit pengguna: {{name}}",
       "edit-tooltip": "Edit pengguna",
@@ -491,6 +512,11 @@
         "text3": "Pengaturan ini menentukan berapa banyak interval evaluasi berturut-turut yang harus dilalui tanpa data sebelum suatu instance peringatan dianggap usang. Default ke 2 jika kosong.",
         "title": "Instance peringatan usang"
       }
+    },
+    "alert-quality-banner": {
+      "description": "",
+      "open-button": "",
+      "title": ""
     },
     "alert-recording-rule-form": {
       "evaluation-behaviour": {
@@ -878,7 +904,8 @@
       "label-disabled": "Sumber data",
       "message": {
         "please-select-a-data-source": "Pilih sumber data"
-      }
+      },
+      "rules-sources-error": "Gagal memuat daftar sumber data dengan pengelola aturan"
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Periode ketika syarat ambang batas harus dipenuhi untuk memicu peringatan. Memilih \"Tidak Ada\" akan segera memicu peringatan setelah syarat terpenuhi.",
@@ -951,6 +978,9 @@
       },
       "delivered-to": "Dikirimkan ke",
       "delivery-duration": "Pengiriman terakhir membutuhkan waktu <1></1>",
+      "email-banner": {
+        "error-boundary": ""
+      },
       "empty-state": {
         "title": "Anda belum memiliki titik kontak"
       },
@@ -978,12 +1008,7 @@
       "label-search-by-name-or-type": "Cari berdasarkan nama atau jenis",
       "placeholder-search": "Cari"
     },
-    "contact-points-page-contents": {
-      "label-contact-points": "Titik Kontak",
-      "label-notification-templates": "Templat Pemberitahuan"
-    },
     "contact-points-tab": {
-      "aria-label-add-contact-point": "tambah titik kontak",
       "aria-label-export-all": "ekspor semua",
       "export-all": "Ekspor semua",
       "text-loading": "Memuat...",
@@ -1437,6 +1462,25 @@
       "title-error-saving-receiver": "Kesalahan saat menyimpan penerima"
     },
     "gma-rule-list": {
+      "actions": {
+        "copy-link": "Salin tautan",
+        "copy-link-error": "Gagal menyalin tautan",
+        "copy-link-success": "Tautan disalin",
+        "delete": "Hapus",
+        "delete-confirm-body": "Hapus \"{{title}}\"?",
+        "delete-confirm-button": "Hapus",
+        "delete-confirm-title": "Hapus aturan peringatan",
+        "delete-error": "Gagal menghapus aturan",
+        "duplicate": "Duplikasikan",
+        "manage-enrichments": "Kelola pengayaan",
+        "pause": "Jeda",
+        "pause-action": "jeda",
+        "pause-error": "Gagal {{action}} aturan",
+        "resume": "Lanjutkan",
+        "resume-action": "lanjutkan",
+        "silence": "Bisukan notifikasi",
+        "view": "Lihat"
+      },
       "alert-rules": {
         "folders-error": "Gagal memuat folder",
         "load-more-rules-in-folder": "Muat aturan lainnya di {{title}}",
@@ -1456,40 +1500,123 @@
         "count-unavailable": "Jumlah tidak tersedia",
         "expand": "Perluas {{title}}"
       },
+      "header": {
+        "design-for-provisioning": "Rancang aturan untuk penyediaan",
+        "new-alert-rule": "Aturan peringatan baru"
+      },
       "instances": {
-        "error": "",
-        "firing": "",
-        "healthy": "",
-        "nodata": "",
-        "pending": "",
-        "recovering": "",
-        "view-instances": ""
+        "error": "kesalahan",
+        "firing": "memicu",
+        "healthy": "normal",
+        "nodata": "tidak ada data",
+        "pending": "berstatus menunggu",
+        "recovering": "memulihkan",
+        "view-instances": "Lihat instance"
       },
       "interval": "Dievaluasi setiap {{interval}}",
+      "legacy-groups": {
+        "check-error": "",
+        "checking": "",
+        "consequences": "",
+        "convert": "",
+        "convert-button": "",
+        "convert-button-label": "",
+        "existing-folder": "",
+        "existing-folder-title": "",
+        "folder-failed": "",
+        "group-empty": "",
+        "group-interval": "",
+        "groups-error": "",
+        "hide-rules": "",
+        "interval": "",
+        "intro": "",
+        "leave-warning": "",
+        "list-label": "",
+        "modal-title": "",
+        "move-failed": "",
+        "moves": "",
+        "new-folder": "",
+        "no-groups": "",
+        "no-match": "",
+        "no-match-hint": "",
+        "no-undo": "",
+        "nothing-moves": "",
+        "nothing-moves-body": "",
+        "open-folder": "",
+        "partial": "",
+        "plugin-managed": "",
+        "plugin-tooltip": "",
+        "progress": "",
+        "provisioned": "",
+        "provisioned-tooltip": "",
+        "reason-imported": "",
+        "reason-permission": "",
+        "reason-sequence": "",
+        "reason-sequence-unknown": "",
+        "recording-rule": "",
+        "reserved": "",
+        "reserved-body": "",
+        "retry": "",
+        "rule-left-group": "",
+        "rules-in": "",
+        "search-folder": "",
+        "search-group": "",
+        "show-rules": "",
+        "stays": "",
+        "alert-count_other": "",
+        "converted_other": "",
+        "folder-group-count_other": "",
+        "recording-count_other": "",
+        "some-plugin-managed_other": "",
+        "some-provisioned_other": ""
+      },
       "recorded-metric": {
         "records": "Rekaman",
         "to": "ke"
       },
+      "recording-rule-actions": {
+        "copy-link": "Salin tautan",
+        "copy-link-error": "Gagal menyalin tautan",
+        "copy-link-success": "Tautan disalin",
+        "delete": "Hapus",
+        "delete-confirm-body": "Hapus \"{{title}}\"?",
+        "delete-confirm-button": "Hapus",
+        "delete-confirm-title": "Hapus aturan perekaman",
+        "delete-error": "Gagal menghapus aturan",
+        "duplicate": "Duplikasikan",
+        "pause": "Jeda",
+        "pause-action": "jeda",
+        "pause-error": "Gagal {{action}} aturan",
+        "resume": "Lanjutkan",
+        "resume-action": "lanjutkan",
+        "view": "Lihat"
+      },
       "recording-rules": {
-        "folder-rules-error": "",
-        "folders-error": "",
-        "load-more-rules-in-folder": "",
-        "loading-folders": "",
+        "folder-rules-error": "Gagal memuat aturan",
+        "folders-error": "Gagal memuat folder",
+        "header": {
+          "new-rule": "Aturan perekaman baru"
+        },
+        "load-more-rules-in-folder": "Muat aturan lainnya di {{title}}",
+        "loading-folders": "Memuat folder...",
         "no-rules": "Tidak ada aturan perekaman yang ditemukan",
-        "no-rules-in-folder": "",
-        "no-rules-match-folder": "",
-        "retry-rules-in-folder": "",
+        "no-rules-in-folder": "Tidak ada aturan perekaman dalam folder ini",
+        "no-rules-match-folder": "Tidak ada aturan perekaman yang cocok dengan folder ini",
+        "retry-rules-in-folder": "Coba lagi memuat aturan di {{title}}",
         "rules-error": "Gagal memuat aturan perekaman",
         "search-issues": "Ubah pencarian untuk melihat hasil"
       },
       "routing": {
-        "default-policy": "",
-        "delivered-to": "",
-        "policy": ""
+        "default-policy": "Kebijakan default",
+        "delivered-to": "Dikirimkan ke",
+        "policy": "Kebijakan: {{name}}"
       },
       "rule-count": {
         "alert-rules_other": "{{formatted}} aturan peringatan",
         "recording-rules_other": "{{formatted}} aturan perekaman"
+      },
+      "saved-searches": {
+        "applied-default": "{{name}} (default)"
       },
       "search": {
         "default-policy-unavailable": "Pemfilteran berdasarkan kebijakan default belum tersedia.",
@@ -1498,12 +1625,13 @@
           "contact-point": "Titik kontak langsung (saling eksklusif dengan kebijakan:).",
           "dashboard": "Dasbor yang menjadi acuan aturan tersebut (nilai kanonisnya adalah UID dasbor).",
           "datasource": "Kueri sumber data yang dirujuk oleh aturan (nilai kanonis adalah UID).",
-          "folder": "Folder (nilai kanonisnya adalah UID folder).",
+          "folder": "Nama folder atau sebagian dari nama folder, mengabaikan huruf besar-kecil. Gunakan tanda kutip untuk nama yang mengandung spasi: folder:\"Team 01\".",
+          "folder-uid": "UID Folder. Beberapa aturan kecocokan di salah satunya.",
           "health": "Kesehatan aturan: ok, tidak ada data, kesalahan, atau tidak diketahui.",
           "label": "Pencocok label: label:key (ada), label:!kunci (tidak ada), label:kunci=nilai (sama), label:kunci!=nilai (tidak sama), label:kunci=~re (regex), label:kunci!~re (bukan regex). Tandai nilai dengan spasi: label:team=\"a b\".",
           "metric": "Nama metrik yang direkam (sangat cocok).",
           "panel-id": "Panel yang menjadi acuan aturan tersebut. ID panel bersifat lokal di dasbor; pasangkan dengan dasbor:.",
-          "paused": "Apakah aturan sedang dijeda (benar/salah).",
+          "paused": "paused:true hanya menampilkan aturan yang dijeda.",
           "plugins": "plugins:hide mengecualikan aturan yang dibuat oleh plugin.",
           "policy": "Kebijakan notifikasi bernama (tidak dapat digunakan bersamaan dengan contactPoint:).",
           "rule": "Pencarian teks judul aturan (setara dengan teks bebas).",
@@ -1519,13 +1647,14 @@
         "invalid-tokens": "Beberapa filter tidak dapat diterapkan: {{tokens}}",
         "invalid-value": "Gunakan salah satu nilai ini untuk {{key}}: {{values}}",
         "label": "Cari",
-        "not-paused-unavailable": "Pemfilteran berdasarkan status tidak dijeda belum tersedia.",
+        "missing-value": "Masukkan nilai tepat setelah titik dua, tanpa spasi: {{tokens}}",
         "placeholder": "Cari berdasarkan nama atau masukkan kueri filter...",
         "property": {
           "contact-point": "Titik kontak",
           "dashboard": "Dasbor",
           "datasource": "Sumber data kueri",
           "folder": "Folder",
+          "folder-uid": "UID Folder",
           "health": "Kesehatan",
           "labels": "Label",
           "metric": "Metrik yang direkam",
@@ -1547,12 +1676,86 @@
         "view-list": "Daftar",
         "wildcard-in-text": "Teks pencarian tidak boleh berisi * atau %."
       },
+      "sequence-drawer": {
+        "alert-rules": "Aturan peringatan",
+        "error": "Gagal memuat urutan aturan",
+        "interval": "Dievaluasi setiap {{interval}}",
+        "missing-rule": "Aturan tidak ditemukan atau tidak dapat diakses",
+        "recording-rules": "Aturan perekaman",
+        "this-rule": "Aturan ini",
+        "title": "Urutan aturan"
+      },
+      "sequence-pill": {
+        "label-with-interval": "Urutan aturan · {{interval}}",
+        "tooltip-with-interval": "Dievaluasi setiap {{interval}} berdasarkan urutan aturannya"
+      },
       "shared": {
+        "folder-search-limit": "Batas pencarian folder tercapai",
+        "folder-search-limit-description": "Menampilkan hasil hanya dari {{limit}} folder pertama yang cocok. Persempit kriteria pencarian Anda untuk melihat hasil dari folder lain.",
         "load-more": "Muat lainnya",
         "load-more-error": "Gagal memuat lebih banyak hasil",
         "loading-rules": "Memuat aturan",
         "refresh-error": "Gagal memuat ulang hasil",
         "retry": "Coba lagi"
+      },
+      "sidebar": {
+        "all": "Semua",
+        "contact-point": "Titik kontak",
+        "contact-point-description": "Aturan yang merutekan langsung ke sana, bukan melalui kebijakan notifikasi",
+        "contact-point-help": "Bantuan filter titik kontak",
+        "contact-point-placeholder": "Pilih titik kontak",
+        "dashboard": "Dasbor",
+        "datasource": "Sumber data kueri",
+        "datasource-placeholder": "Pilih sumber data",
+        "filters": "Filter",
+        "folder": "Folder",
+        "folder-description": "Aturan langsung dalam folder ini",
+        "folder-help": "Bantuan filter folder",
+        "folder-placeholder": "Pilih folder",
+        "health": "Kesehatan",
+        "health-error": "Kesalahan",
+        "health-nodata": "Tidak ada data",
+        "health-ok": "OK",
+        "health-unknown": "Tidak diketahui",
+        "label-add": "Tambahkan label",
+        "label-key": "Kunci label",
+        "label-key-placeholder": "kunci",
+        "label-operator": "Operator",
+        "label-remove": "Hapus pencocok label",
+        "label-value": "Nilai label",
+        "label-value-any": "apa saja",
+        "label-value-placeholder": "nilai",
+        "label-value-unset": "tidak ada",
+        "labels": "Label",
+        "metric": "Metrik yang direkam",
+        "metric-placeholder": "Nama metrik yang tepat",
+        "operator-absent": "tidak ada",
+        "operator-absent-description": "Tidak memiliki label ini",
+        "operator-equal": "Sama dengan",
+        "operator-exists": "ada",
+        "operator-exists-description": "Memiliki label ini",
+        "operator-not-equal": "Tidak sama dengan",
+        "operator-not-regex": "Tidak cocok dengan regex",
+        "operator-regex": "Sesuai dengan regex",
+        "panel-id": "ID Panel",
+        "paused": "Dijeda",
+        "paused-true": "Dijeda",
+        "plugin-rules": "Aturan plugin",
+        "plugin-rules-hide": "Sembunyikan",
+        "plugin-rules-show": "Tampilkan",
+        "policy": "Kebijakan notifikasi",
+        "policy-description": "Aturan yang dirutekan melaluinya, bukan langsung ke titik kontak",
+        "policy-help": "Bantuan filter kebijakan notifikasi",
+        "policy-placeholder": "Pilih kebijakan",
+        "rule-name": "Nama aturan",
+        "rule-name-placeholder": "Filter berdasarkan nama",
+        "state": "Status peringatan",
+        "state-firing": "Dipicu",
+        "state-normal": "Normal",
+        "state-pending": "Tertunda",
+        "state-recovering": "Memulihkan",
+        "target-datasource": "Sumber data target",
+        "target-datasource-placeholder": "Pilih sumber data"
       },
       "status": {
         "error": "Gagal mengevaluasi aturan",
@@ -1752,31 +1955,32 @@
       "additional-settings": "Pengaturan tambahan",
       "alert-rules": "Aturan peringatan",
       "autosync-active-block": {
-        "description": "",
+        "description": "Grafana terus menyinkronkan konfigurasi peringatan dari sumber data, jadi konfigurasi notifikasi adalah cerminan hanya-baca dan tidak dapat diimpor. Nonaktifkan sinkronisasi di bawah ini untuk mengimpor konfigurasi notifikasi, atau lanjutkan untuk mengimpor aturan.",
         "title": "Sinkronisasi otomatis diaktifkan"
       },
       "confirm": {
         "autosync-body": "Yakin ingin mengaktifkan Sinkronisasi otomatis? Grafana akan terus menyinkronkan konfigurasi peringatan dari sumber data ini hingga Anda menonaktifkannya di pengaturan Alerting.",
         "autosync-confirm": "Aktifkan sinkronisasi otomatis",
-        "autosync-error-body": "",
+        "autosync-error-body": "Gagal mengaktifkan Sinkronisasi otomatis. Silakan coba lagi.",
         "autosync-error-title": "Sinkronisasi otomatis Gagal",
         "autosync-importing-body": "Mengaktifkan Sinkronisasi otomatis. Tunggu sebentar...",
         "autosync-importing-title": "Mengaktifkan sinkronisasi otomatis...",
-        "autosync-rules-error-body": "",
+        "autosync-rules-error-body": "Sinkronisasi otomatis diaktifkan, tetapi impor aturan peringatan gagal. Periksa detail kesalahan di bawah ini dan coba lagi.",
         "autosync-rules-error-title": "Impor Aturan Gagal",
         "autosync-rules-imported-note": "Aturan peringatan yang Anda pilih juga diimpor.",
         "autosync-rules-note": "Aturan peringatan yang Anda pilih juga akan diimpor.",
-        "autosync-success-body": "Sinkronisasi otomatis diaktifkan. Sedang dialihkan...",
+        "autosync-success-body": "Sinkronisasi otomatis diaktifkan. ",
         "autosync-success-title": "Sinkronisasi otomatis Diaktifkan",
         "autosync-title": "Konfirmasi Sinkronisasi otomatis",
         "body": "Yakin ingin memulai impor? Tindakan ini akan membuat sumber daya baru di Grafana Alerting.",
         "confirm": "Mulai Impor",
-        "error-body": "",
-        "error-details": "",
+        "continue": "Lanjutkan",
+        "error-body": "Gagal mengimpor sumber daya. Periksa detail kesalahan di bawah ini dan coba lagi.",
+        "error-details": "Detail kesalahan",
         "error-title": "Impor Gagal",
         "importing-body": "Mengimpor sumber daya ke Grafana Alerting. Harap tunggu...",
         "importing-title": "Mengimpor...",
-        "success-body": "Sumber daya berhasil diimpor. Mengalihkan...",
+        "success-body": "Sumber daya berhasil diimpor.",
         "success-title": "Impor Berhasil",
         "title": "Konfirmasikan Impor"
       },
@@ -1804,7 +2008,8 @@
           "title": "Sumber data"
         },
         "label": "Sumber data",
-        "required-message": "Pilih sumber data"
+        "required-message": "Pilih sumber data",
+        "rules-sources-error": "Gagal memuat daftar sumber data dengan pengelola aturan"
       },
       "error": "Gagal mengimpor aturan peringatan: {{error}}",
       "group": {
@@ -1812,12 +2017,12 @@
         "label": "Grup"
       },
       "import-api-disabled": {
-        "description": "",
-        "title": ""
+        "description": "Impor konfigurasi notifikasi tidak diaktifkan pada instance Grafana ini. Lanjutkan untuk mengimpor aturan.",
+        "title": "Impor konfigurasi notifikasi tidak tersedia"
       },
       "import-location-and-filters": "Impor lokasi dan filter",
       "import-source": "Impor sumber",
-      "info-description": "",
+      "info-description": "Panduan interaktif ini membantu Anda mengimpor aturan peringatan dan konfigurasi notifikasi dari sumber eksternal ke Grafana Alerting. Untuk informasi selengkapnya, lihat <2>dokumentasi</2>.",
       "loading": "Memuat...",
       "namespace": {
         "description": "Ketik untuk mencari namespace yang ada",
@@ -1843,16 +2048,16 @@
       "recording-rules": "Aturan perekaman",
       "review": {
         "autosync-badge": "Akan disinkronkan terus-menerus",
-        "back": "",
+        "back": "Aturan",
         "enable-autosync": "Aktifkan sinkronisasi otomatis",
         "filter": "Filter",
         "folder": "Folder target",
         "heading": "Tinjau Impor",
         "namespace": "Ruang nama",
         "nothing": "Tidak ada yang dapat diimpor",
-        "nothing-desc": "",
-        "notifications-skipped": "",
-        "notifications-title": "",
+        "nothing-desc": "Konfigurasi notifikasi maupun aturan peringatan tidak diatur untuk diimpor. Kembali dan konfigurasikan setidaknya satu sumber impor.",
+        "notifications-skipped": "Konfigurasi notifikasi tidak akan diimpor.",
+        "notifications-title": "Konfigurasi Notifikasi",
         "pause": "Jeda aturan",
         "pause-alerting": "Aturan peringatan dijeda",
         "pause-all": "Semua aturan dijeda",
@@ -1863,10 +2068,10 @@
         "preview-config-aria": "Pratinjau konfigurasi",
         "preview-rules-aria": "Pratinjau aturan peringatan",
         "routing": "Perutean notifikasi",
-        "routing-none": "Tidak ada pohon kebijakan yang dipilih",
         "routing-tree": "Pohon kebijakan: {{name}}",
+        "rules-error": "Tidak dapat membaca file aturan",
         "rules-skipped": "Aturan peringatan tidak akan diimpor.",
-        "rules-title": "",
+        "rules-title": "Aturan",
         "skipped": "Dilewati",
         "source": "Sumber",
         "start": "Mulai impor",
@@ -1877,6 +2082,7 @@
         "validation-warning": "Beberapa sumber daya akan diganti namanya untuk menghindari konflik.",
         "will-import-config": "Akan mengimpor konfigurasi ini",
         "will-import-rules": "Akan mengimpor aturan",
+        "yaml-datasource": "Sumber data",
         "will-import-rules-count_other": "Akan mengimpor {{count}} aturan"
       },
       "rules-preview": "Pratinjau aturan peringatan",
@@ -1887,45 +2093,45 @@
         "yaml-description": "Impor aturan dari file YAML Prometheus."
       },
       "staged-block": {
-        "description": "",
-        "title": ""
+        "description": "Promosikan atau kembalikan konfigurasi bertahap di bawah ini sebelum mengimpor konfigurasi lain, atau lanjutkan untuk mengimpor aturan.",
+        "title": "Konfigurasi sudah disiapkan untuk diterapkan"
       },
       "step1": {
         "autosync-label": "Sinkronisasi otomatis",
-        "autosync-name-reserved": "",
-        "autosync-name-taken": "",
+        "autosync-name-reserved": "Sinkronisasi akan menggunakan nama {{name}}, yang dicadangkan untuk kebijakan default. Ganti nama sumber data.",
+        "autosync-name-taken": "Sinkronisasi akan menggunakan nama {{name}}, yang sudah digunakan oleh pohon kebijakan. Ganti nama sumber data atau pohon kebijakan.",
         "autosync-tooltip": "Sinkronkan konfigurasi peringatan dari sumber data ini secara terus-menerus, bukan hanya mengimpornya sekali. Aturan peringatan tidak disinkronkan secara otomatis — impor secara terpisah pada langkah berikutnya jika diperlukan.",
         "autosync-tooltip-unsupported": "Sinkronisasi otomatis tidak tersedia untuk jenis Alertmanager ini. Pilih sumber data Mimir atau Cortex untuk mengaktifkannya.",
         "datasource": "Sumber data Alertmanager",
         "datasource-autosync-badge": "Sinkronisasi otomatis",
-        "datasource-prometheus-unsupported": "",
+        "datasource-prometheus-unsupported": "Tidak membagikan konfigurasi lengkapnya. Alih-alih, unggah file YAML-nya.",
         "embedded-yaml-parse-error": "YAML di \"alertmanager_config\" memiliki kesalahan sintaksis: {{message}}",
-        "heading": "",
+        "heading": "Impor konfigurasi notifikasi",
         "invalid-alertmanager-config": "Kunci \"alertmanager_config\" harus berupa objek konfigurasi Alertmanager atau string YAML",
         "next-disabled-tooltip": "Lengkapi bidang wajib sebelum melanjutkan.",
         "no-datasources": "Tidak ada sumber data Alertmanager yang ditemukan",
-        "no-permission-desc": "",
+        "no-permission-desc": "Anda tidak memiliki izin untuk mengimpor konfigurasi notifikasi. Anda memerlukan izin <strong>alerting.notifications:write</strong>. Anda dapat melewati langkah ini.",
         "no-permission-title": "Izin tidak mencukupi",
-        "policy-tree-autosync-disabled": "",
-        "policy-tree-autosync-name": "",
+        "policy-tree-autosync-disabled": "Tidak diperlukan. Sinkronisasi otomatis menamai pohon kebijakan sesuai dengan sumber data.",
+        "policy-tree-autosync-name": "Sinkronisasi otomatis menamai pohon kebijakan sesuai dengan sumber data: {{name}}",
         "policy-tree-desc": "Saat Anda mengimpor, Grafana membuat pohon kebijakan notifikasi terpisah. Masukkan nama yang mudah Anda ingat.",
         "policy-tree-help": "Saat Anda mengimpor konfigurasi Alertmanager ini, Grafana akan membuat pohon kebijakan notifikasi terpisah untuk konfigurasi tersebut. Nama yang Anda masukkan di sini akan mengidentifikasi pohon tersebut di antarmuka pengguna dan merupakan nama yang Anda pilih saat mengimpor aturan peringatan yang seharusnya menggunakan perutean ini. Gunakan label yang mudah Anda kenali—misalnya, sumber data, tim, klaster, atau lingkungan (seperti prometheus-prod atau platform-team).",
         "policy-tree-help-title": "Tentang nama pohon kebijakan",
         "policy-tree-name": "Nama pohon kebijakan",
-        "policy-tree-placeholder": "",
+        "policy-tree-placeholder": "misalnya, prometheus-prod",
         "policy-tree-required": "Nama pohon kebijakan wajib diisi",
-        "policy-tree-reserved": "",
-        "policy-tree-taken": "",
+        "policy-tree-reserved": "Nama ini dicadangkan untuk kebijakan default",
+        "policy-tree-taken": "Pohon kebijakan dengan nama ini sudah ada",
         "policy-tree-title": "Nama Pohon Kebijakan",
         "select-datasource": "Pilih sumber data",
-        "skip": "",
+        "skip": "Lewati",
         "source": {
           "datasource": "Sumber data",
           "datasource-desc": "Impor dari sumber data Alertmanager",
           "yaml": "File YAML",
           "yaml-desc": "Impor dari file YAML konfigurasi Alertmanager"
         },
-        "source-title": "",
+        "source-title": "Impor sumber",
         "subtitle": "Impor titik kontak, kebijakan notifikasi, templat, dan waktu penonaktifan notifikasi dari Alertmanager eksternal.",
         "templates-desc": "Opsional. Unggah file templat yang dirujuk oleh konfigurasi Alertmanager Anda. Setiap file diimpor sebagai templat yang diberi nama sesuai file.",
         "templates-dropzone": "Lepas file templat di sini atau klik untuk mengunggah",
@@ -1947,7 +2153,7 @@
         "datasource": "Sumber data",
         "group": "Kelompok",
         "group-desc": "Filter berdasarkan kelompok (opsional)",
-        "heading": "",
+        "heading": "Impor aturan",
         "namespace": "Ruang nama",
         "namespace-desc": "Filter berdasarkan ruang nama (opsional)",
         "no-permission-desc": "Anda tidak memiliki izin untuk mengimpor aturan peringatan. Anda memerlukan izin <strong>alerting.rules:create</strong> dan <strong>alerting.provisioning:write</strong>. Anda dapat melewati langkah ini.",
@@ -1960,30 +2166,35 @@
         "plugin-rules-warning-body": "Aturan yang dikelola oleh plugin, integrasi, atau Pemantauan Sintetis telah terdeteksi dan tidak akan diimpor.",
         "plugin-rules-warning-title": "Beberapa aturan dikecualikan dari impor",
         "policy-desc": "Pilih cara merutekan peringatan yang diimpor ke titik kontak.",
-        "policy-title": "",
+        "policy-title": "Perutean notifikasi",
         "policy-tree": "Pohon kebijakan",
         "policy-tree-desc": "Pilih pohon kebijakan notifikasi untuk merutekan peringatan yang diimpor",
         "select-group": "Semua kelompok",
         "select-namespace": "Semua ruang nama",
         "select-policy": "Pilih pohon kebijakan",
-        "settings-title": "",
-        "skip": "",
+        "settings-title": "Pengaturan tambahan",
+        "skip": "Lewati",
         "source": {
           "datasource": "Sumber data",
           "datasource-desc": "Impor dari sumber data Prometheus, Mimir, atau Loki",
           "yaml": "File YAML",
           "yaml-desc": "Impor dari file YAML aturan Prometheus"
         },
-        "source-title": "",
+        "source-title": "Impor sumber",
         "subtitle": "Impor aturan peringatan dan aturan perekaman dari sumber eksternal.",
         "target-datasource": "Sumber data target",
         "target-datasource-desc": "Sumber data Prometheus untuk menyimpan aturan perekaman",
         "target-datasource-required": "Pilih sumber data target",
         "target-folder": "Folder target",
         "target-folder-desc": "Folder tempat aturan yang diimpor akan disimpan",
+        "yaml-empty-group": "Grup \"{{group}}\" tidak memiliki aturan",
         "yaml-error": "Gagal mengurai file YAML: {{error}}",
         "yaml-file": "File aturan format YAML",
-        "yaml-required": "Pilih file"
+        "yaml-no-rules": "Tidak ada aturan yang ditemukan di file ini",
+        "yaml-required": "Pilih file",
+        "yaml-target-datasource": "Sumber data",
+        "yaml-target-datasource-desc": "Pilih sumber data yang akan diminta oleh aturan yang diimpor. Pastikan metrik yang digunakan dalam aturan yang diimpor tersedia di sumber data ini.",
+        "yaml-target-datasource-required": "Pilih sumber data"
       },
       "success": "Berhasil mengimpor aturan peringatan ke aturan yang dikelola Grafana.",
       "target-folder": {
@@ -1995,14 +2206,14 @@
         "duplicate-file-name": "Nama file templat duplikat: \"{{name}}\""
       },
       "wizard": {
-        "continue": "",
-        "review": "",
+        "continue": "Lanjutkan",
+        "review": "Tinjau",
         "skip": "Lewati",
-        "step-notifications": "",
+        "step-notifications": "Konfigurasi notifikasi",
         "step-notifications-desc": "Titik kontak, kebijakan, templat",
         "step-review": "Tinjau & impor",
         "step-review-desc": "Pratinjau dan konfirmasikan impor",
-        "step-rules": "",
+        "step-rules": "Aturan",
         "step-rules-desc": "Aturan peringatan dan perekaman"
       },
       "yaml": {
@@ -2015,11 +2226,11 @@
       },
       "yaml-error": "Gagal mengurai file YAML: {{error}}",
       "yaml-file": {
-        "description": "",
-        "invalid-type": "",
-        "remove": "",
-        "remove-button": "",
-        "upload": ""
+        "description": "Jenis file yang diterima: {{extensions}}",
+        "invalid-type": "File harus berupa file YAML ({{extensions}})",
+        "remove": "Hapus {{name}}",
+        "remove-button": "Hapus",
+        "upload": "Lepas file YAML di sini atau klik untuk mengunggah"
       },
       "renamed-intervals_other": "{{count}} interval waktu akan diganti namanya",
       "renamed-receivers_other": "{{count}} titik kontak akan diganti namanya"
@@ -2053,7 +2264,7 @@
     },
     "inspector-yaml-tab": {
       "apply": "Terapkan",
-      "editor-label": ""
+      "editor-label": "YAML aturan peringatan"
     },
     "instance-details": {
       "drawer-time-range-short": {
@@ -2353,8 +2564,10 @@
       "alert-rules": "Aturan peringatan",
       "alerts": "Peringatan",
       "contact-points": "Titik kontak",
+      "legacy-groups": "",
       "notification-policies": "Kebijakan notifikasi",
       "recently-deleted": "Baru dihapus",
+      "recording-rules": "Aturan perekaman",
       "templates": "Templat",
       "time-intervals": "Interval waktu"
     },
@@ -2472,10 +2685,6 @@
       "title-error-loading-alertmanager-config": "Kesalahan saat memuat konfigurasi Alertmanager",
       "title-notification-policies-have-changed": "Kebijakan pemberitahuan telah berubah"
     },
-    "notification-policies-tabs": {
-      "label-notification-policies": "Kebijakan Pemberitahuan",
-      "label-time-intervals": "Interval waktu"
-    },
     "notification-policy-drawer": {
       "view-notification-policy-tree": "Lihat pohon kebijakan notifikasi"
     },
@@ -2486,7 +2695,7 @@
       "no-condition-tooltip": "Pilih syarat kueri untuk pratinjau perutean",
       "permission-warning": "Pratinjau tidak tersedia",
       "permission-warning-message": "Anda tidak memiliki izin untuk melihat kebijakan notifikasi. Pratinjau tidak tersedia.",
-      "policy-not-found": "",
+      "policy-not-found": "Kebijakan notifikasi \"{{policyName}}\" tidak ditemukan.",
       "preview-routing": "Pratinjau perutean",
       "select-folder-tooltip": "Pilih folder untuk pratinjau perutean",
       "text-loading-preview": "Memuat pratinjau...",
@@ -2521,10 +2730,6 @@
       },
       "text-loading-notification-templates": "Memuat templat pemberitahuan",
       "title-failed-to-fetch-notification-templates": "Gagal mengambil templat pemberitahuan"
-    },
-    "notification-templates-tab": {
-      "add-notification-template-group": "Templat notifikasi baru",
-      "create-notification-templates-customize-notifications": "Buat templat pemberitahuan untuk menyesuaikan pemberitahuan Anda."
     },
     "notifications-list": {
       "error-fetching": "Terjadi kendala saat mengambil notifikasi",
@@ -2649,8 +2854,8 @@
       "filter-description": "Filter rute menggunakan daftar pencocok yang dipisahkan koma, misalnya:<1>severity=critical, region=EMEA</1>",
       "generated-policies": "Kebijakan yang dibuat otomatis",
       "manage-import": {
-        "label": "",
-        "return-title": ""
+        "label": "Kelola di Pengaturan impor",
+        "return-title": "Kebijakan notifikasi"
       },
       "matchers": "Pencocok",
       "metadata": {
@@ -2868,6 +3073,28 @@
         }
       }
     },
+    "recently-deleted": {
+      "action": {
+        "clone": "",
+        "review": "Tinjau"
+      },
+      "empty": "Tidak ada aturan yang baru dihapus yang ditemukan",
+      "error": "Gagal memuat aturan yang dihapus",
+      "retry": "Coba lagi",
+      "review": {
+        "advanced": "Lanjutan",
+        "deleted-at": "Dihapus pukul {{time}}",
+        "deleted-by": "Oleh {{name}}",
+        "title": "Tinjau: {{title}}"
+      },
+      "table": {
+        "deleted": "Dihapus",
+        "deleted-by": "Dihapus oleh",
+        "folder": "Folder",
+        "title": "Judul"
+      },
+      "unknown": "Tidak diketahui"
+    },
     "recording-rule": {
       "term": "Aturan pencatatan"
     },
@@ -2919,8 +3146,8 @@
       "title": "Kembali ke pengalaman sebelumnya"
     },
     "route-timings": {
-      "error-format": "",
-      "error-zero": ""
+      "error-format": "Format durasi tidak valid. Harus {number}{time_unit}",
+      "error-zero": "Harus lebih besar dari nol"
     },
     "routing": {
       "routing": "Perutean"
@@ -3003,19 +3230,15 @@
         },
         "group-name": "Nama grup evaluasi",
         "group-text": "Semua aturan dalam grup yang dipilih dievaluasi setiap {{evaluateEvery}}.",
+        "grouped-rule-description": "",
         "interval-label": "Interval evaluasi",
-        "mode": {
-          "legacy": "Gunakan grup (Lama)",
-          "new": "Atur interval"
-        },
         "new-group": "Grup evaluasi baru",
         "pause": {
           "alerting": "Aktifkan untuk menjeda evaluasi untuk aturan peringatan ini.",
           "recording": "Aktifkan untuk menjeda evaluasi untuk aturan pencatatan ini."
         },
         "select-folder-first-tooltip": "Pilih folder terlebih dahulu",
-        "ungroup-warning": "Tindakan ini tidak dapat dibatalkan. Setelah Anda menyimpan, Anda tidak akan dapat menambahkannya kembali ke grup.",
-        "ungroup-warning-title": "Ini akan menghapus aturan peringatan dari grupnya"
+        "ungrouped-rule-description": ""
       },
       "evaluation-behaviour": {
         "description": {
@@ -3106,10 +3329,16 @@
     },
     "rule-list": {
       "configure-datasource": "Konfigurasikan",
+      "data-source-filter": {
+        "error-description": "",
+        "error-title": ""
+      },
       "datasource-managed-notice": {
         "action": "Lihat aturan di Prometheus Alerting",
         "body": "Aturan peringatan dan perekamannya tidak lagi ditampilkan di sini.",
         "inline-action": "Lihat",
+        "inline-unknown-count": "Sumber data dikelola oleh plugin Prometheus Alerting",
+        "title-unknown-count": "Sumber data dikelola oleh plugin Prometheus Alerting",
         "inline_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting",
         "title_other": "{{count}} sumber data dikelola oleh plugin Prometheus Alerting"
       },
@@ -3157,6 +3386,10 @@
       "return-button": {
         "title": "Aturan peringatan"
       },
+      "rules-sources-error": {
+        "body": "Aturan yang dikelola sumber data tidak ada di hasil.",
+        "title": "Tidak dapat memuat daftar sumber data"
+      },
       "toggle": {
         "use-new-experience": "Gunakan pengalaman baru",
         "view-previous-experience-deprecated": "Kembali ke pengalaman sebelumnya (tidak digunakan lagi)"
@@ -3167,6 +3400,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Kesalahan saat memuat aturan",
+      "failed-to-load-data-sources": "Gagal memuat sumber data:",
       "failed-to-load-grafana-rules-config": "Gagal memuat konfigurasi aturan Grafana:",
       "failed-to-load-grafana-rules-state": "Gagal memuat status aturan Grafana:",
       "failed-to-load-rules-config": "Gagal memuat konfigurasi aturan dari <2>{{dataSource}}</2>",
@@ -3182,7 +3416,8 @@
         "switch-button": "Beralih ke daftar baru",
         "title": "Versi daftar aturan peringatan ini sudah tidak digunakan lagi"
       },
-      "expand-all": "Perluas semua"
+      "expand-all": "Perluas semua",
+      "loading": ""
     },
     "rule-list-v2": {
       "import-to-gma": "Impor aturan peringatan"
@@ -3410,7 +3645,7 @@
     "settings": {
       "auto-sync": {
         "action-disable": "Nonaktifkan sinkronisasi",
-        "action-enable": "",
+        "action-enable": "Aktifkan sinkronisasi",
         "add-datasource-link": "Tambahkan sumber data Mimir",
         "badge-active": "Aktif",
         "badge-failing": "Sinkronisasi gagal",
@@ -3434,7 +3669,7 @@
         "orphan-warning-title": "Sumber data yang dikonfigurasi tidak ditemukan",
         "picker-empty": "Tidak ada sumber data Mimir atau Cortex yang tersedia",
         "picker-label": "Sumber data",
-        "picker-locked-description": "",
+        "picker-locked-description": "Nonaktifkan sinkronisasi untuk memilih sumber data lain.",
         "picker-placeholder": "Pilih sumber data Mimir atau Cortex Alertmanager…",
         "read-error-message": "Tidak dapat memuat konfigurasi sinkronisasi otomatis: {{-error}}",
         "read-error-title": "Tidak dapat memuat konfigurasi sinkronisasi otomatis",
@@ -3445,10 +3680,10 @@
         "staged-conflict-active-title": "Sinkronisasi otomatis tidak berjalan",
         "staged-conflict-body": "Grafana hanya menyimpan satu konfigurasi yang diimpor pada satu waktu, dan {{identifier}} saat ini menempati slot tersebut. Promosikan atau kembalikan ke kondisi semula di bawah ini untuk mengosongkan sinkronisasi otomatis.",
         "staged-conflict-title": "Sinkronisasi otomatis tidak tersedia saat konfigurasi dalam tahap persiapan",
-        "stopped-description": "",
+        "stopped-description": "Sinkronisasi otomatis dinonaktifkan. Ini adalah konfigurasi terakhir yang disinkronkan, dan tidak lagi berubah. Aktifkan sinkronisasi untuk memperbaruinya lagi, atau promosikan atau kembalikan ke kondisi semula.",
         "sync-failed-title": "Upaya sinkronisasi terakhir gagal",
         "title": "Konfigurasi sinkronisasi otomatis",
-        "waiting-first-sync": ""
+        "waiting-first-sync": "Menunggu sinkronisasi pertama. Ini biasanya membutuhkan waktu satu atau dua menit."
       },
       "import": {
         "any": "apa saja",
@@ -3481,9 +3716,9 @@
           "rules-note-body": "Aturan peringatan dan aturan perekaman sudah aktif sebagai aturan yang dikelola Grafana — promosi hanya menggabungkan sumber daya Alertmanager di atas.",
           "success-body": "Sumber daya yang diimpor telah digabungkan ke dalam konfigurasi aktif Anda.",
           "success-title": "Konfigurasi dipromosikan",
-          "sync-ini-managed-body": "",
+          "sync-ini-managed-body": "Grafana terus melakukan sinkronisasi dari sumber data yang diatur di grafana.ini. Hapus kunci tersebut untuk menghentikan sinkronisasi dan mengimpor konfigurasi notifikasi lagi.",
           "sync-ini-managed-title": "Konfigurasi dipromosikan, tetapi sinkronisasi otomatis masih aktif",
-          "sync-not-cleared-body": "",
+          "sync-not-cleared-body": "Pengaturan sinkronisasi otomatis tidak dapat dihapus. Nonaktifkan sinkronisasi otomatis di pengaturan Alerting untuk mengimpor konfigurasi notifikasi lagi.",
           "sync-not-cleared-title": "Konfigurasi dipromosikan, tetapi sinkronisasi otomatis masih dikonfigurasi",
           "sync-stops-body": "Setelah digabungkan, sumber daya ini menjadi sumber daya Grafana normal dan berhenti melacak sumber data. Sinkronisasi otomatis dinonaktifkan sebagai bagian dari penggabungan.",
           "sync-stops-title": "Ini akan menghentikan sinkronisasi otomatis",
@@ -3493,7 +3728,7 @@
           "merge-templates_other": "templat ditambahkan",
           "merge-time-intervals_other": "interval waktu ditambahkan"
         },
-        "promote-button": "",
+        "promote-button": "Promosikan",
         "resources": "Sumber Daya",
         "revert": {
           "body": "Ini akan menghapus salinan bertahap dari konfigurasi yang diimpor dari Grafana.",
@@ -3741,8 +3976,6 @@
       "refresh": "Muat ulang"
     },
     "template-row": {
-      "content-templatefiles": "template_files",
-      "content-templates": "templat",
       "tooltip-copy-template-group": "Salin grup templat",
       "tooltip-delete-template-group": "Hapus grup templat",
       "tooltip-edit-template-group": "Edit grup templat",
@@ -3773,10 +4006,7 @@
         "intro": "Templat pemberitahuan menggunakan bahasa Templat Go untuk membuat pesan pemberitahuan.\n\nDi Grafana, grup templat dapat menentukan beberapa templat pemberitahuan menggunakan {{ define \"<NAME>\" }}.\nTemplat ini kemudian dapat digunakan di titik kontak dan dalam templat pemberitahuan lainnya dengan memanggil {{ template \"<NAME>\" }}.\nUntuk informasi terperinci tentang templat pemberitahuan, lihat dokumentasi kami."
       },
       "legacy-badge-text": "Format Lama",
-      "legacy-badge-tooltip": "Templat ini diimpor dari Mimir Alertmanager dan menggunakan format lama.",
-      "misconfigured-badge-text": "Salah konfigurasi",
-      "misconfigured-warning": "Templat ini salah dikonfigurasi.",
-      "misconfigured-warning-details": "Templat harus ditentukan di bagian <2></2> dan <5></5> dari konfigurasi alertmanager Anda."
+      "legacy-badge-tooltip": "Templat ini diimpor dari Mimir Alertmanager dan menggunakan format lama."
     },
     "templates-page": {
       "add-template": "Templat notifikasi baru",
@@ -4050,11 +4280,6 @@
     "viz-wrapper": {
       "table": "Tabel"
     },
-    "watchers-banner": {
-      "description": "Buat agen proaktif yang dikalibrasi yang memeriksa telemetri sesuai jadwal dan menampilkan potensi masalah kepada Anda.",
-      "open-button": "Buat Watcher",
-      "title": "Assistant Watcher kini tersedia secara umum"
-    },
     "welcome-header": {
       "description-alert-activity": "Lihat apa yang sedang mengirimkan peringatan dan telusuri data historis untuk menyelidiki masalah saat ini atau sebelumnya.",
       "description-alert-rules": "Tentukan syarat yang harus dipenuhi sebelum aturan peringatan menyala",
@@ -4145,7 +4370,8 @@
     },
     "unified-alert-list": {
       "clear": "Hapus",
-      "text-loading": "Memuat..."
+      "text-loading": "Memuat...",
+      "title-rules-source-list-error": "Gagal memuat aturan yang dikelola sumber data"
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Maaf, Anda tidak memiliki izin yang diperlukan untuk membaca aturan peringatan.",
@@ -4225,6 +4451,17 @@
     }
   },
   "app-chrome": {
+    "page-canvas": {
+      "all-closed": "",
+      "all-closed-hint": "",
+      "close-canvas-shortcut": "",
+      "close-named-tab": "",
+      "close-other-tabs": "",
+      "close-tab": "",
+      "close-tabs-right": "",
+      "open-as-page": "",
+      "reopen-all": ""
+    },
     "skip-content-button": "Lewati ke konten utama",
     "st-loading": {
       "background-tooltip": "Menyiapkan {{itemName}}",
@@ -4492,6 +4729,13 @@
       "palette-classic-stacked": "Palet klasik bertumpuk",
       "viridis-hue": "Rona viridis"
     },
+    "quick-edits": {
+      "bars": "",
+      "color": "",
+      "values": "",
+      "values-size": "",
+      "x-axis": ""
+    },
     "suggestions": {
       "horizontal": "Diagram batang horizontal",
       "hz-stacked": "Diagram batang horizontal - bertumpuk",
@@ -4558,6 +4802,13 @@
       "gradient-vertical_desc": "Vertikal, isian gradien, tidak ada jalur yang tidak diisi",
       "retro-lcd": "LCD Retro",
       "retro-lcd_desc": "Horizontal, gaya tampilan LCD, skala hijau-kuning-merah"
+    },
+    "quick-edits": {
+      "display": "",
+      "layout": "",
+      "text": "",
+      "text-title-size": "",
+      "text-value-size": ""
     },
     "suggestions": {
       "basic": "Pengukur batang",
@@ -4722,6 +4973,12 @@
     "folder-owners": {
       "owned-by": "Dimiliki oleh:"
     },
+    "folder-permissions": {
+      "no-access": "Anda tidak memiliki izin untuk melihat izin folder ini."
+    },
+    "folder-permissions-exposed": {
+      "not-found": "Tidak dapat memuat folder ini."
+    },
     "folder-picker": {
       "accessible-label": "Pilih folder: {{ label }} saat ini dipilih",
       "button-label": "Pilih folder",
@@ -4758,6 +5015,10 @@
       "cancel-label": "Batalkan",
       "create-label": "Buat",
       "name-label": "Nama folder"
+    },
+    "new-folder-form-exposed": {
+      "no-permission": "",
+      "not-found": ""
     },
     "new-provisioned-folder-form": {
       "button-create": "Buat",
@@ -4830,6 +5091,13 @@
       "all-failed_other": "Gagal memulihkan {{count}} dasbor.",
       "failed-count_other": "{{count}} dasbor gagal",
       "success-count_other": "{{count}} dasbor berhasil dipulihkan"
+    },
+    "select-all-matching": {
+      "capped": "",
+      "load-error": "",
+      "select-first": "",
+      "select-all_other": "",
+      "selected-count_other": ""
     },
     "shared-with-me": "Dibagikan kepada saya",
     "starred-folders": "Folder yang dibintangi",
@@ -5279,6 +5547,7 @@
       "change-theme": "Ubah tema",
       "dark-theme": "Gelap",
       "dashboard-from-template": "Dasbor dari templat",
+      "experimental": "Eksperimental",
       "light-theme": "Terang",
       "open-saved-queries": "Buka kueri tersimpan",
       "scopes": "Lingkup"
@@ -5307,7 +5576,7 @@
       "recent-scopes": "Cakupan terbaru"
     },
     "tags": {
-      "label": ""
+      "label": "Tag"
     }
   },
   "common": {
@@ -5515,6 +5784,40 @@
         "version": "Versi"
       },
       "view-json-diff": "Lihat selisih JSON untuk melihat semua perubahan"
+    }
+  },
+  "core-kinds": {
+    "connection": {
+      "label": "koneksi",
+      "label-plural": "koneksi"
+    },
+    "dashboard": {
+      "label": "dasbor",
+      "label-plural": "dasbor"
+    },
+    "datasource": {
+      "label": "sumber data",
+      "label-plural": "sumber data"
+    },
+    "folder": {
+      "label": "folder",
+      "label-plural": "folder"
+    },
+    "librarypanel": {
+      "label": "panel pustaka",
+      "label-plural": "panel pustaka"
+    },
+    "notebook": {
+      "label": "notebook",
+      "label-plural": "notebook"
+    },
+    "playlist": {
+      "label": "daftar putar",
+      "label-plural": "daftar putar"
+    },
+    "repository": {
+      "label": "repositori",
+      "label-plural": "repositori"
     }
   },
   "correlations": {
@@ -5730,11 +6033,21 @@
     },
     "composer": {
       "annotation-pin": "Komentar {{label}}",
+      "annotation-pin-remove": "Komentar {{label}}, ditandai untuk dihapus",
       "apply-undo-title": "Edit Assistant Composer",
       "overlay": {
-        "hint-panel": "Klik untuk memberikan komentar pada panel, atau seret untuk menggambar area",
+        "hint-elements": "Seret untuk memilih panel",
+        "hint-layer": "Klik untuk bertanya tentang anotasi, atau seret untuk menggambar area",
+        "hint-layer-select": "Klik untuk bertanya tentang anotasi, atau seret untuk memilih",
+        "hint-not-removable": "Layer bawaan tidak dapat dihapus",
+        "hint-panel": "Klik untuk bertanya tentang panel, atau seret untuk menggambar area",
+        "hint-panel-select": "Klik untuk bertanya tentang panel, atau seret untuk memilih panel",
         "hint-region": "Seret untuk menggambar area",
-        "hint-variable": ""
+        "hint-remove": "Klik untuk menandai agar dihapus",
+        "hint-screenshot": "Seret untuk merekam area",
+        "hint-text": "Pilih teks untuk bertanya tentang teks tersebut",
+        "hint-variable": "Klik untuk bertanya tentang variabel, atau seret untuk menggambar area",
+        "hint-variable-select": "Klik untuk bertanya tentang variabel, atau seret untuk memilih"
       },
       "region": "Wilayah",
       "untitled-panel": "Panel {{panelId}}",
@@ -5918,7 +6231,7 @@
       }
     },
     "edit": {
-      "mobile-not-available": ""
+      "mobile-not-available": "Pengeditan dasbor tidak tersedia di layar kecil. Beralih ke layar yang lebih besar untuk melanjutkan."
     },
     "edit-actions": {
       "add": "Tambahkan {{typeName}}",
@@ -6011,7 +6324,10 @@
       "add-visualization-body": "Pilih sumber data, kemudian kueri dan visualisasikan data Anda dengan bagan, statistik, dan tabel atau buat daftar, markdown, dan widget lainnya.",
       "add-visualization-button": "Tambahkan visualisasi",
       "add-visualization-header": "Mulai dasbor baru Anda dengan menambahkan visualisasi",
+      "assistant-limit-reached": "Anda telah menggunakan semua prompt Assistant bulan ini.",
       "assistant-placeholder": "Jelaskan dasbor Anda. Ini akan membuka obrolan asisten dan memulai percakapan.",
+      "assistant-placeholder-template": "Tambahkan perubahan, atau kirim apa adanya",
+      "assistant-sign-in": "Masuk untuk menggunakan Assistant.",
       "auto-grid": "Kisi otomatis",
       "auto-grid-description": "Ukuran panel diubah agar pas dan membentuk kisi yang seragam",
       "build-assistant": "Buat dasbor Anda dengan Assistant",
@@ -6022,8 +6338,11 @@
       "import-a-dashboard-header": "Impor dasbor",
       "import-dashboard-button": "Impor dasbor",
       "layout-default-hint": "Tata letak yang dipilih juga akan digunakan sebagai default untuk semua tab dan baris baru. Anda bisa mengubahnya nanti di Pengaturan Dasbor > Umum.",
+      "mobile-not-available": "Pembuatan dasbor baru tidak tersedia di layar kecil. Beralih ke layar yang lebih besar untuk melanjutkan.",
       "or-start-blank": "Atau buat sendiri",
       "select-layout-header": "Pilih tata letak",
+      "templates-empty": "Tidak ada templat yang tersedia",
+      "templates-title": "Mulai dari templat",
       "title": "Dasbor baru"
     },
     "errors": {
@@ -6127,6 +6446,9 @@
         "transparent-background": "Latar belakang transparan"
       }
     },
+    "get-var-mapping-option-overrides": {
+      "uses-variables": "Opsi ini menggunakan variabel"
+    },
     "inspect": {
       "data-tab": "Data",
       "errors-and-notices-tab": "Kesalahan dan pemberitahuan",
@@ -6226,9 +6548,9 @@
     "modes": {
       "agent-edit": "Pengeditan agen",
       "composer": "Composer",
-      "composer-description": "",
+      "composer-description": "Tunjuk apa saja dan tanyakan kepada Assistant.",
       "composer-no-permission": "Anda memerlukan izin untuk mengedit dasbor ini.",
-      "composer-opening": "",
+      "composer-opening": "Membuka Composer…",
       "composer-save-first": "Simpan dasbor sebelum menggunakan Composer.",
       "composer-unsupported": "Composer tidak tersedia untuk dasbor ini saat ini.",
       "current": "Mode dasbor: {{mode}}",
@@ -6320,9 +6642,6 @@
       "placeholder-search-options": "Opsi pencarian",
       "visualization-button-tooltip": "Opsi pencarian"
     },
-    "panel-editor": {
-      "ad-hoc-transformations-disabled": "Transformasi ad hoc dinonaktifkan dalam mode edit"
-    },
     "plan-building-overlay": {
       "quip-corners": "Memoles sudut-sudut panel…",
       "quip-green": "Memilih warna hijau yang bagus…",
@@ -6347,6 +6666,10 @@
       "does-not-exist": "Dasbor yang Anda coba akses tidak tersedia",
       "paused": "Dasbor ini telah dijeda oleh administrator",
       "try-again-later": "Coba lagi nanti"
+    },
+    "quick-edits": {
+      "close": "Tutup",
+      "presets-unavailable": "Tidak ada gaya tampilan yang ditampilkan untuk data panel ini"
     },
     "remove-panel": {
       "text": {
@@ -6413,7 +6736,7 @@
           "title": "Judul"
         },
         "section-annotations": {
-          "title": ""
+          "title": "Anotasi"
         },
         "section-filters": {
           "title": "Filter"
@@ -6474,6 +6797,10 @@
           "description": "Klik atau seret untuk menempelkan panel",
           "title": "Tempel panel"
         },
+        "question": {
+          "label": "Pertanyaan",
+          "tooltip": "Tambahkan pertanyaan yang dapat diajukan pemirsa tentang panel"
+        },
         "row": {
           "add-label": "Tambahkan baris",
           "group-label": "Kelompokkan ke dalam baris"
@@ -6497,9 +6824,9 @@
         "display": "Tampilkan kontrol anotasi di",
         "display-options": {
           "controls-menu": "Menu kontrol",
-          "controls-menu-description": "",
+          "controls-menu-description": "Terlihat saat menu kontrol terbuka",
           "hidden": "Tersembunyi",
-          "hidden-description": ""
+          "hidden-description": "Hanya terlihat dalam mode edit"
         },
         "enabled": "Diaktifkan",
         "enabled-description": "Ketika diaktifkan, kueri anotasi dikeluarkan setiap memuat ulang dasbor",
@@ -6535,7 +6862,7 @@
         "global-section": "Global",
         "load-error": "Tidak dapat memuat variabel global dan folder.",
         "pane-header": "Variabel global atau folder",
-        "required-by": "",
+        "required-by": "Diperlukan oleh {{names}}",
         "select-all-folder": "Semua folder",
         "select-all-global": "Semua global"
       },
@@ -6597,6 +6924,7 @@
         "objects": "Objek",
         "panel": "Panel",
         "panels": "Panel",
+        "question": "Pertanyaan",
         "row": "Baris",
         "rows": "Baris",
         "section-filters-set": "Filter",
@@ -6604,7 +6932,7 @@
         "tabs": "Tab",
         "variable": "Variabel {{type}}",
         "variable-set": "Variabel",
-        "selected-panels_other": ""
+        "selected-panels_other": "{{count}} panel"
       },
       "export": {
         "title": "Ekspor"
@@ -6647,7 +6975,37 @@
           "no-title": "<tanpa judul>"
         }
       },
-      "redo": "Ulangi",
+      "questions": {
+        "add-question": "Tambahkan pertanyaan",
+        "description-dashboard": "Pemirsa dapat bertanya pada fitur ini tentang dasbor ini.",
+        "description-row": "Pemirsa dapat bertanya pada fitur ini tentang panel di baris ini.",
+        "description-tab": "Pemirsa dapat bertanya pada fitur ini tentang panel di tab ini.",
+        "new-question": "Pertanyaan baru",
+        "placeholder": "Apa yang berubah sejak periode sebelumnya?",
+        "question": "Pertanyaan",
+        "question-title": "Judul",
+        "question-title-description": "Pemirsa melihat ini di dasbor, bukan pertanyaannya. Biarkan kosong untuk menampilkan pertanyaan.",
+        "question-title-placeholder": "Apa yang berubah?",
+        "show-in-controls-menu": "",
+        "sources": {
+          "collapse": "Ciutkan {{name}}",
+          "description-dashboard": "Jika tidak ada yang dipilih, pertanyaan dijawab dari setiap panel di dasbor ini.",
+          "description-row": "Jika tidak ada yang dipilih, pertanyaan dijawab dari setiap panel di baris ini.",
+          "description-tab": "Jika tidak ada yang dipilih, pertanyaan dijawab dari setiap panel di tab ini.",
+          "entire-dashboard": "Seluruh dasbor",
+          "expand": "Perluas {{name}}",
+          "label": "Panel sumber",
+          "no-panels": "Dasbor ini tidak memiliki panel berisi kueri yang dapat dijadikan dasar untuk menjawab.",
+          "unavailable-panel": "Panel {{panelId}} (tidak tersedia)",
+          "untitled-row": "Baris tanpa judul",
+          "untitled-tab": "Tab tanpa judul",
+          "panel-count_other": "{{count}} panel",
+          "picked-count_other": "{{count}} panel dipilih"
+        },
+        "title": "Pertanyaan",
+        "title-above-dashboard": "",
+        "title-controls-menu": ""
+      },
       "row": {
         "header": {
           "hide": "Sembunyikan",
@@ -6664,7 +7022,6 @@
         "title": "Sumber",
         "tooltip": "Buka dasbor asli"
       },
-      "undo": "Batalkan",
       "variable": {
         "change-type": "Ubah jenis",
         "change-type-aria-label": "Ubah jenis variabel",
@@ -6701,12 +7058,10 @@
         "open-editor": "Buka editor variabel",
         "open-editor-tooltip": "Untuk opsi variabel lainnya, buka editor variabel",
         "query-options": {
-          "close": "Tutup",
-          "old-modal-title": "Variabel Kueri",
           "preview": "Pratinjau"
         },
         "remove": "Hapus",
-        "required-by": "",
+        "required-by": "Diperlukan oleh {{names}}",
         "selection-options": {
           "allow-custom-values": "Izinkan nilai kustom",
           "allow-custom-values-description": "Memungkinkan pengguna untuk memasukkan nilai",
@@ -6786,7 +7141,7 @@
           }
         },
         "section-annotations": {
-          "title": ""
+          "title": "Anotasi"
         },
         "section-filters": {
           "title": "Filter"
@@ -6873,6 +7228,8 @@
       "playlist-next": "Buka dasbor berikutnya",
       "playlist-previous": "Buka dasbor sebelumnya",
       "playlist-stop": "Hentikan daftar putar",
+      "redo": "Ulangi",
+      "redo-action": "Ulangi: {{action}}",
       "save-as-template": {
         "label": "Simpan sebagai templat"
       },
@@ -6891,6 +7248,8 @@
       "star-added": "Ditambahkan ke yang dibintangi",
       "star-remove-error": "Gagal menghapus dari yang dibintangi",
       "star-removed": "Dihapus dari yang dibintangi",
+      "undo": "Batalkan",
+      "undo-action": "Batalkan: {{action}}",
       "unlink-library-panel": "Putuskan tautan panel pustaka",
       "unlink-library-panel-short": "Putus tautan"
     },
@@ -6907,6 +7266,8 @@
     },
     "transformation-operation-row": {
       "body-delete": "Perhatikan bahwa menghapus satu transformasi dapat merusak yang lain. Jika hanya ada satu transformasi, Anda akan kembali ke layar pemilihan utama.",
+      "expander-close": "Ciutkan baris transformasi {{number}} - {{name}}",
+      "expander-open": "Perluas baris transformasi {{number}} - {{name}}",
       "render-actions": {
         "confirmText-delete": "Hapus",
         "title-debug": "Debug",
@@ -6991,6 +7352,7 @@
   },
   "dashboard-library": {
     "card": {
+      "attach-template-button-label": "Lampirkan templat: {{title}}",
       "community-badge": "Komunitas",
       "customize-with-assistant-button": "Sesuaikan dengan Assistant",
       "customize-with-assistant-button-label": "Sesuaikan dengan Assistant: {{title}}",
@@ -7007,6 +7369,9 @@
       "edit-template-menu-item": "Edit",
       "more-actions-label": "Tindakan lainnya untuk {{title}}",
       "no-preview": "Tidak ada pratinjau yang tersedia ",
+      "preview-template-button": "Pratinjau",
+      "preview-template-button-label": "Pratinjau templat: {{title}}",
+      "provisioned-by-grafana": "<0>Disediakan oleh</0> Grafana",
       "use-template-button": "Gunakan templat",
       "use-template-button-label": "Gunakan templat: {{title}}",
       "view-dashboard-button": "Lihat dasbor",
@@ -7041,6 +7406,10 @@
     "custom-dashboard-template-filters": {
       "creator-placeholder": "Filter menurut dibuat oleh",
       "search-placeholder": "Cari",
+      "sort": {
+        "asc": "Sesuai abjad (A–Z)",
+        "desc": "Sesuai abjad (Z–A)"
+      },
       "sort-placeholder": "Urutkan"
     },
     "dashboard-card": {
@@ -7090,6 +7459,14 @@
     "no-options": "Tidak ada dasbor yang ditemukan",
     "placeholder": "Pilih dasbor",
     "unknown-dashboard": "Dasbor tidak dikenal ({{uid}})"
+  },
+  "dashboard-preferences": {
+    "api": {
+      "delete-error": "",
+      "delete-success": "",
+      "save-error": "",
+      "save-success": ""
+    }
   },
   "dashboard-scene": {
     "ad-hoc-filters-variable-editor": {
@@ -7149,8 +7526,8 @@
         "change-annotation-panel-filter": "Ubah filter panel anotasi",
         "change-annotation-query": "Ubah kueri anotasi"
       },
-      "tooltip-edit-annotation-query": "",
-      "tooltip-edit-annotation-settings": ""
+      "tooltip-edit-annotation-query": "Edit kueri",
+      "tooltip-edit-annotation-settings": "Pengaturan anotasi"
     },
     "annotation-editable-element": {
       "delete-confirm": "Hapus kueri anotasi",
@@ -7233,7 +7610,7 @@
       "duplicate-tooltip": "Duplikasikan",
       "duplicate-tooltip-disabled": "Panel berulang tidak dapat diduplikasikan satu per satu",
       "remove-tooltip": "Hapus",
-      "required-by": "",
+      "required-by": "Diperlukan oleh {{names}}",
       "view": "Lihat"
     },
     "conversion-warning-banner": {
@@ -7308,21 +7685,22 @@
         "keep-working": "Terus bekerja",
         "save": "Simpan",
         "stop-and-leave": "Hentikan dan keluar",
-        "stop-and-switch": "",
+        "stop-and-switch": "Berhenti dan alihkan",
         "text": {
-          "composer-stop-editing": "",
+          "composer-stop-editing": "Assistant masih melakukan perubahan pada dasbor ini. Alihkan ke Melihat akan menghentikannya. Perubahan yang sudah dibuat akan tetap ada.",
           "leave-composer": "Assistant masih melakukan perubahan pada dasbor ini. Keluar dari Composer akan menghentikannya. Perubahan yang sudah dibuat akan tetap ada.",
           "save-changes-question": "Ingin menyimpan perubahan?"
         },
         "title": {
-          "composer-stop-editing": "",
+          "composer-stop-editing": "Alihkan ke Melihat?",
           "leave-composer": "Keluar dari Composer?",
           "unsaved-changes": "Perubahan belum tersimpan"
         }
       },
       "text": {
         "edit-panel": "Edit panel",
-        "view-panel": "Lihat panel"
+        "view-panel": "Lihat panel",
+        "view-panel-with-title": ""
       },
       "title": {
         "dashboard": "Dasbor",
@@ -7352,9 +7730,9 @@
         "title-moved": "Mencari model JSON?"
       },
       "links": {
-        "button-moved": "",
-        "description-moved": "",
-        "title-moved": ""
+        "button-moved": "Bawa saya ke sana",
+        "description-moved": "Pengaturan tautan telah dipindahkan ke bilah sisi dasbor.",
+        "title-moved": "Mencari pengaturan tautan?"
       },
       "variables": {
         "button-moved": "Bawa saya ke sana",
@@ -7567,7 +7945,7 @@
       "error-invalid-json": "JSON tidak valid",
       "error-invalid-layout": "JSON tata letak tidak lolos validasi. Harap periksa JSON dan coba lagi.",
       "error-invalid-v2-panel": "JSON Panel tidak lolos validasi. Harap periksa JSON dan coba lagi.",
-      "mobile-edit-unavailable": "",
+      "mobile-edit-unavailable": "Pengeditan tidak tersedia di layar kecil",
       "validation-error": "Kesalahan validasi"
     },
     "interval-variable-form": {
@@ -7593,23 +7971,14 @@
       "resource-validation-error-title": "Tidak dapat menyimpan perubahan",
       "save-and-overwrite": "Simpan dan timpa"
     },
-    "legacy": {
-      "empty-transformations-message": {
-        "add-transformation": "Tambahkan transformasi"
-      }
-    },
     "library-viz-panel-info": {
       "last-edited": "{{timeAgo}} oleh<person />",
       "usage-count_other": "Digunakan pada {{count}} dasbor"
     },
     "lifecycle": {
-      "applied": "Perubahan Anda diterapkan ke {{title}}",
-      "apply": "Terapkan",
-      "apply-body": "Semua orang yang memiliki akses akan melihatnya. Anda dapat memulihkan versi sebelumnya dari riwayat versi.",
-      "apply-failed": "Tidak dapat menerapkan perubahan. Coba lagi, atau bandingkan terlebih dahulu.",
-      "apply-needs-edit": "Untuk menerapkan, diperlukan akses edit ke “{{title}}”. Anda dapat melihat pratinjau perubahan ini, tetapi tidak dapat menerapkannya.",
-      "breadcrumb-draft": "Draf",
-      "breadcrumb-pending-changes": "Perubahan berstatus menunggu",
+      "ask-assistant-to-update": "Minta Assistant untuk memperbarui",
+      "breadcrumb-pending-changes": "",
+      "breadcrumb-unsaved": "",
       "change-added": "Ditambahkan",
       "change-badge-parts": "Diubah: {{parts}}",
       "change-edited": "Diedit",
@@ -7627,38 +7996,40 @@
       "compare-json": "Diff JSON",
       "compare-latest": "Versi terbaru",
       "compare-loading": "Memuat perubahan...",
-      "compare-title": "Perubahan Anda yang berstatus tunggu ke “{{title}}”",
+      "compare-title": "",
       "discard": "Buang",
       "discard-draft-body": "Ini tidak pernah disimpan, jadi tidak ada perubahan lain.",
-      "discard-draft-failed": "Tidak dapat membuang draf. Coba lagi.",
-      "discard-draft-title": "Buang draf ini?",
       "discard-pending-body": "“{{title}}” tidak terpengaruh.",
       "discard-pending-failed": "Tidak dapat membuang perubahan. Coba lagi.",
-      "discard-pending-title": "Buang perubahan Anda yang berstatus menunggu?",
+      "discard-pending-title": "",
+      "discard-unsaved-failed": "",
+      "discard-unsaved-title": "",
       "draft-body": "Melihat pratinjau dasbor baru, hanya Anda yang dapat melihatnya sampai Anda menyimpannya.",
-      "draft-discarded": "",
-      "draft-title": "Draf",
-      "edited-dashboard": "",
-      "highlight-changes": "Sorot perubahan pada dasbor",
-      "pending-body": "Melihat pratinjau perubahan berstatus menunggu, hanya Anda yang dapat melihatnya.",
-      "pending-body-source": "Melihat pratinjau perubahan {{source}} yang berstatus menunggu, hanya Anda yang dapat melihatnya.",
+      "edited-dashboard": "Edit dasbor",
+      "pending-body": "",
+      "pending-body-source": "",
       "pending-changes-changed": "",
       "pending-changes-changed-text": "",
-      "pending-hint": "Anda sedang melihat dasbor yang disimpan. Dasbor ini memiliki perubahan berstatus menunggu yang hanya dapat dilihat oleh Anda.",
+      "pending-hint": "",
       "pending-stale": "Dasbor telah diperbarui sejak perubahan Anda dibuat",
-      "pending-title": "Perubahan berstatus menunggu",
+      "pending-title": "",
       "preview-changes": "Lihat pratinjau perubahan",
-      "rebase": "Ubah basis",
       "record-pending-change-failed": "",
       "save": "Simpan",
+      "save-failed": "Tidak dapat menyimpan perubahan",
+      "save-needs-permission": "Anda tidak memiliki izin untuk menyimpan “{{title}}”, jadi Anda dapat melihat pratinjau perubahan ini tetapi tidak dapat menyimpannya. Minta izin kepada admin untuk menyimpannya.",
+      "save-pending-body": "Semua orang yang memiliki akses akan melihatnya. Anda dapat memulihkan versi sebelumnya dari riwayat versi.",
+      "save-pending-failed": "Tidak dapat menyimpan perubahan. Coba lagi, atau bandingkan terlebih dahulu.",
+      "saved-pending": "Perubahan Anda telah disimpan ke {{title}}",
       "show-original-dashboard": "Tampilkan dasbor asli",
-      "stop-highlighting-changes": "Hentikan penyorotan perubahan",
-      "apply-title_other": "Terapkan {{count}} perubahan ke “{{title}}”?"
+      "unsaved-discarded": "",
+      "unsaved-title": "",
+      "save-pending-title_other": "Simpan {{count}} perubahan ke “{{title}}”?"
     },
     "link-edit-actions": {
       "add-link": "Tambahkan tautan",
       "remove-link": "Hapus tautan",
-      "tooltip-links-settings": "",
+      "tooltip-links-settings": "Pengaturan tautan",
       "update-link": "Perbarui tautan"
     },
     "link-editable-element": {
@@ -7712,6 +8083,19 @@
       "title-drag-and-drop-to-reorder": "Tarik dan lepas untuk menyusun ulang",
       "tooltip-remove-option": "Hapus opsi"
     },
+    "panel-actions-popover": {
+      "aria-label": "Tindakan panel",
+      "edit": "Edit visualisasi (e)",
+      "edit-tooltip-disabled": "Panel berulang tidak dapat diedit satu per satu",
+      "expand": "Perluas (v)",
+      "explore": "Telusuri (p x)",
+      "more-actions": "Tindakan lainnya",
+      "remove": "Hapus (p r)",
+      "remove-confirm": "Hapus",
+      "remove-tooltip-disabled": "Panel berulang tidak dapat dihapus satu per satu",
+      "restore-size": "Kembalikan ukuran (v)",
+      "settings": "Pengaturan panel"
+    },
     "panel-data-alerting-tab": {
       "tab-label": "Peringatan"
     },
@@ -7743,9 +8127,12 @@
       "title-delete-all-transformations": "Hapus semua transformasi?"
     },
     "panel-edit-actions": {
-      "tooltip-edit-panel-visualization": "",
-      "tooltip-panel-settings": "",
-      "panels-selected_other": ""
+      "no-quick-edits": "Tidak ada pengeditan cepat untuk pengaturan panel ini",
+      "show-panel-actions": "Kembali ke tindakan panel",
+      "show-quick-edits": "Pengeditan cepat",
+      "tooltip-edit-panel-visualization": "Edit visualisasi",
+      "tooltip-panel-settings": "Pengaturan panel",
+      "panels-selected_other": "{{count}} panel dipilih"
     },
     "panel-edit-controls": {
       "table-view-aria-label-toggletableview": "Alihkan tombol tampilan tabel",
@@ -7809,16 +8196,6 @@
     "query-editor": {
       "query": "Kueri"
     },
-    "query-editor-banner": {
-      "description-classic": "Coba pengalaman pengeditan kueri yang lebih baik.",
-      "description-new": "Selamat datang di pengalaman pengeditan kueri yang lebih baik.",
-      "dismiss": "Tutup",
-      "downgrade-title": "Editor kueri baru",
-      "give-feedback": "Berikan umpan balik",
-      "go-back": "Kembali ke versi klasik",
-      "try-it": "Coba",
-      "upgrade-title": "Editor baru tersedia"
-    },
     "query-variable-editor": {
       "modal": {
         "apply": "Terapkan",
@@ -7866,6 +8243,20 @@
       "selection-options": "Opsi pemilihan",
       "static-options-legend": "Opsi statis"
     },
+    "question-actions": {
+      "add": "Tambahkan pertanyaan",
+      "remove": "Hapus pertanyaan",
+      "reorder": "Susun ulang pertanyaan",
+      "update": "Ubah pertanyaan"
+    },
+    "question-edit": {
+      "delete-confirm": "Hapus pertanyaan",
+      "delete-text": "Yakin ingin menghapus: {{name}}?",
+      "delete-title": "Hapus pertanyaan"
+    },
+    "question-edit-actions": {
+      "tooltip-question-settings": "Pengaturan pertanyaan"
+    },
     "refresh-select": {
       "options": {
         "label": {
@@ -7891,6 +8282,12 @@
       "confirmText-restore-version": "Ya, pulihkan ke versi {{version}}",
       "title-restore-version": "Pulihkan versi"
     },
+    "row-edit-actions": {
+      "copy-disabled": "Baris berulang tidak dapat disalin satu per satu",
+      "delete-disabled": "Baris berulang tidak dapat dihapus satu per satu",
+      "duplicate-disabled": "Baris berulang tidak dapat diduplikasikan satu per satu",
+      "tooltip-row-settings": "Pengaturan baris"
+    },
     "sandbox-consent": {
       "allow": "Izinkan",
       "allow-tooltip": "Muat konten dari sumber yang dipilih di panel yang tercantum, hingga Anda menutup tab ini.",
@@ -7914,6 +8311,7 @@
     "save-button": {
       "save": "Simpan",
       "save-and-overwrite": "Simpan dan timpa",
+      "save-as-draft": "",
       "saving": "Menyimpan..."
     },
     "save-dashboard-as-form": {
@@ -8079,6 +8477,12 @@
       "value-pair-type": "Jenis pasangan nilai",
       "value-pair-type-description": "Pilih jenis nilai untuk status sakelar"
     },
+    "tab-edit-actions": {
+      "copy-disabled": "Tab berulang tidak dapat disalin satu per satu",
+      "delete-disabled": "Tab berulang tidak dapat dihapus satu per satu",
+      "duplicate-disabled": "Tab berulang tidak dapat diduplikasikan satu per satu",
+      "tooltip-tab-settings": "Pengaturan tab"
+    },
     "text-box-variable": {
       "name-default-value": "Nilai default"
     },
@@ -8171,15 +8575,15 @@
     "variable-edit-actions": {
       "edit-custom-values": "Edit nilai",
       "edit-query": "Edit kueri",
-      "tooltip-filter-settings": "",
-      "tooltip-variable-settings": ""
+      "tooltip-filter-settings": "Pengaturan filter",
+      "tooltip-variable-settings": "Pengaturan variabel"
     },
     "variable-editable-element": {
       "delete-confirm": "Hapus variabel",
       "delete-text": "Yakin ingin menghapus: {{name}}?",
       "delete-title": "Hapus variabel",
       "remove-confirm": "Hapus",
-      "remove-required": "",
+      "remove-required": "{{name}} diperlukan oleh {{names}}",
       "remove-text": "Anda yakin ingin menghapus: {{name}}?",
       "remove-title": "Hapus variabel"
     },
@@ -8266,8 +8670,8 @@
     },
     "viz-and-data-pane": {
       "aria-label-open-query-pane": "Buka panel kueri",
-      "open-query-pane": "",
-      "open-sidebar": "",
+      "open-query-pane": "Buka panel kueri",
+      "open-sidebar": "Buka bilah sisi",
       "tooltip-open-query-pane": "Buka panel kueri"
     },
     "viz-panel-links-renderer": {
@@ -8399,6 +8803,9 @@
       "description-mixed": "Gunakan beberapa sumber data"
     },
     "list": {
+      "error-description": "",
+      "error-title": "",
+      "loading-message": "",
       "no-data-source-message": "Tidak ada sumber data yang ditemukan",
       "results-found_other": "{{count}} sumber data ditemukan"
     },
@@ -8416,7 +8823,11 @@
   },
   "data-sources": {
     "datasource-add-button": {
-      "label": "Tambahkan sumber data baru"
+      "label": "Tambahkan sumber data baru",
+      "setup-assistant": "Siapkan dengan asisten",
+      "setup-assistant-description": "Konfigurasi terpandu",
+      "setup-manually": "Siapkan secara manual",
+      "setup-manually-description": "Konfigurasikan sendiri semua pengaturan"
     },
     "empty-state": {
       "message": "Tidak ada sumber data yang ditemukan"
@@ -8548,6 +8959,7 @@
     },
     "edit-data-source-actions": {
       "add-favorite": "Tambahkan ke favorit",
+      "configure-with-assistant": "Konfigurasikan dengan asisten",
       "explore-data": "Jelajahi data",
       "open-in-explore": "Buka di Tampilan Jelajahi",
       "remove-favorite": "Hapus dari favorit"
@@ -9075,10 +9487,7 @@
     "logs-table": {
       "action-buttons": {
         "copy-link": "Salin tautan ke baris log",
-        "copy-to-clipboard": "Salin ke Papan Klip",
-        "inspect-value": "Periksa nilai",
-        "show-details": "Tampilkan detail",
-        "view-log-line": "Lihat baris log"
+        "show-details": "Tampilkan detail"
       },
       "error-attribute": {
         "error-fields-label": "Memiliki bidang kesalahan",
@@ -9096,11 +9505,6 @@
       "reset": "Atur ulang",
       "selected-fields": "Bidang yang dipilih",
       "suggested-fields": "Disarankan"
-    },
-    "logs-table-wrap": {
-      "aria-label-select-query-by-name": "Pilih kueri berdasarkan nama",
-      "label-select-query": "Pilih kueri",
-      "tooltip-select-query-visualize-table": "Pilih kueri untuk divisualisasikan pada tabel"
     },
     "logs-volume-panel": {
       "content-streaming": "Streaming",
@@ -9163,6 +9567,9 @@
       "services": "Layanan: {{services}}",
       "services-span-filter-matches": "Layanan: {{total}}/{{services}}"
     },
+    "no-data": {
+      "message": ""
+    },
     "no-data-source-call-to-action": {
       "cta-element": {
         "add-data-source": "Tambahkan sumber data"
@@ -9170,7 +9577,8 @@
       "footer": {
         "learn-more": "Pelajari lebih lanjut",
         "pro-tip-define-sources-through-configuration-files": " ProTip: Anda juga dapat menentukan sumber data melalui file konfigurasi. "
-      }
+      },
+      "message": ""
     },
     "pane": {
       "loading-placeholder": "Memuat..."
@@ -9605,10 +10013,6 @@
       "to": "KE",
       "when": "KAPAN"
     },
-    "expression-query-editor": {
-      "helper-text-sql": "Jalankan SQL berformat MySQL terhadap tabel yang dikembalikan dari sumber data Anda. Kueri sumber data (yaitu \"A\", \"B\") tersedia sebagai tabel dan direferensikan oleh nama kueri. Bidang tersedia sebagai kolom, seperti yang dikembalikan dari sumber data.",
-      "label-operation": "Pengoperasian"
-    },
     "math": {
       "available-math-functions": "Fungsi matematika yang tersedia",
       "run-math-operations": "Jalankan operasi matematika pada satu kueri atau lebih. Anda mereferensikan kueri berdasarkan {{refExample}} yaitu {{ref1}}, {{ref2}}, {{ref3}}, dll.<br/>Contoh: <12>{{example}}</12>",
@@ -9660,13 +10064,17 @@
     }
   },
   "feature-control": {
+    "add-new-flag": "Tambahkan penggantian konfigurasi flag baru",
     "button": {
       "aria-label": "Kontrol fitur",
       "close-tooltip": "Tutup kontrol fitur",
       "open-tooltip": "Buka kontrol fitur"
     },
+    "cancel-flag": "Batalkan",
+    "close": "Tutup",
     "delete-flag": "Hapus",
     "description": "Ganti flag fitur frontend secara lokal untuk keperluan pengujian dan pengembangan.",
+    "disable-overrides": "Nonaktifkan penggantian",
     "dismiss": {
       "label": "Hapus UI dan tombol toolbar",
       "tooltip": "Setiap penggantian flag fitur yang ditentukan akan tetap aktif.<br/> Gunakan <3>{{ param }}</3> di URL untuk mengaktifkan UI lagi."
@@ -9676,16 +10084,26 @@
     "flag-type": "Jenis flag",
     "flag-value": "Nilai flag",
     "menu": "Buka menu",
-    "new-flag": "new-flag-override",
     "ofrep-evaluation": "Evaluasi OFREP",
     "ofrep-reason": "Alasan: <2>{{reason}}</2>",
     "ofrep-variant": "Varian: <2>{{variant}}</2>",
+    "override-status": {
+      "different": "Berbeda dari nilai yang dievaluasi",
+      "new": "Menetapkan nilai yang dalam kondisi lain tidak dievaluasi",
+      "same": "Sesuai dengan nilai yang dievaluasi"
+    },
+    "restore-overrides": "Pulihkan penggantian",
     "save-flag": "Simpan",
+    "suspended-warning": "Penggantian dinonaktifkan sementara",
+    "suspended-warning-body": "Flag sedang dievaluasi ke nilai default-nya. Pulihkan penggantian untuk mengaktifkannya kembali.",
     "title": "Kontrol fitur"
   },
   "folder-filter": {
     "select-aria-label": "Filter folder",
     "select-placeholder": "Filter berdasarkan folder"
+  },
+  "folder-picker": {
+    "read-only-folder-tooltip": "Anda tidak dapat membuat dasbor dalam folder ini"
   },
   "folders": {
     "api": {
@@ -9783,6 +10201,10 @@
       "segmented_desc": "Busur putus-putus, warna ambang, dengan sparkline",
       "standard": "Standar",
       "standard_desc": "Pengukur busur, warna ambang, dengan sparkline"
+    },
+    "quick-edits": {
+      "gauge": "",
+      "gauge-shape": ""
     },
     "suggestions": {
       "arc": "Alat ukur",
@@ -10130,6 +10552,24 @@
         "accessibleGroup": "Dapat diakses",
         "experimentalGroup": "Eksperimental",
         "otherGroup": "Lainnya"
+      }
+    },
+    "quick-edits": {
+      "presets": {
+        "title": "Gaya tampilan"
+      },
+      "range": {
+        "auto": "Otomatis",
+        "title": "Min/Maks"
+      },
+      "thresholds": {
+        "base-only": "Hanya dasar",
+        "title": "Ambang batas"
+      },
+      "unit": {
+        "none": "Tidak ada",
+        "title": "Unit",
+        "with-decimals_other": "{{unit}}, {{count}} desimal"
       }
     },
     "valueFormats": {
@@ -10498,6 +10938,8 @@
             "name-clock-ms": "jam (mdtk)",
             "name-clock-s": "jam (dtk)",
             "name-days": "hari (h)",
+            "name-duration-compact-ms": "",
+            "name-duration-compact-s": "",
             "name-duration-dhms": "durasi (d hh:mm:ss)",
             "name-duration-hms": "durasi (hh:mm:ss)",
             "name-duration-ms": "durasi (mdtk)",
@@ -10578,10 +11020,13 @@
         "label": "Ambang linier",
         "warning": {
           "nan": "Ambang linier harus berupa angka",
-          "zero": "Ambang linear tidak boleh nol"
+          "positive": ""
         }
       },
       "log-base": "Basis log"
+    },
+    "banner": {
+      "close-button": ""
     },
     "builder": {
       "annotation-options": {
@@ -10629,6 +11074,7 @@
       "legend": {
         "category": "Legenda",
         "description-limit": "Membatasi jumlah item yang ditampilkan secara default",
+        "description-sort-by": "",
         "description-values": "Pilih nilai atau perhitungan untuk ditampilkan dalam legenda",
         "mode-options": {
           "label-list": "Daftar",
@@ -10638,6 +11084,8 @@
         "name-mode": "Mode",
         "name-overflow": "Overflow",
         "name-placement": "Penempatan",
+        "name-sort-by": "",
+        "name-sort-direction": "",
         "name-values": "Nilai",
         "name-visibility": "Visibilitas",
         "name-width": "Lebar",
@@ -10645,10 +11093,22 @@
           "label-ellipsis": "Elipsis",
           "label-wrap": "Wrap"
         },
+        "placeholder-sort-by": "",
         "placeholder-width": "Otomatis, px, atau % (misalnya 220 atau 35%)",
         "placement-options": {
           "label-bottom": "Bawah",
           "label-right": "Kanan"
+        },
+        "quick-edit": {
+          "hidden": "Tersembunyi",
+          "values_other": "{{count}} nilai"
+        },
+        "sort-by-options": {
+          "label-name": ""
+        },
+        "sort-direction-options": {
+          "label-ascending": "",
+          "label-descending": ""
         }
       },
       "stacking": {
@@ -10666,6 +11126,8 @@
       "tooltip": {
         "category": "Tooltip",
         "description-hover-proximity": "Seberapa dekat kursor harus berada ke titik untuk memicu tooltip, dalam piksel",
+        "description-max-height": "Tinggi maksimum tooltip, dalam piksel",
+        "description-max-width": "Lebar maksimum tooltip, dalam piksel",
         "modeOptions": {
           "label-all": "Semua",
           "label-hidden": "Tersembunyi",
@@ -10695,8 +11157,8 @@
       "clear-button": "Hapus pilihan"
     },
     "code-mirror": {
-      "diff-modified": "",
-      "diff-original": "",
+      "diff-modified": "Diubah",
+      "diff-original": "Asli",
       "error-label": "Editor CodeMirror gagal dimuat",
       "language-load-failed": "Penyorotan sintaks gagal dimuat",
       "language-load-failed-description": "Editor akan melanjutkan tanpa fitur khusus bahasa.",
@@ -10742,6 +11204,9 @@
     },
     "data-link-inline-editor": {
       "one-click": "Satu klik"
+    },
+    "data-link-menu-items": {
+      "link": "Tautan"
     },
     "data-links-inline-editor": {
       "add-link": "Tambahkan tautan",
@@ -11168,6 +11633,8 @@
         "unbounded": "Tanpa batas"
       },
       "reorder-column-label": "Susun ulang {{columnName}}",
+      "row-number": "Nomor baris",
+      "row-number-column": "Nomor baris",
       "show-column-label": "Tampilkan {{columnName}}",
       "sort-by-column": "Urutkan berdasarkan kolom {{column}}",
       "sort-by-column-ascending": "Urutkan berdasarkan kolom {{column}}, naik",
@@ -11180,6 +11647,9 @@
         "trigger": "Alihkan tooltip"
       },
       "wrapping-disabled-warning": "Pemenggalan teks dinonaktifkan untuk kolom ini karena nilai terlalu panjang. Gunakan Periksa nilai untuk melihat seluruh konten."
+    },
+    "tag": {
+      "remove": "Hapus tag: {{name}}"
     },
     "tags": {
       "list-label": "Tag"
@@ -11271,14 +11741,12 @@
       "remove-button": "Hapus {{children}}"
     },
     "viz-legend": {
-      "all-series-selected": "Semua seri dipilih",
       "clear-filters": "Hapus semua",
       "color-picker": "Edit warna untuk {{seriesName}}",
       "faceted-by-labels": "Berdasarkan label",
       "faceted-by-name": "Berdasarkan nama",
       "faceted-deselect-all": "Batalkan pilihan semua",
       "faceted-select-all": "Pilih semua",
-      "only-this-series-selected": "Hanya {{label}} dipilih",
       "pin-filter": "Sematkan ke bilah sisi",
       "right-axis-indicator": "(sumbu y kanan)",
       "series-visibility": "Visibilitas seri",
@@ -11626,8 +12094,8 @@
           },
           "website-monitoring": {
             "cta": "Mulai konfigurasi",
-            "description": "",
-            "title": ""
+            "description": "Ukur ketersediaan, kecepatan, dan rangkaian langkah pengguna utama dari lokasi pengguna Anda.",
+            "title": "Pantau pengalaman pengguna situs web Anda"
           }
         },
         "show-less": "Tampilkan lebih sedikit panduan",
@@ -11665,13 +12133,19 @@
       "filter-apps": "Aplikasi",
       "filter-dashboards": "Dasbor",
       "filter-explore": "Telusuri",
+      "filter-folders": "Folder",
       "filter-label": "Hanya tampilkan",
+      "filter-notebooks": "Notebook",
       "filter-pages": "Halaman",
+      "filter-playlists": "Daftar Putar",
       "kind-alerting": "Alerting",
       "kind-app": "Aplikasi",
       "kind-dashboard": "Dasbor",
       "kind-explore": "Telusuri",
+      "kind-folder": "Folder",
+      "kind-notebook": "Notebook",
       "kind-page": "Halaman",
+      "kind-playlist": "Daftar putar",
       "loading": "Memuat aktivitas terbaru Anda..."
     },
     "recommendations": {
@@ -11748,10 +12222,10 @@
       "switchSolution": "Ganti solusi",
       "synthetic-monitoring": {
         "action": "Aktifkan Pemantauan Synthetic",
-        "context": "",
-        "description": "",
+        "context": "Observabilitas pengguna akhir untuk layanan Anda",
+        "description": "Jalankan pemeriksaan browser, API, dan jaringan dari lokasi global untuk melacak ketersediaan, kecepatan, dan rangkaian langkah pengguna utama.",
         "setup-action": "Buat pemeriksaan pertama Anda",
-        "title": ""
+        "title": "Lihat aplikasi Anda seperti yang dilihat pengguna Anda"
       },
       "title": "Rekomendasi untuk stack Anda"
     },
@@ -11839,7 +12313,7 @@
       },
       "synthetics": {
         "create-check": "Buat pemeriksaan",
-        "description": "",
+        "description": "Pantau pengalaman digital endpoint Anda dan rangkaian langkah pengguna dari probe di seluruh dunia.",
         "failing-worst": "{{check}} pada {{percent}}%",
         "filter": {
           "instances": "Abaikan target",
@@ -12256,7 +12730,7 @@
     },
     "description-allow-download": "Saat kontrol diaktifkan, tampilkan opsi untuk mengunduh log yang sedang ditampilkan.",
     "description-enable-field-selector": "Eksperimental. Tampilkan komponen untuk mengelola bidang yang ditampilkan dari log.",
-    "description-enable-infinite-scrolling": "Eksperimental. Minta lebih banyak hasil dengan menggulir ke bagian bawah daftar log.",
+    "description-enable-infinite-scrolling": "Eksperimental. Minta lebih banyak hasil dengan menggulir di tepi daftar log.",
     "description-enable-logs-highlighting": "Gunakan skema pewarnaan yang telah ditentukan untuk menyoroti bagian yang relevan dari baris log.",
     "description-order": "Tampilkan log terbaru atau terlama terlebih dahulu. Jika opsi Terlama terlebih dahulu dipilih, tampilan akan otomatis menggulir ke log terbaru di bagian bawah.",
     "description-prettify-json": "Format entri log JSON dengan indentasi dan jeda baris.",
@@ -12304,7 +12778,7 @@
       "error": {
         "diagnose-with-assistant": "Lakukan diagnosis dengan asisten",
         "error-details": "Detail kesalahan",
-        "expand-stacktrace": ""
+        "expand-stacktrace": "Perluas pelacakan stack"
       }
     },
     "log-labels": {
@@ -12315,6 +12789,8 @@
       "has-error": "Memiliki kesalahan",
       "has-error-fields": "Memiliki bidang kesalahan",
       "has-stacktrace": "Memiliki jejak stack (stack trace)",
+      "is-from-time-machine": "",
+      "is-from-time-machine-tooltip": "",
       "is-sampled": "Diambil sampelnya",
       "show-less": "tampilkan lebih sedikit",
       "show-more": "tampilkan lebih banyak",
@@ -12892,9 +13368,6 @@
       "subtitle": "Kelola pengaturan di seluruh server dan akses ke sumber daya, seperti organisasi, pengguna, dan lisensi",
       "title": "Admin server"
     },
-    "agentic-testing": {
-      "title": "Pengujian agen"
-    },
     "alert-list-legacy": {
       "title": "Aturan peringatan"
     },
@@ -12941,6 +13414,10 @@
     "alerting-receivers": {
       "subtitle": "Pilih cara memberi tahu titik kontak Anda saat instans peringatan menyala",
       "title": "Titik kontak"
+    },
+    "alerting-recording-rules": {
+      "subtitle": "Aturan yang menghitung terlebih dahulu dan mencatat nilai sebagai deret waktu baru",
+      "title": "Aturan perekaman"
     },
     "alerting-silences": {
       "subtitle": "Hentikan pemberitahuan dari satu atau beberapa aturan peringatan",
@@ -13127,6 +13604,9 @@
     "new-folder": {
       "title": "Folder baru"
     },
+    "new-grafana-page": {
+      "title": "Halaman Grafana Baru"
+    },
     "new-notebook": {
       "title": "Notebook baru"
     },
@@ -13183,6 +13663,9 @@
     "reporting": {
       "subtitle": "Buat dan kelola laporan PDF yang didistribusikan melalui email",
       "title": "Pelaporan"
+    },
+    "resources": {
+      "title": ""
     },
     "saved-queries": {
       "subtitle": "Kueri yang dapat digunakan kembali di Grafana",
@@ -13252,7 +13735,7 @@
     },
     "testing-and-synthetics": {
       "subtitle": "Optimalkan kinerja dengan wawasan k6 dan Pemantauan Sintetis",
-      "title": "Pengujian & sintetis"
+      "title": ""
     },
     "upgrading": {
       "title": "Statistik dan lisensi"
@@ -13263,6 +13746,28 @@
     }
   },
   "navigation": {
+    "administration-section-nav": {
+      "label": "Administrasi"
+    },
+    "assistant-toolbar-button": {
+      "arrange-window": "Atur rentang",
+      "assistant-page": "Assistant dan halaman",
+      "bottom": "Bawah",
+      "floating": "Mengambang",
+      "left": "Kiri",
+      "menu": "Tata letak Grafana Assistant",
+      "move": "Pindahkan Assistant",
+      "navigation-assistant-page": "Navigasi, Assistant, dan halaman",
+      "page-only": "Hanya halaman",
+      "pop-out": "Muncul",
+      "right": "Kanan"
+    },
+    "assistant-workspace": {
+      "exit": "Keluar dari Ruang Kerja",
+      "exit-tooltip": "Kembali ke halaman yang Anda buka sebelumnya",
+      "open": "Ruang kerja",
+      "open-tooltip": "Buka Ruang Kerja Assistant"
+    },
     "breadcrumbs": {
       "aria-label": "Breadcrumb"
     },
@@ -13277,15 +13782,8 @@
         "open": "Buka {{title}}",
         "open-all": "Buka asisten AI dan aplikasi bilah sisi"
       },
-      "floating-resize": "Ubah lebar bilah sisi"
-    },
-    "fullscreen-workspace": {
-      "enter": "Masuk ke Ruang Kerja",
-      "error-exit": "Keluar dari ruang kerja",
-      "error-message": "Ruang kerja Grafana Assistant tidak dapat dimuat.",
-      "error-reload": "Muat ulang halaman",
-      "error-title": "Ruang kerja tidak tersedia",
-      "workspace": "Ruang kerja"
+      "floating-resize": "Ubah lebar bilah sisi",
+      "floating-resize-height": "Ubah tinggi bilah sisi"
     },
     "help": {
       "aria-label": "Bantuan",
@@ -13323,6 +13821,7 @@
       "tv-alert": "Tekan Esc untuk keluar dari mode kios"
     },
     "megamenu": {
+      "click-to-dock": "Klik untuk menempelkan",
       "close": "Tutup menu",
       "customise": "Sesuaikan navigasi",
       "customise-cancel": "Batalkan",
@@ -13336,16 +13835,19 @@
       "open": "Menu utama",
       "pin-error": "Gagal memperbarui item menu yang disematkan",
       "pinned-list-label": "Item yang disematkan",
+      "resize": "",
+      "resize-hint": "",
+      "resize-value": "",
+      "section-resize": "Ubah ukuran navigasi",
       "undock": "Lepas gandengan menu"
     },
     "megamenu-item": {
       "children-error": "Gagal memuat item",
+      "children-partial-error": "Gagal memuat beberapa item",
       "collapse-aria-label": "Ciutkan bagian: {{sectionName}}",
       "expand-aria-label": "Perluas bagian: {{sectionName}}",
       "loading-aria-label": "Memuat {{sectionName}}",
-      "reorder-aria-label": "Susun ulang {{itemName}}",
-      "starred-dashboard-icon": "Dasbor",
-      "starred-folder-icon": "Folder"
+      "reorder-aria-label": "Susun ulang {{itemName}}"
     },
     "org-switcher": {
       "aria-label": "Ubah organisasi"
@@ -13357,7 +13859,10 @@
       "aria-label": "Baru",
       "new-template-dashboard-button": "Gunakan templat"
     },
-    "rss-button": "Terbaru dari blog"
+    "rss-button": "Terbaru dari blog",
+    "section-nav-menu": {
+      "label": "Menu"
+    }
   },
   "news": {
     "category-news": "Berita",
@@ -13452,12 +13957,12 @@
       "code": "Kode",
       "heading": "Judul",
       "label": "Klik untuk menambahkan di atas",
-      "more-visualization-options": "",
-      "new-from-saved-queries": "",
+      "more-visualization-options": "Opsi visualisasi lainnya",
+      "new-from-saved-queries": "Baru dari Kueri Tersimpan",
       "paragraph": "Paragraf",
       "prompt": "Ketik untuk mulai menulis — tekan / untuk menambahkan blok",
-      "saved-query-no-suggestion": "",
-      "saved-query-no-suggestion-detail": "",
+      "saved-query-no-suggestion": "Tidak ada visualisasi yang ditemukan",
+      "saved-query-no-suggestion-detail": "Kueri tidak menghasilkan data yang cukup untuk menyarankan jenis visualisasi.",
       "visualization": "Visualisasi"
     },
     "cell": {
@@ -13475,19 +13980,21 @@
       "drag-handle": "Seret untuk menyusun ulang",
       "duplicate": "Duplikasikan blok",
       "frame": {
-        "aria-label-collapsed": "Blok yang diciutkan: {{name}}",
-        "aria-label-panel": "Blok visualisasi: {{name}}"
+        "aria-label-collapsed-titled": "Blok yang diciutkan: {{title}}",
+        "aria-label-collapsed-untitled": "Blok yang diciutkan",
+        "aria-label-panel-titled": "Blok visualisasi: {{title}}",
+        "aria-label-panel-untitled": "Blok visualisasi"
       },
       "markdown": {
         "aria-label-editor": "Markdown",
-        "checklist-item": "",
+        "checklist-item": "Item daftar periksa",
         "format-bold": "B",
         "format-italic": "I",
         "format-strikethrough": "S",
         "loading-editor": "Memuat editor",
         "tooltip-bold": "Tebal",
         "tooltip-bulleted-list": "Daftar berpoin",
-        "tooltip-checklist": "",
+        "tooltip-checklist": "Daftar periksa",
         "tooltip-code": "Kode",
         "tooltip-italic": "Italic",
         "tooltip-link": "Tautan",
@@ -13507,6 +14014,11 @@
         "tooltip-default": "Kunci rentang waktu panel"
       }
     },
+    "comments": {
+      "add": "",
+      "hide": "",
+      "save-first": ""
+    },
     "errors": {
       "entity": "Notebook",
       "failed-to-load": "Gagal memuat notebook",
@@ -13525,12 +14037,32 @@
         "undo-label": "Pengeditan Assistant"
       }
     },
+    "outline": {
+      "aria-label": "Garis besar notebook",
+      "pane-header": "Garis besar konten",
+      "search": {
+        "no-results": "Hasil untuk kueri Anda tidak ditemukan"
+      },
+      "tree-item": {
+        "collapse": "Ciutkan {{label}}",
+        "empty": "(kosong)",
+        "expand": "Perluas {{label}}",
+        "no-title": "<tanpa judul>"
+      },
+      "untitled-panel": "Panel tanpa judul"
+    },
     "panel-changes": {
       "confirm-cancel": "Batalkan",
       "confirm-discard": "Buang",
       "confirm-keep": "Simpan",
       "confirm-text": "Ingin menyimpan perubahan yang Anda buat saat melihat notebook ini?",
       "confirm-title": "Perubahan panel belum disimpan"
+    },
+    "sidebar": {
+      "outline": {
+        "title": "Garis besar",
+        "tooltip": "Garis besar konten"
+      }
     }
   },
   "notebooks": {
@@ -13538,6 +14070,8 @@
       "cancel": "Batalkan",
       "card-author": "Oleh {{author}}",
       "card-updated": "Diperbarui {{when}}",
+      "convert-to-absolute": "Ubah menjadi rentang waktu absolut",
+      "convert-to-absolute-description": "Kunci ke waktu tepat yang dicakup oleh rentang relevan saat ini.",
       "create-name": "Nama notebook",
       "create-name-required": "Nama notebook wajib diisi",
       "create-name-taken": "Notebook dengan nama ini sudah ada",
@@ -13545,6 +14079,8 @@
       "error-conflict": "Notebook ini berubah saat Anda menambahkan isinya. Coba lagi untuk menambahkan panel ke versi terbaru.",
       "error-generic": "Gagal menambahkan panel ke notebook",
       "error-open-conflict": "Notebook ini berubah sejak dibuka. Muat ulang dan coba lagi.",
+      "include-annotations": "",
+      "include-annotations-description": "",
       "list-error": "Gagal memuat notebook",
       "list-error-body": "Terjadi kesalahan saat memuat notebook Anda. Coba lagi, atau buat yang baru.",
       "list-label": "Notebook",
@@ -13552,10 +14088,12 @@
       "list-none": "Anda belum memiliki notebook. Buat satu notebook.",
       "list-none-read-only": "Anda belum memiliki notebook, dan tidak memiliki izin untuk membuatnya.",
       "list-truncated": "Tidak semua notebook ditampilkan. Persempit pencarian untuk menemukan yang lain.",
-      "lock-time-range": "Kunci ke {{range}}",
       "lock-time-range-description": "Pertahankan visualisasi ini di jendela tempat visualisasi ini diambil. Jika tidak dikunci, visualisasi ini mengikuti rentang waktu notebook.",
+      "lock-time-range-short": "Kunci rentang waktu",
       "lock-time-ranges": "Kunci panel ke rentang waktu yang ditampilkan",
       "lock-time-ranges-description": "Pertahankan setiap visualisasi pada jendela tempat visualisasi tersebut diambil. Jika tidak dikunci, visualisasi mengikuti rentang waktu notebook.",
+      "note-description": "Ditambahkan ke notebook sebagai blok teks sebelum panel.",
+      "note-label": "Teks di atas panel (opsional)",
       "search-placeholder": "Cari berdasarkan Judul",
       "sort-alphabetical": "Sesuai abjad (A–Z)",
       "sort-label": "Urutkan notebook",
@@ -13564,7 +14102,7 @@
       "submit": "Tambahkan ke notebook",
       "success": "Panel ditambahkan ke {{title}}",
       "success-cells": "Ditambahkan ke {{title}}",
-      "success-link": "Lihat notebook",
+      "success-open-link": "Buka notebook",
       "tag-placeholder": "Filter menurut tag",
       "target-description": "Pilih tempat untuk menambahkan panel.",
       "target-existing": "Notebook yang ada",
@@ -13583,7 +14121,17 @@
       "conflict-confirm": "Simpan dan timpa",
       "conflict-text": "Ingin tetap menyimpan buku catatan ini?",
       "conflict-title": "Orang lain telah memperbarui notebook ini",
-      "error-conflict": "Orang lain telah menyimpan notebook ini lebih dulu."
+      "error-conflict": "Orang lain telah menyimpan notebook ini lebih dulu.",
+      "error-title": ""
+    },
+    "create-page": {
+      "context-title": "",
+      "error": "",
+      "exec-summary": "",
+      "menu": "",
+      "presentation": "",
+      "save-error": "",
+      "title": ""
     },
     "delete": {
       "body": "Yakin ingin menghapus '{{title}}'?",
@@ -13600,7 +14148,8 @@
       "error": "Gagal mengekspor notebook",
       "label": "Ekspor",
       "pdf": "Ekspor sebagai PDF",
-      "pdf-popup-blocked": "Browser Anda memblokir tab ekspor PDF"
+      "pdf-popup-blocked": "Browser Anda memblokir tab ekspor PDF",
+      "save-error": ""
     },
     "history": {
       "add-block": "Tambahkan blok",
@@ -13696,12 +14245,12 @@
     "view": {
       "available-once-created": "Tersedia setelah Anda menulis sesuatu",
       "copy-link": "Salin tautan",
-      "mode-current": "",
-      "mode-edit-description": "",
-      "mode-editing": "",
-      "mode-label": "",
-      "mode-view-description": "",
-      "mode-viewing": "",
+      "mode-current": "Mode notebook: {{mode}}",
+      "mode-edit-description": "Edit teks dan panel.",
+      "mode-editing": "Mengedit",
+      "mode-label": "Mode notebook",
+      "mode-view-description": "Lihat dan telusuri notebook.",
+      "mode-viewing": "Melihat",
       "more-actions": "Tindakan lainnya"
     }
   },
@@ -13735,7 +14284,15 @@
       "swatch-placeholder-aria-label": "Pilih warna, {{placeholder}}"
     },
     "field-color": {
-      "color-by-label": "Seri warna berdasarkan"
+      "assignment-label": "",
+      "assignment-series-index": "",
+      "assignment-series-index-description": "",
+      "assignment-series-name": "",
+      "assignment-series-name-description": "",
+      "assignment-value": "",
+      "assignment-value-description": "",
+      "color-by-label": "Seri warna berdasarkan",
+      "reverse-label": "Balikkan warna"
     },
     "number-input": {
       "error-out-of-range": "Di luar rentang. {{range}}",
@@ -13764,7 +14321,7 @@
         "description-no-value": "Yang ditampilkan ketika tidak ada nilai",
         "description-value-mappings": "Ubah teks tampilan berdasarkan nilai input",
         "name-actions": "Tindakan",
-        "name-ad-hoc": "",
+        "name-ad-hoc": "Filter silang",
         "name-color-scheme": "Skema warna",
         "name-data-links": "Tautan data",
         "name-decimals": "Desimal",
@@ -13782,6 +14339,10 @@
         "placeholder-min": "otomatis",
         "placeholder-unit": "tidak ada"
       }
+    },
+    "strings": {
+      "remove-aria-label": "",
+      "remove-item-aria-label": ""
     },
     "units": {
       "clear-tooltip": "Hapus pemilihan unit"
@@ -13881,18 +14442,21 @@
     },
     "get-panel-links-variable-suggestions": {
       "label": {
-        "all-variables": "Semua variabel"
+        "all-variables": "Semua variabel",
+        "current-dashboard-tabs": "Tab dasbor saat ini"
       }
     },
     "header-menu": {
       "add-to-notebook": "Tambahkan ke notebook",
       "copy": "Salin",
+      "copy-repeated-panel": "Salin panel berulang",
       "copy-styles": "Salin gaya tampilan",
       "download-diagnostics": "Unduh diagnostik",
       "duplicate": "Duplikasikan",
       "edit": "Edit",
       "explore": "Jelajahi",
       "get-help": "Dapatkan bantuan",
+      "group-by": "Kelompokkan berdasarkan…",
       "hide-legend": "Sembunyikan keterangan",
       "inspect": "Periksa",
       "inspect-data": "Data",
@@ -13961,10 +14525,10 @@
     }
   },
   "panel-adhoc-changes": {
-    "remove-changes": "",
-    "save-to-dashboard": "",
-    "tooltip": "",
-    "undo-title": ""
+    "remove-changes": "Hapus perubahan",
+    "save-to-dashboard": "Simpan ke dasbor",
+    "tooltip": "Panel ini memiliki perubahan yang belum disimpan yang memengaruhi tampilannya",
+    "undo-title": "Simpan perubahan tampilan"
   },
   "panel-data-pane": {
     "try-new-editor": {
@@ -14019,7 +14583,11 @@
       }
     },
     "playlist-table-rows": {
+      "aria-label-item-interval": "",
       "aria-label-playlist-item": "Item daftar putar, {{itemType}}, {{itemValue}}",
+      "interval-help": "",
+      "interval-placeholder": "",
+      "invalid-interval": "",
       "multiple-dashboards-found": "Beberapa item ditemukan: {{items}}",
       "no-dashboards-found": "Tidak ada dasbor yang ditemukan",
       "not-found": "Tidak ditemukan: {{items}}"
@@ -14055,6 +14623,7 @@
       "add-title-label": "Tambahkan dengan judul",
       "cancel": "Batalkan",
       "heading": "Tambahkan dasbor",
+      "interval-invalid": "",
       "interval-label": "Interval",
       "interval-placeholder": "5m",
       "interval-required": "Interval wajib diisi",
@@ -14214,6 +14783,9 @@
     "empty-state": {
       "message": "Tidak ada plugin yang ditemukan"
     },
+    "errors": {
+      "app-plugin-metas-error": "Gagal memuat meta plugin aplikasi"
+    },
     "extensions": {
       "extension-error-alert-description": "Periksa konsol untuk detail selengkapnya tentang kesalahan.",
       "extension-error-alert-title": "Ekstensi gagal dimuat: \"{{pluginId}}/{{extensionTitle}}\""
@@ -14329,6 +14901,12 @@
     },
     "plugin-disabled-badge": {
       "text-disabled": "Dinonaktifkan"
+    },
+    "plugin-docs": {
+      "newer-only": {
+        "link": "",
+        "title": ""
+      }
     },
     "plugin-enterprise-badge": {
       "aria-label-enterprise": "Enterprise",
@@ -14448,6 +15026,7 @@
       "description-filename": "Nama file untuk dasbor (.json atau .yaml)",
       "description-folder": "Folder di dalam repositori. Biarkan kosong untuk root repositori.",
       "description-folder-path": "Jalur folder di dalam repositori",
+      "description-folder-with-path": "Folder di dalam repositori. Biarkan kosong untuk jalur repositori yang dikonfigurasi ({{path}}).",
       "description-inside-repository": "",
       "error-configured-branch-disabled": "Push ke cabang yang dikonfigurasi dinonaktifkan untuk repositori ini",
       "info-branch-disabled": "Push ke cabang yang dikonfigurasi dinonaktifkan",
@@ -14702,7 +15281,7 @@
       "delete-confirm": "Anda yakin ingin menghapus koneksi ini? Tindakan ini tidak dapat dibatalkan.",
       "delete-title": "Hapus koneksi",
       "error-loading": "Gagal memuat koneksi",
-      "export": "",
+      "export": "Ekspor",
       "kind-github-app": "Aplikasi GitHub",
       "kind-oauth-app": "Aplikasi OAuth",
       "no-connections": "Tidak ada koneksi yang dikonfigurasi",
@@ -14783,7 +15362,6 @@
     "finish-step": {
       "description-enable-previews": "Menambahkan pratinjau gambar dari perubahan dasbor di permintaan pull. Gambar dasbor Grafana Anda akan dibagikan di repositori Git Anda dan dapat dilihat oleh siapa saja yang memiliki akses repositori.",
       "description-image-rendering": "Membutuhkan rendering gambar. <2>Atur rendering gambar</2>",
-      "description-read-only": "Sumber daya tidak dapat dimodifikasi melalui Grafana.",
       "description-sync-interval": "Frekuens menyinkronkan perubahan dari repositori",
       "error-sync-interval-required": "Interval sinkronisasi wajib diisi",
       "label-enable-previews": "Aktifkan pratinjau dasbor dalam permintaan pull",
@@ -14803,9 +15381,6 @@
       "submitting": "Memperbaiki...",
       "success-title": "Metadata folder berhasil diperbaiki",
       "title": "Perbaiki metadata folder"
-    },
-    "folder-permissions": {
-      "loading": "Memuat..."
     },
     "folder-repository-list": {
       "no-results-matching-your-query": "Tidak ada hasil yang cocok dengan kueri Anda",
@@ -14959,21 +15534,26 @@
       "path-required": "Jalur repositori wajib diisi"
     },
     "managed-badge": {
+      "actions": "Tindakan sumber daya terkelola",
       "classic-file-provisioning": "Dikelola oleh: Penyediaan file",
+      "file-provisioning": "Dikelola oleh: Konfigurasi Grafana",
+      "grafana-cloud": "Dikelola oleh: Grafana Cloud",
       "kubectl": "Dikelola oleh: Kubectl",
       "manage-repository": "Kelola repositori",
       "plugin": "Dikelola oleh: Plugin {{id}}",
       "provisioned": "Disediakan",
+      "read-only": "Hanya baca, {{managedBy}}",
       "terraform": "Dikelola oleh: Terraform",
+      "view-source": "Lihat sumber",
       "view-source-file": "Lihat file sumber"
     },
     "managed-by-repository-tooltip": "Dikelola oleh: Repositori",
     "managed-by-repository-tooltip-with-title": "Dikelola oleh: Repositori {{title}}",
     "managed-read-only-banner": {
-      "body": "",
-      "title": ""
+      "body": "Konfigurasinya dikelola di luar Grafana dan hanya-baca di sini. Ubah di tempat konfigurasi tersebut ditetapkan.",
+      "title": "Sumber daya ini dikelola secara eksternal"
     },
-    "managed-read-only-tooltip": "",
+    "managed-read-only-tooltip": "Sumber daya ini dikelola secara eksternal dan bersifat hanya-baca",
     "message": {
       "show-less": "tampilkan lebih sedikit",
       "show-more": "tampilkan lebih banyak",
@@ -14981,9 +15561,16 @@
     },
     "migrate": {
       "all-resources": "Semua sumber daya",
+      "badge-parent-unsupported": "",
+      "badge-unsupported": "",
       "branch-description-generated": "Grafana membuat cabang ini dan mengajukan pull request untuk Anda. Edit nama untuk menggunakan cabang lain.",
       "branch-label": "Cabang target",
       "branch-must-differ": "Pilih cabang selain cabang yang dikonfigurasi ({{branch}})",
+      "checking-unsupported": "",
+      "counts-error-body": "",
+      "counts-error-status": "",
+      "counts-error-title": "",
+      "counts-error-unknown": "",
       "drawer-cancel": "Batalkan",
       "drawer-description": "Semua sumber daya yang belum dikelola oleh Git akan dimigrasikan ke repositori yang dipilih. Ini adalah operasi satu kali.",
       "drawer-title": "Bermigrasi ke GitOps",
@@ -15011,6 +15598,7 @@
       "migrate-button-selected": "Migrasikan yang dipilih",
       "migrate-everything": "Migrasikan semuanya",
       "n-of-m-managed": "{{managed}} dari {{total}} yang dikelola",
+      "not-supported": "",
       "partial-error-body": "{{kinds}} tidak ditampilkan di bawah ini, jadi daftar ini tidak lengkap. Memilih semua di sini hanya akan memigrasikan sumber daya yang terdaftar; gunakan Migrasikan semuanya untuk menyertakan semua sumber daya yang tidak dikelola, atau muat ulang untuk menampilkan daftar lengkap.",
       "partial-error-title": "Beberapa jenis sumber daya tidak dapat dimuat",
       "repo-description": "Repositori tujuan migrasi sumber daya Anda.",
@@ -15031,7 +15619,7 @@
       "resources-to-migrate-empty": "Tidak ada folder atau sumber daya yang cocok dengan pencarian saat ini.",
       "resources-to-migrate-heading": "Sumber daya untuk dimigrasikan",
       "resources-to-migrate-search": "Cari folder dan sumber daya",
-      "resources-to-migrate-subtitle": "Pilih seluruh folder, atau sumber daya secara satu per satu di dalamnya. Memilih folder juga akan memilih semua yang ada di subfoldernya.",
+      "resources-to-migrate-subtitle": "",
       "retain-resources-description": "Simpan sumber daya yang dimigrasikan pada instans ini selagi pull request terbuka, sehingga sumber daya tersebut tetap aktif hingga cabang digabungkan. Sumber daya ini harus dihapus secara manual sebelum pull request digabungkan atau akan terjadi kesalahan selama sinkronisasi karena sumber daya yang saling bertentangan.",
       "retain-resources-label": "Pertahankan sumber daya yang ada selama peninjauan",
       "retain-resources-warning-body": "Anda harus menghapus sumber daya yang Anda migrasikan sendiri sebelum menggabungkan pull request. Jika masih ada saat cabang digabungkan, sumber daya tersebut akan bertentangan dengan sumber daya terkelola yang masuk dan tidak akan direkonsiliasi.",
@@ -15041,11 +15629,16 @@
       "workflow-label": "Bagaimana seharusnya perubahan diterapkan?",
       "workflow-write-description": "Tulis sumber daya yang dimigrasikan langsung ke cabang repositori yang dikonfigurasi.",
       "workflow-write-title": "Commit ke cabang yang dikonfigurasi",
+      "counts-error-more_other": "",
       "drawer-description-selective_other": "{{count}} sumber daya yang dipilih (dan folder yang berisi sumber daya tersebut) akan dimigrasikan ke repositori yang dipilih. Ini adalah operasi satu kali.",
       "resources-folder-summary_other": "{{count}} sumber daya",
       "resources-to-migrate-footer_other": "Menampilkan {{from}}–{{to}} dari {{count}} folder",
       "resources-to-migrate-migrate-all_other": "Migrasikan semua ({{count}})",
-      "resources-to-migrate-migrate-selected_other": "Migrasikan yang dipilih ({{count}})"
+      "resources-to-migrate-migrate-selected_other": "Migrasikan yang dipilih ({{count}})",
+      "unsupported-alert-rules_other": "",
+      "unsupported-library-panels_other": "",
+      "unsupported-recording-rules_other": "",
+      "unsupported-variables_other": ""
     },
     "missing-folder-metadata-banner": {
       "error-message": "Tidak dapat memverifikasi apakah folder ini memiliki file metadata. Coba lagi nanti.",
@@ -15164,9 +15757,6 @@
       "message-resource_other": "Akun Anda dibatasi hingga {{count}} sumber daya yang disinkronkan per repositori.",
       "message-resource-onprem_other": "Instance Anda dibatasi hingga {{count}} sumber daya yang disinkronkan per repositori."
     },
-    "read-only-badge": {
-      "text": "Hanya baca"
-    },
     "read-only-local-tooltip": "Sumber daya ini hanya-baca dan disediakan melalui penyediaan file. Untuk membuat perubahan, perbarui repositori yang terhubung. Untuk mengubah pengaturan, buka Administrasi > Penyediaan > Repositori.",
     "read-only-remote-tooltip": "Sumber daya ini hanya-baca dan disediakan melalui Git. Untuk membuat perubahan, perbarui repositori yang terhubung. Untuk mengubah pengaturan, buka Administrasi > Penyediaan > Repositori.",
     "recent-jobs": {
@@ -15190,7 +15780,7 @@
       "view-folder": "Lihat folder"
     },
     "repository-card": {
-      "export": "",
+      "export": "Ekspor",
       "last-sync": "Terakhir disinkronkan: {{date}}",
       "settings": "Pengaturan",
       "view": "Lihat"
@@ -15235,6 +15825,7 @@
       "webhook-last-event": "Peristiwa Terakhir:",
       "webhook-url": "Lihat Webhook"
     },
+    "repository-root-folder-tooltip": "",
     "repository-select": {
       "description": "Pilih repositori untuk menyimpan sumber daya ini dalam kontrol versi dan menyinkronkannya dari sana, atau biarkan kosong untuk tetap menyimpannya di Grafana. Ini tidak dapat diubah setelah sumber daya dibuat.",
       "label": "Repositori",
@@ -15295,24 +15886,14 @@
       "pure-git-description": "Hubungkan ke repositori Git mana pun",
       "pure-git-tooltip": "Terhubung ke repositori Git mana pun menggunakan protokol Smart HTTP v2. Alur kerja sinkronisasi inti tanpa fitur khusus penyedia (webhook, komentar PR, tautan langsung)."
     },
-    "resource-kind": {
-      "dashboard": "dasbor",
-      "dashboards": "Dasbor",
-      "datasource": "",
-      "datasources": "",
-      "folder": "folder",
-      "folders": "Folder",
-      "library-panel": "panel pustaka",
-      "library-panels": "Panel pustaka",
-      "playlist": "daftar putar",
-      "playlists": "Daftar Putar"
-    },
     "resource-tree": {
       "header-hash": "Hash",
       "header-status": "Status",
       "header-title": "Judul",
       "header-type": "Jenis",
       "missing-folder-metadata": "File metadata folder tidak ada",
+      "resource-filter-aria-label": "Filter berdasarkan jenis sumber daya",
+      "resource-filter-placeholder": "Filter berdasarkan jenis sumber daya",
       "search-placeholder": "Cari berdasarkan jalur atau judul",
       "source": "Sumber",
       "status-filter-aria-label": "Filter menurut status",
@@ -15322,6 +15903,7 @@
       "status-filter-warning": "Himbauan",
       "status-pending": "Tertunda",
       "status-synced": "Disinkronkan",
+      "type-file": "",
       "view": "Lihat"
     },
     "resource-view": {
@@ -15557,6 +16139,17 @@
       "button-submitting": "Mengirim...",
       "error-instance-repository-exists": "Repositori instans sudah ada",
       "error-save-repository-setting": "Gagal menyimpan pengaturan repositori"
+    },
+    "workflow": {
+      "direct-push": "Push langsung",
+      "direct-push-description": "Perubahan di-commit langsung ke {{branch}}.",
+      "direct-push-description-no-branch": "Perubahan di-commit langsung ke cabang yang disinkronkan.",
+      "merge-request": "Permintaan penggabungan",
+      "merge-request-description": "Perubahan disimpan ke cabang lain, siap menunggu Anda membuka permintaan penggabungan ke {{branch}}.",
+      "merge-request-description-no-branch": "Perubahan disimpan ke cabang lain, siap menunggu Anda membuka permintaan penggabungan.",
+      "pull-request": "Permintaan pull",
+      "pull-request-description": "Perubahan disimpan ke cabang lain, siap menunggu Anda membuka permintaan pull ke {{branch}}.",
+      "pull-request-description-no-branch": "Perubahan disimpan ke cabang lain, siap menunggu Anda membuka permintaan pull."
     }
   },
   "public-dashboard": {
@@ -15860,6 +16453,7 @@
       "min-interval": "Interval minimum",
       "min-interval-tooltip": "Batas bawah untuk interval. Direkomendasikan untuk diatur ke frekuensi data ditulis, misalnya 1m jika data Anda ditulis setiap menit.",
       "no-limit": "Tanpa batas",
+      "region-label": "",
       "relative-time": "Waktu relatif",
       "relative-time-tooltip": "Menimpa rentang waktu yang relevan untuk masing-masing panel. Misalnya, untuk mengonfigurasi 5 menit terakhir, gunakan now-5m.",
       "time-range-max-data-points": "Rentang waktu/titik data maksimum",
@@ -15868,23 +16462,17 @@
       "width-of-panel": "Lebar panel"
     },
     "edit-query-name": "Edit nama kueri",
-    "experimental-button": {
-      "aria-label": "Opsi fitur eksperimental",
-      "back-to-classic": "Kembali ke editor klasik",
-      "give-feedback": "Berikan umpan balik",
-      "tooltip": "Opsi fitur eksperimental"
-    },
     "header": {
       "alert": "Peringatan",
-      "enter-stacked-view": "",
-      "exit-stacked-view": "",
+      "enter-stacked-view": "Masuk ke tampilan bertumpuk",
+      "exit-stacked-view": "Keluar dari tampilan bertumpuk",
       "pending-expression": "Pilih pola",
       "pending-expression-cancel": "Batalkan",
       "pending-transformation": "Pilih transformasi",
       "pending-transformation-cancel": "Batalkan",
-      "stacked-view": "",
+      "stacked-view": "Tampilan bertumpuk",
       "transformation": "Transformasi",
-      "showing-items_other": ""
+      "showing-items_other": "Menampilkan {{count}} item"
     },
     "help": {
       "close": "Tutup bantuan",
@@ -15902,20 +16490,20 @@
       "message": "Tambahkan kueri, pola, atau transformasi untuk memulai"
     },
     "query-options-bar": {
-      "edit-option": "",
-      "inspect-queries": "",
+      "edit-option": "Edit {{label}}",
+      "inspect-queries": "Periksa kueri",
       "label": {
-        "interval": "",
-        "max-data-points": "",
-        "min-interval": "",
-        "relative-time": "",
-        "time-shift": ""
+        "interval": "Interval",
+        "max-data-points": "Titik data maksimum",
+        "min-interval": "Interval minimum",
+        "relative-time": "Waktu relatif",
+        "time-shift": "Penggeseran waktu"
       },
       "placeholder": {
-        "no-limit": ""
+        "no-limit": "Tanpa batas"
       },
-      "query-inspector": "",
-      "query-options": ""
+      "query-inspector": "Pemeriksa kueri",
+      "query-options": "Opsi kueri"
     },
     "sidebar": {
       "add": "Tambahkan",
@@ -15930,9 +16518,17 @@
       "card-click": "Pilih kartu {{id}}",
       "card-multi-select": "Sertakan kartu {{id}} dalam pilihan massal",
       "data": "Data",
+      "drag-announce-cancel": "",
+      "drag-announce-drop": "",
+      "drag-announce-move": "",
+      "drag-announce-outside": "",
+      "drag-announce-start": "",
+      "drag-handle-instructions": "",
+      "drag-handle-label": "",
+      "drag-item-label": "",
       "footer-select": "Pilih...",
       "footer-select-label": "Pilih beberapa item",
-      "more-add-options": "",
+      "more-add-options": "Opsi tambah lainnya",
       "new-type": "{{type}} baru",
       "queries-empty": "Tidak ada kueri atau ekspresi",
       "queries-expressions": "Kueri & Ekspresi",
@@ -15945,8 +16541,8 @@
       "footer-items-alert_other": "{{count}} peringatan"
     },
     "stacked": {
-      "heading": "",
-      "heading-with-detail": "",
+      "heading": "{{type}} {{name}}",
+      "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Item editor bertumpuk"
     },
     "transformation-debug": {
@@ -15994,6 +16590,9 @@
       "show-response": "Tampilkan respons"
     },
     "query-editor-not-exported": "Plugin sumber data tidak mengekspor komponen Editor Kueri apa pun"
+  },
+  "read-only-badge": {
+    "text": "Hanya baca"
   },
   "recent-queries": {
     "error-state": {
@@ -16095,7 +16694,7 @@
       "label": "Nonaktif"
     },
     "refresh-button": {
-      "label": ""
+      "label": "Muat ulang"
     },
     "tooltip": {
       "interval-selected": "Atur interval muat ulang otomatis",
@@ -16206,6 +16805,7 @@
     },
     "actions": {
       "created-by-me": "Dibuat oleh saya",
+      "drafts-only": "",
       "include-panels": "Sertakan panel",
       "remove-datasource-filter": "Sumber data: {{datasource}}",
       "sort-placeholder": "Urutkan",
@@ -16233,8 +16833,6 @@
       "location-header": "Lokasi",
       "name-header": "Nama",
       "tags-header": "Tag",
-      "type-dashboard": "Dasbor",
-      "type-folder": "Folder",
       "type-header": "Jenis"
     },
     "search-input": {
@@ -16762,6 +17360,25 @@
       "label-none": "Tidak ada",
       "label-value": "Nilai"
     },
+    "comparison": {
+      "basis": "",
+      "down": "",
+      "start": "",
+      "tooltip-down": "",
+      "tooltip-flat": "",
+      "tooltip-up": "",
+      "up": ""
+    },
+    "comparison-options": {
+      "label-full": "",
+      "label-off": "",
+      "label-short": ""
+    },
+    "comparison-value-options": {
+      "label-absolute": "",
+      "label-both": "",
+      "label-percent": ""
+    },
     "description-graph-mode": "Grafik panel statistik/mode sparkline",
     "description-text-mode": "Kontrol jika nama dan nilai ditampilkan atau hanya nama",
     "graph-mode": {
@@ -16770,11 +17387,19 @@
         "label-none": "Tidak ada"
       }
     },
+    "layout-options": {
+      "label-tall": "",
+      "label-wide": ""
+    },
     "name-color-modcolor-mode-options": {
       "label": "Mode warna"
     },
+    "name-comparison": "",
+    "name-comparison-value": "",
     "name-graph-mode": "Mode diagram",
+    "name-layout": "",
     "name-show-percent-change": "Tampilkan perubahan persen",
+    "name-size": "",
     "name-text-alignment": "Perataan teks",
     "name-text-mode": "Mode teks",
     "name-wide-layout": "Tata letak lebar",
@@ -16801,6 +17426,18 @@
       "threshold-value-sparkline-desc": "Warna nilai dari ambang batas, sparkline area",
       "wide-list": "Daftar format lebar",
       "wide-list-desc": "Horizontal, nama dan nilai, sparkline area, satu warna"
+    },
+    "quick-edits": {
+      "calculation": "Perhitungan",
+      "color": "Warna",
+      "text": "Teks",
+      "text-title-size": "Ukuran judul",
+      "text-value-size": "Ukuran nilai"
+    },
+    "size-options": {
+      "label-large": "",
+      "label-medium": "",
+      "label-small": ""
     },
     "suggestions": {
       "stat": "Stat",
@@ -17003,6 +17640,8 @@
     "description-min-column-width": "Lebar minimum untuk perubahan ukuran kolom otomatis",
     "description-page-size": "Jumlah baris per halaman. Saat kosong, ukuran halaman didasarkan pada tinggi panel.",
     "description-show-columns-sidebar": "Buka bilah sisi pengelolaan kolom dengan panel, bukan dari menu kolom",
+    "description-show-row-numbers": "Tampilkan posisi masing-masing baris dalam tabel yang ditampilkan",
+    "description-sparkline-select-time-range": "Seret untuk memilih rentang waktu. Dinonaktifkan untuk field dengan tautan data atau tindakan.",
     "description-styling-from-field": "Bidang yang berisi objek JSON dengan properti CSS",
     "description-tooltip-from-field": "Render sel dari bidang (tersembunyi atau terlihat) dalam tooltip",
     "description-zebra-striping": "Ganti warna latar belakang setiap baris berikutnya",
@@ -17045,7 +17684,9 @@
     "name-min-column-width": "Lebar kolom minimum",
     "name-page-size": "Ukuran halaman",
     "name-show-columns-sidebar": "Tampilkan bilah sisi kolom",
+    "name-show-row-numbers": "Tampilkan nomor baris",
     "name-show-table-header": "Tampilkan header tabel",
+    "name-sparkline-select-time-range": "Aktifkan pemilihan rentang waktu",
     "name-sparkline-show-tooltip": "Tampilkan tooltip saat kursor diarahkan",
     "name-styling-from-field": "Penataan dari bidang",
     "name-tooltip-from-field": "Tooltip dari bidang",
@@ -17058,6 +17699,13 @@
     "placeholder-frozen-columns": "tidak ada",
     "placeholder-max-height": "tidak ada",
     "placeholder-page-size": "otomatis",
+    "quick-edits": {
+      "cell-type": "",
+      "columns": "",
+      "footer": "",
+      "footer-none": "",
+      "table": ""
+    },
     "tooltip-placement-options": {
       "label-auto": "Otomatis",
       "label-bottom": "Bawah",
@@ -17206,6 +17854,20 @@
     "code-view": {
       "aria-label-code-content": "Isi kode"
     },
+    "consent-notice": {
+      "review": "Tinjau konten yang diblokir",
+      "text_other": "Konten eksternal dari {{count}} sumber diblokir sambil menunggu persetujuan pemirsa"
+    },
+    "display-completion": {
+      "color": "Warna pemetaan nilai yang cocok, atau warna ambang batas",
+      "helper": "Tampilkan nilai field pada baris saat ini: teks berformat, unit, dan pemetaan nilai atau warna ambang batas",
+      "icon": "Ikon pemetaan nilai yang cocok",
+      "numeric": "Nilai sebagai angka",
+      "percent": "Posisi nilai dari 0 hingga 1, antara nilai terendah dan tertinggi di semua field numerik, kecuali hasil kueri menetapkan nilai min atau maks field",
+      "prefix": "Unit ditampilkan sebelum nilai, seperti $",
+      "suffix": "Unit ditampilkan setelah nilai, seperti %",
+      "text": "Nilai terformat tanpa unitnya, atau teks pemetaan nilai yang cocok"
+    },
     "editor": {
       "aria-label-content": "Isi teks",
       "aria-label-mode": "Mode teks: {{mode}}",
@@ -17255,6 +17917,17 @@
     "sandbox": {
       "diagram-error": "Diagram tidak dapat dirender",
       "title": "Isi panel teks"
+    },
+    "suggestions": {
+      "list": "Teks - daftar",
+      "no-data": "Tidak ada data",
+      "statistic-field": "Field",
+      "statistic-last": "Terakhir",
+      "statistic-max": "Maksimum",
+      "statistic-mean": "Mean",
+      "statistic-min": "Minimum",
+      "statistics": "Teks - statistik",
+      "summary": "Teks - ringkasan"
     },
     "truncation": {
       "label": "Konten terpotong",
@@ -17318,6 +17991,10 @@
       "time-zone-option": "Zona waktu",
       "time-zone-selection": "Pemilihan zona waktu"
     },
+    "inline-calendar": {
+      "label": "Kalender",
+      "update-inputs": "Perbarui input"
+    },
     "range-content": {
       "apply-button": "Gunakan rentang waktu",
       "default-error": "Masukkan tanggal ({{dateExample}}) atau waktu relatif ({{relativeTimeExample1}}, {{relativeTimeExample2}})",
@@ -17336,9 +18013,14 @@
       "zoom-out-button": "Perkecil rentang waktu",
       "zoom-out-tooltip-new": "Perkecil rentang waktu <br/> t -"
     },
+    "tabs": {
+      "absolute": "Absolut",
+      "relative": "Relatif",
+      "search-label": "Cari rentang cepat",
+      "search-placeholder": "Ketik rentang cepat, misalnya 3 jam"
+    },
     "time-range": {
       "apply": "Gunakan rentang waktu",
-      "aria-role": "Pemilihan rentang waktu",
       "default-title": "Rentang waktu",
       "dialog-label": "Pemilih rentang waktu relatif",
       "example-title": "Contoh rentang waktu",
@@ -17519,12 +18201,6 @@
     "empty": {
       "add-transformation-body": "Transformasi memungkinkan data diubah dengan berbagai cara sebelum visualisasi Anda ditampilkan.<br/>Ini termasuk menggabungkan data bersama, mengubah nama bidang, membuat perhitungan, memformat data untuk ditampilkan, dan banyak lagi.",
       "add-transformation-header": "Tambahkan Transformasi"
-    },
-    "legacy": {
-      "empty": {
-        "add-transformation-body": "Transformasi memungkinkan data diubah dengan berbagai cara sebelum visualisasi Anda ditampilkan.<br/>Ini termasuk menggabungkan data bersama, mengubah nama bidang, membuat perhitungan, memformat data untuk ditampilkan, dan banyak lagi.",
-        "add-transformation-header": "Mulai ubah data"
-      }
     }
   },
   "transformers": {
@@ -17565,6 +18241,7 @@
           "binary-operation": "Operasi biner",
           "reduce-row": "Kurangi baris",
           "row-index": "Indeks baris",
+          "template": "Templat",
           "unary-operation": "Operasi unary"
         }
       },
@@ -18268,6 +18945,18 @@
         "transform": "Ubah"
       }
     },
+    "template-options-editor": {
+      "aria-label-insert-field": "Sisipkan field",
+      "error-unknown-fields": "Field tidak diketahui: {{fields}}",
+      "label-decimals": "Desimal",
+      "label-insert-field": "Sisipkan field",
+      "label-template": "Templat",
+      "placeholder-decimals": "otomatis",
+      "placeholder-insert-field": "Pilih bidang",
+      "placeholder-template": "${__data.fields.host}: ${__data.fields.message}",
+      "tooltip-decimals": "Desimal untuk angka dalam templat. Desimal panel tidak berlaku karena diatur setelah transformasi dijalankan.",
+      "tooltip-template": "Gabungkan teks dan nilai field menjadi string. Referensikan field dengan ${__data.fields.name}."
+    },
     "time-series-table": {
       "description": {
         "convert-to-table-rows": "Ubah data deret waktu menjadi baris tabel sehingga dapat dilihat dalam format tabel atau sparkline."
@@ -18380,7 +19069,7 @@
     "current-org-button": "Saat Ini",
     "name-column": "Nama",
     "role-column": "Peran",
-    "select-org-button": "",
+    "select-org-button": "Pilih organisasi",
     "title": "Organisasi"
   },
   "user-picker": {
@@ -18568,7 +19257,7 @@
       "folder-description-folder-only": "Atur ruang lingkup variabel ke folder yang dapat Anda edit",
       "folder-label": "Folder",
       "load-error-title": "Variabel ini tidak dapat diedit",
-      "missing-datasource-variable": "",
+      "missing-datasource-variable": "${{name}} tidak tersedia secara global atau di folder ini, jadi variabel ini hanya dikenali pada dasbor yang mendefinisikan {{name}}-nya sendiri",
       "moved": "Variabel dipindahkan",
       "name-exists": "Variabel dengan nama ini sudah ada di folder yang dipilih",
       "save": "Simpan",

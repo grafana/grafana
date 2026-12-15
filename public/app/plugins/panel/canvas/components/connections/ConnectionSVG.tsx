@@ -17,7 +17,7 @@ import {
   getParentBoundingClientRect,
 } from '../../utils';
 
-import { CONNECTION_VERTEX_ADD_ID, CONNECTION_VERTEX_ID } from './Connections';
+import { CONNECTION_VERTEX_ADD_ID, CONNECTION_VERTEX_ID } from './constants';
 
 type Props = {
   setSVGRef: (anchorElement: SVGSVGElement) => void;
@@ -60,11 +60,14 @@ export const ConnectionSVG = ({
     selectedConnectionRef.current = selectedConnection;
   });
 
-  useEffect(() => {
-    if (scene.panel.context.instanceState?.selectedConnection) {
-      setSelectedConnection(scene.panel.context.instanceState?.selectedConnection);
+  const instanceSelectedConnection = scene.panel.context.instanceState?.selectedConnection;
+  const [prevInstanceSelectedConnection, setPrevInstanceSelectedConnection] = useState<ConnectionState>();
+  if (instanceSelectedConnection !== prevInstanceSelectedConnection) {
+    setPrevInstanceSelectedConnection(instanceSelectedConnection);
+    if (instanceSelectedConnection) {
+      setSelectedConnection(instanceSelectedConnection);
     }
-  }, [scene.panel.context.instanceState?.selectedConnection]);
+  }
 
   const onKeyUp = (e: KeyboardEvent) => {
     const target = e.target;

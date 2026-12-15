@@ -27,6 +27,7 @@ func (roleStoreSQLMockDriver) Parse(string, string) (*core.Uri, error) {
 type sqlmockRoleStoreDB struct {
 	dbtest.FakeDB
 	engine *xorm.Engine
+	dbType core.DbType
 }
 
 func (d *sqlmockRoleStoreDB) WithDbSession(_ context.Context, callback sqlstore.DBTransactionFunc) error {
@@ -44,14 +45,14 @@ func (d *sqlmockRoleStoreDB) withSession(callback sqlstore.DBTransactionFunc) er
 }
 
 func (d *sqlmockRoleStoreDB) GetDBType() core.DbType {
-	return core.SQLITE
+	return d.dbType
 }
 
 func (d *sqlmockRoleStoreDB) Quote(value string) string {
 	return d.engine.Quote(value)
 }
 
-func newQualifiedRoleStore(t *testing.T) (*RoleStore, sqlmock.Sqlmock) {
+func newRoleStoreSQLMockDB(t *testing.T, dbType core.DbType) (*sqlmockRoleStoreDB, sqlmock.Sqlmock) {
 	t.Helper()
 	registerRoleStoreSQLMockDriverOnce.Do(func() {
 		if core.QueryDriver("sqlmock") == nil {
@@ -69,8 +70,13 @@ func newQualifiedRoleStore(t *testing.T) (*RoleStore, sqlmock.Sqlmock) {
 	t.Cleanup(func() { _ = engine.Close() })
 
 	t.Cleanup(func() { require.NoError(t, mock.ExpectationsWereMet()) })
-	store := NewRoleStore(&sqlmockRoleStoreDB{engine: engine}, func(name string) string { return "test_schema." + name })
-	return store, mock
+	return &sqlmockRoleStoreDB{engine: engine, dbType: dbType}, mock
+}
+
+func newQualifiedRoleStore(t *testing.T) (*RoleStore, sqlmock.Sqlmock) {
+	t.Helper()
+	db, mock := newRoleStoreSQLMockDB(t, core.SQLITE)
+	return NewRoleStore(db, func(name string) string { return "test_schema." + name }), mock
 }
 
 func TestRoleStoreQualifiesTables(t *testing.T) {

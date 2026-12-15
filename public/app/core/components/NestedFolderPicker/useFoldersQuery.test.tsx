@@ -96,6 +96,8 @@ describe('useFoldersQuery', () => {
       )
     );
     expect(result.current.emptyFolders).toEqual(new Set([folderB.item.uid]));
+    expect(childrenOfA.map((child) => child.parentManager)).toEqual(childrenOfA.map(() => items[indexOfA].item));
+    expect(items[indexOfA].parentManager).toBeUndefined();
   });
 
   it('treats the "general" parent sentinel as the root', async () => {
@@ -127,6 +129,56 @@ describe('useFoldersQuery', () => {
     const [root, ...children] = result.current.items;
     expect(root).toEqual(rootFolderItem);
     expect(uids(children)).toEqual(sortedUids([folderA_folderA, folderA_folderB, folderA_folderC]));
+    expect(children.map((child) => child.parentManager)).toEqual(children.map(() => rootFolderItem.item));
+  });
+
+  it('sends permission create without asking for the path to creatable folders by default', async () => {
+    let searchParams: URLSearchParams | undefined;
+    server.use(
+      http.get(searchRoute, ({ request }) => {
+        searchParams = new URL(request.url).searchParams;
+        return HttpResponse.json({
+          totalHits: 1,
+          hits: [{ resource: 'folders', name: 'a', title: 'A', field: { canCreate: false } }],
+        });
+      })
+    );
+    const { result } = renderFoldersQuery({ permission: 'create' });
+
+    act(() => result.current.requestNextPage(undefined));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(searchParams?.get('permission')).toBe('create');
+    expect(searchParams?.has('include')).toBe(false);
+    expect(result.current.items.find((treeItem) => treeItem.item.uid === 'a')).toMatchObject({ readOnly: false });
+  });
+
+  it('asks for the path to creatable folders and marks the ones the user cannot create in as read only', async () => {
+    let searchParams: URLSearchParams | undefined;
+    server.use(
+      http.get(searchRoute, ({ request }) => {
+        searchParams = new URL(request.url).searchParams;
+        return HttpResponse.json({
+          totalHits: 3,
+          hits: [
+            { resource: 'folders', name: 'creatable', title: 'Creatable', field: { canCreate: true } },
+            { resource: 'folders', name: 'on-the-way', title: 'On the way', field: { canCreate: false } },
+            { resource: 'folders', name: 'unmarked', title: 'Unmarked' },
+          ],
+        });
+      })
+    );
+    const { result } = renderFoldersQuery({ permission: 'create', includePathToCreatable: true });
+
+    act(() => result.current.requestNextPage(undefined));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(searchParams?.get('permission')).toBe('create');
+    expect(searchParams?.get('include')).toBe('pathToCreatable');
+    const byUid = (uid: string) => result.current.items.find((treeItem) => treeItem.item.uid === uid);
+    expect(byUid('on-the-way')).toMatchObject({ readOnly: true, disabled: true });
+    expect(byUid('creatable')).toMatchObject({ readOnly: false, disabled: false });
+    expect(byUid('unmarked')).toMatchObject({ readOnly: false, disabled: false });
   });
 
   it('surfaces a failed search as an error', async () => {

@@ -257,4 +257,38 @@ describe('prepSeries', () => {
     expect(result[0].name.value).toBe('cpu');
     expect(result[1].name.value).toBe('mem');
   });
+
+  describe('non-string series names', () => {
+    it('coerces a numeric fixed series name to a string', () => {
+      const frame = makeFrame([
+        { name: 'x', values: [1, 2] },
+        { name: 'y', values: [10, 20] },
+      ]);
+      // saved panel JSON is not type-checked, so a number can end up here
+      const seriesCfg = [{ name: { fixed: 2024 as unknown as string } }];
+
+      const result = prepSeries(SeriesMapping.Auto, seriesCfg, [frame], fieldConfig);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].name.value).toBe('2024');
+    });
+
+    it('coerces numeric fixed names in manual mode with multiple series', () => {
+      const frame = makeFrame([
+        { name: 'x', values: [1, 2] },
+        { name: 'a', values: [10, 20] },
+        { name: 'b', values: [30, 40] },
+      ]);
+      const seriesFor = (yName: string, fixed: number) => ({
+        frame: { matcher: { id: 'byIndex', options: 0 } },
+        x: { matcher: { id: 'byName', options: 'x' } },
+        y: { matcher: { id: 'byName', options: yName } },
+        name: { fixed: fixed as unknown as string },
+      });
+
+      const result = prepSeries(SeriesMapping.Manual, [seriesFor('a', 1), seriesFor('b', 2)], [frame], fieldConfig);
+
+      expect(result.map((s) => s.name.value)).toEqual(['1', '2']);
+    });
+  });
 });

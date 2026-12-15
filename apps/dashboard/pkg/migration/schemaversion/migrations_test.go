@@ -1,7 +1,6 @@
 package schemaversion_test
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -70,7 +69,7 @@ func runMigrationTests(t *testing.T, testCases []migrationTestCase, migrationFun
 
 	for _, tt := range testCases {
 		t.Run(tt.name, func(t *testing.T) {
-			err := migrationFunc(context.Background(), tt.input)
+			err := migrationFunc(t.Context(), tt.input)
 			if tt.expectedError != "" {
 				require.Error(t, err)
 				require.Equal(t, tt.expectedError, err.Error())

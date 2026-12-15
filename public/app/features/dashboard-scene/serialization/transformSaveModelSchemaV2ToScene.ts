@@ -1,3 +1,5 @@
+import { cloneDeep } from 'lodash';
+
 import { config } from '@grafana/runtime';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import {
@@ -75,7 +77,7 @@ import { DashboardReloadBehavior } from '../scene/DashboardReloadBehavior';
 import { DashboardScene } from '../scene/DashboardScene';
 import { ReportInteractionBehavior } from '../scene/ReportInteractionBehavior';
 import { type DashboardLayoutManager } from '../scene/types/DashboardLayoutManager';
-import { applySupportsMultiValueOperators } from '../utils/applySupportsMultiValueOperators';
+import { resolveMultiValueOperatorsOnActivate } from '../utils/resolveMultiValueOperatorsOnActivate';
 import { getIntervalsFromQueryString } from '../utils/utils';
 
 import { SnapshotVariable } from './custom-variables/SnapshotVariable';
@@ -83,6 +85,7 @@ import { migrateGroupByVariablesV2 } from './groupByMigration';
 import { layoutDeserializerRegistry } from './layoutSerializers/layoutSerializerRegistry';
 import { annotationQueryKindToLayer } from './layoutSerializers/sectionAnnotations';
 import { getDataSourceForQuery, getRuntimeVariableDataSource } from './layoutSerializers/utils';
+import { deserializeQuestions } from './questionsSerializer';
 import { buildSceneTimeRange } from './shared/timeSettings';
 import { registerPanelInteractionsReporter } from './transformSaveModelToScene';
 import {
@@ -92,6 +95,11 @@ import {
   transformVariableRefreshToEnumV1,
 } from './transformToV1TypesUtils';
 import { LEGACY_STRING_VALUE_KEY } from './transformToV2TypesUtils';
+import {
+  getIntervalVariableIntervals,
+  getIntervalVariableStartingValue,
+  getTextVariableStartingValue,
+} from './v2VariableStartingValue';
 
 const DEFAULT_DATASOURCE = 'default';
 
@@ -110,7 +118,8 @@ export function transformSaveModelSchemaV2ToScene(
   dto: DashboardWithLoadInfo<DashboardV2Spec>,
   options?: LoadDashboardOptions
 ): DashboardScene {
-  const { spec: dashboard, metadata, apiVersion } = dto;
+  const { metadata, apiVersion } = dto;
+  const dashboard = withUniqueElementIds(dto.spec);
 
   const isSnapshot = Boolean(metadata.annotations?.[AnnoKeyDashboardIsSnapshot]);
 
@@ -218,8 +227,9 @@ export function transformSaveModelSchemaV2ToScene(
       description: dashboard.description,
       editable: dashboard.editable,
       preload: dashboard.preload,
+      questions: deserializeQuestions(dashboard.prompts, dashboard.elements),
       isDirty: false,
-      links: [...(options?.defaultLinks ?? []), ...dashboard.links],
+      links: [...(options?.defaultLinks ?? []), ...(dashboard.links ?? [])],
       meta,
       tags: dashboard.tags,
       title: dashboard.title,
@@ -266,7 +276,7 @@ export function transformSaveModelSchemaV2ToScene(
     'v2'
   );
 
-  dashboardScene.setInitialSaveModel(dto.spec, dto.metadata, apiVersion);
+  dashboardScene.setInitialSaveModel(dashboard, dto.metadata, apiVersion);
 
   // Enable panel profiling for this dashboard using the composed SceneRenderProfiler
   enablePanelProfilingForDashboard(dashboardScene, metadata.name);
@@ -301,7 +311,7 @@ function createVariablesForDashboard(dashboard: DashboardV2Spec, defaultVariable
   }).filter((v) => !localNames.has(v.state.name));
 
   // Explicitly disable scopes for public dashboards
-  if (config.featureToggles.scopeFilters && !config.publicDashboardAccessToken) {
+  if (getFeatureFlagClient().getBooleanValue(FlagKeys.ScopeFilters, false) && !config.publicDashboardAccessToken) {
     variableObjects.push(new ScopesVariable({ enable: true }));
   }
 
@@ -373,7 +383,7 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       useQueriesAsFilterForOptions: true,
       applicabilityEnabled: getFeatureFlagClient().getBooleanValue(FlagKeys.PerPanelNonApplicableDrilldowns, false),
       drilldownRecommendationsEnabled: true,
-      $behaviors: [new ReportInteractionBehavior({})],
+      $behaviors: [new ReportInteractionBehavior({}), resolveMultiValueOperatorsOnActivate],
       supportsMultiValueOperators: false,
       collapsible: true,
       enableGroupBy: variable.spec.enableGroupBy ?? false,
@@ -381,9 +391,7 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
     if (variable.spec.allowCustomValue !== undefined) {
       adhocVariableState.allowCustomValue = variable.spec.allowCustomValue;
     }
-    const adhocVariable = new AdHocFiltersVariable(adhocVariableState);
-    applySupportsMultiValueOperators(adhocVariable, ds?.type);
-    return adhocVariable;
+    return new AdHocFiltersVariable(adhocVariableState);
   }
 
   if (variable.kind === defaultCustomVariableKind().kind) {
@@ -452,18 +460,8 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       ...(variable.spec.allowCustomValue !== undefined && { allowCustomValue: variable.spec.allowCustomValue }),
     });
   } else if (variable.kind === defaultIntervalVariableKind().kind) {
-    // If query is missing/empty, extract intervals from options instead of using defaults
-    let intervals: string[];
-    if (variable.spec.query) {
-      intervals = getIntervalsFromQueryString(variable.spec.query);
-    } else if (variable.spec.options && variable.spec.options.length > 0) {
-      // Extract intervals from options when query is missing (matches backend behavior)
-      intervals = variable.spec.options.map((opt) => String(opt.value || opt.text)).filter(Boolean);
-    } else {
-      // Fallback to default intervals only if both query and options are missing
-      intervals = getIntervalsFromQueryString('');
-    }
-    const currentInterval = getCurrentValueForOldIntervalModel(variable, intervals);
+    const intervals = getIntervalVariableIntervals(variable);
+    const currentInterval = getIntervalVariableStartingValue(variable, intervals);
     return new IntervalVariable({
       ...commonProperties,
       value: currentInterval,
@@ -483,20 +481,9 @@ export function createSceneVariableFromVariableModel(variable: TypedVariableMode
       hide: transformVariableHideToEnumV1(variable.spec.hide),
     });
   } else if (variable.kind === defaultTextVariableKind().kind) {
-    let val;
-    if (!variable?.spec.current?.value) {
-      val = variable.spec.query;
-    } else {
-      if (typeof variable.spec.current.value === 'string') {
-        val = variable.spec.current.value;
-      } else {
-        val = variable.spec.current.value[0];
-      }
-    }
-
     return new TextBoxVariable({
       ...commonProperties,
-      value: val,
+      value: getTextVariableStartingValue(variable),
       skipUrlSync: variable.spec.skipUrlSync,
       hide: transformVariableHideToEnumV1(variable.spec.hide),
     });
@@ -518,35 +505,6 @@ function getDataQueryForVariable(variable: QueryVariableKind) {
   return LEGACY_STRING_VALUE_KEY in variable.spec.query.spec
     ? (variable.spec.query.spec[LEGACY_STRING_VALUE_KEY] ?? '')
     : variable.spec.query.spec;
-}
-
-function getCurrentValueForOldIntervalModel(variable: IntervalVariableKind, intervals: string[]): string {
-  // Handle missing current object or value
-  const currentValue = variable.spec.current?.value;
-  const selectedInterval = Array.isArray(currentValue) ? currentValue[0] : currentValue;
-
-  // If no intervals are available, return empty string (will use default from IntervalVariable)
-  if (intervals.length === 0) {
-    return '';
-  }
-
-  // If no selected interval, return the first valid interval
-  if (!selectedInterval) {
-    return intervals[0];
-  }
-
-  // If auto is eanbled and value is $__auto or older format $__auto_interval_
-  if (variable.spec.auto && selectedInterval.startsWith('$__auto')) {
-    return '$__auto';
-  }
-
-  // Check if the selected interval is valid.
-  if (intervals.includes(selectedInterval)) {
-    return selectedInterval;
-  }
-
-  // If the selected interval is not valid, return the first valid interval.
-  return intervals[0];
 }
 
 function createVariablesForSnapshot(dashboard: DashboardV2Spec): SceneVariableSet {
@@ -582,9 +540,8 @@ function createVariablesForSnapshot(dashboard: DashboardV2Spec): SceneVariableSe
             ),
             supportsMultiValueOperators: false,
             enableGroupBy: v.spec.enableGroupBy ?? false,
-            $behaviors: [new ReportInteractionBehavior({})],
+            $behaviors: [new ReportInteractionBehavior({}), resolveMultiValueOperatorsOnActivate],
           });
-          applySupportsMultiValueOperators(adhocVariable, ds?.type);
           return adhocVariable;
         }
         // for other variable types we are using the SnapshotVariable
@@ -609,7 +566,7 @@ function createSnapshotVariable(variable: TypedVariableModelV2): SceneVariable {
   let current: { value: string | string[]; text: string | string[] };
   if (variable.kind === 'IntervalVariable') {
     const intervals = getIntervalsFromQueryString(variable.spec.query);
-    const currentInterval = getCurrentValueForOldIntervalModel(variable, intervals);
+    const currentInterval = getIntervalVariableStartingValue(variable, intervals);
     snapshotVariable = new SnapshotVariable({
       name: variable.spec.name,
       label: variable.spec.label,
@@ -647,6 +604,44 @@ function createSnapshotVariable(variable: TypedVariableModelV2): SceneVariable {
     hide: transformVariableHideToEnumV1(variable.spec.hide),
   });
   return snapshotVariable;
+}
+
+// The frontend keys panels by `spec.id`, so two elements with the same id would both save as the
+// first one and drop the other. Keep the first element's id and give each later one the next free id.
+// Specs from the API aren't validated, and save reads the id back from the panel key with parseInt,
+// so compare ids the way save will write them: "5" is 5, and "2abc" is 2.
+export function withUniqueElementIds(dashboard: DashboardV2Spec): DashboardV2Spec {
+  const elements = Object.entries(dashboard.elements ?? {});
+  const names = new Set(elements.map(([name]) => name));
+  const savedIds = elements.map(([, element]) => parseInt(String(element.spec.id), 10));
+  let nextId = Math.max(0, ...savedIds.filter(Number.isSafeInteger)) + 1;
+  const seen = new Set<number>();
+  let changed: DashboardV2Spec['elements'] | undefined;
+
+  // Save names a library panel `panel-<id>`, so it can't use an id whose name another element has.
+  const nameTaken = (id: number, name: string) => names.has(`panel-${id}`) && `panel-${id}` !== name;
+
+  elements.forEach(([name, element], index) => {
+    let id = savedIds[index];
+    const free = Number.isSafeInteger(id) && !seen.has(id);
+    if (free && !(element.kind === 'LibraryPanel' && nameTaken(id, name))) {
+      seen.add(id);
+      if (id === element.spec.id) {
+        return;
+      }
+    } else {
+      while (nameTaken(nextId, name)) {
+        nextId++;
+      }
+      id = nextId++;
+    }
+    changed ??= { ...dashboard.elements };
+    const renumbered = cloneDeep(element);
+    renumbered.spec.id = id;
+    changed[name] = renumbered;
+  });
+
+  return changed ? { ...dashboard, elements: changed } : dashboard;
 }
 
 export function getPanelElement(dashboard: DashboardV2Spec, elementName: string): PanelKind | undefined {

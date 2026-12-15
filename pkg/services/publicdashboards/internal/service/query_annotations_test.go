@@ -1,7 +1,6 @@
 package service
 
 import (
-	"context"
 	"strconv"
 	"testing"
 	"time"
@@ -92,7 +91,7 @@ func TestIntegrationFindAnnotationsTimerange(t *testing.T) {
 				To:   requestToMs,
 			}
 
-			items, err := service.FindAnnotations(context.Background(), reqDTO, "abc123")
+			items, err := service.FindAnnotations(t.Context(), reqDTO, "abc123")
 			require.NoError(t, err)
 			require.NotNil(t, capturedQuery)
 			assert.Equal(t, requestFromMs, capturedQuery.From)
@@ -137,7 +136,7 @@ func TestIntegrationFindAnnotationsTimerange(t *testing.T) {
 				To:   requestToMs,
 			}
 
-			items, err := service.FindAnnotations(context.Background(), reqDTO, "abc123")
+			items, err := service.FindAnnotations(t.Context(), reqDTO, "abc123")
 			require.NoError(t, err)
 			require.NotNil(t, capturedQuery)
 			assert.Equal(t, defaultFromMs, capturedQuery.From)
@@ -186,7 +185,7 @@ func TestIntegrationFindAnnotationsTimerange(t *testing.T) {
 				To:   requestToMs,
 			}
 
-			items, err := service.FindAnnotations(context.Background(), reqDTO, "abc123")
+			items, err := service.FindAnnotations(t.Context(), reqDTO, "abc123")
 			// Mock will return the annotation, but real query will filter so check that the time range used is correct
 			require.NoError(t, err)
 			require.NotNil(t, capturedQuery)
@@ -222,7 +221,7 @@ func TestGetAnnotationsTimeRange(t *testing.T) {
 	defaultToMs, _ := strconv.ParseInt(defaultToMsStr, 10, 64)
 
 	fakeTimezone, _ := time.LoadLocation("Europe/Madrid")
-	fakeNow := time.Date(2016, 01, 01, 00, 00, 0, 0, fakeTimezone)
+	fakeNow := time.Date(2016, 1, 1, 0, 0, 0, 0, fakeTimezone)
 	startOfYesterdayMadrid, endOfYesterdayMadrid := getStartAndEndOfTheDayBefore(fakeNow, "Europe/Madrid")
 	startOfYesterdayUTC, endOfYesterdayUTC := getStartAndEndOfTheDayBefore(fakeNow, "UTC")
 

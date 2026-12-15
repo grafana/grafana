@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -183,7 +184,7 @@ func TestFinalizer_process(t *testing.T) {
 				resourceLister := resources.NewMockResourceLister(t)
 
 				resourceLister.
-					On("List", mock.Anything, "default", "my-repo").
+					On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).
 					Once().
 					Return(&provisioning.ResourceList{
 						Items: []provisioning.ResourceListItem{
@@ -239,7 +240,7 @@ func TestFinalizer_process(t *testing.T) {
 				resourceLister := resources.NewMockResourceLister(t)
 
 				resourceLister.
-					On("List", mock.Anything, "default", "my-repo").
+					On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).
 					Once().
 					Return(&provisioning.ResourceList{
 						Items: []provisioning.ResourceListItem{
@@ -318,7 +319,7 @@ func TestFinalizer_process(t *testing.T) {
 				resourceLister := resources.NewMockResourceLister(t)
 
 				resourceLister.
-					On("List", mock.Anything, "default", "my-repo").
+					On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).
 					Once().
 					Return(nil, assert.AnError)
 
@@ -351,7 +352,7 @@ func TestFinalizer_process(t *testing.T) {
 				resourceLister := resources.NewMockResourceLister(t)
 
 				resourceLister.
-					On("List", mock.Anything, "default", "my-repo").
+					On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).
 					Once().
 					Return(&provisioning.ResourceList{
 						Items: []provisioning.ResourceListItem{
@@ -400,7 +401,7 @@ func TestFinalizer_process(t *testing.T) {
 				resourceLister := resources.NewMockResourceLister(t)
 
 				resourceLister.
-					On("List", mock.Anything, "default", "my-repo").
+					On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).
 					Once().
 					Return(&provisioning.ResourceList{
 						Items: []provisioning.ResourceListItem{
@@ -457,7 +458,7 @@ func TestFinalizer_process(t *testing.T) {
 				resourceLister := resources.NewMockResourceLister(t)
 
 				resourceLister.
-					On("List", mock.Anything, "default", "my-repo").
+					On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).
 					Once().
 					Return(&provisioning.ResourceList{
 						Items: []provisioning.ResourceListItem{
@@ -531,10 +532,13 @@ func TestFinalizer_process(t *testing.T) {
 			// the case's repo so its webhook client drives the deletion hook.
 			factory := repository.NewMockFactory(t)
 			factory.On("Build", mock.Anything, mock.Anything).Return(tc.repo, nil).Maybe()
+			jobs := NewMockJobQueueCleaner(t)
+			jobs.On("CountRunning", mock.Anything, mock.Anything, mock.Anything).Return(0, nil).Maybe()
 			f := &finalizer{
 				lister:        tc.lister,
 				clientFactory: tc.clientFactory,
 				repoFactory:   factory,
+				jobs:          jobs,
 				metrics:       &metrics,
 			}
 			cfg := &provisioning.Repository{}
@@ -542,7 +546,7 @@ func TestFinalizer_process(t *testing.T) {
 				cfg = tc.repo.Config()
 			}
 			cfg.Finalizers = tc.finalizers
-			err := f.process(context.Background(), cfg)
+			err := f.process(t.Context(), cfg)
 			if tc.expectedErr == "" {
 				assert.NoError(t, err)
 			} else {
@@ -703,7 +707,7 @@ func TestDeleteExistingItems_ResourcesBeforeFolders(t *testing.T) {
 	}
 
 	resourceLister := resources.NewMockResourceLister(t)
-	resourceLister.On("List", mock.Anything, "default", "my-repo").Return(&items, nil)
+	resourceLister.On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).Return(&items, nil)
 
 	clientFactory := resources.NewMockClientFactory(t)
 	clients := resources.NewMockResourceClients(t)
@@ -734,7 +738,7 @@ func TestDeleteExistingItems_ResourcesBeforeFolders(t *testing.T) {
 	}
 
 	repo := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Namespace: "default"}}
-	count, err := f.deleteExistingItems(context.Background(), repo)
+	count, err := f.deleteExistingItems(t.Context(), repo)
 	assert.NoError(t, err)
 	assert.Equal(t, 4, count)
 
@@ -751,7 +755,7 @@ func TestDeleteExistingItems_ReportsFirstNonEmptyFolder(t *testing.T) {
 		{Group: "dashboard.grafana.app", Resource: "dashboards", Name: "managed-dashboard", Path: "shared/nested/dashboard.json", Folder: "nested-folder"},
 	}}
 	resourceLister := resources.NewMockResourceLister(t)
-	resourceLister.On("List", mock.Anything, "default", "my-repo").Return(&items, nil)
+	resourceLister.On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).Return(&items, nil)
 
 	clientFactory := resources.NewMockClientFactory(t)
 	clients := resources.NewMockResourceClients(t)
@@ -781,7 +785,7 @@ func TestDeleteExistingItems_ReportsFirstNonEmptyFolder(t *testing.T) {
 		metrics:    func() *finalizerMetrics { m := registerFinalizerMetrics(prometheus.NewRegistry()); return &m }(),
 		maxWorkers: 1,
 	}
-	count, err := f.deleteExistingItems(context.Background(), &provisioning.Repository{
+	count, err := f.deleteExistingItems(t.Context(), &provisioning.Repository{
 		ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Namespace: "default"},
 	})
 
@@ -807,7 +811,7 @@ func TestReleaseExistingItems_FoldersBeforeResources(t *testing.T) {
 	}
 
 	resourceLister := resources.NewMockResourceLister(t)
-	resourceLister.On("List", mock.Anything, "default", "my-repo").Return(&items, nil)
+	resourceLister.On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).Return(&items, nil)
 
 	clientFactory := resources.NewMockClientFactory(t)
 	clients := resources.NewMockResourceClients(t)
@@ -838,7 +842,7 @@ func TestReleaseExistingItems_FoldersBeforeResources(t *testing.T) {
 	}
 
 	repo := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Namespace: "default"}}
-	count, err := f.releaseExistingItems(context.Background(), repo)
+	count, err := f.releaseExistingItems(t.Context(), repo)
 	assert.NoError(t, err)
 	assert.Equal(t, 4, count)
 
@@ -860,7 +864,7 @@ func TestFinalizer_RoutesItemsToVersionlessClient(t *testing.T) {
 		}
 
 		resourceLister := resources.NewMockResourceLister(t)
-		resourceLister.On("List", mock.Anything, "default", "my-repo").Return(&items, nil)
+		resourceLister.On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).Return(&items, nil)
 
 		clientFactory := resources.NewMockClientFactory(t)
 		clients := resources.NewMockResourceClients(t)
@@ -894,7 +898,7 @@ func TestFinalizer_RoutesItemsToVersionlessClient(t *testing.T) {
 		}
 
 		repo := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Namespace: "default"}}
-		count, err := f.releaseExistingItems(context.Background(), repo)
+		count, err := f.releaseExistingItems(t.Context(), repo)
 		assert.NoError(t, err)
 		assert.Equal(t, 2, count)
 		clients.AssertExpectations(t)
@@ -909,7 +913,7 @@ func TestFinalizer_RoutesItemsToVersionlessClient(t *testing.T) {
 		}
 
 		resourceLister := resources.NewMockResourceLister(t)
-		resourceLister.On("List", mock.Anything, "default", "my-repo").Return(&items, nil)
+		resourceLister.On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).Return(&items, nil)
 
 		clientFactory := resources.NewMockClientFactory(t)
 		clients := resources.NewMockResourceClients(t)
@@ -943,7 +947,7 @@ func TestFinalizer_RoutesItemsToVersionlessClient(t *testing.T) {
 		}
 
 		repo := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Namespace: "default"}}
-		count, err := f.deleteExistingItems(context.Background(), repo)
+		count, err := f.deleteExistingItems(t.Context(), repo)
 		assert.NoError(t, err)
 		assert.Equal(t, 2, count)
 		clients.AssertExpectations(t)
@@ -969,7 +973,7 @@ func TestReleaseExistingItems_ResourcesConcurrent(t *testing.T) {
 		}
 
 		resourceLister := resources.NewMockResourceLister(t)
-		resourceLister.On("List", mock.Anything, "default", "my-repo").Return(&items, nil)
+		resourceLister.On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).Return(&items, nil)
 
 		clientFactory := resources.NewMockClientFactory(t)
 		clients := resources.NewMockResourceClients(t)
@@ -1074,7 +1078,7 @@ func TestFinalizer_processExistingItems_Concurrency(t *testing.T) {
 
 				resourceLister := resources.NewMockResourceLister(t)
 				resourceLister.
-					On("List", mock.Anything, "default", "my-repo").
+					On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).
 					Return(&items, nil)
 
 				clientFactory := resources.NewMockClientFactory(t)
@@ -1158,7 +1162,7 @@ func TestReleaseExistingItems_RetriesOnConflict(t *testing.T) {
 	}
 
 	resourceLister := resources.NewMockResourceLister(t)
-	resourceLister.On("List", mock.Anything, "default", "my-repo").Return(&items, nil)
+	resourceLister.On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).Return(&items, nil)
 
 	clientFactory := resources.NewMockClientFactory(t)
 	clients := resources.NewMockResourceClients(t)
@@ -1190,7 +1194,7 @@ func TestReleaseExistingItems_RetriesOnConflict(t *testing.T) {
 	}
 
 	repo := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Namespace: "default"}}
-	count, err := f.releaseExistingItems(context.Background(), repo)
+	count, err := f.releaseExistingItems(t.Context(), repo)
 	assert.NoError(t, err)
 	assert.Equal(t, 1, count)
 	assert.Equal(t, int32(2), calls.Load(), "patch should have been retried once after the initial conflict")
@@ -1206,7 +1210,7 @@ func TestDeleteExistingItems_RetriesOnConflict(t *testing.T) {
 	}
 
 	resourceLister := resources.NewMockResourceLister(t)
-	resourceLister.On("List", mock.Anything, "default", "my-repo").Return(&items, nil)
+	resourceLister.On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).Return(&items, nil)
 
 	clientFactory := resources.NewMockClientFactory(t)
 	clients := resources.NewMockResourceClients(t)
@@ -1236,7 +1240,7 @@ func TestDeleteExistingItems_RetriesOnConflict(t *testing.T) {
 	}
 
 	repo := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Namespace: "default"}}
-	count, err := f.deleteExistingItems(context.Background(), repo)
+	count, err := f.deleteExistingItems(t.Context(), repo)
 	assert.NoError(t, err)
 	assert.Equal(t, 1, count)
 	assert.Equal(t, int32(2), calls.Load(), "delete should have been retried once after the initial conflict")
@@ -1253,7 +1257,7 @@ func TestReleaseExistingItems_ReturnsErrorWhenConflictPersists(t *testing.T) {
 	}
 
 	resourceLister := resources.NewMockResourceLister(t)
-	resourceLister.On("List", mock.Anything, "default", "my-repo").Return(&items, nil)
+	resourceLister.On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).Return(&items, nil)
 
 	clientFactory := resources.NewMockClientFactory(t)
 	clients := resources.NewMockResourceClients(t)
@@ -1280,7 +1284,7 @@ func TestReleaseExistingItems_ReturnsErrorWhenConflictPersists(t *testing.T) {
 	}
 
 	repo := &provisioning.Repository{ObjectMeta: metav1.ObjectMeta{Name: "my-repo", Namespace: "default"}}
-	_, err := f.releaseExistingItems(context.Background(), repo)
+	_, err := f.releaseExistingItems(t.Context(), repo)
 	assert.Error(t, err)
 	assert.Greater(t, calls.Load(), int32(1), "finalizer should have retried at least once before giving up")
 }
@@ -1300,7 +1304,7 @@ func TestProcess_RemovePendingJobsFinalizer(t *testing.T) {
 	repo := mockRepo{name: "my-repo", namespace: "default"}
 	cfg := repo.Config()
 	cfg.Finalizers = []string{repository.RemovePendingJobsFinalizer}
-	err := f.process(context.Background(), cfg)
+	err := f.process(t.Context(), cfg)
 	assert.NoError(t, err)
 }
 
@@ -1319,9 +1323,73 @@ func TestProcess_RemovePendingJobsFinalizer_Error(t *testing.T) {
 	repo := mockRepo{name: "my-repo", namespace: "default"}
 	cfg := repo.Config()
 	cfg.Finalizers = []string{repository.RemovePendingJobsFinalizer}
-	err := f.process(context.Background(), cfg)
+	err := f.process(t.Context(), cfg)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "clear job queue")
+}
+
+func TestProcess_OrphanFinalizers_WaitForRunningJobs(t *testing.T) {
+	testCases := []struct {
+		name              string
+		finalizers        []string
+		countErr          error
+		blockingFinalizer string
+	}{
+		{name: "release orphan waits for running jobs", finalizers: []string{repository.ReleaseOrphanResourcesFinalizer}},
+		{name: "remove orphan waits for running jobs", finalizers: []string{repository.RemoveOrphanResourcesFinalizer}},
+		{
+			name: "waits after clearing the queue and before the cleanup finalizer",
+			finalizers: []string{
+				repository.RemovePendingJobsFinalizer,
+				repository.CleanFinalizer,
+				repository.RemoveOrphanResourcesFinalizer,
+			},
+		},
+		{
+			name:              "count error blames release orphan when both orphan finalizers are set",
+			finalizers:        []string{repository.ReleaseOrphanResourcesFinalizer, repository.RemoveOrphanResourcesFinalizer},
+			countErr:          assert.AnError,
+			blockingFinalizer: repository.ReleaseOrphanResourcesFinalizer,
+		},
+		{
+			name:              "count error blames remove orphan",
+			finalizers:        []string{repository.RemoveOrphanResourcesFinalizer},
+			countErr:          assert.AnError,
+			blockingFinalizer: repository.RemoveOrphanResourcesFinalizer,
+		},
+	}
+
+	for _, tc := range testCases {
+		t.Run(tc.name, func(t *testing.T) {
+			jobs := NewMockJobQueueCleaner(t)
+			if slices.Contains(tc.finalizers, repository.RemovePendingJobsFinalizer) {
+				jobs.On("CleanupQueue", mock.Anything, "default", "my-repo").Once().Return(0, nil)
+			}
+			jobs.On("CountRunning", mock.Anything, "default", "my-repo").Once().Return(1, tc.countErr)
+
+			metrics := registerFinalizerMetrics(prometheus.NewRegistry())
+			f := &finalizer{
+				jobs:        jobs,
+				lister:      resources.NewMockResourceLister(t),
+				repoFactory: repository.NewMockFactory(t),
+				metrics:     &metrics,
+			}
+
+			repo := mockRepo{name: "my-repo", namespace: "default"}
+			cfg := repo.Config()
+			cfg.Finalizers = tc.finalizers
+			err := f.process(t.Context(), cfg)
+
+			if tc.blockingFinalizer == "" {
+				assert.ErrorIs(t, err, errJobsRunning)
+				return
+			}
+			var fe *finalizerError
+			require.ErrorAs(t, err, &fe)
+			assert.Equal(t, tc.blockingFinalizer, fe.finalizer)
+			assert.ErrorContains(t, err, "count running jobs")
+		})
+	}
 }
 
 // TestProcess_CleanFinalizer_BuildFailureBlocks verifies that when the cleanup
@@ -1402,7 +1470,7 @@ func TestProcess_CleanFinalizer_RecordsErrorCause(t *testing.T) {
 
 			cfg := repo.Config()
 			cfg.Finalizers = []string{repository.CleanFinalizer}
-			err := f.process(context.Background(), cfg)
+			err := f.process(t.Context(), cfg)
 			assert.Error(t, err)
 
 			assert.Equal(t, float64(1), testutil.ToFloat64(
@@ -1421,7 +1489,7 @@ func TestProcess_RemoveOrphanResourcesFinalizer_NonEmptyFolderRecordsUserCause(t
 		{Group: folders.GroupVersion.Group, Resource: "folders", Name: "shared-folder", Title: "Shared folder", Path: "shared"},
 	}}
 	resourceLister := resources.NewMockResourceLister(t)
-	resourceLister.On("List", mock.Anything, "default", "my-repo").Return(&items, nil)
+	resourceLister.On("List", mock.Anything, "default", "my-repo", resources.ListOptions{}).Return(&items, nil)
 
 	clientFactory := resources.NewMockClientFactory(t)
 	clients := resources.NewMockResourceClients(t)
@@ -1439,9 +1507,11 @@ func TestProcess_RemoveOrphanResourcesFinalizer_NonEmptyFolderRecordsUserCause(t
 	}).Return(client, schema.GroupVersionKind{}, nil).Once()
 
 	metrics := registerFinalizerMetrics(prometheus.NewRegistry())
-	f := &finalizer{lister: resourceLister, clientFactory: clientFactory, metrics: &metrics, maxWorkers: 1}
+	jobs := NewMockJobQueueCleaner(t)
+	jobs.On("CountRunning", mock.Anything, "default", "my-repo").Return(0, nil)
+	f := &finalizer{lister: resourceLister, clientFactory: clientFactory, jobs: jobs, metrics: &metrics, maxWorkers: 1}
 
-	err := f.process(context.Background(), &provisioning.Repository{
+	err := f.process(t.Context(), &provisioning.Repository{
 		ObjectMeta: metav1.ObjectMeta{
 			Name:       "my-repo",
 			Namespace:  "default",

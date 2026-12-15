@@ -53,7 +53,7 @@ func TestIsK8sRedirectEnabledUsesResolvedStartupFeatures(t *testing.T) {
 				iamFeatures:       tt.features,
 			}
 			ctx := openfeature.WithTransactionContext(
-				context.Background(),
+				t.Context(),
 				openfeature.NewEvaluationContext(tt.targetingKey, nil),
 			)
 			require.Equal(t, tt.want, service.isK8sRedirectEnabled(ctx))
@@ -87,17 +87,17 @@ func TestIsK8sRedirectEnabledKeepsUsersAPIAtStartupAndRedirectDynamic(t *testing
 	client := openfeature.NewClient(domain)
 	service := &Service{
 		openFeatureClient: client,
-		iamFeatures:       iamapi.FeaturesFromFlags(context.Background(), client),
+		iamFeatures:       iamapi.FeaturesFromFlags(t.Context(), client),
 	}
-	require.True(t, service.isK8sRedirectEnabled(context.Background()))
+	require.True(t, service.isK8sRedirectEnabled(t.Context()))
 
 	// Users API availability is a startup value. A later legacy flag change does
 	// not alter it, while the request-time redirect remains a live kill switch.
 	setProvider(false, true)
-	require.True(t, service.isK8sRedirectEnabled(context.Background()))
+	require.True(t, service.isK8sRedirectEnabled(t.Context()))
 
 	setProvider(false, false)
-	require.False(t, service.isK8sRedirectEnabled(context.Background()))
+	require.False(t, service.isK8sRedirectEnabled(t.Context()))
 }
 
 type membershipsByUIDStore struct {
@@ -154,7 +154,7 @@ func TestGetUserTeamMembershipsByUIDRouting(t *testing.T) {
 				k8sService:        &teamtest.FakeService{ExpectedMemberships: k8sMemberships, ExpectedError: tt.k8sErr},
 				legacyService:     &LegacyService{store: legacyStore, tracer: tracing.InitializeTracerForTest()},
 			}
-			ctx := openfeature.WithTransactionContext(context.Background(), openfeature.NewEvaluationContext(tt.targetingKey, nil))
+			ctx := openfeature.WithTransactionContext(t.Context(), openfeature.NewEvaluationContext(tt.targetingKey, nil))
 
 			got, err := service.GetUserTeamMembershipsByUID(ctx, &team.GetUserTeamMembershipsByUIDQuery{OrgID: 2, UserUID: "user-1", External: true})
 			if tt.wantErr != nil {
