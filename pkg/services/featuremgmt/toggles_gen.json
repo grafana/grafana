@@ -3236,6 +3236,21 @@
     },
     {
       "metadata": {
+        "name": "grafana.browseResourcesRedirect",
+        "resourceVersion": "1797277518122",
+        "creationTimestamp": "2026-12-14T19:45:18Z"
+      },
+      "spec": {
+        "description": "Redirects the Dashboards and Notebooks lists to Browse resources when the app is available",
+        "stage": "experimental",
+        "codeowner": "@grafana/grafana-frontend-navigation",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "grafana.cmdkDashboardTags",
         "resourceVersion": "1793824807529",
         "creationTimestamp": "2026-10-29T16:13:33Z",
