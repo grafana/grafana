@@ -61,7 +61,7 @@ func newProxyServer(t *testing.T, plugin definition.PluginDefinition) *proxyServ
 		tracing.InitializeTracerForTest(), featuremgmt.WithFeatures())
 	require.NoError(t, err)
 	b.getter = func(context.Context, schema.GroupVersionResource, string) (runtime.Object, error) {
-		return &apppluginV0.Settings{Spec: apppluginV0.SettingsSpec{Enabled: true}}, nil
+		return &apppluginV0.Settings{}, nil
 	}
 	next := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	return &proxyServer{t: t, builder: b, handler: b.SubresourceHandler(next)}

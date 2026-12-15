@@ -1,11 +1,14 @@
 import { render, screen } from '@testing-library/react';
 
 import {
+  createTheme,
   type DataFrame,
   type FieldConfigSource,
   FieldType,
   LoadingState,
   getDefaultTimeRange,
+  ReducerID,
+  ThresholdsMode,
   toDataFrame,
   VizOrientation,
 } from '@grafana/data';
@@ -43,7 +46,7 @@ describe.each([
   ['v1', StatPanelV1],
   ['v2', StatPanelV2],
 ] as const)('StatPanel %s', (version, StatPanel) => {
-  // The v2 layout shell has no text mode, chart or comparison yet. Those return in later steps of the
+  // The v2 layout shell has no text mode yet. Those return in later steps of the
   // v2 stack, which should turn these back into regular tests.
   const itUntilV2Parity = version === 'v2' ? it.skip : it;
 
@@ -75,6 +78,24 @@ describe.each([
 
     // lastNotNull of [10, 20, 30]
     expect(screen.getByText('30')).toBeInTheDocument();
+  });
+
+  itUntilV2Parity('colors a counter delta using its reduced range', () => {
+    const frame = createNumericFrame([990, 1000], {
+      config: {
+        thresholds: {
+          mode: ThresholdsMode.Percentage,
+          steps: [
+            { color: 'green', value: -Infinity },
+            { color: 'red', value: 75 },
+          ],
+        },
+      },
+    });
+    renderStatPanel({ reduceOptions: { calcs: [ReducerID.delta], values: false } }, { series: [frame] });
+
+    const value = screen.getByText('10').closest('[style*="color:"]');
+    expect(value).toHaveStyle({ color: createTheme().visualization.getColorByName('red') });
   });
 
   it('renders the field name when textMode Auto resolves to ValueAndName via displayName', () => {
@@ -121,7 +142,7 @@ describe.each([
     expect(screen.queryByText('30')).not.toBeInTheDocument();
   });
 
-  itUntilV2Parity('renders a sparkline chart alongside the value when graphMode is Area', () => {
+  it('renders a sparkline chart alongside the value when graphMode is Area', () => {
     // A time + number frame produces a sparkline, exercising the sparkline.timeRange branch.
     const frame = createTimeSeriesFrame();
 
@@ -141,7 +162,7 @@ describe.each([
     expect(container.querySelector('.uplot')).not.toBeInTheDocument();
   });
 
-  itUntilV2Parity('renders the value with percent change enabled', () => {
+  it('renders the value with percent change enabled', () => {
     const frame = createTimeSeriesFrame();
 
     renderStatPanel({ showPercentChange: true }, { series: [frame] });

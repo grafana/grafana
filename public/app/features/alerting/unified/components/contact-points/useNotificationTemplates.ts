@@ -37,7 +37,6 @@ export interface NotificationTemplate {
   title: string;
   content: string;
   provenance: string;
-  missing?: boolean;
   /** The kind/source of the template - 'grafana' for native templates, 'mimir' for external */
   kind: TemplateGroupTemplateKind;
 }
@@ -98,15 +97,12 @@ function templateGroupToTemplate(templateGroup: TemplateGroup): NotificationTemp
 }
 
 function amConfigToTemplates(config: AlertManagerCortexConfig): NotificationTemplate[] {
-  const { alertmanager_config } = config;
-  const { templates = [] } = alertmanager_config;
   return Object.entries(config.template_files).map(([title, content]) => ({
     uid: title,
     title,
     content,
     // Undefined, null or empty string should be converted to KnownProvenance.None
     provenance: (config.template_file_provenances ?? {})[title] || KnownProvenance.None,
-    missing: !templates.includes(title),
     kind: 'grafana', // Config API templates are always Grafana templates
   }));
 }

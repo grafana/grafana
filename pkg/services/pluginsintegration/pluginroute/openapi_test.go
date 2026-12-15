@@ -44,6 +44,32 @@ func TestManifestKindOpenAPINames(t *testing.T) {
 	require.True(t, ok, "expected a list definition for the kind")
 }
 
+// A client matches a schema to its kind by the group-version-kind extension, which
+// the kind's own schema has to carry once it replaces the generic model.
+func TestPostProcessManifestKindGroupVersionKind(t *testing.T) {
+	manifest := testManifest(t)
+	b := &manifestBuilder{group: manifest.Group, manifest: manifest}
+	oas := &spec3.OpenAPI{
+		Paths:      &spec3.Paths{Paths: map[string]*spec3.Path{}},
+		Components: &spec3.Components{Schemas: map[string]*spec.Schema{}},
+	}
+
+	b.postProcessManifestKinds(oas, "/apis/"+manifest.Group+"/v1alpha1/", "v1alpha1")
+
+	name := "example.ext.grafana.app.v1alpha1.TestKind"
+	for schemaName, kind := range map[string]string{name: "TestKind", name + "List": "TestKindList"} {
+		s, ok := oas.Components.Schemas[schemaName]
+		require.True(t, ok, "expected schema %s", schemaName)
+		require.Equal(t, []any{map[string]any{
+			"group":   manifest.Group,
+			"version": "v1alpha1",
+			"kind":    kind,
+		}}, s.Extensions["x-kubernetes-group-version-kind"], schemaName)
+	}
+	// Only the kind and its list are models of a kind; its spec and status aren't.
+	require.NotContains(t, oas.Components.Schemas[name+"Spec"].Extensions, "x-kubernetes-group-version-kind")
+}
+
 func TestPostProcessManifestKindRequestBodies(t *testing.T) {
 	manifest := testManifest(t)
 	group := manifest.Group

@@ -18,6 +18,11 @@ export {
   customPatchUserPreferencesHandler,
 } from './handlers/apis/preferences.grafana.app/v1/handlers';
 export { mockUserPreferences, setupMockUserPreferences, setMockUserPreferences } from './fixtures/preferences';
+export {
+  MOCK_DASHBOARD_PREFERENCES_USER_UID,
+  mockDashboardPreferences,
+  setMockDashboardPreferences,
+} from './fixtures/dashboardPreferences';
 export { setMockStarred, setMockStarredDashboards, setMockStarredFolders } from './fixtures/starred';
 export { MOCK_APP_KIND } from './fixtures/appKinds';
 export { mockPluginMeta, setMockPluginMetas, type MockPluginMeta } from './fixtures/pluginMetas';

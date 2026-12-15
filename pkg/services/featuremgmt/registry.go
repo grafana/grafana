@@ -63,7 +63,7 @@ var (
 			Name:        "canvasPanelNesting",
 			Description: "Allow elements nesting",
 			Stage:       FeatureStageExperimental,
-			Generate:    Generate{LegacyFrontend: true, React: true},
+			Generate:    Generate{React: true},
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
 		},
@@ -755,6 +755,14 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:        "dashboard.notebookFolders",
+			Description: "Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
 			Name:        "dashboard.notebookComments",
 			Description: "Enables commenting on Notebook cells",
 			Stage:       FeatureStageExperimental,
@@ -765,6 +773,14 @@ var (
 		{
 			Name:        "dashboard.notebookAnnotations",
 			Description: "Copies the annotations a dashboard panel shows into a notebook when the panel is added to it",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaSharingSquad,
+			Expression:  "false",
+		},
+		{
+			Name:        "dashboard.notebookCreatePage",
+			Description: "Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{React: true},
 			Owner:       grafanaSharingSquad,
@@ -846,7 +862,7 @@ var (
 			Name:        "canvasPanelPanZoom",
 			Description: "Allow pan and zoom in canvas panel",
 			Stage:       FeatureStagePublicPreview,
-			Generate:    Generate{LegacyFrontend: true, React: true},
+			Generate:    Generate{React: true},
 			Owner:       grafanaDatavizSquad,
 			Expression:  "false",
 		},
@@ -1082,8 +1098,8 @@ var (
 		},
 		{
 			Name:        "suggestedDashboards",
-			Description: "Displays datasource provisioned and community dashboards in dashboard empty page, only when coming from datasource configuration page",
-			Stage:       FeatureStageExperimental,
+			Description: "Displays data source provisioned and community dashboards in dashboard empty page, only when coming from data source configuration page",
+			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaSharingSquad,
 			Generate:    Generate{LegacyGo: true, LegacyFrontend: true, React: true},
 			Expression:  "false",
@@ -1131,7 +1147,7 @@ var (
 		{
 			Name:        "suggestedDashboardsAssistantButton",
 			Description: "Enables the 'Customize with Assistant' button on suggested dashboard cards",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaSharingSquad,
 			Generate:    Generate{LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
 			Expression:  "false",
@@ -1151,14 +1167,6 @@ var (
 			Generate:    Generate{LegacyFrontend: true, React: true},
 			Owner:       grafanaAlertingSquad,
 			Expression:  "false",
-		},
-		{
-			Name:        "alertingNavigationV2",
-			Description: "Enables the new Alerting navigation structure with improved menu grouping",
-			Stage:       FeatureStageGeneralAvailability,
-			Owner:       grafanaAlertingSquad,
-			Generate:    Generate{LegacyGo: true, LegacyFrontend: true, React: true}, // legacy frontend for old naming convention
-			Expression:  "true",
 		},
 
 		{
@@ -1215,6 +1223,15 @@ var (
 		{
 			Name:         "authz.legacyUserPermissionsSearch",
 			Description:  "Route user permission searches through embedded AuthZ.",
+			Stage:        FeatureStageExperimental,
+			Owner:        identityAccessTeam,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{Go: true},
+		},
+		{
+			Name:         "authz.legacyUserPermissionsSearchShadow",
+			Description:  "Compare local user permission searches with embedded AuthZ when authz.legacyUserPermissionsSearch is enabled.",
 			Stage:        FeatureStageExperimental,
 			Owner:        identityAccessTeam,
 			HideFromDocs: true,
@@ -1335,7 +1352,7 @@ var (
 			Description:  "Allows authenticated API calls in actions",
 			Stage:        FeatureStagePublicPreview,
 			Owner:        grafanaDatavizSquad,
-			Generate:     Generate{LegacyFrontend: true, React: true},
+			Generate:     Generate{React: true},
 			HideFromDocs: true,
 			Expression:   "false",
 		},
@@ -1483,15 +1500,6 @@ var (
 			Generate:     Generate{React: true},
 		},
 		{
-			Name:         "alerting.watchersBanner",
-			Description:  "Show the Assistant Watchers banner on the alert rule list. Watchers are only available in Grafana Cloud.",
-			Stage:        FeatureStageExperimental,
-			Owner:        grafanaAlertingSquad,
-			HideFromDocs: true,
-			Expression:   "false",
-			Generate:     Generate{React: true},
-		},
-		{
 			Name:         "alerting.manualAssistantInvestigation",
 			Description:  "Enable manually starting an Assistant investigation from the alert instance drawer.",
 			Stage:        FeatureStageExperimental,
@@ -1508,6 +1516,15 @@ var (
 			HideFromDocs: true,
 			Expression:   "false",
 			Generate:     Generate{LegacyGo: true, LegacyFrontend: true},
+		},
+		{
+			Name:         "alerting.optimizer",
+			Description:  "Enable published findings in the Optimizer tab on the alert quality page.",
+			Stage:        FeatureStageExperimental,
+			Owner:        grafanaAlertingSquad,
+			HideFromDocs: true,
+			Expression:   "false",
+			Generate:     Generate{React: true},
 		},
 		{
 			Name:         "alerting.ruleReviews",
@@ -2907,14 +2924,6 @@ var (
 			Generate:     Generate{Go: true},
 		},
 		{
-			Name:        "datasources.useNewStackInfoToSettingsCache",
-			Description: "Use the new cache for datasource.StackInfoToSettings, backend flag",
-			Stage:       FeatureStageGeneralAvailability,
-			Generate:    Generate{Go: true},
-			Owner:       grafanaDatasourcesCoreServicesSquad,
-			Expression:  "false",
-		},
-		{
 			Name:            "plugins.marketplaceLicensing",
 			Description:     "Enables marketplace plugin licensing",
 			Stage:           FeatureStageExperimental,
@@ -3164,7 +3173,7 @@ var (
 		},
 		{
 			Name:        "cujTracking",
-			Description: "Enables Critical User Journey (CUJ) tracking",
+			Description: "Deprecated: replaced by grafana.cujTracking. Enables Critical User Journey (CUJ) tracking",
 			Stage:       FeatureStageExperimental,
 			Generate:    Generate{LegacyFrontend: true, React: true},
 			Owner:       grafanaDashboardsSquad,
@@ -3540,6 +3549,14 @@ var (
 			Expression:  "false",
 		},
 		{
+			Name:        "grafana.megaMenuResizable",
+			Description: "Lets users resize the mega menu by dragging a handle on its edge",
+			Stage:       FeatureStageExperimental,
+			Generate:    Generate{React: true},
+			Owner:       grafanaFrontendNavigation,
+			Expression:  "false",
+		},
+		{
 			Name:        "grafana.assistantPageCanvas",
 			Description: "Lets Grafana Assistant show a conversation's canvas as tabs above the page",
 			Stage:       FeatureStageExperimental,
@@ -3656,7 +3673,7 @@ var (
 		{
 			Name:        "grafana.panelOptionInterpolation",
 			Description: "Enables setting panel field config options from dashboard variable expressions on v2 dashboards",
-			Stage:       FeatureStageExperimental,
+			Stage:       FeatureStagePublicPreview,
 			Owner:       grafanaDashboardsSquad,
 			Expression:  "false",
 			Generate:    Generate{React: true},
@@ -3722,6 +3739,23 @@ var (
 			Owner:       grafanaCatalogSquad,
 			Generate:    Generate{React: true},
 			Expression:  "false",
+		},
+		{
+			Name:        "datasources.jsonQueryDataFormat",
+			Description: "Requests the JSON data frame wire format from backend plugins for unary QueryData",
+			Stage:       FeatureStagePublicPreview,
+			Owner:       grafanaDataSourcesPlugins,
+			Expression:  "false",
+			Generate:    Generate{Go: true},
+		},
+
+		{
+			Name:        "grafana.cujTracking",
+			Description: "Enables Critical User Journey (CUJ) tracking",
+			Stage:       FeatureStageExperimental,
+			Owner:       grafanaDashboardsSquad,
+			Expression:  "false",
+			Generate:    Generate{React: true},
 		},
 
 		// tl;dr: name your new flag `component.featureName`, specify Go and/or React generation targets, and use with OpenFeature!

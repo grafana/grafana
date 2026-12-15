@@ -14,6 +14,7 @@ import (
 	"k8s.io/client-go/dynamic"
 
 	dashv1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v1"
+	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	folders "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
@@ -29,6 +30,7 @@ type cascadeEnv struct {
 	ctx     context.Context
 	folders dynamic.ResourceInterface
 	dashes  dynamic.ResourceInterface
+	vars    dynamic.ResourceInterface
 	lister  cascadedelete.ChildLister
 	ns      string
 	r       *cascadedelete.Reconciler
@@ -46,6 +48,7 @@ func newCascadeEnv(t *testing.T, helper *apis.K8sTestHelper) *cascadeEnv {
 		ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
 		folders: dyn.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(ns),
 		dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
+		vars:    dyn.Resource(dashv2beta1.VariableResourceInfo.GroupVersionResource()).Namespace(ns),
 		lister:  cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient),
 		ns:      ns,
 	}
@@ -74,6 +77,48 @@ func (e *cascadeEnv) createDashboards(parent string, names ...string) {
 		_, err := e.dashes.Create(e.ctx, obj, metav1.CreateOptions{})
 		require.NoError(e.t, err)
 	}
+}
+
+// createVariable creates a global variable in parent and returns the name the server gave it.
+func (e *cascadeEnv) createVariable(parent, variableName string) string {
+	e.t.Helper()
+	obj := &unstructured.Unstructured{Object: map[string]any{
+		"apiVersion": dashv2beta1.VariableResourceInfo.GroupVersion().String(),
+		"kind":       dashv2beta1.VariableResourceInfo.GroupVersionKind().Kind,
+		"metadata":   map[string]any{"annotations": map[string]any{utils.AnnoKeyFolder: parent}},
+		"spec": map[string]any{
+			"kind": "CustomVariable",
+			"spec": map[string]any{
+				"name":    variableName,
+				"query":   "a,b",
+				"current": map[string]any{"text": "a", "value": "a"},
+				"options": []any{},
+				"hide":    "dontHide",
+			},
+		},
+	}}
+	created, err := e.vars.Create(e.ctx, obj, metav1.CreateOptions{})
+	require.NoError(e.t, err)
+	return created.GetName()
+}
+
+func (e *cascadeEnv) variableExists(name string) bool {
+	e.t.Helper()
+	_, err := e.vars.Get(e.ctx, name, metav1.GetOptions{})
+	if apierrors.IsNotFound(err) {
+		return false
+	}
+	require.NoError(e.t, err)
+	return true
+}
+
+// waitVariablesIndexed waits until search returns want variables in folderUID.
+func (e *cascadeEnv) waitVariablesIndexed(folderUID string, want int) {
+	e.t.Helper()
+	require.Eventually(e.t, func() bool {
+		_, n, err := e.lister.ListChildren(e.ctx, e.ns, folderUID, cascadedelete.ChildVariable, 0, 1)
+		return err == nil && n == int64(want)
+	}, 30*time.Second, 100*time.Millisecond, "search did not index the variables of %s", folderUID)
 }
 
 func (e *cascadeEnv) getFolder(name string) *folders.Folder {
@@ -188,10 +233,15 @@ func (e *cascadeEnv) drain(names ...string) {
 // the test immediately rather than surfacing as a timeout.
 func poll(t *testing.T, round func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(60 * time.Second)
+	pollUntil(t, time.Now().Add(60*time.Second), "cascade did not complete", round)
+}
+
+// pollUntil runs round on the test goroutine, so the assertions in it can stop the test.
+func pollUntil(t *testing.T, deadline time.Time, failure string, round func() bool) {
+	t.Helper()
 	for !round() {
 		if time.Now().After(deadline) {
-			t.Fatal("cascade did not complete")
+			t.Fatal(failure)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -225,6 +275,7 @@ func TestFolderCascadeReconcile(t *testing.T) {
 			ctx:     identity.WithServiceIdentityContext(context.WithoutCancel(t.Context()), orgID),
 			folders: dyn.Resource(folders.FolderResourceInfo.GroupVersionResource()).Namespace(ns),
 			dashes:  dyn.Resource(dashv1.DashboardResourceInfo.GroupVersionResource()).Namespace(ns),
+			vars:    dyn.Resource(dashv2beta1.VariableResourceInfo.GroupVersionResource()).Namespace(ns),
 			lister:  lister,
 			ns:      ns,
 			r: &cascadedelete.Reconciler{

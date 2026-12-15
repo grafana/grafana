@@ -338,10 +338,6 @@ export interface K8sAPIGroup {
   versions: Array<{ groupVersion: string; version: string }>;
   preferredVersion: { groupVersion: string; version: string };
 }
-export interface K8sAPIGroupList {
-  kind: 'APIGroupList';
-  groups: K8sAPIGroup[];
-}
 
 /**
  * Generic types to match the generated k8s API types in the RTK query clients

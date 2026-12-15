@@ -243,12 +243,7 @@ export const RolePickerMenu = ({
       )}
     >
       <div className={customStyles.menu} aria-label={t('role-picker.menu-aria-label', 'Role picker menu')}>
-        <ScrollContainer
-          maxHeight={`${MENU_MAX_HEIGHT}px`}
-          // NOTE: this is a way to force hiding of the scrollbar
-          // the scrollbar makes the mouseEvents drop
-          scrollbarWidth="none"
-        >
+        <ScrollContainer maxHeight={`${MENU_MAX_HEIGHT}px`}>
           {showBasicRole && (
             <div className={customStyles.menuSection}>
               <BuiltinRoleSelector

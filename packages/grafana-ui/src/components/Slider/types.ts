@@ -16,6 +16,8 @@ interface CommonSliderProps {
   included?: boolean;
   /** Controls visibility of the input field. Defaults to true. */
   showInput?: boolean;
+  /** Custom data attributes (for example `data-analytics-id`), rendered on the slider handle(s) */
+  [key: `data-${string}`]: string | undefined;
 }
 export interface SliderProps extends CommonSliderProps {
   value?: number;

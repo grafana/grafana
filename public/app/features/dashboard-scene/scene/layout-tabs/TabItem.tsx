@@ -36,6 +36,7 @@ import { DashboardGridItem } from '../layout-default/DashboardGridItem';
 import { RowsLayoutManager } from '../layout-rows/RowsLayoutManager';
 import { clearClipboard } from '../layouts-shared/paste';
 import { scrollCanvasElementIntoView } from '../layouts-shared/scrollCanvasElementIntoView';
+import { getLayoutSwitchCallbacks } from '../layouts-shared/utils';
 import { type BulkActionElement } from '../types/BulkActionElement';
 import { type DashboardDropTarget } from '../types/DashboardDropTarget';
 import { isDashboardLayoutGrid } from '../types/DashboardLayoutGrid';
@@ -151,15 +152,13 @@ export class TabItem
   }
 
   public switchLayout(layout: DashboardLayoutManager, skipUndo?: boolean) {
-    const currentLayout = this.state.layout;
-
-    const perform = () => {
+    const setLayout = (layout: DashboardLayoutManager) => {
       this.setState({ layout });
       this.publishEvent(new NewSceneObjectAddedEvent(this), true);
     };
 
     if (skipUndo) {
-      perform();
+      setLayout(layout);
       return;
     }
 
@@ -167,11 +166,7 @@ export class TabItem
       meta: { actionId: 'layout.switch', scope: 'tab' },
       description: t('dashboard.edit-actions.switch-layout-tab', 'Switch layout'),
       source: this,
-      perform,
-      undo: () => {
-        this.setState({ layout: currentLayout });
-        this.publishEvent(new NewSceneObjectAddedEvent(this), true);
-      },
+      ...getLayoutSwitchCallbacks(this.state.layout, layout, setLayout),
     });
   }
 
