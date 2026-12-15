@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"net"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
@@ -47,9 +46,9 @@ type ElasticsearchAdapterOptions struct {
 }
 
 func newElasticsearchAdapter(opts ElasticsearchAdapterOptions) (*elasticsearchAdapter, error) {
-	endpoint, err := url.Parse(opts.Endpoint)
-	if err != nil || endpoint.Hostname() == "" || (endpoint.Scheme != "http" && endpoint.Scheme != "https") || endpoint.User != nil || endpoint.RawQuery != "" || endpoint.Fragment != "" || (endpoint.Path != "" && endpoint.Path != "/") {
-		return nil, fmt.Errorf("expected an Elasticsearch HTTP(S) origin without user info")
+	endpoint, err := parseElasticsearchOrigin(opts.Endpoint)
+	if err != nil {
+		return nil, err
 	}
 	if opts.Key.IsGlobal() || opts.SchemaRevision == "" ||
 		!indexNamePart.MatchString(opts.Key.Namespace) || !indexNamePart.MatchString(opts.Key.Group) || !indexNamePart.MatchString(opts.Key.Resource) {

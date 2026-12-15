@@ -411,7 +411,40 @@ func TestElasticsearchTransportKeepsConfiguredOrigin(t *testing.T) {
 		require.ErrorContains(t, adapter.backend.JSON(t.Context(), http.MethodGet, invalid, nil, nil), "invalid Elasticsearch request path")
 	}
 	require.NoError(t, adapter.backend.JSON(t.Context(), http.MethodGet, path, nil, nil))
-	require.EqualValues(t, 1, requests.Load())
+	fallback := &NativeBackend{Client: server.Client(), Endpoint: server.URL + "/not-an-origin"}
+	require.ErrorContains(t, fallback.JSON(t.Context(), http.MethodGet, path, nil, nil), "expected an Elasticsearch HTTP(S) origin")
+	fallback.Endpoint = server.URL
+	require.NoError(t, fallback.JSON(t.Context(), http.MethodGet, path, nil, nil))
+	require.EqualValues(t, 2, requests.Load())
+}
+
+func TestElasticsearchTransportRejectsCrossOriginRedirect(t *testing.T) {
+	var otherRequests atomic.Int64
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		otherRequests.Add(1)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(other.Close)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/other":
+			http.Redirect(w, r, other.URL, http.StatusTemporaryRedirect)
+		case "/same":
+			http.Redirect(w, r, "/ok", http.StatusTemporaryRedirect)
+		case "/ok":
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	t.Cleanup(server.Close)
+	backend := &NativeBackend{Client: server.Client(), Endpoint: server.URL}
+	require.NoError(t, backend.Request(t.Context(), http.MethodPost, "/same", "text/plain", []byte("write"), nil))
+	var redirected *HTTPError
+	err := backend.Request(t.Context(), http.MethodPost, "/other", "text/plain", []byte("write"), nil)
+	require.ErrorAs(t, err, &redirected)
+	require.Equal(t, http.StatusTemporaryRedirect, redirected.Status)
+	require.Zero(t, otherRequests.Load())
 }
 
 func TestElasticsearchDocumentRefsUseOneSnapshot(t *testing.T) {
@@ -505,48 +538,78 @@ func TestElasticsearchDocumentRefsRejectPartialPageAndClosePIT(t *testing.T) {
 	opts, scope := documentRefsTestIndex("", "test-generation")
 	name, err := generationIndexName(opts.Key.Namespace, scope.Indexes[0])
 	require.NoError(t, err)
-	var closed atomic.Bool
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch r.Method + " " + r.URL.Path {
-		case "GET /" + name + "/_mapping":
-			assert.NoError(t, json.NewEncoder(w).Encode(elasticsearchObject{name: elasticsearchObject{
-				"mappings": elasticsearchObject{"_meta": elasticsearchObject{
-					"owner": "grafana-search-adapter-v3", "namespace": opts.Key.Namespace, "group": opts.Key.Group,
-					"resource": opts.Key.Resource, "generation": "test-generation", "schema_revision": opts.SchemaRevision,
-				}},
-			}}))
-		case "POST /" + name + "/_pit":
-			assert.Equal(t, "false", r.URL.Query().Get("allow_partial_search_results"))
-			_, _ = io.WriteString(w, `{"id":"initial-pit"}`)
-		case "POST /_search":
-			var body elasticsearchObject
-			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
-			assert.Equal(t, "false", r.URL.Query().Get("allow_partial_search_results"))
-			assert.Equal(t, false, body["_source"])
-			assert.Equal(t, false, body["track_total_hits"])
-			assert.Equal(t, []any{resource.SEARCH_FIELD_NAME, resource.SEARCH_FIELD_RV_STRING}, body["docvalue_fields"])
-			_, _ = io.WriteString(w, `{"pit_id":"updated-pit","timed_out":true,"_shards":{"failed":0},"hits":{"hits":[]}}`)
-		case "DELETE /_pit":
-			var body elasticsearchObject
-			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
-			assert.Equal(t, "updated-pit", body["id"])
-			closed.Store(true)
-			_, _ = io.WriteString(w, `{}`)
-		default:
-			t.Errorf("unexpected Elasticsearch request: %s %s", r.Method, r.URL.Path)
-			w.WriteHeader(http.StatusBadRequest)
+	key := resourcepb.ResourceKey{Namespace: opts.Key.Namespace, Group: opts.Key.Group, Resource: opts.Key.Resource}
+	hits := make([]elasticsearchObject, documentRefsPageSize)
+	for i := range hits {
+		key.Name = fmt.Sprintf("dashboard-%04d", i)
+		hits[i] = elasticsearchObject{
+			"_id": resource.SearchID(&key), "sort": []any{key.Name, i},
+			"fields": elasticsearchObject{resource.SEARCH_FIELD_NAME: []string{key.Name}, resource.SEARCH_FIELD_RV_STRING: []string{"1"}},
 		}
-	}))
-	t.Cleanup(server.Close)
-	opts.Endpoint = server.URL
-	client := startTestAdapter(t, opts)
-	stream, err := client.ListDocumentRefs(t.Context(), &enginepb.ListDocumentRefsRequest{IndexScope: scope})
-	require.NoError(t, err)
-	res, err := stream.Recv()
-	require.Nil(t, res)
-	require.Equal(t, codes.Unavailable, status.Code(err))
-	require.True(t, closed.Load())
+	}
+	firstPage := elasticsearchObject{
+		"pit_id": "first-page-pit", "_shards": elasticsearchObject{"total": 1, "successful": 1, "failed": 0},
+		"hits": elasticsearchObject{"hits": hits},
+	}
+	for scenario, nextPage := range map[string]string{
+		"timeout":            `{"pit_id":"updated-pit","timed_out":true,"_shards":{"total":1,"successful":1,"failed":0},"hits":{"hits":[]}}`,
+		"missing counts":     `{"pit_id":"updated-pit","_shards":{},"hits":{"hits":[]}}`,
+		"unaccounted shards": `{"pit_id":"updated-pit","_shards":{"total":2,"successful":1,"failed":0},"hits":{"hits":[]}}`,
+	} {
+		t.Run(scenario, func(t *testing.T) {
+			var closed atomic.Bool
+			var searched atomic.Int64
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.Method + " " + r.URL.Path {
+				case "GET /" + name + "/_mapping":
+					assert.NoError(t, json.NewEncoder(w).Encode(elasticsearchObject{name: elasticsearchObject{
+						"mappings": elasticsearchObject{"_meta": elasticsearchObject{
+							"owner": "grafana-search-adapter-v3", "namespace": opts.Key.Namespace, "group": opts.Key.Group,
+							"resource": opts.Key.Resource, "generation": "test-generation", "schema_revision": opts.SchemaRevision,
+						}},
+					}}))
+				case "POST /" + name + "/_pit":
+					assert.Equal(t, "false", r.URL.Query().Get("allow_partial_search_results"))
+					_, _ = io.WriteString(w, `{"id":"initial-pit"}`)
+				case "POST /_search":
+					var body elasticsearchObject
+					assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+					assert.Equal(t, "false", r.URL.Query().Get("allow_partial_search_results"))
+					assert.Equal(t, false, body["_source"])
+					assert.Equal(t, false, body["track_total_hits"])
+					assert.Equal(t, []any{resource.SEARCH_FIELD_NAME, resource.SEARCH_FIELD_RV_STRING}, body["docvalue_fields"])
+					if searched.Add(1) == 1 {
+						assert.NoError(t, json.NewEncoder(w).Encode(firstPage))
+					} else {
+						_, _ = io.WriteString(w, nextPage)
+					}
+				case "DELETE /_pit":
+					var body elasticsearchObject
+					assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+					assert.Equal(t, "updated-pit", body["id"])
+					closed.Store(true)
+					_, _ = io.WriteString(w, `{}`)
+				default:
+					t.Errorf("unexpected Elasticsearch request: %s %s", r.Method, r.URL.Path)
+					w.WriteHeader(http.StatusBadRequest)
+				}
+			}))
+			t.Cleanup(server.Close)
+			opts := opts
+			opts.Endpoint = server.URL
+			client := startTestAdapter(t, opts)
+			stream, err := client.ListDocumentRefs(t.Context(), &enginepb.ListDocumentRefsRequest{IndexScope: scope})
+			require.NoError(t, err)
+			res, err := stream.Recv()
+			require.NoError(t, err)
+			require.Len(t, res.Refs, documentRefsPageSize)
+			res, err = stream.Recv()
+			require.Nil(t, res)
+			require.Equal(t, codes.Unavailable, status.Code(err))
+			require.True(t, closed.Load())
+		})
+	}
 }
 
 func documentRefsTestIndex(endpoint, generation string) (ElasticsearchAdapterOptions, *enginepb.IndexScope) {

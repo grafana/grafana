@@ -116,8 +116,7 @@ func (s *elasticsearchAdapter) ListDocumentRefs(req *enginepb.ListDocumentRefsRe
 		if page.PITID != "" {
 			pit.ID = page.PITID
 		}
-		if page.TimedOut || page.TerminatedEarly || page.Shards == nil || page.Shards.Failed != 0 ||
-			page.Hits == nil || page.Hits.Hits == nil || len(page.Hits.Hits) > documentRefsPageSize {
+		if !page.complete() {
 			return status.Error(codes.Unavailable, "Elasticsearch did not return a complete document reference page")
 		}
 		hits := page.Hits.Hits
@@ -159,7 +158,9 @@ type documentRefsPage struct {
 	TimedOut        bool   `json:"timed_out"`
 	TerminatedEarly bool   `json:"terminated_early"`
 	Shards          *struct {
-		Failed int `json:"failed"`
+		Total      *int `json:"total"`
+		Successful *int `json:"successful"`
+		Failed     *int `json:"failed"`
 	} `json:"_shards"`
 	Hits *struct {
 		Hits []struct {
@@ -168,6 +169,14 @@ type documentRefsPage struct {
 			Sort   []json.RawMessage   `json:"sort"`
 		} `json:"hits"`
 	} `json:"hits"`
+}
+
+func (p documentRefsPage) complete() bool {
+	shards := p.Shards
+	return !p.TimedOut && !p.TerminatedEarly && shards != nil &&
+		shards.Total != nil && shards.Successful != nil && shards.Failed != nil &&
+		*shards.Total > 0 && *shards.Successful == *shards.Total && *shards.Failed == 0 &&
+		p.Hits != nil && p.Hits.Hits != nil && len(p.Hits.Hits) <= documentRefsPageSize
 }
 
 func (s *elasticsearchAdapter) EnsureIndex(ctx context.Context, req *enginepb.EnsureIndexRequest) (*emptypb.Empty, error) {
