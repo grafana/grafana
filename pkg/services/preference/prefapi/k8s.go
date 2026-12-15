@@ -73,6 +73,9 @@ func (h *K8sHandler) GetPreferencesWithDefaults(c *contextmodel.ReqContext) (*pr
 	if c.IsPublicDashboardView() {
 		requester, err := identity.GetRequester(c.Req.Context())
 		if err == nil && requester.GetOrgID() != c.OrgID {
+			// TODO(macabu): Could we instead return the dashboard org's preferences instead of defaults here?
+			// One idea could be overriding the context before calling `GetMerged` with `WithServiceIdentityContext`.
+			// Before widening the scope, check that this authorization override should live here.
 			return specToPreference(&h.defaults), nil
 		}
 	}
