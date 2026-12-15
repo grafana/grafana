@@ -237,7 +237,7 @@ func initLocalPlugins(ctx context.Context, deps PluginLoaderDependencies) error 
 	}
 	for _, plugin := range pluginDefs {
 		// The handler installs settings on a copy of the storage config, so resolve
-		// the wildcard default where the shared dual-write service reads it.
+		// the shared default where the shared dual-write service reads it.
 		if deps.Cfg != nil {
 			appsettings.ApplyDefaultSettingsStorageConfig(deps.Cfg.UnifiedStorage, plugin.JSONData.ID)
 		}
