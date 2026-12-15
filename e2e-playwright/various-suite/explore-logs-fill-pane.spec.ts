@@ -7,7 +7,9 @@ const firstLoadTimeout = 30_000;
 
 // Queries take the pane's datasource, which Explore can resolve by name.
 const logsQuery = { refId: 'A', scenarioId: 'logs', lines: 200 };
-const nodeGraphQuery = { refId: 'B', scenarioId: 'node_graph' };
+// TestData's node graph frames have no refId, so they're keyed as A; the logs move to B so neither replaces the other.
+const nodeGraphQuery = { refId: 'A', scenarioId: 'node_graph' };
+const logsAfterNodeGraphQuery = { ...logsQuery, refId: 'B' };
 
 function exploreUrl(queries: object[]) {
   const panes = { a: { datasource: 'gdev-testdata', queries, range: { from: 'now-1h', to: 'now' } } };
@@ -64,7 +66,7 @@ test.describe(
 
     test('keeps the log list at 80vh when a panel follows the logs', async ({ page, selectors }) => {
       await page.setViewportSize({ width: 1280, height: 1000 });
-      await page.goto(exploreUrl([logsQuery, nodeGraphQuery]));
+      await page.goto(exploreUrl([nodeGraphQuery, logsAfterNodeGraphQuery]));
       await expect(page.getByTestId('logRows')).toBeVisible({ timeout: firstLoadTimeout });
       await expect(page.getByText('Node graph', { exact: true }).first()).toBeVisible();
 
