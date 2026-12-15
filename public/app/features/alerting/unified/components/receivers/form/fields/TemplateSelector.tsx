@@ -32,6 +32,7 @@ import { useAlertmanager } from 'app/features/alerting/unified/state/Alertmanage
 import { type NotificationChannelOption } from 'app/features/alerting/unified/types/alerting';
 
 import { defaultPayloadString } from '../../TemplateForm';
+import { useIntegrationTemplateKind } from '../IntegrationTemplateKindContext';
 
 import { TemplateContentAndPreview } from './TemplateContentAndPreview';
 import { getTemplateName, getUseTemplateText, matchesOnlyOneTemplate, parseTemplates } from './utils';
@@ -45,6 +46,7 @@ interface TemplatesPickerProps {
 }
 export function TemplatesPicker({ onSelect, option, valueInForm }: TemplatesPickerProps) {
   const [showTemplates, setShowTemplates] = useState(false);
+  const filterKind = useIntegrationTemplateKind();
 
   const onClick = () => {
     setShowTemplates(true);
@@ -79,7 +81,7 @@ export function TemplatesPicker({ onSelect, option, valueInForm }: TemplatesPick
             onClose={handleClose}
             option={option}
             valueInForm={valueInForm}
-            filterKind="grafana"
+            filterKind={filterKind}
           />
         </Drawer>
       )}
@@ -104,8 +106,11 @@ export function getTemplateOptions(templateFiles: NotificationTemplate[], defaul
       });
     });
   });
-  // Add default templates to the map
+  // At delivery a user definition overrides a built-in default with the same name
   defaultTemplates.forEach((template) => {
+    if (templateMap.has(template.name)) {
+      return;
+    }
     templateMap.set(template.name, {
       label: template.name,
       value: {
@@ -190,8 +195,9 @@ export function TemplateSelector({ onSelect, onClose, option, valueInForm, filte
     if (!defaultTemplates || !filteredData || isLoading || error) {
       return [];
     }
-    return getTemplateOptions(filteredData, defaultTemplates);
-  }, [filteredData, defaultTemplates, isLoading, error]);
+    // The built-in default templates are grafana-kind, so a mimir integration can't render them
+    return getTemplateOptions(filteredData, filterKind === 'mimir' ? [] : defaultTemplates);
+  }, [filteredData, defaultTemplates, filterKind, isLoading, error]);
 
   const defaultTemplateValue = useMemo(() => {
     if (!options.length || !Boolean(valueInForm) || !matchesOnlyOneTemplate(valueInForm)) {
@@ -269,6 +275,7 @@ export function TemplateSelector({ onSelect, onClose, option, valueInForm, filte
               setPayloadFormatError={() => {}}
               className={cx(styles.templatePreview, styles.minEditorSize)}
               payloadFormatError={null}
+              kind={filterKind}
             />
           </Stack>
         ) : (

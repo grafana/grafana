@@ -22,6 +22,7 @@ import {
   canCreateNotifier,
   getLegacyVersionLabel,
   getOptionsForVersion,
+  getTemplateKindForVersion,
   isDeprecated,
   isLegacyVersion,
 } from '../../../utils/notifier-versions';
@@ -29,6 +30,7 @@ import { OnCallIntegrationType } from '../grafanaAppReceivers/onCall/useOnCallIn
 
 import { ChannelOptions } from './ChannelOptions';
 import { CollapsibleSection } from './CollapsibleSection';
+import { IntegrationTemplateKindContext } from './IntegrationTemplateKindContext';
 import { type Notifier } from './notifiers';
 
 interface Props<R extends ChannelValues> {
@@ -242,6 +244,9 @@ export function ChannelSubForm<R extends ChannelValues>({
   // This ensures legacy (v0) integrations display the correct schema
   const versionedOptions = notifier ? getOptionsForVersion(notifier.dto, integrationVersion) : [];
 
+  // Read from the form: the version is cleared when the type changes, unlike integrationVersion
+  const templateKind = getTemplateKindForVersion(watch(versionFieldPath));
+
   // if there are mandatory options defined, optional options will be hidden by a collapse
   // if there aren't mandatory options, all options will be shown without collapse
   const mandatoryOptions = versionedOptions.filter((o) => o.required);
@@ -340,66 +345,68 @@ export function ChannelSubForm<R extends ChannelValues>({
           </Stack>
         </Stack>
         {notifier && (
-          <Box width="100%" maxWidth={67}>
-            {selectedType === 'email' && alertManagerSourceName === GRAFANA_RULES_SOURCE_NAME && (
-              <EmailIntegrationBannerComponent />
-            )}
-            {showTelegramWarning && (
-              <Alert
-                title={t(
-                  'alerting.contact-points.telegram.parse-mode-warning-title',
-                  'Telegram messages are limited to 4096 UTF-8 characters.'
-                )}
-                severity="warning"
-              >
-                <Trans i18nKey="alerting.contact-points.telegram.parse-mode-warning-body">
-                  If you use a <Text variant="code">parse_mode</Text> option other than <Text variant="code">None</Text>
-                  , truncation may result in an invalid message, causing the notification to fail. For longer messages,
-                  we recommend using an alternative contact method.
-                </Trans>
-              </Alert>
-            )}
-            <ChannelOptions<R>
-              defaultValues={defaultValues}
-              selectedChannelOptions={mandatoryOptions.length ? mandatoryOptions : optionalOptions}
-              errors={errors}
-              onResetSecureField={onResetSecureField}
-              onDeleteSubform={onDeleteSubform}
-              integrationPrefix={channelFieldPath}
-              readOnly={!isEditable}
-              canEditProtectedFields={canEditProtectedFields}
-              customValidators={customValidators}
-            />
-            {!!(mandatoryOptions.length && optionalOptions.length) && (
+          <IntegrationTemplateKindContext.Provider value={templateKind}>
+            <Box width="100%" maxWidth={67}>
+              {selectedType === 'email' && alertManagerSourceName === GRAFANA_RULES_SOURCE_NAME && (
+                <EmailIntegrationBannerComponent />
+              )}
+              {showTelegramWarning && (
+                <Alert
+                  title={t(
+                    'alerting.contact-points.telegram.parse-mode-warning-title',
+                    'Telegram messages are limited to 4096 UTF-8 characters.'
+                  )}
+                  severity="warning"
+                >
+                  <Trans i18nKey="alerting.contact-points.telegram.parse-mode-warning-body">
+                    If you use a <Text variant="code">parse_mode</Text> option other than{' '}
+                    <Text variant="code">None</Text>, truncation may result in an invalid message, causing the
+                    notification to fail. For longer messages, we recommend using an alternative contact method.
+                  </Trans>
+                </Alert>
+              )}
+              <ChannelOptions<R>
+                defaultValues={defaultValues}
+                selectedChannelOptions={mandatoryOptions.length ? mandatoryOptions : optionalOptions}
+                errors={errors}
+                onResetSecureField={onResetSecureField}
+                onDeleteSubform={onDeleteSubform}
+                integrationPrefix={channelFieldPath}
+                readOnly={!isEditable}
+                canEditProtectedFields={canEditProtectedFields}
+                customValidators={customValidators}
+              />
+              {!!(mandatoryOptions.length && optionalOptions.length) && (
+                <CollapsibleSection
+                  label={t('alerting.channel-sub-form.label-section', 'Optional {{name}} settings', {
+                    name: notifier.dto.name,
+                  })}
+                >
+                  {notifier.dto.info && (
+                    <Alert title="" severity="info">
+                      {notifier.dto.info}
+                    </Alert>
+                  )}
+                  <ChannelOptions<R>
+                    defaultValues={defaultValues}
+                    selectedChannelOptions={optionalOptions}
+                    onResetSecureField={onResetSecureField}
+                    onDeleteSubform={onDeleteSubform}
+                    errors={errors}
+                    integrationPrefix={channelFieldPath}
+                    readOnly={!isEditable}
+                    canEditProtectedFields={canEditProtectedFields}
+                    customValidators={customValidators}
+                  />
+                </CollapsibleSection>
+              )}
               <CollapsibleSection
-                label={t('alerting.channel-sub-form.label-section', 'Optional {{name}} settings', {
-                  name: notifier.dto.name,
-                })}
+                label={t('alerting.channel-sub-form.label-notification-settings', 'Notification settings')}
               >
-                {notifier.dto.info && (
-                  <Alert title="" severity="info">
-                    {notifier.dto.info}
-                  </Alert>
-                )}
-                <ChannelOptions<R>
-                  defaultValues={defaultValues}
-                  selectedChannelOptions={optionalOptions}
-                  onResetSecureField={onResetSecureField}
-                  onDeleteSubform={onDeleteSubform}
-                  errors={errors}
-                  integrationPrefix={channelFieldPath}
-                  readOnly={!isEditable}
-                  canEditProtectedFields={canEditProtectedFields}
-                  customValidators={customValidators}
-                />
+                <CommonSettingsComponent pathPrefix={pathPrefix} readOnly={!isEditable} />
               </CollapsibleSection>
-            )}
-            <CollapsibleSection
-              label={t('alerting.channel-sub-form.label-notification-settings', 'Notification settings')}
-            >
-              <CommonSettingsComponent pathPrefix={pathPrefix} readOnly={!isEditable} />
-            </CollapsibleSection>
-          </Box>
+            </Box>
+          </IntegrationTemplateKindContext.Provider>
         )}
       </Stack>
     </Box>
