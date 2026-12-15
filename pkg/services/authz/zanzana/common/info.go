@@ -172,7 +172,7 @@ type ResourceInfo struct {
 
 // UsesRootFolderPermissions identifies resources whose root objects use General-folder grants.
 func (r ResourceInfo) UsesRootFolderPermissions() bool {
-	return r.group == "dashboard.grafana.app" && (r.resource == "variables" || r.resource == "librarypanels")
+	return r.group == "dashboard.grafana.app" && (r.resource == "variables" || r.resource == "librarypanels" || r.resource == "notebooks")
 }
 
 func (r ResourceInfo) GroupResource() string {
