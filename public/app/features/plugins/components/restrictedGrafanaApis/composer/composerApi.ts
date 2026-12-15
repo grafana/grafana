@@ -7,6 +7,7 @@
  * there is no dashboard to enter. Notebook targets are unsupported for now.
  */
 
+import { appEvents } from 'app/core/app_events';
 import {
   isExtensionSidebarFloatingOverridden,
   onExtensionSidebarClosed,
@@ -24,6 +25,7 @@ import {
   type ComposerTarget,
 } from 'app/features/dashboard-scene/composer/types';
 import type { DashboardScene } from 'app/features/dashboard-scene/scene/DashboardScene';
+import { CloseExtensionSidebarEvent } from 'app/types/events';
 
 import { getMountedDashboardScene } from '../dashboardMutation/dashboardMutationApi';
 
@@ -64,28 +66,26 @@ export const composerApi: ComposerAPI = {
       settleComposerEnterRequest(uid);
       throw error;
     }
-    // The sidebar is the host's concern, not the session's. Composer is a mode of the Assistant, not a
-    // layout: a sidebar the picker opened floating stays floating, one already open keeps its layout, the
-    // user may switch either way and stay in Composer, and ending the session brings back the layout from
-    // before it, or the user's last choice since. Closing the sidebar ends it.
-    const floating = presentation === 'floating' && isExtensionSidebarFloatingOverridden();
+    // Only a request that opened the sidebar sets the override. An already open sidebar can float without it.
+    const openedForComposer = presentation === 'floating' && isExtensionSidebarFloatingOverridden();
     if (presentation === 'floating') {
-      const enteredSession = session;
-      if (floating) {
-        setExtensionSidebarFloatingOverride(true);
-      }
-      const stopOnClose = onExtensionSidebarClosed(() => enteredSession.exit('sidebar_closed'));
-      session.signal.addEventListener(
+      const { signal } = session;
+      const stopOnClose = onExtensionSidebarClosed(() => session.exit('sidebar_closed'));
+      signal.addEventListener(
         'abort',
         () => {
           stopOnClose();
+          // Docking clears the override, so the user's choice to keep the sidebar wins.
+          if (signal.reason === 'toolbar_button' && openedForComposer && isExtensionSidebarFloatingOverridden()) {
+            appEvents.publish(new CloseExtensionSidebarEvent());
+          }
           setExtensionSidebarFloatingOverride(false);
         },
         { once: true }
       );
     }
     // The session takes the request's override over, so a sidebar the picker floated never docks in between.
-    settleComposerEnterRequest(uid, { keepFloating: floating });
+    settleComposerEnterRequest(uid, { keepFloating: openedForComposer });
     return session;
   },
 };

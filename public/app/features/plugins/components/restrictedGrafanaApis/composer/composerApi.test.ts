@@ -1,5 +1,6 @@
 import { locationService } from '@grafana/runtime';
 import { setTestFlags } from '@grafana/test-utils/unstable';
+import { appEvents } from 'app/core/app_events';
 import {
   getEffectiveExtensionSidebarPresentation,
   notifyExtensionSidebarClosed,
@@ -12,6 +13,7 @@ import {
 } from 'app/features/dashboard-scene/composer/composerEntryRequests';
 import { DashboardMutationClient } from 'app/features/dashboard-scene/mutation-api/DashboardMutationClient';
 import { transformSaveModelToScene } from 'app/features/dashboard-scene/serialization/transformSaveModelToScene';
+import { CloseExtensionSidebarEvent } from 'app/types/events';
 
 import { setDashboardMutationClientForTests } from '../dashboardMutation/dashboardMutationApi';
 
@@ -129,6 +131,49 @@ describe('presentation', () => {
     stopListening();
     clearPendingComposerEnterRequest();
     resetExtensionSidebarPresentationForTests();
+    jest.restoreAllMocks();
+  });
+
+  it('closes the sidebar opened for Composer when the user toggles Composer off', async () => {
+    const scene = mountDashboard();
+    requestComposerEnter(DASHBOARD, { float: true });
+    await composerApi.enter(DASHBOARD);
+    expect(sidebarPresentation()).toBe('floating');
+
+    const publish = jest.spyOn(appEvents, 'publish');
+    scene.leaveComposer();
+
+    expect(scene.state.mode).toBe('view');
+    expect(publish).toHaveBeenCalledWith(expect.any(CloseExtensionSidebarEvent));
+  });
+
+  it.each(['docked', 'floating'] as const)('leaves an already open %s sidebar open on toolbar exit', async (layout) => {
+    setTestFlags({ ...COMPOSER_FLAGS, [FLOATING_FLAG]: true });
+    setExtensionSidebarPresentation(layout);
+    const scene = mountDashboard();
+    const publish = jest.spyOn(appEvents, 'publish');
+    requestComposerEnter(DASHBOARD);
+    await composerApi.enter(DASHBOARD);
+
+    scene.leaveComposer();
+
+    expect(scene.state.mode).toBe('view');
+    expect(sidebarPresentation()).toBe(layout);
+    expect(publish).not.toHaveBeenCalledWith(expect.any(CloseExtensionSidebarEvent));
+  });
+
+  it('leaves the sidebar open on toolbar exit if the user docked it during Composer', async () => {
+    const scene = mountDashboard();
+    const publish = jest.spyOn(appEvents, 'publish');
+    requestComposerEnter(DASHBOARD, { float: true });
+    await composerApi.enter(DASHBOARD);
+    setExtensionSidebarPresentation('docked');
+
+    scene.leaveComposer();
+
+    expect(scene.state.mode).toBe('view');
+    expect(sidebarPresentation()).toBe('docked');
+    expect(publish).not.toHaveBeenCalledWith(expect.any(CloseExtensionSidebarEvent));
   });
 
   it('keeps an open docked sidebar docked, from the picker too', async () => {
@@ -246,6 +291,7 @@ describe('presentation', () => {
 
   it("hands the picker's floating sidebar over to the session", async () => {
     mountDashboard();
+    const publish = jest.spyOn(appEvents, 'publish');
     requestComposerEnter(DASHBOARD, { float: true });
     const session = await composerApi.enter(DASHBOARD);
     // The request is over; the session holds the sidebar now.
@@ -255,6 +301,7 @@ describe('presentation', () => {
     session.exit();
 
     expect(sidebarPresentation()).toBe('docked');
+    expect(publish).not.toHaveBeenCalledWith(expect.any(CloseExtensionSidebarEvent));
   });
 
   it("never touches the extension sidebar with presentation 'none', nor ends with it", async () => {
