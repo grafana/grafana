@@ -61,7 +61,7 @@ func TestApplyDefaultStorageConfig(t *testing.T) {
 		b := newBuilder("my-app")
 		storageOpts := &options.StorageOptions{
 			UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-				setting.AppPluginSettingsWildcard: {DualWriterMode: rest.Mode2},
+				setting.AppPluginSettingsResource: {DualWriterMode: rest.Mode2},
 			},
 		}
 		opts := builder.APIGroupOptions{StorageOpts: storageOpts}
@@ -107,7 +107,7 @@ func TestApplyDefaultStorageConfig(t *testing.T) {
 	t.Run("wildcard applies independently per plugin", func(t *testing.T) {
 		storageOpts := &options.StorageOptions{
 			UnifiedStorageConfig: map[string]setting.UnifiedStorageConfig{
-				setting.AppPluginSettingsWildcard: {DualWriterMode: rest.Mode1},
+				setting.AppPluginSettingsResource: {DualWriterMode: rest.Mode1},
 			},
 		}
 		opts := builder.APIGroupOptions{StorageOpts: storageOpts}
