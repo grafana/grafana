@@ -16,7 +16,8 @@ const ANNOTATION_TIME = Date.UTC(2025, 9, 2, 10, 10);
 test.use({ viewport: { width: 1000, height: 1440 }, openFeature: { flags: PINNED_FLAGS } });
 
 test.describe('Panels test: Annotations', { tag: ['@panels', '@annotations'] }, () => {
-  // With grafana.panelActionsPopover on, the first annotations response never arrives on a ?viewPanel= load.
+  // With grafana.panelActionsPopover on, the annotations request is sent twice and the first is aborted,
+  // so the gate below holds a request that never responds.
   test.fixme('renders a marker after zooming out from a range without annotations, when the plot drew before annotations loaded', async ({
     page,
     gotoDashboardPage,
