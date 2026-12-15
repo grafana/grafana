@@ -2,11 +2,12 @@ import { type Signal } from '../datasources/dataSources';
 import { type TargetFilter } from '../telemetry/mapEntityToFilters';
 
 /**
- * The labels each signal can hold a service name in, most common first. The first is the label a service is looked up
- * by in a signal the user did not choose a label for.
+ * The labels each signal can hold a service name in. The first is the label a service is looked up by in a signal the
+ * user did not choose a label for. A `job` is `<namespace>/<service>`, which tells services of the same name in
+ * different namespaces apart, so it comes first for metrics.
  */
 export const SERVICE_LABELS: Record<Signal, readonly string[]> = {
-  metrics: ['service_name', 'job', 'service'],
+  metrics: ['job', 'service', 'service_name'],
   logs: ['service_name', 'service', 'app', 'container'],
   traces: ['resource.service.name', 'span.service_name'],
   profiles: ['service_name'],
@@ -20,17 +21,23 @@ export interface ServiceName {
   namespace?: string;
 }
 
+// The values of these labels are paths. A job is `<namespace>/<service>`. On ops, most Loki `service_name` values are
+// `<namespace>/<service>` and Pyroscope's are `<namespace>/<service>` or `ebpf/<namespace>/<service>`.
+function holdsPath(signal: Signal, label: string): boolean {
+  return label === JOB || (label === 'service_name' && (signal === 'logs' || signal === 'profiles'));
+}
+
 /**
- * The service a label value names. Most labels hold the name alone. A `job` holds `<namespace>/<service>`, and a
- * profiling job can carry a prefix before them, as in `ebpf/shop/banking`, so the service is the last segment and the
- * namespace the one before it. A blank value names nothing.
+ * The service a label value names. A label that holds a path names the service by the last segment and the namespace by
+ * the one before it, and drops any prefix before them. Any other label holds the name alone. A blank value names
+ * nothing.
  */
-export function parseServiceValue(label: string, value: string): ServiceName | undefined {
+export function parseServiceValue(signal: Signal, label: string, value: string): ServiceName | undefined {
   const text = value.trim();
   if (text === '') {
     return undefined;
   }
-  if (label !== JOB) {
+  if (!holdsPath(signal, label)) {
     return { service: text };
   }
   const parts = text.split('/').filter((part) => part !== '');
@@ -42,23 +49,42 @@ export function parseServiceValue(label: string, value: string): ServiceName | u
   return namespace === undefined ? { service } : { service, namespace };
 }
 
-const equals = (key: string, value: string): TargetFilter => ({ key, value, operator: '=', kind: 'label' });
-
-const regexEscape = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export type ValueMatch =
+  | { status: 'found'; value: string }
+  // More than one value fits and nothing tells them apart, so none is chosen.
+  | { status: 'ambiguous'; values: string[] }
+  | { status: 'not-found' };
 
 /**
- * The filter that finds a service by a label. A `job` is `<namespace>/<service>`, so it takes the namespace when it is
- * known and otherwise matches the service under any namespace. Prometheus anchors a regular expression, so the
- * optional prefix matches both `banking` and `shop/banking`.
+ * The value a data source holds for a service, chosen from the values of one label. The first rule that fits decides.
+ * With a namespace: `<namespace>/<service>`, then the same with a prefix before it, then the service alone, which
+ * traces hold. Without one: the service alone, then any `<...>/<service>`. A value that only contains the name never
+ * fits, and another namespace's service of the same name never fits a service with a namespace. A rule that fits
+ * several values gives no choice, because a panel would then show another service's data as this one's.
  */
-function filterFor(label: string, { service, namespace }: ServiceName): TargetFilter {
-  if (label !== JOB) {
-    return equals(label, service);
+export function matchServiceValue({ service, namespace }: ServiceName, values: readonly string[]): ValueMatch {
+  const rules: Array<(value: string) => boolean> =
+    namespace === undefined
+      ? [(value) => value === service, (value) => value.endsWith(`/${service}`)]
+      : [
+          (value) => value === `${namespace}/${service}`,
+          (value) => value.endsWith(`/${namespace}/${service}`),
+          (value) => value === service,
+        ];
+
+  for (const fits of rules) {
+    const fitting = [...new Set(values.filter(fits))];
+    if (fitting.length === 1) {
+      return { status: 'found', value: fitting[0] };
+    }
+    if (fitting.length > 1) {
+      return { status: 'ambiguous', values: fitting };
+    }
   }
-  return namespace === undefined
-    ? { key: JOB, value: `(.+/)?${regexEscape(service)}`, operator: '=~', kind: 'label' }
-    : equals(JOB, `${namespace}/${service}`);
+  return { status: 'not-found' };
 }
+
+const equals = (key: string, value: string): TargetFilter => ({ key, value, operator: '=', kind: 'label' });
 
 export interface PickedService {
   signal: Signal;
@@ -66,29 +92,56 @@ export interface PickedService {
   value: string;
 }
 
+export type SignalFilter =
+  // The picked signal's own filter, or the value the data source holds for the service.
+  | { status: 'found'; filter: TargetFilter }
+  // The data source's values were not available, so the filter uses the service name as it is. It can only select
+  // that exact value, so it finds nothing rather than another service.
+  | { status: 'unchecked'; filter: TargetFilter }
+  | { status: 'ambiguous'; label: string; values: string[] }
+  | { status: 'not-found'; label: string };
+
 export interface Translation extends ServiceName {
-  /** The filter that finds the service in each signal. */
-  filters: Record<Signal, TargetFilter>;
+  /** How the service is found in each signal. */
+  filters: Record<Signal, SignalFilter>;
 }
 
 /**
  * Translates the label a user picked in one signal into the label of every signal. The signal the service was picked
  * in keeps the label and the value as listed, so its panel finds what the user saw. Every other signal uses the label
- * the user chose for it, else the first label in `SERVICE_LABELS`, with the service name parsed from the value. A label
- * outside the table is used as it is, and its value is taken as the name. A blank value gives no translation.
+ * the user chose for it, else the first in `SERVICE_LABELS`, and the value its data source holds for the service.
+ * `valuesBySignal` holds the values of the label each signal uses, such as the answer of `discoverServices`. A signal
+ * with none is left unchecked. A blank value gives no translation.
  */
 export function translateServiceLabel(
   picked: PickedService,
+  valuesBySignal: Partial<Record<Signal, readonly string[]>> = {},
   chosen: Partial<Record<Signal, string>> = {}
 ): Translation | undefined {
-  const name = parseServiceValue(picked.label, picked.value);
+  const name = parseServiceValue(picked.signal, picked.label, picked.value);
   if (name === undefined) {
     return undefined;
   }
-  const filterIn = (signal: Signal): TargetFilter =>
-    signal === picked.signal
-      ? equals(picked.label, picked.value.trim())
-      : filterFor(chosen[signal] ?? SERVICE_LABELS[signal][0], name);
+
+  const filterIn = (signal: Signal): SignalFilter => {
+    if (signal === picked.signal) {
+      return { status: 'found', filter: equals(picked.label, picked.value.trim()) };
+    }
+    const label = chosen[signal] ?? SERVICE_LABELS[signal][0];
+    const values = valuesBySignal[signal];
+    if (values === undefined) {
+      return { status: 'unchecked', filter: equals(label, name.service) };
+    }
+    const match = matchServiceValue(name, values);
+    switch (match.status) {
+      case 'found':
+        return { status: 'found', filter: equals(label, match.value) };
+      case 'ambiguous':
+        return { status: 'ambiguous', label, values: match.values };
+      case 'not-found':
+        return { status: 'not-found', label };
+    }
+  };
 
   return {
     ...name,

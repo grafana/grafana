@@ -1,10 +1,10 @@
-import { parseServiceValue, SERVICE_LABELS, translateServiceLabel } from './labelMap';
+import { matchServiceValue, parseServiceValue, SERVICE_LABELS, translateServiceLabel } from './labelMap';
 
 const eq = (key: string, value: string) => ({ key, value, operator: '=', kind: 'label' });
 
 describe('SERVICE_LABELS', () => {
   it('lists the labels each signal holds a service in, and the label a signal is looked up by first', () => {
-    expect(SERVICE_LABELS.metrics).toEqual(['service_name', 'job', 'service']);
+    expect(SERVICE_LABELS.metrics).toEqual(['job', 'service', 'service_name']);
     expect(SERVICE_LABELS.logs).toEqual(['service_name', 'service', 'app', 'container']);
     expect(SERVICE_LABELS.traces).toEqual(['resource.service.name', 'span.service_name']);
     expect(SERVICE_LABELS.profiles).toEqual(['service_name']);
@@ -12,106 +12,213 @@ describe('SERVICE_LABELS', () => {
 });
 
 describe('parseServiceValue', () => {
-  it('takes the value of an ordinary label as the name, trimmed', () => {
-    expect(parseServiceValue('service_name', '  banking ')).toEqual({ service: 'banking' });
-    expect(parseServiceValue('app', 'shop/banking')).toEqual({ service: 'shop/banking' });
-  });
-
-  it('splits a job into its namespace and service', () => {
-    expect(parseServiceValue('job', 'shop/banking')).toEqual({ service: 'banking', namespace: 'shop' });
-  });
-
-  it('takes the last two segments of a job that carries a prefix', () => {
-    expect(parseServiceValue('job', 'ebpf/shop/banking')).toEqual({ service: 'banking', namespace: 'shop' });
-  });
-
-  it('names the service alone for a job with no slash', () => {
-    expect(parseServiceValue('job', 'banking')).toEqual({ service: 'banking' });
-  });
-
-  it('ignores empty segments of a job', () => {
-    expect(parseServiceValue('job', '/banking/')).toEqual({ service: 'banking' });
+  it('takes the value of a label that holds a name as the name, trimmed', () => {
+    expect(parseServiceValue('traces', 'resource.service.name', '  banking ')).toEqual({ service: 'banking' });
+    expect(parseServiceValue('logs', 'app', 'shop/banking')).toEqual({ service: 'shop/banking' });
+    expect(parseServiceValue('metrics', 'service_name', 'banking')).toEqual({ service: 'banking' });
   });
 
   it.each([
-    ['service_name', ''],
-    ['service_name', '   '],
-    ['job', '/'],
-    ['job', ' '],
-  ])('names nothing for %s with the value %j', (label, value) => {
-    expect(parseServiceValue(label, value)).toBeUndefined();
+    ['metrics', 'job'],
+    ['logs', 'job'],
+    ['logs', 'service_name'],
+    ['profiles', 'service_name'],
+  ] as const)('splits the path a %s %s holds into its namespace and service', (signal, label) => {
+    expect(parseServiceValue(signal, label, 'shop/banking')).toEqual({ service: 'banking', namespace: 'shop' });
+  });
+
+  it('drops the prefix before the namespace', () => {
+    expect(parseServiceValue('profiles', 'service_name', 'ebpf/shop/banking')).toEqual({
+      service: 'banking',
+      namespace: 'shop',
+    });
+  });
+
+  it('names the service alone for a path with no slash', () => {
+    expect(parseServiceValue('metrics', 'job', 'banking')).toEqual({ service: 'banking' });
+  });
+
+  it('ignores empty segments of a path', () => {
+    expect(parseServiceValue('metrics', 'job', '/banking/')).toEqual({ service: 'banking' });
+  });
+
+  it.each([
+    ['logs', 'service_name', ''],
+    ['logs', 'service_name', '   '],
+    ['metrics', 'job', '/'],
+  ] as const)('names nothing for %s %s with the value %j', (signal, label, value) => {
+    expect(parseServiceValue(signal, label, value)).toBeUndefined();
+  });
+});
+
+describe('matchServiceValue', () => {
+  const banking = { service: 'banking', namespace: 'shop' };
+
+  it('prefers <namespace>/<service>, then the same with a prefix, then the service alone', () => {
+    expect(matchServiceValue(banking, ['banking', 'ebpf/shop/banking', 'shop/banking'])).toEqual({
+      status: 'found',
+      value: 'shop/banking',
+    });
+    expect(matchServiceValue(banking, ['banking', 'ebpf/shop/banking'])).toEqual({
+      status: 'found',
+      value: 'ebpf/shop/banking',
+    });
+    expect(matchServiceValue(banking, ['banking', 'other/payments'])).toEqual({ status: 'found', value: 'banking' });
+  });
+
+  it('never fits the service of another namespace to a service with a namespace', () => {
+    expect(matchServiceValue(banking, ['lab/banking', 'ebpf/lab/banking'])).toEqual({ status: 'not-found' });
+  });
+
+  it('never fits a value that only contains the name', () => {
+    expect(matchServiceValue({ service: 'ad' }, ['assistant/assistant-admin', 'adservice', 'shop/bad'])).toEqual({
+      status: 'not-found',
+    });
+  });
+
+  it('fits the service alone first, then a path that ends with it, when there is no namespace', () => {
+    expect(matchServiceValue({ service: 'banking' }, ['shop/banking', 'banking'])).toEqual({
+      status: 'found',
+      value: 'banking',
+    });
+    expect(matchServiceValue({ service: 'banking' }, ['shop/banking', 'shop/payments'])).toEqual({
+      status: 'found',
+      value: 'shop/banking',
+    });
+  });
+
+  it('chooses nothing when services of the same name exist in several namespaces', () => {
+    expect(matchServiceValue({ service: 'banking' }, ['shop/banking', 'lab/banking', 'x/payments'])).toEqual({
+      status: 'ambiguous',
+      values: ['shop/banking', 'lab/banking'],
+    });
+  });
+
+  it('chooses nothing when two prefixes fit the same namespace and service', () => {
+    expect(matchServiceValue(banking, ['ebpf/shop/banking', 'java/shop/banking'])).toEqual({
+      status: 'ambiguous',
+      values: ['ebpf/shop/banking', 'java/shop/banking'],
+    });
+  });
+
+  it('counts a value listed twice once', () => {
+    expect(matchServiceValue(banking, ['shop/banking', 'shop/banking'])).toEqual({
+      status: 'found',
+      value: 'shop/banking',
+    });
+  });
+
+  it('is not found in no values', () => {
+    expect(matchServiceValue(banking, [])).toEqual({ status: 'not-found' });
   });
 });
 
 describe('translateServiceLabel', () => {
-  it('translates a metrics job into the first label of each other signal', () => {
-    expect(translateServiceLabel({ signal: 'metrics', label: 'job', value: 'shop/banking' })).toEqual({
-      service: 'banking',
-      namespace: 'shop',
+  // Values shaped as ops holds them: a Prometheus job and a Loki service_name are <namespace>/<service>, Pyroscope adds
+  // an ebpf prefix, and Tempo holds the service alone.
+  const values = {
+    logs: ['assistant/assistant-admin', 'assistant/assistant', 'agento11y'],
+    traces: ['assistant-admin', 'assistant', 'agento11y'],
+    profiles: ['ebpf/assistant/assistant-admin', 'assistant/assistant-admin', 'rtk'],
+  };
+
+  it('finds the value each data source holds for a service picked by its job', () => {
+    expect(
+      translateServiceLabel({ signal: 'metrics', label: 'job', value: 'assistant/assistant-admin' }, values)
+    ).toEqual({
+      service: 'assistant-admin',
+      namespace: 'assistant',
       filters: {
-        metrics: eq('job', 'shop/banking'),
-        logs: eq('service_name', 'banking'),
-        traces: eq('resource.service.name', 'banking'),
-        profiles: eq('service_name', 'banking'),
+        metrics: { status: 'found', filter: eq('job', 'assistant/assistant-admin') },
+        logs: { status: 'found', filter: eq('service_name', 'assistant/assistant-admin') },
+        traces: { status: 'found', filter: eq('resource.service.name', 'assistant-admin') },
+        profiles: { status: 'found', filter: eq('service_name', 'assistant/assistant-admin') },
       },
     });
   });
 
   it('keeps the label and the value as listed in the signal the service was picked in', () => {
-    const { filters } = translateServiceLabel({ signal: 'logs', label: 'app', value: ' banking ' }) ?? {};
+    const { filters } =
+      translateServiceLabel({ signal: 'logs', label: 'app', value: ' banking ' }, { traces: ['banking'] }) ?? {};
 
-    expect(filters?.logs).toEqual(eq('app', 'banking'));
-    expect(filters?.metrics).toEqual(eq('service_name', 'banking'));
+    expect(filters?.logs).toEqual({ status: 'found', filter: eq('app', 'banking') });
+    expect(filters?.traces).toEqual({ status: 'found', filter: eq('resource.service.name', 'banking') });
   });
 
-  it('uses the label the user chose for a signal', () => {
+  it('translates a service picked in Pyroscope with its prefix', () => {
     const translation = translateServiceLabel(
-      { signal: 'metrics', label: 'job', value: 'shop/banking' },
+      { signal: 'profiles', label: 'service_name', value: 'ebpf/assistant/assistant-admin' },
+      { ...values, metrics: ['assistant/assistant-admin'] }
+    );
+
+    expect(translation?.filters.profiles).toEqual({
+      status: 'found',
+      filter: eq('service_name', 'ebpf/assistant/assistant-admin'),
+    });
+    expect(translation?.filters.metrics).toEqual({ status: 'found', filter: eq('job', 'assistant/assistant-admin') });
+    expect(translation?.filters.logs).toEqual({
+      status: 'found',
+      filter: eq('service_name', 'assistant/assistant-admin'),
+    });
+  });
+
+  it('uses the label the user chose for a signal, against the values of that label', () => {
+    const translation = translateServiceLabel(
+      { signal: 'metrics', label: 'job', value: 'assistant/assistant-admin' },
+      { logs: ['assistant-admin'], traces: ['assistant-admin'] },
       { logs: 'app', traces: 'span.service_name' }
     );
 
-    expect(translation?.filters.logs).toEqual(eq('app', 'banking'));
-    expect(translation?.filters.traces).toEqual(eq('span.service_name', 'banking'));
-    expect(translation?.filters.profiles).toEqual(eq('service_name', 'banking'));
+    expect(translation?.filters.logs).toEqual({ status: 'found', filter: eq('app', 'assistant-admin') });
+    expect(translation?.filters.traces).toEqual({
+      status: 'found',
+      filter: eq('span.service_name', 'assistant-admin'),
+    });
   });
 
-  it('gives a job chosen for a signal the namespace and service of the picked value', () => {
+  it('leaves a signal unchecked, with the exact service name, when its values are not available', () => {
+    const translation = translateServiceLabel({ signal: 'metrics', label: 'job', value: 'shop/banking' });
+
+    expect(translation?.filters.logs).toEqual({ status: 'unchecked', filter: eq('service_name', 'banking') });
+    expect(translation?.filters.traces).toEqual({
+      status: 'unchecked',
+      filter: eq('resource.service.name', 'banking'),
+    });
+  });
+
+  it('says a signal does not hold the service, with the label it looked in', () => {
     const translation = translateServiceLabel(
       { signal: 'metrics', label: 'job', value: 'shop/banking' },
-      { logs: 'job' }
+      { logs: ['lab/banking'], traces: [] }
     );
 
-    expect(translation?.filters.logs).toEqual(eq('job', 'shop/banking'));
+    expect(translation?.filters.logs).toEqual({ status: 'not-found', label: 'service_name' });
+    expect(translation?.filters.traces).toEqual({ status: 'not-found', label: 'resource.service.name' });
   });
 
-  it('matches the service under any namespace when a job is chosen and the namespace is not known', () => {
+  it('says a signal is ambiguous when services of the same name exist in several namespaces', () => {
     const translation = translateServiceLabel(
-      { signal: 'logs', label: 'service_name', value: 'banking' },
-      { metrics: 'job' }
+      { signal: 'traces', label: 'resource.service.name', value: 'banking' },
+      { logs: ['shop/banking', 'lab/banking'] }
     );
 
-    expect(translation?.filters.metrics).toEqual({ key: 'job', value: '(.+/)?banking', operator: '=~', kind: 'label' });
-    expect(translation?.namespace).toBeUndefined();
-  });
-
-  it('escapes the characters of the service name that a regular expression reads', () => {
-    const translation = translateServiceLabel(
-      { signal: 'traces', label: 'resource.service.name', value: 'query.grafana+app' },
-      { metrics: 'job' }
-    );
-
-    expect(translation?.filters.metrics.value).toBe('(.+/)?query\\.grafana\\+app');
+    expect(translation?.filters.logs).toEqual({
+      status: 'ambiguous',
+      label: 'service_name',
+      values: ['shop/banking', 'lab/banking'],
+    });
   });
 
   it('uses a label outside the table as it is, and takes its value as the name', () => {
     const translation = translateServiceLabel(
       { signal: 'logs', label: 'workload', value: 'banking' },
+      { traces: ['banking'], profiles: ['rtk'] },
       { traces: 'my.custom.service' }
     );
 
-    expect(translation?.filters.logs).toEqual(eq('workload', 'banking'));
-    expect(translation?.filters.traces).toEqual(eq('my.custom.service', 'banking'));
-    expect(translation?.filters.metrics).toEqual(eq('service_name', 'banking'));
+    expect(translation?.filters.logs).toEqual({ status: 'found', filter: eq('workload', 'banking') });
+    expect(translation?.filters.traces).toEqual({ status: 'found', filter: eq('my.custom.service', 'banking') });
+    expect(translation?.filters.profiles).toEqual({ status: 'not-found', label: 'service_name' });
   });
 
   it('gives no translation for a blank value', () => {
