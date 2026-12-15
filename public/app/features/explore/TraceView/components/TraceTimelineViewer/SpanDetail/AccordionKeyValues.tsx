@@ -26,7 +26,9 @@ import { KeyValuesSummary } from './KeyValuesSummary';
 import KeyValuesTable, { type KeyValuesTableLink } from './KeyValuesTable';
 import { type AttributePluginPromoGetter } from './pluginPromo/attributePluginPromos';
 
-import { alignIcon } from '.';
+export const alignIcon = css({
+  margin: '-0.2rem 0.25rem 0 0',
+});
 
 const getStyles = (theme: GrafanaTheme2) => {
   return {

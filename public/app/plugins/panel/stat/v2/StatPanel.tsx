@@ -16,12 +16,18 @@ import { DataLinksContextMenu, useTheme2 } from '@grafana/ui';
 import { type DataLinksContextMenuApi } from '@grafana/ui/internal';
 
 import { VizRepeater, type VizRepeaterRenderValueProps } from './VizRepeater/VizRepeater';
+import { StatChart } from './chart/StatChart';
+import { ComparisonBadge } from './comparison/ComparisonBadge';
+import { getComparisonContent, resolveComparison } from './comparison/comparison';
+import { getComparisonColor, getComparisonLabels } from './comparison/comparisonLabels';
+import { getComparisonInput } from './comparison/getComparisonInput';
 import { StatLayout } from './layout/StatLayout';
 import { resolveLayout, resolveSize } from './layout/typeSpec';
 import { type StatV2Options } from './types';
 
 export const StatPanel = memo(
   ({
+    timeRange,
     options,
     fieldConfig,
     data,
@@ -41,6 +47,12 @@ export const StatPanel = memo(
         const { value, width, height } = valueProps;
         const { openMenu, targetClassName } = menuProps;
         const size = resolveSize(options.size);
+        const comparison = resolveComparison(options, size);
+        const sparkline = value.sparkline?.y.type === FieldType.number ? { ...value.sparkline, timeRange } : undefined;
+        const chartColor = value.display.color
+          ? theme.visualization.getColorByName(value.display.color)
+          : theme.colors.text.primary;
+        const input = comparison.form === 'off' ? undefined : getComparisonInput(value, theme, timeZone, timeRange);
 
         return (
           <StatLayout
@@ -51,10 +63,41 @@ export const StatPanel = memo(
             height={height}
             onClick={openMenu}
             className={targetClassName}
+            renderChart={
+              sparkline &&
+              ((box) => (
+                <StatChart
+                  sparkline={sparkline}
+                  width={box.width}
+                  height={box.height}
+                  color={chartColor}
+                  showArea={options.graphMode === BigValueGraphMode.Area}
+                  showAxes={size === 'large'}
+                  bleed={box.placement === 'backdrop' || box.placement === 'below-bleed'}
+                  timeZone={timeZone}
+                />
+              ))
+            }
+            comparison={
+              input && (
+                <ComparisonBadge
+                  content={getComparisonContent(input, comparison.value, getComparisonLabels())}
+                  color={getComparisonColor(
+                    input.absoluteChange ?? input.percentChange ?? 0,
+                    options.percentChangeColorMode,
+                    value,
+                    theme
+                  )}
+                  size={size}
+                  showBasis={comparison.form === 'full'}
+                  inline={size === 'small'}
+                />
+              )
+            }
           />
         );
       },
-      [options]
+      [options, theme, timeZone, timeRange]
     );
 
     const renderValue = useCallback(
@@ -107,7 +150,7 @@ export const StatPanel = memo(
         theme,
         data: data.series,
         sparkline: options.graphMode !== BigValueGraphMode.None,
-        percentChange: options.showPercentChange,
+        percentChange: resolveComparison(options, resolveSize(options.size)).form !== 'off',
         timeZone,
       });
     }, [data, fieldConfig, theme, options, replaceVariables, timeZone]);

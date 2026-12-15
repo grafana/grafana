@@ -912,29 +912,7 @@ export type MetaSpec = {
     [key: string]: string;
   };
 };
-export type MetaOperatorState = {
-  /** descriptiveState is an optional more descriptive state field which has no requirements on format */
-  descriptiveState?: string;
-  /** details contains any extra information that is operator-specific */
-  details?: {
-    [key: string]: any;
-  };
-  /** lastEvaluation is the ResourceVersion last evaluated */
-  lastEvaluation: string;
-  /** state describes the state of the lastEvaluation.
-    It is limited to three possible states for machine evaluation. */
-  state: 'success' | 'in_progress' | 'failed';
-};
 export type MetaStatus = {
-  /** additionalFields is reserved for future use */
-  additionalFields?: {
-    [key: string]: any;
-  };
-  /** operatorStates is a map of operator ID to operator state evaluations.
-    Any operator which consumes this kind SHOULD add its state evaluation information to this field. */
-  operatorStates?: {
-    [key: string]: MetaOperatorState;
-  };
   /** Present when the plugin's metadata could not be resolved. The spec is then empty, so identify
     the plugin by metadata.name and check this before reading anything else. */
   resolution?: {

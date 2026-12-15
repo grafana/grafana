@@ -2155,38 +2155,6 @@
           }
         ]
       },
-      "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaOperatorState": {
-        "type": "object",
-        "required": [
-          "lastEvaluation",
-          "state"
-        ],
-        "properties": {
-          "descriptiveState": {
-            "description": "descriptiveState is an optional more descriptive state field which has no requirements on format",
-            "type": "string"
-          },
-          "details": {
-            "description": "details contains any extra information that is operator-specific",
-            "type": "object",
-            "additionalProperties": true
-          },
-          "lastEvaluation": {
-            "description": "lastEvaluation is the ResourceVersion last evaluated",
-            "type": "string"
-          },
-          "state": {
-            "description": "state describes the state of the lastEvaluation.\nIt is limited to three possible states for machine evaluation.",
-            "type": "string",
-            "enum": [
-              "success",
-              "in_progress",
-              "failed"
-            ]
-          }
-        },
-        "additionalProperties": false
-      },
       "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaQueryOptions": {
         "type": "object",
         "properties": {
@@ -2483,18 +2451,6 @@
       "com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaStatus": {
         "type": "object",
         "properties": {
-          "additionalFields": {
-            "description": "additionalFields is reserved for future use",
-            "type": "object",
-            "additionalProperties": true
-          },
-          "operatorStates": {
-            "description": "operatorStates is a map of operator ID to operator state evaluations.\nAny operator which consumes this kind SHOULD add its state evaluation information to this field.",
-            "type": "object",
-            "additionalProperties": {
-              "$ref": "#/components/schemas/com.github.grafana.grafana.apps.plugins.pkg.apis.plugins.v0alpha1.MetaOperatorState"
-            }
-          },
           "resolution": {
             "description": "Present when the plugin's metadata could not be resolved. The spec is then empty, so identify\nthe plugin by metadata.name and check this before reading anything else.",
             "type": "object",

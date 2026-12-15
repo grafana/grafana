@@ -293,9 +293,8 @@ func TestAugmentOpenAPI(t *testing.T) {
 
 		registered := oas.Components.Schemas["SettingsSpec"]
 		require.NotNil(t, registered)
-		assert.Contains(t, registered.Properties, "enabled")
-		jsonData := registered.Properties["jsonData"]
-		assert.Contains(t, jsonData.Properties, "path", "the plugin spec becomes jsonData")
+		assert.NotContains(t, registered.Properties, "enabled", "the spec is flat")
+		assert.Contains(t, registered.Properties, "path", "the plugin spec is the settings spec")
 
 		example, ok := resource.Example.(map[string]any)
 		require.True(t, ok, "apps get a canned instance example")

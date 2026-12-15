@@ -4,7 +4,7 @@ import { getPanelPlugin } from '@grafana/data/test';
 import { locationService, setPluginImportUtils } from '@grafana/runtime';
 import { NewSceneObjectAddedEvent, SceneQueryRunner, UrlSyncManager, VizPanel } from '@grafana/scenes';
 import { type LibraryPanel } from '@grafana/schema';
-import { setTestFlags, testWithFlags } from '@grafana/test-utils/unstable';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { testWithViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import * as libraryPanels from 'app/features/library-panels/state/api';
 
@@ -96,8 +96,6 @@ describe('DashboardSceneUrlSync', () => {
     );
 
     describe('when entering edit mode is blocked on mobile', () => {
-      testWithFlags({ 'grafana.mobileEditDeprecation': true });
-
       testWithViewport('mobile');
 
       it('does not wait on an unloaded library panel or start loading the editor', () => {
@@ -670,9 +668,11 @@ describe('DashboardSceneUrlSync', () => {
       });
 
       describe('on a mobile viewport', () => {
-        testWithFlags({ 'grafana.mobileEditDeprecation': true });
-
         testWithViewport('mobile');
+
+        afterEach(() => {
+          setTestFlags({});
+        });
 
         it('does not enter edit mode or open the editview pane on mobile', async () => {
           const scene = buildTestScene();
@@ -765,9 +765,7 @@ describe('DashboardSceneUrlSync', () => {
 
         it('does not open the editview pane for a Viewing session on a mobile viewport', async () => {
           setTestFlags({
-            dashboardNewLayouts: true,
             'grafana.dashboardPreviewMode': true,
-            'grafana.mobileEditDeprecation': true,
           });
           const scene = buildTestScene();
           scene.setState({

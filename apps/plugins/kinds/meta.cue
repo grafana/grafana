@@ -9,6 +9,8 @@ metaV0Alpha1: {
 	search: {
 		endpoint: false
 	}
+	// Metadata is computed from providers and is never persisted. Its status only reports why a
+	// plugin's metadata could not be resolved and is not written by operators.
 	schema: {
 		spec: {
 			pluginJson: #JSONData
