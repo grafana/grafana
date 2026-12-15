@@ -95,6 +95,8 @@ type EditActionsPopoverProps = {
   openOnTap?: boolean;
   /** Exposes the actions as a labelled toolbar. */
   ariaLabel?: string;
+  /** Set on the container as `data-edit-actions`, so code outside the popover can tell which actions an element is in. */
+  name?: string;
 };
 
 /**
@@ -115,6 +117,7 @@ export function EditActionsPopover({
   keyboardAccessible = false,
   openOnTap = false,
   ariaLabel,
+  name,
 }: EditActionsPopoverProps) {
   const theme = useTheme2();
   // Read from the client on each render rather than with the hook, so a popover doesn't need an OpenFeatureProvider above it.
@@ -297,6 +300,9 @@ export function EditActionsPopover({
       style={keyboardAccessible ? { ...floatingStyles, zIndex: zIndex ?? theme.zIndex.portal } : floatingStyles}
       className={isActionsPopoverEnabled ? undefined : styles.popover}
       data-testid={selectors.components.EditActionsPopover.container}
+      data-edit-actions={name}
+      // Tells code outside the popover that a menu opened from it is showing in another portal.
+      data-keep-open={keepOpen || undefined}
       {...getFloatingProps({ id: context.floatingId })}
     >
       <EditActionsPopoverContext.Provider value={popoverContextValue}>

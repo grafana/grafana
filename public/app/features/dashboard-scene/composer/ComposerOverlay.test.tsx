@@ -1,8 +1,9 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { render as renderWithProviders } from 'test/test-utils';
 
 import { createTheme } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 import { locationService } from '@grafana/runtime';
 import { CustomVariable, SceneVariableSet, VizPanel, VizPanelMenu, dataLayers, sceneGraph } from '@grafana/scenes';
 import { setTestFlags } from '@grafana/test-utils/unstable';
@@ -19,7 +20,7 @@ import { getCloneKey } from '../utils/clone';
 import { ComposerOverlay } from './ComposerOverlay';
 import { ComposerSession } from './ComposerSession';
 import { cropToBlob, releaseCanvas, renderNode } from './raster';
-import { type ComposerAnnotation } from './types';
+import { type ComposerAnnotation, type ComposerTool } from './types';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -1855,27 +1856,176 @@ describe('hover pass-through', () => {
     expect(document.querySelector('[data-testid="dashboard-composer-overlay"] > div')).toBeInTheDocument();
   });
 
-  it('opens the menu from the panel hover actions without marking the panel underneath for removal', async () => {
-    setTestFlags({ ...composerFlags, 'grafana.panelActionsPopover': true });
-    const { scene, session, startPick } = setup();
-    const container = mountDashboardBody();
-    const [panel] = scene.state.body.getVizPanels();
-    panel.setState({ menu: new VizPanelMenu({ items: [{ text: 'Inspect' }] }) });
-    const { user } = renderWithProviders(
-      <EditActionsLayoutProvider containerRef={{ current: container }} isDocked={false} isHidden>
-        <PanelActionsWrapper panel={panel}>
-          <div>Latency</div>
-        </PanelActionsWrapper>
-      </EditActionsLayoutProvider>
+  describe('panel actions', () => {
+    /** The panel actions over the dashboard body, opened by hovering the panel, while a pick with `tool` is pending. */
+    async function setupPanelActions(tool: ComposerTool = 'remove') {
+      setTestFlags({ ...composerFlags, 'grafana.panelActionsPopover': true });
+      const { scene, session, startPick } = setup();
+      const container = mountDashboardBody();
+      const [panel] = scene.state.body.getVizPanels();
+      const onInspect = jest.fn();
+      panel.setState({ menu: new VizPanelMenu({ items: [{ text: 'Inspect', onClick: onInspect }] }) });
+      const { user } = renderWithProviders(
+        <EditActionsLayoutProvider containerRef={{ current: container }} isDocked={false} isHidden>
+          <PanelActionsWrapper panel={panel}>
+            <div>Latency</div>
+          </PanelActionsWrapper>
+        </EditActionsLayoutProvider>
+      );
+      act(() => session.setTool(tool));
+      const picked = jest.fn();
+      startPick().then(picked);
+      // Opened with a pointer of its own, as user-event's leave events carry no relatedTarget: `user` moving from the
+      // panel onto its actions would read as leaving both, which closes them.
+      await userEvent.setup().hover(screen.getByText('Latency'));
+      const moreActions = await within(container).findByRole('button', { name: 'More actions' });
+      return { scene, session, user, container, moreActions, picked, onInspect };
+    }
+
+    const menuItem = () => screen.queryByRole('menuitem', { name: 'Inspect' });
+    const pickedSomething = expect.objectContaining({ ref: expect.anything() });
+    const outline = () => document.querySelector('[data-testid="dashboard-composer-overlay"] > div');
+
+    it.each(['remove', 'select', 'text', 'screenshot'] as const)(
+      'opens the menu with %s on, without picking the panel underneath',
+      async (tool) => {
+        const { session, user, moreActions, picked } = await setupPanelActions(tool);
+
+        await user.click(moreActions);
+
+        expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument();
+        expect(picked).not.toHaveBeenCalled();
+        expect(session.getOverlayState().picking).toBe(true);
+      }
     );
-    act(() => session.setTool('remove'));
-    startPick();
 
-    await userEvent.hover(screen.getByText('Latency'));
-    await user.click(await within(container).findByRole('button', { name: 'More actions' }));
+    it('runs a menu item, without picking', async () => {
+      const { session, user, container, moreActions, picked, onInspect } = await setupPanelActions();
+      await user.click(moreActions);
+      const inspect = await screen.findByRole('menuitem', { name: 'Inspect' });
+      // The menu is portalled outside the dashboard container, so Composer leaves it alone.
+      expect(container.contains(inspect)).toBe(false);
 
-    expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument();
-    expect(session.getOverlayState().picking).toBe(true);
+      await user.click(inspect);
+
+      expect(onInspect).toHaveBeenCalledTimes(1);
+      expect(picked).not.toHaveBeenCalled();
+      expect(session.getOverlayState().picking).toBe(true);
+    });
+
+    it('hides the hint and the outline over the panel actions', async () => {
+      const { user, moreActions } = await setupPanelActions('select');
+      fireEvent.pointerMove(panelRoot!, { clientX: 200, clientY: 350 });
+      await nextFrame();
+      expect(screen.getByText('Click to ask about a panel, or drag to draw a region')).toBeInTheDocument();
+      expect(outline()).toBeInTheDocument();
+
+      await user.hover(moreActions);
+      await nextFrame();
+
+      expect(screen.queryByText('Click to ask about a panel, or drag to draw a region')).not.toBeInTheDocument();
+      expect(outline()).not.toBeInTheDocument();
+    });
+
+    it('holds the panel actions while paused', async () => {
+      const { session, user, moreActions, picked } = await setupPanelActions();
+      act(() => session.setPaused(true));
+
+      await user.click(moreActions);
+
+      expect(menuItem()).not.toBeInTheDocument();
+      expect(picked).not.toHaveBeenCalledWith(pickedSomething);
+    });
+
+    it('holds the panel actions while a capture renders', async () => {
+      const { session, user, moreActions, picked } = await setupPanelActions();
+      jest.spyOn(session, 'getOverlayState').mockReturnValue({ ...session.getOverlayState(), capturing: true });
+      act(() => session.highlight(null));
+
+      await user.click(moreActions);
+
+      expect(menuItem()).not.toBeInTheDocument();
+      expect(picked).not.toHaveBeenCalledWith(pickedSomething);
+    });
+
+    it('holds the drag handle, so the panel is not dragged, and a click on it picks nothing', async () => {
+      const { session, container, picked } = await setupPanelActions();
+      // PanelChrome renders an untitled panel's drag handle into the panel actions.
+      const handle = document.createElement('div');
+      handle.setAttribute('data-testid', selectors.components.Panels.Panel.HoverWidget.dragIcon);
+      within(container).getByRole('toolbar', { name: 'Panel actions' }).appendChild(handle);
+      const seen = jest.fn();
+      handle.addEventListener('pointerdown', seen);
+      handle.addEventListener('mousedown', seen);
+
+      const pressed = fireEvent.pointerDown(handle, { clientX: 200, clientY: 350, button: 0 });
+      const moused = fireEvent.mouseDown(handle, { clientX: 200, clientY: 350, button: 0 });
+      fireEvent.pointerUp(handle, { clientX: 200, clientY: 350 });
+      fireEvent.click(handle, { clientX: 200, clientY: 350 });
+      await act(async () => {});
+
+      expect(pressed).toBe(false);
+      expect(moused).toBe(false);
+      expect(seen).not.toHaveBeenCalled();
+      expect(picked).not.toHaveBeenCalled();
+      expect(session.getOverlayState().picking).toBe(true);
+    });
+
+    it('closes the menu on a press on the body, which marks nothing, and marks on the next one', async () => {
+      const { session, user, moreActions, picked } = await setupPanelActions();
+      await user.click(moreActions);
+      expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument();
+
+      await user.click(panelRoot!);
+
+      await waitFor(() => expect(menuItem()).not.toBeInTheDocument());
+      expect(picked).not.toHaveBeenCalled();
+      expect(session.getOverlayState().picking).toBe(true);
+
+      await user.click(panelRoot!);
+
+      await waitFor(() =>
+        expect(picked).toHaveBeenCalledWith(expect.objectContaining({ ref: { kind: 'panel', panelId: 3 } }))
+      );
+    });
+
+    it('closes the menu on Escape, which no other Escape handler sees', async () => {
+      const { scene, session, user, moreActions, picked } = await setupPanelActions();
+      const modeBefore = scene.state.mode;
+      await user.click(moreActions);
+      expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument();
+      const onDocumentKeyDown = jest.fn();
+      document.addEventListener('keydown', onDocumentKeyDown);
+
+      await user.keyboard('{Escape}');
+
+      await waitFor(() => expect(menuItem()).not.toBeInTheDocument());
+      document.removeEventListener('keydown', onDocumentKeyDown);
+      expect(onDocumentKeyDown).not.toHaveBeenCalled();
+      expect(picked).not.toHaveBeenCalled();
+      expect(session.getOverlayState().picking).toBe(true);
+      expect(scene.state.mode).toBe(modeBefore);
+    });
+
+    it('picks nothing on a click that a press in the panel actions ends in elsewhere', async () => {
+      const { session, container, moreActions, picked } = await setupPanelActions();
+
+      fireEvent.pointerDown(moreActions, { clientX: 900, clientY: 20, button: 0 });
+      fireEvent.pointerUp(panelRoot!, { clientX: 200, clientY: 350 });
+      // A press and release on different elements click their nearest common ancestor.
+      fireEvent.click(container, { clientX: 200, clientY: 350 });
+      await act(async () => {});
+
+      expect(picked).not.toHaveBeenCalled();
+      expect(session.getOverlayState().picking).toBe(true);
+
+      fireEvent.pointerDown(panelRoot!, { clientX: 200, clientY: 350, button: 0 });
+      fireEvent.pointerUp(panelRoot!, { clientX: 200, clientY: 350 });
+      fireEvent.click(panelRoot!, { clientX: 200, clientY: 350 });
+      await act(async () => {});
+
+      expect(picked).toHaveBeenCalledWith(expect.objectContaining({ ref: { kind: 'panel', panelId: 3 } }));
+    });
   });
 
   it('moves the outline to what scrolls under a still pointer', async () => {

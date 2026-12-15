@@ -132,6 +132,7 @@ function PanelActionsPopoverWrapper({
           zIndex={theme.zIndex.dropdown}
           shiftPadding={getSidebarShiftPadding}
           ariaLabel={t('dashboard-scene.panel-actions-popover.aria-label', 'Panel actions')}
+          name="panel"
         >
           {children}
         </EditActionsPopover>
