@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/cgi" // #nosec G504 -- Test-only Git CGI on loopback; the supported Go toolchain includes the Httpoxy fix.
 	"net/http/httptest"
@@ -124,12 +125,14 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	require.NoError(t, unstructured.SetNestedField(saved.Object, int64(200), "spec", "panel", "maxDataPoints"))
 	require.NoError(t, unstructured.SetNestedField(saved.Object, false, "spec", "panel", "hideTimeOverride"))
 	const queryID = int64(9007199254740993)
-	targets := []any{map[string]any{
-		"refId": "A", "expr": "up", "queryID": queryID, "maxDataPoints": nil,
+	target := map[string]any{
+		"refId": "A", "expr": "up", "queryID": queryID,
 		"resultAssertions": map[string]any{"maxFrames": int64(2), "futureOption": true},
 		"pluginOptions":    map[string]any{"ids": []any{-queryID, queryID}},
-	}}
-	require.NoError(t, unstructured.SetNestedSlice(saved.Object, targets, "spec", "panel", "targets"))
+	}
+	fileTarget := maps.Clone(target)
+	fileTarget["maxDataPoints"] = nil
+	require.NoError(t, unstructured.SetNestedSlice(saved.Object, []any{fileTarget}, "spec", "panel", "targets"))
 	updated, err := json.Marshal(saved.Object)
 	require.NoError(t, err)
 	response = files.Put(t, "panel.json?message=Update+panel", updated)
@@ -150,8 +153,8 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	committedTargets, found, err := unstructured.NestedSlice(committed.Object, "spec", "panel", "targets")
 	require.NoError(t, err)
 	require.True(t, found)
-	require.Equal(t, targets, committedTargets, "file committed by the Files API")
-	require.Equal(t, targets, settings["targets"], "beta API after Git Sync")
+	require.Equal(t, []any{fileTarget}, committedTargets, "file committed by the Files API")
+	require.Equal(t, []any{target}, settings["targets"], "beta API after Git Sync")
 	require.Equal(t, "Display title", settings["title"])
 	require.Equal(t, int64(200), settings["maxDataPoints"])
 	require.Equal(t, int64(9007199254740993), settings["futureCounter"])
@@ -173,6 +176,7 @@ func TestIntegrationLibraryPanelBetaGitSyncMode5(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Library title", oldShape.Object["spec"].(map[string]any)["title"])
 	require.Equal(t, "Display title", oldShape.Object["spec"].(map[string]any)["panelTitle"])
+	require.Equal(t, []any{target}, oldShape.Object["spec"].(map[string]any)["targets"], "alpha API after Git Sync")
 
 	response = files.Post(t, "renamed.json?originalPath=panel.json&message=Rename+panel", nil)
 	require.Equal(t, http.StatusOK, response.StatusCode, response.BodyString())
@@ -270,12 +274,14 @@ func TestIntegrationLibraryPanelGitExportPreservesLegacySettings(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, found)
 			require.Equal(t, int64(200), settings["maxDataPoints"])
-			require.Equal(t, targets, settings["targets"])
+			wantTargets := []any{map[string]any{"refId": "A"}}
+			require.Equal(t, wantTargets, settings["targets"])
 			require.Equal(t, map[string]any{"series": "red"}, settings["aliasColors"])
 
 			// A fresh import checks portability, not just updating an existing object.
 			fallback := committed["historical-library-title.json"]
 			require.NotNil(t, fallback)
+			require.Equal(t, wantTargets, fallback.Object["spec"].(map[string]any)["targets"])
 			fallback.Object["metadata"] = map[string]any{"name": "reimported-panel"}
 			body, err := json.Marshal(fallback.Object)
 			require.NoError(t, err)
@@ -294,7 +300,7 @@ func TestIntegrationLibraryPanelGitExportPreservesLegacySettings(t *testing.T) {
 			require.Equal(t, "historical", copySettings["maxPerRow"])
 			require.Equal(t, counter, copySettings["pluginCounter"])
 			require.Equal(t, int64(200), copySettings["maxDataPoints"])
-			require.Equal(t, targets, copySettings["targets"])
+			require.Equal(t, wantTargets, copySettings["targets"])
 			require.Equal(t, map[string]any{"series": "red"}, copySettings["aliasColors"])
 		})
 	}

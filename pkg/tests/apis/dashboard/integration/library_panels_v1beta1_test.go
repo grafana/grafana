@@ -161,7 +161,7 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 						"refId": "A", "queryIDs": []any{id, -id}, "maxDataPoints": int64(500),
 						"resultAssertions": map[string]any{"maxFrames": int64(2), "futureOption": true},
 					},
-					map[string]any{"refId": "B", "maxDataPoints": nil},
+					map[string]any{"refId": "B", "maxDataPoints": int64(42)},
 				}
 				in := &unstructured.Unstructured{Object: map[string]any{
 					"apiVersion": dashv1beta1.APIVERSION, "kind": "LibraryPanel",
@@ -174,7 +174,7 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 				}}
 				_, err := beta.Resource.Create(t.Context(), in, metav1.CreateOptions{FieldValidation: metav1.FieldValidationStrict})
 				require.NoError(t, err)
-				check := func(want int64) *unstructured.Unstructured {
+				check := func(want int64, wantTargets []any) *unstructured.Unstructured {
 					t.Helper()
 					got, err := beta.Resource.Get(t.Context(), in.GetName(), metav1.GetOptions{})
 					require.NoError(t, err)
@@ -186,14 +186,16 @@ func TestIntegrationLibraryPanelBetaAcrossStorageModes(t *testing.T) {
 					require.Equal(t, false, panel["panelTitle"])
 					require.Equal(t, []any{id}, panel["additionalProperties"])
 					require.Equal(t, map[string]any{"counter": id}, panel["options"])
-					require.Equal(t, targets, panel["targets"])
+					require.Equal(t, wantTargets, panel["targets"])
 					return got
 				}
-				stored := check(id)
+				stored := check(id, targets)
+				cleared := []any{targets[0], map[string]any{"refId": "B", "maxDataPoints": nil}}
+				require.NoError(t, unstructured.SetNestedSlice(stored.Object, cleared, "spec", "panel", "targets"))
 				require.NoError(t, unstructured.SetNestedField(stored.Object, -id, "spec", "panel", "futureCounter"))
 				_, err = beta.Resource.Update(t.Context(), stored, metav1.UpdateOptions{FieldValidation: metav1.FieldValidationStrict})
 				require.NoError(t, err)
-				check(-id)
+				check(-id, []any{targets[0], map[string]any{"refId": "B"}})
 			})
 			var fixture unstructured.Unstructured
 			require.NoError(t, json.Unmarshal([]byte(`{
@@ -332,6 +334,7 @@ func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
 			"repeat": nil, "maxPerRow": nil, "pluginVersion": nil,
 			"isEditing": true, "scopedVars": map[string]any{"host": "demo"},
 			"options": map[string]any{"content": "keep this"},
+			"targets": []any{map[string]any{"refId": "A", "expr": "up", "maxDataPoints": nil}},
 		}
 		dashboard, library, dashErr, libErr := writeBoth(t, "cleared-query-options", panel)
 		require.NoError(t, dashErr)
@@ -348,6 +351,9 @@ func TestIntegrationLibraryPanelBetaPanelWritesMatchDashboard(t *testing.T) {
 			require.NotContains(t, libraryPanel, key)
 		}
 		require.NotContains(t, dashboardPanels[0], "description")
+		wantTargets := []any{map[string]any{"refId": "A", "expr": "up"}}
+		require.Equal(t, wantTargets, dashboardPanels[0].(map[string]any)["targets"])
+		require.Equal(t, wantTargets, libraryPanel["targets"])
 		if description, present := libraryPanel["description"]; present {
 			require.Equal(t, "", description, "flat alpha storage uses an empty string for an unset description")
 		}
@@ -591,7 +597,7 @@ func TestIntegrationLibraryPanelBetaRespectsFieldValidation(t *testing.T) {
 			require.NoError(t, err)
 			require.True(t, found)
 			require.Equal(t, "legacy", actual["maxPerRow"])
-			require.Equal(t, targets, actual["targets"])
+			require.Equal(t, []any{map[string]any{"refId": "A"}}, actual["targets"])
 			require.Equal(t, false, actual["futureSetting"])
 		})
 	}

@@ -53,7 +53,7 @@ The `dashboard.grafana.app` API group also serves other resources:
 - **Library panels:** The `librarypanels` resource is available in `v0alpha1` and [`v1beta1`](https://play.grafana.org/swagger?api=dashboard.grafana.app-v1beta1).
   In `v1beta1`, use `spec.title` for the library panel name and `spec.panel` for the panel model.
   Set `spec.panel.targets[].maxDataPoints` to an integer or use `null` to clear it.
-  Grafana preserves an explicit `null` and leaves an omitted limit out of the query.
+  Grafana omits cleared limits when it saves the panel and preserves an explicit zero.
   To keep writes compatible with alpha storage, Grafana rejects extra fields in the following objects even with `fieldValidation=Ignore`:
 
   - **Data source references:** `spec.panel.datasource` and `spec.panel.targets[].datasource` support only `uid`, `type`, and `apiVersion`.

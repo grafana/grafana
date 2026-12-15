@@ -123,6 +123,8 @@ func testLibraryPanelMigrationRerun(t *testing.T, enableKV bool) {
 		got, err := alpha.Resource.Get(t.Context(), panel.UID, metav1.GetOptions{})
 		require.NoError(t, err)
 		require.Equal(t, dashv0.APIVERSION, got.GetAPIVersion())
+		wantTargets := []any{map[string]any{"refId": "A"}}
+		require.Equal(t, wantTargets, got.Object["spec"].(map[string]any)["targets"])
 		settings, found, err := unstructured.NestedMap(got.Object, "spec", "additionalProperties")
 		require.NoError(t, err)
 		require.True(t, found)
@@ -146,7 +148,7 @@ func testLibraryPanelMigrationRerun(t *testing.T, enableKV bool) {
 				require.Equal(t, "plugin setting", value)
 				targets, _, err := unstructured.NestedSlice(item.Object, "spec", "panel", "targets")
 				require.NoError(t, err)
-				require.Equal(t, []any{map[string]any{"refId": "A", "maxDataPoints": nil}}, targets)
+				require.Equal(t, wantTargets, targets)
 			}
 		}
 		require.ElementsMatch(t, []string{"before", panel.UID, "after"}, names)

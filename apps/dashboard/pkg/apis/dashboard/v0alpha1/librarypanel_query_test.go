@@ -58,7 +58,6 @@ func TestLibraryPanelQueryPreservesExplicitAndOmittedFields(t *testing.T) {
 		`{}`,
 		`{"refId":"A","resultAssertions":{"maxFrames":2,"futureOption":true},"timeRange":{"from":"now-5m","extra":42}}`,
 		`{"refId":"B","hide":false,"maxDataPoints":0,"intervalMs":0}`,
-		`{"refId":"C","maxDataPoints":null,"plugin":{"maxDataPoints":42,"unset":null}}`,
 	} {
 		var query LibraryPanelQuery
 		require.NoError(t, json.Unmarshal([]byte(input), &query))
@@ -66,6 +65,17 @@ func TestLibraryPanelQueryPreservesExplicitAndOmittedFields(t *testing.T) {
 		require.NoError(t, err)
 		require.JSONEq(t, input, string(got))
 	}
+}
+
+func TestLibraryPanelQueryOmitsClearedLimitForOlderAlphaReaders(t *testing.T) {
+	var query LibraryPanelQuery
+	require.NoError(t, json.Unmarshal([]byte(`{"refId":"C","maxDataPoints":null,"hide":false,"plugin":{"maxDataPoints":null}}`), &query))
+	got, err := json.Marshal(query)
+	require.NoError(t, err)
+
+	var legacy data.DataQuery
+	require.NoError(t, json.Unmarshal(got, &legacy))
+	require.JSONEq(t, `{"refId":"C","hide":false,"plugin":{"maxDataPoints":null}}`, string(got))
 }
 
 func TestLibraryPanelQueryCopyPreservesPluginIntegers(t *testing.T) {

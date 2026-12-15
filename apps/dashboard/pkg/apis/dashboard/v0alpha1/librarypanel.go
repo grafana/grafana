@@ -103,8 +103,8 @@ func (q *LibraryPanelQuery) UnmarshalJSON(b []byte) error {
 	if err := fields.UnmarshalJSON(b); err != nil {
 		return err
 	}
-	// The older SDK decoder rejects a cleared limit. Omit it only for
-	// validation so both decoders preserve the original null on the wire.
+	// Older alpha servers reject null query limits. Omit them like dashboards
+	// do on save, without stripping nulls from plugin data.
 	if limit, ok := fields.Object["maxDataPoints"]; ok && limit == nil {
 		delete(fields.Object, "maxDataPoints")
 		var err error
@@ -112,7 +112,6 @@ func (q *LibraryPanelQuery) UnmarshalJSON(b []byte) error {
 		if err != nil {
 			return err
 		}
-		fields.Object["maxDataPoints"] = nil
 	}
 	var typed data.DataQuery
 	if err := typed.UnmarshalJSON(b); err != nil {
