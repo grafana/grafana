@@ -47,7 +47,10 @@ var durationUnits = map[string]float64{
 	"y":  float64(365 * 24 * time.Hour),
 }
 
-var durationPart = regexp.MustCompile(`([+-]?[0-9]+(?:\.[0-9]+)?)([a-zA-Zµμ]+)`)
+// Only one leading sign is valid, so signs on individual components are not
+// part of this pattern. Fractions with digits on only one side (".5s", "1.s")
+// are accepted, matching time.ParseDuration.
+var durationPart = regexp.MustCompile(`([0-9]+(?:\.[0-9]*)?|\.[0-9]+)([a-zA-Zµμ]+)`)
 
 const maxDurationNanos = float64(1<<63 - 1)
 
@@ -55,7 +58,22 @@ const maxDurationNanos = float64(1<<63 - 1)
 // Grafana's provisioning and interval settings (e.g. "1h30m", "2d", "1w").
 // It is dependency-free so this helper can be used from any package.
 func parseDuration(value string) (time.Duration, error) {
-	parts := durationPart.FindAllStringSubmatch(value, -1)
+	body := value
+	sign := 1.0
+	if strings.HasPrefix(body, "+") || strings.HasPrefix(body, "-") {
+		if body[0] == '-' {
+			sign = -1
+		}
+		body = body[1:]
+	}
+
+	// A unitless zero is valid for both Go and Prometheus duration parsing.
+	switch body {
+	case "0", "0.", ".0", "0.0":
+		return 0, nil
+	}
+
+	parts := durationPart.FindAllStringSubmatch(body, -1)
 	if len(parts) == 0 {
 		return 0, fmt.Errorf("invalid duration %q", value)
 	}
@@ -64,7 +82,9 @@ func parseDuration(value string) (time.Duration, error) {
 	var total float64
 	for _, part := range parts {
 		consumed.WriteString(part[0])
-		unit, ok := durationUnits[strings.ToLower(part[2])]
+		// Units are case-sensitive. Lowercasing would silently turn "1M"
+		// (month in Grafana interval syntax) into one minute.
+		unit, ok := durationUnits[part[2]]
 		if !ok {
 			return 0, fmt.Errorf("unsupported duration unit %q in %q", part[2], value)
 		}
@@ -74,9 +94,11 @@ func parseDuration(value string) (time.Duration, error) {
 		}
 		total += n * unit
 	}
-	if consumed.String() != value {
+	// Reject interior signs and any trailing garbage ("1h-30m", "1h+30m").
+	if consumed.String() != body {
 		return 0, fmt.Errorf("invalid duration %q", value)
 	}
+	total *= sign
 	if total > maxDurationNanos || total < -maxDurationNanos {
 		return 0, fmt.Errorf("duration %q out of range", value)
 	}
