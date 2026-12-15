@@ -1,0 +1,195 @@
+import { useState } from 'react';
+
+import { t, Trans } from '@grafana/i18n';
+import { DataSourcePicker } from '@grafana/runtime';
+import { Alert, Combobox, Icon, Input, LoadingPlaceholder, RadioButtonGroup, Stack, Text } from '@grafana/ui';
+import { useQueryParams } from 'app/core/hooks/useQueryParams';
+
+import { dataSourceParam, SIGNAL_TYPES, SIGNALS, signalLabels, type Signal } from '../datasources/dataSources';
+import { useDataSourceChoices } from '../datasources/useDataSourceChoices';
+import { type PanelRange } from '../panels/panelClient';
+import { ServiceCard } from '../services/ServiceCard';
+
+import { DISCOVER_LABEL_PARAM, DISCOVER_SIGNAL_PARAM, fallbackChoices, labelParam } from './fallbackParams';
+import { SERVICE_LABELS } from './labelMap';
+import { MAX_VALUES, type OtherSignalNote, useFallbackServices } from './useFallbackServices';
+
+export interface FallbackServicesProps {
+  range: PanelRange;
+}
+
+function noteText(note: OtherSignalNote): string {
+  switch (note) {
+    case 'no-data-source':
+      return t('drilldown.fallback.note-no-data-source', 'No data source of this type');
+    case 'error':
+      return t('drilldown.fallback.note-error', 'Could not read the values');
+    case 'no-values':
+      return t('drilldown.fallback.note-no-values', 'This label has no values here');
+  }
+}
+
+function LabelPicker({
+  signal,
+  label,
+  onChange,
+  ariaLabel,
+}: {
+  signal: Signal;
+  label: string;
+  onChange: (label: string) => void;
+  ariaLabel: string;
+}) {
+  return (
+    <Combobox
+      aria-label={ariaLabel}
+      width={30}
+      createCustomValue
+      value={label}
+      options={SERVICE_LABELS[signal].map((one) => ({ value: one }))}
+      onChange={(option) => onChange(option.value)}
+    />
+  );
+}
+
+/**
+ * The services section when there is no Knowledge Graph: the user picks a data source and the label that holds the
+ * service name in it, and the page lists the services the data source holds. Each shown service is matched against
+ * every other data source, by the label chosen for it, so the same panels as the Knowledge Graph's show it.
+ */
+export function FallbackServices({ range }: FallbackServicesProps) {
+  const [query, updateQuery] = useQueryParams();
+  const datasourceChoices = useDataSourceChoices();
+  const [search, setSearch] = useState('');
+  const { signal, labels } = fallbackChoices(query);
+  const names = signalLabels();
+  const state = useFallbackServices({ range, signal, labels, datasourceChoices, search });
+  const others = SIGNALS.filter((one) => one !== signal);
+
+  return (
+    <section>
+      <Stack direction="column" gap={2}>
+        <Text element="h2" variant="h3">
+          <Trans i18nKey="drilldown.services.title">Your services</Trans>
+        </Text>
+
+        <Stack direction="row" alignItems="center" gap={1} wrap="wrap">
+          <Text>
+            <Trans i18nKey="drilldown.fallback.discover-from">Discover services from</Trans>
+          </Text>
+          <RadioButtonGroup
+            aria-label={t('drilldown.fallback.signal-label', 'Signal to discover services from')}
+            options={SIGNALS.map((one) => ({ label: names[one], value: one }))}
+            value={signal}
+            onChange={(next) => updateQuery({ [DISCOVER_SIGNAL_PARAM]: next, [DISCOVER_LABEL_PARAM]: null })}
+          />
+          <DataSourcePicker
+            inputId={`drilldown-discover-${signal}`}
+            type={SIGNAL_TYPES[signal]}
+            current={datasourceChoices[signal] ?? { type: SIGNAL_TYPES[signal][0] }}
+            onChange={(dataSource) => updateQuery({ [dataSourceParam(signal)]: dataSource.uid })}
+          />
+          <Text>
+            <Trans i18nKey="drilldown.fallback.with-label">with the label</Trans>
+          </Text>
+          <LabelPicker
+            signal={signal}
+            label={labels[signal]}
+            ariaLabel={t('drilldown.fallback.label-aria', 'Label that holds the service name in {{signal}}', {
+              signal: names[signal],
+            })}
+            onChange={(next) => updateQuery({ [DISCOVER_LABEL_PARAM]: next })}
+          />
+        </Stack>
+
+        <Stack direction="column" gap={1}>
+          <Text variant="bodySmall" color="secondary">
+            <Trans i18nKey="drilldown.fallback.other-labels">
+              Labels that hold the service name in the other data sources
+            </Trans>
+          </Text>
+          {others.map((one) => (
+            <Stack key={one} direction="row" alignItems="center" gap={1} wrap="wrap">
+              <Text>{names[one]}</Text>
+              <LabelPicker
+                signal={one}
+                label={labels[one]}
+                ariaLabel={t('drilldown.fallback.label-aria', 'Label that holds the service name in {{signal}}', {
+                  signal: names[one],
+                })}
+                onChange={(next) => updateQuery({ [labelParam(one)]: next })}
+              />
+              {state.status === 'ready' && state.notes[one] && (
+                <Text variant="bodySmall" color="warning">
+                  {noteText(state.notes[one])}
+                </Text>
+              )}
+            </Stack>
+          ))}
+        </Stack>
+
+        <Input
+          prefix={<Icon name="search" />}
+          value={search}
+          width={32}
+          aria-label={t('drilldown.fallback.search-label', 'Filter the services')}
+          placeholder={t('drilldown.fallback.search-placeholder', 'Filter the services')}
+          onChange={(event) => setSearch(event.currentTarget.value)}
+        />
+
+        <Body state={state} range={range} />
+      </Stack>
+    </section>
+  );
+}
+
+function Body({ state, range }: { state: ReturnType<typeof useFallbackServices>; range: PanelRange }) {
+  if (state.status === 'loading') {
+    return <LoadingPlaceholder text={t('drilldown.fallback.loading', 'Loading services')} />;
+  }
+  if (state.status === 'error') {
+    return (
+      <Alert severity="error" title={t('drilldown.fallback.error-title', 'Could not load the services')}>
+        {state.message}
+      </Alert>
+    );
+  }
+
+  return (
+    <Stack direction="column" gap={2}>
+      {state.capped && (
+        <Alert
+          severity="info"
+          title={t('drilldown.fallback.capped', 'The data source holds more values than are listed')}
+        >
+          <Trans i18nKey="drilldown.fallback.capped-detail" values={{ max: MAX_VALUES.toLocaleString() }}>
+            Only the first {{ max: MAX_VALUES.toLocaleString() }} values are read.
+          </Trans>
+        </Alert>
+      )}
+      {state.services.length === 0 ? (
+        <Text color="secondary">
+          <Trans i18nKey="drilldown.fallback.empty">No service matches in this data source and label.</Trans>
+        </Text>
+      ) : (
+        <>
+          <Text variant="bodySmall" color="secondary">
+            {t('drilldown.fallback.showing', 'Showing {{shown}} of {{matching}} services', {
+              shown: state.services.length,
+              matching: state.matching,
+            })}
+          </Text>
+          {state.services.map((service) => (
+            <ServiceCard
+              key={service.value}
+              name={service.name}
+              scope={service.namespace}
+              targets={service.targets}
+              range={range}
+            />
+          ))}
+        </>
+      )}
+    </Stack>
+  );
+}

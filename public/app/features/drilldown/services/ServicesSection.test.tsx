@@ -10,8 +10,8 @@ import { ServicesSection } from './ServicesSection';
 import { type ServiceListState } from './useServiceList';
 
 jest.mock('./ServiceCard', () => ({
-  ServiceCard: jest.fn(({ entity, lastSearched }) => (
-    <div data-testid="card">{`${entity.name}${lastSearched ? ' (last searched)' : ''}`}</div>
+  ServiceCard: jest.fn(({ name, lastSearched }) => (
+    <div data-testid="card">{`${name}${lastSearched ? ' (last searched)' : ''}`}</div>
   )),
 }));
 
@@ -90,9 +90,9 @@ describe('ServicesSection', () => {
 
     expect(screen.getByRole('heading', { name: 'Your services' })).toBeInTheDocument();
     expect(screen.getAllByTestId('card').map((card) => card.textContent)).toEqual(['a', 'b']);
-    expect(cardMock.mock.calls[0][0]).toMatchObject({ entity: a, range, lastSearched: false });
+    expect(cardMock.mock.calls[0][0]).toMatchObject({ name: 'a', range, lastSearched: false });
     expect(cardMock.mock.calls[0][0].targets).toBe(forA);
-    expect(cardMock.mock.calls[1][0]).toMatchObject({ entity: b, range });
+    expect(cardMock.mock.calls[1][0]).toMatchObject({ name: 'b', range });
     expect(cardMock.mock.calls[1][0].targets).toBe(forB);
   });
 

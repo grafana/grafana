@@ -9326,7 +9326,23 @@
       "traces": "Traces"
     },
     "fallback": {
-      "ambiguous": "Several services match: {{values}}"
+      "ambiguous": "Several services match: {{values}}",
+      "capped": "The data source holds more values than are listed",
+      "capped-detail": "Only the first {{max}} values are read.",
+      "discover-from": "Discover services from",
+      "empty": "No service matches in this data source and label.",
+      "error-title": "Could not load the services",
+      "label-aria": "Label that holds the service name in {{signal}}",
+      "loading": "Loading services",
+      "note-error": "Could not read the values",
+      "note-no-data-source": "No data source of this type",
+      "note-no-values": "This label has no values here",
+      "other-labels": "Labels that hold the service name in the other data sources",
+      "search-label": "Filter the services",
+      "search-placeholder": "Filter the services",
+      "showing": "Showing {{shown}} of {{matching}} services",
+      "signal-label": "Signal to discover services from",
+      "with-label": "with the label"
     },
     "panel": {
       "not-configured": "Not set up yet",

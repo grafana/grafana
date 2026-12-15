@@ -8,6 +8,7 @@ import { Page } from 'app/core/components/Page/Page';
 import { AskAssistantBar } from './assistant/AskAssistantBar';
 import { renderDrilldownTitle } from './datasources/DataSourcesButton';
 import { useDataSourceChoices } from './datasources/useDataSourceChoices';
+import { FallbackServices } from './fallback/FallbackServices';
 import { useHomeGates } from './gates/useHomeGates';
 import { type KgEntity } from './kg/kgTypes';
 import { RecommendationsSection } from './recommendations/RecommendationsSection';
@@ -42,18 +43,41 @@ function DrilldownFrontDoor() {
   return (
     <Page navId="drilldown" renderTitle={(title) => renderDrilldownTitle(title, gates.status === 'ready')}>
       <Page.Contents>
-        {gates.status === 'ready' ? <KnowledgeGraphHome kgDatasourceUid={gates.kgDatasourceUid} /> : <SignalTiles />}
+        {gates.status === 'ready' ? (
+          <KnowledgeGraphHome kgDatasourceUid={gates.kgDatasourceUid} />
+        ) : gates.status === 'unavailable' ? (
+          <FallbackHome />
+        ) : (
+          <SignalTiles />
+        )}
       </Page.Contents>
     </Page>
   );
 }
 
-function KnowledgeGraphHome({ kgDatasourceUid }: { kgDatasourceUid: string }) {
-  // One window for the whole page: the hour before it opened, rounded to the minute, so a render never moves it.
+// One window for the whole page: the hour before it opened, rounded to the minute, so a render never moves it.
+function usePageRange() {
   const [range] = useState(() => {
     const endMs = Math.floor(Date.now() / MINUTE_MS) * MINUTE_MS;
     return { startMs: endMs - WINDOW_MS, endMs };
   });
+  return range;
+}
+
+/** The page without a Knowledge Graph: the signal tiles, and the services of the data sources the user picks. */
+function FallbackHome() {
+  const range = usePageRange();
+
+  return (
+    <Stack direction="column" gap={4}>
+      <SignalTiles />
+      <FallbackServices range={range} />
+    </Stack>
+  );
+}
+
+function KnowledgeGraphHome({ kgDatasourceUid }: { kgDatasourceUid: string }) {
+  const range = usePageRange();
 
   const [scope, setScope] = useState<ScopeChoice>(NO_SCOPE);
   const { state: list, search, clearSearch, unpin } = useServiceList({ kgDatasourceUid, range, scope });
