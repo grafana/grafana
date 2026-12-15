@@ -94,7 +94,7 @@ jest.mock('app/core/components/OptionsUI/registry', () => {
   };
 });
 
-// jsdom has no hover media features, which would turn off the edit actions used when the flag is off.
+// jsdom has no hover media features, which would turn off the edit actions used when `grafana.panelActionsPopover` is off.
 jest.mock('./EditActionsPopover', () => ({
   ...jest.requireActual('./EditActionsPopover'),
   useHoverPopoverSupported: () => true,
@@ -296,9 +296,9 @@ describe('<PanelActionsWrapper />', () => {
       ]);
     });
 
-    test('in view mode on a small screen with mobile edit deprecation, Edit is not shown, like in the panel menu', async () => {
+    test('in view mode on a small screen, Edit is not shown, like in the panel menu', async () => {
       await act(async () => {
-        setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true, [FlagKeys.GrafanaMobileEditDeprecation]: true });
+        setTestFlags({ [FlagKeys.GrafanaPanelActionsPopover]: true });
       });
       setMobileViewport();
       const panel = createPanel();
@@ -1012,12 +1012,11 @@ describe('<PanelActionsWrapper />', () => {
         expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
       });
 
-      test('in view mode on a small screen with mobile edit deprecation, Quick edits is not shown, like Edit', async () => {
+      test('in view mode on a small screen, Quick edits is not shown, like Edit', async () => {
         await act(async () => {
           setTestFlags({
             [FlagKeys.GrafanaPanelActionsPopover]: true,
             [FlagKeys.GrafanaPanelQuickEdits]: true,
-            [FlagKeys.GrafanaMobileEditDeprecation]: true,
           });
         });
         setMobileViewport();
