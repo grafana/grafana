@@ -24,7 +24,7 @@ import ReferenceLink from '../../url/ReferenceLink';
 
 import AccordionKeyValues from './AccordionKeyValues';
 
-import { alignIcon } from '.';
+import { alignIcon } from './AccordionKeyValues';
 
 const getStyles = (theme: GrafanaTheme2) => ({
   AccordionReferenceItem: css({
