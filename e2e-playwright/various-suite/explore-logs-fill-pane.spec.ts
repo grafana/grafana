@@ -54,13 +54,13 @@ test.describe(
       await expect.poll(async () => (await measureLogs(page, scrollView))?.gapBelowLogs).toBeLessThan(64);
     });
 
-    test('keeps a 200px log list and scrolls the pane when the window is short', async ({ page, selectors }) => {
+    test('keeps a 300px log list and scrolls the pane when the window is short', async ({ page, selectors }) => {
       await page.setViewportSize({ width: 1280, height: 450 });
       await page.goto(exploreUrl([logsQuery]));
       await expect(page.getByTestId('logRows')).toBeVisible({ timeout: firstLoadTimeout });
 
       const scrollView = selectors.pages.Explore.General.scrollView;
-      await expect.poll(async () => (await measureLogs(page, scrollView))?.logRowsHeight).toBeCloseTo(200, 0);
+      await expect.poll(async () => (await measureLogs(page, scrollView))?.logRowsHeight).toBeCloseTo(300, 0);
       expect((await measureLogs(page, scrollView))?.paneOverflow).toBeGreaterThan(0);
     });
 
@@ -71,6 +71,22 @@ test.describe(
       await expect(page.getByText('Node graph', { exact: true }).first()).toBeVisible();
 
       const scrollView = selectors.pages.Explore.General.scrollView;
+      await expect.poll(async () => (await measureLogs(page, scrollView))?.logRowsHeight).toBeCloseTo(800, 0);
+    });
+
+    test('keeps the log list at 80vh after the fill is turned off, across reloads', async ({ page, selectors }) => {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      await page.goto(exploreUrl([logsQuery]));
+      await expect(page.getByTestId('logRows')).toBeVisible({ timeout: firstLoadTimeout });
+
+      await page.getByRole('button', { name: 'Use a fixed height' }).click();
+      const scrollView = selectors.pages.Explore.General.scrollView;
+      await expect.poll(async () => (await measureLogs(page, scrollView))?.logRowsHeight).toBeCloseTo(800, 0);
+
+      await page.reload();
+      await expect(page.getByRole('button', { name: 'Fill the available space' })).toBeVisible({
+        timeout: firstLoadTimeout,
+      });
       await expect.poll(async () => (await measureLogs(page, scrollView))?.logRowsHeight).toBeCloseTo(800, 0);
     });
   }

@@ -25,8 +25,8 @@ import { LokiQueryDirection } from '../../loki-helpers/types';
 import { initialExploreState } from '../state/main';
 import { makeExplorePaneState } from '../state/utils';
 
-import { Logs, shouldFillPane } from './Logs';
-import { visualisationTypeKey } from './utils/logs';
+import { canFillPane, Logs } from './Logs';
+import { SETTINGS_KEYS, visualisationTypeKey } from './utils/logs';
 import { getMockElasticFrame, getMockLokiFrame } from './utils/mocks';
 
 const reportInteraction = jest.fn();
@@ -284,7 +284,7 @@ describe('Logs', () => {
 
       expect(await screen.findByText('log message 3')).toBeInTheDocument();
       const logRows = screen.getByTestId('logRows');
-      expect(logRows).toHaveStyle({ position: 'relative', minHeight: '200px' });
+      expect(logRows).toHaveStyle({ position: 'relative', minHeight: '300px' });
       expect(logRows).not.toHaveStyle({ height: '80vh' });
       expect(logRows.parentElement).toHaveStyle({ flexGrow: '1' });
     });
@@ -296,15 +296,44 @@ describe('Logs', () => {
       expect(screen.getByTestId('logRows').parentElement).not.toHaveStyle({ flexGrow: '1' });
     });
 
+    it('switches the log list to 80vh and remembers it when the fill toggle is turned off', async () => {
+      setup({ fillPane: true });
+
+      expect(await screen.findByText('log message 3')).toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: 'Use a fixed height' }));
+
+      expect(screen.getByTestId('logRows')).toHaveStyle({ height: '80vh' });
+      expect(screen.getByRole('button', { name: 'Fill the available space' })).toHaveAttribute('aria-pressed', 'false');
+      expect(localStorage.getItem(SETTINGS_KEYS.fillAvailableSpace)).toBe('false');
+    });
+
+    it('keeps the log list at 80vh when the fill toggle was turned off before', async () => {
+      localStorage.setItem(SETTINGS_KEYS.fillAvailableSpace, 'false');
+      setup({ fillPane: true });
+
+      expect(await screen.findByText('log message 3')).toBeInTheDocument();
+      expect(screen.getByTestId('logRows')).toHaveStyle({ height: '80vh' });
+      expect(screen.getByRole('button', { name: 'Fill the available space' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('does not show the fill toggle when the logs cannot fill the pane', async () => {
+      setup();
+
+      expect(await screen.findByText('log message 3')).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: 'Logs' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Use a fixed height' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Fill the available space' })).not.toBeInTheDocument();
+    });
+
     it.each([
       { fillPane: true, visualisationType: 'logs', hasData: true, fills: true },
       { fillPane: false, visualisationType: 'logs', hasData: true, fills: false },
       { fillPane: true, visualisationType: 'table', hasData: true, fills: false },
       { fillPane: true, visualisationType: 'logs', hasData: false, fills: false },
     ] as const)(
-      'shouldFillPane returns $fills for fillPane=$fillPane, $visualisationType, hasData=$hasData',
+      'canFillPane returns $fills for fillPane=$fillPane, $visualisationType, hasData=$hasData',
       ({ fillPane, visualisationType, hasData, fills }) => {
-        expect(shouldFillPane(fillPane, visualisationType, hasData)).toBe(fills);
+        expect(canFillPane(fillPane, visualisationType, hasData)).toBe(fills);
       }
     );
   });

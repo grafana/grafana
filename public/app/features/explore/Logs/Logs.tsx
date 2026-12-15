@@ -41,6 +41,7 @@ import { useFlagGrafanaLogsInfiniteScrollTop } from '@grafana/runtime/internal';
 import { type DataQuery, DataTopic, type TableSortByFieldState } from '@grafana/schema';
 import {
   Button,
+  IconButton,
   PanelChrome,
   type PopoverContent,
   RadioButtonGroup,
@@ -238,12 +239,20 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
   const toggleLegendRef = useRef<(name: string | undefined, mode: SeriesVisibilityChangeMode) => void>(() => {});
   const [filterLevels, setFilterLevels] = useState<LogLevel[] | undefined>(undefined);
   const infiniteScrollTopEnabled = useFlagGrafanaLogsInfiniteScrollTop();
+  const [fillAvailableSpace, setFillAvailableSpace] = useState(() =>
+    store.getBool(SETTINGS_KEYS.fillAvailableSpace, true)
+  );
+  const onToggleFillAvailableSpace = useCallback(() => {
+    store.set(SETTINGS_KEYS.fillAvailableSpace, !fillAvailableSpace);
+    setFillAvailableSpace(!fillAvailableSpace);
+  }, [fillAvailableSpace]);
 
   const tableHeight = getLogsTableHeight();
   const setWrapperLineWrapStyles = wrapLogMessage || visualisationType === 'table';
   const styles = getStyles(theme, setWrapperLineWrapStyles, tableHeight);
   const hasData = logRows && logRows.length > 0;
-  const fill = shouldFillPane(fillPane, visualisationType, hasData);
+  const canFill = canFillPane(fillPane, visualisationType, hasData);
+  const fill = canFill && fillAvailableSpace;
   const scanText = scanRange ? `Scanning ${rangeUtil.describeTimeRange(scanRange)}` : 'Scanning...';
 
   const updatePanelState = useCallback(
@@ -875,6 +884,19 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           actions={
             <>
               <div className={styles.visualisationType}>
+                {canFill && (
+                  <IconButton
+                    name={fillAvailableSpace ? 'compress-arrows' : 'expand-arrows-alt'}
+                    variant={fillAvailableSpace ? 'primary' : 'secondary'}
+                    aria-pressed={fillAvailableSpace}
+                    tooltip={
+                      fillAvailableSpace
+                        ? t('explore.unthemed-logs.tooltip-fixed-height', 'Use a fixed height')
+                        : t('explore.unthemed-logs.tooltip-fill-space', 'Fill the available space')
+                    }
+                    onClick={onToggleFillAvailableSpace}
+                  />
+                )}
                 <RadioButtonGroup
                   className={styles.visualisationTypeRadio}
                   options={[
@@ -1037,7 +1059,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
 export const Logs = withTheme2(UnthemedLogs);
 
 // The table keeps its own fixed height, and a panel with no logs would only push its message down.
-export function shouldFillPane(
+export function canFillPane(
   fillPane: boolean | undefined,
   visualisationType: LogsVisualisationType,
   hasData: boolean
@@ -1091,7 +1113,8 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
     fillPanel: css({ flexGrow: 1 }),
     fillPanelContent: css({ height: '100%', display: 'flex', flexDirection: 'column' }),
     fillSection: css({ flexGrow: 1 }),
-    fillRows: css({ position: 'relative', minHeight: theme.spacing(25) }),
+    // Below this the page scrolls instead of squeezing the list.
+    fillRows: css({ position: 'relative', minHeight: 300 }),
     // The list must not hold the wrapper open, or it could never shrink with the pane.
     fillList: css({ position: 'absolute', inset: 0 }),
     // LogList takes its container's height, so outside the fill this keeps it at its usual 80vh.
@@ -1120,6 +1143,7 @@ const getStyles = (theme: GrafanaTheme2, wrapLogMessage: boolean, tableHeight: n
     }),
     visualisationType: css({
       display: 'flex',
+      alignItems: 'center',
       flex: '1',
       justifyContent: 'flex-end',
     }),
