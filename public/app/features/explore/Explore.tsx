@@ -95,13 +95,8 @@ const getStyles = (theme: GrafanaTheme2) => {
       marginBottom: theme.spacing(2),
     }),
     // Grows each level down to the logs so they can take the space left in the pane.
-    fillContainer: css({ flexGrow: 1 }),
+    fill: css({ flexGrow: 1 }),
     fillAutoSizer: css({ display: 'flex', flexDirection: 'column', flexGrow: 1 }),
-    fillMain: css({ flexGrow: 1 }),
-    fillLogs: css({
-      flexGrow: 1,
-      '--explore-logs-min-height': theme.spacing(25),
-    }),
     wrapper: css({
       position: 'absolute',
       top: 0,
@@ -482,7 +477,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
         panelId="Logs"
         title={t('explore.explore.title-logs', 'Logs')}
         icon="gf-logs"
-        className={cx(logsContentOutlineWrapper, fillPane && getStyles(theme).fillLogs)}
+        className={cx(logsContentOutlineWrapper, fillPane && getStyles(theme).fill)}
       >
         <LogsContainer
           exploreId={exploreId}
@@ -499,6 +494,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
           onClickFilterString={this.onClickFilterString}
           onClickFilterOutString={this.onClickFilterOutString}
           onPinLineCallback={this.onPinLineCallback}
+          fillPane={fillPane}
         />
       </ContentOutlineItem>
     );
@@ -636,9 +632,9 @@ export class Explore extends PureComponent<Props, ExploreState> {
         queryResponse.traceFrames,
         queryResponse.customFrames,
       ].every((e) => e.length === 0);
-    // Panels rendered after the logs would be squeezed out by a list that fills the pane.
-    const fillPane =
-      !!showLogs && !(showNodeGraph || showFlameGraph || showTrace || showLogsSample || showCustom || showNoData);
+    const panelsAfterLogs = showNodeGraph || showFlameGraph || showTrace || showLogsSample || showCustom || showNoData;
+    // Panels after the logs would be squeezed out by a list that fills the pane.
+    const fillPane = Boolean(showPanels && showLogs && !panelsAfterLogs);
 
     let correlationsBox = undefined;
     const isCorrelationsEditorMode = correlationEditorDetails?.editorMode;
@@ -729,7 +725,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
                 this.scrollElement = scrollElement || undefined;
               }}
             >
-              <div className={cx(styles.exploreContainer, fillPane && styles.fillContainer)}>
+              <div className={cx(styles.exploreContainer, fillPane && styles.fill)}>
                 {datasourceInstance ? (
                   <>
                     <ContentOutlineItem
@@ -780,7 +776,7 @@ export class Explore extends PureComponent<Props, ExploreState> {
                         }
 
                         return (
-                          <main className={cx(styles.exploreMain, fillPane && styles.fillMain)} style={{ width }}>
+                          <main className={cx(styles.exploreMain, fillPane && styles.fill)} style={{ width }}>
                             <ErrorBoundaryAlert boundaryName="explore-main">
                               {showPanels && (
                                 <>

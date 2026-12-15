@@ -25,7 +25,7 @@ import { LokiQueryDirection } from '../../loki-helpers/types';
 import { initialExploreState } from '../state/main';
 import { makeExplorePaneState } from '../state/utils';
 
-import { Logs } from './Logs';
+import { Logs, shouldFillPane } from './Logs';
 import { visualisationTypeKey } from './utils/logs';
 import { getMockElasticFrame, getMockLokiFrame } from './utils/mocks';
 
@@ -266,6 +266,47 @@ describe('Logs', () => {
 
     expect(await screen.findByText('log message 3')).toBeInTheDocument();
     expect(includeDroppedLogsMock).toHaveBeenLastCalledWith(expect.objectContaining({ includeAdditionalLogs }));
+  });
+
+  describe('fitting the logs to the pane', () => {
+    it('keeps the log list at 80vh when not filling the pane', async () => {
+      setup();
+
+      expect(await screen.findByText('log message 3')).toBeInTheDocument();
+      const logRows = screen.getByTestId('logRows');
+      expect(logRows).toHaveStyle({ height: '80vh' });
+      // The logs section, which holds the list.
+      expect(logRows.parentElement).not.toHaveStyle({ flexGrow: '1' });
+    });
+
+    it('lets the log list fill the pane when fillPane is set', async () => {
+      setup({ fillPane: true });
+
+      expect(await screen.findByText('log message 3')).toBeInTheDocument();
+      const logRows = screen.getByTestId('logRows');
+      expect(logRows).toHaveStyle({ position: 'relative', minHeight: '200px' });
+      expect(logRows).not.toHaveStyle({ height: '80vh' });
+      expect(logRows.parentElement).toHaveStyle({ flexGrow: '1' });
+    });
+
+    it('does not fill the pane when there are no logs to show', async () => {
+      setup({ fillPane: true }, undefined, []);
+
+      expect(await screen.findByText('No logs found.')).toBeInTheDocument();
+      expect(screen.getByTestId('logRows').parentElement).not.toHaveStyle({ flexGrow: '1' });
+    });
+
+    it.each([
+      { fillPane: true, visualisationType: 'logs', hasData: true, fills: true },
+      { fillPane: false, visualisationType: 'logs', hasData: true, fills: false },
+      { fillPane: true, visualisationType: 'table', hasData: true, fills: false },
+      { fillPane: true, visualisationType: 'logs', hasData: false, fills: false },
+    ] as const)(
+      'shouldFillPane returns $fills for fillPane=$fillPane, $visualisationType, hasData=$hasData',
+      ({ fillPane, visualisationType, hasData, fills }) => {
+        expect(shouldFillPane(fillPane, visualisationType, hasData)).toBe(fills);
+      }
+    );
   });
 
   it('should render logs', async () => {
