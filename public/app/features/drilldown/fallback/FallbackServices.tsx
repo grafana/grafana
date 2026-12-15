@@ -1,18 +1,26 @@
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { t, Trans } from '@grafana/i18n';
 import { DataSourcePicker } from '@grafana/runtime';
 import { Alert, Combobox, Icon, Input, LoadingPlaceholder, RadioButtonGroup, Stack, Text } from '@grafana/ui';
 import { useQueryParams } from 'app/core/hooks/useQueryParams';
 
-import { dataSourceParam, SIGNAL_TYPES, SIGNALS, signalLabels, type Signal } from '../datasources/dataSources';
+import {
+  type DataSourceChoices,
+  dataSourceParam,
+  SIGNAL_TYPES,
+  SIGNALS,
+  signalLabels,
+  type Signal,
+} from '../datasources/dataSources';
 import { useDataSourceChoices } from '../datasources/useDataSourceChoices';
 import { type PanelRange } from '../panels/panelClient';
 import { ServiceCard } from '../services/ServiceCard';
 
+import { discoverLabels } from './discoverLabels';
 import { DISCOVER_LABEL_PARAM, DISCOVER_SIGNAL_PARAM, fallbackChoices, labelParam } from './fallbackParams';
-import { SERVICE_LABELS } from './labelMap';
-import { MAX_VALUES, type OtherSignalNote, useFallbackServices } from './useFallbackServices';
+import { labelOptions } from './labelOptions';
+import { MAX_VALUES, type OtherSignalNote, resolveDatasourceUids, useFallbackServices } from './useFallbackServices';
 
 export interface FallbackServicesProps {
   range: PanelRange;
@@ -29,24 +37,55 @@ function noteText(note: OtherSignalNote): string {
   }
 }
 
+// The label names of the data source a signal reads, read once when the picker is first opened. Names that could not be
+// read are `undefined`, and the picker then offers the labels of its table without saying which exist.
+function useLabelNames(signal: Signal, datasourceChoices: DataSourceChoices, range: PanelRange) {
+  const choicesKey = JSON.stringify(datasourceChoices);
+  const { startMs, endMs } = range;
+
+  return useMemo(() => {
+    let names: Promise<string[] | undefined> | undefined;
+    const read = async () => {
+      const datasourceUid = (await resolveDatasourceUids(JSON.parse(choicesKey)))[signal];
+      if (datasourceUid === undefined) {
+        return undefined;
+      }
+      const found = await discoverLabels({ signal, datasourceUid, range: { startMs, endMs } });
+      return found.status === 'ok' ? found.labels : undefined;
+    };
+    return () => (names ??= read());
+  }, [signal, choicesKey, startMs, endMs]);
+}
+
 function LabelPicker({
   signal,
   label,
+  datasourceChoices,
+  range,
   onChange,
   ariaLabel,
 }: {
   signal: Signal;
   label: string;
+  datasourceChoices: DataSourceChoices;
+  range: PanelRange;
   onChange: (label: string) => void;
   ariaLabel: string;
 }) {
+  const readNames = useLabelNames(signal, datasourceChoices, range);
+  const absent = t('drilldown.fallback.label-absent', 'Not in this data source');
+  const options = useCallback(
+    async (input: string) => labelOptions(signal, await readNames(), input, absent),
+    [signal, readNames, absent]
+  );
+
   return (
     <Combobox
       aria-label={ariaLabel}
       width={30}
       createCustomValue
       value={label}
-      options={SERVICE_LABELS[signal].map((one) => ({ value: one }))}
+      options={options}
       onChange={(option) => onChange(option.value)}
     />
   );
@@ -95,6 +134,8 @@ export function FallbackServices({ range }: FallbackServicesProps) {
           <LabelPicker
             signal={signal}
             label={labels[signal]}
+            datasourceChoices={datasourceChoices}
+            range={range}
             ariaLabel={t('drilldown.fallback.label-aria', 'Label that holds the service name in {{signal}}', {
               signal: names[signal],
             })}
@@ -114,6 +155,8 @@ export function FallbackServices({ range }: FallbackServicesProps) {
               <LabelPicker
                 signal={one}
                 label={labels[one]}
+                datasourceChoices={datasourceChoices}
+                range={range}
                 ariaLabel={t('drilldown.fallback.label-aria', 'Label that holds the service name in {{signal}}', {
                   signal: names[one],
                 })}

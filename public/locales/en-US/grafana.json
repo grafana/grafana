@@ -9341,6 +9341,7 @@
       "discover-from": "Discover services from",
       "empty": "No service matches in this data source and label.",
       "error-title": "Could not load the services",
+      "label-absent": "Not in this data source",
       "label-aria": "Label that holds the service name in {{signal}}",
       "loading": "Loading services",
       "note-error": "Could not read the values",

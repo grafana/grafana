@@ -19,21 +19,22 @@ export interface DiscoverServicesOptions {
 
 type Raw = Record<string, unknown>;
 
-const isRecord = (value: unknown): value is Raw => typeof value === 'object' && value !== null && !Array.isArray(value);
+export const isRecord = (value: unknown): value is Raw =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
-const seconds = (ms: number) => Math.floor(ms / 1000);
+export const seconds = (ms: number) => Math.floor(ms / 1000);
 
-const proxy = (uid: string, path: string) => `/api/datasources/proxy/uid/${encodeURIComponent(uid)}/${path}`;
+export const proxy = (uid: string, path: string) => `/api/datasources/proxy/uid/${encodeURIComponent(uid)}/${path}`;
 
 const nameOrder = new Intl.Collator();
 
-function distinct(values: readonly string[]): string[] {
+export function distinct(values: readonly string[]): string[] {
   return [...new Set(values.map((value) => value.trim()).filter((value) => value !== ''))].sort(nameOrder.compare);
 }
 
 // Prometheus and Loki answer a label values request with the same envelope. A body without status success is a
 // failure even when the HTTP status is 200, as the panel client treats it.
-function envelopeValues(body: unknown): string[] {
+export function envelopeValues(body: unknown): string[] {
   if (!isRecord(body) || body.status !== 'success') {
     throw new Error(isRecord(body) && typeof body.error === 'string' ? body.error : 'Unexpected response');
   }
@@ -100,17 +101,28 @@ export async function discoverServices(options: DiscoverServicesOptions): Promis
   try {
     return { status: 'ok', values: distinct(await load(options)) };
   } catch (error) {
-    if (options.abortSignal?.aborted) {
-      throw error;
-    }
-    if (isFetchError(error)) {
-      const detail = isRecord(error.data) ? (error.data.message ?? error.data.error) : undefined;
-      return {
-        status: 'error',
-        httpStatus: error.status,
-        message: typeof detail === 'string' ? detail : (error.statusText ?? `HTTP ${error.status}`),
-      };
-    }
-    return { status: 'error', message: error instanceof Error ? error.message : String(error) };
+    return toErrorResult(error, options.abortSignal);
   }
+}
+
+export interface ErrorResult {
+  status: 'error';
+  message: string;
+  httpStatus?: number;
+}
+
+/** A failed request as a result, with the status and the message the data source gave. An aborted one rethrows. */
+export function toErrorResult(error: unknown, abortSignal?: AbortSignal): ErrorResult {
+  if (abortSignal?.aborted) {
+    throw error;
+  }
+  if (isFetchError(error)) {
+    const detail = isRecord(error.data) ? (error.data.message ?? error.data.error) : undefined;
+    return {
+      status: 'error',
+      httpStatus: error.status,
+      message: typeof detail === 'string' ? detail : (error.statusText ?? `HTTP ${error.status}`),
+    };
+  }
+  return { status: 'error', message: error instanceof Error ? error.message : String(error) };
 }

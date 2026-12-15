@@ -2,11 +2,13 @@ import { render, screen } from 'test/test-utils';
 
 import { type DataSourceInstanceSettings } from '@grafana/data';
 import { DataSourcePicker, locationService } from '@grafana/runtime';
+import { Combobox } from '@grafana/ui';
 
 import { ServiceCard } from '../services/ServiceCard';
 
 import { FallbackServices } from './FallbackServices';
-import { type FallbackServicesState, useFallbackServices } from './useFallbackServices';
+import { discoverLabels } from './discoverLabels';
+import { type FallbackServicesState, resolveDatasourceUids, useFallbackServices } from './useFallbackServices';
 
 jest.mock('@grafana/runtime', () => ({
   ...jest.requireActual('@grafana/runtime'),
@@ -15,7 +17,13 @@ jest.mock('@grafana/runtime', () => ({
 jest.mock('./useFallbackServices', () => ({
   ...jest.requireActual('./useFallbackServices'),
   useFallbackServices: jest.fn(),
+  resolveDatasourceUids: jest.fn(),
 }));
+jest.mock('./discoverLabels', () => ({ discoverLabels: jest.fn() }));
+jest.mock('@grafana/ui', () => {
+  const actual = jest.requireActual('@grafana/ui');
+  return { ...actual, Combobox: jest.fn(actual.Combobox) };
+});
 jest.mock('../services/ServiceCard', () => ({
   ServiceCard: jest.fn(({ name, scope }: { name: string; scope?: string }) => (
     <div data-testid="card">{scope ? `${name} in ${scope}` : name}</div>
@@ -25,6 +33,9 @@ jest.mock('../services/ServiceCard', () => ({
 const pickerMock = jest.mocked(DataSourcePicker);
 const hookMock = jest.mocked(useFallbackServices);
 const cardMock = jest.mocked(ServiceCard);
+const comboboxMock = jest.mocked(Combobox);
+const uidsMock = jest.mocked(resolveDatasourceUids);
+const labelsMock = jest.mocked(discoverLabels);
 const partial = jest.spyOn(locationService, 'partial').mockImplementation(() => {});
 
 const range = { startMs: 1_700_000_040_000, endMs: 1_700_003_640_000 };
@@ -58,6 +69,8 @@ beforeEach(() => {
   partial.mockClear();
   hookMock.mockReset();
   cardMock.mockClear();
+  uidsMock.mockReset().mockResolvedValue({ metrics: 'prom-1', logs: 'loki-1', traces: 'tempo-1', profiles: 'pyro-1' });
+  labelsMock.mockReset().mockResolvedValue({ status: 'ok', labels: ['app', 'job', 'zone'] });
   pickerMock.mockReset();
   pickerMock.mockImplementation(({ inputId, type, current, onChange }) => (
     <div
@@ -187,5 +200,76 @@ describe('FallbackServices', () => {
     expect(screen.getByText('Could not load the services')).toBeInTheDocument();
     expect(screen.getByText('prom down')).toBeInTheDocument();
     expect(screen.getByTestId('picker-drilldown-discover-metrics')).toBeInTheDocument();
+  });
+
+  describe('the label picker', () => {
+    // The options of a picker are a function of the typed text, which the real Combobox calls when its menu opens. Its
+    // menu is virtualized and draws nothing in jsdom, so the function is called as the Combobox would.
+    const optionsOf = (name: string) => {
+      const props = comboboxMock.mock.calls
+        .map(([one]) => one)
+        .reverse()
+        .find((one) => one['aria-label'] === `Label that holds the service name in ${name}`);
+      if (typeof props?.options !== 'function') {
+        throw new Error(`no options function for ${name}`);
+      }
+      return props.options;
+    };
+
+    it('offers the labels the data source has first, and says the others are not in it', async () => {
+      renderServices();
+
+      await expect(optionsOf('Metrics')('')).resolves.toEqual([
+        { value: 'job' },
+        { value: 'service', description: 'Not in this data source' },
+        { value: 'service_name', description: 'Not in this data source' },
+      ]);
+      expect(labelsMock).toHaveBeenCalledWith(
+        expect.objectContaining({ signal: 'metrics', datasourceUid: 'prom-1', range })
+      );
+    });
+
+    it('offers the label names of the data source that contain what is typed', async () => {
+      renderServices();
+
+      await expect(optionsOf('Metrics')('zon')).resolves.toEqual([{ value: 'zone' }]);
+    });
+
+    it('reads the names of each data source from the data source of its own signal', async () => {
+      renderServices();
+
+      await optionsOf('Logs')('');
+
+      expect(labelsMock).toHaveBeenCalledWith(expect.objectContaining({ signal: 'logs', datasourceUid: 'loki-1' }));
+    });
+
+    it('reads the names of a data source once, however often the picker is opened', async () => {
+      renderServices();
+      const options = optionsOf('Metrics');
+
+      await options('');
+      await options('job');
+
+      expect(labelsMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('still offers the labels of the table when the names could not be read, or the signal has no data source', async () => {
+      labelsMock.mockResolvedValue({ status: 'error', message: 'down' });
+      uidsMock.mockResolvedValue({});
+      renderServices();
+
+      await expect(optionsOf('Metrics')('')).resolves.toEqual([
+        { value: 'job' },
+        { value: 'service' },
+        { value: 'service_name' },
+      ]);
+      expect(labelsMock).not.toHaveBeenCalled();
+    });
+
+    it('reads nothing until the picker is opened', () => {
+      renderServices();
+
+      expect(labelsMock).not.toHaveBeenCalled();
+    });
   });
 });
