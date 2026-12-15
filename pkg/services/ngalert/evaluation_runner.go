@@ -131,10 +131,12 @@ func (r *evaluationRunner) stopEvaluation() {
 func (r *evaluationRunner) handOverAndStop() {
 	if r.handoverPeriod > 0 && r.leaveCluster != nil {
 		r.ng.Log.Info("Shutting down primary node, handing over alert rule evaluation", "handoverPeriod", r.handoverPeriod)
-		r.leaveCluster()
-
+		// Start counting before leaving, since leaving can block and the whole handover
+		// has to fit in the shutdown timeout.
 		timer := time.NewTimer(r.handoverPeriod)
 		defer timer.Stop()
+		r.leaveCluster()
+
 		select {
 		case <-timer.C:
 		case err, ok := <-r.done:

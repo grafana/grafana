@@ -215,7 +215,7 @@ func TestEvaluationRunner_HandoverOnShutdown(t *testing.T) {
 		cancel context.CancelFunc
 		done   chan error
 	}
-	start := func(t *testing.T, primary bool, handoverPeriod time.Duration) runnerHarness {
+	startWithLeaveDelay := func(t *testing.T, primary bool, handoverPeriod, leaveDelay time.Duration) runnerHarness {
 		t.Helper()
 		sched := &testSchedule{}
 		left := &atomic.Bool{}
@@ -223,7 +223,10 @@ func TestEvaluationRunner_HandoverOnShutdown(t *testing.T) {
 		runner := &evaluationRunner{
 			ng:             ng,
 			handoverPeriod: handoverPeriod,
-			leaveCluster:   func() { left.Store(true) },
+			leaveCluster: func() {
+				time.Sleep(leaveDelay)
+				left.Store(true)
+			},
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		done := make(chan error, 1)
@@ -231,6 +234,28 @@ func TestEvaluationRunner_HandoverOnShutdown(t *testing.T) {
 		synctest.Wait()
 		return runnerHarness{sched: sched, left: left, cancel: cancel, done: done}
 	}
+	start := func(t *testing.T, primary bool, handoverPeriod time.Duration) runnerHarness {
+		t.Helper()
+		return startWithLeaveDelay(t, primary, handoverPeriod, 0)
+	}
+
+	t.Run("handover period includes the time spent leaving the cluster", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			h := startWithLeaveDelay(t, true, 10*time.Second, 5*time.Second)
+			require.True(t, h.sched.started.Load())
+
+			h.cancel()
+			time.Sleep(9 * time.Second)
+			synctest.Wait()
+			require.True(t, h.left.Load())
+			require.False(t, h.sched.stopped.Load(), "evaluation should continue until the handover period ends")
+
+			time.Sleep(time.Second)
+			synctest.Wait()
+			require.True(t, h.sched.stopped.Load(), "a slow leave should not extend the handover period")
+			require.NoError(t, <-h.done)
+		})
+	})
 
 	t.Run("primary leaves the cluster and keeps evaluating for the handover period", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
