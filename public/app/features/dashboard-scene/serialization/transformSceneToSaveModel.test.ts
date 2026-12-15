@@ -153,6 +153,7 @@ jest.mock('@grafana/runtime', () => ({
       dataTrails: false,
     },
     theme2: {
+      ...jest.requireActual('@grafana/runtime').config.theme2,
       visualization: {
         getColorByName: jest.fn().mockReturnValue('red'),
       },

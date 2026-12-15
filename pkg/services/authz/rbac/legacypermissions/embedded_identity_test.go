@@ -2,6 +2,7 @@ package legacypermissions_test
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	"github.com/grafana/authlib/types"
@@ -19,11 +20,16 @@ import (
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
-type observingMigratedResolver struct{ requester identity.Requester }
+// observingMigratedResolver records the last requester. It returns the grants for
+// the requester UID, as Zanzana returns the grants for the subject.
+type observingMigratedResolver struct {
+	requester identity.Requester
+	grants    map[string][]ac.Permission
+}
 
 func (r *observingMigratedResolver) ResolveCurrentUserPermissions(_ context.Context, requester identity.Requester, _ bool) ([]ac.Permission, error) {
 	r.requester = requester
-	return nil, nil
+	return slices.Clone(r.grants[requester.GetUID()]), nil
 }
 
 func TestIntegrationEmbeddedLegacySentinelAssertions(t *testing.T) {

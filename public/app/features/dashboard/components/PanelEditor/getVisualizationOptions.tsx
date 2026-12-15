@@ -287,7 +287,7 @@ export interface OptionPaneRenderProps2 {
   currentOptions: Record<string, unknown>;
   currentFieldConfig: FieldConfigSource;
   reportInteractionUI: 'panel-edit' | 'view-panel' | 'quick-edits';
-  onOptionsChange?: (options: Record<string, unknown>, name: string, category: string) => void;
+  onOptionsChange?: (options: Record<string, unknown>, name: string, category: string, path: string) => void;
   onFieldConfigChange?: (fieldConfig: FieldConfigSource, name: string, category: string) => void;
   varMappingsEnabled?: boolean;
 }
@@ -329,7 +329,7 @@ export function getVisualizationOptions2(props: OptionPaneRenderProps2): Options
       // Switching to replace here would break editors that emit partial values for their own path.
       const option = panelOptionItems.find((item) => item.path === path);
       if (props.onOptionsChange) {
-        props.onOptionsChange(newOptions, option?.name ?? path, option?.category?.[0] ?? plugin.meta.name);
+        props.onOptionsChange(newOptions, option?.name ?? path, option?.category?.[0] ?? plugin.meta.name, path);
       } else {
         panel.onOptionsChange(newOptions);
       }

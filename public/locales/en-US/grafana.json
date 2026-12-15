@@ -11170,6 +11170,7 @@
       "legend": {
         "category": "Legend",
         "description-limit": "Limits how many items are shown by default",
+        "description-sort-by": "Sort legend items by name or by a calculation",
         "description-values": "Select values or calculations to show in legend",
         "mode-options": {
           "label-list": "List",
@@ -11179,6 +11180,8 @@
         "name-mode": "Mode",
         "name-overflow": "Overflow",
         "name-placement": "Placement",
+        "name-sort-by": "Sort by",
+        "name-sort-direction": "Sort direction",
         "name-values": "Values",
         "name-visibility": "Visibility",
         "name-width": "Width",
@@ -11186,6 +11189,7 @@
           "label-ellipsis": "Ellipsis",
           "label-wrap": "Wrap"
         },
+        "placeholder-sort-by": "None",
         "placeholder-width": "Auto, px, or % (e.g. 220 or 35%)",
         "placement-options": {
           "label-bottom": "Bottom",
@@ -11195,6 +11199,13 @@
           "hidden": "Hidden",
           "values_one": "{{count}} value",
           "values_other": "{{count}} values"
+        },
+        "sort-by-options": {
+          "label-name": "Name"
+        },
+        "sort-direction-options": {
+          "label-ascending": "Ascending",
+          "label-descending": "Descending"
         }
       },
       "stacking": {
@@ -14237,6 +14248,15 @@
       "error-conflict": "Someone else saved this notebook first.",
       "error-title": "Notebook not saved"
     },
+    "create-page": {
+      "context-title": "Notebook: {{title}}",
+      "error": "Failed to create page",
+      "exec-summary": "Create page as an executive summary",
+      "menu": "Create page with Assistant",
+      "presentation": "Create page as a presentation",
+      "save-error": "Your latest changes could not be saved, so the page was not created",
+      "title": "Page"
+    },
     "delete": {
       "body": "Are you sure you want to delete \"{{title}}\"?",
       "confirm": "Delete",
@@ -14252,7 +14272,8 @@
       "error": "Failed to export notebook",
       "label": "Export",
       "pdf": "Export as PDF",
-      "pdf-popup-blocked": "Your browser blocked the PDF export tab"
+      "pdf-popup-blocked": "Your browser blocked the PDF export tab",
+      "save-error": "Your latest changes could not be saved, so the export was cancelled"
     },
     "history": {
       "add-block": "Add block",
@@ -14443,6 +14464,10 @@
         "placeholder-min": "auto",
         "placeholder-unit": "none"
       }
+    },
+    "strings": {
+      "remove-aria-label": "Remove {{value}}",
+      "remove-item-aria-label": "Remove item {{index}}"
     },
     "units": {
       "clear-tooltip": "Clear unit selection"
@@ -15054,9 +15079,38 @@
       "text-disabled": "Disabled"
     },
     "plugin-docs": {
+      "breadcrumb-label": "Documentation breadcrumb",
+      "callout": {
+        "caution": "Caution",
+        "important": "Important",
+        "note": "Note",
+        "tip": "Tip",
+        "warning": "Warning"
+      },
+      "copy-code": "Copy code",
+      "empty": {
+        "title": "No documentation is available for this version"
+      },
+      "error": {
+        "title": "Failed to load the documentation"
+      },
+      "grafana-com-link": "View the documentation on grafana.com",
+      "loading": "Loading documentation...",
+      "nav-heading": "Documentation",
+      "nav-version": "Version {{version}}",
       "newer-only": {
         "link": "View the documentation on grafana.com",
         "title": "Documentation is available for a newer version of this plugin"
+      },
+      "not-found": {
+        "link": "Go to the documentation home",
+        "title": "Page not found"
+      },
+      "unsupported": {
+        "title": "This documentation needs a newer version of Grafana to be shown here"
+      },
+      "video": {
+        "play": "Play video: {{title}}"
       }
     },
     "plugin-enterprise-badge": {
@@ -17545,6 +17599,25 @@
       "label-none": "None",
       "label-value": "Value"
     },
+    "comparison": {
+      "basis": "over {{duration}}",
+      "down": "Down",
+      "start": "Starting value: {{value}}",
+      "tooltip-down": "Down",
+      "tooltip-flat": "No change",
+      "tooltip-up": "Up",
+      "up": "Up"
+    },
+    "comparison-options": {
+      "label-full": "Full",
+      "label-off": "Off",
+      "label-short": "Short"
+    },
+    "comparison-value-options": {
+      "label-absolute": "Absolute",
+      "label-both": "Both",
+      "label-percent": "Percent"
+    },
     "description-graph-mode": "Stat panel graph / sparkline mode",
     "description-text-mode": "Control if name and value is displayed or just name",
     "graph-mode": {
@@ -17560,6 +17633,8 @@
     "name-color-modcolor-mode-options": {
       "label": "Color mode"
     },
+    "name-comparison": "Comparison",
+    "name-comparison-value": "Comparison value",
     "name-graph-mode": "Graph mode",
     "name-layout": "Layout",
     "name-show-percent-change": "Show percent change",
