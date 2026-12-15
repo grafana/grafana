@@ -272,7 +272,8 @@
       "metadata": {
         "name": "alerting.ruleQualityTeamPolicies",
         "resourceVersion": "1794592743390",
-        "creationTimestamp": "2026-11-13T17:59:03Z"
+        "creationTimestamp": "2026-11-13T17:59:03Z",
+        "deletionTimestamp": "2026-12-08T19:05:15Z"
       },
       "spec": {
         "description": "Enable team-scoped alert rule quality policies, one per team, alongside the org policy.",
@@ -1825,6 +1826,20 @@
       },
       "spec": {
         "description": "Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story",
+        "stage": "experimental",
+        "codeowner": "@grafana/sharing-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "dashboard.notebookFolders",
+        "resourceVersion": "1797265042395",
+        "creationTimestamp": "2026-12-14T16:17:22Z"
+      },
+      "spec": {
+        "description": "Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one",
         "stage": "experimental",
         "codeowner": "@grafana/sharing-squad",
         "frontend": true,
@@ -3835,6 +3850,7 @@
         "name": "grafana.mobileEditDeprecation",
         "resourceVersion": "1796653343284",
         "creationTimestamp": "2026-10-21T16:14:15Z",
+        "deletionTimestamp": "2026-12-15T13:05:54Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-12-07 14:22:23.284088 +0000 UTC"
         }
