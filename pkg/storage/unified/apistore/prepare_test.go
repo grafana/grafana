@@ -1865,6 +1865,36 @@ func TestEnsureParentFolderWritable(t *testing.T) {
 		require.NoError(t, err)
 	})
 
+	unavailableOn := func(store *folderReadStore, name string) {
+		read := store.read
+		store.read = func(ctx context.Context, req *resourcepb.ReadRequest) (*resourcepb.ReadResponse, error) {
+			if req.Key.Name == name {
+				return nil, grpcstatus.Error(grpccodes.Unavailable, "storage unavailable")
+			}
+			return read(ctx, req)
+		}
+	}
+
+	t.Run("a backend error reading a folder above returns a retryable error", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		unavailableOn(s.store.(*folderReadStore), "b")
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+	})
+
+	t.Run("a backend error reading the folder moved out of returns a retryable error", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", ""), folder("b", "a"), folder("c", "b"))
+		unavailableOn(s.store.(*folderReadStore), "c")
+		_, err := s.prepareObjectForUpdate(ctx, dashboardIn(t, "x"), dashboardIn(t, "c"))
+		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+	})
+
+	t.Run("a cycle above ends the walk and allows the write", func(t *testing.T) {
+		s, _ := newStorage(t, folder("a", "c"), folder("b", "a"), folder("c", "b"))
+		_, err := s.prepareObjectForStorage(ctx, dashboardIn(t, "c"))
+		require.NoError(t, err)
+	})
+
 	t.Run("an update that keeps the folder does not walk", func(t *testing.T) {
 		s, reads := newStorage(t, labelled(folder("a", "")), folder("b", "a"), folder("c", "b"))
 		updated := dashboardIn(t, "c")

@@ -464,8 +464,8 @@ func (s *Storage) ensureParentFolderWritable(ctx context.Context, obj, previous 
 // obj for deletion, or would miss what lands there. A folder being deleted cannot move either.
 //
 // Folders other than parent are read as the service identity, so folders the caller cannot see still
-// count. A walk that cannot finish allows the write: the check is best effort, and the cascade
-// controller lists a folder's contents again before releasing it. A dual-write copy of a create or
+// count. A folder that is gone or a chain that loops ends the walk and allows the write; any other
+// read failure returns a retryable error, as the tree could not be checked. A dual-write copy of a create or
 // update legacy storage already accepted is not checked: legacy is the source of truth then, and rejecting the copy
 // would leave the two stores apart.
 func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, parent, previous utils.GrafanaMetaAccessor) error {
@@ -536,24 +536,17 @@ func (s *Storage) checkFolderTreesNotTerminating(ctx context.Context, obj, paren
 	}
 
 	span.SetAttributes(attribute.Int("folder_reads", reads))
+	if err := folders.TerminatingCheckError(walkErr); err != nil {
+		span.SetAttributes(attribute.String("outcome", "unavailable"))
+		logging.FromContext(ctx).Warn("Could not check whether the folder tree is being deleted", "error", walkErr)
+		return err
+	}
 	if walkErr != nil {
-		span.SetAttributes(attribute.String("outcome", "error"))
-		logFolderCheckStopped(ctx, walkErr)
-		return nil
+		// A folder that is gone is expected, for example when moving out of a deleted folder.
+		logging.FromContext(ctx).Debug("Stopped checking the folder tree early", "error", walkErr)
 	}
 	span.SetAttributes(attribute.String("outcome", "allowed"))
 	return nil
-}
-
-// logFolderCheckStopped logs why a terminating check could not finish. A folder that is gone is
-// expected, for example when moving out of a deleted folder, so it is only logged at debug level.
-func logFolderCheckStopped(ctx context.Context, err error) {
-	logger := logging.FromContext(ctx)
-	if apierrors.IsNotFound(err) {
-		logger.Debug("Could not check every folder for a delete in progress", "error", err)
-		return
-	}
-	logger.Warn("Could not check every folder for a delete in progress", "error", err)
 }
 
 func (s *Storage) ensureRepoManagedByParentFolder(ctx context.Context, obj utils.GrafanaMetaAccessor) error {

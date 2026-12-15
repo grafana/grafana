@@ -82,6 +82,23 @@ func validateOwnerReferencesOnManagedFolder(obj *folders.Folder, old *folders.Fo
 
 // the k6 app manages its own subfolders through a service account, so only
 // other identities are kept out of the k6 tree (same rule as k6 visibility)
+// preserveTerminatingLabelOnUpdate keeps the terminating label on an update that omits it, so a client
+// rewriting a folder cannot end the protection while a sync cascade still walks its tree. Setting the
+// label to "false" removes it, the way to recover a folder a failed cascade left marked.
+func preserveTerminatingLabelOnUpdate(f, old *folders.Folder) {
+	if old.Labels[utils.LabelKeyFolderTerminating] != utils.LabelValueFolderTerminating {
+		return
+	}
+	if f.Labels[utils.LabelKeyFolderTerminating] == "false" {
+		delete(f.Labels, utils.LabelKeyFolderTerminating)
+		return
+	}
+	if f.Labels == nil {
+		f.Labels = map[string]string{}
+	}
+	f.Labels[utils.LabelKeyFolderTerminating] = utils.LabelValueFolderTerminating
+}
+
 // validateTerminatingLabel rejects API writes that set the terminating label (old is nil on create).
 // It blocks every write under the folder, so only the server's cascade, whose writes skip admission,
 // may set it. Keeping it, or removing one a failed cascade left behind, is allowed.

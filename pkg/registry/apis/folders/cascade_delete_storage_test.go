@@ -471,6 +471,8 @@ type fakeFolderStorage struct {
 	stamped  []string
 	updates  int
 	getErr   map[string]error
+	// userGetErr fails reads by name for callers other than the service identity, as an access check would.
+	userGetErr map[string]error
 	// deleteCalls lists every Delete call, whether or not it found the folder.
 	deleteCalls []string
 	// finalizersChangedOnUpdate lists folders whose finalizers an update changed.
@@ -709,9 +711,12 @@ func TestPendingDeleteOptionalInterfaces(t *testing.T) {
 	}
 }
 
-func (f *fakeFolderStorage) Get(_ context.Context, name string, _ *metav1.GetOptions) (runtime.Object, error) {
+func (f *fakeFolderStorage) Get(ctx context.Context, name string, _ *metav1.GetOptions) (runtime.Object, error) {
 	if f.beforeGet != nil {
 		f.beforeGet(name)
+	}
+	if err := f.userGetErr[name]; err != nil && !identity.IsServiceIdentity(ctx) {
+		return nil, err
 	}
 	if err := f.getErr[name]; err != nil {
 		return nil, err
@@ -1502,6 +1507,28 @@ func TestCascadeDelete_FailedWalkRemovesTheTerminatingLabel(t *testing.T) {
 	}
 }
 
+func TestCascadeDelete_FailedWalkLeavesAnotherWalksLabel(t *testing.T) {
+	// Two sync deletes of one folder share its label: one that fails must not end the other's protection.
+	setKubernetesFolderCascadeDeleteToggle(t, true)
+
+	root := newFolder("root")
+	root.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+	store := &fakeFolderStorage{existing: map[string]*foldersv1.Folder{"root": root, "child": newFolder("child")}}
+	searcher := &fakeCascadeSearcher{
+		childrenByParent:   map[string][]string{"root": {"child"}},
+		dashboardsByFolder: map[string][]string{"child": {"dash-1"}},
+	}
+	s, dyn := newDashboardCascade(store, searcher, unstructuredDashboard("default", "dash-1"))
+	dyn.PrependReactor("delete", "dashboards", func(k8stesting.Action) (bool, runtime.Object, error) {
+		return true, nil, errors.New("delete failed")
+	})
+
+	_, _, err := s.Delete(ctxWithNamespace(), "root", nil, forceDelete())
+	require.Error(t, err)
+	require.Equal(t, utils.LabelValueFolderTerminating, store.existing["root"].Labels[utils.LabelKeyFolderTerminating], "another walk stamped root")
+	require.NotContains(t, store.existing["child"].Labels, utils.LabelKeyFolderTerminating, "this walk stamped child")
+}
+
 func TestCascadeDelete_ContentSearchErrorAborts(t *testing.T) {
 	unavailable := &resourcepb.ErrorResult{
 		Code:    http.StatusServiceUnavailable,
@@ -1816,22 +1843,11 @@ func TestCascadeDelete_RejectsCollectionDeleteOfFinalizerFolders(t *testing.T) {
 		require.True(t, apierrors.IsConflict(err), "got %v", err)
 	})
 
-	t.Run("a walk that failed is not reused for a sibling", func(t *testing.T) {
-		store := newStore(terminatingParent(), childOf("one", "parent"), childOf("two", "parent"))
-		reads := 0
-		store.beforeGet = func(name string) {
-			if name != "parent" {
-				return
-			}
-			reads++
-			if reads == 1 {
-				store.getErr = map[string]error{"parent": errors.New("transient")}
-			} else {
-				store.getErr = nil
-			}
-		}
+	t.Run("a walk that a backend error stopped rejects the delete as retryable", func(t *testing.T) {
+		store := newStore(newFolder("grand"), childOf("parent", "grand"), childOf("child", "parent"))
+		store.getErr = map[string]error{"grand": errors.New("storage unavailable")}
 		_, err := deleter(t, store).DeleteCollection(ctxWithNamespace(), nil, &metav1.DeleteOptions{}, nil)
-		require.True(t, apierrors.IsConflict(err), "the second sibling reads the parent again, got %v", err)
+		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
 		require.False(t, store.deletedCollection)
 	})
 
@@ -2375,7 +2391,7 @@ func TestCascadeDelete_FinalizerFolderChecksContentsAccess(t *testing.T) {
 		// A grant scoped to the folder being deleted says nothing about its parent.
 		setCascadeToggles(t, false, true)
 		store := subfolderOf(false)
-		store.getErr = map[string]error{"parent": apierrors.NewForbidden(foldersv1.FolderResourceInfo.GroupResource(), "parent", errors.New("denied"))}
+		store.userGetErr = map[string]error{"parent": apierrors.NewForbidden(foldersv1.FolderResourceInfo.GroupResource(), "parent", errors.New("denied"))}
 		access := &recordingAccessClient{}
 		s := &cascadeDeleteStorage{Storage: store, accessClient: access}
 
@@ -2560,6 +2576,17 @@ func TestCascadeDelete_RejectsDeleteUnderTerminatingAncestor(t *testing.T) {
 		_, _, err := s.Delete(serviceCtx, "child", nil, forceDelete())
 		require.NoError(t, err)
 		require.Equal(t, []string{"child"}, store.deleted)
+	})
+
+	t.Run("a backend error reading a folder above rejects the delete as retryable", func(t *testing.T) {
+		setCascadeToggles(t, false, false)
+		store := tree()
+		store.getErr = map[string]error{"grand": errors.New("storage unavailable")}
+		s := &cascadeDeleteStorage{Storage: store}
+
+		_, _, err := s.Delete(ctxWithNamespace(), "child", nil, &metav1.DeleteOptions{})
+		require.True(t, apierrors.IsServiceUnavailable(err), "got %v", err)
+		require.Empty(t, store.deleted)
 	})
 
 	t.Run("a delete with no terminating ancestor proceeds", func(t *testing.T) {

@@ -376,14 +376,15 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 		}
 	}
 
-	if err := s.markTerminating(ctx, name, deleteOptions); err != nil {
-		if s.walkedGone(ctx, walked, err, requested) {
+	stamped, markErr := s.markTerminating(ctx, name, deleteOptions)
+	if markErr != nil {
+		if s.walkedGone(ctx, walked, markErr, requested) {
 			return nil, false, nil
 		}
-		return nil, false, err
+		return nil, false, markErr
 	}
 	// The stamp now blocks every write under the folder, so a walk that fails must not leave it behind.
-	defer s.unmarkTerminatingOnFailure(ctx, walked, deleteOptions, &err)
+	defer s.unmarkTerminatingOnFailure(ctx, walked, stamped, deleteOptions, &err)
 
 	// The stamp changes resourceVersion itself; retain the UID pin, but do not
 	// apply the caller's pre-stamp version to the final delete.
@@ -817,6 +818,11 @@ func (s *cascadeDeleteStorage) newCollectionAncestorCheck(rememberAllowed bool) 
 			}
 			var walkErr error
 			terminating, walkErr = s.terminatingAncestor(ctx, ns, f.Name, parentUID)
+			if terminating == "" {
+				if err := foldersv1.TerminatingCheckError(walkErr); err != nil {
+					return err
+				}
+			}
 			if walkErr == nil && (terminating != "" || rememberAllowed) {
 				mu.Lock()
 				// A concurrent walk may have found a folder being deleted; never replace that with an allow.
@@ -836,7 +842,10 @@ func (s *cascadeDeleteStorage) checkNoTerminatingAncestor(ctx context.Context, n
 	if folder.IsRootFolderUID(parentUID) {
 		return nil
 	}
-	terminating, _ := s.terminatingAncestor(ctx, ns, name, parentUID)
+	terminating, err := s.terminatingAncestor(ctx, ns, name, parentUID)
+	if terminating == "" {
+		return foldersv1.TerminatingCheckError(err)
+	}
 	return terminatingAncestorError(name, parentUID, terminating)
 }
 
@@ -849,8 +858,7 @@ func terminatingAncestorError(name, parentUID, terminating string) error {
 
 // terminatingAncestor returns the folder being deleted among parentUID and the folders above it, or ""
 // if there is none. They are read as the service identity so hidden ones still count. A walk that
-// cannot finish, for example on a parent that cannot be read, returns "" with the error, which callers
-// treat as allowing the delete: it never depended on reading the parent.
+// cannot finish returns "" with the error; foldersv1.TerminatingCheckError decides what it means.
 func (s *cascadeDeleteStorage) terminatingAncestor(ctx context.Context, ns authlib.NamespaceInfo, name, parentUID string) (string, error) {
 	serviceCtx := identity.WithServiceIdentityContext(ctx, ns.OrgID, func(id *identity.StaticRequester) {
 		id.Namespace = ns.Value
@@ -871,12 +879,12 @@ func (s *cascadeDeleteStorage) terminatingAncestor(ctx context.Context, ns authl
 		}
 	}
 	if err != nil {
-		// A parent that is gone is expected here, so it is not worth a warning.
 		logger := logging.FromContext(ctx).With("folder", name, "parent", parentUID, "error", err)
-		if apierrors.IsNotFound(err) {
-			logger.Debug("Could not check every folder above for a delete in progress")
+		if foldersv1.TerminatingCheckError(err) == nil {
+			// A parent that is gone is expected here, so it is not worth a warning.
+			logger.Debug("Stopped checking the folders above early")
 		} else {
-			logger.Warn("Could not check every folder above for a delete in progress")
+			logger.Warn("Could not check whether a folder above is being deleted")
 		}
 	}
 	return "", err
@@ -971,7 +979,12 @@ func (s *cascadeDeleteStorage) checkFolderDeleteAccess(ctx context.Context, user
 // markTerminating stamps the terminating label on the folder so the in-progress subtree deletion is
 // observable before its leaves are removed. It honors the delete dry-run so a dry-run folder delete
 // does not actually mutate folders.
-func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, name string, options *metav1.DeleteOptions) error {
+//
+// It reports whether this call added the label: a folder another walk already stamped keeps that walk's
+// label, which only that walk may remove. The update re-reads the stored folder on a conflict, so the
+// answer is decided atomically with the write.
+func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, name string, options *metav1.DeleteOptions) (bool, error) {
+	stamped := false
 	objInfo := rest.DefaultUpdatedObjectInfo(nil, func(_ context.Context, newObj, oldObj runtime.Object) (runtime.Object, error) {
 		// Updates may retry against a replacement; check the current stored object
 		// on every attempt before stamping or allowing any cascade work.
@@ -992,6 +1005,7 @@ func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, name string,
 		if labels == nil {
 			labels = map[string]string{}
 		}
+		stamped = labels[utils.LabelKeyFolderTerminating] != utils.LabelValueFolderTerminating
 		labels[utils.LabelKeyFolderTerminating] = utils.LabelValueFolderTerminating
 		meta.SetLabels(labels)
 		return obj, nil
@@ -1002,16 +1016,15 @@ func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, name string,
 		updateOpts.DryRun = options.DryRun
 	}
 	_, _, err := s.Update(ctx, name, objInfo, nil, nil, false, updateOpts)
-	return err
+	return stamped, err
 }
 
 // unmarkTerminatingOnFailure removes the terminating label markTerminating stamped on walked when the
 // walk failed, best effort. It runs after the request may have been cancelled, so it gets its own
 // deadline, and it leaves alone a folder that replaced walked under the same name. A dry run stamped
-// nothing. Two sync cascades over the same folder share one label, so one that fails can remove it
-// while the other still walks; that only reopens the race the check already accepts.
-func (s *cascadeDeleteStorage) unmarkTerminatingOnFailure(ctx context.Context, walked *foldersv1.Folder, options *metav1.DeleteOptions, walkErr *error) {
-	if *walkErr == nil || dryrun.IsDryRun(options.DryRun) {
+// nothing, and a walk only removes a label it added itself (stamped), never another walk's.
+func (s *cascadeDeleteStorage) unmarkTerminatingOnFailure(ctx context.Context, walked *foldersv1.Folder, stamped bool, options *metav1.DeleteOptions, walkErr *error) {
+	if !stamped || *walkErr == nil || dryrun.IsDryRun(options.DryRun) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)

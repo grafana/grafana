@@ -593,6 +593,7 @@ func (b *FolderAPIBuilder) Mutate(ctx context.Context, a admission.Attributes, _
 			return fmt.Errorf("old obj is not folders.Folder")
 		}
 		preserveCascadeDeleteFinalizerOnUpdate(f, old)
+		preserveTerminatingLabelOnUpdate(f, old)
 		return nil
 	}
 	return nil

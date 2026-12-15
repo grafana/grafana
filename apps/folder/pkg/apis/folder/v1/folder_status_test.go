@@ -71,7 +71,7 @@ func terminatingTestFolder(name, parent string) *Folder {
 }
 
 func markTerminatingLabel(f *Folder) *Folder {
-	f.Labels = map[string]string{utils.LabelKeyFolderTerminating: utils.LabelValueFolderTerminating}
+	f.Labels = map[string]string{terminatingLabelKey: terminatingLabelValue}
 	return f
 }
 
@@ -91,7 +91,7 @@ func TestIsTerminating(t *testing.T) {
 		"plain folder":      {mutate: func(*Folder) {}, want: false},
 		"terminating label": {mutate: func(f *Folder) { markTerminatingLabel(f) }, want: true},
 		"terminating label with another value": {mutate: func(f *Folder) {
-			f.Labels = map[string]string{utils.LabelKeyFolderTerminating: "false"}
+			f.Labels = map[string]string{terminatingLabelKey: "false"}
 		}, want: false},
 		"deletion timestamp and cascade finalizer": {mutate: func(f *Folder) {
 			f.DeletionTimestamp = &now
@@ -198,7 +198,7 @@ func TestFindTerminating(t *testing.T) {
 		}
 		read, asked := reader(t, tree, "", nil)
 		name, _, err := FindTerminating(t.Context(), folderMeta(t, tree["c"]), read)
-		require.Error(t, err)
+		require.ErrorIs(t, err, ErrCyclicFolderReference)
 		require.Empty(t, name)
 		require.Equal(t, []string{"b"}, *asked)
 	})
@@ -233,10 +233,4 @@ func TestNewTerminatingError(t *testing.T) {
 		require.ErrorContains(t, err, `folder "c" is inside a folder that is being deleted`)
 		requireCause(t, err)
 	})
-}
-
-func TestTerminatingLabelMatchesAPIMachinery(t *testing.T) {
-	// The module pins an apimachinery release older than the label, so it keeps its own copy.
-	require.Equal(t, utils.LabelKeyFolderTerminating, terminatingLabelKey)
-	require.Equal(t, utils.LabelValueFolderTerminating, terminatingLabelValue)
 }

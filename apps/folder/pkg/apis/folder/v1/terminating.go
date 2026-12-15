@@ -52,7 +52,7 @@ func FindTerminating(ctx context.Context, start utils.GrafanaMetaAccessor, read 
 			return "", inspected, nil
 		}
 		if seen[parent] {
-			return "", inspected, fmt.Errorf("cyclic folder reference at %q", parent)
+			return "", inspected, fmt.Errorf("%w at %q", ErrCyclicFolderReference, parent)
 		}
 		next, err := read(ctx, parent)
 		if err != nil {
@@ -60,6 +60,20 @@ func FindTerminating(ctx context.Context, start utils.GrafanaMetaAccessor, read 
 		}
 		current = next
 	}
+}
+
+// ErrCyclicFolderReference is returned by FindTerminating for a folder chain that loops.
+var ErrCyclicFolderReference = errors.New("cyclic folder reference")
+
+// TerminatingCheckError is the outcome of a write whose FindTerminating walk stopped early with err. A
+// folder that is gone or a chain that loops cannot hold a delete in progress above it, so the write is
+// allowed (nil). Any other failure means the tree could not be checked, which returns a retryable
+// error rather than letting the write race a delete.
+func TerminatingCheckError(err error) error {
+	if err == nil || apierrors.IsNotFound(err) || errors.Is(err, ErrCyclicFolderReference) {
+		return nil
+	}
+	return apierrors.NewServiceUnavailable("could not check whether the folder tree is being deleted")
 }
 
 // CauseTypeFolderTerminating marks a write rejected because its folder tree is being deleted, so clients
