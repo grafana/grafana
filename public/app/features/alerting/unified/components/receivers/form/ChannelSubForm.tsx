@@ -345,26 +345,26 @@ export function ChannelSubForm<R extends ChannelValues>({
           </Stack>
         </Stack>
         {notifier && (
-          <IntegrationTemplateKindContext.Provider value={templateKind}>
-            <Box width="100%" maxWidth={67}>
-              {selectedType === 'email' && alertManagerSourceName === GRAFANA_RULES_SOURCE_NAME && (
-                <EmailIntegrationBannerComponent />
-              )}
-              {showTelegramWarning && (
-                <Alert
-                  title={t(
-                    'alerting.contact-points.telegram.parse-mode-warning-title',
-                    'Telegram messages are limited to 4096 UTF-8 characters.'
-                  )}
-                  severity="warning"
-                >
-                  <Trans i18nKey="alerting.contact-points.telegram.parse-mode-warning-body">
-                    If you use a <Text variant="code">parse_mode</Text> option other than{' '}
-                    <Text variant="code">None</Text>, truncation may result in an invalid message, causing the
-                    notification to fail. For longer messages, we recommend using an alternative contact method.
-                  </Trans>
-                </Alert>
-              )}
+          <Box width="100%" maxWidth={67}>
+            {selectedType === 'email' && alertManagerSourceName === GRAFANA_RULES_SOURCE_NAME && (
+              <EmailIntegrationBannerComponent />
+            )}
+            {showTelegramWarning && (
+              <Alert
+                title={t(
+                  'alerting.contact-points.telegram.parse-mode-warning-title',
+                  'Telegram messages are limited to 4096 UTF-8 characters.'
+                )}
+                severity="warning"
+              >
+                <Trans i18nKey="alerting.contact-points.telegram.parse-mode-warning-body">
+                  If you use a <Text variant="code">parse_mode</Text> option other than <Text variant="code">None</Text>
+                  , truncation may result in an invalid message, causing the notification to fail. For longer messages,
+                  we recommend using an alternative contact method.
+                </Trans>
+              </Alert>
+            )}
+            <IntegrationTemplateKindContext.Provider value={templateKind}>
               <ChannelOptions<R>
                 defaultValues={defaultValues}
                 selectedChannelOptions={mandatoryOptions.length ? mandatoryOptions : optionalOptions}
@@ -400,13 +400,13 @@ export function ChannelSubForm<R extends ChannelValues>({
                   />
                 </CollapsibleSection>
               )}
-              <CollapsibleSection
-                label={t('alerting.channel-sub-form.label-notification-settings', 'Notification settings')}
-              >
-                <CommonSettingsComponent pathPrefix={pathPrefix} readOnly={!isEditable} />
-              </CollapsibleSection>
-            </Box>
-          </IntegrationTemplateKindContext.Provider>
+            </IntegrationTemplateKindContext.Provider>
+            <CollapsibleSection
+              label={t('alerting.channel-sub-form.label-notification-settings', 'Notification settings')}
+            >
+              <CommonSettingsComponent pathPrefix={pathPrefix} readOnly={!isEditable} />
+            </CollapsibleSection>
+          </Box>
         )}
       </Stack>
     </Box>
