@@ -110,6 +110,9 @@ func (r *DualReadWriter) Delete(ctx context.Context, opts DualWriteOptions) (*Pa
 		return r.deleteFolder(ctx, opts)
 	}
 
+	run := r.startChangeSet(ctx, changeSetRequest{ref: opts.Ref, operation: ChangeSetDeleteFile, path: opts.Path})
+	defer run.stop()
+
 	// Read the file from the default branch as it won't exist in the possibly new branch
 	file, err := r.repo.Read(ctx, opts.Path, "")
 	if err != nil {
@@ -131,6 +134,8 @@ func (r *DualReadWriter) Delete(ctx context.Context, opts DualWriteOptions) (*Pa
 	if err = r.authorizer.AuthorizeResource(ctx, parsed, utils.VerbDelete); err != nil {
 		return nil, fmt.Errorf("authorize delete resource: %w", err)
 	}
+	// Every permission check of the write allowed it.
+	run.passed(ctx)
 
 	parsed.Action = provisioning.ResourceActionDelete
 
@@ -174,9 +179,13 @@ func (r *DualReadWriter) CreateFolder(ctx context.Context, opts DualWriteOptions
 		return nil, fmt.Errorf("not a folder path")
 	}
 
+	run := r.startChangeSet(ctx, changeSetRequest{ref: opts.Ref, operation: ChangeSetCreateFolder, path: opts.Path})
+	defer run.stop()
 	if err := r.authorizer.AuthorizeCreateFolder(ctx, opts.Path); err != nil {
 		return nil, fmt.Errorf("authorize create folder: %w", err)
 	}
+	// Every permission check of the write allowed it.
+	run.passed(ctx)
 
 	// Always use the provisioning identity when writing
 	ctx, _, err := identity.WithProvisioningIdentity(ctx, r.repo.Config().Namespace)
@@ -283,9 +292,13 @@ func (r *DualReadWriter) UpdateFolderMetadata(ctx context.Context, opts DualWrit
 		return nil, apierrors.NewBadRequest("expected a folder path (trailing slash)")
 	}
 
+	run := r.startChangeSet(ctx, changeSetRequest{ref: opts.Ref, operation: ChangeSetUpdateFolder, path: opts.Path})
+	defer run.stop()
 	if err := r.authorizer.AuthorizeUpdateFolder(ctx, opts.Path); err != nil {
 		return nil, fmt.Errorf("authorize update folder: %w", err)
 	}
+	// Every permission check of the write allowed it.
+	run.passed(ctx)
 
 	var submitted folders.Folder
 	if err := json.Unmarshal(opts.Data, &submitted); err != nil {
@@ -359,6 +372,9 @@ func (r *DualReadWriter) createOrUpdate(ctx context.Context, create bool, opts D
 		return nil, fmt.Errorf("authorize write to ref: %w", err)
 	}
 
+	run := r.startChangeSet(ctx, changeSetRequest{ref: opts.Ref, operation: ChangeSetWriteFile, path: opts.Path, data: opts.Data})
+	defer run.stop()
+
 	info := &repository.FileInfo{
 		Data: opts.Data,
 		Path: opts.Path,
@@ -404,6 +420,8 @@ func (r *DualReadWriter) createOrUpdate(ctx context.Context, create bool, opts D
 	if err = r.authorizer.AuthorizeResource(ctx, parsed, verb); err != nil {
 		return nil, fmt.Errorf("authorize %s resource: %w", verb, err)
 	}
+	// Every permission check of the write allowed it.
+	run.passed(ctx)
 
 	data, err := parsed.ToSaveBytes()
 	if err != nil {
@@ -594,9 +612,13 @@ func (r *DualReadWriter) moveDirectory(ctx context.Context, opts DualWriteOption
 		}
 	}
 
+	run := r.startChangeSet(ctx, changeSetRequest{ref: opts.Ref, operation: ChangeSetMoveFolder, path: opts.Path, originalPath: opts.OriginalPath})
+	defer run.stop()
 	if err := r.authorizer.AuthorizeMoveByPath(ctx, opts.OriginalPath, opts.Path); err != nil {
 		return nil, fmt.Errorf("authorize move folder: %w", err)
 	}
+	// Every permission check of the write allowed it.
+	run.passed(ctx)
 
 	// For branch operations, we just perform the repository move without updating Grafana DB
 	// Always use the provisioning identity when writing
@@ -643,6 +665,9 @@ func (r *DualReadWriter) moveDirectory(ctx context.Context, opts DualWriteOption
 }
 
 func (r *DualReadWriter) moveFile(ctx context.Context, opts DualWriteOptions) (*ParsedResource, error) {
+	run := r.startChangeSet(ctx, changeSetRequest{ref: opts.Ref, operation: ChangeSetMoveFile, path: opts.Path, originalPath: opts.OriginalPath, data: opts.Data})
+	defer run.stop()
+
 	// Stays on the configured branch: the Authorizer forbids resolving the folder
 	// behind the delete check from a caller-supplied ref.
 	originalFile, err := r.repo.Read(ctx, opts.OriginalPath, "")
@@ -717,6 +742,8 @@ func (r *DualReadWriter) moveFile(ctx context.Context, opts DualWriteOptions) (*
 	if err = r.authorizer.AuthorizeResource(ctx, newParsed, verb); err != nil {
 		return nil, fmt.Errorf("authorize %s new file: %w", verb, err)
 	}
+	// Every permission check of the write allowed it.
+	run.passed(ctx)
 
 	data, err := newParsed.ToSaveBytes()
 	if err != nil {
@@ -798,9 +825,13 @@ func (r *DualReadWriter) deleteFolder(ctx context.Context, opts DualWriteOptions
 		}
 	}
 
+	run := r.startChangeSet(ctx, changeSetRequest{ref: opts.Ref, operation: ChangeSetDeleteFolder, path: opts.Path})
+	defer run.stop()
 	if err := r.authorizer.AuthorizeDeleteByPath(ctx, opts.Path); err != nil {
 		return nil, fmt.Errorf("authorize delete folder: %w", err)
 	}
+	// Every permission check of the write allowed it.
+	run.passed(ctx)
 
 	// Always use the provisioning identity when writing
 	ctx, _, err := identity.WithProvisioningIdentity(ctx, r.repo.Config().Namespace)

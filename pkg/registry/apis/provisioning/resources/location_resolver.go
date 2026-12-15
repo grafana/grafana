@@ -141,7 +141,7 @@ func (s *SetResolver) ResolvePath(ctx context.Context, filePath string) (Resolut
 	if err != nil {
 		return Resolution{}, err
 	}
-	if !s.hasFolder(root) {
+	if !s.HasFolder(root) {
 		return Resolution{}, fmt.Errorf("%w: repository root", ErrUnknownFolder)
 	}
 
@@ -154,7 +154,7 @@ func (s *SetResolver) ResolvePath(ctx context.Context, filePath string) (Resolut
 		if f.Stored {
 			res.PathFolders = append(res.PathFolders, PathFolder{Dir: dir, ManagerKind: f.Manager.Kind, ManagerIdentity: f.Manager.Identity})
 		}
-		if s.hasFolder(f) {
+		if s.HasFolder(f) {
 			res.Destination = authz.Location{Folder: f.UID, Provenance: authz.ProvenanceObserved}
 			continue
 		}
@@ -166,8 +166,9 @@ func (s *SetResolver) ResolvePath(ctx context.Context, filePath string) (Resolut
 	return res, nil
 }
 
-// hasFolder reports whether f has a folder, by the rule of SetResolver.
-func (s *SetResolver) hasFolder(f DirFacts) bool {
+// HasFolder reports whether the directory of f has a folder, by the rule of
+// SetResolver.
+func (s *SetResolver) HasFolder(f DirFacts) bool {
 	repo := s.reader.Config().Name
 	if f.Dir == "" {
 		// Instance and folderless repositories have their root in the root folder.
@@ -229,11 +230,11 @@ func (s *SetResolver) LookupDir(ctx context.Context, dir string) (DirFacts, erro
 	return f, nil
 }
 
-// readRevision returns the ref that the set reads the configured branch at,
+// Revision returns the ref that the set reads the configured branch at,
 // resolving it on first use: the branch's current commit when the repository
 // has versions, and "" otherwise. A staged repository reads its own working
 // state and takes no commit as a ref.
-func (s *SetResolver) readRevision(ctx context.Context) (string, error) {
+func (s *SetResolver) Revision(ctx context.Context) (string, error) {
 	if s.revision != nil {
 		return *s.revision, nil
 	}
@@ -251,7 +252,7 @@ func (s *SetResolver) readRevision(ctx context.Context) (string, error) {
 }
 
 func (s *SetResolver) directoryExists(ctx context.Context, dir string) (bool, error) {
-	revision, err := s.readRevision(ctx)
+	revision, err := s.Revision(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -273,7 +274,7 @@ func (s *SetResolver) directoryExists(ctx context.Context, dir string) (bool, er
 // metadataUID returns the UID in dir's _folder.json, or pathUID when dir has
 // none, as ParseFolderWithMetadata reads it.
 func (s *SetResolver) metadataUID(ctx context.Context, dir, pathUID string) (string, bool, error) {
-	revision, err := s.readRevision(ctx)
+	revision, err := s.Revision(ctx)
 	if err != nil {
 		return "", false, err
 	}
@@ -281,6 +282,10 @@ func (s *SetResolver) metadataUID(ctx context.Context, dir, pathUID string) (str
 	switch {
 	case err == nil:
 		return meta.Name, true, nil
+	// A missing branch is a NotFound status as well, but nothing on the branch
+	// could be read.
+	case errors.Is(err, repository.ErrRefNotFound):
+		return "", false, fmt.Errorf("resolve folder for %q: %w", dir, err)
 	case errors.Is(err, repository.ErrFileNotFound) || apierrors.IsNotFound(err):
 		return pathUID, false, nil
 	default:

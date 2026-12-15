@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/mock"
@@ -52,6 +54,23 @@ func (b *branchRepo) Read(_ context.Context, path, ref string) (*repository.File
 		return &repository.FileInfo{Path: path}, nil
 	}
 	return nil, repository.ErrFileNotFound
+}
+
+// ReadTree lists dirs and files, in path order, without trailing slashes. It
+// fails a read of a ref other than ref.
+func (b *branchRepo) ReadTree(_ context.Context, ref string) ([]repository.FileTreeEntry, error) {
+	if ref != b.ref {
+		return nil, fmt.Errorf("read tree of ref %q", ref)
+	}
+	var entries []repository.FileTreeEntry
+	for dir := range b.dirs {
+		entries = append(entries, repository.FileTreeEntry{Path: strings.TrimSuffix(dir, "/")})
+	}
+	for file := range b.files {
+		entries = append(entries, repository.FileTreeEntry{Path: file, Blob: true})
+	}
+	slices.SortFunc(entries, func(a, b repository.FileTreeEntry) int { return strings.Compare(a.Path, b.Path) })
+	return entries, nil
 }
 
 // storedFolders is a folder client over folders. It counts Gets per UID and
@@ -734,4 +753,12 @@ func TestResolvePathErrors(t *testing.T) {
 		_, err := tt.resolve(t, "dash.json")
 		require.ErrorIs(t, err, failure)
 	})
+}
+
+func TestResolvePathMissingBranchInMetadata(t *testing.T) {
+	tt := newResolverTest(t, provisioning.SyncTargetTypeInstance, "team/")
+	tt.repo.errs["team/_folder.json"] = fmt.Errorf("ref not found: main: %w", repository.ErrRefNotFound)
+
+	_, err := tt.resolve(t, "team/dash.json")
+	require.ErrorIs(t, err, repository.ErrRefNotFound)
 }
