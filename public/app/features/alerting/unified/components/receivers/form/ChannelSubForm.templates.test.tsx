@@ -177,6 +177,19 @@ describe('template picker follows the integration version (backend: Version != v
     expect(screen.queryByRole('option', { name: 'legacy.msg' })).not.toBeInTheDocument();
   });
 
+  it('lists mimir-kind definitions again when switching back to the original legacy type', async () => {
+    const { user } = render(<Wrapper version="v0mimir1" />);
+    await user.click(await screen.findByRole('combobox', { name: 'Integration' }));
+    await user.click(await screen.findByText('Slack'));
+    await user.click(await screen.findByRole('combobox', { name: 'Integration' }));
+    await user.click(await screen.findByRole('option', { name: /webhook/i }));
+
+    await openPickerWith(user);
+
+    expect(screen.getByRole('option', { name: 'legacy.msg' })).toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: 'slack-template' })).not.toBeInTheDocument();
+  });
+
   it('shows no templates for a legacy integration without mimir-kind groups, and the custom tab still works', async () => {
     resetTemplatesDb();
     const user = await openPicker('v0mimir1');

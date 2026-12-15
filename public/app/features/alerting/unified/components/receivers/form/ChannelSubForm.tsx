@@ -105,6 +105,7 @@ export function ChannelSubForm<R extends ChannelValues>({
       if (initialValues && name === typeFieldPath && value === initialValues.type && type === 'change') {
         setValue(settingsFieldPath, initialValues.settings);
         setValue(secureFieldsPath, initialValues.secureFields);
+        setValue(versionFieldPath, initialValues.version);
       } else if (name === typeFieldPath && type === 'change') {
         // When switching to a new notifier, set the default settings to remove all existing settings
         // from the previous notifier
