@@ -268,8 +268,9 @@ export function setDashboardPanelContext(vizPanel: VizPanel, context: PanelConte
     // We subscribe because the assistant plugin may still be loading. The timeout prevents a memory leak
     // if the assistant is never installed, since there's no cleanup hook when the panel is removed.
     //
-    // The first value can arrive synchronously while the renderer is still building this context during render, and
-    // the renderer reads the context right after, so only later values need a re-render.
+    // A value that arrives during subscribe is already on the context when the caller reads it, and a re-render here
+    // could update panel state mid-render, so only later values re-render. The jest mock of isAssistantAvailable()
+    // emits synchronously; the app's path emits from a promise.
     let isSubscribed = false;
     isAssistantAvailable()
       .pipe(
