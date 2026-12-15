@@ -2,15 +2,21 @@ package elasticsearch
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -386,6 +392,160 @@ func TestElasticsearchSeparateGenerationsAcrossAdapters(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, find(old).Hits)
 	checkReads(replacement, "Replacement dashboard", 2)
+}
+
+func TestElasticsearchDocumentRefsUseOneSnapshot(t *testing.T) {
+	endpoint := strings.TrimRight(os.Getenv("ELASTICSEARCH_TEST_URL"), "/")
+	if endpoint == "" {
+		t.Skip("ELASTICSEARCH_TEST_URL must point to a disposable Elasticsearch instance")
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	opts, scope := documentRefsTestIndex(endpoint, fmt.Sprintf("refs-%d", time.Now().UnixNano()))
+	client := startTestAdapter(t, opts)
+	_, err := client.EnsureIndex(ctx, &enginepb.EnsureIndexRequest{IndexScope: scope, RequireNew: true})
+	require.NoError(t, err)
+	cleanTestGeneration(t, opts, scope)
+	request := &enginepb.ListDocumentRefsRequest{IndexScope: scope}
+	read := func(req *enginepb.ListDocumentRefsRequest) enginepb.SearchEngine_ListDocumentRefsClient {
+		t.Helper()
+		stream, err := client.ListDocumentRefs(ctx, req)
+		require.NoError(t, err)
+		return stream
+	}
+	_, err = read(request).Recv()
+	require.ErrorIs(t, err, io.EOF)
+
+	wrongTenant := proto.CloneOf(request)
+	wrongTenant.IndexScope.Namespace += "-other"
+	_, err = read(wrongTenant).Recv()
+	require.Equal(t, codes.PermissionDenied, status.Code(err))
+	missing := proto.CloneOf(request)
+	missing.IndexScope.Indexes[0].Generation += "-missing"
+	_, err = read(missing).Recv()
+	require.Equal(t, codes.FailedPrecondition, status.Code(err))
+
+	docKey := func(i int) *resourcepb.ResourceKey {
+		return &resourcepb.ResourceKey{
+			Namespace: opts.Key.Namespace, Group: opts.Key.Group, Resource: opts.Key.Resource,
+			Name: fmt.Sprintf("dashboard-%04d", i),
+		}
+	}
+	const count = documentRefsPageSize + 2
+	const baseRV int64 = 1800000000000000001
+	writes := make([]*enginepb.DocumentWrite, 0, count)
+	for i := count - 1; i >= 0; i-- {
+		writes = append(writes, &enginepb.DocumentWrite{Key: docKey(i), Action: &enginepb.DocumentWrite_Upsert{Upsert: &enginepb.SearchDocument{
+			Title: "Dashboard", ResourceVersion: baseRV + int64(i),
+		}}})
+	}
+	for batch := range slices.Chunk(writes, 1000) {
+		_, err := client.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: scope, Writes: batch})
+		require.NoError(t, err)
+	}
+
+	adapter, err := newElasticsearchAdapter(opts)
+	require.NoError(t, err)
+	t.Cleanup(adapter.backend.Client.CloseIdleConnections)
+	var refs []*enginepb.DocumentRef
+	var pageSizes []int
+	err = adapter.ListDocumentRefs(request, &documentRefsTestStream{ctx: ctx, send: func(response *enginepb.ListDocumentRefsResponse) error {
+		pageSizes = append(pageSizes, len(response.Refs))
+		refs = append(refs, response.Refs...)
+		if len(pageSizes) != 1 {
+			return nil
+		}
+		// Change the next page before the adapter asks Elasticsearch for it.
+		_, err := client.WriteDocuments(ctx, &enginepb.WriteDocumentsRequest{IndexScope: scope, Writes: []*enginepb.DocumentWrite{
+			{Key: docKey(count - 1), Action: &enginepb.DocumentWrite_Delete{Delete: &emptypb.Empty{}}},
+			{Key: docKey(count), Action: &enginepb.DocumentWrite_Upsert{Upsert: &enginepb.SearchDocument{Title: "New", ResourceVersion: baseRV + count}}},
+		}})
+		return err
+	}})
+	require.NoError(t, err)
+	require.Equal(t, []int{documentRefsPageSize, 2}, pageSizes)
+	require.Len(t, refs, count)
+	for i, ref := range refs {
+		require.Equal(t, docKey(i).Name, ref.Name)
+		require.Equal(t, baseRV+int64(i), ref.ResourceVersion)
+	}
+
+	live := read(request)
+	_, err = live.Recv()
+	require.NoError(t, err)
+	last, err := live.Recv()
+	require.NoError(t, err)
+	require.Len(t, last.Refs, 2)
+	require.Equal(t, docKey(count).Name, last.Refs[1].Name)
+	_, err = live.Recv()
+	require.ErrorIs(t, err, io.EOF)
+}
+
+func TestElasticsearchDocumentRefsRejectPartialPageAndClosePIT(t *testing.T) {
+	opts, scope := documentRefsTestIndex("", "test-generation")
+	name, err := generationIndexName(opts.Key.Namespace, scope.Indexes[0])
+	require.NoError(t, err)
+	var closed atomic.Bool
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.Method + " " + r.URL.Path {
+		case "GET /" + name + "/_mapping":
+			assert.NoError(t, json.NewEncoder(w).Encode(elasticsearchObject{name: elasticsearchObject{
+				"mappings": elasticsearchObject{"_meta": elasticsearchObject{
+					"owner": "grafana-search-adapter-v3", "namespace": opts.Key.Namespace, "group": opts.Key.Group,
+					"resource": opts.Key.Resource, "generation": "test-generation", "schema_revision": opts.SchemaRevision,
+				}},
+			}}))
+		case "POST /" + name + "/_pit":
+			assert.Equal(t, "false", r.URL.Query().Get("allow_partial_search_results"))
+			_, _ = io.WriteString(w, `{"id":"initial-pit"}`)
+		case "POST /_search":
+			var body elasticsearchObject
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			assert.Equal(t, "false", r.URL.Query().Get("allow_partial_search_results"))
+			assert.Equal(t, false, body["_source"])
+			assert.Equal(t, false, body["track_total_hits"])
+			assert.Equal(t, []any{resource.SEARCH_FIELD_NAME, resource.SEARCH_FIELD_RV_STRING}, body["docvalue_fields"])
+			_, _ = io.WriteString(w, `{"pit_id":"updated-pit","timed_out":true,"_shards":{"failed":0},"hits":{"hits":[]}}`)
+		case "DELETE /_pit":
+			var body elasticsearchObject
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			assert.Equal(t, "updated-pit", body["id"])
+			closed.Store(true)
+			_, _ = io.WriteString(w, `{}`)
+		default:
+			t.Errorf("unexpected Elasticsearch request: %s %s", r.Method, r.URL.Path)
+			w.WriteHeader(http.StatusBadRequest)
+		}
+	}))
+	t.Cleanup(server.Close)
+	opts.Endpoint = server.URL
+	client := startTestAdapter(t, opts)
+	stream, err := client.ListDocumentRefs(t.Context(), &enginepb.ListDocumentRefsRequest{IndexScope: scope})
+	require.NoError(t, err)
+	res, err := stream.Recv()
+	require.Nil(t, res)
+	require.Equal(t, codes.Unavailable, status.Code(err))
+	require.True(t, closed.Load())
+}
+
+func documentRefsTestIndex(endpoint, generation string) (ElasticsearchAdapterOptions, *enginepb.IndexScope) {
+	opts := ElasticsearchAdapterOptions{
+		Endpoint: endpoint, SchemaRevision: "test-schema", Fields: resource.NewMapProvider(nil, nil),
+		Key: resource.NamespacedResource{Namespace: "default", Group: "dashboard.grafana.app", Resource: "dashboards"},
+	}
+	return opts, generationScope(opts, generation)
+}
+
+type documentRefsTestStream struct {
+	grpc.ServerStream
+	ctx  context.Context
+	send func(*enginepb.ListDocumentRefsResponse) error
+}
+
+func (s *documentRefsTestStream) Context() context.Context { return s.ctx }
+func (s *documentRefsTestStream) Send(response *enginepb.ListDocumentRefsResponse) error {
+	return s.send(response)
 }
 
 func cleanTestGeneration(t *testing.T, opts ElasticsearchAdapterOptions, scope *enginepb.IndexScope) {
