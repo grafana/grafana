@@ -8,7 +8,12 @@ import { type VizPanel } from '@grafana/scenes';
 import { IconButton, Text, useStyles2 } from '@grafana/ui';
 
 import { QuickEditButtons } from '../../quick-edits/QuickEditButtons';
-import { usePanelQuickEditsView } from '../../quick-edits/panelQuickEditsView';
+import {
+  showPanelQuickEdits,
+  takePanelQuickEditsRequest,
+  usePanelQuickEditsRequested,
+  usePanelQuickEditsView,
+} from '../../quick-edits/panelQuickEditsView';
 import { getQuickEditsMode, useQuickEdits } from '../../quick-edits/useQuickEdits';
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
@@ -30,6 +35,36 @@ export function useOffersQuickEdits(panel: VizPanel): boolean {
     !isLibraryPanel(panel) &&
     Boolean(panel.getPlugin()?.getQuickEdits().length)
   );
+}
+
+/**
+ * Answers the quick edits shortcut for the panel the popover belongs to: shows its quick edits when `offered`, as the
+ * bolt does. Otherwise a popover the shortcut opened closes again, as the panel offers none here. Call it from popover
+ * content.
+ */
+export function useAnswerQuickEditsShortcut(panel: VizPanel, offered: boolean) {
+  const requested = usePanelQuickEditsRequested(panel);
+  const { answerOpenRequest } = useEditActionsPopover();
+
+  // In a layout effect, so a popover the shortcut opened for nothing closes before it shows.
+  useLayoutEffect(() => {
+    if (!requested || !takePanelQuickEditsRequest(panel)) {
+      return;
+    }
+    answerOpenRequest(offered);
+    if (offered && !showPanelQuickEdits(panel)) {
+      reportQuickEditsShown(panel, 'keyboard');
+    }
+  }, [requested, offered, panel, answerOpenRequest]);
+}
+
+function reportQuickEditsShown(panel: VizPanel, source: 'button' | 'keyboard') {
+  DashboardInteractions.panelQuickEditsShown({
+    panel_type: panel.state.pluginId,
+    panel_id: getPanelIdForVizPanel(panel),
+    mode: getQuickEditsMode(panel),
+    source,
+  });
 }
 
 /** The padding and gap of each popover the quick edits swap into, in theme spacing units. */
@@ -75,6 +110,7 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
   }
 
   const quickEditsLabel = t('dashboard-scene.panel-edit-actions.show-quick-edits', 'Quick edits');
+  const quickEditsTooltip = t('dashboard-scene.panel-edit-actions.show-quick-edits-tooltip', 'Quick edits (q)');
   const backLabel = t('dashboard-scene.panel-edit-actions.show-panel-actions', 'Back to panel actions');
 
   const swap = (show: boolean, event: MouseEvent<HTMLButtonElement>) => {
@@ -93,11 +129,7 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
 
   const onShowQuickEdits = (event: MouseEvent<HTMLButtonElement>) => {
     swap(true, event);
-    DashboardInteractions.panelQuickEditsShown({
-      panel_type: panel.state.pluginId,
-      panel_id: getPanelIdForVizPanel(panel),
-      mode: getQuickEditsMode(panel),
-    });
+    reportQuickEditsShown(panel, 'button');
   };
 
   return (
@@ -110,7 +142,8 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
           size="md"
           className={styles.action}
           aria-label={quickEditsLabel}
-          tooltip={quickEditsLabel}
+          aria-keyshortcuts="q"
+          tooltip={quickEditsTooltip}
           tooltipPlacement="top"
           onClick={onShowQuickEdits}
         />

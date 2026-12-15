@@ -97,7 +97,7 @@ it('leads the panel actions with a quick edits button when the plugin declares q
   setup();
 
   const names = screen.getAllByRole('button').map((button) => button.getAttribute('aria-label'));
-  expect(names.slice(0, 3)).toEqual(['Quick edits', 'Edit visualization', 'Panel settings']);
+  expect(names.slice(0, 3)).toEqual(['Quick edits (q)', 'Edit visualization', 'Panel settings']);
 });
 
 it.each([
@@ -109,7 +109,7 @@ it.each([
   setup({ pluginId, flag, libraryPanel });
 
   expect(screen.getByRole('button', { name: 'Panel settings' })).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Quick edits (q)' })).not.toBeInTheDocument();
 });
 
 it('builds the quick edits from the full editor only once they are shown', async () => {
@@ -117,7 +117,7 @@ it('builds the quick edits from the full editor only once they are shown', async
   const { user } = setup();
   expect(buildOptions).not.toHaveBeenCalled();
 
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
 
   expect(buildOptions).toHaveBeenCalled();
   buildOptions.mockRestore();
@@ -126,7 +126,7 @@ it('builds the quick edits from the full editor only once they are shown', async
 it('explains that there are no quick edits once shown, when the panel offers none of their options', async () => {
   const { user } = setup({ pluginId: 'with-unoffered-quick-edits' });
 
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
 
   expect(screen.getByText("No quick edits for this panel's settings")).toBeInTheDocument();
 });
@@ -134,7 +134,7 @@ it('explains that there are no quick edits once shown, when the panel offers non
 it('swaps the actions for the quick edits, each named with its current value', async () => {
   const { user } = setup();
 
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
 
   expect(screen.getByRole('button', { name: 'Legend: Shown' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Panel settings' }).closest('[inert]')).not.toBeNull();
@@ -143,29 +143,29 @@ it('swaps the actions for the quick edits, each named with its current value', a
 it('keeps focus on the bar as the quick edits swap in and out', async () => {
   const { user } = setup();
 
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
   expect(screen.getByRole('button', { name: 'Back to panel actions' })).toHaveFocus();
 
   await user.click(screen.getByRole('button', { name: 'Back to panel actions' }));
-  expect(screen.getByRole('button', { name: 'Quick edits' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Quick edits (q)' })).toHaveFocus();
 });
 
 it('focuses the quick edit card as it opens, and Escape closes it and goes back to the panel actions', async () => {
   const { user } = setup();
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
 
   await user.click(screen.getByRole('button', { name: 'Legend: Shown' }));
   expect(screen.getByRole('dialog', { name: 'Legend' })).toHaveFocus();
 
   await user.keyboard('{Escape}');
   expect(screen.queryByRole('dialog', { name: 'Legend' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Quick edits' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Quick edits (q)' })).toHaveFocus();
   expect(screen.getByRole('button', { name: 'Panel settings' }).closest('[inert]')).toBeNull();
 });
 
 it('moves Tab from the open quick edit card into its controls', async () => {
   const { user } = setup();
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
   await user.click(screen.getByRole('button', { name: 'Legend: Shown' }));
 
   await user.tab();
@@ -175,19 +175,19 @@ it('moves Tab from the open quick edit card into its controls', async () => {
 
 it('goes back to the panel actions and focuses the bolt when the card is closed with its close button', async () => {
   const { user } = setup();
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
   await user.click(screen.getByRole('button', { name: 'Legend: Shown' }));
 
   await user.click(within(screen.getByRole('dialog', { name: 'Legend' })).getByRole('button', { name: 'Close' }));
 
   expect(screen.queryByRole('dialog', { name: 'Legend' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Quick edits' })).toHaveFocus();
+  expect(screen.getByRole('button', { name: 'Quick edits (q)' })).toHaveFocus();
   expect(screen.getByRole('button', { name: 'Panel settings' }).closest('[inert]')).toBeNull();
 });
 
 it('changes the option from the quick edit card as an undoable edit', async () => {
   const { user, panel, dashboard } = setup();
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
 
   await user.click(screen.getByRole('button', { name: 'Legend: Shown' }));
   const card = screen.getByRole('dialog', { name: 'Legend' });
@@ -200,7 +200,7 @@ it('changes the option from the quick edit card as an undoable edit', async () =
 
 it('closes the quick edit card when its button is pressed again', async () => {
   const { user } = setup();
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
   await user.click(screen.getByRole('button', { name: 'Legend: Shown' }));
   expect(screen.getByRole('dialog', { name: 'Legend' })).toBeInTheDocument();
 
@@ -213,7 +213,7 @@ it('closes the quick edit card when its button is pressed again', async () => {
 
 it("names an option by the quick edit's label instead of its own name", async () => {
   const { user } = setup();
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
 
   await user.click(screen.getByRole('button', { name: 'Legend: Shown' }));
   const card = screen.getByRole('dialog', { name: 'Legend' });
@@ -224,7 +224,7 @@ it("names an option by the quick edit's label instead of its own name", async ()
 
 it('explains that there are no styles to show while the panel has none for its data', async () => {
   const { user } = setup();
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
 
   await user.click(screen.getByRole('button', { name: 'Style' }));
 
@@ -234,7 +234,7 @@ it('explains that there are no styles to show while the panel has none for its d
 
 it("names an option that shares its category's name, as the card's heading is the quick edit's", async () => {
   const { user } = setup({ pluginId: 'with-category-named-option' });
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
 
   await user.click(screen.getByRole('button', { name: 'Display' }));
 
@@ -244,7 +244,7 @@ it("names an option that shares its category's name, as the card's heading is th
 
 it("closes the quick edit card on a press in another overlay, such as another panel's actions", async () => {
   const { user } = setup();
-  await user.click(screen.getByRole('button', { name: 'Quick edits' }));
+  await user.click(screen.getByRole('button', { name: 'Quick edits (q)' }));
   await user.click(screen.getByRole('button', { name: 'Legend: Shown' }));
   const overlay = document.createElement('button');
   getPortalContainer().appendChild(overlay);

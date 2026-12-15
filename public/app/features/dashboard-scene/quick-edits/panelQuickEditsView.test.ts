@@ -2,7 +2,13 @@ import { act, renderHook } from '@testing-library/react';
 
 import { VizPanel } from '@grafana/scenes';
 
-import { QUICK_EDITS_RESET_DELAY_MS, usePanelQuickEditsView } from './panelQuickEditsView';
+import {
+  QUICK_EDITS_REQUEST_TIMEOUT_MS,
+  QUICK_EDITS_RESET_DELAY_MS,
+  requestPanelQuickEdits,
+  takePanelQuickEditsRequest,
+  usePanelQuickEditsView,
+} from './panelQuickEditsView';
 
 beforeEach(() => jest.useFakeTimers());
 afterEach(() => jest.useRealTimers());
@@ -52,4 +58,23 @@ it("keeps a panel off another dashboard's panel with the same key", () => {
   onFirstDashboard.unmount();
 
   expect(openPopover(new VizPanel({ key: 'panel-1' })).result.current[0]).toBe(false);
+});
+
+it('keeps a quick edits request until a popover takes it, which answers it once', () => {
+  const panel = new VizPanel({ key: 'panel-1' });
+  requestPanelQuickEdits(panel);
+
+  act(() => jest.advanceTimersByTime(QUICK_EDITS_REQUEST_TIMEOUT_MS - 1));
+
+  expect(takePanelQuickEditsRequest(panel)).toBe(true);
+  expect(takePanelQuickEditsRequest(panel)).toBe(false);
+});
+
+it('lets a quick edits request lapse when no popover takes it in time', () => {
+  const panel = new VizPanel({ key: 'panel-1' });
+  requestPanelQuickEdits(panel);
+
+  act(() => jest.advanceTimersByTime(QUICK_EDITS_REQUEST_TIMEOUT_MS));
+
+  expect(takePanelQuickEditsRequest(panel)).toBe(false);
 });

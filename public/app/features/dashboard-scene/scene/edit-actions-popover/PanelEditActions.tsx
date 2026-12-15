@@ -8,6 +8,7 @@ import { Text, useStyles2, useTheme2 } from '@grafana/ui';
 
 import { duplicatePanel } from '../../actions/layout/duplicatePanel';
 import { removePanel, removePanels } from '../../actions/layout/removePanels';
+import { usePanelQuickEditsRequested } from '../../quick-edits/panelQuickEditsView';
 import { getRenderedInstanceCount, isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { getPanelIdForVizPanel } from '../../utils/utils-panels';
@@ -28,7 +29,7 @@ import {
 } from './EditActions';
 import { useEditActionsLayout } from './EditActionsLayoutContext';
 import { EditActionsPopover, useHoverPopoverSupported } from './EditActionsPopover';
-import { PanelActionsWithQuickEdits, useOffersQuickEdits } from './PanelQuickEditActions';
+import { PanelActionsWithQuickEdits, useAnswerQuickEditsShortcut, useOffersQuickEdits } from './PanelQuickEditActions';
 
 export function PanelEditActionsWrapper({ panel, children }: { panel: VizPanel; children: JSX.Element }) {
   const theme = useTheme2();
@@ -37,6 +38,7 @@ export function PanelEditActionsWrapper({ panel, children }: { panel: VizPanel; 
   const isPopoverSupported = useHoverPopoverSupported();
   const sidebarExplicitOpen = useFlagGrafanaDashboardSidebarExplicitOpen();
   const { getPortalRoot, getSidebarShiftPadding } = useEditActionsLayout();
+  const isQuickEditsRequested = usePanelQuickEditsRequested(panel);
 
   // Branching stays on the selected element count so a lone repeat keeps the single panel actions.
   const editActions = useMemo(
@@ -53,6 +55,7 @@ export function PanelEditActionsWrapper({ panel, children }: { panel: VizPanel; 
       portalRoot={getPortalRoot}
       zIndex={theme.zIndex.dropdown}
       shiftPadding={getSidebarShiftPadding}
+      openRequested={isQuickEditsRequested}
     >
       {children}
     </EditActionsPopover>
@@ -63,6 +66,7 @@ export function PanelEditActionsSingle({ panel }: { panel: VizPanel }) {
   const styles = useStyles2(getActionStyles);
   const isRepeated = isRepeatCloneOrChildOf(panel);
   const offersQuickEdits = useOffersQuickEdits(panel);
+  useAnswerQuickEditsShortcut(panel, offersQuickEdits);
 
   const onClickEdit = () => {
     DashboardInteractions.panelActionClicked(
@@ -160,6 +164,7 @@ export function PanelEditActionsBulk({
   const panels = useSelectedPanelsFor(panel);
   const panelCount = panels.reduce((total, panel) => total + getRenderedInstanceCount(panel), 0);
   const { rowGrouping, tabGrouping, group } = useGroupSelection(panels, source);
+  useAnswerQuickEditsShortcut(panel, false);
 
   const onClickDelete = () => {
     const dashboard = getDashboardSceneLike(panel);

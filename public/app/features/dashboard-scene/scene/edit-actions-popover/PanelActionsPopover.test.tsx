@@ -25,6 +25,7 @@ import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileView
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { requestPanelQuickEdits } from '../../quick-edits/panelQuickEditsView';
 import { transformSceneToSaveModel } from '../../serialization/transformSceneToSaveModel';
 import { getCloneKey } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
@@ -922,9 +923,12 @@ describe('<PanelActionsWrapper />', () => {
 
       async function renderWithQuickEdits({
         isEditing,
+        hover = true,
         sidebarShown = true,
         ...state
-      }: { isEditing: boolean; sidebarShown?: boolean } & Partial<ConstructorParameters<typeof DashboardScene>[0]>) {
+      }: { isEditing: boolean; hover?: boolean; sidebarShown?: boolean } & Partial<
+        ConstructorParameters<typeof DashboardScene>[0]
+      >) {
         const panel = createPanel({
           pluginId: 'with-quick-edits',
           options: { legend: { showLegend: true } },
@@ -941,7 +945,9 @@ describe('<PanelActionsWrapper />', () => {
         dashboard.setInitialSaveModel(transformSceneToSaveModel(dashboard));
         deactivate = sidebarShown ? activateFullSceneTree(dashboard) : activateWithoutSidebar(dashboard);
         renderWrapper(panel, { isEditing });
-        await hoverAndRest(screen.getByTestId('reference-child'));
+        if (hover) {
+          await hoverAndRest(screen.getByTestId('reference-child'));
+        }
         return { dashboard, panel, user: userEvent.setup() };
       }
 
@@ -962,20 +968,20 @@ describe('<PanelActionsWrapper />', () => {
       test('in edit mode, Quick edits leads the panel actions', async () => {
         await renderWithQuickEdits({ isEditing: true });
 
-        expect(getToolbarLayout().slice(0, 3)).toEqual(['Quick edits', 'Edit visualization (e)', 'Panel settings']);
+        expect(getToolbarLayout().slice(0, 3)).toEqual(['Quick edits (q)', 'Edit visualization (e)', 'Panel settings']);
       });
 
       test('in view mode, Quick edits leads the panel actions, before Edit', async () => {
         await renderWithQuickEdits({ isEditing: false });
 
-        expect(getToolbarLayout().slice(0, 2)).toEqual(['Quick edits', 'Edit visualization (e)']);
+        expect(getToolbarLayout().slice(0, 2)).toEqual(['Quick edits (q)', 'Edit visualization (e)']);
       });
 
       test("in view mode, Quick edits is not shown on a dashboard that can't be edited", async () => {
         await renderWithQuickEdits({ isEditing: false, editable: false });
 
         expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
-        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits (q)' })).not.toBeInTheDocument();
       });
 
       test('in view mode on a small screen with mobile edit deprecation, Quick edits is not shown, like Edit', async () => {
@@ -990,7 +996,7 @@ describe('<PanelActionsWrapper />', () => {
         await renderWithQuickEdits({ isEditing: false });
 
         expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
-        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits (q)' })).not.toBeInTheDocument();
       });
 
       test.each([
@@ -1012,7 +1018,7 @@ describe('<PanelActionsWrapper />', () => {
             ...(modes ? { mode: 'view' as const } : {}),
           });
 
-          await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+          await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' }));
           await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
           await user.click(
             within(screen.getByRole('dialog', { name: 'Legend' })).getByRole('switch', { name: 'Visibility' })
@@ -1032,12 +1038,12 @@ describe('<PanelActionsWrapper />', () => {
         await renderWithQuickEdits({ isEditing: false });
 
         expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
-        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits (q)' })).not.toBeInTheDocument();
       });
 
       test('in view mode, Quick edits is not shown while a plan is previewed, which edit mode would leave', async () => {
         const { dashboard } = await renderWithQuickEdits({ isEditing: false });
-        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toBeInTheDocument();
+        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' })).toBeInTheDocument();
 
         await act(async () => {
           dashboard.setState({
@@ -1052,13 +1058,13 @@ describe('<PanelActionsWrapper />', () => {
         });
 
         expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
-        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits (q)' })).not.toBeInTheDocument();
       });
 
       test('in view mode, a field config quick edit switches the dashboard to edit mode as an undoable edit', async () => {
         const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
 
-        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' }));
         await user.click(within(getToolbar()).getByRole('button', { name: 'Min / Max: Auto' }));
         const card = screen.getByRole('dialog', { name: 'Min / Max' });
         await user.type(within(card).getByRole('spinbutton', { name: /^Min/ }), '10');
@@ -1075,7 +1081,7 @@ describe('<PanelActionsWrapper />', () => {
         // The sidebar performs edits, and full kiosk mode renders the dashboard without it.
         const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false, sidebarShown: false });
 
-        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' }));
         await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
         await user.click(
           within(screen.getByRole('dialog', { name: 'Legend' })).getByRole('switch', { name: 'Visibility' })
@@ -1099,7 +1105,7 @@ describe('<PanelActionsWrapper />', () => {
         ];
         const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
 
-        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' }));
         await user.click(within(getToolbar()).getByRole('button', { name: 'Style' }));
         await user.click(
           within(screen.getByRole('dialog', { name: 'Style' })).getByRole('button', { name: 'Hidden legend' })
@@ -1116,7 +1122,7 @@ describe('<PanelActionsWrapper />', () => {
         const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
         const thresholds = panel.state.fieldConfig.defaults.thresholds;
 
-        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' }));
         await user.click(within(getToolbar()).getByRole('button', { name: /^Thresholds/ }));
         const card = screen.getByRole('dialog', { name: 'Thresholds' });
         await user.click(within(card).getByDisplayValue('80'));
@@ -1135,10 +1141,10 @@ describe('<PanelActionsWrapper />', () => {
         const opened = jest.spyOn(DashboardInteractions, 'panelQuickEditOpened').mockImplementation();
         const { user } = await renderWithQuickEdits({ isEditing });
 
-        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' }));
         await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
 
-        expect(shown).toHaveBeenCalledWith({ panel_type: 'with-quick-edits', panel_id: 1, mode });
+        expect(shown).toHaveBeenCalledWith({ panel_type: 'with-quick-edits', panel_id: 1, mode, source: 'button' });
         expect(opened).toHaveBeenCalledWith({
           quick_edit: 'legend',
           panel_type: 'with-quick-edits',
@@ -1149,10 +1155,53 @@ describe('<PanelActionsWrapper />', () => {
         opened.mockRestore();
       });
 
+      test.each([
+        { mode: 'view', isEditing: false },
+        { mode: 'edit', isEditing: true },
+      ])(
+        "in $mode mode, the quick edits shortcut opens the popover on the panel's quick edits and reports it",
+        async ({ mode, isEditing }) => {
+          const shown = jest.spyOn(DashboardInteractions, 'panelQuickEditsShown').mockImplementation();
+          const { panel } = await renderWithQuickEdits({ isEditing, hover: false });
+
+          await act(async () => requestPanelQuickEdits(panel));
+
+          expect(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' })).toBeInTheDocument();
+          expect(
+            within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' }).closest('[inert]')
+          ).not.toBeNull();
+          expect(shown).toHaveBeenCalledWith({
+            panel_type: 'with-quick-edits',
+            panel_id: 1,
+            mode,
+            source: 'keyboard',
+          });
+          shown.mockRestore();
+        }
+      );
+
+      test("the quick edits shortcut doesn't open the popover of a panel that offers none here", async () => {
+        const { panel } = await renderWithQuickEdits({ isEditing: false, editable: false, hover: false });
+
+        await act(async () => requestPanelQuickEdits(panel));
+        expect(screen.queryByRole('toolbar', { name: 'Panel actions' })).not.toBeInTheDocument();
+        await hoverAndRest(screen.getByTestId('reference-child'));
+
+        expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
+      });
+
+      test('the quick edits shortcut leaves open the actions of a panel that offers none here', async () => {
+        const { panel } = await renderWithQuickEdits({ isEditing: false, editable: false });
+
+        await act(async () => requestPanelQuickEdits(panel));
+
+        expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
+      });
+
       test('Quick edits swaps the panel actions for the quick edits, which change the panel', async () => {
         const { panel, user } = await renderWithQuickEdits({ isEditing: true });
 
-        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' }));
         expect(within(getToolbar()).getByRole('button', { name: 'More actions' }).closest('[inert]')).not.toBeNull();
         await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
         await user.click(
@@ -1165,7 +1214,7 @@ describe('<PanelActionsWrapper />', () => {
 
       async function openLegendCard() {
         const context = await renderWithQuickEdits({ isEditing: true });
-        await context.user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await context.user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' }));
         await context.user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
         return context;
       }
@@ -1175,7 +1224,7 @@ describe('<PanelActionsWrapper />', () => {
 
         await user.click(within(screen.getByRole('dialog', { name: 'Legend' })).getByRole('button', { name: 'Close' }));
 
-        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toHaveFocus();
+        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' })).toHaveFocus();
         expect(within(getToolbar()).getByRole('button', { name: 'Panel settings' }).closest('[inert]')).toBeNull();
       });
 
@@ -1185,7 +1234,7 @@ describe('<PanelActionsWrapper />', () => {
         await user.hover(screen.getByRole('dialog', { name: 'Legend' }));
         await user.keyboard('{Escape}');
 
-        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toHaveFocus();
+        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' })).toHaveFocus();
         expect(within(getToolbar()).getByRole('button', { name: 'Panel settings' }).closest('[inert]')).toBeNull();
       });
 
@@ -1214,7 +1263,7 @@ describe('<PanelActionsWrapper />', () => {
 
       test('the panel is outlined while its quick edit card is open', async () => {
         const { user } = await renderWithQuickEdits({ isEditing: true });
-        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits (q)' }));
         await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
 
         // Inside the panel, so it stays under the actions bar that overlaps the panel's top edge.
