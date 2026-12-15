@@ -498,8 +498,14 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 	if !setup.noSettingsAPI {
 		features = append(features, featuremgmt.FlagApppluginsRegisterAPIServer)
 	}
+	// Local plugins reach the metadata API through Plugin records, which
+	// pluginInstallAPISync creates once pluginStoreServiceLoading has the plugin
+	// store load them.
 	if setup.pluginMetadata && !setup.noMetadataRoles {
 		features = append(features, featuremgmt.FlagPluginStoreServiceLoading)
+		if !setup.noPluginRecord {
+			features = append(features, featuremgmt.FlagPluginInstallAPISync)
+		}
 	}
 
 	baseOpts := testinfra.GrafanaOpts{
@@ -586,12 +592,13 @@ func setupHelperWithPlugin(t *testing.T, mode rest.DualWriterMode, setup testApp
 			client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: schema.GroupVersionResource{
 				Group: "plugins.grafana.app", Version: "v0alpha1", Resource: "plugins",
 			}})
-			_, err := client.Resource.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
-				"apiVersion": "plugins.grafana.app/v0alpha1", "kind": "Plugin",
-				"metadata": map[string]any{"name": testAppID},
-				"spec":     map[string]any{"id": testAppID, "version": "1.0.0"},
-			}}, metav1.CreateOptions{})
-			require.NoError(t, err)
+			require.EventuallyWithT(t, func(c *assert.CollectT) {
+				_, err := client.Resource.List(t.Context(), metav1.ListOptions{})
+				require.NoError(c, err)
+				plugin, err := client.Resource.Get(t.Context(), testAppID, metav1.GetOptions{})
+				require.NoError(c, err, "pluginInstallAPISync creates the plugin's record")
+				require.NotNil(c, plugin)
+			}, 30*time.Second, 250*time.Millisecond)
 		}
 	}
 	if !setup.noSettingsAPI {

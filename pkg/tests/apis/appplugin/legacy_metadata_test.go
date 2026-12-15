@@ -6,10 +6,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 
 	"github.com/grafana/grafana/pkg/apiserver/rest"
@@ -68,12 +69,11 @@ func TestIntegrationLegacyDatasourceSettingsMetadata(t *testing.T) {
 	client := helper.GetResourceClient(apis.ResourceClientArgs{User: helper.Org1.Admin, GVR: schema.GroupVersionResource{
 		Group: "plugins.grafana.app", Version: "v0alpha1", Resource: "plugins",
 	}})
-	_, err := client.Resource.Create(t.Context(), &unstructured.Unstructured{Object: map[string]any{
-		"apiVersion": "plugins.grafana.app/v0alpha1", "kind": "Plugin",
-		"metadata": map[string]any{"name": "grafana-testdata-datasource"},
-		"spec":     map[string]any{"id": "grafana-testdata-datasource", "version": "1.0.0"},
-	}}, metav1.CreateOptions{})
-	require.NoError(t, err)
+	// pluginInstallAPISync has already created the record of an installed plugin.
+	require.EventuallyWithT(t, func(c *assert.CollectT) {
+		_, err := client.Resource.Get(t.Context(), "grafana-testdata-datasource", metav1.GetOptions{})
+		require.NoError(c, err)
+	}, 30*time.Second, 250*time.Millisecond)
 	for _, user := range []apis.User{helper.Org1.Admin, helper.Org1.Viewer} {
 		var paths []string
 		handler := &legacyplugins.Handler{API: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
