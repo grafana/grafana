@@ -101,7 +101,8 @@ export const TeamPreferences = ({ team }: Props) => {
         <CustomRow
           label={homeDashboardLabel}
           value={values.homeDashboardUID ?? ''}
-          display={values.homeDashboardUID ? homeDashboard : defaultLabel}
+          // The UID stands in while the title loads, or when it cannot be found.
+          display={values.homeDashboardUID ? (homeDashboard ?? values.homeDashboardUID) : defaultLabel}
           onSave={save('homeDashboardUID')}
           busy={update.isLoading}
           renderEditor={({ value, onChange, disabled }) => (

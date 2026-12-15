@@ -6,6 +6,7 @@ import { mockComboboxRect } from '@grafana/test-utils';
 import { setupMockServer } from '@grafana/test-utils/server';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
+import { getGrafanaSearcher } from 'app/features/search/service/searcher';
 import { AccessControlAction } from 'app/types/accessControl';
 import { type Team } from 'app/types/teams';
 
@@ -50,6 +51,17 @@ describe('TeamPreferences', () => {
     expect(within(getRow('Week start')).getByText('Monday')).toBeInTheDocument();
     expect(within(getRow('Language')).getByText('Default')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Edit/ })).not.toBeInTheDocument();
+  });
+
+  it('shows the home dashboard UID when its title cannot be looked up', async () => {
+    setWriteAccess(false);
+    jest.spyOn(getGrafanaSearcher(), 'search').mockRejectedValue(new Error('search unavailable'));
+    mockPreferences({ homeDashboardUID: 'dash-uid' });
+    render(<TeamPreferences team={team} />);
+
+    expect(
+      within(await screen.findByRole('row', { name: /^Home Dashboard/ })).getByText('dash-uid')
+    ).toBeInTheDocument();
   });
 
   it('saves an edited preference', async () => {

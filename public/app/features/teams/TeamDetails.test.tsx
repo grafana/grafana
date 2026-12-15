@@ -59,6 +59,29 @@ describe('TeamDetails', () => {
     expect(screen.queryByRole('row', { name: /^External UID/ })).not.toBeInTheDocument();
   });
 
+  it('reads the team again each time it opens, so the member count is current', async () => {
+    grantAll();
+    let requests = 0;
+    server.use(
+      http.get('/api/teams/:uid', () => {
+        requests++;
+        return HttpResponse.json(baseTeam);
+      })
+    );
+    const { rerender } = setup();
+    await waitFor(() => expect(requests).toBe(1));
+
+    // A new key remounts the details on the same store, like returning to the tab.
+    rerender(
+      <>
+        <TeamDetails key="again" team={baseTeam} />
+        <ModalRoot />
+      </>
+    );
+
+    await waitFor(() => expect(requests).toBe(2));
+  });
+
   it('shows SCIM provisioning and locks the name of provisioned teams', () => {
     grantAll();
     setup({ isProvisioned: true, externalUID: 'okta-group-1' });

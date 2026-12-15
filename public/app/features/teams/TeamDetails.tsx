@@ -21,7 +21,9 @@ export function TeamDetails({ team }: Props) {
   const { run, error } = useAction();
   const [updateTeam, update] = useUpdateTeamMutation();
   // Same query as the page, so that a field closes once the team is read again and shows what the server stored.
-  const stored = useGetTeamByIdQuery({ teamId: team.uid, accesscontrol: true });
+  // It refetches when the tab opens, because member changes go through the access-control API and leave the
+  // cached member count behind.
+  const stored = useGetTeamByIdQuery({ teamId: team.uid, accesscontrol: true }, { refetchOnMountOrArgChange: true });
   const onDeleted = useCallback(() => locationService.push('/org/teams'), []);
   const showDeleteModal = useTeamDeleteFlow({ source: 'details', onDeleted });
 
