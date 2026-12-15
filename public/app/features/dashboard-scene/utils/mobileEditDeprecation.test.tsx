@@ -55,6 +55,10 @@ describe('isEditEntryBlocked', () => {
 
   testWithViewport('mobile');
 
+  afterEach(() => {
+    setTestFlags({});
+  });
+
   it('blocks a dashboard that is not editing', () => {
     expect(isEditEntryBlocked(buildScene())).toBe(true);
   });

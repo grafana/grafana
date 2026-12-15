@@ -670,6 +670,10 @@ describe('DashboardSceneUrlSync', () => {
       describe('on a mobile viewport', () => {
         testWithViewport('mobile');
 
+        afterEach(() => {
+          setTestFlags({});
+        });
+
         it('does not enter edit mode or open the editview pane on mobile', async () => {
           const scene = buildTestScene();
           scene.setState({
@@ -726,7 +730,7 @@ describe('DashboardSceneUrlSync', () => {
           locationService.push('/d/test/test?editPanel=1');
           const scene = buildTestScene();
           scene.setState({ isEditing: false });
-          const onEnterEditMode = jest.spyOn(scene, 'onEnterEditMode');
+          const onEnterEditMode = jest.spyOn(scene, 'onEnterEditMode'); 
           const urlSync = new UrlSyncManager();
           try {
             urlSync.initSync(scene);
@@ -761,7 +765,6 @@ describe('DashboardSceneUrlSync', () => {
 
         it('does not open the editview pane for a Viewing session on a mobile viewport', async () => {
           setTestFlags({
-            dashboardNewLayouts: true,
             'grafana.dashboardPreviewMode': true,
           });
           const scene = buildTestScene();

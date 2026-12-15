@@ -7,7 +7,7 @@ import { Provider } from 'react-redux';
 import { type ExplorePanelsState, PluginExtensionPoints, PluginExtensionTypes } from '@grafana/data';
 import { usePluginLinks } from '@grafana/runtime';
 import { type DataQuery, LogsSortOrder } from '@grafana/schema';
-import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/unstable';
+import { getTestFeatureFlagClient } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 import {
   setDesktopViewport,
@@ -300,7 +300,6 @@ describe('ToolbarExtensionPoint', () => {
     describe('on mobile and desktop viewports', () => {
       afterEach(() => {
         cleanup();
-        setTestFlags({});
       });
 
       it('should not render "add to dashboard" action button on mobile', async () => {
@@ -350,7 +349,6 @@ describe('ToolbarExtensionPoint', () => {
 
     afterEach(() => {
       cleanup();
-      setTestFlags({});
     });
 
     it('should keep the remaining extension reachable from the "Add" menu', async () => {

@@ -1,6 +1,5 @@
 import { getPanelPlugin } from '@grafana/data/test';
 import { setPluginImportUtils } from '@grafana/runtime';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { setDesktopViewport, setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 
 import { DashboardScene } from '../../scene/DashboardScene';
@@ -24,7 +23,6 @@ function setup() {
 afterEach(() => {
   cleanUpPreviousScene();
   cleanUpPreviousScene = () => {};
-  setTestFlags({});
 });
 
 describe('requiresEdit, blocked on mobile', () => {

@@ -6,7 +6,7 @@ import { Provider } from 'react-redux';
 
 import { setEchoSrv } from '@grafana/runtime';
 import { type DataQuery } from '@grafana/schema';
-import { getTestFeatureFlagClient, setTestFlags } from '@grafana/test-utils/feature-flags';
+import { getTestFeatureFlagClient } from '@grafana/test-utils/feature-flags';
 import { contextSrv } from 'app/core/services/context_srv';
 import { Echo } from 'app/core/services/echo/Echo';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
@@ -95,7 +95,6 @@ describe('AddToDashboardButton', () => {
   describe('Mobile edit deprecation', () => {
     afterEach(() => {
       cleanup();
-      setTestFlags({});
     });
 
     it('renders nothing when blocked on mobile', () => {
