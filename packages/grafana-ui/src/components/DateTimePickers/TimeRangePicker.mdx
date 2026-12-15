@@ -23,6 +23,22 @@ Keep `value` in sync with `onChange`. Use `quickRanges` to customize presets rat
 
 Import the supported component from `@grafana/ui`. Supply `value`, `onChange`, and the navigation callbacks. Use `quickRanges` to replace the built-in presets and `history` to supply recently used absolute ranges.
 
+### Data attributes
+
+`TimeRangePicker` renders any `data-*` attribute, for example `data-analytics-id`, on the button that opens the picker. The move backward, move forward and zoom out buttons don't get them.
+
+```jsx
+<TimeRangePicker
+  value={timeRange}
+  onChange={setTimeRange}
+  onChangeTimeZone={setTimeZone}
+  onMoveBackward={moveBackward}
+  onMoveForward={moveForward}
+  onZoom={zoomOut}
+  data-analytics-id="dashboard_time_range"
+/>
+```
+
 ### Experimental compact design
 
 Grafana's experimental tabbed design is available through `ExperimentalTimeRangePicker` in `@grafana/ui/internal`. Its `compactDesign`, `hideHistory`, and `hideFiscalYear` options are internal and may change without notice. They are not part of `TimeRangePickerProps`.

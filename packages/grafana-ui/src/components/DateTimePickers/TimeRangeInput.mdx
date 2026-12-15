@@ -44,6 +44,14 @@ import { TimeRangeInput } from '@grafana/ui';
 
 `dateMath.isValid()` from `@grafana/data` can be used to check for a valid time range value.
 
+### Data attributes
+
+`TimeRangeInput` renders any `data-*` attribute, for example `data-analytics-id`, on the button that opens the picker.
+
+```jsx
+<TimeRangeInput value={timeRange} onChange={setTimeRange} data-analytics-id="report_time_range" />
+```
+
 ## Accessibility
 
 ## Props

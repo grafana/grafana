@@ -12,6 +12,7 @@ import { t, Trans } from '@grafana/i18n';
 import { type TimeZone } from '@grafana/schema';
 
 import { useStyles2, useTheme2 } from '../../themes/ThemeContext';
+import { pickDataAttributes } from '../../utils/dataAttributes';
 import { BOUNDARY_ELEMENT_ID, getPositioningMiddleware } from '../../utils/floating';
 import { ButtonGroup } from '../Button/ButtonGroup';
 import { Stack } from '../Layout/Stack/Stack';
@@ -75,6 +76,8 @@ export interface TimeRangePickerProps {
   onToolbarTimePickerClick?: () => void;
   /** Which day of the week the calendar should start on. Possible values: "saturday", "sunday" or "monday" */
   weekStart?: WeekStart;
+  /** Custom data attributes (for example `data-analytics-id`), rendered on the button that opens the picker */
+  [key: `data-${string}`]: string | undefined;
 }
 
 /**
@@ -118,6 +121,7 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
     weekStart,
     initialIsSynced,
   } = props;
+  const dataAttributes = pickDataAttributes(props);
 
   // TODO: Inline manual-prop passthrough and drop initialIsSynced when TimeRangeProvider is removed.
   const { onChangeWithSync, isSynced, timeSyncButton } = useTimeSync({
@@ -250,6 +254,7 @@ export function ExperimentalTimeRangePicker(props: ExperimentalTimeRangePickerPr
         interactive
       >
         <ToolbarButton
+          {...dataAttributes}
           data-testid={selectors.components.TimePicker.openButton}
           aria-label={t('time-picker.range-picker.current-time-selected', 'Time range selected: {{currentTimeRange}}', {
             currentTimeRange,

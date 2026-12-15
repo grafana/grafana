@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { dateTime } from '@grafana/data';
+import { dateTime, type TimeRange } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 
 import { TimeRangeInput } from './TimeRangeInput';
 
@@ -50,6 +51,44 @@ describe('TimeRangeInput', () => {
     expect(onChange).toHaveBeenCalledWith({
       from: '2024-01-01T00:00:00.000Z',
       to: '2024-02-28T23:59:59.000Z',
+    });
+  });
+
+  describe('data attributes', () => {
+    const from = dateTime('2024-01-01T00:00:00Z');
+    const to = dateTime('2024-01-02T00:00:00Z');
+    const value: TimeRange = { from, to, raw: { from, to } };
+
+    it('forwards data attributes to the button that opens the picker only', async () => {
+      const user = userEvent.setup();
+      const { container } = render(
+        <TimeRangeInput value={value} onChange={jest.fn()} data-analytics-id="time_range" data-analytics-position="2" />
+      );
+
+      const button = screen.getByRole('button');
+      expect(button).toHaveAttribute('data-analytics-id', 'time_range');
+      expect(button).toHaveAttribute('data-analytics-position', '2');
+      expect(container.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+      expect(container.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
+
+      // The open picker renders inside the same container, and none of it is tagged.
+      await user.click(button);
+      expect(await screen.findByText(/apply time range/i)).toBeInTheDocument();
+      expect(document.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+    });
+
+    it('keeps the E2E test id on the button when a data-testid is passed', () => {
+      render(<TimeRangeInput value={value} onChange={jest.fn()} data-testid="custom" />);
+
+      expect(screen.getByRole('button')).toHaveAttribute('data-testid', selectors.components.TimePicker.openButton);
+    });
+
+    it('does not forward props that are not data attributes to the button', () => {
+      const spreadProps = { title: 'Spread title', 'data-analytics-id': 'time_range' };
+      const { container } = render(<TimeRangeInput value={value} onChange={jest.fn()} {...spreadProps} />);
+
+      expect(screen.getByRole('button')).toHaveAttribute('data-analytics-id', 'time_range');
+      expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
     });
   });
 });

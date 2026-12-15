@@ -7,6 +7,7 @@ import { dateTime, getDefaultTimeRange, type GrafanaTheme2, type TimeRange, type
 import { selectors } from '@grafana/e2e-selectors';
 
 import { useStyles2 } from '../../themes/ThemeContext';
+import { pickDataAttributes } from '../../utils/dataAttributes';
 import { getPositioningMiddleware } from '../../utils/floating';
 import { Icon } from '../Icon/Icon';
 import { getInputStyles } from '../Input/Input';
@@ -33,6 +34,8 @@ export interface TimeRangeInputProps {
   showIcon?: boolean;
   /** Which day of the week the calendar should start on. Possible values: "saturday", "sunday" or "monday" */
   weekStart?: WeekStart;
+  /** Custom data attributes (for example `data-analytics-id`), rendered on the button that opens the picker */
+  [key: `data-${string}`]: string | undefined;
 }
 
 const noop = () => {};
@@ -55,6 +58,7 @@ export const TimeRangeInput = ({
   hideQuickRanges = false,
   disabled = false,
   showIcon = false,
+  ...restProps
 }: TimeRangeInputProps) => {
   const [isOpen, setIsOpen] = useState(false);
   const styles = useStyles2(getStyles, disabled);
@@ -110,6 +114,7 @@ export const TimeRangeInput = ({
   return (
     <div className={styles.container}>
       <button
+        {...pickDataAttributes(restProps)}
         type="button"
         className={styles.pickerInput}
         data-testid={selectors.components.TimePicker.openButton}

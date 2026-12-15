@@ -118,6 +118,67 @@ describe('TimePicker', () => {
     expect(overlayContent).not.toBeInTheDocument();
   });
 
+  it('forwards data attributes to the button that opens the picker only', async () => {
+    render(
+      <TimeRangePicker
+        onChangeTimeZone={() => {}}
+        onChange={() => {}}
+        value={value}
+        onMoveBackward={() => {}}
+        onMoveForward={() => {}}
+        onZoom={() => {}}
+        data-analytics-id="time_range"
+        data-analytics-position="2"
+      />
+    );
+
+    const openButton = screen.getByTestId(selectors.openButton);
+    expect(openButton).toHaveAttribute('data-analytics-id', 'time_range');
+    expect(openButton).toHaveAttribute('data-analytics-position', '2');
+    // Not on the move backward, move forward or zoom out buttons.
+    expect(document.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
+
+    // The open picker is portalled outside the control, and none of it is tagged.
+    await userEvent.click(openButton);
+    expect(screen.getByTestId(selectors.overlayContent)).toBeInTheDocument();
+    expect(document.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+  });
+
+  it('keeps the E2E test id on the open button when a data-testid is passed', () => {
+    render(
+      <TimeRangePicker
+        onChangeTimeZone={() => {}}
+        onChange={() => {}}
+        value={value}
+        onMoveBackward={() => {}}
+        onMoveForward={() => {}}
+        onZoom={() => {}}
+        data-testid="custom"
+      />
+    );
+
+    expect(screen.getByLabelText(/Time range selected/i)).toHaveAttribute('data-testid', selectors.openButton);
+  });
+
+  it('does not forward props that are not data attributes to the open button', () => {
+    const spreadProps = { title: 'Spread title', 'data-analytics-id': 'time_range' };
+    const { container } = render(
+      <TimeRangePicker
+        onChangeTimeZone={() => {}}
+        onChange={() => {}}
+        value={value}
+        onMoveBackward={() => {}}
+        onMoveForward={() => {}}
+        onZoom={() => {}}
+        {...spreadProps}
+      />
+    );
+
+    expect(screen.getByTestId(selectors.openButton)).toHaveAttribute('data-analytics-id', 'time_range');
+    expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
+  });
+
   it('renders the open overlay outside the control and fixed to the viewport', async () => {
     render(
       <TimeRangePicker
