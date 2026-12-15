@@ -575,8 +575,9 @@ export function ComposerOverlay({
     let press: { x: number; y: number; pointerId: number; dragged: boolean } | undefined;
     const onDown = (event: PointerEvent) => {
       const onOwnLayer = event.target instanceof Node && rootRef.current?.contains(event.target);
+      // A press made while a menu or picker opened from the panel actions shows only closes it: it draws nothing.
       press =
-        event.button === 0 && !onOwnLayer && isOverControls(event.clientX, event.clientY)
+        event.button === 0 && !onOwnLayer && !isPanelActionsHeld() && isOverControls(event.clientX, event.clientY)
           ? { x: event.clientX, y: event.clientY, pointerId: event.pointerId, dragged: false }
           : undefined;
     };
@@ -637,7 +638,19 @@ export function ComposerOverlay({
       window.removeEventListener('pointerup', onUp, true);
       window.removeEventListener('pointercancel', onCancel, true);
     };
-  }, [picking, paused, capturing, tool, isOverControls, toDraft, showDraft, clearDraft, finishDrag, hideHint]);
+  }, [
+    picking,
+    paused,
+    capturing,
+    tool,
+    isOverControls,
+    isPanelActionsHeld,
+    toDraft,
+    showDraft,
+    clearDraft,
+    finishDrag,
+    hideHint,
+  ]);
 
   // Outlives the pick the drag resolved, since its click arrives after the pick has ended.
   useEffect(() => {
@@ -774,10 +787,14 @@ export function ComposerOverlay({
       return Boolean(pick && isDataLayer(pick.ref));
     };
 
-    /** With Text, a press inside an element selects its text: the browser's default, not the page's handlers. */
+    /**
+     * With Text, a press inside an element selects its text: the browser's default, not the page's handlers. One that
+     * closes a menu opened from the panel actions selects nothing.
+     */
     const selectsText = (event: MouseEvent): boolean =>
       tool === 'text' &&
       picking &&
+      !closingMenuRef.current &&
       !paused &&
       !capturing &&
       event.button === 0 &&
@@ -841,8 +858,9 @@ export function ComposerOverlay({
       event.stopPropagation();
       // Any primary-button press may become a drag. With Select a click picks an element and a drag selects
       // what it covers; Screenshot draws a region; with Remove a click marks an element and a drag does
-      // nothing, not even pick on release. Inside
-      // the extension sidebar nothing starts, should a host stack the sidebar under the document.
+      // nothing, not even pick on release, as does a drag from a press that closed a menu opened from the
+      // panel actions. Inside the extension sidebar nothing starts, should a host stack the sidebar under the
+      // document.
       if (
         event.button !== 0 ||
         !picking ||
@@ -852,7 +870,12 @@ export function ComposerOverlay({
       ) {
         return;
       }
-      dragStartRef.current = { x: event.clientX, y: event.clientY, moved: false, region: drags(tool) };
+      dragStartRef.current = {
+        x: event.clientX,
+        y: event.clientY,
+        moved: false,
+        region: drags(tool) && !closingMenuRef.current,
+      };
     };
 
     const onPointerMove = (event: PointerEvent) => {

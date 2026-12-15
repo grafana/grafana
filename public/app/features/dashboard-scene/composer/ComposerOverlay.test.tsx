@@ -2035,6 +2035,118 @@ describe('hover pass-through', () => {
       );
     });
 
+    it.each(['select', 'screenshot'] as const)(
+      'closes the menu on a drag on the body with %s on, which draws and picks nothing, and picks on the next one',
+      async (tool) => {
+        const { session, user, moreActions, picked } = await setupPanelActions(tool);
+        await user.click(moreActions);
+        expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument();
+        const drag = () => {
+          fireEvent.pointerDown(panelRoot!, { clientX: 150, clientY: 250, button: 0 });
+          fireEvent.pointerMove(panelRoot!, { clientX: 350, clientY: 450 });
+        };
+        const release = () => {
+          fireEvent.pointerUp(panelRoot!, { clientX: 350, clientY: 450 });
+          fireEvent.click(panelRoot!, { clientX: 350, clientY: 450 });
+        };
+
+        drag();
+        expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+        release();
+        await act(async () => {});
+
+        await waitFor(() => expect(menuItem()).not.toBeInTheDocument());
+        expect(picked).not.toHaveBeenCalled();
+        expect(session.getOverlayState().picking).toBe(true);
+
+        drag();
+        release();
+
+        await waitFor(() =>
+          expect(picked).toHaveBeenCalledWith(
+            expect.objectContaining({ ref: expect.objectContaining({ kind: 'region' }) })
+          )
+        );
+      }
+    );
+
+    it('closes the menu on a press with Text on, which selects nothing, and picks on the next one', async () => {
+      const { session, user, moreActions, picked } = await setupPanelActions('text');
+      const content = panelRoot!.firstElementChild!;
+      content.textContent = '12:02 checkout-api retry 3/3 exhausted';
+      const selectText = () => {
+        const range = document.createRange();
+        range.setStart(content.firstChild!, 6);
+        range.setEnd(content.firstChild!, 28);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+      };
+      await user.click(moreActions);
+      expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument();
+
+      const pressed = fireEvent.pointerDown(panelRoot!, { clientX: 200, clientY: 350, button: 0 });
+      const moused = fireEvent.mouseDown(panelRoot!, { clientX: 200, clientY: 350, button: 0 });
+      selectText();
+      fireEvent.pointerUp(panelRoot!, { clientX: 300, clientY: 350 });
+      fireEvent.click(panelRoot!, { clientX: 300, clientY: 350 });
+      await act(async () => {});
+
+      // The browser starts no selection from it.
+      expect(pressed).toBe(false);
+      expect(moused).toBe(false);
+      await waitFor(() => expect(menuItem()).not.toBeInTheDocument());
+      expect(picked).not.toHaveBeenCalled();
+      expect(session.getOverlayState().picking).toBe(true);
+
+      fireEvent.pointerDown(panelRoot!, { clientX: 200, clientY: 350, button: 0 });
+      selectText();
+      fireEvent.pointerUp(panelRoot!, { clientX: 300, clientY: 350 });
+
+      await waitFor(() =>
+        expect(picked).toHaveBeenCalledWith(
+          expect.objectContaining({ tool: 'text', text: expect.objectContaining({ quote: 'checkout-api retry 3/3' }) })
+        )
+      );
+    });
+
+    it('closes the menu on a drag from the dashboard controls, which draws and picks nothing', async () => {
+      const { session, user, moreActions, picked } = await setupPanelActions('select');
+      const controls = document.createElement('div');
+      controls.setAttribute('data-testid', selectors.pages.Dashboard.Controls);
+      const refresh = document.createElement('button');
+      refresh.textContent = 'Refresh';
+      controls.appendChild(refresh);
+      screen.getByTestId('dashboard-composer-overlay').parentElement!.parentElement!.appendChild(controls);
+      await user.click(moreActions);
+      expect(await screen.findByRole('menuitem', { name: 'Inspect' })).toBeInTheDocument();
+      const drag = () => {
+        fireEvent.pointerDown(refresh, { clientX: 150, clientY: 30, button: 0 });
+        fireEvent.pointerMove(window, { clientX: 400, clientY: 300 });
+      };
+      const release = () => {
+        fireEvent.pointerUp(refresh, { clientX: 400, clientY: 300 });
+        fireEvent.click(refresh);
+      };
+
+      drag();
+      expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+      release();
+      await act(async () => {});
+
+      await waitFor(() => expect(menuItem()).not.toBeInTheDocument());
+      expect(picked).not.toHaveBeenCalled();
+      expect(session.getOverlayState().picking).toBe(true);
+
+      drag();
+      release();
+
+      await waitFor(() =>
+        expect(picked).toHaveBeenCalledWith(
+          expect.objectContaining({ ref: expect.objectContaining({ kind: 'region' }) })
+        )
+      );
+    });
+
     it('closes the menu on Escape, which no other Escape handler sees', async () => {
       const { scene, session, user, moreActions, picked } = await setupPanelActions();
       const modeBefore = scene.state.mode;
