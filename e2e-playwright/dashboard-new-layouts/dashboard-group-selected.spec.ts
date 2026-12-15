@@ -1,7 +1,9 @@
 import { expect, test } from './fixtures';
 import { expectRowVisibility, flows } from './helpers';
+import { PINNED_FLAGS } from './pinnedFlags';
 
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 
@@ -28,7 +30,6 @@ test.describe(
       await canvas.addRow();
       await canvas.addRow();
 
-      // Selecting alone doesn't open the sidebar, an already open pane switches to the selection.
       await sidebar.toolbar.clickButton('Options');
       await rows.select(['New row', 'New row 2']);
       await sidebar.groupOptions.groupElementsInto('tab');
@@ -60,7 +61,6 @@ test.describe(
 
       // The fixture has three "New panel"s in a grid. Select the first and last by position
       // (they share the same title).
-      // Selecting alone doesn't open the sidebar, an already open pane switches to the selection.
       await sidebar.toolbar.clickButton('Options');
       await panels.selectByIndex([0, 2]);
       await sidebar.groupOptions.groupElementsInto('row');
@@ -88,7 +88,6 @@ test.describe(
       await canvas.groupPanels('tab');
       await canvas.addTab();
 
-      // Selecting alone doesn't open the sidebar, an already open pane switches to the selection.
       await sidebar.toolbar.clickButton('Options');
       await tabs.select(['New tab', 'New tab 1']);
 

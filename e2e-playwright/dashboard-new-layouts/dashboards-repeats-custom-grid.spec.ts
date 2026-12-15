@@ -11,6 +11,7 @@ import {
   getPanelBox,
 } from './helpers';
 import { type Controls, type PanelEditor, type Panels, type Sidebar } from './page-objects';
+import { PINNED_FLAGS } from './pinnedFlags';
 
 const REPEAT_TITLE_BASE = 'repeat - ';
 const NEW_TITLE_BASE = 'edited rep - ';
@@ -26,6 +27,7 @@ testV2DashWithRepeatsAndUniqueTitles.spec.elements['panel-3'].spec.title = 'Righ
 type PanelBox = Awaited<ReturnType<typeof getPanelBox>>;
 
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   viewport: { width: 1920, height: 1080 },
 });
 

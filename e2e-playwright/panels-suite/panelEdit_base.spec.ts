@@ -1,8 +1,8 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
 import { VisualizationSelectPaneTab } from '../../public/app/features/dashboard/components/PanelEditor/types';
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
 import { clickPanelAction } from '../utils/panel-actions';
-import { PINNED_FLAGS } from '../utils/pinnedFlags';
 
 const PANEL_UNDER_TEST = 'Lines 500 data points';
 

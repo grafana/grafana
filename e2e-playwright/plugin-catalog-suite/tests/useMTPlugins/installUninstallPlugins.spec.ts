@@ -1,6 +1,6 @@
 import { test } from '@grafana/plugin-e2e';
 
-import { PINNED_FLAGS } from '../../../utils/pinnedFlags';
+import { PINNED_FLAGS } from '../../../dashboard-new-layouts/pinnedFlags';
 import { PLUGINS, assertInstallUninstallRoundtrip, resetInstalled } from '../utils';
 
 // MT path: useMTPlugins on -> install/uninstall also hit the PluginMeta apiserver. openFeature is file-level.

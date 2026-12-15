@@ -1,6 +1,6 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
-import { PINNED_FLAGS } from '../utils/pinnedFlags';
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
 
 import { waitForTableLoad } from './table-utils';
 

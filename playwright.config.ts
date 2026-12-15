@@ -3,8 +3,6 @@ import path, { dirname } from 'path';
 
 import { type PluginOptions } from '@grafana/plugin-e2e';
 
-import { PINNED_FLAGS } from './e2e-playwright/utils/pinnedFlags';
-
 export const testDirRoot = 'e2e-playwright';
 const pluginDirRoot = path.join(testDirRoot, 'plugin-e2e');
 export const DEFAULT_URL = 'http://localhost:3001';
@@ -44,8 +42,6 @@ export const baseConfig: PlaywrightTestConfig<PluginOptions, {}> = {
     },
     screenshot: 'only-on-failure',
     permissions: ['clipboard-read', 'clipboard-write'],
-    // A spec or project that sets its own `openFeature` replaces this object, so it must spread PINNED_FLAGS too.
-    openFeature: { flags: PINNED_FLAGS },
     provisioningRootDir: path.join(process.cwd(), process.env.PROV_DIR ?? 'conf/provisioning'),
   },
 };

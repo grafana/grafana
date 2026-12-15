@@ -1,10 +1,12 @@
 import { test, expect } from '@grafana/plugin-e2e';
 
+import { PINNED_FLAGS } from '../dashboard-new-layouts/pinnedFlags';
 import { clickPanelAction } from '../utils/panel-actions';
 
 const PAGE_UNDER_TEST = 'edediimbjhdz4b/a-tall-dashboard';
 
 test.use({
+  openFeature: { flags: PINNED_FLAGS },
   featureToggles: {
     dashboardNewLayouts: true,
   },
