@@ -730,7 +730,7 @@ describe('DashboardSceneUrlSync', () => {
           locationService.push('/d/test/test?editPanel=1');
           const scene = buildTestScene();
           scene.setState({ isEditing: false });
-          const onEnterEditMode = jest.spyOn(scene, 'onEnterEditMode'); 
+          const onEnterEditMode = jest.spyOn(scene, 'onEnterEditMode');
           const urlSync = new UrlSyncManager();
           try {
             urlSync.initSync(scene);
