@@ -52,11 +52,6 @@ interface Props {
   children: ReactNode;
 }
 
-/**
- * The panel's actions, with a bolt first that swaps them for the panel's quick edits. The quick edits slide in over
- * the actions from the bar's start, and their back button lands where the bolt sits. Without quick edits for the
- * panel, only the actions show.
- */
 export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', children }: Props) {
   const styles = useStyles2(getActionStyles);
   const swapStyles = useStyles2(getSwapStyles, spacing);
@@ -192,32 +187,28 @@ function HeldQuickEditButtons({ holdOpen, ...props }: HeldQuickEditButtonsProps)
 const getSwapStyles = (theme: GrafanaTheme2, spacing: keyof typeof BAR_SPACING) => {
   const { paddingY, gap } = BAR_SPACING[spacing];
   return {
-    // The negative margin undoes the popover's padding, so the quick edits cover the whole bar.
+    // Sharing a grid cell lets Floating UI measure the wider layer. Keep that width on Back so the
+    // toolbar doesn't move out from under the pointer and close during the slide-out.
     stack: css({
-      position: 'relative',
+      display: 'grid',
+      '& > *': { gridArea: '1 / 1' },
       margin: theme.spacing(-paddingY, -1),
     }),
     layer: css({
       display: 'flex',
       alignItems: 'center',
+      justifyContent: 'space-between',
       gap: theme.spacing(gap),
       padding: theme.spacing(paddingY, 1),
     }),
-    // The bar keeps the actions' width; the quick edits extend past its end when they need more room, so neither set
-    // leaves empty space. It starts over the bar's border, so the back button lands where the bolt sits.
     viewport: css({
-      position: 'absolute',
-      top: -1,
-      bottom: -1,
-      left: -1,
-      minWidth: 'calc(100% + 2px)',
-      width: 'max-content',
+      margin: -1,
+      minWidth: 'max-content',
       overflow: 'hidden',
       borderRadius: theme.shape.radius.default,
       // Above the actions' buttons, which are positioned and would otherwise paint through.
       zIndex: 1,
     }),
-    // While empty it still spans past the bar, where it must not catch the pointer.
     viewportHidden: css({
       pointerEvents: 'none',
     }),

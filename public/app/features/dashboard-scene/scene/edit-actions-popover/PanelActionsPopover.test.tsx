@@ -1,3 +1,4 @@
+import { cloneDeep } from 'lodash';
 import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { Subscription } from 'rxjs';
@@ -24,7 +25,10 @@ import { PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
 import { appEvents } from 'app/core/app_events';
 import { areOptionEditorsPreloaded, preloadOptionEditors } from 'app/core/components/OptionsUI/registry';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
+import { getPluginPresets } from 'app/features/panel/presets/getPresets';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
+import { barGaugePresetsSupplier } from 'app/plugins/panel/bargauge/presets';
+import { gaugePresetsSupplier } from 'app/plugins/panel/gauge/presets';
 import { KioskMode } from 'app/types/dashboard';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
@@ -950,11 +954,15 @@ describe('<PanelActionsWrapper />', () => {
 
       async function renderWithQuickEdits({
         isEditing,
+        initialPreset,
         ...state
-      }: { isEditing: boolean } & Partial<ConstructorParameters<typeof DashboardScene>[0]>) {
+      }: { isEditing: boolean; initialPreset?: PanelPluginVisualizationSuggestion } & Partial<
+        ConstructorParameters<typeof DashboardScene>[0]
+      >) {
         const panel = createPanel({
           pluginId: 'with-quick-edits',
-          options: { legend: { showLegend: true } },
+          options: { legend: { showLegend: true }, ...initialPreset?.options },
+          ...(initialPreset?.fieldConfig && { fieldConfig: cloneDeep(initialPreset.fieldConfig) }),
           // Presets are only offered for a panel with data.
           $data: new SceneDataNode({
             data: {
@@ -1151,6 +1159,38 @@ describe('<PanelActionsWrapper />', () => {
           'Apply panel preset',
         ]);
       });
+
+      test.each([
+        { id: 'gauge', supplier: gaugePresetsSupplier, matching: 'Standard', other: 'Segmented' },
+        { id: 'bargauge', supplier: barGaugePresetsSupplier, matching: 'Basic', other: 'Basic vertical' },
+      ])(
+        'a matching $id preset with a null base threshold preserves view mode and redo',
+        async ({ id, supplier, matching, other }) => {
+          const plugin = getPanelPlugin({ id }).setPresetsSupplier(supplier);
+          presets = getPluginPresets(plugin, [toDataFrame({ fields: [{ name: 'value', values: [1, 2] }] })]);
+          const initialPreset = presets.find((preset) => preset.name === matching);
+          const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false, initialPreset });
+          const { sidebar } = dashboard.state;
+          expect(panel.state.fieldConfig.defaults.thresholds?.steps[0].value).toBe(-Infinity);
+          expect(initialPreset?.fieldConfig?.defaults?.thresholds?.steps[0].value).toBeNull();
+
+          await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+          await user.click(within(getToolbar()).getByRole('button', { name: 'Style' }));
+          const card = within(screen.getByRole('dialog', { name: 'Style' }));
+          const apply = (name: string) => user.click(card.getByRole('button', { name }));
+          await apply(matching);
+          expect(dashboard.state.isEditing).toBe(false);
+          expect(sidebar.state.undoStack).toHaveLength(0);
+
+          await apply(other);
+          const changed = panel.state.options;
+          act(() => sidebar.undoAction());
+          expect(panel.state.options).not.toEqual(changed);
+          await apply(matching);
+          act(() => sidebar.redoAction());
+          expect(panel.state.options).toEqual(changed);
+        }
+      );
 
       test('a matching preset keeps view mode and preserves redo after undoing a change', async () => {
         presets = [

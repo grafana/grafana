@@ -36,6 +36,15 @@ export function createPresetAction(
       }
     : fieldConfig;
 
+  // Panels normalize the base threshold to -Infinity, while presets can supply its JSON value of null.
+  const thresholds = presetDefaults?.thresholds;
+  if (thresholds?.steps?.length) {
+    nextFieldConfig.defaults.thresholds = {
+      ...thresholds,
+      steps: [{ ...thresholds.steps[0], value: -Infinity }, ...thresholds.steps.slice(1)],
+    };
+  }
+
   const changeOptions = !isEqual(objRemoveUndefined(options), objRemoveUndefined(nextOptions));
   const changeFieldConfig = !isEqual(fieldConfig, nextFieldConfig);
   if (!changeOptions && !changeFieldConfig) {
