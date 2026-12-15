@@ -1,4 +1,4 @@
-import { get, isEqual } from 'lodash';
+import { get, isEqual, isPlainObject } from 'lodash';
 
 import { type FieldConfigSource } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -8,6 +8,23 @@ import { getDashboardSceneLike } from '../../scene/types/dashboard';
 import { type DashboardEditActionEventPayload } from '../../sidebar/events';
 import { edit } from '../utils/edit';
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return isPlainObject(value);
+}
+
+// VizPanel merges object updates but replaces arrays. Only supplied properties can change, and
+// clearing a missing property with undefined should leave the dashboard's edit history alone.
+function isUnchangedOption(current: unknown, update: unknown): boolean {
+  if (isRecord(update) && (current === undefined || isRecord(current))) {
+    const keys = Object.keys(update);
+    if (keys.length === 0) {
+      return current !== undefined;
+    }
+    return keys.every((key) => isUnchangedOption(current?.[key], update[key]));
+  }
+  return isEqual(current, update);
+}
+
 export function createPanelOptionsAction(
   panel: VizPanel,
   options: Record<string, unknown>,
@@ -16,8 +33,7 @@ export function createPanelOptionsAction(
   path?: string
 ): DashboardEditActionEventPayload | undefined {
   const oldOptions = panel.state.options;
-  // Clearing an empty editor can write an explicit undefined at a previously absent path.
-  if (path ? isEqual(get(oldOptions, path), get(options, path)) : isEqual(oldOptions, options)) {
+  if (path ? isUnchangedOption(get(oldOptions, path), get(options, path)) : isEqual(oldOptions, options)) {
     return;
   }
 

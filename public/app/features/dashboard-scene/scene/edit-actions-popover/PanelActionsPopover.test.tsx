@@ -890,6 +890,15 @@ describe('<PanelActionsWrapper />', () => {
               category: ['Legend'],
               settings: { isClearable: true, options: [{ label: 'Right', value: 'right' }] },
             })
+            .addCustomEditor({
+              id: 'reset-placement',
+              path: 'legend',
+              name: 'Reset',
+              category: ['Legend'],
+              editor: ({ onChange }) => (
+                <button onClick={() => onChange({ placement: undefined })}>Reset placement</button>
+              ),
+            })
         )
         .useFieldConfig()
         .setPresetsSupplier(() => presets)
@@ -900,7 +909,7 @@ describe('<PanelActionsWrapper />', () => {
                   id: 'legend',
                   title: 'Legend',
                   icon: 'list-ul' as const,
-                  optionIds: ['legend.showLegend', 'legend.placement'],
+                  optionIds: ['legend.showLegend', 'legend.placement', 'reset-placement'],
                   summary: ({ options }: { options: { legend: { showLegend: boolean } } }) => ({
                     text: options.legend.showLegend ? 'Shown' : 'Hidden',
                   }),
@@ -1194,6 +1203,31 @@ describe('<PanelActionsWrapper />', () => {
         expect(panel.state.options).toEqual({ legend: { showLegend: true } });
         act(() => sidebar.undoAction());
         expect(panel.state.options).toMatchObject({ legend: { placement: 'right' } });
+      });
+
+      test('resetting an absent property through an object editor preserves view mode and redo', async () => {
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+        const { sidebar } = dashboard.state;
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+        const card = within(screen.getByRole('dialog', { name: 'Legend' }));
+        const resetPlacement = () => user.click(card.getByRole('button', { name: 'Reset placement' }));
+
+        await resetPlacement();
+        expect(dashboard.state.isEditing).toBe(false);
+        expect(sidebar.state.undoStack).toHaveLength(0);
+
+        await user.click(card.getByRole('combobox', { name: 'Placement' }));
+        await user.click(screen.getByText('Right'));
+        act(() => sidebar.undoAction());
+        await resetPlacement();
+        act(() => sidebar.redoAction());
+        expect(panel.state.options).toEqual({ legend: { showLegend: true, placement: 'right' } });
+
+        await resetPlacement();
+        expect(panel.state.options).toEqual({ legend: { showLegend: true } });
+        act(() => sidebar.undoAction());
+        expect(panel.state.options).toEqual({ legend: { showLegend: true, placement: 'right' } });
       });
 
       test("in view mode, a control that emits the panel's current value leaves the dashboard in view mode", async () => {
