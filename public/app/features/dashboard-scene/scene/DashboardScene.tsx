@@ -40,6 +40,10 @@ import { type ScrollRefElement } from 'app/core/components/NativeScrollbar';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
 import { getNavModel } from 'app/core/selectors/navModel';
 import { sortedDeepCloneWithoutNulls } from 'app/core/utils/object';
+import {
+  keepRowInViewWhileLayoutSettles,
+  scrollToRow,
+} from 'app/features/dashboard-scene/scene/layout-rows/scrollToRow';
 import { dashboardAPIVersionResolver } from 'app/features/dashboard/api/DashboardAPIVersionResolver';
 import { getDashboardAPI } from 'app/features/dashboard/api/dashboard_api';
 import { type DashboardWithAccessInfo } from 'app/features/dashboard/api/types';
@@ -50,10 +54,6 @@ import { getDashboardSceneProfiler } from 'app/features/dashboard/services/Dashb
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
 import { PanelModel } from 'app/features/dashboard/state/PanelModel';
 import { type DecoratedRevisionModel } from 'app/features/dashboard/types/revisionModels';
-import {
-  keepRowInViewWhileLayoutSettles,
-  scrollToRow,
-} from 'app/features/dashboard-scene/scene/layout-rows/scrollToRow';
 import { dashboardWatcher } from 'app/features/live/dashboard/dashboardWatcher';
 import { type DashboardJson } from 'app/features/manage-dashboards/types';
 import { PROVISIONING_PREVIEW_URL } from 'app/features/provisioning/constants';
@@ -108,6 +108,7 @@ import { resolveLegacyDatasourceNames } from '../serialization/resolveLegacyData
 import {
   createSceneVariablesFromVariableKinds,
   transformSaveModelSchemaV2ToScene,
+  withUniqueElementIds,
 } from '../serialization/transformSaveModelSchemaV2ToScene';
 import { buildGridItemForPanel, transformSaveModelToScene } from '../serialization/transformSaveModelToScene';
 import { gridItemToPanel } from '../serialization/transformSceneToSaveModel';
@@ -2403,9 +2404,12 @@ export class DashboardScene extends SceneObjectBase<DashboardSceneState> impleme
     meta?: DashboardMeta | DashboardWithAccessInfo<DashboardV2Spec>['metadata'],
     apiVersion?: string
   ): void {
-    this.serializer.initializeElementMapping(saveModel);
-    this.serializer.initializeDSReferencesMapping(saveModel);
-    const sortedModel = sortedDeepCloneWithoutNulls(saveModel);
+    // Callers that reload a dashboard pass the spec from the API. Give colliding element ids the same
+    // new values the scene was built with, or the element mapping saves two panels as one.
+    const model = saveModel && isDashboardV2Spec(saveModel) ? withUniqueElementIds(saveModel) : saveModel;
+    this.serializer.initializeElementMapping(model);
+    this.serializer.initializeDSReferencesMapping(model);
+    const sortedModel = sortedDeepCloneWithoutNulls(model);
     this.serializer.initialSaveModel = sortedModel;
     this.serializer.metadata = meta;
     this.serializer.apiVersion = apiVersion;

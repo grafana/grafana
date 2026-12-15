@@ -1,29 +1,50 @@
 name: Auto-milestone
 on:
-  pull_request_target:  # zizmor: ignore[dangerous-triggers] action uses GITHUB_TOKEN only, does not check out fork code
-    types:
-      - opened
-      - reopened
-      - closed
-      - ready_for_review
+  workflow_run:  # zizmor: ignore[dangerous-triggers] does not check out PR code, the PR is found from the run
+    workflows: ["Auto-milestone trigger"]
+    types: [completed]
 
 permissions: {}
 
-# Note: this action runs with write permissions on GITHUB_TOKEN even from forks
-# so it must not run untrusted code (such as checking out the pull request)
+# GitHub blocks pull_request_target on public repos, so auto-milestone-trigger.yml runs on
+# pull_request and this runs from main with a write token, fork PRs included.
+# resolve-workflow-run-pr finds the PR from the run.
 jobs:
   main:
     runs-on: ubuntu-x64-small
     permissions:
+      actions: read # download the trigger's artifact
       # contents: read is needed to read package.json from the PR's base branch.
       contents: read
       pull-requests: write
-    if: github.event.pull_request.draft == false
+    if: github.event.workflow_run.conclusion == 'success'
     steps:
+      - name: Checkout the resolve action
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/resolve-workflow-run-pr
+
+      - name: Download PR number
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: pr-number
+          path: ${{ runner.temp }}/pr-number
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Resolve the PR from the triggering run
+        id: pr
+        uses: ./.github/actions/resolve-workflow-run-pr
+        with:
+          pr-number-file: ${{ runner.temp }}/pr-number/pr-number.txt
+
       # Note: Github will not trigger other actions from this because it uses
       # the GITHUB_TOKEN token
       - name: Run auto-milestone
+        # Checked again with the PR's current state on GitHub.
+        if: steps.pr.outputs.number != '' && steps.pr.outputs.draft == 'false'
         uses: grafana/grafana-github-actions-go/auto-milestone@d4c452f92ed826d515dccf1f62923e537953acd8 # main
         with:
-          pr: ${{ github.event.pull_request.number }}
+          pr: ${{ steps.pr.outputs.number }}
           token: ${{ secrets.GITHUB_TOKEN }}

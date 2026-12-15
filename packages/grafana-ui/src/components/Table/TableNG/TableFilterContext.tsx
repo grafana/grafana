@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useState } from 'react';
 
 import { type Field, type MatcherConfig } from '@grafana/data';
-import { type FilterByValueConfig } from '@grafana/data/internal';
+import { type FilterByValueConfig } from '@grafana/data/unstable';
 import { faro } from '@grafana/faro-web-sdk';
 
 import { ErrorBoundary } from '../../ErrorBoundary/ErrorBoundary';

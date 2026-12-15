@@ -60,3 +60,27 @@ func (c *lazyClient) ConvertObjects(ctx context.Context, in *pluginv3.ConvertObj
 	}
 	return v.ConvertObjects(ctx, in)
 }
+
+func (c *lazyClient) QueryChunkedData(ctx context.Context, in *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	v, err := c.resolve(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return v.QueryChunkedData(ctx, in)
+}
+
+func (c *lazyClient) CheckHealth(ctx context.Context, in *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	v, err := c.resolve(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return v.CheckHealth(ctx, in)
+}
+
+func (c *lazyClient) CollectMetrics(ctx context.Context, in *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+	v, err := c.resolve(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return v.CollectMetrics(ctx, in)
+}

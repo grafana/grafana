@@ -3,9 +3,9 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"time"
 
-	jsoniter "github.com/json-iterator/go"
 	"github.com/prometheus/common/model"
 
 	"github.com/grafana/grafana/pkg/services/ngalert/api/tooling/definitions"
@@ -433,12 +433,11 @@ func MuteTimeIntervalExportFromMuteTiming(orgID int64, m definitions.MuteTimeInt
 // Converts definitions.MuteTimeIntervalExport to definitions.MuteTimeIntervalExportHcl using JSON marshalling. Returns error if structure could not be marshalled\unmarshalled
 func MuteTimingIntervalToMuteTimeIntervalHclExport(m definitions.MuteTimeIntervalExport) (definitions.MuteTimeIntervalExportHcl, error) {
 	result := definitions.MuteTimeIntervalExportHcl{}
-	j := jsoniter.ConfigCompatibleWithStandardLibrary
-	mdata, err := j.Marshal(m)
+	mdata, err := jsonv2.Marshal(m, json.DefaultOptionsV1())
 	if err != nil {
 		return result, err
 	}
-	err = j.Unmarshal(mdata, &result)
+	err = jsonv2.Unmarshal(mdata, &result, json.DefaultOptionsV1())
 	return result, err
 }
 

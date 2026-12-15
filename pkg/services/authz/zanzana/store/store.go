@@ -114,7 +114,7 @@ func parseConfig(cfg *setting.Cfg, logger log.Logger) (*sqlstore.DatabaseConfig,
 	sec := cfg.Raw.Section("database")
 	grafanaDBCfg, err := sqlstore.NewDatabaseConfig(cfg, nil)
 	if err != nil {
-		return nil, nil, nil
+		return nil, nil, err
 	}
 
 	zanzanaDBCfg := &sqlcommon.Config{

@@ -37,6 +37,14 @@ For `RangeSliderG14`, use `value` for a controlled slider and update it in `onCh
 
 Use `defaultValue` for an uncontrolled `RangeSliderG14`. Later changes to `defaultValue` do not reset the positions.
 
+### Data attributes
+
+`RangeSlider` and `RangeSliderG14` render any `data-*` attribute, for example `data-analytics-id`, on each slider handle, which is an element with `role="slider"`. The slider renders one handle for each value.
+
+```jsx
+<RangeSlider min={0} max={100} defaultValue={[20, 80]} data-analytics-id="price_range" />
+```
+
 ## Accessibility
 
 ## Props
