@@ -107,6 +107,33 @@ func ValidateJob(job *provisioning.Job, supportedResources []provisioning.Suppor
 	return toError(job.Name, list)
 }
 
+// validateOptionsMatchAction rejects options that belong to another action
+func validateOptionsMatchAction(spec provisioning.JobSpec) field.ErrorList {
+	options := []struct {
+		action provisioning.JobAction
+		field  string
+		set    bool
+	}{
+		{provisioning.JobActionPull, "pull", spec.Pull != nil},
+		{provisioning.JobActionPush, "push", spec.Push != nil},
+		{provisioning.JobActionPullRequest, "pr", spec.PullRequest != nil},
+		{provisioning.JobActionMigrate, "migrate", spec.Migrate != nil},
+		{provisioning.JobActionDelete, "delete", spec.Delete != nil},
+		{provisioning.JobActionMove, "move", spec.Move != nil},
+		{provisioning.JobActionFixFolderMetadata, "fixFolderMetadata", spec.FixFolderMetadata != nil},
+		{provisioning.JobActionTest, "test", spec.Test != nil},
+	}
+
+	var list field.ErrorList
+	for _, o := range options {
+		if o.set && o.action != spec.Action {
+			list = append(list, field.Forbidden(field.NewPath("spec", o.field),
+				fmt.Sprintf("%s options are not allowed for action %q", o.field, spec.Action)))
+		}
+	}
+	return list
+}
+
 // toError converts a field.ErrorList to an error, returning nil if the list is empty
 func toError(name string, list field.ErrorList) error {
 	if len(list) == 0 {
@@ -437,6 +464,14 @@ func (v *AdmissionValidator) Validate(ctx context.Context, a admission.Attribute
 	// The spec is validated first, so users see spec errors before the gates below.
 	if err := ValidateJob(job, v.supportedResources()); err != nil {
 		return err
+	}
+
+	// The spec cannot change after creation. Jobs created before this check can have options for
+	// another action, and the job driver must still be able to update their status.
+	if a.GetOperation() == admission.Create {
+		if err := toError(job.Name, validateOptionsMatchAction(job.Spec)); err != nil {
+			return err
+		}
 	}
 
 	// Service identities create the jobs that users cannot, such as pull request jobs from webhooks.
