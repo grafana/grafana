@@ -12,11 +12,12 @@ import { NOTEBOOKS_BASE_URL } from 'app/features/notebook/urls';
 import { useSelector } from 'app/types/store';
 
 const resourcesPath = `/a/${BROWSE_RESOURCES_APP_ID}/resources`;
-const feedbackUrl =
-  'https://docs.google.com/forms/d/e/1FAIpQLSfPLxaENjtUGv2-d7Eb2R-DsT-YDquEs4EzmKM3GvuMdKQC0A/viewform';
+const feedbackForm =
+  'https://docs.google.com/forms/d/e/1FAIpQLSeZ42oSJf83qIroMDhA0AwMJroKki5UWR115R9_0jaBZQVPog/viewform';
+// Google Forms matches the prefilled answer to the exact option text, regardless of the Grafana locale.
 const lists = {
-  dashboards: { path: '/dashboards', type: 'dashboard' },
-  notebooks: { path: NOTEBOOKS_BASE_URL, type: 'notebook' },
+  dashboards: { path: '/dashboards', type: 'dashboard', feedbackAnswer: 'Dashboards' },
+  notebooks: { path: NOTEBOOKS_BASE_URL, type: 'notebook', feedbackAnswer: 'Notebooks' },
 };
 
 type List = keyof typeof lists;
@@ -166,7 +167,7 @@ export function BrowseResourcesNotice() {
             ? t('browse-resources.redirect.dashboards', 'Dashboards now open in Resources.')
             : t('browse-resources.redirect.notebooks', 'Notebooks now open in Resources.')}
           {classicLink}
-          <TextLink href={feedbackUrl} external>
+          <TextLink href={`${feedbackForm}?usp=pp_url&entry.768516208=${lists[from].feedbackAnswer}`} external>
             <Trans i18nKey="browse-resources.redirect.feedback">Give feedback</Trans>
           </TextLink>
         </Stack>

@@ -74,15 +74,20 @@ const closeBanner = () => screen.getByRole('button', { name: 'Close banner' });
 
 describe('Browse resources redirect', () => {
   it.each([
-    ['dashboards', 'dashboard'],
-    ['notebooks', 'notebook'],
-  ])('replaces %s with the matching tab and preserves the org on return', async (from, type) => {
+    ['dashboards', 'dashboard', 'Dashboards'],
+    ['notebooks', 'notebook', 'Notebooks'],
+  ])('opens the matching tab for %s, prefills feedback and preserves the org on return', async (from, type, answer) => {
     window.innerWidth = 769;
     const { user } = setup(`/${from}?orgId=7`);
     expect(locationService.getLocation().pathname).toBe(resources);
     expect(locationService.getHistory().action).toBe('REPLACE');
     expect(locationService.getSearchObject()).toEqual({ orgId: '7', type });
-    expect(screen.getByRole('link', { name: /Give feedback/ })).toHaveAttribute('target', '_blank');
+    const feedback = screen.getByRole('link', { name: /Give feedback/ });
+    expect(feedback).toHaveAttribute('target', '_blank');
+    expect(feedback).toHaveAttribute(
+      'href',
+      `https://docs.google.com/forms/d/e/1FAIpQLSeZ42oSJf83qIroMDhA0AwMJroKki5UWR115R9_0jaBZQVPog/viewform?usp=pp_url&entry.768516208=${answer}`
+    );
 
     await user.click(classic());
     expect(screen.getByText(`Original ${from}`)).toBeInTheDocument();
