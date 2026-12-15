@@ -66,8 +66,9 @@ func newElasticsearchAdapter(opts ElasticsearchAdapterOptions) (*elasticsearchAd
 		builder:      builder,
 		indexOptions: opts,
 		backend: &NativeBackend{
-			Client: &http.Client{Timeout: 30 * time.Second, Transport: http.DefaultTransport.(*http.Transport).Clone()}, Endpoint: strings.TrimRight(opts.Endpoint, "/"),
-			Order: []Sort{{Field: elasticsearchDocumentIDField}},
+			Client: &http.Client{Timeout: 30 * time.Second, Transport: http.DefaultTransport.(*http.Transport).Clone()},
+			origin: *endpoint,
+			Order:  []Sort{{Field: elasticsearchDocumentIDField}},
 		},
 	}, nil
 }

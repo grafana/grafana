@@ -394,6 +394,26 @@ func TestElasticsearchSeparateGenerationsAcrossAdapters(t *testing.T) {
 	checkReads(replacement, "Replacement dashboard", 2)
 }
 
+func TestElasticsearchTransportKeepsConfiguredOrigin(t *testing.T) {
+	const path = "/index%2Dname/_search?allow_partial_search_results=false"
+	var requests atomic.Int64
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		assert.Equal(t, path, r.RequestURI)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+	opts, _ := documentRefsTestIndex(server.URL+"/", "test-generation")
+	adapter, err := newElasticsearchAdapter(opts)
+	require.NoError(t, err)
+	t.Cleanup(adapter.backend.Client.CloseIdleConnections)
+	for _, invalid := range []string{"relative/path", "//example.invalid/path", "https://example.invalid/path"} {
+		require.ErrorContains(t, adapter.backend.JSON(t.Context(), http.MethodGet, invalid, nil, nil), "invalid Elasticsearch request path")
+	}
+	require.NoError(t, adapter.backend.JSON(t.Context(), http.MethodGet, path, nil, nil))
+	require.EqualValues(t, 1, requests.Load())
+}
+
 func TestElasticsearchDocumentRefsUseOneSnapshot(t *testing.T) {
 	endpoint := strings.TrimRight(os.Getenv("ELASTICSEARCH_TEST_URL"), "/")
 	if endpoint == "" {

@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -24,18 +26,27 @@ func (e *HTTPError) Error() string {
 }
 
 type NativeBackend struct {
-	Client          *http.Client
-	Endpoint, Index string
-	Query           Object
-	Order           []Sort
+	Client *http.Client
+	origin url.URL
+	Index  string
+	Query  Object
+	Order  []Sort
 }
 
 func (b *NativeBackend) Request(ctx context.Context, method, path, contentType string, body []byte, result any) error {
-	req, err := http.NewRequestWithContext(ctx, method, b.Endpoint+path, bytes.NewReader(body))
+	target, err := url.ParseRequestURI(path)
+	if err != nil || target.IsAbs() || !strings.HasPrefix(target.Path, "/") || strings.HasPrefix(target.Path, "//") {
+		return fmt.Errorf("invalid Elasticsearch request path")
+	}
+	// #nosec G704 -- the Elasticsearch origin comes from validated operator configuration.
+	req, err := http.NewRequestWithContext(ctx, method, b.origin.String(), bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
+	req.URL.Path, req.URL.RawPath = target.Path, target.RawPath
+	req.URL.RawQuery, req.URL.ForceQuery = target.RawQuery, target.ForceQuery
 	req.Header.Set("Content-Type", contentType)
+	// #nosec G704 -- the request path and query cannot replace the configured host.
 	res, err := b.Client.Do(req)
 	if err != nil {
 		return err
