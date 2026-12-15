@@ -59,7 +59,6 @@ func ProvideAppInstaller(
 		Logger:              logger,
 		Authorizer:          authorizer,
 		MetaProviderManager: metaProviderManager,
-		LocalMetaProvider:   localProvider,
 	})
 	if err != nil {
 		return nil, err
