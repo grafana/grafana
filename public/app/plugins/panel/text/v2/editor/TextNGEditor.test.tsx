@@ -27,21 +27,7 @@ jest.mock('@grafana/ui/internal', () => ({
   InternalCodeMirrorEditor: (props: InternalCodeMirrorEditorProps) => {
     mockEditorProps = props;
     const { CodeMirrorEditor } = jest.requireMock('@grafana/ui/unstable');
-    const { EditorState } = jest.requireActual('@codemirror/state');
-    const { showPanel } = jest.requireActual('@codemirror/view');
-    const panels = EditorState.create({ extensions: props.extensions }).facet(showPanel);
-    return (
-      <>
-        <div
-          ref={(node) => {
-            if (node) {
-              node.replaceChildren(...panels.map((panel: () => { dom: HTMLElement }) => panel().dom));
-            }
-          }}
-        />
-        <CodeMirrorEditor {...props} />
-      </>
-    );
+    return <CodeMirrorEditor {...props} />;
   },
 }));
 jest.mock('@grafana/ui/unstable', () => ({
@@ -389,6 +375,20 @@ describe('TextNGEditor', () => {
 
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h2');
     });
+  });
+
+  it('keeps focus on the selected file when switching with the keyboard', async () => {
+    setup('hello', TextMode.HTML);
+    await enterWriteMode();
+    const html = screen.getByRole('radio', { name: 'HTML' });
+    const css = screen.getByRole('radio', { name: 'CSS' });
+    html.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(css).toBeChecked();
+    expect(css).toHaveFocus();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(html).toBeChecked();
+    expect(html).toHaveFocus();
   });
 
   it('commits a burst of CSS edits once', async () => {

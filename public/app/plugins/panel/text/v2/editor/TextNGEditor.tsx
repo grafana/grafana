@@ -1,10 +1,8 @@
 /* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
 import { css as cssLanguage } from '@codemirror/lang-css';
-import { showPanel } from '@codemirror/view';
 import { css, cx } from '@emotion/css';
 import { useMergeRefs } from '@floating-ui/react';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
-import { createPortal } from 'react-dom';
 import { useDebounce, useMeasure } from 'react-use';
 
 import { type DataFrame, type GrafanaTheme2, type InterpolateFunction, type VariableSuggestion } from '@grafana/data';
@@ -43,7 +41,7 @@ import { getThemeVariableSuggestions, renderThemeCSS } from './themeVariableSugg
 import { reducerCompletion, variableCompletionOptions } from './variableCompletion';
 import { type ViewMode } from './viewMode';
 
-const cssExtension = cssLanguage();
+const cssExtensions = [cssLanguage()];
 
 export const PREVIEW_TEST_ID = 'TextNGEditor-preview';
 
@@ -143,10 +141,6 @@ export function TextNGEditor({
   const [previewFillRef, { height: previewFillHeight }] = useMeasure<HTMLDivElement>();
 
   const [file, setFile] = useState(initialFile);
-  const [panelHost] = useState(() => document.createElement('div'));
-  const toolbarPanel = useMemo(() => showPanel.of(() => ({ dom: panelHost, top: true })), [panelHost]);
-  const templateExtensions = useMemo(() => (mode === TextMode.Code ? [] : [toolbarPanel]), [mode, toolbarPanel]);
-  const cssExtensions = useMemo(() => [toolbarPanel, cssExtension], [toolbarPanel]);
   const sharedEditorProps = {
     height: '100%',
     lineWrapping: true,
@@ -414,18 +408,15 @@ export function TextNGEditor({
             onBlur={commitDraft}
             onKeyDown={(event) => event.key === 'Escape' && event.stopPropagation()}
           >
-            {createPortal(
-              <TextNGEditorToolbar
-                mode={mode}
-                file={file}
-                editorContainerRef={editorContainerRef}
-                onFileChange={(next) => {
-                  setFile(next);
-                  onFileChange?.(next);
-                }}
-              />,
-              panelHost
-            )}
+            <TextNGEditorToolbar
+              mode={mode}
+              file={file}
+              editorContainerRef={editorContainerRef}
+              onFileChange={(next) => {
+                setFile(next);
+                onFileChange?.(next);
+              }}
+            />
             {editingCss ? (
               <CodeMirrorEditor
                 {...sharedEditorProps}
@@ -447,7 +438,6 @@ export function TextNGEditor({
                 language={editorLanguage}
                 variableSuggestions={suggestions}
                 publicCompletionSources={completionSources}
-                extensions={templateExtensions}
                 basicSetup={basicSetup}
                 aria-label={t('textng.editor.aria-label-content', 'Text content')}
               />

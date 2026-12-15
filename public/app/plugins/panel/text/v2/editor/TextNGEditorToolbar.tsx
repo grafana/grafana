@@ -54,9 +54,12 @@ export function TextNGEditorToolbar({ mode, file, onFileChange, editorContainerR
 const getStyles = (theme: GrafanaTheme2) => ({
   filePicker: css({ marginInlineStart: 'auto' }),
   editorToolbar: css({
+    flex: '0 1 auto',
+    minHeight: 0,
+    maxHeight: '40%',
+    overflow: 'auto',
     fontFamily: theme.typography.fontFamily,
     display: 'flex',
-    minHeight: theme.spacing(theme.components.height.md + 1),
     alignItems: 'center',
     gap: theme.spacing(0.5),
     padding: theme.spacing(0.5, 1),
