@@ -1,8 +1,9 @@
 package store
 
 type UserIdentifiers struct {
-	ID  int64
-	UID string
+	ID               int64
+	UID              string
+	IsServiceAccount bool
 }
 
 type BasicRole struct {

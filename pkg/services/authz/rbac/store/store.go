@@ -58,7 +58,7 @@ func (s *StoreImpl) GetUserIdentifiers(ctx context.Context, query UserIdentifier
 	}
 
 	var userIDs UserIdentifiers
-	if err := rows.Scan(&userIDs.ID, &userIDs.UID); err != nil {
+	if err := rows.Scan(&userIDs.ID, &userIDs.UID, &userIDs.IsServiceAccount); err != nil {
 		return nil, err
 	}
 

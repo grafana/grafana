@@ -12,6 +12,8 @@ import (
 	authzv1 "github.com/grafana/grafana/pkg/services/authz/proto/v1"
 	"github.com/grafana/grafana/pkg/services/authz/rbac/store"
 	"go.opentelemetry.io/otel/attribute"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 func (s *RemoteServer) loadIdentity(ctx context.Context, ns types.NamespaceInfo, subject *authzv1.LegacyPermissionIdentity, orgID int64) (_ *authzv1.LegacyPermissionIdentity, err error) {
@@ -54,6 +56,10 @@ func (s *RemoteServer) loadIdentity(ctx context.Context, ns types.NamespaceInfo,
 	identifiers, err := sql.GetUserIdentifiers(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("load remote user identifiers: %w", err)
+	}
+	// The type selects the Zanzana subject, so it must match the stored account.
+	if isServiceAccount := types.IdentityType(subject.Type) == types.TypeServiceAccount; isServiceAccount != identifiers.IsServiceAccount {
+		return nil, status.Errorf(codes.PermissionDenied, "identity type %q does not match the stored account (is_service_account=%t)", subject.Type, identifiers.IsServiceAccount)
 	}
 	identity.Uid, identity.InternalId, identity.HasUniqueId = identifiers.UID, &identifiers.ID, true
 	roleNamespace := ns
