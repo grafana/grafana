@@ -136,13 +136,9 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 	if len(candidates) > 1 {
 		results = interleaveHybridCandidates(candidates)
 	}
-	titleTiers := make(map[string]uint8)
-	for _, candidate := range candidates {
-		for name, tier := range candidate.titleTiers {
-			titleTiers[hybridTitleIdentity(candidate.key, name)] = tier
-		}
+	if s.reranker == nil || req.SkipRerank {
+		results = prioritizeHybridTitles(results, candidates)
 	}
-	results = prioritizeHybridTitles(results, titleTiers)
 	if len(candidates) > 1 && len(results) > maxRerankCandidates {
 		results = results[:maxRerankCandidates]
 	}
@@ -152,7 +148,6 @@ func (s *searchServer) HybridSearch(ctx context.Context, req *resourcepb.HybridS
 			return nil, err
 		}
 	}
-	results = prioritizeHybridTitles(results, titleTiers)
 	span.SetAttributes(attribute.Int("results_truncated", max(0, len(results)-limit)))
 	if len(results) > limit {
 		results = results[:limit]
@@ -503,7 +498,7 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 		if err != nil {
 			return nil, nil, fmt.Errorf("lexical leg: decode response: %w", err)
 		}
-		if !localIndex {
+		if !localIndex || (s.reranker != nil && !req.SkipRerank) {
 			return hits, nil, nil
 		}
 		tiers := make(map[string]uint8)
@@ -1096,7 +1091,13 @@ func hybridTitleIdentity(key *resourcepb.ResourceKey, name string) string {
 	return key.Namespace + "\x00" + key.Group + "\x00" + key.Resource + "\x00" + name
 }
 
-func prioritizeHybridTitles(results []*resourcepb.HybridSearchResult, tiers map[string]uint8) []*resourcepb.HybridSearchResult {
+func prioritizeHybridTitles(results []*resourcepb.HybridSearchResult, candidates []hybridCandidates) []*resourcepb.HybridSearchResult {
+	tiers := make(map[string]uint8)
+	for _, candidate := range candidates {
+		for name, tier := range candidate.titleTiers {
+			tiers[hybridTitleIdentity(candidate.key, name)] = tier
+		}
+	}
 	if len(tiers) == 0 {
 		return results
 	}
