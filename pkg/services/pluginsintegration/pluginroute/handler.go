@@ -39,6 +39,7 @@ import (
 	"github.com/grafana/grafana/pkg/infra/tracing"
 	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/plugins/definition"
+	searchapi "github.com/grafana/grafana/pkg/registry/apis/search"
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	apiserverauthenticator "github.com/grafana/grafana/pkg/services/apiserver/auth/authenticator"
 	apiserverauthorizer "github.com/grafana/grafana/pkg/services/apiserver/auth/authorizer"
@@ -77,12 +78,16 @@ type Options struct {
 	HybridAPIEnabled bool
 	KeysAPIEnabled   bool
 	Search           resourcepb.ResourceIndexClient
-	Store            resourcepb.ResourceStoreClient
-	Settings         appsettings.Options
-	Tracer           tracing.Tracer
-	Features         featuremgmt.FeatureToggles
-	BuildVersion     string
-	MetricsRegister  prometheus.Registerer
+
+	// ClusterHybridSearch uses service credentials accepted by remote storage for cluster search.
+	ClusterHybridSearch searchapi.HybridSearchClient
+
+	Store           resourcepb.ResourceStoreClient
+	Settings        appsettings.Options
+	Tracer          tracing.Tracer
+	Features        featuremgmt.FeatureToggles
+	BuildVersion    string
+	MetricsRegister prometheus.Registerer
 
 	// Legacy settings use the same migration policy as the embedded API server.
 	DualWrite      dualwrite.Service
@@ -381,7 +386,7 @@ func newManifestBuilder(pluginID string, manifest *app.ManifestData, opts Option
 	if opts.Tracer == nil {
 		opts.Tracer = tracing.NewNoopTracerService()
 	}
-	return &manifestBuilder{
+	b := &manifestBuilder{
 		group:         manifest.Group,
 		manifest:      manifest,
 		pluginID:      pluginID,
@@ -394,7 +399,9 @@ func newManifestBuilder(pluginID string, manifest *app.ManifestData, opts Option
 		tracer:        opts.Tracer,
 		opts:          opts,
 		kindPolicies:  kindPolicies(manifest),
-	}, nil
+	}
+	b.clusterHybridRoutes = b.buildClusterHybridRoutes()
+	return b, nil
 }
 
 // unionAuthorizer is the authorizer a plugin's requests pass, whether or not an

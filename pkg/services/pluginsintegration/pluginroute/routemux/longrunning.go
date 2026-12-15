@@ -2,6 +2,7 @@ package routemux
 
 import (
 	"net/http"
+	"net/url"
 
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/kube-openapi/pkg/spec3"
@@ -22,6 +23,34 @@ func (longRunningMarker) ServeHTTP(http.ResponseWriter, *http.Request) {}
 // alone when no route declares that method long-running, then from its path
 // by the index, and only the rest are looked up in the mux.
 func LongRunning(group string, versions []Version, isLongRunning func(*spec3.Operation) bool) func(*http.Request) bool {
+	return matchOperations(group, versions, isLongRunning)
+}
+
+// OwnsPath reports whether the custom mux owns a literal path for any method.
+// Wrap answers 405 on an owned path even when the request's method is undeclared.
+func OwnsPath(group string, versions []Version) func(string) bool {
+	matches := matchOperations(group, versions, func(*spec3.Operation) bool { return true })
+	return func(path string) bool {
+		if matches == nil {
+			return false
+		}
+		req := &http.Request{URL: &url.URL{Path: path}}
+		for _, method := range servedMethods {
+			req.Method = method
+			req.URL.Path = path
+			if matches(req) {
+				return true
+			}
+			req.URL.Path = path + "/"
+			if matches(req) {
+				return true
+			}
+		}
+		return false
+	}
+}
+
+func matchOperations(group string, versions []Version, match func(*spec3.Operation) bool) func(*http.Request) bool {
 	// Every operation is registered, not only the long-running ones, so the mux
 	// picks between overlapping routes as Wrap's does, and a HEAD operation
 	// declared on its own is not matched by its route's GET pattern.
@@ -34,7 +63,7 @@ func LongRunning(group string, versions []Version, isLongRunning func(*spec3.Ope
 			ops := manifestroutes.Operations(&route.Operations)
 			hasLongRunning := false
 			for method, op := range ops {
-				isLong := isLongRunning(op)
+				isLong := match(op)
 				if isLong {
 					methods[method] = true
 					hasLongRunning = true

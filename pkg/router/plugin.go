@@ -688,6 +688,9 @@ func (b *PluginBackend) loadManifest(cfg *setting.Cfg, opts pluginroute.Options,
 	opts.ClientV3 = client
 	opts.AccessClient = b.deps.AccessClient
 	opts.Search = b.deps.Unified
+	if supportsClusterHybridSearch(cfg) {
+		opts.ClusterHybridSearch = b.deps.Unified
+	}
 	opts.Store = b.deps.Unified
 	opts.HybridAPIEnabled = apiserverSection.Key(searchapi.ConfigKeyHybrid).MustBool(true)
 	opts.KeysAPIEnabled = apiserverSection.Key(keysapi.ConfigKey).MustBool(false)

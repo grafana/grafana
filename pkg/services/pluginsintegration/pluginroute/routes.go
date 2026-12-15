@@ -53,6 +53,9 @@ func (b *manifestBuilder) GetAPIRoutes(gv schema.GroupVersion) *builder.APIRoute
 	}
 
 	routes := &builder.APIRoutes{}
+	for _, route := range b.clusterHybridRoutes[gv] {
+		routes.Root = append(routes.Root, route.APIRouteHandler)
+	}
 
 	// A manifest whose search declarations cannot be read cannot be searched, but
 	// the rest of its API still works, so this drops search rather than the group.

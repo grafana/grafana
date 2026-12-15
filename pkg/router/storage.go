@@ -10,11 +10,23 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/grafana/grafana/pkg/services/apiserver/options"
 	"github.com/grafana/grafana/pkg/services/authn/grpcutils"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
 )
+
+// UsesRemoteStorage reports whether the standalone router connects to Unified Storage over gRPC.
+func UsesRemoteStorage(cfg *setting.Cfg) bool {
+	section := cfg.SectionWithEnvOverrides("grafana-apiserver")
+	return section.Key("storage_type").MustString(string(options.StorageTypeUnified)) == string(options.StorageTypeUnifiedGrpc)
+}
+
+func supportsClusterHybridSearch(cfg *setting.Cfg) bool {
+	// The service token must cover the empty namespace used by cluster resources.
+	return standaloneRouter(cfg) && UsesRemoteStorage(cfg) && grpcutils.ReadGrpcClientConfig(cfg).TokenNamespace == "*"
+}
 
 // NewRemoteResourceClient carries the caller's access token to remote storage
 // through OBO exchange, including callers without an ID token.

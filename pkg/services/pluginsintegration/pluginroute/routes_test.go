@@ -996,7 +996,15 @@ func TestGetAPIRoutesWithInvalidSearchDeclarations(t *testing.T) {
 		// Text search applies to strings only.
 		Name: "testField", Path: "spec.testField", Type: "int64", Capabilities: []string{"text"},
 	}}
-	b := &manifestBuilder{group: manifest.Group, manifest: manifest, pluginID: "example-app", search: stubIndexClient{}}
+	hybrid := true
+	manifest.Versions[1].Kinds = append(manifest.Versions[1].Kinds, app.ManifestVersionKind{
+		Kind: "Reference", Plural: "references", Resource: "references", Scope: kindstore.ClusterScope,
+		Search: &app.ManifestVersionKindSearch{Hybrid: &hybrid},
+	})
+	b, err := newManifestBuilder("example-app", manifest, Options{
+		Search: stubIndexClient{}, ClusterHybridSearch: stubIndexClient{}, HybridAPIEnabled: true,
+	})
+	require.NoError(t, err)
 	gv := schema.GroupVersion{Group: manifest.Group, Version: "v1alpha1"}
 
 	require.Nil(t, b.GetAPIRoutes(gv), "no search, trash or hybrid routes")

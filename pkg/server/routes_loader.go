@@ -10,7 +10,6 @@ import (
 	secret "github.com/grafana/grafana/pkg/registry/apis/secret/contracts"
 	secretinline "github.com/grafana/grafana/pkg/registry/apis/secret/inline"
 	"github.com/grafana/grafana/pkg/router"
-	"github.com/grafana/grafana/pkg/services/apiserver/options"
 	"github.com/grafana/grafana/pkg/services/authz"
 	"github.com/grafana/grafana/pkg/setting"
 	"github.com/grafana/grafana/pkg/storage/unified/resource"
@@ -60,7 +59,7 @@ func routerSecureValues(cfg *setting.Cfg, tracer trace.Tracer, accessClient type
 }
 
 func (s *ModuleServer) routerStorageClient(accessClient types.AccessClient) (resource.ResourceClient, error) {
-	if !routerUsesLocalStorage(s.cfg) {
+	if router.UsesRemoteStorage(s.cfg) {
 		return router.NewRemoteResourceClient(s.cfg, s.tracer, s.registerer)
 	}
 
@@ -88,12 +87,6 @@ func (s *ModuleServer) routerStorageClient(accessClient types.AccessClient) (res
 	return resource.NewLocalResourceClient(resourceServer), nil
 }
 
-func routerUsesLocalStorage(cfg *setting.Cfg) bool {
-	apiserverCfg := cfg.SectionWithEnvOverrides("grafana-apiserver")
-	storageType := options.StorageType(apiserverCfg.Key("storage_type").MustString(string(options.StorageTypeUnified)))
-	return storageType != options.StorageTypeUnifiedGrpc
-}
-
 func routerNeedsWritableStorageBackend(cfg *setting.Cfg, routerEnabled bool) bool {
-	return routerEnabled && routerUsesLocalStorage(cfg)
+	return routerEnabled && !router.UsesRemoteStorage(cfg)
 }
