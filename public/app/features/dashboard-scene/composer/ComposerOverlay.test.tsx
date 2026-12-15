@@ -2123,9 +2123,12 @@ describe('hover pass-through', () => {
         fireEvent.pointerDown(refresh, { clientX: 150, clientY: 30, button: 0 });
         fireEvent.pointerMove(window, { clientX: 400, clientY: 300 });
       };
+      // Released over the panel: the click goes to what the press and release have in common.
+      const common = controls.parentElement!;
+      expect(common.contains(panelRoot!)).toBe(true);
       const release = () => {
-        fireEvent.pointerUp(refresh, { clientX: 400, clientY: 300 });
-        fireEvent.click(refresh);
+        fireEvent.pointerUp(panelRoot!, { clientX: 400, clientY: 300 });
+        fireEvent.click(common, { clientX: 400, clientY: 300 });
       };
 
       drag();
