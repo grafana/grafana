@@ -21,6 +21,13 @@ export const VARIABLE_CONTROL_SELECTOR = '[data-dashboard-element-type="variable
 export const DATA_LAYER_CONTROL_SELECTOR =
   '[data-dashboard-element-type="annotation"], [data-dashboard-element-type="data-layer"]';
 
+/** A screenshot cannot include the dashboard's own buttons (time picker, refresh, share, mode). */
+export function overlapsDashboardActions(rect: Box, container: Element): boolean {
+  return [...container.querySelectorAll('[data-dashboard-actions]')].some((element) =>
+    overlaps(element.getBoundingClientRect(), rect)
+  );
+}
+
 /**
  * The smallest element under `container` that holds the whole `rect` (viewport coordinates): the nearest
  * common ancestor of the `selector` roots it overlaps, widened until it covers the rect, else the container.

@@ -359,7 +359,7 @@ export interface ComposerSessionAPI<Spec = ComposerDashboardSpec> {
    */
   onAnnotationHover(listener: (id: string | null) => void): () => void;
   /**
-   * A stable, zero-size container for the plugin to portal its editor or a read-only preview into. Works
+   * A stable, one-pixel container for the plugin to portal its editor or a read-only preview into. Works
    * for active and staged items alike. It sits at the pin's visual centre (half a pin right of and above
    * the tail on the item's point, clamped to the viewport), so a popover placed beside it sits beside the
    * pin, and it follows scroll, resize and layout like the pin. An active item's anchor (the open editor)

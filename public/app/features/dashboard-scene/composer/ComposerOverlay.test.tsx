@@ -2142,6 +2142,82 @@ describe('dashboard controls', () => {
   }
   const blocker = () => screen.getByTestId('dashboard-composer-overlay');
 
+  it('clips the hover outline where a panel scrolls under the controls', () => {
+    const { startPick } = setup();
+    mountControls();
+    panelRect = { left: 100, top: 20, width: 400, height: 300 };
+    startPick();
+
+    fireEvent.pointerMove(blocker(), { clientX: 250, clientY: 100 });
+
+    expect(screen.getByTestId('composer-hover')).toHaveStyle({ clipPath: 'inset(44px -4px -4px)' });
+  });
+
+  it('limits a Select drag to the visible controls height when the variable list scrolls', () => {
+    const { session } = setup();
+    const { controls } = mountControls();
+    const chrome = document.createElement('div');
+    controls.replaceWith(chrome);
+    chrome.appendChild(controls);
+    chrome.getBoundingClientRect = () => ({ ...controls.getBoundingClientRect(), height: 48, bottom: 48 });
+    act(() => {
+      session.pickElement(new AbortController().signal, { drag: 'elements' });
+    });
+
+    fireEvent.pointerDown(blocker(), { clientX: 300, clientY: 60, button: 0 });
+    fireEvent.pointerMove(blocker(), { clientX: 100, clientY: 20 });
+
+    expect(screen.getByTestId('composer-region-draft')).toHaveStyle({ clipPath: 'inset(28px -4px -4px)' });
+  });
+
+  it.each(['up', 'down'])(
+    'keeps the draft and screenshot below the time picker when dragging %s',
+    async (direction) => {
+      const { session, startPick } = setup();
+      const { save } = mountControls();
+      save.setAttribute('data-dashboard-actions', '');
+      act(() => session.setTool('screenshot'));
+      const pick = startPick();
+      const top = { clientX: 700, clientY: 30 };
+      const bottom = { clientX: 500, clientY: 200 };
+      const [from, to] = direction === 'up' ? [bottom, top] : [top, bottom];
+      const target = direction === 'up' ? blocker() : save;
+
+      fireEvent.pointerDown(target, { ...from, button: 0 });
+      fireEvent.pointerMove(target, to);
+      expect(screen.getByTestId('composer-region-draft')).toHaveStyle({ top: '64px', height: '136px' });
+      fireEvent.pointerUp(target, to);
+
+      await expect(pick).resolves.toMatchObject({
+        ref: { kind: 'region' },
+        rect: { x: 500 / 1024, y: 64 / 768, width: 200 / 1024, height: 136 / 768 },
+      });
+    }
+  );
+
+  it('clips a scrolled screenshot and keeps its open editor below the controls', async () => {
+    const { session, annotate } = setup();
+    mountControls();
+    const body = mountDashboardBody();
+    bodyRect = { left: 0, top: 64, width: 1024, height: 704 };
+    const region = session.createRegionPick({ left: 150, top: 120, width: 300, height: 150 });
+    if (!region) {
+      throw new Error('Expected a region on the mounted overlay');
+    }
+    annotate([item({ ref: region.ref, point: region.point })]);
+    const anchor = session.getAnnotationAnchor('a');
+    expect(screen.getByRole('button', { name: 'Comment 1' })).toHaveStyle({ top: '120px' });
+
+    body.scrollTop = 100;
+    fireEvent.scroll(body);
+    await nextFrame();
+
+    expect(screen.getByTestId('composer-annotation-outline-a')).toHaveStyle({ clipPath: 'inset(44px -4px -4px)' });
+    expect(screen.queryByRole('button', { name: 'Comment 1' })).not.toBeInTheDocument();
+    expect(anchor?.parentElement).toHaveStyle({ top: '64px', overflowY: 'clip' });
+    expect(anchor).toHaveStyle({ top: '8px', width: '1px', height: '1px' });
+  });
+
   it('clips an outline where its panel scrolls under the controls, and hides a pin that would sit on them', () => {
     const { annotate } = setup();
     mountControls();
@@ -2169,7 +2245,8 @@ describe('dashboard controls', () => {
     expect(screen.queryByRole('button', { name: /^Comment/ })).not.toBeInTheDocument();
     // The open editor stays in view, a spacing step below the controls; a staged preview has no pin to show beside.
     expect(open).not.toHaveStyle({ display: 'none' });
-    expect(open).toHaveStyle({ top: '72px' });
+    expect(open?.parentElement).toHaveStyle({ top: '64px' });
+    expect(open).toHaveStyle({ top: '8px' });
     expect(staged).toHaveStyle({ display: 'none' });
   });
 
@@ -2280,15 +2357,17 @@ describe('dashboard controls', () => {
     expect(save).not.toHaveFocus();
   });
 
-  it('keeps pins drawn over the controls clickable', async () => {
+  it('keeps the pin of a region drawn from the controls clickable', async () => {
     const { session, startPick, annotate } = setup();
+    mountDashboardBody();
+    bodyRect = { left: 0, top: 64, width: 1024, height: 704 };
+    const { controls } = mountControls();
     const pick = startPick();
-    fireEvent.pointerDown(blocker(), { clientX: 150, clientY: 40, button: 0 });
-    fireEvent.pointerMove(blocker(), { clientX: 350, clientY: 200 });
-    fireEvent.pointerUp(blocker(), { clientX: 350, clientY: 200 });
+    fireEvent.pointerDown(controls, { clientX: 150, clientY: 40, button: 0 });
+    fireEvent.pointerMove(window, { clientX: 350, clientY: 200 });
+    fireEvent.pointerUp(window, { clientX: 350, clientY: 200 });
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- the drag above resolves a region
     const { ref } = (await pick) as { ref: { kind: 'region'; regionId: string } };
-    mountControls();
     annotate([item({ id: 'r', ref, point: { x: 1, y: 0 } })]);
     const listener = jest.fn();
     session.onAnnotationClick(listener);
