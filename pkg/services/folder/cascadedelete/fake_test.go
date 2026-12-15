@@ -206,8 +206,8 @@ func (m *memStore) childrenOf(folderUID string, kind ChildKind) []Child {
 	case ChildLibraryPanel:
 		// Panel tests supply their own search or SQL store; this fake holds no panels.
 		return nil
-	case ChildVariable:
-		// Variable tests supply their own search; this fake holds no variables.
+	case ChildVariable, ChildNotebook:
+		// Variable and notebook tests supply their own search; this fake holds neither.
 		return nil
 	case ChildAlertRule:
 		for _, parent := range m.rules {

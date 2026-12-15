@@ -390,12 +390,9 @@ func (s *cascadeDeleteStorage) cascadeDelete(ctx context.Context, user identity.
 		return nil, false, err
 	}
 
-	// Remove the notebooks contained directly in this folder. Skipped while notebooks are off:
-	// their apiserver rejects every delete, which would leave the cascade half done.
-	if dashboardNotebooksEnabled(ctx) {
-		if err := s.deleteNotebooksInFolder(ctx, namespace, name, options); err != nil {
-			return nil, false, err
-		}
+	// Remove the notebooks contained directly in this folder.
+	if err := s.deleteNotebooksInFolder(ctx, namespace, name, options); err != nil {
+		return nil, false, err
 	}
 
 	// Then the alert rules and library elements in this folder. Runs in the request path so a
@@ -606,7 +603,9 @@ func (s *cascadeDeleteStorage) deleteVariablesInFolder(ctx context.Context, name
 }
 
 func (s *cascadeDeleteStorage) deleteNotebooksInFolder(ctx context.Context, namespace, folderUID string, options *metav1.DeleteOptions) error {
-	if s.notebookClient == nil {
+	// Skipped while notebooks are off: their apiserver rejects every delete, which would leave the
+	// cascade half done.
+	if s.notebookClient == nil || !dashboardNotebooksEnabled(ctx) {
 		return nil
 	}
 	svc, err := s.notebookClient(ctx)
