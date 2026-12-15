@@ -1,6 +1,6 @@
 import { type TargetFilter } from '../telemetry/mapEntityToFilters';
 
-import { errorLogCountQuery, latencyP95Query, logLinesQuery, profileSelector, traceCountQuery } from './panelQueries';
+import { errorLogCountQuery, logLinesQuery, profileSelector, seriesCountQuery, traceCountQuery } from './panelQueries';
 
 const label = (key: string, value: string, operator: TargetFilter['operator'] = '='): TargetFilter => ({
   key,
@@ -35,22 +35,37 @@ describe('traceCountQuery', () => {
   });
 });
 
-describe('latencyP95Query', () => {
-  it('selects the recorded p95 by the service labels', () => {
+describe('seriesCountQuery', () => {
+  it('counts the series that carry the labels, whatever their metric', () => {
     expect(
-      latencyP95Query([
+      seriesCountQuery([
         label('service', 'banking'),
         label('namespace', 'shop'),
         label('asserts_env', 'prod'),
         label('asserts_site', 'us-east'),
       ])
-    ).toBe(
-      'max(asserts:latency:service:p95{service="banking",namespace="shop",asserts_env="prod",asserts_site="us-east"})'
-    );
+    ).toBe('count({service="banking",namespace="shop",asserts_env="prod",asserts_site="us-east"})');
   });
 
   it('escapes values', () => {
-    expect(latencyP95Query([label('service', 'a"b')])).toBe('max(asserts:latency:service:p95{service="a\\"b"})');
+    expect(seriesCountQuery([label('service', 'a"b')])).toBe('count({service="a\\"b"})');
+  });
+
+  it('leaves field filters out', () => {
+    expect(seriesCountQuery([label('job', 'shop/banking'), field('pod', 'x')])).toBe('count({job="shop/banking"})');
+  });
+
+  it('selects by a regular expression that cannot match an empty value', () => {
+    expect(seriesCountQuery([label('job', '(.+/)?banking', '=~')])).toBe('count({job=~"(.+/)?banking"})');
+  });
+
+  it.each([
+    { desc: 'negations alone', filters: [label('asserts_request_type', 'logger', '!=')] },
+    { desc: 'an empty value alone', filters: [label('service', '')] },
+    { desc: 'a pattern that matches empty alone', filters: [label('service', '|banking', '=~')] },
+    { desc: 'a pattern that is not valid', filters: [label('service', '(', '=~')] },
+  ])('has no query for $desc, because Prometheus rejects a selector that matches the empty value', ({ filters }) => {
+    expect(seriesCountQuery(filters)).toBeUndefined();
   });
 });
 
@@ -125,14 +140,14 @@ describe('operators', () => {
     );
   });
 
-  it('writes the operator of each filter in the latency selector, the way the Knowledge Graph matches a service', () => {
+  it('writes the operator of each filter in the series count selector, the way the Knowledge Graph matches a service', () => {
     expect(
-      latencyP95Query([
+      seriesCountQuery([
         label('job', 'shop/banking'),
         label('service', '|banking', '=~'),
         label('asserts_request_type', 'logger', '!='),
       ])
-    ).toBe('max(asserts:latency:service:p95{job="shop/banking",service=~"|banking",asserts_request_type!="logger"})');
+    ).toBe('count({job="shop/banking",service=~"|banking",asserts_request_type!="logger"})');
   });
 
   it('writes the operator of label and field filters in the log query', () => {
@@ -148,8 +163,8 @@ describe('operators', () => {
   });
 
   it('doubles the backslashes of a regular expression, so the quoted string holds the expression as written', () => {
-    expect(latencyP95Query([label('job', 'shop/query\\.grafana\\.app', '=~')])).toBe(
-      'max(asserts:latency:service:p95{job=~"shop/query\\\\.grafana\\\\.app"})'
+    expect(seriesCountQuery([label('job', 'shop/query\\.grafana\\.app', '=~')])).toBe(
+      'count({job=~"shop/query\\\\.grafana\\\\.app"})'
     );
   });
 });
@@ -157,7 +172,7 @@ describe('operators', () => {
 describe('without anything to select by', () => {
   it.each([
     { name: 'traceCountQuery', build: traceCountQuery },
-    { name: 'latencyP95Query', build: latencyP95Query },
+    { name: 'seriesCountQuery', build: seriesCountQuery },
     { name: 'errorLogCountQuery', build: errorLogCountQuery },
     { name: 'logLinesQuery', build: logLinesQuery },
     { name: 'profileSelector', build: profileSelector },

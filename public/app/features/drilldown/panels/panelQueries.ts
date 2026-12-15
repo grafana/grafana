@@ -20,13 +20,30 @@ export function traceCountQuery(filters: readonly TargetFilter[]): string | unde
   return selector ? `{ ${selector} } | count_over_time() by (status)` : undefined;
 }
 
+// Prometheus rejects a selector whose matchers all match the empty string, as a negation does. A regular expression is
+// read the way Prometheus anchors it, so `(.+/)?banking` selects and `|banking` does not.
+function selectsSomething({ operator, value }: TargetFilter): boolean {
+  if (operator === '=') {
+    return value !== '';
+  }
+  if (operator === '!=') {
+    return false;
+  }
+  try {
+    return !new RegExp(`^(?:${value})$`).test('');
+  } catch {
+    return false;
+  }
+}
+
 /**
- * The latency p95 the Knowledge Graph records for the service, in seconds. This is the service-level rule its own
- * catalog reads, which already combines the request contexts, and `max` keeps the worst of what remains.
+ * How many series carry the labels, which tells whether the service has metrics without naming a metric. A selector
+ * of labels alone selects series of every metric that has them. With no matcher that selects something, there is no
+ * query.
  */
-export function latencyP95Query(filters: readonly TargetFilter[]): string | undefined {
-  const selector = labelsOf(filters).map(matcher).join(',');
-  return selector ? `max(asserts:latency:service:p95{${selector}})` : undefined;
+export function seriesCountQuery(filters: readonly TargetFilter[]): string | undefined {
+  const labels = labelsOf(filters);
+  return labels.some(selectsSomething) ? `count({${labels.map(matcher).join(',')}})` : undefined;
 }
 
 // The label filters make the stream selector and the field filters narrow it.

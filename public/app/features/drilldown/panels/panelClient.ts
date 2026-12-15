@@ -89,8 +89,8 @@ function matrixSeries(body: unknown, name: string): PanelResult {
   );
 }
 
-/** The recorded p95 in seconds, one series. */
-export function fetchLatencySeries(
+/** How many series match the query, one series. */
+export function fetchSeriesCount(
   datasourceUid: string,
   query: string,
   range: PanelRange,
@@ -104,7 +104,7 @@ export function fetchLatencySeries(
         undefined,
         { showErrorAlert: false, abortSignal }
       ),
-      'p95'
+      'series'
     )
   );
 }

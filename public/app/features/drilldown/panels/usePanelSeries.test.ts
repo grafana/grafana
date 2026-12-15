@@ -5,7 +5,7 @@ import { type ServiceTargets } from '../telemetry/useSignalTargets';
 
 import {
   fetchErrorLogSeries,
-  fetchLatencySeries,
+  fetchSeriesCount,
   fetchProfileSeries,
   fetchQuietLogSeries,
   fetchTraceSeries,
@@ -15,14 +15,14 @@ import { usePanelSeries } from './usePanelSeries';
 
 jest.mock('./panelClient', () => ({
   fetchErrorLogSeries: jest.fn(),
-  fetchLatencySeries: jest.fn(),
+  fetchSeriesCount: jest.fn(),
   fetchProfileSeries: jest.fn(),
   fetchQuietLogSeries: jest.fn(),
   fetchTraceSeries: jest.fn(),
 }));
 
 const traces = jest.mocked(fetchTraceSeries);
-const metrics = jest.mocked(fetchLatencySeries);
+const metrics = jest.mocked(fetchSeriesCount);
 const logs = jest.mocked(fetchErrorLogSeries);
 const profiles = jest.mocked(fetchProfileSeries);
 const quiet = jest.mocked(fetchQuietLogSeries);
@@ -60,7 +60,7 @@ describe('usePanelSeries', () => {
       fetcher.mockReset();
     }
     traces.mockResolvedValue(data('ok'));
-    metrics.mockResolvedValue(data('p95'));
+    metrics.mockResolvedValue(data('series'));
     logs.mockResolvedValue(data('errors'));
     profiles.mockResolvedValue(data('cpu'));
     quiet.mockResolvedValue({ status: 'empty' });
@@ -79,7 +79,7 @@ describe('usePanelSeries', () => {
 
     expect(result.current).toMatchObject({
       traces: data('ok'),
-      metrics: data('p95'),
+      metrics: data('series'),
       logs: data('errors'),
       profiles: data('cpu'),
     });
@@ -89,12 +89,7 @@ describe('usePanelSeries', () => {
       range,
       expect.any(AbortSignal)
     );
-    expect(metrics).toHaveBeenCalledWith(
-      'prom-1',
-      'max(asserts:latency:service:p95{service="banking"})',
-      range,
-      expect.any(AbortSignal)
-    );
+    expect(metrics).toHaveBeenCalledWith('prom-1', 'count({service="banking"})', range, expect.any(AbortSignal));
     expect(logs).toHaveBeenCalledWith(
       'loki-1',
       'sum(count_over_time({service_name="banking"} | detected_level="error" [60s]))',
@@ -145,7 +140,7 @@ describe('usePanelSeries', () => {
     await waitFor(() => expect(result.current.traces.status).toBe('error'));
     expect(result.current.logs).toEqual({ status: 'error', message: 'loki down', httpStatus: 502 });
     expect(result.current.traces).toEqual({ status: 'error', message: 'unexpected' });
-    expect(result.current.metrics).toMatchObject(data('p95'));
+    expect(result.current.metrics).toMatchObject(data('series'));
   });
 
   it('loads a panel again when its query changes, showing loading rather than the earlier answer, and aborts the earlier request', async () => {

@@ -2,9 +2,9 @@ import { getBackendSrv } from '@grafana/runtime';
 
 import {
   fetchErrorLogSeries,
-  fetchLatencySeries,
   fetchProfileSeries,
   fetchQuietLogSeries,
+  fetchSeriesCount,
   fetchTraceSeries,
   type PanelRange,
 } from './panelClient';
@@ -33,11 +33,11 @@ const matrix = (...rows: Array<Array<[number, string]>>) => ({
   data: { resultType: 'matrix', result: rows.map((values) => ({ metric: {}, values })) },
 });
 
-describe('fetchLatencySeries', () => {
+describe('fetchSeriesCount', () => {
   it('queries the Prometheus range API of the datasource in whole seconds', async () => {
     getMock.mockResolvedValue(matrix());
 
-    await fetchLatencySeries('prom-1', 'max(x)', range);
+    await fetchSeriesCount('prom-1', 'max(x)', range);
 
     expect(getMock).toHaveBeenCalledWith(
       '/api/datasources/proxy/uid/prom-1/api/v1/query_range',
@@ -55,9 +55,9 @@ describe('fetchLatencySeries', () => {
       ])
     );
 
-    await expect(fetchLatencySeries('prom-1', 'q', range)).resolves.toEqual({
+    await expect(fetchSeriesCount('prom-1', 'q', range)).resolves.toEqual({
       status: 'data',
-      series: [{ name: 'p95', times: [1_700_000_040_000, 1_700_000_100_000], values: [0.25, 0.5] }],
+      series: [{ name: 'series', times: [1_700_000_040_000, 1_700_000_100_000], values: [0.25, 0.5] }],
     });
   });
 
@@ -71,23 +71,23 @@ describe('fetchLatencySeries', () => {
     getMock.mockResolvedValueOnce(matrix([[1_700_000_040, 'NaN']]));
     getMock.mockResolvedValueOnce(matrix());
 
-    await expect(fetchLatencySeries('prom-1', 'q', range)).resolves.toMatchObject({
+    await expect(fetchSeriesCount('prom-1', 'q', range)).resolves.toMatchObject({
       series: [{ times: [1_700_000_100_000], values: [2] }],
     });
-    await expect(fetchLatencySeries('prom-1', 'q', range)).resolves.toEqual({ status: 'empty' });
-    await expect(fetchLatencySeries('prom-1', 'q', range)).resolves.toEqual({ status: 'empty' });
+    await expect(fetchSeriesCount('prom-1', 'q', range)).resolves.toEqual({ status: 'empty' });
+    await expect(fetchSeriesCount('prom-1', 'q', range)).resolves.toEqual({ status: 'empty' });
   });
 
   it('reports an answer without status success as an error, with the message the datasource gave', async () => {
     getMock.mockResolvedValue({ status: 'error', error: 'bad query' });
 
-    await expect(fetchLatencySeries('prom-1', 'q', range)).resolves.toEqual({ status: 'error', message: 'bad query' });
+    await expect(fetchSeriesCount('prom-1', 'q', range)).resolves.toEqual({ status: 'error', message: 'bad query' });
   });
 
   it('encodes the datasource uid in the path', async () => {
     getMock.mockResolvedValue(matrix());
 
-    await fetchLatencySeries('prom/1', 'q', range);
+    await fetchSeriesCount('prom/1', 'q', range);
 
     expect(getMock.mock.calls[0][0]).toBe('/api/datasources/proxy/uid/prom%2F1/api/v1/query_range');
   });
@@ -292,7 +292,7 @@ describe('fetchProfileSeries', () => {
 });
 
 describe.each([
-  { name: 'fetchLatencySeries', call: () => fetchLatencySeries('u', 'q', range), mock: getMock },
+  { name: 'fetchSeriesCount', call: () => fetchSeriesCount('u', 'q', range), mock: getMock },
   { name: 'fetchErrorLogSeries', call: () => fetchErrorLogSeries('u', 'q', range), mock: getMock },
   { name: 'fetchTraceSeries', call: () => fetchTraceSeries('u', 'q', range), mock: getMock },
   { name: 'fetchProfileSeries', call: () => fetchProfileSeries('u', 'q', range), mock: postMock },
@@ -323,6 +323,6 @@ it('forwards the abort signal and rethrows when the request was aborted', async 
   controller.abort();
   getMock.mockRejectedValue(new Error('aborted'));
 
-  await expect(fetchLatencySeries('prom-1', 'q', range, controller.signal)).rejects.toThrow('aborted');
+  await expect(fetchSeriesCount('prom-1', 'q', range, controller.signal)).rejects.toThrow('aborted');
   expect(getMock.mock.calls[0][3]).toEqual({ showErrorAlert: false, abortSignal: controller.signal });
 });

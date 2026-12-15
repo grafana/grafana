@@ -88,23 +88,22 @@ function tracesEmptyText(selector: string | undefined, source: string | undefine
 function metricsEmptyText(selector: string | undefined, source: string | undefined): string {
   if (source === undefined) {
     return selector
-      ? t('drilldown.panels.metrics-empty-for', 'No latency series match {{selector}} in this time range', {
+      ? t('drilldown.panels.metrics-empty-for', 'No series match {{selector}} in this time range', {
           selector,
           ...RAW,
         })
-      : t('drilldown.panels.metrics-empty', 'No latency recorded in this time range');
+      : t('drilldown.panels.metrics-empty', 'No series in this time range');
   }
   return selector
     ? t(
         'drilldown.panels.metrics-empty-for-source',
-        'No latency series match {{selector}} in the {{source}} data source in this time range',
+        'No series match {{selector}} in the {{source}} data source in this time range',
         { selector, source, ...RAW }
       )
-    : t(
-        'drilldown.panels.metrics-empty-source',
-        'No latency recorded in the {{source}} data source in this time range',
-        { source, ...RAW }
-      );
+    : t('drilldown.panels.metrics-empty-source', 'No series in the {{source}} data source in this time range', {
+        source,
+        ...RAW,
+      });
 }
 
 function logsEmptyText(selector: string | undefined, source: string | undefined): string {
@@ -190,9 +189,9 @@ export function ServicePanels({ targets, states }: ServicePanelsProps) {
         <StatPanel
           title={t('drilldown.panels.metrics-title', 'Metrics')}
           icon="chart-line"
-          caption={t('drilldown.panels.metrics-caption', 'p95 latency')}
+          caption={t('drilldown.panels.metrics-caption', 'Series count')}
           state={states.metrics}
-          format={format('s')}
+          format={format('short')}
           emptyText={metricsEmptyText(metrics, sourceOf(targets.metric, names))}
           openLabel={t('drilldown.panels.metrics-open', 'View metrics')}
           openUrl={linkTo('metrics', targets.metric)}

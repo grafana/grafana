@@ -5,15 +5,15 @@ import { type ServiceTargets } from '../telemetry/useSignalTargets';
 
 import {
   fetchErrorLogSeries,
-  fetchLatencySeries,
   fetchProfileSeries,
+  fetchSeriesCount,
   fetchQuietLogSeries,
   fetchTraceSeries,
   type PanelRange,
   type PanelResult,
   type PanelSeries,
 } from './panelClient';
-import { errorLogCountQuery, latencyP95Query, logLinesQuery, profileSelector, traceCountQuery } from './panelQueries';
+import { errorLogCountQuery, logLinesQuery, profileSelector, seriesCountQuery, traceCountQuery } from './panelQueries';
 
 type PanelSignal = 'traces' | 'metrics' | 'logs' | 'profiles';
 
@@ -32,7 +32,7 @@ export type PanelStates = Record<PanelSignal, PanelState>;
 
 const FETCHERS = {
   traces: fetchTraceSeries,
-  metrics: fetchLatencySeries,
+  metrics: fetchSeriesCount,
   logs: fetchErrorLogSeries,
   profiles: fetchProfileSeries,
 } satisfies Record<PanelSignal, unknown>;
@@ -131,7 +131,7 @@ function usePanelQuery(signal: PanelSignal, source: Input, range: PanelRange): P
 function panelInputs(targets: ServiceTargets): Record<PanelSignal, Input> {
   return {
     traces: input(targets.trace, traceCountQuery),
-    metrics: input(targets.metric, latencyP95Query),
+    metrics: input(targets.metric, seriesCountQuery),
     logs: input(targets.log, errorLogCountQuery, logLinesQuery),
     profiles: input(targets.profile, profileSelector),
   };

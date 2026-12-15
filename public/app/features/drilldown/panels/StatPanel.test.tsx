@@ -22,7 +22,7 @@ const sparklineMock = jest.mocked(Sparkline);
 
 const data = (values: number[]): PanelState => ({
   status: 'data',
-  series: [{ name: 'p95', times: values.map((_, index) => 1000 * (index + 1)), values }],
+  series: [{ name: 'series', times: values.map((_, index) => 1000 * (index + 1)), values }],
 });
 
 function setup(state: PanelState, props: { tone?: (value: number) => 'neutral' | 'error'; openUrl?: string } = {}) {
@@ -30,10 +30,10 @@ function setup(state: PanelState, props: { tone?: (value: number) => 'neutral' |
     <StatPanel
       title="Metrics"
       icon="gf-prometheus"
-      caption="p95 latency"
+      caption="Series count"
       state={state}
       format={(value) => `${value} ms`}
-      emptyText="No latency recorded in this time range"
+      emptyText="No series in this time range"
       openLabel="View metrics"
       {...props}
     />
@@ -51,7 +51,7 @@ describe('StatPanel', () => {
 
     expect(screen.getByRole('heading', { name: 'Metrics' })).toBeInTheDocument();
     expect(screen.getByText('3 ms')).toBeInTheDocument();
-    expect(screen.getByText('p95 latency')).toBeInTheDocument();
+    expect(screen.getByText('Series count')).toBeInTheDocument();
   });
 
   it('uses the first series when there is more than one', () => {
@@ -99,7 +99,7 @@ describe('StatPanel', () => {
   });
 
   it.each([
-    { state: { status: 'empty' } as PanelState, text: 'No latency recorded in this time range' },
+    { state: { status: 'empty' } as PanelState, text: 'No series in this time range' },
     { state: { status: 'not-configured' } as PanelState, text: 'Not set up yet' },
     { state: { status: 'unknown', message: 'no access' } as PanelState, text: 'Not measured' },
     { state: { status: 'error', message: 'prom down' } as PanelState, text: 'Not measured' },
@@ -107,7 +107,7 @@ describe('StatPanel', () => {
     setup(state);
 
     expect(screen.getByText(text)).toBeInTheDocument();
-    expect(screen.queryByText('p95 latency')).not.toBeInTheDocument();
+    expect(screen.queryByText('Series count')).not.toBeInTheDocument();
     expect(sparklineMock).not.toHaveBeenCalled();
   });
 
@@ -115,7 +115,7 @@ describe('StatPanel', () => {
     setup({ status: 'loading' });
 
     expect(screen.getByLabelText('Panel loading bar')).toBeInTheDocument();
-    expect(screen.queryByText('p95 latency')).not.toBeInTheDocument();
+    expect(screen.queryByText('Series count')).not.toBeInTheDocument();
     expect(screen.queryByText('Not set up yet')).not.toBeInTheDocument();
   });
 

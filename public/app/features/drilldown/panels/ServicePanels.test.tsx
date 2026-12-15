@@ -167,7 +167,7 @@ describe('ServicePanels', () => {
 
       expect(
         await screen.findByText(
-          'No latency series match job="shop/banking", service=~"|banking", asserts_request_type!="logger" in the Prom Ops data source in this time range'
+          'No series match job="shop/banking", service=~"|banking", asserts_request_type!="logger" in the Prom Ops data source in this time range'
         )
       ).toBeInTheDocument();
     });
@@ -189,9 +189,7 @@ describe('ServicePanels', () => {
         )
       ).toBeInTheDocument();
       expect(
-        await screen.findByText(
-          'No latency series match service="banking" in the Prom Ops data source in this time range'
-        )
+        await screen.findByText('No series match service="banking" in the Prom Ops data source in this time range')
       ).toBeInTheDocument();
       expect(
         await screen.findByText(
@@ -234,9 +232,7 @@ describe('ServicePanels', () => {
       );
 
       expect(await screen.findByText('No spans in the Tempo Ops data source in this time range')).toBeInTheDocument();
-      expect(
-        await screen.findByText('No latency recorded in the Prom Ops data source in this time range')
-      ).toBeInTheDocument();
+      expect(await screen.findByText('No series in the Prom Ops data source in this time range')).toBeInTheDocument();
       expect(
         await screen.findByText('No log lines in the Loki Ops data source in this time range')
       ).toBeInTheDocument();
@@ -275,7 +271,7 @@ describe('ServicePanels', () => {
       );
 
       expect(await screen.findByText('No spans in the Tempo Ops data source in this time range')).toBeInTheDocument();
-      expect(await screen.findByText('No latency recorded in this time range')).toBeInTheDocument();
+      expect(await screen.findByText('No series in this time range')).toBeInTheDocument();
       expect(await screen.findByText('No log lines in this time range')).toBeInTheDocument();
       expect(await screen.findByText('No CPU profiles in this time range')).toBeInTheDocument();
     });
@@ -287,7 +283,7 @@ describe('ServicePanels', () => {
         targets={targets}
         states={states({
           traces: { status: 'data', series: [series('error', [1]), series('ok', [2])] },
-          metrics: { status: 'data', series: [series('p95', [0.00475])] },
+          metrics: { status: 'data', series: [series('series', [613777])] },
           logs: { status: 'data', series: [series('errors', [0, 3])] },
           profiles: { status: 'data', series: [series('cpu', [0.4, 0.6933])] },
         })}
@@ -303,14 +299,14 @@ describe('ServicePanels', () => {
       ['Error', 'red'],
       ['OK', 'blue'],
     ]);
-    expect(screen.getByText('4.75 ms')).toBeInTheDocument();
-    expect(screen.getByText('p95 latency')).toBeInTheDocument();
+    expect(screen.getByText('614 K')).toBeInTheDocument();
+    expect(screen.getByText('Series count')).toBeInTheDocument();
     expect(screen.getByText('3')).toBeInTheDocument();
     expect(screen.getByText('Error lines per minute')).toBeInTheDocument();
     expect(screen.getByText('0.69')).toBeInTheDocument();
     expect(screen.getByText('CPU cores')).toBeInTheDocument();
     expect(sparklineMock.mock.calls.slice(-3).map(([props]) => props.sparkline.y.values)).toEqual([
-      [0.00475],
+      [613777],
       [0, 3],
       [0.4, 0.6933],
     ]);
