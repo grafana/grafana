@@ -97,7 +97,6 @@ declare module "@openfeature/core" {
     | "alerting.optimizer"
     | "alerting.ruleReviews"
     | "alerting.ruleQuality"
-    | "alerting.ruleQualityTeamPolicies"
     | "alerting.ruleQualityFix"
     | "alerting.ruleQualityFixAll"
     | "datasourceConnectionsTab"
