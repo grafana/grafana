@@ -4394,3 +4394,17 @@ describe('generated gutter regression coverage', () => {
     expect(onHiddenColumnsChange).not.toHaveBeenCalled();
   });
 });
+
+it('renders raw fields alongside caller-formatted fields', () => {
+  const data = toDataFrame({
+    fields: [
+      { name: 'Raw', values: ['unformatted value'] },
+      { name: 'Custom', values: [42] },
+    ],
+  });
+  data.fields[1].display = () => ({ text: 'custom value', numeric: 42 });
+  render(<TableNG data={data} width={800} height={600} />);
+  expect(screen.getByText('unformatted value')).toBeInTheDocument();
+  expect(screen.getByText('custom value')).toBeInTheDocument();
+  expect(data.fields[0].display).toBeUndefined();
+});
