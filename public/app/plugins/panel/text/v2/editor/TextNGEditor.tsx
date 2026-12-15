@@ -1,6 +1,6 @@
 import { css, cx } from '@emotion/css';
 import { useMergeRefs } from '@floating-ui/react';
-import { useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useDebounce, useMeasure } from 'react-use';
 
 import { type DataFrame, type GrafanaTheme2, type InterpolateFunction, type VariableSuggestion } from '@grafana/data';
@@ -113,7 +113,12 @@ export function TextNGEditor({
   consent,
 }: TextNGEditorProps) {
   const theme = useTheme2();
-  const { containerProps, primaryProps, secondaryProps, splitterProps } = useSplitter({
+  const {
+    containerProps: { ref: containerRef },
+    primaryProps,
+    secondaryProps,
+    splitterProps,
+  } = useSplitter({
     direction: 'row',
     handleSize: 'sm',
     initialSize: splitSize,
@@ -127,7 +132,7 @@ export function TextNGEditor({
   const [draft, setDraft] = useState(content);
   // a blur can fire before React re-renders with the new draft.
   const draftRef = useRef(content);
-  const committedContent = useRef(content);
+  const [committedContent, setCommittedContent] = useState(content);
   const editorContainerRef = useRef<HTMLDivElement | null>(null);
   const editorPaneRef = useMergeRefs([editorContainerRef, primaryProps.ref]);
   const previewPaneRef = useMergeRefs([previewRef, secondaryProps.ref]);
@@ -138,9 +143,8 @@ export function TextNGEditor({
   const [prevContent, setPrevContent] = useState(content);
   if (content !== prevContent) {
     setPrevContent(content);
-    if (content !== committedContent.current) {
-      committedContent.current = content;
-      draftRef.current = content;
+    if (content !== committedContent) {
+      setCommittedContent(content);
       setDraft(content);
       setPreviewSource(content);
     }
@@ -149,8 +153,12 @@ export function TextNGEditor({
   const [prevView, setPrevView] = useState(view);
   if (prevView !== view) {
     setPrevView(view);
-    setPreviewSource(draftRef.current);
+    setPreviewSource(draft);
   }
+
+  useLayoutEffect(() => {
+    draftRef.current = draft;
+  }, [draft]);
 
   const handleDraftChange = (next: string) => {
     draftRef.current = next;
@@ -159,15 +167,15 @@ export function TextNGEditor({
 
   const commitDraft = () => {
     const next = draftRef.current;
-    if (next !== committedContent.current) {
-      committedContent.current = next;
+    if (next !== committedContent) {
+      setCommittedContent(next);
       onChange({ content: next });
     }
   };
 
   // Carries the pending draft, so the single options update cannot drop it.
   const changeOption = (change: Omit<TextNGEditorChange, 'content'>) => {
-    committedContent.current = draftRef.current;
+    setCommittedContent(draftRef.current);
     onChange({ ...change, content: draftRef.current });
   };
 
@@ -332,7 +340,7 @@ export function TextNGEditor({
         </Stack>
       </div>
 
-      <div ref={containerProps.ref} className={styles.body}>
+      <div ref={containerRef} className={styles.body}>
         {showEditor && (
           // Outside interactions (Save, Apply, Back) blur the editor on mousedown,
           // so a pending draft is committed before anything reads the options.

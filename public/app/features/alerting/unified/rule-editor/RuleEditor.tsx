@@ -1,6 +1,5 @@
 import { useParams } from 'react-router-dom-v5-compat';
 
-import { type NavModelItem } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 
 import { AlertWarning } from '../AlertWarning';
@@ -17,10 +16,6 @@ import { formValuesFromQueryParams, translateRouteParamToRuleType } from './form
 type RuleEditorPathParams = {
   id?: string;
   type?: 'recording' | 'alerting' | 'grafana-recording';
-};
-
-export const defaultPageNav: Partial<NavModelItem> = {
-  id: 'alert-rule-view',
 };
 
 const RuleEditor = () => {
