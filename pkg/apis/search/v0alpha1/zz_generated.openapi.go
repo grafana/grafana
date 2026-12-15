@@ -717,7 +717,7 @@ func schema_pkg_apis_search_v0alpha1_HybridSearchResultItem(ref common.Reference
 					},
 					"score": {
 						SchemaProps: spec.SchemaProps{
-							Description: "Score is opaque: higher scores rank first, but scores are meaningful only for ordering within this response. Do not compare scores across queries or treat them as probabilities or distances.",
+							Description: "Score is opaque. Title priority can place a lower-scoring result first. Do not compare scores across queries or treat them as probabilities or distances.",
 							Default:     0,
 							Type:        []string{"number"},
 							Format:      "double",
@@ -801,7 +801,7 @@ func schema_pkg_apis_search_v0alpha1_HybridSearchResults(ref common.ReferenceCal
 	return common.OpenAPIDefinition{
 		Schema: spec.Schema{
 			SchemaProps: spec.SchemaProps{
-				Description: "HybridSearchResults is the response body for per-resource and global hybrid search. Items are ordered by relevance. They are a bounded top-k result set, not an exhaustive list, so the response carries no total count or pagination token.",
+				Description: "HybridSearchResults is the response body for per-resource and global hybrid search. When reranking is skipped or no reranker is configured, exact title matches from the built-in lexical index rank first, followed by titles that contain the whole query as a phrase of at least two words, then other results. Successful reranking uses model order. A provider failure uses hybrid order. Results are a bounded top-k set, with no total count or pagination token.",
 				Type:        []string{"object"},
 				Properties: map[string]spec.Schema{
 					"kind": {

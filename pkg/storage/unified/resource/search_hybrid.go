@@ -1121,6 +1121,26 @@ func hybridTitleTier(title, queryText string) uint8 {
 	if haystack == needle {
 		return 1
 	}
+	words := 0
+	hasLetterOrNumber := false
+	for _, r := range needle {
+		if !hybridTitleWordRune(r) {
+			if hasLetterOrNumber {
+				words++
+			}
+			hasLetterOrNumber = false
+			continue
+		}
+		if unicode.IsLetter(r) || unicode.IsNumber(r) {
+			hasLetterOrNumber = true
+		}
+	}
+	if hasLetterOrNumber {
+		words++
+	}
+	if words < 2 {
+		return 0
+	}
 	for offset := 0; offset < len(haystack); {
 		at := strings.Index(haystack[offset:], needle)
 		if at < 0 {

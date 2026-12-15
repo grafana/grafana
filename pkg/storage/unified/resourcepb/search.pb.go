@@ -1415,7 +1415,11 @@ func (x *HybridSearchRequest) GetQuotaTenantNamespace() string {
 type HybridSearchResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Top-k ranked results from lexical and, when configured, semantic search.
-	// Results may be reranked; descending score, one row per resource.
+	// When reranking is skipped or no reranker is configured, exact title matches
+	// from the built-in lexical index rank first, followed by titles that contain
+	// the whole query as a phrase of at least two words, then other results.
+	// Successful reranking uses model order and the requested min_relevance
+	// threshold. A provider failure uses hybrid order.
 	// Request failures are gRPC status errors (e.g. INVALID_ARGUMENT for
 	// bad filters), never payload-embedded errors.
 	Results []*HybridSearchResult `protobuf:"bytes,1,rep,name=results,proto3" json:"results,omitempty"`

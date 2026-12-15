@@ -731,6 +731,57 @@ func TestHybridSearch_TitlePriorityStopsAtLexicalCandidatePool(t *testing.T) {
 	require.Equal(t, "ordinary", resp.Results[0].Key.Name)
 }
 
+func TestHybridSearch_OneWordTitlePriorityRequiresExactMatch(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		query  string
+		titles [][3]string
+		want   []string
+	}{
+		{
+			name: "one word exact title before longer matches", query: "cpu",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"exact", "CPU", "f"}, {"phrase", "Monitor CPU usage", "f"}},
+			want:   []string{"exact", "ordinary", "phrase"},
+		},
+		{
+			name: "punctuation does not make a second word", query: "cpu |",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"phrase", "Monitor CPU | usage", "f"}},
+			want:   []string{"ordinary", "phrase"},
+		},
+		{
+			name: "underscore alone does not make a second word", query: "cpu _",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"phrase", "Monitor CPU _ usage", "f"}},
+			want:   []string{"ordinary", "phrase"},
+		},
+		{
+			name: "combining mark alone does not make a second word", query: "cpu \u0301",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"phrase", "Monitor CPU \u0301 usage", "f"}},
+			want:   []string{"ordinary", "phrase"},
+		},
+		{
+			name: "combining mark within a word keeps two words", query: "cafe\u0301 cpu",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"phrase", "Monitor cafe\u0301 cpu usage", "f"}},
+			want:   []string{"phrase", "ordinary"},
+		},
+		{
+			name: "two words prioritize a phrase", query: "cpu memory",
+			titles: [][3]string{{"ordinary", "Related dashboard", "f"}, {"phrase", "Monitor CPU memory usage", "f"}},
+			want:   []string{"phrase", "ordinary"},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _, _ := newHybridTestServer(lexFieldValueResponse(tc.titles...), &fakeVectorBackend{})
+			resp, err := s.HybridSearch(authedCtx(), &resourcepb.HybridSearchRequest{Key: validKey(), Query: tc.query, Limit: int64(len(tc.titles)), SkipRerank: true})
+			require.NoError(t, err)
+			names := make([]string, len(resp.Results))
+			for i, result := range resp.Results {
+				names[i] = result.Key.Name
+			}
+			require.Equal(t, tc.want, names)
+		})
+	}
+}
+
 func TestHybridSearch_TitleTiersOnlyWithoutReranking(t *testing.T) {
 	lexical := lexFieldValueResponse(
 		[3]string{"ordinary", "Fat big fox", "f"},

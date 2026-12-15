@@ -73,10 +73,10 @@ type HybridSearchFilter struct {
 }
 
 // HybridSearchResults is the response body for per-resource and global hybrid search.
-// When reranking is skipped or no reranker is configured, verified Bleve
-// exact-title matches precede whole-query title phrases, then ordinary results.
-// Relevance orders results within each tier. Successful reranking uses model
-// order. A provider failure returns ordinary hybrid order.
+// When reranking is skipped or no reranker is configured, exact title matches
+// from the built-in lexical index rank first, followed by titles that contain
+// the whole query as a phrase of at least two words, then other results.
+// Successful reranking uses model order. A provider failure uses hybrid order.
 // Results are a bounded top-k set, with no total count or pagination token.
 //
 // +k8s:deepcopy-gen=true
@@ -94,10 +94,9 @@ type HybridSearchResults struct {
 type HybridSearchResultItem struct {
 	Resource ResourceRef `json:"resource"`
 
-	// Score is opaque. Without reranking, higher scores rank first within a
-	// title tier, though title priority can put a lower score first. With
-	// reranking, model scores determine order. Do not compare scores across
-	// queries or treat them as probabilities or distances.
+	// Score is opaque. Title priority can place a lower-scoring result first.
+	// Do not compare scores across queries or treat them as probabilities
+	// or distances.
 	Score float64 `json:"score"`
 
 	Title string `json:"title"`

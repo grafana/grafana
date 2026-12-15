@@ -191,7 +191,7 @@ export type HybridSearchResultItem = {
   /** ManagedBy is absent for unmanaged resources or when lookup fails. */
   managedBy?: HybridSearchManagedBy;
   resource: ResourceRef;
-  /** Score is opaque: higher scores rank first, but scores are meaningful only for ordering within this response. Do not compare scores across queries or treat them as probabilities or distances. */
+  /** Score is opaque. Title priority can place a lower-scoring result first. Do not compare scores across queries or treat them as probabilities or distances. */
   score: number;
   /** Tags from the lexical index. Omitted when unavailable. */
   tags?: string[];
