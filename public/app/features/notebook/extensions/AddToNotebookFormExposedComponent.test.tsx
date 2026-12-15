@@ -4,6 +4,7 @@ import { type Panel } from '@grafana/schema';
 import { mockComboboxRect } from '@grafana/test-utils';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
+import { notebookCreatePermission } from 'app/features/notebook/permissions';
 import { ExposedComponentOriginContext } from 'app/features/plugins/extensions/ExposedComponentOriginContext';
 import { AccessControlAction } from 'app/types/accessControl';
 
@@ -76,7 +77,7 @@ describe('AddToNotebookFormExposedComponent', () => {
   beforeEach(() => {
     setTestFlags({ 'dashboard.notebooks': true });
     mockComboboxRect();
-    jest.replaceProperty(contextSrv, 'canCreateNotebookInGeneral', true);
+    jest.replaceProperty(notebookCreatePermission, 'inGeneral', true);
     jest
       .spyOn(contextSrv, 'hasPermission')
       .mockImplementation(

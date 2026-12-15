@@ -8,6 +8,7 @@ import { locationService } from '@grafana/runtime';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { useGetDisplayMappingQuery } from 'app/api/clients/iam/v0alpha1';
 import { contextSrv } from 'app/core/services/context_srv';
+import { notebookCreatePermission } from 'app/features/notebook/permissions';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { NotebookAnalytics } from '../analytics/main';
@@ -182,7 +183,7 @@ function setTags(tags: string[]) {
 describe('NotebooksListPage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    contextSrv.canCreateNotebookInGeneral = true;
+    notebookCreatePermission.inGeneral = true;
     jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
     // eslint-disable-next-line @typescript-eslint/consistent-type-assertions -- partial RTK Query result is all the page reads
     mockUseGetDisplayMappingQuery.mockReturnValue({
@@ -196,7 +197,7 @@ describe('NotebooksListPage', () => {
   });
 
   afterEach(async () => {
-    contextSrv.canCreateNotebookInGeneral = false;
+    notebookCreatePermission.inGeneral = false;
     // Wrap in act() because setTestFlags fires OpenFeature events that trigger React state
     // updates while the component is still mounted.
     await act(async () => {
@@ -643,7 +644,7 @@ describe('NotebooksListPage', () => {
 
   it('hides the create button when only a team folder allows creation', async () => {
     setTestFlags({ [NOTEBOOKS_FLAG]: true });
-    contextSrv.canCreateNotebookInGeneral = false;
+    notebookCreatePermission.inGeneral = false;
     setNotebooks([makeHit('nb1', 'Checkout error spike')]);
 
     render(<NotebooksListPage />);

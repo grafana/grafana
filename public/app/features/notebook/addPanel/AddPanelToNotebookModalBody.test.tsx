@@ -5,6 +5,7 @@ import { mockComboboxRect } from '@grafana/test-utils';
 import { createSuccessNotification } from 'app/core/copy/appNotification';
 import { contextSrv } from 'app/core/services/context_srv';
 import { Echo } from 'app/core/services/echo/Echo';
+import { notebookCreatePermission } from 'app/features/notebook/permissions';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { NotebookConflictError } from '../api/notebookResource';
@@ -85,7 +86,7 @@ function setPicker(overrides: Partial<ReturnType<typeof useNotebookPicker>> = {}
 
 /** Both granted unless told otherwise — the two tabs are gated on different actions. */
 function grant(permissions: string[]) {
-  mockContextSrv.canCreateNotebookInGeneral = permissions.includes(AccessControlAction.NotebooksCreate);
+  notebookCreatePermission.inGeneral = permissions.includes(AccessControlAction.NotebooksCreate);
   mockContextSrv.hasPermission.mockImplementation((permission) => permissions.includes(permission));
 }
 
@@ -953,7 +954,7 @@ describe('AddPanelToNotebookModalBody', () => {
     // With one route open there is nothing to choose, so the control is not offered at all rather
     // than offered with a single option in it.
     it('still lets a team-folder author add to existing notebooks when General denies creation', () => {
-      mockContextSrv.canCreateNotebookInGeneral = false;
+      notebookCreatePermission.inGeneral = false;
       renderModal();
 
       expect(screen.queryByRole('radio', { name: 'New notebook' })).not.toBeInTheDocument();

@@ -11,6 +11,7 @@ import {
   canEditNotebooks,
   canReadNotebooks,
   loadNotebookCreatePermission,
+  notebookCreatePermission,
 } from './permissions';
 
 /** Grants exactly these actions and nothing else. */
@@ -21,11 +22,11 @@ function grant(...actions: AccessControlAction[]) {
 describe('notebook permissions', () => {
   beforeEach(() => {
     setBackendSrv(backendSrv);
-    contextSrv.canCreateNotebookInGeneral = true;
+    notebookCreatePermission.inGeneral = true;
   });
 
   afterEach(() => {
-    contextSrv.canCreateNotebookInGeneral = false;
+    notebookCreatePermission.inGeneral = false;
     folderAPIVersionResolver.reset();
     jest.restoreAllMocks();
   });

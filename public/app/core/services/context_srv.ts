@@ -82,7 +82,6 @@ export class ContextSrv {
   isSignedIn: boolean;
   isGrafanaAdmin: boolean;
   isEditor: boolean;
-  canCreateNotebookInGeneral = false;
   sidemenuSmallBreakpoint = false;
   minRefreshInterval: string;
 

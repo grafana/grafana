@@ -296,6 +296,7 @@ export class GrafanaApp {
       if (fetchUserPermissions) {
         bootTasks.push(contextSrv.fetchUserPermissions());
       }
+      // Remove this boot-time General check when notebook creation supports choosing a folder.
       if (
         isSignedInOrAnonymous() &&
         getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardNotebooks, false) &&

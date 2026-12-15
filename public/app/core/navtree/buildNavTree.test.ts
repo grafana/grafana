@@ -3,6 +3,7 @@ import { GrafanaEdition } from '@grafana/data/internal';
 import { config } from '@grafana/runtime';
 import { mockLogger } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
+import { notebookCreatePermission } from 'app/features/notebook/permissions';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { buildNavTree, getInitialNavTree } from './buildNavTree';
@@ -86,9 +87,9 @@ describe('buildNavTree', () => {
       });
       expect(findById(buildNavTree(), NavID.notebooks)?.children ?? []).toEqual([]);
 
-      contextSrv.canCreateNotebookInGeneral = true;
+      notebookCreatePermission.inGeneral = true;
       const withCreate = findById(buildNavTree(), NavID.notebooks);
-      contextSrv.canCreateNotebookInGeneral = false;
+      notebookCreatePermission.inGeneral = false;
       expect(ids(withCreate?.children ?? [])).toEqual(['notebooks/new']);
       expect(withCreate?.children?.[0]).toMatchObject({
         url: '/notebooks/new?edit=true',

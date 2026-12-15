@@ -51,6 +51,7 @@ export function getInitialNavTree(): NavModelItem[] {
     // bootData reference, which the redux slices would otherwise mutate. The
     // flag-on path below already returns freshly built objects.
     const tree = cloneDeep(config.bootData?.navTree ?? []);
+    // Until notebook creation supports choosing a folder, the server entry needs the General check.
     return applyNavTweaks(canCreateNotebooks() ? tree : removeNavById(tree, 'notebooks/new'));
   }
 

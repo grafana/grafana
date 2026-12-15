@@ -5,6 +5,7 @@ import { FlagKeys } from '@grafana/runtime/internal';
 import { type KindInfo } from '@grafana/runtime/unstable';
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
+import { notebookCreatePermission } from 'app/features/notebook/permissions';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import {
@@ -39,14 +40,14 @@ describe('getCreateRoute', () => {
   beforeEach(() => {
     setTestFlags({ [FlagKeys.DashboardNotebooks]: true, [FlagKeys.PlaylistsRBAC]: true });
     config.provisioningEnabled = true;
-    contextSrv.canCreateNotebookInGeneral = true;
+    notebookCreatePermission.inGeneral = true;
     contextSrv.user.permissions = {};
   });
 
   afterEach(() => {
     setTestFlags({});
     config.provisioningEnabled = provisioningEnabled;
-    contextSrv.canCreateNotebookInGeneral = false;
+    notebookCreatePermission.inGeneral = false;
     contextSrv.user.permissions = permissions;
     contextSrv.isEditor = isEditor;
   });

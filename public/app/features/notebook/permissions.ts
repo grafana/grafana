@@ -26,9 +26,12 @@ export function canReadNotebooks(): boolean {
   return contextSrv.hasPermission(AccessControlAction.NotebooksRead);
 }
 
-// Creation always targets General. Boot permissions only tell us the user can create in some folder.
+// The new-notebook flow always saves to General. Once it supports choosing a folder,
+// remove this cache and its boot-time request, and check create access for the selected folder.
+export const notebookCreatePermission = { inGeneral: false };
+
 export async function loadNotebookCreatePermission(): Promise<void> {
-  contextSrv.canCreateNotebookInGeneral = false;
+  notebookCreatePermission.inGeneral = false;
   try {
     const baseURL = await getFolderAPIBaseURL();
     const access = await getBackendSrv().get<FolderAccessInfo>(
@@ -37,14 +40,14 @@ export async function loadNotebookCreatePermission(): Promise<void> {
       undefined,
       { showErrorAlert: false }
     );
-    contextSrv.canCreateNotebookInGeneral = access.accessControl?.[AccessControlAction.NotebooksCreate] === true;
+    notebookCreatePermission.inGeneral = access.accessControl?.[AccessControlAction.NotebooksCreate] === true;
   } catch (error) {
     logError(new Error('Failed to check notebook creation permission in General', { cause: error }));
   }
 }
 
 export function canCreateNotebooks(): boolean {
-  return contextSrv.canCreateNotebookInGeneral && contextSrv.hasPermission(AccessControlAction.NotebooksCreate);
+  return notebookCreatePermission.inGeneral && contextSrv.hasPermission(AccessControlAction.NotebooksCreate);
 }
 
 /** Separate from write: editing a notebook does not imply being allowed to remove it. */
