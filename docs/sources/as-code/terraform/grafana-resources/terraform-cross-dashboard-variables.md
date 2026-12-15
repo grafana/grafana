@@ -349,6 +349,8 @@ The keys are variable names, and each entry has the following fields:
 | `text`      | The display text of the selected value. Use a string, or an array of strings for multi-value. |
 | `value`     | The selected value. Use a string, or an array of strings for multi-value.                     |
 
+You can save dashboard-specific values for query, custom, data source, interval, and text box variables.
+
 Grafana ignores an entry when its `origin` or `folderUid` doesn't match the variable that the dashboard uses.
 For example, this happens when a folder variable now overrides a global variable with the same name, or when the dashboard moves to another folder.
 Entries for variables that the dashboard doesn't select are also ignored.
