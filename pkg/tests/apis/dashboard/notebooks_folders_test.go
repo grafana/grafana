@@ -1,8 +1,10 @@
 package dashboards
 
 import (
+	"context"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -13,9 +15,11 @@ import (
 
 	dashboardV2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
 	foldersV1 "github.com/grafana/grafana/apps/folder/pkg/apis/folder/v1beta1"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/apimachinery/utils"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/resourcepermissions"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
+	"github.com/grafana/grafana/pkg/services/folder/cascadedelete"
 	"github.com/grafana/grafana/pkg/services/org"
 	"github.com/grafana/grafana/pkg/tests/apis"
 	"github.com/grafana/grafana/pkg/tests/testinfra"
@@ -33,7 +37,7 @@ func TestIntegrationNotebooksFolderAuthorization(t *testing.T) {
 		AppModeProduction:    true,
 		DisableAnonymous:     true,
 		APIServerStorageType: "unified",
-		EnableFeatureToggles: []string{featuremgmt.FlagDashboardNotebooks},
+		EnableFeatureToggles: []string{featuremgmt.FlagDashboardNotebooks, featuremgmt.FlagKubernetesFolderCascadeDelete},
 	})
 	defer helper.Shutdown()
 
@@ -131,6 +135,55 @@ func TestIntegrationNotebooksFolderAuthorization(t *testing.T) {
 
 		_, err = client(helper.Org1.Admin).Resource.Get(ctx, "nb-restricted", metav1.GetOptions{})
 		require.NoError(t, err, "admin keeps access")
+	})
+
+	// The cascade removes notebooks as the internal service identity, so this goes through the real
+	// authorizer rather than the preflight alone.
+	t.Run("deleting a folder deletes its notebooks", func(t *testing.T) {
+		svcCtx := identity.WithServiceIdentityContext(context.WithoutCancel(ctx), helper.Org1.Admin.Identity.GetOrgID())
+		lister := cascadedelete.NewSearchChildLister(helper.GetEnv().ResourceClient)
+		waitIndexed := func(folderUID string) {
+			t.Helper()
+			require.Eventually(t, func() bool {
+				_, n, err := lister.ListChildren(svcCtx, helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()), folderUID, cascadedelete.ChildNotebook, 0, 1)
+				return err == nil && n == 1
+			}, 30*time.Second, 100*time.Millisecond, "notebook in %s was not indexed", folderUID)
+		}
+		exists := func(name string) bool {
+			t.Helper()
+			_, err := admin.Resource.Get(ctx, name, metav1.GetOptions{})
+			if err != nil {
+				require.True(t, apierrors.IsNotFound(err), "unexpected error: %v", err)
+			}
+			return err == nil
+		}
+
+		t.Run("through the folders API", func(t *testing.T) {
+			f := createFolder("nbfolder-del-k8s")
+			_, err := createInFolder(admin, "nb-del-k8s", f)
+			require.NoError(t, err)
+			waitIndexed(f)
+
+			zero := int64(0)
+			require.NoError(t, folderClient.Resource.Delete(ctx, f, metav1.DeleteOptions{GracePeriodSeconds: &zero}))
+			require.False(t, exists("nb-del-k8s"), "a notebook was left behind after the folder was deleted")
+			require.True(t, exists("nb-in-a"), "a notebook in another folder must survive")
+		})
+
+		t.Run("through the legacy folder API", func(t *testing.T) {
+			f := createFolder("nbfolder-del-legacy")
+			_, err := createInFolder(admin, "nb-del-legacy", f)
+			require.NoError(t, err)
+			waitIndexed(f)
+
+			rsp := apis.DoRequest(helper, apis.RequestParams{
+				User:   helper.Org1.Admin,
+				Method: http.MethodDelete,
+				Path:   "/api/folders/" + f,
+			}, &map[string]any{})
+			require.Equal(t, http.StatusOK, rsp.Response.StatusCode, string(rsp.Body))
+			require.False(t, exists("nb-del-legacy"), "a notebook was left behind after the folder was deleted")
+		})
 	})
 
 	t.Run("a grant on one folder does not leak to another", func(t *testing.T) {
