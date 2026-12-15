@@ -49,7 +49,6 @@ declare module "@openfeature/core" {
     | "dashboards.disableLiveSaveNotices"
     | "disableScriptedDashboards"
     | "dashboard.notebooks"
-    | "dashboard.notebookFolders"
     | "dashboard.notebookComments"
     | "dashboard.notebookAnnotations"
     | "dashboard.notebookCreatePage"
