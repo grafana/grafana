@@ -948,11 +948,7 @@ func validateSearchResultFormat(req *resourcepb.ResourceSearchRequest) error {
 
 // searchWithIndex prepares the request against the same index that executes it,
 // so a concurrent rebuild cannot change the field definitions between the two.
-func (s *searchServer) searchWithIndex(ctx context.Context, req *resourcepb.ResourceSearchRequest, prepare func(ResourceIndex)) (*resourcepb.ResourceSearchResponse, error) {
-	return s.searchWithIndexAction(ctx, req, prepare, nil)
-}
-
-func (s *searchServer) searchWithIndexAction(ctx context.Context, req *resourcepb.ResourceSearchRequest, prepare func(ResourceIndex), action func(ResourceIndex, *SearchIndexes, *SearchStats) (*resourcepb.ResourceSearchResponse, error)) (*resourcepb.ResourceSearchResponse, error) {
+func (s *searchServer) searchWithIndex(ctx context.Context, req *resourcepb.ResourceSearchRequest, prepare func(ResourceIndex, bool)) (*resourcepb.ResourceSearchResponse, error) {
 	ctx, span := tracer.Start(ctx, "resource.searchServer.Search")
 	defer span.End()
 
@@ -1013,7 +1009,7 @@ func (s *searchServer) searchWithIndexAction(ctx context.Context, req *resourcep
 	if _, _, err := s.checkSearchServicePermissions(ctx, req, []NamespacedResource{nsr}); err != nil {
 		return nil, permissionError(span, err)
 	}
-	return s.searchIndexAction(ctx, stats, req, nsr, prepare, action)
+	return s.searchIndex(ctx, stats, req, nsr, prepare)
 }
 
 // SearchAccessVerbs are the verbs a search can check for each returned row.
@@ -1040,7 +1036,7 @@ func ValidateAccessVerbs(req *resourcepb.ResourceSearchRequest) *resourcepb.Erro
 // searchGlobal searches the namespace-wide index, which holds several resource
 // types: the covered types the caller may search, reporting the ones it left
 // out and the kind of each.
-func (s *searchServer) searchGlobal(ctx context.Context, span trace.Span, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex)) (*resourcepb.ResourceSearchResponse, error) {
+func (s *searchServer) searchGlobal(ctx context.Context, span trace.Span, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex, bool)) (*resourcepb.ResourceSearchResponse, error) {
 	// Unavailable rather than failed: the API that serves this search is enabled
 	// separately, and may be on before this server builds the index.
 	if !s.globalIndexEnabled {
@@ -1125,12 +1121,9 @@ func (s *searchServer) startExternalIndexBuild(ctx context.Context, backend exte
 }
 
 // searchIndex searches the index for nsr, with the indexes req federates.
-func (s *searchServer) searchIndex(ctx context.Context, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex)) (*resourcepb.ResourceSearchResponse, error) {
-	return s.searchIndexAction(ctx, stats, req, nsr, prepare, nil)
-}
-
-func (s *searchServer) searchIndexAction(ctx context.Context, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex), action func(ResourceIndex, *SearchIndexes, *SearchStats) (*resourcepb.ResourceSearchResponse, error)) (*resourcepb.ResourceSearchResponse, error) {
+func (s *searchServer) searchIndex(ctx context.Context, stats *SearchStats, req *resourcepb.ResourceSearchRequest, nsr NamespacedResource, prepare func(ResourceIndex, bool)) (*resourcepb.ResourceSearchResponse, error) {
 	backend, buildKey := s.search, nsr.String()
+	remoteSelected := false
 	if external, ok := s.search.(externalSearchBackend); ok {
 		var sharedKV KV
 		if storage, ok := s.storage.(KVBackend); ok {
@@ -1146,6 +1139,7 @@ func (s *searchServer) searchIndexAction(ctx context.Context, stats *SearchStats
 		if remote != nil {
 			// Remote and Bleve builds for the same kind must not share a result.
 			backend, buildKey = remote, "remote:"+buildKey
+			remoteSelected = true
 		}
 	}
 	idx, err := s.getOrCreateIndexFrom(ctx, stats, nsr, "search", backend, buildKey)
@@ -1167,7 +1161,7 @@ func (s *searchServer) searchIndexAction(ctx context.Context, stats *SearchStats
 	}
 
 	if prepare != nil {
-		prepare(idx)
+		prepare(idx, !remoteSelected)
 	}
 	if !nsr.IsGlobal() && nsr != folderKey && indexes.Folders == nil && slices.ContainsFunc(req.Options.Fields, func(field *resourcepb.Requirement) bool {
 		return field.Key == SEARCH_FIELD_FOLDER_TREE
@@ -1176,9 +1170,6 @@ func (s *searchServer) searchIndexAction(ctx context.Context, stats *SearchStats
 		if err != nil {
 			return nil, rpcErrorFrom(err)
 		}
-	}
-	if action != nil {
-		return action(idx, indexes, stats)
 	}
 	return idx.Search(ctx, s.access, req, indexes, stats)
 }

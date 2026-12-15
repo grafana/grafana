@@ -348,10 +348,6 @@ type hybridCandidates struct {
 	shared     bool
 }
 
-type hybridTitleIndex interface {
-	SearchHybridTitleCandidates(context.Context, types.AccessClient, *resourcepb.ResourceSearchRequest, *SearchIndexes, *SearchStats) ([]*resourcepb.ResourceSearchResponse, error)
-}
-
 func (s *searchServer) prepareHybridTargets(ctx context.Context, req *resourcepb.HybridSearchRequest, keys []*resourcepb.ResourceKey) ([]hybridTarget, []*resourcepb.Requirement, error) {
 	targets := make([]hybridTarget, len(keys))
 	for i, key := range keys {
@@ -489,10 +485,9 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 			}
 			lexReq.Options.Labels = append(lexReq.Options.Labels, &resourcepb.Requirement{Key: utils.LabelKeyLifecycle, Operator: op, Values: []string{utils.LifecycleDraft}})
 		}
-		var supplemental []*resourcepb.ResourceSearchResponse
-		var titleCapable bool
-		lookupOutcome := "complete"
-		lexResp, err := s.searchWithIndexAction(ctx, lexReq, func(idx ResourceIndex) {
+		var localIndex bool
+		lexResp, err := s.searchWithIndex(ctx, lexReq, func(idx ResourceIndex, local bool) {
+			localIndex = local
 			queryFields, rerankFields := hybridLexicalFields(idx.SearchFieldDefinitions(), s.reranker != nil && !req.SkipRerank)
 			lexReq.QueryFields = queryFields
 			for _, field := range rerankFields {
@@ -500,26 +495,6 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 					lexReq.Fields = append(lexReq.Fields, field)
 				}
 			}
-		}, func(idx ResourceIndex, indexes *SearchIndexes, stats *SearchStats) (*resourcepb.ResourceSearchResponse, error) {
-			resp, err := idx.Search(ctx, s.access, lexReq, indexes, stats)
-			if err != nil {
-				return nil, err
-			}
-			if titleIndex, ok := idx.(hybridTitleIndex); ok {
-				titleCapable = true
-				supplemental, err = titleIndex.SearchHybridTitleCandidates(ctx, s.access, lexReq, indexes, stats)
-				if err != nil {
-					if ctx.Err() != nil {
-						return nil, ctx.Err()
-					}
-					if status.Code(err) == codes.Unavailable {
-						lookupOutcome = "unavailable"
-						return resp, nil
-					}
-					return nil, err
-				}
-			}
-			return resp, nil
 		})
 		if err := searchCallError(err); err != nil {
 			return nil, nil, fmt.Errorf("lexical leg: %w", err)
@@ -528,10 +503,16 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 		if err != nil {
 			return nil, nil, fmt.Errorf("lexical leg: decode response: %w", err)
 		}
-		if !titleCapable {
+		if !localIndex {
 			return hits, nil, nil
 		}
-		return mergeHybridTitleCandidates(ctx, req.Query, depth, hits, supplemental, lookupOutcome)
+		tiers := make(map[string]uint8)
+		for _, hit := range hits {
+			if tier := hybridTitleTier(hit.title, req.Query); tier > 0 {
+				tiers[hit.uid] = tier
+			}
+		}
+		return hits, tiers, nil
 	}
 
 	lexicalQuery := vector.LexicalQuery{
@@ -571,46 +552,6 @@ func (s *searchServer) hybridLexicalLeg(ctx context.Context, user types.AuthInfo
 		})
 	}
 	return lex, nil, nil
-}
-
-func mergeHybridTitleCandidates(ctx context.Context, queryText string, depth int, hits []lexicalHit, supplemental []*resourcepb.ResourceSearchResponse, outcome string) ([]lexicalHit, map[string]uint8, error) {
-	tiers := make(map[string]uint8)
-	seen := make(map[string]bool, len(hits))
-	for _, hit := range hits {
-		seen[hit.uid] = true
-		if tier := hybridTitleTier(hit.title, queryText); tier > 0 {
-			tiers[hit.uid] = tier
-		}
-	}
-	admitted := 0
-	bounded := false
-	for _, response := range supplemental {
-		if !response.GetTotalHitsExact() || response.GetTotalHits() > int64(depth) {
-			bounded = true
-		}
-		candidates, err := lexicalHitsFromResponse(response)
-		if err != nil {
-			return nil, nil, fmt.Errorf("title leg: decode response: %w", err)
-		}
-		for _, hit := range candidates {
-			tier := hybridTitleTier(hit.title, queryText)
-			if tier == 0 || seen[hit.uid] {
-				// The retained lexical row's title wins if a document was renamed.
-				continue
-			}
-			if admitted < depth {
-				seen[hit.uid] = true
-				hits = append(hits, hit)
-				tiers[hit.uid] = tier
-				admitted++
-			}
-		}
-	}
-	if outcome == "complete" && bounded {
-		outcome = "bounded"
-	}
-	trace.SpanFromContext(ctx).SetAttributes(attribute.String("title_lookup_outcome", outcome), attribute.Int("title_lookup_admitted", admitted))
-	return hits, tiers, nil
 }
 
 // hybridSemanticLeg filters vector hits using the target resource's authorization.

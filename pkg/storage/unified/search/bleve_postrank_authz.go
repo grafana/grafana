@@ -35,7 +35,6 @@ func (b *bleveIndex) runPostFilterAuthz(
 	stats *resource.SearchStats,
 	response *resourcepb.ResourceSearchResponse,
 	trashAuthz *resource.TrashAuthorizer,
-	stopAtBudget bool,
 ) (*resourcepb.ResourceSearchResponse, error) {
 	runner := postRankSearch{
 		key:          b.key,
@@ -43,7 +42,6 @@ func (b *bleveIndex) runPostFilterAuthz(
 		config:       b.postRankAuthz,
 		indexMetrics: b.indexMetrics,
 		facetField:   b.searchFields.storedFacetField,
-		stopAtBudget: stopAtBudget,
 	}
 	window := queryRequest{Fields: firstReq.Fields, SearchAfter: firstReq.SearchAfter}
 	if len(req.SearchBefore) > 0 {

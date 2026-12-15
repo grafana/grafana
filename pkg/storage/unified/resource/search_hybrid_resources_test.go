@@ -280,6 +280,32 @@ func TestHybridSearch_MultipleResources_CandidateBudgetIncludesEveryResource(t *
 	}
 }
 
+func TestHybridSearch_TitlePriorityPrecedesScorerCapAcrossResources(t *testing.T) {
+	req := hybridResourcesTestRequest()
+	req.Resources = append(req.Resources, &resourcepb.HybridSearchRequest_Resource{Group: "rules.alerting.grafana.app", Resource: "alertrules"})
+	req.Query = "big fat fox"
+	req.Limit = 100
+	responses := make(map[schema.GroupResource]*resourcepb.ResourceSearchResponse)
+	for resourceIndex, target := range req.Resources {
+		rows := make([][3]string, 200)
+		for i := range rows {
+			rows[i] = [3]string{fmt.Sprintf("%s-%03d", target.Resource, i), fmt.Sprintf("%s %d", target.Resource, i), ""}
+		}
+		if resourceIndex == 2 {
+			rows[199][1] = "big fat fox"
+		}
+		responses[schema.GroupResource{Group: target.Group, Resource: target.Resource}] = lexFieldValueResponse(rows...)
+	}
+	s, _ := newHybridResourcesTestServer(responses)
+	scorer := &fakeRerankScorer{}
+	s.reranker = rerankTestReranker(scorer, rerank.RelevanceThresholds{})
+	response, err := s.HybridSearch(authedCtx(), req)
+	require.NoError(t, err)
+	require.Len(t, scorer.gotTexts, maxRerankCandidates)
+	require.Equal(t, "big fat fox", scorer.gotTexts[0], "title at interleaved rank 600 must enter the scorer pool")
+	require.Equal(t, "alertrules-199", response.Results[0].Key.Name)
+}
+
 func TestHybridSearch_MultipleResources_Validation(t *testing.T) {
 	for _, test := range []struct {
 		name   string

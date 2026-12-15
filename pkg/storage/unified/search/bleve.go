@@ -2551,67 +2551,12 @@ func (b *bleveIndex) Search(
 	return response, err
 }
 
-// SearchHybridTitleCandidates runs title-only queries through the same filters,
-// authorization, live-document checks, and result projection as ordinary Search.
-func (b *bleveIndex) SearchHybridTitleCandidates(ctx context.Context, access authlib.AccessClient, req *resourcepb.ResourceSearchRequest, indexes *resource.SearchIndexes, stats *resource.SearchStats) ([]*resourcepb.ResourceSearchResponse, error) {
-	queryText := strings.TrimSpace(req.Query)
-	if queryText == "" {
-		return nil, nil
-	}
-	exact := bleve.NewTermQuery(strings.ToLower(queryText))
-	exact.SetField(resource.SEARCH_FIELD_TITLE_PHRASE)
-	queries := []query.Query{exact}
-	analyzer := b.index.Mapping().AnalyzerNamed(standard.Name)
-	if analyzer == nil {
-		return nil, fmt.Errorf("title search: standard analyzer unavailable")
-	}
-	terms := make(map[string]struct{})
-	for _, token := range analyzer.Analyze([]byte(queryText)) {
-		terms[string(token.Term)] = struct{}{}
-	}
-	if len(terms) > 0 {
-		termQueries := make([]query.Query, 0, len(terms))
-		for term := range terms {
-			q := bleve.NewTermQuery(term)
-			q.SetField(resource.SEARCH_FIELD_TITLE)
-			termQueries = append(termQueries, q)
-		}
-		slices.SortFunc(termQueries, func(a, b query.Query) int {
-			return strings.Compare(a.(*query.TermQuery).Term, b.(*query.TermQuery).Term)
-		})
-		queries = append(queries, bleve.NewConjunctionQuery(termQueries...))
-	}
-	out := make([]*resourcepb.ResourceSearchResponse, 0, len(queries))
-	for _, q := range queries {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		response, err := b.searchWithTitleQuery(ctx, access, req, indexes, stats, q)
-		if err != nil {
-			return nil, fmt.Errorf("title search: %w", err)
-		}
-		out = append(out, response)
-	}
-	return out, nil
-}
-
 func (b *bleveIndex) search(
 	ctx context.Context,
 	access authlib.AccessClient,
 	req *resourcepb.ResourceSearchRequest,
 	indexes *resource.SearchIndexes,
 	stats *resource.SearchStats,
-) (response *resourcepb.ResourceSearchResponse, resultErr error) {
-	return b.searchWithTitleQuery(ctx, access, req, indexes, stats, nil)
-}
-
-func (b *bleveIndex) searchWithTitleQuery(
-	ctx context.Context,
-	access authlib.AccessClient,
-	req *resourcepb.ResourceSearchRequest,
-	indexes *resource.SearchIndexes,
-	stats *resource.SearchStats,
-	titleQuery query.Query,
 ) (response *resourcepb.ResourceSearchResponse, resultErr error) {
 	response, errRes := b.initialSearchResponse(req)
 	if errRes != nil {
@@ -2658,9 +2603,6 @@ func (b *bleveIndex) searchWithTitleQuery(
 	if e != nil {
 		return nil, resource.GRPCStatusError(e)
 	}
-	if titleQuery != nil {
-		searchrequest.Query = scopeQuery(wrapInFolderSets(filters, titleQuery), req.IsDeleted, 0)
-	}
 
 	// Keep the response fields before bleveLoadFields expands the Bleve load
 	// list. The query conversion may have added _score, which is part of the
@@ -2697,7 +2639,7 @@ func (b *bleveIndex) searchWithTitleQuery(
 	stats.AddRequestConversionTime(time.Since(conversionStarts))
 
 	if postRank {
-		return b.runPostFilterAuthz(ctx, access, rowAccess, req, index, searchrequest, fieldValueSchema, stats, response, trashAuthz, titleQuery != nil)
+		return b.runPostFilterAuthz(ctx, access, rowAccess, req, index, searchrequest, fieldValueSchema, stats, response, trashAuthz)
 	}
 
 	res, err := searchInContext(ctx, index, searchrequest)
