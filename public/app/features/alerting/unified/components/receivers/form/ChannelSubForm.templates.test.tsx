@@ -136,12 +136,14 @@ describe('template picker follows the integration version (backend: Version != v
 
   it('legacy does not list grafana-kind definitions', async () => {
     await openPicker('v0mimir1');
+    expect(screen.getByRole('option', { name: 'legacy.msg' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'slack-template' })).not.toBeInTheDocument();
   });
 
   // the built-in defaults are grafana-kind, so a legacy integration can't render them
   it('legacy does not list the built-in Grafana default templates', async () => {
     await openPicker('v0mimir1');
+    expect(screen.getByRole('option', { name: 'legacy.msg' })).toBeInTheDocument();
     expect(screen.queryByRole('option', { name: 'default.message' })).not.toBeInTheDocument();
   });
 
