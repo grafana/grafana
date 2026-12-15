@@ -514,7 +514,6 @@ describe('DashboardControls', () => {
     });
 
     it('should not show EditDashboardSwitch or MakeDashboardEditableButton on mobile', async () => {
-      setTestFlags({ dashboardNewLayouts: true });
       setMobileViewport();
       const controls = buildTestSceneWithEditable({ editable: true, canEdit: true });
       renderInGrafanaContext(<controls.Component model={controls} />, undefined);
@@ -532,7 +531,6 @@ describe('DashboardControls', () => {
     });
 
     it('should not show MakeDashboardEditableButton on mobile', async () => {
-      setTestFlags({ dashboardNewLayouts: true });
       setMobileViewport();
       const controls = buildTestSceneWithEditable({ editable: false, canEdit: false, canMakeEditable: true });
       renderInGrafanaContext(<controls.Component model={controls} />, undefined);

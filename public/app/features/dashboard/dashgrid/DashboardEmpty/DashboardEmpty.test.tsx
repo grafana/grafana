@@ -243,7 +243,6 @@ describe('new layouts empty state', () => {
   });
 
   it('shows a message instead of the layout picker when blocked on mobile', () => {
-    setTestFlags({ dashboardNewLayouts: true });
     setMobileViewport();
 
     const dashboard = setupScene({ isEditing: false });
@@ -258,7 +257,6 @@ describe('new layouts empty state', () => {
   });
 
   it('keeps the layout picker and add pane for an edit session already in progress on mobile', async () => {
-    setTestFlags({ dashboardNewLayouts: true });
     setMobileViewport();
 
     const dashboard = setupScene();

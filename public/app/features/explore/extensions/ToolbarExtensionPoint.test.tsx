@@ -297,7 +297,7 @@ describe('ToolbarExtensionPoint', () => {
       });
     });
 
-    describe('', () => {
+    describe('on mobile and desktop viewports', () => {
       afterEach(() => {
         cleanup();
         setTestFlags({});

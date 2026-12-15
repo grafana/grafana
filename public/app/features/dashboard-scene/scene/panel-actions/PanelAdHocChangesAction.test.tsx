@@ -178,8 +178,6 @@ describe('PanelAdHocChangesAction', () => {
   describe('on small screens where dashboard editing is not available', () => {
     testWithViewport('mobile');
 
-    beforeAll(() => {});
-
     afterAll(() => {
       setTestFlags({});
     });
