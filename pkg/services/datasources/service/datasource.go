@@ -35,6 +35,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/secrets"
 	"github.com/grafana/grafana/pkg/services/secrets/kvstore"
 	"github.com/grafana/grafana/pkg/setting"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
 const (
@@ -55,7 +56,7 @@ type Service struct {
 	permissionsService accesscontrol.DatasourcePermissionsService
 	ac                 accesscontrol.AccessControl
 	logger             log.Logger
-	db                 db.DB
+	dbProvider         legacysql.LegacyDatabaseProvider
 	pluginStore        pluginstore.Store
 	retriever          DataSourceRetriever
 	permissionsClient  datasources.DatasourcePermissionsClient
@@ -82,7 +83,8 @@ func ProvideService(
 	permissionsClient datasources.DatasourcePermissionsClient,
 ) (*Service, error) {
 	dslogger := log.New("datasources")
-	store := &SqlStore{db: db, logger: dslogger, features: features}
+	dbProvider := legacysql.NewDatabaseProvider(db)
+	store := &SqlStore{dbProvider: dbProvider, logger: dslogger, features: features}
 	s := &Service{
 		SQLStore:       store,
 		SecretsStore:   secretsStore,
@@ -95,7 +97,7 @@ func ProvideService(
 		permissionsService: datasourcePermissionsService,
 		ac:                 ac,
 		logger:             dslogger,
-		db:                 db,
+		dbProvider:         dbProvider,
 		pluginStore:        pluginStore,
 		retriever:          retriever,
 		permissionsClient:  permissionsClient,
@@ -145,6 +147,14 @@ func (s *Service) onScopeMappingsChanged(_ context.Context, event *dataSourceSco
 	s.ac.InvalidateResolverCache(event.orgID, datasources.ScopeProvider.GetResourceAllScope())
 
 	return nil
+}
+
+func (s *Service) inTransaction(ctx context.Context, fn func(ctx context.Context) error) error {
+	helper, err := s.dbProvider(ctx)
+	if err != nil {
+		return err
+	}
+	return helper.DB.InTransaction(ctx, fn)
 }
 
 func (s *Service) Usage(ctx context.Context, scopeParams *quota.ScopeParameters) (*quota.Map, error) {
@@ -413,7 +423,7 @@ func (s *Service) AddDataSource(ctx context.Context, cmd *datasources.AddDataSou
 	}
 
 	var dataSource *datasources.DataSource
-	err = s.db.InTransaction(ctx, func(ctx context.Context) error {
+	err = s.inTransaction(ctx, func(ctx context.Context) error {
 		var err error
 
 		cmd.EncryptedSecureJsonData = make(map[string][]byte)
@@ -500,7 +510,7 @@ func getAvailableName(dsType string, dataSources []*datasources.DataSource) stri
 }
 
 func (s *Service) DeleteDataSource(ctx context.Context, cmd *datasources.DeleteDataSourceCommand) error {
-	err := s.db.InTransaction(ctx, func(ctx context.Context) error {
+	err := s.inTransaction(ctx, func(ctx context.Context) error {
 		cmd.UpdateSecretFn = func() error {
 			return s.SecretsStore.Del(ctx, cmd.OrgID, cmd.Name, kvstore.DataSourceSecretType)
 		}
@@ -531,7 +541,7 @@ func (s *Service) DeleteDataSource(ctx context.Context, cmd *datasources.DeleteD
 func (s *Service) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateDataSourceCommand) (*datasources.DataSource, error) {
 	var dataSource *datasources.DataSource
 
-	return dataSource, s.db.InTransaction(ctx, func(ctx context.Context) error {
+	return dataSource, s.inTransaction(ctx, func(ctx context.Context) error {
 		var err error
 
 		query := &datasources.GetDataSourceQuery{
