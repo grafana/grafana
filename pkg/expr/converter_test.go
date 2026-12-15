@@ -204,4 +204,27 @@ func TestConvertNumericWideSnapshot(t *testing.T) {
 		assert.Equal(t, data.Labels{"state": "New"}, second.GetLabels())
 		assert.Equal(t, 3.0, *second.Frame.Fields[0].At(0).(*float64))
 	})
+
+	t.Run("single remaining group keeps its field labels", func(t *testing.T) {
+		// The two-group frame above, after the "In Progress" group
+		// disappears: one labelled numeric field, no string columns.
+		// The label must survive so the alert instance does not merge
+		// into an unlabelled one.
+		frames := []*data.Frame{
+			data.NewFrame("",
+				data.NewField("count", data.Labels{"state": "New"}, []float64{12}),
+			),
+		}
+
+		resultType, res, err := converter.Convert(t.Context(), "grafana-servicenow-datasource", frames)
+		require.NoError(t, err)
+		assert.Equal(t, "number set", resultType)
+		require.Len(t, res.Values, 1)
+
+		only, ok := res.Values[0].(mathexp.Number)
+		require.True(t, ok)
+		assert.Equal(t, data.Labels{"state": "New"}, only.GetLabels())
+		require.NotNil(t, only.Frame.Fields[0].At(0))
+		assert.Equal(t, 12.0, *only.Frame.Fields[0].At(0).(*float64))
+	})
 }

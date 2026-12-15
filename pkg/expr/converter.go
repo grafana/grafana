@@ -235,7 +235,15 @@ func extractNumberSet(frame *data.Frame) ([]mathexp.Number, error) {
 	numbers := make([]mathexp.Number, frame.Rows())
 
 	for rowIdx := 0; rowIdx < frame.Rows(); rowIdx++ {
+		// Seed with the numeric field's own labels: when a grouped query
+		// collapses to a single group it arrives as one labelled numeric
+		// field with no string columns, and dropping the labels would
+		// merge its alert instance into the unlabelled one. String
+		// columns below override on key collisions.
 		var labels data.Labels
+		if frame.Fields[numericField].Labels != nil {
+			labels = frame.Fields[numericField].Labels.Copy()
+		}
 		for i := 0; i < len(stringFieldIdxs); i++ {
 			key := stringFieldNames[i] // TODO check for duplicate string column names
 			val, ok := frame.ConcreteAt(stringFieldIdxs[i], rowIdx)
@@ -254,9 +262,11 @@ func extractNumberSet(frame *data.Frame) ([]mathexp.Number, error) {
 
 		// The new value fields' configs gets pointed to the one in the original frame
 		n.Frame.Fields[0].Config = frame.Fields[numericField].Config
-		// A null numeric cell is NoData for that row, not zero.
-		if val, err := frame.FloatAt(numericField, rowIdx); err == nil {
-			n.SetValue(&val)
+		// A null numeric cell is NoData for that row, not zero. FloatAt
+		// reports nulls as NaN with a nil error, so use NullableFloatAt
+		// and pass its pointer through.
+		if val, err := frame.Fields[numericField].NullableFloatAt(rowIdx); err == nil {
+			n.SetValue(val)
 		} else {
 			n.SetValue(nil)
 		}
@@ -298,8 +308,11 @@ func extractNumericWideSnapshot(frame *data.Frame) []mathexp.Value {
 		}
 		n := mathexp.NewNumber(field.Name, labels)
 		n.Frame.Fields[0].Config = field.Config
-		if val, err := field.FloatAt(0); err == nil {
-			n.SetValue(&val)
+		// NullableFloatAt, not FloatAt: the latter reports a null cell
+		// as NaN with a nil error, which thresholds then read as a
+		// real (firing/resolved) value instead of NoData.
+		if val, err := field.NullableFloatAt(0); err == nil {
+			n.SetValue(val)
 		} else {
 			n.SetValue(nil)
 		}
