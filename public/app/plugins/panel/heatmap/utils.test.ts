@@ -2056,6 +2056,44 @@ describe('heatmapPathsSparse', () => {
       expect(rect).toHaveBeenNthCalledWith(3, expect.anything(), 2.5, 18.5, 95, 1);
       expect(rect).toHaveBeenNthCalledWith(4, expect.anything(), 102.5, 18.5, 95, 1);
     });
+
+    describe('when the series starts with an isolated point', () => {
+      // First gap is 300 (100 -> 400) but the real step is 100
+      const isolatedFirstPointData: SparseHeatmap = [
+        [100, 400, 500, 600],
+        [1, 1, 1, 1],
+        [4, 4, 4, 4],
+        [5, 10, 15, 20],
+      ];
+
+      function invokeWithData(opts: Parameters<typeof heatmapPathsSparse>[0]) {
+        const rect = jest.fn();
+        const pathBuilder = heatmapPathsSparse(opts);
+        const orientSpy = jest
+          .spyOn(uPlot, 'orient')
+          .mockImplementation(createOrientMock(isolatedFirstPointData, { scaleX: { max: 600 }, rect }));
+        pathBuilder(createMockU(isolatedFirstPointData), 1);
+        orientSpy.mockRestore();
+        return rect;
+      }
+
+      const fill = { values: () => [0, 0, 0, 0], index: ['#a'] };
+
+      it('sizes cells from the x interval instead of the first gap', () => {
+        const rect = invokeWithData({ ...minimalPathbuilderOpts, disp: { fill }, getXInterval: () => 100 });
+
+        expect(rect).toHaveBeenNthCalledWith(1, expect.anything(), 0.5, 4.5, 99, 1);
+        expect(rect).toHaveBeenNthCalledWith(2, expect.anything(), 300.5, 4.5, 99, 1);
+        expect(rect).toHaveBeenNthCalledWith(3, expect.anything(), 400.5, 4.5, 99, 1);
+        expect(rect).toHaveBeenNthCalledWith(4, expect.anything(), 500.5, 4.5, 99, 1);
+      });
+
+      it('falls back to the smallest gap between x values when no interval is set', () => {
+        const rect = invokeWithData({ ...minimalPathbuilderOpts, disp: { fill } });
+
+        expect(rect).toHaveBeenNthCalledWith(2, expect.anything(), 300.5, 4.5, 99, 1);
+      });
+    });
   });
 });
 
