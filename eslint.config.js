@@ -159,6 +159,9 @@ module.exports = [
     },
     files: [`**/${jsTsFiles}`],
     ignores: ['packages/grafana-ui/src/components/Forms/Legacy/**'],
+    languageOptions: {
+      globals: { window: 'readonly', setTimeout: 'readonly', setInterval: 'readonly' },
+    },
     plugins: {
       '@emotion': emotionPlugin,
       lodash: lodashPlugin,
@@ -182,6 +185,8 @@ module.exports = [
 
     rules: {
       'no-duplicate-case': 'error',
+      'no-implied-eval': 'error',
+      'no-new-func': 'error',
       '@grafana/no-border-radius-literal': 'error',
       '@grafana/no-unreduced-motion': 'error',
       '@grafana/no-restricted-img-srcs': 'error',
