@@ -2,24 +2,29 @@ import { createSelector } from '@reduxjs/toolkit';
 import { QueryStatus } from '@reduxjs/toolkit/query';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { type SearchDashboardsAndFoldersApiArg } from '@grafana/api-clients/rtkq/dashboard/v0alpha1';
 import { t } from '@grafana/i18n';
 import { dashboardAPIv0alpha1 } from 'app/api/clients/dashboard/v0alpha1';
 import { getMessageFromError } from 'app/core/utils/errors';
 import { type DashboardViewItemWithUIItems, type DashboardsTreeItem } from 'app/features/browse-dashboards/types';
+import { type ManagedResourceItem } from 'app/features/provisioning/utils/managedResource';
 import { isRootFolderUID } from 'app/features/search/constants';
-import { type PermissionLevel } from 'app/types/acl';
+import { type DashboardViewItem } from 'app/features/search/types';
 import { useDispatch, useSelector } from 'app/types/store';
 
 import { type ManagerKind } from '../../../features/apiserver/types';
 import { PAGE_SIZE } from '../../../features/browse-dashboards/api/constants';
 import { getPaginationPlaceholders } from '../../../features/browse-dashboards/state/utils';
 
-import { getRootFolderItem } from './utils';
+import { getChildSectionPath, getRootFolderItem, getRowKey } from './utils';
 
 export interface UseFoldersQueryProps {
   isBrowsing: boolean;
   openFolders: Record<string, boolean>;
-  permission?: PermissionLevel;
+  /** With create, only list folders on the way to one the user can create dashboards in, and mark the ones they cannot as read only */
+  permission?: SearchDashboardsAndFoldersApiArg['permission'];
+  /** With create, also list the folders on the way to a creatable one, marked read only */
+  includePathToCreatable?: boolean;
   rootFolderUID?: string;
   rootFolderItem?: DashboardsTreeItem;
 }
@@ -46,6 +51,7 @@ export function useFoldersQuery({
   rootFolderUID,
   rootFolderItem,
   permission,
+  includePathToCreatable = false,
 }: UseFoldersQueryProps) {
   const dispatch = useDispatch();
 
@@ -110,7 +116,13 @@ export function useFoldersQuery({
         return;
       }
 
-      const args = { folder: finalParentUid, type: 'folder', permission } as const;
+      // Keep a create filter, so a server that ignores `include` still only lists folders the user can pick
+      const args = {
+        folder: finalParentUid,
+        type: 'folder',
+        permission,
+        include: permission === 'create' && includePathToCreatable ? 'pathToCreatable' : undefined,
+      } as const;
 
       // Make a request
       const subscription = dispatch(dashboardAPIv0alpha1.endpoints.searchDashboardsAndFolders.initiate(args));
@@ -122,7 +134,7 @@ export function useFoldersQuery({
       // the subscriptions are saved in a ref so they can be unsubscribed on unmount
       requestsRef.current = requestsRef.current.concat([subscription]);
     },
-    [state, dispatch, permission]
+    [state, dispatch, permission, includePathToCreatable]
   );
 
   // Unsubscribe from all requests when the component is unmounted
@@ -136,15 +148,13 @@ export function useFoldersQuery({
 
   // Convert the individual responses into a flat list of folders, with level indicating
   // the depth in the hierarchy.
-  const treeList = useMemo(() => {
-    if (!isBrowsing) {
-      return [];
-    }
-
+  const { treeList, listChildren } = useMemo(() => {
     function createFlatList(
       parentUid: string | undefined,
       response: GetFolderChildrenQuery | undefined,
-      level: number
+      level: number,
+      parentManager?: ManagedResourceItem,
+      sectionPath?: string
     ): Array<DashboardsTreeItem<DashboardViewItemWithUIItems>> {
       let folders = response?.data?.hits ? [...response.data.hits] : [];
       folders.sort((a, b) => collator.compare(a.title, b.title));
@@ -158,22 +168,28 @@ export function useFoldersQuery({
 
       const list: DashboardsTreeItem[] = folders.flatMap((item) => {
         const name = item.name;
-        const folderIsOpen = openFolders[name];
+        // Only a folder the server marks as not creatable is read only
+        const readOnly = permission === 'create' && includePathToCreatable && item.field?.canCreate === false;
+        const folder: DashboardViewItem = {
+          kind: 'folder' as const,
+          title: item.title,
+          // We use resource name as UID because well, not sure what metadata.uid would be used for now as you cannot
+          // query by it.
+          uid: name,
+          // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
+          managedBy: item.managedBy?.kind as ManagerKind | undefined,
+          managerId: item.managedBy?.id,
+          parentUID: isRootFolderUID(item.folder) ? undefined : item.folder,
+        };
+        const folderIsOpen = openFolders[getRowKey({ item: folder, sectionPath })];
         const flatItem: DashboardsTreeItem = {
           isOpen: Boolean(folderIsOpen),
           level: level,
-          disabled: item.name === sharedWithMeFolderToken,
-          item: {
-            kind: 'folder' as const,
-            title: item.title,
-            // We use resource name as UID because well, not sure what metadata.uid would be used for now as you cannot
-            // query by it.
-            uid: name,
-            // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
-            managedBy: item.managedBy?.kind as ManagerKind | undefined,
-            managerId: item.managedBy?.id,
-            parentUID: isRootFolderUID(item.folder) ? undefined : item.folder,
-          },
+          parentManager,
+          disabled: item.name === sharedWithMeFolderToken || readOnly,
+          readOnly,
+          sectionPath,
+          item: folder,
         };
 
         const childResponse = folderIsOpen && state.responseByParent[name];
@@ -183,7 +199,7 @@ export function useFoldersQuery({
           if (isEmptyResponse(childResponse)) {
             addEmptyFolder(name);
           }
-          const childFlatItems = createFlatList(name, childResponse, level + 1);
+          const childFlatItems = createFlatList(name, childResponse, level + 1, folder, getChildSectionPath(flatItem));
           return [flatItem, ...childFlatItems];
         }
 
@@ -200,16 +216,35 @@ export function useFoldersQuery({
       return list;
     }
 
+    function listChildren(parentUid: string, level: number, parentManager?: ManagedResourceItem, sectionPath?: string) {
+      const response = state.responseByParent[parentUid];
+      if (!response) {
+        return [];
+      }
+      if (isEmptyResponse(response)) {
+        addEmptyFolder(parentUid);
+      }
+      return createFlatList(parentUid, response, level, parentManager, sectionPath);
+    }
+
+    if (!isBrowsing) {
+      return { treeList: [], listChildren };
+    }
+
     const startingToken = rootFolderUID ?? rootFolderToken;
-    const rootFlatTree = createFlatList(startingToken, state.responseByParent[startingToken], 1);
+    const rootItem = rootFolderItem?.item;
+    const rootParent = rootItem && rootItem.kind !== 'ui' ? rootItem : undefined;
+    const rootFlatTree = createFlatList(startingToken, state.responseByParent[startingToken], 1, rootParent);
     rootFlatTree.unshift(rootFolderItem || getRootFolderItem());
 
-    return rootFlatTree;
-  }, [state, isBrowsing, openFolders, rootFolderUID, rootFolderItem]);
+    return { treeList: rootFlatTree, listChildren };
+  }, [state, isBrowsing, openFolders, rootFolderUID, rootFolderItem, permission, includePathToCreatable]);
 
   return {
     emptyFolders,
     items: treeList,
+    /** The loaded subtree under a folder listed in a section, with open state kept per section. */
+    listChildren,
     isLoading: state.isLoading,
     error: state.error ? new Error(getMessageFromError(state.error)) : undefined,
     requestNextPage,

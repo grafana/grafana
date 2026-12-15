@@ -44,6 +44,7 @@ import {
   mergeLogsVolumeDataFrames,
   sortLogsResult,
   checkLogsSampled,
+  checkLogsFromTimeMachine,
   downloadLogs,
   DownloadFormat,
 } from './utils';
@@ -367,6 +368,23 @@ describe('checkLogsSampled()', () => {
   });
   test('should return undefined otherwise', () => {
     expect(checkLogsSampled({ ...log, labels: {} })).toStrictEqual(undefined);
+  });
+});
+
+describe('checkLogsFromTimeMachine()', () => {
+  const log = {
+    labels: {
+      __time_machine__: 'true',
+      foo: 'boo',
+    } as Labels,
+  } as LogRowModel;
+  test('should return a message if retrieved from Time Machine', () => {
+    expect(checkLogsFromTimeMachine(log)).toStrictEqual(
+      'This log line was dropped by Adaptive Logs but remains available for a limited time'
+    );
+  });
+  test('should return undefined otherwise', () => {
+    expect(checkLogsFromTimeMachine({ ...log, labels: {} })).toStrictEqual(undefined);
   });
 });
 
@@ -720,6 +738,31 @@ describe('downloadLogs', () => {
 
       expect(text).toContain('test entry');
     });
+
+    it('Downloads selected fields that come from data frame fields instead of labels', async () => {
+      // Shaped like an Elasticsearch logs response with `_source` as the log message field
+      const frame = toDataFrame({
+        refId: 'A',
+        meta: { preferredVisualisationType: 'logs' },
+        fields: [
+          { name: '@timestamp', type: FieldType.time, values: [100] },
+          { name: '_source', type: FieldType.string, values: ['{"host":"a","message":"disk full"}'] },
+          { name: '_id', type: FieldType.string, values: ['abc'] },
+          { name: 'host', type: FieldType.string, values: ['a'] },
+          { name: 'id', type: FieldType.string, values: ['logs#abc'] },
+          { name: 'message', type: FieldType.string, values: ['disk full'] },
+        ],
+      });
+      const rows = logSeriesToLogsModel([frame])!.rows;
+      expect(rows[0].labels.message).toBeUndefined();
+
+      downloadLogs(DownloadFormat.Text, rows, [], ['host', 'message']);
+
+      const blob = jest.mocked(saveAs).mock.calls[0][0];
+      const text = typeof blob === 'string' ? blob : await blob.text();
+
+      expect(text).toMatch(/\ta disk full\n$/);
+    });
   });
 
   describe('JSON format', () => {
@@ -916,14 +959,71 @@ describe('getLogsPermalinkRange', () => {
   let row: LogRowModel, rows: LogRowModel[];
   beforeEach(() => {
     row = createLogRow({
+      uid: 'row',
       timeEpochMs: 1111112222222,
     });
     rows = [
       createLogRow({
+        uid: 'previous',
         timeEpochMs: 1111113333333,
       }),
       row,
     ];
+  });
+
+  describe('when sorting by oldest first', () => {
+    const range = {
+      from: 1111111111111,
+      to: 1111114444444,
+    };
+
+    it('starts the range at the previous log line', () => {
+      const older = createLogRow({ uid: 'older', timeEpochMs: 1111111555555 });
+      // The rows are not necessarily in display order
+      const rows = [row, createLogRow({ uid: 'newer', timeEpochMs: 1111113333333 }), older];
+
+      expect(getLogsPermalinkRange({ ...row }, rows, range, LogsSortOrder.Ascending)).toEqual({
+        from: '2005-03-18T02:05:55.555Z',
+        to: '2005-03-18T02:54:04.444Z',
+      });
+    });
+
+    it('keeps the range start when there is no previous log line', () => {
+      expect(getLogsPermalinkRange(row, [row], range, LogsSortOrder.Ascending)).toEqual({
+        from: '2005-03-18T01:58:31.111Z',
+        to: '2005-03-18T02:54:04.444Z',
+      });
+    });
+
+    it('extends the range end when the log line is after the range', () => {
+      const late = createLogRow({ uid: 'late', timeEpochMs: 1111115555555 });
+
+      // `rows` holds a log line before it, so the range start is that one's
+      expect(getLogsPermalinkRange(late, [...rows, late], range, LogsSortOrder.Ascending)).toEqual({
+        from: '2005-03-18T02:35:33.333Z',
+        to: '2005-03-18T03:12:35.556Z',
+      });
+    });
+
+    it('slides the range start when the log line is before the range and there is no previous log line', () => {
+      expect(
+        getLogsPermalinkRange(row, [row], { from: 1111112222223, to: 1111114444444 }, LogsSortOrder.Ascending)
+      ).toEqual({
+        from: '2005-03-18T02:17:02.221Z',
+        to: '2005-03-18T02:54:04.444Z',
+      });
+    });
+  });
+
+  it('finds the previous log line when the row is a copy of the one in the list', () => {
+    const range = {
+      from: 1111111111111,
+      to: 1111114444444,
+    };
+    expect(getLogsPermalinkRange({ ...row }, rows, range)).toEqual({
+      from: '2005-03-18T01:58:31.111Z',
+      to: '2005-03-18T02:35:33.333Z',
+    });
   });
 
   it('returns the range relative to the previous log line', () => {
@@ -937,7 +1037,7 @@ describe('getLogsPermalinkRange', () => {
     });
   });
 
-  it('includes a log beyond the requested range by extending the end by one millisecond', () => {
+  it('returns the range relative to the previous log line', () => {
     const range = {
       from: 1111111111110,
       to: 1111111111111,
@@ -947,7 +1047,6 @@ describe('getLogsPermalinkRange', () => {
       to: '2005-03-18T02:17:02.223Z',
     });
   });
-
   it('ignores previous logs belonging to another query', () => {
     const otherQueryLog = createLogRow({
       timeEpochMs: 1111114444444,

@@ -12,24 +12,37 @@ jest.mock('app/features/provisioning/hooks/useSelectionProvisioningStatus', () =
   useSelectionProvisioningStatus: jest.fn(),
 }));
 
-// The drawer body is covered by its own tests; here it only needs to report the two events
-// BrowseActions reacts to and show which selection it was given.
-jest.mock('app/features/provisioning/components/BulkActions/BulkDeleteProvisionedResource', () => ({
-  BulkDeleteProvisionedResource: ({
-    selectedItems,
-    folderUid,
-    onDismiss,
-    onJobCreated,
-  }: BulkActionProvisionResourceProps) => (
+// The drawer bodies are covered by their own tests; here they only need to report the two events
+// BrowseActions reacts to and show what they were given.
+function MockBulkDrawer({
+  selectedItems,
+  folderUid,
+  repositoryName,
+  onDismiss,
+  onJobCreated,
+}: BulkActionProvisionResourceProps) {
+  return (
     <>
       <span>
         {Object.values(selectedItems.dashboard).filter(Boolean).length} selected in {folderUid}
       </span>
+      <span>repository {repositoryName}</span>
       <button onClick={onJobCreated}>Create job</button>
       <button onClick={onDismiss}>Cancel</button>
     </>
-  ),
+  );
+}
+
+jest.mock('app/features/provisioning/components/BulkActions/BulkDeleteProvisionedResource', () => ({
+  BulkDeleteProvisionedResource: (props: BulkActionProvisionResourceProps) => <MockBulkDrawer {...props} />,
 }));
+
+jest.mock('app/features/provisioning/components/BulkActions/BulkMoveProvisionedResource', () => ({
+  BulkMoveProvisionedResource: (props: BulkActionProvisionResourceProps) => <MockBulkDrawer {...props} />,
+}));
+
+const NOT_PROVISIONED = { hasProvisioned: false, hasNonProvisioned: true, getRepositoryName: () => undefined };
+const PROVISIONED = { hasProvisioned: true, hasNonProvisioned: false, getRepositoryName: () => undefined };
 
 const mockUseSelectionProvisioningStatus = jest.mocked(useSelectionProvisioningStatus);
 
@@ -48,7 +61,7 @@ function setup(selected = true, folderDTO = mockFolderDTO(1, { uid: 'folder-a' }
 
 describe('browse-dashboards BrowseActions', () => {
   beforeEach(() => {
-    mockUseSelectionProvisioningStatus.mockReturnValue({ hasProvisioned: false, hasNonProvisioned: true });
+    mockUseSelectionProvisioningStatus.mockReturnValue(NOT_PROVISIONED);
   });
 
   it('displays Move and Delete buttons', () => {
@@ -66,7 +79,7 @@ describe('browse-dashboards BrowseActions', () => {
 
   describe('provisioned bulk drawer', () => {
     beforeEach(() => {
-      mockUseSelectionProvisioningStatus.mockReturnValue({ hasProvisioned: true, hasNonProvisioned: false });
+      mockUseSelectionProvisioningStatus.mockReturnValue(PROVISIONED);
     });
 
     it('keeps the selection when cancelled before a job exists', async () => {
@@ -93,6 +106,18 @@ describe('browse-dashboards BrowseActions', () => {
 
       await user.click(screen.getByTestId(selectors.components.Drawer.General.close));
       expect(screen.queryByText('1 selected in folder-a')).not.toBeInTheDocument();
+    });
+
+    it.each(['Delete', 'Move'])('hands the %s drawer the repository named when it was opened', async (action) => {
+      mockUseSelectionProvisioningStatus.mockReturnValue({ ...PROVISIONED, getRepositoryName: () => 'repo-a' });
+      const { user, rerender } = setup();
+
+      await user.click(screen.getByRole('button', { name: action }));
+      // The search moves on while the drawer is open
+      mockUseSelectionProvisioningStatus.mockReturnValue(PROVISIONED);
+      rerender(<BrowseActions folderDTO={mockFolderDTO(1, { uid: 'folder-a' })} />);
+
+      expect(screen.getByText('repository repo-a')).toBeInTheDocument();
     });
   });
 });

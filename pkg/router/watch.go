@@ -58,4 +58,7 @@ func (r *GrafanaRouter) closeWatches() {
 	if r.endWatches != nil {
 		r.endWatches()
 	}
+	if r.customAPIHandlers != nil {
+		r.customAPIHandlers.close(context.Background())
+	}
 }

@@ -1,0 +1,322 @@
+package router
+
+import (
+	"cmp"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"sync"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"google.golang.org/grpc"
+
+	"github.com/grafana/grafana-app-sdk/app"
+	appclientv3 "github.com/grafana/grafana-app-sdk/plugin/client/v3"
+	"github.com/grafana/grafana-app-sdk/plugin/grpcplugin"
+	"github.com/grafana/grafana-plugin-sdk-go/genproto/pluginv2"
+	"github.com/grafana/grafana/pkg/apimachinery/identity"
+	"github.com/grafana/grafana/pkg/plugins"
+	backendgrpcplugin "github.com/grafana/grafana/pkg/plugins/backendplugin/grpcplugin"
+	"github.com/grafana/grafana/pkg/plugins/definition"
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/baasbridge" //nolint:staticcheck // deprecated shim, used until HTTP operators move to gRPC
+	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginaccesscontrol"
+)
+
+// RemotePlugins builds the backends of plugin deployments that the router
+// calls over the network, and holds their connections. A deployment's host is
+// a gRPC target, or an http or https URL for an operator written for
+// apiextensions-apiserver, which serves only the v3 calls (baasbridge).
+type RemotePlugins struct {
+	*pluginConnections
+	source    string
+	deps      PluginDependencies
+	appAccess pluginaccesscontrol.AppAccessChecker
+}
+
+// NewRemotePlugins returns the builder of source's deployments. source is
+// their backends' Source and key prefix, and labels their gRPC metrics.
+// appAccess decides legacy app access for the manifests' APIs, and must not be
+// nil; app settings keep their own checker in deps.Settings.
+func NewRemotePlugins(source string, grpcConfig PluginGRPCConfig, deps PluginDependencies, appAccess pluginaccesscontrol.AppAccessChecker) (*RemotePlugins, error) {
+	if appAccess == nil {
+		return nil, fmt.Errorf("remote plugins %q: app access checker is required", source)
+	}
+	return &RemotePlugins{
+		pluginConnections: newPluginConnections(source, grpcConfig, deps.MetricsRegister),
+		source:            source,
+		deps:              deps,
+		appAccess:         appAccess,
+	}, nil
+}
+
+// Backend builds the backend that serves manifest for the deployment entry.
+// An entry may have no plugin ID, as core APIs do: its connection and requests
+// are then labeled by the manifest's group, and its tokens name the group as
+// their audience. Only a trusted caller may serve groups other than plugin
+// groups (*.ext.grafana.app), such as an operator-configured source of
+// Grafana's own apps. The error wraps ErrNoServedVersions when the manifest
+// serves no version.
+//
+// The manifest's APIs use the builder's app-access checker as well as their
+// declared access checks.
+func (p *RemotePlugins) Backend(entry definition.PluginDeployment, manifest *app.ManifestData, trusted bool) (Backend, error) {
+	id := entry.Definition.JSONData.ID
+	if manifest == nil {
+		return nil, fmt.Errorf("plugin %q: missing manifest", id)
+	}
+	connectionID := cmp.Or(id, manifest.Group)
+	clients := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		return p.pluginClients(entry.Host, connectionID, manifest)
+	}
+	backend, err := buildPluginBackend(id, manifest, clients, p.deps, nil, trusted)
+	if err != nil {
+		return nil, err
+	}
+	backend.metricsID = connectionID
+	backend.appAccess = p.appAccess
+	backend.info = entry.Definition.JSONData.Info
+	// Without a host, the deployment has no backend to call.
+	backend.hasBackend = entry.Host != ""
+	// An HTTP operator is reached through baasbridge, with no gRPC connection
+	// to hold.
+	if host := entry.Host; host != "" && !baasbridge.IsHTTPHost(host) { //nolint:staticcheck
+		backend.acquire = func() (func(), error) { return p.acquireConnection(host, connectionID) }
+	}
+	// The host is outside PluginDefinition, but changing it must reload the backend.
+	if backend.key, err = pluginDeploymentKey(p.source, entry, manifest); err != nil {
+		return nil, err
+	}
+	backend.source = p.source
+	return backend, nil
+}
+
+// SettingsBackend builds the backend that serves the settings API of the app
+// plugin the deployment entry runs, under the plugin's ID. Settings call the
+// plugin over v2 only, which an HTTP host does not serve.
+func (p *RemotePlugins) SettingsBackend(ctx context.Context, entry definition.PluginDeployment) (Backend, error) {
+	plugin := entry.Definition
+	loadSettingsManifest(ctx, &plugin)
+	clients := func(context.Context, string) (plugins.Client, appclientv3.Client, error) {
+		client, _, err := p.pluginClients(entry.Host, plugin.JSONData.ID, plugin.Settings)
+		if err != nil {
+			return nil, nil, err
+		}
+		client, err = settingsClient(client, p.deps.Settings.Middleware)
+		return client, nil, err
+	}
+	b, err := newPluginSettingsBackend(plugin, clients, p.deps)
+	if err != nil {
+		return nil, err
+	}
+	if b.key, err = pluginDeploymentKey(p.source+":settings", entry, nil); err != nil {
+		return nil, err
+	}
+	b.source = p.source
+	if host := entry.Host; host != "" && !baasbridge.IsHTTPHost(host) { //nolint:staticcheck
+		b.hasBackend = true
+		b.acquire = func() (func(), error) { return p.acquireConnection(host, plugin.JSONData.ID) }
+	}
+	return b, nil
+}
+
+// Close closes the deployments' connections. Backends built before it fail to
+// load after it.
+func (p *RemotePlugins) Close() {
+	p.closeConnections()
+}
+
+// PrepareRemotePlugin readies a deployment's plugin definition as the router
+// reads a local plugin's: it migrates the manifests' deprecated routes and
+// loads the settings manifest.
+func PrepareRemotePlugin(ctx context.Context, plugin *definition.PluginDefinition) {
+	for _, manifest := range plugin.Manifests {
+		definition.MigrateDeprecatedRoutes(manifest)
+	}
+	definition.MigrateDeprecatedRoutes(plugin.Settings)
+	loadSettingsManifest(ctx, plugin)
+}
+
+// maxManifestBytes bounds a plugin manifest read from a file, which holds the
+// manifest and its schemas.
+const maxManifestBytes = 32 << 20 // 32MB
+
+// pluginConnections holds the connections to the plugin deployments of one
+// source, and builds their clients.
+type pluginConnections struct {
+	grpcConfig PluginGRPCConfig
+	// httpTransport serves the baasbridge clients of deployments whose host is
+	// an HTTP URL.
+	httpTransport http.RoundTripper
+
+	// requestDuration records every gRPC call to a plugin deployment, by
+	// plugin, method and status code.
+	requestDuration *prometheus.HistogramVec
+	// requestRetries counts the retries of unary calls, by plugin and method.
+	requestRetries *prometheus.CounterVec
+
+	connectionsMu sync.Mutex
+	connections   map[pluginConnectionKey]*pluginConnection
+	closed        bool
+}
+
+func newPluginConnections(source string, grpcConfig PluginGRPCConfig, reg prometheus.Registerer) *pluginConnections {
+	return &pluginConnections{
+		grpcConfig:      grpcConfig,
+		httpTransport:   baasbridge.NewTransport(grpcConfig.TLS, BackendResponseHeaderTimeout), //nolint:staticcheck
+		requestDuration: newPluginGRPCRequestDuration(reg, source),
+		requestRetries:  newPluginGRPCRequestRetries(reg, source),
+	}
+}
+
+// pluginConnection is a connection to a plugin deployment, and the number of
+// loaded handlers that use it. It closes when the last one is destroyed.
+type pluginConnection struct {
+	conn *grpc.ClientConn
+	refs int
+}
+
+// pluginConnectionKey identifies a connection by plugin as well as host,
+// because each connection records its calls under one plugin ID.
+type pluginConnectionKey struct {
+	host     string
+	pluginID string
+}
+
+// pluginClients returns the clients for a deployment's host. A host that is an
+// http or https URL is an operator written for apiextensions-apiserver, which
+// serves only the v3 calls, over HTTP; manifest declares its admission hooks.
+func (p *pluginConnections) pluginClients(host, pluginID string, manifest *app.ManifestData) (plugins.Client, appclientv3.Client, error) {
+	if host == "" {
+		return nil, nil, nil // no client exists
+	}
+	p.connectionsMu.Lock()
+	defer p.connectionsMu.Unlock()
+	if p.closed {
+		return nil, nil, fmt.Errorf("router: plugin connections are closed")
+	}
+
+	// Temporarily support the BaaS HTTP style operators
+	if baasbridge.IsHTTPHost(host) { //nolint:staticcheck
+		clientV3, err := baasbridge.NewClient(host, manifest, baasbridge.Options{ //nolint:staticcheck
+			HTTPClient:       &http.Client{Transport: p.httpTransport},
+			MaxResponseBytes: int64(p.grpcConfig.Message.MaxRecvSize),
+			RouteCredentials: forwardRouteCredentials,
+		})
+		if err != nil {
+			return nil, nil, err
+		}
+		return nil, clientV3, nil
+	}
+
+	c, err := p.connectionLocked(pluginConnectionKey{host: host, pluginID: pluginID})
+	if err != nil {
+		return nil, nil, err
+	}
+	conn := c.conn
+	// Caller authentication is added by PluginBackend.Load.
+	clientV3, err := grpcplugin.NewClientV3FromConn(conn, grpcplugin.ClientV3Options{})
+	if err != nil {
+		return nil, nil, err
+	}
+	// The settings backend wraps this raw client with its configured middleware.
+	return &backendgrpcplugin.ClientV2{
+		DiagnosticsClient: pluginv2.NewDiagnosticsClient(conn),
+		ResourceClient:    pluginv2.NewResourceClient(conn),
+		DataClient:        pluginv2.NewDataClient(conn),
+		StreamClient:      pluginv2.NewStreamClient(conn),
+	}, clientV3, nil
+}
+
+// forwardRouteCredentials sends an HTTP operator's route the caller's identity
+// as apiextensions-apiserver's custom-route proxy does, with raw tokens: the ID
+// token always, and the access token, a bearer credential the operator could
+// replay, only when no declared check authorized the route, leaving the
+// operator to authorize it.
+func forwardRouteCredentials(ctx context.Context, header http.Header) error {
+	requester, err := identity.GetRequester(ctx)
+	if err != nil {
+		return nil
+	}
+	if token := requester.GetIDToken(); token != "" {
+		header.Set("X-Grafana-Id", token)
+	}
+	if !baasbridge.DeclaredAccessChecked(ctx) { //nolint:staticcheck
+		if token := requester.GetAccessToken(); token != "" {
+			header.Set(accessTokenHeader, token)
+		}
+	}
+	return nil
+}
+
+// acquireConnection takes a reference to the connection for host and plugin,
+// for a handler about to be loaded. The returned release drops it, when the
+// handler is destroyed or fails to load, and the connection closes with its
+// last reference. A handler from a superseded entry keeps its connection
+// until it is destroyed, since the router may still serve it.
+func (p *pluginConnections) acquireConnection(host, pluginID string) (func(), error) {
+	key := pluginConnectionKey{host: host, pluginID: pluginID}
+	p.connectionsMu.Lock()
+	defer p.connectionsMu.Unlock()
+	c, err := p.connectionLocked(key)
+	if err != nil {
+		return nil, err
+	}
+	c.refs++
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			p.connectionsMu.Lock()
+			defer p.connectionsMu.Unlock()
+			c.refs--
+			// After closeConnections, every connection is already closed.
+			if c.refs == 0 && !p.closed && p.connections[key] == c {
+				_ = c.conn.Close()
+				delete(p.connections, key)
+			}
+		})
+	}, nil
+}
+
+// connectionLocked returns the connection for key, creating it if needed.
+func (p *pluginConnections) connectionLocked(key pluginConnectionKey) (*pluginConnection, error) {
+	if p.closed {
+		return nil, fmt.Errorf("router: plugin connections are closed")
+	}
+	if c := p.connections[key]; c != nil {
+		return c, nil
+	}
+	labels := prometheus.Labels{"plugin_id": key.pluginID}
+	requestDuration := p.requestDuration.MustCurryWith(labels).(*prometheus.HistogramVec)
+	requestRetries := p.requestRetries.MustCurryWith(labels)
+	conn, err := grpc.NewClient(key.host, p.grpcConfig.dialOptions(requestDuration, requestRetries)...)
+	if err != nil {
+		return nil, fmt.Errorf("router: creating plugin client for %q: %w", key.host, err)
+	}
+	if p.connections == nil {
+		p.connections = make(map[pluginConnectionKey]*pluginConnection)
+	}
+	c := &pluginConnection{conn: conn}
+	p.connections[key] = c
+	return c, nil
+}
+
+func (p *pluginConnections) closeConnections() {
+	p.connectionsMu.Lock()
+	defer p.connectionsMu.Unlock()
+	p.closed = true
+	for _, c := range p.connections {
+		_ = c.conn.Close()
+	}
+	p.connections = nil
+}
+
+func pluginDeploymentKey(keyPrefix string, entry definition.PluginDeployment, manifest *app.ManifestData) (string, error) {
+	body, err := pluginManifestKeyData(entry.Definition, manifest, entry.Host)
+	if err != nil {
+		return "", fmt.Errorf("router: fingerprinting plugin manifest entry %q: %w", entry.Definition.JSONData.ID, err)
+	}
+	sum := sha256.Sum256(body)
+	return keyPrefix + ":" + entry.Definition.JSONData.ID + ":" + hex.EncodeToString(sum[:])[:16], nil
+}

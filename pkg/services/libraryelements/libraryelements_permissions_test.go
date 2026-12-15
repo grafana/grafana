@@ -2,7 +2,6 @@ package libraryelements_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -38,11 +37,11 @@ func TestIntegrationLibraryElementPermissions(t *testing.T) {
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, path)
 	cfgProvider, err := configprovider.ProvideService(env.Cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), env.Cfg, quotaService)
 	require.NoError(t, err)
 
-	sharedOrg, err := orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "test org"})
+	sharedOrg, err := orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "test org"})
 	require.NoError(t, err)
 
 	createUserInOrg(t, env.SQLStore, env.Cfg, user.CreateUserCommand{
@@ -166,11 +165,11 @@ func TestIntegrationLibraryElementGranularPermissions(t *testing.T) {
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, path)
 	cfgProvider, err := configprovider.ProvideService(env.Cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), env.Cfg, quotaService)
 	require.NoError(t, err)
 
-	sharedOrg, err := orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "test org"})
+	sharedOrg, err := orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "test org"})
 	require.NoError(t, err)
 
 	userID := createUserInOrg(t, env.SQLStore, env.Cfg, user.CreateUserCommand{
@@ -288,11 +287,11 @@ func TestIntegrationLibraryElementNameRouteRequiresReadPermission(t *testing.T) 
 	grafanaListedAddr, env := testinfra.StartGrafanaEnv(t, dir, path)
 	cfgProvider, err := configprovider.ProvideService(env.Cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(env.SQLStore), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(env.SQLStore), env.Cfg, quotaService)
 	require.NoError(t, err)
 
-	sharedOrg, err := orgService.CreateWithMember(context.Background(), &org.CreateOrgCommand{Name: "test org"})
+	sharedOrg, err := orgService.CreateWithMember(t.Context(), &org.CreateOrgCommand{Name: "test org"})
 	require.NoError(t, err)
 
 	createUserInOrg(t, env.SQLStore, env.Cfg, user.CreateUserCommand{
@@ -459,7 +458,7 @@ func createUserInOrg(t *testing.T, db db.DB, cfg *setting.Cfg, cmd user.CreateUs
 
 	cfgProvider, err := configprovider.ProvideService(cfg)
 	require.NoError(t, err)
-	quotaService := quotaimpl.ProvideService(context.Background(), legacysql.NewDatabaseProvider(db), cfgProvider)
+	quotaService := quotaimpl.ProvideService(t.Context(), legacysql.NewDatabaseProvider(db), cfgProvider)
 	orgService, err := orgimpl.ProvideService(legacysql.NewDatabaseProvider(db), cfg, quotaService)
 	require.NoError(t, err)
 	usrSvc, err := userimpl.ProvideService(
@@ -468,7 +467,7 @@ func createUserInOrg(t *testing.T, db db.DB, cfg *setting.Cfg, cmd user.CreateUs
 	)
 	require.NoError(t, err)
 
-	u, err := usrSvc.Create(context.Background(), &cmd)
+	u, err := usrSvc.Create(t.Context(), &cmd)
 	require.NoError(t, err)
 	return u.ID
 }

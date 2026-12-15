@@ -164,10 +164,10 @@ func newPermissionTestServer(t testing.TB, tuples []*openfgav1.TupleKey, configu
 	t.Cleanup(func() {
 		srv.openFGAServer.(interface{ Close() }).Close()
 	})
-	storeInfo, err := srv.getStoreInfo(context.Background(), namespace)
+	storeInfo, err := srv.getStoreInfo(t.Context(), namespace)
 	require.NoError(t, err)
 	if len(tuples) > 0 {
-		require.NoError(t, ds.Write(context.Background(), storeInfo.ID, nil, tuples))
+		require.NoError(t, ds.Write(t.Context(), storeInfo.ID, nil, tuples))
 	}
 	ds.reset()
 	return srv, ds, storeInfo

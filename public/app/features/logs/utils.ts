@@ -137,7 +137,7 @@ export const sortInAscendingOrder = (a: LogRowModel, b: LogRowModel) => {
   return 0;
 };
 
-export const sortInDescendingOrder = (a: LogRowModel, b: LogRowModel) => {
+const sortInDescendingOrder = (a: LogRowModel, b: LogRowModel) => {
   // compare milliseconds
   if (a.timeEpochMs > b.timeEpochMs) {
     return -1;
@@ -181,19 +181,29 @@ export const checkLogsSampled = (logRow: LogRowModel): string | undefined => {
     : `${logRow.labels.__adaptive_logs_sampled__}% of logs like this one have been dropped by Adaptive Logs`;
 };
 
+export const checkLogsFromTimeMachine = (logRow: LogRowModel): string | undefined => {
+  if (!logRow.labels.__time_machine__) {
+    return undefined;
+  }
+  return 'This log line was dropped by Adaptive Logs but remains available for a limited time';
+};
+
 export const escapeUnescapedString = (string: string) =>
   string.replace(/\\r\\n|\\n|\\t|\\r/g, (match: string) => (match.slice(1) === 't' ? '\t' : '\n'));
 
+export const NEWLINES_REGEX = /(\r\n|\n|\r)/g;
+
+function getDataframeFieldValues(log: LogRowModel): Record<string, string> {
+  return getDataframeFields(log).reduce<Record<string, string>>((acc, field) => {
+    acc[field.keys[0]] = field.values[0];
+    return acc;
+  }, {});
+}
+
 export function logRowsToReadableJson(logs: LogRowModel[], pickFields: string[] = []) {
   return logs.map((log) => {
-    const fields = getDataframeFields(log).reduce<Record<string, string>>((acc, field) => {
-      const key = field.keys[0];
-      acc[key] = field.values[0];
-      return acc;
-    }, {});
-
     let logFields = {
-      ...fields,
+      ...getDataframeFieldValues(log),
       ...log.labels,
     };
 
@@ -357,8 +367,12 @@ export function getLogLevelInfo(dataFrame: DataFrame, allDataFrames: DataFrame[]
   return { level, valueField, timeField };
 }
 
+/**
+ * Whether `target` is an element of any window. The logs can render in another window than this one, such as a
+ * Document Picture-in-Picture window, whose elements fail this window's `instanceof Element`.
+ */
 export function targetIsElement(target: EventTarget | null): target is Element {
-  return target instanceof Element;
+  return target !== null && 'nodeType' in target && target.nodeType === Node.ELEMENT_NODE;
 }
 
 export function createLogRowsMap() {
@@ -463,13 +477,15 @@ export const downloadLogs = async (
 ) => {
   switch (format) {
     case DownloadFormat.Text:
-      const shouldInjectLogLineBodyField = fields.length > 0 && fields.includes(LOG_LINE_BODY_FIELD_NAME);
-      const rowsForDownload = shouldInjectLogLineBodyField
+      // Selected fields can live in the data frame rather than in labels (e.g. Elasticsearch),
+      // so resolve them the same way the logs panel and JSON export do.
+      const rowsForDownload = fields.length
         ? logRows.map((row) => ({
             ...row,
             labels: {
+              ...getDataframeFieldValues(row),
               ...row.labels,
-              [LOG_LINE_BODY_FIELD_NAME]: row.entry,
+              ...(fields.includes(LOG_LINE_BODY_FIELD_NAME) ? { [LOG_LINE_BODY_FIELD_NAME]: row.entry } : {}),
             },
           }))
         : logRows;
@@ -562,21 +578,45 @@ export function getLogsVisibleRange(logs: LogRowModel[]) {
   return { end, start };
 }
 
-function getPreviousLog(row: LogRowModel, allLogs: LogRowModel[]): LogRowModel | null {
-  for (let i = allLogs.indexOf(row) - 1; i >= 0; i--) {
-    if (allLogs[i].timeEpochMs > row.timeEpochMs) {
-      return allLogs[i];
+// The log that is displayed right before `row`: the closest newer log when sorting by newest first, the closest older one otherwise.
+function getPreviousLog(row: LogRowModel, allLogs: LogRowModel[], sortOrder: LogsSortOrder): LogRowModel | null {
+  const descending = sortOrder === LogsSortOrder.Descending;
+  let previous: LogRowModel | null = null;
+
+  for (const log of allLogs) {
+    if (log.uid === row.uid) {
+      continue;
+    }
+    const isBefore = descending ? log.timeEpochMs > row.timeEpochMs : log.timeEpochMs < row.timeEpochMs;
+    const isCloser =
+      !previous || (descending ? log.timeEpochMs < previous.timeEpochMs : log.timeEpochMs > previous.timeEpochMs);
+    if (isBefore && isCloser) {
+      previous = log;
     }
   }
 
-  return null;
+  return previous;
 }
 
-export function getLogsPermalinkRange(row: LogRowModel, rows: LogRowModel[], absoluteRange: AbsoluteTimeRange) {
+export function getLogsPermalinkRange(
+  row: LogRowModel,
+  rows: LogRowModel[],
+  absoluteRange: AbsoluteTimeRange,
+  sortOrder = LogsSortOrder.Descending
+) {
   // With infinite scrolling, the time range of the log line can be after the absolute range or beyond the request line limit, so we need to adjust
   // Look for the previous sibling log, and use its timestamp
   const allLogs = rows.filter((logRow) => logRow.dataFrame.refId === row.dataFrame.refId);
-  const prevLog = getPreviousLog(row, allLogs);
+  const prevLog = getPreviousLog(row, allLogs, sortOrder);
+
+  if (sortOrder === LogsSortOrder.Ascending) {
+    // The query goes forward from `from`, so the range has to start at the previous log instead.
+    // The log can also be after the end of the range when scrolling into the future, so the end is extended to include it.
+    return {
+      from: new Date(prevLog ? prevLog.timeEpochMs : Math.min(absoluteRange.from, row.timeEpochMs - 1)).toISOString(),
+      to: new Date(Math.max(absoluteRange.to, row.timeEpochMs + 1)).toISOString(),
+    };
+  }
 
   if (row.timeEpochMs > absoluteRange.to && !prevLog) {
     // Because there's no sibling and the current `to` is oldest than the log, we have no reference we can use for the interval

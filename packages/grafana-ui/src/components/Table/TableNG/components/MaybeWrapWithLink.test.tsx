@@ -1,7 +1,8 @@
 import { render, screen } from '@testing-library/react';
 
 import { ActionType, type Field, FieldType, HttpRequestMethod } from '@grafana/data';
-import { MaybeWrapWithLink } from '@grafana/ui';
+
+import { MaybeWrapWithLink } from './MaybeWrapWithLink';
 
 describe('MaybeWrapWithLink', () => {
   describe('single link', () => {

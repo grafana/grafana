@@ -1,0 +1,254 @@
+import { css, cx } from '@emotion/css';
+import { type MouseEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+
+import { type GrafanaTheme2 } from '@grafana/data';
+import { t } from '@grafana/i18n';
+import { useFlagGrafanaPanelQuickEdits } from '@grafana/runtime/internal';
+import { type VizPanel } from '@grafana/scenes';
+import { IconButton, Text, useStyles2 } from '@grafana/ui';
+import { useGrafana } from 'app/core/context/GrafanaContext';
+import { KioskMode } from 'app/types/dashboard';
+
+import { QuickEditButtons } from '../../quick-edits/QuickEditButtons';
+import { usePanelQuickEditsView } from '../../quick-edits/panelQuickEditsView';
+import { getQuickEditsMode, useQuickEdits } from '../../quick-edits/useQuickEdits';
+import { isRepeatCloneOrChildOf } from '../../utils/clone';
+import { DashboardInteractions } from '../../utils/interactions';
+import { isLibraryPanel } from '../../utils/utils';
+import { getPanelIdForVizPanel } from '../../utils/utils-panels';
+import { type DashboardSceneState } from '../types/dashboard';
+
+import { getActionStyles } from './EditActions';
+import { useEditActionsPopover } from './EditActionsPopover';
+
+/**
+ * Whether the panel's actions lead with quick edits. A repeat clone takes its options from the source panel, so only
+ * the source offers them. A library panel's changes are saved only from the panel editor, so it offers none.
+ */
+export function useOffersQuickEdits(panel: VizPanel, { planning }: Pick<DashboardSceneState, 'planning'>): boolean {
+  const { chrome } = useGrafana();
+  const { kioskMode } = chrome.useState();
+  const isQuickEditsEnabled = useFlagGrafanaPanelQuickEdits();
+  return (
+    isQuickEditsEnabled &&
+    !planning &&
+    kioskMode !== KioskMode.Full &&
+    !isRepeatCloneOrChildOf(panel) &&
+    !isLibraryPanel(panel) &&
+    Boolean(panel.getPlugin()?.getQuickEdits().length)
+  );
+}
+
+/** The padding and gap of each popover the quick edits swap into, in theme spacing units. */
+const BAR_SPACING = {
+  'edit-actions': { paddingY: 0.5, gap: 0.75 },
+  'panel-actions': { paddingY: 1, gap: 1 },
+};
+
+interface Props {
+  panel: VizPanel;
+  /** The popover holding the actions, whose spacing the quick edits match so the bar keeps its height. */
+  spacing?: keyof typeof BAR_SPACING;
+  children: ReactNode;
+}
+
+export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', children }: Props) {
+  const styles = useStyles2(getActionStyles);
+  const swapStyles = useStyles2(getSwapStyles, spacing);
+  const [showQuickEdits, setShowQuickEdits] = usePanelQuickEditsView(panel);
+  // Mounting preloads the editors. Wait for the first open, then keep the buttons for the slide back.
+  const [hasOpened, setHasOpened] = useState(showQuickEdits);
+  const quickEdits = useQuickEdits(panel, hasOpened);
+  const { holdOpen, getReference } = useEditActionsPopover();
+  const [bar, setBar] = useState<HTMLDivElement | null>(null);
+  const boltRef = useRef<HTMLButtonElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const focusAfterSwap = useRef<HTMLButtonElement | null>(null);
+
+  // The swap makes the pressed button inert, which would drop its focus to the page, so focus moves to the button
+  // that takes its place. In a layout effect, so it moves before the browser drops it.
+  useLayoutEffect(() => {
+    focusAfterSwap.current?.focus({ preventScroll: true });
+    focusAfterSwap.current = null;
+  }, [showQuickEdits]);
+
+  const quickEditsLabel = t('dashboard-scene.panel-edit-actions.show-quick-edits', 'Quick edits');
+  const backLabel = t('dashboard-scene.panel-edit-actions.show-panel-actions', 'Back to panel actions');
+
+  const swap = (show: boolean, event: MouseEvent<HTMLButtonElement>) => {
+    if (event.currentTarget.contains(document.activeElement)) {
+      focusAfterSwap.current = show ? backRef.current : boltRef.current;
+    }
+    setShowQuickEdits(show);
+  };
+
+  // Closing a card from the card itself ends the quick edit, so the bar goes back to the panel's actions. The card has
+  // just returned focus to its button, which the swap makes inert.
+  const onCardDismiss = () => {
+    focusAfterSwap.current = boltRef.current;
+    setShowQuickEdits(false);
+  };
+
+  const onShowQuickEdits = (event: MouseEvent<HTMLButtonElement>) => {
+    setHasOpened(true);
+    swap(true, event);
+    DashboardInteractions.panelQuickEditsShown({
+      panel_type: panel.state.pluginId,
+      panel_id: getPanelIdForVizPanel(panel),
+      mode: getQuickEditsMode(panel),
+    });
+  };
+
+  return (
+    <div className={swapStyles.stack}>
+      <div className={swapStyles.layer} inert={showQuickEdits}>
+        <IconButton
+          ref={boltRef}
+          name="bolt"
+          variant="secondary"
+          size="md"
+          className={styles.action}
+          aria-label={quickEditsLabel}
+          tooltip={quickEditsLabel}
+          tooltipPlacement="top"
+          onClick={onShowQuickEdits}
+        />
+        {children}
+      </div>
+      <div className={cx(swapStyles.viewport, !showQuickEdits && swapStyles.viewportHidden)} inert={!showQuickEdits}>
+        <div className={cx(swapStyles.layer, swapStyles.quick, showQuickEdits && swapStyles.quickShown)}>
+          <div className={swapStyles.back}>
+            <IconButton
+              ref={backRef}
+              name="angle-left"
+              variant="secondary"
+              size="md"
+              className={styles.action}
+              aria-label={backLabel}
+              tooltip={backLabel}
+              tooltipPlacement="top"
+              onClick={(event) => swap(false, event)}
+            />
+          </div>
+          <div className={swapStyles.inset} ref={setBar}>
+            {hasOpened && !quickEdits.edits.length && (
+              <Text variant="bodySmall" color="secondary">
+                {t('dashboard-scene.panel-edit-actions.no-quick-edits', "No quick edits for this panel's settings")}
+              </Text>
+            )}
+            {hasOpened && (
+              <HeldQuickEditButtons
+                // Close any portaled card immediately when the bar slides away.
+                key={String(showQuickEdits)}
+                panel={panel}
+                quickEdits={quickEdits}
+                getPanelElement={getReference}
+                bar={bar}
+                holdOpen={holdOpen}
+                onCardDismiss={onCardDismiss}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type HeldQuickEditButtonsProps = Omit<
+  Parameters<typeof QuickEditButtons>[0],
+  'onCardOpenChange' | 'buttonClassName'
+> & {
+  holdOpen: (hold: boolean) => void;
+};
+
+/** Holds the popover open while a card is, as the card is portaled outside it and hover would close it. */
+function HeldQuickEditButtons({ holdOpen, ...props }: HeldQuickEditButtonsProps) {
+  const holding = useRef(false);
+  const onCardOpenChange = useCallback(
+    (open: boolean) => {
+      holding.current = open;
+      holdOpen(open);
+    },
+    [holdOpen]
+  );
+  // A card closes with its buttons, e.g. when the popover swaps them out, and must not keep holding the popover.
+  useEffect(
+    () => () => {
+      if (holding.current) {
+        holdOpen(false);
+      }
+    },
+    [holdOpen]
+  );
+  return <QuickEditButtons {...props} onCardOpenChange={onCardOpenChange} />;
+}
+
+const getSwapStyles = (theme: GrafanaTheme2, spacing: keyof typeof BAR_SPACING) => {
+  const { paddingY, gap } = BAR_SPACING[spacing];
+  return {
+    // Sharing a grid cell lets Floating UI measure the wider layer. Keep that width on Back so the
+    // toolbar doesn't move out from under the pointer and close during the slide-out.
+    stack: css({
+      display: 'grid',
+      '& > *': { gridArea: '1 / 1' },
+      margin: theme.spacing(-paddingY, -1),
+    }),
+    layer: css({
+      display: 'flex',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: theme.spacing(gap),
+      padding: theme.spacing(paddingY, 1),
+    }),
+    viewport: css({
+      margin: -1,
+      minWidth: 'max-content',
+      overflow: 'hidden',
+      borderRadius: theme.shape.radius.default,
+      // Above the actions' buttons, which are positioned and would otherwise paint through.
+      zIndex: 1,
+    }),
+    viewportHidden: css({
+      pointerEvents: 'none',
+    }),
+    quick: css({
+      boxSizing: 'border-box',
+      height: '100%',
+      padding: 0,
+      gap: 0,
+      whiteSpace: 'nowrap',
+      background: theme.components.dropdown.background,
+      border: `1px solid ${theme.colors.border.weak}`,
+      borderRadius: theme.shape.radius.default,
+      // In from the bar's start, so its leading edge sweeps over the actions and grows the menu as it goes.
+      transform: 'translateX(-100%)',
+      [theme.transitions.handleMotion('no-preference')]: {
+        transition: theme.transitions.create(['transform'], {
+          duration: theme.transitions.duration.shortest,
+          easing: theme.transitions.easing.easeOut,
+        }),
+      },
+    }),
+    quickShown: css({
+      transform: 'none',
+    }),
+    back: css({
+      display: 'flex',
+      alignItems: 'center',
+      alignSelf: 'stretch',
+      padding: theme.spacing(paddingY, 1),
+    }),
+    inset: css({
+      display: 'flex',
+      alignItems: 'center',
+      alignSelf: 'stretch',
+      flex: 1,
+      gap: theme.spacing(gap),
+      padding: theme.spacing(paddingY, 1),
+      // Darker than the bar's dropdown background in the dark theme, so the quick edits read as their own set.
+      background: theme.colors.background.primary,
+      borderRadius: theme.shape.radius.default,
+    }),
+  };
+};

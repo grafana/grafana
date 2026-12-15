@@ -2,9 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
-import { type InterpolateFunction, toDataFrame } from '@grafana/data';
-import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { type InterpolateFunction, toDataFrame, VariableOrigin } from '@grafana/data';
+import { type CodeMirrorEditorProps } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
 import { CodeLanguage, RenderMode, TextMode } from '../../panelcfg.gen';
@@ -14,43 +13,29 @@ import { FOOTER_TEST_ID } from '../TextNGFooter';
 import { PREVIEW_TEST_ID, TextNGEditor, type TextNGEditorChange } from './TextNGEditor';
 import { FEEDBACK_BUTTON_TEST_ID } from './TextNGFeedbackButton';
 import { FORMAT_TOOLBAR_TEST_ID } from './TextNGFormatToolbar';
+import { reducerCompletion, variableCompletionOptions } from './variableCompletion';
 import { type ViewMode } from './viewMode';
 
 jest.mock('../SandboxFrame');
 
-beforeAll(() => {
-  setTestFlags({ [FlagKeys.TextNewFeatures]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
-
 // The real CodeMirrorEditor pulls in a heavy, lazily-loaded CodeMirror bundle;
 // stub it with a plain textarea so these tests stay fast and deterministic.
+let mockEditorProps: CodeMirrorEditorProps | undefined;
 jest.mock('@grafana/ui/unstable', () => ({
   ...jest.requireActual('@grafana/ui/unstable'),
-  // The stubbed editor never runs completions; the source itself is covered by
-  // variableCompletion.test.ts.
-  createVariableCompletionSource: () => () => null,
-  CodeMirrorEditor: ({
-    value,
-    onChange,
-    basicSetup,
-    'aria-label': ariaLabel,
-  }: {
-    value: string;
-    onChange: (value: string) => void;
-    basicSetup?: { lineNumbers?: boolean };
-    'aria-label'?: string;
-  }) => (
-    <textarea
-      aria-label={ariaLabel}
-      value={value}
-      data-line-numbers={String(Boolean(basicSetup?.lineNumbers))}
-      onChange={(e) => onChange(e.target.value)}
-    />
-  ),
+  __esModule: true,
+  CodeMirrorEditor: (props: CodeMirrorEditorProps) => {
+    mockEditorProps = props;
+    const { value, onChange, basicSetup, 'aria-label': ariaLabel } = props;
+    return (
+      <textarea
+        aria-label={ariaLabel}
+        value={value}
+        data-line-numbers={String(typeof basicSetup === 'object' && Boolean(basicSetup.lineNumbers))}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    );
+  },
 }));
 
 function ControlledEditor({
@@ -143,6 +128,7 @@ describe('TextNGEditor', () => {
     it('shows only the rendered preview in Preview view', () => {
       setup('# Hello', TextMode.Markdown);
 
+      expect(screen.queryByRole('separator', { name: 'Pane resize widget' })).not.toBeInTheDocument();
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID).innerHTML).toContain('<h1');
     });
@@ -159,6 +145,7 @@ describe('TextNGEditor', () => {
       await enterWriteMode();
 
       expect(screen.getByRole('textbox')).toHaveValue('# Hello');
+      expect(screen.queryByRole('separator', { name: 'Pane resize widget' })).not.toBeInTheDocument();
       expect(screen.queryByTestId(PREVIEW_TEST_ID)).not.toBeInTheDocument();
     });
 
@@ -166,6 +153,11 @@ describe('TextNGEditor', () => {
       setup('# Hello', TextMode.Markdown);
 
       await enterSplitMode();
+
+      expect(screen.getByRole('separator', { name: 'Pane resize widget' })).toHaveAttribute(
+        'aria-orientation',
+        'vertical'
+      );
 
       expect(screen.getByRole('textbox')).toBeInTheDocument();
       expect(screen.getByTestId(PREVIEW_TEST_ID)).toBeInTheDocument();
@@ -677,5 +669,27 @@ describe('TextNGEditor handlebars preview', () => {
     );
 
     expect(screen.getByTestId(PREVIEW_TEST_ID)).toHaveTextContent('Handlebars error:');
+  });
+});
+
+describe('TextNGEditor variable completion', () => {
+  it('passes variable suggestions, Text display options, and the reducer source to the editor', () => {
+    const suggestions = [{ value: 'myVar', label: 'myVar', origin: VariableOrigin.Template }];
+    render(
+      <TextNGEditor
+        content="$"
+        mode={TextMode.Markdown}
+        showLineNumbers={false}
+        replaceVariables={(target) => target}
+        suggestions={suggestions}
+        onChange={jest.fn()}
+        view="write"
+        onViewChange={jest.fn()}
+      />
+    );
+
+    expect(mockEditorProps?.variableSuggestions).toBe(suggestions);
+    expect(mockEditorProps?.variableCompletionOptions).toBe(variableCompletionOptions);
+    expect(mockEditorProps?.completionSources).toEqual([reducerCompletion, expect.any(Function)]);
   });
 });

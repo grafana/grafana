@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -21,9 +22,79 @@ import (
 	dashv2 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2"
 	dashv2alpha1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2alpha1"
 	dashv2beta1 "github.com/grafana/grafana/apps/dashboard/pkg/apis/dashboard/v2beta1"
-	"github.com/grafana/grafana/apps/dashboard/pkg/migration"
 	"github.com/grafana/grafana/apps/dashboard/pkg/migration/schemaversion"
 )
+
+const (
+	metricsNamespace = "grafana"
+	metricsSubSystem = "dashboard_migration"
+)
+
+// Metrics records dashboard conversion metrics. A nil *Metrics records nothing.
+type Metrics struct {
+	successTotal *prometheus.CounterVec
+	failureTotal *prometheus.CounterVec
+	duration     *prometheus.HistogramVec
+	objectSize   *prometheus.HistogramVec
+}
+
+func NewMetrics() *Metrics {
+	return &Metrics{
+		successTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: metricsNamespace,
+			Subsystem: metricsSubSystem,
+			Name:      "conversion_success_total",
+			Help:      "Total number of successful dashboard conversions",
+		}, []string{"source_version_api", "target_version_api", "source_schema_version", "target_schema_version"}),
+
+		failureTotal: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Namespace: metricsNamespace,
+			Subsystem: metricsSubSystem,
+			Name:      "conversion_failure_total",
+			Help:      "Total number of failed dashboard conversions",
+		}, []string{"source_version_api", "target_version_api", "source_schema_version", "target_schema_version", "error_type"}),
+
+		duration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Namespace: metricsNamespace,
+			Subsystem: metricsSubSystem,
+			Name:      "conversion_duration_seconds",
+			Help:      "Wall-clock duration of the dashboard conversion path in seconds, including source size measurement and the data-loss check",
+			// Exponential buckets spanning ~0.5ms to ~65s so both fast conversions and
+			// the multi-second tail (large dashboards) get resolution.
+			Buckets: prometheus.ExponentialBucketsRange(0.0005, 65, 8),
+		}, []string{"source_version_api", "target_version_api", "outcome"}),
+
+		objectSize: prometheus.NewHistogramVec(prometheus.HistogramOpts{
+			Namespace: metricsNamespace,
+			Subsystem: metricsSubSystem,
+			Name:      "conversion_object_size_bytes",
+			Help:      "JSON-encoded size in bytes of the dashboard being converted",
+			// Exponential buckets spanning 1KB to 32MB. Current dashboards go up to ~20MB;
+			// the range leaves headroom for larger objects in the future.
+			Buckets: prometheus.ExponentialBucketsRange(1024, 32*1024*1024, 8),
+		}, []string{"source_version_api", "target_version_api", "outcome"}),
+	}
+}
+
+func (m *Metrics) Describe(ch chan<- *prometheus.Desc) {
+	if m == nil {
+		return
+	}
+	m.successTotal.Describe(ch)
+	m.failureTotal.Describe(ch)
+	m.duration.Describe(ch)
+	m.objectSize.Describe(ch)
+}
+
+func (m *Metrics) Collect(ch chan<- prometheus.Metric) {
+	if m == nil {
+		return
+	}
+	m.successTotal.Collect(ch)
+	m.failureTotal.Collect(ch)
+	m.duration.Collect(ch)
+	m.objectSize.Collect(ch)
+}
 
 func getLogger() logging.Logger {
 	return logging.DefaultLogger.With("logger", "dashboard.conversion")
@@ -264,7 +335,7 @@ func (s *scopeWithContext) Meta() *conversion.Meta {
 
 // withConversionMetrics wraps a conversion function with metrics and logging for the overall conversion process
 // it also runs a data loss check function after successful conversion
-func withConversionMetrics(sourceVersionAPI, targetVersionAPI string, conversionFunc func(a, b interface{}, scope conversion.Scope) error) func(a, b interface{}, scope conversion.Scope) error {
+func withConversionMetrics(m *Metrics, sourceVersionAPI, targetVersionAPI string, conversionFunc func(a, b interface{}, scope conversion.Scope) error) func(a, b interface{}, scope conversion.Scope) error {
 	return func(a, b interface{}, scope conversion.Scope) error {
 		// if available, use parent scope so tracing works, otherwise use background
 		ctx := context.Background()
@@ -325,9 +396,9 @@ func withConversionMetrics(sourceVersionAPI, targetVersionAPI string, conversion
 		span.SetAttributes(attribute.Float64("conversion.duration_seconds", duration.Seconds()))
 
 		if err != nil {
-			recordConversionFailure(sourceVersionAPI, targetVersionAPI, err, info, a, b, duration)
+			recordConversionFailure(m, sourceVersionAPI, targetVersionAPI, err, info, a, b, duration)
 		} else {
-			recordConversionSuccess(sourceVersionAPI, targetVersionAPI, info, duration)
+			recordConversionSuccess(m, sourceVersionAPI, targetVersionAPI, info, duration)
 		}
 
 		return nil
@@ -335,22 +406,23 @@ func withConversionMetrics(sourceVersionAPI, targetVersionAPI string, conversion
 }
 
 // observeConversionObjectSize records the source object size, labelled by outcome, when known.
-func observeConversionObjectSize(sourceVersionAPI, targetVersionAPI, outcome string, info dashboardInfo) {
+func (m *Metrics) observeConversionObjectSize(sourceVersionAPI, targetVersionAPI, outcome string, info dashboardInfo) {
 	if info.sourceSizeBytes < 0 {
 		return
 	}
-	migration.MDashboardConversionObjectSizeBytes.WithLabelValues(
+	m.objectSize.WithLabelValues(
 		sourceVersionAPI,
 		targetVersionAPI,
 		outcome,
 	).Observe(float64(info.sourceSizeBytes))
 }
 
-// recordConversionFailure records metrics and logs for failed conversions
-func recordConversionFailure(sourceVersionAPI, targetVersionAPI string, err error, info dashboardInfo, a, b interface{}, duration time.Duration) {
-	errorType := classifyConversionError(err)
+func (m *Metrics) recordFailure(sourceVersionAPI, targetVersionAPI, errorType string, info dashboardInfo, duration time.Duration) {
+	if m == nil {
+		return
+	}
 
-	migration.MDashboardConversionFailureTotal.WithLabelValues(
+	m.failureTotal.WithLabelValues(
 		sourceVersionAPI,
 		targetVersionAPI,
 		info.sourceSchemaStr,
@@ -358,13 +430,41 @@ func recordConversionFailure(sourceVersionAPI, targetVersionAPI string, err erro
 		errorType,
 	).Inc()
 
-	migration.MDashboardConversionDuration.WithLabelValues(
+	m.duration.WithLabelValues(
 		sourceVersionAPI,
 		targetVersionAPI,
 		"failure",
 	).Observe(duration.Seconds())
 
-	observeConversionObjectSize(sourceVersionAPI, targetVersionAPI, "failure", info)
+	m.observeConversionObjectSize(sourceVersionAPI, targetVersionAPI, "failure", info)
+}
+
+func (m *Metrics) recordSuccess(sourceVersionAPI, targetVersionAPI string, info dashboardInfo, duration time.Duration) {
+	if m == nil {
+		return
+	}
+
+	m.successTotal.WithLabelValues(
+		sourceVersionAPI,
+		targetVersionAPI,
+		info.sourceSchemaStr,
+		info.targetSchemaStr,
+	).Inc()
+
+	m.duration.WithLabelValues(
+		sourceVersionAPI,
+		targetVersionAPI,
+		"success",
+	).Observe(duration.Seconds())
+
+	m.observeConversionObjectSize(sourceVersionAPI, targetVersionAPI, "success", info)
+}
+
+// recordConversionFailure records metrics and logs for failed conversions
+func recordConversionFailure(m *Metrics, sourceVersionAPI, targetVersionAPI string, err error, info dashboardInfo, a, b interface{}, duration time.Duration) {
+	errorType := classifyConversionError(err)
+
+	m.recordFailure(sourceVersionAPI, targetVersionAPI, errorType, info, duration)
 
 	logFields := buildErrorLogFields(sourceVersionAPI, targetVersionAPI, errorType, err, info, a, b, duration)
 	if errorType == "schema_minimum_version_error" {
@@ -375,21 +475,8 @@ func recordConversionFailure(sourceVersionAPI, targetVersionAPI string, err erro
 }
 
 // recordConversionSuccess records metrics and logs for successful conversions
-func recordConversionSuccess(sourceVersionAPI, targetVersionAPI string, info dashboardInfo, duration time.Duration) {
-	migration.MDashboardConversionSuccessTotal.WithLabelValues(
-		sourceVersionAPI,
-		targetVersionAPI,
-		info.sourceSchemaStr,
-		info.targetSchemaStr,
-	).Inc()
-
-	migration.MDashboardConversionDuration.WithLabelValues(
-		sourceVersionAPI,
-		targetVersionAPI,
-		"success",
-	).Observe(duration.Seconds())
-
-	observeConversionObjectSize(sourceVersionAPI, targetVersionAPI, "success", info)
+func recordConversionSuccess(m *Metrics, sourceVersionAPI, targetVersionAPI string, info dashboardInfo, duration time.Duration) {
+	m.recordSuccess(sourceVersionAPI, targetVersionAPI, info, duration)
 
 	successLogFields := buildSuccessLogFields(sourceVersionAPI, targetVersionAPI, info, duration)
 	getLogger().Debug("Dashboard conversion succeeded", successLogFields...)

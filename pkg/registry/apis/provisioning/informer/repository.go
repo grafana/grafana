@@ -94,7 +94,11 @@ type cachedRepositoryGetter struct {
 }
 
 func (g cachedRepositoryGetter) Get(_ context.Context, namespace, name string) (*provisioningapis.Repository, error) {
-	return g.lister.Repositories(namespace).Get(name)
+	repo, err := g.lister.Repositories(namespace).Get(name)
+	if err != nil {
+		return nil, err
+	}
+	return repo.DeepCopy(), nil
 }
 
 func (g cachedRepositoryGetter) CountRepositories(_ context.Context, namespace string) (int, error) {

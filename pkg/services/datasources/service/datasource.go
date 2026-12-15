@@ -12,28 +12,24 @@ import (
 	"sync"
 	"time"
 
-	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-
 	authlib "github.com/grafana/authlib/types"
+	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	sdkhttpclient "github.com/grafana/grafana-plugin-sdk-go/backend/httpclient"
 	sdkproxy "github.com/grafana/grafana-plugin-sdk-go/backend/proxy"
-
-	"github.com/grafana/grafana/pkg/apimachinery/errutil"
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	queryV0 "github.com/grafana/grafana/pkg/apis/datasource/v0alpha1"
+	"github.com/grafana/grafana/pkg/bus"
 	"github.com/grafana/grafana/pkg/components/simplejson"
 	"github.com/grafana/grafana/pkg/infra/db"
 	"github.com/grafana/grafana/pkg/infra/httpclient"
 	"github.com/grafana/grafana/pkg/infra/log"
-	"github.com/grafana/grafana/pkg/plugins"
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
+	"github.com/grafana/grafana/pkg/services/apiserver/endpoints/request"
 	"github.com/grafana/grafana/pkg/services/datasources"
 	"github.com/grafana/grafana/pkg/services/datasources/awsexternalid"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/adapters"
-	"github.com/grafana/grafana/pkg/services/pluginsintegration/plugincontext"
 	"github.com/grafana/grafana/pkg/services/pluginsintegration/pluginstore"
 	"github.com/grafana/grafana/pkg/services/quota"
 	"github.com/grafana/grafana/pkg/services/secrets"
@@ -51,19 +47,18 @@ var (
 )
 
 type Service struct {
-	SQLStore                  Store
-	SecretsStore              kvstore.SecretsKVStore
-	SecretsService            secrets.Service //nolint:staticcheck // SA1019: Legacy envelope encryption for single-tenant feature
-	cfg                       *setting.Cfg
-	features                  featuremgmt.FeatureToggles
-	permissionsService        accesscontrol.DatasourcePermissionsService
-	ac                        accesscontrol.AccessControl
-	logger                    log.Logger
-	db                        db.DB
-	pluginStore               pluginstore.Store
-	pluginClient              plugins.Client
-	basePluginContextProvider plugincontext.BasePluginContextProvider
-	retriever                 DataSourceRetriever
+	SQLStore           Store
+	SecretsStore       kvstore.SecretsKVStore
+	SecretsService     secrets.Service //nolint:staticcheck // SA1019: Legacy envelope encryption for single-tenant feature
+	cfg                *setting.Cfg
+	features           featuremgmt.FeatureToggles
+	permissionsService accesscontrol.DatasourcePermissionsService
+	ac                 accesscontrol.AccessControl
+	logger             log.Logger
+	db                 db.DB
+	pluginStore        pluginstore.Store
+	retriever          DataSourceRetriever
+	permissionsClient  datasources.DatasourcePermissionsClient
 
 	ptc proxyTransportCache
 }
@@ -82,9 +77,9 @@ func ProvideService(
 	secretsService secrets.Service, //nolint:staticcheck // SA1019: Legacy envelope encryption for single-tenant feature
 	secretsStore kvstore.SecretsKVStore, cfg *setting.Cfg,
 	features featuremgmt.FeatureToggles, ac accesscontrol.AccessControl, datasourcePermissionsService accesscontrol.DatasourcePermissionsService,
-	quotaService quota.Service, pluginStore pluginstore.Store, pluginClient plugins.Client,
-	basePluginContextProvider plugincontext.BasePluginContextProvider,
+	quotaService quota.Service, pluginStore pluginstore.Store,
 	retriever DataSourceRetriever,
+	permissionsClient datasources.DatasourcePermissionsClient,
 ) (*Service, error) {
 	dslogger := log.New("datasources")
 	store := &SqlStore{db: db, logger: dslogger, features: features}
@@ -95,20 +90,18 @@ func ProvideService(
 		ptc: proxyTransportCache{
 			cache: make(map[int64]cachedRoundTripper),
 		},
-		cfg:                       cfg,
-		features:                  features,
-		permissionsService:        datasourcePermissionsService,
-		ac:                        ac,
-		logger:                    dslogger,
-		db:                        db,
-		pluginStore:               pluginStore,
-		pluginClient:              pluginClient,
-		basePluginContextProvider: basePluginContextProvider,
-		retriever:                 retriever,
+		cfg:                cfg,
+		features:           features,
+		permissionsService: datasourcePermissionsService,
+		ac:                 ac,
+		logger:             dslogger,
+		db:                 db,
+		pluginStore:        pluginStore,
+		retriever:          retriever,
+		permissionsClient:  permissionsClient,
 	}
 
-	ac.RegisterScopeAttributeResolver(NewNameScopeResolver(store))
-	ac.RegisterScopeAttributeResolver(NewIDScopeResolver(store))
+	s.registerScopeResolvers(db, store)
 
 	defaultLimits, err := readQuotaConfig(cfg)
 	if err != nil {
@@ -123,6 +116,35 @@ func ProvideService(
 		return nil, err
 	}
 	return s, nil
+}
+
+func (s *Service) registerScopeResolvers(database db.DB, store DataSourceRetriever) {
+	// SQL writes publish invalidation only after commit, including nested transactions.
+	// Alternate database implementations without that lifecycle keep uncached resolvers.
+	eventSource, cacheable := database.(interface{ Bus() bus.Bus })
+	if cacheable {
+		eventSource.Bus().AddEventListener(s.onScopeMappingsChanged)
+	} else {
+		s.logger.Debug("Data source scope caching disabled: database does not provide post-commit notifications", "databaseType", fmt.Sprintf("%T", database))
+	}
+
+	register := func(prefix string, resolver accesscontrol.ScopeAttributeResolver) {
+		if cacheable {
+			resolver = accesscontrol.CacheableScopeAttributeResolverFunc(resolver.Resolve)
+		}
+		s.ac.RegisterScopeAttributeResolver(prefix, resolver)
+	}
+
+	register(NewNameScopeResolver(store))
+	register(NewIDScopeResolver(store))
+}
+
+func (s *Service) onScopeMappingsChanged(_ context.Context, event *dataSourceScopeMappingsChanged) error {
+	// AuthZ invalidates its generation, covering both ID and name mappings without
+	// an extra lookup for the previous name during rename or deletion.
+	s.ac.InvalidateResolverCache(event.orgID, datasources.ScopeProvider.GetResourceAllScope())
+
+	return nil
 }
 
 func (s *Service) Usage(ctx context.Context, scopeParams *quota.ScopeParameters) (*quota.Map, error) {
@@ -327,6 +349,9 @@ func (s *Service) asConnection(ds *datasources.DataSource) (*queryV0.DataSourceC
 }
 
 func (s *Service) AddDataSource(ctx context.Context, cmd *datasources.AddDataSourceCommand) (*datasources.DataSource, error) {
+	grantDefaults := !cmd.SkipDefaultPermissions && s.cfg.RBAC.PermissionsOnCreation("datasource")
+	useIAMDefaults := grantDefaults && s.permissionsClient != nil
+	useLegacyDefaults := grantDefaults && s.permissionsClient == nil
 	dataSources, err := s.SQLStore.GetDataSources(ctx, &datasources.GetDataSourcesQuery{OrgID: cmd.OrgID})
 	if err != nil {
 		return nil, err
@@ -347,7 +372,7 @@ func (s *Service) AddDataSource(ctx context.Context, cmd *datasources.AddDataSou
 		return nil, fmt.Errorf("invalid jsonData")
 	}
 
-	settings, err := s.prepareInstanceSettings(ctx, &backend.DataSourceInstanceSettings{
+	settings, err := s.prepareInstanceSettings(&backend.DataSourceInstanceSettings{
 		UID:                     cmd.UID,
 		Name:                    cmd.Name,
 		URL:                     cmd.URL,
@@ -359,7 +384,7 @@ func (s *Service) AddDataSource(ctx context.Context, cmd *datasources.AddDataSou
 		BasicAuthEnabled:        cmd.BasicAuth,
 		BasicAuthUser:           cmd.BasicAuthUser,
 		APIVersion:              cmd.APIVersion,
-	}, nil)
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -411,7 +436,7 @@ func (s *Service) AddDataSource(ctx context.Context, cmd *datasources.AddDataSou
 			return err
 		}
 
-		if s.cfg.RBAC.PermissionsOnCreation("datasource") {
+		if useLegacyDefaults {
 			// This belongs in Data source permissions, and we probably want
 			// to do this with a hook in the store and rollback on fail.
 			// We can't use events, because there's no way to communicate
@@ -434,15 +459,17 @@ func (s *Service) AddDataSource(ctx context.Context, cmd *datasources.AddDataSou
 	if err != nil {
 		return nil, err
 	}
+	if useIAMDefaults {
+		if err := s.permissionsClient.SetDefault(ctx, request.GetNamespaceMapper(s.cfg)(dataSource.OrgID), dataSource.UID, datasources.DefaultDatasourceResourcePermissions(ctx)); err != nil {
+			s.logger.Error("Failed to set default datasource permissions", "namespace", request.GetNamespaceMapper(s.cfg)(dataSource.OrgID), "uid", dataSource.UID, "error", err)
+		}
+	}
 
 	return dataSource, nil
 }
 
-// This will valid validate the instance settings return a version that is safe to be saved
-func (s *Service) prepareInstanceSettings(ctx context.Context, settings *backend.DataSourceInstanceSettings, ds *datasources.DataSource) (*backend.DataSourceInstanceSettings, error) {
-	operation := backend.AdmissionRequestCreate
-
-	// First apply global validation rules -- these are required regardless which plugin we are talking to
+// prepareInstanceSettings applies the global validation rules to the instance settings
+func (s *Service) prepareInstanceSettings(settings *backend.DataSourceInstanceSettings) (*backend.DataSourceInstanceSettings, error) {
 	if len(settings.Name) > maxDatasourceNameLen {
 		return nil, datasources.ErrDataSourceNameInvalid.Errorf("max length is %d", maxDatasourceNameLen)
 	}
@@ -451,121 +478,7 @@ func (s *Service) prepareInstanceSettings(ctx context.Context, settings *backend
 		return nil, datasources.ErrDataSourceURLInvalid.Errorf("max length is %d", maxDatasourceUrlLen)
 	}
 
-	if settings.Type == "" {
-		return settings, nil // NOOP used in tests
-	}
-
-	// Make sure it is a known plugin type
-	p, found := s.pluginStore.Plugin(ctx, settings.Type)
-	if !found {
-		// Ignore non-existing plugins for the time being
-		return settings, nil
-	}
-
-	// When the APIVersion is set, the client must also implement AdmissionHandler
-	if settings.APIVersion == "" {
-		return settings, nil // NOOP
-	}
-
-	pb, err := backend.DataSourceInstanceSettingsToProtoBytes(settings)
-	if err != nil {
-		return nil, err
-	}
-
-	pluginContext := s.basePluginContextProvider.GetBasePluginContext(ctx, p, nil)
-	if ds != nil {
-		datasourceSettings, err := adapters.ModelToInstanceSettings(ds, s.decryptSecureJsonDataFn(ctx))
-		if err != nil {
-			return nil, err
-		}
-		pluginContext.DataSourceInstanceSettings = datasourceSettings
-	}
-
-	req := &backend.AdmissionRequest{
-		Operation:     backend.AdmissionRequestCreate,
-		PluginContext: pluginContext,
-		Kind:          settings.GVK(),
-		ObjectBytes:   pb,
-	}
-
-	// Set the old bytes and change the operation
-	if pluginContext.DataSourceInstanceSettings != nil {
-		req.Operation = backend.AdmissionRequestUpdate
-		req.OldObjectBytes, err = backend.DataSourceInstanceSettingsToProtoBytes(settings)
-		if err != nil {
-			return nil, err
-		}
-	}
-
-	{ // As an example, this will first call validate (then mutate)
-		// Implementations may vary, but typically validation is
-		// more strict because it does not have the option to fix anything
-		// that has reasonable fixes.
-		rsp, err := s.pluginClient.ValidateAdmission(ctx, req)
-		if err != nil {
-			if errors.Is(err, plugins.ErrMethodNotImplemented) {
-				if settings.APIVersion == "v0alpha1" {
-					// For v0alpha1 we don't require plugins to implement ValidateAdmission
-					return settings, nil
-				}
-				return nil, errutil.Internal("plugin.unimplemented").
-					Errorf("plugin (%s) with apiVersion=%s must implement ValidateAdmission", p.ID, settings.APIVersion)
-			}
-			return nil, err
-		}
-		if rsp == nil {
-			return nil, fmt.Errorf("expected response (%v)", operation)
-		}
-		if !rsp.Allowed {
-			if rsp.Result != nil {
-				return nil, toError(rsp.Result)
-			}
-			return nil, fmt.Errorf("not allowed")
-		}
-		// payload is OK, but now lets do the mutate version...
-	}
-
-	// Next calling mutation -- this will try to get the input into an acceptable form
-	rsp, err := s.pluginClient.MutateAdmission(ctx, req)
-	if err != nil {
-		if errors.Is(err, plugins.ErrMethodNotImplemented) {
-			if settings.APIVersion == "v0alpha1" {
-				// For v0alpha1 we don't require plugins to implement MutateAdmission
-				return settings, nil
-			}
-			return nil, errutil.Internal("plugin.unimplemented").
-				Errorf("plugin (%s) with apiVersion=%s must implement MutateAdmission", p.ID, settings.APIVersion)
-		}
-		return nil, err
-	}
-	if rsp == nil {
-		return nil, fmt.Errorf("expected response (%v)", operation)
-	}
-	if !rsp.Allowed {
-		if rsp.Result != nil {
-			return nil, toError(rsp.Result)
-		}
-		return nil, fmt.Errorf("not allowed")
-	}
-	if rsp.ObjectBytes == nil {
-		return nil, fmt.Errorf("mutation response is missing value")
-	}
-	return backend.DataSourceInstanceSettingsFromProto(rsp.ObjectBytes, pluginContext.PluginID)
-}
-
-func toError(status *backend.StatusResult) error {
-	if status == nil {
-		return fmt.Errorf("error converting status")
-	}
-	// hymm -- no way to pass the raw http status along!!
-	// Looks like it must be based on the reason string
-	return errutil.Error{
-		Reason:        errutil.CoreStatus(status.Reason),
-		MessageID:     "datasource.config.mutate",
-		LogMessage:    status.Message,
-		PublicMessage: status.Message,
-		Source:        errutil.SourceDownstream,
-	}
+	return settings, nil
 }
 
 // getAvailableName finds the first available name for a datasource of the given type.
@@ -587,7 +500,7 @@ func getAvailableName(dsType string, dataSources []*datasources.DataSource) stri
 }
 
 func (s *Service) DeleteDataSource(ctx context.Context, cmd *datasources.DeleteDataSourceCommand) error {
-	return s.db.InTransaction(ctx, func(ctx context.Context) error {
+	err := s.db.InTransaction(ctx, func(ctx context.Context) error {
 		cmd.UpdateSecretFn = func() error {
 			return s.SecretsStore.Del(ctx, cmd.OrgID, cmd.Name, kvstore.DataSourceSecretType)
 		}
@@ -596,14 +509,23 @@ func (s *Service) DeleteDataSource(ctx context.Context, cmd *datasources.DeleteD
 			return err
 		}
 
+		if s.permissionsClient != nil {
+			return nil
+		}
 		return s.permissionsService.DeleteResourcePermissions(ctx, cmd.OrgID, cmd.UID)
 	})
-}
-
-func (s *Service) decryptSecureJsonDataFn(ctx context.Context) func(ds *datasources.DataSource) (map[string]string, error) {
-	return func(ds *datasources.DataSource) (map[string]string, error) {
-		return s.DecryptedValues(ctx, ds)
+	if err != nil || s.permissionsClient == nil {
+		return err
 	}
+
+	// No caller wraps DeleteDataSource in an outer transaction, so the deletion has committed here and the
+	// cleanup must not be canceled with the request.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), datasources.PermissionsDeleteTimeout)
+	defer cancel()
+	if err := s.permissionsClient.DeletePermissions(ctx, request.GetNamespaceMapper(s.cfg)(cmd.OrgID), cmd.UID); err != nil {
+		s.logger.Error("Failed to delete datasource permissions", "error", err)
+	}
+	return nil
 }
 
 func (s *Service) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateDataSourceCommand) (*datasources.DataSource, error) {
@@ -623,6 +545,11 @@ func (s *Service) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateD
 		}
 		cmd.UID = dataSource.UID
 		cmd.ID = dataSource.ID
+		// Admission needs complete settings even when the update omits this field.
+		basicAuthUser := cmd.BasicAuthUser
+		if !cmd.BasicAuthUserSet && basicAuthUser == "" {
+			basicAuthUser = dataSource.BasicAuthUser
+		}
 
 		// Validate the command
 		jd, err := cmd.JsonData.ToDB()
@@ -630,7 +557,7 @@ func (s *Service) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateD
 			return fmt.Errorf("invalid jsonData")
 		}
 
-		settings, err := s.prepareInstanceSettings(ctx,
+		settings, err := s.prepareInstanceSettings(
 			&backend.DataSourceInstanceSettings{
 				UID:                     cmd.UID,
 				Name:                    cmd.Name,
@@ -641,10 +568,10 @@ func (s *Service) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateD
 				Type:                    cmd.Type,
 				User:                    cmd.User,
 				BasicAuthEnabled:        cmd.BasicAuth,
-				BasicAuthUser:           cmd.BasicAuthUser,
+				BasicAuthUser:           basicAuthUser,
 				APIVersion:              cmd.APIVersion,
 				Updated:                 time.Now(),
-			}, dataSource)
+			})
 		if err != nil {
 			return err
 		}
@@ -656,7 +583,12 @@ func (s *Service) UpdateDataSource(ctx context.Context, cmd *datasources.UpdateD
 		cmd.URL = settings.URL
 		cmd.User = settings.User
 		cmd.BasicAuth = settings.BasicAuthEnabled
-		cmd.BasicAuthUser = settings.BasicAuthUser
+		if settings.BasicAuthUser != basicAuthUser {
+			cmd.BasicAuthUserSet = true
+		}
+		if cmd.BasicAuthUserSet {
+			cmd.BasicAuthUser = settings.BasicAuthUser
+		}
 		cmd.Database = settings.Database
 		cmd.SecureJsonData = settings.DecryptedSecureJSONData
 		cmd.JsonData = nil

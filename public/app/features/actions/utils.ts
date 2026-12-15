@@ -9,7 +9,7 @@ import {
   type DataLink,
   type Field,
   FieldType,
-  getFieldDataContextClone,
+  getValueDataContext,
   type InterpolateFunction,
   type InfinityOptions,
   type ScopedVars,
@@ -17,6 +17,7 @@ import {
   type ValueLinkConfig,
 } from '@grafana/data';
 import { type BackendSrvRequest, config as grafanaConfig, getBackendSrv } from '@grafana/runtime';
+import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 import { appEvents } from 'app/core/app_events';
 
 import { HttpRequestMethod } from '../../plugins/panel/canvas/panelcfg.gen';
@@ -28,7 +29,7 @@ import { reportActionTrigger } from './analytics';
 
 /** @internal */
 export const isInfinityActionWithAuth = (action: Action): boolean => {
-  return (grafanaConfig.featureToggles.vizActionsAuth ?? false) && action.type === ActionType.Infinity;
+  return getFeatureFlagClient().getBooleanValue(FlagKeys.VizActionsAuth, false) && action.type === ActionType.Infinity;
 };
 
 /** @internal */
@@ -68,12 +69,14 @@ export const getActions = (
     return [];
   }
 
+  const valueDataContext = getValueDataContext(frame, field, fieldScopedVars, config);
+
   const actionModels = actions
     .filter((action) => {
       return action.type === ActionType.Fetch || isInfinityActionWithAuth(action);
     })
     .map((action: Action) => {
-      const dataContext: DataContextScopedVar = getFieldDataContextClone(frame, field, fieldScopedVars);
+      const dataContext: DataContextScopedVar = { value: { ...valueDataContext.value } };
       const actionScopedVars = {
         ...fieldScopedVars,
         __dataContext: dataContext,
@@ -82,13 +85,6 @@ export const getActions = (
       const boundReplaceVariables: InterpolateFunction = (value, scopedVars, format) => {
         return replaceVariables(value, { ...actionScopedVars, ...scopedVars }, format);
       };
-
-      // We are not displaying reduction result
-      if (config.valueRowIndex !== undefined && !isNaN(config.valueRowIndex)) {
-        dataContext.value.rowIndex = config.valueRowIndex;
-      } else {
-        dataContext.value.calculatedValue = config.calculatedValue;
-      }
 
       const actionModel: ActionModel<Field> = {
         title: replaceVariables(action.title, actionScopedVars),

@@ -203,7 +203,7 @@ func httpAdmissionKinds(manifest *app.ManifestData) map[schema.GroupVersionKind]
 			if kind.Admission == nil {
 				continue
 			}
-			k := httpAdmissionKind{plural: strings.ToLower(kind.Plural)}
+			k := httpAdmissionKind{plural: kind.Resource}
 			if kind.Admission.Validation != nil {
 				k.validation = httpAdmissionOperations(kind.Admission.Validation.Operations)
 			}
@@ -490,6 +490,18 @@ func (c *client) CallRoute(ctx context.Context, in *pluginv3.CallRouteRequest) (
 		return nil, errRouteRedirect(resp)
 	}
 	return newHTTPRouteStream(ctx, resp), nil
+}
+
+func (c *client) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	return nil, status.Error(codes.Unimplemented, "the legacy HTTP operator does not support QueryChunkedData")
+}
+
+func (c *client) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "the legacy HTTP operator does not support CheckHealth")
+}
+
+func (c *client) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "the legacy HTTP operator does not support CollectMetrics")
 }
 
 // isRedirect matches the responses the router's proxies refuse to relay. A 304

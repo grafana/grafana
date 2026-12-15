@@ -57,7 +57,9 @@ export const LogLineMenu = ({ active, log, styles }: Props) => {
   }, [log.entry]);
 
   const copyLogLineAsJson = useCallback(async () => {
-    copyTextToClipboard(await getLogAsJSON(log), menuRef);
+    // The menu closes while the JSON is prepared. Keep its element to copy through the window it was opened in.
+    const menu = menuRef.current;
+    copyTextToClipboard(await getLogAsJSON(log), { current: menu });
     reportInteraction('logs_log_line_menu_header_copy_json_clicked');
   }, [log]);
 

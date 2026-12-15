@@ -1,7 +1,6 @@
 package authz
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -11,7 +10,7 @@ import (
 )
 
 func TestReconcilerState_GlobalRoleSnapshotIsolation(t *testing.T) {
-	ctx := context.Background()
+	ctx := t.Context()
 	database := kvstore.NewFakeKVStore()
 	first := newReconcilerState(database)
 	second := newReconcilerState(database)

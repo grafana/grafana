@@ -11,43 +11,55 @@ type Ref = RefObject<HTMLElement | null>;
  *
  * @param text The text to copy, or a promise of it. A pending promise is passed on unresolved so the
  * write is issued inside the click's user activation — Safari refuses one made after an `await`.
- * @param appendTo An optional ref used by the fallback method when the Clipboard API is not available.
+ * @param appendTo An optional ref identifying the window to copy in and the fallback textarea's container.
  * @returns A promise that rejects when the copy fails.
  */
 export async function copyTextToClipboard(text: string | Promise<string>, appendTo?: Ref): Promise<void> {
-  if (!navigator.clipboard || !window.isSecureContext) {
+  const targetWindow = appendTo?.current?.ownerDocument?.defaultView ?? window;
+  const clipboard = targetWindow.navigator.clipboard;
+  if (!clipboard || !targetWindow.isSecureContext) {
     // Menu callers can unmount appendTo as soon as this call returns.
     copyTextToClipboardFallback(typeof text === 'string' ? text : await text, appendTo);
     return;
   }
 
-  if (typeof ClipboardItem === 'undefined' || !navigator.clipboard.write) {
-    await navigator.clipboard.writeText(await text);
+  const ClipboardItem = targetWindow.ClipboardItem;
+  if (typeof ClipboardItem === 'undefined' || !clipboard.write) {
+    await clipboard.writeText(await text);
     return;
   }
 
   const type = 'text/plain';
   // Promise.resolve is identity for a native promise, so a pending one stays pending here.
   const clipboardItem = new ClipboardItem({ [type]: Promise.resolve(text) });
-  await navigator.clipboard.write([clipboardItem]);
+  await clipboard.write([clipboardItem]);
 }
 
 function copyTextToClipboardFallback(text: string, appendTo?: Ref) {
+  const targetDocument = appendTo?.current?.ownerDocument ?? document;
+  const targetWindow = targetDocument.defaultView ?? window;
   // select() moves focus into the textarea and removing it drops focus to <body>, so anything
   // watching blur (tooltips, menus) closes on copy. Put focus back where the caller had it.
-  const previouslyFocused = document.activeElement;
+  const previouslyFocused = targetDocument.activeElement;
   // Use a fallback method for browsers/contexts that don't support the Clipboard API.
   // See https://web.dev/async-clipboard/#feature-detection.
   // Use textarea so the user can copy multi-line content.
-  const textarea = document.createElement('textarea');
-  (appendTo?.current ?? document.body).appendChild(textarea);
+  const textarea = targetDocument.createElement('textarea');
+  (appendTo?.current ?? targetDocument.body).appendChild(textarea);
   textarea.value = text;
-  textarea.focus();
-  textarea.select();
-  document.execCommand('copy');
-  textarea.remove();
+  try {
+    textarea.focus();
+    textarea.select();
+    // execCommand reports a refused copy by returning false rather than throwing.
+    const copiedResult = targetDocument.execCommand('copy');
+    if (!copiedResult) {
+      throw new Error('Copying to the clipboard was refused by the browser');
+    }
+  } finally {
+    textarea.remove();
 
-  if (previouslyFocused instanceof HTMLElement) {
-    previouslyFocused.focus();
+    if (previouslyFocused instanceof targetWindow.HTMLElement) {
+      previouslyFocused.focus();
+    }
   }
 }

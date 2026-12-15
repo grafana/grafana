@@ -24,7 +24,8 @@ const defaultLineStyleConfig: LineStyleConfig = {
   animate: false,
 };
 
-export const LineStyleEditor = ({ value, onChange }: Props) => {
+export const LineStyleEditor = ({ value: valueProp, onChange }: Props) => {
+  let value = valueProp;
   if (!value) {
     value = defaultLineStyleConfig;
   } else if (typeof value !== 'object') {
