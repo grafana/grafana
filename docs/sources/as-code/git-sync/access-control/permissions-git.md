@@ -34,6 +34,7 @@ Git Sync authentication credentials must have specific permissions at your Git p
 - **Required for all configurations:** Read access to repository contents, and read access to branch information.
 - **Required for writing changes:** Write access to create commits, read and write access to pull requests, and permission to push to feature branches so you can create pull requests.
 - **Optional for instant synchronization:** Permission to create and manage webhooks.
+- **Optional for branch protection validation on GitHub:** Read access to repository administration settings. Without it, the repository health check can't detect branch protection rules on the configured branch. To set this up for a GitHub App, refer to [Before you begin](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup/set-up-before/).
 
 Refer to the [Git Sync setup documentation](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/git-sync-setup) for detailed instructions on configuring authentication for your Git provider.
 
