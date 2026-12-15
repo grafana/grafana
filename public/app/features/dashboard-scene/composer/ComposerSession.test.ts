@@ -157,7 +157,25 @@ describe('entering and leaving Composer', () => {
     expect(canEnterComposer(null)).toEqual({ ok: false, reason: 'no_document' });
   });
 
-  it('includes local Composer edits in a copy without granting write access to the managed dashboard', async () => {
+  it('lets an editor apply Composer edits to a managed dashboard that cannot be edited, as local changes', async () => {
+    const scene = setup({
+      canEdit: true,
+      canSave: true,
+      k8s: { annotations: { [AnnoKeyManagerKind]: ManagerKind.Plugin } },
+    });
+    expect(scene.managedResourceCannotBeEdited()).toBe(true);
+
+    const session = enter(scene, 'view');
+    const { spec, revision } = await session.readSpec();
+    const outcome = await session.applySpec({ ...spec, tags: ['local'] }, { signal: live(), baseRevision: revision });
+
+    expect(outcome.status).toBe('applied');
+    expect(scene.state.isDirty).toBe(true);
+    expect(scene.getSaveAsModel({ title: 'Copy' })).toMatchObject({ tags: ['local'] });
+    expect(scene.managedResourceCannotBeEdited()).toBe(true);
+  });
+
+  it('applies Composer edits for a viewer to the local scene only: a copy has them, the dashboard stays locked', async () => {
     jest.replaceProperty(config, 'viewersCanEdit', true);
     const scene = setup({
       canEdit: false,

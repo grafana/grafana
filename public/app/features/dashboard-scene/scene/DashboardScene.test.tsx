@@ -37,6 +37,7 @@ import { type Spec as DashboardV2Spec, type VariableKind } from '@grafana/schema
 import { setTestFlags } from '@grafana/test-utils/unstable';
 import { appEvents } from 'app/core/app_events';
 import { LS_PANEL_COPY_KEY, LS_STYLES_COPY_KEY } from 'app/core/constants';
+import { contextSrv } from 'app/core/services/context_srv';
 import {
   AnnoKeyManagerKind,
   AnnoKeyUseCrossDashboardVariables,
@@ -1071,6 +1072,83 @@ describe('DashboardScene', () => {
         expect(modalEvent.payload.onAltAction).toBeUndefined();
 
         publishSpy.mockRestore();
+      });
+
+      describe('on a managed dashboard that cannot be edited', () => {
+        let publishSpy: jest.SpyInstance;
+
+        function confirmModal() {
+          const modalCall = publishSpy.mock.calls.find((call) => call[0] instanceof ShowConfirmModalEvent);
+          return modalCall?.[0] as ShowConfirmModalEvent | undefined;
+        }
+
+        beforeEach(() => {
+          publishSpy = jest.spyOn(appEvents, 'publish');
+          scene.setState({
+            meta: {
+              ...scene.state.meta,
+              canSave: true,
+              k8s: { annotations: { [AnnoKeyManagerKind]: ManagerKind.Plugin } },
+            },
+          });
+          scene.setInitialSaveModel(scene.getSaveModel() as Dashboard);
+          scene.setState({ title: 'Updated title' });
+          expect(scene.managedResourceCannotBeEdited()).toBe(true);
+        });
+
+        afterEach(() => {
+          publishSpy.mockRestore();
+        });
+
+        it('asks before exiting edit mode instead of discarding the edits', () => {
+          scene.exitEditMode({ skipConfirm: false });
+
+          expect(confirmModal()).toBeDefined();
+          expect(scene.state.isEditing).toBe(true);
+          expect(scene.state.title).toBe('Updated title');
+        });
+
+        it('discards the edits when the prompt is confirmed', () => {
+          scene.exitEditMode({ skipConfirm: false });
+          confirmModal()!.payload.onConfirm?.();
+
+          expect(scene.state.isEditing).toBe(false);
+          expect(scene.state.title).not.toBe('Updated title');
+        });
+
+        it('offers a copy, not a save over the original, and exits edit mode once the copy is saved', async () => {
+          scene.exitEditMode({ skipConfirm: false });
+          const modal = confirmModal()!;
+          expect(modal.payload.altActionText).toBe('Save as copy');
+
+          modal.payload.onAltAction?.();
+          await waitFor(() => expect(scene.state.overlay).toBeInstanceOf(SaveDashboardDrawer));
+
+          const overlay = scene.state.overlay as SaveDashboardDrawer;
+          expect(overlay.state.saveAsCopy).toBe(true);
+          overlay.state.onSaveSuccess!();
+          expect(scene.state.isEditing).toBe(false);
+        });
+
+        it('offers no save when the user cannot create dashboards', () => {
+          const hasEditPermissionInFolders = jest.replaceProperty(contextSrv, 'hasEditPermissionInFolders', false);
+          try {
+            scene.exitEditMode({ skipConfirm: false });
+
+            expect(confirmModal()).toBeDefined();
+            expect(confirmModal()!.payload.altActionText).toBeUndefined();
+            expect(confirmModal()!.payload.onAltAction).toBeUndefined();
+          } finally {
+            hasEditPermissionInFolders.restore();
+          }
+        });
+
+        it('exits without asking when skipConfirm is set', () => {
+          scene.exitEditMode({ skipConfirm: true });
+
+          expect(confirmModal()).toBeUndefined();
+          expect(scene.state.isEditing).toBe(false);
+        });
       });
 
       it('Should start the detect changes worker', () => {
