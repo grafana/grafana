@@ -111,16 +111,29 @@ func TestIntegrationRemoteLegacyPermissionsGRPC(t *testing.T) {
 	}
 }
 
-func TestIntegrationRemoteLegacyPermissionsRenderService(t *testing.T) {
+// TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUser covers identities
+// that have no user row. The server sets their org role.
+func TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUser(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 	providers := map[string]legacysql.LegacyDatabaseProvider{}
+	// AuthN gives a render key without a user the Admin role, and anonymous
+	// users the instance's anonymous role (Viewer by default).
+	localIdentities := map[types.IdentityType]legacyclient.LegacyPermissionIdentity{
+		types.TypeRenderService: {Type: types.TypeRenderService, UID: "0", OrgRole: "Admin"},
+		types.TypeAnonymous:     {Type: types.TypeAnonymous, UID: "0", OrgRole: "Viewer"},
+	}
+	// Zanzana holds these grants for the subjects that AuthN creates.
+	zanzanaGrants := map[string][]ac.Permission{
+		"render:0":    {{Action: "dashboards:read", Scope: "dashboards:uid:zanzana-render"}},
+		"anonymous:0": {{Action: "dashboards:read", Scope: "dashboards:uid:zanzana-anonymous"}},
+	}
 	embedded := map[string][]ac.Permission{}
 	for _, ns := range []string{"stacks-1", "stacks-2"} {
 		// The tenant has no user, org membership or team rows, so a user lookup fails.
 		sql := db.NewTestStore(t)
 		require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 			now := time.Now()
-			for _, builtin := range []string{"Admin", "Viewer", ac.RoleGrafanaAdmin} {
+			for _, builtin := range []string{"Admin", "Editor", "Viewer", ac.RoleGrafanaAdmin} {
 				orgID := int64(1)
 				if builtin == ac.RoleGrafanaAdmin {
 					orgID = ac.GlobalOrgID
@@ -147,41 +160,54 @@ func TestIntegrationRemoteLegacyPermissionsRenderService(t *testing.T) {
 			return err
 		}))
 		providers[ns] = legacysql.NewDatabaseProvider(sql)
-		// The embedded path receives the identity that AuthN creates for the render key.
 		cfg := loaderConfig(true)
 		cfg.StackID = strings.TrimPrefix(ns, "stacks-")
-		embeddedLoader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &enforcementLicense{enabled: true}, nil)
-		result, err := legacypermissions.NewEmbeddedClient(embeddedLoader, cfg).LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller(ns), legacyclient.LegacyGetUserPermissionsRequest{
-			Namespace: ns, Identity: legacyclient.LegacyPermissionIdentity{Type: types.TypeRenderService, UID: "0", OrgRole: "Admin"},
-		})
-		require.NoError(t, err)
-		for _, p := range result.Permissions {
-			embedded[ns] = append(embedded[ns], ac.Permission{Action: p.Action, Scope: p.Scope})
+		embeddedLoader := legacypermissions.NewLoader(sql, legacypermissions.NewRoleCatalog(), resourcepermissions.NewActionSetService(), localcache.New(0, 0), cfg, &enforcementLicense{enabled: true}, &observingMigratedResolver{grants: zanzanaGrants})
+		for kind, identity := range localIdentities {
+			result, err := legacypermissions.NewEmbeddedClient(embeddedLoader, cfg).LegacyGetUserPermissions(t.Context(), legacypermissions.LegacyPermissionCaller(ns), legacyclient.LegacyGetUserPermissionsRequest{Namespace: ns, Identity: identity})
+			require.NoError(t, err)
+			key := ns + "/" + string(kind)
+			embedded[key] = []ac.Permission{}
+			for _, p := range result.Permissions {
+				embedded[key] = append(embedded[key], ac.Permission{Action: p.Action, Scope: p.Scope})
+			}
 		}
 	}
-	migrated := &observingMigratedResolver{}
+	// The process anonymous role is not the tenant's role, so the server does not use it.
+	serverCfg := loaderConfig(true)
+	serverCfg.Anonymous.OrgRole = "Editor"
+	migrated := &observingMigratedResolver{grants: zanzanaGrants}
 	loader := legacypermissions.NewEnforcedLoader(func(ctx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
 		provider := providers[request.NamespaceValue(ctx)]
 		if provider == nil {
 			return nil, status.Error(codes.Internal, "unexpected tenant")
 		}
 		return provider(ctx)
-	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), loaderConfig(true), migrated, nil)
+	}, resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), serverCfg, migrated, nil)
 	client := startRemoteReplica(t, loader)
 
 	id := int64(7)
+	sharedWithMe := ac.Permission{Action: "folders:read", Scope: "folders:uid:sharedwithme"}
 	for _, tc := range []struct {
 		name     string
 		identity *authzv1.LegacyPermissionIdentity
 		global   bool
 		noOrg    bool
 		code     codes.Code
+		// basicRole is the basic role whose grants the result contains. Empty means none.
+		basicRole string
+		// subject is the identity that the server sends to Zanzana.
+		subject string
 	}{
-		{name: "render key without a user", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}},
-		{name: "caller claims are ignored", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", InternalId: &id, HasUniqueId: true, OrgRole: "Viewer", IsGrafanaAdmin: true, TeamIds: []int64{9}, Groups: []string{"group"}}},
-		{name: "missing UID", identity: &authzv1.LegacyPermissionIdentity{Type: "render"}},
-		{name: "global org", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, global: true, code: codes.InvalidArgument},
-		{name: "no org membership", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, noOrg: true, code: codes.InvalidArgument},
+		{name: "render key without a user", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, basicRole: "Admin", subject: "render:0"},
+		{name: "render ignores caller claims", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", InternalId: &id, HasUniqueId: true, OrgRole: "Viewer", IsGrafanaAdmin: true, TeamIds: []int64{9}, Groups: []string{"group"}}, basicRole: "Admin", subject: "render:0"},
+		{name: "render without UID", identity: &authzv1.LegacyPermissionIdentity{Type: "render"}, basicRole: "Admin", subject: "render:0"},
+		{name: "render in global org", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, global: true, code: codes.InvalidArgument},
+		{name: "render without org membership", identity: &authzv1.LegacyPermissionIdentity{Type: "render", Uid: "0", OrgRole: "Admin"}, noOrg: true, code: codes.InvalidArgument},
+		{name: "anonymous", identity: &authzv1.LegacyPermissionIdentity{Type: "anonymous", Uid: "0", OrgRole: "Viewer"}, basicRole: "Viewer", subject: "anonymous:0"},
+		{name: "anonymous without UID", identity: &authzv1.LegacyPermissionIdentity{Type: "anonymous", OrgRole: "Viewer"}, basicRole: "Viewer", subject: "anonymous:0"},
+		{name: "anonymous ignores caller claims", identity: &authzv1.LegacyPermissionIdentity{Type: "anonymous", Uid: "7", InternalId: &id, HasUniqueId: true, OrgRole: "Admin", IsGrafanaAdmin: true, TeamIds: []int64{9}, Groups: []string{"group"}}, basicRole: "Viewer", subject: "anonymous:0"},
+		{name: "anonymous in global org", identity: &authzv1.LegacyPermissionIdentity{Type: "anonymous", Uid: "0", OrgRole: "Viewer"}, global: true, subject: "anonymous:"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, ns := range []string{"stacks-1", "stacks-2"} {
@@ -195,15 +221,18 @@ func TestIntegrationRemoteLegacyPermissionsRenderService(t *testing.T) {
 				require.NoError(t, err)
 				// Zanzana resolves team grants from groups, so the server must not pass caller groups.
 				require.NotNil(t, migrated.requester)
-				require.Equal(t, "render:0", migrated.requester.GetUID())
+				require.Equal(t, tc.subject, migrated.requester.GetUID())
 				require.Empty(t, migrated.requester.GetGroups())
 				require.Empty(t, migrated.requester.GetExternalGroups())
 				require.Empty(t, migrated.requester.GetTeams())
-				require.ElementsMatch(t, []ac.Permission{
-					{Action: "dashboards:read", Scope: "dashboards:uid:" + ns + "-Admin"},
-					{Action: "folders:read", Scope: "folders:uid:sharedwithme"},
-				}, permissions)
-				require.ElementsMatch(t, embedded[ns], permissions)
+				want := append([]ac.Permission{sharedWithMe}, zanzanaGrants[tc.subject]...)
+				if tc.basicRole != "" {
+					want = append(want, ac.Permission{Action: "dashboards:read", Scope: "dashboards:uid:" + ns + "-" + tc.basicRole})
+				}
+				require.ElementsMatch(t, want, permissions)
+				if !tc.global {
+					require.ElementsMatch(t, embedded[ns+"/"+tc.identity.Type], permissions)
+				}
 			}
 		})
 	}
