@@ -25,9 +25,6 @@ export interface Props {
   inputId?: string;
   menuShouldPortal?: boolean;
   openMenuOnFocus?: boolean;
-  // Any `data-*` attribute is forwarded to the select box. JSX accepts undeclared hyphenated attributes, and a
-  // `data-*` index signature here would stop interface-typed props such as `StandardEditorProps` from fitting,
-  // which breaks registering this component as an options editor.
 }
 
 /**
