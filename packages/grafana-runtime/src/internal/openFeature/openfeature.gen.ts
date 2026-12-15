@@ -36,8 +36,6 @@ export const FlagKeys = {
   AlertingRuleQualityFix: "alerting.ruleQualityFix",
   /** Enable bulk fixes for alert rule quality issues on the alert quality page. */
   AlertingRuleQualityFixAll: "alerting.ruleQualityFixAll",
-  /** Enable team-scoped alert rule quality policies, one per team, alongside the org policy. */
-  AlertingRuleQualityTeamPolicies: "alerting.ruleQualityTeamPolicies",
   /** Enable assistant reviews on the alert quality page. */
   AlertingRuleReviews: "alerting.ruleReviews",
   /** Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source */
@@ -258,8 +256,6 @@ export const FlagKeys = {
   GrafanaMegaMenuPeekAndDock: "grafana.megaMenuPeekAndDock",
   /** Lets users resize the mega menu by dragging a handle on its edge */
   GrafanaMegaMenuResizable: "grafana.megaMenuResizable",
-  /** Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports */
-  GrafanaMobileEditDeprecation: "grafana.mobileEditDeprecation",
   /** Enables multi-tenant fallback behavior */
   GrafanaMtFallback: "grafana.mtFallback",
   /** Hides homepage sections whose only backend is a legacy /api endpoint (firing alerts, IRM incidents and on-call, plugin offers) and skips the legacy datasource health probe, for multi-tenant stacks that do not serve /api */
@@ -573,17 +569,6 @@ export const useFlagAlertingRuleQualityFix = (options?: ReactFlagEvaluationOptio
  */
 export const useFlagAlertingRuleQualityFixAll = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.ruleQualityFixAll", false, options).value;
-};
-
-/**
- * Enable team-scoped alert rule quality policies, one per team, alongside the org policy.
- *
- * **Details:**
- * - flag key: `alerting.ruleQualityTeamPolicies`
- * - default value: `false`
- */
-export const useFlagAlertingRuleQualityTeamPolicies = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("alerting.ruleQualityTeamPolicies", false, options).value;
 };
 
 /**
@@ -1794,17 +1779,6 @@ export const useFlagGrafanaMegaMenuPeekAndDock = (options?: ReactFlagEvaluationO
  */
 export const useFlagGrafanaMegaMenuResizable = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.megaMenuResizable", false, options).value;
-};
-
-/**
- * Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports
- *
- * **Details:**
- * - flag key: `grafana.mobileEditDeprecation`
- * - default value: `true`
- */
-export const useFlagGrafanaMobileEditDeprecation = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.mobileEditDeprecation", true, options).value;
 };
 
 /**
