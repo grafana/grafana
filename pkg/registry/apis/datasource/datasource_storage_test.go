@@ -191,9 +191,8 @@ func TestDatasourceStorageDelegatesOptionalOperations(t *testing.T) {
 
 func TestDatasourceStorageOptionalOperationsReturnUnsupportedErrors(t *testing.T) {
 	wrapped := newPermissionWrapper(&commonOnlyDatasourceStorage{}, nil, nil)
-	gotWatch, err := wrapped.(rest.Watcher).Watch(t.Context(), &internalversion.ListOptions{})
-	require.Nil(t, gotWatch)
-	require.ErrorIs(t, err, errWatchUnsupported)
+	_, supportsWatch := wrapped.(rest.Watcher)
+	require.False(t, supportsWatch)
 	gotCollection, err := wrapped.(rest.CollectionDeleter).DeleteCollection(t.Context(), nil, &metav1.DeleteOptions{}, &internalversion.ListOptions{})
 	require.Nil(t, gotCollection)
 	require.EqualError(t, err, "datasource storage does not support collection delete")
