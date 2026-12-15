@@ -141,8 +141,11 @@ describe('TimePicker', () => {
 
     // The open picker is portalled outside the control, and none of it is tagged.
     await userEvent.click(openButton);
-    expect(screen.getByTestId(selectors.overlayContent)).toBeInTheDocument();
+    const overlay = screen.getByTestId(selectors.overlayContent);
+    expect(openButton).toHaveAttribute('data-analytics-id', 'time_range');
+    expect(overlay.querySelector('[data-analytics-id], [data-analytics-position]')).not.toBeInTheDocument();
     expect(document.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+    expect(document.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
   });
 
   it('keeps the E2E test id on the open button when a data-testid is passed', () => {

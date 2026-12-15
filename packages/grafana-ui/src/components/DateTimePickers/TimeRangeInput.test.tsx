@@ -74,7 +74,9 @@ describe('TimeRangeInput', () => {
       // The open picker renders inside the same container, and none of it is tagged.
       await user.click(button);
       expect(await screen.findByText(/apply time range/i)).toBeInTheDocument();
+      expect(button).toHaveAttribute('data-analytics-id', 'time_range');
       expect(document.querySelectorAll('[data-analytics-id]')).toHaveLength(1);
+      expect(document.querySelectorAll('[data-analytics-position]')).toHaveLength(1);
     });
 
     it('keeps the E2E test id on the button when a data-testid is passed', () => {
