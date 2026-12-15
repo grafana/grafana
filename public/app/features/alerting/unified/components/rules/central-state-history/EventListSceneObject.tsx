@@ -1,10 +1,10 @@
 import { css, cx } from '@emotion/css';
-import { type ReactElement, useState } from 'react';
+import { useState } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 import { useMeasure } from 'react-use';
 
 import { AlertLabels } from '@grafana/alerting/unstable';
-import { type GrafanaTheme2, type IconName, type TimeRange } from '@grafana/data';
+import { type GrafanaTheme2, type TimeRange } from '@grafana/data';
 import { Trans, t } from '@grafana/i18n';
 import {
   CustomVariable,
@@ -17,13 +17,7 @@ import {
   sceneGraph,
 } from '@grafana/scenes';
 import { Alert, Icon, LoadingBar, Pagination, Stack, Text, Tooltip, useStyles2 } from '@grafana/ui';
-import {
-  type GrafanaAlertStateWithReason,
-  isAlertStateWithReason,
-  isGrafanaAlertState,
-  mapStateWithReasonToBaseState,
-  mapStateWithReasonToReason,
-} from 'app/types/unified-alerting-dto';
+import { type GrafanaAlertStateWithReason } from 'app/types/unified-alerting-dto';
 
 import { trackUseCentralHistoryFilterByClicking, trackUseCentralHistoryMaxEventsReached } from '../../../Analytics';
 import { stateHistoryApi } from '../../../api/stateHistoryApi';
@@ -37,9 +31,10 @@ import { createRelativeUrl } from '../../../utils/url';
 import { CollapseToggle } from '../../CollapseToggle';
 import { type LogRecord } from '../state-history/common';
 
-import { STATE_FILTER_FROM, STATE_FILTER_TO } from './constants';
 import { EventDetails } from './EventDetails';
+import { EventState } from './EventState';
 import { HistoryErrorMessage } from './HistoryErrorMessage';
+import { LIMIT_EVENTS, STATE_FILTER_FROM, STATE_FILTER_TO } from './constants';
 import { useRuleHistoryRecords } from './useRuleHistoryRecords';
 import { toMatchersParam } from './utils';
 

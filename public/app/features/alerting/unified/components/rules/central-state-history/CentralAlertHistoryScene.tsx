@@ -43,7 +43,7 @@ import { LABELS_FILTER } from '../../../notifications/constants';
 
 import { alertStateHistoryDatasource, useRegisterHistoryRuntimeDataSource } from './CentralHistoryRuntimeDataSource';
 import { HistoryEventsListObject } from './EventListSceneObject';
-import { StateFilterValues } from './constants';
+import { STATE_FILTER_FROM, STATE_FILTER_TO, StateFilterValues } from './constants';
 
 /**
  *
