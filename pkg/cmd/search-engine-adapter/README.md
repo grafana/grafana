@@ -23,10 +23,12 @@ Starting the adapter does not enable Grafana's remote search backend. Set `exter
 With shared KV, Grafana and the adapter have separate jobs:
 
 1. Grafana’s external search backend checks the flag and looks up the active generation in KV. With no active generation, the search server schedules a background build and returns service unavailable.
-2. The external search backend claims the writer role in KV. The search server reads dashboards and builds the documents; the adapter writes them to a new concrete Elasticsearch index. Only the current writer can publish a completed generation.
-3. All replicas then query the published generation without rebuilding it. The adapter returns candidates from that index; Grafana checks the caller’s permissions and returns the results.
+2. The writer claims ownership in KV and subscribes to that namespace’s dashboard notifications before the build. Grafana builds the documents, and the adapter writes them to a new concrete Elasticsearch index. The writer applies notifications buffered during the build before publishing.
+3. Replicas query the published generation. The writer rereads changed dashboards from storage on each notification and updates that same index. If a dashboard document still cannot be built after retries, the writer removes its stale hit rather than authorize it against an old folder. The writer schedules another read of that dashboard without waiting for a new notification. On takeover, the new writer builds a fresh generation while readers keep using the old one. A delayed write from the previous writer can only affect the old generation.
 
-This requires a KV store that supports `search/external-index` and an adapter that supports `index-generations`. The shared generation is a snapshot: it does not follow changes or imports. Enable this only for tests that do not need fresh dashboard search or lists.
+A healthy writer renews its one-minute lease every 20 seconds. Takeover is possible when the writer stops renewing, for example after a restart or renewal failure. Restarting a reader does not trigger a rebuild while the writer is healthy. A planned restart of the writer currently requires a new generation too. A follow-up will reuse the active generation on takeover and run reconciliation hourly to repair missed changes or late writes from the previous writer.
+
+This requires the NATS notifier, a KV store that supports `search/external-index`, and an adapter that supports `index-generations`. Reconnects and dropped messages are reported but do not trigger reconciliation yet. Lease records are not compacted yet. Selector-based dashboard lists stay on Bleve until the shared index can report a current collection version.
 
 Without shared KV, each process builds its own index. Use a single Grafana writer. To recover from a failed or interrupted build, disable the flag and restart the writer before re-enabling it. The next eligible search builds a fresh generation instead of adopting the previous index. Avoid dashboard imports: they can introduce older resource versions and do not trigger an external index rebuild.
 

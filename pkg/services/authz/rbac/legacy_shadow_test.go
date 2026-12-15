@@ -194,10 +194,11 @@ func snapshotLegacyCheckCaches(ctx context.Context, service *Service) legacyChec
 func TestLegacyCheckShadowNestedResolverUsesLocalEvaluation(t *testing.T) {
 	featuremgmt.WithEnabledFlags(t, featuremgmt.FlagAuthzUseLegacyCheck, featuremgmt.FlagAuthzUseLegacyCheckShadow)
 	ac := acimpl.ProvideAccessControlTest()
-	service := NewTestService("checked-user", []accesscontrol.Permission{
+	service, scopeResolverErr := NewTestService("checked-user", []accesscontrol.Permission{
 		{Action: "folders:read", Scope: "folders:uid:allowed"},
 	}, nil).
 		WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
 
 	// A nested RPC would fail because no client is attached. The shadow marker must keep it local.
 	calls := 0
@@ -234,10 +235,12 @@ func TestLegacyCheckShadowNestedResolverUsesLocalEvaluation(t *testing.T) {
 
 func TestLegacyCheckShadowContainsResolverPanic(t *testing.T) {
 	ac := acimpl.ProvideAccessControlTest()
-	service := NewTestService("checked-user", []accesscontrol.Permission{
+	service, scopeResolverErr := NewTestService("checked-user", []accesscontrol.Permission{
 		{Action: "folders:read", Scope: "folders:uid:allowed"},
 	}, nil).
 		WithLegacyScopeResolvers(acimpl.ProvideScopeResolverRegistry(ac), types.OrgNamespaceFormatter)
+	require.NoError(t, scopeResolverErr)
+
 	ac.RegisterScopeAttributeResolver("test:id:", accesscontrol.ScopeAttributeResolverFunc(func(context.Context, int64, string) ([]string, error) {
 		panic("resolver failed")
 	}))
