@@ -1093,4 +1093,8 @@ const (
 	// FlagDatasourcesJsonQueryDataFormat
 	// Requests the JSON data frame wire format from backend plugins for unary QueryData
 	FlagDatasourcesJsonQueryDataFormat = "datasources.jsonQueryDataFormat"
+
+	// FlagAlertingPrometheusConversionRuleSequences
+	// Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule
+	FlagAlertingPrometheusConversionRuleSequences = "alerting.prometheusConversionRuleSequences"
 )
