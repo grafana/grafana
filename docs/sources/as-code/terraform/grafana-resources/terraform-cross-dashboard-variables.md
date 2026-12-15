@@ -355,21 +355,21 @@ Grafana ignores an entry when its `origin` or `folderUid` doesn't match the vari
 For example, this happens when a folder variable now overrides a global variable with the same name, or when the dashboard moves to another folder.
 Entries for variables that the dashboard doesn't select are also ignored.
 
-The following example selects the `prod` value for the global `env` variable and the `us-east` value for the `cluster` variable in the folder:
+The following example sets the global `region` variable to `us-west-2` and the folder-scoped `cluster` variable to `staging` for this dashboard.
 
 ```terraform
 "grafana.app/useCrossDashboardVariables" = jsonencode({
   global = ["env", "region"]
   folder = ["cluster"]
   values = {
-    env     = { origin = "global", text = "prod", value = "prod" }
-    cluster = { origin = "folder", folderUid = grafana_folder.shared.uid, text = "us-east", value = "us-east" }
+    region  = { origin = "global", text = "us-west-2", value = "us-west-2" }
+    cluster = { origin = "folder", folderUid = grafana_folder.shared.uid, text = "staging", value = "staging" }
   }
 })
 ```
 
-When the dashboard loads, a value in the URL, for example `var-env=prod`, takes precedence over the saved value.
-If you omit `values`, the variables use their default values.
+When the dashboard loads, a value in the URL, for example `var-region=eu-west-1`, takes precedence over the saved value.
+If you omit `values` or leave a variable out of it, Grafana uses the variable’s default unless the URL supplies a value.
 
 When users save values for cross-dashboard variables in the Grafana UI, Grafana writes them to the `values` object.
 If Terraform also manages the annotation, the next `terraform apply` overwrites those values.
