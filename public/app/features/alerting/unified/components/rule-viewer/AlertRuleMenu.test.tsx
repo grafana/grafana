@@ -2,9 +2,9 @@ import { render, screen, testWithFeatureToggles, userEvent, waitFor } from 'test
 import { byLabelText, byRole } from 'testing-library-selector';
 
 import { useAssistant } from '@grafana/assistant';
-import { type GrafanaConfig, type PluginExtensionLink, PluginExtensionTypes, locationUtil } from '@grafana/data';
+import { type GrafanaConfig, PluginExtensionTypes, locationUtil } from '@grafana/data';
 import { GrafanaEdition } from '@grafana/data/internal';
-import { config, setPluginLinksHook } from '@grafana/runtime';
+import { type UsePluginLinksResult, config, setPluginLinksHook } from '@grafana/runtime';
 import AlertRuleMenu from 'app/features/alerting/unified/components/rule-viewer/AlertRuleMenu';
 import { mockFolderApi, setupMswServer } from 'app/features/alerting/unified/mockApi';
 import {
@@ -92,7 +92,7 @@ jest.mock('../../hooks/ruleGroup/usePauseAlertRule', () => ({
 
 const server = setupMswServer();
 
-const noPluginLinks = () => ({ links: [] as PluginExtensionLink[], isLoading: false });
+const noPluginLinks = (): UsePluginLinksResult => ({ links: [], isLoading: false });
 const mockPluginLinksHook = jest.fn(noPluginLinks);
 setPluginLinksHook(mockPluginLinksHook);
 
