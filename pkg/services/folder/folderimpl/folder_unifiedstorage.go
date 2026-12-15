@@ -565,23 +565,7 @@ func (s *Service) deleteNotebooksInFolders(ctx context.Context, orgID int64, fol
 	// Run as the service so every notebook in the folders is found, including ones the user cannot see.
 	ctx = identity.WithServiceIdentityContext(ctx, orgID)
 
-	request := &resourcepb.ResourceSearchRequest{
-		Options: &resourcepb.ListOptions{
-			Labels: []*resourcepb.Requirement{},
-			Fields: []*resourcepb.Requirement{
-				{
-					Key:      resource.SEARCH_FIELD_FOLDER,
-					Operator: string(selection.In),
-					Values:   folderUIDs,
-				},
-			},
-		},
-		Fields:       []string{resource.SEARCH_FIELD_NAME},
-		Limit:        folderSearchLimit,
-		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
-	}
-
-	hits, err := dashboardsearch.SearchAll(ctx, orgID, request, s.notebookK8sClient.Search)
+	hits, err := dashboardsearch.SearchAll(ctx, orgID, notebookSearchRequest(folderUIDs, folderSearchLimit), s.notebookK8sClient.Search)
 	if err != nil {
 		return folder.ErrInternal.Errorf("failed to fetch notebooks: %w", err)
 	}
@@ -615,9 +599,44 @@ func (s *Service) deleteNotebooksInFolders(ctx context.Context, orgID int64, fol
 	return nil
 }
 
+func notebookSearchRequest(folderUIDs []string, limit int64) *resourcepb.ResourceSearchRequest {
+	return &resourcepb.ResourceSearchRequest{
+		Options: &resourcepb.ListOptions{
+			Labels: []*resourcepb.Requirement{},
+			Fields: []*resourcepb.Requirement{
+				{
+					Key:      resource.SEARCH_FIELD_FOLDER,
+					Operator: string(selection.In),
+					Values:   folderUIDs,
+				},
+			},
+		},
+		Fields:       []string{resource.SEARCH_FIELD_NAME},
+		Limit:        limit,
+		ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+	}
+}
+
+// anyNotebooksInFolders searches as the service identity, since the caller's search only returns the
+// notebooks they can read while the cascade deletes all of them.
+func (s *Service) anyNotebooksInFolders(ctx context.Context, orgID int64, folderUIDs []string) (bool, error) {
+	ctx = identity.WithServiceIdentityContext(ctx, orgID)
+	res, err := s.notebookK8sClient.Search(ctx, orgID, notebookSearchRequest(folderUIDs, 1))
+	if err != nil {
+		return false, folder.ErrInternal.Errorf("failed to check for notebooks: %w", err)
+	}
+	return res.GetTotalHits() > 0, nil
+}
+
 // checkNotebookDeleteAccess runs before any cleanup: the cascade deletes notebooks as the service
-// identity, so the caller's own right to delete them has to be confirmed first.
-func (s *Service) checkNotebookDeleteAccess(ctx context.Context, user identity.Requester, folderUIDs []string) error {
+// identity, so the caller's own right to delete them has to be confirmed first. It only asks when one of
+// the folders (which include every descendant) holds a notebook, so roles without the action can still
+// delete folders that hold none.
+func (s *Service) checkNotebookDeleteAccess(ctx context.Context, user identity.Requester, orgID int64, folderUIDs []string) error {
+	hasNotebooks, err := s.anyNotebooksInFolders(ctx, orgID, folderUIDs)
+	if err != nil || !hasNotebooks {
+		return err
+	}
 	evaluators := make([]accesscontrol.Evaluator, 0, len(folderUIDs))
 	for _, uid := range folderUIDs {
 		evaluators = append(evaluators, accesscontrol.EvalPermission(notebooks.ActionNotebooksDelete, folder.ScopeFoldersProvider.GetResourceScopeUID(uid)))
@@ -665,7 +684,7 @@ func (s *Service) Delete(ctx context.Context, cmd *folder.DeleteFolderCommand) e
 	folders = append(folders, cmd.UID)
 
 	if s.notebooksEnabled(ctx) {
-		if err := s.checkNotebookDeleteAccess(ctx, cmd.SignedInUser, folders); err != nil {
+		if err := s.checkNotebookDeleteAccess(ctx, cmd.SignedInUser, cmd.OrgID, folders); err != nil {
 			return err
 		}
 	}

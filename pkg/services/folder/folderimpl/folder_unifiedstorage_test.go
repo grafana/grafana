@@ -1524,9 +1524,18 @@ type dashboardDeleteClient struct {
 	// folder is where Get reports the notebook; pinned allows deletes carrying preconditions.
 	folder string
 	pinned bool
+	// searches records every search; searchErr fails them.
+	searches  []*resourcepb.ResourceSearchRequest
+	searchErr error
 }
 
-func (c *dashboardDeleteClient) Search(context.Context, int64, *resourcepb.ResourceSearchRequest) (*resourcepb.ResourceSearchResponse, error) {
+func (c *dashboardDeleteClient) Search(_ context.Context, _ int64, req *resourcepb.ResourceSearchRequest) (*resourcepb.ResourceSearchResponse, error) {
+	c.mu.Lock()
+	c.searches = append(c.searches, req)
+	c.mu.Unlock()
+	if c.searchErr != nil {
+		return nil, c.searchErr
+	}
 	rows := make([]*resourcepb.ResourceSearchRow, len(c.uids))
 	for i, uid := range c.uids {
 		rows[i] = &resourcepb.ResourceSearchRow{Key: &resourcepb.ResourceKey{Name: uid}}
@@ -1575,11 +1584,12 @@ func (p *dashboardDeletePublicService) DeleteByDashboardUIDs(_ context.Context, 
 
 type dashboardDeleteStore struct {
 	folder.Store
-	deleted bool
+	deleted     bool
+	descendants []*folder.Folder
 }
 
 func (s *dashboardDeleteStore) GetDescendants(context.Context, int64, string) ([]*folder.Folder, error) {
-	return nil, nil
+	return s.descendants, nil
 }
 func (s *dashboardDeleteStore) Delete(context.Context, []string, int64) error {
 	s.deleted = true
@@ -1675,6 +1685,48 @@ func TestDeleteFolderRequiresNotebookDeletePermission(t *testing.T) {
 	require.Empty(t, cli.calls)
 	require.Empty(t, notebooks.calls)
 	require.False(t, svc.unifiedStore.(*dashboardDeleteStore).deleted)
+}
+
+func TestDeleteFolderSkipsNotebookPermissionWithoutNotebooks(t *testing.T) {
+	svc, _, cmd, ctx := newDashboardDeleteService(t, 0)
+	notebooks := &dashboardDeleteClient{}
+	svc.notebookK8sClient = notebooks
+	svc.features = featuremgmt.WithFeatures(featuremgmt.FlagDashboardNotebooks)
+	svc.accessControl = actest.FakeAccessControl{ExpectedEvaluate: false}
+
+	require.NoError(t, svc.Delete(ctx, cmd), "a role without notebooks:delete can delete a folder that holds no notebooks")
+	require.True(t, svc.unifiedStore.(*dashboardDeleteStore).deleted)
+}
+
+func TestDeleteFolderChecksNotebookPermissionForNotebooksInDescendants(t *testing.T) {
+	svc, _, cmd, ctx := newDashboardDeleteService(t, 0)
+	svc.unifiedStore.(*dashboardDeleteStore).descendants = []*folder.Folder{{UID: "child"}, {UID: "grandchild"}}
+	notebooks := &dashboardDeleteClient{uids: []string{"nb-deep"}, folder: "grandchild", pinned: true}
+	svc.notebookK8sClient = notebooks
+	svc.features = featuremgmt.WithFeatures(featuremgmt.FlagDashboardNotebooks)
+	svc.accessControl = actest.FakeAccessControl{ExpectedEvaluate: false}
+
+	err := svc.Delete(ctx, cmd)
+
+	require.ErrorIs(t, err, folder.ErrAccessDenied)
+	require.False(t, svc.unifiedStore.(*dashboardDeleteStore).deleted)
+	require.NotEmpty(t, notebooks.searches)
+	probe := notebooks.searches[0]
+	require.Equal(t, int64(1), probe.Limit, "the probe only needs to know whether any exist")
+	require.ElementsMatch(t, []string{"child", "grandchild", "folder"}, probe.Options.Fields[0].Values, "the probe covers the folder and every descendant")
+	require.Empty(t, notebooks.calls, "nothing is deleted when the check refuses")
+}
+
+func TestDeleteFolderFailsWhenTheNotebookProbeFails(t *testing.T) {
+	svc, _, cmd, ctx := newDashboardDeleteService(t, 0)
+	svc.notebookK8sClient = &dashboardDeleteClient{searchErr: errors.New("search down")}
+	svc.features = featuremgmt.WithFeatures(featuremgmt.FlagDashboardNotebooks)
+	svc.accessControl = actest.FakeAccessControl{ExpectedEvaluate: false}
+
+	err := svc.Delete(ctx, cmd)
+
+	require.ErrorContains(t, err, "search down")
+	require.False(t, svc.unifiedStore.(*dashboardDeleteStore).deleted, "an unanswered probe must not skip the check")
 }
 
 func TestDeleteFolderDeletesNotebooksOnlyWhenEnabled(t *testing.T) {

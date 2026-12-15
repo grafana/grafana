@@ -681,6 +681,71 @@ func (s *cascadeDeleteStorage) notebooksInFolder(ctx context.Context, namespace,
 	return s.namesInFolder(ctx, namespace, folderUID, dashboardV2beta1.NotebookResourceInfo.GroupVersionResource(), "notebooks")
 }
 
+// subtreeHasNotebooks reports whether folderUID or any folder below it holds a notebook. It searches as
+// the service identity: the requester's search only returns what they can read, while the delete removes
+// every notebook, so one they cannot see must still count. Without a searcher it cannot tell, so it
+// answers yes and the caller keeps the check.
+func (s *cascadeDeleteStorage) subtreeHasNotebooks(ctx context.Context, namespace, folderUID string) (bool, error) {
+	if s.searcher == nil {
+		return true, nil
+	}
+	ctx = identity.WithServiceIdentityForSingleNamespaceContext(ctx, namespace)
+	gvr := dashboardV2beta1.NotebookResourceInfo.GroupVersionResource()
+	seen := map[string]bool{folderUID: true}
+	for level := []string{folderUID}; len(level) > 0; {
+		resp, err := s.searcher.Search(ctx, &resourcepb.ResourceSearchRequest{
+			Options: &resourcepb.ListOptions{
+				Key: &resourcepb.ResourceKey{Namespace: namespace, Group: gvr.Group, Resource: gvr.Resource},
+				Fields: []*resourcepb.Requirement{{
+					Key:      resource.SEARCH_FIELD_FOLDER,
+					Operator: string(selection.In),
+					Values:   level,
+				}},
+			},
+			Fields:       []string{resource.SEARCH_FIELD_NAME},
+			Limit:        1,
+			ResultFormat: resourcepb.ResourceSearchRequest_FIELD_VALUES,
+		})
+		if err := resource.StatusErrorFromGRPC(err); err != nil {
+			logging.FromContext(ctx).Error("Failed to search notebooks in folder subtree", "namespace", namespace, "folder", folderUID, "error", err)
+			return false, err
+		}
+		if resp.GetTotalHits() > 0 {
+			return true, nil
+		}
+		children, err := s.childFoldersOf(ctx, namespace, level)
+		if err != nil {
+			return false, err
+		}
+		level = level[:0:0]
+		for _, child := range children {
+			if !seen[child] {
+				seen[child] = true
+				level = append(level, child)
+			}
+		}
+	}
+	return false, nil
+}
+
+// childFoldersOf returns the direct child folders of all parents.
+func (s *cascadeDeleteStorage) childFoldersOf(ctx context.Context, namespace string, parents []string) ([]string, error) {
+	var (
+		all    []string
+		offset int64
+	)
+	for hasMore := true; hasMore; {
+		children, more, err := getChildrenBatch(ctx, s.searcher, namespace, parents, childFolderPageSize, offset)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, children...)
+		hasMore = more
+		offset += int64(len(children))
+	}
+	return all, nil
+}
+
 func (s *cascadeDeleteStorage) namesInFolder(ctx context.Context, namespace, folderUID string, gvr schema.GroupVersionResource, kind string) ([]string, error) {
 	var (
 		names  []string
@@ -952,24 +1017,7 @@ func (s *cascadeDeleteStorage) markTerminating(ctx context.Context, name string,
 // childFolders returns the UIDs of all direct child folders of parentUID, paging through the search
 // results.
 func (s *cascadeDeleteStorage) childFolders(ctx context.Context, namespace, parentUID string) ([]string, error) {
-	var (
-		all     []string
-		offset  int64
-		hasMore = true
-	)
-
-	for hasMore {
-		children, more, err := getChildrenBatch(ctx, s.searcher, namespace, []string{parentUID}, childFolderPageSize, offset)
-		if err != nil {
-			return nil, err
-		}
-		all = append(all, children...)
-		hasMore = more
-		// Advance by the rows actually returned so a short page doesn't skip the remainder.
-		offset += int64(len(children))
-	}
-
-	return all, nil
+	return s.childFoldersOf(ctx, namespace, []string{parentUID})
 }
 
 // Legacy folder delete gated contained resources on alert.rules:delete and folders:write; the authz
@@ -992,6 +1040,7 @@ type contentsAccessCheck struct {
 //   - folders:delete on folderUID, since the folder itself is deleted under the service identity
 //   - folders:write on folderUID, which covers the library elements; parentUID only resolves inheritance (General for a root folder)
 //   - variables:delete on folderUID, only when global variables are enabled
+//   - notebooks:delete on folderUID, only when notebooks are enabled and the subtree holds a notebook
 //
 // parentUID lets folder permissions resolve through inheritance. No-op when no access client is wired
 // (e.g. tests).
@@ -1003,6 +1052,7 @@ func (s *cascadeDeleteStorage) checkFolderContentsAccess(ctx context.Context, us
 }
 
 // checkContentsAccess is checkFolderContentsAccess with variables:delete checked only when variables is set.
+// notebooks:delete is checked only when notebooks are enabled and the folder or a folder below it holds some.
 func (s *cascadeDeleteStorage) checkContentsAccess(ctx context.Context, user identity.Requester, namespace, folderUID, parentUID string, variables bool) error {
 	if s.accessClient == nil {
 		return nil
@@ -1031,12 +1081,20 @@ func (s *cascadeDeleteStorage) checkContentsAccess(ctx context.Context, user ide
 			folder: folderUID,
 		})
 	}
+	// Only asked of a delete that would remove notebooks, so roles without the action can still delete
+	// folders that hold none.
 	if dashboardNotebooksEnabled(ctx) {
-		nbGVR := dashboardV2beta1.NotebookResourceInfo.GroupVersionResource()
-		checks = append(checks, contentsAccessCheck{
-			req:    authlib.CheckRequest{Namespace: namespace, Verb: utils.VerbDelete, Group: nbGVR.Group, Resource: nbGVR.Resource},
-			folder: folderUID,
-		})
+		hasNotebooks, err := s.subtreeHasNotebooks(ctx, namespace, folderUID)
+		if err != nil {
+			return err
+		}
+		if hasNotebooks {
+			nbGVR := dashboardV2beta1.NotebookResourceInfo.GroupVersionResource()
+			checks = append(checks, contentsAccessCheck{
+				req:    authlib.CheckRequest{Namespace: namespace, Verb: utils.VerbDelete, Group: nbGVR.Group, Resource: nbGVR.Resource},
+				folder: folderUID,
+			})
+		}
 	}
 	for _, c := range checks {
 		resp, err := s.accessClient.Check(ctx, user, c.req, c.folder)

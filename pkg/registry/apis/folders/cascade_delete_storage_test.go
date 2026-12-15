@@ -2494,24 +2494,84 @@ func TestCheckFolderContentsAccess(t *testing.T) {
 		}, ac.checks)
 	})
 
-	t.Run("with notebooks enabled, also checks notebooks:delete on the folder", func(t *testing.T) {
+	nbGVR := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
+	nbDeleteCheck := contentsAccessCheck{authlib.CheckRequest{Namespace: "default", Verb: utils.VerbDelete, Group: nbGVR.Group, Resource: nbGVR.Resource}, "folder"}
+	denyNotebooks := func(req authlib.CheckRequest, _ string) bool { return req.Resource != nbGVR.Resource }
+
+	t.Run("with notebooks in the folder, also checks notebooks:delete on it", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
 		ac := &recordingAccessClient{}
-		s := &cascadeDeleteStorage{accessClient: ac}
+		searcher := &fakeCascadeSearcher{notebooksByFolder: map[string][]string{"folder": {"nb-1"}}}
+		s := &cascadeDeleteStorage{accessClient: ac, searcher: searcher}
 		require.NoError(t, s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent"))
-		nbGVR := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
-		require.Equal(t, contentsAccessCheck{authlib.CheckRequest{Namespace: "default", Verb: utils.VerbDelete, Group: nbGVR.Group, Resource: nbGVR.Resource}, "folder"}, ac.checks[len(ac.checks)-1])
+		require.Equal(t, nbDeleteCheck, ac.checks[len(ac.checks)-1])
 	})
 
-	t.Run("denies when notebooks:delete is not allowed", func(t *testing.T) {
+	t.Run("denies when notebooks:delete is not allowed and the folder holds notebooks", func(t *testing.T) {
 		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
-		nbGVR := dashv2beta1.NotebookResourceInfo.GroupVersionResource()
-		ac := &recordingAccessClient{allow: func(req authlib.CheckRequest, _ string) bool {
-			return req.Resource != nbGVR.Resource
-		}}
-		s := &cascadeDeleteStorage{accessClient: ac}
+		ac := &recordingAccessClient{allow: denyNotebooks}
+		searcher := &fakeCascadeSearcher{notebooksByFolder: map[string][]string{"folder": {"nb-1"}}}
+		s := &cascadeDeleteStorage{accessClient: ac, searcher: searcher}
 		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
 		require.True(t, apierrors.IsForbidden(err), "got %v", err)
+	})
+
+	t.Run("a subtree without notebooks does not need notebooks:delete", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		ac := &recordingAccessClient{allow: denyNotebooks}
+		// A notebook elsewhere must not count.
+		searcher := &fakeCascadeSearcher{
+			childrenByParent:  map[string][]string{"folder": {"child"}, "child": {"grandchild"}},
+			notebooksByFolder: map[string][]string{"unrelated": {"nb-1"}},
+		}
+		s := &cascadeDeleteStorage{accessClient: ac, searcher: searcher}
+		require.NoError(t, s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent"))
+		for _, c := range ac.checks {
+			require.NotEqual(t, nbGVR.Resource, c.req.Resource, "no notebooks:delete check")
+		}
+	})
+
+	t.Run("a notebook only in a deeper subfolder still needs notebooks:delete", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		ac := &recordingAccessClient{allow: denyNotebooks}
+		searcher := &fakeCascadeSearcher{
+			childrenByParent:  map[string][]string{"folder": {"child"}, "child": {"grandchild"}},
+			notebooksByFolder: map[string][]string{"grandchild": {"nb-deep"}},
+		}
+		s := &cascadeDeleteStorage{accessClient: ac, searcher: searcher}
+		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
+		require.True(t, apierrors.IsForbidden(err), "got %v", err)
+	})
+
+	t.Run("finds notebooks across several pages of child folders", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		prev := childFolderPageSize
+		childFolderPageSize = 2
+		t.Cleanup(func() { childFolderPageSize = prev })
+		ac := &recordingAccessClient{allow: denyNotebooks}
+		searcher := &fakeCascadeSearcher{
+			childrenByParent:  map[string][]string{"folder": {"c1", "c2", "c3", "c4", "c5"}},
+			notebooksByFolder: map[string][]string{"c5": {"nb-last"}},
+		}
+		s := &cascadeDeleteStorage{accessClient: ac, searcher: searcher}
+		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
+		require.True(t, apierrors.IsForbidden(err), "got %v", err)
+	})
+
+	t.Run("searches as the service identity so notebooks the requester cannot read still count", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		searcher := &fakeCascadeSearcher{}
+		s := &cascadeDeleteStorage{accessClient: &recordingAccessClient{}, searcher: searcher}
+		require.NoError(t, s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent"))
+		require.True(t, identity.IsServiceIdentity(searcher.searchCtx), "the probe must not run as the requester")
+	})
+
+	t.Run("fails closed when the notebook search fails", func(t *testing.T) {
+		setOpenFeatureToggles(t, map[string]bool{featuremgmt.FlagGrafanaDashboardGlobalVariables: false, featuremgmt.FlagDashboardNotebooks: true})
+		searcher := &fakeCascadeSearcher{errByResource: map[string]error{nbGVR.Resource: errors.New("search down")}}
+		s := &cascadeDeleteStorage{accessClient: &recordingAccessClient{allow: denyNotebooks}, searcher: searcher}
+		err := s.checkFolderContentsAccess(t.Context(), user, "default", "folder", "parent")
+		require.ErrorContains(t, err, "search down")
 	})
 
 	t.Run("does not check notebooks:delete while notebooks are disabled, so roles without it are not refused", func(t *testing.T) {
