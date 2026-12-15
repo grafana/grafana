@@ -8,13 +8,11 @@ import { getBackendSrv } from '../backendSrv';
 import { getPluginMetaFromCache } from '../pluginMeta/plugins';
 import { assertPluginIdFormat, getCacheKey, getLegacyCacheKey, getNamespace, isAuthError } from '../pluginUtils';
 
-import { invalidateOtherPluginSettingsCaches } from './invalidatePluginSettingsCache';
 import { logPluginSettingsDebug, logPluginSettingsError } from './logging';
 import { getSettingsMapper } from './mappers/mappers';
 import { type Settings as v0alpha1Settings } from './types';
 
 export function getLegacySettings(pluginId: string, showErrorAlert?: boolean): Promise<PluginMeta> {
-  invalidateOtherPluginSettingsCaches(pluginId, getLegacyCacheKey(pluginId));
   const options = { showErrorAlert, validatePath: true };
   logPluginSettingsDebug('PluginSettings: getting legacy plugin settings', { pluginId });
 
@@ -37,7 +35,6 @@ export function getAppPluginSettings(
   showErrorAlert: boolean | undefined,
   apiVersion: string
 ): Promise<v0alpha1Settings> {
-  invalidateOtherPluginSettingsCaches(pluginId, getCacheKey(pluginId, apiVersion));
   const options = { showErrorAlert, validatePath: true };
   logPluginSettingsDebug('PluginSettings: getting plugin settings', { pluginId });
 
