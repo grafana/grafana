@@ -112,6 +112,9 @@ func (prov *defaultAlertRuleProvisioner) retryOnOptimisticLock(fn func() error) 
 		if err = fn(); !errors.Is(err, rulestore.ErrOptimisticLock) {
 			break
 		}
+		if attempt+1 == maxProvisionRetries {
+			break
+		}
 		prov.logger.Info("retrying provisioning operation after optimistic lock conflict", "attempt", attempt+1)
 	}
 	return err
