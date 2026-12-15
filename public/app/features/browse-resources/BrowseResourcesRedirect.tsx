@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation } from 'react-router-dom-v5-compat';
 
 import { Trans, t } from '@grafana/i18n';
-import { config, reportInteraction } from '@grafana/runtime';
+import { reportInteraction } from '@grafana/runtime';
 import { useFlagDashboardNotebooks, useFlagGrafanaBrowseResourcesRedirect } from '@grafana/runtime/internal';
 import { Banner, Box, Button, Stack, Text, TextLink } from '@grafana/ui';
 import { BROWSE_RESOURCES_APP_ID } from 'app/core/appPluginIds';
@@ -49,10 +49,8 @@ export function BrowseResourcesRedirect({ from, children }: { from: List; childr
   const notebooksEnabled = useFlagDashboardNotebooks();
   const appUrl = useSelector((state) => state.navIndex[pluginPageId(BROWSE_RESOURCES_APP_ID)]?.url);
   const { search, hash, state } = useLocation();
-  // Rotating a phone or resizing a window should never navigate away from an open list.
-  const [isMobile] = useState(() => window.innerWidth < config.theme2.breakpoints.values.md);
 
-  if (!enabled || isMobile || appUrl !== withAppSubUrl(resourcesPath) || (from === 'notebooks' && !notebooksEnabled)) {
+  if (!enabled || appUrl !== withAppSubUrl(resourcesPath) || (from === 'notebooks' && !notebooksEnabled)) {
     return children;
   }
 

@@ -76,8 +76,8 @@ describe('Browse resources redirect', () => {
   it.each([
     ['dashboards', 'dashboard', 'Dashboards'],
     ['notebooks', 'notebook', 'Notebooks'],
-  ])('opens the matching tab for %s, prefills feedback and preserves the org on return', async (from, type, answer) => {
-    window.innerWidth = 769;
+  ])('redirects %s on mobile, prefills feedback and preserves the org on return', async (from, type, answer) => {
+    window.innerWidth = 390;
     const { user } = setup(`/${from}?orgId=7`);
     expect(locationService.getLocation().pathname).toBe(resources);
     expect(locationService.getHistory().action).toBe('REPLACE');
@@ -192,12 +192,6 @@ describe('Browse resources redirect', () => {
     setup(url, options);
     expect(screen.getByText(/^Original /)).toBeInTheDocument();
     expect(reportInteraction).not.toHaveBeenCalled();
-  });
-
-  it.each([390, 768])('keeps classic below the desktop breakpoint (%ipx)', (width) => {
-    window.innerWidth = width;
-    setup('/dashboards');
-    expect(screen.getByText('Original dashboards')).toBeInTheDocument();
   });
 
   it('does not add a notice to a shared Resources URL', () => {
