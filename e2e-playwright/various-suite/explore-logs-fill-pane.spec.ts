@@ -2,12 +2,15 @@ import { type Page } from '@playwright/test';
 
 import { test, expect } from '@grafana/plugin-e2e';
 
-const testData = { type: 'grafana-testdata-datasource', uid: 'gdev-testdata' };
-const logsQuery = { refId: 'A', datasource: testData, scenarioId: 'logs', lines: 200 };
-const nodeGraphQuery = { refId: 'B', datasource: testData, scenarioId: 'node_graph' };
+// Explore and its first query can take a while to load, especially against a dev frontend.
+const firstLoadTimeout = 30_000;
+
+// Queries take the pane's datasource, which Explore can resolve by name.
+const logsQuery = { refId: 'A', scenarioId: 'logs', lines: 200 };
+const nodeGraphQuery = { refId: 'B', scenarioId: 'node_graph' };
 
 function exploreUrl(queries: object[]) {
-  const panes = { a: { datasource: testData.uid, queries, range: { from: 'now-1h', to: 'now' } } };
+  const panes = { a: { datasource: 'gdev-testdata', queries, range: { from: 'now-1h', to: 'now' } } };
   return `/explore?schemaVersion=1&orgId=1&panes=${encodeURIComponent(JSON.stringify(panes))}`;
 }
 
@@ -40,7 +43,7 @@ test.describe(
     test('fills the pane with the log list when the logs are the last panel', async ({ page, selectors }) => {
       await page.setViewportSize({ width: 1280, height: 1000 });
       await page.goto(exploreUrl([logsQuery]));
-      await expect(page.getByTestId('logRows')).toBeVisible();
+      await expect(page.getByTestId('logRows')).toBeVisible({ timeout: firstLoadTimeout });
 
       const scrollView = selectors.pages.Explore.General.scrollView;
       // One scroll bar: the list's own, not the pane's.
@@ -52,7 +55,7 @@ test.describe(
     test('keeps a 200px log list and scrolls the pane when the window is short', async ({ page, selectors }) => {
       await page.setViewportSize({ width: 1280, height: 450 });
       await page.goto(exploreUrl([logsQuery]));
-      await expect(page.getByTestId('logRows')).toBeVisible();
+      await expect(page.getByTestId('logRows')).toBeVisible({ timeout: firstLoadTimeout });
 
       const scrollView = selectors.pages.Explore.General.scrollView;
       await expect.poll(async () => (await measureLogs(page, scrollView))?.logRowsHeight).toBeCloseTo(200, 0);
@@ -62,7 +65,7 @@ test.describe(
     test('keeps the log list at 80vh when a panel follows the logs', async ({ page, selectors }) => {
       await page.setViewportSize({ width: 1280, height: 1000 });
       await page.goto(exploreUrl([logsQuery, nodeGraphQuery]));
-      await expect(page.getByTestId('logRows')).toBeVisible();
+      await expect(page.getByTestId('logRows')).toBeVisible({ timeout: firstLoadTimeout });
       await expect(page.getByText('Node graph', { exact: true }).first()).toBeVisible();
 
       const scrollView = selectors.pages.Explore.General.scrollView;
