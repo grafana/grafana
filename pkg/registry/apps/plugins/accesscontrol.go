@@ -77,7 +77,7 @@ func FixedRoleRegistrations() []accesscontrol.RoleRegistration {
 	// PluginMetas
 	pluginsMetaReader := accesscontrol.RoleRegistration{
 		Role: accesscontrol.RoleDTO{
-			Name:        "fixed:plugins.metas:reader", // is this necessary?  do we ever hide plugin metadata? it is in the public catalog!
+			Name:        "fixed:plugins.metas:reader",
 			DisplayName: "Plugin Metas Reader",
 			Description: "Read and list plugin metadata.",
 			Group:       "Plugins",
@@ -93,7 +93,7 @@ func FixedRoleRegistrations() []accesscontrol.RoleRegistration {
 
 	pluginsMetaWriter := accesscontrol.RoleRegistration{
 		Role: accesscontrol.RoleDTO{
-			Name:        "fixed:plugins.metas:writer", // ??? is this necessary?  we never store plugin metadata!
+			Name:        "fixed:plugins.metas:writer",
 			DisplayName: "Plugin Metas Writer",
 			Description: "Create, update and delete plugin metadata.",
 			Group:       "Plugins",
