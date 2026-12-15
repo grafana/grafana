@@ -4,7 +4,7 @@ import Skeleton from 'react-loading-skeleton';
 
 import { PluginExtensionPoints } from '@grafana/data';
 import { renderLimitedComponents, usePluginComponents } from '@grafana/runtime';
-import { ASSISTANT_PLUGIN_ID } from 'app/core/constants';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
 
 import { PluginSectionFrame } from './PluginSectionFrame';
 
@@ -18,7 +18,7 @@ const ASSISTANT_INPUT_HEIGHT = 52;
  */
 export function AssistantInputSlot() {
   const { components, isLoading } = usePluginComponents({ extensionPointId: PluginExtensionPoints.HomepageAssistant });
-  const content = renderLimitedComponents({ props: {}, limit: 1, components, pluginId: ASSISTANT_PLUGIN_ID });
+  const content = renderLimitedComponents({ props: {}, limit: 1, components, pluginId: ASSISTANT_APP_ID });
   if (!isLoading && content === null) {
     return null;
   }

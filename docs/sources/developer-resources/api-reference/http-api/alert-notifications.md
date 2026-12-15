@@ -339,7 +339,7 @@ Content-Type: application/json
 
 {
   "status": "success",
-  "duration": 124
+  "duration": "124ms"
 }
 ```
 
@@ -1195,7 +1195,7 @@ The response returns `200 OK` with the updated `Config` singleton object.
 
 ### Details
 
-Updating `spec.externalAlertmanagerSync.datasourceUid` requires the `alertingSyncExternalAlertmanager` feature toggle to be enabled and the `unified_alerting.external_alertmanager_uid` setting in `grafana.ini` to be unset (when set in `grafana.ini`, the operator override takes precedence and API writes are rejected).
+Updating `spec.externalAlertmanagerSync.datasourceUid` requires the `alerting.syncExternalAlertmanager` feature toggle to be enabled and the `unified_alerting.external_alertmanager_uid` setting in `grafana.ini` to be unset (when set in `grafana.ini`, the operator override takes precedence and API writes are rejected).
 
 ## Status codes
 

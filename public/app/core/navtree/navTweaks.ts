@@ -2,7 +2,7 @@ import { type NavModelItem } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
 
 import { NavID, NavWeight } from './constants';
-import { findNavById, moveNavItemToSection, pluginPageId } from './utils';
+import { findNavById, isStandalonePluginPage, moveNavItemToSection, pluginPageId } from './utils';
 
 /**
  * Transitional nav adjustments, every one of them meant to be deleted. Each
@@ -65,37 +65,69 @@ const NAV_TWEAKS: NavTweak[] = [
         (current, id) => moveNavItemToSection(current, id, NavID.cfgGeneral),
         placed
       );
-      // Without General nothing was regrouped, so there is nothing to restyle either
-      return findNavById(regrouped, NavID.cfgGeneral) ? landOnDefaultPreferences(regrouped) : regrouped;
+      // With no destination the section nav has nothing to show, so the overview pages stay as they are
+      return firstAdministrationDestination(regrouped)
+        ? unlinkAdministrationOverviews(landOnFirstDestination(regrouped))
+        : regrouped;
     },
   },
 ];
 
 function ungroupedAdministrationIds(tree: NavModelItem[]): string[] {
-  return (findNavById(tree, NavID.cfg)?.children ?? [])
-    .filter((child) => !child.children && !child.isCreateAction && child.id)
-    .map((child) => child.id!);
+  return (
+    (findNavById(tree, NavID.cfg)?.children ?? [])
+      // A plugin page placed here is a link even once pages nest under it, not a group
+      .filter((child) => (!child.children || isStandalonePluginPage(child)) && !child.isCreateAction && child.id)
+      .map((child) => child.id!)
+  );
 }
 
 /**
- * Points Administration and General at Default preferences, which the section
- * nav lists first, so neither needs a landing page of its own, and drops General
- * from breadcrumbs for the same reason. Left alone when the user has no Default
- * preferences.
+ * The first destination the section nav lists: the first link of the first
+ * group that has one, in the order the nav tree already holds.
  */
-function landOnDefaultPreferences(tree: NavModelItem[]): NavModelItem[] {
-  const url = findNavById(tree, 'org-settings')?.url;
+function firstAdministrationDestination(tree: NavModelItem[]): NavModelItem | undefined {
+  return (findNavById(tree, NavID.cfg)?.children ?? [])
+    .filter((group) => !group.isCreateAction)
+    .flatMap((group) => (group.children ?? []).filter((child) => !child.isCreateAction))
+    .find((child) => child.url);
+}
+
+/**
+ * Points Administration at the first destination the section nav lists, and
+ * General at its own first, so neither needs a landing page of its own, and
+ * drops General from breadcrumbs for the same reason. That is Default
+ * preferences for anyone who has it. Left alone when there is no destination.
+ */
+function landOnFirstDestination(tree: NavModelItem[]): NavModelItem[] {
+  const url = firstAdministrationDestination(tree)?.url;
   if (!url) {
     return tree;
   }
+  const generalUrl = (findNavById(tree, NavID.cfgGeneral)?.children ?? []).find(
+    (child) => !child.isCreateAction && child.url
+  )?.url;
   const retarget = (nodes: NavModelItem[]): NavModelItem[] =>
     nodes.map((node) => ({
       ...node,
       ...(node.id === NavID.cfg ? { url } : {}),
-      ...(node.id === NavID.cfgGeneral ? { url, hideFromBreadcrumbs: true } : {}),
+      ...(node.id === NavID.cfgGeneral && generalUrl ? { url: generalUrl, hideFromBreadcrumbs: true } : {}),
       ...(node.children ? { children: retarget(node.children) } : {}),
     }));
   return retarget(tree);
+}
+
+// The section nav replaces these overview pages, so breadcrumbs name them without linking to them
+const ADMIN_OVERVIEW_IDS: string[] = [NavID.cfg, NavID.cfgAccess, NavID.cfgPlugins];
+
+function unlinkAdministrationOverviews(tree: NavModelItem[]): NavModelItem[] {
+  const unlink = (nodes: NavModelItem[]): NavModelItem[] =>
+    nodes.map((node) => ({
+      ...node,
+      ...(node.id && ADMIN_OVERVIEW_IDS.includes(node.id) ? { noBreadcrumbLink: true } : {}),
+      ...(node.children ? { children: unlink(node.children) } : {}),
+    }));
+  return unlink(tree);
 }
 
 /** Applies independently gated tweaks without letting one failure abort store creation. */

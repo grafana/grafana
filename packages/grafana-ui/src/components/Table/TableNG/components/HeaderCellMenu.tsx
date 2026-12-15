@@ -1,5 +1,5 @@
 import { css } from '@emotion/css';
-import memoize from 'micro-memoize';
+import { memoize } from 'micro-memoize';
 import { Fragment, type RefObject, useCallback } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
@@ -55,7 +55,7 @@ export function HeaderCellMenu({
 
   const overlay = useCallback(
     () => (
-      <Menu ariaLabel={menuLabel}>
+      <Menu size="sm" ariaLabel={menuLabel}>
         {groups.map((group, index) => (
           <Fragment key={group[0]}>
             {index > 0 && <Menu.Divider />}
@@ -129,7 +129,7 @@ export function HeaderCellMenu({
     // reaching react-data-grid's header sort handler.
     // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
     <div className={styles.wrapper} onClick={(ev) => ev.stopPropagation()} onMouseDown={(ev) => ev.stopPropagation()}>
-      <Dropdown overlay={overlay} placement="bottom-end">
+      <Dropdown dismissOnScroll overlay={overlay} placement="bottom-end">
         <IconButton
           ref={buttonRef}
           className={styles.button}

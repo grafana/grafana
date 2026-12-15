@@ -139,7 +139,7 @@ const GLOBAL_DASHBOARD_VARIABLES_DISABLED =
   'Cross-dashboard variables require the grafana.dashboardGlobalVariables feature toggle to be enabled.';
 
 function isGlobalDashboardVariablesEnabled(): boolean {
-  return getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, false);
+  return getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaDashboardGlobalVariables, true);
 }
 
 /** Requires the global-dashboard-variables feature toggle (read-only). */

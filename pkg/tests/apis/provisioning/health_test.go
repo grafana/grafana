@@ -325,7 +325,7 @@ func TestIntegrationProvisioning_UnhealthyRepositorySkipsJobs(t *testing.T) {
 	_, err := helper.Repositories.Resource.Create(t.Context(), repoConfig, metav1.CreateOptions{})
 	require.NoError(t, err, "repository creation should succeed")
 	t.Cleanup(func() {
-		_ = helper.Repositories.Resource.Delete(context.Background(), repo, metav1.DeleteOptions{})
+		_ = helper.Repositories.Resource.Delete(context.WithoutCancel(t.Context()), repo, metav1.DeleteOptions{})
 	})
 
 	// Wait until the health check has run and settled on AuthenticationFailed for

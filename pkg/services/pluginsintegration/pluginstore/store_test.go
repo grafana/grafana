@@ -83,7 +83,7 @@ func TestStore_ProvideService(t *testing.T) {
 				require.Equal(t, tt.expectedLoadOnStartup, service.loadOnStartup)
 				require.Equal(t, tt.expectedBeforeStart, loadedSrcs)
 				require.NoError(t, err)
-				ctx := context.Background()
+				ctx := t.Context()
 				err = service.StartAsync(ctx)
 				require.NoError(t, err)
 				err = service.AwaitRunning(ctx)
@@ -108,11 +108,11 @@ func TestStore_Plugin(t *testing.T) {
 		}, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
 		require.NoError(t, err)
 
-		p, exists := ps.Plugin(context.Background(), p1.ID)
+		p, exists := ps.Plugin(t.Context(), p1.ID)
 		require.False(t, exists)
 		require.Equal(t, Plugin{}, p)
 
-		p, exists = ps.Plugin(context.Background(), p2.ID)
+		p, exists = ps.Plugin(t.Context(), p2.ID)
 		require.True(t, exists)
 		require.Equal(t, p, ToGrafanaDTO(p2))
 	})
@@ -139,22 +139,22 @@ func TestStore_Plugins(t *testing.T) {
 		require.NoError(t, err)
 
 		ToGrafanaDTO(p1)
-		pss := ps.Plugins(context.Background())
+		pss := ps.Plugins(t.Context())
 		require.Equal(t, pss, []Plugin{
 			ToGrafanaDTO(p1), ToGrafanaDTO(p2),
 			ToGrafanaDTO(p3), ToGrafanaDTO(p4),
 		})
 
-		pss = ps.Plugins(context.Background(), plugins.TypeApp)
+		pss = ps.Plugins(t.Context(), plugins.TypeApp)
 		require.Equal(t, pss, []Plugin{ToGrafanaDTO(p4)})
 
-		pss = ps.Plugins(context.Background(), plugins.TypePanel)
+		pss = ps.Plugins(t.Context(), plugins.TypePanel)
 		require.Equal(t, pss, []Plugin{ToGrafanaDTO(p2), ToGrafanaDTO(p3)})
 
-		pss = ps.Plugins(context.Background(), plugins.TypeDataSource)
+		pss = ps.Plugins(t.Context(), plugins.TypeDataSource)
 		require.Equal(t, pss, []Plugin{ToGrafanaDTO(p1)})
 
-		pss = ps.Plugins(context.Background(), plugins.TypeDataSource, plugins.TypeApp, plugins.TypePanel)
+		pss = ps.Plugins(t.Context(), plugins.TypeDataSource, plugins.TypeApp, plugins.TypePanel)
 		require.Equal(t, pss, []Plugin{
 			ToGrafanaDTO(p1), ToGrafanaDTO(p2),
 			ToGrafanaDTO(p3), ToGrafanaDTO(p4),
@@ -186,7 +186,7 @@ func TestStore_Routes(t *testing.T) {
 			return &plugins.StaticRoute{PluginID: p.ID, Directory: p.FS.Base()}
 		}
 
-		rs := ps.Routes(context.Background())
+		rs := ps.Routes(t.Context())
 		require.Equal(t, []*plugins.StaticRoute{sr(p1), sr(p2), sr(p4), sr(p5)}, rs)
 	})
 }
@@ -196,7 +196,7 @@ func TestStore_CancelledContext(t *testing.T) {
 	const iterations = 100
 
 	cancelledCtx := func() context.Context {
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
 		return ctx
 	}
@@ -270,12 +270,12 @@ func TestStore_Notify(t *testing.T) {
 		ps.loadOnStartup = true
 		ch := ps.Notify(t.Context())
 
-		require.NoError(t, ps.StartAsync(context.Background()))
-		require.NoError(t, ps.AwaitRunning(context.Background()))
+		require.NoError(t, ps.StartAsync(t.Context()))
+		require.NoError(t, ps.AwaitRunning(t.Context()))
 		require.Len(t, ch, 1)
 
 		ps.StopAsync()
-		require.NoError(t, ps.AwaitTerminated(context.Background()))
+		require.NoError(t, ps.AwaitTerminated(t.Context()))
 	})
 
 	t.Run("Closes the channel once the context is done when the registry cannot notify", func(t *testing.T) {
@@ -319,7 +319,7 @@ func TestProcessManager_shutdown(t *testing.T) {
 			},
 		}, &pluginfakes.FakeSourceRegistry{})
 
-		ctx, cancel := context.WithCancel(context.Background())
+		ctx, cancel := context.WithCancel(t.Context())
 
 		err := ps.StartAsync(ctx)
 		require.NoError(t, err)
@@ -330,7 +330,7 @@ func TestProcessManager_shutdown(t *testing.T) {
 		cancel()
 
 		// Wait for service to be fully terminated
-		err = ps.AwaitTerminated(context.Background())
+		err = ps.AwaitTerminated(t.Context())
 		require.NoError(t, err)
 		require.True(t, unloaded)
 	})
@@ -373,7 +373,7 @@ func TestStore_availablePlugins(t *testing.T) {
 		}, &pluginfakes.FakeLoader{}, &pluginfakes.FakeSourceRegistry{})
 		require.NoError(t, err)
 
-		aps := ps.availablePlugins(context.Background())
+		aps := ps.availablePlugins(t.Context())
 		require.Len(t, aps, 1)
 		require.Equal(t, p2, aps[0])
 	})

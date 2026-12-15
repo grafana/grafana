@@ -109,6 +109,9 @@ func (b *manifestBuilder) InstallSchema(scheme *runtime.Scheme) error {
 				if err := addKind(gv.WithKind(r.Kind)); err != nil {
 					return err
 				}
+				if err := kindstore.AddFieldLabelConversions(scheme, gv.WithKind(r.Kind), r); err != nil {
+					return err
+				}
 				if err := addKind(internalGV.WithKind(r.Kind)); err != nil {
 					return err
 				}

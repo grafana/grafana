@@ -1,7 +1,6 @@
 package connectors
 
 import (
-	"context"
 	"crypto/ecdsa"
 	"crypto/rsa"
 	"crypto/x509"
@@ -215,7 +214,7 @@ func TestSocialGoogle_retrieveGroups(t *testing.T) {
 				featuremgmt.WithFeatures(),
 				nil)
 
-			got, err := s.retrieveGroups(context.Background(), tt.args.client, tt.args.userData)
+			got, err := s.retrieveGroups(t.Context(), tt.args.client, tt.args.userData)
 			if (err != nil) != tt.wantErr {
 				t.Errorf("SocialGoogle.retrieveGroups() error = %v, wantErr %v", err, tt.wantErr)
 				return
@@ -730,7 +729,7 @@ func TestSocialGoogle_UserInfo(t *testing.T) {
 				featuremgmt.WithFeatures(),
 				nil)
 
-			gotData, err := s.UserInfo(context.Background(), tt.args.client, tt.args.token)
+			gotData, err := s.UserInfo(t.Context(), tt.args.client, tt.args.token)
 			if tt.wantErr {
 				require.Error(t, err)
 				assert.Contains(t, err.Error(), tt.wantErrMsg)
@@ -963,7 +962,7 @@ func TestSocialGoogle_Validate(t *testing.T) {
 				tc.requester = &user.SignedInUser{IsGrafanaAdmin: false}
 			}
 
-			err := s.Validate(context.Background(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
+			err := s.Validate(t.Context(), tc.settings, ssoModels.SSOSettings{}, tc.requester)
 			if tc.wantErr != nil {
 				require.ErrorIs(t, err, tc.wantErr)
 				return
@@ -1048,7 +1047,7 @@ func TestSocialGoogle_Reload(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			s := mustNewGoogleProvider(t, tc.info, &setting.Cfg{}, nil, ssosettingstests.NewFakeService(), featuremgmt.WithFeatures(), nil)
 
-			err := s.Reload(context.Background(), tc.settings)
+			err := s.Reload(t.Context(), tc.settings)
 			if tc.expectError {
 				require.Error(t, err)
 				return
@@ -1297,7 +1296,7 @@ func TestSocialGoogle_extractFromToken_WithIDTokenValidation(t *testing.T) {
 			client := &http.Client{}
 
 			// Extract from token
-			data, err := s.extractFromToken(context.Background(), client, token)
+			data, err := s.extractFromToken(t.Context(), client, token)
 
 			if tc.wantError != nil {
 				require.ErrorContains(t, err, tc.wantError.Error())

@@ -862,9 +862,34 @@ const scopeSelectionSchema = z.union([
 // Literal (not the AnnoKey import) so this file stays free of the apiserver/scene graph.
 const useCrossDashboardVariablesAnnoKey = 'grafana.app/useCrossDashboardVariables';
 
+const stringOrStringsSchema = z.union([z.string(), z.array(z.string())]);
+
+const predefinedVariableValueSchema = z.discriminatedUnion('origin', [
+  z.object({
+    origin: z.literal('global'),
+    text: stringOrStringsSchema,
+    value: stringOrStringsSchema,
+  }),
+  z.object({
+    origin: z.literal('folder'),
+    folderUid: z.string().check(z.minLength(1), z.describe('Folder of the folder-scoped variable')),
+    text: stringOrStringsSchema,
+    value: stringOrStringsSchema,
+  }),
+]);
+
 const useCrossDashboardVariablesValueSchema = z.object({
   global: scopeSelectionSchema.check(z.describe('Which org-wide variables this dashboard receives')),
   folder: scopeSelectionSchema.check(z.describe('Which folder-scoped variables this dashboard receives')),
+  values: z.optional(
+    z
+      .record(z.string(), predefinedVariableValueSchema)
+      .check(
+        z.describe(
+          'Values this dashboard selects for its global/folder variables instead of their defaults, keyed by variable name. origin (and folderUid) must match the variable the value is for; otherwise it is ignored. Omit to keep the saved values; {} clears them.'
+        )
+      )
+  ),
 });
 
 const metadataAnnotationKeySchema = z
@@ -954,14 +979,23 @@ const renderPlanEditableSectionShape = {
 
 function buildRenderPlanFields<P extends z.core.$ZodShape, S extends z.core.$ZodShape>(panelShape: P, sectionShape: S) {
   const panels = z.array(z.object(panelShape));
+  const sectionVariables = z
+    .optional(z.array(z.string()))
+    .check(
+      z.describe(
+        'Names of stand-in variables for this row or tab only. Sample values are generated here. Dashboard-wide names stay in the plan variables.'
+      )
+    );
   const row = z.object({
     ...sectionShape,
     title: z.string().check(z.describe('Row title')),
+    variables: sectionVariables,
     panels: panels.check(z.describe('Panels in this row, rendered as query-less placeholders')),
   });
   const section = z.object({
     ...sectionShape,
     title: z.string().check(z.describe('Row or tab title')),
+    variables: sectionVariables,
     panels: panels.check(z.describe('Panels in this row/tab, rendered as query-less placeholders')),
     sections: z
       .optional(z.array(row))

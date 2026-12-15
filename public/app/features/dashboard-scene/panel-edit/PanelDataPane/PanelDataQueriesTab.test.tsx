@@ -20,6 +20,7 @@ import {
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors } from '@grafana/e2e-selectors';
 import { config } from '@grafana/runtime';
+import { setTestFlags } from '@grafana/test-utils/unstable';
 import { contextSrv } from 'app/core/services/context_srv';
 import { PANEL_EDIT_LAST_USED_DATASOURCE } from 'app/features/dashboard/utils/dashboard';
 import { ExpressionQueryType } from 'app/features/expressions/types';
@@ -344,11 +345,13 @@ describe('PanelDataQueriesTab', () => {
     mockQueryLibraryEnabled.mockReturnValue(false);
     mockContextSrv.hasPermission.mockReturnValue(false);
     mockContextSrv.user.isSignedIn = true;
+    setTestFlags({ queryEditorNext: false });
   });
 
   afterEach(() => {
     deactivators.forEach((deactivate) => deactivate());
     deactivators = [];
+    setTestFlags({});
   });
 
   describe('Add from saved queries button', () => {
@@ -620,16 +623,13 @@ describe('PanelDataQueriesTab', () => {
           throw new Error('Expected datasource settings');
         }
 
-        await queriesTab.onChangeDataSource(
-          {
-            ...settings,
-            uid: instance2SettingsMock.uid,
-            type: instance2SettingsMock.type,
-          },
-          [{ refId: 'A' }]
-        );
+        await queriesTab.onChangeDataSource({
+          ...settings,
+          uid: instance2SettingsMock.uid,
+          type: instance2SettingsMock.type,
+        });
 
-        expect(queriesTab.queryRunner.state.queries).toEqual([{ refId: 'A' }]);
+        expect(queriesTab.queryRunner.state.queries).toEqual([expect.objectContaining({ refId: 'A' })]);
         expect(queriesTab.queryRunner.isDataReadyToDisplay()).toBe(false);
       });
 
@@ -637,10 +637,10 @@ describe('PanelDataQueriesTab', () => {
         const { queriesTab, panel } = await setupScene('panel-1');
         panel.state.$data?.activate();
 
-        await queriesTab.onChangeDataSource(
-          { type: 'grafana-prometheus-datasource', uid: 'gdev-prometheus' } as DataSourceInstanceSettings,
-          []
-        );
+        await queriesTab.onChangeDataSource({
+          type: 'grafana-prometheus-datasource',
+          uid: 'gdev-prometheus',
+        } as DataSourceInstanceSettings);
 
         expect(data.store.setObject).toHaveBeenCalledTimes(2);
         expect(data.store.setObject).toHaveBeenLastCalledWith('grafana.dashboards.panelEdit.lastUsedDatasource', {

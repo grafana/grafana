@@ -49,7 +49,7 @@ func TestIntegrationTeamBindings(t *testing.T) {
 				},
 			})
 
-			ctx := context.Background()
+			ctx := t.Context()
 
 			// Create a team
 			teamClient := helper.GetResourceClient(apis.ResourceClientArgs{
@@ -85,7 +85,7 @@ func TestIntegrationTeamBindings(t *testing.T) {
 
 func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHelper, team *unstructured.Unstructured, user *unstructured.Unstructured) {
 	t.Run("should create/update/get/delete team binding using the new APIs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
@@ -178,7 +178,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 			helper.Org1.Viewer,
 		} {
 			t.Run(fmt.Sprintf("with basic role_%s", u.Identity.GetOrgRole()), func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 				teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 					User:      u,
 					Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -197,7 +197,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 	})
 
 	t.Run("should not be able to create team binding without a subject", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -215,7 +215,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 	})
 
 	t.Run("should not be able to create team binding without a teamRef", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -233,7 +233,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 	})
 
 	t.Run("should not be able to create team binding with non-existent team", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -251,7 +251,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 	})
 
 	t.Run("should not be able to create team binding with non-existent user", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -269,7 +269,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 	})
 
 	t.Run("should not be able to create team binding with invalid permission", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -293,7 +293,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 			helper.Org1.Viewer,
 		} {
 			t.Run(fmt.Sprintf("with basic role_%s", u.Identity.GetOrgRole()), func(t *testing.T) {
-				ctx := context.Background()
+				ctx := t.Context()
 
 				// Create the team binding using admin
 				adminClient := helper.GetResourceClient(apis.ResourceClientArgs{
@@ -329,7 +329,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 	})
 
 	t.Run("should not be able to update team binding if the team binding does not exist", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -347,7 +347,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 	})
 
 	t.Run("should not be able to update team binding with teamRef change", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -374,7 +374,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 	})
 
 	t.Run("should not be able to update team binding with subject change", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -402,7 +402,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 	})
 
 	t.Run("should not be able to update team binding with external change", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -429,7 +429,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 	})
 
 	t.Run("should not be able to update team binding with invalid permission", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		teamBindingClient := helper.GetResourceClient(apis.ResourceClientArgs{
 			User:      helper.Org1.Admin,
 			Namespace: helper.Namespacer(helper.Org1.Admin.Identity.GetOrgID()),
@@ -458,7 +458,7 @@ func doTeamBindingCRUDTestsUsingTheNewAPIs(t *testing.T, helper *apis.K8sTestHel
 
 func doTeamBindingCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should create team binding using legacy APIs and get it using the new APIs", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		// Create a team using legacy API
 		legacyTeamPayload := `{
@@ -578,7 +578,7 @@ func doTeamBindingCRUDTestsUsingTheLegacyAPIs(t *testing.T, helper *apis.K8sTest
 
 func doTeamBindingFieldSelectionTests(t *testing.T, helper *apis.K8sTestHelper) {
 	t.Run("should list team bindings using field selectors", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		var teamNames []string
 		var userNames []string
@@ -653,7 +653,7 @@ func doTeamBindingFieldSelectionTests(t *testing.T, helper *apis.K8sTestHelper) 
 		createBinding(user2, teamB, true)
 
 		t.Cleanup(func() {
-			cleanupCtx := context.Background()
+			cleanupCtx := context.WithoutCancel(t.Context())
 
 			for _, name := range bindingNames {
 				_ = teamBindingClient.Resource.Delete(cleanupCtx, name, metav1.DeleteOptions{})

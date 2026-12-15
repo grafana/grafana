@@ -9,6 +9,7 @@ import (
 	v1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apiserver/pkg/authorization/authorizer"
 	"k8s.io/apiserver/pkg/registry/rest"
 	genericapiserver "k8s.io/apiserver/pkg/server"
 
@@ -54,6 +55,11 @@ type PluginContextWrapper interface {
 
 type Options struct {
 	RegisterProxy bool
+	// ReadOnly disables settings writes and watches without changing storage
+	// selection. The settings are otherwise described as when they are writable,
+	// and their subresources, including the plugin's custom routes, are served
+	// unchanged.
+	ReadOnly bool
 
 	DataProxyLogging         bool // from cfg
 	SendUserHeader           bool // from cfg
@@ -64,6 +70,10 @@ type Options struct {
 
 	// Direct access to legacy access control, for settings writes and the proxy
 	AccessControl ac.AccessControl
+
+	// WriteChecker authorizes settings writes instead of the legacy write
+	// permission check through AccessControl.
+	WriteChecker pluginaccesscontrol.AppAccessChecker
 }
 
 // Builder serves app settings and their v2 health, resource and proxy endpoints.
@@ -76,8 +86,7 @@ type Builder struct {
 	contextProvider PluginContextWrapper
 	schemas         map[string]*pluginschema.PluginSchema
 	decrypter       decrypt.DecryptService
-	accessChecker   pluginaccesscontrol.AppAccessChecker
-	writeChecker    pluginaccesscontrol.AppAccessChecker
+	authorizer      authorizer.Authorizer
 	features        featuremgmt.FeatureToggles
 	tracer          tracing.Tracer
 
@@ -107,10 +116,6 @@ func NewBuilder(
 	if client == nil || contextProvider == nil {
 		return nil, fmt.Errorf("plugin %q: settings require a plugin client and context provider", plugin.JSONData.ID)
 	}
-	var writeChecker pluginaccesscontrol.AppAccessChecker
-	if opts.AccessControl != nil {
-		writeChecker = pluginaccesscontrol.NewSettingsWriteChecker(opts.AccessControl)
-	}
 	return &Builder{
 		group:           plugin.JSONData.ID,
 		pluginJSON:      plugin.JSONData,
@@ -119,8 +124,7 @@ func NewBuilder(
 		contextProvider: contextProvider,
 		schemas:         plugin.Schemas,
 		decrypter:       decrypter,
-		accessChecker:   accessChecker,
-		writeChecker:    writeChecker,
+		authorizer:      newSettingsAuthorizer(plugin.JSONData.ID, accessChecker, opts),
 		opts:            opts,
 		features:        features,
 		tracer:          tracer,
@@ -165,7 +169,6 @@ func (b *Builder) InstallSchema(scheme *runtime.Scheme) error {
 
 func (b *Builder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupInfo, opts builder.APIGroupOptions) error {
 	registerSubresourceMetrics(opts.MetricsRegister)
-
 	settingsRI := apppluginV0.SettingsResourceInfo.WithGroupAndShortName(
 		b.group, b.pluginJSON.ID,
 	)
@@ -189,23 +192,30 @@ func (b *Builder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupInfo
 	if err != nil {
 		return err
 	}
-	var settingsStorage rest.Storage = unified
+	if legacy, ok := b.opts.LegacyStore.(interface{ setAutoEnabled(bool) }); ok {
+		legacy.setAutoEnabled(b.pluginJSON.AutoEnabled)
+	}
+	var settingsStorage grafanarest.Storage = unified
 	if b.opts.LegacyStore != nil && opts.DualWriteBuilder != nil {
 		settingsStorage, err = opts.DualWriteBuilder(settingsRI.GroupResource(), b.opts.LegacyStore, unified)
 		if err != nil {
 			return err
 		}
 	}
-
+	settingsStorage = &lifecycleStorage{Storage: settingsStorage, pluginID: b.pluginJSON.ID, autoEnabled: b.pluginJSON.AutoEnabled}
 	// The subresources are served by SubresourceHandler.
+	served := rest.Storage(settingsStorage)
+	if b.opts.ReadOnly {
+		served = readOnlyStorage{settingsStorage}
+	}
 	apiGroupInfo.VersionedResourcesStorageMap[apppluginV0.VERSION] = map[string]rest.Storage{
-		settingsRI.StoragePath(): settingsStorage,
+		settingsRI.StoragePath(): served,
 	}
 
 	// Direct reads of this plugin's own storage, by group version resource.
 	b.getter = func(ctx context.Context, gvr schema.GroupVersionResource, name string) (runtime.Object, error) {
 		if gvr.Resource == apppluginV0.APP_RESOURCE_NAME {
-			return settingsStorage.(rest.Getter).Get(ctx, name, &v1.GetOptions{})
+			return settingsStorage.Get(ctx, name, &v1.GetOptions{})
 		}
 
 		return nil, apierrors.NewInternalError(fmt.Errorf("no storage registered for %s", gvr))
@@ -213,16 +223,6 @@ func (b *Builder) UpdateAPIGroupInfo(apiGroupInfo *genericapiserver.APIGroupInfo
 	return nil
 }
 
-// appPluginSettingsWildcard is a config key that applies to all app plugin settings
-// resources when no plugin-specific override exists. Configure it as:
-//
-//	[unified_storage.app.*-app]
-//	dualWriterMode = 1 // or 5
-const appPluginSettingsWildcard = "app.*-app"
-
-// applyDefaultStorageConfig injects a wildcard unified storage config entry for this
-// plugin's settings resource if no plugin-specific config exists. This allows operators
-// to set a single DualWriter mode for all app plugins at once.
 func (b *Builder) applyDefaultStorageConfig(opts builder.APIGroupOptions, ri utils.ResourceInfo) {
 	if opts.StorageOpts == nil {
 		return
@@ -230,7 +230,7 @@ func (b *Builder) applyDefaultStorageConfig(opts builder.APIGroupOptions, ri uti
 	applyDefaultSettingsStorageConfig(opts.StorageOpts.UnifiedStorageConfig, ri)
 }
 
-// ApplyDefaultSettingsStorageConfig resolves the wildcard settings storage config
+// ApplyDefaultSettingsStorageConfig resolves the settings storage config
 // for pluginID into cfg. The dual-write service reads the shared config map, so
 // callers that install settings on a copy of it must resolve the default here first.
 func ApplyDefaultSettingsStorageConfig(cfg map[string]setting.UnifiedStorageConfig, pluginID string) {
@@ -242,15 +242,8 @@ func applyDefaultSettingsStorageConfig(cfg map[string]setting.UnifiedStorageConf
 		return
 	}
 	key := ri.GroupResource().String()
-	if _, exists := cfg[key]; exists {
-		return
-	}
-	fallback, hasFallback := cfg[appPluginSettingsWildcard]
-	if !hasFallback {
-		return
-	}
-	cfg[key] = setting.UnifiedStorageConfig{
-		DualWriterMode: fallback.DualWriterMode,
+	if config, ok := setting.ResolveAppSettingsStorageConfig(cfg, key); ok {
+		cfg[key] = config
 	}
 }
 

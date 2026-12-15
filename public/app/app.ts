@@ -13,6 +13,7 @@ import {
   standardFieldConfigEditorRegistry,
   standardTransformersRegistry,
 } from '@grafana/data';
+import { setVarMappingsEnabledResolver } from '@grafana/data/internal';
 import { DEFAULT_LANGUAGE, t } from '@grafana/i18n';
 import { initializeI18n, loadNamespacedResources } from '@grafana/i18n/internal';
 import {
@@ -56,9 +57,12 @@ import {
   setDataSourcePicker,
   setJourneyRegistry,
   setJourneyTracker,
+  setKindRegistry,
+  setPageHistoryService,
   setPanelDataErrorView,
   setPanelRenderer,
   setPluginPage,
+  setStarsSrv,
 } from '@grafana/runtime/internal';
 import { initializeLoggersRegistry } from '@grafana/runtime/unstable';
 import { loadResources as loadScenesResources, sceneUtils } from '@grafana/scenes';
@@ -81,9 +85,10 @@ import {
   useReturnToPreviousInternal,
 } from './core/context/GrafanaContext';
 import { createErrorNotification } from './core/copy/appNotification';
-import { initializeCrashDetection } from './core/crash';
 import { NAMESPACES, GRAFANA_NAMESPACE } from './core/internationalization/constants';
 import { loadTranslations } from './core/internationalization/loadTranslations';
+import { kindRegistry } from './core/kinds/coreKinds';
+import { loadManifestKinds } from './core/kinds/manifestKinds';
 import { postInitTasks, preInitTasks } from './core/lifecycle-hooks';
 import { setMonacoEnv } from './core/monacoEnv';
 import { handleRedirectTo } from './core/navigation/handleRedirectTo';
@@ -101,19 +106,21 @@ import { JourneyTrackerImpl } from './core/services/journey/JourneyTrackerImpl';
 import { JOURNEY_REGISTRY } from './core/services/journey/journeyRegistry';
 import { KeybindingSrv } from './core/services/keybindingSrv';
 import { pageHistorySrv } from './core/services/pageHistory/pageHistorySrv';
+import { toPageHistoryItem } from './core/services/pageHistory/toPageHistoryItem';
 import { getMessageFromError } from './core/utils/errors';
 import { isFrontendService } from './core/utils/isFrontendService';
 import { startMeasure, stopMeasure } from './core/utils/metrics';
 import { initAlerting } from './features/alerting/unified/initAlerting';
-import { getTimeSrv } from './features/dashboard/services/TimeSrv';
 import { EmbeddedDashboardLazy } from './features/dashboard-scene/embedding/EmbeddedDashboardLazy';
 import { DashboardLevelTimeMacro } from './features/dashboard-scene/scene/DashboardLevelTimeMacro';
+import { isActiveDashboardV2 } from './features/dashboard-scene/scene/types/dashboard';
+import { getTimeSrv } from './features/dashboard/services/TimeSrv';
 import { RuntimeDataSourcePickerShim } from './features/datasources/components/picker/RuntimeDataSourcePickerShim';
 import { dataSource as expressionDatasource } from './features/expressions/ExpressionDatasource';
 import { initGrafanaLive } from './features/live';
+import { PanelScreenshotServiceImpl } from './features/panel-screenshot/PanelScreenshotServiceImpl';
 import { LazyPanelDataErrorView } from './features/panel/components/LazyPanelDataErrorView';
 import { PanelRenderer } from './features/panel/components/PanelRenderer';
-import { PanelScreenshotServiceImpl } from './features/panel-screenshot/PanelScreenshotServiceImpl';
 import { DatasourceSrv } from './features/plugins/datasource_srv';
 import {
   getObservablePluginComponents,
@@ -133,6 +140,7 @@ import { QueryRunner } from './features/query/state/QueryRunner';
 import { runRequest } from './features/query/state/runRequest';
 import { initWindowRuntime } from './features/runtime/init';
 import { cleanupOldExpandedFolders } from './features/search/utils';
+import { starsSrv } from './features/stars/service';
 import { variableAdapters } from './features/variables/adapters';
 import { createAdHocVariableAdapter } from './features/variables/adhoc/adapter';
 import { createConstantVariableAdapter } from './features/variables/constant/adapter';
@@ -213,7 +221,7 @@ export class GrafanaApp {
       // This needs to be done after the `initEchoSrv` since it is being used under the hood.
       startMeasure('frontend_app_init');
 
-      if (getFeatureFlagClient().getBooleanValue(FlagKeys.CujTracking, false)) {
+      if (getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaCujTracking, false)) {
         setJourneyTracker(new JourneyTrackerImpl());
 
         // Initialize the journey registry (metadata + split triggers)
@@ -230,6 +238,7 @@ export class GrafanaApp {
           import('./core/journeys/panelEdit'),
           import('./core/journeys/datasourceConfigure'),
           import('./core/journeys/exploreToDashboard'),
+          import('./core/journeys/datasourcePickerSelect'),
         ]);
 
         // Warn about registry entries that have no start trigger wired up
@@ -245,9 +254,17 @@ export class GrafanaApp {
       setPanelDataErrorView(LazyPanelDataErrorView);
       setLocationSrv(locationService);
       setCorrelationsService(new CorrelationsService());
+      setKindRegistry(kindRegistry);
+      // Only reading is exposed, not the service's `clear` or `start`, and only the public fields of each row, copied.
+      setPageHistoryService({ getEntries: async () => (await pageHistorySrv.getEntries()).map(toPageHistoryItem) });
       setPanelScreenshotService(new PanelScreenshotServiceImpl());
       setEmbeddedDashboard(EmbeddedDashboardLazy);
       setTimeZoneResolver(() => contextSrv.user.timezone);
+      setVarMappingsEnabledResolver(
+        () =>
+          getFeatureFlagClient().getBooleanValue(FlagKeys.GrafanaPanelOptionInterpolation, false) &&
+          isActiveDashboardV2()
+      );
       initGrafanaLive();
       setCurrentUser(contextSrv.user);
 
@@ -278,6 +295,9 @@ export class GrafanaApp {
         bootTasks.push(contextSrv.fetchUserPermissions());
       }
       await Promise.all(bootTasks);
+      loadManifestKinds().catch((error) =>
+        logError(new Error('Failed to load the kinds of app manifests', { cause: error }))
+      );
 
       // Important that extension reducers are initialized before store
       addExtensionReducers();
@@ -285,6 +305,9 @@ export class GrafanaApp {
       if (appPluginMetasError !== undefined) {
         notifyAppPluginMetasError(appPluginMetasError);
       }
+
+      // After the store exists: the service reads and dispatches to it.
+      setStarsSrv(starsSrv);
 
       initExtensions();
 
@@ -408,10 +431,6 @@ export class GrafanaApp {
       setReturnToPreviousHook(useReturnToPreviousInternal);
       setMegaMenuOpenHook(useMegaMenuOpenInternal);
       setChromeHeaderHeightHook(useChromeHeaderHeight);
-
-      if (config.featureToggles.crashDetection) {
-        initializeCrashDetection();
-      }
 
       if (getFeatureFlagClient().getBooleanValue(FlagKeys.DashboardLevelTimeMacros, false)) {
         sceneUtils.registerVariableMacro('__from', DashboardLevelTimeMacro, true);

@@ -35,7 +35,7 @@ func TestDryRun_Create(t *testing.T) {
 			dw, err := newStorage(kind, m.mode, ls, us)
 			require.NoError(t, err)
 
-			obj, err := dw.Create(context.Background(), exampleObj, createFn, &metav1.CreateOptions{DryRun: dryRunAll})
+			obj, err := dw.Create(t.Context(), exampleObj, createFn, &metav1.CreateOptions{DryRun: dryRunAll})
 			require.NoError(t, err)
 			require.Equal(t, exampleObj, obj)
 
@@ -68,7 +68,7 @@ func TestDryRun_Delete(t *testing.T) {
 			dw, err := newStorage(kind, m.mode, ls, us)
 			require.NoError(t, err)
 
-			obj, _, err := dw.Delete(context.Background(), "foo", func(context.Context, runtime.Object) error { return nil }, &metav1.DeleteOptions{DryRun: dryRunAll})
+			obj, _, err := dw.Delete(t.Context(), "foo", func(context.Context, runtime.Object) error { return nil }, &metav1.DeleteOptions{DryRun: dryRunAll})
 			require.NoError(t, err)
 			require.Equal(t, exampleObj, obj)
 
@@ -101,7 +101,7 @@ func TestDryRun_Update(t *testing.T) {
 			dw, err := newStorage(kind, m.mode, ls, us)
 			require.NoError(t, err)
 
-			obj, _, err := dw.Update(context.Background(), "foo", updatedObjInfoObj{},
+			obj, _, err := dw.Update(t.Context(), "foo", updatedObjInfoObj{},
 				func(ctx context.Context, obj runtime.Object) error { return nil },
 				func(ctx context.Context, obj, old runtime.Object) error { return nil },
 				false, &metav1.UpdateOptions{DryRun: dryRunAll})
@@ -126,7 +126,7 @@ func TestDryRun_Update_WrapsObjInfoForLegacyReadModes(t *testing.T) {
 		dw, err := newStorage(kind, rest.Mode1, ls, us)
 		require.NoError(t, err)
 
-		_, _, err = dw.Update(context.Background(), "foo", updatedObjInfoObj{},
+		_, _, err = dw.Update(t.Context(), "foo", updatedObjInfoObj{},
 			func(ctx context.Context, obj runtime.Object) error { return nil },
 			func(ctx context.Context, obj, old runtime.Object) error { return nil },
 			false, &metav1.UpdateOptions{DryRun: dryRunAll})
@@ -150,7 +150,7 @@ func TestDryRun_Update_WrapsObjInfoForLegacyReadModes(t *testing.T) {
 		dw, err := newStorage(kind, rest.Mode2, ls, us)
 		require.NoError(t, err)
 
-		_, _, err = dw.Update(context.Background(), "foo", updatedObjInfoObj{},
+		_, _, err = dw.Update(t.Context(), "foo", updatedObjInfoObj{},
 			func(ctx context.Context, obj runtime.Object) error { return nil },
 			func(ctx context.Context, obj, old runtime.Object) error { return nil },
 			false, &metav1.UpdateOptions{DryRun: dryRunAll})
@@ -174,7 +174,7 @@ func TestDryRun_Update_WrapsObjInfoForLegacyReadModes(t *testing.T) {
 		dw, err := newStorage(kind, rest.Mode3, ls, us)
 		require.NoError(t, err)
 
-		_, _, err = dw.Update(context.Background(), "foo", updatedObjInfoObj{},
+		_, _, err = dw.Update(t.Context(), "foo", updatedObjInfoObj{},
 			func(ctx context.Context, obj runtime.Object) error { return nil },
 			func(ctx context.Context, obj, old runtime.Object) error { return nil },
 			false, &metav1.UpdateOptions{DryRun: dryRunAll})

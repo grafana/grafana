@@ -1,7 +1,6 @@
 package authenticator
 
 import (
-	"context"
 	"net/http"
 	"testing"
 
@@ -38,7 +37,7 @@ func TestAuthenticator(t *testing.T) {
 			TeamUIDs: []string{"team1", "team2"},
 		}
 
-		req = req.WithContext(identity.WithRequester(context.Background(), ident))
+		req = req.WithContext(identity.WithRequester(t.Context(), ident))
 		mockAuthenticator := &mockAuthenticator{}
 		auth := NewAuthenticator(mockAuthenticator)
 		res, ok, err := auth.AuthenticateRequest(req)
