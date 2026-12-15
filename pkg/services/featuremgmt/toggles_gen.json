@@ -2464,7 +2464,8 @@
       "metadata": {
         "name": "datasourcesApiServerEnableHealthEndpointRedirect",
         "resourceVersion": "1789554268270",
-        "creationTimestamp": "2026-04-09T13:41:22Z"
+        "creationTimestamp": "2026-04-09T13:41:22Z",
+        "deletionTimestamp": "2026-12-15T15:24:21Z"
       },
       "spec": {
         "description": "Redirect datasource health requests from the legacy API routes to the new datasource api group endpoints.",
