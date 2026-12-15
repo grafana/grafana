@@ -20,7 +20,9 @@ import { LogTimelineViewer } from '../state-history/LogTimelineViewer';
 import { useFrameSubset } from '../state-history/LokiStateHistory';
 import { type LogRecord, historyDataFrameToLogRecords } from '../state-history/common';
 
-import { EventState, type FilterType, LIMIT_EVENTS } from './EventListSceneObject';
+import { LIMIT_EVENTS } from './constants';
+import { type FilterType } from './EventListSceneObject';
+import { EventState } from './EventState';
 import { HistoryErrorMessage } from './HistoryErrorMessage';
 import { logRecordsToDataFrameForState } from './utils';
 

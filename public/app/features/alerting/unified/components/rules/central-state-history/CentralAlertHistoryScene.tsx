@@ -45,8 +45,6 @@ import { alertStateHistoryDatasource, useRegisterHistoryRuntimeDataSource } from
 import { HistoryEventsListObject } from './EventListSceneObject';
 import { StateFilterValues } from './constants';
 
-export const STATE_FILTER_TO = 'STATE_FILTER_TO';
-export const STATE_FILTER_FROM = 'STATE_FILTER_FROM';
 /**
  *
  * This scene shows the history of the alert state changes.
