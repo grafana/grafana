@@ -111,6 +111,39 @@ func TestIntegrationRemoteLegacyPermissionsGRPC(t *testing.T) {
 	}
 }
 
+func TestIntegrationRemoteLegacyPermissionsIdentityType(t *testing.T) {
+	testutil.SkipIntegrationTestInShortMode(t)
+	sql := db.NewTestStore(t)
+	seedRemoteIdentity(t, sql)
+	require.NoError(t, sql.WithDbSession(t.Context(), func(sess *db.Session) error {
+		now := time.Now()
+		_, err := sess.Insert(&user.User{ID: 8, UID: "sa-8", Login: "sa-remote", Email: "sa@example.com", IsServiceAccount: true, Created: now, Updated: now},
+			&org.OrgUser{OrgID: 1, UserID: 8, Role: org.RoleViewer, Created: now, Updated: now})
+		return err
+	}))
+	client := startRemoteReplica(t, legacypermissions.NewEnforcedLoader(legacysql.NewDatabaseProvider(sql), resourcepermissions.NewActionSetService(), authcache.NewLocalCache(authcache.Config{}), loaderConfig(true), nil, nil))
+	for _, tc := range []struct {
+		name string
+		kind string
+		uid  string
+		code codes.Code
+	}{
+		{name: "user", kind: "user", uid: "user-7"},
+		{name: "user by numeric ID", kind: "user", uid: "7"},
+		{name: "service account", kind: "service-account", uid: "sa-8"},
+		{name: "service account by numeric ID", kind: "service-account", uid: "8"},
+		{name: "user sent as service account", kind: "service-account", uid: "user-7", code: codes.PermissionDenied},
+		{name: "service account sent as user", kind: "user", uid: "sa-8", code: codes.PermissionDenied},
+		{name: "service account sent as user by numeric ID", kind: "user", uid: "8", code: codes.PermissionDenied},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req := &authzv1.LegacyGetUserPermissionsRequest{Namespace: "stacks-1", Identity: &authzv1.LegacyPermissionIdentity{Type: tc.kind, Uid: tc.uid}}
+			_, err := tryReceivePermissions(t, client, req)
+			require.Equal(t, tc.code, status.Code(err), err)
+		})
+	}
+}
+
 // TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUser covers identities
 // that have no user row. The server sets their org role.
 func TestIntegrationRemoteLegacyPermissionsIdentitiesWithoutUser(t *testing.T) {
