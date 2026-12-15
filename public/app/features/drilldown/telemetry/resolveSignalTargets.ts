@@ -10,7 +10,8 @@ export type ConfiguredSignal = Extract<TelemetrySignal, 'log' | 'trace' | 'profi
 export type SignalTarget =
   | {
       status: 'resolved';
-      configName: string;
+      /** The telemetry config that gave the target. A service found by a label in a data source has none. */
+      configName?: string;
       datasourceUid: string;
       filters: TargetFilter[];
     }

@@ -9325,6 +9325,9 @@
       "profiles": "Profiles",
       "traces": "Traces"
     },
+    "fallback": {
+      "ambiguous": "Several services match: {{values}}"
+    },
     "panel": {
       "not-configured": "Not set up yet",
       "not-measured": "Not measured"
