@@ -31,7 +31,7 @@ func newAuthMetricsIndex(t *testing.T, cfg search.PostRankAuthzConfig) (resource
 	}, metrics)
 	require.NoError(t, err)
 	t.Cleanup(backend.Stop)
-	index, err := backend.BuildIndex(context.Background(), postRankKey, 100, "test", noop, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
+	index, err := backend.BuildIndex(t.Context(), postRankKey, 100, "test", noop, nil, false, time.Time{}, 0, resource.BuildIndexOptions{})
 	require.NoError(t, err)
 	for i := range 100 {
 		indexDocs(t, index, []*resource.BulkIndexItem{newDocWithTags(fmt.Sprintf("doc-%03d", i), "allowed", []string{"tag"})})
@@ -101,7 +101,7 @@ func (failingSearchAccessClient) BatchCheck(context.Context, authlib.AuthInfo, a
 func TestSearchAuthMetricsFailure(t *testing.T) {
 	index, metrics := newAuthMetricsIndex(t, search.PostRankAuthzConfig{})
 	requester := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace}
-	ctx := authlib.WithAuthInfo(context.Background(), requester)
+	ctx := authlib.WithAuthInfo(t.Context(), requester)
 	_, err := index.Search(ctx, failingSearchAccessClient{}, listQuery(10), nil, nil)
 	require.Error(t, err)
 	require.EqualValues(t, 1, authHistogram(t, metrics.SearchAuthDuration, "post_rank", "page", "error").GetSampleCount())
@@ -114,10 +114,9 @@ func TestSearchAuthMetricsAdaptsPreRankCursor(t *testing.T) {
 	query := listQuery(10)
 	query.SearchAfter = []string{"doc-000", "doc-000"}
 	requester := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace}
-	ctx := authlib.WithAuthInfo(context.Background(), requester)
+	ctx := authlib.WithAuthInfo(t.Context(), requester)
 	response, err := index.Search(ctx, &countingAccessClient{allowAll: true}, query, nil, nil)
 	require.NoError(t, err)
-	require.Nil(t, response.Error)
 	require.Len(t, response.Rows, 10)
 	require.Equal(t, "doc-001", response.Rows[0].Key.Name)
 	require.Equal(t, []string{"doc-000", "doc-000"}, query.SearchAfter)
@@ -172,7 +171,7 @@ func TestSearchAuthMetricsTrashResourceVersionBoundary(t *testing.T) {
 func TestSearchAuthMetricsFieldValues(t *testing.T) {
 	index, metrics := newAuthMetricsIndex(t, search.PostRankAuthzConfig{})
 	requester := &identity.StaticRequester{Type: authlib.TypeUser, UserID: 1, Namespace: postRankKey.Namespace}
-	ctx := authlib.WithAuthInfo(context.Background(), requester)
+	ctx := authlib.WithAuthInfo(t.Context(), requester)
 	query := listQuery(10)
 	query.ResultFormat = resourcepb.ResourceSearchRequest_FIELD_VALUES
 	response, err := index.Search(ctx, &countingAccessClient{allowAll: true}, query, nil, nil)

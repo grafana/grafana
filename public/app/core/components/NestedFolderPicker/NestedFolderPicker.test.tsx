@@ -1,9 +1,11 @@
-import { fireEvent, render, screen, waitFor, within } from 'test/test-utils';
+import { http, HttpResponse } from 'msw';
+import { createRef } from 'react';
+import { act, fireEvent, render, screen, waitFor, within } from 'test/test-utils';
 
 import { config, setBackendSrv } from '@grafana/runtime';
-import { getCustomSearchHandler } from '@grafana/test-utils/handlers';
+import { getCustomSearchHandler, PROVISIONING_API_BASE, searchRoute } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
-import { getFolderFixtures } from '@grafana/test-utils/unstable';
+import { folderHandlers, getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { ManagerKind } from 'app/features/apiserver/types';
 import { resolveStarredFolders } from 'app/features/stars/folders';
@@ -85,6 +87,25 @@ describe('NestedFolderPicker', () => {
     jest.resetAllMocks();
   });
 
+  it('exposes the trigger ref again after closing the folder search', async () => {
+    const triggerRef = createRef<HTMLButtonElement>();
+    const { user } = render(<NestedFolderPicker triggerRef={triggerRef} onChange={mockOnChange} />);
+    const button = await screen.findByRole('button', { name: 'Select folder' });
+    expect(triggerRef.current).toBe(button);
+
+    await user.click(button);
+
+    const input = screen.getByRole('combobox');
+    expect(input).toHaveFocus();
+    expect(triggerRef.current).toBeNull();
+
+    await user.keyboard('{Escape}');
+
+    const restoredButton = await screen.findByRole('button', { name: 'Select folder' });
+    expect(triggerRef.current).toBe(restoredButton);
+    expect(restoredButton).toHaveFocus();
+  });
+
   it('renders a button with the correct label when no folder is selected', async () => {
     render(<NestedFolderPicker onChange={mockOnChange} />);
     expect(await screen.findByRole('button', { name: 'Select folder' })).toBeInTheDocument();
@@ -95,6 +116,56 @@ describe('NestedFolderPicker', () => {
     expect(
       await screen.findByRole('button', { name: `Select folder: ${folderA.item.title} currently selected` })
     ).toBeInTheDocument();
+  });
+
+  it('shows the badge of a selected plugin folder without its lock', async () => {
+    const folder = folderHandlers.buildFolderResource({
+      uid: folderA.item.uid,
+      title: folderA.item.title,
+      managedBy: ManagerKind.Plugin,
+      managerId: 'my-app',
+    });
+    server.use(http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json(folder)));
+
+    render(<NestedFolderPicker onChange={mockOnChange} value={folderA.item.uid} />);
+
+    const trigger = await screen.findByRole('button', {
+      name: `Select folder: ${folderA.item.title} currently selected`,
+    });
+    expect(within(trigger).getByTestId('icon-exchange-alt')).toBeInTheDocument();
+    expect(within(trigger).queryByTestId('icon-exchange-alt-lock')).not.toBeInTheDocument();
+  });
+
+  it('shows the lock of a selected folder in a read-only repository', async () => {
+    config.provisioningEnabled = true;
+    const folder = folderHandlers.buildFolderResource({
+      uid: folderA.item.uid,
+      title: folderA.item.title,
+      managedBy: ManagerKind.Repo,
+      managerId: 'repo-1',
+    });
+    const readOnlyRepository = { name: 'repo-1', title: 'My Repo', type: 'github', target: 'folder', workflows: [] };
+    server.use(
+      http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json(folder)),
+      http.get(`${PROVISIONING_API_BASE}/settings`, () => HttpResponse.json({ items: [readOnlyRepository] }))
+    );
+
+    render(<NestedFolderPicker onChange={mockOnChange} value={folderA.item.uid} />);
+
+    const trigger = await screen.findByRole('button', {
+      name: `Select folder: ${folderA.item.title} currently selected`,
+    });
+    expect(await within(trigger).findByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
+  });
+
+  it('is disabled when the viewer has no access to the selected folder', async () => {
+    server.use(
+      http.get(folderHandlers.FOLDER_BY_NAME, () => HttpResponse.json({ message: 'Forbidden' }, { status: 403 }))
+    );
+
+    render(<NestedFolderPicker onChange={mockOnChange} value={folderA.item.uid} />);
+
+    expect(await screen.findByRole('button', { name: 'Select folder' })).toBeDisabled();
   });
 
   it('clicking the button opens the folder picker', async () => {
@@ -543,6 +614,70 @@ describe('NestedFolderPicker', () => {
       expect(screen.queryByLabelText('Team folders')).not.toBeInTheDocument();
       expect(screen.queryByLabelText('Team Folder One')).not.toBeInTheDocument();
     });
+
+    it('expands a team folder in place and leaves its row in the tree closed', async () => {
+      useGetTeamFoldersMock.mockReturnValue({
+        foldersByTeam: [{ team: { name: 'Team A' }, folders: [{ name: folderA.item.uid, title: folderA.item.title }] }],
+        isLoading: false,
+        error: undefined,
+      });
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await waitFor(() => expect(screen.getAllByRole('treeitem', { name: folderA.item.title })).toHaveLength(2));
+
+      // The team row comes first.
+      const [teamRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      // Note: we need to use mouseDown here because userEvent's click event doesn't get prevented correctly
+      fireEvent.mouseDown(within(teamRow).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+
+      const child = await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+      const rows = screen.getAllByRole('treeitem');
+      expect(rows.slice(rows.indexOf(teamRow) + 1, rows.indexOf(teamRow) + 4)).toContain(child);
+      expect(Number(child.getAttribute('aria-level'))).toBe(Number(teamRow.getAttribute('aria-level')) + 1);
+
+      // Closing the section brings the folder's row in the tree into the list's window.
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'Collapse folder Team folders' }));
+      expect(await screen.findByRole('treeitem', { name: folderA.item.title })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+      expect(screen.queryByRole('treeitem', { name: folderA_folderA.item.title })).not.toBeInTheDocument();
+
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'Expand folder Team folders' }));
+      fireEvent.mouseDown(await screen.findByRole('button', { name: `Collapse folder ${folderA.item.title}` }));
+      expect(screen.queryByRole('treeitem', { name: folderA_folderA.item.title })).not.toBeInTheDocument();
+    });
+
+    it('keeps the open state of a subfolder under a team folder apart from the tree', async () => {
+      useGetTeamFoldersMock.mockReturnValue({
+        foldersByTeam: [{ team: { name: 'Team A' }, folders: [{ name: folderA.item.uid, title: folderA.item.title }] }],
+        isLoading: false,
+        error: undefined,
+      });
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await waitFor(() => expect(screen.getAllByRole('treeitem', { name: folderA.item.title })).toHaveLength(2));
+
+      const [teamRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      fireEvent.mouseDown(within(teamRow).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      const teamChild = await screen.findByRole('treeitem', { name: folderA_folderB.item.title });
+      fireEvent.mouseDown(
+        within(teamChild).getByRole('button', { name: `Expand folder ${folderA_folderB.item.title}` })
+      );
+      await waitFor(() =>
+        expect(screen.getByRole('treeitem', { name: folderA_folderB.item.title })).toHaveAttribute(
+          'aria-expanded',
+          'true'
+        )
+      );
+
+      fireEvent.mouseDown(screen.getByRole('button', { name: 'Collapse folder Team folders' }));
+      fireEvent.mouseDown(await screen.findByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      expect(await screen.findByRole('treeitem', { name: folderA_folderB.item.title })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+    });
   });
 
   // Folder stars come from the collections API, so the section renders on either folder tree.
@@ -590,6 +725,270 @@ describe('NestedFolderPicker', () => {
       await user.click(await screen.findByRole('button', { name: 'Select folder' }));
 
       await waitFor(() => expect(resolveStarredFoldersMock).toHaveBeenCalledWith(['starred-folder-1'], 'edit'));
+    });
+
+    it('expands and collapses a starred folder in place with the keyboard', async () => {
+      useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+      useStarredItemsMock.mockReturnValue({ data: [folderA.item.uid], error: undefined });
+      resolveStarredFoldersMock.mockResolvedValue([
+        { kind: 'folder', uid: folderA.item.uid, title: folderA.item.title },
+      ]);
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await waitFor(() => expect(screen.getAllByRole('treeitem', { name: folderA.item.title })).toHaveLength(2));
+
+      // "Starred folders" is the first row and its folder the second.
+      await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}');
+
+      const child = await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+      const [starredRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      expect(starredRow).toHaveAttribute('aria-expanded', 'true');
+      expect(Number(child.getAttribute('aria-level'))).toBe(Number(starredRow.getAttribute('aria-level')) + 1);
+
+      await user.keyboard('{ArrowLeft}');
+      expect(screen.queryByRole('treeitem', { name: folderA_folderA.item.title })).not.toBeInTheDocument();
+      expect(starredRow).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('points an open starred folder at the subfolders listed under it', async () => {
+      useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+      useStarredItemsMock.mockReturnValue({ data: [folderA.item.uid], error: undefined });
+      resolveStarredFoldersMock.mockResolvedValue([
+        { kind: 'folder', uid: folderA.item.uid, title: folderA.item.title },
+      ]);
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await waitFor(() => expect(screen.getAllByRole('treeitem', { name: folderA.item.title })).toHaveLength(2));
+
+      const [starredRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      fireEvent.mouseDown(within(starredRow).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+
+      const subfolderIds = [folderA_folderA, folderA_folderB, folderA_folderC].map(
+        (folder) => screen.getByRole('treeitem', { name: folder.item.title }).id
+      );
+      expect(starredRow.getAttribute('aria-owns')?.split(' ').sort()).toEqual(subfolderIds.sort());
+    });
+
+    it('gives each listed copy of a folder its own row id', async () => {
+      useGetTeamFoldersMock.mockReturnValue({
+        foldersByTeam: [{ team: { name: 'Team A' }, folders: [{ name: folderA.item.uid, title: folderA.item.title }] }],
+        isLoading: false,
+        error: undefined,
+      });
+      useStarredItemsMock.mockReturnValue({ data: [folderA.item.uid], error: undefined });
+      resolveStarredFoldersMock.mockResolvedValue([
+        { kind: 'folder', uid: folderA.item.uid, title: folderA.item.title },
+      ]);
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await screen.findByRole('treeitem', { name: 'Starred folders' });
+
+      const [teamRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      fireEvent.mouseDown(within(teamRow).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+      // The list reuses row elements by position, so look the starred row up again once the team row has opened.
+      const [, starredRow] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      fireEvent.mouseDown(within(starredRow).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('treeitem', { name: folderA_folderA.item.title })).toHaveLength(2)
+      );
+
+      const rows = screen.getAllByRole('treeitem');
+      const ids = rows.map((row) => row.id);
+      expect(new Set(ids).size).toBe(ids.length);
+
+      const starredChild = rows[rows.indexOf(starredRow) + 1];
+      await user.keyboard('{ArrowDown}'.repeat(rows.indexOf(starredChild) + 1));
+      const activeId = screen.getByRole('combobox').getAttribute('aria-activedescendant');
+      expect(document.getElementById(activeId ?? '')).toBe(starredChild);
+    });
+
+    it('keeps a starred subfolder apart from its copy under its starred parent', async () => {
+      useGetTeamFoldersMock.mockReturnValue({ foldersByTeam: [], isLoading: false, error: undefined });
+      useStarredItemsMock.mockReturnValue({ data: [folderA.item.uid, folderA_folderA.item.uid], error: undefined });
+      resolveStarredFoldersMock.mockResolvedValue([
+        { kind: 'folder', uid: folderA.item.uid, title: folderA.item.title },
+        { kind: 'folder', uid: folderA_folderA.item.uid, title: folderA_folderA.item.title },
+      ]);
+      const { user } = render(<NestedFolderPicker permission="view" onChange={mockOnChange} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      await screen.findByRole('treeitem', { name: folderA_folderA.item.title });
+
+      const [starredParent] = screen.getAllByRole('treeitem', { name: folderA.item.title });
+      fireEvent.mouseDown(within(starredParent).getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('treeitem', { name: folderA_folderA.item.title })).toHaveLength(2)
+      );
+
+      // The copy under the starred parent comes first.
+      const [nested] = screen.getAllByRole('treeitem', { name: folderA_folderA.item.title });
+      fireEvent.mouseDown(within(nested).getByRole('button', { name: `Expand folder ${folderA_folderA.item.title}` }));
+      await waitFor(() =>
+        expect(screen.getAllByRole('treeitem', { name: folderA_folderA.item.title })[0]).toHaveAttribute(
+          'aria-expanded',
+          'true'
+        )
+      );
+      const [, starredEntry] = screen.getAllByRole('treeitem', { name: folderA_folderA.item.title });
+      expect(starredEntry).toHaveAttribute('aria-expanded', 'false');
+
+      const ids = screen.getAllByRole('treeitem').map((row) => row.id);
+      expect(new Set(ids).size).toBe(ids.length);
+    });
+  });
+
+  describe('read only folders', () => {
+    const readOnlyFlags = { 'grafana.folderPickerFolderEditAccess': true };
+
+    afterEach(async () => {
+      await act(async () => {
+        setTestFlags();
+      });
+    });
+
+    beforeEach(() => {
+      // The shared handler ignores `include`, so answer as the server would
+      server.use(
+        getCustomSearchHandler([
+          { resource: 'folders', name: folderA.item.uid, title: folderA.item.title, field: { canCreate: true } },
+          { resource: 'folders', name: folderC.item.uid, title: folderC.item.title, field: { canCreate: false } },
+        ])
+      );
+    });
+
+    it('shows folders the user cannot pick as read only, and does not select them', async () => {
+      setTestFlags(readOnlyFlags);
+      const { user } = render(<NestedFolderPicker onChange={mockOnChange} permission="create" />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+
+      const readOnlyRow = await screen.findByRole('treeitem', { name: new RegExp(folderC.item.title) });
+      expect(within(readOnlyRow).getByRole('img', { name: 'Read only' })).toBeInTheDocument();
+      expect(readOnlyRow).toHaveAttribute('aria-disabled', 'true');
+
+      await user.click(within(readOnlyRow).getByText(folderC.item.title));
+      expect(mockOnChange).not.toHaveBeenCalled();
+
+      const editableRow = screen.getByRole('treeitem', { name: folderA.item.title });
+      expect(within(editableRow).queryByRole('img', { name: 'Read only' })).not.toBeInTheDocument();
+      await user.click(within(editableRow).getByText(folderA.item.title));
+      expect(mockOnChange).toHaveBeenCalledWith(folderA.item.uid, folderA.item.title);
+    });
+
+    it('does not select a read only folder with the keyboard', async () => {
+      setTestFlags(readOnlyFlags);
+      const { user } = render(<NestedFolderPicker onChange={mockOnChange} permission="create" />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+
+      const readOnlyRow = await screen.findByRole('treeitem', { name: new RegExp(folderC.item.title) });
+      const input = screen.getByRole('combobox');
+      for (let i = 0; i < 20 && input.getAttribute('aria-activedescendant') !== readOnlyRow.id; i++) {
+        await user.keyboard('{ArrowDown}');
+      }
+      expect(input).toHaveAttribute('aria-activedescendant', readOnlyRow.id);
+
+      await user.keyboard('{Enter}');
+      expect(mockOnChange).not.toHaveBeenCalled();
+    });
+
+    it('filters browse and typed search on create permission, and leaves read only folders out of typed search', async () => {
+      setTestFlags(readOnlyFlags);
+      const requests: URLSearchParams[] = [];
+      // A server without include support filters by the requested permission and never sets canCreate
+      server.use(
+        http.get(searchRoute, ({ request }) => {
+          const params = new URL(request.url).searchParams;
+          requests.push(params);
+          const hits = [{ resource: 'folders', name: folderA.item.uid, title: folderA.item.title }];
+          if (!params.has('permission')) {
+            hits.push({ resource: 'folders', name: folderC.item.uid, title: folderC.item.title });
+          }
+          return HttpResponse.json({ totalHits: hits.length, hits });
+        })
+      );
+      const { user } = render(<NestedFolderPicker onChange={mockOnChange} permission="create" />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+      expect(await screen.findByLabelText(folderA.item.title)).toBeInTheDocument();
+      expect(screen.queryByLabelText(folderC.item.title)).not.toBeInTheDocument();
+
+      fireEvent.change(screen.getByPlaceholderText('Search folders'), { target: { value: 'Folder' } });
+      await waitFor(() => expect(requests.some((params) => params.get('query') === 'Folder')).toBe(true));
+
+      for (const params of requests) {
+        const isTypedSearch = params.has('query');
+        expect(params.get('permission')).toBe('create');
+        expect(params.get('include')).toBe(isTypedSearch ? null : 'pathToCreatable');
+      }
+    });
+
+    it('lets the user expand a read only folder and pick a folder inside it', async () => {
+      setTestFlags(readOnlyFlags);
+      server.use(
+        http.get(searchRoute, ({ request }) => {
+          const parent = new URL(request.url).searchParams.get('folder');
+          const hits =
+            parent === folderA.item.uid
+              ? [
+                  {
+                    resource: 'folders',
+                    name: folderA_folderA.item.uid,
+                    title: folderA_folderA.item.title,
+                    folder: folderA.item.uid,
+                    field: { canCreate: true },
+                  },
+                ]
+              : [
+                  {
+                    resource: 'folders',
+                    name: folderA.item.uid,
+                    title: folderA.item.title,
+                    field: { canCreate: false },
+                  },
+                ];
+          return HttpResponse.json({ totalHits: hits.length, hits });
+        })
+      );
+      const { user } = render(<NestedFolderPicker onChange={mockOnChange} permission="create" />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+
+      const readOnlyRow = await screen.findByRole('treeitem', { name: new RegExp(folderA.item.title) });
+      expect(readOnlyRow).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.mouseDown(screen.getByRole('button', { name: `Expand folder ${folderA.item.title}` }));
+
+      await user.click(await screen.findByLabelText(folderA_folderA.item.title));
+      expect(mockOnChange).toHaveBeenCalledWith(folderA_folderA.item.uid, folderA_folderA.item.title);
+    });
+
+    it.each<{
+      name: string;
+      flags: Parameters<typeof setTestFlags>[0];
+      permission: 'edit' | 'create';
+      sent: 'edit' | 'create';
+    }>([
+      { name: 'the feature flag is off', flags: {}, permission: 'create', sent: 'create' },
+      { name: 'the picker does not opt in', flags: readOnlyFlags, permission: 'edit', sent: 'edit' },
+    ])('does not show read only folders when $name', async ({ flags, permission, sent }) => {
+      setTestFlags(flags);
+      const requests: URLSearchParams[] = [];
+      server.use(
+        http.get(searchRoute, ({ request }) => {
+          requests.push(new URL(request.url).searchParams);
+          const hits = [
+            { resource: 'folders', name: folderA.item.uid, title: folderA.item.title, field: { canCreate: false } },
+          ];
+          return HttpResponse.json({ totalHits: hits.length, hits });
+        })
+      );
+      const { user } = render(<NestedFolderPicker onChange={mockOnChange} permission={permission} />);
+      await user.click(await screen.findByRole('button', { name: 'Select folder' }));
+
+      expect(await screen.findByLabelText(folderA.item.title)).toBeInTheDocument();
+      expect(screen.queryByRole('img', { name: 'Read only' })).not.toBeInTheDocument();
+      expect(requests.length).toBeGreaterThan(0);
+      for (const params of requests) {
+        expect(params.get('permission')).toBe(sent);
+        expect(params.has('include')).toBe(false);
+      }
     });
   });
 });

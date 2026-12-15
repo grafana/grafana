@@ -46,6 +46,8 @@ jest.mock('app/api/clients/provisioning/v0alpha1', () => ({
 jest.mock('./Migrate/hooks/useMigrationData', () => ({
   useMigrationData: jest.fn(() => ({
     data: [],
+    containers: [],
+    allFolders: [],
     isLoading: false,
     isError: false,
     failedKinds: [],

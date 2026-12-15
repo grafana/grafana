@@ -1,4 +1,4 @@
-import { HttpResponse, http } from 'msw';
+import { HttpResponse, type HttpResponseResolver, http } from 'msw';
 
 import { mockSilences } from 'app/features/alerting/unified/mocks';
 import { MOCK_DATASOURCE_UID_BROKEN_ALERTMANAGER } from 'app/features/alerting/unified/mocks/server/handlers/datasources';
@@ -50,5 +50,11 @@ export const silenceCreateHandler = () =>
     HttpResponse.json({ silenceId: '4bda5b38-7939-4887-9ec2-16323b8e3b4e' })
   );
 
-const handlers = [silencesListHandler(), silenceGetHandler(), silenceCreateHandler()];
+export type SilenceDeleteResolver = HttpResponseResolver<{ datasourceUid: string; uuid: string }>;
+
+export const silenceDeleteHandler = (
+  resolver: SilenceDeleteResolver = () => HttpResponse.json({ message: 'silence deleted' })
+) => http.delete('/api/alertmanager/:datasourceUid/api/v2/silence/:uuid', resolver);
+
+const handlers = [silencesListHandler(), silenceGetHandler(), silenceCreateHandler(), silenceDeleteHandler()];
 export default handlers;

@@ -9,6 +9,30 @@ export class Controls extends PageObject {
     return this.getByGrafanaSelector(this.selectors.pages.Dashboard.Controls);
   }
 
+  /** Returns the dashboard Undo button */
+  getUndoButton(): Locator {
+    return this.getContainer().getByTestId(this.selectors.pages.Dashboard.EditHistory.undo);
+  }
+
+  /** Returns the dashboard Redo button */
+  getRedoButton(): Locator {
+    return this.getContainer().getByTestId(this.selectors.pages.Dashboard.EditHistory.redo);
+  }
+
+  /** Undoes the latest dashboard edit */
+  async undo() {
+    await test.step('Undo dashboard edit', async () => {
+      await this.getUndoButton().click();
+    });
+  }
+
+  /** Redoes the last undone dashboard edit */
+  async redo() {
+    await test.step('Redo dashboard edit', async () => {
+      await this.getRedoButton().click();
+    });
+  }
+
   /** Returns the edit-mode toolbar button matching the given label ("Edit" or "Exit edit") */
   private getEditButton(buttonLabel: RegExp): Locator {
     return this.getByGrafanaSelector(this.selectors.components.NavToolbar.editDashboard.editButton).filter({
@@ -48,6 +72,30 @@ export class Controls extends PageObject {
     });
   }
 
+  /** Opens the save drawer without saving */
+  async openSaveDrawer() {
+    await test.step('Open save drawer', async () => {
+      await this.getByGrafanaSelector(this.selectors.components.NavToolbar.editDashboard.saveButton).click();
+    });
+  }
+
+  /** Returns the open save drawer */
+  getSaveDrawer(): Locator {
+    return this.page.getByRole('dialog', { name: 'Save dashboard', exact: true });
+  }
+
+  /** Returns the Save button inside the save drawer */
+  getSaveDrawerSaveButton(): Locator {
+    return this.getSaveDrawer().getByTestId(this.selectors.components.Drawer.DashboardSaveDrawer.saveButton);
+  }
+
+  /** Closes the save drawer without saving */
+  async closeSaveDrawer() {
+    await test.step('Close save drawer', async () => {
+      await this.getSaveDrawer().getByTestId(this.selectors.components.Drawer.General.close).click();
+    });
+  }
+
   /** Opens the share snapshot drawer via the share button's arrow menu */
   async openShareSnapshotDrawer() {
     await test.step('Open share snapshot drawer', async () => {
@@ -60,6 +108,18 @@ export class Controls extends PageObject {
   async goBackToDashboard() {
     await test.step('Go back to dashboard', async () => {
       await this.getByGrafanaSelector(this.selectors.components.NavToolbar.editDashboard.backToDashboardButton).click();
+    });
+  }
+
+  /** Returns the panel editor's Discard button in the edit toolbar */
+  getDiscardButton(): Locator {
+    return this.getByGrafanaSelector(this.selectors.components.NavToolbar.editDashboard.discardChangesButton);
+  }
+
+  /** Discards the panel editor's changes and closes the editor */
+  async discardPanelChanges() {
+    await test.step('Discard panel changes', async () => {
+      await this.getDiscardButton().click();
     });
   }
 

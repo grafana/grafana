@@ -211,6 +211,60 @@ export function getUniqueFieldName(field: Field, frame?: DataFrame) {
 }
 
 /**
+ * Stores the unique id of each field of these frames in its state, but not of their nested frames.
+ * Call it again after the fields or their display names change.
+ */
+export function cacheFieldUniqueIds(frames: DataFrame[]) {
+  frames.forEach((frame) => cacheFrameUniqueIds(frame, frames));
+}
+
+/**
+ * A name for the field that no other field in its frame has. That is its display name, or for a
+ * display name several fields share, the name and the field's place among them, like `Value [2]`.
+ * Like getFieldDisplayName, it returns the cached id when there is one.
+ */
+export function getFieldUniqueId(field: Field, frame?: DataFrame, allFrames?: DataFrame[]): string {
+  if (field.state?.uniqueId === undefined && frame?.fields.includes(field)) {
+    cacheFrameUniqueIds(frame, allFrames);
+  }
+  return field.state?.uniqueId ?? getFieldDisplayName(field, frame, allFrames);
+}
+
+/**
+ * The unique ids of the frame's fields, in order, from the display names they have now. Unlike
+ * cacheFieldUniqueIds, it doesn't store them.
+ */
+export function getFieldUniqueIds(frame: DataFrame, allFrames?: DataFrame[]): string[] {
+  const names = frame.fields.map((field) => field.state?.displayName ?? getFieldDisplayName(field, frame, allFrames));
+  const counts = new Map<string, number>();
+  names.forEach((name) => counts.set(name, (counts.get(name) ?? 0) + 1));
+  // Suffixes skip every real display name, so a field named `Value [1]` keeps that name.
+  const taken = new Set(names);
+  const next = new Map<string, number>();
+  return names.map((name) => {
+    if (counts.get(name)! === 1) {
+      return name;
+    }
+    let n = next.get(name) ?? 1;
+    while (taken.has(`${name} [${n}]`)) {
+      n++;
+    }
+    next.set(name, n + 1);
+    const id = `${name} [${n}]`;
+    taken.add(id);
+    return id;
+  });
+}
+
+function cacheFrameUniqueIds(frame: DataFrame, allFrames?: DataFrame[]) {
+  getFieldUniqueIds(frame, allFrames).forEach((id, index) => {
+    const field = frame.fields[index];
+    field.state = field.state ?? {};
+    field.state.uniqueId = id;
+  });
+}
+
+/**
  * Checks all data frames and return name of label if there is only one label name in all frames
  */
 function getSingleLabelName(frames: DataFrame[]): string | null {

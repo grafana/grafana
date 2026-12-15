@@ -2,12 +2,13 @@ import { css } from '@emotion/css';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { Checkbox, Icon, IconButton, Text, useStyles2 } from '@grafana/ui';
+import { Badge, Checkbox, Icon, IconButton, Text, useStyles2 } from '@grafana/ui';
 import { getSvgSize } from '@grafana/ui/internal';
 import { Indent } from 'app/core/components/Indent/Indent';
 
 import { resourceKey } from './hooks/useMigrationData';
 import { type FolderNode } from './tree';
+import { unsupportedKindIcon, unsupportedKindLabel } from './unsupported';
 
 const CHEVRON_SIZE = 'md';
 const ICON_SIZE = 'sm';
@@ -20,36 +21,31 @@ interface FolderEntryProps {
   /** UIDs of the expanded folders, shared by the whole tree. */
   expanded: Set<string>;
   selectedFolderUids: Set<string>;
-  /** Composite keys (see `resourceKey`) of individually-ticked resources. */
-  selectedResourceKeys: Set<string>;
-  /** Composite keys of resources covered by a selected folder. */
-  folderCoveredResourceKeys: Set<string>;
   onToggleExpanded: (uid: string) => void;
   /** For each folder, the folders in its subtree (itself included) that hold resources. */
   subtreeUids: Map<string, string[]>;
   onSetFolderSelected: (uid: string, selected: boolean) => void;
-  onToggleResource: (key: string) => void;
 }
 
 /**
- * A folder in the Resources to migrate tree. Selection is recursive: ticking a
- * folder selects every resource nested inside. A folder
- * with no resources of its own is ticked when everything beneath it is.
+ * A folder in the Resources to migrate tree. Only folders can be selected: ticking one selects every
+ * resource nested inside, and the resources are shown but cannot be ticked on their own. A folder
+ * with no resources of its own is ticked when everything beneath it is. A folder that holds
+ * unsupported resources, or sits under one that does, carries a warning but can still be selected;
+ * the unsupported resources are not migrated.
  */
 export function FolderEntry({
   node,
   depth,
   expanded,
   selectedFolderUids,
-  selectedResourceKeys,
-  folderCoveredResourceKeys,
   onToggleExpanded,
   subtreeUids,
   onSetFolderSelected,
-  onToggleResource,
 }: FolderEntryProps) {
   const styles = useStyles2(getStyles);
   const { row: folder, children } = node;
+  const { warning, unsupportedResources } = folder;
   const isExpanded = expanded.has(folder.uid);
   const coveredUids = subtreeUids.get(folder.uid) ?? [];
   // A folder with resources of its own has its own state. A folder that only
@@ -104,6 +100,20 @@ export function FolderEntry({
               {folder.path.join(' / ')}
             </Text>
           )}
+          {warning === 'unsupported' && (
+            <Badge
+              color="orange"
+              icon="exclamation-triangle"
+              text={t('provisioning.migrate.badge-unsupported', 'Contains unsupported resources')}
+            />
+          )}
+          {warning === 'parent' && (
+            <Badge
+              color="darkgrey"
+              icon="info-circle"
+              text={t('provisioning.migrate.badge-parent-unsupported', 'Parent contains unsupported resources')}
+            />
+          )}
         </div>
       </div>
       {isExpanded && (
@@ -115,37 +125,48 @@ export function FolderEntry({
               depth={depth + 1}
               expanded={expanded}
               selectedFolderUids={selectedFolderUids}
-              selectedResourceKeys={selectedResourceKeys}
-              folderCoveredResourceKeys={folderCoveredResourceKeys}
               onToggleExpanded={onToggleExpanded}
               subtreeUids={subtreeUids}
               onSetFolderSelected={onSetFolderSelected}
-              onToggleResource={onToggleResource}
             />
           ))}
-          {folder.directResources.map((resource) => {
-            const key = resourceKey(resource);
-            const coveredByFolder = folderCoveredResourceKeys.has(key);
-            const checked = coveredByFolder || selectedResourceKeys.has(key);
-            return (
-              <div key={`resource-${key}`} className={styles.row}>
-                <div className={styles.checkboxCell}>
-                  <Checkbox
-                    value={checked}
-                    disabled={coveredByFolder}
-                    onChange={() => onToggleResource(key)}
-                    aria-label={resource.title}
-                  />
-                </div>
-                <Indent level={depth + 1} spacing={INDENT_SPACING} />
-                <span className={styles.chevronSpacer} />
-                <div className={styles.iconNameContainer}>
-                  <Icon size={ICON_SIZE} name={resource.kind.icon} />
-                  <Text truncate>{resource.title}</Text>
-                </div>
+          {folder.directResources.map((resource) => (
+            <div key={`resource-${resourceKey(resource)}`} className={styles.row}>
+              <div className={styles.checkboxCell}>
+                <span className={styles.checkboxSpacer} />
               </div>
-            );
-          })}
+              <Indent level={depth + 1} spacing={INDENT_SPACING} />
+              <span className={styles.chevronSpacer} />
+              <div className={styles.iconNameContainer}>
+                <span className={styles.mutedIcon}>
+                  <Icon size={ICON_SIZE} name={resource.kind.icon} />
+                </span>
+                <Text truncate color="disabled">
+                  {resource.title}
+                </Text>
+              </div>
+            </div>
+          ))}
+          {unsupportedResources?.byKind.map((kind) => (
+            <div key={`unsupported-${kind.key}`} className={styles.row}>
+              <div className={styles.checkboxCell}>
+                <span className={styles.checkboxSpacer} />
+              </div>
+              <Indent level={depth + 1} spacing={INDENT_SPACING} />
+              <span className={styles.chevronSpacer} />
+              <div className={styles.iconNameContainer}>
+                <span className={styles.mutedIcon}>
+                  <Icon size={ICON_SIZE} name={unsupportedKindIcon(kind.key)} />
+                </span>
+                <Text truncate color="disabled">
+                  {unsupportedKindLabel(kind)}
+                </Text>
+                <Text variant="bodySmall" color="warning">
+                  {t('provisioning.migrate.not-supported', 'Not supported')}
+                </Text>
+              </div>
+            </div>
+          ))}
         </>
       )}
     </>
@@ -186,5 +207,9 @@ const getStyles = (theme: GrafanaTheme2) => ({
     gap: theme.spacing(1),
     overflow: 'hidden',
     minWidth: 0,
+  }),
+  mutedIcon: css({
+    display: 'inline-flex',
+    color: theme.colors.text.disabled,
   }),
 });

@@ -3,10 +3,9 @@ import { act, render, screen, userEvent, waitFor } from 'test/test-utils';
 import { getPanelPlugin } from '@grafana/data/test';
 import { selectors } from '@grafana/e2e-selectors';
 import { reportInteraction, setPluginImportUtils } from '@grafana/runtime';
-import { FlagKeys } from '@grafana/runtime/internal';
 import { VizPanel } from '@grafana/scenes';
-import { setTestFlags } from '@grafana/test-utils/feature-flags';
 import { AnnoKeyManagerKind, ManagerKind } from 'app/features/apiserver/types';
+import { testWithViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { activateFullSceneTree } from 'app/features/dashboard-scene/utils/test-utils';
 import { TABLE_TRANSFORMATIONS_OWNER } from 'app/features/table/constants';
 import { type DashboardMeta } from 'app/types/dashboard';
@@ -176,14 +175,7 @@ describe('PanelAdHocChangesAction', () => {
   });
 
   describe('on small screens where dashboard editing is not available', () => {
-    beforeAll(() => {
-      // The test environment's matchMedia always reports a viewport narrower than the sm breakpoint.
-      setTestFlags({ [FlagKeys.GrafanaMobileEditDeprecation]: true });
-    });
-
-    afterAll(() => {
-      setTestFlags({});
-    });
+    testWithViewport('mobile');
 
     it('offers only "Remove changes"', async () => {
       const { panel } = await buildScene({ canSave: true });

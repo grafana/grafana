@@ -1,7 +1,6 @@
 package testcases
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -109,7 +108,7 @@ func createTestShortURL(t *testing.T, svc *shorturlimpl.ShortURLService, user id
 		Path: path,
 	}
 
-	result, err := svc.CreateShortURL(context.Background(), user, cmd)
+	result, err := svc.CreateShortURL(t.Context(), user, cmd)
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotEmpty(t, result.Uid)

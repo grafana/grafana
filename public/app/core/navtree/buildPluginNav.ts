@@ -5,17 +5,21 @@ import {
   type PluginInclude,
   PluginIncludeType,
 } from '@grafana/data';
+import { ASSISTANT_APP_ID } from 'app/core/appPluginIds';
+import { ASSISTANT_PAGES_PATH } from 'app/core/constants';
 import { contextSrv } from 'app/core/services/context_srv';
 import { getNavTitle } from 'app/core/utils/navBarItem-translations';
 import { AccessControlAction } from 'app/types/accessControl';
 
 import { type AppNavConfig, appNavConfigFor, appNavPathConfigFor, isOperatorPlacedSection } from './appNavConfig';
 import { NavID, NavWeight, PLUGIN_SECTION_SHELLS } from './constants';
+import { type AppPages, nestPluginPages } from './pluginNavNesting';
 import { PLUGIN_NAV_OVERRIDES } from './pluginNavOverrides';
 import {
   appendIntoSection,
   findNavById,
   hoistAppPages,
+  isPluginPathNestingEnabled,
   pluginPageId,
   standalonePluginPageId,
   updateNavById,
@@ -28,6 +32,17 @@ import {
 // permissions map flattens scopes away, so the per-plugin scope the server
 // applies (plugins:id:*) cannot be checked here.
 const ORG_ROLE_RANK: Record<string, number> = { None: 0, Viewer: 1, Editor: 2, Admin: 3 };
+
+// No pluginId: routes.tsx registers a catch-all app route for every plugin nav
+// item, which would make the pages section own every Assistant url.
+const ASSISTANT_CREATE_PAGE_ACTION: NavModelItem = {
+  text: 'New Grafana Page',
+  id: 'assistant/pages/new',
+  icon: 'plus',
+  url: `${ASSISTANT_PAGES_PATH}/new`,
+  hideFromTabs: true,
+  isCreateAction: true,
+};
 
 // Apps with no nav config all carry the same sort weight, so sortNavTree leaves
 // them in whatever order they were placed. Order them here, by the title
@@ -55,13 +70,15 @@ export function applyPluginNav(tree: NavModelItem[], apps: AppPluginConfig[]): N
   }
 
   const installedPluginIds: ReadonlySet<string> = new Set(apps.map((app) => app.id));
+  const lifted: StandalonePage[] = [];
+  const pages: AppPages[] = [];
   let next = tree;
 
   for (const app of byTitle(apps)) {
     try {
-      const { appLink, navChildren, standalonePages } = buildAppLink(app);
-      // Built up locally and committed in one go, so a throw part-way through
-      // leaves none of this app behind — not even its standalone pages
+      const { appLink, navChildren, standalonePages, pageUrls } = buildAppLink(app);
+      // A throw before this point leaves none of this app behind, not even its
+      // standalone pages: they are only queued once the app is placed
       let withApp = next;
       // An app with no accessible nav children is not part of the tree, though
       // its lifted pages still are. That is decided on navChildren, before the
@@ -71,18 +88,34 @@ export function applyPluginNav(tree: NavModelItem[], apps: AppPluginConfig[]): N
       if (navChildren.length > 0) {
         withApp = placeAppInSection(withApp, app, withAppNavConfig(app, appLink));
       }
-      // After the app, because a page lifted into the same section as its own
-      // app needs that section to exist — sections are created on demand by the
-      // first app targeting them, which may well be this one
-      for (const page of standalonePages) {
-        withApp = placeStandalonePage(withApp, page);
-      }
       next = withApp;
+      lifted.push(...standalonePages);
+      pages.push({
+        appId: app.id,
+        urls: pageUrls,
+        unplaced: appNavConfigFor(app.id)?.hidden ? navChildren.filter(({ url }) => pageUrls.has(url ?? '')) : [],
+      });
     } catch (error) {
       // One malformed plugin meta costs its own app and nothing else: this runs
       // while the redux store is being created, so a throw would take the tree
       console.warn('[navtree] failed to build nav for app plugin', app.id, error);
     }
+  }
+
+  // After every app, because sections are created on demand by the first app
+  // targeting them, and that may come after the app the page was lifted from
+  for (const page of lifted) {
+    try {
+      next = placeStandalonePage(next, page);
+    } catch (error) {
+      console.warn('[navtree] failed to place plugin page', page.link.url, error);
+    }
+  }
+
+  // Once every page is where it will end up, so a page nests only under one that
+  // is really in the tree
+  if (isPluginPathNestingEnabled()) {
+    next = nestPluginPages(next, pages);
   }
 
   // Last, because each override reads nodes other apps placed
@@ -109,14 +142,17 @@ function byTitle(apps: AppPluginConfig[]): AppPluginConfig[] {
  * Builds the app's nav link from its page and dashboard includes. Returns the
  * accessible includes as navChildren too, unfiltered, so the caller can tell an
  * app with no nav items from one whose only item folded into the app link.
+ * pageUrls lists the urls of its nav pages, for nesting them once placed.
  */
 function buildAppLink(app: AppPluginConfig): {
   appLink: NavModelItem;
   navChildren: NavModelItem[];
   standalonePages: StandalonePage[];
+  pageUrls: ReadonlySet<string>;
 } {
   let appUrl = `/a/${app.id}`;
   const children: NavModelItem[] = [];
+  const pageUrls = new Set<string>();
   const standalonePages: StandalonePage[] = [];
   const navConfig = appNavConfigFor(app.id);
   const { filterInclude } = navConfig ?? {};
@@ -151,6 +187,8 @@ function buildAppLink(app: AppPluginConfig): {
       icon: toIconName(include.icon),
       pluginId: app.id,
       url: include.path,
+      // Attached before placement, so the action follows the page wherever it lands
+      ...(canCreateAssistantPage(app, include) && { children: [ASSISTANT_CREATE_PAGE_ACTION] }),
     };
 
     // A page with its own placement leaves the app entirely, so it is not one of
@@ -176,6 +214,7 @@ function buildAppLink(app: AppPluginConfig): {
     }
 
     children.push(link);
+    pageUrls.add(include.path);
   }
 
   return {
@@ -195,6 +234,7 @@ function buildAppLink(app: AppPluginConfig): {
     },
     navChildren: children,
     standalonePages,
+    pageUrls,
   };
 }
 
@@ -217,10 +257,17 @@ function placeStandalonePage(tree: NavModelItem[], { sectionId, link }: Standalo
     return updateNavById(tree, sectionId, (node) => ({
       ...node,
       children: (node.children ?? []).map((child) =>
-        // Only the fields the server copies (applinks.go): the core page keeps its
-        // own text, subtitle, keywords and flags, the plugin takes over the routing
+        // Only the fields the server copies: the core page keeps its own text,
+        // subtitle, keywords and flags, the plugin takes over the routing — and
+        // brings any pages nested under it, which would be lost otherwise
         child === replaced
-          ? { ...child, id: link.id, sortWeight: link.sortWeight, pluginId: link.pluginId, children: [] }
+          ? {
+              ...child,
+              id: link.id,
+              sortWeight: link.sortWeight,
+              pluginId: link.pluginId,
+              children: link.children ?? [],
+            }
           : child
       ),
     }));
@@ -305,6 +352,20 @@ function placeAppInSection(tree: NavModelItem[], app: AppPluginConfig, appLink: 
       ...(imgFromAppLogo && app.info?.logos && { img: withAppSubUrl(app.info.logos.large) }),
     },
   ];
+}
+
+/**
+ * Whether this include is the Assistant's pages section, asking for the nav,
+ * with the permission to create a page. Built here rather than as an override
+ * because only the include says whether the page wanted the nav at all.
+ */
+function canCreateAssistantPage(app: AppPluginConfig, include: PluginInclude): boolean {
+  return (
+    app.id === ASSISTANT_APP_ID &&
+    include.path === ASSISTANT_PAGES_PATH &&
+    Boolean(include.addToNav) &&
+    contextSrv.hasPermission('assistant.ext.grafana.app/pages:create')
+  );
 }
 
 function hasAccessToInclude(include: PluginInclude): boolean {

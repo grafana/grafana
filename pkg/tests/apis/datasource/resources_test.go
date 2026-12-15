@@ -1,7 +1,6 @@
 package datasource
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -41,7 +40,7 @@ func setup(t *testing.T) *apis.K8sTestHelper {
 	})
 	t.Cleanup(helper.Shutdown)
 
-	ctx := context.Background()
+	ctx := t.Context()
 	client := helper.Org1.Admin.ResourceClient(t, schema.GroupVersionResource{
 		Group:    "grafana-testdata-datasource.datasource.grafana.app",
 		Version:  "v0alpha1",

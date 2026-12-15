@@ -1,9 +1,7 @@
-import { get } from 'lodash';
+import { get, isString } from 'lodash';
 
 import { t } from '@grafana/i18n';
 import { type FetchError, isFetchError } from '@grafana/runtime';
-
-import { getErrorCode } from '../misc';
 
 export const ERROR_NEWER_CONFIGURATION = 'alerting.notifications.conflict' as const;
 export const ERROR_ROUTES_MATCHER_CONFLICT = 'alerting.notifications.routes.conflictingMatchers' as const;
@@ -13,7 +11,7 @@ export const ERROR_TIME_INTERVAL_NAME_EXISTS = 'alerting.notifications.time-inte
 export type ApiMachineryErrorResponse = FetchError<ApiMachineryError>;
 
 // these are known error IDs, used by both Kubernetes API and the front-end (using error `cause`).
-export type KnownErrorCodes = typeof ERROR_NEWER_CONFIGURATION;
+type KnownErrorCodes = typeof ERROR_NEWER_CONFIGURATION;
 // Kubernetes API Machinery errors are a superset of supported errors codes.
 type KnownMachineryErrorCodes =
   | KnownErrorCodes
@@ -108,4 +106,20 @@ export type ApiMachineryError = {
 
 export function isApiMachineryError(error: unknown): error is ApiMachineryErrorResponse {
   return isFetchError(error) && get(error.data, 'kind') === 'Status' && get(error.data, 'status') === 'Failure';
+}
+
+export function isErrorLike(error: unknown): error is Error {
+  return Boolean(error && typeof error === 'object' && 'message' in error);
+}
+
+export function getErrorCode(error: unknown): string | undefined {
+  if (isApiMachineryError(error) && error.data.details) {
+    return error.data.details.uid;
+  }
+
+  if (isErrorLike(error) && isString(error.cause)) {
+    return error.cause;
+  }
+
+  return;
 }

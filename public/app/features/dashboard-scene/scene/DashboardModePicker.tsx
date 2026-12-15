@@ -2,9 +2,11 @@ import { css } from '@emotion/css';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { type GrafanaTheme2 } from '@grafana/data';
+import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { Dropdown, Icon, Menu, ToolbarButton, Tooltip, useStyles2, type IconName } from '@grafana/ui';
 
+import { ComposerGradientIcon } from '../composer/ComposerGradientIcon';
 import { canEnterComposer } from '../composer/composerAccess';
 import { getPendingComposerEnterTarget, subscribeToComposerEnterRequests } from '../composer/composerEntryRequests';
 import { useAssistantComposerEntry } from '../composer/useAssistantComposerEntry';
@@ -84,6 +86,11 @@ export function DashboardModePicker({ dashboard }: { dashboard: DashboardScene }
             description={option.description}
             icon={option.icon}
             role="menuitemradio"
+            testId={
+              option.value === 'view'
+                ? selectors.components.NavToolbar.editDashboard.modeViewingOption
+                : selectors.components.NavToolbar.editDashboard.modeEditingOption
+            }
             ariaChecked={mode === option.value}
             disabled={!state.editable && option.value !== 'view'}
             className={styles.item}
@@ -113,6 +120,7 @@ export function DashboardModePicker({ dashboard }: { dashboard: DashboardScene }
           isOpen={isMenuOpen}
           aria-label={t('dashboard.modes.current', 'Dashboard mode: {{mode}}', { mode: current.label })}
           aria-haspopup="menu"
+          data-testid={selectors.components.NavToolbar.editDashboard.modePickerButton}
           disabled={editBlockedOnMobile}
         >
           {current.label}
@@ -130,7 +138,7 @@ export function DashboardModePicker({ dashboard }: { dashboard: DashboardScene }
         >
           <ToolbarButton
             variant={inComposer ? 'active' : 'canvas'}
-            icon={composer.opening ? 'spinner' : 'ai-select'}
+            icon={composer.opening ? 'spinner' : <ComposerGradientIcon />}
             aria-label={t('dashboard.modes.composer', 'Composer')}
             aria-pressed={inComposer}
             aria-busy={composer.opening}

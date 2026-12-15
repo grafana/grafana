@@ -1,12 +1,6 @@
 import { expect, test } from './fixtures';
 import { flows } from './helpers';
 
-test.use({
-  featureToggles: {
-    dashboardUndoRedo: true,
-  },
-});
-
 test.describe(
   'Dashboard panels',
   {
