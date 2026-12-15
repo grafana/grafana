@@ -32,7 +32,7 @@ interface DataSourceResolution {
  * it, then converted like the old list's saved searches; filters the page can't apply are dropped with one warning.
  */
 export function RedirectOldListPage() {
-  const { search, hash } = useLocation();
+  const { pathname, search, hash } = useLocation();
   const { value: resolution } = useAsync(resolveDataSources, []);
 
   if (!resolution) {
@@ -48,7 +48,7 @@ export function RedirectOldListPage() {
   });
   return (
     <>
-      <DroppedFiltersToast droppedKeys={droppedKeys} />
+      <DroppedFiltersToast sourceUrl={`${pathname}${search}`} droppedKeys={droppedKeys} />
       <Navigate replace to={`${url}${hash}`} />
     </>
   );
@@ -77,22 +77,34 @@ function timedOut(): Error {
   return new Error('Timed out resolving data sources for the /alerting/list redirect');
 }
 
-function DroppedFiltersToast({ droppedKeys }: { droppedKeys: string[] }) {
+// Module-scoped so StrictMode's dev-only unmount/remount cycle — which resets any per-instance
+// state — still sees the previous publish and skips the duplicate. Keyed by the source URL, so a
+// later redirect from a different URL still fires even when it drops the same set of filters.
+const toastedForUrl = new Set<string>();
+
+// Exported only for tests, so each test starts with a clean slate.
+export function __resetPublishedToastKeysForTests(): void {
+  toastedForUrl.clear();
+}
+
+function DroppedFiltersToast({ sourceUrl, droppedKeys }: { sourceUrl: string; droppedKeys: string[] }) {
   const keys = droppedKeys.join(', ');
   useEffect(() => {
-    if (keys) {
-      appEvents.publish({
-        type: AppEvents.alertWarning.name,
-        payload: [
-          t(
-            'alerting.gma-rule-list.redirect.dropped-filters',
-            'The following filters are no longer supported and were removed: {{keys}}',
-            { keys }
-          ),
-        ],
-      });
+    if (!keys || toastedForUrl.has(sourceUrl)) {
+      return;
     }
-  }, [keys]);
+    toastedForUrl.add(sourceUrl);
+    appEvents.publish({
+      type: AppEvents.alertWarning.name,
+      payload: [
+        t(
+          'alerting.gma-rule-list.redirect.dropped-filters',
+          'The following filters are no longer supported and were removed: {{keys}}',
+          { keys }
+        ),
+      ],
+    });
+  }, [keys, sourceUrl]);
   return null;
 }
 

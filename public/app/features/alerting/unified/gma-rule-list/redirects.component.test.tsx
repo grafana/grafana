@@ -1,10 +1,11 @@
+import { StrictMode } from 'react';
 import { useLocation } from 'react-router-dom-v5-compat';
 import { render, screen, waitFor } from 'test/test-utils';
 
 import { AppEvents, type DataSourceInstanceListItem } from '@grafana/data';
 import { appEvents } from 'app/core/app_events';
 
-import { RedirectOldListPage } from './redirects';
+import { RedirectOldListPage, __resetPublishedToastKeysForTests } from './redirects';
 
 // Control the promise `getDataSourceInstanceList` returns per-test without touching the real cache.
 // Module-exported bindings are read-only, so jest.mock with a factory is required (spyOn fails).
@@ -43,6 +44,7 @@ async function waitForNavigation(): Promise<void> {
 
 describe('RedirectOldListPage', () => {
   beforeEach(() => {
+    __resetPublishedToastKeysForTests();
     getDsListMock.mockClear();
     dsListPromise = Promise.resolve([
       { uid: 'prom-uid', type: 'prometheus', name: 'Prometheus', meta: {} as DataSourceInstanceListItem['meta'] },
@@ -103,6 +105,46 @@ describe('RedirectOldListPage', () => {
       expect(warnings[0][0].payload).toEqual([
         'The following filters are no longer supported and were removed: group, source',
       ]);
+    } finally {
+      publish.mockRestore();
+    }
+  });
+
+  it('fires the dropped-filters toast only once under StrictMode (dev double-mount)', async () => {
+    const publish = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
+    try {
+      render(
+        <StrictMode>
+          <RedirectOldListPage />
+          <LocationProbe />
+        </StrictMode>,
+        { historyOptions: { initialEntries: ['/alerting/list?search=group%3Amy-group'] } }
+      );
+      await waitForNavigation();
+
+      const warnings = publish.mock.calls.filter(
+        ([event]) => (event as { type: string }).type === AppEvents.alertWarning.name
+      );
+      expect(warnings).toHaveLength(1);
+    } finally {
+      publish.mockRestore();
+    }
+  });
+
+  it('fires the dropped-filters toast again on a different source URL, even with the same dropped keys', async () => {
+    const publish = jest.spyOn(appEvents, 'publish').mockImplementation(() => {});
+    try {
+      const view = renderAt('/alerting/list?search=group%3Afirst');
+      await waitForNavigation();
+      view.unmount();
+
+      renderAt('/alerting/list?search=group%3Asecond');
+      await waitForNavigation();
+
+      const warnings = publish.mock.calls.filter(
+        ([event]) => (event as { type: string }).type === AppEvents.alertWarning.name
+      );
+      expect(warnings).toHaveLength(2);
     } finally {
       publish.mockRestore();
     }
