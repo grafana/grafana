@@ -75,7 +75,6 @@ test.describe(
       await controls.enterEditMode();
 
       // select first/original repeat tab to activate sidebar
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
       await tabs.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
 
       await sidebar.tabOptions.setTitle(`${NEW_TITLE_BASE}$c1`);
@@ -351,7 +350,6 @@ test.describe(
 
       await controls.enterEditMode();
 
-      await tabs.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
       await tabs.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
 
       await sidebar.tabOptions.repeatOptions.disableRepeatByVariable();

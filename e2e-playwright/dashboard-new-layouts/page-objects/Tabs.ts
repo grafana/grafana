@@ -3,16 +3,19 @@ import { test, type Locator } from '@playwright/test';
 import { EditActions } from './EditActions';
 import { PageObject, type PageObjectArgs } from './PageObject';
 
+// Buttons of a tab's edit actions popover, by accessible name. Add a button = one member of this union.
+type TabAction = 'Tab settings' | 'Copy to clipboard' | 'Duplicate' | 'Delete';
+
 /**
  * Tab bar of a tabs layout (top-level or nested in a row).
  * Pass `rows.getContent(...)` as `scope` to look up a tab inside a specific row.
  */
 export class Tabs extends PageObject {
-  private readonly editActions: EditActions;
+  private readonly editActions: EditActions<TabAction>;
 
   constructor(args: PageObjectArgs) {
     super(args);
-    this.editActions = new EditActions(args);
+    this.editActions = new EditActions<TabAction>(args);
   }
 
   /**

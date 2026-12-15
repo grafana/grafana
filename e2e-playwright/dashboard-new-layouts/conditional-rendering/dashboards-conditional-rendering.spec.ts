@@ -134,7 +134,6 @@ test.describe(
 
       // add a timerange rule
       await controls.enterEditMode();
-      await rows.select('Row B');
       await rows.openSettings('Row B');
 
       await conditionalRenderingOptions.selectVisibility('hide');
@@ -144,7 +143,6 @@ test.describe(
 
       // assert that the rule is still configured in the sidebar after save and reload
       await controls.enterEditMode();
-      await rows.select('Row B');
       await rows.openSettings('Row B');
 
       await expect(conditionalRenderingOptions.getVisibilityRadio('hide')).toBeChecked();
@@ -183,7 +181,6 @@ test.describe(
       const { conditionalRenderingOptions } = sidebar.tabOptions;
 
       await controls.enterEditMode();
-      await tabs.select('Tab A');
       await tabs.openSettings('Tab A');
 
       // a single rule leaves no choice, so no match selector is shown
@@ -220,7 +217,6 @@ test.describe(
 
       // assert that the variable rule survived save and reload, and that the removed one is gone
       await controls.enterEditMode();
-      await tabs.select('Tab A');
       await tabs.openSettings('Tab A');
 
       await expect(conditionalRenderingOptions.getVisibilityRadio('hide')).toBeChecked();
@@ -255,7 +251,6 @@ test.describe(
       await controls.enterEditMode();
 
       // verify row rules
-      await rows.select('Row A');
       await rows.openSettings('Row A');
       await sidebar.rowOptions.conditionalRenderingOptions.getAddRuleButton().click();
 
@@ -266,7 +261,6 @@ test.describe(
       await page.keyboard.press('Escape');
 
       // verify tab rules
-      await tabs.select('Tab one');
       await tabs.openSettings('Tab one');
       await sidebar.tabOptions.conditionalRenderingOptions.getAddRuleButton().click();
 
@@ -290,7 +284,6 @@ test.describe(
       await flows.variables.delete(sidebar, 'letter');
 
       // verify row rules after variable deletion
-      await rows.select('Row A');
       await rows.openSettings('Row A');
       await sidebar.rowOptions.conditionalRenderingOptions.getAddRuleButton().click();
 
@@ -304,7 +297,6 @@ test.describe(
       await page.keyboard.press('Escape');
 
       // verify tab rules after variable deletion
-      await tabs.select('Tab one');
       await tabs.openSettings('Tab one');
       await sidebar.tabOptions.conditionalRenderingOptions.getAddRuleButton().click();
 
@@ -363,7 +355,6 @@ test.describe(
 
       // the row is selectable
       await rowAHiddenWrapper.hover();
-      await rows.select('Row A');
       await rows.openSettings('Row A');
       await expect(sidebar.rowOptions.getTitleInput()).toHaveValue('Row A');
 
@@ -380,7 +371,6 @@ test.describe(
 
       // the tab is selectable
       await tabOneHiddenWrapper.hover();
-      await tabs.select('Tab one');
       await tabs.openSettings('Tab one');
       await expect(sidebar.tabOptions.getTitleInput()).toHaveValue('Tab one');
 

@@ -43,7 +43,6 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
         await expect(pastePanel).toBeVisible();
         await expect(pasteRow).toBeHidden();
 
-        await rows.select('Service metrics');
         await rows.openSettings('Service metrics');
         await sidebar.copySelection();
         await expect(pasteRow).toBeVisible();
@@ -52,7 +51,6 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
       });
 
       await test.step('Duplicate the original without reusing the pasted title', async () => {
-        await rows.select('Service metrics');
         await rows.openSettings('Service metrics');
         await sidebar.duplicateSelection();
         await expect(rows.getTitle('Service metrics 2')).toBeVisible();
@@ -199,7 +197,6 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
         await expect(pastePanel).toBeVisible();
         await expect(pasteTab).toBeHidden();
 
-        await tabs.select('Service metrics');
         await tabs.openSettings('Service metrics');
         await sidebar.copySelection();
         await expect(pasteTab).toBeVisible();
@@ -209,7 +206,6 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
       });
 
       await test.step('Append a duplicate of the original with a distinct title', async () => {
-        await tabs.select('Service metrics');
         await tabs.openSettings('Service metrics');
         await sidebar.duplicateSelection();
         await expect(tabs.getTitle('Service metrics 2')).toHaveAttribute('aria-selected', 'true');
@@ -356,7 +352,6 @@ async function expectRowCopies(rows: Rows, panels: Panels, sidebar: Sidebar, row
       const content = rows.getContent(rowTitle);
       await content.scrollIntoViewIfNeeded();
       await expect(panels.getHeaders(undefined, content)).toHaveText(['CPU', 'Memory', 'Latency']);
-      await rows.select(rowTitle);
       await rows.openSettings(rowTitle);
       await expect(sidebar.rowOptions.getTitleInput()).toHaveValue(rowTitle);
       await expect(sidebar.rowOptions.getFillScreenSwitch()).toBeChecked();
@@ -369,7 +364,6 @@ async function expectTabCopies(tabs: Tabs, panels: Panels, sidebar: Sidebar, can
     await expect(tabs.getTitles(canvas.getContainer())).toHaveText(tabTitles);
     const gridOptions = sidebar.dashboardOptions.gridLayoutOptions;
     for (const tabTitle of tabTitles) {
-      await tabs.select(tabTitle);
       await tabs.openSettings(tabTitle);
       await expect(sidebar.tabOptions.getTitleInput()).toHaveValue(tabTitle);
       await expect(panels.getHeaders(undefined, tabs.getContent(tabTitle))).toHaveText(['CPU', 'Memory', 'Latency']);

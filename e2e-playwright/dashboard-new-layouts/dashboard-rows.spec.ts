@@ -88,7 +88,6 @@ test.describe('Dashboard rows', { tag: ['@dashboards'] }, () => {
     await expect.poll(async () => (await row.boundingBox())!.height).toBeGreaterThan(initialHeight);
 
     await controls.enterEditMode();
-    await rows.select(rowTitle);
     await rows.openSettings(rowTitle);
     await expect(fillScreen).toBeChecked();
     await expect(hideHeader).toBeChecked();

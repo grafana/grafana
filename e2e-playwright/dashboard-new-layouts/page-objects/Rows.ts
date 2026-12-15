@@ -3,13 +3,16 @@ import { type Locator, test } from '@playwright/test';
 import { EditActions } from './EditActions';
 import { PageObject, type PageObjectArgs } from './PageObject';
 
+// Buttons of a row's edit actions popover, by accessible name. Add a button = one member of this union.
+type RowAction = 'Row settings' | 'Copy to clipboard' | 'Duplicate' | 'Delete';
+
 /** A row of a rows layout in the dashboard canvas */
 export class Rows extends PageObject {
-  private readonly editActions: EditActions;
+  private readonly editActions: EditActions<RowAction>;
 
   constructor(args: PageObjectArgs) {
     super(args);
-    this.editActions = new EditActions(args);
+    this.editActions = new EditActions<RowAction>(args);
   }
 
   /** Returns the row wrapper, including its header and panels */

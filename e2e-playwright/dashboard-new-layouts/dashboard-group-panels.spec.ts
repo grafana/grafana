@@ -96,7 +96,6 @@ test.describe(
         await controls.enterEditMode();
 
         // First test individual row deletion
-        await rows.select('New row 1');
         await rows.openSettings('New row 1');
         await sidebar.deleteSelection({ confirm: true });
 
@@ -303,11 +302,9 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await tabs.select('New tab 2');
         await tabs.openSettings('New tab 2');
         await sidebar.deleteSelection({ confirm: true });
 
-        await tabs.select('New tab 1');
         await tabs.openSettings('New tab 1');
         await sidebar.deleteSelection({ confirm: true });
 

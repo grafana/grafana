@@ -86,7 +86,6 @@ test.describe(
       await controls.enterEditMode();
 
       // select first/original repeat row to activate sidebar
-      await rows.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
       await rows.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
 
       await sidebar.rowOptions.setTitle(`${getEditedName(REPEAT_TITLE_BASE)}$c4`);
@@ -298,7 +297,6 @@ test.describe(
 
       await controls.enterEditMode();
 
-      await rows.select(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
       await rows.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
 
       await sidebar.rowOptions.repeatOptions.disableRepeatByVariable();
