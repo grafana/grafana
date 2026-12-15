@@ -417,7 +417,7 @@
     "type-fest": "^6.0.0",
     "uplot": "1.6.32",
     "vis-data": "^8.0.0",
-    "vis-network": "10.1.5"
+    "vis-network": "10.1.7"
   },
   "engines": {
     "node": ">= 22 <27"

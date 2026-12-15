@@ -212,7 +212,7 @@ func RegisterAPIService(
 	builder.userSearchClient = dualwrite.NewSelector[user.SearchBackend](dual, iamv0.UserResourceInfo.GroupResource(),
 		legacyUserSearch{lookup: standaloneUserSearch{store}, search: user.NewUserLegacySearchClient(orgService, tracing, cfg, builder.hiddenUsers)},
 		user.NewUnifiedSearchClient(unified, cfg, builder.hiddenUsers))
-	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, authInfoStore)
+	builder.userSearchHandler = user.NewSearchHandler(tracing, builder.userSearchClient, accessClient, user.NewLoginStoreAuthLabels(authInfoStore))
 	builder.teamSearchHandler = team.NewSearchHandler(tracing, builder.teamSearchClient, accessClient)
 
 	apiregistration.RegisterAPI(builder)
@@ -427,6 +427,7 @@ func NewAPIService(
 	}
 	builder.standaloneUserSearchLegacy = user.NewNamespaceScopedLegacySearchClient(
 		orgimpl.NewOrgUserSearcher(dbProvider), tracingService, nil, accessClient, builder.hiddenUsers)
+	builder.standaloneAuthLabels = user.NewLoginStoreAuthLabels(authinfoimpl.NewLabelStore(dbProvider))
 	return builder
 }
 
