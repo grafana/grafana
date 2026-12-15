@@ -85,26 +85,33 @@ function RedirectToResources({ from, search }: { from: List; search: string }) {
     }
   }, [from]);
 
-  // Keep the notice on the redirect's history entry. Shared URLs and later plugin navigation
-  // should not carry the classic links along with them.
+  // A shared Resources URL should not opt the recipient into the pilot.
   return <Navigate replace to={{ pathname: resourcesPath, search }} state={{ browseResourcesFrom: from }} />;
 }
 
 export function BrowseResourcesNotice() {
   const enabled = useFlagGrafanaBrowseResourcesRedirect();
-  const { pathname, search, state } = useLocation();
-  const notebooksEnabled = useFlagDashboardNotebooks();
-  const [dismissedFor, setDismissedFor] = useState<List>();
+  const { pathname, search } = useLocation();
   const params = new URLSearchParams(search);
-  const from: unknown = state?.browseResourcesFrom;
+
+  if (!enabled || pathname !== resourcesPath || params.has('folder') || params.has('view')) {
+    return null;
+  }
+
+  // Resources drops router state when updating search and filters. Keep the redirect
+  // origin for this list, and reset it when the user changes tabs or leaves the list.
+  return <ListNotice key={params.get('type')} params={params} />;
+}
+
+function ListNotice({ params }: { params: URLSearchParams }) {
+  const { state } = useLocation();
+  const [from] = useState<unknown>(state?.browseResourcesFrom);
+  const notebooksEnabled = useFlagDashboardNotebooks();
+  const [dismissed, setDismissed] = useState(false);
 
   if (
-    !enabled ||
-    pathname !== resourcesPath ||
     (from !== 'dashboards' && from !== 'notebooks') ||
     params.get('type') !== lists[from].type ||
-    params.has('folder') ||
-    params.has('view') ||
     (from === 'notebooks' && (!notebooksEnabled || !canReadNotebooks()))
   ) {
     return null;
@@ -114,7 +121,7 @@ export function BrowseResourcesNotice() {
   if (preference === 'classic') {
     return null;
   }
-  const collapsed = dismissedFor === from || preference === 'dismissed';
+  const collapsed = dismissed || preference === 'dismissed';
   const original = new URLSearchParams({ browse: 'classic' });
   const orgId = params.get('orgId');
   if (orgId) {
@@ -157,7 +164,7 @@ export function BrowseResourcesNotice() {
         onRemove={() => {
           rememberPreference(from, 'dismissed');
           reportInteraction('grafana_resources_redirect_banner_dismissed', { from });
-          setDismissedFor(from);
+          setDismissed(true);
         }}
       >
         <Stack alignItems="center" wrap="wrap" columnGap={2} rowGap={0.5}>

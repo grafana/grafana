@@ -41,6 +41,13 @@ function setup(
           <>
             <BrowseResourcesNotice />
             Resources list
+            <Link replace to="?type=notebook&query=latency">
+              Search notebooks
+            </Link>
+            <Link to="?type=notebook&tag=ops">Filter notebooks</Link>
+            <Link replace to="?type=notebook">
+              Clear filters
+            </Link>
             <Link to={resources + '?type=dashboard'}>Switch to dashboards</Link>
             <Link to={resources + '?type=notebook&folder=team'}>Open folder</Link>
             <Link to={resources}>All resources</Link>
@@ -164,10 +171,28 @@ describe('Browse resources redirect', () => {
     expect(closeBanner()).toBeInTheDocument();
   });
 
+  it('keeps feedback and the classic link while searching and filtering the redirected list', async () => {
+    const { user } = setup('/notebooks');
+    await user.click(screen.getByRole('link', { name: 'Search notebooks' }));
+    expect(screen.getByRole('link', { name: /Give feedback/ })).toHaveAttribute(
+      'href',
+      expect.stringContaining('=Notebooks')
+    );
+    await user.click(closeBanner());
+    await user.click(screen.getByRole('link', { name: 'Filter notebooks' }));
+    expect(classic()).toHaveAttribute('href', '/notebooks?browse=classic');
+    await user.click(screen.getByRole('link', { name: 'Clear filters' }));
+    expect(screen.queryByRole('link', { name: /Give feedback/ })).not.toBeInTheDocument();
+    await user.click(classic());
+    expect(screen.getByText('Original notebooks')).toBeInTheDocument();
+  });
+
   it.each(['Switch to dashboards', 'Open folder', 'All resources'])('removes the notice on %s', async (name) => {
     const { user } = setup('/notebooks');
     expect(closeBanner()).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name }));
+    expect(screen.queryByRole('link', { name: /Give feedback|Switch to classic view/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Search notebooks' }));
     expect(screen.queryByRole('link', { name: /Give feedback|Switch to classic view/ })).not.toBeInTheDocument();
   });
 
