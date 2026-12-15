@@ -103,7 +103,7 @@ func TestNamespacedSettingsStore_ChecksTheNamespaceBeforeResolving(t *testing.T)
 
 	// A requester with every namespace may use any of them.
 	_, err = storage.Get(namespacedRequest(t, "stacks-1", "*"), apppluginV0.INSTANCE_NAME, nil)
-	require.NoError(t, err)
+	require.True(t, apierrors.IsNotFound(err), err)
 }
 
 func TestNamespacedSettingsStore_ReturnsTheResolverError(t *testing.T) {
@@ -114,64 +114,78 @@ func TestNamespacedSettingsStore_ReturnsTheResolverError(t *testing.T) {
 	require.ErrorContains(t, err, "unknown namespace")
 }
 
-func TestNamespacedSettingsStore_WritesToTheNamespaceAndRejectsEnabledChanges(t *testing.T) {
+func TestNamespacedSettingsStore_WritesToTheNamespaceAndRejectsDeletion(t *testing.T) {
 	stack1 := &namespaceService{ps: &pluginsettings.DTO{PluginID: "test-app", OrgID: 1, Enabled: true}}
 	stack2 := &namespaceService{}
 	resolve, _ := newNamespaces(map[string]*namespaceService{"stacks-1": stack1, "stacks-2": stack2})
-	storage := NewNamespacedSettingsStore("test-app", resolve).(rest.Updater)
+	storage := NewNamespacedSettingsStore("test-app", resolve)
 	ctx := namespacedRequest(t, "stacks-1", "stacks-1")
-
-	update := func(enabled bool, dryRun bool) error {
-		obj := &apppluginV0.Settings{
-			ObjectMeta: metav1.ObjectMeta{Name: apppluginV0.INSTANCE_NAME, Namespace: "stacks-1"},
-			Spec:       apppluginV0.SettingsSpec{Enabled: enabled, JsonData: common.Unstructured{Object: map[string]any{"k": "v"}}},
-		}
-		opts := &metav1.UpdateOptions{}
-		if dryRun {
-			opts.DryRun = []string{metav1.DryRunAll}
-		}
-		_, _, err := storage.Update(ctx, apppluginV0.INSTANCE_NAME, rest.DefaultUpdatedObjectInfo(obj), nil, nil, false, opts)
-		return err
+	obj := &apppluginV0.Settings{
+		ObjectMeta: metav1.ObjectMeta{Name: apppluginV0.INSTANCE_NAME, Namespace: "stacks-1"},
+		Spec:       common.Unstructured{Object: map[string]any{"k": "v"}},
 	}
-
-	require.NoError(t, update(true, false))
+	_, _, err := storage.Update(ctx, apppluginV0.INSTANCE_NAME, rest.DefaultUpdatedObjectInfo(obj), nil, nil, false, &metav1.UpdateOptions{})
+	require.NoError(t, err)
 	require.Len(t, stack1.updates, 1)
 	require.Equal(t, map[string]any{"k": "v"}, stack1.updates[0].JSONData)
 	require.Empty(t, stack2.updates)
 
-	for _, dryRun := range []bool{false, true} {
-		err := update(false, dryRun)
+	for _, dryRun := range [][]string{nil, {metav1.DryRunAll}} {
+		_, _, err := storage.Delete(ctx, apppluginV0.INSTANCE_NAME, nil, &metav1.DeleteOptions{DryRun: dryRun})
 		require.True(t, apierrors.IsBadRequest(err), "dryRun=%v: %v", dryRun, err)
 	}
 	require.Len(t, stack1.updates, 1)
 	require.True(t, stack1.ps.Enabled)
 }
 
-func TestNamespacedSettingsStore_CreatesOnlyEnabledSettings(t *testing.T) {
-	stack := &namespaceService{}
-	resolve, _ := newNamespaces(map[string]*namespaceService{"stacks-1": stack})
-	storage := NewNamespacedSettingsStore("test-app", resolve).(rest.Updater)
-	ctx := namespacedRequest(t, "stacks-1", "stacks-1")
+func TestNamespacedSettingsStore_CreatesMissingButDoesNotEnableDisabledSettings(t *testing.T) {
+	for _, verb := range []string{"create", "update"} {
+		t.Run(verb, func(t *testing.T) {
+			stack := &namespaceService{}
+			resolve, _ := newNamespaces(map[string]*namespaceService{"stacks-1": stack})
+			storage := NewNamespacedSettingsStore("test-app", resolve)
+			ctx := namespacedRequest(t, "stacks-1", "stacks-1")
+			obj := &apppluginV0.Settings{
+				ObjectMeta: metav1.ObjectMeta{Name: apppluginV0.INSTANCE_NAME, Namespace: "stacks-1"},
+				Spec:       common.Unstructured{Object: map[string]any{"k": "v"}},
+			}
+			write := func(dryRun []string) error {
+				if verb == "create" {
+					_, err := storage.Create(ctx, obj, nil, &metav1.CreateOptions{DryRun: dryRun})
+					return err
+				}
+				_, _, err := storage.Update(ctx, apppluginV0.INSTANCE_NAME, rest.DefaultUpdatedObjectInfo(obj), nil, nil, false, &metav1.UpdateOptions{DryRun: dryRun})
+				return err
+			}
+			require.NoError(t, write([]string{metav1.DryRunAll}))
+			require.Empty(t, stack.updates)
+			require.NoError(t, write(nil))
+			require.Len(t, stack.updates, 1)
+			require.True(t, stack.ps.Enabled)
 
-	update := func(enabled bool) error {
-		obj := &apppluginV0.Settings{
-			ObjectMeta: metav1.ObjectMeta{Name: apppluginV0.INSTANCE_NAME, Namespace: "stacks-1"},
-			Spec:       apppluginV0.SettingsSpec{Enabled: enabled, JsonData: common.Unstructured{Object: map[string]any{"k": "v"}}},
-		}
-		_, _, err := storage.Update(ctx, apppluginV0.INSTANCE_NAME, rest.DefaultUpdatedObjectInfo(obj), nil, nil, false, &metav1.UpdateOptions{})
-		return err
+			stack.ps.Enabled = false
+			for _, dryRun := range [][]string{nil, {metav1.DryRunAll}} {
+				err := write(dryRun)
+				require.True(t, apierrors.IsBadRequest(err), "dryRun=%v: %v", dryRun, err)
+			}
+			require.Len(t, stack.updates, 1)
+			require.False(t, stack.ps.Enabled)
+		})
 	}
+}
 
-	err := update(false)
-	require.True(t, apierrors.IsBadRequest(err), "%v", err)
-	require.Empty(t, stack.updates)
-	require.Nil(t, stack.ps)
-
-	require.NoError(t, update(true))
+func TestNamespacedSettingsStore_AutoEnabledPreservesLegacyFlag(t *testing.T) {
+	stack := &namespaceService{ps: &pluginsettings.DTO{PluginID: "test-app", OrgID: 1, Enabled: false}}
+	resolve, _ := newNamespaces(map[string]*namespaceService{"stacks-1": stack})
+	storage := NewNamespacedSettingsStore("test-app", resolve).(*settingsStorage)
+	storage.setAutoEnabled(true)
+	ctx := namespacedRequest(t, "stacks-1", "stacks-1")
+	obj, err := storage.Get(ctx, apppluginV0.INSTANCE_NAME, nil)
+	require.NoError(t, err)
+	obj.(*apppluginV0.Settings).Spec.Object["k"] = "v"
+	_, _, err = storage.Update(ctx, apppluginV0.INSTANCE_NAME, rest.DefaultUpdatedObjectInfo(obj), nil, nil, false, &metav1.UpdateOptions{})
+	require.NoError(t, err)
 	require.Len(t, stack.updates, 1)
-	require.True(t, stack.updates[0].Enabled)
-
-	err = update(false)
-	require.True(t, apierrors.IsBadRequest(err), "%v", err)
-	require.Len(t, stack.updates, 1)
+	require.False(t, stack.ps.Enabled)
+	require.Equal(t, map[string]any{"k": "v"}, stack.ps.JSONData)
 }
