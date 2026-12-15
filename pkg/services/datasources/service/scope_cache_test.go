@@ -13,6 +13,7 @@ import (
 	"github.com/grafana/grafana/pkg/services/accesscontrol"
 	"github.com/grafana/grafana/pkg/services/accesscontrol/acimpl"
 	"github.com/grafana/grafana/pkg/services/datasources"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 	"github.com/grafana/grafana/pkg/util/testutil"
 )
 
@@ -27,7 +28,7 @@ func TestIntegrationDataSourceScopeInvalidation(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				const orgID int64 = 12
 				database := db.NewTestStore(t)
-				store := &SqlStore{db: database, logger: log.NewNopLogger()}
+				store := &SqlStore{dbProvider: legacysql.NewDatabaseProvider(database), logger: log.NewNopLogger()}
 				ac := acimpl.ProvideAccessControlTest()
 				service := &Service{ac: ac}
 				service.registerScopeResolvers(database, store)
