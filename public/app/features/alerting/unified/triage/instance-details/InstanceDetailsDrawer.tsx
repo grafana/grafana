@@ -25,7 +25,7 @@ import { type AlertQuery, GrafanaAlertState, type GrafanaRuleDefinition } from '
 import { alertRuleApi } from '../../api/alertRuleApi';
 import { stateHistoryApi } from '../../api/stateHistoryApi';
 import { getThresholdsForQueries } from '../../components/rule-editor/util';
-import { EventState } from '../../components/rules/central-state-history/EventListSceneObject';
+import { EventState } from '../../components/rules/central-state-history/EventState';
 import { type LogRecord, historyDataFrameToLogRecords } from '../../components/rules/state-history/common';
 import { InstanceSilenceForm } from '../../components/silences/InstanceSilenceForm';
 import { isNotificationHistoryEnabled } from '../../featureToggles';

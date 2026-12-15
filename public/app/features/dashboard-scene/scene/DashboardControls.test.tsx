@@ -513,8 +513,7 @@ describe('DashboardControls', () => {
       expect(screen.queryByRole('button', { name: /make editable/i })).not.toBeInTheDocument();
     });
 
-    it('should not show EditDashboardSwitch or MakeDashboardEditableButton on mobile when mobileEditDeprecation is enabled', async () => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.mobileEditDeprecation': true });
+    it('should not show EditDashboardSwitch or MakeDashboardEditableButton on mobile', async () => {
       setMobileViewport();
       const controls = buildTestSceneWithEditable({ editable: true, canEdit: true });
       renderInGrafanaContext(<controls.Component model={controls} />, undefined);
@@ -531,8 +530,7 @@ describe('DashboardControls', () => {
       expect(screen.queryByRole('button', { name: /^edit$/i })).not.toBeInTheDocument();
     });
 
-    it('should not show MakeDashboardEditableButton on mobile when mobileEditDeprecation is enabled', async () => {
-      setTestFlags({ dashboardNewLayouts: true, 'grafana.mobileEditDeprecation': true });
+    it('should not show MakeDashboardEditableButton on mobile', async () => {
       setMobileViewport();
       const controls = buildTestSceneWithEditable({ editable: false, canEdit: false, canMakeEditable: true });
       renderInGrafanaContext(<controls.Component model={controls} />, undefined);
