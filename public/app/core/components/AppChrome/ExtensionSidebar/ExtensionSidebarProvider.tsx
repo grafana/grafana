@@ -52,7 +52,14 @@ import {
   setOpenExtensionSidebarPlacementSource,
   subscribeToExtensionSidebarPresentation,
 } from './extensionSidebarLayout';
-import { reduce, type SlotAction, type SlotEnv, type SlotList } from './extensionSidebarSlots';
+import {
+  reduce,
+  selectByLocation,
+  type SlotAction,
+  type SlotEnv,
+  type SlotList,
+  type SlotView,
+} from './extensionSidebarSlots';
 import { EXTENSION_SIDEBAR_DOCKED_LOCAL_STORAGE_KEY, getComponentMetaFromComponentId } from './extensionSidebarUtils';
 
 const EXTENSION_SIDEBAR_WIDTH_LOCAL_STORAGE_KEY = 'grafana.navigation.extensionSidebarWidth';
@@ -83,6 +90,22 @@ export type ExtensionSidebarContextType = {
    * Sest the id of the component that will be rendered in the extension sidebar.
    */
   setDockedComponentId: (componentId: string | undefined) => void;
+  /**
+   * The open sidebars by where they show.
+   */
+  slots: SlotView;
+  /**
+   * Whether the sidebar for this component is open, hidden or not.
+   */
+  isComponentOpen: (componentId: string) => boolean;
+  /**
+   * Opens the component's sidebar, where its plugin's layout puts it.
+   */
+  openComponent: (componentId: string, props?: Record<string, unknown>) => void;
+  /**
+   * Closes the component's sidebar, if it is open.
+   */
+  closeComponent: (componentId: string) => void;
   /**
    * A map of all components that are available for the extension point.
    */
@@ -145,6 +168,10 @@ const ExtensionSidebarContext = createContext<ExtensionSidebarContextType>({
   isOpen: false,
   dockedComponentId: undefined,
   setDockedComponentId: () => {},
+  slots: { floating: [] },
+  isComponentOpen: () => false,
+  openComponent: () => {},
+  closeComponent: () => {},
   availableComponents: new Map(),
   extensionSidebarWidth: DEFAULT_EXTENSION_SIDEBAR_WIDTH,
   setExtensionSidebarWidth: () => {},
@@ -301,6 +328,7 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
   const occupant = slots.at(-1);
   const dockedComponentId = occupant?.componentId;
   const props = occupant?.props;
+  const slotView = useMemo(() => selectByLocation(slots), [slots]);
   const dockedPluginId = getComponentMetaFromComponentId(dockedComponentId ?? '')?.pluginId;
   const presentation: ExtensionSidebarPresentation = occupant?.slot === 'floating' ? 'floating' : 'docked';
   const floatingHidden = presentation === 'floating' && floatingHeld;
@@ -461,6 +489,10 @@ export const ExtensionSidebarContextProvider = ({ children }: ExtensionSidebarCo
         isOpen: dockedComponentId !== undefined,
         dockedComponentId,
         setDockedComponentId: (componentId) => setDockedComponentWithProps(componentId, undefined),
+        slots: slotView,
+        isComponentOpen: (componentId) => slots.some((entry) => entry.componentId === componentId),
+        openComponent: setDockedComponentWithProps,
+        closeComponent: (componentId) => dispatch({ type: 'close', componentId }),
         availableComponents,
         extensionSidebarWidth: Math.min(
           Math.max(extensionSidebarWidth ?? DEFAULT_EXTENSION_SIDEBAR_WIDTH, MIN_EXTENSION_SIDEBAR_WIDTH),

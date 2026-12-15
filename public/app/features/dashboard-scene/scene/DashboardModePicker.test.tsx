@@ -64,6 +64,10 @@ function sidebarContext(assistant: 'available' | 'missing', docked = false): Ext
     isOpen: docked,
     dockedComponentId: docked ? assistantId : undefined,
     setDockedComponentId: jest.fn(),
+    slots: { floating: [] },
+    isComponentOpen: jest.fn(),
+    openComponent: jest.fn(),
+    closeComponent: jest.fn(),
     availableComponents:
       assistant === 'available'
         ? new Map([[ASSISTANT, { addedComponents: [{ title: TITLE, targets: [], description: '' }], addedLinks: [] }]])

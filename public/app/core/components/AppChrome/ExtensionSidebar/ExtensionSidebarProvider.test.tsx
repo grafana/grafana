@@ -1,5 +1,5 @@
 import { OpenFeatureProvider } from '@openfeature/react-sdk';
-import { render as rtlRender, screen, act, waitFor } from '@testing-library/react';
+import { render as rtlRender, renderHook, screen, act, waitFor } from '@testing-library/react';
 import { type ReactElement, type ReactNode, useEffect } from 'react';
 import { useAsync } from 'react-use';
 
@@ -1017,6 +1017,54 @@ describe('ExtensionSidebarProvider', () => {
 
       expect(screen.getByTestId('where')).toHaveTextContent('right');
       expect(seen.join(' ')).toMatch(/^(left )?(right ?)+$/);
+    });
+  });
+
+  describe('the open sidebars', () => {
+    const id = getComponentIdFromComponentMeta(mockPluginMeta.pluginId, mockComponent.title);
+    const otherId = getComponentIdFromComponentMeta(mockPluginMeta.pluginId, mockDifferentComponent.title);
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <FlagsWrapper>
+        <ExtensionSidebarContextProvider>{children}</ExtensionSidebarContextProvider>
+      </FlagsWrapper>
+    );
+    const renderContext = () => renderHook(() => useExtensionSidebarContext(), { wrapper }).result;
+
+    afterEach(() => resetExtensionSidebarPresentationForTests());
+
+    it('lists them by where they show, and tells whether a component is open', () => {
+      const context = renderContext();
+      expect(context.current.slots).toEqual({ floating: [] });
+      expect(context.current.isComponentOpen(id)).toBe(false);
+
+      act(() => context.current.openComponent(id, { a: 1 }));
+
+      expect(context.current.slots.right).toEqual({ componentId: id, props: { a: 1 }, slot: 'right' });
+      expect(context.current.isComponentOpen(id)).toBe(true);
+      expect(context.current.isComponentOpen(otherId)).toBe(false);
+      expect(context.current.dockedComponentId).toBe(id);
+    });
+
+    it('replaces the open sidebar when another opens, and closes only the one it is asked to', () => {
+      const context = renderContext();
+      act(() => context.current.openComponent(id));
+      act(() => context.current.openComponent(otherId));
+      expect(context.current.isComponentOpen(id)).toBe(false);
+
+      act(() => context.current.closeComponent(id));
+      expect(context.current.isComponentOpen(otherId)).toBe(true);
+
+      act(() => context.current.closeComponent(otherId));
+      expect(context.current.isOpen).toBe(false);
+    });
+
+    it('closes the open sidebar on a close event, whichever plugin the event names', () => {
+      const context = renderContext();
+      act(() => context.current.openComponent(id));
+
+      act(() => getAppEvents().publish(new CloseExtensionSidebarEvent({ pluginId: 'grafana-pathfinder-app' })));
+
+      expect(context.current.isOpen).toBe(false);
     });
   });
 
