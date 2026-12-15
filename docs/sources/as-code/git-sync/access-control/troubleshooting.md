@@ -29,7 +29,7 @@ Use the following sections to diagnose and fix common permission issues in Git S
 
 1. Navigate to the provisioned folder in Grafana.
 1. Select **Folder actions > Manage permissions** and verify the user's folder-level permissions.
-1. Grant the user or their team the **Editor** or **Admin** role.
+1. Grant the user or their team the **Edit** or **Admin** permission on the folder.
 
 Refer to [Git Sync folder permissions](https://grafana.com/docs/grafana/<GRAFANA_VERSION>/as-code/git-sync/access-control/folder-permissions/) for more information.
 
