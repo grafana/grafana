@@ -42,11 +42,19 @@ func testCustomAPITokenPermissions(t *testing.T, permissionGroup string) {
 		{name: "patch maps to update", method: http.MethodPatch, path: widgets + "/first", permission: permissionGroup + "/widgets:update", role: types.RoleEditor, allowed: true},
 		{name: "delete collection maps to delete", method: http.MethodDelete, path: widgets, permission: permissionGroup + "/widgets:delete", role: types.RoleEditor, allowed: true},
 		{
-			name:       "parent grant does not allow status",
+			name:       "parent grant allows status during migration",
 			method:     http.MethodPatch,
 			path:       widgets + "/first/status",
 			permission: permissionGroup + "/widgets:update",
 			role:       types.RoleEditor,
+			allowed:    true,
+		},
+		{
+			name:       "parent fallback still requires the write role",
+			method:     http.MethodPatch,
+			path:       widgets + "/first/status",
+			permission: permissionGroup + "/widgets:update",
+			role:       types.RoleViewer,
 		},
 		{
 			name:       "explicit status grant",

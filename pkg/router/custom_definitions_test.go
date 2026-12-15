@@ -108,8 +108,15 @@ func TestAuthorizeDefinitions(t *testing.T) {
 		{name: "an access policy with the action", requester: policy("custom.grafana.app:*"), method: http.MethodPost, path: apis, want: http.StatusOK},
 		{name: "an access policy without it", requester: policy("other.grafana.app:*"), method: http.MethodPost, path: apis, want: http.StatusForbidden},
 		{
-			name:      "parent grant does not allow status",
+			name:      "parent grant allows status during migration",
 			requester: policy("custom.grafana.app/customapis:update"),
+			method:    http.MethodPatch,
+			path:      apis + "/inventory/status",
+			want:      http.StatusOK,
+		},
+		{
+			name:      "sibling grant does not allow status",
+			requester: policy("custom.grafana.app/customapis/other:update"),
 			method:    http.MethodPatch,
 			path:      apis + "/inventory/status",
 			want:      http.StatusForbidden,

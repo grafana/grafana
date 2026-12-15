@@ -623,6 +623,10 @@ func TestAuthorizeFromNameSubresourceGrants(t *testing.T) {
 	}{
 		{
 			permission: "preferences.grafana.app/preferences:get",
+			allowed:    true, // Parent fallback during migration.
+		},
+		{
+			permission: "preferences.grafana.app/preferences/other:get",
 		},
 		{
 			permission: "preferences.grafana.app/preferences/home:get",

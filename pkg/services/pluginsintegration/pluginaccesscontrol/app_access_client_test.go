@@ -58,12 +58,21 @@ func TestNewAppAccessCheckerWithClient(t *testing.T) {
 		{name: "wildcard namespace", identity: types.TypeUser, verb: "get", namespace: "*", allowed: true, want: authorizer.DecisionDeny},
 		{name: "access policy allowed by token", identity: types.TypeAccessPolicy, verb: "get", namespace: "stacks-1", permissions: []string{"example-app/app:get"}, want: authorizer.DecisionAllow},
 		{
-			name:        "parent grant does not allow settings health",
+			name:        "parent grant allows settings health during migration",
 			identity:    types.TypeAccessPolicy,
 			verb:        "get",
 			subresource: "health",
 			namespace:   "stacks-1",
 			permissions: []string{"example-app/app:get"},
+			want:        authorizer.DecisionAllow,
+		},
+		{
+			name:        "sibling grant does not allow settings health",
+			identity:    types.TypeAccessPolicy,
+			verb:        "get",
+			subresource: "health",
+			namespace:   "stacks-1",
+			permissions: []string{"example-app/app/proxy:get"},
 			want:        authorizer.DecisionDeny,
 		},
 		{

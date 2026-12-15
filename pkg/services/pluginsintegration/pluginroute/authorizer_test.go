@@ -196,6 +196,7 @@ func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 
 	for _, service := range []*identity.StaticRequester{
 		{Type: claims.TypeServiceAccount, UserUID: "svc", OrgID: 1},
+		accessPolicy(testGroup + "/testkinds:update"), // Parent fallback during migration.
 		accessPolicy(testGroup + "/testkinds/status:update"),
 		accessPolicy(testGroup + ":update"),
 	} {
@@ -205,7 +206,7 @@ func TestGetAuthorizerStatusOnlyWritableByServices(t *testing.T) {
 		}
 	}
 
-	decision, reason := authorize(t, b, accessPolicy(testGroup+"/testkinds:update"), status("update"))
+	decision, reason := authorize(t, b, accessPolicy(testGroup+"/testkinds/other:update"), status("update"))
 	require.Equal(t, authorizer.DecisionDeny, decision)
 	require.Equal(t, "access policy does not grant example.ext.grafana.app/testkinds/status:update", reason)
 }

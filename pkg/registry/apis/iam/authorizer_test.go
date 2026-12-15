@@ -241,13 +241,13 @@ func TestTeamLBACRuleAuthorizer(t *testing.T) {
 		require.Equal(t, authorizer.DecisionAllow, decision)
 	})
 
-	t.Run("denies a service with only parent read permission", func(t *testing.T) {
+	t.Run("allows a direct service with parent read permission during migration", func(t *testing.T) {
 		authInfo := authn.NewAccessTokenAuthInfo(authn.Claims[authn.AccessTokenClaims]{
 			Rest: authn.AccessTokenClaims{Permissions: []string{"iam.grafana.app/teamlbacrules:get"}},
 		})
 		decision, _, err := authz.Authorize(types.WithAuthInfo(t.Context(), authInfo), forSubject)
 		require.NoError(t, err)
-		require.Equal(t, authorizer.DecisionDeny, decision)
+		require.Equal(t, authorizer.DecisionAllow, decision)
 	})
 
 	t.Run("denies a service without TeamLBACRule read permission", func(t *testing.T) {

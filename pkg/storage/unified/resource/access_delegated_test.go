@@ -1082,8 +1082,12 @@ func TestAuthzLimitedClient_SubresourceCheckAndCompile(t *testing.T) {
 		wantErr error
 	}{
 		{
-			name:    "direct parent grant cannot authorize annotations",
-			caller:  serviceWithPermissions("dashboard.grafana.app/dashboards:get"),
+			name:   "direct parent fallback during migration",
+			caller: serviceWithPermissions("dashboard.grafana.app/dashboards:get"),
+		},
+		{
+			name:    "direct sibling grant cannot authorize annotations",
+			caller:  serviceWithPermissions("dashboard.grafana.app/dashboards/status:get"),
 			wantErr: ErrServicePermissionMissing,
 		},
 		{
@@ -1091,8 +1095,12 @@ func TestAuthzLimitedClient_SubresourceCheckAndCompile(t *testing.T) {
 			caller: serviceWithPermissions("dashboard.grafana.app/dashboards/annotations:get"),
 		},
 		{
-			name:    "delegated parent grant cannot authorize annotations",
-			caller:  userWithDelegatedPermissions("dashboard.grafana.app/dashboards:get"),
+			name:   "delegated parent fallback during migration",
+			caller: userWithDelegatedPermissions("dashboard.grafana.app/dashboards:get"),
+		},
+		{
+			name:    "delegated sibling grant cannot authorize annotations",
+			caller:  userWithDelegatedPermissions("dashboard.grafana.app/dashboards/status:get"),
 			wantErr: ErrServiceCannotDelegate,
 		},
 		{
@@ -1142,9 +1150,8 @@ func TestAuthzLimitedClient_BatchChecksEachSubresource(t *testing.T) {
 		wantErr          error
 	}{
 		{
-			name:       "parent grant does not cover the next subresource",
+			name:       "parent grant covers the next subresource during migration",
 			permission: "dashboard.grafana.app/dashboards:get",
-			wantErr:    ErrServicePermissionMissing,
 		},
 		{
 			name:             "sibling grant does not cover the next subresource",

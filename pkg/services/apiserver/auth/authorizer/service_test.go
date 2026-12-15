@@ -25,8 +25,14 @@ func TestServiceAuthorizerSubresourceGrants(t *testing.T) {
 			allowed:    true,
 		},
 		{
-			name:        "parent grant does not allow status",
+			name:        "parent grant allows status during migration",
 			permission:  "example.grafana.app/widgets:get",
+			subresource: "status",
+			allowed:     true,
+		},
+		{
+			name:        "sibling grant does not allow status",
+			permission:  "example.grafana.app/widgets/other:get",
 			subresource: "status",
 		},
 		{
@@ -46,10 +52,11 @@ func TestServiceAuthorizerSubresourceGrants(t *testing.T) {
 			allowed:     true,
 		},
 		{
-			name:        "delegated parent grant does not allow status",
+			name:        "delegated parent grant allows status during migration",
 			permission:  "example.grafana.app/widgets:get",
 			subresource: "status",
 			delegated:   true,
+			allowed:     true,
 		},
 		{
 			name:        "delegated status grant allows status",

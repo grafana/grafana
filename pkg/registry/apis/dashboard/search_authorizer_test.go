@@ -192,7 +192,7 @@ func TestDashboardsAPIBuilderSearchAuthorizer(t *testing.T) {
 		}
 	})
 
-	t.Run("search subresources require their own grant", func(t *testing.T) {
+	t.Run("search subresource grants", func(t *testing.T) {
 		attr := searchAttributes("", "get").(authorizer.AttributesRecord)
 		attr.Subresource = "x"
 
@@ -202,9 +202,9 @@ func TestDashboardsAPIBuilderSearchAuthorizer(t *testing.T) {
 			want  authorizer.Decision
 		}{
 			{
-				name:  "parent grant is denied",
+				name:  "parent grant allows search during migration",
 				grant: "dashboard.grafana.app/search:*",
-				want:  authorizer.DecisionDeny,
+				want:  authorizer.DecisionAllow,
 			},
 			{
 				name:  "matching subresource grant is allowed",
