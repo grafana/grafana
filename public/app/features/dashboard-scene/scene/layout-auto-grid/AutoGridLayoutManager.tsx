@@ -13,14 +13,14 @@ import {
 } from '@grafana/scenes';
 import { type Spec as DashboardV2Spec } from '@grafana/schema/apis/dashboard.grafana.app/v2';
 import { GRID_CELL_VMARGIN } from 'app/core/constants';
-import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
-import { type OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
-import DashboardEmpty from 'app/features/dashboard/dashgrid/DashboardEmpty/DashboardEmpty';
 import {
   isDashboardReviewing,
   isDashboardSceneLike,
   isFullDashboardEditing,
 } from 'app/features/dashboard-scene/scene/types/dashboard';
+import { isDashboardNewLayoutsEnabled } from 'app/features/dashboard/api/utils';
+import { type OptionsPaneItemDescriptor } from 'app/features/dashboard/components/PanelEditor/OptionsPaneItemDescriptor';
+import DashboardEmpty from 'app/features/dashboard/dashgrid/DashboardEmpty/DashboardEmpty';
 
 import { addElement } from '../../actions/element/addElement';
 import { removeElement } from '../../actions/element/removeElement';

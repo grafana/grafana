@@ -1,5 +1,12 @@
 import { type Components, type ExtraProps, toJsxRuntime } from 'hast-util-to-jsx-runtime';
-import { type ComponentPropsWithoutRef, createContext, type ReactNode, useContext, useRef } from 'react';
+import {
+  type ComponentPropsWithoutRef,
+  createContext,
+  type MouseEvent,
+  type ReactNode,
+  useContext,
+  useRef,
+} from 'react';
 import { Fragment, jsx, jsxs } from 'react/jsx-runtime';
 
 import { textUtil } from '@grafana/data';
@@ -7,9 +14,13 @@ import { t } from '@grafana/i18n';
 import { type CalloutType, type Page, type ParsedMarkdown, resolveDocLink } from '@grafana/plugin-docs-parser';
 import { Alert, type AlertVariant, ClipboardButton, Text, TextLink, useStyles2 } from '@grafana/ui';
 
+import { docsContentCopied } from '../../analytics/main';
+
 import { DocsCollapsible } from './DocsCollapsible';
+import { usePluginDocs } from './PluginDocsContext';
 import { YouTubeFacade } from './YouTubeFacade';
 import { getDocsStyles } from './styles';
+import { getCodeLanguage, getLeavingLinkHandlers, isPlainLeftClick, setPendingDocsSource } from './tracking';
 import { buildDocsUrl, resolveRootRelativeUrl } from './utils';
 
 export interface DocRenderContext {
@@ -138,23 +149,33 @@ function DocParagraph(props: ComponentPropsWithoutRef<'p'> & ExtraProps) {
 function DocAnchor(props: ComponentPropsWithoutRef<'a'> & ExtraProps) {
   const { target, rel, color, href, children, ...rest } = withoutNode(props);
   const { pages, page, pathname } = useDocRenderContext();
+  const tracking = usePluginDocs()?.tracking;
 
   if (!href) {
     return <a {...rest}>{children}</a>;
   }
 
   const link = resolveDocLink(href, page.file, pages);
+  const markContentLink = (event: MouseEvent) => {
+    if (isPlainLeftClick(event)) {
+      setPendingDocsSource('content_link');
+    }
+  };
 
   switch (link.kind) {
     case 'page':
       return (
-        <TextLink {...rest} href={buildDocsUrl(pathname, link.page.slug, link.suffix)}>
+        <TextLink
+          {...rest}
+          href={buildDocsUrl(pathname, link.page.slug, link.suffix)}
+          onClick={link.page.slug === page.slug ? undefined : markContentLink}
+        >
           {children}
         </TextLink>
       );
     case 'unknown':
       return (
-        <TextLink {...rest} href={buildDocsUrl(pathname, link.path, link.suffix)}>
+        <TextLink {...rest} href={buildDocsUrl(pathname, link.path, link.suffix)} onClick={markContentLink}>
           {children}
         </TextLink>
       );
@@ -167,14 +188,20 @@ function DocAnchor(props: ComponentPropsWithoutRef<'a'> & ExtraProps) {
     case 'other':
       if (/^(https?:)?\/\//i.test(link.href)) {
         return (
-          <TextLink {...rest} href={link.href} external>
+          <TextLink {...rest} href={link.href} external {...getLeavingLinkHandlers(tracking, link.href, 'content')}>
             {children}
           </TextLink>
         );
       }
       if (link.href.startsWith('/')) {
+        const grafanaComUrl = resolveRootRelativeUrl(link.href);
         return (
-          <TextLink {...rest} href={resolveRootRelativeUrl(link.href)} external>
+          <TextLink
+            {...rest}
+            href={grafanaComUrl}
+            external
+            {...getLeavingLinkHandlers(tracking, grafanaComUrl, 'content')}
+          >
             {children}
           </TextLink>
         );
@@ -208,6 +235,19 @@ function DocPre(props: ComponentPropsWithoutRef<'pre'> & ExtraProps) {
   const { children, ...rest } = withoutNode(props);
   const styles = useStyles2(getDocsStyles);
   const preRef = useRef<HTMLPreElement>(null);
+  const docs = usePluginDocs();
+
+  const trackCopy = () => {
+    if (docs?.page) {
+      docsContentCopied({
+        ...docs.tracking,
+        doc: docs.page.slug,
+        method: 'button',
+        in_code: true,
+        language: getCodeLanguage(preRef.current),
+      });
+    }
+  };
 
   return (
     <div className={styles.preWrapper}>
@@ -221,6 +261,7 @@ function DocPre(props: ComponentPropsWithoutRef<'pre'> & ExtraProps) {
         size="sm"
         aria-label={t('plugins.plugin-docs.copy-code', 'Copy code')}
         getText={() => preRef.current?.textContent ?? ''}
+        onClipboardCopy={trackCopy}
       />
     </div>
   );

@@ -1,8 +1,8 @@
+import { applyBackground, applyStyle } from 'ol-mapbox-style';
 import { unByKey } from 'ol/Observable';
 import MVT from 'ol/format/MVT';
 import VectorTileLayer from 'ol/layer/VectorTile';
 import VectorTileSource from 'ol/source/VectorTile';
-import { applyBackground, applyStyle } from 'ol-mapbox-style';
 
 import { type GrafanaTheme2, type MapLayerHandler, type MapLayerRegistryItem } from '@grafana/data';
 import { FlagKeys, getFeatureFlagClient } from '@grafana/runtime/internal';
@@ -575,7 +575,6 @@ function createSource(delivery: TileDelivery | undefined, server: URL) {
   const source = new PMTilesVectorSource({
     attributions: ATTRIBUTION,
     format,
-    maxZoom: MAX_TILE_ZOOM,
     url: new URL('planet.pmtiles', server).href,
   });
   // The source also changes for reasons unrelated to the archive, so keep listening until it leaves `loading`
