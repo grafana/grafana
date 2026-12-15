@@ -2339,6 +2339,9 @@ importers:
       '@codemirror/autocomplete':
         specifier: ^6.20.1
         version: 6.20.4
+      '@codemirror/lang-css':
+        specifier: 6.3.1
+        version: 6.3.1
       '@codemirror/lang-go':
         specifier: ^6.0.1
         version: 6.0.1
