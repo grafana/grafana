@@ -281,14 +281,12 @@ func (s *Service) getLegacyIdentityPermissions(
 			actionQuery.ActionSets = s.actionResolver.ResolveAction(action)
 		}
 
-		grants, err := s.permissionStore.GetUserPermissions(ctx, ns, actionQuery)
+		scopes, err := s.getLegacyPermissionScopes(ctx, ns, actionQuery, skipCache)
 		if err != nil {
 			return nil, fmt.Errorf("could not get user permissions: %w", err)
 		}
-		// Modern Kubernetes checks normalize scopes. Legacy evaluators need
-		// the original strings, including empty scopes on action-only grants.
-		for _, grant := range grants {
-			permissions[action] = append(permissions[action], grant.Scope)
+		if len(scopes) > 0 {
+			permissions[action] = scopes
 		}
 
 		if action == folder.ActionFoldersRead {

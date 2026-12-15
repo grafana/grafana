@@ -92,7 +92,7 @@ func TestLegacyResolverLoadsDependenciesAfterFirstResolver(t *testing.T) {
 					legacyPermissionExpression("library.panels:read", "library.panels:uid:one", "library.panels:uid:two"),
 				)
 
-				for range 2 {
+				for attempt := range 2 {
 					resolved = nil
 					permissions.queries = nil
 					got, err := s.LegacyCheck(legacyCheckContext(t), req)
@@ -104,7 +104,11 @@ func TestLegacyResolverLoadsDependenciesAfterFirstResolver(t *testing.T) {
 					for _, query := range permissions.queries {
 						actions = append(actions, query.Action)
 					}
-					require.ElementsMatch(t, []string{"datasources:query", "library.panels:read", folder.ActionFoldersRead}, actions)
+					if attempt == 0 {
+						require.ElementsMatch(t, []string{"datasources:query", "library.panels:read", folder.ActionFoldersRead}, actions)
+					} else {
+						require.Empty(t, actions, "resolver dependencies should reuse the cached grants")
+					}
 				}
 			})
 		}

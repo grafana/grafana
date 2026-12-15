@@ -60,6 +60,7 @@ func setupService() *Service {
 		metrics:         newMetrics(nil),
 		idCache:         newCacheWrap[store.UserIdentifiers](cache, logger, tracer, longCacheTTL),
 		permCache:       newCacheWrap[map[string]bool](cache, logger, tracer, shortCacheTTL),
+		legacyPermCache: newCacheWrap[[]string](cache, logger, tracer, shortCacheTTL),
 		permDenialCache: newCacheWrap[bool](cache, logger, tracer, shortCacheTTL),
 		userTeamCache:   newCacheWrap[[]int64](cache, logger, tracer, shortCacheTTL),
 		basicRoleCache:  newCacheWrap[store.BasicRole](cache, logger, tracer, longCacheTTL),
