@@ -320,9 +320,9 @@ export const LogsPanel = ({ data, timeZone, fieldConfig, options, onOptionsChang
 
   const onPermalinkClick = useCallback(
     async (row: LogRowModel) => {
-      return await copyDashboardUrl(row, logRows, panelData.timeRange);
+      return await copyDashboardUrl(row, logRows, panelData.timeRange, sortOrder);
     },
-    [panelData.timeRange, logRows]
+    [panelData.timeRange, logRows, sortOrder]
   );
 
   useEffect(() => {
@@ -576,7 +576,7 @@ const getStyles = (theme: GrafanaTheme2) => ({
   }),
 });
 
-async function copyDashboardUrl(row: LogRowModel, rows: LogRowModel[], timeRange: TimeRange) {
+async function copyDashboardUrl(row: LogRowModel, rows: LogRowModel[], timeRange: TimeRange, sortOrder: LogsSortOrder) {
   if (row.rowId === undefined || !row.dataFrame.refId) {
     return;
   }
@@ -588,10 +588,15 @@ async function copyDashboardUrl(row: LogRowModel, rows: LogRowModel[], timeRange
   const currentURL = new URL(window.location.href);
 
   currentURL.searchParams.set('panelState', JSON.stringify(panelState));
-  const range = getLogsPermalinkRange(row, rows, {
-    from: toUtc(timeRange.from).valueOf(),
-    to: toUtc(timeRange.to).valueOf(),
-  });
+  const range = getLogsPermalinkRange(
+    row,
+    rows,
+    {
+      from: toUtc(timeRange.from).valueOf(),
+      to: toUtc(timeRange.to).valueOf(),
+    },
+    sortOrder
+  );
   currentURL.searchParams.set('from', range.from.toString());
   currentURL.searchParams.set('to', range.to.toString());
 
