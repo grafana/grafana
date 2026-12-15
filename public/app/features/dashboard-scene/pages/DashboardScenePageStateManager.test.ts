@@ -2235,7 +2235,7 @@ describe('DashboardScenePageStateManager v2', () => {
     });
 
     it('redirects to /dashboards instead of auto-entering edit mode when the viewport is mobile-sized', async () => {
-      setTestFlags({ 'grafana.customDashboardTemplates': true, 'grafana.mobileEditDeprecation': true });
+      setTestFlags({ 'grafana.customDashboardTemplates': true });
       setMobileViewport();
       const replaceSpy = jest.spyOn(locationService, 'replace');
 
@@ -3264,7 +3264,6 @@ describe('UnifiedDashboardScenePageStateManager', () => {
     });
 
     it('redirects to /dashboards instead of auto-entering edit mode when the viewport is mobile-sized', async () => {
-      setTestFlags({ 'grafana.mobileEditDeprecation': true });
       config.featureToggles.suggestedDashboards = true;
       setMobileViewport();
 
