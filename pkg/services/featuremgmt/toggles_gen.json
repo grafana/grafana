@@ -194,6 +194,35 @@
     },
     {
       "metadata": {
+        "name": "alerting.optimizer",
+        "resourceVersion": "1796993708309",
+        "creationTimestamp": "2026-12-11T12:55:08Z"
+      },
+      "spec": {
+        "description": "Enable published findings in the Optimizer tab on the alert quality page.",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "frontend": true,
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "alerting.prometheusConversionRuleSequences",
+        "resourceVersion": "1797275775888",
+        "creationTimestamp": "2026-12-14T19:16:15Z"
+      },
+      "spec": {
+        "description": "Writes rule groups imported through the Prometheus conversion API through the rules API, with a rule sequence for each group that has a recording rule",
+        "stage": "experimental",
+        "codeowner": "@grafana/alerting-squad",
+        "hideFromDocs": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
         "name": "alerting.remoteSmtpDisabled",
         "resourceVersion": "1796124820692",
         "creationTimestamp": "2026-12-01T11:33:40Z"
@@ -257,7 +286,8 @@
       "metadata": {
         "name": "alerting.ruleQualityTeamPolicies",
         "resourceVersion": "1794592743390",
-        "creationTimestamp": "2026-11-13T17:59:03Z"
+        "creationTimestamp": "2026-11-13T17:59:03Z",
+        "deletionTimestamp": "2026-12-08T19:05:15Z"
       },
       "spec": {
         "description": "Enable team-scoped alert rule quality policies, one per team, alongside the org policy.",
@@ -1799,6 +1829,34 @@
         "description": "Enables commenting on Notebook cells",
         "stage": "experimental",
         "codeowner": "@grafana/sharing-squad",
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "dashboard.notebookCreatePage",
+        "resourceVersion": "1795016557296",
+        "creationTimestamp": "2026-11-18T15:42:37Z"
+      },
+      "spec": {
+        "description": "Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story",
+        "stage": "experimental",
+        "codeowner": "@grafana/sharing-squad",
+        "frontend": true,
+        "expression": "false"
+      }
+    },
+    {
+      "metadata": {
+        "name": "dashboard.notebookFolders",
+        "resourceVersion": "1797265042395",
+        "creationTimestamp": "2026-12-14T16:17:22Z"
+      },
+      "spec": {
+        "description": "Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one",
+        "stage": "experimental",
+        "codeowner": "@grafana/sharing-squad",
+        "frontend": true,
         "expression": "false"
       }
     },
@@ -3791,6 +3849,7 @@
         "name": "grafana.mobileEditDeprecation",
         "resourceVersion": "1796653343284",
         "creationTimestamp": "2026-10-21T16:14:15Z",
+        "deletionTimestamp": "2026-12-15T13:05:54Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-12-07 14:22:23.284088 +0000 UTC"
         }
@@ -7303,6 +7362,7 @@
         "name": "transformationsEmptyPlaceholder",
         "resourceVersion": "1795699798510",
         "creationTimestamp": "2025-11-17T13:57:05Z",
+        "deletionTimestamp": "2026-12-09T16:16:21Z",
         "annotations": {
           "grafana.app/updatedTimestamp": "2026-11-26 13:29:58.510529 +0000 UTC"
         }

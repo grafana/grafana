@@ -28,14 +28,14 @@ export const FlagKeys = {
   AlertingLegacyGroupsMigration: "alerting.legacyGroupsMigration",
   /** Enable manually starting an Assistant investigation from the alert instance drawer. */
   AlertingManualAssistantInvestigation: "alerting.manualAssistantInvestigation",
+  /** Enable published findings in the Optimizer tab on the alert quality page. */
+  AlertingOptimizer: "alerting.optimizer",
   /** Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them. */
   AlertingRuleQuality: "alerting.ruleQuality",
   /** Enable fixing alert rule quality issues with Grafana Assistant on the alert quality page. */
   AlertingRuleQualityFix: "alerting.ruleQualityFix",
   /** Enable bulk fixes for alert rule quality issues on the alert quality page. */
   AlertingRuleQualityFixAll: "alerting.ruleQualityFixAll",
-  /** Enable team-scoped alert rule quality policies, one per team, alongside the org policy. */
-  AlertingRuleQualityTeamPolicies: "alerting.ruleQualityTeamPolicies",
   /** Enable assistant reviews on the alert quality page. */
   AlertingRuleReviews: "alerting.ruleReviews",
   /** Automatically keeps imported notification configuration up to date with a Mimir or Cortex Alertmanager data source */
@@ -112,6 +112,10 @@ export const FlagKeys = {
   DashboardNotebookAnnotations: "dashboard.notebookAnnotations",
   /** Enables commenting on Notebook cells */
   DashboardNotebookComments: "dashboard.notebookComments",
+  /** Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story */
+  DashboardNotebookCreatePage: "dashboard.notebookCreatePage",
+  /** Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one */
+  DashboardNotebookFolders: "dashboard.notebookFolders",
   /** Enable notebooks, a resource in the dashboard API group for mixing text cells, code cells, and visualization panels */
   DashboardNotebooks: "dashboard.notebooks",
   /** Exposes the semantic (vector) search endpoint for dashboards under the dashboard API */
@@ -252,8 +256,6 @@ export const FlagKeys = {
   GrafanaMegaMenuPeekAndDock: "grafana.megaMenuPeekAndDock",
   /** Lets users resize the mega menu by dragging a handle on its edge */
   GrafanaMegaMenuResizable: "grafana.megaMenuResizable",
-  /** Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports */
-  GrafanaMobileEditDeprecation: "grafana.mobileEditDeprecation",
   /** Enables multi-tenant fallback behavior */
   GrafanaMtFallback: "grafana.mtFallback",
   /** Hides homepage sections whose only backend is a legacy /api endpoint (firing alerts, IRM incidents and on-call, plugin offers) and skips the legacy datasource health probe, for multi-tenant stacks that do not serve /api */
@@ -438,8 +440,6 @@ export const FlagKeys = {
   TableSharedCrosshair: "tableSharedCrosshair",
   /** Deprecated. All features have moved to grafana.newTextPanel. Enable grafana.newTextPanel instead; this toggle has no effect. */
   TextNewFeatures: "text.newFeatures",
-  /** Show transformation quick-start cards in empty transformations state */
-  TransformationsEmptyPlaceholder: "transformationsEmptyPlaceholder",
   /** Enables unified navbars */
   UnifiedNavbars: "unifiedNavbars",
   /** Routes short URL requests from /api to the /apis endpoint in the frontend. Depends on kubernetesShortURLs */
@@ -526,6 +526,17 @@ export const useFlagAlertingManualAssistantInvestigation = (options?: ReactFlagE
 };
 
 /**
+ * Enable published findings in the Optimizer tab on the alert quality page.
+ *
+ * **Details:**
+ * - flag key: `alerting.optimizer`
+ * - default value: `false`
+ */
+export const useFlagAlertingOptimizer = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("alerting.optimizer", false, options).value;
+};
+
+/**
  * Enable the alert quality tab, which surfaces the health of your alert rules and recommends actions to improve them.
  *
  * **Details:**
@@ -556,17 +567,6 @@ export const useFlagAlertingRuleQualityFix = (options?: ReactFlagEvaluationOptio
  */
 export const useFlagAlertingRuleQualityFixAll = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("alerting.ruleQualityFixAll", false, options).value;
-};
-
-/**
- * Enable team-scoped alert rule quality policies, one per team, alongside the org policy.
- *
- * **Details:**
- * - flag key: `alerting.ruleQualityTeamPolicies`
- * - default value: `false`
- */
-export const useFlagAlertingRuleQualityTeamPolicies = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("alerting.ruleQualityTeamPolicies", false, options).value;
 };
 
 /**
@@ -985,6 +985,28 @@ export const useFlagDashboardNotebookAnnotations = (options?: ReactFlagEvaluatio
  */
 export const useFlagDashboardNotebookComments = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("dashboard.notebookComments", false, options).value;
+};
+
+/**
+ * Adds a Create page action to notebooks that asks Grafana Assistant to build a Page telling the notebook's story
+ *
+ * **Details:**
+ * - flag key: `dashboard.notebookCreatePage`
+ * - default value: `false`
+ */
+export const useFlagDashboardNotebookCreatePage = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("dashboard.notebookCreatePage", false, options).value;
+};
+
+/**
+ * Lets notebooks be organized in folders: a folder tree in the notebooks list, moving notebooks, and a folder picker when creating one
+ *
+ * **Details:**
+ * - flag key: `dashboard.notebookFolders`
+ * - default value: `false`
+ */
+export const useFlagDashboardNotebookFolders = (options?: ReactFlagEvaluationOptions): boolean => {
+  return useFlag("dashboard.notebookFolders", false, options).value;
 };
 
 /**
@@ -1755,17 +1777,6 @@ export const useFlagGrafanaMegaMenuPeekAndDock = (options?: ReactFlagEvaluationO
  */
 export const useFlagGrafanaMegaMenuResizable = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("grafana.megaMenuResizable", false, options).value;
-};
-
-/**
- * Disables dashboard edit mode (manual and assistant-driven) on mobile/small-screen viewports
- *
- * **Details:**
- * - flag key: `grafana.mobileEditDeprecation`
- * - default value: `true`
- */
-export const useFlagGrafanaMobileEditDeprecation = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("grafana.mobileEditDeprecation", true, options).value;
 };
 
 /**
@@ -2778,17 +2789,6 @@ export const useFlagTableSharedCrosshair = (options?: ReactFlagEvaluationOptions
  */
 export const useFlagTextNewFeatures = (options?: ReactFlagEvaluationOptions): boolean => {
   return useFlag("text.newFeatures", false, options).value;
-};
-
-/**
- * Show transformation quick-start cards in empty transformations state
- *
- * **Details:**
- * - flag key: `transformationsEmptyPlaceholder`
- * - default value: `false`
- */
-export const useFlagTransformationsEmptyPlaceholder = (options?: ReactFlagEvaluationOptions): boolean => {
-  return useFlag("transformationsEmptyPlaceholder", false, options).value;
 };
 
 /**

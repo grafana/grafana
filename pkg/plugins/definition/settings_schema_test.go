@@ -58,10 +58,7 @@ func TestNewSettingsManifestPublishesThePluginSchema(t *testing.T) {
 	require.Contains(t, schemas, "Settings")
 	raw, err := json.Marshal(schemas[settingsSpecSchemaName])
 	require.NoError(t, err)
-	require.JSONEq(t, `{"type":"object","properties":{
-		"enabled":{"type":"boolean","description":"can be executed"},
-		"jsonData":{"type":"object","properties":{"message":{"type":"string"}},"required":["message"]}
-	}}`, string(raw))
+	require.JSONEq(t, `{"type":"object","properties":{"message":{"type":"string"}},"required":["message"]}`, string(raw))
 	require.Equal(t, []app.ManifestVersionKindSecureValue{{Key: "apiKey", Description: "a secret"}}, kind.SecureValues)
 
 	clients := version.OpenAPI.Paths[SettingsResourcesRoot+"/clients"]
@@ -119,10 +116,7 @@ func TestNewSettingsManifestWithoutAPluginSchema(t *testing.T) {
 			require.NotNil(t, kind.Schema, "the settings kind is always described")
 			raw, err := json.Marshal(kind.Schema.AsOpenAPI3SchemasMap()[settingsSpecSchemaName])
 			require.NoError(t, err)
-			require.JSONEq(t, `{"type":"object","properties":{
-				"enabled":{"type":"boolean","description":"can be executed"},
-				"jsonData":{"type":"object","additionalProperties":true}
-			}}`, string(raw), "jsonData is any object")
+			require.JSONEq(t, `{"type":"object","additionalProperties":true}`, string(raw), "the spec is any object")
 			require.Empty(t, kind.SecureValues)
 		})
 	}

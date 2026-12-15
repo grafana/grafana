@@ -257,6 +257,18 @@ func (stubClientV3) ConvertObjects(context.Context, *pluginv3.ConvertObjectsRequ
 	return nil, errStubRoute
 }
 
+func (stubClientV3) QueryChunkedData(context.Context, *pluginv3.QueryChunkedDataRequest) (grpc.ServerStreamingClient[pluginv3.QueryChunkedDataResponse], error) {
+	return nil, errStubRoute
+}
+
+func (stubClientV3) CheckHealth(context.Context, *pluginv3.CheckHealthRequest) (*pluginv3.CheckHealthResponse, error) {
+	return nil, errStubRoute
+}
+
+func (stubClientV3) CollectMetrics(context.Context, *pluginv3.CollectMetricsRequest) (*pluginv3.CollectMetricsResponse, error) {
+	return nil, errStubRoute
+}
+
 func testPlugin() definition.PluginDefinition {
 	return definition.PluginDefinition{
 		JSONData: plugins.JSONData{
