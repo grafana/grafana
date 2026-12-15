@@ -2150,6 +2150,53 @@ describe('hover pass-through', () => {
       );
     });
 
+    it.each(['select', 'remove'] as const)(
+      'closes the group by picker on a drag from the dashboard controls with %s on, which picks nothing',
+      async (tool) => {
+        jest
+          .spyOn(AdHocFiltersVariable.prototype, '_getGroupByKeys')
+          .mockResolvedValue([{ label: 'host', value: 'host' }]);
+        const { session, user, moreActions, picked } = await setupPanelActions(tool, { groupBy: true });
+        const controls = document.createElement('div');
+        controls.setAttribute('data-testid', selectors.pages.Dashboard.Controls);
+        const refresh = document.createElement('button');
+        refresh.textContent = 'Refresh';
+        controls.appendChild(refresh);
+        screen.getByTestId('dashboard-composer-overlay').parentElement!.parentElement!.appendChild(controls);
+        await user.click(moreActions);
+        await user.click(await screen.findByRole('menuitem', { name: 'Group by…' }));
+        const hostOption = () => screen.queryByRole('checkbox', { name: 'host' });
+        expect(await screen.findByRole('checkbox', { name: 'host' })).toBeInTheDocument();
+        // Focus in the picker's search, outside the dashboard: the drag leaves it there.
+        await user.click(screen.getByPlaceholderText('Search'));
+        // Released over the panel: the click goes to what the press and release have in common.
+        const common = controls.parentElement!;
+        expect(common.contains(panelRoot!)).toBe(true);
+
+        // The picker closes on the click, which Composer keeps from the controls.
+        fireEvent.pointerDown(refresh, { clientX: 150, clientY: 30, button: 0 });
+        fireEvent.pointerMove(window, { clientX: 400, clientY: 300 });
+        expect(screen.queryByTestId('composer-region-draft')).not.toBeInTheDocument();
+        fireEvent.pointerUp(panelRoot!, { clientX: 400, clientY: 300 });
+        fireEvent.click(common, { clientX: 400, clientY: 300 });
+        await act(async () => {});
+
+        await waitFor(() => expect(hostOption()).not.toBeInTheDocument());
+        expect(picked).not.toHaveBeenCalled();
+        expect(session.getOverlayState().picking).toBe(true);
+
+        fireEvent.pointerDown(panelRoot!, { clientX: 200, clientY: 350, button: 0 });
+        fireEvent.pointerUp(panelRoot!, { clientX: 200, clientY: 350 });
+        fireEvent.click(panelRoot!, { clientX: 200, clientY: 350 });
+
+        await waitFor(() =>
+          expect(picked).toHaveBeenCalledWith(
+            expect.objectContaining({ ref: expect.objectContaining({ kind: 'panel', panelId: 3 }) })
+          )
+        );
+      }
+    );
+
     it('closes the menu on Escape, which no other Escape handler sees', async () => {
       const { scene, session, user, moreActions, picked } = await setupPanelActions();
       const modeBefore = scene.state.mode;

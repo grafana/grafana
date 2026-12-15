@@ -668,6 +668,11 @@ export function ComposerOverlay({
         event.preventDefault();
         // Also keeps the annotation-label and variable picks below from treating it as a click.
         event.stopImmediatePropagation();
+        // That also keeps it from the group by picker, which closes on a click outside it that it listens for on the
+        // window. It gets a copy from the page's body instead, which Composer's own click handlers leave alone.
+        if (isPanelActionsHeld()) {
+          document.body.dispatchEvent(new MouseEvent(event.type, event));
+        }
       }
     };
     const onDown = () => {
@@ -680,7 +685,7 @@ export function ComposerOverlay({
       window.removeEventListener('click', onClick, true);
       window.removeEventListener('pointerdown', onDown, true);
     };
-  }, []);
+  }, [isPanelActionsHeld]);
 
   // With Select, a click on an annotation's name or its switch (both are labels) picks it, and the layer is not toggled.
   useEffect(() => {
