@@ -910,7 +910,7 @@
       "message": {
         "please-select-a-data-source": "Lütfen bir veri kaynağı seçin"
       },
-      "rules-sources-error": ""
+      "rules-sources-error": "Kural yöneticisi bulunan veri kaynaklarının listesi yüklenemedi"
     },
     "cloud-evaluation-behavior": {
       "description-pending-period": "Bir uyarının tetiklenebilmesi için eşik koşulunun karşılanması gereken süre. \"Hiçbiri\" seçilirse koşul sağlanır sağlanmaz uyarı hemen tetiklenir.",
@@ -1470,23 +1470,23 @@
     },
     "gma-rule-list": {
       "actions": {
-        "copy-link": "",
-        "copy-link-error": "",
-        "copy-link-success": "",
-        "delete": "",
-        "delete-confirm-body": "",
-        "delete-confirm-button": "",
-        "delete-confirm-title": "",
-        "delete-error": "",
-        "duplicate": "",
-        "manage-enrichments": "",
-        "pause": "",
-        "pause-action": "",
-        "pause-error": "",
-        "resume": "",
-        "resume-action": "",
-        "silence": "",
-        "view": ""
+        "copy-link": "Bağlantıyı kopyala",
+        "copy-link-error": "Bağlantı kopyalanamadı",
+        "copy-link-success": "Bağlantı kopyalandı",
+        "delete": "Sil",
+        "delete-confirm-body": "\"{{title}}\" silinsin mi?",
+        "delete-confirm-button": "Sil",
+        "delete-confirm-title": "Uyarı kuralını sil",
+        "delete-error": "Kural silinemedi",
+        "duplicate": "Çoğalt",
+        "manage-enrichments": "Zenginleştirmeleri yönet",
+        "pause": "Duraklat",
+        "pause-action": "duraklat",
+        "pause-error": "Kural {{action}} işlemi başarısız oldu",
+        "resume": "Devam et",
+        "resume-action": "devam et",
+        "silence": "Bildirimleri sessize al",
+        "view": "Göster"
       },
       "alert-rules": {
         "folders-error": "Klasörler yüklenemedi",
@@ -1508,17 +1508,17 @@
         "expand": "{{title}} klasörünü genişlet"
       },
       "header": {
-        "design-for-provisioning": "",
-        "new-alert-rule": ""
+        "design-for-provisioning": "Sağlama için kural tasarla",
+        "new-alert-rule": "Yeni uyarı kuralı"
       },
       "instances": {
-        "error": "",
-        "firing": "",
-        "healthy": "",
-        "nodata": "",
-        "pending": "",
-        "recovering": "",
-        "view-instances": ""
+        "error": "hata",
+        "firing": "tetikleniyor",
+        "healthy": "normal",
+        "nodata": "veri yok",
+        "pending": "bekleniyor",
+        "recovering": "normale dönüyor",
+        "view-instances": "Örnekleri görüntüle"
       },
       "interval": "Değerlendirme aralığı: {{interval}}",
       "legacy-groups": {
@@ -1588,41 +1588,41 @@
         "to": "hedef"
       },
       "recording-rule-actions": {
-        "copy-link": "",
-        "copy-link-error": "",
-        "copy-link-success": "",
-        "delete": "",
-        "delete-confirm-body": "",
-        "delete-confirm-button": "",
-        "delete-confirm-title": "",
-        "delete-error": "",
-        "duplicate": "",
-        "pause": "",
-        "pause-action": "",
-        "pause-error": "",
-        "resume": "",
-        "resume-action": "",
-        "view": ""
+        "copy-link": "Bağlantıyı kopyala",
+        "copy-link-error": "Bağlantı kopyalanamadı",
+        "copy-link-success": "Bağlantı kopyalandı",
+        "delete": "Sil",
+        "delete-confirm-body": "\"{{title}}\" silinsin mi?",
+        "delete-confirm-button": "Sil",
+        "delete-confirm-title": "Kayıt kuralını sil",
+        "delete-error": "Kural silinemedi",
+        "duplicate": "Çoğalt",
+        "pause": "Duraklat",
+        "pause-action": "duraklat",
+        "pause-error": "Kural {{action}} işlemi başarısız oldu",
+        "resume": "Devam et",
+        "resume-action": "devam et",
+        "view": "Göster"
       },
       "recording-rules": {
-        "folder-rules-error": "",
-        "folders-error": "",
+        "folder-rules-error": "Kurallar yüklenemedi",
+        "folders-error": "Klasörler yüklenemedi",
         "header": {
-          "new-rule": ""
+          "new-rule": "Yeni kayıt kuralı"
         },
-        "load-more-rules-in-folder": "",
-        "loading-folders": "",
+        "load-more-rules-in-folder": "{{title}} klasöründeki diğer kuralları yükle",
+        "loading-folders": "Klasörler yükleniyor...",
         "no-rules": "Kayıt kuralı bulunamadı",
-        "no-rules-in-folder": "",
-        "no-rules-match-folder": "",
-        "retry-rules-in-folder": "",
+        "no-rules-in-folder": "Bu klasörde kayıt kuralı yok",
+        "no-rules-match-folder": "Bu klasörle eşleşen kayıt kuralı yok",
+        "retry-rules-in-folder": "{{title}} klasöründeki kuralları yeniden yüklemeyi dene",
         "rules-error": "Kayıt kuralları yüklenemedi",
         "search-issues": "Sonuçları görmek için aramayı değiştirin"
       },
       "routing": {
-        "default-policy": "",
-        "delivered-to": "",
-        "policy": ""
+        "default-policy": "Varsayılan politika",
+        "delivered-to": "Teslim alan:",
+        "policy": "Politika: {{name}}"
       },
       "rule-count": {
         "alert-rules_one": "{{formatted}} uyarı kuralı",
@@ -1631,7 +1631,7 @@
         "recording-rules_other": "{{formatted}} kayıt kuralı"
       },
       "saved-searches": {
-        "applied-default": ""
+        "applied-default": "{{name}} (varsayılan)"
       },
       "search": {
         "default-policy-unavailable": "Varsayılan politikaya göre filtreleme henüz kullanılamıyor.",
@@ -1640,13 +1640,13 @@
           "contact-point": "Doğrudan iletişim noktası (policy: ile birlikte kullanılamaz).",
           "dashboard": "Kuralın bağlı olduğu pano (standart değer pano UID'sidir).",
           "datasource": "Kuralın başvurduğu sorgu veri kaynağı (standart değer UID'dir).",
-          "folder": "",
-          "folder-uid": "",
+          "folder": "Büyük/küçük harf duyarlılığı olmadan klasör adının tamamı veya bir bölümü. Boşluk içeren adları tırnak içine alın: folder:\"Ekip 01\".",
+          "folder-uid": "Klasör UID'si. Birden fazla UID belirtirseniz bunlardan herhangi biriyle eşleşen kurallar gösterilir.",
           "health": "Kural durumu: ok, nodata, error veya unknown.",
           "label": "Etiket eşleştirici: label:key (var), label:!key (yok), label:key=value (eşit), label:key!=value (eşit değil), label:key=~re (düzenli ifade), label:key!~re (düzenli ifade değil). Boşluk içeren bir değeri tırnak içine alın: label:team=\"a b\".",
           "metric": "Kaydedilen metrik adı (tam eşleşme).",
           "panel-id": "Kuralın bağlı olduğu panel. Panel kimlikleri panoya özgüdür; dashboard: ile birlikte kullanın.",
-          "paused": "",
+          "paused": "paused:true yalnızca duraklatılmış kuralları gösterir.",
           "plugins": "plugins:hide, eklentiler tarafından oluşturulan kuralları hariç tutar.",
           "policy": "Adlandırılmış bildirim politikası (contactPoint: ile birlikte kullanılamaz).",
           "rule": "Kural başlığında metin araması (serbest metinle eş değer).",
@@ -1662,14 +1662,14 @@
         "invalid-tokens": "Bazı filtreler uygulanamadı: {{tokens}}",
         "invalid-value": "{{key}} için şu değerlerden birini kullanın: {{values}}",
         "label": "Ara",
-        "missing-value": "",
+        "missing-value": "İki nokta üst üste işaretinden hemen sonra, boşluk bırakmadan bir değer girin: {{tokens}}",
         "placeholder": "Ada göre arayın veya filtre sorgusu girin...",
         "property": {
           "contact-point": "İletişim noktası",
           "dashboard": "Pano",
           "datasource": "Sorgu veri kaynağı",
           "folder": "Klasör",
-          "folder-uid": "",
+          "folder-uid": "Klasör UID'si",
           "health": "Durum",
           "labels": "Etiketler",
           "metric": "Kaydedilen metrik",
@@ -1692,21 +1692,21 @@
         "wildcard-in-text": "Arama metni * veya % içeremez."
       },
       "sequence-drawer": {
-        "alert-rules": "",
-        "error": "",
-        "interval": "",
-        "missing-rule": "",
-        "recording-rules": "",
-        "this-rule": "",
-        "title": ""
+        "alert-rules": "Uyarı kuralları",
+        "error": "Kural sıralaması yüklenemedi",
+        "interval": "Değerlendirme aralığı: {{interval}}",
+        "missing-rule": "Kural bulunamadı veya kurala erişilemiyor",
+        "recording-rules": "Kayıt kuralları",
+        "this-rule": "Bu kural",
+        "title": "Kural sıralaması"
       },
       "sequence-pill": {
-        "label-with-interval": "",
-        "tooltip-with-interval": ""
+        "label-with-interval": "Kural sıralaması · {{interval}}",
+        "tooltip-with-interval": "Kural sıralamasına göre {{interval}} aralıklarla değerlendirilir"
       },
       "shared": {
-        "folder-search-limit": "",
-        "folder-search-limit-description": "",
+        "folder-search-limit": "Klasör arama sınırına ulaşıldı",
+        "folder-search-limit-description": "Yalnızca eşleşen ilk {{limit}} klasörün sonuçları gösteriliyor. Diğer klasörlerdeki sonuçları görmek için arama ölçütlerinizi daraltın.",
         "load-more": "Daha fazla yükle",
         "load-more-error": "Daha fazla sonuç yüklenemedi",
         "loading-rules": "Kurallar yükleniyor",
@@ -1714,63 +1714,63 @@
         "retry": "Tekrar dene"
       },
       "sidebar": {
-        "all": "",
-        "contact-point": "",
-        "contact-point-description": "",
-        "contact-point-help": "",
-        "contact-point-placeholder": "",
-        "dashboard": "",
-        "datasource": "",
-        "datasource-placeholder": "",
-        "filters": "",
-        "folder": "",
-        "folder-description": "",
-        "folder-help": "",
-        "folder-placeholder": "",
-        "health": "",
-        "health-error": "",
-        "health-nodata": "",
-        "health-ok": "",
-        "health-unknown": "",
-        "label-add": "",
-        "label-key": "",
-        "label-key-placeholder": "",
-        "label-operator": "",
-        "label-remove": "",
-        "label-value": "",
-        "label-value-any": "",
-        "label-value-placeholder": "",
-        "label-value-unset": "",
-        "labels": "",
-        "metric": "",
-        "metric-placeholder": "",
-        "operator-absent": "",
-        "operator-absent-description": "",
-        "operator-equal": "",
-        "operator-exists": "",
-        "operator-exists-description": "",
-        "operator-not-equal": "",
-        "operator-not-regex": "",
-        "operator-regex": "",
-        "panel-id": "",
-        "paused": "",
-        "paused-true": "",
-        "plugin-rules": "",
-        "plugin-rules-hide": "",
-        "plugin-rules-show": "",
-        "policy": "",
-        "policy-description": "",
-        "policy-help": "",
-        "policy-placeholder": "",
-        "rule-name": "",
-        "rule-name-placeholder": "",
-        "state": "",
-        "state-firing": "",
-        "state-normal": "",
-        "state-pending": "",
-        "state-recovering": "",
-        "target-datasource": "",
-        "target-datasource-placeholder": ""
+        "all": "Tümü",
+        "contact-point": "İletişim noktası",
+        "contact-point-description": "Bir bildirim politikasından geçmeden doğrudan bu iletişim noktasına yönlendirilen kurallar",
+        "contact-point-help": "İletişim noktası filtresi yardımı",
+        "contact-point-placeholder": "İletişim noktası seçin",
+        "dashboard": "Pano",
+        "datasource": "Sorgu veri kaynağı",
+        "datasource-placeholder": "Veri kaynaklarını seçin",
+        "filters": "Filtreler",
+        "folder": "Klasör",
+        "folder-description": "Doğrudan bu klasördeki kurallar",
+        "folder-help": "Klasör filtresi yardımı",
+        "folder-placeholder": "Klasörleri seçin",
+        "health": "Durum",
+        "health-error": "Hata",
+        "health-nodata": "Veri yok",
+        "health-ok": "Tamam",
+        "health-unknown": "Bilinmeyen",
+        "label-add": "Etiket ekle",
+        "label-key": "Etiket anahtarı",
+        "label-key-placeholder": "anahtar",
+        "label-operator": "İşleç",
+        "label-remove": "Etiket eşleştiricisini kaldır",
+        "label-value": "Etiket değeri",
+        "label-value-any": "herhangi biri",
+        "label-value-placeholder": "değer",
+        "label-value-unset": "yok",
+        "labels": "Etiketler",
+        "metric": "Kaydedilen metrik",
+        "metric-placeholder": "Tam metrik adı",
+        "operator-absent": "mevcut değil",
+        "operator-absent-description": "Bu etikete sahip değil",
+        "operator-equal": "Eşittir",
+        "operator-exists": "mevcut",
+        "operator-exists-description": "Bu etikete sahip",
+        "operator-not-equal": "Eşit değildir",
+        "operator-not-regex": "Düzenli ifadeyle (regex) eşleşmiyor",
+        "operator-regex": "Düzenli ifade (regex) ile eşleşiyor",
+        "panel-id": "Panel kimliği",
+        "paused": "Duraklatıldı",
+        "paused-true": "Duraklatıldı",
+        "plugin-rules": "Eklenti kuralları",
+        "plugin-rules-hide": "Gizle",
+        "plugin-rules-show": "Göster",
+        "policy": "Bildirim politikası",
+        "policy-description": "Doğrudan bir iletişim noktasına değil, bu politika üzerinden yönlendirilen kurallar",
+        "policy-help": "Bildirim politikası filtresi yardımı",
+        "policy-placeholder": "Politika seçin",
+        "rule-name": "Kural adı",
+        "rule-name-placeholder": "Ada göre filtrele",
+        "state": "Uyarı durumu",
+        "state-firing": "Tetikleniyor",
+        "state-normal": "Normal",
+        "state-pending": "Bekliyor",
+        "state-recovering": "Normale dönüyor",
+        "target-datasource": "Hedef veri kaynağı",
+        "target-datasource-placeholder": "Veri kaynağı seçin"
       },
       "status": {
         "error": "Kural değerlendirilemedi",
@@ -1971,32 +1971,32 @@
       "additional-settings": "Ek ayarlar",
       "alert-rules": "Uyarı kuralları",
       "autosync-active-block": {
-        "description": "",
+        "description": "Grafana, uyarı yapılandırmasını bir veri kaynağından sürekli olarak eşitliyor. Bu nedenle bildirim yapılandırması salt okunur bir yansımadır ve içe aktarma hedefi olarak kullanılamaz. Bildirim yapılandırmasını içe aktarmak için aşağıdaki eşitlemeyi devre dışı bırakın veya kuralları içe aktarmaya devam edin.",
         "title": "Otomatik eşitleme etkin"
       },
       "confirm": {
         "autosync-body": "Otomatik eşitlemeyi etkinleştirmek istediğinizden emin misiniz? Siz Uyarı ayarlarından kapatana kadar Grafana, uyarı yapılandırmasını bu veri kaynağından sürekli olarak eşitler.",
         "autosync-confirm": "Otomatik eşitlemeyi etkinleştir",
-        "autosync-error-body": "",
+        "autosync-error-body": "Otomatik eşitleme etkinleştirilemedi. Lütfen tekrar deneyin.",
         "autosync-error-title": "Otomatik eşitleme gerçekleştirilemedi",
         "autosync-importing-body": "Otomatik eşitleme etkinleştiriliyor. Lütfen bekleyin...",
         "autosync-importing-title": "Otomatik eşitleme etkinleştiriliyor...",
-        "autosync-rules-error-body": "",
+        "autosync-rules-error-body": "Otomatik eşitleme etkinleştirildi ancak uyarı kuralları içe aktarılamadı. Aşağıdaki hata ayrıntılarını kontrol edip yeniden deneyin.",
         "autosync-rules-error-title": "Kurallar içe aktarılamadı",
         "autosync-rules-imported-note": "Seçtiğiniz uyarı kuralları da içe aktarıldı.",
         "autosync-rules-note": "Seçtiğiniz uyarı kuralları da içe aktarılacak.",
-        "autosync-success-body": "",
+        "autosync-success-body": "Otomatik eşitleme etkinleştirildi. ",
         "autosync-success-title": "Otomatik eşitleme etkinleştirildi",
         "autosync-title": "Otomatik eşitlemeyi onayla",
         "body": "İçe aktarma işlemini başlatmak istediğinizden emin misiniz? Bu eylem, Grafana Alerting'de yeni kaynaklar oluşturacaktır.",
         "confirm": "İçe aktarmayı başlat",
-        "continue": "",
-        "error-body": "",
-        "error-details": "",
+        "continue": "Devam et",
+        "error-body": "Kaynaklar içe aktarılamadı. Aşağıdaki hata ayrıntılarını kontrol edip yeniden deneyin.",
+        "error-details": "Hata bilgileri",
         "error-title": "İçe Aktarılamadı",
         "importing-body": "Kaynaklar Grafana Alerting'e aktarılıyor. Lütfen bekleyin...",
         "importing-title": "İçe aktarılıyor...",
-        "success-body": "",
+        "success-body": "Kaynaklar başarıyla içe aktarıldı.",
         "success-title": "İçe Aktarıldı",
         "title": "İçe aktarmayı onayla"
       },
@@ -2025,7 +2025,7 @@
         },
         "label": "Veri kaynağı",
         "required-message": "Lütfen bir veri kaynağı seçin",
-        "rules-sources-error": ""
+        "rules-sources-error": "Kural yöneticisi bulunan veri kaynaklarının listesi yüklenemedi"
       },
       "error": "Uyarı kuralları içe aktarılamadı: {{error}}",
       "group": {
@@ -2033,12 +2033,12 @@
         "label": "Grup"
       },
       "import-api-disabled": {
-        "description": "",
-        "title": ""
+        "description": "Bu Grafana örneğinde bildirim yapılandırmasının içe aktarılması etkin değil. Kuralları içe aktarmaya devam edin.",
+        "title": "Bildirim yapılandırmasının içe aktarılması kullanılamıyor"
       },
       "import-location-and-filters": "İçe aktarma konumu ve filtreler",
       "import-source": "İçe aktarma kaynağı",
-      "info-description": "",
+      "info-description": "Bu sihirbaz, uyarı kurallarını ve bildirim yapılandırmasını harici kaynaklardan Grafana Alerting'e aktarmanıza yardımcı olur. Daha fazla bilgi için <2>belgelere</2> bakın.",
       "loading": "Yükleniyor...",
       "namespace": {
         "description": "Mevcut bir ad alanı aramak için yazın",
@@ -2064,16 +2064,16 @@
       "recording-rules": "Kayıt kuralları",
       "review": {
         "autosync-badge": "Sürekli eşitlenecek",
-        "back": "",
+        "back": "Kurallar",
         "enable-autosync": "Otomatik eşitlemeyi etkinleştir",
         "filter": "Filtre",
         "folder": "Hedef klasör",
         "heading": "İçe aktarmayı incele",
         "namespace": "Ad alanı",
         "nothing": "İçe aktarılacak hiçbir şey yok",
-        "nothing-desc": "",
-        "notifications-skipped": "",
-        "notifications-title": "",
+        "nothing-desc": "İçe aktarılmak üzere ne bildirim yapılandırması ne de uyarı kuralları seçilmiş. Geri dönün ve en az bir içe aktarma kaynağı yapılandırın.",
+        "notifications-skipped": "Bildirim yapılandırması içe aktarılmayacak.",
+        "notifications-title": "Bildirim Yapılandırması",
         "pause": "Kuralları duraklat",
         "pause-alerting": "Uyarı kuralları duraklatıldı",
         "pause-all": "Tüm kurallar duraklatıldı",
@@ -2085,9 +2085,9 @@
         "preview-rules-aria": "Uyarı kurallarını ön izle",
         "routing": "Bildirim yönlendirme",
         "routing-tree": "Politika ağacı: {{name}}",
-        "rules-error": "",
+        "rules-error": "Kural dosyası okunamadı",
         "rules-skipped": "Uyarı kuralları içe aktarılmayacak.",
-        "rules-title": "",
+        "rules-title": "Kurallar",
         "skipped": "Atlandı",
         "source": "Kaynak",
         "start": "İçe aktarmayı başlat",
@@ -2098,7 +2098,7 @@
         "validation-warning": "Çakışmaları önlemek için bazı kaynakların adı değiştirilecektir.",
         "will-import-config": "Bu yapılandırma içe aktarılacak",
         "will-import-rules": "Kurallar içe aktarılacak",
-        "yaml-datasource": "",
+        "yaml-datasource": "Veri kaynağı",
         "will-import-rules-count_one": "{{count}} kural içe aktarılacak",
         "will-import-rules-count_other": "{{count}} kural içe aktarılacak"
       },
@@ -2110,45 +2110,45 @@
         "yaml-description": "Kuralları bir Prometheus YAML dosyasından içe aktarın."
       },
       "staged-block": {
-        "description": "",
-        "title": ""
+        "description": "Başka bir yapılandırmayı içe aktarmadan önce aşağıda hazırlanan yapılandırmayı etkinleştirin veya geri alın ya da kuralları içe aktarmaya devam edin.",
+        "title": "Zaten hazırlanmış bir yapılandırma var"
       },
       "step1": {
         "autosync-label": "Otomatik eşitleme",
-        "autosync-name-reserved": "",
-        "autosync-name-taken": "",
+        "autosync-name-reserved": "Eşitleme, varsayılan politika için ayrılmış olan {{name}} adını kullanacak. Veri kaynağının adını değiştirin.",
+        "autosync-name-taken": "Eşitleme, bir politika ağacında zaten kullanılan {{name}} adını kullanacak. Veri kaynağının veya politika ağacının adını değiştirin.",
         "autosync-tooltip": "Uyarı yapılandırmasını bir kez içe aktarmak yerine bu veri kaynağından sürekli olarak eşitler. Uyarı kuralları otomatik olarak eşitlenmez. Gerekirse bir sonraki adımda bunları ayrı olarak içe aktarın.",
         "autosync-tooltip-unsupported": "Otomatik eşitleme bu Alertmanager türü için kullanılamıyor. Etkinleştirmek için bir Mimir veya Cortex veri kaynağı seçin.",
         "datasource": "Alertmanager veri kaynağı",
         "datasource-autosync-badge": "Otomatik eşitleme",
-        "datasource-prometheus-unsupported": "",
+        "datasource-prometheus-unsupported": "Tam yapılandırmasını paylaşmıyor. Bunun yerine YAML dosyasını yükleyin.",
         "embedded-yaml-parse-error": "\"alertmanager_config\" içindeki YAML'de söz dizimi hatası var: {{message}}",
-        "heading": "",
+        "heading": "Bildirim yapılandırmasını içe aktar",
         "invalid-alertmanager-config": "\"alertmanager_config\" anahtarı bir Alertmanager yapılandırma nesnesi veya YAML metni olmalıdır.",
         "next-disabled-tooltip": "Devam etmeden önce zorunlu alanları doldurun.",
         "no-datasources": "Alertmanager veri kaynağı bulunamadı",
-        "no-permission-desc": "",
+        "no-permission-desc": "Bildirim yapılandırmasını içe aktarma izniniz yok. Bunun için <strong>alerting.notifications:write</strong> iznine ihtiyacınız var. Bu adımı atlayabilirsiniz.",
         "no-permission-title": "İzinler yetersiz",
-        "policy-tree-autosync-disabled": "",
-        "policy-tree-autosync-name": "",
+        "policy-tree-autosync-disabled": "Gerekli değil. Otomatik eşitleme, politika ağacına veri kaynağının adını verir.",
+        "policy-tree-autosync-name": "Otomatik eşitleme, politika ağacına veri kaynağının adını verir: {{name}}",
         "policy-tree-desc": "İçe aktardığınızda Grafana ayrı bir bildirim politikası ağacı oluşturur. Tanıyabileceğiniz bir ad girin.",
         "policy-tree-help": "Bu Alertmanager yapılandırmasını içe aktardığınızda Grafana, bunun için ayrı bir bildirim politikası ağacı oluşturacaktır. Buraya girdiğiniz ad, kullanıcı arayüzünde bu ağacı tanımlayacak ve bu yönlendirmeyi kullanması gereken uyarı kurallarını içe aktarırken seçeceğiniz ad olacaktır. Tanıyabileceğiniz bir etiket kullanın; örneğin veri kaynağı, ekip, küme (cluster) veya ortam (prometheus-prod ya da platform-team gibi).",
         "policy-tree-help-title": "Politika ağacı adları hakkında",
         "policy-tree-name": "Politika ağacı adı",
-        "policy-tree-placeholder": "",
+        "policy-tree-placeholder": "Ör. prometheus-prod",
         "policy-tree-required": "Politika ağacı adı gereklidir",
-        "policy-tree-reserved": "",
-        "policy-tree-taken": "",
+        "policy-tree-reserved": "Bu ad varsayılan politika için ayrılmıştır",
+        "policy-tree-taken": "Bu ada sahip bir politika ağacı zaten var",
         "policy-tree-title": "Politika Ağacı Adı",
         "select-datasource": "Veri kaynağı seçin",
-        "skip": "",
+        "skip": "Atla",
         "source": {
           "datasource": "Veri kaynağı",
           "datasource-desc": "Bir Alertmanager veri kaynağından içe aktar",
           "yaml": "YAML dosyası",
           "yaml-desc": "Bir Alertmanager yapılandırma YAML dosyasından içe aktar"
         },
-        "source-title": "",
+        "source-title": "İçe aktarma kaynağı",
         "subtitle": "İletişim noktalarını, bildirim politikalarını, şablonları ve sessize alma zamanlamalarını haricî bir Alertmanager'dan içe aktarın.",
         "templates-desc": "İsteğe bağlı. Alertmanager yapılandırmanızda belirtilen şablon dosyalarını yükleyin. Her dosya, dosyanın adıyla bir şablon olarak içe aktarılır.",
         "templates-dropzone": "Şablon dosyalarını buraya sürükleyin veya yüklemek için tıklayın",
@@ -2171,7 +2171,7 @@
         "datasource": "Veri kaynağı",
         "group": "Grup",
         "group-desc": "Gruba göre filtrele (isteğe bağlı)",
-        "heading": "",
+        "heading": "Kuralları içe aktar",
         "namespace": "Ad alanı",
         "namespace-desc": "Ad alanına göre filtrele (isteğe bağlı)",
         "no-permission-desc": "Uyarı kurallarını içe aktarma izniniz yok. Hem <strong>alerting.rules:create</strong> hem de <strong>alerting.provisioning:write</strong> izinlerine ihtiyacınız var. Bu adımı atlayabilirsiniz.",
@@ -2184,35 +2184,35 @@
         "plugin-rules-warning-body": "Eklentiler, entegrasyonlar veya Synthetic Monitoring (Hassas İzleme) tarafından yönetilen kurallar tespit edildi ve içe aktarılmayacak.",
         "plugin-rules-warning-title": "Bazı kurallar içe aktarmadan hariç tutuldu",
         "policy-desc": "İçe aktarılan uyarıların iletişim noktalarına nasıl yönlendirileceğini seçin.",
-        "policy-title": "",
+        "policy-title": "Bildirim yönlendirme",
         "policy-tree": "Politika ağacı",
         "policy-tree-desc": "İçe aktarılan uyarıları yönlendirmek için bir bildirim politikası ağacı seçin",
         "select-group": "Tüm gruplar",
         "select-namespace": "Tüm ad alanları",
         "select-policy": "Bir politika ağacı seçin",
-        "settings-title": "",
-        "skip": "",
+        "settings-title": "Ek ayarlar",
+        "skip": "Atla",
         "source": {
           "datasource": "Veri kaynağı",
           "datasource-desc": "Bir Prometheus, Mimir veya Loki veri kaynağından içe aktarın",
           "yaml": "YAML dosyası",
           "yaml-desc": "Bir Prometheus kuralları YAML dosyasından içe aktarın"
         },
-        "source-title": "",
+        "source-title": "İçe aktarma kaynağı",
         "subtitle": "Haricî bir kaynaktan uyarı kurallarını ve kayıt kurallarını içe aktarın.",
         "target-datasource": "Hedef veri kaynağı",
         "target-datasource-desc": "Kayıt kurallarının saklanacağı Prometheus veri kaynağı",
         "target-datasource-required": "Lütfen hedef veri kaynağı seçin",
         "target-folder": "Hedef klasör",
         "target-folder-desc": "İçe aktarılan kuralların depolanacağı klasör",
-        "yaml-empty-group": "",
+        "yaml-empty-group": "\"{{group}}\" grubunda kural yok",
         "yaml-error": "YAML dosyası ayrıştırılamadı: {{error}}",
         "yaml-file": "Kurallar YAML dosyası",
-        "yaml-no-rules": "",
+        "yaml-no-rules": "Bu dosyada kural bulunamadı",
         "yaml-required": "Lütfen dosya seçin",
-        "yaml-target-datasource": "",
-        "yaml-target-datasource-desc": "",
-        "yaml-target-datasource-required": ""
+        "yaml-target-datasource": "Veri kaynağı",
+        "yaml-target-datasource-desc": "İçe aktarılan kurallar tarafından sorgulanacak veri kaynağını seçin. İçe aktarılan kurallarda kullanılan metriklerin bu veri kaynağında mevcut olduğundan emin olun.",
+        "yaml-target-datasource-required": "Lütfen bir veri kaynağı seçin"
       },
       "success": "Uyarı kuralları başarıyla Grafana yönetimli kurallara içe aktarıldı.",
       "target-folder": {
@@ -2224,14 +2224,14 @@
         "duplicate-file-name": "Yinelenen şablon dosyası adı: \"{{name}}\""
       },
       "wizard": {
-        "continue": "",
-        "review": "",
+        "continue": "Devam et",
+        "review": "İncele",
         "skip": "Atla",
-        "step-notifications": "",
+        "step-notifications": "Bildirim yapılandırması",
         "step-notifications-desc": "İletişim noktaları, politikalar, şablonlar",
         "step-review": "İncele ve içe aktar",
         "step-review-desc": "Ön izle ve içe aktarmayı onayla",
-        "step-rules": "",
+        "step-rules": "Kurallar",
         "step-rules-desc": "Uyarı ve kayıt kuralları"
       },
       "yaml": {
@@ -2244,11 +2244,11 @@
       },
       "yaml-error": "YAML dosyası ayrıştırılamadı: {{error}}",
       "yaml-file": {
-        "description": "",
-        "invalid-type": "",
-        "remove": "",
-        "remove-button": "",
-        "upload": ""
+        "description": "Kabul edilen dosya türleri: {{extensions}}",
+        "invalid-type": "Dosya bir YAML dosyası olmalıdır ({{extensions}})",
+        "remove": "{{name}} ögesini kaldır",
+        "remove-button": "Kaldır",
+        "upload": "YAML dosyasını buraya bırakın veya yüklemek için tıklayın"
       },
       "renamed-intervals_one": "{{count}} zaman aralığı yeniden adlandırılacak",
       "renamed-intervals_other": "{{count}} zaman aralığı yeniden adlandırılacak",
@@ -2284,7 +2284,7 @@
     },
     "inspector-yaml-tab": {
       "apply": "Uygula",
-      "editor-label": ""
+      "editor-label": "Uyarı kuralı YAML dosyası"
     },
     "instance-details": {
       "drawer-time-range-short": {
@@ -2589,7 +2589,7 @@
       "legacy-groups": "",
       "notification-policies": "Bildirim politikaları",
       "recently-deleted": "Son silinenler",
-      "recording-rules": "",
+      "recording-rules": "Kayıt kuralları",
       "templates": "Şablonlar",
       "time-intervals": "Zaman aralıkları"
     },
@@ -2720,7 +2720,7 @@
       "no-condition-tooltip": "Yönlendirmeyi ön izlemek için bir sorgu koşulu seçin",
       "permission-warning": "Ön izleme kullanılamıyor",
       "permission-warning-message": "Bildirim politikalarını görüntüleme izniniz yok. Ön izleme kullanılamıyor.",
-      "policy-not-found": "",
+      "policy-not-found": "\"{{policyName}}\" bildirim politikası bulunamadı.",
       "preview-routing": "Yönlendirmeyi ön izle",
       "select-folder-tooltip": "Yönlendirmeyi ön izlemek için bir klasör seçin",
       "text-loading-preview": "Ön izleme yükleniyor...",
@@ -2881,8 +2881,8 @@
       "filter-description": "Yönlendirmeleri virgülle ayrılmış bir eşleştirici listesi kullanarak filtreleyin, ör.<1>severity=critical, region=EMEA</1>",
       "generated-policies": "Otomatik olarak oluşturulan politikalar",
       "manage-import": {
-        "label": "",
-        "return-title": ""
+        "label": "İçe Aktarma ayarlarından yönet",
+        "return-title": "Bildirim politikaları"
       },
       "matchers": "Eşleşenler",
       "metadata": {
@@ -3106,24 +3106,24 @@
     "recently-deleted": {
       "action": {
         "clone": "",
-        "review": ""
+        "review": "İncele"
       },
-      "empty": "",
-      "error": "",
-      "retry": "",
+      "empty": "Son silinen kurallar bulunamadı",
+      "error": "Silinmiş kurallar yüklenemedi",
+      "retry": "Tekrar dene",
       "review": {
-        "advanced": "",
-        "deleted-at": "",
-        "deleted-by": "",
-        "title": ""
+        "advanced": "Gelişmiş",
+        "deleted-at": "{{time}} tarihinde silindi",
+        "deleted-by": "{{name}} tarafından",
+        "title": "Gözden geçirin: {{title}}"
       },
       "table": {
-        "deleted": "",
-        "deleted-by": "",
-        "folder": "",
-        "title": ""
+        "deleted": "Silindi",
+        "deleted-by": "Silen",
+        "folder": "Klasör",
+        "title": "Başlık"
       },
-      "unknown": ""
+      "unknown": "Bilinmeyen"
     },
     "recording-rule": {
       "term": "Kayıt kuralı"
@@ -3176,8 +3176,8 @@
       "title": "Önceki deneyime geri dön"
     },
     "route-timings": {
-      "error-format": "",
-      "error-zero": ""
+      "error-format": "Geçersiz süre biçimi. Biçim {number}{time_unit} olmalıdır",
+      "error-zero": "Sıfırdan büyük olmalıdır"
     },
     "routing": {
       "routing": "Yönlendirme"
@@ -3359,12 +3359,16 @@
     },
     "rule-list": {
       "configure-datasource": "Yapılandır",
+      "data-source-filter": {
+        "error-description": "",
+        "error-title": ""
+      },
       "datasource-managed-notice": {
         "action": "Kuralları Prometheus Alerting'de göster",
         "body": "Bunlara ait uyarı ve kayıt kuralları artık burada gösterilmiyor.",
         "inline-action": "Göster",
-        "inline-unknown-count": "",
-        "title-unknown-count": "",
+        "inline-unknown-count": "Veri kaynakları Prometheus Alerting eklentisi tarafından yönetilir",
+        "title-unknown-count": "Veri kaynakları Prometheus Alerting eklentisi tarafından yönetilir",
         "inline_one": "{{count}} veri kaynağı, Prometheus Alerting eklentisi tarafından yönetilir",
         "inline_other": "{{count}} veri kaynağı, Prometheus Alerting eklentisi tarafından yönetilir",
         "title_one": "{{count}} veri kaynağı, Prometheus Alerting eklentisi tarafından yönetilir",
@@ -3415,8 +3419,8 @@
         "title": "Uyarı kuralları"
       },
       "rules-sources-error": {
-        "body": "",
-        "title": ""
+        "body": "Veri kaynağı tarafından yönetilen kurallar sonuçlarda yer almıyor.",
+        "title": "Veri kaynağı listesi yüklenemedi"
       },
       "toggle": {
         "use-new-experience": "Yeni deneyimi kullan",
@@ -3430,7 +3434,7 @@
     },
     "rule-list-errors": {
       "cloud-rulessource-errors-title-errors-loading-rules": "Kurallar yüklenirken hata oluştu",
-      "failed-to-load-data-sources": "",
+      "failed-to-load-data-sources": "Veri kaynakları yüklenemedi:",
       "failed-to-load-grafana-rules-config": "Grafana kural yapılandırması yüklenemedi:",
       "failed-to-load-grafana-rules-state": "Grafana kural durumu yüklenemedi:",
       "failed-to-load-rules-config": "<2>{{dataSource}}</2> kaynağından kural yapılandırması yüklenemedi",
@@ -3448,7 +3452,8 @@
         "switch-button": "Yeni listeye geç",
         "title": "Uyarı kuralı listesinin bu sürümü kullanımdan kaldırıldı"
       },
-      "expand-all": "Tümünü genişlet"
+      "expand-all": "Tümünü genişlet",
+      "loading": ""
     },
     "rule-list-v2": {
       "import-to-gma": "Uyarı kurallarını içe aktarın"
@@ -3677,7 +3682,7 @@
     "settings": {
       "auto-sync": {
         "action-disable": "Eşitlemeyi devre dışı bırak",
-        "action-enable": "",
+        "action-enable": "Eşitlemeyi etkinleştir",
         "add-datasource-link": "Mimir veri kaynağı ekle",
         "badge-active": "Etkin",
         "badge-failing": "Senkronizasyon başarısız",
@@ -3701,7 +3706,7 @@
         "orphan-warning-title": "Yapılandırılan veri kaynağı bulunamadı",
         "picker-empty": "Kullanılabilir Mimir veya Cortex veri kaynağı yok",
         "picker-label": "Veri kaynağı",
-        "picker-locked-description": "",
+        "picker-locked-description": "Farklı bir veri kaynağı seçmek için eşitlemeyi devre dışı bırakın.",
         "picker-placeholder": "Bir Mimir veya Cortex Alertmanager veri kaynağı seçin…",
         "read-error-message": "Otomatik eşitleme yapılandırması yüklenemedi: {{-error}}",
         "read-error-title": "Otomatik eşitleme yapılandırması yüklenemedi",
@@ -3712,10 +3717,10 @@
         "staged-conflict-active-title": "Otomatik eşitleme çalışmıyor",
         "staged-conflict-body": "Grafana aynı anda içe aktarılan tek bir yapılandırmayı barındırır ve şu anda bu alanı {{identifier}} kullanıyor. Otomatik eşitlemeyi serbest bırakmak için aşağıdan bu yapılandırmayı aktarın veya geri alın.",
         "staged-conflict-title": "Bir yapılandırma hazırlama aşamasındayken otomatik eşitleme kullanılamaz",
-        "stopped-description": "",
+        "stopped-description": "Otomatik eşitleme kapalı. Bu, eşitlenen son yapılandırmadır ve artık değişmez. Yapılandırmayı yeniden güncel tutmak için eşitlemeyi etkinleştirin veya yapılandırmayı etkinleştirin ya da geri alın.",
         "sync-failed-title": "Son senkronizasyon denemesi başarısız oldu",
         "title": "Otomatik eşitleme yapılandırması",
-        "waiting-first-sync": ""
+        "waiting-first-sync": "İlk eşitleme bekleniyor. Bu işlem genellikle bir ila iki dakika sürer."
       },
       "import": {
         "any": "herhangi biri",
@@ -3748,9 +3753,9 @@
           "rules-note-body": "Uyarı kuralları ve kayıt kuralları Grafana tarafından yönetilen kurallar olarak zaten etkin. Aktarma işlemi yalnızca yukarıdaki Alertmanager kaynaklarını birleştirir.",
           "success-body": "İçe aktarılan kaynaklar canlı yapılandırmanızla birleştirildi.",
           "success-title": "Yapılandırma aktarıldı",
-          "sync-ini-managed-body": "",
+          "sync-ini-managed-body": "Grafana, grafana.ini dosyasında ayarlanan veri kaynağından eşitlenmeye devam ediyor. Eşitlemeyi durdurmak ve bildirim yapılandırmasını yeniden içe aktarmak için ilgili anahtarı kaldırın.",
           "sync-ini-managed-title": "Yapılandırma yükseltildi ancak otomatik senkronizasyon hâlâ etkin",
-          "sync-not-cleared-body": "",
+          "sync-not-cleared-body": "Otomatik eşitleme ayarı temizlenemedi. Bildirim yapılandırmasını yeniden içe aktarmak için Alerting ayarlarından otomatik eşitlemeyi devre dışı bırakın.",
           "sync-not-cleared-title": "Yapılandırma aktarıldı ancak otomatik eşitleme hâlâ yapılandırılmış durumda.",
           "sync-stops-body": "Birleştirildikten sonra kaynaklar normal Grafana kaynaklarına dönüşür ve veri kaynağını takip etmeyi bırakır. Birleştirme işleminin bir parçası olarak otomatik eşitleme kapatılır.",
           "sync-stops-title": "Bu işlem otomatik eşitlemeyi durdurur",
@@ -3764,7 +3769,7 @@
           "merge-time-intervals_one": "zaman aralığı eklendi",
           "merge-time-intervals_other": "zaman aralığı eklendi"
         },
-        "promote-button": "",
+        "promote-button": "Paylaşılan değişkene dönüştür",
         "resources": "Kaynaklar",
         "revert": {
           "body": "Bu işlem, içe aktarılan yapılandırmanın Grafana'daki hazırlama kopyasını kaldırır.",
@@ -4411,7 +4416,7 @@
     "unified-alert-list": {
       "clear": "Temizle",
       "text-loading": "Yükleniyor...",
-      "title-rules-source-list-error": ""
+      "title-rules-source-list-error": "Veri kaynağı tarafından yönetilen kurallar yüklenemedi"
     },
     "unified-alert-list-panel": {
       "body-permission-required": "Maalesef uyarı kurallarını okumak için gerekli izinlere sahip değilsiniz.",
@@ -5021,10 +5026,10 @@
       "owned-by": "Sahibi:"
     },
     "folder-permissions": {
-      "no-access": ""
+      "no-access": "Bu klasörün izinlerini görüntüleme yetkiniz yok."
     },
     "folder-permissions-exposed": {
-      "not-found": ""
+      "not-found": "Bu klasör yüklenemedi."
     },
     "folder-picker": {
       "accessible-label": "Klasör seçin: {{ label }} şu anda seçili",
@@ -5599,7 +5604,7 @@
       "change-theme": "Temayı değiştir",
       "dark-theme": "Koyu",
       "dashboard-from-template": "Şablondan pano",
-      "experimental": "",
+      "experimental": "Deneysel",
       "light-theme": "Açık",
       "open-saved-queries": "Kaydedilen sorguları aç",
       "scopes": "Kapsamlar"
@@ -5628,7 +5633,7 @@
       "recent-scopes": "Son kapsamlar"
     },
     "tags": {
-      "label": ""
+      "label": "Etiketler"
     }
   },
   "common": {
@@ -5840,36 +5845,36 @@
   },
   "core-kinds": {
     "connection": {
-      "label": "",
-      "label-plural": ""
+      "label": "bağlantı",
+      "label-plural": "bağlantı"
     },
     "dashboard": {
-      "label": "",
-      "label-plural": ""
+      "label": "pano",
+      "label-plural": "pano"
     },
     "datasource": {
-      "label": "",
-      "label-plural": ""
+      "label": "veri kaynağı",
+      "label-plural": "veri kaynağı"
     },
     "folder": {
-      "label": "",
-      "label-plural": ""
+      "label": "klasör",
+      "label-plural": "klasör"
     },
     "librarypanel": {
-      "label": "",
-      "label-plural": ""
+      "label": "kitaplık paneli",
+      "label-plural": "kitaplık paneli"
     },
     "notebook": {
-      "label": "",
-      "label-plural": ""
+      "label": "not defteri",
+      "label-plural": "not defteri"
     },
     "playlist": {
-      "label": "",
-      "label-plural": ""
+      "label": "oynatma listesi",
+      "label-plural": "oynatma listesi"
     },
     "repository": {
-      "label": "",
-      "label-plural": ""
+      "label": "depo",
+      "label-plural": "depo"
     }
   },
   "correlations": {
@@ -6085,21 +6090,21 @@
     },
     "composer": {
       "annotation-pin": "{{label}} için yorum",
-      "annotation-pin-remove": "",
+      "annotation-pin-remove": "Kaldırılmak üzere işaretlenmiş {{label}} yorumu",
       "apply-undo-title": "Asistan Düzenleyici düzenlemesi",
       "overlay": {
-        "hint-elements": "",
-        "hint-layer": "",
-        "hint-layer-select": "",
-        "hint-not-removable": "",
-        "hint-panel": "",
-        "hint-panel-select": "",
+        "hint-elements": "Panelleri seçmek için sürükleyin",
+        "hint-layer": "Bir ek açıklama hakkında soru sormak için tıklayın veya bir alan çizmek için sürükleyin",
+        "hint-layer-select": "Bir ek açıklama hakkında soru sormak için tıklayın veya seçim yapmak için sürükleyin",
+        "hint-not-removable": "Yerleşik katmanlar kaldırılamaz",
+        "hint-panel": "Bir panel hakkında soru sormak için tıklayın veya bir alan çizmek için sürükleyin",
+        "hint-panel-select": "Bir panel hakkında soru sormak için tıklayın veya panelleri seçmek için sürükleyin",
         "hint-region": "Bir bölge çizmek için sürükleyin",
-        "hint-remove": "",
-        "hint-screenshot": "",
-        "hint-text": "",
-        "hint-variable": "",
-        "hint-variable-select": ""
+        "hint-remove": "Kaldırılmak üzere işaretlemek için tıklayın",
+        "hint-screenshot": "Bir alanın ekran görüntüsünü almak için sürükleyin",
+        "hint-text": "Hakkında soru sormak için metni seçin",
+        "hint-variable": "Bir değişken hakkında soru sormak için tıklayın veya bir alan çizmek için sürükleyin",
+        "hint-variable-select": "Bir değişken hakkında soru sormak için tıklayın veya seçmek için sürükleyin"
       },
       "region": "Bölge",
       "untitled-panel": "{{panelId}} paneli",
@@ -6283,7 +6288,7 @@
       }
     },
     "edit": {
-      "mobile-not-available": ""
+      "mobile-not-available": "Küçük ekranlarda pano düzenleme kullanılamaz. Devam etmek için daha büyük bir ekrana geçin."
     },
     "edit-actions": {
       "add": "{{typeName}} ekle",
@@ -6376,10 +6381,10 @@
       "add-visualization-body": "Bir veri kaynağı seçin ve ardından grafikler, istatistikler ve tablolarla verilerinizi sorgulayın ve görselleştirin veya listeler, markdown'lar ve diğer widget'lar oluşturun.",
       "add-visualization-button": "Görselleştirme ekle",
       "add-visualization-header": "Bir görselleştirme ekleyerek yeni panonuzu başlatın",
-      "assistant-limit-reached": "",
+      "assistant-limit-reached": "Bu ayki Assistant istemi kullanım hakkınızın tamamını kullandınız.",
       "assistant-placeholder": "Panonuzu açıklayın. Böylece asistan sohbeti açılır ve bir konuşma başlatılır.",
-      "assistant-placeholder-template": "",
-      "assistant-sign-in": "",
+      "assistant-placeholder-template": "Değişiklik ekleyin veya olduğu gibi gönderin",
+      "assistant-sign-in": "Assistant'ı kullanmak için oturum açın.",
       "auto-grid": "Otomatik ızgara",
       "auto-grid-description": "Paneller, sığacak şekilde yeniden boyutlandırılır ve düzgün ızgaralar oluşturur",
       "build-assistant": "Panonuzu Asistan ile oluşturun",
@@ -6390,11 +6395,11 @@
       "import-a-dashboard-header": "Bir panoyu içe aktar",
       "import-dashboard-button": "Panoyu içe aktar",
       "layout-default-hint": "Seçilen düzen, tüm yeni sekmeler ve satırlar için de varsayılan olarak kullanılacaktır. Bunu daha sonra Panel Ayarları > Genel bölümünden değiştirebilirsiniz.",
-      "mobile-not-available": "",
+      "mobile-not-available": "Küçük ekranlarda yeni pano oluşturma kullanılamaz. Devam etmek için daha büyük bir ekrana geçin.",
       "or-start-blank": "Ya da kendiniz oluşturun",
       "select-layout-header": "Düzen seçin",
-      "templates-empty": "",
-      "templates-title": "",
+      "templates-empty": "Kullanılabilir şablon yok",
+      "templates-title": "Bir şablonla başlayın",
       "title": "Yeni pano"
     },
     "errors": {
@@ -6499,7 +6504,7 @@
       }
     },
     "get-var-mapping-option-overrides": {
-      "uses-variables": ""
+      "uses-variables": "Bu seçenek değişkenleri kullanır"
     },
     "inspect": {
       "data-tab": "Veri",
@@ -6600,9 +6605,9 @@
     "modes": {
       "agent-edit": "Ajan düzenleniyor",
       "composer": "Düzenleyici",
-      "composer-description": "",
+      "composer-description": "Herhangi bir ögeyi işaret edip Assistant'a soru sorun.",
       "composer-no-permission": "Bu panoyu düzenlemek için izne ihtiyacınız var.",
-      "composer-opening": "",
+      "composer-opening": "Düzenleyici açılıyor…",
       "composer-save-first": "Düzenleyici'yi kullanmadan önce panoyu kaydedin.",
       "composer-unsupported": "Düzenleyici şu anda bu pano için kullanılamıyor.",
       "current": "Pano modu: {{mode}}",
@@ -6721,8 +6726,8 @@
       "try-again-later": "Daha sonra tekrar deneyin"
     },
     "quick-edits": {
-      "close": "",
-      "presets-unavailable": ""
+      "close": "Kapat",
+      "presets-unavailable": "Bu panelin verileri için gösterilecek stil yok"
     },
     "remove-panel": {
       "text": {
@@ -6789,7 +6794,7 @@
           "title": "Başlık"
         },
         "section-annotations": {
-          "title": ""
+          "title": "Ek açıklamalar"
         },
         "section-filters": {
           "title": "Filtreler"
@@ -6851,8 +6856,8 @@
           "title": "Paneli yapıştır"
         },
         "question": {
-          "label": "",
-          "tooltip": ""
+          "label": "Soru",
+          "tooltip": "Görüntüleyenlerin paneller hakkında sorabileceği bir soru ekleyin"
         },
         "row": {
           "add-label": "Satır ekle",
@@ -6877,9 +6882,9 @@
         "display": "Ek açıklama denetimlerini şurada göster:",
         "display-options": {
           "controls-menu": "Denetim menüsü",
-          "controls-menu-description": "",
+          "controls-menu-description": "Denetim menüsü açıkken görünür",
           "hidden": "Gizli",
-          "hidden-description": ""
+          "hidden-description": "Yalnızca düzenleme modunda görünür"
         },
         "enabled": "Etkin",
         "enabled-description": "Etkinleştirildiğinde her pano yenilemesinde açıklama sorgusu çalıştırılır",
@@ -6915,7 +6920,7 @@
         "global-section": "Evrensel",
         "load-error": "Genel değişkenler ve klasör değişkenleri yüklenemedi.",
         "pane-header": "Genel veya klasör değişkeni",
-        "required-by": "",
+        "required-by": "{{names}} için gerekli",
         "select-all-folder": "Tüm klasör",
         "select-all-global": "Tüm genel"
       },
@@ -6977,7 +6982,7 @@
         "objects": "Nesneler",
         "panel": "Panel",
         "panels": "Paneller",
-        "question": "",
+        "question": "Soru",
         "row": "Satır",
         "rows": "Satırlar",
         "section-filters-set": "Filtreler",
@@ -6985,8 +6990,8 @@
         "tabs": "Sekmeler",
         "variable": "{{type}} değişkeni",
         "variable-set": "Değişkenler",
-        "selected-panels_one": "",
-        "selected-panels_other": ""
+        "selected-panels_one": "{{count}} panel",
+        "selected-panels_other": "{{count}} panel"
       },
       "export": {
         "title": "Dışa aktar"
@@ -7030,35 +7035,35 @@
         }
       },
       "questions": {
-        "add-question": "",
-        "description-dashboard": "",
-        "description-row": "",
-        "description-tab": "",
-        "new-question": "",
-        "placeholder": "",
-        "question": "",
-        "question-title": "",
-        "question-title-description": "",
-        "question-title-placeholder": "",
+        "add-question": "Soru ekle",
+        "description-dashboard": "Görüntüleyenler bu panoyla ilgili bu soruyu sorabilir.",
+        "description-row": "Görüntüleyenler bu satırdaki panellerle ilgili bu soruyu sorabilir.",
+        "description-tab": "Görüntüleyenler bu sekmedeki panellerle ilgili bu soruyu sorabilir.",
+        "new-question": "Yeni soru",
+        "placeholder": "Önceki döneme kıyasla neler değişti?",
+        "question": "Soru",
+        "question-title": "Başlık",
+        "question-title-description": "Görüntüleyenler panoda sorunun kendisi yerine bu başlığı görür. Sorunun gösterilmesi için bu alanı boş bırakın.",
+        "question-title-placeholder": "Neler değişti?",
         "show-in-controls-menu": "",
         "sources": {
-          "collapse": "",
-          "description-dashboard": "",
-          "description-row": "",
-          "description-tab": "",
-          "entire-dashboard": "",
-          "expand": "",
-          "label": "",
-          "no-panels": "",
-          "unavailable-panel": "",
-          "untitled-row": "",
-          "untitled-tab": "",
-          "panel-count_one": "",
-          "panel-count_other": "",
-          "picked-count_one": "",
-          "picked-count_other": ""
+          "collapse": "{{name}} ögesini daralt",
+          "description-dashboard": "Hiçbir panel seçilmezse soru, bu panodaki tüm panellerden alınan verilerle yanıtlanır.",
+          "description-row": "Hiçbir panel seçilmezse soru, bu satırdaki tüm panellerden alınan verilerle yanıtlanır.",
+          "description-tab": "Hiçbir panel seçilmezse soru, bu sekmedeki tüm panellerden alınan verilerle yanıtlanır.",
+          "entire-dashboard": "Tüm pano",
+          "expand": "{{name}} ögesini genişlet",
+          "label": "Kaynak paneller",
+          "no-panels": "Bu panoda yanıt oluşturmak için sorgu içeren panel yok.",
+          "unavailable-panel": "{{panelId}} paneli (kullanılamıyor)",
+          "untitled-row": "Başlıksız satır",
+          "untitled-tab": "Başlıksız sekme",
+          "panel-count_one": "{{count}} panel",
+          "panel-count_other": "{{count}} panel",
+          "picked-count_one": "{{count}} panel seçildi",
+          "picked-count_other": "{{count}} panel seçildi"
         },
-        "title": "",
+        "title": "Sorular",
         "title-above-dashboard": "",
         "title-controls-menu": ""
       },
@@ -7117,7 +7122,7 @@
           "preview": "Ön izleme"
         },
         "remove": "Kaldır",
-        "required-by": "",
+        "required-by": "{{names}} için gerekli",
         "selection-options": {
           "allow-custom-values": "Özel değerlere izin ver",
           "allow-custom-values-description": "Kullanıcıların değer girmesine izin verir",
@@ -7197,7 +7202,7 @@
           }
         },
         "section-annotations": {
-          "title": ""
+          "title": "Ek açıklamalar"
         },
         "section-filters": {
           "title": "Filtreler"
@@ -7284,8 +7289,8 @@
       "playlist-next": "Sonraki panoya git",
       "playlist-previous": "Önceki panoya git",
       "playlist-stop": "Oynatma listesini durdur",
-      "redo": "",
-      "redo-action": "",
+      "redo": "Yinele",
+      "redo-action": "{{action}} işlemini yinele",
       "save-as-template": {
         "label": "Şablon olarak kaydet"
       },
@@ -7304,8 +7309,8 @@
       "star-added": "Favorilere eklendi",
       "star-remove-error": "Favorilerden kaldırılamadı",
       "star-removed": "Favorilerden kaldırıldı",
-      "undo": "",
-      "undo-action": "",
+      "undo": "Geri al",
+      "undo-action": "{{action}} işlemini geri al",
       "unlink-library-panel": "Kütüphane panelinin bağlantısını kaldır",
       "unlink-library-panel-short": "Bağlantıyı kaldır"
     },
@@ -7322,8 +7327,8 @@
     },
     "transformation-operation-row": {
       "body-delete": "Bir dönüşümü kaldırmanın diğerlerini bozabileceğini unutmayın. Yalnızca tek bir dönüşüm varsa ana seçim ekranına geri döneceksiniz.",
-      "expander-close": "",
-      "expander-open": "",
+      "expander-close": "Dönüşüm satırını daralt: {{number}} - {{name}}",
+      "expander-open": "Dönüşüm satırını genişlet: {{number}} - {{name}}",
       "render-actions": {
         "confirmText-delete": "Sil",
         "title-debug": "Hata ayıklama",
@@ -7409,7 +7414,7 @@
   },
   "dashboard-library": {
     "card": {
-      "attach-template-button-label": "",
+      "attach-template-button-label": "Şablonu ekle: {{title}}",
       "community-badge": "Topluluk",
       "customize-with-assistant-button": "Asistan ile özelleştir",
       "customize-with-assistant-button-label": "Asistan ile özelleştirin: {{title}}",
@@ -7426,9 +7431,9 @@
       "edit-template-menu-item": "Düzenle",
       "more-actions-label": "Diğer {{title}} işlemleri",
       "no-preview": "Ön izleme yok ",
-      "preview-template-button": "",
-      "preview-template-button-label": "",
-      "provisioned-by-grafana": "",
+      "preview-template-button": "Ön izle",
+      "preview-template-button-label": "Şablonun ön izlemesi: {{title}}",
+      "provisioned-by-grafana": "<0>Sağlayan:</0> Grafana",
       "use-template-button": "Şablonu kullan",
       "use-template-button-label": "Şablonu kullan: {{title}}",
       "view-dashboard-button": "Panoyu görüntüle",
@@ -7465,8 +7470,8 @@
       "creator-placeholder": "Oluşturan kişiye göre filtrele",
       "search-placeholder": "Ara",
       "sort": {
-        "asc": "",
-        "desc": ""
+        "asc": "Alfabetik (A-Z)",
+        "desc": "Alfabetik (Z-A)"
       },
       "sort-placeholder": "Sırala"
     },
@@ -7584,8 +7589,8 @@
         "change-annotation-panel-filter": "Ek açıklama paneli filtresini değiştir",
         "change-annotation-query": "Ek açıklama sorgusunu değiştir"
       },
-      "tooltip-edit-annotation-query": "",
-      "tooltip-edit-annotation-settings": ""
+      "tooltip-edit-annotation-query": "Sorguyu düzenle",
+      "tooltip-edit-annotation-settings": "Ek açıklama ayarları"
     },
     "annotation-editable-element": {
       "delete-confirm": "Ek açıklama sorgusunu sil",
@@ -7668,7 +7673,7 @@
       "duplicate-tooltip": "Çoğalt",
       "duplicate-tooltip-disabled": "Yinelenen panolar tek başına çoğaltılamaz",
       "remove-tooltip": "Kaldır",
-      "required-by": "",
+      "required-by": "{{names}} için gerekli",
       "view": "Göster"
     },
     "conversion-warning-banner": {
@@ -7743,21 +7748,22 @@
         "keep-working": "Çalışmaya devam et",
         "save": "Kaydet",
         "stop-and-leave": "Durdur ve çık",
-        "stop-and-switch": "",
+        "stop-and-switch": "Durdur ve geçiş yap",
         "text": {
-          "composer-stop-editing": "",
+          "composer-stop-editing": "Assistant hâlâ bu panoda değişiklik yapıyor. Görüntüleme moduna geçerseniz bu işlem durdurulur. Ancak Assistant'ın şimdiye kadar yaptığı değişiklikler korunur.",
           "leave-composer": "Asistan bu panoda hâlâ değişiklik yapıyor. Düzenleyici'den ayrılırsanız işlem durur. Şimdiye kadar yapılan değişiklikler korunur.",
           "save-changes-question": "Değişikliklerinizi kaydetmek istiyor musunuz?"
         },
         "title": {
-          "composer-stop-editing": "",
+          "composer-stop-editing": "Görüntüleme moduna geçilsin mi?",
           "leave-composer": "Düzenleyici'den ayrılmak istiyor musunuz?",
           "unsaved-changes": "Kaydedilmemiş değişiklikler"
         }
       },
       "text": {
         "edit-panel": "Paneli düzenle",
-        "view-panel": "Paneli görüntüle"
+        "view-panel": "Paneli görüntüle",
+        "view-panel-with-title": ""
       },
       "title": {
         "dashboard": "Pano",
@@ -7787,9 +7793,9 @@
         "title-moved": "JSON modelini mi arıyorsunuz?"
       },
       "links": {
-        "button-moved": "",
-        "description-moved": "",
-        "title-moved": ""
+        "button-moved": "İlgili konuma git",
+        "description-moved": "Bağlantı ayarları panonun kenar çubuğuna taşındı.",
+        "title-moved": "Bağlantı ayarlarını mı arıyorsunuz?"
       },
       "variables": {
         "button-moved": "İlgili konuma git",
@@ -8002,7 +8008,7 @@
       "error-invalid-json": "Geçersiz JSON",
       "error-invalid-layout": "Düzen JSON'u doğrulamayı geçemedi. Lütfen JSON'u kontrol edin ve tekrar deneyin.",
       "error-invalid-v2-panel": "Panel JSON doğrulamayı geçemedi. Lütfen JSON'u kontrol edin ve tekrar deneyin.",
-      "mobile-edit-unavailable": "",
+      "mobile-edit-unavailable": "Küçük ekranlarda düzenleme kullanılamaz",
       "validation-error": "Doğrulama hatası"
     },
     "interval-variable-form": {
@@ -8034,7 +8040,7 @@
       "usage-count_other": "{{count}} panoda kullanılıyor"
     },
     "lifecycle": {
-      "ask-assistant-to-update": "",
+      "ask-assistant-to-update": "Assistant'tan güncelleme yapmasını isteyin",
       "breadcrumb-pending-changes": "",
       "breadcrumb-unsaved": "",
       "change-added": "Eklendi",
@@ -8063,7 +8069,7 @@
       "discard-unsaved-failed": "",
       "discard-unsaved-title": "",
       "draft-body": "Yeni bir pano ön izleniyor. Kaydedene kadar yalnızca siz görebilirsiniz.",
-      "edited-dashboard": "",
+      "edited-dashboard": "Panoyu düzenle",
       "pending-body": "",
       "pending-body-source": "",
       "pending-changes-changed": "",
@@ -8074,21 +8080,21 @@
       "preview-changes": "Değişiklikleri ön izle",
       "record-pending-change-failed": "",
       "save": "Kaydet",
-      "save-failed": "",
-      "save-needs-permission": "",
-      "save-pending-body": "",
-      "save-pending-failed": "",
-      "saved-pending": "",
+      "save-failed": "Değişiklikler kaydedilemedi",
+      "save-needs-permission": "\"{{title}}\" ögesini kaydetme izniniz yok. Bu nedenle değişiklikleri ön izleyebilir ancak kaydedemezsiniz. Kaydetme izni almak için bir yöneticiden yardım isteyin.",
+      "save-pending-body": "Erişimi olan herkes bunları görecek. Önceki sürümü sürüm geçmişinden geri yükleyebilirsiniz.",
+      "save-pending-failed": "Değişiklikler kaydedilemedi. Yeniden deneyin veya önce değişiklikleri karşılaştırın.",
+      "saved-pending": "{{title}} ögesindeki değişiklikleriniz kaydedildi",
       "show-original-dashboard": "Orijinal panoyu göster",
       "unsaved-discarded": "",
       "unsaved-title": "",
-      "save-pending-title_one": "",
-      "save-pending-title_other": ""
+      "save-pending-title_one": "\"{{title}}\" ögesinde {{count}} değişiklik kaydedilsin mi?",
+      "save-pending-title_other": "\"{{title}}\" ögesinde {{count}} değişiklik kaydedilsin mi?"
     },
     "link-edit-actions": {
       "add-link": "Bağlantı ekle",
       "remove-link": "Bağlantıyı kaldır",
-      "tooltip-links-settings": "",
+      "tooltip-links-settings": "Bağlantı ayarları",
       "update-link": "Bağlantıyı güncelle"
     },
     "link-editable-element": {
@@ -8143,17 +8149,17 @@
       "tooltip-remove-option": "Seçeneği kaldır"
     },
     "panel-actions-popover": {
-      "aria-label": "",
-      "edit": "",
-      "edit-tooltip-disabled": "",
-      "expand": "",
-      "explore": "",
-      "more-actions": "",
-      "remove": "",
-      "remove-confirm": "",
-      "remove-tooltip-disabled": "",
-      "restore-size": "",
-      "settings": ""
+      "aria-label": "Panel işlemleri",
+      "edit": "Görselleştirmeyi düzenle (e)",
+      "edit-tooltip-disabled": "Yinelenen paneller ayrı ayrı düzenlenemez",
+      "expand": "Genişlet (v)",
+      "explore": "Keşfet (p x)",
+      "more-actions": "Daha fazla işlem",
+      "remove": "Kaldır (p r)",
+      "remove-confirm": "Kaldır",
+      "remove-tooltip-disabled": "Yinelenen paneller tek başına kaldırılamaz",
+      "restore-size": "Boyutu eski hâline getir (v)",
+      "settings": "Panel ayarları"
     },
     "panel-data-alerting-tab": {
       "tab-label": "Uyarı"
@@ -8186,13 +8192,13 @@
       "title-delete-all-transformations": "Tüm dönüşümler silinsin mi?"
     },
     "panel-edit-actions": {
-      "no-quick-edits": "",
-      "show-panel-actions": "",
-      "show-quick-edits": "",
-      "tooltip-edit-panel-visualization": "",
-      "tooltip-panel-settings": "",
-      "panels-selected_one": "",
-      "panels-selected_other": ""
+      "no-quick-edits": "Bu panelin ayarları için hızlı düzenleme seçeneği yok",
+      "show-panel-actions": "Panel işlemlerine geri dön",
+      "show-quick-edits": "Hızlı düzenlemeler",
+      "tooltip-edit-panel-visualization": "Görselleştirmeyi düzenle",
+      "tooltip-panel-settings": "Panel ayarları",
+      "panels-selected_one": "{{count}} panel seçildi",
+      "panels-selected_other": "{{count}} panel seçildi"
     },
     "panel-edit-controls": {
       "table-view-aria-label-toggletableview": "Tablo görünümünü aç/kapat",
@@ -8304,18 +8310,18 @@
       "static-options-legend": "Statik seçenekler"
     },
     "question-actions": {
-      "add": "",
-      "remove": "",
-      "reorder": "",
-      "update": ""
+      "add": "Soru ekle",
+      "remove": "Soruyu kaldır",
+      "reorder": "Soruları yeniden sırala",
+      "update": "Soruyu değiştir"
     },
     "question-edit": {
-      "delete-confirm": "",
-      "delete-text": "",
-      "delete-title": ""
+      "delete-confirm": "Soruyu sil",
+      "delete-text": "{{name}} sorusunu silmek istediğinizden emin misiniz?",
+      "delete-title": "Soruyu sil"
     },
     "question-edit-actions": {
-      "tooltip-question-settings": ""
+      "tooltip-question-settings": "Soru ayarları"
     },
     "refresh-select": {
       "options": {
@@ -8343,10 +8349,10 @@
       "title-restore-version": "Sürümü geri yükle"
     },
     "row-edit-actions": {
-      "copy-disabled": "",
-      "delete-disabled": "",
-      "duplicate-disabled": "",
-      "tooltip-row-settings": ""
+      "copy-disabled": "Yinelenen satırlar tek başına kopyalanamaz",
+      "delete-disabled": "Yinelenen satırlar tek başına silinemez",
+      "duplicate-disabled": "Yinelenen satırlar tek başına çoğaltılamaz",
+      "tooltip-row-settings": "Satır ayarları"
     },
     "sandbox-consent": {
       "allow": "İzin ver",
@@ -8546,10 +8552,10 @@
       "value-pair-type-description": "Düğme durumları için kullanılacak değer türünü seçin"
     },
     "tab-edit-actions": {
-      "copy-disabled": "",
-      "delete-disabled": "",
-      "duplicate-disabled": "",
-      "tooltip-tab-settings": ""
+      "copy-disabled": "Yinelenen sekmeler tek başına kopyalanamaz",
+      "delete-disabled": "Yinelenen sekmeler tek başına silinemez",
+      "duplicate-disabled": "Yinelenen sekmeler tek başına çoğaltılamaz",
+      "tooltip-tab-settings": "Sekme ayarları"
     },
     "text-box-variable": {
       "name-default-value": "Varsayılan değer"
@@ -8643,15 +8649,15 @@
     "variable-edit-actions": {
       "edit-custom-values": "Değerleri düzenle",
       "edit-query": "Sorguyu düzenle",
-      "tooltip-filter-settings": "",
-      "tooltip-variable-settings": ""
+      "tooltip-filter-settings": "Filtre ayarları",
+      "tooltip-variable-settings": "Değişken ayarları"
     },
     "variable-editable-element": {
       "delete-confirm": "Değişkeni sil",
       "delete-text": "{{name}} ögesini silmek istediğinizden emin misiniz?",
       "delete-title": "Değişkeni sil",
       "remove-confirm": "Kaldır",
-      "remove-required": "",
+      "remove-required": "{{name}}, {{names}} için gerekli",
       "remove-text": "{{name}} ögesini kaldırmak istediğinize emin misiniz?",
       "remove-title": "Değişkeni kaldır"
     },
@@ -8739,8 +8745,8 @@
     },
     "viz-and-data-pane": {
       "aria-label-open-query-pane": "Sorgu bölmesini aç",
-      "open-query-pane": "",
-      "open-sidebar": "",
+      "open-query-pane": "Sorgu bölmesini aç",
+      "open-sidebar": "Kenar çubuğunu aç",
       "tooltip-open-query-pane": "Sorgu bölmesini aç"
     },
     "viz-panel-links-renderer": {
@@ -8894,10 +8900,10 @@
   "data-sources": {
     "datasource-add-button": {
       "label": "Yeni veri kaynağı ekle",
-      "setup-assistant": "",
-      "setup-assistant-description": "",
-      "setup-manually": "",
-      "setup-manually-description": ""
+      "setup-assistant": "Assistant ile kur",
+      "setup-assistant-description": "Kılavuzlu yapılandırma",
+      "setup-manually": "Manuel olarak kur",
+      "setup-manually-description": "Tüm ayarları kendiniz yapılandırın"
     },
     "empty-state": {
       "message": "Veri kaynağı bulunamadı"
@@ -9029,7 +9035,7 @@
     },
     "edit-data-source-actions": {
       "add-favorite": "Favorilere ekle",
-      "configure-with-assistant": "",
+      "configure-with-assistant": "Assistant ile yapılandır",
       "explore-data": "Verileri keşfedin",
       "open-in-explore": "Keşfet Görünümünde aç",
       "remove-favorite": "Favorilerden çıkar"
@@ -10140,17 +10146,17 @@
     }
   },
   "feature-control": {
-    "add-new-flag": "",
+    "add-new-flag": "Yeni özellik bayrağı geçersiz kılması ekle",
     "button": {
       "aria-label": "Özellik denetimi",
       "close-tooltip": "Özellik denetimini kapat",
       "open-tooltip": "Özellik denetimini aç"
     },
-    "cancel-flag": "",
-    "close": "",
+    "cancel-flag": "İptal et",
+    "close": "Kapat",
     "delete-flag": "Sil",
     "description": "Test ve geliştirme amacıyla ön uç özellik bayraklarını yerel olarak geçersiz kılın.",
-    "disable-overrides": "",
+    "disable-overrides": "Geçersiz kılmaları devre dışı bırak",
     "dismiss": {
       "label": "Kullanıcı arayüzü ve araç çubuğu düğmesini kaldır",
       "tooltip": "Tanımlanan özellik bayrağı geçersiz kılmalarının tümü etkin kalacaktır.<br/> Kullanıcı arayüzünü yeniden etkinleştirmek için URL'de <3>{{ param }}</3> kullanın."
@@ -10164,14 +10170,14 @@
     "ofrep-reason": "Gerekçe: <2>{{reason}}</2>",
     "ofrep-variant": "Varyant: <2>{{variant}}</2>",
     "override-status": {
-      "different": "",
-      "new": "",
-      "same": ""
+      "different": "Değerlendirilen değerden farklı",
+      "new": "Başka şekilde değerlendirilmeyen bir değer ayarlama",
+      "same": "Değerlendirilen değerle eşleşiyor"
     },
-    "restore-overrides": "",
+    "restore-overrides": "Geçersiz kılmaları geri yükle",
     "save-flag": "Kaydet",
-    "suspended-warning": "",
-    "suspended-warning-body": "",
+    "suspended-warning": "Geçersiz kılmalar geçici olarak devre dışı",
+    "suspended-warning-body": "Özellik bayrakları varsayılan değerlerine göre değerlendiriliyor. Yeniden etkinleştirmek için geçersiz kılmaları geri yükleyin.",
     "title": "Özellik denetimi"
   },
   "folder-filter": {
@@ -10179,7 +10185,7 @@
     "select-placeholder": "Klasöre göre filtrele"
   },
   "folder-picker": {
-    "read-only-folder-tooltip": ""
+    "read-only-folder-tooltip": "Bu klasörde pano oluşturamazsınız"
   },
   "folders": {
     "api": {
@@ -10642,21 +10648,21 @@
     },
     "quick-edits": {
       "presets": {
-        "title": ""
+        "title": "Stil"
       },
       "range": {
-        "auto": "",
-        "title": ""
+        "auto": "Otomatik",
+        "title": "Min/Maks"
       },
       "thresholds": {
-        "base-only": "",
-        "title": ""
+        "base-only": "Yalnızca temel",
+        "title": "Eşikler"
       },
       "unit": {
-        "none": "",
-        "title": "",
-        "with-decimals_one": "",
-        "with-decimals_other": ""
+        "none": "Yok",
+        "title": "Birim",
+        "with-decimals_one": "{{unit}}, {{count}} ondalık basamak",
+        "with-decimals_other": "{{unit}}, {{count}} ondalık basamak"
       }
     },
     "valueFormats": {
@@ -11162,6 +11168,7 @@
       "legend": {
         "category": "Gösterge",
         "description-limit": "Varsayılan olarak kaç ögenin gösterileceğini sınırlar",
+        "description-sort-by": "",
         "description-values": "Açıklamada gösterilecek değerleri veya hesaplamaları seçin",
         "mode-options": {
           "label-list": "Liste",
@@ -11171,6 +11178,8 @@
         "name-mode": "Mod",
         "name-overflow": "Taşma",
         "name-placement": "Yerleşim",
+        "name-sort-by": "",
+        "name-sort-direction": "",
         "name-values": "Değerler",
         "name-visibility": "Görünürlük",
         "name-width": "Genişlik",
@@ -11178,15 +11187,23 @@
           "label-ellipsis": "Üç nokta",
           "label-wrap": "Satır kaydırma"
         },
+        "placeholder-sort-by": "",
         "placeholder-width": "Otomatik, piksel veya % (ör. 220 veya %35)",
         "placement-options": {
           "label-bottom": "Alt",
           "label-right": "Sağ"
         },
         "quick-edit": {
-          "hidden": "",
-          "values_one": "",
-          "values_other": ""
+          "hidden": "Gizli",
+          "values_one": "{{count}} değer",
+          "values_other": "{{count}} değer"
+        },
+        "sort-by-options": {
+          "label-name": ""
+        },
+        "sort-direction-options": {
+          "label-ascending": "",
+          "label-descending": ""
         }
       },
       "stacking": {
@@ -11204,8 +11221,8 @@
       "tooltip": {
         "category": "Araç ipucu",
         "description-hover-proximity": "İmlecin, araç ipucunu tetiklemek için bir noktaya ne kadar yakın olması gerektiği (piksel cinsinden)",
-        "description-max-height": "",
-        "description-max-width": "",
+        "description-max-height": "Araç ipucunun piksel cinsinden maksimum yüksekliği",
+        "description-max-width": "Araç ipucunun piksel cinsinden maksimum genişliği",
         "modeOptions": {
           "label-all": "Tümü",
           "label-hidden": "Gizli",
@@ -11235,8 +11252,8 @@
       "clear-button": "Seçimi temizle"
     },
     "code-mirror": {
-      "diff-modified": "",
-      "diff-original": "",
+      "diff-modified": "Değiştirildi",
+      "diff-original": "Orijinal",
       "error-label": "CodeMirror düzenleyicisi yüklenemedi",
       "language-load-failed": "Söz dizimi vurgulaması yüklenemedi",
       "language-load-failed-description": "Düzenleyici dile özgü özellikler olmadan çalışmaya devam edecek.",
@@ -11284,7 +11301,7 @@
       "one-click": "Tek tıklama"
     },
     "data-link-menu-items": {
-      "link": ""
+      "link": "Bağlantı"
     },
     "data-links-inline-editor": {
       "add-link": "Bağlantı ekle",
@@ -11711,8 +11728,8 @@
         "unbounded": "Sınır yok"
       },
       "reorder-column-label": "{{columnName}} sütununu yeniden sırala",
-      "row-number": "",
-      "row-number-column": "",
+      "row-number": "Satır numarası",
+      "row-number-column": "Satır numarası",
       "show-column-label": "{{columnName}} sütununu göster",
       "sort-by-column": "Sütuna göre sırala: {{column}}",
       "sort-by-column-ascending": "Sütuna göre sırala: {{column}}, artan sırayla",
@@ -11727,7 +11744,7 @@
       "wrapping-disabled-warning": "Bir değer çok uzun olduğu için bu sütunda metin kaydırma devre dışı. Tüm içeriği görmek için Değeri incele seçeneğini kullanın."
     },
     "tag": {
-      "remove": ""
+      "remove": "Etiketi kaldır: {{name}}"
     },
     "tags": {
       "list-label": "Etiketler"
@@ -12172,8 +12189,8 @@
           },
           "website-monitoring": {
             "cta": "Kurulumu başlat",
-            "description": "",
-            "title": ""
+            "description": "Kullanıcılarınızın bulunduğu konumlardan kullanılabilirliği, hızı ve önemli kullanıcı yolculuklarını ölçün.",
+            "title": "Web sitenizin kullanıcı deneyimini izleyin"
           }
         },
         "show-less": "Daha az kılavuz göster",
@@ -12211,19 +12228,19 @@
       "filter-apps": "Uygulamalar",
       "filter-dashboards": "Panolar",
       "filter-explore": "Explore",
-      "filter-folders": "",
+      "filter-folders": "Klasörler",
       "filter-label": "Yalnızca şunları göster",
-      "filter-notebooks": "",
+      "filter-notebooks": "Not defterleri",
       "filter-pages": "Sayfalar",
-      "filter-playlists": "",
+      "filter-playlists": "Oynatma listeleri",
       "kind-alerting": "Uyarı verenler",
       "kind-app": "Uygulama",
       "kind-dashboard": "Pano",
       "kind-explore": "Explore",
-      "kind-folder": "",
-      "kind-notebook": "",
+      "kind-folder": "Klasör",
+      "kind-notebook": "Not defteri",
       "kind-page": "Sayfa",
-      "kind-playlist": "",
+      "kind-playlist": "Oynatma listesi",
       "loading": "Son etkinliğiniz yükleniyor..."
     },
     "recommendations": {
@@ -12300,10 +12317,10 @@
       "switchSolution": "Çözümü değiştir",
       "synthetic-monitoring": {
         "action": "Sentetik izlemeyi etkinleştir",
-        "context": "",
-        "description": "",
+        "context": "Hizmetleriniz için son kullanıcı gözlemlenebilirliği",
+        "description": "Kullanılabilirliği, hızı ve önemli kullanıcı yolculuklarını izlemek için dünyanın farklı konumlarından tarayıcı, API ve ağ kontrolleri gerçekleştirin.",
         "setup-action": "İlk kontrolünüzü oluşturun",
-        "title": ""
+        "title": "Uygulamanızı kullanıcılarınızın gördüğü şekilde görün"
       },
       "title": "Yığınınız için öneriler"
     },
@@ -12402,7 +12419,7 @@
       },
       "synthetics": {
         "create-check": "Kontrol oluştur",
-        "description": "",
+        "description": "Uç noktalarınızın ve kullanıcı yolculuklarınızın dijital deneyimini dünyanın dört bir yanındaki problar aracılığıyla izleyin.",
         "failing-worst": "{{check}}, %{{percent}} oranında",
         "filter": {
           "instances": "Hedefleri yok say",
@@ -12827,7 +12844,7 @@
     },
     "description-allow-download": "Denetimler etkinleştirildiğinde, görüntülenen günlükleri indirme seçeneğini gösterin.",
     "description-enable-field-selector": "Deneysel. Günlük kayıtlarında görüntülenen alanları yönetmek için bir bileşen gösterin.",
-    "description-enable-infinite-scrolling": "",
+    "description-enable-infinite-scrolling": "Deneysel niteliktedir. Günlük listesinin kenarında kaydırma yaparak daha fazla sonuç isteyin.",
     "description-enable-logs-highlighting": "Günlük kaydı satırlarının ilgili kısımlarını vurgulamak için önceden tanımlanmış bir renklendirme şeması kullanın.",
     "description-order": "Önce en yeni veya en eski günlük kayıtlarını gösterin. Önce en eski seçildiğinde, görünüm otomatik olarak en alttaki en yeni günlük kayıtlarına kaydırılır.",
     "description-prettify-json": "JSON günlük kaydı girişlerini girinti ve satır sonlarıyla biçimlendirin.",
@@ -12878,7 +12895,7 @@
       "error": {
         "diagnose-with-assistant": "Asistan ile tanıla",
         "error-details": "Hata bilgileri",
-        "expand-stacktrace": ""
+        "expand-stacktrace": "Yığın izini genişlet"
       }
     },
     "log-labels": {
@@ -13468,9 +13485,6 @@
       "subtitle": "Sunucu genelindeki ayarları ve kuruluş, kullanıcı ve lisans gibi kaynaklara erişimi yönetin",
       "title": "Sunucu yöneticisi"
     },
-    "agentic-testing": {
-      "title": "Ajan tabanlı test"
-    },
     "alert-list-legacy": {
       "title": "Uyarı kuralları"
     },
@@ -13519,8 +13533,8 @@
       "title": "İletişim noktaları"
     },
     "alerting-recording-rules": {
-      "subtitle": "",
-      "title": ""
+      "subtitle": "Değerleri önceden hesaplayıp yeni zaman serileri olarak kaydeden kurallar",
+      "title": "Kayıt kuralları"
     },
     "alerting-silences": {
       "subtitle": "Bir veya daha fazla uyarı sistemi kuralından gelen bildirimleri durdurun",
@@ -13708,7 +13722,7 @@
       "title": "Yeni klasör"
     },
     "new-grafana-page": {
-      "title": ""
+      "title": "Yeni Grafana Sayfası"
     },
     "new-notebook": {
       "title": "Yeni not defteri"
@@ -13850,26 +13864,26 @@
   },
   "navigation": {
     "administration-section-nav": {
-      "label": ""
+      "label": "Yönetim"
     },
     "assistant-toolbar-button": {
-      "arrange-window": "",
-      "assistant-page": "",
-      "bottom": "",
-      "floating": "",
-      "left": "",
-      "menu": "",
-      "move": "",
-      "navigation-assistant-page": "",
-      "page-only": "",
-      "pop-out": "",
-      "right": ""
+      "arrange-window": "Pencereyi düzenle",
+      "assistant-page": "Assistant ve sayfa",
+      "bottom": "Alt",
+      "floating": "Kayan",
+      "left": "Sol",
+      "menu": "Grafana Assistant düzeni",
+      "move": "Assistant'ı taşı",
+      "navigation-assistant-page": "Gezinme, Assistant ve sayfa",
+      "page-only": "Sadece sayfa",
+      "pop-out": "Ayrı pencerede aç",
+      "right": "Sağ"
     },
     "assistant-workspace": {
-      "exit": "",
-      "exit-tooltip": "",
-      "open": "",
-      "open-tooltip": ""
+      "exit": "Çalışma alanından çık",
+      "exit-tooltip": "Bulunduğunuz sayfaya dönün",
+      "open": "Çalışma alanı",
+      "open-tooltip": "Assistant Çalışma Alanını aç"
     },
     "breadcrumbs": {
       "aria-label": "İçerik Haritaları"
@@ -13886,7 +13900,7 @@
         "open-all": "Yapay Zeka asistanlarını ve yan menü uygulamalarını aç"
       },
       "floating-resize": "Kenar çubuğu genişliğini yeniden boyutlandır",
-      "floating-resize-height": ""
+      "floating-resize-height": "Kenar çubuğunun yüksekliğini yeniden boyutlandır"
     },
     "help": {
       "aria-label": "Yardım",
@@ -13924,7 +13938,7 @@
       "tv-alert": "Kiosk modundan çıkmak için ESC tuşuna basın"
     },
     "megamenu": {
-      "click-to-dock": "",
+      "click-to-dock": "Sabitlemek için tıklayın",
       "close": "Menüyü kapat",
       "customise": "Gezinmeyi özelleştir",
       "customise-cancel": "İptal et",
@@ -13941,12 +13955,12 @@
       "resize": "",
       "resize-hint": "",
       "resize-value": "",
-      "section-resize": "",
+      "section-resize": "Gezinme alanını yeniden boyutlandır",
       "undock": "Menünün sabitlemesini kaldır"
     },
     "megamenu-item": {
       "children-error": "Ögeler yüklenemedi",
-      "children-partial-error": "",
+      "children-partial-error": "Bazı ögeler yüklenemedi",
       "collapse-aria-label": "Bölümü daralt: {{sectionName}}",
       "expand-aria-label": "Bölümü genişlet: {{sectionName}}",
       "loading-aria-label": "{{sectionName}} yükleniyor",
@@ -13964,7 +13978,7 @@
     },
     "rss-button": "Blog'tan son gönderiler",
     "section-nav-menu": {
-      "label": ""
+      "label": "Menü"
     }
   },
   "news": {
@@ -14065,12 +14079,12 @@
       "code": "Kod",
       "heading": "Başlık",
       "label": "Yukarıya eklemek için tıklayın",
-      "more-visualization-options": "",
-      "new-from-saved-queries": "",
+      "more-visualization-options": "Diğer görselleştirme seçenekleri",
+      "new-from-saved-queries": "Kayıtlı Sorgulardan yeni oluştur",
       "paragraph": "Paragraf",
       "prompt": "Yazmaya başlamak için yazın; bloklar için / tuşuna basın",
-      "saved-query-no-suggestion": "",
-      "saved-query-no-suggestion-detail": "",
+      "saved-query-no-suggestion": "Görselleştirme bulunamadı",
+      "saved-query-no-suggestion-detail": "Sorgu, bir görselleştirme türü önermek için yeterli veri döndürmedi.",
       "visualization": "Görselleştirme"
     },
     "cell": {
@@ -14088,21 +14102,21 @@
       "drag-handle": "Yeniden sıralamak için sürükleyin",
       "duplicate": "Bloğu çoğalt",
       "frame": {
-        "aria-label-collapsed-titled": "",
-        "aria-label-collapsed-untitled": "",
-        "aria-label-panel-titled": "",
-        "aria-label-panel-untitled": ""
+        "aria-label-collapsed-titled": "Daraltılmış blok: {{title}}",
+        "aria-label-collapsed-untitled": "Daraltılmış blok",
+        "aria-label-panel-titled": "Görselleştirme bloğu: {{title}}",
+        "aria-label-panel-untitled": "Görselleştirme bloğu"
       },
       "markdown": {
         "aria-label-editor": "Markdown",
-        "checklist-item": "",
+        "checklist-item": "Kontrol listesi ögesi",
         "format-bold": "K",
         "format-italic": "İ",
         "format-strikethrough": "Ü",
         "loading-editor": "Düzenleyici yükleniyor",
         "tooltip-bold": "Kalın",
         "tooltip-bulleted-list": "Madde işaretli liste",
-        "tooltip-checklist": "",
+        "tooltip-checklist": "Kontrol listesi",
         "tooltip-code": "Kod",
         "tooltip-italic": "İtalik",
         "tooltip-link": "Bağlantı",
@@ -14146,18 +14160,18 @@
       }
     },
     "outline": {
-      "aria-label": "",
-      "pane-header": "",
+      "aria-label": "Not defteri taslağı",
+      "pane-header": "İçerik taslağı",
       "search": {
-        "no-results": ""
+        "no-results": "Sorgunuz için sonuç bulunamadı"
       },
       "tree-item": {
-        "collapse": "",
-        "empty": "",
-        "expand": "",
-        "no-title": ""
+        "collapse": "{{label}} ögesini daralt",
+        "empty": "(boş)",
+        "expand": "{{label}} ögesini genişlet",
+        "no-title": "<başlık yok>"
       },
-      "untitled-panel": ""
+      "untitled-panel": "Başlıksız panel"
     },
     "panel-changes": {
       "confirm-cancel": "İptal et",
@@ -14168,8 +14182,8 @@
     },
     "sidebar": {
       "outline": {
-        "title": "",
-        "tooltip": ""
+        "title": "Taslak",
+        "tooltip": "İçerik taslağı"
       }
     }
   },
@@ -14178,8 +14192,8 @@
       "cancel": "İptal et",
       "card-author": "Yazar: {{author}}",
       "card-updated": "Güncelleme tarihi: {{when}}",
-      "convert-to-absolute": "",
-      "convert-to-absolute-description": "",
+      "convert-to-absolute": "Mutlak zaman aralığına dönüştür",
+      "convert-to-absolute-description": "Şu anda göreli zaman aralığının kapsadığı kesin saatlere sabitleyin.",
       "create-name": "Not defteri adı",
       "create-name-required": "Not defteri adı gereklidir",
       "create-name-taken": "Bu ada sahip bir not defteri zaten var",
@@ -14197,11 +14211,11 @@
       "list-none-read-only": "Henüz hiç not defteriniz yok ve yeni bir tane oluşturma izniniz bulunmuyor.",
       "list-truncated": "Tüm not defterleri gösterilmiyor. Diğerlerini bulmak için aramayı daraltın.",
       "lock-time-range-description": "Bu görselleştirmeyi yakalandığı zaman penceresinde tutun. Kilitli değilse not defterinin zaman aralığını izler.",
-      "lock-time-range-short": "",
+      "lock-time-range-short": "Zaman aralığını sabitle",
       "lock-time-ranges": "Panelleri gösterdikleri zaman aralıklarına kilitle",
       "lock-time-ranges-description": "Her görselleştirmeyi yakalandığı zaman penceresinde tutun. Kilitli değilse not defterinin zaman aralığını izlerler.",
-      "note-description": "",
-      "note-label": "",
+      "note-description": "Panelin öncesinde bir metin bloğu olarak not defterine eklenir.",
+      "note-label": "Panelin üzerindeki metin (isteğe bağlı)",
       "search-placeholder": "Başlığa göre ara",
       "sort-alphabetical": "Alfabetik (A-Z)",
       "sort-label": "Not defterlerini sırala",
@@ -14210,7 +14224,7 @@
       "submit": "Not defterine ekle",
       "success": "Panel {{title}} adlı not defterine eklendi",
       "success-cells": "Eklendiği yer: {{title}}",
-      "success-open-link": "",
+      "success-open-link": "Not defterini aç",
       "tag-placeholder": "Etikete göre filtrele",
       "target-description": "Panelin nereye ekleneceğini seçin.",
       "target-existing": "Mevcut not defteri",
@@ -14232,6 +14246,15 @@
       "error-conflict": "Bu not defterini başka biri daha önce kaydetti.",
       "error-title": ""
     },
+    "create-page": {
+      "context-title": "",
+      "error": "",
+      "exec-summary": "",
+      "menu": "",
+      "presentation": "",
+      "save-error": "",
+      "title": ""
+    },
     "delete": {
       "body": "\"{{title}}\" not defterini silmek istediğinizden emin misiniz?",
       "confirm": "Sil",
@@ -14247,7 +14270,8 @@
       "error": "Not defteri dışa aktarılamadı",
       "label": "Dışa aktar",
       "pdf": "PDF olarak dışa aktar",
-      "pdf-popup-blocked": "Tarayıcınız PDF dışa aktarma sekmesini engelledi"
+      "pdf-popup-blocked": "Tarayıcınız PDF dışa aktarma sekmesini engelledi",
+      "save-error": ""
     },
     "history": {
       "add-block": "Blok ekle",
@@ -14344,12 +14368,12 @@
     "view": {
       "available-once-created": "Bir şeyler yazdığınızda kullanılabilir",
       "copy-link": "Bağlantıyı kopyala",
-      "mode-current": "",
-      "mode-edit-description": "",
-      "mode-editing": "",
-      "mode-label": "",
-      "mode-view-description": "",
-      "mode-viewing": "",
+      "mode-current": "Not defteri modu: {{mode}}",
+      "mode-edit-description": "Metinleri ve panelleri düzenleyin.",
+      "mode-editing": "Düzenleme",
+      "mode-label": "Not defteri modu",
+      "mode-view-description": "Not defterini görüntüleyin ve inceleyin.",
+      "mode-viewing": "Görüntüleme",
       "more-actions": "Daha fazla işlem"
     }
   },
@@ -14391,7 +14415,7 @@
       "assignment-value": "",
       "assignment-value-description": "",
       "color-by-label": "Serileri şuna göre renklendir:",
-      "reverse-label": ""
+      "reverse-label": "Renkleri tersine çevir"
     },
     "number-input": {
       "error-out-of-range": "Aralık dışında. {{range}}",
@@ -14420,7 +14444,7 @@
         "description-no-value": "Değer olmadığında ne gösterileceğini belirtin",
         "description-value-mappings": "Giriş değerine göre görüntülenen metni özelleştirin",
         "name-actions": "İşlemler",
-        "name-ad-hoc": "",
+        "name-ad-hoc": "Çapraz filtre",
         "name-color-scheme": "Renk düzeni",
         "name-data-links": "Veri bağlantıları",
         "name-decimals": "Ondalık",
@@ -14438,6 +14462,10 @@
         "placeholder-min": "otomatik",
         "placeholder-unit": "yok"
       }
+    },
+    "strings": {
+      "remove-aria-label": "",
+      "remove-item-aria-label": ""
     },
     "units": {
       "clear-tooltip": "Birim seçimini temizle"
@@ -14538,20 +14566,20 @@
     "get-panel-links-variable-suggestions": {
       "label": {
         "all-variables": "Tüm değişkenler",
-        "current-dashboard-tabs": ""
+        "current-dashboard-tabs": "Geçerli pano sekmeleri"
       }
     },
     "header-menu": {
       "add-to-notebook": "Not defterine ekle",
       "copy": "Kopyala",
-      "copy-repeated-panel": "",
+      "copy-repeated-panel": "Yinelenen paneli kopyala",
       "copy-styles": "Stilleri kopyala",
       "download-diagnostics": "Tanılama verilerini indir",
       "duplicate": "Çoğalt",
       "edit": "Düzenle",
       "explore": "Keşfet",
       "get-help": "Yardım al",
-      "group-by": "",
+      "group-by": "Gruplandırma ölçütü…",
       "hide-legend": "Açıklamayı gizle",
       "inspect": "İncele",
       "inspect-data": "Veri",
@@ -14620,10 +14648,10 @@
     }
   },
   "panel-adhoc-changes": {
-    "remove-changes": "",
-    "save-to-dashboard": "",
-    "tooltip": "",
-    "undo-title": ""
+    "remove-changes": "Değişiklikleri kaldır",
+    "save-to-dashboard": "Panoya kaydet",
+    "tooltip": "Bu panelin görünümünü etkileyen kaydedilmemiş değişiklikler var",
+    "undo-title": "Görünüm değişikliklerini kaydet"
   },
   "panel-data-pane": {
     "try-new-editor": {
@@ -14879,7 +14907,7 @@
       "message": "Eklenti bulunamadı"
     },
     "errors": {
-      "app-plugin-metas-error": ""
+      "app-plugin-metas-error": "Uygulama eklentisi meta verileri yüklenemedi"
     },
     "extensions": {
       "extension-error-alert-description": "Hata hakkında daha fazla bilgi için konsolu kontrol edin.",
@@ -15121,7 +15149,7 @@
       "description-filename": "Pano için dosya adı (.json veya .yaml)",
       "description-folder": "Depo içindeki klasör. Depo kök dizini için boş bırakın.",
       "description-folder-path": "Depo içindeki klasör yolu",
-      "description-folder-with-path": "",
+      "description-folder-with-path": "Depo içindeki klasör. Yapılandırılmış depo yolunu ({{path}}) kullanmak için boş bırakın.",
       "description-inside-repository": "",
       "error-configured-branch-disabled": "Bu depo için yapılandırılmış dala gönderme devre dışı",
       "info-branch-disabled": "Yapılandırılan dala gönderme (push) işlemi devre dışı bırakıldı",
@@ -15379,7 +15407,7 @@
       "delete-confirm": "Bu bağlantıyı silmek istediğinizden emin misiniz? Bu işlem geri alınamaz.",
       "delete-title": "Bağlantıyı sil",
       "error-loading": "Bağlantılar yüklenemedi",
-      "export": "",
+      "export": "Dışa aktar",
       "kind-github-app": "GitHub Uygulaması",
       "kind-oauth-app": "OAuth Uygulaması",
       "no-connections": "Yapılandırılmış bağlantı yok",
@@ -15634,26 +15662,26 @@
       "path-required": "Depo yolu gereklidir"
     },
     "managed-badge": {
-      "actions": "",
+      "actions": "Yönetilen kaynak işlemleri",
       "classic-file-provisioning": "Yöneten: Dosya sağlama",
-      "file-provisioning": "",
-      "grafana-cloud": "",
+      "file-provisioning": "Yönetim: Grafana yapılandırması",
+      "grafana-cloud": "Yönetim: Grafana Cloud",
       "kubectl": "Yöneten: Kubectl",
       "manage-repository": "Depoyu yönet",
       "plugin": "Yöneten: {{id}} eklentisi",
       "provisioned": "Sağlanan",
-      "read-only": "",
+      "read-only": "Salt okunur, {{managedBy}}",
       "terraform": "Yöneten: Terraform",
-      "view-source": "",
+      "view-source": "Kaynağı görüntüle",
       "view-source-file": "Kaynak dosyayı göster"
     },
     "managed-by-repository-tooltip": "Yöneten: Depo",
     "managed-by-repository-tooltip-with-title": "Yöneten: {{title}} deposu",
     "managed-read-only-banner": {
-      "body": "",
-      "title": ""
+      "body": "Yapılandırması Grafana dışında yönetilir ve burada salt okunurdur. Değişiklik yapmak için tanımlandığı yerde düzenleyin.",
+      "title": "Bu kaynak haricî olarak yönetilmektedir"
     },
-    "managed-read-only-tooltip": "",
+    "managed-read-only-tooltip": "Bu kaynak haricî olarak yönetilmektedir ve salt okunurdur",
     "message": {
       "show-less": "daha az göster",
       "show-more": "daha fazla göster",
@@ -15898,7 +15926,7 @@
       "view-folder": "Klasörü göster"
     },
     "repository-card": {
-      "export": "",
+      "export": "Dışa aktar",
       "last-sync": "Son eşitleme: {{date}}",
       "settings": "Ayarlar",
       "view": "Görüntüle"
@@ -16010,8 +16038,8 @@
       "header-title": "Başlık",
       "header-type": "Tür",
       "missing-folder-metadata": "Klasör meta veri dosyası eksik",
-      "resource-filter-aria-label": "",
-      "resource-filter-placeholder": "",
+      "resource-filter-aria-label": "Kaynak türüne göre filtrele",
+      "resource-filter-placeholder": "Kaynak türüne göre filtrele",
       "search-placeholder": "Yola veya başlığa göre ara",
       "source": "Kaynak",
       "status-filter-aria-label": "Duruma göre filtrele",
@@ -16259,15 +16287,15 @@
       "error-save-repository-setting": "Depo ayarı kaydedilemedi"
     },
     "workflow": {
-      "direct-push": "",
-      "direct-push-description": "",
-      "direct-push-description-no-branch": "",
-      "merge-request": "",
-      "merge-request-description": "",
-      "merge-request-description-no-branch": "",
-      "pull-request": "",
-      "pull-request-description": "",
-      "pull-request-description-no-branch": ""
+      "direct-push": "Doğrudan gönderim",
+      "direct-push-description": "Değişiklikler doğrudan {{branch}} dalına kaydedilir.",
+      "direct-push-description-no-branch": "Değişiklikler doğrudan eşitlenen dala kaydedilir.",
+      "merge-request": "Birleştirme isteği",
+      "merge-request-description": "Değişiklikler başka bir dala kaydedilir. Ardından {{branch}} dalına birleştirme isteği açabilirsiniz.",
+      "merge-request-description-no-branch": "Değişiklikler başka bir dala kaydedilir. Ardından bir birleştirme isteği açabilirsiniz.",
+      "pull-request": "Çekme isteği",
+      "pull-request-description": "Değişiklikler başka bir dala kaydedilir. Ardından {{branch}} dalına çekme isteği açabilirsiniz.",
+      "pull-request-description-no-branch": "Değişiklikler başka bir dala kaydedilir. Ardından bir çekme isteği açabilirsiniz."
     }
   },
   "public-dashboard": {
@@ -16585,16 +16613,16 @@
     "edit-query-name": "Sorgu adını düzenle",
     "header": {
       "alert": "Uyarı",
-      "enter-stacked-view": "",
-      "exit-stacked-view": "",
+      "enter-stacked-view": "Yığılmış görünüme gir",
+      "exit-stacked-view": "Yığılmış görünümden çık",
       "pending-expression": "Bir ifade seçin",
       "pending-expression-cancel": "İptal et",
       "pending-transformation": "Bir dönüşüm seçin",
       "pending-transformation-cancel": "İptal et",
-      "stacked-view": "",
+      "stacked-view": "Yığılmış görünüm",
       "transformation": "Dönüştürme",
-      "showing-items_one": "",
-      "showing-items_other": ""
+      "showing-items_one": "{{count}} öge gösteriliyor",
+      "showing-items_other": "{{count}} öge gösteriliyor"
     },
     "help": {
       "close": "Yardımı kapat",
@@ -16612,20 +16640,20 @@
       "message": "Başlamak için bir sorgu, ifade veya dönüşüm ekleyin"
     },
     "query-options-bar": {
-      "edit-option": "",
-      "inspect-queries": "",
+      "edit-option": "{{label}} ögesini düzenle",
+      "inspect-queries": "Sorguları incele",
       "label": {
-        "interval": "",
-        "max-data-points": "",
-        "min-interval": "",
-        "relative-time": "",
-        "time-shift": ""
+        "interval": "Aralık",
+        "max-data-points": "Maksimum veri noktaları",
+        "min-interval": "Min. aralık",
+        "relative-time": "Göreceli zaman",
+        "time-shift": "Zaman kayması"
       },
       "placeholder": {
-        "no-limit": ""
+        "no-limit": "Sınır yok"
       },
-      "query-inspector": "",
-      "query-options": ""
+      "query-inspector": "Sorgu inceleyicisi",
+      "query-options": "Sorgu seçenekleri"
     },
     "sidebar": {
       "add": "Ekle",
@@ -16650,7 +16678,7 @@
       "drag-item-label": "",
       "footer-select": "Seçin...",
       "footer-select-label": "Birden fazla öge seçin",
-      "more-add-options": "",
+      "more-add-options": "Diğer ekleme seçenekleri",
       "new-type": "Yeni {{type}}",
       "queries-empty": "Sorgu veya ifade yok",
       "queries-expressions": "Sorgular ve İfadeler",
@@ -16666,8 +16694,8 @@
       "footer-items-alert_other": "{{count}} uyarı"
     },
     "stacked": {
-      "heading": "",
-      "heading-with-detail": "",
+      "heading": "{{type}} {{name}}",
+      "heading-with-detail": "{{type}} {{name}}, {{detail}}",
       "scroll-area-aria-label": "Yığılmış düzenleyici ögeleri"
     },
     "transformation-debug": {
@@ -16717,7 +16745,7 @@
     "query-editor-not-exported": "Veri kaynağı eklentisi herhangi bir Sorgu Düzenleyici bileşeni sunmuyor/içermiyor."
   },
   "read-only-badge": {
-    "text": ""
+    "text": "Salt okunur"
   },
   "recent-queries": {
     "error-state": {
@@ -16822,7 +16850,7 @@
       "label": "Kapalı"
     },
     "refresh-button": {
-      "label": ""
+      "label": "Yenile"
     },
     "tooltip": {
       "interval-selected": "Otomatik yenileme aralığını ayarla",
@@ -17489,6 +17517,25 @@
       "label-none": "Yok",
       "label-value": "Değer"
     },
+    "comparison": {
+      "basis": "",
+      "down": "",
+      "start": "",
+      "tooltip-down": "",
+      "tooltip-flat": "",
+      "tooltip-up": "",
+      "up": ""
+    },
+    "comparison-options": {
+      "label-full": "",
+      "label-off": "",
+      "label-short": ""
+    },
+    "comparison-value-options": {
+      "label-absolute": "",
+      "label-both": "",
+      "label-percent": ""
+    },
     "description-graph-mode": "İstatistik paneli grafiği/mini grafik modu",
     "description-text-mode": "Yalnızca adın mı yoksa ad ve değerin birlikte mi görüntüleneceğini belirleyin",
     "graph-mode": {
@@ -17504,6 +17551,8 @@
     "name-color-modcolor-mode-options": {
       "label": "Renk modu"
     },
+    "name-comparison": "",
+    "name-comparison-value": "",
     "name-graph-mode": "Grafik modu",
     "name-layout": "",
     "name-show-percent-change": "Yüzde değişimini göster",
@@ -17536,11 +17585,11 @@
       "wide-list-desc": "Yatay, ad ve değer, alan mini grafiği, tek renk"
     },
     "quick-edits": {
-      "calculation": "",
-      "color": "",
-      "text": "",
-      "text-title-size": "",
-      "text-value-size": ""
+      "calculation": "Hesaplama",
+      "color": "Renk",
+      "text": "Metin",
+      "text-title-size": "Başlık boyutu",
+      "text-value-size": "Değer boyutu"
     },
     "size-options": {
       "label-large": "",
@@ -17749,8 +17798,8 @@
     "description-min-column-width": "Sütunların otomatik olarak yeniden boyutlandırılması için minimum genişlik",
     "description-page-size": "Sayfa başına satır sayısı. Boş bırakıldığında sayfa boyutu panel yüksekliğini temel alır.",
     "description-show-columns-sidebar": "Sütun menüsünden değil, sütun yönetimi kenar çubuğunu panelle birlikte açın",
-    "description-show-row-numbers": "",
-    "description-sparkline-select-time-range": "",
+    "description-show-row-numbers": "Görüntülenen tabloda her satırın konumunu göster",
+    "description-sparkline-select-time-range": "Bir zaman aralığı seçmek için sürükleyin. Veri bağlantıları veya işlemler içeren alanlarda devre dışıdır.",
     "description-styling-from-field": "CSS özellikleri içeren JSON nesnelerinden oluşan bir alan",
     "description-tooltip-from-field": "Araç ipucunda (gizli veya görünür) bir alandaki hücreyi göster",
     "description-zebra-striping": "Arka plan rengini birer satır atlayarak değiştirin",
@@ -17793,9 +17842,9 @@
     "name-min-column-width": "Minimum sütun genişliği",
     "name-page-size": "Sayfa boyutu",
     "name-show-columns-sidebar": "Sütun kenar çubuğunu göster",
-    "name-show-row-numbers": "",
+    "name-show-row-numbers": "Satır numaralarını göster",
     "name-show-table-header": "Tablo başlığını göster",
-    "name-sparkline-select-time-range": "",
+    "name-sparkline-select-time-range": "Zaman aralığı seçimini etkinleştir",
     "name-sparkline-show-tooltip": "Üzerine gelince ipucunu göster",
     "name-styling-from-field": "Alan üzerinden stil uygulama",
     "name-tooltip-from-field": "Alandan araç ipucu",
@@ -17964,19 +18013,19 @@
       "aria-label-code-content": "Kod içeriği"
     },
     "consent-notice": {
-      "review": "",
-      "text_one": "",
-      "text_other": ""
+      "review": "Engellenen içeriği incele",
+      "text_one": "{{host}} adresindeki haricî içerik, görüntüleyenin onayı beklenirken engellendi",
+      "text_other": "{{count}} kaynaktan gelen haricî içerik, görüntüleyenlerin onayı beklenirken engellendi"
     },
     "display-completion": {
-      "color": "",
-      "helper": "",
-      "icon": "",
-      "numeric": "",
-      "percent": "",
-      "prefix": "",
-      "suffix": "",
-      "text": ""
+      "color": "Eşleşen değer eşlemesinin, aksi hâlde eşiğin rengi",
+      "helper": "Geçerli satırdaki bir alanın biçimlendirilmiş metin, birim ve değer eşlemesi veya eşik rengini içeren görüntüleme değeri",
+      "icon": "Eşleşen değer eşlemesinin simgesi",
+      "numeric": "Sayı olarak değer",
+      "percent": "Sorgu sonuçları bir alan için minimum veya maksimum değer belirlemediği sürece tüm sayısal alanlardaki en düşük ve en yüksek değerler arasında 0 ile 1 arasındaki değer konumu",
+      "prefix": "Değerden önce gösterilen birim (ör. $)",
+      "suffix": "Değerden sonra gösterilen birim (ör. %)",
+      "text": "Birimi çıkarılmış biçimlendirilmiş değer veya eşleşen değer eşlemesinin metni"
     },
     "editor": {
       "aria-label-content": "Metin içeriği",
@@ -18029,15 +18078,15 @@
       "title": "Metin paneli içeriği"
     },
     "suggestions": {
-      "list": "",
-      "no-data": "",
-      "statistic-field": "",
-      "statistic-last": "",
-      "statistic-max": "",
-      "statistic-mean": "",
-      "statistic-min": "",
-      "statistics": "",
-      "summary": ""
+      "list": "Metin - liste",
+      "no-data": "Veri yok",
+      "statistic-field": "Alan",
+      "statistic-last": "Son",
+      "statistic-max": "Maks.",
+      "statistic-mean": "Ortalama",
+      "statistic-min": "Min.",
+      "statistics": "Metin - istatistikler",
+      "summary": "Metin - özet"
     },
     "truncation": {
       "label": "İçerik kısaltıldı",
@@ -18102,8 +18151,8 @@
       "time-zone-selection": "Zaman dilimi seçimi"
     },
     "inline-calendar": {
-      "label": "",
-      "update-inputs": ""
+      "label": "Takvim",
+      "update-inputs": "Girişleri güncelle"
     },
     "range-content": {
       "apply-button": "Zaman aralığını uygula",
@@ -18124,10 +18173,10 @@
       "zoom-out-tooltip-new": "Zaman aralığını küçült <br/> t -"
     },
     "tabs": {
-      "absolute": "",
-      "relative": "",
-      "search-label": "",
-      "search-placeholder": ""
+      "absolute": "Mutlak",
+      "relative": "Göreceli",
+      "search-label": "Hızlı aralık ara",
+      "search-placeholder": "Hızlı aralıkları (ör. 3h) girin"
     },
     "time-range": {
       "apply": "Zaman aralığını uygula",
@@ -18351,7 +18400,7 @@
           "binary-operation": "İkili işlem",
           "reduce-row": "Satırı daralt",
           "row-index": "Satır dizini",
-          "template": "",
+          "template": "Şablon",
           "unary-operation": "Tekli işlem"
         }
       },
@@ -19056,16 +19105,16 @@
       }
     },
     "template-options-editor": {
-      "aria-label-insert-field": "",
-      "error-unknown-fields": "",
-      "label-decimals": "",
-      "label-insert-field": "",
-      "label-template": "",
-      "placeholder-decimals": "",
-      "placeholder-insert-field": "",
-      "placeholder-template": "",
-      "tooltip-decimals": "",
-      "tooltip-template": ""
+      "aria-label-insert-field": "Alan ekle",
+      "error-unknown-fields": "Bilinmeyen alanlar: {{fields}}",
+      "label-decimals": "Ondalık",
+      "label-insert-field": "Alan ekle",
+      "label-template": "Şablon",
+      "placeholder-decimals": "otomatik",
+      "placeholder-insert-field": "Alan seçin",
+      "placeholder-template": "${__data.fields.host}: ${__data.fields.message}",
+      "tooltip-decimals": "Şablondaki sayılar için ondalık basamak sayısı. Panelin ondalık basamak ayarı, dönüşümler çalıştırıldıktan sonra uygulandığından burada geçerli değildir.",
+      "tooltip-template": "Metinleri ve alan değerlerini birleştirerek bir dize oluşturun. Bir alana ${__data.fields.name} biçimini kullanarak başvurun."
     },
     "time-series-table": {
       "description": {
@@ -19179,7 +19228,7 @@
     "current-org-button": "Mevcut",
     "name-column": "Ad",
     "role-column": "Rol",
-    "select-org-button": "",
+    "select-org-button": "Kuruluş Seçin",
     "title": "Kuruluşlar"
   },
   "user-picker": {
@@ -19371,7 +19420,7 @@
       "folder-description-folder-only": "Değişkeni düzenleyebildiğiniz bir klasörle sınırlandırın",
       "folder-label": "Klasör",
       "load-error-title": "Bu değişken düzenlenemez",
-      "missing-datasource-variable": "",
+      "missing-datasource-variable": "${{name}} genel bir değişken değil ve bu klasörde tanımlı değil. Bu nedenle yalnızca kendi {{name}} değişkenini tanımlayan panolarda çözümlenir",
       "moved": "Değişken taşındı",
       "name-exists": "Seçili klasörde bu ada sahip bir değişken zaten var",
       "save": "Kaydet",

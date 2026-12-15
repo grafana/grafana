@@ -17,7 +17,6 @@ import {
   LoadingPlaceholder,
   Stack,
   Text,
-  TextLink,
   useStyles2,
   useTheme2,
 } from '@grafana/ui';
@@ -26,16 +25,14 @@ import { type AlertQuery, GrafanaAlertState, type GrafanaRuleDefinition } from '
 import { alertRuleApi } from '../../api/alertRuleApi';
 import { stateHistoryApi } from '../../api/stateHistoryApi';
 import { getThresholdsForQueries } from '../../components/rule-editor/util';
-import { EventState } from '../../components/rules/central-state-history/EventListSceneObject';
+import { EventState } from '../../components/rules/central-state-history/EventState';
 import { type LogRecord, historyDataFrameToLogRecords } from '../../components/rules/state-history/common';
 import { InstanceSilenceForm } from '../../components/silences/InstanceSilenceForm';
 import { isNotificationHistoryEnabled } from '../../featureToggles';
 import { isAlertQueryOfAlertData } from '../../rule-editor/formProcessing';
 import { useIsStateHistoryAvailable } from '../../utils/config';
-import { GRAFANA_RULES_SOURCE_NAME } from '../../utils/constants';
 import { labelsToMatchersParam } from '../../utils/matchers';
 import { stringifyErrorLike } from '../../utils/misc';
-import { groups, rulesNav } from '../../utils/navigation';
 import { useWorkbenchContext } from '../WorkbenchContext';
 
 import { DrawerTimeRangeInfoBanner } from './DrawerTimeRangeInfoBanner';
@@ -365,48 +362,6 @@ export function InstanceDetailsDrawer({ ruleUID, instanceLabels, commonLabels, o
     >
       {getInstanceDetailsBody()}
     </Drawer>
-  );
-}
-
-export interface InstanceLocationProps {
-  folderTitle: string;
-  groupName: string;
-  ruleName: string;
-  namespaceUid?: string;
-  ruleUid?: string;
-}
-
-export function InstanceLocation({ folderTitle, groupName, ruleName, namespaceUid, ruleUid }: InstanceLocationProps) {
-  const groupUrl =
-    namespaceUid != null ? groups.detailsPageLink(GRAFANA_RULES_SOURCE_NAME, namespaceUid, groupName) : undefined;
-  const ruleViewUrl =
-    ruleUid != null
-      ? rulesNav.detailsPageLink(GRAFANA_RULES_SOURCE_NAME, { uid: ruleUid, ruleSourceName: 'grafana' })
-      : undefined;
-
-  return (
-    <Stack direction="row" alignItems="center" gap={1}>
-      <Icon size="xs" name="folder" />
-      <Stack direction="row" alignItems="center" gap={0.5}>
-        <Text variant="bodySmall">{folderTitle}</Text>
-        <Icon size="sm" name="angle-right" />
-        {groupUrl ? (
-          <TextLink href={groupUrl} variant="bodySmall" color="primary" inline={false}>
-            {groupName}
-          </TextLink>
-        ) : (
-          <Text variant="bodySmall">{groupName}</Text>
-        )}
-        <Icon size="sm" name="angle-right" />
-        {ruleViewUrl ? (
-          <TextLink href={ruleViewUrl} variant="bodySmall" color="primary" inline={false}>
-            {ruleName}
-          </TextLink>
-        ) : (
-          <Text variant="bodySmall">{ruleName}</Text>
-        )}
-      </Stack>
-    </Stack>
   );
 }
 
