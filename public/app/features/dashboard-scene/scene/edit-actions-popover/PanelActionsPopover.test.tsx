@@ -1,7 +1,8 @@
 import { useContext } from 'react';
 import { createPortal } from 'react-dom';
 import { Subscription } from 'rxjs';
-import { act, render, screen, userEvent, waitFor, within } from 'test/test-utils';
+import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
+import { act, getWrapper, render, screen, userEvent, waitFor, within } from 'test/test-utils';
 
 import {
   getDefaultTimeRange,
@@ -24,6 +25,7 @@ import { appEvents } from 'app/core/app_events';
 import { areOptionEditorsPreloaded, preloadOptionEditors } from 'app/core/components/OptionsUI/registry';
 import { setMobileViewport } from 'app/features/dashboard-scene/utils/mobileViewportTestUtils';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
+import { KioskMode } from 'app/types/dashboard';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
 import { transformSceneToSaveModel } from '../../serialization/transformSceneToSaveModel';
@@ -875,12 +877,19 @@ describe('<PanelActionsWrapper />', () => {
       let presets: PanelPluginVisualizationSuggestion[] = [];
       const withQuickEdits = getPanelPlugin({ id: 'with-quick-edits' })
         .setPanelOptions((builder) =>
-          builder.addBooleanSwitch({
-            path: 'legend.showLegend',
-            name: 'Visibility',
-            category: ['Legend'],
-            defaultValue: true,
-          })
+          builder
+            .addBooleanSwitch({
+              path: 'legend.showLegend',
+              name: 'Visibility',
+              category: ['Legend'],
+              defaultValue: true,
+            })
+            .addSelect({
+              path: 'legend.placement',
+              name: 'Placement',
+              category: ['Legend'],
+              settings: { isClearable: true, options: [{ label: 'Right', value: 'right' }] },
+            })
         )
         .useFieldConfig()
         .setPresetsSupplier(() => presets)
@@ -891,7 +900,7 @@ describe('<PanelActionsWrapper />', () => {
                   id: 'legend',
                   title: 'Legend',
                   icon: 'list-ul' as const,
-                  optionIds: ['legend.showLegend'],
+                  optionIds: ['legend.showLegend', 'legend.placement'],
                   summary: ({ options }: { options: { legend: { showLegend: boolean } } }) => ({
                     text: options.legend.showLegend ? 'Shown' : 'Hidden',
                   }),
@@ -932,9 +941,8 @@ describe('<PanelActionsWrapper />', () => {
 
       async function renderWithQuickEdits({
         isEditing,
-        sidebarShown = true,
         ...state
-      }: { isEditing: boolean; sidebarShown?: boolean } & Partial<ConstructorParameters<typeof DashboardScene>[0]>) {
+      }: { isEditing: boolean } & Partial<ConstructorParameters<typeof DashboardScene>[0]>) {
         const panel = createPanel({
           pluginId: 'with-quick-edits',
           options: { legend: { showLegend: true } },
@@ -949,24 +957,10 @@ describe('<PanelActionsWrapper />', () => {
         });
         const dashboard = createDashboard(panel, { isEditing, ...state });
         dashboard.setInitialSaveModel(transformSceneToSaveModel(dashboard));
-        deactivate = sidebarShown ? activateFullSceneTree(dashboard) : activateWithoutSidebar(dashboard);
+        deactivate = activateFullSceneTree(dashboard);
         renderWrapper(panel, { isEditing });
         await hoverAndRest(screen.getByTestId('reference-child'));
         return { dashboard, panel, user: userEvent.setup() };
-      }
-
-      /** Like activateFullSceneTree, but the sidebar stays inactive, as when the dashboard renders without it. */
-      function activateWithoutSidebar(dashboard: DashboardScene) {
-        const { $variables, sidebar } = dashboard.state;
-        const handlers = $variables ? [activateFullSceneTree($variables)] : [];
-        const skipped = new Set<unknown>([sidebar, $variables]);
-        dashboard.forEachChild((child) => {
-          if (!skipped.has(child)) {
-            handlers.push(activateFullSceneTree(child));
-          }
-        });
-        handlers.push(dashboard.activate());
-        return () => handlers.forEach((handler) => handler());
       }
 
       test('in edit mode, Quick edits leads the panel actions', async () => {
@@ -1058,8 +1052,11 @@ describe('<PanelActionsWrapper />', () => {
         expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
       });
 
-      test('in view mode, Quick edits is not shown while a plan is previewed, which edit mode would leave', async () => {
-        const { dashboard } = await renderWithQuickEdits({ isEditing: false });
+      test.each([
+        { mode: 'view', isEditing: false },
+        { mode: 'edit', isEditing: true },
+      ])('hides Quick edits throughout planning in $mode mode', async ({ isEditing }) => {
+        const { dashboard } = await renderWithQuickEdits({ isEditing });
         expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toBeInTheDocument();
 
         await act(async () => {
@@ -1074,8 +1071,14 @@ describe('<PanelActionsWrapper />', () => {
           });
         });
 
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+
+        act(() => dashboard.setState({ planning: { phase: 'building', planId: 'plan-1', planTitle: 'Plan' } }));
         expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
         expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
+
+        act(() => dashboard.setState({ planning: undefined }));
+        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toBeInTheDocument();
       });
 
       test('in view mode, a field config quick edit switches the dashboard to edit mode as an undoable edit', async () => {
@@ -1094,21 +1097,26 @@ describe('<PanelActionsWrapper />', () => {
         ]);
       });
 
-      test("in view mode, a quick edit is made while the sidebar isn't shown, as in full kiosk mode", async () => {
-        // The sidebar performs edits, and full kiosk mode renders the dashboard without it.
-        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false, sidebarShown: false });
-
-        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
-        await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
-        await user.click(
-          within(screen.getByRole('dialog', { name: 'Legend' })).getByRole('switch', { name: 'Visibility' })
+      test.each([
+        { mode: 'view', isEditing: false },
+        { mode: 'edit', isEditing: true },
+      ])('kiosk mode hides Quick edits but keeps other panel actions in $mode mode', async ({ isEditing }) => {
+        const grafanaContext = getGrafanaContextMock();
+        const panel = createPanel({ pluginId: 'with-quick-edits' });
+        deactivate = activateFullSceneTree(createDashboard(panel, { isEditing }));
+        render(
+          <PanelActionsWrapper panel={panel}>
+            <div>Panel</div>
+          </PanelActionsWrapper>,
+          { wrapper: getWrapper({ grafanaContext }) }
         );
+        await hoverAndRest(screen.getByText('Panel'));
+        expect(within(getToolbar()).getByRole('button', { name: 'Quick edits' })).toBeInTheDocument();
 
-        expect(panel.state.options).toEqual({ legend: { showLegend: false } });
-        expect(dashboard.state.isEditing).toBe(true);
-        expect(dashboard.state.sidebar.state.undoStack.map(({ description }) => description)).toEqual([
-          'Legend: Visibility',
-        ]);
+        act(() => grafanaContext.chrome.update({ kioskMode: KioskMode.Full }));
+
+        expect(within(getToolbar()).getByRole('button', { name: 'Expand (v)' })).toBeInTheDocument();
+        expect(within(getToolbar()).queryByRole('button', { name: 'Quick edits' })).not.toBeInTheDocument();
       });
 
       test('in view mode, applying a preset switches the dashboard to edit mode as an undoable edit', async () => {
@@ -1166,6 +1174,26 @@ describe('<PanelActionsWrapper />', () => {
         await user.click(card.getByRole('button', { name: 'Shown legend' }));
         act(() => sidebar.redoAction());
         expect(panel.state.options).toEqual({ legend: { showLegend: false } });
+      });
+
+      test('clearing an empty select leaves view mode intact but clearing a selection is undoable', async () => {
+        const { dashboard, panel, user } = await renderWithQuickEdits({ isEditing: false });
+        const { sidebar } = dashboard.state;
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Quick edits' }));
+        await user.click(within(getToolbar()).getByRole('button', { name: 'Legend: Shown' }));
+        const placement = screen.getByRole('combobox', { name: 'Placement' });
+        await user.click(placement);
+        await user.keyboard('{Backspace}');
+        expect(dashboard.state.isEditing).toBe(false);
+        expect(sidebar.state.undoStack).toHaveLength(0);
+
+        await user.click(screen.getByText('Right'));
+        expect(panel.state.options).toMatchObject({ legend: { placement: 'right' } });
+        await user.click(placement);
+        await user.keyboard('{Backspace}');
+        expect(panel.state.options).toEqual({ legend: { showLegend: true } });
+        act(() => sidebar.undoAction());
+        expect(panel.state.options).toMatchObject({ legend: { placement: 'right' } });
       });
 
       test("in view mode, a control that emits the panel's current value leaves the dashboard in view mode", async () => {

@@ -189,10 +189,8 @@ function PanelActions({
     Boolean(editable) &&
     !isEditEntryBlocked;
   const { isPlaying } = playlistSrv.useState();
-  // Offered wherever Edit is: in view mode the first quick edit switches the dashboard to edit mode. Not while a
-  // playlist plays, which hides the toolbar's Edit, or while a plan is previewed, which can't be left for edit mode.
-  const offersQuickEdits =
-    useOffersQuickEdits(panel) && (isEditing || (canEdit && !isPlaying && !dashboardState.planning));
+  // A playlist hides the toolbar's Edit, so a quick edit shouldn't start an edit session either.
+  const offersQuickEdits = useOffersQuickEdits(panel, dashboardState) && (isEditing || (canEdit && !isPlaying));
   // Repeated panels still show Edit and the layout actions, disabled, so their tooltips explain why.
   const showsLayoutActions = Boolean(isEditing);
   const panelId = getPanelIdForVizPanel(panel);

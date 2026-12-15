@@ -52,7 +52,8 @@ export function useQuickEdits(panel: VizPanel, enabled = true): QuickEdits {
       currentOptions: options,
       currentFieldConfig: fieldConfig,
       reportInteractionUI: 'quick-edits',
-      onOptionsChange: (next, name, category) => applyQuickEdit(createPanelOptionsAction(panel, next, name, category)),
+      onOptionsChange: (next, name, category, path) =>
+        applyQuickEdit(createPanelOptionsAction(panel, next, name, category, path)),
       onFieldConfigChange: (next, name, category) =>
         applyQuickEdit(createPanelFieldConfigAction(panel, next, name, category)),
     });
@@ -85,7 +86,6 @@ export function useQuickEdits(panel: VizPanel, enabled = true): QuickEdits {
   return { edits, applyPreset };
 }
 
-/** The mode of the panel's dashboard, which quick edits report as they are used. */
 export function getQuickEditsMode(panel: VizPanel): DashboardMode {
   const root = panel.getRoot();
   return isDashboardScene(root) ? getDashboardMode(root.state) : 'view';

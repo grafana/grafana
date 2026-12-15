@@ -6,6 +6,8 @@ import { t } from '@grafana/i18n';
 import { useFlagGrafanaPanelQuickEdits } from '@grafana/runtime/internal';
 import { type VizPanel } from '@grafana/scenes';
 import { IconButton, Text, useStyles2 } from '@grafana/ui';
+import { useGrafana } from 'app/core/context/GrafanaContext';
+import { KioskMode } from 'app/types/dashboard';
 
 import { QuickEditButtons } from '../../quick-edits/QuickEditButtons';
 import { usePanelQuickEditsView } from '../../quick-edits/panelQuickEditsView';
@@ -14,6 +16,7 @@ import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { isLibraryPanel } from '../../utils/utils';
 import { getPanelIdForVizPanel } from '../../utils/utils-panels';
+import { type DashboardSceneState } from '../types/dashboard';
 
 import { getActionStyles } from './EditActions';
 import { useEditActionsPopover } from './EditActionsPopover';
@@ -22,10 +25,14 @@ import { useEditActionsPopover } from './EditActionsPopover';
  * Whether the panel's actions lead with quick edits. A repeat clone takes its options from the source panel, so only
  * the source offers them. A library panel's changes are saved only from the panel editor, so it offers none.
  */
-export function useOffersQuickEdits(panel: VizPanel): boolean {
+export function useOffersQuickEdits(panel: VizPanel, { planning }: Pick<DashboardSceneState, 'planning'>): boolean {
+  const { chrome } = useGrafana();
+  const { kioskMode } = chrome.useState();
   const isQuickEditsEnabled = useFlagGrafanaPanelQuickEdits();
   return (
     isQuickEditsEnabled &&
+    !planning &&
+    kioskMode !== KioskMode.Full &&
     !isRepeatCloneOrChildOf(panel) &&
     !isLibraryPanel(panel) &&
     Boolean(panel.getPlugin()?.getQuickEdits().length)
@@ -53,10 +60,10 @@ interface Props {
 export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', children }: Props) {
   const styles = useStyles2(getActionStyles);
   const swapStyles = useStyles2(getSwapStyles, spacing);
-  const offersQuickEdits = useOffersQuickEdits(panel);
   const [showQuickEdits, setShowQuickEdits] = usePanelQuickEditsView(panel);
-  // Built only once shown, as the popover mounts on every panel hover.
-  const quickEdits = useQuickEdits(panel, showQuickEdits);
+  // Mounting preloads the editors. Wait for the first open, then keep the buttons for the slide back.
+  const [hasOpened, setHasOpened] = useState(showQuickEdits);
+  const quickEdits = useQuickEdits(panel, hasOpened);
   const { holdOpen, getReference } = useEditActionsPopover();
   const [bar, setBar] = useState<HTMLDivElement | null>(null);
   const boltRef = useRef<HTMLButtonElement>(null);
@@ -69,10 +76,6 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
     focusAfterSwap.current?.focus({ preventScroll: true });
     focusAfterSwap.current = null;
   }, [showQuickEdits]);
-
-  if (!offersQuickEdits) {
-    return <>{children}</>;
-  }
 
   const quickEditsLabel = t('dashboard-scene.panel-edit-actions.show-quick-edits', 'Quick edits');
   const backLabel = t('dashboard-scene.panel-edit-actions.show-panel-actions', 'Back to panel actions');
@@ -92,6 +95,7 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
   };
 
   const onShowQuickEdits = (event: MouseEvent<HTMLButtonElement>) => {
+    setHasOpened(true);
     swap(true, event);
     DashboardInteractions.panelQuickEditsShown({
       panel_type: panel.state.pluginId,
@@ -132,14 +136,15 @@ export function PanelActionsWithQuickEdits({ panel, spacing = 'edit-actions', ch
             />
           </div>
           <div className={swapStyles.inset} ref={setBar}>
-            {showQuickEdits && !quickEdits.edits.length && (
+            {hasOpened && !quickEdits.edits.length && (
               <Text variant="bodySmall" color="secondary">
                 {t('dashboard-scene.panel-edit-actions.no-quick-edits', "No quick edits for this panel's settings")}
               </Text>
             )}
-            {/* Mounting the buttons preloads the option editors, so wait until the user opens Quick edits. */}
-            {showQuickEdits && (
+            {hasOpened && (
               <HeldQuickEditButtons
+                // Close any portaled card immediately when the bar slides away.
+                key={String(showQuickEdits)}
                 panel={panel}
                 quickEdits={quickEdits}
                 getPanelElement={getReference}

@@ -53,30 +53,39 @@ describe('createPresetApplyHandler', () => {
     expect(mockEdit).toHaveBeenCalledWith(expect.objectContaining({ description: expect.any(String) }));
   });
 
-  it('only records changes after merging a partial preset with existing options and field overrides', () => {
+  it('skips a partial preset that matches the current options and field defaults', () => {
     const panel = buildPanel(
       {
         defaults: { unit: 'bytes', custom: { lineWidth: 1, axisPlacement: 'right' } },
         overrides: [{ matcher: { id: 'byName', options: 'A' }, properties: [{ id: 'decimals', value: 2 }] }],
       },
-      { legend: { showLegend: true, placement: 'right', calcs: ['max'] } }
+      { orientation: 'horizontal', reduceOptions: { values: false, limit: 10 } }
     );
     const apply = createPresetApplyHandler(panel);
-    apply(buildPreset({ options: { legend: { showLegend: true } } }), panel.state.fieldConfig);
+    apply(buildPreset({ options: { orientation: 'horizontal', maxVizHeight: undefined } }), panel.state.fieldConfig);
     expect(mockEdit).not.toHaveBeenCalled();
+  });
 
-    apply(buildPreset({ options: { legend: { showLegend: false, calcs: [] } } }), panel.state.fieldConfig);
+  it('replaces nested options and clears explicit resets while keeping unrelated options', () => {
+    const panel = buildPanel(undefined, {
+      orientation: 'horizontal',
+      reduceOptions: { values: false, limit: 10 },
+      maxVizHeight: 300,
+    });
+    const preset = buildPreset({
+      options: { reduceOptions: { values: false }, maxVizHeight: undefined },
+      fieldConfig: undefined,
+    });
+    createPresetApplyHandler(panel)(preset, panel.state.fieldConfig);
+    expect(mockEdit).toHaveBeenCalledTimes(1);
     const [action] = mockEdit.mock.calls[0];
     action.perform();
     expect(panel.onOptionsChange).toHaveBeenCalledWith(
-      { legend: { showLegend: false, placement: 'right', calcs: [] } },
+      { orientation: 'horizontal', reduceOptions: { values: false }, maxVizHeight: undefined },
       true
     );
     action.undo();
-    expect(panel.onOptionsChange).toHaveBeenLastCalledWith(
-      { legend: { showLegend: true, placement: 'right', calcs: ['max'] } },
-      true
-    );
+    expect(panel.onOptionsChange).toHaveBeenLastCalledWith(panel.state.options, true);
     expect(panel.onFieldConfigChange).not.toHaveBeenCalled();
   });
 

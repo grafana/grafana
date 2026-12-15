@@ -1,6 +1,6 @@
-import { isEqual, mergeWith } from 'lodash';
+import { isEqual } from 'lodash';
 
-import { type FieldConfigSource, type PanelPluginVisualizationSuggestion } from '@grafana/data';
+import { type FieldConfigSource, objRemoveUndefined, type PanelPluginVisualizationSuggestion } from '@grafana/data';
 import { t } from '@grafana/i18n';
 import { type VizPanel } from '@grafana/scenes';
 
@@ -24,10 +24,7 @@ export function createPresetAction(
 ): DashboardEditActionEventPayload | undefined {
   const { options, fieldConfig } = panel.state;
   const presetDefaults = preset.fieldConfig?.defaults;
-  // A preset can change one nested option, but arrays like legend calculations replace the entire list.
-  const nextOptions = preset.options
-    ? mergeWith({}, options, preset.options, (_, value) => (Array.isArray(value) ? value : undefined))
-    : options;
+  const nextOptions = { ...options, ...preset.options };
   const nextFieldConfig = presetDefaults
     ? {
         ...fieldConfig,
@@ -39,7 +36,7 @@ export function createPresetAction(
       }
     : fieldConfig;
 
-  const changeOptions = !isEqual(options, nextOptions);
+  const changeOptions = !isEqual(objRemoveUndefined(options), objRemoveUndefined(nextOptions));
   const changeFieldConfig = !isEqual(fieldConfig, nextFieldConfig);
   if (!changeOptions && !changeFieldConfig) {
     return;

@@ -1,4 +1,4 @@
-import { isEqual } from 'lodash';
+import { get, isEqual } from 'lodash';
 
 import { type FieldConfigSource } from '@grafana/data';
 import { t } from '@grafana/i18n';
@@ -12,10 +12,12 @@ export function createPanelOptionsAction(
   panel: VizPanel,
   options: Record<string, unknown>,
   name: string,
-  category: string
+  category: string,
+  path?: string
 ): DashboardEditActionEventPayload | undefined {
   const oldOptions = panel.state.options;
-  if (isEqual(oldOptions, options)) {
+  // Clearing an empty editor can write an explicit undefined at a previously absent path.
+  if (path ? isEqual(get(oldOptions, path), get(options, path)) : isEqual(oldOptions, options)) {
     return;
   }
 
