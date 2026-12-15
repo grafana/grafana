@@ -15,7 +15,6 @@ import { type TreeMapCell, layoutTreemap } from './layout';
 
 // All in CSS px; scaled by devicePixelRatio when drawing.
 const MIN_SUBDIVIDE_SIZE = 56; // a cell smaller than this is painted as a tile rather than split further (drill for more)
-const MAX_DEPTH = 12; // safety cap; the size threshold is the real limiter
 const TILE_GAP = 1; // hairline separator between tiles
 const LABEL_MIN_WIDTH = 30;
 const LABEL_MIN_HEIGHT = 16;
@@ -70,23 +69,25 @@ export function TreeMapCanvas({ data, root, colorScheme, matchedLabels, onItemCl
       if (matchedLabels && !matchedLabels.has(label)) {
         return mutedColor;
       }
+      // Serialize with toHslString() exactly as the flame graph does, so a node renders the same colour in both
+      // views (toRgbString() would diverge for the RGB-defined palette entries via a lossy hsl round-trip).
       if (
         isDiff &&
         item.valueRight !== undefined &&
         (colorScheme === ColorSchemeDiff.Default || colorScheme === ColorSchemeDiff.DiffColorBlind)
       ) {
-        return getBarColorByDiff(item.value, item.valueRight, profileTotal, profileTotalRight, colorScheme).toString();
+        return getBarColorByDiff(item.value, item.valueRight, profileTotal, profileTotalRight, colorScheme).toHslString();
       }
       if (colorScheme === ColorScheme.ValueBased) {
-        return getBarColorByValue(item.value, totalValue, 0, 1).toString();
+        return getBarColorByValue(item.value, totalValue, 0, 1).toHslString();
       }
-      return getBarColorByPackage(label, theme).toString();
+      return getBarColorByPackage(label, theme).toHslString();
     };
 
     const cells = layoutTreemap(
       root,
       { x: 0, y: 0, width: width * dpr, height: height * dpr },
-      { minSubdivideSize: MIN_SUBDIVIDE_SIZE * dpr, maxDepth: MAX_DEPTH }
+      { minSubdivideSize: MIN_SUBDIVIDE_SIZE * dpr }
     );
     cellsRef.current = cells;
 

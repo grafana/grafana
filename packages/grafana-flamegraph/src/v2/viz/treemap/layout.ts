@@ -10,7 +10,7 @@ export interface Rect {
 export interface TreeMapCell {
   item: LevelItem;
   rect: Rect;
-  // Depth below the drill root (0 = the drill root itself).
+  // Branching depth below the drill root (pass-through frames are collapsed, so this counts branch points).
   depth: number;
   // Whether this cell's children were laid out as nested cells (so it is not itself painted as a leaf tile).
   subdivided: boolean;
@@ -21,19 +21,36 @@ export interface TreeMapCell {
 export interface TreeMapLayoutOptions {
   // Stop subdividing once a cell's smaller side is below this (keeps tiles readable; drill in for more).
   minSubdivideSize: number;
-  // Safety cap on nesting depth.
-  maxDepth: number;
 }
 
+// Guards against pathological recursion only; the real limiters are the size threshold and the true leaves, so this
+// is never the active cutoff for real profiles (and therefore does not depend on where the user has drilled).
+const SAFETY_DEPTH = 128;
+
 /**
- * Lay out a node's subtree as a nested squarified treemap. Cells are produced parent-first; a renderer paints only
- * the leaves (cells with `subdivided === false`), so the result is a clean mosaic with structure implied by
- * clustering rather than drawn frames.
+ * Lay out a node's subtree as a nested squarified treemap. Two properties keep it stable and intuitive:
+ *
+ *  1. Single-child "pass-through" chains are collapsed (like the flame graph), so re-rooting anywhere within such a
+ *     chain produces the same map.
+ *  2. There is no depth cap relative to the drill root: subdivision continues to the real leaves (or the size
+ *     threshold), so the same subtree always renders the same way.
+ *
+ * Cells are produced parent-first; the renderer paints only the leaves (`subdivided === false`).
  */
 export function layoutTreemap(root: LevelItem, rect: Rect, options: TreeMapLayoutOptions): TreeMapCell[] {
   const cells: TreeMapCell[] = [];
-  layoutNode(root, rect, 0, options, cells);
+  layoutNode(skipPassThrough(root), rect, 0, options, cells);
   return cells;
+}
+
+// Descend through single-child frames to the first branch (or leaf). These frames carry their full value down to one
+// child, so collapsing them matches the flame graph and removes the main source of layout churn.
+function skipPassThrough(item: LevelItem): LevelItem {
+  let node = item;
+  while (node.children.length === 1) {
+    node = node.children[0];
+  }
+  return node;
 }
 
 function layoutNode(
@@ -45,7 +62,7 @@ function layoutNode(
 ): void {
   const hasChildren = item.children.length > 0;
   const subdivided =
-    hasChildren && depth < options.maxDepth && Math.min(rect.width, rect.height) >= options.minSubdivideSize;
+    hasChildren && depth < SAFETY_DEPTH && Math.min(rect.width, rect.height) >= options.minSubdivideSize;
 
   out.push({ item, rect, depth, subdivided, hasChildren });
 
@@ -54,7 +71,7 @@ function layoutNode(
   }
 
   for (const child of squarify(item.children, rect)) {
-    layoutNode(child.item, child.rect, depth + 1, options, out);
+    layoutNode(skipPassThrough(child.item), child.rect, depth + 1, options, out);
   }
 }
 
