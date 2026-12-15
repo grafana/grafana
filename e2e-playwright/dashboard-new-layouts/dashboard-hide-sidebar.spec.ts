@@ -76,7 +76,6 @@ test.describe(
       await expect(sidebar.getContainer()).not.toBeVisible();
 
       // Open the settings of a panel — sidebar should reappear temporarily
-      await panels.selectByTitle('No Data Points Warning');
       await panels.openSettings('No Data Points Warning');
 
       await expect(sidebar.getContainer()).toBeVisible();

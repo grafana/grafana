@@ -18,7 +18,6 @@ test.describe(
       await controls.enterEditMode();
 
       const oldTitle = /^No Data Points Warning$/;
-      await panels.selectByTitle(oldTitle);
       await panels.openSettings(oldTitle);
 
       const titleInput = sidebar.panelOptions.getTitleInput();

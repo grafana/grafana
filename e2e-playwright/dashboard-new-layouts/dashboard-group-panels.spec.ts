@@ -157,7 +157,6 @@ test.describe(
         // Duplicate the new row
         await rows.openSettings('New row');
         await sidebar.duplicateSelection();
-        await panels.selectByIndex(0);
         await panels.openSettingsByIndex(0);
         await sidebar.deleteSelection({ confirm: true }); // remove a panel from the 1st row
 

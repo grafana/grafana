@@ -97,7 +97,6 @@ test.describe(
 
       await controls.enterEditMode();
 
-      await panels.selectByIndex(0);
       await panels.openSettingsByIndex(0);
 
       await sidebar.panelOptions.setTitle('New edited panel');

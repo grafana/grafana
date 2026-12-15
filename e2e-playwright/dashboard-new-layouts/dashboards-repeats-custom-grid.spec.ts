@@ -41,7 +41,6 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await panels.selectByIndex(0);
         await panels.openSettingsByIndex(0);
         await sidebar.panelOptions.setTitle(`${REPEAT_TITLE_BASE}$c1`);
         await sidebar.panelOptions.repeatOptions.repeatByVariable('c1');
@@ -66,7 +65,6 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await panels.selectByTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
         await panels.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
         await sidebar.panelOptions.repeatOptions.disableRepeatByVariable();
 
@@ -94,7 +92,6 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await panels.selectByTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
         await panels.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
         await sidebar.panelOptions.repeatOptions.setRepeatDirection('Vertical');
 
@@ -122,7 +119,6 @@ test.describe(
 
         await controls.enterEditMode();
 
-        await panels.selectByTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
         await panels.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
         await sidebar.panelOptions.repeatOptions.setRepeatDirection('Horizontal');
 
@@ -166,7 +162,6 @@ test.describe(
         await controls.enterEditMode();
 
         // select first/original repeat panel to activate sidebar
-        await panels.selectByTitle(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
         await panels.openSettings(`${REPEAT_TITLE_BASE}${REPEAT_OPTIONS.at(0)}`);
 
         await sidebar.panelOptions.setTitle(`${NEW_TITLE_BASE}$c1`);
@@ -606,7 +601,6 @@ async function expectRepeatedPanelsWrappedHorizontally(
 }
 
 async function openPanelEditor(panels: Panels, sidebar: Sidebar, panelEditor: PanelEditor, panelTitle: string) {
-  await panels.selectByTitle(panelTitle);
   await panels.openSettings(panelTitle);
   await sidebar.panelOptions.editVisualization();
   await expect(panelEditor.getContainer()).toBeVisible();

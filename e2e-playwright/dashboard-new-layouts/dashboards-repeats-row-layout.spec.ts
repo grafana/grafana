@@ -116,7 +116,6 @@ test.describe(
 
       await controls.enterEditMode();
 
-      await panels.selectByTitle('single panel row 1');
       await panels.openSettings('single panel row 1');
       await sidebar.panelOptions.setTitle(getEditedName('single panel row $c4'));
 

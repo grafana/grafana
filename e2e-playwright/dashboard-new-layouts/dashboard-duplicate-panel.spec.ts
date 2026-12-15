@@ -14,7 +14,6 @@ test.describe(
       const oldPanelTitle = 'New panel';
       const panelTitle = 'Unique';
 
-      await panels.selectByTitle(oldPanelTitle);
       await panels.openSettings(oldPanelTitle);
       await sidebar.panelOptions.setTitle(panelTitle);
 

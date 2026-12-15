@@ -17,7 +17,6 @@ test.describe(
       await controls.enterEditMode();
 
       const panelTitle = /^Panel #1$/;
-      await panels.selectByTitle(panelTitle);
       await panels.openSettings(panelTitle);
 
       await sidebar.deleteSelection();

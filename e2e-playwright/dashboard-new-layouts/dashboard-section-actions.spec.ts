@@ -38,7 +38,6 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
         await expect(pasteRow).toBeHidden();
         await expect(pastePanel).toBeHidden();
 
-        await panels.selectByTitle('CPU');
         await panels.openSettings('CPU');
         await sidebar.copySelection();
         await expect(pastePanel).toBeVisible();
@@ -195,7 +194,6 @@ test.describe('Dashboard section actions', { tag: ['@dashboards'] }, () => {
         await expect(pasteTab).toBeHidden();
         await expect(pastePanel).toBeHidden();
 
-        await panels.selectByTitle('CPU');
         await panels.openSettings('CPU');
         await sidebar.copySelection();
         await expect(pastePanel).toBeVisible();
