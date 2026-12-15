@@ -9,6 +9,8 @@ package durationerror
 
 import (
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -22,11 +24,64 @@ type FieldError struct {
 }
 
 func (e *FieldError) Error() string {
-	return fmt.Sprintf("invalid duration for %s.%s: %q (%v); expected e.g. 30s, 5m, 1h",
+	return fmt.Sprintf("invalid duration for %s.%s: %q (%v); expected e.g. 30s, 5m, 1h, 2d, 1w",
 		e.Resource, e.Field, e.Value, e.Cause)
 }
 
 func (e *FieldError) Unwrap() error { return e.Cause }
+
+// durationUnits mirrors the units accepted by Grafana's provisioning paths.
+// time.ParseDuration only understands up to "h", but alerting provisioning
+// also accepts day/week/year units via Prometheus / strfmt duration parsing.
+var durationUnits = map[string]float64{
+	"ns": float64(time.Nanosecond),
+	"us": float64(time.Microsecond),
+	"µs": float64(time.Microsecond),
+	"μs": float64(time.Microsecond),
+	"ms": float64(time.Millisecond),
+	"s":  float64(time.Second),
+	"m":  float64(time.Minute),
+	"h":  float64(time.Hour),
+	"d":  float64(24 * time.Hour),
+	"w":  float64(7 * 24 * time.Hour),
+	"y":  float64(365 * 24 * time.Hour),
+}
+
+var durationPart = regexp.MustCompile(`([+-]?[0-9]+(?:\.[0-9]+)?)([a-zA-Zµμ]+)`)
+
+const maxDurationNanos = float64(1<<63 - 1)
+
+// parseDuration parses a Go-style duration plus the d/w/y units used by
+// Grafana's provisioning and interval settings (e.g. "1h30m", "2d", "1w").
+// It is dependency-free so this helper can be used from any package.
+func parseDuration(value string) (time.Duration, error) {
+	parts := durationPart.FindAllStringSubmatch(value, -1)
+	if len(parts) == 0 {
+		return 0, fmt.Errorf("invalid duration %q", value)
+	}
+
+	var consumed strings.Builder
+	var total float64
+	for _, part := range parts {
+		consumed.WriteString(part[0])
+		unit, ok := durationUnits[strings.ToLower(part[2])]
+		if !ok {
+			return 0, fmt.Errorf("unsupported duration unit %q in %q", part[2], value)
+		}
+		n, err := strconv.ParseFloat(part[1], 64)
+		if err != nil {
+			return 0, fmt.Errorf("invalid duration value %q: %w", part[1], err)
+		}
+		total += n * unit
+	}
+	if consumed.String() != value {
+		return 0, fmt.Errorf("invalid duration %q", value)
+	}
+	if total > maxDurationNanos || total < -maxDurationNanos {
+		return 0, fmt.Errorf("duration %q out of range", value)
+	}
+	return time.Duration(total), nil
+}
 
 // Parse validates raw and returns a FieldError carrying full context on failure.
 // An empty value is treated as "not set" and returns zero duration with no error.
@@ -35,7 +90,7 @@ func Parse(resource, field, raw string) (time.Duration, error) {
 	if value == "" {
 		return 0, nil
 	}
-	d, err := time.ParseDuration(value)
+	d, err := parseDuration(value)
 	if err != nil {
 		return 0, &FieldError{Resource: resource, Field: field, Value: raw, Cause: err}
 	}
