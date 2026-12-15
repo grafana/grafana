@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 
 import { type InterpolateFunction, toDataFrame, VariableOrigin } from '@grafana/data';
-import { type InternalCodeMirrorEditorProps } from '@grafana/ui/internal';
 import { type CodeMirrorEditorProps } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
@@ -21,19 +20,12 @@ jest.mock('../SandboxFrame');
 
 // The real CodeMirrorEditor pulls in a heavy, lazily-loaded CodeMirror bundle;
 // stub it with a plain textarea so these tests stay fast and deterministic.
-let mockEditorProps: InternalCodeMirrorEditorProps | undefined;
-jest.mock('@grafana/ui/internal', () => ({
-  ...jest.requireActual('@grafana/ui/internal'),
-  InternalCodeMirrorEditor: (props: InternalCodeMirrorEditorProps) => {
-    mockEditorProps = props;
-    const { CodeMirrorEditor } = jest.requireMock('@grafana/ui/unstable');
-    return <CodeMirrorEditor {...props} />;
-  },
-}));
+let mockEditorProps: CodeMirrorEditorProps | undefined;
 jest.mock('@grafana/ui/unstable', () => ({
   ...jest.requireActual('@grafana/ui/unstable'),
   __esModule: true,
   CodeMirrorEditor: (props: CodeMirrorEditorProps) => {
+    mockEditorProps = props;
     const { value, onChange, basicSetup, 'aria-label': ariaLabel } = props;
     return (
       <textarea
@@ -385,6 +377,7 @@ describe('TextNGEditor', () => {
     html.focus();
     await userEvent.keyboard('{ArrowRight}');
     expect(css).toBeChecked();
+    expect(mockEditorProps?.language).toBe('css');
     expect(css).toHaveFocus();
     await userEvent.keyboard('{ArrowLeft}');
     expect(html).toBeChecked();
@@ -730,6 +723,6 @@ describe('TextNGEditor variable completion', () => {
 
     expect(mockEditorProps?.variableSuggestions).toBe(suggestions);
     expect(mockEditorProps?.variableCompletionOptions).toBe(variableCompletionOptions);
-    expect(mockEditorProps?.publicCompletionSources).toEqual([reducerCompletion, expect.any(Function)]);
+    expect(mockEditorProps?.completionSources).toEqual([reducerCompletion, expect.any(Function)]);
   });
 });

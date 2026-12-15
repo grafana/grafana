@@ -1,5 +1,4 @@
 /* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
-import { css as cssLanguage } from '@codemirror/lang-css';
 import { css, cx } from '@emotion/css';
 import { useMergeRefs } from '@floating-ui/react';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
@@ -19,8 +18,7 @@ import {
   useStyles2,
   useTheme2,
 } from '@grafana/ui';
-import { InternalCodeMirrorEditor as CodeMirrorEditor } from '@grafana/ui/internal';
-import { type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
+import { CodeMirrorEditor, type CodeMirrorEditorLanguage } from '@grafana/ui/unstable';
 import config from 'app/core/config';
 
 import { CodeLanguage, defaultCodeLanguage, type RenderMode, TextMode } from '../../panelcfg.gen';
@@ -40,8 +38,6 @@ import { getEditorLayoutStyles } from './editorLayout';
 import { getThemeVariableSuggestions, renderThemeCSS } from './themeVariableSuggestions';
 import { reducerCompletion, variableCompletionOptions } from './variableCompletion';
 import { type ViewMode } from './viewMode';
-
-const cssExtensions = [cssLanguage()];
 
 export const PREVIEW_TEST_ID = 'TextNGEditor-preview';
 
@@ -426,7 +422,7 @@ export function TextNGEditor({
                   cssRef.current = value;
                   setCssDraft(value);
                 }}
-                extensions={cssExtensions}
+                language="css"
                 variableSuggestions={themeSuggestions}
                 aria-label={t('textng.editor.css-file', 'CSS')}
               />
@@ -437,7 +433,7 @@ export function TextNGEditor({
                 onChange={handleDraftChange}
                 language={editorLanguage}
                 variableSuggestions={suggestions}
-                publicCompletionSources={completionSources}
+                completionSources={completionSources}
                 basicSetup={basicSetup}
                 aria-label={t('textng.editor.aria-label-content', 'Text content')}
               />
