@@ -67,6 +67,8 @@ func (s *LegacyUserPermissionsShadow) GetUserPermissions(ctx context.Context, cl
 		return primary()
 	}
 
+	// The shadow call runs without the request's flag context.
+	client = resolveLegacyUserPermissionsClient(ctx, client)
 	var result userPermissionsResult
 	s.runner.Run(ctx, s, func() {
 		result.permissions, result.err = primary()

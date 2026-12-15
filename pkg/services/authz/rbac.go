@@ -124,6 +124,9 @@ func ProvideAuthZClients(
 			return nil, err
 		}
 		configureUserPermissionsClient(acService, rbacClient, cfg.IDUseExternalGroupsForGroupsClaim)
+		if err := configureRemoteLegacyUserPermissionsClient(acService, rbacClient.legacyUserPermissions); err != nil {
+			return nil, err
+		}
 		var accessClient authlib.AccessClient = rbacClient
 		if zanzanaNoLegacy {
 			accessClient = zanzanaClient
@@ -347,6 +350,7 @@ type remoteRBACClient struct {
 	authlib.AccessClient
 	LegacyAccessClient
 	authlib.UserPermissionsClient
+	legacyUserPermissions legacyclient.LegacyUserPermissionsClient
 }
 
 func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, reg prometheus.Registerer) (*remoteRBACClient, error) {
@@ -425,11 +429,13 @@ func newRemoteRBACClient(clientCfg *authzClientSettings, tracer trace.Tracer, re
 		})
 	}
 
+	legacyClient := legacyclient.NewLegacyClient(
+		conn,
+		legacyclient.WithLegacyTracerClientOption(tracer),
+	)
 	return &remoteRBACClient{
-		LegacyAccessClient: legacyclient.NewLegacyClient(
-			conn,
-			legacyclient.WithLegacyTracerClientOption(tracer),
-		),
+		LegacyAccessClient:    legacyClient,
+		legacyUserPermissions: newRemoteLegacyUserPermissionsClient(legacyClient, clientCfg.grpcClientTimeout),
 		AccessClient: authzlib.NewClient(
 			conn,
 			authzlib.WithCacheClientOption(authzCache),
