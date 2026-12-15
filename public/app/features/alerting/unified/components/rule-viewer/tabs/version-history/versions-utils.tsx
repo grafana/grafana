@@ -10,7 +10,7 @@ import {
 } from 'app/types/unified-alerting-dto';
 
 /** List of (top level) properties to exclude from being shown in human readable summary of version changes */
-export const grafanaAlertPropertiesToIgnore: Array<keyof GrafanaRuleDefinition> = [
+const grafanaAlertPropertiesToIgnore: Array<keyof GrafanaRuleDefinition> = [
   'id',
   'uid',
   'updated',
