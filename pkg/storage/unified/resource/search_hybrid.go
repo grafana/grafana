@@ -1091,6 +1091,9 @@ func hybridTitleIdentity(key *resourcepb.ResourceKey, name string) string {
 	return key.Namespace + "\x00" + key.Group + "\x00" + key.Resource + "\x00" + name
 }
 
+// prioritizeHybridTitles orders fused results with exact title matches first,
+// then phrase matches, then other results. It uses matches recorded by the
+// Bleve lexical leg and preserves the existing order within each tier.
 func prioritizeHybridTitles(results []*resourcepb.HybridSearchResult, candidates []hybridCandidates) []*resourcepb.HybridSearchResult {
 	tiers := make(map[string]uint8)
 	for _, candidate := range candidates {
@@ -1112,6 +1115,9 @@ func prioritizeHybridTitles(results []*resourcepb.HybridSearchResult, candidates
 	return out
 }
 
+// hybridTitleTier trims the query and compares it to the title case-insensitively.
+// It returns 1 for an exact title match, 2 for a literal match of the full query
+// at word boundaries when the query has at least two words, and 0 otherwise.
 func hybridTitleTier(title, queryText string) uint8 {
 	needle := strings.ToLower(strings.TrimSpace(queryText))
 	if needle == "" {
