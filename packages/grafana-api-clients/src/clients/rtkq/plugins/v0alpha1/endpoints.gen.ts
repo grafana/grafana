@@ -728,9 +728,14 @@ export type MetaIam = {
     scope?: string;
   }[];
 };
+export type MetaIncludeAvailableFlag = {
+  fallback: boolean;
+  flag: string;
+};
 export type MetaInclude = {
   action?: string;
   addToNav?: boolean;
+  available?: boolean | MetaIncludeAvailableFlag;
   component?: string;
   defaultNav?: boolean;
   icon?: string;

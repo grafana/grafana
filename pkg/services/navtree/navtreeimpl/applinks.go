@@ -578,6 +578,9 @@ func (s *ServiceImpl) addPluginToSection(c *contextmodel.ReqContext, treeRoot *n
 
 func (s *ServiceImpl) hasAccessToInclude(c *contextmodel.ReqContext, pluginID string) func(include *plugins.Includes) bool {
 	hasAccess := ac.HasAccess(s.accessControl, c)
+	ctx := c.Req.Context()
+	client := openfeature.NewDefaultClient()
+	navAvailabilityEnabled := client.Boolean(ctx, featuremgmt.FlagGrafanaPluginNavAvailability, false, openfeature.TransactionContext(ctx))
 	return func(include *plugins.Includes) bool {
 		if include.RequiresRBACAction() && !hasAccess(pluginaccesscontrol.GetPluginRouteEvaluator(pluginID, include.Action)) {
 			s.log.Debug("plugin include is covered by RBAC, user doesn't have access",
@@ -585,6 +588,12 @@ func (s *ServiceImpl) hasAccessToInclude(c *contextmodel.ReqContext, pluginID st
 				"include", include.Name)
 			return false
 		} else if !include.RequiresRBACAction() && !c.HasUserRole(include.Role) {
+			return false
+		}
+		if navAvailabilityEnabled && !evaluateAvailable(ctx, client, include.Available) {
+			s.log.Debug("plugin include is gated by a feature flag, not currently available",
+				"plugin", pluginID,
+				"include", include.Name)
 			return false
 		}
 		return true

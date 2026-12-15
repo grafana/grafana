@@ -255,6 +255,39 @@ test("The new page works", () => {
 });
 ```
 
+## Control a plugin's nav item availability with a flag
+
+`plugin.json`'s `includes[]` entries have an `available` field that can hide an include from the nav.
+If omitted, the include is available. `available` accepts any flag key, including plugin-owned ones,
+evaluated against the configured OpenFeature provider. It's ignored until `grafana.pluginNavAvailability`
+(default off) is on.
+
+- Field omitted entirely: always available.
+
+- A literal boolean: static override.
+
+  ```json
+  "available": false
+  ```
+
+- A bare flag key: sugar for `{"flag": "my-plugin.myFlag", "fallback": false}` below. Setting this
+  field to a flag key is an explicit opt-in to gating, so unlike the field being omitted, this
+  fails **closed** (unavailable) if the flag can't be resolved.
+
+  ```json
+  "available": "my-plugin.myFlag"
+  ```
+
+- An explicit `{flag, fallback}` object, for when the default fail-closed fallback isn't what you want:
+
+  ```json
+  "available": { "flag": "my-plugin.myFlag", "fallback": true }
+  ```
+
+  `fallback` is used only when the flag can't be resolved (unknown key, provider unreachable).
+
+Only one flag per include is supported. A malformed `available` value fails the whole `plugin.json` load.
+
 ## Enabling toggles in development
 
 Add the feature flag to the feature_toggle section in your custom.ini, for example:

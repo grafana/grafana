@@ -286,6 +286,16 @@ func jsonDataToMetaJSONData(jsonData plugins.JSONData) pluginsv0alpha1.MetaJSOND
 			if include.Icon != "" {
 				v0Include.Icon = &include.Icon
 			}
+			if a := include.Available; a != nil {
+				switch {
+				case a.Static != nil:
+					v0Include.Available = &pluginsv0alpha1.MetaBoolOrIncludeAvailableFlag{Bool: a.Static}
+				case a.Flag != nil:
+					v0Include.Available = &pluginsv0alpha1.MetaBoolOrIncludeAvailableFlag{
+						IncludeAvailableFlag: &pluginsv0alpha1.MetaIncludeAvailableFlag{Flag: *a.Flag, Fallback: a.Fallback},
+					}
+				}
+			}
 			meta.Includes = append(meta.Includes, v0Include)
 		}
 	}
