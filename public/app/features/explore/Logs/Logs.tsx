@@ -58,7 +58,7 @@ import { type GetFieldLinksFn } from 'app/plugins/panel/logs/types';
 import { type Options } from 'app/plugins/panel/logstable/options/types';
 import { type BuildLinkToLogLine } from 'app/plugins/panel/logstable/types';
 import { getState } from 'app/store/store';
-import { type ExploreItemState } from 'app/types/explore';
+import { type ExploreItemState, type LogsResultChangeSource } from 'app/types/explore';
 import { useDispatch } from 'app/types/store';
 
 import { getDefaultFieldSelectorWidth } from '../../logs/components/fieldSelector/FieldSelector';
@@ -77,6 +77,11 @@ import { getUrlStateFromPaneState } from '../hooks/useStateSync/external.utils';
 import { changePanelState } from '../state/explorePane';
 import { changeQueries, runQueries } from '../state/query';
 
+import {
+  AdaptiveLogsIncludeDroppedLogs,
+  type IncludeAdditionalLogs,
+  useRenderedLogsWindow,
+} from './AdaptiveLogsIncludeDroppedLogs';
 import { ExploreLogsTable } from './ExploreLogsTable';
 import { LogsFeedback } from './LogsFeedback';
 import { LogsMetaRow } from './LogsMetaRow';
@@ -137,6 +142,8 @@ interface Props extends Themeable2 {
   onClickFilterOutString?: (value: string, refId?: string) => void;
   loadMoreLogs?(range: InfiniteScrollTimeRange): void;
   onPinLineCallback?: () => void;
+  includeAdditionalLogs?: IncludeAdditionalLogs;
+  logsResultChangeSource?: LogsResultChangeSource;
 }
 
 const getDefaultVisualisationType = (): LogsVisualisationType => {
@@ -184,6 +191,8 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     loadMoreLogs,
     panelState,
     eventBus,
+    includeAdditionalLogs,
+    logsResultChangeSource,
     onPinLineCallback,
   } = props;
   const showTime = store.getBool(SETTINGS_KEYS.showTime, true);
@@ -788,6 +797,13 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
     [exploreId, loading, props.logsFrames, props.range]
   );
 
+  const { renderedLogsWindow, onRenderedLogsChanged } = useRenderedLogsWindow(
+    visualisationType,
+    logsSortOrder,
+    hasData,
+    loading
+  );
+
   return (
     <>
       {getRowContext && contextRow && (
@@ -828,6 +844,16 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
           />
         )}
       </PanelChrome>
+      <AdaptiveLogsIncludeDroppedLogs
+        {...{
+          queries: logsQueries,
+          logs: dedupedRows,
+          includeAdditionalLogs,
+          logsLoadingState: loadingState,
+          queryTimeRange: props.range,
+          renderedLogsWindow,
+        }}
+      />
       <PanelChrome
         titleItems={[
           visualisationType === 'logs' ? null : (
@@ -911,6 +937,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   dedupStrategy={dedupStrategy}
                   displayedFields={displayedFields}
                   filterLevels={filterLevels}
+                  keepScrollOnLogsChange={logsResultChangeSource === 'includeAdditionalLogs'}
                   getFieldLinks={getFieldLinks}
                   getRowContextQuery={getRowContextQuery}
                   infiniteScrollTop={infiniteScrollTopEnabled}
@@ -932,6 +959,7 @@ const UnthemedLogs: React.FunctionComponent<Props> = (props: Props) => {
                   onOpenContext={onOpenContext}
                   onPermalinkClick={onPermalinkClick}
                   onPinLine={onPinToContentOutlineClick}
+                  onRenderedLogsChanged={onRenderedLogsChanged}
                   onUnpinLine={onPinToContentOutlineClick}
                   permalinkedLogId={panelState?.logs?.id}
                   pinLineButtonTooltipTitle={pinLineButtonTooltipTitle}
