@@ -74,6 +74,10 @@ func (ss *sqlStore) AddAPIKey(ctx context.Context, cmd *apikey.AddCommand) (res 
 		}
 
 		if _, err := sess.Table(dbHelper.Table("api_key")).Insert(&t); err != nil {
+			// Insert race after the existence check → same as duplicate.
+			if dbHelper.DB.GetDialect().IsUniqueConstraintViolation(err) {
+				return apikey.ErrDuplicate
+			}
 			return fmt.Errorf("%s: %w", "failed to insert token", err)
 		}
 		res = &t

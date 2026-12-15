@@ -556,7 +556,10 @@ func (s *LegacyService) CreateServiceAccount(ctx context.Context, cmd *user.Crea
 
 	_, err = s.store.Insert(ctx, usr)
 	if err != nil {
-		return nil, err
+		if !errors.Is(err, user.ErrUserAlreadyExists) {
+			return nil, err
+		}
+		return nil, serviceaccounts.ErrServiceAccountAlreadyExists.Errorf("service account with login %s already exists", cmd.Login)
 	}
 
 	// create org user link
