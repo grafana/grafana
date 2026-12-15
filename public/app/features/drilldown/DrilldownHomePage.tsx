@@ -25,8 +25,8 @@ const NO_ENTITIES: readonly KgEntity[] = [];
 
 /**
  * The Drilldown home page. The signal tiles show on every stack. Recommendations and the services show only when
- * the Grafana Assistant is available and the Knowledge Graph is ready to answer, and the page order is
- * Recommendations, Start from a signal, Your services.
+ * the Knowledge Graph is ready to answer, and the page order is Recommendations, Start from a signal, Your
+ * services. The question box and the Analyze buttons also need the Grafana Assistant.
  */
 export function DrilldownHomePage() {
   const enabled = useFlagGrafanaDrilldownFrontDoor();

@@ -65,12 +65,27 @@ describe('RecommendationsSection', () => {
   it.each([
     { name: 'the Assistant is unavailable', state: { isAvailable: false } },
     { name: 'the Assistant cannot be opened', state: { isAvailable: true, withOpen: false } },
-  ])('renders nothing when $name', ({ state }) => {
+  ])('shows the recommendations with no Analyze button and no Assistant text when $name', ({ state }) => {
     mockAssistant(state);
 
-    const { container } = render(<RecommendationsSection recommendations={[recommendation()]} range={range} />);
+    render(<RecommendationsSection recommendations={[recommendation()]} range={range} />);
 
-    expect(container).toBeEmptyDOMElement();
+    expect(screen.getByRole('heading', { name: 'Recommendations' })).toBeInTheDocument();
+    expect(screen.getByText('HighLatency')).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+    expect(screen.getByText('Insights the Knowledge Graph holds on your services.')).toBeInTheDocument();
+    expect(screen.queryByText(/Grafana Assistant/)).not.toBeInTheDocument();
+  });
+
+  it('offers to open an insight in the Assistant when it is available', () => {
+    render(<RecommendationsSection recommendations={[recommendation()]} range={range} />);
+
+    expect(
+      screen.getByText(
+        'Insights the Knowledge Graph holds on your services. Open one in Grafana Assistant to analyze it.'
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Analyze HighLatency on banking with Assistant' })).toBeInTheDocument();
   });
 
   it('shows each recommendation as a row with its severity, insight, service, scope and count', () => {

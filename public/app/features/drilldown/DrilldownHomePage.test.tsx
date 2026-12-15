@@ -275,14 +275,16 @@ describe('DrilldownHomePage', () => {
     expect(screen.getByText('kg down')).toBeInTheDocument();
   });
 
-  it('shows no recommendations or question box when the Assistant is unavailable', () => {
+  it('shows the recommendations and the services, with no question box or Analyze button, when the Assistant is unavailable', () => {
     assistantMock.mockReturnValue({ isAvailable: false, isLoading: false } as unknown as ReturnType<
       typeof useAssistant
     >);
 
     setup();
 
-    expect(headings()).toEqual(['Start from a signal', 'Your services']);
+    expect(headings()).toEqual(['Recommendations', 'Start from a signal', 'Your services']);
+    expect(screen.queryByRole('textbox', { name: 'Ask the Assistant' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /with Assistant$/ })).not.toBeInTheDocument();
   });
 
   it('passes the search and clear handlers of the list to the services section', async () => {

@@ -36,17 +36,14 @@ function severityLabel(severity: KgSeverity): string {
 
 /**
  * The insights the Knowledge Graph holds on the services, most urgent first, as rows of three to a page. Each row
- * has a button that hands the insight to the Grafana Assistant. It renders nothing when the Assistant is not
- * available.
+ * has a button that hands the insight to the Grafana Assistant. Without the Assistant the rows show with no button.
  */
 export function RecommendationsSection({ recommendations, range }: RecommendationsSectionProps) {
   const styles = useStyles2(getStyles);
   const { isAvailable, openAssistant } = useAssistant();
   const [page, setPage] = useState(1);
 
-  if (!isAvailable || !openAssistant) {
-    return null;
-  }
+  const canAnalyze = isAvailable && openAssistant != null;
 
   const numberOfPages = Math.max(1, Math.ceil(recommendations.length / PAGE_SIZE));
   // The list can shrink under the reader, so a page that no longer exists falls back to the last one.
@@ -78,11 +75,17 @@ export function RecommendationsSection({ recommendations, range }: Recommendatio
           />
         </Stack>
         <Stack gap={1} alignItems="center">
-          <Icon name="ai-sparkle" size="sm" />
+          {canAnalyze && <Icon name="ai-sparkle" size="sm" />}
           <Text variant="bodySmall" color="secondary">
-            <Trans i18nKey="drilldown.recommendations.subtitle">
-              Insights the Knowledge Graph holds on your services. Open one in Grafana Assistant to analyze it.
-            </Trans>
+            {canAnalyze ? (
+              <Trans i18nKey="drilldown.recommendations.subtitle">
+                Insights the Knowledge Graph holds on your services. Open one in Grafana Assistant to analyze it.
+              </Trans>
+            ) : (
+              <Trans i18nKey="drilldown.recommendations.subtitle-no-assistant">
+                Insights the Knowledge Graph holds on your services.
+              </Trans>
+            )}
           </Text>
         </Stack>
       </div>
@@ -126,22 +129,24 @@ export function RecommendationsSection({ recommendations, range }: Recommendatio
                     .join(' · ')}
                 </Text>
               </div>
-              <Button
-                size="sm"
-                variant="secondary"
-                fill="text"
-                icon={<AssistantIcon />}
-                aria-label={t(
-                  'drilldown.recommendations.analyze-aria',
-                  'Analyze {{insight}} on {{service}} with Assistant',
-                  {
-                    insight: insight.name,
-                    service: entity.name,
-                  }
-                )}
-                tooltip={t('drilldown.recommendations.analyze', 'Analyze with Grafana Assistant')}
-                onClick={() => openAssistant(buildInsightRequest(entity, insight, range))}
-              />
+              {canAnalyze && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  fill="text"
+                  icon={<AssistantIcon />}
+                  aria-label={t(
+                    'drilldown.recommendations.analyze-aria',
+                    'Analyze {{insight}} on {{service}} with Assistant',
+                    {
+                      insight: insight.name,
+                      service: entity.name,
+                    }
+                  )}
+                  tooltip={t('drilldown.recommendations.analyze', 'Analyze with Grafana Assistant')}
+                  onClick={() => openAssistant(buildInsightRequest(entity, insight, range))}
+                />
+              )}
             </li>
           ))}
         </ul>

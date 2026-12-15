@@ -9373,6 +9373,7 @@
       "severity-info": "Info",
       "severity-warning": "Warning",
       "subtitle": "Insights the Knowledge Graph holds on your services. Open one in Grafana Assistant to analyze it.",
+      "subtitle-no-assistant": "Insights the Knowledge Graph holds on your services.",
       "title": "Recommendations"
     },
     "scope": {
