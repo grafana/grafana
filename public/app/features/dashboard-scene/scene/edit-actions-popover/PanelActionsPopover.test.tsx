@@ -32,6 +32,7 @@ import { gaugePresetsSupplier } from 'app/plugins/panel/gauge/presets';
 import { KioskMode } from 'app/types/dashboard';
 import { ShowConfirmModalEvent } from 'app/types/events';
 
+import { type ComposerSession } from '../../composer/ComposerSession';
 import { transformSceneToSaveModel } from '../../serialization/transformSceneToSaveModel';
 import { getCloneKey } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
@@ -141,6 +142,10 @@ function createDashboard(panel: VizPanel, state: Partial<ConstructorParameters<t
     body: DefaultGridLayoutManager.fromVizPanels([panel]),
     ...state,
   });
+}
+
+function composerSession(state: Pick<ComposerSession, 'assistantWorking'>): ComposerSession {
+  return { ...state, subscribe: () => () => {} } as unknown as ComposerSession;
 }
 
 function buildDashboardWithRepeatedRow() {
@@ -359,6 +364,41 @@ describe('<PanelActionsWrapper />', () => {
       await hoverAndRest(screen.getByTestId('reference-child'));
 
       expect(within(getToolbar()).queryByRole('button', { name: 'Edit visualization (e)' })).not.toBeInTheDocument();
+    });
+
+    test('in composer mode over Editing, Duplicate and Remove are shown next to Explore', async () => {
+      const panel = createPanel();
+      const dashboard = createDashboard(panel, { mode: 'composer', isEditing: true, composerEditing: true });
+      jest.spyOn(dashboard, 'getComposerSession').mockReturnValue(composerSession({ assistantWorking: false }));
+
+      renderWrapper(panel);
+      await hoverAndRest(screen.getByTestId('reference-child'));
+
+      expect(await within(getToolbar()).findByRole('link', { name: 'Explore (p x)' })).toBeInTheDocument();
+      expect(getToolbarLayout()).toEqual([
+        'Explore (p x)',
+        '|',
+        'Duplicate',
+        'Remove (p r)',
+        '|',
+        'Expand (v)',
+        'More actions',
+      ]);
+    });
+
+    test.each([
+      { when: 'over Viewing', composerEditing: false, assistantWorking: false },
+      { when: 'over Editing during an Assistant turn', composerEditing: true, assistantWorking: true },
+    ])('in composer mode $when, Duplicate and Remove are not shown', async ({ composerEditing, assistantWorking }) => {
+      const panel = createPanel();
+      const dashboard = createDashboard(panel, { mode: 'composer', isEditing: true, composerEditing });
+      jest.spyOn(dashboard, 'getComposerSession').mockReturnValue(composerSession({ assistantWorking }));
+
+      renderWrapper(panel);
+      await hoverAndRest(screen.getByTestId('reference-child'));
+
+      expect(await within(getToolbar()).findByRole('link', { name: 'Explore (p x)' })).toBeInTheDocument();
+      expect(getToolbarLayout()).toEqual(['Explore (p x)', '|', 'Expand (v)', 'More actions']);
     });
 
     function createRepeatedPanel({ isEditing }: { isEditing: boolean }) {

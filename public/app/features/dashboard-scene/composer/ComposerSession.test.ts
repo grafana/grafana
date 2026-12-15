@@ -691,6 +691,81 @@ describe('checked apply', () => {
   });
 });
 
+describe('duplicating and removing panels by hand', () => {
+  const panelKeys = (scene: DashboardScene) => scene.state.body.getVizPanels().map((panel) => panel.state.key);
+  const undoDescriptions = (scene: DashboardScene) =>
+    scene.state.sidebar.state.undoStack.map((action) => action.description);
+
+  it('duplicates and removes a panel over Editing, as edits native undo reverts after Composer', () => {
+    const scene = setup();
+    const session = enter(scene);
+    const [panel] = scene.state.body.getVizPanels();
+
+    scene.duplicatePanel(panel);
+    scene.removePanel(panel);
+
+    expect(panelKeys(scene)).toEqual(['panel-2']);
+    expect(undoDescriptions(scene)).toEqual(['Duplicate panel', 'Remove Panel']);
+
+    session.exit();
+    scene.state.sidebar.undoAction();
+    scene.state.sidebar.undoAction();
+    expect(panelKeys(scene)).toEqual(['panel-1']);
+  });
+
+  it('refuses them over Viewing, even with the edit session kept from Editing', () => {
+    const scene = setup();
+    enter(scene);
+    scene.setComposerEditing(false);
+    const [panel] = scene.state.body.getVizPanels();
+
+    scene.duplicatePanel(panel);
+    scene.removePanel(panel);
+
+    expect(scene.state.isEditing).toBe(true);
+    expect(panelKeys(scene)).toEqual(['panel-1']);
+    expect(undoDescriptions(scene)).toEqual([]);
+  });
+
+  it('refuses them while Assistant runs a turn, and takes them again after it', () => {
+    const scene = setup();
+    const session = enter(scene);
+    const [panel] = scene.state.body.getVizPanels();
+
+    session.setWorking(true);
+    scene.duplicatePanel(panel);
+    expect(panelKeys(scene)).toEqual(['panel-1']);
+
+    session.setWorking(false);
+    scene.duplicatePanel(panel);
+    expect(panelKeys(scene)).toEqual(['panel-1', 'panel-2']);
+  });
+
+  it('still refuses every other edit made by hand', () => {
+    const scene = setup();
+    enter(scene);
+
+    expect(scene.prepareEditAction({ actionId: 'panel.duplicate' })).toBe(true);
+    expect(scene.prepareEditAction({ actionId: 'panel.remove' })).toBe(true);
+    expect(scene.prepareEditAction({ actionId: 'panel.add' })).toBe(false);
+    expect(scene.prepareEditAction({ actionId: 'panel.move' })).toBe(false);
+    expect(scene.prepareEditAction({ actionId: 'row.remove' })).toBe(false);
+  });
+
+  it('makes an Assistant write read before the removal stale', async () => {
+    const scene = setup();
+    const session = enter(scene);
+    const { spec, revision } = await retitled(session, 'Assistant edit');
+
+    scene.removePanel(scene.state.body.getVizPanels()[0]);
+    const outcome = await session.applySpec(spec, { signal: live(), baseRevision: revision });
+
+    expect(outcome.status).toBe('stale');
+    expect(scene.state.title).toBe('Original title');
+    expect(panelKeys(scene)).toEqual([]);
+  });
+});
+
 describe('picking', () => {
   it('resolves a panel pick by its v2 panel id', async () => {
     const scene = setup();

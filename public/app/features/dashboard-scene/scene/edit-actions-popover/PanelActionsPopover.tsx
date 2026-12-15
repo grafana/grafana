@@ -12,6 +12,7 @@ import { Dropdown, ElementSelectionContext, Icon, IconButton, Tooltip, useStyles
 import { getFocusStyles, PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
 import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 
+import { useComposerPaused } from '../../composer/useComposerPaused';
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
 import { useIsMobileEditDeprecated } from '../../utils/mobileEditDeprecation';
@@ -27,7 +28,7 @@ import {
 } from '../dashboardModes';
 import { useSelectionCountFor } from '../layouts-shared/useIsMultiSelection';
 import { PanelGroupByPicker } from '../panel-actions/PanelGroupByAction/PanelGroupByAction';
-import { isDashboardScene, isFullDashboardEditing } from '../types/dashboard';
+import { canDuplicateOrRemovePanels, isDashboardScene, isFullDashboardEditing } from '../types/dashboard';
 
 import { DeleteActionButton, DuplicateActionButton, getActionStyles } from './EditActions';
 import { useEditActionsLayout } from './EditActionsLayoutContext';
@@ -171,6 +172,7 @@ function PanelActions({
   const dashboardState = dashboard.useState();
   const { viewPanel, editable } = dashboardState;
   const isEditing = isFullDashboardEditing(dashboardState);
+  const isComposerBusy = useComposerPaused(dashboard);
   const { hoverHeader, title } = panel.useState();
   const isSelectionEnabled = Boolean(useContext(ElementSelectionContext)?.enabled);
   const hasHoverSlotItems = useHasVisibleItems(hoverSlot);
@@ -192,7 +194,7 @@ function PanelActions({
   // A playlist hides the toolbar's Edit, so a quick edit shouldn't start an edit session either.
   const offersQuickEdits = useOffersQuickEdits(panel, dashboardState) && (isEditing || (canEdit && !isPlaying));
   // Repeated panels still show Edit and the layout actions, disabled, so their tooltips explain why.
-  const showsLayoutActions = Boolean(isEditing);
+  const showsLayoutActions = canDuplicateOrRemovePanels(dashboardState) && !isComposerBusy;
   const panelId = getPanelIdForVizPanel(panel);
   const titleText = panel.interpolate(title, undefined, 'text');
 

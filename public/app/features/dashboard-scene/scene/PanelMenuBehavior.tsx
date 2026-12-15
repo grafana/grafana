@@ -24,7 +24,7 @@ import { contextSrv } from 'app/core/services/context_srv';
 import { getMessageFromError } from 'app/core/utils/errors';
 import { isOnPrem } from 'app/core/utils/isOnPrem';
 import { type RuleFormValues } from 'app/features/alerting/unified/types/rule-form';
-import { isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
+import { canDuplicateOrRemovePanels, isFullDashboardEditing } from 'app/features/dashboard-scene/scene/types/dashboard';
 import { getTrackingSource, shareDashboardType } from 'app/features/dashboard/components/ShareModal/utils';
 import { appendExtensionsToPanelMenu } from 'app/features/dashboard/utils/appendExtensionsToPanelMenu';
 import { InspectTab } from 'app/features/inspector/types';
@@ -223,9 +223,11 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
     }
 
     // In edit mode the popover offers Duplicate and Remove, except on repeated panels.
-    const popoverHasLayoutActions = hasActionsPopover && isFullDashboardEditing(dashboard.state) && !isReadOnlyRepeat;
+    const canDuplicateOrRemove =
+      canDuplicateOrRemovePanels(dashboard.state) && !dashboard.getComposerSession()?.assistantWorking;
+    const popoverHasLayoutActions = hasActionsPopover && canDuplicateOrRemove && !isReadOnlyRepeat;
 
-    if (isFullDashboardEditing(dashboard.state) && !isReadOnlyRepeat && !isEditingPanel && !popoverHasLayoutActions) {
+    if (canDuplicateOrRemove && !isReadOnlyRepeat && !isEditingPanel && !popoverHasLayoutActions) {
       moreSubMenu.push({
         text: t('panel.header-menu.duplicate', `Duplicate`),
         iconClassName: 'file-copy-alt',
@@ -461,7 +463,7 @@ export function panelMenuBehavior(menu: VizPanelMenu) {
       });
     }
 
-    if (isFullDashboardEditing(dashboard.state) && !isReadOnlyRepeat && !isEditingPanel && !popoverHasLayoutActions) {
+    if (canDuplicateOrRemove && !isReadOnlyRepeat && !isEditingPanel && !popoverHasLayoutActions) {
       items.push({
         text: '',
         type: 'divider',
