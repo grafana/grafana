@@ -228,4 +228,33 @@ describe('createScopedVariable', () => {
     expect(duringRequest).toBe(true);
     expect(isCreatingScopedVariable(env.state.key)).toBe(false);
   });
+
+  it('does not opt in when the dashboard is discarded while the request runs', async () => {
+    fetchPredefinedVariablesMock.mockResolvedValue([sharedEnv({ type: 'folder', folderUid: 'folder-a' })]);
+    const env = new CustomVariable({ name: 'env', query: 'dev,prod' });
+    const dashboard = new DashboardScene(
+      {
+        $variables: new SceneVariableSet({ variables: [env] }),
+        meta: { canSave: true, canEdit: true, folderUid: 'folder-a', k8s: { annotations: {} } },
+      },
+      'v2'
+    );
+    activateFullSceneTree(dashboard);
+    dashboard.onEnterEditMode();
+    dispatchMock.mockReturnValue({
+      unwrap: () => {
+        dashboard.exitEditMode({ skipConfirm: true, restoreInitialState: true });
+        return Promise.resolve({});
+      },
+    });
+
+    expect(await createScopedVariable(env, 'folder')).toBe(false);
+
+    expect(useCrossDashboardVariablesAnnotation(dashboard)).toBeUndefined();
+    expect(
+      sceneGraph
+        .getVariables(dashboard)
+        .state.variables.map((v) => [v.state.name, getPredefinedOrigin(v.state.origin)?.type])
+    ).toEqual([['env', undefined]]);
+  });
 });

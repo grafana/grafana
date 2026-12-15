@@ -123,9 +123,16 @@ async function runCreateScopedVariable(variable: SceneVariable, scope: SharedSco
   }
 
   // The editor stays usable while the request runs. If the variable was edited, deleted or its
-  // add was undone in the meantime, removing it now would lose that change.
+  // add was undone in the meantime, removing it now would lose that change. Discarding the
+  // dashboard swaps in a new variable set, and the old one still holds the variable.
   const current = serializeVariable(variable);
-  if (!set.state.variables.includes(variable) || !current || getDefinition(current) !== sentDefinition) {
+  const isStillDraft =
+    dashboard.state.isEditing &&
+    sceneGraph.getVariables(dashboard) === set &&
+    set.state.variables.includes(variable) &&
+    current !== undefined &&
+    getDefinition(current) === sentDefinition;
+  if (!isStillDraft) {
     dispatch(
       notifyApp(
         createErrorNotification(
