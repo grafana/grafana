@@ -27,6 +27,7 @@ import {
   isAllowedRefresh,
   type PreferenceField,
   type PreferenceValues,
+  rebaseOnSave,
   toPreferenceValues,
 } from './model';
 
@@ -36,7 +37,8 @@ export interface OrgDashboardPreferencesFormProps {
   stored?: DashboardPreferences;
   orgName: string;
   readOnly: boolean;
-  /** Called after a conflict, so the page reloads the tier. A newer tier remounts the form. */
+  onSaved: () => void;
+  /** Called after a conflict, so the page reloads the tier and remounts the form with it. */
   onConflict: () => void;
 }
 
@@ -66,6 +68,7 @@ export function OrgDashboardPreferencesForm({
   stored,
   orgName,
   readOnly,
+  onSaved,
   onConflict,
 }: OrgDashboardPreferencesFormProps) {
   const styles = useStyles2(getStyles);
@@ -133,8 +136,10 @@ export function OrgDashboardPreferencesForm({
     try {
       const result = await updatePreferences({ name: ORG_TIER_NAME, patch }).unwrap();
       setBaseline(result);
-      setValues(toPreferenceValues(result.spec));
+      // `values` is what this save sent; the controls stay editable while it is in flight.
+      setValues((current) => rebaseOnSave(values, current, toPreferenceValues(result.spec)));
       setErrors({});
+      onSaved();
     } catch (error) {
       // The client already shows an error notification for every failed save.
       const fieldErrors = readFieldErrors(error);

@@ -1,4 +1,4 @@
-import { isEqual } from 'lodash';
+import { isEqual, omit, pick } from 'lodash';
 
 import { rangeUtil } from '@grafana/data';
 import { config } from '@grafana/runtime';
@@ -12,7 +12,7 @@ import { AutoRefreshInterval, contextSrv } from 'app/core/services/context_srv';
 
 export type PreferenceField = 'preload' | 'timeRange' | 'autoRefresh' | 'autoRefreshIntervals' | 'cursorSync';
 
-export const PREFERENCE_FIELDS: PreferenceField[] = [
+const PREFERENCE_FIELDS: PreferenceField[] = [
   'preload',
   'timeRange',
   'autoRefresh',
@@ -99,6 +99,19 @@ export function buildPreferencesPatch(
     }
   }
   return patch;
+}
+
+/**
+ * The form's values once saving `submitted` returns `saved`: a field edited while the save was in flight keeps the
+ * edit, and every other field takes the saved value.
+ */
+export function rebaseOnSave(
+  submitted: PreferenceValues,
+  current: PreferenceValues,
+  saved: PreferenceValues
+): PreferenceValues {
+  const untouched = PREFERENCE_FIELDS.filter((field) => isEqual(current[field], submitted[field]));
+  return { ...omit(current, untouched), ...pick(saved, untouched) };
 }
 
 /** Maps a field path from a 422 response, such as `spec.dashboard.autoRefreshIntervals.1`, to its field. */

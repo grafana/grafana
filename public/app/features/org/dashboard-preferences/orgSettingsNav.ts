@@ -7,7 +7,7 @@ import { useSelector } from 'app/types/store';
 export type OrgSettingsTab = 'general' | 'dashboards';
 
 export const ORG_SETTINGS_URL = '/org';
-export const ORG_DASHBOARD_PREFERENCES_URL = '/org/dashboards';
+const ORG_DASHBOARD_PREFERENCES_URL = '/org/dashboards';
 
 /**
  * Whether the Dashboards tab exists: dashboard preferences are on, and the user has the default

@@ -1,15 +1,18 @@
+import { type Store } from '@reduxjs/toolkit';
 import { http, HttpResponse } from 'msw';
 import { selectOptionInTest } from 'test/helpers/selectOptionInTest';
 import { act, render, screen, waitFor } from 'test/test-utils';
 
-import { config, locationService, setBackendSrv } from '@grafana/runtime';
+import { config, isFetchError, locationService, setBackendSrv } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
 import { DASHBOARD_PREFERENCES_URL } from '@grafana/test-utils/handlers';
 import server, { setupMockServer } from '@grafana/test-utils/server';
 import { mockDashboardPreferences, setMockDashboardPreferences, setTestFlags } from '@grafana/test-utils/unstable';
+import { dashboardAPIv2beta1, type DashboardPreferencesSpec } from 'app/api/clients/dashboard/v2beta1';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 import { AccessControlAction } from 'app/types/accessControl';
+import { type StoreState } from 'app/types/store';
 
 import OrgDashboardPreferencesPage from './OrgDashboardPreferencesPage';
 
@@ -28,6 +31,20 @@ const save = async (user: ReturnType<typeof renderPage>['user']) => {
   await user.click(screen.getByRole('button', { name: 'Save preferences' }));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Save preferences' })).not.toBeInTheDocument());
 };
+
+type OrgTierQuery = ReturnType<ReturnType<typeof dashboardAPIv2beta1.endpoints.getDashboardPreferences.select>>;
+
+// The store batches notifications, so this waits for the one that tells the page about the org tier query.
+const orgTierNotified = (store: Store<StoreState>, until: (query: OrgTierQuery) => boolean) =>
+  new Promise<void>((resolve) => {
+    const select = dashboardAPIv2beta1.endpoints.getDashboardPreferences.select({ name: 'namespace' });
+    const unsubscribe = store.subscribe(() => {
+      if (until(select(store.getState()))) {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
 
 describe('OrgDashboardPreferencesPage', () => {
   const originalOrgName = contextSrv.user.orgName;
@@ -170,6 +187,111 @@ describe('OrgDashboardPreferencesPage', () => {
 
       expect(mockDashboardPreferences.namespace).toEqual({ dashboard: { preload: true } });
       expect(screen.getByText('Set for Main Org.')).toBeInTheDocument();
+    });
+
+    it('keeps an edit made while the save is in flight', async () => {
+      let releaseSave = () => {};
+      const saveGate = new Promise<void>((resolve) => {
+        releaseSave = resolve;
+      });
+      // Returning nothing hands the request on to the default handler.
+      server.use(http.patch(`${DASHBOARD_PREFERENCES_URL}/:name`, () => saveGate.then(() => undefined)));
+      const { user } = renderPage();
+
+      await user.click(await screen.findByLabelText(/^Preload panels/));
+      await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+      await user.click(screen.getByRole('radio', { name: 'Tooltip' }));
+      await act(async () => releaseSave());
+
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Save preferences' })).toBeEnabled());
+      expect(mockDashboardPreferences.namespace).toEqual({ dashboard: { preload: true } });
+      expect(screen.getByRole('radio', { name: 'Tooltip' })).toBeChecked();
+      expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
+    });
+
+    it('keeps an edit made before the refetch after a save arrives', async () => {
+      const tier = (spec: DashboardPreferencesSpec, resourceVersion: string) => ({
+        apiVersion: 'dashboard.grafana.app/v2beta1',
+        kind: 'DashboardPreferences',
+        metadata: { name: 'namespace', namespace: 'default', resourceVersion },
+        spec,
+      });
+      let stored = tier({ dashboard: { preload: true } }, '1');
+      let releaseRefetch = () => {};
+      const refetchGate = new Promise<void>((resolve) => {
+        releaseRefetch = resolve;
+      });
+      let gets = 0;
+      server.use(
+        http.get(`${DASHBOARD_PREFERENCES_URL}/:name`, async () => {
+          if (gets++ > 0) {
+            await refetchGate;
+          }
+          return HttpResponse.json(stored);
+        }),
+        http.patch(`${DASHBOARD_PREFERENCES_URL}/:name`, () => {
+          stored = tier({ dashboard: { preload: true, cursorSync: 'Tooltip' } }, '2');
+          return HttpResponse.json(stored);
+        })
+      );
+      const { user, store } = renderPage();
+
+      await user.click(await screen.findByRole('radio', { name: 'Tooltip' }));
+      await save(user);
+      await waitFor(() => expect(gets).toBe(2));
+      await user.click(screen.getByLabelText(/^Preload panels/));
+      const refetched = orgTierNotified(store!, (query) => query.data?.metadata.resourceVersion === '2');
+      await act(async () => {
+        releaseRefetch();
+        await refetched;
+      });
+
+      expect(screen.getByLabelText(/^Preload panels/)).not.toBeChecked();
+      expect(screen.getByText('1 unsaved change')).toBeInTheDocument();
+    });
+
+    it('keeps the form when the refetch after the first save fails', async () => {
+      let gets = 0;
+      server.use(
+        http.get(`${DASHBOARD_PREFERENCES_URL}/:name`, () =>
+          gets++ === 0 ? undefined : HttpResponse.json({ message: 'unavailable' }, { status: 503 })
+        )
+      );
+      const { user, store } = renderPage();
+      const refetchFailed = orgTierNotified(store!, (query) => isFetchError(query.error) && query.error.status === 503);
+
+      await user.click(await screen.findByLabelText(/^Preload panels/));
+      await save(user);
+      await act(async () => {
+        await refetchFailed;
+      });
+
+      expect(screen.queryByText('Failed to load dashboard preferences')).not.toBeInTheDocument();
+      expect(screen.getByText('Set for Main Org.')).toBeInTheDocument();
+    });
+
+    it('a conflict reloads the newer tier', async () => {
+      setMockDashboardPreferences('namespace', { dashboard: { preload: true } });
+      server.use(
+        http.patch(
+          `${DASHBOARD_PREFERENCES_URL}/:name`,
+          () => {
+            setMockDashboardPreferences('namespace', { dashboard: { preload: true, cursorSync: 'Crosshair' } });
+            return HttpResponse.json(
+              { kind: 'Status', apiVersion: 'v1', metadata: {}, status: 'Failure', code: 409 },
+              { status: 409 }
+            );
+          },
+          { once: true }
+        )
+      );
+      const { user } = renderPage();
+
+      await user.click(await screen.findByRole('radio', { name: 'Tooltip' }));
+      await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+
+      await waitFor(() => expect(screen.getByRole('radio', { name: 'Crosshair' })).toBeChecked());
+      expect(screen.queryByRole('button', { name: 'Save preferences' })).not.toBeInTheDocument();
     });
 
     it('reverting a field clears it', async () => {

@@ -8,6 +8,7 @@ import {
   fieldForErrorPath,
   getGrafanaDefaults,
   isAllowedRefresh,
+  rebaseOnSave,
   toPreferenceValues,
 } from './model';
 
@@ -128,6 +129,25 @@ describe('getGrafanaDefaults with a minimum refresh interval', () => {
     expect(intervals).not.toContain('5s');
     expect(intervals).not.toContain('10s');
     expect(intervals).toContain('30s');
+  });
+});
+
+describe('rebaseOnSave', () => {
+  it('takes the saved value of every field not edited since the save, and keeps the edits', () => {
+    const submitted = { preload: true, cursorSync: 'Off' as const };
+    const current = { preload: true, cursorSync: 'Tooltip' as const, autoRefresh: '1m' };
+    const saved = { preload: true, cursorSync: 'Off' as const, timeRange: { from: 'now-1h', to: 'now' } };
+
+    expect(rebaseOnSave(submitted, current, saved)).toEqual({
+      preload: true,
+      cursorSync: 'Tooltip',
+      autoRefresh: '1m',
+      timeRange: { from: 'now-1h', to: 'now' },
+    });
+  });
+
+  it('drops a field the save cleared when it was not edited since', () => {
+    expect(rebaseOnSave({ preload: true }, { preload: true }, {})).toEqual({});
   });
 });
 

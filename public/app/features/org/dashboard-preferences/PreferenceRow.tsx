@@ -5,7 +5,7 @@ import { t } from '@grafana/i18n';
 import { Badge, Field, type FieldProps, IconButton, useStyles2 } from '@grafana/ui';
 
 /** Where a row's value comes from. Other tiers' forms can add kinds, such as a parent folder. */
-export type PreferenceSource = { kind: 'default' } | { kind: 'set'; tierLabel: string };
+type PreferenceSource = { kind: 'default' } | { kind: 'set'; tierLabel: string };
 
 export interface PreferenceRowProps {
   label: string;
