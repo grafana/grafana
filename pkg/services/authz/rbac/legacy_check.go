@@ -184,7 +184,6 @@ func (s *Service) legacyCheck(ctx context.Context, req *authzextv1.LegacyCheckRe
 	// Like Check, retry a cached denial with fresh grants so newly granted access
 	// does not have to wait for the permission cache TTL. SkipCache bounds this to one retry.
 	if !allowed && permissionCacheHit && !req.GetSkipCache() {
-
 		freshRequest := proto.Clone(req).(*authzextv1.LegacyCheckRequest)
 		freshRequest.SkipCache = true
 
