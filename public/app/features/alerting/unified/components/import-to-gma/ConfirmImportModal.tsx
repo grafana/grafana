@@ -1,12 +1,17 @@
 import { Trans, t } from '@grafana/i18n';
 import { Alert, Button, Icon, Modal, Spinner, Stack, Text } from '@grafana/ui';
 
+import { type RuleQualityRejection } from '../../utils/ruleQualityRejection';
+import { RuleQualityRejectionAlert } from '../rule-editor/RuleQualityRejection';
+
 // Confirm Import Modal Component
 interface ConfirmImportModalProps {
   isOpen: boolean;
   importStatus: 'idle' | 'importing' | 'success' | 'error' | 'partial-error';
   /** What the failed request reported. Missing when turning on Auto-sync failed, which has no message. */
   errorMessage?: string;
+  /** Set when the rules import was refused by the rule quality policy, shown instead of the raw message. */
+  rejection?: RuleQualityRejection;
   /** Swaps the generic staging copy for Auto-sync-specific copy. */
   autoSyncActive: boolean;
   /** Whether the Rules step will also run in this same submit, alongside Auto-sync. */
@@ -19,6 +24,7 @@ export function ConfirmImportModal({
   isOpen,
   importStatus,
   errorMessage,
+  rejection,
   autoSyncActive,
   willImportRules,
   onConfirm,
@@ -165,7 +171,8 @@ export function ConfirmImportModal({
         {(isError || isPartialError) && (
           <Stack direction="column" gap={1}>
             <Text color="error">{getErrorBody()}</Text>
-            {errorMessage && (
+            {rejection && <RuleQualityRejectionAlert rejection={rejection} />}
+            {!rejection && errorMessage && (
               <Alert severity="error" title={t('alerting.import-to-gma.confirm.error-details', 'Error details')}>
                 {errorMessage}
               </Alert>

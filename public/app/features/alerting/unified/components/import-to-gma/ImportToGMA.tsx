@@ -169,14 +169,22 @@ function ImportWizardContent({ notificationsLock: liveNotificationsLock }: { not
     targetFolder: undefined,
   });
 
-  const { notificationsLock, showConfirmModal, importStatus, importError, startImport, confirmImport, closeConfirm } =
-    useImportJob({
-      getImportValues,
-      rulesSpec,
-      rulesToImport,
-      liveNotificationsLock,
-      skipAutoSyncConfig: !steps.some(({ id }) => id === StepKey.Notifications),
-    });
+  const {
+    notificationsLock,
+    showConfirmModal,
+    importStatus,
+    importError,
+    importRejection,
+    startImport,
+    confirmImport,
+    closeConfirm,
+  } = useImportJob({
+    getImportValues,
+    rulesSpec,
+    rulesToImport,
+    liveNotificationsLock,
+    skipAutoSyncConfig: !steps.some(({ id }) => id === StepKey.Notifications),
+  });
 
   // A locked notifications step has nothing to fill in, so the sidebar shouldn't hold back the steps after
   // it. This only touches the sidebar's own state; the form never marks the step completed, so nothing
@@ -232,6 +240,7 @@ function ImportWizardContent({ notificationsLock: liveNotificationsLock }: { not
         isOpen={showConfirmModal}
         importStatus={importStatus}
         errorMessage={importError}
+        rejection={importRejection}
         autoSyncActive={plan.willEnableAutoSync}
         willImportRules={plan.willImportRules}
         onConfirm={confirmImport}
