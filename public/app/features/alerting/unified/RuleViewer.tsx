@@ -74,11 +74,6 @@ const RuleViewer = () => {
   return null;
 };
 
-export const defaultPageNav: NavModelItem = {
-  id: 'alert-rule-view',
-  text: '',
-};
-
 interface ErrorMessageProps {
   error: unknown;
 }
