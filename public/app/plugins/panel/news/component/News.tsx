@@ -20,6 +20,7 @@ function NewsComponent({ width, showImage, data, index }: NewsItemProps) {
   const styles = useStyles2(getStyles);
   const useWideLayout = width > 600;
   const newsItem = data.get(index);
+  const titleText = newsItem.title.trim() || newsItem.link;
 
   return (
     <article aria-labelledby={titleId} className={cx(styles.item, useWideLayout && styles.itemWide)}>
@@ -32,7 +33,7 @@ function NewsComponent({ width, showImage, data, index }: NewsItemProps) {
           className={cx(styles.socialImage, useWideLayout && styles.socialImageWide)}
           aria-hidden
         >
-          <img src={newsItem.ogImage} alt={newsItem.title} />
+          <img src={newsItem.ogImage} alt={titleText} />
         </a>
       )}
       <div className={styles.body}>
@@ -47,7 +48,7 @@ function NewsComponent({ width, showImage, data, index }: NewsItemProps) {
             target="_blank"
             rel="noopener noreferrer"
           >
-            {newsItem.title}
+            {titleText}
           </a>
         </h1>
         <div className={styles.content} dangerouslySetInnerHTML={{ __html: textUtil.sanitize(newsItem.content) }} />
