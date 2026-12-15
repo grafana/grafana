@@ -30,6 +30,7 @@ export function MegaMenuUtilityFooter({ onNavigate }: Props) {
   const { orgs, switchOrganization } = useOrganizations();
   const hasSeveralOrgs = orgs.length > 1;
   const userName = contextSrv.user.name || contextSrv.user.login;
+  const profileLabel = t('navigation.profile.aria-label', 'Profile');
   const currentOrgName = orgs.find((org) => org.orgId === contextSrv.user.orgId)?.name ?? contextSrv.user.orgName;
 
   const orgItems = orgs.map((org) => (
@@ -76,8 +77,10 @@ export function MegaMenuUtilityFooter({ onNavigate }: Props) {
         >
           <MegaMenuFooterRow
             imgSrc={contextSrv.user.gravatarUrl}
-            label={userName}
-            aria-label={t('navigation.profile.tooltip', 'Profile: {{name}}', { name: userName })}
+            label={userName || profileLabel}
+            aria-label={
+              userName ? t('navigation.profile.tooltip', 'Profile: {{name}}', { name: userName }) : profileLabel
+            }
           />
         </ProfileMenu>
       )}
