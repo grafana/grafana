@@ -407,21 +407,7 @@ describe('DashboardScene', () => {
         setTestFlags({});
       });
 
-      it('auto-enters edit mode normally on /dashboard/new on a mobile viewport when the toggle is off', () => {
-        setMobileViewport();
-        const scene = buildTestScene();
-        locationService.push('/dashboard/new');
-        const replaceSpy = jest.spyOn(locationService, 'replace');
-
-        scene.activate();
-
-        expect(scene.state.isEditing).toBe(true);
-        expect(scene.state.isDirty).toBe(true);
-        expect(replaceSpy).not.toHaveBeenCalled();
-      });
-
-      it('does not enter edit mode and warns instead, when the toggle is on and the viewport is mobile-sized', () => {
-        setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      it('does not enter edit mode and warns instead, when the viewport is mobile-sized', () => {
         setMobileViewport();
         const scene = buildTestScene();
         scene.activate();
@@ -435,8 +421,7 @@ describe('DashboardScene', () => {
         ]);
       });
 
-      it('enters edit mode normally when the toggle is on but the viewport is not mobile-sized', () => {
-        setTestFlags({ 'grafana.mobileEditDeprecation': true });
+      it('enters edit mode normally when the viewport is not mobile-sized', () => {
         setDesktopViewport();
         const scene = buildTestScene();
         scene.activate();
@@ -446,18 +431,7 @@ describe('DashboardScene', () => {
         expect(scene.state.isEditing).toBe(true);
       });
 
-      it('enters edit mode normally on a mobile viewport when the toggle is off', () => {
-        setMobileViewport();
-        const scene = buildTestScene();
-        scene.activate();
-
-        scene.onEnterEditMode();
-
-        expect(scene.state.isEditing).toBe(true);
-      });
-
       it('redirects to /dashboards and warns instead of auto-entering edit mode when a new dashboard opens on mobile', () => {
-        setTestFlags({ 'grafana.mobileEditDeprecation': true });
         setMobileViewport();
         const scene = buildTestScene();
         locationService.push('/dashboard/new');
@@ -478,7 +452,6 @@ describe('DashboardScene', () => {
         setTestFlags({
           dashboardNewLayouts: true,
           'grafana.dashboardPreviewMode': true,
-          'grafana.mobileEditDeprecation': true,
         });
         setMobileViewport();
         const scene = buildTestScene({ meta: { canEdit: true, canSave: true } });
@@ -491,12 +464,6 @@ describe('DashboardScene', () => {
       });
 
       describe('after the window shrinks mid-session', () => {
-        const modesAndMobile = {
-          dashboardNewLayouts: true,
-          'grafana.dashboardPreviewMode': true,
-          'grafana.mobileEditDeprecation': true,
-        };
-
         function startEditingOnDesktop() {
           setTestFlags({ dashboardNewLayouts: true, 'grafana.dashboardPreviewMode': true });
           const scene = buildTestScene({ meta: { canEdit: true, canSave: true } });
@@ -509,7 +476,6 @@ describe('DashboardScene', () => {
           const scene = startEditingOnDesktop();
           const alertSpy = jest.spyOn(appEvents, 'emit');
           alertSpy.mockClear();
-          setTestFlags(modesAndMobile);
           setMobileViewport();
 
           expect(scene.setDashboardMode('edit')).toBe(true);
@@ -525,7 +491,6 @@ describe('DashboardScene', () => {
           const scene = startEditingOnDesktop();
           expect(scene.setDashboardMode('view')).toBe(true);
           expect(scene.state.isEditing).toBe(true);
-          setTestFlags(modesAndMobile);
           setMobileViewport();
 
           expect(scene.setDashboardMode('edit')).toBe(false);
@@ -538,7 +503,6 @@ describe('DashboardScene', () => {
 
       describe('onOpenSettings', () => {
         it('warns instead of opening settings when the viewport is mobile-sized', () => {
-          setTestFlags({ 'grafana.mobileEditDeprecation': true });
           setMobileViewport();
           const scene = buildTestScene({ meta: { canEdit: true, canSave: true } });
           scene.activate();
@@ -557,7 +521,6 @@ describe('DashboardScene', () => {
           const scene = buildTestScene({ meta: { canEdit: true, canSave: true } });
           scene.activate();
           scene.onEnterEditMode();
-          setTestFlags({ 'grafana.mobileEditDeprecation': true });
           setMobileViewport();
           const partialSpy = jest.spyOn(locationService, 'partial');
 

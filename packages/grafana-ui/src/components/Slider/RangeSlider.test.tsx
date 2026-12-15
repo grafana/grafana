@@ -42,4 +42,25 @@ describe('RangeSlider', () => {
     expect(minimum).toHaveAttribute('aria-valuenow', '13');
     expect(screen.getByRole('slider', { name: 'Maximum' })).toHaveAttribute('aria-valuenow', '18');
   });
+
+  it('forwards data attributes to both slider handles only', () => {
+    const { container } = render(
+      <RangeSlider min={10} max={20} defaultValue={[12, 18]} data-analytics-id="price_range" />
+    );
+
+    const handles = screen.getAllByRole('slider');
+    expect(handles).toHaveLength(2);
+    handles.forEach((handle) => expect(handle).toHaveAttribute('data-analytics-id', 'price_range'));
+    expect(container.querySelectorAll('[data-analytics-id]')).toHaveLength(2);
+  });
+
+  it('does not forward props that are not data attributes to the slider handles', () => {
+    const spreadProps = { title: 'Spread title', 'data-analytics-id': 'price_range' };
+    const { container } = render(<RangeSlider min={10} max={20} defaultValue={[12, 18]} {...spreadProps} />);
+
+    screen
+      .getAllByRole('slider')
+      .forEach((handle) => expect(handle).toHaveAttribute('data-analytics-id', 'price_range'));
+    expect(container.querySelector('[title="Spread title"]')).not.toBeInTheDocument();
+  });
 });

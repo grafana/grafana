@@ -370,10 +370,18 @@ func (k *kvStorageBackend) WatchWrittenKeys(ctx context.Context, types []schema.
 	return WatchWrittenKeysFromBus(ctx, k.keysSubscriber, types, onLost, k.log)
 }
 
+func (k *kvStorageBackend) WatchWrittenKeysForResource(ctx context.Context, key NamespacedResource, onLost func()) (<-chan *WrittenEvent, error) {
+	return watchWrittenKeysFromBus(ctx, k.keysSubscriber, key.Namespace, []schema.GroupResource{{Group: key.Group, Resource: key.Resource}}, func(string) { onLost() }, k.log)
+}
+
 // WatchWrittenKeysFromBus implements StorageBackend.WatchWrittenKeys for any
 // backend that publishes its writes to NATS. It subscribes directly, one
 // subscription per type, so other types' notifications are never received.
 func WatchWrittenKeysFromBus(ctx context.Context, subscriber EventSubscriber, types []schema.GroupResource, onLost func(namespace string), log logging.Logger) (<-chan *WrittenEvent, error) {
+	return watchWrittenKeysFromBus(ctx, subscriber, "", types, onLost, log)
+}
+
+func watchWrittenKeysFromBus(ctx context.Context, subscriber EventSubscriber, namespace string, types []schema.GroupResource, onLost func(namespace string), log logging.Logger) (<-chan *WrittenEvent, error) {
 	if subscriber == nil || !subscriber.Enabled() {
 		return nil, ErrWrittenKeysUnsupported
 	}
@@ -430,7 +438,7 @@ func WatchWrittenKeysFromBus(ctx context.Context, subscriber EventSubscriber, ty
 		}
 	}
 	for _, gr := range types {
-		subject := resourcewatch.Subject(schema.GroupVersionResource{Group: gr.Group, Resource: gr.Resource}, "")
+		subject := resourcewatch.Subject(schema.GroupVersionResource{Group: gr.Group, Resource: gr.Resource}, namespace)
 		sub, err := subscriber.Subscribe(ctx, subject, handler, signal)
 		if err != nil {
 			unsubscribe()

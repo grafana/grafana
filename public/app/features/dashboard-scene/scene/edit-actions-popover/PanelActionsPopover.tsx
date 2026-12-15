@@ -10,6 +10,7 @@ import { useFlagGrafanaPanelActionsPopover } from '@grafana/runtime/internal';
 import { type VizPanel, type VizPanelMenu } from '@grafana/scenes';
 import { Dropdown, ElementSelectionContext, Icon, IconButton, Tooltip, useStyles2, useTheme2 } from '@grafana/ui';
 import { getFocusStyles, PanelChromeHeaderControlsContext } from '@grafana/ui/internal';
+import { playlistSrv } from 'app/features/playlist/PlaylistSrv';
 
 import { isRepeatCloneOrChildOf } from '../../utils/clone';
 import { DashboardInteractions } from '../../utils/interactions';
@@ -26,7 +27,7 @@ import {
 } from '../dashboardModes';
 import { useSelectionCountFor } from '../layouts-shared/useIsMultiSelection';
 import { PanelGroupByPicker } from '../panel-actions/PanelGroupByAction/PanelGroupByAction';
-import { isDashboardSceneLike, isFullDashboardEditing } from '../types/dashboard';
+import { isDashboardScene, isFullDashboardEditing } from '../types/dashboard';
 
 import { DeleteActionButton, DuplicateActionButton, getActionStyles } from './EditActions';
 import { useEditActionsLayout } from './EditActionsLayoutContext';
@@ -76,11 +77,6 @@ export function hasPanelActionsPopover(panel: VizPanel): boolean {
 function getDashboardScene(panel: VizPanel): DashboardScene | undefined {
   const root = panel.getRoot();
   return isDashboardScene(root) ? root : undefined;
-}
-
-/** Only DashboardScene sets the isDashboardScene marker. */
-function isDashboardScene(obj: unknown): obj is DashboardScene {
-  return isDashboardSceneLike(obj);
 }
 
 function PanelActionsPopoverWrapper({
@@ -184,7 +180,6 @@ function PanelActions({
 
   const isExpanded = Boolean(viewPanel);
   const isRepeat = isRepeatCloneOrChildOf(panel);
-  const offersQuickEdits = useOffersQuickEdits(panel) && isEditing;
   // Like isEditEntryBlocked, which the panel menu checks: on small screens, editing can't be started from here.
   const isEditEntryBlocked = useIsMobileEditDeprecated() && !isEditing;
   // Like the panel menu: no Edit in composer mode, where only the Composer session writes.
@@ -193,6 +188,9 @@ function PanelActions({
     dashboard.canEditDashboard() &&
     Boolean(editable) &&
     !isEditEntryBlocked;
+  const { isPlaying } = playlistSrv.useState();
+  // A playlist hides the toolbar's Edit, so a quick edit shouldn't start an edit session either.
+  const offersQuickEdits = useOffersQuickEdits(panel, dashboardState) && (isEditing || (canEdit && !isPlaying));
   // Repeated panels still show Edit and the layout actions, disabled, so their tooltips explain why.
   const showsLayoutActions = Boolean(isEditing);
   const panelId = getPanelIdForVizPanel(panel);

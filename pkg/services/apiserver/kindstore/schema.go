@@ -3,6 +3,7 @@ package kindstore
 import (
 	"maps"
 	"slices"
+	"strings"
 
 	"k8s.io/apiextensions-apiserver/pkg/apiserver/validation"
 	"k8s.io/kube-openapi/pkg/common"
@@ -109,6 +110,17 @@ func hasOpenMapValues(s spec.Schema) bool {
 		return false
 	}
 	value.Type = nil
+	// Opaque metadata must not turn an open map into a constrained value schema.
+	value.Extensions = maps.Clone(value.Extensions)
+	for name := range value.Extensions {
+		if len(name) > len("x-") && strings.HasPrefix(name, "x-") &&
+			!strings.HasPrefix(name, "x-kubernetes-") && !strings.HasPrefix(name, "x-grafana-") {
+			delete(value.Extensions, name)
+		}
+	}
+	if len(value.Extensions) == 0 {
+		value.Extensions = nil
+	}
 	return isEmptySchema(value)
 }
 
