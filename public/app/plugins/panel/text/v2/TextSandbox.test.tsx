@@ -1,7 +1,7 @@
 /* eslint-disable @emotion/jsx-import -- The css prop carries the panel stylesheet into the sandbox. */
 import { act, render, screen } from '@testing-library/react';
 
-import { textUtil, toDataFrame } from '@grafana/data';
+import { createTheme, textUtil, ThemeContext, toDataFrame } from '@grafana/data';
 import { allowOrigins, getBlockedSummary } from 'app/features/dashboard-scene/scene/sandbox-consent/sandboxConsent';
 
 import { TextMode } from '../panelcfg.gen';
@@ -55,11 +55,16 @@ it('keeps CSS protected when frames disappear and restores legacy rendering when
 });
 
 it('keeps a no-query panel protected when configured CSS interpolates to an empty string', () => {
-  const props = createProps((value) => (value === '$style' ? '' : value), {
-    options: { mode: TextMode.HTML, content: '<p>Hello</p>', css: '$style' },
+  const theme = createTheme({ typography: { fontFamilyMonospace: '' } });
+  const props = createProps((value) => value, {
+    options: { mode: TextMode.HTML, content: '<p>Hello</p>', css: '${__theme.typography.fontFamilyMonospace}' },
     data: createData([]),
   });
-  render(<TextNGPanel {...props} />);
+  render(
+    <ThemeContext.Provider value={theme}>
+      <TextNGPanel {...props} />
+    </ThemeContext.Provider>
+  );
   expect(mount.mock.calls.at(-1)![0].css).toBe('');
   expect(mount.mock.calls.at(-1)![0].policy).toContain("default-src 'none'");
 });
