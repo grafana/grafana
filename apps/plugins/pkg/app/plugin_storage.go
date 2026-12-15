@@ -32,6 +32,7 @@ import (
 )
 
 const (
+	sdkResourceVersionLabel       = "grafana-app-sdk-resource-version"
 	parentIDLabel                 = "plugins.grafana.app/parent-id"
 	dependencyLabel               = "plugins.grafana.app/dependency"
 	appliedChildrenAnnotation     = "plugins.grafana.app/applied-children"
@@ -248,6 +249,8 @@ func registerPluginStorageHooks(store *genericregistry.Store, logger logging.Log
 }
 
 func (h *pluginStorageHookProvider) BeginCreate(ctx context.Context, plugin *pluginsv0alpha1.Plugin, _ *metav1.CreateOptions) (genericregistry.FinishFunc, error) {
+	// The SDK adds this label, but plugin storage already tracks the API version.
+	delete(plugin.Labels, sdkResourceVersionLabel)
 	if !IsChildPlugin(plugin) {
 		normalizePluginID(plugin)
 		h.stampDesiredRelations(ctx, plugin, nil)
@@ -273,6 +276,8 @@ func (h *pluginStorageHookProvider) AfterCreate(ctx context.Context, plugin *plu
 }
 
 func (h *pluginStorageHookProvider) BeginUpdate(ctx context.Context, plugin, oldPlugin *pluginsv0alpha1.Plugin, _ *metav1.UpdateOptions) (genericregistry.FinishFunc, error) {
+	// The SDK adds this label, but plugin storage already tracks the API version.
+	delete(plugin.Labels, sdkResourceVersionLabel)
 	if !IsChildPlugin(plugin) {
 		normalizePluginID(plugin)
 		h.stampDesiredRelations(ctx, plugin, oldPlugin)

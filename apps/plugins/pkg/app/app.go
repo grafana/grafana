@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sync"
 
+	authlib "github.com/grafana/authlib/types"
 	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/k8s"
 	"github.com/grafana/grafana-app-sdk/logging"
@@ -174,5 +175,17 @@ func (p *PluginAppInstaller) InstallAPIs(
 }
 
 func (p *PluginAppInstaller) GetAuthorizer() authorizer.Authorizer {
-	return p.config.Authorizer
+	return authorizer.AuthorizerFunc(func(ctx context.Context, attr authorizer.Attributes) (authorizer.Decision, string, error) {
+		if !attr.IsResourceRequest() || attr.GetAPIGroup() != pluginsv0alpha1.APIGroup || attr.GetResource() != pluginsv0alpha1.MetaKind().Plural() {
+			return p.config.Authorizer.Authorize(ctx, attr)
+		}
+		if _, ok := authlib.AuthInfoFrom(ctx); !ok {
+			return authorizer.DecisionDeny, "authentication required", nil
+		}
+		// Metadata is resolved from providers, so reads do not need storage permissions.
+		if attr.GetSubresource() == "" && (attr.GetVerb() == "get" || attr.GetVerb() == "list") {
+			return authorizer.DecisionAllow, "", nil
+		}
+		return authorizer.DecisionDeny, "plugin metadata is read only", nil
+	})
 }
