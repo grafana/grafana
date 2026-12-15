@@ -6,9 +6,8 @@ package notebooks
 // later with the notebook resource-permission service.
 const (
 	ScopeNotebooksRoot = "notebooks"
-	// ScopeNotebooksAll is the wildcard object scope (mirrors dashboards.ScopeDashboardsAll). It is
-	// what reaches notebooks by their own uid, including folderless (root) notebooks that no
-	// folder-inherited grant covers.
+	// ScopeNotebooksAll is the wildcard object scope (mirrors dashboards.ScopeDashboardsAll). No fixed
+	// role grants it: notebook access follows folder grants, and root notebooks the General folder's.
 	ScopeNotebooksAll = "notebooks:*"
 
 	ActionNotebooksCreate = "notebooks:create"

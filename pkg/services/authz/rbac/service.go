@@ -1225,7 +1225,7 @@ func usesRootFolderPermissions(group, resource string) bool {
 }
 
 func (s *Service) checkInheritedPermissions(ctx context.Context, scopeMap map[string]bool, req *checkRequest, getTree folderTreeGetter) (bool, error) {
-	// Root grants target creation, global variables, and library panels.
+	// Root grants target creation, global variables, library panels, and notebooks.
 	if req.ParentFolder == "" || (folder.IsRootFolderUID(req.ParentFolder) && req.Verb != utils.VerbCreate && !usesRootFolderPermissions(req.Group, req.Resource)) {
 		return false, nil
 	}

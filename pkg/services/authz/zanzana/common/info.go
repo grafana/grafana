@@ -145,8 +145,8 @@ func newResource(
 	typ, group, resource, name, folder, subresource string, relations []string,
 ) ResourceInfo {
 	group, resource, subresource = datasourcek8s.AuthorizationResource(group, resource, subresource)
-	// Global variables and library panels intentionally use root-folder permissions.
-	if group != "dashboard.grafana.app" || (resource != "variables" && resource != "librarypanels") {
+	// Resources that use root-folder permissions keep the root sentinel as is.
+	if !usesRootFolderPermissions(group, resource) {
 		folder = foldermodel.ToLegacyFolderUID(folder)
 	}
 	return ResourceInfo{
@@ -172,7 +172,11 @@ type ResourceInfo struct {
 
 // UsesRootFolderPermissions identifies resources whose root objects use General-folder grants.
 func (r ResourceInfo) UsesRootFolderPermissions() bool {
-	return r.group == "dashboard.grafana.app" && (r.resource == "variables" || r.resource == "librarypanels" || r.resource == "notebooks")
+	return usesRootFolderPermissions(r.group, r.resource)
+}
+
+func usesRootFolderPermissions(group, resource string) bool {
+	return group == "dashboard.grafana.app" && (resource == "variables" || resource == "librarypanels" || resource == "notebooks")
 }
 
 func (r ResourceInfo) GroupResource() string {
