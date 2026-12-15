@@ -1448,6 +1448,9 @@
             "type": "string",
             "enum": ["Admin", "Editor", "Viewer", "None"]
           },
+          "slug": {
+            "type": "string"
+          },
           "type": {
             "type": "string",
             "enum": ["dashboard", "page", "panel", "datasource"]
