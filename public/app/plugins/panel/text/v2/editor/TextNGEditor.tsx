@@ -14,7 +14,6 @@ import {
   Menu,
   RadioButtonGroup,
   Stack,
-  Text,
   useSplitter,
   useStyles2,
   useTheme2,
@@ -373,14 +372,6 @@ export function TextNGEditor({
         </Stack>
       </div>
 
-      {editingCss && (
-        <Text variant="bodySmall" color="secondary">
-          {t(
-            'textng.editor.css-protection',
-            'Adding CSS sanitizes HTML and blocks inline scripts and event handlers, including in panels without queries.'
-          )}
-        </Text>
-      )}
       {mode === TextMode.HTML && Math.max(cssDraft?.length ?? 0, renderedCSS?.length ?? 0) > MAX_CSS_CHARS && (
         <Alert
           severity="warning"
