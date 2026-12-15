@@ -60,7 +60,7 @@ Refer to [Control how changes are written in Git Sync](https://grafana.com/docs/
 
 ## Repository health check fails after enabling branch protection
 
-**Cause:** On GitHub, if the configured branch requires pull request reviews, is locked, or has a ruleset that requires a pull request, the health check fails while **Enable push to synchronized branch** is selected. The check returns the error `the "write" workflow is not compatible with this branch`. The repository becomes unhealthy, and Git Sync doesn't fall back to pull requests. Other Git providers don't run this check, so direct writes to a protected branch fail when Git Sync pushes the change.
+**Cause:** On GitHub, if the configured branch requires pull request reviews, is locked, or has a ruleset that requires a pull request, the health check fails while **Enable push to synchronized branch** is selected. The check returns an error that starts with `branch "<branch>" has protection rules that prevent direct pushes`, lists the rules it found, and ends with `the "write" workflow is not compatible with this branch`. The repository becomes unhealthy, and Git Sync doesn't fall back to pull requests. Other Git providers don't run this check, so direct writes to a protected branch fail when Git Sync pushes the change.
 
 **Solution:** In the repository settings in Grafana, clear **Enable push to synchronized branch** and keep **Enable pull request option when saving** selected.
 
