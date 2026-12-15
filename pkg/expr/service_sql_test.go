@@ -320,7 +320,7 @@ func TestSQLServiceTimeSeriesSecondTimeField(t *testing.T) {
 	pl, err := s.BuildPipeline(t.Context(), req)
 	require.NoError(t, err)
 
-	rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+	rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 	require.NoError(t, err)
 	require.NoError(t, rsp.Responses["B"].Error)
 	require.Len(t, rsp.Responses["B"].Frames, 1)
@@ -363,7 +363,7 @@ func TestSQLServiceTimeSeriesUnnamedStringFields(t *testing.T) {
 	pl, err := s.BuildPipeline(t.Context(), req)
 	require.NoError(t, err)
 
-	rsp, err := s.ExecutePipeline(context.Background(), time.Now(), pl)
+	rsp, err := s.ExecutePipeline(t.Context(), time.Now(), pl)
 	require.NoError(t, err)
 	require.NoError(t, rsp.Responses["A"].Error)
 	require.NoError(t, rsp.Responses["B"].Error)
