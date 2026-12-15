@@ -9,6 +9,7 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
+	"google.golang.org/grpc"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/serializer"
@@ -20,6 +21,7 @@ import (
 	apiserverbuilder "github.com/grafana/grafana/pkg/services/apiserver/builder"
 	"github.com/grafana/grafana/pkg/services/apiserver/restoptions"
 	"github.com/grafana/grafana/pkg/services/user"
+	"github.com/grafana/grafana/pkg/storage/unified/federated"
 	"github.com/grafana/grafana/pkg/storage/unified/resourcepb"
 )
 
@@ -42,7 +44,7 @@ func TestCountingSearcherRecordsOutcome(t *testing.T) {
 			m := newCountMetrics(prometheus.NewRegistry(), tt.legacyJoin)
 			searcher := m.wrap(&mockSearchClient{stats: &resourcepb.ResourceStatsResponse{}, statsErr: tt.err}, countCallerEndpoint)
 
-			_, err := searcher.GetStats(context.Background(), &resourcepb.ResourceStatsRequest{})
+			_, err := searcher.GetStats(t.Context(), &resourcepb.ResourceStatsRequest{})
 
 			require.Equal(t, tt.err, err, "the call result must pass through unchanged")
 			require.Equal(t, 1.0, testutil.ToFloat64(m.requests.WithLabelValues(countCallerEndpoint, tt.wantOutcome, tt.wantJoin)))
@@ -66,7 +68,7 @@ func TestCountMetricsLabelTheCaller(t *testing.T) {
 	require.Equal(t, 200, resp.status)
 
 	folder := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "nnn"}}
-	require.NoError(t, validateOnDelete(context.Background(), folder, m.wrap(search, countCallerDeleteCheck), nil, false, nil))
+	require.NoError(t, validateOnDelete(t.Context(), folder, m.wrap(search, countCallerDeleteCheck), nil, false, nil))
 
 	require.Equal(t, 1.0, testutil.ToFloat64(m.requests.WithLabelValues("counts_endpoint", "ok", "enabled")))
 	require.Equal(t, 1.0, testutil.ToFloat64(m.requests.WithLabelValues("delete_check", "ok", "enabled")))
@@ -92,7 +94,7 @@ func TestValidateCountsDeleteChecksAsTheirOwnCaller(t *testing.T) {
 	}
 	obj := &folders.Folder{ObjectMeta: metav1.ObjectMeta{Name: "nnn", Namespace: "default"}}
 
-	err := b.Validate(context.Background(), admission.NewAttributesRecord(nil, obj,
+	err := b.Validate(t.Context(), admission.NewAttributesRecord(nil, obj,
 		folders.SchemeGroupVersion.WithKind("folder"), obj.Namespace, obj.Name,
 		folders.SchemeGroupVersion.WithResource("folders"), "", admission.Delete,
 		&metav1.DeleteOptions{}, false, &user.SignedInUser{}), nil)
@@ -120,7 +122,7 @@ func TestUpdateAPIGroupInfoCountsTheEndpointAsItsOwnCaller(t *testing.T) {
 	for version, storage := range info.VersionedResourcesStorageMap {
 		counts, ok := storage["folders/counts"].(*subCountREST)
 		require.True(t, ok, "version %s", version)
-		_, err := counts.searcher.GetStats(context.Background(), &resourcepb.ResourceStatsRequest{})
+		_, err := counts.searcher.GetStats(t.Context(), &resourcepb.ResourceStatsRequest{})
 		require.NoError(t, err)
 	}
 	require.NotEmpty(t, info.VersionedResourcesStorageMap)
@@ -133,4 +135,27 @@ func TestWithCountMetricsSetsTheBuilderMetrics(t *testing.T) {
 
 	require.NotNil(t, b.countMetrics)
 	require.Equal(t, "disabled", b.countMetrics.legacyJoin)
+}
+
+// callerSearcher records the caller the wrapper put on the context.
+type callerSearcher struct {
+	*mockSearchClient
+	caller string
+}
+
+func (c *callerSearcher) GetStats(ctx context.Context, in *resourcepb.ResourceStatsRequest, opts ...grpc.CallOption) (*resourcepb.ResourceStatsResponse, error) {
+	c.caller = federated.CallerFrom(ctx)
+	return c.mockSearchClient.GetStats(ctx, in, opts...)
+}
+
+func TestCountingSearcherNamesTheCallerForTheFederatedClient(t *testing.T) {
+	m := newCountMetrics(prometheus.NewRegistry(), true)
+	for _, caller := range []string{countCallerEndpoint, countCallerDeleteCheck} {
+		inner := &callerSearcher{mockSearchClient: &mockSearchClient{stats: &resourcepb.ResourceStatsResponse{}}}
+
+		_, err := m.wrap(inner, caller).GetStats(t.Context(), &resourcepb.ResourceStatsRequest{})
+
+		require.NoError(t, err)
+		require.Equal(t, caller, inner.caller)
+	}
 }

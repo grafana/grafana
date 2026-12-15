@@ -23,7 +23,7 @@ import { appEvents } from 'app/core/app_events';
 import { updateNavIndex } from 'app/core/reducers/navModel';
 import { getBackendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
-import { DatasourceAPIVersions } from 'app/features/apiserver/client';
+import { getMessageFromError } from 'app/core/utils/errors';
 import { ROUTES as CONNECTIONS_ROUTES } from 'app/features/connections/constants';
 import { getDatasourceSrv } from 'app/features/plugins/datasource_srv';
 import { pluginImporter } from 'app/features/plugins/importer/pluginImporter';
@@ -32,6 +32,7 @@ import { type DataSourcePluginCategory } from 'app/types/datasources';
 import { type ThunkDispatch, type ThunkResult } from 'app/types/store';
 
 import * as api from '../api';
+import { resolveDataSourceAPI } from '../apiVersion';
 import { DATASOURCES_ROUTES } from '../constants';
 import { trackDataSourceCreated, trackDataSourceTested } from '../tracking';
 
@@ -129,9 +130,7 @@ export const initDataSourceSettings = (
 
       dispatch(initDataSourceSettingsSucceeded(importedPlugin));
     } catch (err) {
-      if (err instanceof Error) {
-        dispatch(initDataSourceSettingsFailed(err));
-      }
+      dispatch(initDataSourceSettingsFailed(err instanceof Error ? err : new Error(getMessageFromError(err))));
     }
   };
 };
@@ -293,8 +292,6 @@ export function loadDataSourcePlugins(): ThunkResult<void> {
   };
 }
 
-const dsApiVersions = new DatasourceAPIVersions();
-
 export function updateDataSource(dataSource: DataSourceSettings) {
   return async (
     dispatch: (
@@ -302,8 +299,14 @@ export function updateDataSource(dataSource: DataSourceSettings) {
     ) => DataSourceSettings
   ) => {
     try {
-      if (config.featureToggles.grafanaAPIServerWithExperimentalAPIs) {
-        dataSource.apiVersion = await dsApiVersions.get(dataSource.type);
+      // The new CRUD APIs resolve their own version and never read this one, and an unknown answer isn't
+      // cached, so asking here too would double the wait when discovery is down.
+      const savesThroughCRUDAPIs = getFeatureFlagClient().getBooleanValue(
+        FlagKeys.DatasourcesConfigUiUseNewDatasourceCRUDAPIs,
+        false
+      );
+      if (config.featureToggles.grafanaAPIServerWithExperimentalAPIs && !savesThroughCRUDAPIs) {
+        dataSource.apiVersion = (await resolveDataSourceAPI(dataSource.type)).preferredVersion;
       }
       await api.updateDataSource(dataSource);
     } catch (err) {

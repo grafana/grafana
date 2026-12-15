@@ -1,7 +1,12 @@
 import { css, cx } from '@emotion/css';
 import { type RefObject, useCallback, useId, useMemo, useRef } from 'react';
 
-import { type DataSourceInstanceSettings, type GrafanaTheme2, type ScopedVars } from '@grafana/data';
+import {
+  type DataSourceInstanceListItem,
+  type DataSourceInstanceSettings,
+  type GrafanaTheme2,
+  type ScopedVars,
+} from '@grafana/data';
 import { Trans } from '@grafana/i18n';
 import { type DataQuery } from '@grafana/schema';
 import { Button, Icon, Text, useStyles2, useTheme2 } from '@grafana/ui';
@@ -10,6 +15,7 @@ import { DataSourcePicker } from 'app/features/datasources/components/picker/Dat
 import { type ExpressionQuery } from 'app/features/expressions/types';
 
 import { getQueryEditorTypeConfig, type QueryEditorTypeConfig, QueryEditorType } from '../../constants';
+import { type CardActionSource } from '../../tracking';
 import {
   useActionsContext,
   usePanelContext,
@@ -28,7 +34,7 @@ import { type HeaderActionTarget } from './headerActionTarget';
 
 interface DatasourceSectionProps {
   selectedQuery: DataQuery;
-  onChange: (ds: DataSourceInstanceSettings) => void;
+  onChange: (ds: DataSourceInstanceListItem) => void;
   currentDatasource?: DataSourceInstanceSettings;
   scopedVars?: ScopedVars;
 }
@@ -98,7 +104,7 @@ interface ContentHeaderProps {
   onCancelPendingExpression?: () => void;
   pendingTransformation?: boolean;
   onCancelPendingTransformation?: () => void;
-  onChangeDataSource: (ds: DataSourceInstanceSettings, refId: string) => void;
+  onChangeDataSource: (ds: DataSourceInstanceListItem, refId: string) => void;
   onUpdateQuery: (updatedQuery: DataQuery, originalRefId: string) => void;
   currentDatasource?: DataSourceInstanceSettings;
   scopedVars?: ScopedVars;
@@ -131,6 +137,8 @@ interface ContentHeaderProps {
   target?: HeaderActionTarget;
   /** `stacked` renders the header inside a stacked view section, which draws its own accent bar. */
   variant?: ContentHeaderVariant;
+  /** Analytics source reported by the header actions. */
+  source?: CardActionSource;
 }
 
 type ContentHeaderVariant = 'default' | 'stacked';
@@ -164,6 +172,7 @@ export function ContentHeader({
   scopedVars,
   target,
   variant = 'default',
+  source = 'content_header',
 }: ContentHeaderProps) {
   // Fallback ref if none provided (for saved queries positioning)
   const internalContainerRef = useRef<HTMLDivElement>(null);
@@ -277,12 +286,7 @@ export function ContentHeader({
         )}
       </div>
       <div className={styles.actions}>
-        <HeaderActions
-          containerRef={containerRef}
-          target={target}
-          source={isStacked ? 'stacked_header' : 'content_header'}
-          showFeedbackButton={!isStacked}
-        />
+        <HeaderActions containerRef={containerRef} target={target} source={source} />
       </div>
     </div>
   );
@@ -362,6 +366,7 @@ export function ContentHeaderSceneWrapper({
       scopedVars={scopedVars}
       target={target}
       variant={variant}
+      source={uiState.stackedMode.enabled ? 'stacked_header' : 'content_header'}
     />
   );
 }

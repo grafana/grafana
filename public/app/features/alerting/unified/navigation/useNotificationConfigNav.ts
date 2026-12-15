@@ -3,7 +3,6 @@ import { useLocation } from 'react-router-dom-v5-compat';
 
 import { type NavModelItem } from '@grafana/data';
 import { t } from '@grafana/i18n';
-import { config } from '@grafana/runtime';
 import { useSelector } from 'app/types/store';
 
 import { isGranted } from '../hooks/abilities/abilityUtils';
@@ -18,14 +17,6 @@ import {
   TimeIntervalAction,
 } from '../hooks/abilities/types';
 import { ALERTING_PATHS, NAV_IDS } from '../utils/navigation';
-
-/**
- * Returns the correct navId for notification configuration pages based on the alertingNavigationV2 feature toggle.
- * Use this for pages that need to reference the Notification configuration navigation.
- */
-export function getNotificationConfigNavId(): string {
-  return config.featureToggles.alertingNavigationV2 ? NAV_IDS.NOTIFICATION_CONFIG : NAV_IDS.RECEIVERS;
-}
 
 function isSubPathOf(child: string, parent: string): boolean {
   return child !== parent && child.startsWith(parent + '/');
@@ -51,19 +42,13 @@ export function isTabActive(currentLocation: string, tabPath: string): boolean {
 /**
  * Returns the correct navigation settings for Notification configuration pages.
  *
- * When V2 navigation is enabled, notification config pages appear as tabs under
- * "Notification configuration", so we build a tabbed navigation structure.
- *
- * When V2 navigation is disabled, each page is standalone with its own nav item.
+ * Notification config pages appear as tabs under "Notification configuration",
+ * so we build a tabbed navigation structure.
  */
 export function useNotificationConfigNav() {
   const location = useLocation();
   const navIndex = useSelector((state) => state.navIndex);
 
-  // Check if V2 navigation is enabled
-  const useV2Nav = config.featureToggles.alertingNavigationV2;
-
-  // V2 Navigation: Get the notification config nav item
   const notificationConfigNav = navIndex[NAV_IDS.NOTIFICATION_CONFIG];
 
   const canViewContactPoints = isGranted(useGlobalContactPointAbility(ContactPointAction.View));
@@ -73,7 +58,7 @@ export function useNotificationConfigNav() {
 
   // Build tabs based on permissions - memoized to avoid recreating on every render
   const tabs = useMemo(() => {
-    if (!useV2Nav || !notificationConfigNav) {
+    if (!notificationConfigNav) {
       return [];
     }
 
@@ -127,18 +112,10 @@ export function useNotificationConfigNav() {
     canViewTimeIntervals,
     location.pathname,
     notificationConfigNav,
-    useV2Nav,
   ]);
 
-  if (!useV2Nav) {
-    // Legacy navigation: return simple navId (each page handles its own navId)
-    return {
-      navId: NAV_IDS.RECEIVERS,
-    };
-  }
-
   if (!notificationConfigNav) {
-    // Fallback to legacy if nav item doesn't exist
+    // Fallback if the nav item doesn't exist
     return {
       navId: NAV_IDS.RECEIVERS,
     };
@@ -158,46 +135,21 @@ export function useNotificationConfigNav() {
 }
 
 /**
- * Return type for navigation hooks
- */
-interface NavHookResult {
-  navId: string;
-  pageNav?: NavModelItem;
-}
-
-/**
- * Factory function to create navigation hooks for notification configuration pages.
- * This allows us to have consistent navigation behavior across all notification config pages.
- */
-function createNavHook(legacyNavId: string) {
-  return function useNavHook(): NavHookResult {
-    const notificationConfigNav = useNotificationConfigNav();
-    const useV2Nav = config.featureToggles.alertingNavigationV2;
-
-    if (useV2Nav) {
-      return notificationConfigNav;
-    }
-
-    return { navId: legacyNavId };
-  };
-}
-
-/**
  * Navigation hook for Contact Points page
  */
-export const useContactPointsNav = createNavHook(NAV_IDS.RECEIVERS);
+export const useContactPointsNav = useNotificationConfigNav;
 
 /**
  * Navigation hook for Notification Policies page
  */
-export const useNotificationPoliciesNav = createNavHook(NAV_IDS.ROUTES);
+export const useNotificationPoliciesNav = useNotificationConfigNav;
 
 /**
  * Navigation hook for Templates page
  */
-export const useTemplatesNav = createNavHook(NAV_IDS.RECEIVERS);
+export const useTemplatesNav = useNotificationConfigNav;
 
 /**
  * Navigation hook for Time Intervals page
  */
-export const useTimeIntervalsNav = createNavHook(NAV_IDS.ROUTES);
+export const useTimeIntervalsNav = useNotificationConfigNav;

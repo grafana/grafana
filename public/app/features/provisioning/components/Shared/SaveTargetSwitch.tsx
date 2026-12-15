@@ -4,7 +4,7 @@ import { Button } from '@grafana/ui';
 
 import { type SaveTarget } from '../../hooks/useSaveRepositoryView';
 
-export type SaveTargetResource = 'dashboard' | 'folder';
+type SaveTargetResource = 'dashboard' | 'folder';
 
 interface Props {
   target: SaveTarget;

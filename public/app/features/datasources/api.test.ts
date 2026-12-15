@@ -1,8 +1,22 @@
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
-import { type DataSourceInstanceSettings, type DataSourceSettings } from '@grafana/data';
-import { config, type BackendSrvRequest, type FetchResponse } from '@grafana/runtime';
-import { FlagKeys, getFeatureFlagClient, setDataSourceInstanceSettings } from '@grafana/runtime/internal';
+import { type CurrentUserDTO, type DataSourceInstanceSettings, type DataSourceSettings, OrgRole } from '@grafana/data';
+import {
+  config,
+  type BackendSrv as RuntimeBackendSrv,
+  type BackendSrvRequest,
+  type FetchError,
+  type FetchResponse,
+  invalidateAPIDiscovery,
+  setBackendSrv,
+} from '@grafana/runtime';
+import {
+  FlagKeys,
+  getFeatureFlagClient,
+  setAPIDiscoveryForTesting,
+  setDataSourceInstanceSettings,
+  setDatasourcePluginMetas,
+} from '@grafana/runtime/internal';
 import { type BackendSrv, getBackendSrv } from 'app/core/services/backend_srv';
 
 import {
@@ -11,10 +25,12 @@ import {
   deleteDataSource,
   convertK8sDatasourceSettingsToLegacyDatasourceSettings,
   convertLegacyDatasourceSettingsToK8sDatasourceSettings,
+  updateDataSource,
   type DataSourceSettingsK8s,
   type K8sMetadata,
   type DatasourceInstanceK8sSpec,
 } from './api';
+import { getMockDataSourceMeta } from './mocks/dataSourcesMocks';
 
 jest.mock('app/core/services/backend_srv');
 jest.mock('@grafana/runtime', () => ({
@@ -71,8 +87,14 @@ const mockResponse = (response: Partial<FetchResponse>) => {
 
 // The k8s read path issues two requests (the resource and its /access subresource),
 // so responses are picked by URL rather than by call order.
-const mockResponsesByUrl = (responses: Record<string, Partial<FetchResponse>>) => {
-  const fetch = jest.fn((options: BackendSrvRequest) => of(responses[options.url] as FetchResponse));
+// Failures are plain FetchError objects, matching how backendSrv.fetch rejects non-2xx responses.
+const mockResponsesByUrl = (
+  responses: Record<string, Partial<FetchResponse>>,
+  failures: Record<string, FetchError> = {}
+) => {
+  const fetch = jest.fn((options: BackendSrvRequest) =>
+    options.url in failures ? throwError(() => failures[options.url]) : of(responses[options.url] as FetchResponse)
+  );
   (getBackendSrv as jest.Mock).mockReturnValue({ fetch });
   return fetch;
 };
@@ -137,6 +159,68 @@ describe('Datasources / API', () => {
       stubCRUDApisEnabled(true);
 
       await expect(getDataSourceByUid('nope')).rejects.toThrow('Could not find data source group with uid: "nope"');
+    });
+
+    describe('when a k8s request fails and the new CRUD APIs are enabled', () => {
+      const base = '/apis/marvin.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc123';
+      const resource = {
+        ok: true,
+        data: {
+          kind: 'DataSource',
+          apiVersion: 'marvin.datasource.grafana.app/v0alpha1',
+          metadata: { name: 'abc123', resourceVersion: '2' },
+          spec: { title: 'Marvin' },
+        },
+      };
+      const k8sStatusError = (status: number, statusText: string, message?: string): FetchError => ({
+        status,
+        statusText,
+        data: message ? { kind: 'Status', status: 'Failure', message, code: status } : '',
+        config: { url: '' },
+      });
+
+      beforeEach(() => {
+        stubCRUDApisEnabled(true);
+      });
+
+      it('rejects with an Error naming the /access request and the server message when /access returns 404', async () => {
+        mockResponsesByUrl(
+          { [base]: resource },
+          { [`${base}/access`]: k8sStatusError(404, 'Not Found', 'the server could not find the requested resource') }
+        );
+
+        const error = await getDataSourceByUid('abc123').catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(Error);
+        expect(error).toHaveProperty(
+          'message',
+          'Could not load access information for data source "abc123": the server could not find the requested resource'
+        );
+      });
+
+      it('falls back to the status text when the failed /access response has no server message', async () => {
+        mockResponsesByUrl({ [base]: resource }, { [`${base}/access`]: k8sStatusError(500, 'Internal Server Error') });
+
+        await expect(getDataSourceByUid('abc123')).rejects.toThrow(
+          new Error('Could not load access information for data source "abc123": Internal Server Error')
+        );
+      });
+
+      it('rejects with an Error naming the data source request and skips /access when the resource request fails', async () => {
+        const fetch = mockResponsesByUrl(
+          {},
+          { [base]: k8sStatusError(404, 'Not Found', 'datasources.marvin.datasource.grafana.app "abc123" not found') }
+        );
+
+        const error = await getDataSourceByUid('abc123').catch((e: unknown) => e);
+
+        expect(error).toBeInstanceOf(Error);
+        expect(error).toHaveProperty(
+          'message',
+          'Could not load data source "abc123": datasources.marvin.datasource.grafana.app "abc123" not found'
+        );
+        expect(fetch).toHaveBeenCalledTimes(1);
+      });
     });
   });
   describe('convertK8sDatasourceSettingsToLegacyDatasourceSettings()', () => {
@@ -277,6 +361,84 @@ describe('Datasources / API', () => {
     });
   });
 
+  describe('updateDataSource()', () => {
+    const originalUser = config.bootData.user;
+    const marvin = {
+      id: 42,
+      uid: 'abc123',
+      version: 2,
+      name: 'Marvin',
+      type: 'marvin',
+      access: 'proxy',
+      url: '',
+      basicAuth: false,
+      basicAuthUser: '',
+      jsonData: {},
+      readOnly: false,
+    } as DataSourceSettings;
+
+    async function savedURL(dataSource = marvin): Promise<string> {
+      const put = jest.fn().mockResolvedValue({
+        kind: 'DataSource',
+        apiVersion: 'marvin.datasource.grafana.app/v1',
+        metadata: { name: 'abc123' },
+        spec: { title: 'Marvin' },
+      });
+      jest.mocked(getBackendSrv).mockReturnValueOnce({ put } as unknown as BackendSrv);
+
+      await updateDataSource(dataSource);
+
+      expect(put).toHaveBeenCalledTimes(1);
+      const [url, body] = put.mock.calls[0];
+      expect(url).toBe(`/apis/${body.apiVersion}/namespaces/default/datasources/abc123`);
+      return url;
+    }
+
+    beforeEach(() => {
+      stubCRUDApisEnabled(true);
+    });
+
+    afterEach(() => {
+      config.bootData.user = originalUser;
+      invalidateAPIDiscovery();
+    });
+
+    it('saves through the version the plugin group prefers', async () => {
+      setAPIDiscoveryForTesting([
+        { group: 'marvin.datasource.grafana.app', versions: ['v1', 'v0alpha1'], preferredVersion: 'v1' },
+      ]);
+
+      expect(await savedURL()).toBe('/apis/marvin.datasource.grafana.app/v1/namespaces/default/datasources/abc123');
+    });
+
+    it('saves an alias type through the canonical plugin group', async () => {
+      setDatasourcePluginMetas({
+        'grafana-postgresql-datasource': getMockDataSourceMeta({
+          id: 'grafana-postgresql-datasource',
+          aliasIDs: ['postgres'],
+        }),
+      });
+      setAPIDiscoveryForTesting([
+        { group: 'grafana-postgresql-datasource.datasource.grafana.app', versions: ['v1'], preferredVersion: 'v1' },
+      ]);
+
+      expect(await savedURL({ ...marvin, type: 'postgres' })).toBe(
+        '/apis/grafana-postgresql-datasource.datasource.grafana.app/v1/namespaces/default/datasources/abc123'
+      );
+    });
+
+    it('saves through v0alpha1 when discovery cannot answer', async () => {
+      invalidateAPIDiscovery();
+      // Discovery asks the server only with a user session, so the failed request is what leaves the answer unknown.
+      config.bootData.user = { isSignedIn: true, orgRole: OrgRole.Admin } as CurrentUserDTO;
+      setBackendSrv({ fetch: () => throwError(() => new Error('Network error')) } as unknown as RuntimeBackendSrv);
+
+      expect(await savedURL()).toBe(
+        '/apis/marvin.datasource.grafana.app/v0alpha1/namespaces/default/datasources/abc123'
+      );
+    });
+  });
+
   describe('deleteDataSource()', () => {
     it('should return the result of the delete request', async () => {
       const deleteResult = { message: 'Data source deleted' };
@@ -374,15 +536,15 @@ describe('Datasources / API', () => {
         apiVersion: 'marvin.datasource.grafana.app/v0alpha1',
       };
       let k8sNamespace = 'default';
-      let k8sVersion = 'v0alpha1';
+      let k8sAPIVersion = 'marvin.datasource.grafana.app/v0alpha1';
       expect(
-        convertLegacyDatasourceSettingsToK8sDatasourceSettings(dsLegacySettings, k8sNamespace, k8sVersion)
+        convertLegacyDatasourceSettingsToK8sDatasourceSettings(dsLegacySettings, k8sNamespace, k8sAPIVersion)
       ).toEqual(dsK8sSettings);
 
       const nonDefault = convertLegacyDatasourceSettingsToK8sDatasourceSettings(
         { ...dsLegacySettings, isDefault: false },
         k8sNamespace,
-        k8sVersion
+        k8sAPIVersion
       );
       expect(nonDefault.metadata.labels).toEqual({ 'grafana.app/deprecatedInternalID': '42' });
       expect(nonDefault.spec).not.toHaveProperty('isDefault');

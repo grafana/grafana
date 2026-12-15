@@ -26,4 +26,17 @@ describe('Legend', () => {
     const item = screen.getByTestId(/VizLegend series error/);
     expect((item.firstChild as HTMLDivElement).style.getPropertyValue('background')).toBe('rgb(242, 73, 92)');
   });
+
+  it('names sort buttons by field name without a pressed state', () => {
+    const nodes = [
+      {
+        id: 'nodeId',
+        mainStat: { config: { displayName: 'stat1' } },
+        arcSections: [],
+      },
+    ] as unknown as NodeDatum[];
+    render(<Legend nodes={nodes} onSort={(sort) => {}} sortable={true} />);
+    const button = screen.getByRole('button', { name: 'stat1' });
+    expect(button).not.toHaveAttribute('aria-pressed');
+  });
 });

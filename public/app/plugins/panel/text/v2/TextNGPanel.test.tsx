@@ -2,21 +2,26 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import {
+  applyFieldOverrides,
   CoreApp,
   createTheme,
   type DataQueryRequest,
+  FieldType,
   getDefaultTimeRange,
   type GrafanaTheme2,
   type InterpolateFunction,
+  standardEditorsRegistry,
+  standardFieldConfigEditorRegistry,
   ThemeContext,
+  ThresholdsMode,
   toDataFrame,
 } from '@grafana/data';
 import { config } from '@grafana/runtime';
-import { FlagKeys } from '@grafana/runtime/internal';
 import { mockComboboxRect } from '@grafana/test-utils';
-import { setTestFlags } from '@grafana/test-utils/unstable';
 import { PanelContextProvider, type PanelContext } from '@grafana/ui';
+import { getAllOptionEditors, getAllStandardFieldConfigs } from 'app/core/components/OptionsUI/registry';
 import { allowOrigins, getBlockedSummary } from 'app/features/dashboard-scene/scene/sandbox-consent/sandboxConsent';
+import { DashboardInteractions } from 'app/features/dashboard-scene/utils/interactions';
 
 import { CodeLanguage, RenderMode, TextMode } from '../panelcfg.gen';
 
@@ -31,20 +36,12 @@ import { createData, createProps, renderPanel } from './test-utils';
 mockComboboxRect();
 jest.mock('./SandboxFrame');
 
-beforeAll(() => {
-  setTestFlags({ [FlagKeys.TextNewFeatures]: true });
-});
-
-afterAll(() => {
-  setTestFlags({});
-});
+standardEditorsRegistry.setInit(getAllOptionEditors);
+standardFieldConfigEditorRegistry.setInit(getAllStandardFieldConfigs);
 
 // Stub the lazy CodeMirror bundle used by the inline editor and the read-only code view.
 jest.mock('@grafana/ui/unstable', () => ({
-  __esModule: true,
-  // The stubbed editor never runs completions; the source itself is covered by
-  // editor/variableCompletion.test.ts.
-  createVariableCompletionSource: () => () => null,
+  ...jest.requireActual('@grafana/ui/unstable'),
   CodeMirrorEditor: ({
     value,
     basicSetup,
@@ -361,7 +358,8 @@ describe('TextNGPanel', () => {
         return onOptionsChange;
       };
 
-      it('keeps the existing code options', async () => {
+      it('keeps the existing code options and reports the toggle', async () => {
+        const setVisualOption = jest.spyOn(DashboardInteractions, 'setVisualOption').mockImplementation();
         const onOptionsChange = await toggleLineNumbers({
           content: 'SELECT 1',
           mode: TextMode.Code,
@@ -373,6 +371,15 @@ describe('TextNGPanel', () => {
           mode: TextMode.Code,
           code: { language: CodeLanguage.Sql, showLineNumbers: true, showMiniMap: false },
         });
+        expect(setVisualOption).toHaveBeenCalledWith({
+          ui: 'text-panel-editor',
+          option: 'code.showLineNumbers',
+          value: 'true',
+          value_type: 'boolean',
+          panel_type: 'text',
+          panel_id: 1,
+        });
+        setVisualOption.mockRestore();
       });
 
       it('fills in the defaults when no code options are set', async () => {
@@ -483,8 +490,15 @@ describe('TextNGPanel', () => {
   });
 
   describe('pagination', () => {
+    // The fit measures the pane's clientHeight, and the panel height is the fallback while it is 0, as in JSDOM.
+    const clientHeight = Object.getOwnPropertyDescriptor(Element.prototype, 'clientHeight');
+
+    beforeEach(() => {
+      Object.defineProperty(Element.prototype, 'clientHeight', { get: () => 0, configurable: true });
+    });
+
     afterEach(() => {
-      setTestFlags({ [FlagKeys.TextNewFeatures]: true });
+      Object.defineProperty(Element.prototype, 'clientHeight', clientHeight!);
     });
 
     const reportRowIndex: InterpolateFunction = (target, scopedVars) => {
@@ -596,35 +610,11 @@ describe('TextNGPanel', () => {
       expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('row');
       expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     });
-
-    // A panel saved while the flag was on keeps its per-row mode, so the gate has to
-    // hold at render time and not only in the options pane.
-    it('renders a saved per-row panel once, unpaged, when the text.newFeatures flag is off', () => {
-      act(() => {
-        setTestFlags({ [FlagKeys.TextNewFeatures]: false });
-      });
-
-      setupPaged({ pageSize: 10 });
-
-      expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('row');
-      expect(renderedRows()).toEqual([]);
-      expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
-      expect(screen.queryByTestId(FOOTER_TEST_ID)).not.toBeInTheDocument();
-    });
   });
 
   describe('frame selector', () => {
-    afterEach(() => {
-      setTestFlags({ [FlagKeys.TextNewFeatures]: true });
-    });
-
     const frameA = toDataFrame({ name: 'Frame A', fields: [{ name: 'host', values: ['web-1'] }] });
     const frameB = toDataFrame({ name: 'Frame B', fields: [{ name: 'host', values: ['web-2'] }] });
-
-    // Reports how many frames the render pass was handed, so the flag-off case covers
-    // the selection itself and not only the missing picker.
-    const reportFrameCount: InterpolateFunction = (_target, scopedVars) =>
-      `${scopedVars?.__dataContext?.value.data.length} frames`;
 
     it('does not show a frame picker for a single frame', () => {
       setup(createProps(replaceVariablesMock, { data: createData([frameA]) }), CoreApp.Dashboard);
@@ -671,21 +661,6 @@ describe('TextNGPanel', () => {
 
       expect(within(left).getByRole('combobox')).toHaveValue('Frame C');
       expect(center).toHaveTextContent('1 - 10 of 150 rows');
-    });
-
-    it('hides the picker and ignores a saved frame index when the text.newFeatures flag is off', () => {
-      act(() => {
-        setTestFlags({ [FlagKeys.TextNewFeatures]: false });
-      });
-      const props = createProps(reportFrameCount, {
-        data: createData([frameA, frameB]),
-        options: { content: 'hello', mode: TextMode.Markdown, frameIndex: 1 },
-      });
-
-      setup(props, CoreApp.Dashboard);
-
-      expect(screen.getByTestId('TextNGPanel-converted-content')).toHaveTextContent('2 frames');
-      expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     });
 
     it('holds the frame selector in the editor footer while editing, not in a row of its own', async () => {
@@ -932,6 +907,39 @@ describe('TextNGPanel', () => {
       expect(html()).not.toContain('first');
     });
 
+    it('re-colors display values when the field configuration changes', () => {
+      const theme = createTheme();
+      const withBaseColor = (color: string) =>
+        createData(
+          applyFieldOverrides({
+            data: [toDataFrame({ fields: [{ name: 'cpu', type: FieldType.number, values: [84] }] })],
+            fieldConfig: {
+              defaults: { thresholds: { mode: ThresholdsMode.Absolute, steps: [{ value: -Infinity, color }] } },
+              overrides: [],
+            },
+            replaceVariables: (value) => value,
+            theme,
+            timeZone: 'utc',
+          })
+        );
+      const props = createProps((target) => target, {
+        data: withBaseColor('green'),
+        options: {
+          content: '{{#each data}}<b style="color:{{display "cpu" "color"}}">{{display "cpu"}}</b>{{/each}}',
+          mode: TextMode.HTML,
+        },
+      });
+
+      const { rerender } = render(viewing(props));
+      settle();
+      expect(screen.getByText('84')).toHaveStyle({ color: theme.visualization.getColorByName('green') });
+
+      rerender(viewing(Object.assign({}, props, { data: withBaseColor('red') })));
+      settle();
+
+      expect(screen.getByText('84')).toHaveStyle({ color: theme.visualization.getColorByName('red') });
+    });
+
     describe('with a ${__theme} macro', () => {
       const originalTheme = config.theme2;
       const dark = createTheme({ colors: { mode: 'dark' } });
@@ -970,10 +978,6 @@ describe('TextNGPanel', () => {
   describe('mermaid', () => {
     const fence = '```mermaid\ngraph TD; A-->B;\n```';
 
-    afterEach(() => {
-      setTestFlags({ [FlagKeys.TextNewFeatures]: true });
-    });
-
     it('sends a Mermaid fence and its rendering configuration to the iframe', async () => {
       replaceVariablesMock.mockImplementation((str: string) => str);
       setup(
@@ -987,23 +991,6 @@ describe('TextNGPanel', () => {
         securityLevel: 'strict',
         htmlLabels: false,
       });
-    });
-
-    it('leaves the fence as code when the text.newFeatures flag is off', async () => {
-      act(() => {
-        setTestFlags({ [FlagKeys.TextNewFeatures]: false });
-      });
-      replaceVariablesMock.mockImplementation((str: string) => str);
-      setup(
-        Object.assign({}, defaultProps, { options: { content: fence, mode: TextMode.Markdown } }),
-        CoreApp.Dashboard
-      );
-
-      const content = screen.getByTestId('TextNGPanel-converted-content');
-      // Let any pending lazy import settle before asserting nothing rendered.
-      await act(async () => {});
-      expect(content.querySelector('code.language-mermaid')).not.toBeNull();
-      expect(jest.mocked(SandboxFrame).mock.calls.at(-1)![0].mermaid).toBeUndefined();
     });
   });
 

@@ -36,11 +36,11 @@ func TestIntegrationAuthInfoStore(t *testing.T) {
 	testutil.SkipIntegrationTestInShortMode(t)
 
 	sql := db.InitTestDB(t) //nolint:staticcheck // legacy shared-DB test setup; migrate to NewTestStore
-	store, err := ProvideLegacyStore(context.Background(), legacysql.NewDatabaseProvider(sql), secretstest.NewFakeSecretsService())
+	store, err := ProvideLegacyStore(t.Context(), legacysql.NewDatabaseProvider(sql), secretstest.NewFakeSecretsService())
 	require.NoError(t, err)
 
 	t.Run("should be able to auth lables for users", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, store.SetAuthInfo(ctx, &login.SetAuthInfoCommand{
 			AuthModule: login.LDAPAuthModule,
 			AuthId:     "1",
@@ -72,7 +72,7 @@ func TestIntegrationAuthInfoStore(t *testing.T) {
 	})
 
 	t.Run("should always get the latest used", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, store.SetAuthInfo(ctx, &login.SetAuthInfoCommand{
 			AuthModule: login.LDAPAuthModule,
 			AuthId:     "1",
@@ -105,7 +105,7 @@ func TestIntegrationAuthInfoStore(t *testing.T) {
 	})
 
 	t.Run("should return error when userID and authID is zero value", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		info, err := store.GetAuthInfo(ctx, &login.GetAuthInfoQuery{
 			AuthModule: login.GoogleAuthModule,
 		})
@@ -115,7 +115,7 @@ func TestIntegrationAuthInfoStore(t *testing.T) {
 	})
 
 	t.Run("should delete only the targeted auth module", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		require.NoError(t, store.SetAuthInfo(ctx, &login.SetAuthInfoCommand{
 			AuthModule: login.LDAPAuthModule,
 			AuthId:     "20",
@@ -138,7 +138,7 @@ func TestIntegrationAuthInfoStore(t *testing.T) {
 	})
 
 	t.Run("should remove duplicates on update", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 		setCmd := &login.SetAuthInfoCommand{
 			AuthModule: login.GenericOAuthModule,
 			AuthId:     "1",
@@ -218,7 +218,7 @@ func TestStoreUsesProviderTables(t *testing.T) {
 
 	legacyDB := &sqlmockAuthInfoDB{engine: engine}
 	type contextKey struct{}
-	ctx := context.WithValue(context.Background(), contextKey{}, "provider context")
+	ctx := context.WithValue(t.Context(), contextKey{}, "provider context")
 	calls := 0
 	tables := make([]string, 0, 4)
 	provider := func(gotCtx context.Context) (*legacysql.LegacyDatabaseHelper, error) {
@@ -348,7 +348,7 @@ func TestTemplates(t *testing.T) {
 func countEntries(t *testing.T, sql db.DB, authModule, authID string, userID int64) int {
 	var result int
 
-	err := sql.WithDbSession(context.Background(), func(sess *db.Session) error {
+	err := sql.WithDbSession(t.Context(), func(sess *db.Session) error {
 		_, err := sess.SQL(
 			"SELECT COUNT(*) FROM user_auth WHERE auth_module = ? AND auth_id = ? AND user_id = ?",
 			authModule, authID, userID,

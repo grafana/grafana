@@ -3,6 +3,7 @@ package setting
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/grafana/grafana/pkg/apiserver/rest"
 	"github.com/grafana/grafana/pkg/util/osutil"
+	"gopkg.in/ini.v1"
 )
 
 func (cfg *Cfg) readVectorAllowedReadServices() error {
@@ -75,32 +77,34 @@ var knownUnifiedStorageKeys = map[string]string{
 }
 
 const (
-	PlaylistResource         = "playlists.playlist.grafana.app"
-	FolderResource           = "folders.folder.grafana.app"
-	DashboardResource        = "dashboards.dashboard.grafana.app"
-	ShortURLResource         = "shorturls.shorturl.grafana.app"
-	SnapshotResource         = "snapshots.dashboard.grafana.app"
-	LibraryPanelResource     = "librarypanels.dashboard.grafana.app"
-	StarsResource            = "stars.collections.grafana.app"
-	PreferencesResource      = "preferences.preferences.grafana.app"
-	DataSourceResources      = "datasources.datasource.grafana.app" // All datasources
-	QueryCacheConfigResource = "querycacheconfigs.querycaching.grafana.app"
-	minimumKVLeaseTTL        = 10 * time.Second
-	maximumKVLeaseTTL        = 10 * time.Minute
+	PlaylistResource          = "playlists.playlist.grafana.app"
+	FolderResource            = "folders.folder.grafana.app"
+	DashboardResource         = "dashboards.dashboard.grafana.app"
+	ShortURLResource          = "shorturls.shorturl.grafana.app"
+	SnapshotResource          = "snapshots.dashboard.grafana.app"
+	LibraryPanelResource      = "librarypanels.dashboard.grafana.app"
+	StarsResource             = "stars.collections.grafana.app"
+	PreferencesResource       = "preferences.preferences.grafana.app"
+	DataSourceResources       = "datasources.datasource.grafana.app" // All datasources
+	AppPluginSettingsResource = "app.plugins.grafana.app"            // All app plugin settings
+	QueryCacheConfigResource  = "querycacheconfigs.querycaching.grafana.app"
+	minimumKVLeaseTTL         = 10 * time.Second
+	maximumKVLeaseTTL         = 10 * time.Minute
 )
 
 // MigratedUnifiedResources maps resources to a boolean indicating if migration is enabled by default
 var MigratedUnifiedResources = map[string]bool{
-	PlaylistResource:         true,  // Only Mode5!
-	FolderResource:           true,  // Only Mode5!
-	DashboardResource:        true,  // Only Mode5!
-	ShortURLResource:         true,  // Only Mode5!
-	SnapshotResource:         false, // Requires kubernetesSnapshots to be enabled by default
-	LibraryPanelResource:     false, // Explicit migration opt-in; legacy storage remains the default
-	StarsResource:            false,
-	PreferencesResource:      true, // Only Mode5!
-	DataSourceResources:      false,
-	QueryCacheConfigResource: false,
+	PlaylistResource:          true,  // Only Mode5!
+	FolderResource:            true,  // Only Mode5!
+	DashboardResource:         true,  // Only Mode5!
+	ShortURLResource:          true,  // Only Mode5!
+	SnapshotResource:          false, // Requires kubernetesSnapshots to be enabled by default
+	LibraryPanelResource:      false, // Explicit migration opt-in; legacy storage remains the default
+	StarsResource:             true,  // Only Mode5!
+	PreferencesResource:       true,  // Only Mode5!
+	DataSourceResources:       false,
+	AppPluginSettingsResource: false,
+	QueryCacheConfigResource:  false,
 }
 
 // applyUnifiedStorageEnvOverrides scans environment variables matching
@@ -212,9 +216,9 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 		// parse dualWriter modes from the section
 		dualWriterMode := section.Key("dualWriterMode").MustInt(0)
 
-		// parse EnableMigration from resource section
+		// The app settings wildcard selects a writer mode and has no resource to migrate.
 		enableMigration := MigratedUnifiedResources[resourceName]
-		if section.HasKey("enableMigration") {
+		if resourceName != AppPluginSettingsWildcard && section.HasKey("enableMigration") {
 			enableMigration = section.Key("enableMigration").MustBool(MigratedUnifiedResources[resourceName])
 		}
 
@@ -232,6 +236,7 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 	cfg.MigrationParquetBuffer = section.Key("migration_parquet_buffer").MustBool(false)
 	cfg.MigrationChunkedWrites = section.Key("migration_chunked_writes").MustBool(false)
 	cfg.MigrationChunkMaxBytes = section.Key("migration_chunk_max_bytes").MustInt64(256 * 1024 * 1024)
+	cfg.MigrationStatementTimeout = postgresStatementTimeout(section.Key("migration_statement_timeout").MustDuration(0))
 	cfg.DisableLegacyTableRename = section.Key("disable_legacy_table_rename").MustBool(false)
 	cfg.RenameWaitDeadline = section.Key("rename_wait_deadline").MustDuration(time.Minute)
 	cfg.UnifiedStorageAuthzExemptionEnabled = section.Key("authz_exemption_enabled").MustBool(false)
@@ -244,12 +249,13 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 		cfg.SearchInjectFailuresPercent = 100
 	}
 	cfg.EnableSearch = section.Key("enable_search").MustBool(true)
-	cfg.SearchPostRankAuthz = section.Key("search_post_rank_authz").MustBool(false)
+	cfg.ExternalSearchAdapterAddress = strings.TrimSpace(section.Key("external_search_adapter_address").String())
 	// Zero values keep the search.PostRankAuthzConfig.effective() defaults.
 	cfg.SearchPostRankAuthzOverFetchFactor = section.Key("search_post_rank_authz_over_fetch_factor").MustInt(0)
 	cfg.SearchPostRankAuthzMaxWindow = section.Key("search_post_rank_authz_max_window").MustInt(0)
 	cfg.SearchPostRankAuthzMaxCandidates = section.Key("search_post_rank_authz_max_candidates").MustInt(0)
 	cfg.SearchPostRankAuthzFacetSampleSize = section.Key("search_post_rank_authz_facet_sample_size").MustInt(0)
+	cfg.SearchPostRankAuthzExactCountThreshold = max(0, section.Key("search_post_rank_authz_exact_count_threshold").MustInt(0))
 	cfg.EnableVectorBackend = section.Key("vector_backend").MustBool(false)
 	cfg.EnableVectorStore = section.Key("vector_store_enabled").MustBool(false)
 	cfg.VectorAllowedInternalCollections = section.Key("vector_allowed_internal_collections").Strings(",")
@@ -290,6 +296,7 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 	// default to 24 hours because usage insights summarizes the data every 24 hours
 	cfg.IndexRebuildInterval = section.Key("index_rebuild_interval").MustDuration(24 * time.Hour)
 	cfg.IndexCacheTTL = section.Key("index_cache_ttl").MustDuration(10 * time.Minute)
+	cfg.IndexCacheTTLIdleOnly = section.Key("index_cache_ttl_idle_only").MustBool(false)
 	cfg.IndexMinUpdateInterval = section.Key("index_min_update_interval").MustDuration(0)
 	cfg.IndexModificationCacheTTL = section.Key("index_modification_cache_ttl").MustDuration(0)
 	// Off by default: this builds a global index per namespace, holding the
@@ -346,9 +353,9 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 	cfg.EventRetentionPeriod = section.Key("event_retention_period").MustDuration(1 * time.Hour)
 	cfg.EventPruningInterval = section.Key("event_pruning_interval").MustDuration(5 * time.Minute)
 	cfg.SearchLookback = section.Key("search_lookback").MustDuration(1 * time.Second)
-	cfg.NotifierSettleDelay = section.Key("notifier_settle_delay").MustDuration(3 * time.Second)
-	cfg.SeededWatchesEnabled = section.Key("seeded_watches_enabled").MustBool(false)
-	cfg.FastLatestKeyLookupEnabled = section.Key("fast_latest_key_lookup_enabled").MustBool(false)
+	// Unset leaves each notifier its own default: 100ms for legacy SQL watches
+	// fed from NATS, 3s otherwise.
+	cfg.NotifierSettleDelay = section.Key("notifier_settle_delay").MustDuration(0)
 	cfg.ResourceVersionBatchTransactionTimeout = section.Key("resource_version_batch_transaction_timeout").MustDuration(5 * time.Second)
 	cfg.ResourceVersionMaxWait = section.Key("resource_version_max_wait").MustDuration(time.Second)
 
@@ -357,6 +364,14 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 
 	// use sqlkv (resource/sqlkv) instead of the sql backend (sql/backend) as the StorageServer
 	cfg.EnableSQLKVBackend = section.Key("enable_sqlkv_backend").MustBool(false)
+	// Seeding needs the global write order only the KV backend has. It defaults
+	// on only with the NATS notifier, the combination Grafana Cloud runs.
+	cfg.explicitWatchSettings.seededWatches = explicitlySet(section, "seeded_watches_enabled")
+	cfg.SeededWatchesEnabled = section.Key("seeded_watches_enabled").
+		MustBool(cfg.localStorageBackend() == localStorageBackendKV && cfg.NATSNotifierActive())
+	for _, ignored := range cfg.ignoredWatchSettings() {
+		cfg.Logger.Warn("Watch setting has no effect", "setting", ignored.setting, "reason", ignored.reason)
+	}
 	cfg.KeyPathReconciliationEnabled = section.Key("key_path_reconciliation_enabled").MustBool(true)
 	// TTL for per-resource write leases; 0 uses the backend default (10s).
 	cfg.KVLeaseTTL = section.Key("kv_lease_ttl").MustDuration(0)
@@ -446,6 +461,7 @@ func (cfg *Cfg) setUnifiedStorageConfig() {
 	cfg.RerankVertexModel = rerankSection.Key("vertex_model").MustString("semantic-ranker-fast-004")
 	cfg.RerankBedrockRegion = rerankSection.Key("bedrock_region").MustString("us-east-1")
 	cfg.RerankBedrockModel = rerankSection.Key("bedrock_model").MustString("cohere.rerank-v3-5:0")
+	cfg.RerankHedgeDelay = rerankSection.Key("hedge_delay").MustDuration(500 * time.Millisecond)
 }
 
 func (cfg *Cfg) ValidateSharedVectorConfig() error {
@@ -567,12 +583,130 @@ func (cfg *Cfg) UnifiedStorageType() string {
 	return defaultStorageType
 }
 
-// UnifiedStorageConfig returns the UnifiedStorageConfig for a resource.
-func (cfg *Cfg) UnifiedStorageConfig(resource string) UnifiedStorageConfig {
-	if cfg.UnifiedStorage == nil {
-		return UnifiedStorageConfig{}
+// localStorageBackend is the storage backend this process runs for unified storage.
+type localStorageBackend int
+
+const (
+	// localStorageBackendNone: unified-grpc talks to a storage server that runs
+	// elsewhere and reads its own settings.
+	localStorageBackendNone localStorageBackend = iota
+	// localStorageBackendFile is the badger file store, which takes no NATS options.
+	localStorageBackendFile
+	// localStorageBackendSQL is the legacy SQL backend.
+	localStorageBackendSQL
+	// localStorageBackendKV is the KV backend, over SQL or over gRPC.
+	localStorageBackendKV
+)
+
+// localStorageBackend mirrors how the storage backend is picked from storage_type
+// and enable_sqlkv_backend.
+func (cfg *Cfg) localStorageBackend() localStorageBackend {
+	switch cfg.UnifiedStorageType() {
+	case "unified-grpc":
+		return localStorageBackendNone
+	case "file":
+		return localStorageBackendFile
+	case "unified-kv-grpc":
+		return localStorageBackendKV
 	}
-	return cfg.UnifiedStorage[resource]
+	if cfg.EnableSQLKVBackend {
+		return localStorageBackendKV
+	}
+	return localStorageBackendSQL
+}
+
+// NATSNotifierActive reports whether the local storage backend feeds watches
+// from the NATS bus rather than polling the database.
+func (cfg *Cfg) NATSNotifierActive() bool {
+	if !cfg.NATS.Enabled || !cfg.NATS.Notifier {
+		return false
+	}
+	switch cfg.localStorageBackend() {
+	case localStorageBackendSQL, localStorageBackendKV:
+		return true
+	default:
+		return false
+	}
+}
+
+type explicitWatchSettings struct {
+	notifier            bool
+	notifierWatchMaxAge bool
+	seededWatches       bool
+}
+
+type ignoredWatchSetting struct {
+	setting string
+	reason  string
+}
+
+// ignoredWatchSettings lists the watch settings that are set explicitly but
+// that the local storage backend does not use, so a misconfiguration shows up
+// at startup instead of as watches that quietly behave differently. Defaults
+// never show up here: they already follow the backend.
+func (cfg *Cfg) ignoredWatchSettings() []ignoredWatchSetting {
+	backend := cfg.localStorageBackend()
+	if backend == localStorageBackendNone {
+		return nil
+	}
+	natsActive := cfg.NATSNotifierActive()
+	notifierReason := "the NATS notifier is off"
+	switch {
+	case !cfg.NATS.Enabled:
+		notifierReason = "NATS is disabled"
+	case backend == localStorageBackendFile:
+		notifierReason = "the file storage backend does not use NATS"
+	}
+
+	explicit := cfg.explicitWatchSettings
+	var ignored []ignoredWatchSetting
+	if explicit.notifier && cfg.NATS.Notifier && !natsActive {
+		ignored = append(ignored, ignoredWatchSetting{setting: "[nats] notifier", reason: notifierReason})
+	}
+	if explicit.notifierWatchMaxAge && cfg.NATS.NotifierWatchMaxAge > 0 && !natsActive {
+		ignored = append(ignored, ignoredWatchSetting{setting: "[nats] notifier_watch_max_age", reason: notifierReason})
+	}
+	if explicit.seededWatches && cfg.SeededWatchesEnabled && backend == localStorageBackendSQL {
+		ignored = append(ignored, ignoredWatchSetting{setting: "[unified_storage] seeded_watches_enabled", reason: "the legacy SQL backend cannot seed watches"})
+	}
+	return ignored
+}
+
+// explicitlySet reports whether key has a value: conf/defaults.ini ships some
+// keys empty so that their defaults can depend on other settings.
+func explicitlySet(section *ini.Section, key string) bool {
+	return section.HasKey(key) && strings.TrimSpace(section.Key(key).String()) != ""
+}
+
+const AppPluginSettingsWildcard = "app.*-app"
+
+// ResolveAppSettingsStorageConfig gives the shared mode precedence over every
+// plugin. Migration settings belong to the shared resource alone.
+func ResolveAppSettingsStorageConfig(configs map[string]UnifiedStorageConfig, key string) (UnifiedStorageConfig, bool) {
+	if shared, ok := configs[AppPluginSettingsResource]; ok {
+		return UnifiedStorageConfig{DualWriterMode: shared.DualWriterMode}, true
+	}
+	if specific, ok := configs[key]; ok {
+		return specific, true
+	}
+	wildcard, ok := configs[AppPluginSettingsWildcard]
+	return UnifiedStorageConfig{DualWriterMode: wildcard.DualWriterMode}, ok
+}
+
+// UnifiedStorageConfig resolves app settings on read because plugins can load
+// after startup, when the shared map is already in use.
+func (cfg *Cfg) UnifiedStorageConfig(resource string) UnifiedStorageConfig {
+	id, ok := strings.CutPrefix(resource, "app.")
+	if !ok || !strings.Contains(id, "-") || strings.Contains(id, ".") || resource == AppPluginSettingsWildcard {
+		return cfg.UnifiedStorage[resource]
+	}
+	// The router also accepts IDs without an -app suffix. Only the legacy
+	// wildcard requires that suffix for plugins loaded after startup.
+	if _, shared := cfg.UnifiedStorage[AppPluginSettingsResource]; !shared && !strings.HasSuffix(id, "-app") {
+		return cfg.UnifiedStorage[resource]
+	}
+	config, _ := ResolveAppSettingsStorageConfig(cfg.UnifiedStorage, resource)
+	return config
 }
 
 // EnableMode5 enables migration and sets mode 5 for a resource.
@@ -584,4 +718,14 @@ func (cfg *Cfg) EnableMode5(resource string) {
 	config.DualWriterMode = rest.Mode5
 	config.EnableMigration = true
 	cfg.UnifiedStorage[resource] = config
+}
+
+// postgresStatementTimeout keeps a positive timeout within what Postgres accepts: whole milliseconds up
+// to 2147483647. A larger value fails the SET at migration startup, and a sub-millisecond one would
+// become 0, which disables the timeout.
+func postgresStatementTimeout(d time.Duration) time.Duration {
+	if d <= 0 {
+		return 0
+	}
+	return min(max(d, time.Millisecond), math.MaxInt32*time.Millisecond)
 }

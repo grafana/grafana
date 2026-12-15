@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useAsync } from 'react-use';
 
 import {
+  type DataSourceInstanceListItem,
   type DataSourceInstanceSettings,
   LoadingState,
   type PanelData,
@@ -102,8 +103,8 @@ export const QueryRows = ({
   };
 
   const onChangeDataSource = (
-    nextSettings: DataSourceInstanceSettings,
-    previousSettings: DataSourceInstanceSettings | undefined,
+    nextSettings: DataSourceInstanceListItem,
+    previousSettings: DataSourceInstanceListItem | undefined,
     index: number
   ) => {
     const updatedQueries = queries.map((item, itemIndex) => {
@@ -207,8 +208,8 @@ interface QueryRowItemProps {
   onChangeQuery: (query: DataQuery, index: number) => void;
   onRemoveQuery: (query: DataQuery) => void;
   onChangeDataSource: (
-    nextSettings: DataSourceInstanceSettings,
-    previousSettings: DataSourceInstanceSettings | undefined,
+    nextSettings: DataSourceInstanceListItem,
+    previousSettings: DataSourceInstanceListItem | undefined,
     index: number
   ) => void;
   onDuplicateQuery: (query: AlertQuery) => void;
@@ -291,7 +292,7 @@ const QueryRowItem = ({
   );
 };
 
-function copyModel(item: AlertQuery, settings: DataSourceInstanceSettings): Omit<AlertQuery, 'datasource'> {
+function copyModel(item: AlertQuery, settings: DataSourceInstanceListItem): Omit<AlertQuery, 'datasource'> {
   return {
     ...item,
     model: {
@@ -302,7 +303,7 @@ function copyModel(item: AlertQuery, settings: DataSourceInstanceSettings): Omit
   };
 }
 
-function newModel(item: AlertQuery, settings: DataSourceInstanceSettings): Omit<AlertQuery, 'datasource'> {
+function newModel(item: AlertQuery, settings: DataSourceInstanceListItem): Omit<AlertQuery, 'datasource'> {
   const isExpression = isExpressionQuery(item);
   const isInstant = isExpression ? false : getInstantFromDataQuery(item);
 

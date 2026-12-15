@@ -1,7 +1,6 @@
 package diagnostics
 
 import (
-	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -59,7 +58,7 @@ func TestCollectEnvironment(t *testing.T) {
 	refs.AddDatasource("P456", "prometheus")
 	refs.AddPanelPluginID("timeseries")
 
-	env := CollectEnvironment(context.Background(), testCfg(), store, refs)
+	env := CollectEnvironment(t.Context(), testCfg(), store, refs)
 	require.NotNil(t, env)
 
 	require.Equal(t, environmentArtifactVersion, env.Version)
@@ -95,7 +94,7 @@ func TestCollectEnvironment_enterpriseEdition(t *testing.T) {
 	cfg.IsEnterprise = true
 	cfg.EnterpriseBuildCommit = "ent9876"
 
-	env := CollectEnvironment(context.Background(), cfg, nil, EnvironmentRefs{})
+	env := CollectEnvironment(t.Context(), cfg, nil, EnvironmentRefs{})
 	require.NotNil(t, env)
 	require.Equal(t, "Enterprise", env.Grafana.Edition)
 	require.Equal(t, "ent9876", env.Grafana.EnterpriseCommit)
@@ -105,7 +104,7 @@ func TestCollectEnvironment_dropsNAEnterpriseCommit(t *testing.T) {
 	cfg := testCfg()
 	cfg.EnterpriseBuildCommit = "NA" // what an OSS build sets
 
-	env := CollectEnvironment(context.Background(), cfg, nil, EnvironmentRefs{})
+	env := CollectEnvironment(t.Context(), cfg, nil, EnvironmentRefs{})
 	require.NotNil(t, env)
 	require.Empty(t, env.Grafana.EnterpriseCommit)
 }
@@ -115,7 +114,7 @@ func TestCollectEnvironment_marksPluginNotInstalled(t *testing.T) {
 	var refs EnvironmentRefs
 	refs.AddDatasource("P123", "grafana-mongodb-datasource")
 
-	env := CollectEnvironment(context.Background(), testCfg(), pluginstore.NewFakePluginStore(), refs)
+	env := CollectEnvironment(t.Context(), testCfg(), pluginstore.NewFakePluginStore(), refs)
 	require.NotNil(t, env)
 	require.True(t, env.Plugins["grafana-mongodb-datasource"].NotInstalled)
 	require.Empty(t, env.Plugins["grafana-mongodb-datasource"].Version)
@@ -128,19 +127,19 @@ func TestCollectEnvironment_recordsPluginLoadError(t *testing.T) {
 	var refs EnvironmentRefs
 	refs.AddDatasource("P123", broken.ID)
 
-	env := CollectEnvironment(context.Background(), testCfg(), pluginstore.NewFakePluginStore(broken), refs)
+	env := CollectEnvironment(t.Context(), testCfg(), pluginstore.NewFakePluginStore(broken), refs)
 	require.NotNil(t, env)
 	require.NotEmpty(t, env.Plugins[broken.ID].Error)
 }
 
 func TestCollectEnvironment_withoutCfgOrStore(t *testing.T) {
 	// No config -> no artifact at all, rather than one that reads like "version unknown".
-	require.Nil(t, CollectEnvironment(context.Background(), nil, nil, EnvironmentRefs{}))
+	require.Nil(t, CollectEnvironment(t.Context(), nil, nil, EnvironmentRefs{}))
 
 	// No store -> the referenced IDs are still recorded, just without versions.
 	var refs EnvironmentRefs
 	refs.AddPanelPluginID("timeseries")
-	env := CollectEnvironment(context.Background(), testCfg(), nil, refs)
+	env := CollectEnvironment(t.Context(), testCfg(), nil, refs)
 	require.NotNil(t, env)
 	require.Contains(t, env.Plugins, "timeseries")
 	require.Empty(t, env.Plugins["timeseries"].Version)
@@ -227,7 +226,7 @@ func TestPanelPluginIDs(t *testing.T) {
 func TestBundler_Build_writesEnvironment(t *testing.T) {
 	var refs EnvironmentRefs
 	refs.AddDatasource("P123", "grafana-mongodb-datasource")
-	env := CollectEnvironment(context.Background(), testCfg(), pluginstore.NewFakePluginStore(externalPlugin()), refs)
+	env := CollectEnvironment(t.Context(), testCfg(), pluginstore.NewFakePluginStore(externalPlugin()), refs)
 
 	blob, err := NewBundler(env).Build(nil, nil, json.RawMessage(`{"id":1,"type":"timeseries"}`), nil, nil, nil, nil)
 	require.NoError(t, err)
@@ -254,7 +253,7 @@ func TestBundler_BuildDashboard_writesEnvironmentAndPanelPluginIDs(t *testing.T)
 	var refs EnvironmentRefs
 	refs.AddDatasource("P123", "grafana-mongodb-datasource")
 	refs.AddPanelPluginID("timeseries")
-	env := CollectEnvironment(context.Background(), testCfg(), pluginstore.NewFakePluginStore(externalPlugin()), refs)
+	env := CollectEnvironment(t.Context(), testCfg(), pluginstore.NewFakePluginStore(externalPlugin()), refs)
 
 	panels := []DashboardPanel{{
 		ID:          1,
@@ -292,7 +291,7 @@ func TestCollectEnvironment_boundsPluginError(t *testing.T) {
 	var refs EnvironmentRefs
 	refs.AddDatasource("P123", broken.ID)
 
-	env := CollectEnvironment(context.Background(), testCfg(), pluginstore.NewFakePluginStore(broken), refs)
+	env := CollectEnvironment(t.Context(), testCfg(), pluginstore.NewFakePluginStore(broken), refs)
 	require.NotNil(t, env)
 	require.LessOrEqual(t, len(env.Plugins[broken.ID].Error), 1024+len("…"),
 		"environment.json is otherwise fixed-size; a plugin-authored error must not blow that up")

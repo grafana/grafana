@@ -73,7 +73,7 @@ func TestCleanupQueue_DeletesOnlyUnclaimedJobsForRepository(t *testing.T) {
 	fakeClient := newFilteringClientset()
 	store := newTestStore(fakeClient.ProvisioningV0alpha1())
 
-	ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "stacks-123")
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
 	require.NoError(t, err)
 
 	createJob(ctx, t, fakeClient, "stacks-123", "repo-a-pending-1", "repo-a", false)
@@ -95,12 +95,33 @@ func TestCleanupQueue_DeletesOnlyUnclaimedJobsForRepository(t *testing.T) {
 	assert.ElementsMatch(t, []string{"repo-a-running", "repo-b-pending"}, names)
 }
 
+func TestCountRunning_CountsClaimedJobsForRepository(t *testing.T) {
+	fakeClient := newFilteringClientset()
+	store := newTestStore(fakeClient.ProvisioningV0alpha1())
+
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
+	require.NoError(t, err)
+
+	claimed := map[string]string{LabelRepository: "repo-a", LabelJobClaim: "123456789", LabelJobClaimOwner: "worker-1"}
+	createJob(ctx, t, fakeClient, "stacks-123", "repo-a-pending", "repo-a", false)
+	createJob(ctx, t, fakeClient, "stacks-123", "repo-a-running", "repo-a", true)
+	createJob(ctx, t, fakeClient, "stacks-123", "repo-b-running", "repo-b", true)
+	createJobWith(ctx, t, fakeClient, "stacks-123", "repo-a-release", claimed,
+		provisioning.JobSpec{Repository: "repo-a", Action: provisioning.JobActionReleaseResources})
+	createJobWith(ctx, t, fakeClient, "stacks-123", "repo-a-delete-pending", map[string]string{LabelRepository: "repo-a"},
+		provisioning.JobSpec{Repository: "repo-a", Action: provisioning.JobActionDeleteResources})
+
+	running, err := store.CountRunning(ctx, "stacks-123", "repo-a")
+	require.NoError(t, err)
+	assert.Equal(t, 3, running)
+}
+
 // TestCleanupQueue_NoJobs verifies that clearing an empty queue is a no-op.
 func TestCleanupQueue_NoJobs(t *testing.T) {
 	fakeClient := newFilteringClientset()
 	store := newTestStore(fakeClient.ProvisioningV0alpha1())
 
-	ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "stacks-123")
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
 	require.NoError(t, err)
 
 	deleted, err := store.CleanupQueue(ctx, "stacks-123", "repo-a")
@@ -115,7 +136,7 @@ func TestCleanupQueue_InvalidRepositoryLabel(t *testing.T) {
 	fakeClient := newFilteringClientset()
 	store := newTestStore(fakeClient.ProvisioningV0alpha1())
 
-	ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "stacks-123")
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
 	require.NoError(t, err)
 
 	longName := strings.Repeat("a", 64) // exceeds the 63-character label value limit
@@ -131,7 +152,7 @@ func TestCleanupQueue_DeletesJobsMatchedBySpecRepository(t *testing.T) {
 	fakeClient := newFilteringClientset()
 	store := newTestStore(fakeClient.ProvisioningV0alpha1())
 
-	ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "stacks-123")
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
 	require.NoError(t, err)
 
 	// No LabelRepository, only spec.Repository.
@@ -156,7 +177,7 @@ func TestCleanupQueue_RetriesDeleteWhenConflictIsNotAClaim(t *testing.T) {
 	fakeClient := newFilteringClientset()
 	store := newTestStore(fakeClient.ProvisioningV0alpha1())
 
-	ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "stacks-123")
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
 	require.NoError(t, err)
 
 	createJob(ctx, t, fakeClient, "stacks-123", "repo-a-pending", "repo-a", false)
@@ -212,7 +233,7 @@ func TestCleanupQueue_SkipsJobClaimedAfterList(t *testing.T) {
 	fakeClient := newFilteringClientset()
 	store := newTestStore(fakeClient.ProvisioningV0alpha1())
 
-	ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "stacks-123")
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
 	require.NoError(t, err)
 
 	createJob(ctx, t, fakeClient, "stacks-123", "repo-a-pending", "repo-a", false)
@@ -278,7 +299,7 @@ func TestCleanupQueue_SkipsRecreatedJobThatIsNotACandidate(t *testing.T) {
 			fakeClient := newFilteringClientset()
 			store := newTestStore(fakeClient.ProvisioningV0alpha1())
 
-			ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "stacks-123")
+			ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
 			require.NoError(t, err)
 
 			createJob(ctx, t, fakeClient, "stacks-123", "repo-a-sync", "repo-a", false)
@@ -317,7 +338,7 @@ func TestCleanupQueue_PreservesOrphanCleanupJobs(t *testing.T) {
 	fakeClient := newFilteringClientset()
 	store := newTestStore(fakeClient.ProvisioningV0alpha1())
 
-	ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "stacks-123")
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
 	require.NoError(t, err)
 
 	createJob(ctx, t, fakeClient, "stacks-123", "repo-a-pending", "repo-a", false)
@@ -347,7 +368,7 @@ func TestCleanupQueue_ReportsPartialCountOnError(t *testing.T) {
 	fakeClient := newFilteringClientset()
 	store := newTestStore(fakeClient.ProvisioningV0alpha1())
 
-	ctx, _, err := identity.WithProvisioningIdentity(context.Background(), "stacks-123")
+	ctx, _, err := identity.WithProvisioningIdentity(t.Context(), "stacks-123")
 	require.NoError(t, err)
 
 	createJob(ctx, t, fakeClient, "stacks-123", "repo-a-pending-1", "repo-a", false)

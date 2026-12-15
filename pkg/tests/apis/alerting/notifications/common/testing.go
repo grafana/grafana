@@ -1,7 +1,6 @@
 package common
 
 import (
-	"context"
 	"testing"
 
 	"github.com/grafana/grafana-app-sdk/resource"
@@ -74,6 +73,6 @@ func UpdateDefaultRoute(t *testing.T, user apis.User, r *store.RouteDB) {
 	route.Version = "" // Avoid version conflict.
 	v1route, err := routingtree.ConvertToK8sResource(user.Identity.GetOrgID(), route, route.GetUID(), func(int64) string { return apis.DefaultNamespace }, nil)
 	require.NoError(t, err)
-	_, err = routeClient.Update(context.Background(), v1route, resource.UpdateOptions{})
+	_, err = routeClient.Update(t.Context(), v1route, resource.UpdateOptions{})
 	require.NoError(t, err)
 }

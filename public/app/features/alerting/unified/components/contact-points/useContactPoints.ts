@@ -14,7 +14,7 @@ import {
 import { useOnCallIntegration } from 'app/features/alerting/unified/components/receivers/grafanaAppReceivers/onCall/useOnCallIntegration';
 import { type BaseAlertmanagerArgs, type Skippable } from 'app/features/alerting/unified/types/hooks';
 import { cloudNotifierTypes } from 'app/features/alerting/unified/utils/cloud-alertmanager-notifier-types';
-import { GRAFANA_RULES_SOURCE_NAME } from 'app/features/alerting/unified/utils/datasource';
+import { GRAFANA_RULES_SOURCE_NAME } from 'app/features/alerting/unified/utils/constants';
 import { receiverConfigToK8sIntegration, shouldUseK8sApi } from 'app/features/alerting/unified/utils/k8s/utils';
 import { type GrafanaManagedContactPoint, type Receiver } from 'app/plugins/datasource/alertmanager/types';
 
@@ -76,6 +76,7 @@ const useOnCallIntegrations = ({ skip }: Skippable = {}) => {
     return {
       isLoading: loading,
       data: undefined,
+      error: undefined,
     };
   }, [installed, loading, oncallIntegrationsResponse]);
 };
@@ -149,7 +150,10 @@ export const useGrafanaContactPoints = ({
   });
 
   return useMemo(() => {
-    const isLoading = onCallResponse.isLoading || alertNotifiers.isLoading || contactPointsListResponse.isLoading;
+    const isLoading =
+      (onCallResponse.isLoading && !onCallResponse.error) ||
+      (alertNotifiers.isLoading && !alertNotifiers.error) ||
+      (contactPointsListResponse.isLoading && !contactPointsListResponse.error);
 
     if (isLoading) {
       return {
@@ -174,6 +178,7 @@ export const useGrafanaContactPoints = ({
 
     return {
       ...contactPointsListResponse,
+      isLoading: false,
       contactPoints: enhanced,
     };
   }, [

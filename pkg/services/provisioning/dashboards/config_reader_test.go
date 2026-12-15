@@ -1,7 +1,6 @@
 package dashboards
 
 import (
-	"context"
 	"errors"
 	"testing"
 
@@ -31,7 +30,7 @@ func TestDashboardsAsConfig(t *testing.T) {
 		t.Run("Should fail if orgs don't exist in the database", func(t *testing.T) {
 			orgFake.ExpectedError = org.ErrOrgNotFound
 			cfgProvider := configReader{path: appliedDefaults, log: logger, orgExists: orgExists}
-			_, err := cfgProvider.readConfig(context.Background())
+			_, err := cfgProvider.readConfig(t.Context())
 			require.Error(t, err)
 			assert.True(t, errors.Is(err, org.ErrOrgNotFound))
 			orgFake.ExpectedError = nil
@@ -39,7 +38,7 @@ func TestDashboardsAsConfig(t *testing.T) {
 
 		t.Run("default values should be applied", func(t *testing.T) {
 			cfgProvider := configReader{path: appliedDefaults, log: logger, orgExists: orgExists}
-			cfg, err := cfgProvider.readConfig(context.Background())
+			cfg, err := cfgProvider.readConfig(t.Context())
 			require.NoError(t, err)
 
 			require.Equal(t, "file", cfg[0].Type)
@@ -50,7 +49,7 @@ func TestDashboardsAsConfig(t *testing.T) {
 		t.Run("Can read config file version 1 format", func(t *testing.T) {
 			t.Setenv("TEST_VAR", "general")
 			cfgProvider := configReader{path: simpleDashboardConfig, log: logger, orgExists: orgExists}
-			cfg, err := cfgProvider.readConfig(context.Background())
+			cfg, err := cfgProvider.readConfig(t.Context())
 			require.NoError(t, err)
 
 			validateDashboardAsConfig(t, cfg)
@@ -58,7 +57,7 @@ func TestDashboardsAsConfig(t *testing.T) {
 
 		t.Run("Can read config file in version 0 format", func(t *testing.T) {
 			cfgProvider := configReader{path: oldVersion, log: logger, orgExists: orgExists}
-			cfg, err := cfgProvider.readConfig(context.Background())
+			cfg, err := cfgProvider.readConfig(t.Context())
 			require.NoError(t, err)
 
 			validateDashboardAsConfig(t, cfg)
@@ -66,7 +65,7 @@ func TestDashboardsAsConfig(t *testing.T) {
 
 		t.Run("Should skip invalid path", func(t *testing.T) {
 			cfgProvider := configReader{path: "/invalid-directory", log: logger, orgExists: orgExists}
-			cfg, err := cfgProvider.readConfig(context.Background())
+			cfg, err := cfgProvider.readConfig(t.Context())
 			if err != nil {
 				t.Fatalf("readConfig return an error %v", err)
 			}
@@ -76,7 +75,7 @@ func TestDashboardsAsConfig(t *testing.T) {
 
 		t.Run("Should skip broken config files", func(t *testing.T) {
 			cfgProvider := configReader{path: brokenConfigs, log: logger, orgExists: orgExists}
-			cfg, err := cfgProvider.readConfig(context.Background())
+			cfg, err := cfgProvider.readConfig(t.Context())
 			if err != nil {
 				t.Fatalf("readConfig return an error %v", err)
 			}

@@ -5,7 +5,7 @@ import { getGrafanaContextMock } from 'test/mocks/getGrafanaContextMock';
 import { type NavModelItem, PageLayoutType } from '@grafana/data';
 import { config, locationService } from '@grafana/runtime';
 import { FlagKeys } from '@grafana/runtime/internal';
-import { setTestFlags } from '@grafana/test-utils/unstable';
+import { setTestFlags } from '@grafana/test-utils/feature-flags';
 import { HOME_NAV_ID } from 'app/core/reducers/navModel';
 import { contextSrv, RedirectToUrlKey } from 'app/core/services/context_srv';
 import { getLoginSectionTitle } from 'app/core/services/loginSectionTitle';
@@ -68,6 +68,12 @@ describe('Render', () => {
     expect(screen.getAllByRole('tab').length).toBe(2);
   });
 
+  it('places header actions in a row that wraps', () => {
+    setup({ pageNav, actions: <button type="button">Header action</button> });
+
+    expect(screen.getByRole('button', { name: 'Header action' }).parentElement).toHaveStyle({ flexWrap: 'wrap' });
+  });
+
   it('should update chrome with section, pageNav and layout', async () => {
     const { context } = setup({ navId: 'child1', pageNav, layout: PageLayoutType.Canvas });
     expect(context.chrome.state.getValue().sectionNav.node.id).toBe('child1');
@@ -78,6 +84,13 @@ describe('Render', () => {
   it('should update document title', async () => {
     setup({ navId: 'child1', pageNav });
     expect(document.title).toBe('pageNav title - Child1 - Section name - Grafana');
+  });
+
+  it('can use a different label in the browser tab title', () => {
+    const { context } = setup({ navId: 'child1', pageNav, browserTitle: 'Browser-only label' });
+    expect(document.title).toBe('Browser-only label - Child1 - Section name - Grafana');
+    expect(context.chrome.state.getValue().pageNav).toBe(pageNav);
+    expect(screen.getByRole('heading', { name: 'pageNav title' })).toBeInTheDocument();
   });
 
   it('should not include hideFromBreadcrumb nodes in title', async () => {

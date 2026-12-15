@@ -1,7 +1,6 @@
 package provider
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -10,7 +9,7 @@ import (
 
 func Test_aesCfbCipher(t *testing.T) {
 	cipher := aesCfbCipher{}
-	ctx := context.Background()
+	ctx := t.Context()
 
 	encrypted, err := cipher.Encrypt(ctx, []byte("grafana"), "1234")
 	require.NoError(t, err)

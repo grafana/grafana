@@ -17,7 +17,7 @@ import UserSessions from './UserSessions';
 import { UserTeams } from './UserTeams';
 import { changeUserOrg, initUserProfilePage, revokeUserSession, updateUserProfile } from './state/actions';
 
-export interface OwnProps {}
+interface OwnProps {}
 
 function mapStateToProps(state: StoreState) {
   const userState = state.user;

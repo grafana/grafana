@@ -1,9 +1,10 @@
 package service
 
 import (
-	"context"
 	"encoding/json"
 	"testing"
+
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 
 	"github.com/stretchr/testify/require"
 
@@ -31,7 +32,7 @@ func TestIntegrationDashboardSnapshotsService(t *testing.T) {
 	cfg := setting.NewCfg()
 	dsStore := dashsnapdb.ProvideStore(sqlStore, cfg)
 	fakeDashboardService := &dashboards.FakeDashboardService{}
-	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(sqlStore))
+	secretsService := secretsManager.SetupTestService(t, database.ProvideSecretsStore(legacysql.NewDatabaseProvider(sqlStore)))
 	s := ProvideService(dsStore, secretsService, fakeDashboardService)
 
 	origSecret := cfg.SecretKey
@@ -48,7 +49,7 @@ func TestIntegrationDashboardSnapshotsService(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("create dashboard snapshot should encrypt the dashboard", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		cmd := dashboardsnapshots.CreateDashboardSnapshotCommand{
 			Key:       dashboardKey,
@@ -67,7 +68,7 @@ func TestIntegrationDashboardSnapshotsService(t *testing.T) {
 		require.Equal(t, rawDashboard, decrypted)
 	})
 	t.Run("get dashboard snapshot should return the dashboard decrypted", func(t *testing.T) {
-		ctx := context.Background()
+		ctx := t.Context()
 
 		query := dashboardsnapshots.GetDashboardSnapshotQuery{
 			Key:       dashboardKey,

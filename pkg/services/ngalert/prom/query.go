@@ -84,7 +84,9 @@ func createMathNode() (models.AlertQuery, error) {
 			Type:       expr.QueryTypeMath,
 		},
 		MathQuery: expr.MathQuery{
-			Expression: fmt.Sprintf("is_number($%[1]s) || is_nan($%[1]s) || is_inf($%[1]s)", queryRefID),
+			// $query is referenced only once: a binary operation between $query and itself joins
+			// series whose labels are a subset of each other, producing duplicate results.
+			Expression: fmt.Sprintf("is_number($%[1]s) || 1", queryRefID),
 		},
 	}
 

@@ -129,16 +129,19 @@ func TestValidateKeeper(t *testing.T) {
 		errs := validator.Validate(keeper, nil, admission.Create)
 		require.Len(t, errs, 1)
 		require.Equal(t, "metadata.namespace", errs[0].Field)
+		require.Equal(t, keeper.Namespace, errs[0].BadValue)
 
 		keeper.Namespace = "invalid/namespace-"
 		errs = validator.Validate(keeper, nil, admission.Create)
 		require.Len(t, errs, 1)
 		require.Equal(t, "metadata.namespace", errs[0].Field)
+		require.Equal(t, keeper.Namespace, errs[0].BadValue)
 
 		keeper.Namespace = strings.Repeat("a", 253+1)
 		errs = validator.Validate(keeper, nil, admission.Create)
 		require.Len(t, errs, 1)
 		require.Equal(t, "metadata.namespace", errs[0].Field)
+		require.Equal(t, keeper.Namespace, errs[0].BadValue)
 	})
 
 	t.Run("keeper name `system` is reserved", func(t *testing.T) {
@@ -161,7 +164,7 @@ func TestValidateKeeper(t *testing.T) {
 
 		errs := validator.Validate(keeper, nil, admission.Create)
 		require.Len(t, errs, 1)
-		require.Equal(t, "name", errs[0].Field)
+		require.Equal(t, "metadata.name", errs[0].Field)
 		require.Equal(t, "the keeper name `system` is reserved", errs[0].Detail)
 	})
 }

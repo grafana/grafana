@@ -1,7 +1,6 @@
 package repository
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"testing"
@@ -23,7 +22,7 @@ func Test_WrapWithStageAndPushIfPossible_NonStageableRepository(t *testing.T) {
 		return errors.New("operation failed")
 	}
 
-	err := WrapWithStageAndPushIfPossible(context.Background(), nonStageable, StageOptions{}, fn)
+	err := WrapWithStageAndPushIfPossible(t.Context(), nonStageable, StageOptions{}, fn)
 	require.EqualError(t, err, "operation failed")
 	require.True(t, called)
 }
@@ -211,7 +210,7 @@ func TestWrapWithStageAndPushIfPossible(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := tt.setupMocks(t)
-			err := WrapWithStageAndPushIfPossible(context.Background(), repo, StageOptions{}, tt.operation)
+			err := WrapWithStageAndPushIfPossible(t.Context(), repo, StageOptions{}, tt.operation)
 
 			if tt.expectedError != "" {
 				require.EqualError(t, err, tt.expectedError)

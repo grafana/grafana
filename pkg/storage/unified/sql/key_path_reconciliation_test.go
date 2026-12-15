@@ -303,7 +303,9 @@ func TestNewStorageBackendKeyPathReconciliation(t *testing.T) {
 					require.Equal(t, enabled, opts.ReconcileKeyPaths != nil)
 				})
 			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, backend.(resource.ResourceServerStopper).Stop(context.Background())) })
+			t.Cleanup(func() {
+				require.NoError(t, backend.(resource.ResourceServerStopper).Stop(context.WithoutCancel(t.Context())))
+			})
 		})
 	}
 }
