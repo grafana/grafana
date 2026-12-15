@@ -9,6 +9,7 @@ metaV0Alpha1: {
 	search: {
 		endpoint: false
 	}
+	// Metadata is computed from providers and has no persisted status.
 	schema: {
 		spec: {
 			pluginJson: #JSONData
