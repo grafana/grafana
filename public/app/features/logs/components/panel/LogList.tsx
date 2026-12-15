@@ -294,7 +294,6 @@ const LogListComponent = ({
   timeZone,
 }: LogListComponentProps) => {
   const {
-    app,
     displayedFields,
     dedupStrategy,
     filterLevels,
@@ -484,7 +483,7 @@ const LogListComponent = ({
     });
     observer.observe(containerElement);
     return () => observer.disconnect();
-  }, [app, containerElement, searchVisible]);
+  }, [containerElement, searchVisible]);
 
   const overflowIndexRef = useRef(Infinity);
   const handleOverflow = useCallback(
