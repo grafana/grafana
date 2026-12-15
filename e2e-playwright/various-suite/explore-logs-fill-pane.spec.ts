@@ -1,0 +1,72 @@
+import { type Page } from '@playwright/test';
+
+import { test, expect } from '@grafana/plugin-e2e';
+
+const testData = { type: 'grafana-testdata-datasource', uid: 'gdev-testdata' };
+const logsQuery = { refId: 'A', datasource: testData, scenarioId: 'logs', lines: 200 };
+const nodeGraphQuery = { refId: 'B', datasource: testData, scenarioId: 'node_graph' };
+
+function exploreUrl(queries: object[]) {
+  const panes = { a: { datasource: testData.uid, queries, range: { from: 'now-1h', to: 'now' } } };
+  return `/explore?schemaVersion=1&orgId=1&panes=${encodeURIComponent(JSON.stringify(panes))}`;
+}
+
+// Layout read from the browser: jsdom can't lay out, so unit tests can't check these.
+async function measureLogs(page: Page, scrollViewTestId: string) {
+  return page.evaluate((testId) => {
+    // ScrollContainer puts the test id on its wrapper; its first child is what scrolls.
+    const scroller = document.querySelector(`[data-testid="${testId}"]`)?.firstElementChild;
+    const logRows = document.querySelector('[data-testid="logRows"]');
+    if (!(scroller instanceof HTMLElement) || !logRows) {
+      return null;
+    }
+    const rows = logRows.getBoundingClientRect();
+    return {
+      paneOverflow: scroller.scrollHeight - scroller.clientHeight,
+      gapBelowLogs: scroller.getBoundingClientRect().bottom - rows.bottom,
+      logRowsHeight: rows.height,
+    };
+  }, scrollViewTestId);
+}
+
+test.describe(
+  'Explore logs fill the pane',
+  {
+    tag: ['@various'],
+  },
+  () => {
+    test.slow();
+
+    test('fills the pane with the log list when the logs are the last panel', async ({ page, selectors }) => {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      await page.goto(exploreUrl([logsQuery]));
+      await expect(page.getByTestId('logRows')).toBeVisible();
+
+      const scrollView = selectors.pages.Explore.General.scrollView;
+      // One scroll bar: the list's own, not the pane's.
+      await expect.poll(async () => (await measureLogs(page, scrollView))?.paneOverflow).toBeLessThanOrEqual(1);
+      // The list reaches the bottom of the pane, apart from the panel's padding and margins.
+      await expect.poll(async () => (await measureLogs(page, scrollView))?.gapBelowLogs).toBeLessThan(64);
+    });
+
+    test('keeps a 200px log list and scrolls the pane when the window is short', async ({ page, selectors }) => {
+      await page.setViewportSize({ width: 1280, height: 450 });
+      await page.goto(exploreUrl([logsQuery]));
+      await expect(page.getByTestId('logRows')).toBeVisible();
+
+      const scrollView = selectors.pages.Explore.General.scrollView;
+      await expect.poll(async () => (await measureLogs(page, scrollView))?.logRowsHeight).toBeCloseTo(200, 0);
+      expect((await measureLogs(page, scrollView))?.paneOverflow).toBeGreaterThan(0);
+    });
+
+    test('keeps the log list at 80vh when a panel follows the logs', async ({ page, selectors }) => {
+      await page.setViewportSize({ width: 1280, height: 1000 });
+      await page.goto(exploreUrl([logsQuery, nodeGraphQuery]));
+      await expect(page.getByTestId('logRows')).toBeVisible();
+      await expect(page.getByText('Node graph', { exact: true }).first()).toBeVisible();
+
+      const scrollView = selectors.pages.Explore.General.scrollView;
+      await expect.poll(async () => (await measureLogs(page, scrollView))?.logRowsHeight).toBeCloseTo(800, 0);
+    });
+  }
+);
