@@ -19,10 +19,6 @@ type RuleEditorPathParams = {
   type?: 'recording' | 'alerting' | 'grafana-recording';
 };
 
-export const defaultPageNav: Partial<NavModelItem> = {
-  id: 'alert-rule-view',
-};
-
 const RuleEditor = () => {
   const { identifier } = useRuleEditorPathParams();
   const cloneIdentifier = useIdentifierFromCopy();
